@@ -1,0 +1,27 @@
+# Decisions
+
+One page per decision that constrains what comes after it. Each says what
+was decided, what it cost, and what would make us change our minds. The
+long-form reasoning for the original architecture is in
+[`../design/0001-architecture.md`](../design/0001-architecture.md); these
+are the decisions taken since.
+
+A decision is added when a change makes a later change harder. It is
+superseded by a new page, never edited into agreeing with the present.
+
+| | |
+|---|---|
+| [0001](0001-two-kernels-for-many-portfolios.md) | Two kernels for many portfolios: cores first, vectors as an option |
+| [0002](0002-refusals-are-entries.md) | Refusals are entries in the signed log |
+| [0003](0003-policies-are-validated-against-a-schema.md) | Policies are validated against a schema at load |
+| [0004](0004-one-log-per-deployment.md) | One log per deployment, across restarts |
+| [0005](0005-witnesses-countersign.md) | Witnesses countersign heads |
+| [0006](0006-checks-for-us-not-for-dependencies.md) | Overflow checks for our arithmetic, not for dependencies |
+| [0007](0007-a-second-model-reviews.md) | A second model reviews what the first one wrote |
+| [0008](0008-gates-prove-they-can-fail.md) | Gates prove they can fail |
+| [0009](0009-a-figure-has-a-kind.md) | A figure has a kind |
+| [0010](0010-evidence-is-checked-not-trusted.md) | Evidence is checked, not trusted |
+| [0011](0011-one-writer-many-agents.md) | One writer, many agents, and no TLS of our own |
+| [0012](0012-a-person-has-their-own-door.md) | A person has their own door |
+| [0013](0013-the-agent-writes-the-plan-the-gateway-reads-the-mail.md) | The agent writes the plan, the gateway reads the mail |
+| [0014](0014-other-peoples-tools-are-pinned-before-they-are-shown.md) | Other people's tools are pinned before they are shown |
