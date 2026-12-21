@@ -1,0 +1,30 @@
+[package]
+name = "laicai-sim"
+description = "Deterministic simulation: a fictional office, a scheming agent, a failing disk, and every invariant checked on every tick."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+laicai-core.workspace = true
+laicai-book.workspace = true
+laicai-lens.workspace = true
+laicai-flow.workspace = true
+laicai-gate.workspace = true
+laicai-seal.workspace = true
+laicai-wire.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "calls"
+harness = false
+
+[lints]
+workspace = true

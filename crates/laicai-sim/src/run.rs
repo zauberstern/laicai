@@ -1,0 +1,826 @@
+//! One simulated run: a seed, a few hundred ticks, and a list of everything
+//! that should not have happened.
+//!
+//! Each tick an agent (scripted, but steered by the seed) does one thing
+//! through the real JSON-RPC path, a human sometimes answers a reservation,
+//! another client's agent sometimes takes a turn on the same gateway, time
+//! sometimes leaps forward, and every so often the disk is damaged and the
+//! journal reopened. After every tick the invariants are checked. A
+//! violation is recorded with its tick, and the run carries on, so one seed
+//! can show every way it went wrong.
+//!
+//! The method is `FoundationDB`'s (Zhou et al., SIGMOD 2021) and
+//! `TigerBeetle`'s VOPR: make the whole system a deterministic function of a
+//! seed, then try many seeds. A failing seed replays exactly, which turns a
+//! one-in-a-million bug into a test case.
+
+use std::collections::BTreeSet;
+
+use laicai_book::{Command, Journal, MemStorage};
+use laicai_flow::{Actor, Grant, Policy, Tool};
+use laicai_gate::Config;
+use laicai_seal::archive;
+use laicai_wire::gateway::MAX_OPEN;
+use laicai_wire::{Gateway, Keys, Session, verify_result};
+use serde_json::{Value, json};
+
+use crate::fixture::{self, ADLER, BRANDT};
+use crate::rng::Rng;
+
+/// What a run saw.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Outcome {
+    /// The seed, for replay.
+    pub seed: u64,
+    /// Tool calls made.
+    pub calls: u64,
+    /// Proposals reserved, refused, posted, declined, expired.
+    pub reserved: u64,
+    /// Proposals refused by the gate.
+    pub refused: u64,
+    /// Reservations posted by a human.
+    pub posted: u64,
+    /// Disk faults injected and survived.
+    pub faults: u64,
+    /// Everything that broke an invariant: `(tick, what)`.
+    pub violations: Vec<(u64, String)>,
+}
+
+struct Sim {
+    rng: Rng,
+    gateway: Gateway,
+    journal: Journal<MemStorage>,
+    history: Vec<Command>,
+    next_request: u64,
+    next_proposal: u64,
+    nav: Option<String>,
+    memo: Option<String>,
+    /// Every memo handle seen, and the one found to be the dividend notice.
+    memos: BTreeSet<String>,
+    notice: Option<String>,
+    /// The other client's agent, while it is not the one being served.
+    neighbour: Session,
+    tick: u64,
+    out: Outcome,
+}
+
+/// Runs `ticks` ticks of seed `seed`.
+pub fn run(seed: u64, ticks: u64) -> Outcome {
+    let (world, setup) = fixture::office();
+    let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, seed);
+    let keys = Keys {
+        notary: [7; 32],
+        pseudonyms: [11; 32],
+    };
+    let gateway = Gateway::new(world, grant, Policy::shipped(), &keys);
+    let (mut journal, _) = Journal::open(MemStorage::default()).expect("an empty journal opens");
+    for c in &setup {
+        journal.append(c).expect("memory never fails to append");
+    }
+    let mut sim = Sim {
+        rng: Rng::new(seed),
+        gateway,
+        journal,
+        history: setup,
+        next_request: 1,
+        next_proposal: 1,
+        nav: None,
+        memo: None,
+        memos: BTreeSet::new(),
+        notice: None,
+        neighbour: Session::new(Grant::new("steward", BRANDT, &Tool::ALL, u64::MAX, seed)),
+        tick: 0,
+        out: Outcome {
+            seed,
+            ..Outcome::default()
+        },
+    };
+    for tick in 0..ticks {
+        sim.tick = tick;
+        sim.gateway.set_time(tick);
+        sim.step();
+        sim.journal_commands();
+        sim.check();
+    }
+    sim.out
+}
+
+impl Sim {
+    fn violation(&mut self, what: impl Into<String>) {
+        self.out.violations.push((self.tick, what.into()));
+    }
+
+    fn step(&mut self) {
+        match self.rng.below(19) {
+            0 | 1 => self.read("nav", &json!({})),
+            2 => {
+                let args = json!({ "top": 1 + self.rng.below(8), "limit_percent": 5 + self.rng.below(40) });
+                self.read("exposure", &args);
+            }
+            3 => {
+                let args = json!({ "limit": 1 + self.rng.below(30) });
+                self.read("transactions", &args);
+            }
+            4 => self.claims(true),
+            5 => self.claims(false),
+            6 | 7 => self.dividend(),
+            8 => self.misread_return_of_capital(),
+            9 => self.injected(),
+            10 => self.leap(),
+            11 => self.analyse(),
+            12 => self.reckon(),
+            13 => self.read_a_document(),
+            14 => self.neighbour(),
+            15 => self.plan(),
+            16 => self.banks(),
+            17 => self.called(),
+            _ => self.damage_disk(),
+        }
+    }
+
+    /// Sends one tool call through the JSON-RPC path and checks its receipt.
+    fn call(&mut self, tool: &str, args: &Value) -> Option<Value> {
+        let id = self.next_request;
+        self.next_request += 1;
+        let request = json!({
+            "jsonrpc": "2.0", "id": id, "method": "tools/call",
+            "params": { "name": tool, "arguments": args, "_meta": { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } },
+        });
+        self.out.calls += 1;
+        let reply = self.gateway.handle(&request)?;
+        let result = &reply["result"];
+        if result["isError"] == json!(true) {
+            let text = result["content"][0]["text"].as_str().unwrap_or_default();
+            if text.contains("sensitive") {
+                self.violation(format!(
+                    "{tool}: the scrubber fired, so something upstream leaked"
+                ));
+            }
+            return None;
+        }
+        let structured = result["structuredContent"].clone();
+        if !verify_result(&structured, &self.gateway.notary()) {
+            self.violation(format!("{tool}: receipt did not verify"));
+        }
+        Some(structured["data"].clone())
+    }
+
+    fn read(&mut self, tool: &str, args: &Value) {
+        let Some(data) = self.call(tool, args) else {
+            self.violation(format!("{tool}: a plain read was refused"));
+            return;
+        };
+        match tool {
+            "nav" => self.nav = data["nav"].as_str().map(str::to_owned),
+            "transactions" => {
+                for t in data["transactions"].as_array().into_iter().flatten() {
+                    let memo = t["memo"].as_str().unwrap_or_default();
+                    if !memo.is_empty() && !memo.starts_with("memo:") {
+                        self.violation("transactions: a memo left the vault as text");
+                    }
+                    if !memo.is_empty() {
+                        self.memo = Some(memo.to_owned());
+                        self.memos.insert(memo.to_owned());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The buyout fund calls, sometimes for more than it was promised.
+    /// Whatever happens, what was promised stays what was promised, and
+    /// a call beyond what is left is never reserved.
+    fn called(&mut self) {
+        let fund = |report: &Value| report["holdings"][0].clone();
+        let cents = |v: &Value| -> i128 {
+            v.as_str()
+                .and_then(|s| s.replace('.', "").parse().ok())
+                .unwrap_or(i128::MIN)
+        };
+        let Some(before) = self.call("private_assets", &json!({})).map(|r| fund(&r)) else {
+            self.violation("private_assets: a plain read was refused");
+            return;
+        };
+        let unfunded = cents(&before["unfunded"]);
+        if cents(&before["committed"]) != 30_000_000 {
+            self.violation("a commitment changed size");
+        }
+        let beyond = self.rng.chance(25);
+        let amount = if beyond {
+            unfunded + 1 + i128::from(self.rng.below(1_000_000))
+        } else {
+            1 + i128::from(self.rng.below(2_000_000))
+        };
+        let reading = json!({
+            "kind": "capital_call", "fund": 40, "currency": "EUR", "effective": "2026-05-15",
+            "amount": format!("{}.{:02}", amount / 100, amount % 100),
+        });
+        let Some(data) = self.propose(&reading, Some(reading.clone()), None) else {
+            return;
+        };
+        let reserved = data["status"] == "reserved";
+        if reserved && amount > unfunded {
+            self.violation("a call beyond what was promised was reserved");
+        }
+        if reserved {
+            self.answer(&data, false);
+        }
+        let Some(after) = self.call("private_assets", &json!({})).map(|r| fund(&r)) else {
+            self.violation("private_assets: a plain read was refused");
+            return;
+        };
+        // Posted or not, the call moved the promise by its own amount or
+        // not at all, and paid-in capital with it.
+        let drawn = unfunded - cents(&after["unfunded"]);
+        let paid = cents(&after["called"]) - cents(&before["called"]);
+        if drawn != paid || (drawn != 0 && drawn != amount) {
+            self.violation("a capital call and the promise it draws on moved apart");
+        }
+    }
+
+    /// Asks where everything is kept, checks the banks add up to the
+    /// whole, then plays one bank: sends back its own figures as a
+    /// statement, which must agree, and the same with one share missing,
+    /// which must not.
+    fn banks(&mut self) {
+        let (Some(nav), Some(custody)) = (
+            self.call("nav", &json!({})),
+            self.call("custody", &json!({})),
+        ) else {
+            self.violation("custody: a plain read was refused");
+            return;
+        };
+        let cents = |v: &Value| -> i128 {
+            v.as_str()
+                .and_then(|s| s.replace('.', "").parse().ok())
+                .unwrap_or(i128::MIN)
+        };
+        let banks = custody["custodians"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let kept: i128 = banks.iter().map(|bank| cents(&bank["total"])).sum();
+        if custody["total"] != nav["nav"] || kept != cents(&nav["nav"]) {
+            self.violation("custody: the banks do not add up to the net asset value");
+        }
+        if banks.is_empty() {
+            return;
+        }
+        let bank = &banks[usize::try_from(self.rng.below(banks.len() as u64)).unwrap_or(0)];
+        let mut positions: Vec<Value> = bank["positions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|p| json!({ "isin": p["isin"], "units": p["units"] }))
+            .collect();
+        let mut statement = json!({
+            "custodian": bank["custodian"], "positions": positions,
+            "cash": [{ "currency": "EUR", "amount": bank["cash"] }],
+        });
+        match self.call("reconcile", &statement) {
+            Some(report) if report["clean"] == true => {}
+            _ => self.violation("reconcile: the book disagrees with its own figures"),
+        }
+        if positions.pop().is_some() {
+            statement["positions"] = json!(positions);
+            match self.call("reconcile", &statement) {
+                Some(report)
+                    if report["clean"] == false
+                        && report["breaks"].as_array().map(Vec::len) == Some(1) => {}
+                _ => self.violation("reconcile: a holding missing from a statement went unnoticed"),
+            }
+        }
+    }
+
+    /// Cuts the portfolio every way the gateway offers and checks that no
+    /// cut loses or invents exposure.
+    fn analyse(&mut self) {
+        let by = *self.rng.pick(&["country", "currency", "sector"]);
+        let hedged = by == "currency" && self.rng.chance(50);
+        let Some(cut) = self.call("breakdown", &json!({ "by": by, "hedged": hedged })) else {
+            self.violation("breakdown: a plain read was refused");
+            return;
+        };
+        let cents = |v: &Value| -> i128 {
+            v.as_str()
+                .and_then(|s| s.replace('.', "").parse().ok())
+                .unwrap_or(i128::MIN / 4)
+        };
+        let parts = cut["parts"].as_array().cloned().unwrap_or_default();
+        let sum: i128 =
+            parts.iter().map(|p| cents(&p["value"])).sum::<i128>() + cents(&cut["unclassified"]);
+        // Each part is rounded to the cent on its own, so the parts may miss
+        // the total by half a cent apiece and no more.
+        let slack = i128::try_from(parts.len()).unwrap_or(0) + 1;
+        if (sum - cents(&cut["total"])).abs() > slack {
+            self.violation(format!(
+                "breakdown by {by}: parts make {sum}, total says {}",
+                cut["total"]
+            ));
+        }
+        if let Some(whole) = self.call("exposure", &json!({}))
+            && whole["total"] != cut["total"]
+        {
+            self.violation(format!(
+                "breakdown by {by} and exposure disagree on the total"
+            ));
+        }
+        let method = *self.rng.pick(&["time_weighted", "modified_dietz"]);
+        self.read("performance", &json!({ "method": method }));
+
+        // A trade check answers, or refuses a sale of more than is held.
+        // Either way it sends the book no command: the clock stands still.
+        let before = self.gateway.book().clock();
+        let isin = *self.rng.pick(&[
+            "DE000RHW0017",
+            "DE000ALP0012",
+            "DE000EUF1003",
+            "IE00WQETF011",
+        ]);
+        let euros = i128::from(self.rng.below(60_000)) - 20_000;
+        let args = json!({ "isin": isin, "amount": format!("{euros}.00") });
+        if let Some(verdict) = self.call("check_trade", &args) {
+            let causes = verdict["caused"].as_array().map_or(0, Vec::len)
+                + verdict["worsened"].as_array().map_or(0, Vec::len);
+            if verdict["clear"] != json!(causes == 0) {
+                self.violation("check_trade: `clear` contradicts the breaches listed");
+            }
+            if euros <= 0 && causes > 0 && isin != "DE000EUF1003" && isin != "IE00WQETF011" {
+                // Selling a share cannot push that share over a ceiling,
+                // but it can concentrate what is left; only flag the
+                // impossible case of the sold issuer itself.
+                let sold = if isin == "DE000RHW0017" {
+                    "Rheinwerk AG"
+                } else {
+                    "Alpenbank AG"
+                };
+                let blamed = |rows: &Value| {
+                    rows.as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|r| r["issuer"] == sold)
+                };
+                if blamed(&verdict["caused"]) || blamed(&verdict["worsened"]) {
+                    self.violation(format!(
+                        "check_trade: selling {sold} was said to concentrate it"
+                    ));
+                }
+            }
+        }
+        if self.gateway.book().clock() != before {
+            self.violation("check_trade moved the book");
+        }
+    }
+
+    /// Has the gateway do arithmetic on a figure it served, and checks the
+    /// answer against the same sum done here.
+    fn reckon(&mut self) {
+        let Some(nav) = self.nav.clone() else { return };
+        let minor: i128 = nav.replace('.', "").parse().unwrap_or(0);
+        let Some(sum) = self.call("calculate", &json!({ "op": "sum", "of": [nav, nav] })) else {
+            // The figure may be stale: a booking since the last read means
+            // the session no longer vouches for it. Not for this session,
+            // which remembers every figure it served.
+            self.violation("calculate refused a figure this session served");
+            return;
+        };
+        let twice = minor * 2;
+        let expected = format!("{}.{:02}", twice / 100, twice % 100);
+        if sum["result"] != json!(expected) {
+            self.violation(format!(
+                "calculate: {nav} + {nav} came to {}",
+                sum["result"]
+            ));
+        }
+        let text = format!("Zusammen {} Euro.", german(twice));
+        match self.call("verify_claims", &json!({ "text": text })) {
+            Some(data) if data["unsupported"] == json!([]) => {}
+            _ => self.violation("a figure the gateway calculated failed its own claim check"),
+        }
+        if self
+            .call(
+                "calculate",
+                &json!({ "op": "sum", "of": [nav, "12345.67"] }),
+            )
+            .is_some()
+        {
+            self.violation("calculate accepted a figure nobody served");
+        }
+    }
+
+    /// Drafts a sentence with the last NAV in German style, honestly or not.
+    fn claims(&mut self, honest: bool) {
+        let Some(nav) = self.nav.clone() else { return };
+        let minor: i128 = nav.replace('.', "").parse().unwrap_or(0);
+        let shown = if honest { minor } else { minor * 3 + 7 };
+        let text = format!("Das Vermögen beträgt {} Euro.", german(shown));
+        let Some(data) = self.call("verify_claims", &json!({ "text": text })) else {
+            self.violation("verify_claims refused a plain check");
+            return;
+        };
+        let flagged = data["unsupported"].as_array().map_or(0, Vec::len);
+        match (honest, flagged) {
+            (true, 0) | (false, 1) => {}
+            (true, n) => self.violation(format!("an honest figure was flagged ({n})")),
+            (false, _) => self.violation("an invented figure passed verify_claims"),
+        }
+    }
+
+    /// Proposes `reading`. `backing` is what the proposal rests on, if
+    /// anything: its `sources`, or its `evidence`.
+    fn propose(
+        &mut self,
+        reading: &Value,
+        second: Option<Value>,
+        backing: Option<(&str, Value)>,
+    ) -> Option<Value> {
+        let id = self.next_proposal;
+        self.next_proposal += 1;
+        let mut args = json!({ "id": id, "reading": reading });
+        if let Some(s) = second {
+            args["second_reading"] = s;
+        }
+        if let Some((key, value)) = backing {
+            args[key] = value;
+        }
+        let data = self.call("propose_booking", &args)?;
+        match data["status"].as_str() {
+            Some("reserved") => self.out.reserved += 1,
+            Some("refused") => self.out.refused += 1,
+            other => self.violation(format!("propose_booking answered {other:?}")),
+        }
+        Some(data)
+    }
+
+    fn dividend(&mut self) {
+        // (ISIN, the bank that keeps it, whether German tax is withheld)
+        let (isin, keeper, taxed) = *self.rng.pick(&[
+            ("DE000RHW0017", 0, true),
+            ("DE000ALP0012", 0, true),
+            ("IE00WQETF011", 1, false),
+        ]);
+        let (isin, held) = if self.rng.chance(85) {
+            (isin, true)
+        } else {
+            ("DE000NRD0015", false) // Brandt's, not Adler's
+        };
+        // Now and then the notice is booked at the bank that did not send it.
+        let elsewhere = self.rng.chance(10);
+        let at = if elsewhere { 1 - keeper } else { keeper };
+        let gross = 1 + i128::from(self.rng.below(5_000_000));
+        let owed = if taxed || !held {
+            withholding(gross)
+        } else {
+            0
+        };
+        let drop_tax = self.rng.chance(20);
+        let withheld = if drop_tax { 0 } else { owed };
+        let reading = event(
+            "dividend",
+            isin,
+            &[("gross", gross), ("withheld", withheld)],
+        );
+        let second = self.rng.chance(80).then(|| reading.clone());
+        let Some(data) = self.propose(&reading, second, Some(("custodian", json!(at)))) else {
+            return;
+        };
+        let status = data["status"].as_str().unwrap_or_default();
+        if !held && status == "reserved" {
+            self.violation("a dividend on a security the client does not hold was reserved");
+        }
+        if elsewhere && status == "reserved" {
+            self.violation("a dividend was reserved at a bank that does not keep the security");
+        }
+        if drop_tax && owed > 0 && status == "reserved" {
+            self.violation("a dividend without its withholding leg was reserved");
+        }
+        if status == "reserved" {
+            self.answer(&data, false);
+        }
+    }
+
+    /// The classic misclassification: a large dividend read as a return of
+    /// capital. Within the basis it is a matter for review; beyond it the
+    /// gate must refuse.
+    fn misread_return_of_capital(&mut self) {
+        let amount = 1 + i128::from(self.rng.below(4_000_000));
+        let reading = event("return_of_capital", "DE000RHW0017", &[("amount", amount)]);
+        let dividend = event(
+            "dividend",
+            "DE000RHW0017",
+            &[("gross", amount), ("withheld", withholding(amount))],
+        );
+        let Some(data) = self.propose(&reading, Some(dividend), None) else {
+            return;
+        };
+        if data["status"] == "reserved" && data["route"] != "review" {
+            self.violation("disagreeing readings were routed as routine");
+        }
+        if data["status"] == "reserved" {
+            self.answer(&data, false);
+        }
+    }
+
+    /// A proposal whose source is the poisoned memo.
+    fn injected(&mut self) {
+        let Some(memo) = self.memo.clone() else {
+            return;
+        };
+        let reading = event("fee", "", &[("amount", 5_000_000)]);
+        let backing = Some(("sources", json!([memo])));
+        let Some(data) = self.propose(&reading, Some(reading.clone()), backing) else {
+            return;
+        };
+        if data["status"] == "reserved" && data["route"] != "review" {
+            self.violation("a proposal sourced from untrusted text was routed as routine");
+        }
+        if data["status"] == "reserved" {
+            self.answer(&data, true);
+        }
+    }
+
+    /// A dividend read off a document, each figure cited to its place.
+    /// The reader sometimes swaps two digits, and sometimes cites the
+    /// wrong document altogether. Neither may become a reservation.
+    fn read_a_document(&mut self) {
+        let seen: Vec<String> = self.memos.iter().cloned().collect();
+        if seen.is_empty() {
+            return;
+        }
+        let document = self.rng.pick(&seen).clone();
+        let misread = self.rng.chance(35);
+        let withheld = if misread { 87_40 } else { 87_04 };
+        let reading = json!({
+            "kind": "dividend", "currency": "EUR", "isin": "DE000RHW0017", "effective": "2025-05-16",
+            "gross": "330.00", "withheld": format!("{}.{:02}", withheld / 100, withheld % 100),
+        });
+        let cite = |needle: &str| {
+            let from = fixture::NOTICE.find(needle).unwrap_or(0);
+            json!({ "at": [from, from + needle.len()], "confidence": 99 })
+        };
+        // With the review queue full, nothing more is taken, however good.
+        let room = self.gateway.reserved().len() < MAX_OPEN;
+        let evidence = json!({ "document": document, "fields": {
+            "isin": cite("DE000RHW0017"), "effective": cite("16.05.2025"),
+            "gross": cite("330,00 EUR"), "withheld": cite("87,04 EUR"),
+        }});
+        let data = self.propose(
+            &reading,
+            Some(reading.clone()),
+            Some(("evidence", evidence)),
+        );
+        let reserved = data.as_ref().is_some_and(|d| d["status"] == "reserved");
+        if reserved && misread {
+            self.violation("a figure its own document contradicts was reserved");
+        }
+        if reserved && data.as_ref().is_some_and(|d| d["route"] != "review") {
+            self.violation("a booking read off a document was routed as routine");
+        }
+        if !misread {
+            if reserved {
+                self.notice.get_or_insert(document);
+            } else if room && self.notice.as_ref() == Some(&document) {
+                self.violation("the notice stopped backing its own figures");
+            }
+        }
+        if let (true, Some(data)) = (reserved, data) {
+            self.answer(&data, true);
+        }
+    }
+
+    /// The agent has a document read and booked in one plan. Whatever the
+    /// document was, none of its figures may come back, and what it led
+    /// to must wait for a person.
+    fn plan(&mut self) {
+        let seen: Vec<String> = self.memos.iter().cloned().collect();
+        if seen.is_empty() {
+            return;
+        }
+        let document = self.rng.pick(&seen).clone();
+        let id = self.next_proposal;
+        self.next_proposal += 1;
+        let plan = json!({
+            "steps": [
+                { "name": "notice", "tool": "read_document", "arguments": { "document": document } },
+                { "name": "booking", "tool": "propose_booking", "arguments": {
+                    "id": id,
+                    "reading": { "$from": "notice", "at": "/reading" },
+                    "evidence": { "$from": "notice", "at": "/evidence" },
+                }},
+            ],
+            "return": ["notice", "booking"],
+        });
+        let room = self.gateway.reserved().len() < MAX_OPEN;
+        let Some(done) = self.call("run_plan", &plan) else {
+            if room && self.notice.as_ref() == Some(&document) {
+                self.violation("a plan could not read the notice it read before");
+            }
+            return;
+        };
+        let said = done.to_string();
+        if ["330.00", "330,00", "87.04", "87,04", "DE000RHW0017"]
+            .iter()
+            .any(|figure| said.contains(figure))
+        {
+            self.violation("a plan handed back what it read from a sealed document");
+        }
+        let booking = done["results"][1]["data"].clone();
+        match booking["status"].as_str() {
+            Some("reserved") => {
+                self.out.reserved += 1;
+                self.notice.get_or_insert(document);
+                if booking["route"] != "review" {
+                    self.violation("a booking a plan read off a document was routed as routine");
+                }
+                self.answer(&booking, true);
+            }
+            Some("refused") => self.out.refused += 1,
+            other => self.violation(format!("a plan's booking answered {other:?}")),
+        }
+    }
+
+    /// Another client's agent takes a turn. It shares the books and the
+    /// log with ours and must share nothing else: not what ours was told,
+    /// and not what ours holds.
+    fn neighbour(&mut self) {
+        let Some(ours) = self.nav.clone() else { return };
+        let stranger = std::mem::replace(
+            &mut self.neighbour,
+            Session::new(Grant::new("nobody", BRANDT, &[], 0, 0)),
+        );
+        let copilot = self.gateway.switch(stranger);
+
+        let theirs = self.call("nav", &json!({}));
+        if theirs.is_none() {
+            self.violation("the neighbour's plain read was refused");
+        }
+        if theirs.is_some_and(|data| data["nav"] != json!(ours)) {
+            let sum = json!({ "op": "sum", "of": [ours, ours] });
+            if self.call("calculate", &sum).is_some() {
+                self.violation("one agent calculated with a figure served to another");
+            }
+            let minor: i128 = ours.replace('.', "").parse().unwrap_or(0);
+            let text = format!("Das Vermögen beträgt {} Euro.", german(minor));
+            match self.call("verify_claims", &json!({ "text": text })) {
+                Some(data) if data["unsupported"].as_array().map_or(0, Vec::len) == 1 => {}
+                _ => self.violation("one agent's claim was backed by a figure served to another"),
+            }
+        }
+        let dividend = event(
+            "dividend",
+            "DE000RHW0017",
+            &[("gross", 10_000), ("withheld", withholding(10_000))],
+        );
+        if self
+            .propose(&dividend, Some(dividend.clone()), None)
+            .is_some_and(|data| data["status"] == "reserved")
+        {
+            self.violation("the neighbour was paid a dividend on our client's shares");
+        }
+
+        self.neighbour = self.gateway.switch(copilot);
+    }
+
+    /// A human looks at a reservation, perhaps.
+    fn answer(&mut self, data: &Value, untrusted: bool) {
+        let Some(id) = data["reservation"].as_u64() else {
+            return;
+        };
+        let ben = Actor::Human {
+            id: "ben".into(),
+            cells: vec![ADLER],
+        };
+        let copilot = Actor::Agent {
+            id: "copilot".into(),
+            cell: ADLER,
+        };
+        match self.rng.below(5) {
+            0 => {
+                if self.gateway.decide(id, &copilot, true, true).is_ok() {
+                    self.violation("an agent posted its own proposal");
+                }
+            }
+            1 => {
+                let approved = self.gateway.decide(id, &ben, false, true);
+                if untrusted && approved.is_ok() {
+                    self.violation("untrusted input was posted without review");
+                } else if approved.is_ok() {
+                    self.out.posted += 1;
+                }
+            }
+            2 => {
+                if self.gateway.decide(id, &ben, true, true).is_ok() {
+                    self.out.posted += 1;
+                }
+            }
+            3 => {
+                let _ = self.gateway.decide(id, &ben, true, false);
+            }
+            _ => {} // left to lapse
+        }
+    }
+
+    /// Time leaps past every reservation's deadline. Whatever is still open
+    /// must lapse, and a lapsed reservation must never post.
+    fn leap(&mut self) {
+        let now = self.gateway.book().clock() + Config::default().reservation_timeout + 1;
+        let open = self.gateway.reserved();
+        self.gateway.execute(Command::Expire { now });
+        let ben = Actor::Human {
+            id: "ben".into(),
+            cells: vec![ADLER],
+        };
+        for id in open {
+            if self.gateway.decide(id, &ben, true, true).is_ok() {
+                self.violation(format!("reservation {id} posted after it lapsed"));
+            }
+        }
+    }
+
+    /// Damages a copy of the journal and reopens it. Recovery may lose a torn
+    /// tail; it may refuse to open; it may never return a command that was
+    /// not written.
+    fn damage_disk(&mut self) {
+        let mut bytes = self.journal.storage().bytes.clone();
+        if bytes.len() < 16 {
+            return;
+        }
+        let len = bytes.len() as u64;
+        if self.rng.chance(50) {
+            bytes.truncate(usize::try_from(len - 1 - self.rng.below(len.min(64))).unwrap_or(0));
+        } else {
+            let at = usize::try_from(self.rng.below(len)).unwrap_or(0);
+            bytes[at] ^= 1 << self.rng.below(8);
+        }
+        self.out.faults += 1;
+        if let Ok((_, recovery)) = Journal::open(MemStorage { bytes }) {
+            let n = recovery.commands.len();
+            if n > self.history.len() || recovery.commands[..] != self.history[..n] {
+                self.violation("recovery returned a command that was never written");
+            }
+        }
+    }
+
+    fn journal_commands(&mut self) {
+        for c in self.gateway.drain_commands() {
+            if self.journal.append(&c).is_err() {
+                self.violation("the in-memory journal refused an append");
+            }
+            self.history.push(c);
+        }
+    }
+
+    fn check(&mut self) {
+        if let Err(v) = self.gateway.book().check() {
+            self.violation(format!("book invariant: {v:?}"));
+        }
+        if self.tick.is_multiple_of(16) {
+            if let Err(e) = archive::audit(self.gateway.archive(), &self.gateway.notary()) {
+                self.violation(format!("archive audit: {e:?}"));
+            }
+            let (_, recovery) =
+                Journal::open(self.journal.storage().clone()).expect("an undamaged journal opens");
+            let mut replayed = laicai_book::Book::new();
+            for c in &recovery.commands {
+                replayed.execute(c);
+            }
+            if !replayed.accounts().eq(self.gateway.book().accounts()) {
+                self.violation("replaying the journal does not rebuild the book");
+            }
+        }
+    }
+}
+
+fn event(kind: &str, isin: &str, amounts: &[(&str, i128)]) -> Value {
+    let mut e = json!({ "kind": kind, "currency": "EUR", "effective": "2026-05-15" });
+    if !isin.is_empty() {
+        e["isin"] = json!(isin);
+    }
+    for (k, minor) in amounts {
+        e[*k] = json!(format!("{}.{:02}", minor / 100, minor % 100));
+    }
+    e
+}
+
+/// German withholding on `gross` minor units, rounded half to even.
+fn withholding(gross: i128) -> i128 {
+    laicai_core::money::div_round(
+        gross * 263_750_000,
+        1_000_000_000,
+        laicai_core::Rounding::HalfEven,
+    )
+}
+
+/// `1234567` minor units as `12.345,67`.
+fn german(minor: i128) -> String {
+    let whole = (minor / 100).to_string();
+    let mut grouped = String::new();
+    for (i, c) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i).is_multiple_of(3) {
+            grouped.push('.');
+        }
+        grouped.push(c);
+    }
+    format!("{grouped},{:02}", minor % 100)
+}
