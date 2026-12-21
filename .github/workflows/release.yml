@@ -1,0 +1,72 @@
+name: release
+
+# A tag starting with v builds the binaries, proves each can be rebuilt
+# to the same bytes, attests where it was built, and leaves a draft
+# release for a person to read and publish.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-15, target: aarch64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - name: Build
+        run: |
+          . scripts/release-flags.sh
+          RUSTFLAGS=$(release_flags "$(pwd -P)") cargo build --release --locked -p laicai --target "$TARGET"
+          cp "target/$TARGET/release/laicai" "laicai-$TARGET"
+          shasum -a 256 "laicai-$TARGET" > "laicai-$TARGET.sha256"
+      - name: Rebuild twice elsewhere and compare
+        run: test "$(scripts/reproduce.sh)" = "$(cut -d' ' -f1 "laicai-$TARGET.sha256")"
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: laicai-${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: laicai-${{ matrix.target }}
+          path: laicai-${{ matrix.target }}*
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      # Every crate the binary is made of, with versions and checksums,
+      # read from Cargo.lock.
+      - uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: dist/laicai.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes dist/*

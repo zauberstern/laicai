@@ -1,0 +1,57 @@
+# laicai under systemd.
+#
+#   install -m 755 laicai /usr/local/bin/laicai
+#   install -m 644 packaging/laicai.service /etc/systemd/system/
+#   install -m 600 /dev/null /etc/laicai/env    # then put the three seeds in it
+#   systemctl enable --now laicai
+#
+# /etc/laicai/env holds LAICAI_ISSUER_SEED, LAICAI_NOTARY_SEED and
+# LAICAI_PSEUDONYM_SEED, one NAME=value per line.
+
+[Unit]
+Description=laicai, a gateway between AI agents and the books
+Documentation=https://github.com/zauberstern/laicai
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/laicai serve --listen 127.0.0.1:7878 \
+  --archive /var/lib/laicai/answers.log \
+  --journal /var/lib/laicai/books.journal
+EnvironmentFile=/etc/laicai/env
+DynamicUser=yes
+StateDirectory=laicai
+# An answer leaves only after its record is on disk, so a restart loses
+# nothing that was acknowledged. On the way back up the log is audited
+# and the journal replayed before the first request is taken.
+Restart=on-failure
+RestartSec=2
+
+# The server needs its state directory and one listening socket. It gets
+# nothing else.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
