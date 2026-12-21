@@ -1,0 +1,23 @@
+[package]
+name = "laicai-lens"
+description = "Exact fund look-through over a CSR graph, with incremental maintenance that provably matches full recomputation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+laicai-core.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "lookthrough"
+harness = false
+
+[lints]
+workspace = true
