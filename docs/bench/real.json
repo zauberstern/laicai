@@ -1,0 +1,228 @@
+{
+ "ledger": {
+  "balances_that_differ": {
+   "PostgreSQL": 0,
+   "SQLite": 0
+  },
+  "batch_p99": {
+   "PostgreSQL": {
+    "high_ns": 683982000,
+    "low_ns": 252910208,
+    "median_ns": 295269125,
+    "p": 0.42063492063492064,
+    "rounds": 5,
+    "times_high": 2.61,
+    "times_laicai": 1.04,
+    "times_low": 0.85
+   },
+   "SQLite": {
+    "high_ns": 2957132417,
+    "low_ns": 1807939458,
+    "median_ns": 2252278167,
+    "p": 0.007936507936507936,
+    "rounds": 5,
+    "times_high": 17.43,
+    "times_laicai": 7.94,
+    "times_low": 6.28
+   },
+   "laicai": {
+    "high_ns": 329862417,
+    "low_ns": 129226000,
+    "median_ns": 283804209,
+    "rounds": 5
+   }
+  },
+  "data": "PaySim, every transfer with a positive amount",
+  "post": {
+   "PostgreSQL": {
+    "high_ns": 152087376214,
+    "low_ns": 118586374100,
+    "median_ns": 124042627769,
+    "p": 0.007936507936507936,
+    "per_second": 51294,
+    "rounds": 5,
+    "times_high": 4.0,
+    "times_laicai": 2.78,
+    "times_low": 2.4
+   },
+   "SQLite": {
+    "high_ns": 406341462835,
+    "low_ns": 259556562297,
+    "median_ns": 351261638185,
+    "p": 0.007936507936507936,
+    "per_second": 18114,
+    "rounds": 5,
+    "times_high": 11.34,
+    "times_laicai": 7.88,
+    "times_low": 5.83
+   },
+   "laicai": {
+    "high_ns": 50347489875,
+    "low_ns": 30986591792,
+    "median_ns": 44557058542,
+    "per_second": 142797,
+    "rounds": 5
+   }
+  },
+  "rounds": 5,
+  "shape": {
+   "accounts": 9073900,
+   "batch": 8190,
+   "transfers": 6362604
+  },
+  "versions": {
+   "PostgreSQL": "18.7 (Homebrew)",
+   "SQLite": "3.54.1"
+  }
+ },
+ "look_through": {
+  "agreement": {
+   "DuckDB": {
+    "lines_apart_by_more_than_a_cent": 0,
+    "widest_gap_cents": 1
+   },
+   "PostgreSQL": {
+    "lines_apart_by_more_than_a_cent": 0,
+    "widest_gap_cents": 1
+   },
+   "SQLite": {
+    "lines_apart_by_more_than_a_cent": 0,
+    "widest_gap_cents": 1
+   }
+  },
+  "ask_median": {
+   "DuckDB": {
+    "high_ns": 4948812,
+    "low_ns": 4763052,
+    "median_ns": 4869937,
+    "p": 1.082508822446903e-05,
+    "rounds": 10,
+    "times_high": 17.58,
+    "times_laicai": 17.3,
+    "times_low": 16.86
+   },
+   "PostgreSQL": {
+    "high_ns": 9576416,
+    "low_ns": 9144833,
+    "median_ns": 9403104,
+    "p": 1.082508822446903e-05,
+    "rounds": 10,
+    "times_high": 34.03,
+    "times_laicai": 33.4,
+    "times_low": 32.43
+   },
+   "SQLite": {
+    "high_ns": 2313104,
+    "low_ns": 2297271,
+    "median_ns": 2301000,
+    "p": 1.082508822446903e-05,
+    "rounds": 10,
+    "times_high": 8.22,
+    "times_laicai": 8.17,
+    "times_low": 8.06
+   },
+   "laicai": {
+    "high_ns": 285667,
+    "low_ns": 280458,
+    "median_ns": 281542,
+    "rounds": 10
+   }
+  },
+  "ask_p99": {
+   "DuckDB": {
+    "high_ns": 9066854,
+    "low_ns": 6001584,
+    "median_ns": 7174646,
+    "p": 1.082508822446903e-05,
+    "rounds": 10,
+    "times_high": 8.69,
+    "times_laicai": 6.86,
+    "times_low": 5.72
+   },
+   "PostgreSQL": {
+    "high_ns": 37442521,
+    "low_ns": 34859562,
+    "median_ns": 36091771,
+    "p": 1.082508822446903e-05,
+    "rounds": 10,
+    "times_high": 35.8,
+    "times_laicai": 34.51,
+    "times_low": 33.66
+   },
+   "SQLite": {
+    "high_ns": 8818875,
+    "low_ns": 8667666,
+    "median_ns": 8756874,
+    "p": 1.082508822446903e-05,
+    "rounds": 10,
+    "times_high": 8.59,
+    "times_laicai": 8.37,
+    "times_low": 8.26
+   },
+   "laicai": {
+    "high_ns": 1055604,
+    "low_ns": 1021438,
+    "median_ns": 1045938,
+    "rounds": 10
+   }
+  },
+  "data": "SEC Form N-PORT, 2025 Q2, long USD holdings",
+  "flatten": {
+   "DuckDB": {
+    "high_ns": 940458479,
+    "low_ns": 777492521,
+    "median_ns": 802176229,
+    "p": 1.082508822446903e-05,
+    "rounds": 10,
+    "times_high": 0.72,
+    "times_laicai": 0.62,
+    "times_low": 0.6
+   },
+   "PostgreSQL": {
+    "high_ns": 15037274750,
+    "low_ns": 14469547709,
+    "median_ns": 14766601625,
+    "p": 1.082508822446903e-05,
+    "rounds": 10,
+    "times_high": 11.57,
+    "times_laicai": 11.34,
+    "times_low": 11.03
+   },
+   "SQLite": {
+    "high_ns": 9947384292,
+    "low_ns": 9556845292,
+    "median_ns": 9827455125,
+    "p": 1.082508822446903e-05,
+    "rounds": 10,
+    "times_high": 7.65,
+    "times_laicai": 7.55,
+    "times_low": 7.3
+   },
+   "laicai": {
+    "high_ns": 1316921937,
+    "low_ns": 1298514896,
+    "median_ns": 1301794375,
+    "rounds": 10
+   }
+  },
+  "rounds": 10,
+  "shape": {
+   "clients": 1000,
+   "funds": 12921,
+   "holdings": 2690319,
+   "instruments": 667361,
+   "issuers": 654440,
+   "leaves": 7716941
+  },
+  "versions": {
+   "DuckDB": "2.0.1",
+   "PostgreSQL": "18.7 (Homebrew)",
+   "SQLite": "3.54.1"
+  }
+ },
+ "machine": {
+  "cpu": "Apple M2",
+  "os": "Darwin 27.2.0",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+ }
+}
