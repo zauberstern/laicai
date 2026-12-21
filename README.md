@@ -359,12 +359,13 @@ of ours you could not reproduce. Questions go to
 [`SUPPORT.md`](SUPPORT.md) says what goes where. Security issues go to
 [`SECURITY.md`](SECURITY.md), not the issue tracker.
 
-## Licence and credit
+## License
 
-Use it for anything, commercial or not: change it, ship it, sell what
-you build on it. The one condition is credit. The code is under the
-[Apache License 2.0](LICENSE), which asks that the [`NOTICE`](NOTICE)
-file travel with whatever you distribute; the words, the paper and the
-artwork are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
-which asks for the same thing in a sentence. If you write about it,
-[`CITATION.cff`](CITATION.cff) has the reference.
+Copyright 2026 Kartik ([zauberstern](https://github.com/zauberstern)).
+
+Licensed under the [Apache License, Version 2.0](LICENSE). You may use,
+modify and distribute laicai for any purpose, including commercially,
+provided the [`NOTICE`](NOTICE) file is kept with what you distribute.
+Documentation and artwork are licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). To cite
+laicai, see [`CITATION.cff`](CITATION.cff).
