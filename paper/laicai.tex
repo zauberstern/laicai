@@ -1,0 +1,267 @@
+% Build: tectonic paper/laicai.tex   (TeX Gyre fonts ship with TeX; nothing to install)
+\documentclass[10pt,twocolumn]{article}
+\usepackage[a4paper,margin=18mm,columnsep=7mm]{geometry}
+\usepackage{fontspec}
+\setmainfont{texgyrepagella}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\setmonofont{texgyrecursor}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,Scale=0.95]
+\usepackage{microtype}
+\usepackage{xcolor}
+\definecolor{copper}{HTML}{B8693F}
+\definecolor{umber}{HTML}{5A2E17}
+\usepackage[colorlinks,linkcolor=umber,citecolor=umber,urlcolor=copper]{hyperref}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{titlesec}
+\titleformat{\section}{\large\itshape\color{umber}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\itshape\color{umber}}{\thesubsection}{0.6em}{}
+\usepackage[numbers,sort]{natbib}
+\setlength{\bibsep}{2pt}
+
+\title{\vspace{-8mm}\includegraphics[width=18mm]{../assets/brand/mark-256.png}\\[3mm]
+  {\Huge laicai}\\[2mm]
+  {\large\itshape Exact books for the age of agents}}
+\author{The laicai contributors}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Language-model agents are about to be given access to the books of wealth
+managers: reading positions, answering clients, and proposing the
+corporate-action bookings that are still largely keyed by hand. The books
+tolerate no approximation; the agents offer nothing else. We describe
+\emph{laicai}, a deterministic gateway that sits between agents speaking the
+Model Context Protocol and an exact double-entry ledger. It enforces
+accounting invariants in code rather than in prompts, keeps text written by
+third parties out of the model's reach, routes doubt to a person, and gives
+every answer a receipt that anyone holding one public key can verify. The
+whole system is a function of a seed, and we test it the way FoundationDB
+and TigerBeetle are tested: in a deterministic simulator with injected faults.
+Across 1\,000 seeds, 670\,000 tool calls and 29\,000 disk faults we observe no
+violation; removing a single accounting rule is caught on the first seed. An
+end-to-end call takes 35\,µs at the median, and a server that flushes every
+record to disk before answering serves 19\,000 requests a second to 256
+agents on a laptop.
+\end{abstract}
+
+\section{The problem}
+
+A family office's books are a few hundred accounts and a few thousand
+transfers a year, and every one of them must be right. The work around them
+is where an agent is valuable: explaining a quarter, finding the dividend
+nobody booked, drafting the client letter. It is also where an agent is
+dangerous, in three ways that prompting does not fix.
+
+\emph{It can be steered.} A payment memo is text written by a stranger; to
+a model, all text is potential instruction. Prompt-level defences reduce
+the success rate of injection but do not bound it, and an attacker gets
+unlimited attempts~\cite{mcpsecbench}.
+
+\emph{It is fluently wrong.} A model that rounds 4\,213\,775 to ``about 4.3
+million'' in a letter has not made an arithmetic error anyone will catch by
+reading.
+
+\emph{It has no memory anyone can audit.} When a client disputes what they
+were told, ``the model said so'' is not a record.
+
+\section{Design}
+
+We considered five architectures (a read-only proxy, an event-sourced
+ledger with guardrail prompts, a verifiable ledger database, a full
+dual-model quarantine, and a deterministic gateway) and chose the last,
+borrowing from each of the others the one idea it got right. The design
+record discusses the comparison; here we describe the result.
+
+The gateway is a stack of small crates with one-way dependencies, sized by
+Khononov's rule that strongly coupled components live close and distant
+ones share little~\cite{khononov}. Only the protocol layer knows MCP
+exists; only the accounting layer knows what an account is for.
+
+\subsection{An exact book}
+
+Amounts are \texttt{i128} counts of minor units; rates, unit quantities and
+weights have their own fixed scales; floating-point arithmetic is a compile
+error. Rounding happens once, by a named rule; allocation uses the
+largest-remainder method so parts always sum to the whole.
+
+The book adopts TigerBeetle's data model~\cite{tigerbeetle}: accounts with
+four running totals, transfers within one ledger, linked chains, and
+two-phase transfers that reserve, then post, void or lapse. Payment-systems
+practice calls this provisional and final settlement~\cite{turner}; laicai
+maps it directly onto \emph{agents propose, people post}. Each account
+belongs to a client \emph{cell}, and cross-cell transfers are refused by the
+book itself. Transfers carry an effective date beside the book timestamp,
+making the ledger bitemporal.
+
+The journal frames each command with a length and a BLAKE3 checksum and
+syncs before applying it. Recovery distinguishes a torn tail (dropped) from
+corruption followed by valid frames (refuse to open), following
+protocol-aware recovery~\cite{par}; a failed \texttt{fsync} poisons the
+journal permanently, since a retried sync proves nothing~\cite{fsync}.
+
+\subsection{Looking through funds}
+
+Exposure through funds of funds is a weighted reachability problem. We
+flatten the graph once into CSR arrays in topological order and compute a
+client's issuer exposure in a single multiply-accumulate pass. Unpublished
+weight goes to an explicit \texttt{UNMAPPED} issuer, and each flattened
+instrument's weights sum to exactly $10^9$ parts, so exposures sum to value.
+Because the view is linear, it is maintained incrementally in the manner of
+DBSP~\cite{dbsp}; a cost model after Enzyme~\cite{enzyme} chooses between
+delta, per-client rebuild and full recomputation, with correctness rules
+(new definitions, new kernel) overriding cost.
+
+\subsection{The accounting gate}
+
+Proposals are typed events (dividend, return of capital, split, fee). The
+gate checks that withholding is present and matches the statutory rate (a
+different rate is legitimate under treaties, so it routes to review rather
+than refusing), that capital returned does not exceed remaining basis
+\emph{including open reservations}, that splits conserve value within half
+a minor unit, and that the position exists. Following ExtractConf~\cite{extractconf},
+a proposal may carry two independent readings of its source document;
+disagreement routes to a person. The final proposal must fit a schema, but
+the reasoning that produces it is unconstrained, since format restrictions
+during reasoning measurably hurt accuracy~\cite{speakfreely}. A typestate
+chain (\texttt{Checked}$\to$\texttt{Reserved}$\to$approve or decline) makes the
+order of operations unskippable.
+
+\subsection{Labels, handles and policy}
+
+Every value carries a confidentiality and an integrity label that only
+tighten when combined, a reduction of FIDES~\cite{fides}. Third-party text
+is stored in a vault and reaches the agent as an opaque handle, the
+quarantine half of CaMeL~\cite{camel}; a proposal that cites one is
+untrusted, never routine, and cannot post unless the reviewer attests that
+they read it. Outputs are minimised to each tool's declared fields after
+AirGapAgent~\cite{airgap}, identifiers become keyed pseudonyms, and a final
+byte-level scan withholds any answer containing a registered sensitive
+string. Authorisation is a Cedar policy~\cite{cedar}, deny by default, with
+\texttt{forbid} rules for the lines no permit may cross. Agents hold
+short-lived ed25519 capabilities naming one cell and a set of tools.
+
+\subsection{Receipts}
+
+Every answer is appended to an RFC~9162 Merkle tree~\cite{rfc9162,crosby}
+and the head is signed. A receipt carries an inclusion proof, the signed
+head, and a freshness proof in the style of GlassDB~\cite{glassdb}: each
+head also commits to a sorted map from question to latest answer, so a
+receipt shows its answer had not been superseded. Answers are canonicalised
+by RFC~8785~\cite{rfc8785} before hashing, and every hash is domain-separated.
+A \texttt{verify\_claims} tool then checks each number in an agent's prose
+against the figures it was served, at the precision written, reading
+German and English notations and skipping dates and identifiers.
+
+A notary that signs two histories is caught by a \emph{witness}: a second
+key that countersigns a head only on a proof that it extends the last head
+the witness signed. Two heads of one size with different roots are, in
+themselves, evidence. A restarted gateway audits its archive and carries
+the same log on, so a deployment has one history and not one per process.
+A second verifier, a single file of dependency-free JavaScript with its own
+BLAKE3, checks a receipt in a browser; it is held to the Rust by shared
+hash vectors and by the real server's answers.
+
+\subsection{Documents and plans}
+
+An agent that books a dividend must act on a notice it is not allowed to
+read. So the gateway reads it, with a fixed procedure that looks for
+labelled figures and cannot be talked into anything, and the agent writes
+a \emph{plan}: a short program over handles, in the manner of
+CaMeL~\cite{camel}, whose steps the gateway runs and whose values it fills
+in. The figures go from the document to the proposal without passing
+through the model, the gate checks each against the place in the document
+it cites, and what results still waits for a person.
+
+\subsection{Many agents, other servers}
+
+Over HTTP one process serves many agents, each with its own capability and
+session, through one writer. The writer answers everything that is waiting,
+flushes the journal and the archive once, and only then releases the
+replies, so no answer leaves before its record is durable and the cost of
+the disk is shared. People decide through a separate endpoint that no
+agent's token opens; their decisions are entries in the same log.
+
+The same log can stand in front of other MCP servers. A person approves
+each tool definition once; the proxy shows a tool only while its definition
+hashes to the approved one, receipts every answer, and scrubs registered
+strings. A description that changes after approval, the ``rug pull'' of
+MCP security surveys~\cite{mcpsecbench}, is withheld and logged.
+
+\section{Evaluation}
+
+\paragraph{Simulation.} Each tick, a seeded generator chooses among honest
+reads, honest and invented claims, dividends with and without withholding,
+a misread return of capital, an injection-steered fee, reviewers who
+approve, decline, rubber-stamp or forget, clock leaps past every deadline,
+and journal damage (torn writes, flipped bits). After every tick the
+simulator checks ledger balance, guarded balances, cell isolation, that
+nothing unreviewed or untrusted posted, receipts, and (every sixteen ticks)
+a full archive audit and journal replay. 1\,000 seeds of 500 ticks
+exercised 669\,645 tool calls and 29\,344 disk faults with zero violations.
+To check the checker, we deleted the withholding rule; seed~0 failed.
+
+\paragraph{Attacks, mutants and small worlds.} Twenty-four attacks, from a
+poisoned memo and a plan that tries to leak a document to a vendor that
+rewrites its tool and a notary with two histories, are mounted against a
+fresh gateway by one command; each is stopped, and a gate removes a
+defence to show the board would notice. Mutation testing of the money
+core and the accounting gate leaves 12 survivors of 325, none able to
+change behaviour. A property test of the wire sends arbitrary bytes and requests
+and finds no crash, leak or corrupted log. And every history of four
+commands over two accounts, 118\,641 of them, is compared with a second,
+plainer model of the ledger's rules: an exhaustive check of a small world,
+not a proof about the large one.
+
+\paragraph{Performance.} On an Apple M2 (Table~\ref{tab:perf}), a call
+is dominated by the head signature and canonical JSON, not by the books;
+the policy decision for a question is remembered within a session. With
+records on disk the bound is the flush, about 3\,ms on this machine: one
+agent gets 329 answers a second, and because the flush is shared, 256
+agents get 18\,958. The io\_uring study's first guideline is to find the
+bottleneck before optimising I/O~\cite{iouring}; a flush is not made
+shorter by a faster way of asking for it, so we keep blocking I/O on one
+writer.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Operation & Time \\
+\midrule
+8\,190 posted transfers & 1.92 ms \\
+Replay a journal of $10^6$ transfers & 465 ms \\
+Look-through, 21k leaves, full & 25 µs \\
+Look-through, one trade and reversal & 27 µs \\
+Log append, per entry & 0.75 µs \\
+Check an inclusion proof, $n=10^6$ & 4.0 µs \\
+Audit 185\,465 answers, all signatures & 1.8 s \\
+Call \texttt{nav}, median / 99.9th & 35 / 91 µs \\
+HTTP, 256 agents, in memory & 23\,357 /s \\
+HTTP, 256 agents, flushed to disk & 18\,958 /s \\
+\bottomrule
+\end{tabular}
+\caption{Medians on an Apple M2, Rust 1.100, release build.}
+\label{tab:perf}
+\end{table}
+
+\section{Limits and next steps}
+
+laicai is a single process with a single writer. It reads an office from
+a strict file of its own and has been run on synthetic offices of up to
+4\,000 clients, where a client's calls cost the same as among 250; it
+has not met a custodian's export. A standby copy follows the journal and
+archive after the fact. The book is a deterministic
+state machine over a command journal, which is what Viewstamped
+Replication~\cite{vr} and flexible-quorum Raft~\cite{flexiraft} replicate,
+and its shape matches TigerBeetle so that a cluster can replace it. The
+gate's rules are total, side-effect-free functions, the form Verus can
+verify~\cite{verus}. Proving computations rather than provenance, for
+example a client's NAV without revealing other clients, is the territory of
+zkVMs such as Jolt~\cite{jolt}, and remains expensive. Prices and reference
+data are trusted on entry: a wrong price yields a consistent, receipted,
+wrong answer. Provenance is not truth, and we do not claim otherwise.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{document}
