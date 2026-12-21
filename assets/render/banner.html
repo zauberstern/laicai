@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- Source of assets/brand/banner.png and social.png. Render with:
+     "Google Chrome" --headless --hide-scrollbars --force-device-scale-factor=2 \
+       --window-size=1280,420 --screenshot=assets/brand/banner.png "assets/render/banner.html"
+     and ?social with --window-size=1280,640 for the social card. -->
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,400&family=Source+Serif+4:ital,opsz,wght@1,8..60,400&display=block" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #F6F3EC; overflow: hidden; }
+  body { display: flex; align-items: center; gap: 56px; padding: 0 96px; box-sizing: border-box;
+         font-family: "Cormorant Garamond", serif; color: #2B2724; position: relative; }
+  .rosette { position: absolute; right: -330px; top: 50%; width: 820px; transform: translateY(-50%); opacity: .55; }
+  .mark { width: 230px; position: relative; }
+  h1 { font-weight: 500; font-size: 148px; letter-spacing: .02em; margin: 0; line-height: .9; }
+  p { font-family: "Source Serif 4", serif; font-style: italic; font-size: 26px; color: #5A2E17; margin: 18px 0 0; max-width: 610px; line-height: 1.35; }
+  .rule { position: absolute; left: 0; bottom: 26px; width: 100%; opacity: .6; }
+  .words { position: relative; }
+  body.social { flex-direction: column; justify-content: center; gap: 22px; text-align: center; padding: 0 140px; }
+  body.social .rosette { right: 50%; transform: translate(50%, -50%); width: 900px; opacity: .35; }
+  body.social p { margin: 18px auto 0; }
+</style>
+<img class="rosette" src="../art/rosette.svg" alt="">
+<img class="mark" src="../brand/mark.png" alt="">
+<div class="words">
+  <h1>laicai</h1>
+  <p>Exact books for the age of agents: they can read, they can propose, and they can never quietly be wrong.</p>
+</div>
+<img class="rule" src="../art/rule.svg" alt="">
+<script>if (location.search === "?social") document.body.className = "social";</script>
