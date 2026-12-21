@@ -1,0 +1,743 @@
+//! The gate, one accounting rule at a time.
+
+#![allow(
+    clippy::inconsistent_digit_grouping,
+    reason = "dates read best as yyyy_mm_dd"
+)]
+
+use std::collections::BTreeMap;
+
+use laicai_book::{Book, Command, Ledger, Transfer, code};
+use laicai_core::{CellId, Currency, CustodianId, InstrumentId, Money, Ppb, TransferId, Units};
+use laicai_flow::{Actor, Policy};
+use laicai_gate::{
+    Config, Event, Finding, Proposal, Refused, Route, Security, approve, chart, check, split,
+};
+use proptest::prelude::*;
+
+const ADLER: CellId = CellId(1);
+const SAP: InstrumentId = InstrumentId(7);
+const EUR: Currency = Currency::EUR;
+const PAY_DATE: u32 = 2026_05_15;
+
+fn eur(minor: i128) -> Money {
+    Money::from_minor(minor, EUR)
+}
+
+fn securities() -> BTreeMap<InstrumentId, Security> {
+    // German withholding: 25 % Kapitalertragsteuer plus 5.5 % Solidaritätszuschlag on it.
+    BTreeMap::from([(
+        SAP,
+        Security {
+            currency: EUR,
+            withholding: Ppb(263_750_000),
+        },
+    )])
+}
+
+/// The Adlers hold 150 SAP shares bought for 18 000 EUR.
+fn book() -> Book {
+    let mut b = Book::new();
+    let r = b.execute(&Command::CreateAccounts {
+        now: 1,
+        accounts: chart::open(ADLER, EUR, &[SAP]),
+    });
+    assert_eq!(r.account_errors, []);
+    let money = Ledger::currency(EUR);
+    let shares = Ledger::instrument(SAP);
+    let capital = chart::account(ADLER, money, code::CAPITAL, 0);
+    let outside = chart::account(ADLER, shares, code::EXTERNAL, 0);
+    let r = b.execute(&Command::CreateTransfers {
+        now: 50,
+        transfers: vec![
+            Transfer::new(
+                TransferId(1),
+                capital,
+                chart::cash(ADLER, EUR),
+                2_000_000,
+                money,
+                2026_01_02,
+            ),
+            Transfer::new(
+                TransferId(2),
+                chart::cash(ADLER, EUR),
+                chart::cost_basis(ADLER, EUR, SAP),
+                1_800_000,
+                money,
+                2026_01_05,
+            ),
+            Transfer::new(
+                TransferId(3),
+                outside,
+                chart::position(ADLER, SAP),
+                150 * Units::ONE.0.unsigned_abs(),
+                shares,
+                2026_01_05,
+            ),
+        ],
+    });
+    assert_eq!(r.transfer_errors, []);
+    b
+}
+
+fn agent() -> Actor {
+    Actor::Agent {
+        id: "copilot".into(),
+        cell: ADLER,
+    }
+}
+
+fn adviser(id: &str) -> Actor {
+    Actor::Human {
+        id: id.into(),
+        cells: vec![ADLER],
+    }
+}
+
+fn proposal(id: u64, reading: Event) -> Proposal {
+    Proposal {
+        id,
+        cell: ADLER,
+        at: CustodianId::HOUSE,
+        by: agent(),
+        second_reading: Some(reading.clone()),
+        reading,
+        steered_by_untrusted: false,
+        doubts: Vec::new(),
+    }
+}
+
+fn dividend(gross: i128, withheld: i128) -> Event {
+    Event::Dividend {
+        instrument: SAP,
+        gross: eur(gross),
+        withheld: eur(withheld),
+        effective: PAY_DATE,
+    }
+}
+
+fn refused(p: Proposal) -> Vec<Finding> {
+    let Err(Refused { findings }) = check(&book(), &securities(), &Config::default(), p) else {
+        panic!("expected a refusal");
+    };
+    findings
+}
+
+#[test]
+fn a_routine_dividend_reserves_then_posts_after_a_second_pair_of_eyes() {
+    let mut b = book();
+    // 330 EUR gross, 87.04 EUR withheld (26.375 %, half-even), 242.96 EUR paid.
+    let checked = check(
+        &b,
+        &securities(),
+        &Config::default(),
+        proposal(1, dividend(33_000, 8_704)),
+    )
+    .unwrap();
+    assert_eq!(checked.route(), Route::Routine);
+    assert_eq!(
+        checked
+            .transfers()
+            .iter()
+            .map(|t| t.amount)
+            .collect::<Vec<_>>(),
+        [24_296, 8_704]
+    );
+    let (reserve, reserved) = checked.reserve(100);
+    assert_eq!(b.execute(&reserve).transfer_errors, []);
+    let cash = chart::cash(ADLER, EUR);
+    assert_eq!(
+        b.account(cash).unwrap().credit_balance(),
+        200_000,
+        "reserved is not posted"
+    );
+
+    let policy = Policy::shipped();
+    let denied = approve(&policy, &reserved, &agent(), true, 200).unwrap_err();
+    assert_eq!(
+        denied.because,
+        ["agents never post", "nobody approves their own proposal"]
+    );
+    let post = approve(&policy, &reserved, &adviser("ben"), false, 200).unwrap();
+    assert_eq!(b.execute(&post).transfer_errors, []);
+    assert_eq!(b.account(cash).unwrap().credit_balance(), 224_296);
+    assert_eq!(b.check(), Ok(()));
+}
+
+#[test]
+fn a_declined_reservation_moves_nothing() {
+    let mut b = book();
+    let checked = check(
+        &b,
+        &securities(),
+        &Config::default(),
+        proposal(1, dividend(33_000, 8_704)),
+    )
+    .unwrap();
+    let (reserve, reserved) = checked.reserve(100);
+    b.execute(&reserve);
+    assert_eq!(b.execute(&reserved.decline(200)).transfer_errors, []);
+    let again = approve(&Policy::shipped(), &reserved, &adviser("ben"), true, 300).unwrap();
+    assert_ne!(b.execute(&again).transfer_errors.len(), 0);
+    assert_eq!(
+        b.account(chart::cash(ADLER, EUR)).unwrap().credit_balance(),
+        200_000
+    );
+}
+
+#[test]
+fn a_dividend_without_withholding_is_refused() {
+    assert_eq!(
+        refused(proposal(1, dividend(33_000, 0))),
+        [Finding::WithholdingMissing {
+            expected: eur(8_704)
+        }]
+    );
+}
+
+#[test]
+fn a_treaty_rate_goes_to_review() {
+    let checked = check(
+        &book(),
+        &securities(),
+        &Config::default(),
+        proposal(1, dividend(33_000, 4_950)),
+    )
+    .unwrap();
+    assert_eq!(checked.route(), Route::Review);
+    assert_eq!(
+        checked.findings(),
+        [Finding::WithholdingDiffers {
+            expected: eur(8_704)
+        }]
+    );
+}
+
+#[test]
+fn capital_cannot_be_returned_beyond_its_basis_even_across_reservations() {
+    let roc = |minor| Event::ReturnOfCapital {
+        instrument: SAP,
+        amount: eur(minor),
+        effective: PAY_DATE,
+    };
+    assert_eq!(
+        refused(proposal(1, roc(1_800_001))),
+        [Finding::BasisExceeded {
+            available: eur(1_800_000)
+        }]
+    );
+
+    let mut b = book();
+    let first = check(
+        &b,
+        &securities(),
+        &Config::default(),
+        proposal(1, roc(1_000_000)),
+    )
+    .unwrap();
+    b.execute(&first.reserve(100).0);
+    let second = check(
+        &b,
+        &securities(),
+        &Config::default(),
+        proposal(2, roc(1_000_000)),
+    )
+    .unwrap_err();
+    assert_eq!(
+        second.findings,
+        [Finding::BasisExceeded {
+            available: eur(800_000)
+        }]
+    );
+}
+
+#[test]
+fn a_three_for_two_split_pays_cash_for_the_half_share() {
+    // 151 shares would make 226.5; but the Adlers hold 150, which makes 225
+    // exactly. Hold 151 instead to see the fraction.
+    let mut b = book();
+    let shares = Ledger::instrument(SAP);
+    let outside = chart::account(ADLER, shares, code::EXTERNAL, 0);
+    b.execute(&Command::CreateTransfers {
+        now: 60,
+        transfers: vec![Transfer::new(
+            TransferId(9),
+            outside,
+            chart::position(ADLER, SAP),
+            1_000_000,
+            shares,
+            2026_02_01,
+        )],
+    });
+    let price = eur(12_000); // 120 EUR per old share, so 80 EUR per new share.
+    let (whole, cash) = split(151 * Units::ONE.0, 2, 3, price).unwrap();
+    assert_eq!((whole, cash), (226 * Units::ONE.0, eur(4_000)));
+    let event = |stated| Event::Split {
+        instrument: SAP,
+        from: 2,
+        to: 3,
+        price,
+        cash_in_lieu: eur(stated),
+        effective: PAY_DATE,
+    };
+    let checked = check(
+        &b,
+        &securities(),
+        &Config::default(),
+        proposal(1, event(4_000)),
+    )
+    .unwrap();
+    assert_eq!(
+        checked
+            .transfers()
+            .iter()
+            .map(|t| t.amount)
+            .collect::<Vec<_>>(),
+        [75_000_000, 4_000]
+    );
+    let wrong = check(
+        &b,
+        &securities(),
+        &Config::default(),
+        proposal(1, event(4_001)),
+    )
+    .unwrap_err();
+    assert_eq!(
+        wrong.findings,
+        [Finding::CashInLieuWrong {
+            expected: eur(4_000)
+        }]
+    );
+}
+
+#[test]
+fn doubt_sends_a_proposal_to_a_person() {
+    let mut p = proposal(1, dividend(33_000, 8_704));
+    p.second_reading = Some(Event::ReturnOfCapital {
+        instrument: SAP,
+        amount: eur(33_000),
+        effective: PAY_DATE,
+    });
+    p.steered_by_untrusted = true;
+    let checked = check(&book(), &securities(), &Config::default(), p).unwrap();
+    assert_eq!(checked.route(), Route::Review);
+    assert_eq!(
+        checked.findings(),
+        [Finding::ReadingsDisagree, Finding::UntrustedInfluence]
+    );
+
+    let mut lone = proposal(2, dividend(33_000, 8_704));
+    lone.second_reading = None;
+    let big = Config {
+        review_above: 10_000,
+        ..Config::default()
+    };
+    let checked = check(&book(), &securities(), &big, lone).unwrap();
+    assert_eq!(
+        checked.findings(),
+        [Finding::SingleReading, Finding::Material]
+    );
+}
+
+#[test]
+fn untrusted_bookings_need_the_reviewer_to_say_so() {
+    let mut p = proposal(1, dividend(33_000, 8_704));
+    p.steered_by_untrusted = true;
+    let (_, reserved) = check(&book(), &securities(), &Config::default(), p)
+        .unwrap()
+        .reserve(100);
+    let policy = Policy::shipped();
+    let denied = approve(&policy, &reserved, &adviser("ben"), false, 200).unwrap_err();
+    assert_eq!(denied.because, ["untrusted text never posts on its own"]);
+    assert!(approve(&policy, &reserved, &adviser("ben"), true, 200).is_ok());
+}
+
+#[test]
+fn nothing_is_owed_on_what_is_not_held_or_not_known() {
+    let mut p = proposal(1, dividend(33_000, 8_704));
+    p.cell = CellId(2);
+    assert_eq!(refused(p), [Finding::NoPosition(SAP)]);
+    let ghost = Event::Dividend {
+        instrument: InstrumentId(99),
+        gross: eur(1),
+        withheld: eur(0),
+        effective: PAY_DATE,
+    };
+    assert_eq!(
+        refused(proposal(1, ghost)),
+        [Finding::UnknownInstrument(InstrumentId(99))]
+    );
+    let dollars = Event::Dividend {
+        instrument: SAP,
+        gross: Money::from_minor(33_000, Currency::USD),
+        withheld: Money::from_minor(8_704, Currency::USD),
+        effective: PAY_DATE,
+    };
+    assert_eq!(
+        refused(proposal(1, dollars)),
+        [Finding::WrongCurrency { expected: EUR }]
+    );
+}
+
+#[test]
+fn tax_in_another_currency_is_not_tax_on_this_dividend() {
+    // 8,704 dollars are not 8,704 euros, even when the digits match.
+    let mixed = Event::Dividend {
+        instrument: SAP,
+        gross: eur(33_000),
+        withheld: Money::from_minor(8_704, Currency::USD),
+        effective: PAY_DATE,
+    };
+    assert_eq!(
+        refused(proposal(1, mixed)),
+        [Finding::WrongCurrency { expected: EUR }]
+    );
+}
+
+#[test]
+fn the_most_negative_amount_is_refused_not_a_crash() {
+    // |i128::MIN| does not fit in an i128, so a careless abs() panics here.
+    let fee = Event::Fee {
+        amount: eur(i128::MIN),
+        effective: PAY_DATE,
+    };
+    assert!(refused(proposal(1, fee)).contains(&Finding::NotPositive));
+}
+
+proptest! {
+    /// Whatever the ratio, units and price, the split hands back the value it
+    /// took, to within the half cent of rounding and the sub-micro-unit dust.
+    #[test]
+    fn splits_conserve_value(units in 1i128..10_000_000_000, from in 1u32..20, to in 1u32..20, price in 1i128..10_000_000) {
+        let (whole, cash) = split(units, from, to, eur(price)).unwrap();
+        let (f, t, one) = (i128::from(from), i128::from(to), Units::ONE.0);
+        let before = units * price * t;
+        let after = whole * price * f + cash.minor() * one * t;
+        prop_assert!((before - after).abs() <= one * t / 2 + price * f, "{before} vs {after}");
+        prop_assert_eq!(whole % one, 0);
+    }
+
+    /// A checked dividend always reserves cleanly and leaves the book's
+    /// invariants intact.
+    #[test]
+    fn checked_bookings_never_break_the_book(gross in 1i128..10_000_000, treaty in any::<bool>()) {
+        let mut b = book();
+        let rate = if treaty { Ppb(150_000_000) } else { Ppb(263_750_000) };
+        let withheld = eur(gross).scale(rate, laicai_core::Rounding::HalfEven).unwrap().minor();
+        if let Ok(checked) = check(&b, &securities(), &Config::default(), proposal(1, dividend(gross, withheld))) {
+            let (reserve, reserved) = checked.reserve(100);
+            prop_assert_eq!(b.execute(&reserve).transfer_errors, vec![]);
+            let post = approve(&Policy::shipped(), &reserved, &adviser("ben"), true, 200).unwrap();
+            prop_assert_eq!(b.execute(&post).transfer_errors, vec![]);
+            prop_assert_eq!(b.check(), Ok(()));
+        }
+    }
+}
+
+/// The linked flags of a command's transfers, in order.
+fn links(command: &Command) -> Vec<bool> {
+    let Command::CreateTransfers { transfers, .. } = command else {
+        panic!("expected transfers");
+    };
+    transfers.iter().map(|t| t.flags.linked).collect()
+}
+
+#[test]
+fn a_reservation_stands_or_falls_as_one_and_knows_when_it_is_over() {
+    let mut b = book();
+    let checked = check(
+        &b,
+        &securities(),
+        &Config::default(),
+        proposal(1, dividend(33_000, 8_704)),
+    )
+    .unwrap();
+    // Every leg but the last is chained to the next: the cash and the tax
+    // are reserved together or not at all.
+    let (reserve, reserved) = checked.reserve(100);
+    assert_eq!(links(&reserve), [true, false]);
+    assert!(!reserved.is_open(&b), "not open before the book has it");
+    assert_eq!(b.execute(&reserve).transfer_errors, []);
+    assert!(reserved.is_open(&b));
+
+    let post = approve(&Policy::shipped(), &reserved, &adviser("ben"), false, 200).unwrap();
+    assert_eq!(links(&post), [true, false]);
+    assert_eq!(links(&reserved.decline(200)), [true, false]);
+    assert_eq!(b.execute(&post).transfer_errors, []);
+    assert!(!reserved.is_open(&b), "posted is no longer open");
+}
+
+#[test]
+fn the_limits_are_where_the_rules_say_they_are() {
+    let findings = |config: &Config, event: Event| {
+        check(&book(), &securities(), config, proposal(1, event))
+            .map(|checked| checked.findings().to_vec())
+            .map_err(|refused| refused.findings)
+    };
+    let usual = Config::default();
+
+    // Material is strictly above the threshold.
+    let at = Config {
+        review_above: 33_000,
+        ..Config::default()
+    };
+    let below = Config {
+        review_above: 32_999,
+        ..Config::default()
+    };
+    assert_eq!(findings(&at, dividend(33_000, 8_704)), Ok(vec![]));
+    assert_eq!(
+        findings(&below, dividend(33_000, 8_704)),
+        Ok(vec![Finding::Material])
+    );
+
+    // Nothing paid is not a dividend; negative tax is not tax.
+    assert_eq!(
+        findings(&usual, dividend(0, 0)),
+        Err(vec![Finding::NotPositive])
+    );
+    assert_eq!(
+        findings(&usual, dividend(33_000, -1)),
+        Err(vec![Finding::NotPositive])
+    );
+    // All of it withheld is odd but possible; more than all of it is not.
+    assert_eq!(
+        findings(&usual, dividend(33_000, 33_001)),
+        Err(vec![Finding::WithholdingExceedsGross])
+    );
+    assert_eq!(
+        findings(&usual, dividend(33_000, 33_000)),
+        Ok(vec![Finding::WithholdingDiffers {
+            expected: eur(8_704)
+        }])
+    );
+
+    // Capital may be returned up to the whole basis and not a cent beyond.
+    let capital = |amount| Event::ReturnOfCapital {
+        instrument: SAP,
+        amount: eur(amount),
+        effective: PAY_DATE,
+    };
+    let basis = 1_800_000; // what the Adlers paid for their shares
+    let quiet = Config {
+        review_above: i128::MAX,
+        ..Config::default()
+    };
+    assert_eq!(findings(&quiet, capital(basis)), Ok(vec![]));
+    assert!(findings(&quiet, capital(basis + 1)).is_err());
+}
+
+#[test]
+fn a_fee_is_one_leg_and_an_untaxed_dividend_has_no_empty_tax_leg() {
+    let mut untaxed = securities();
+    untaxed.get_mut(&SAP).unwrap().withholding = Ppb::ZERO;
+    let checked = check(
+        &book(),
+        &untaxed,
+        &Config::default(),
+        proposal(1, dividend(33_000, 0)),
+    )
+    .unwrap();
+    let amounts: Vec<u128> = checked.transfers().iter().map(|t| t.amount).collect();
+    assert_eq!(amounts, [33_000], "no transfer of nothing");
+}
+
+#[test]
+fn a_reverse_split_takes_shares_away() {
+    // One new share for every two old ones: 150 become 75.
+    let (whole, cash) = split(150 * Units::ONE.0, 2, 1, eur(12_000)).unwrap();
+    assert_eq!((whole, cash), (75 * Units::ONE.0, eur(0)));
+    let event = Event::Split {
+        instrument: SAP,
+        from: 2,
+        to: 1,
+        price: eur(12_000),
+        cash_in_lieu: eur(0),
+        effective: PAY_DATE,
+    };
+    let checked = check(
+        &book(),
+        &securities(),
+        &Config::default(),
+        proposal(1, event),
+    )
+    .unwrap();
+    let position = chart::position(ADLER, SAP);
+    let [only] = checked.transfers() else {
+        panic!("one leg: the shares that go");
+    };
+    assert_eq!((only.debit, only.amount), (position, 75_000_000));
+
+    // A ratio with a zero in it is no ratio, in either place.
+    assert_eq!(split(150, 0, 1, eur(1)), None);
+    assert_eq!(split(150, 1, 0, eur(1)), None);
+}
+
+const BUYOUT: InstrumentId = InstrumentId(40);
+
+/// The Adlers' book, with 1,000 EUR promised to a buyout fund.
+fn committed() -> Book {
+    let mut b = book();
+    let r = b.execute(&Command::CreateAccounts {
+        now: 60,
+        accounts: chart::commitment(ADLER, EUR, BUYOUT),
+    });
+    assert_eq!(r.account_errors, []);
+    let money = Ledger::currency(EUR);
+    let of = |code| chart::account(ADLER, money, code, BUYOUT.0);
+    let r = b.execute(&Command::CreateTransfers {
+        now: 70,
+        transfers: vec![Transfer::new(
+            TransferId(4),
+            of(code::COMMITTED),
+            of(code::UNFUNDED),
+            100_000,
+            money,
+            2026_01_10,
+        )],
+    });
+    assert_eq!(r.transfer_errors, []);
+    b
+}
+
+fn call(amount: i128) -> Event {
+    Event::CapitalCall {
+        fund: BUYOUT,
+        amount: eur(amount),
+        effective: PAY_DATE,
+    }
+}
+
+fn balance(b: &Book, code: u16) -> i128 {
+    let id = chart::account(ADLER, Ledger::currency(EUR), code, BUYOUT.0);
+    b.account(id).unwrap().credit_balance()
+}
+
+/// Checks, reserves and posts, as an adviser would.
+fn post(b: &mut Book, id: u64, event: Event) {
+    let checked = check(b, &securities(), &Config::default(), proposal(id, event)).unwrap();
+    let (reserve, reserved) = checked.reserve(1_000 * id);
+    assert_eq!(b.execute(&reserve).transfer_errors, []);
+    let posting = approve(
+        &Policy::shipped(),
+        &reserved,
+        &adviser("ben"),
+        true,
+        1_000 * id + 500,
+    )
+    .unwrap();
+    assert_eq!(b.execute(&posting).transfer_errors, []);
+}
+
+#[test]
+fn a_capital_call_uses_up_the_promise_it_draws_on() {
+    let mut b = committed();
+    post(&mut b, 1, call(40_000));
+    assert_eq!(balance(&b, code::PAID_IN), 40_000);
+    assert_eq!(balance(&b, code::UNFUNDED), 60_000);
+    assert_eq!(balance(&b, code::DRAWN), 40_000);
+    assert_eq!(balance(&b, code::COMMITTED), -100_000);
+    let cash = chart::cash(ADLER, EUR);
+    assert_eq!(b.account(cash).unwrap().credit_balance(), 160_000);
+    assert_eq!(b.check(), Ok(()));
+}
+
+#[test]
+fn a_call_beyond_the_promise_is_refused_even_across_calls_still_waiting() {
+    let mut b = committed();
+    let config = Config::default();
+    let too_much = check(&b, &securities(), &config, proposal(1, call(100_001)));
+    assert_eq!(
+        too_much.unwrap_err().findings,
+        [Finding::BeyondCommitment {
+            unfunded: eur(100_000)
+        }]
+    );
+    // Two calls of 600 each pass alone; the second must see the first.
+    let first = check(&b, &securities(), &config, proposal(2, call(60_000))).unwrap();
+    assert_eq!(b.execute(&first.reserve(2_000).0).transfer_errors, []);
+    let second = check(&b, &securities(), &config, proposal(3, call(60_000)));
+    assert_eq!(
+        second.unwrap_err().findings,
+        [Finding::BeyondCommitment {
+            unfunded: eur(40_000)
+        }]
+    );
+}
+
+#[test]
+fn nothing_is_called_by_a_fund_nothing_was_promised_to() {
+    let stranger = Event::CapitalCall {
+        fund: InstrumentId(41),
+        amount: eur(1_000),
+        effective: PAY_DATE,
+    };
+    let findings = check(
+        &committed(),
+        &securities(),
+        &Config::default(),
+        proposal(1, stranger),
+    )
+    .unwrap_err()
+    .findings;
+    assert_eq!(findings, [Finding::NoCommitment(InstrumentId(41))]);
+    let in_dollars = Event::CapitalCall {
+        fund: BUYOUT,
+        amount: Money::from_minor(1_000, Currency::USD),
+        effective: PAY_DATE,
+    };
+    let findings = check(
+        &committed(),
+        &securities(),
+        &Config::default(),
+        proposal(2, in_dollars),
+    )
+    .unwrap_err()
+    .findings;
+    assert_eq!(findings, [Finding::NoCommitment(BUYOUT)]);
+}
+
+#[test]
+fn a_recallable_distribution_goes_back_onto_the_promise_and_no_further() {
+    let mut b = committed();
+    post(&mut b, 1, call(40_000));
+    let distribution = |amount: i128, recallable: i128| Event::Distribution {
+        fund: BUYOUT,
+        amount: eur(amount),
+        recallable: eur(recallable),
+        effective: PAY_DATE,
+    };
+    let config = Config::default();
+    // More recallable than was paid.
+    let over = check(
+        &b,
+        &securities(),
+        &config,
+        proposal(2, distribution(10_000, 10_001)),
+    );
+    assert_eq!(
+        over.unwrap_err().findings,
+        [Finding::RecallExceeds { most: eur(10_000) }]
+    );
+    // More recallable than was ever drawn.
+    let over = check(
+        &b,
+        &securities(),
+        &config,
+        proposal(3, distribution(50_000, 45_000)),
+    );
+    assert_eq!(
+        over.unwrap_err().findings,
+        [Finding::RecallExceeds { most: eur(40_000) }]
+    );
+    post(&mut b, 4, distribution(15_000, 5_000));
+    assert_eq!(balance(&b, code::DISTRIBUTED), -15_000);
+    assert_eq!(balance(&b, code::UNFUNDED), 65_000);
+    assert_eq!(balance(&b, code::DRAWN), 35_000);
+    // Promised is what is drawn and what is not, always.
+    assert_eq!(
+        balance(&b, code::UNFUNDED) + balance(&b, code::DRAWN),
+        -balance(&b, code::COMMITTED)
+    );
+    assert_eq!(b.check(), Ok(()));
+}
