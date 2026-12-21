@@ -1,0 +1,25 @@
+[package]
+name = "laicai"
+description = "A deterministic gateway between AI agents and books of account."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["ledger", "mcp", "double-entry", "audit", "deterministic"]
+categories = ["finance", "command-line-utilities"]
+
+[dependencies]
+laicai-core.workspace = true
+laicai-book.workspace = true
+laicai-flow.workspace = true
+laicai-seal.workspace = true
+laicai-sim.workspace = true
+laicai-wire.workspace = true
+ed25519-dalek.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
