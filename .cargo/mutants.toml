@@ -1,0 +1,5 @@
+# cargo mutants -p laicai-core -p laicai-gate
+#
+# Debug output is for people reading a panic, not a promise, so mutants
+# that only blank it are not counted against the tests.
+exclude_re = ["impl (core::)?fmt::Debug for"]
