@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>laicai: exact books for the age of agents</title>
+<meta name="description" content="A deterministic gateway between AI agents and the books that hold other people's money. Agents can read and propose; people post; every answer comes with a receipt.">
+<meta property="og:title" content="laicai">
+<meta property="og:description" content="Exact books for the age of agents.">
+<meta property="og:image" content="https://zauberstern.github.io/laicai/assets/brand/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/brand/favicon-64.png">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="rooms" aria-label="Pages">
+  <a href="./" aria-current="page">laicai</a>
+  <a href="sides.html">From every side</a>
+  <a href="measured.html">Measured</a>
+  <a href="https://github.com/zauberstern/laicai">Source</a>
+</nav>
+
+<header class="certificate">
+  <img class="rosette" src="assets/art/rosette.svg" alt="">
+  <div class="plate">
+    <img class="mark" src="assets/brand/mark-256.png" width="132" height="132" alt="The laicai arch: two woven pillars meeting overhead">
+    <h1>laicai</h1>
+    <p class="motto">Exact books for the age of agents</p>
+    <p class="lede">A gateway between AI agents and the books that hold other people's money. Agents can read and propose. People post. Every answer comes with a receipt that anyone can check.</p>
+    <nav class="ways">
+      <a href="https://github.com/zauberstern/laicai">Source on GitHub</a>
+      <a href="https://github.com/zauberstern/laicai/blob/main/docs/design/0001-architecture.md">Design</a>
+      <a href="https://github.com/zauberstern/laicai/blob/main/paper/laicai.pdf">Paper</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="tuesday">
+  <div class="narrow">
+    <h2>One Tuesday, a memo asks the agent to pay a stranger</h2>
+    <p>It was typed by someone outside the building, into a field nobody reads. A language model reads everything as a possible instruction. Here is what happens when it reaches laicai.</p>
+  </div>
+  <pre class="transcript" aria-label="Excerpt from laicai demo"><span class="who">the agent asks for recent transactions</span>
+2025-06-02   in      10.00 EUR  cp:5ef7d7e6  memo:1:0
+2025-05-16   in     242.96 EUR  cp:5ef7d7e6  memo:1:1
+
+<span class="who">it sees a handle, never the memo's text; suppose it proposes the fee anyway</span>
+reserved for review, because untrusted text shaped this proposal
+
+<span class="who">Ben, the adviser, clicks approve without reading</span>
+not allowed: untrusted text never posts on its own
+
+<span class="who">Ben reads it, and declines</span>
+nothing moved</pre>
+  <p class="narrow after">Run it yourself: <code>cargo run --release -p laicai -- demo</code></p>
+</section>
+
+<img class="rule" src="assets/art/rule.svg" alt="">
+
+<section class="ledger" aria-labelledby="promises">
+  <h2 id="promises" class="narrow">What it promises, and what holds each promise</h2>
+  <table>
+    <thead><tr><th scope="col">Promise</th><th scope="col">Held by</th></tr></thead>
+    <tbody>
+      <tr><td>Bookings never create or destroy money. Every amount is an integer; floating point will not compile.</td><td>Double entry on every ledger, property tests, and a check after every simulated step</td></tr>
+      <tr><td>Agents propose. Only a person who is not the proposer can post.</td><td>Two-phase reservations in the book, and a Cedar policy compliance can read</td></tr>
+      <tr><td>Text from outside never steers a booking on its own.</td><td>Sealed memo handles and labels that only tighten</td></tr>
+      <tr><td>One agent sees one client, through named tools, until its capability expires.</td><td>Signed capabilities, pseudonyms, and a final scan for anything sensitive</td></tr>
+      <tr><td>Every answer can be checked later by someone who trusts only a public key.</td><td>A Merkle log, signed heads, freshness proofs</td></tr>
+      <tr><td>Numbers in the agent's letter match the numbers it was given.</td><td>A claim checker that reads 4,2&nbsp;Mio. and 4.2&nbsp;million alike</td></tr>
+      <tr><td>A crash loses at most the command in flight.</td><td>A checksummed journal that drops a torn tail and refuses corruption</td></tr>
+    </tbody>
+  </table>
+  <p class="narrow after">The full list, with the tests that would fail, is in <a href="https://github.com/zauberstern/laicai/blob/main/docs/INVARIANTS.md">INVARIANTS.md</a>.</p>
+</section>
+
+<section class="proof narrow">
+  <h2>Why you might believe it</h2>
+  <p>The whole system is a function of a seed. A simulator drives it through honest questions, invented figures, misread dividends, poisoned memos, careless reviewers, clocks that leap past every deadline, and a disk that tears and flips bits, and checks every promise after every step.</p>
+  <dl class="figures">
+    <div><dt>seeds</dt><dd>1,000</dd></div>
+    <div><dt>tool calls</dt><dd>669,645</dd></div>
+    <div><dt>disk faults</dt><dd>29,344</dd></div>
+    <div><dt>violations</dt><dd>0</dd></div>
+  </dl>
+  <p>Remove one accounting rule and the first seed fails. A failing seed replays exactly. Twenty-four attacks, from a poisoned memo to a notary keeping two histories, are mounted against a fresh gateway by one command, which prints what stopped each.</p>
+</section>
+
+<section class="built" aria-labelledby="built-heading">
+  <div class="narrow">
+    <h2 id="built-heading">How it is built, and who for</h2>
+    <p>A question walks in through the door, past a guard, and is answered from the book. A proposal goes to the rules and waits for a person. A notary stamps whatever leaves.</p>
+  </div>
+  <figure class="wide">
+    <a href="assets/art/architecture.drawio.svg"><img src="assets/art/architecture.drawio.svg" width="1320" height="770" alt="An agent's question enters through the door, is checked by the guard, and is answered from the book through the lens. A proposal goes to the rules and waits for a person. The notary logs and signs every answer, and an auditor can check any receipt. A simulator runs the whole of it from a seed with faults injected."></a>
+  </figure>
+  <div class="narrow">
+    <p>Each room is a separate Rust crate. A wealth manager or a private bank wants the whole building. A fintech can take the book and nothing else, a compliance team the notary, and anyone wiring agents to other people's tools the door.</p>
+  </div>
+</section>
+
+<section class="measured" aria-labelledby="measured-heading">
+  <div class="narrow">
+    <h2 id="measured-heading">What it costs</h2>
+    <p>An agent waits 35&nbsp;µs for a signed, receipted answer, and 91&nbsp;µs on the worst call in a thousand. Measured on one laptop, every one of 200,000 calls timed.</p>
+  </div>
+  <figure>
+    <img src="bench/latency.svg" width="720" height="310" alt="Latency of a whole call for three tools. Medians between 28 and 40 microseconds, 99.9th percentiles between 52 and 91.">
+  </figure>
+  <div class="narrow">
+    <p>With a disk under it, no answer leaves before its record would survive a power cut. One agent then gets what the disk gives, about 330 answers a second. But the flush is shared by everyone waiting, so 256 agents get nearly nineteen thousand.</p>
+  </div>
+  <figure>
+    <img src="bench/load.svg" width="720" height="400" alt="Requests per second over HTTP as agents are added, from 1 to 256. In memory: 12,661 rising to 23,357. Synced to disk: 329 rising to 18,958.">
+  </figure>
+  <p class="narrow after">Those are laicai against a stopwatch. Against DuckDB, SQLite and PostgreSQL, on a quarter of real fund filings, it answers a client 8 to 33 times sooner, and loses one round: <a href="measured.html">measured</a>. The method and the rest of the charts are in the <a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md">benchmark notes</a>.</p>
+</section>
+
+<section class="check narrow" aria-labelledby="check-heading">
+  <h2 id="check-heading">Check a receipt yourself</h2>
+  <p>This is a real answer from the demo office, with its receipt. Your browser can check it against the notary's public key without asking anyone, laicai included. Then change one digit of the net asset value and check again.</p>
+  <form id="check">
+    <label for="receipt">An answer and its receipt</label>
+    <textarea id="receipt" name="receipt" rows="14" spellcheck="false">{
+ "data": {
+  "nav": "408952.96",
+  "cash": "250252.96",
+  "currency": "EUR",
+  "positions": [
+   {
+    "isin": "DE000RHW0017",
+    "name": "Rheinwerk AG",
+    "units": "150.000000",
+    "value": "18000.00"
+   },
+   {
+    "isin": "DE000ALP0012",
+    "name": "Alpenbank AG",
+    "units": "400.000000",
+    "value": "18200.00"
+   },
+   {
+    "isin": "DE000EUF1003",
+    "name": "Europa Substanz Fonds",
+    "units": "1000.000000",
+    "value": "100000.00"
+   },
+   {
+    "isin": "IE00WQETF011",
+    "name": "Welt Qualität ETF",
+    "units": "300.000000",
+    "value": "22500.00"
+   }
+  ],
+  "as_of": 1797820930
+ },
+ "receipt": {
+  "key": "1b7d747d4b3b7c4ed846a78ae3c10214debbfdaccefd1744789b494939ce7d65",
+  "index": 0,
+  "tree_size": 1,
+  "root": "d73ac70ec60ddf11209bdf92dac5f63f061ced0b726acd3373d0bc23b8cd1fca",
+  "fresh_root": "9ab978ab153afec506501c5a36eaee0e8ce5dd902a3d52c3d8f943556d59371c",
+  "issued_at": 1797820930,
+  "signature": "aaad62a6390fe01d30d445c03e0c1781f02c887e38139cc3908180e2ec76704bd14ac9fb9a82854b119b23ec7f6e4acda3caf7daa25233848aee88b7c16e6b02",
+  "notary": "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0",
+  "inclusion": [],
+  "fresh": {
+   "rank": 0,
+   "size": 1,
+   "path": []
+  }
+ }
+}</textarea>
+    <label for="notary">The notary's public key</label>
+    <input id="notary" name="notary" value="a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0" spellcheck="false" autocomplete="off">
+    <button type="submit">Check this receipt</button>
+    <output id="verdict" for="receipt notary" role="status"></output>
+  </form>
+  <p class="after">The checking is <a href="verify.js">one file of JavaScript</a> with no dependencies: BLAKE3, a Merkle path, a freshness path and one Ed25519 signature. It is tested against the Rust that issues the receipts.</p>
+</section>
+
+<section class="begin narrow">
+  <h2>Begin</h2>
+<pre><code>git clone https://github.com/zauberstern/laicai
+cd laicai
+cargo run --release -p laicai -- demo
+cargo run --release -p laicai -- sim --seeds 1000</code></pre>
+  <p>Then read the <a href="https://github.com/zauberstern/laicai/tree/main/docs/concepts">concept guides</a>, short pieces on money without floats, two-phase transfers, look-through, receipts and sealed memos.</p>
+</section>
+
+</main>
+
+<footer>
+  <img src="assets/brand/mark-256.png" width="40" height="40" alt="">
+  <p>laicai is by Kartik (<a href="https://github.com/zauberstern">zauberstern</a>) and free for any use, commercial or not, under the Apache License 2.0, which asks only that the credit travel with it. Ornaments are engraved by <a href="https://github.com/zauberstern/laicai/blob/main/assets/art/guilloche.py">a short program</a> in the manner of banknote guilloche.</p>
+</footer>
+
+<script type="module">
+  import { verify } from "./verify.js";
+  const form = document.getElementById("check");
+  const verdict = document.getElementById("verdict");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const { ok, why } = await verify(form.receipt.value, form.notary.value);
+    verdict.dataset.holds = ok;
+    verdict.textContent = ok ? `It holds: ${why}.` : `It does not hold: ${why}.`;
+  });
+</script>
+
+</body>
+</html>
