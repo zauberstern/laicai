@@ -1,0 +1,12 @@
+title: ""
+labels: []
+body:
+  - type: textarea
+    attributes:
+      label: What did you build or measure?
+      description: An agent on top of the gateway, an office file for a bank we have not seen, a benchmark on your own hardware. Numbers that make laicai look bad are as welcome as the other kind.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How can someone else run it?

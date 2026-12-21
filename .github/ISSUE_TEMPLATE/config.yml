@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask a question
+    url: https://github.com/zauberstern/laicai/discussions/categories/q-a
+    about: How to do something, or whether something is meant to work the way it does.
+  - name: Report a vulnerability privately
+    url: https://github.com/zauberstern/laicai/security/advisories/new
+    about: Anything that breaks an invariant in a way someone could exploit.
