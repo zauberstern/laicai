@@ -1,0 +1,28 @@
+// The shape of everything the policies may talk about. Policies are
+// validated against this in strict mode when they are loaded, so a rule
+// that names an attribute or action that does not exist is refused at
+// start-up instead of silently never matching.
+//
+// Schema reference: https://docs.cedarpolicy.com/schema/human-readable-schema.html
+
+namespace Laicai {
+  entity Cell;
+  entity Agent = { cell: Cell };
+  entity Human = { cells: Set<Cell> };
+
+  type Reading = {};
+
+  type Posting = {
+    steered_by_untrusted: Bool,
+    reviewed: Bool,
+    agent_proposer?: Agent,
+    human_proposer?: Human,
+  };
+
+  action read_nav, read_exposure, read_custody, read_private, read_transactions, read_performance, check_trade,
+         calculate, verify_claims, read_document, propose_booking, reveal_memo
+    appliesTo { principal: [Agent, Human], resource: Cell, context: Reading };
+
+  action post_booking
+    appliesTo { principal: [Agent, Human], resource: Cell, context: Posting };
+}

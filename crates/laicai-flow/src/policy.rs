@@ -1,0 +1,299 @@
+//! The Cedar policy, and the one function that asks it questions.
+//!
+//! Policies live in a `.cedar` file, not in Rust, so that the people who own
+//! the rules (compliance, not engineering) can read and change them, and so
+//! the rules can be analysed on their own: Cedar's semantics are formalised in
+//! Lean, see <https://www.amazon.science/publications/cedar-a-new-language-for-expressive-fast-safe-and-analyzable-authorization>.
+//! The default policy ships in `policies/default.cedar`.
+
+use std::str::FromStr;
+
+use cedar_policy::{
+    Authorizer, Context, Decision, Entities, EntityUid, PolicySet, Request, RestrictedExpression,
+    Schema, ValidationMode, Validator,
+};
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
+
+use laicai_core::CellId;
+use serde_json::json;
+
+/// Who is asking.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Actor {
+    /// An AI agent, bound to one cell by its capability.
+    Agent {
+        /// The agent's name.
+        id: String,
+        /// Its one cell.
+        cell: CellId,
+    },
+    /// An adviser or operator.
+    Human {
+        /// The person's login.
+        id: String,
+        /// The cells they serve.
+        cells: Vec<CellId>,
+    },
+}
+
+/// What they want to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Action {
+    /// Read the net asset value.
+    ReadNav,
+    /// Read look-through exposures.
+    ReadExposure,
+    /// Read transactions (memos sealed).
+    ReadTransactions,
+    /// Check claims against facts.
+    VerifyClaims,
+    /// Read what each custodian keeps, or hold a statement against it.
+    ReadCustody,
+    /// Read commitments to private holdings and what they have returned.
+    ReadPrivate,
+    /// Read measured returns.
+    ReadPerformance,
+    /// Test a trade against the guidelines. Nothing is placed.
+    CheckTrade,
+    /// Do arithmetic on served figures.
+    Calculate,
+    /// Have the gateway read a sealed document. The actor is shown what
+    /// kind of thing was found, never the words or the figures.
+    ReadDocument,
+    /// Propose a booking.
+    ProposeBooking,
+    /// Post a reviewed booking to the ledger.
+    PostBooking,
+    /// Open a sealed memo.
+    RevealMemo,
+}
+
+impl Action {
+    const fn name(self) -> &'static str {
+        match self {
+            Action::ReadNav => "read_nav",
+            Action::ReadExposure => "read_exposure",
+            Action::ReadTransactions => "read_transactions",
+            Action::VerifyClaims => "verify_claims",
+            Action::ReadCustody => "read_custody",
+            Action::ReadPrivate => "read_private",
+            Action::ReadPerformance => "read_performance",
+            Action::CheckTrade => "check_trade",
+            Action::Calculate => "calculate",
+            Action::ReadDocument => "read_document",
+            Action::ProposeBooking => "propose_booking",
+            Action::PostBooking => "post_booking",
+            Action::RevealMemo => "reveal_memo",
+        }
+    }
+}
+
+/// Facts about the request that the policy may weigh.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Circumstances {
+    /// For posting: who proposed the booking.
+    pub proposer: Option<Actor>,
+    /// Whether any input to the action carries an untrusted label.
+    pub steered_by_untrusted: bool,
+    /// Whether a human has looked at the untrusted inputs.
+    pub reviewed: bool,
+}
+
+/// The policy's answer, with the policies that decided it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Verdict {
+    /// Allowed or not.
+    pub allowed: bool,
+    /// `@id`s of the deciding policies: the permits on allow, the forbids on
+    /// deny. Empty on a deny means nothing permitted it.
+    pub because: Vec<String>,
+}
+
+/// A loaded policy set.
+#[derive(Debug)]
+pub struct Policy {
+    set: PolicySet,
+    authorizer: Authorizer,
+    /// Verdicts already reached. The policy set never changes after load
+    /// and a verdict depends on nothing but the question, so the same
+    /// question need not be put to Cedar twice.
+    asked: Mutex<BTreeMap<Question, Verdict>>,
+}
+
+type Question = (Actor, Action, CellId, Circumstances);
+
+/// Verdicts remembered at most. A gateway serves one grant and asks a
+/// handful of distinct questions; the cap only stops a caller who varies
+/// the question on purpose from growing the map.
+const REMEMBERED: usize = 256;
+
+/// The policy text could not be loaded.
+#[derive(Debug)]
+pub struct PolicyError(String);
+
+impl core::fmt::Display for PolicyError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for PolicyError {}
+
+const DEFAULT: &str = include_str!("../policies/default.cedar");
+const SCHEMA: &str = include_str!("../policies/laicai.cedarschema");
+
+impl Policy {
+    /// The policy shipped with laicai.
+    pub fn shipped() -> Policy {
+        Policy::parse(DEFAULT).expect("the shipped policy parses; a test holds it to that")
+    }
+
+    /// Parses Cedar policy text.
+    pub fn parse(text: &str) -> Result<Policy, PolicyError> {
+        let set = PolicySet::from_str(text).map_err(|e| PolicyError(e.to_string()))?;
+        let (schema, _) = Schema::from_cedarschema_str(SCHEMA)
+            .map_err(|e| PolicyError(format!("schema: {e}")))?;
+        let report = Validator::new(schema).validate(&set, ValidationMode::Strict);
+        if !report.validation_passed() {
+            let problems: Vec<String> = report
+                .validation_errors()
+                .map(ToString::to_string)
+                .collect();
+            return Err(PolicyError(problems.join("; ")));
+        }
+        Ok(Policy {
+            set,
+            authorizer: Authorizer::new(),
+            asked: Mutex::new(BTreeMap::new()),
+        })
+    }
+
+    /// Asks whether `actor` may do `action` to `cell`. Any internal error is
+    /// a deny: an authoriser that fails open is not an authoriser.
+    pub fn decide(
+        &self,
+        actor: &Actor,
+        action: Action,
+        cell: CellId,
+        why: &Circumstances,
+    ) -> Verdict {
+        let question = (actor.clone(), action, cell, why.clone());
+        let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(verdict) = asked.get(&question) {
+            return verdict.clone();
+        }
+        let verdict = self.ask(actor, action, cell, why);
+        if asked.len() < REMEMBERED {
+            asked.insert(question, verdict.clone());
+        }
+        verdict
+    }
+
+    fn ask(&self, actor: &Actor, action: Action, cell: CellId, why: &Circumstances) -> Verdict {
+        let deny = Verdict {
+            allowed: false,
+            because: Vec::new(),
+        };
+        let Some((request, entities)) = build(actor, action, cell, why) else {
+            return deny;
+        };
+        let response = self
+            .authorizer
+            .is_authorized(&request, &self.set, &entities);
+        if response.diagnostics().errors().next().is_some() {
+            return deny;
+        }
+        // Cedar reports reasons as a set; sort them so the same question
+        // always gets the same answer, byte for byte.
+        let mut because: Vec<String> = response
+            .diagnostics()
+            .reason()
+            .map(|id| {
+                self.set
+                    .annotation(id, "id")
+                    .map_or_else(|| id.to_string(), str::to_owned)
+            })
+            .collect();
+        because.sort();
+        Verdict {
+            allowed: response.decision() == Decision::Allow,
+            because,
+        }
+    }
+}
+
+fn uid(kind: &str, id: &str) -> Option<EntityUid> {
+    EntityUid::from_str(&format!("Laicai::{kind}::{}", json!(id))).ok()
+}
+
+fn actor_uid(actor: &Actor) -> Option<EntityUid> {
+    match actor {
+        Actor::Agent { id, .. } => uid("Agent", id),
+        Actor::Human { id, .. } => uid("Human", id),
+    }
+}
+
+fn cell_ref(cell: CellId) -> serde_json::Value {
+    json!({ "__entity": { "type": "Laicai::Cell", "id": cell.0.to_string() } })
+}
+
+fn build(
+    actor: &Actor,
+    action: Action,
+    cell: CellId,
+    why: &Circumstances,
+) -> Option<(Request, Entities)> {
+    let principal = actor_uid(actor)?;
+    let mut entities = vec![
+        json!({ "uid": { "type": "Laicai::Cell", "id": cell.0.to_string() }, "attrs": {}, "parents": [] }),
+    ];
+    for a in std::iter::once(actor).chain(why.proposer.as_ref()) {
+        entities.push(match a {
+            Actor::Agent { id, cell } => json!({
+                "uid": { "type": "Laicai::Agent", "id": id },
+                "attrs": { "cell": cell_ref(*cell) },
+                "parents": []
+            }),
+            Actor::Human { id, cells } => json!({
+                "uid": { "type": "Laicai::Human", "id": id },
+                "attrs": { "cells": cells.iter().map(|c| cell_ref(*c)).collect::<Vec<_>>() },
+                "parents": []
+            }),
+        });
+    }
+    if why.proposer.as_ref() == Some(actor) {
+        entities.pop();
+    }
+    let entities = Entities::from_json_value(serde_json::Value::Array(entities), None).ok()?;
+    let mut context = Vec::new();
+    if action == Action::PostBooking {
+        context.push((
+            "steered_by_untrusted".to_owned(),
+            RestrictedExpression::new_bool(why.steered_by_untrusted),
+        ));
+        context.push((
+            "reviewed".to_owned(),
+            RestrictedExpression::new_bool(why.reviewed),
+        ));
+        if let Some(p) = &why.proposer {
+            let name = match p {
+                Actor::Agent { .. } => "agent_proposer",
+                Actor::Human { .. } => "human_proposer",
+            };
+            context.push((
+                name.to_owned(),
+                RestrictedExpression::new_entity_uid(actor_uid(p)?),
+            ));
+        }
+    }
+    let request = Request::new(
+        principal,
+        uid("Action", action.name())?,
+        uid("Cell", &cell.0.to_string())?,
+        Context::from_pairs(context).ok()?,
+        None,
+    )
+    .ok()?;
+    Some((request, entities))
+}

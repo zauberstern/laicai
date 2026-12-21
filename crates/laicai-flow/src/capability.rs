@@ -1,0 +1,257 @@
+//! Capability tokens: what one agent may do, for one cell, until when.
+//!
+//! An agent never holds a database credential. It holds a short-lived token
+//! naming the cell it works for and the tools it may call, signed by the
+//! deployment. The gateway checks the signature and the clock on every call
+//! and never consults anything the agent could have edited. The shape follows
+//! credential vending in Apache Polaris and, further back, the object
+//! capabilities of Miller's thesis: <http://www.erights.org/talks/thesis/>.
+//!
+//! Wire form: `lcap1.<body hex>.<signature hex>`. Hex rather than base64 to
+//! keep a dependency out and because tokens are read by humans debugging
+//! logs more often than they are sent over slow links.
+
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use laicai_core::{CellId, Domain, hex};
+
+/// The tools a token can unlock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum Tool {
+    /// Net asset value of the cell.
+    Nav = 0,
+    /// Look-through issuer exposures.
+    Exposure = 1,
+    /// Recent transactions, memos sealed.
+    Transactions = 2,
+    /// Propose a booking for human review.
+    ProposeBooking = 3,
+    /// Check numbers in prose against receipted facts.
+    VerifyClaims = 4,
+    /// Exposure by country, sector or currency.
+    Breakdown = 5,
+    /// Measured returns, and what a restatement did to them.
+    Performance = 6,
+    /// A proposed trade against the client's investment guidelines.
+    CheckTrade = 7,
+    /// Exact arithmetic on figures already served.
+    Calculate = 8,
+    /// Have a sealed document read, without being shown it.
+    ReadDocument = 9,
+    /// Several tool calls as one, values passing between them unseen.
+    RunPlan = 10,
+    /// What is kept where: the client's worth, custodian by custodian.
+    Custody = 11,
+    /// A custodian's statement held against the book.
+    Reconcile = 12,
+    /// Holdings without a price: promised, called, returned, and worth.
+    PrivateAssets = 13,
+    /// The first screen of a client portal, in one call.
+    Overview = 14,
+}
+
+impl Tool {
+    /// Every tool, in wire order.
+    pub const ALL: [Tool; 15] = [
+        Tool::Nav,
+        Tool::Exposure,
+        Tool::Transactions,
+        Tool::ProposeBooking,
+        Tool::VerifyClaims,
+        Tool::Breakdown,
+        Tool::Performance,
+        Tool::CheckTrade,
+        Tool::Calculate,
+        Tool::ReadDocument,
+        Tool::RunPlan,
+        Tool::Custody,
+        Tool::Reconcile,
+        Tool::PrivateAssets,
+        Tool::Overview,
+    ];
+
+    /// The MCP tool name.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Tool::Nav => "nav",
+            Tool::Exposure => "exposure",
+            Tool::Transactions => "transactions",
+            Tool::ProposeBooking => "propose_booking",
+            Tool::VerifyClaims => "verify_claims",
+            Tool::Breakdown => "breakdown",
+            Tool::Performance => "performance",
+            Tool::CheckTrade => "check_trade",
+            Tool::Calculate => "calculate",
+            Tool::ReadDocument => "read_document",
+            Tool::RunPlan => "run_plan",
+            Tool::Custody => "custody",
+            Tool::Reconcile => "reconcile",
+            Tool::PrivateAssets => "private_assets",
+            Tool::Overview => "overview",
+        }
+    }
+
+    /// The tool with this MCP name.
+    pub fn from_name(name: &str) -> Option<Tool> {
+        Tool::ALL.into_iter().find(|t| t.name() == name)
+    }
+
+    const fn bit(self) -> u32 {
+        1 << self as u8
+    }
+}
+
+/// What a token says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Grant {
+    /// Which agent, as the operator names it.
+    pub agent: String,
+    /// The one cell the agent may touch.
+    pub cell: CellId,
+    /// Bitset of [`Tool`]s.
+    pub tools: u32,
+    /// Last instant (caller's clock) the token is good for.
+    pub not_after: u64,
+    /// Distinguishes otherwise identical grants, so one can be revoked alone.
+    pub nonce: u64,
+}
+
+/// Why a token was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CapabilityError {
+    /// Not a token at all.
+    Malformed,
+    /// Signed by someone else, or edited.
+    BadSignature,
+    /// Past `not_after`.
+    Expired,
+    /// The token does not include this tool.
+    NotGranted,
+}
+
+/// The bit that marks a reviewer's grant. No [`Tool`] has it, so no list
+/// of tools can produce it.
+const REVIEWS: u32 = 1 << 31;
+
+impl Grant {
+    /// A grant for a person who decides what agents proposed in `cell`.
+    /// It opens no tool; a grant made by [`Grant::new`] decides nothing.
+    pub fn reviewer(login: impl Into<String>, cell: CellId, not_after: u64, nonce: u64) -> Grant {
+        Grant {
+            agent: login.into(),
+            cell,
+            tools: REVIEWS,
+            not_after,
+            nonce,
+        }
+    }
+
+    /// Whether this is a reviewer's grant.
+    pub fn reviews(&self) -> bool {
+        self.tools == REVIEWS
+    }
+
+    /// A grant for the listed tools.
+    pub fn new(
+        agent: impl Into<String>,
+        cell: CellId,
+        tools: &[Tool],
+        not_after: u64,
+        nonce: u64,
+    ) -> Grant {
+        Grant {
+            agent: agent.into(),
+            cell,
+            tools: tools.iter().fold(0, |acc, t| acc | t.bit()),
+            not_after,
+            nonce,
+        }
+    }
+
+    /// Whether `tool` is included.
+    pub fn allows(&self, tool: Tool) -> bool {
+        self.tools & tool.bit() != 0
+    }
+
+    fn encode(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(32 + self.agent.len());
+        b.extend_from_slice(&self.cell.0.to_le_bytes());
+        b.extend_from_slice(&self.tools.to_le_bytes());
+        b.extend_from_slice(&self.not_after.to_le_bytes());
+        b.extend_from_slice(&self.nonce.to_le_bytes());
+        b.extend_from_slice(self.agent.as_bytes());
+        b
+    }
+
+    fn decode(b: &[u8]) -> Option<Grant> {
+        Some(Grant {
+            cell: CellId(u32::from_le_bytes(b.get(0..4)?.try_into().ok()?)),
+            tools: u32::from_le_bytes(b.get(4..8)?.try_into().ok()?),
+            not_after: u64::from_le_bytes(b.get(8..16)?.try_into().ok()?),
+            nonce: u64::from_le_bytes(b.get(16..24)?.try_into().ok()?),
+            agent: String::from_utf8(b.get(24..)?.to_vec()).ok()?,
+        })
+    }
+}
+
+/// Signs grants.
+pub struct Issuer {
+    key: SigningKey,
+}
+
+impl core::fmt::Debug for Issuer {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Issuer").finish_non_exhaustive()
+    }
+}
+
+impl Issuer {
+    /// An issuer from a 32-byte secret seed.
+    pub fn from_seed(seed: &[u8; 32]) -> Issuer {
+        Issuer {
+            key: SigningKey::from_bytes(seed),
+        }
+    }
+
+    /// The key the gateway verifies tokens with.
+    pub fn public(&self) -> VerifyingKey {
+        self.key.verifying_key()
+    }
+
+    /// Signs a grant into its wire form.
+    pub fn issue(&self, grant: &Grant) -> String {
+        let body = grant.encode();
+        let sig = self.key.sign(&Domain::Capability.hash(&body).0);
+        format!(
+            "lcap1.{}.{}",
+            hex::encode(&body),
+            hex::encode(&sig.to_bytes())
+        )
+    }
+}
+
+/// Checks a token and returns its grant.
+pub fn verify(token: &str, issuer: &VerifyingKey, now: u64) -> Result<Grant, CapabilityError> {
+    let mut parts = token
+        .strip_prefix("lcap1.")
+        .ok_or(CapabilityError::Malformed)?
+        .split('.');
+    let (Some(body), Some(sig), None) = (parts.next(), parts.next(), parts.next()) else {
+        return Err(CapabilityError::Malformed);
+    };
+    let body = hex::decode(body).ok_or(CapabilityError::Malformed)?;
+    let sig: [u8; 64] = hex::decode(sig)
+        .and_then(|s| s.try_into().ok())
+        .ok_or(CapabilityError::Malformed)?;
+    issuer
+        .verify_strict(
+            &Domain::Capability.hash(&body).0,
+            &Signature::from_bytes(&sig),
+        )
+        .map_err(|_| CapabilityError::BadSignature)?;
+    let grant = Grant::decode(&body).ok_or(CapabilityError::Malformed)?;
+    if now > grant.not_after {
+        return Err(CapabilityError::Expired);
+    }
+    Ok(grant)
+}
