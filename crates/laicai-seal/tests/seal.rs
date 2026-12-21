@@ -1,0 +1,682 @@
+//! The log's promises, one test each.
+
+use laicai_core::{Currency, Digest, Domain, Money, Ppb};
+use laicai_seal::archive::{self, AuditError};
+use laicai_seal::claims::{self, Decimal, Fact, Kind};
+use laicai_seal::head::TreeHead;
+use laicai_seal::tree::{self, verify_consistency, verify_inclusion};
+use laicai_seal::witness::{self, Refused};
+use laicai_seal::{Evidence, Log, Notary, ProofError, ReceiptError, SignedHead, Tree, Witness};
+use proptest::prelude::*;
+
+fn key(name: &str) -> Digest {
+    Domain::Receipt.hash(name.as_bytes())
+}
+
+fn leaves(n: u64) -> Tree {
+    let mut t = Tree::new();
+    for i in 0..n {
+        t.push(Domain::SealLeaf.hash(&i.to_le_bytes()));
+    }
+    t
+}
+
+/// The tree straight from RFC 9162's recursive definition, no caching.
+fn reference_root(leaves: &[Digest]) -> Digest {
+    match leaves.len() {
+        0 => tree::empty(),
+        1 => leaves[0],
+        n => {
+            let mut k = 1;
+            while k * 2 < n {
+                k *= 2;
+            }
+            tree::node(&reference_root(&leaves[..k]), &reference_root(&leaves[k..]))
+        }
+    }
+}
+
+#[test]
+fn roots_match_the_recursive_definition() {
+    let t = leaves(37);
+    let all: Vec<Digest> = (0..37).map(|i| t.leaf(i).unwrap()).collect();
+    for n in 0..=37 {
+        assert_eq!(
+            t.root_at(n).unwrap(),
+            reference_root(&all[..usize::try_from(n).unwrap()]),
+            "size {n}"
+        );
+    }
+}
+
+#[test]
+fn a_receipt_proves_the_payload_and_nothing_else() {
+    let notary = Notary::from_seed(&[9; 32]);
+    let mut log = Log::new(notary);
+    log.append(key("adler/cash"), b"EUR 1000.00");
+    let i = log.append(key("adler/nav"), b"EUR 4213775.12");
+    log.sign(1);
+    let r = log.receipt(i).unwrap();
+    let public = log.public();
+    assert_eq!(r.verify(b"EUR 4213775.12", &public), Ok(()));
+    assert_eq!(
+        r.verify(b"EUR 4213775.13", &public),
+        Err(ReceiptError::Inclusion(ProofError::RootMismatch))
+    );
+    let stranger = Notary::from_seed(&[8; 32]).public();
+    assert_eq!(
+        r.verify(b"EUR 4213775.12", &stranger),
+        Err(ReceiptError::BadSignature)
+    );
+}
+
+#[test]
+fn a_stale_entry_gets_no_receipt() {
+    let mut log = Log::new(Notary::from_seed(&[1; 32]));
+    let old = log.append(key("adler/nav"), b"old");
+    let new = log.append(key("adler/nav"), b"new");
+    log.sign(1);
+    assert_eq!(
+        log.receipt(old),
+        Err(ReceiptError::Superseded { latest: new })
+    );
+    assert!(log.receipt(new).is_ok());
+}
+
+#[test]
+fn a_receipt_from_an_old_head_fails_the_freshness_check() {
+    let mut log = Log::new(Notary::from_seed(&[1; 32]));
+    let first = log.append(key("adler/nav"), b"old");
+    log.sign(1);
+    let early = log.receipt(first).unwrap();
+    log.append(key("adler/nav"), b"new");
+    log.sign(2);
+    let later = log.receipt(1).unwrap();
+    // Splice the old entry's proofs onto the new head: inclusion still holds,
+    // freshness does not.
+    let forged = laicai_seal::Receipt {
+        head: later.head,
+        inclusion: log.tree().inclusion(0, 2).unwrap(),
+        ..early
+    };
+    assert_eq!(
+        forged.verify(b"old", &log.public()),
+        Err(ReceiptError::Freshness(ProofError::RootMismatch))
+    );
+}
+
+#[test]
+fn nothing_is_provable_before_it_is_signed() {
+    let mut log = Log::new(Notary::from_seed(&[1; 32]));
+    let i = log.append(key("k"), b"v");
+    assert_eq!(log.receipt(i), Err(ReceiptError::NotYetSigned));
+}
+
+#[test]
+fn the_archive_catches_a_single_flipped_bit() {
+    let mut log = Log::new(Notary::from_seed(&[3; 32]));
+    let mut bytes = Vec::new();
+    for (k, v) in [("a", "1"), ("b", "2"), ("a", "3")] {
+        log.append(key(k), v.as_bytes());
+        archive::write_entry(&mut bytes, &key(k), v.as_bytes());
+    }
+    archive::write_head(&mut bytes, &log.sign(7));
+    let audit = archive::audit(&bytes, &log.public()).unwrap();
+    assert_eq!((audit.entries, audit.heads), (3, 1));
+
+    let mut tampered = bytes.clone();
+    tampered[5 + 32] ^= 1; // first payload byte
+    assert!(matches!(
+        archive::audit(&tampered, &log.public()),
+        Err(AuditError::Mismatch { .. })
+    ));
+    let mut truncated = bytes.clone();
+    truncated.truncate(bytes.len() - 1);
+    assert!(matches!(
+        archive::audit(&truncated, &log.public()),
+        Err(AuditError::Malformed { .. })
+    ));
+}
+
+#[test]
+fn entries_after_the_last_head_are_not_vouched_for() {
+    let mut log = Log::new(Notary::from_seed(&[3; 32]));
+    let mut bytes = Vec::new();
+    log.append(key("a"), b"1");
+    archive::write_entry(&mut bytes, &key("a"), b"1");
+    assert_eq!(
+        archive::audit(&bytes, &log.public()),
+        Err(AuditError::Unsigned { covered: 0 })
+    );
+    archive::write_head(&mut bytes, &log.sign(7));
+    archive::write_entry(&mut bytes, &key("b"), b"2");
+    assert_eq!(
+        archive::audit(&bytes, &log.public()),
+        Err(AuditError::Unsigned { covered: 1 })
+    );
+}
+
+#[test]
+fn claims_are_read_in_both_number_cultures() {
+    let nav = Fact::from(Money::from_minor(421_377_512, Currency::EUR));
+    let share = Fact::from(Ppb(42_000_000));
+    let facts = [nav, share, Fact::from(1234)];
+    let ok = "Das Vermögen der Familie Adler liegt bei 4,2 Mio. € (exakt 4.213.775,12 €), \
+              der Anteil bei 4,2 %, Stand 31.12.2025. Positions: 1,234.";
+    assert_eq!(
+        claims::unsupported(ok, &facts),
+        Vec::<core::ops::Range<usize>>::new()
+    );
+    let bad = "The Adler book is worth EUR 4.3m, or 4,213,775.21 precisely, up 425 bps.";
+    let flagged: Vec<&str> = claims::unsupported(bad, &facts)
+        .into_iter()
+        .map(|r| &bad[r])
+        .collect();
+    assert_eq!(flagged, ["EUR 4.3m", "4,213,775.21", "425 bps"]);
+}
+
+#[test]
+fn identifiers_dates_and_years_are_not_quantities() {
+    let text = "ISIN DE0005140008, Q3 2025, booked 2025-12-31 on 1.1.26, form W-8BEN.";
+    assert_eq!(claims::check(text, &[]), vec![]);
+}
+
+#[test]
+fn negative_numbers_keep_their_sign() {
+    let facts = [Fact::from(Ppb(-32_000_000))];
+    assert_eq!(claims::unsupported("down −3,2 %", &facts), vec![]);
+    assert_eq!(claims::unsupported("up 3,2 %", &facts).len(), 1);
+}
+
+/// An archive of `n` answers, each followed by its head, as a gateway writes it.
+fn archived(n: u64) -> (Log, Vec<u8>) {
+    let mut log = Log::new(Notary::from_seed(&[1; 32]));
+    let mut bytes = Vec::new();
+    for i in 0..n {
+        let (k, payload) = (key(&(i % 3).to_string()), format!("answer {i}"));
+        log.append(k, payload.as_bytes());
+        archive::write_entry(&mut bytes, &k, payload.as_bytes());
+        archive::write_head(&mut bytes, &log.sign(i));
+    }
+    (log, bytes)
+}
+
+#[test]
+fn a_restarted_log_carries_on_where_the_archive_ends() {
+    let (mut before, mut bytes) = archived(7);
+    let mut after = Log::new(Notary::from_seed(&[1; 32]));
+    assert_eq!(after.resume(&bytes), Ok(7));
+    assert_eq!(after.head(), before.head());
+
+    // Old answers are still provable, and the same next entry gives the
+    // same next head: the two logs are one history.
+    assert_eq!(after.receipt(6).unwrap(), before.receipt(6).unwrap());
+    for log in [&mut before, &mut after] {
+        log.append(key("new"), b"after the restart");
+    }
+    let head = after.sign(99);
+    assert_eq!(head, before.sign(99));
+
+    // A witness who saw the log before the restart accepts it after.
+    let mut witness = Witness::new(
+        &[9; 32],
+        after.public(),
+        SignedHead::from_line(&archived(7).0.head().unwrap().to_line()),
+    );
+    assert!(
+        witness
+            .observe(head, &after.tree().consistency(7, 8).unwrap())
+            .is_ok()
+    );
+
+    // The appended archive audits as a whole.
+    archive::write_entry(&mut bytes, &key("new"), b"after the restart");
+    archive::write_head(&mut bytes, &head);
+    assert_eq!(archive::audit(&bytes, &after.public()).unwrap().entries, 8);
+}
+
+#[test]
+fn a_log_does_not_resume_someone_elses_archive_or_a_damaged_one() {
+    let (_, bytes) = archived(4);
+    let mut stranger = Log::new(Notary::from_seed(&[2; 32]));
+    assert!(matches!(
+        stranger.resume(&bytes),
+        Err(AuditError::BadSignature { .. })
+    ));
+    assert!(stranger.is_empty());
+
+    let mut damaged = bytes.clone();
+    damaged[40] ^= 1;
+    let mut log = Log::new(Notary::from_seed(&[1; 32]));
+    assert!(matches!(
+        log.resume(&damaged),
+        Err(AuditError::Mismatch { .. })
+    ));
+    assert!(log.is_empty() && log.head().is_none());
+}
+
+#[test]
+fn a_torn_tail_is_cut_back_to_the_last_promise() {
+    let (_, whole) = archived(5);
+    let (_, four) = archived(4);
+    // Die anywhere inside the fifth answer's frames: after its entry but
+    // before its head, or mid-frame. Either way, four answers were promised.
+    for cut in four.len() + 1..whole.len() {
+        assert_eq!(
+            archive::signed_prefix(&whole[..cut]),
+            four.len(),
+            "cut at {cut}"
+        );
+    }
+    assert_eq!(archive::signed_prefix(&whole), whole.len());
+    assert_eq!(archive::signed_prefix(&[]), 0);
+    // Garbage in the middle is not a torn tail: the prefix stops before it
+    // and the audit of the full file still fails.
+    let mut garbled = whole.clone();
+    garbled[four.len()] = 9;
+    assert_eq!(archive::signed_prefix(&garbled), four.len());
+    assert!(archive::audit(&garbled, &archived(1).0.public()).is_err());
+}
+
+#[test]
+fn a_head_survives_being_written_down() {
+    let mut log = Log::new(Notary::from_seed(&[1; 32]));
+    log.append(key("a"), b"1");
+    let head = log.sign(1_766_275_200_000);
+    let line = head.to_line();
+    assert_eq!(SignedHead::from_line(&line), Some(head));
+    assert!(SignedHead::from_line(&line).unwrap().verify(&log.public()));
+    // Anything else on the line, or missing from it, is not a head.
+    assert_eq!(SignedHead::from_line(&format!("{line} extra")), None);
+    assert_eq!(
+        SignedHead::from_line(line.trim_start_matches("laicai-")),
+        None
+    );
+    assert_eq!(SignedHead::from_line(&line[..line.len() - 2]), None);
+}
+
+fn witnessed(seed: u8) -> (Log, Witness) {
+    let log = Log::new(Notary::from_seed(&[seed; 32]));
+    let witness = Witness::new(&[9; 32], log.public(), None);
+    (log, witness)
+}
+
+#[test]
+fn a_witness_countersigns_a_log_that_only_grows() {
+    let (mut log, mut witness) = witnessed(1);
+    let mut last = 0;
+    for round in 1..=20u64 {
+        for i in 0..round {
+            log.append(key(&format!("{round}/{i}")), b"answer");
+        }
+        let head = log.sign(round);
+        let proof = if last == 0 {
+            Vec::new()
+        } else {
+            log.tree().consistency(last, head.head.size).unwrap()
+        };
+        let cosigned = witness
+            .observe(head, &proof)
+            .expect("an honest log is countersigned");
+        assert!(cosigned.verify(&head.head));
+        assert_eq!(
+            witness::quorum(&head.head, &[cosigned], &[witness.public()]),
+            1
+        );
+        // A cosignature vouches for one head and no other.
+        let mut other = head.head;
+        other.issued_at += 1;
+        assert!(!cosigned.verify(&other));
+        last = head.head.size;
+    }
+    // Seeing the same head again is fine: nothing changed.
+    let again = log.head().unwrap();
+    assert!(witness.observe(again, &[]).is_ok());
+}
+
+#[test]
+fn a_notary_with_two_histories_is_convicted_by_its_own_signatures() {
+    // The witness is shown history A. A client is shown history B, which
+    // differs in one early answer. Both carry the notary's signature.
+    let (mut shown_to_witness, mut witness) = witnessed(1);
+    let mut shown_to_client = Log::new(Notary::from_seed(&[1; 32]));
+    for i in 0..8u64 {
+        shown_to_witness.append(key(&i.to_string()), b"net worth 408,952.96");
+        let rewritten: &[u8] = if i == 2 {
+            b"net worth 398,952.96"
+        } else {
+            b"net worth 408,952.96"
+        };
+        shown_to_client.append(key(&i.to_string()), rewritten);
+    }
+    witness.observe(shown_to_witness.sign(1), &[]).unwrap();
+
+    // Same length, different root: no proof can reconcile them.
+    let forked = shown_to_client.sign(1);
+    let Err(Refused::Contradiction(evidence)) = witness.observe(forked, &[]) else {
+        panic!("the fork must be refused with evidence");
+    };
+    assert!(evidence.holds(&shown_to_witness.public(), &[]));
+
+    // Growing the rewritten history does not help: the notary must now
+    // prove it extends what the witness saw, and it cannot.
+    shown_to_client.append(key("8"), b"one more");
+    let longer = shown_to_client.sign(2);
+    let best_effort = shown_to_client.tree().consistency(8, 9).unwrap();
+    let Err(Refused::Contradiction(evidence)) = witness.observe(longer, &best_effort) else {
+        panic!("a longer fork is still a fork");
+    };
+    assert!(evidence.holds(&shown_to_witness.public(), &best_effort));
+    // The witness did not move: it still remembers the history it accepted.
+    assert_eq!(witness.seen(), shown_to_witness.head());
+
+    // Evidence is not something anyone can fabricate against an honest notary.
+    let honest = Evidence {
+        earlier: shown_to_witness.head().unwrap(),
+        later: shown_to_witness.head().unwrap(),
+    };
+    assert!(!honest.holds(&shown_to_witness.public(), &[]));
+}
+
+#[test]
+fn a_witness_refuses_rollbacks_and_strangers() {
+    let (mut log, mut witness) = witnessed(1);
+    log.append(key("a"), b"1");
+    let short = log.sign(1);
+    log.append(key("b"), b"2");
+    let grown = log.sign(2);
+    let proof = log.tree().consistency(1, 2).unwrap();
+    witness.observe(short, &[]).unwrap();
+    witness.observe(grown, &proof).unwrap();
+    // Being shown the older head afterwards is a rollback.
+    assert!(matches!(
+        witness.observe(short, &[]),
+        Err(Refused::Contradiction(_))
+    ));
+    // A head signed by someone else is refused, and is not evidence.
+    let mut stranger = Log::new(Notary::from_seed(&[2; 32]));
+    stranger.append(key("a"), b"1");
+    assert_eq!(
+        witness.observe(stranger.sign(1), &[]),
+        Err(Refused::NotFromTheNotary)
+    );
+    // A witness that is not on the client's list does not count.
+    let cosigned = witness.observe(grown, &[]).unwrap();
+    assert_eq!(
+        witness::quorum(&grown.head, &[cosigned, cosigned], &[[0; 32]]),
+        0
+    );
+    assert_eq!(
+        witness::quorum(&grown.head, &[cosigned, cosigned], &[witness.public()]),
+        1
+    );
+}
+
+proptest! {
+    #[test]
+    fn every_inclusion_proof_verifies(n in 1u64..300, pick in any::<u64>()) {
+        let t = leaves(n);
+        let i = pick % n;
+        let path = t.inclusion(i, n).unwrap();
+        prop_assert_eq!(verify_inclusion(&t.leaf(i).unwrap(), i, n, &path, &t.root_at(n).unwrap()), Ok(()));
+        let wrong = Domain::SealLeaf.hash(b"not a leaf");
+        prop_assert!(verify_inclusion(&wrong, i, n, &path, &t.root_at(n).unwrap()).is_err());
+    }
+
+    #[test]
+    fn every_consistency_proof_verifies(n in 1u64..300, pick in any::<u64>()) {
+        let t = leaves(n);
+        let m = pick % (n + 1);
+        let proof = t.consistency(m, n).unwrap();
+        let (old, new) = (t.root_at(m).unwrap(), t.root_at(n).unwrap());
+        prop_assert_eq!(verify_consistency(m, &old, n, &new, &proof), Ok(()));
+        if m > 0 && m < n {
+            let mut rewritten = leaves(m - 1);
+            rewritten.push(Domain::SealLeaf.hash(b"history, edited"));
+            let forged = rewritten.root();
+            prop_assert!(verify_consistency(m, &forged, n, &new, &proof).is_err());
+        }
+    }
+
+    /// However an honest log grows between visits, the witness follows it.
+    #[test]
+    fn honest_growth_is_always_countersigned(steps in proptest::collection::vec(0u64..40, 1..30)) {
+        let (mut log, mut witness) = witnessed(3);
+        let mut last = 0;
+        for (round, grow) in steps.into_iter().enumerate() {
+            for i in 0..grow {
+                log.append(key(&format!("{round}/{i}")), b"x");
+            }
+            let head = log.sign(round as u64);
+            let proof = if last == 0 || last == head.head.size { Vec::new() } else { log.tree().consistency(last, head.head.size).unwrap() };
+            prop_assert!(witness.observe(head, &proof).is_ok());
+            last = head.head.size;
+        }
+    }
+}
+
+#[test]
+fn a_fraction_written_without_its_zero_is_still_a_fraction() {
+    let flagged = |text: &str, fact: i128, places: u32| {
+        claims::unsupported(text, &[Fact::from(Decimal::new(fact, places))]).len()
+    };
+    assert_eq!(flagged("roughly .5 million in cash", 50_000_000, 2), 0);
+    assert_eq!(flagged("Rund ,5 Mio. in bar", 50_000_000, 2), 0);
+    assert_eq!(
+        claims::unsupported("down -.5 %", &[Fact::from(Ppb(-5_000_000))]).len(),
+        0
+    );
+    // Read as five million, this would have been called supported:
+    assert_eq!(flagged("roughly .5 million in cash", 500_000_000, 2), 1);
+    // A full stop that ends a word is not a decimal point.
+    assert_eq!(flagged("See no.5 of 5.", 5, 0), 0);
+    assert_eq!(flagged("Section 2.5 applies.", 25, 1), 0);
+}
+
+#[test]
+fn two_freshness_roots_for_one_tree_convict_the_notary() {
+    let notary = Notary::from_seed(&[1; 32]);
+    let (log, _) = archived(3);
+    let honest = log.head().unwrap();
+    let mut other = honest.head;
+    other.fresh = key("a freshness map nobody built");
+    let lie = notary.sign(other);
+
+    let mut witness = Witness::new(&[9; 32], notary.public(), Some(honest));
+    let Err(Refused::Contradiction(evidence)) = witness.observe(lie, &[]) else {
+        panic!("the same tree with another freshness root was countersigned");
+    };
+    assert!(evidence.holds(&notary.public(), &[]));
+    assert_eq!(witness.seen(), Some(honest));
+}
+
+#[test]
+fn nothing_but_the_empty_tree_has_size_zero() {
+    let tree = leaves(5);
+    assert_eq!(
+        tree::verify_consistency(0, &tree::empty(), 5, &tree.root(), &[]),
+        Ok(())
+    );
+    assert_eq!(
+        tree::verify_consistency(0, &key("not empty"), 5, &tree.root(), &[]),
+        Err(ProofError::RootMismatch)
+    );
+    // A witness whose first sight of a log is a size-zero head with a
+    // made-up root holds a lie, and the next honest head exposes it.
+    let notary = Notary::from_seed(&[1; 32]);
+    let (log, _) = archived(2);
+    let bogus = notary.sign(TreeHead {
+        size: 0,
+        root: key("not empty"),
+        fresh: key("x"),
+        issued_at: 0,
+    });
+    let mut witness = Witness::new(&[9; 32], notary.public(), Some(bogus));
+    assert!(matches!(
+        witness.observe(log.head().unwrap(), &[]),
+        Err(Refused::Contradiction(_))
+    ));
+}
+
+/// The texts among `drafts` that `facts` leave something unsupported in.
+fn flagged<'a>(drafts: &[&'a str], facts: &[Fact]) -> Vec<&'a str> {
+    drafts
+        .iter()
+        .copied()
+        .filter(|text| !claims::unsupported(text, facts).is_empty())
+        .collect()
+}
+
+#[test]
+fn a_figure_is_backed_only_by_a_fact_of_its_kind() {
+    let euros = Fact::from(Money::from_minor(420_000_000, Currency::EUR));
+    let dollars = Fact::from(Money::from_minor(990_000, Currency::USD));
+    let weight = Fact::from(Ppb(42_000_000));
+    let count = Fact::from(42);
+    let facts = [euros, dollars, weight, count];
+
+    let honest = [
+        "4,2 Mio. EUR",
+        "EUR 4.2 million",
+        "€4.2m",
+        "4.200 TEUR",
+        "4.2 Millionen Euro",
+        "9,900.00 USD",
+        "$9,900",
+        "US-Dollar 9.900",
+        "4,2 %",
+        "4.2 percent",
+        "420 Basispunkte",
+        "420 bps",
+        "42 Positionen",
+        "4.2 million",
+        "9900",
+    ];
+    assert_eq!(flagged(&honest, &facts), Vec::<&str>::new());
+
+    let wrong_kind = [
+        "4,2 Mio. USD", // the right digits in the wrong currency
+        "$4.2m",
+        "9.900,00 EUR",
+        "42 %",      // a count is not a percentage
+        "0,042 EUR", // a weight is not an amount
+    ];
+    assert_eq!(flagged(&wrong_kind, &facts), wrong_kind);
+    assert_eq!(Kind::Money(Currency::EUR), euros.kind);
+}
+
+#[test]
+fn brackets_may_mean_minus() {
+    let loss = [Fact::from(Money::from_minor(-123_450, Currency::EUR))];
+    assert_eq!(
+        flagged(
+            &[
+                "Ergebnis (1.234,50) EUR",
+                "a loss of (1,234.50)",
+                "-1,234.50"
+            ],
+            &loss
+        ),
+        Vec::<&str>::new()
+    );
+    // And may not: an aside in brackets keeps its sign.
+    let held = [Fact::from(150)];
+    assert_eq!(
+        flagged(&["Rheinwerk (150) und andere"], &held),
+        Vec::<&str>::new()
+    );
+    assert_eq!(flagged(&["(1,234.50)"], &held), ["(1,234.50)"]);
+}
+
+#[test]
+fn dates_are_found_in_both_spellings_and_only_real_ones() {
+    let text = "Stichtag 30.06.2025, gebucht 2025-07-01; nicht 31.06.2025, 2025-02-29, 1.1.26, AB2025-07-01 oder 30.06.20251.";
+    let found: Vec<(&str, u32)> = claims::dates(text)
+        .into_iter()
+        .map(|(span, date)| (&text[span], date))
+        .collect();
+    assert_eq!(
+        found,
+        [("30.06.2025", 20_250_630), ("2025-07-01", 20_250_701)]
+    );
+    assert_eq!(claims::dates("29.02.2024").len(), 1);
+    assert_eq!(claims::dates(""), []);
+}
+
+#[test]
+fn a_tie_is_rounded_the_way_people_round() {
+    let backed = |text: &str, mantissa: i128| {
+        claims::unsupported(text, &[Fact::from(Decimal::new(mantissa, 2))]).is_empty()
+    };
+    // 4.25 is "4.3" to most people and "4.2" to a banker. Both are honest.
+    assert!(backed("4,3", 425) && backed("4,2", 425));
+    // 4.35 is "4.4" to both. "4.3" is what nobody's rounding gives.
+    assert!(backed("4,4", 435) && !backed("4,3", 435));
+    // The same away from zero on the other side of it.
+    assert!(backed("-4,3", -425) && backed("-4,2", -425));
+    assert!(backed("-4,4", -435) && !backed("-4,3", -435));
+    // And nothing reaches across zero.
+    assert!(backed("0", 50) && backed("0", -50) && !backed("1", -50));
+}
+
+#[test]
+fn amounts_are_found_where_only_one_reading_is_possible() {
+    let text = "brutto 330,00 EUR, Steuer 87,04 EUR, 150 Stk, Kurs 1.234 EUR, 12 %";
+    let found: Vec<(&str, Decimal)> = claims::amounts(text)
+        .into_iter()
+        .map(|a| {
+            assert_eq!(a.currency, laicai_core::Currency::EUR);
+            (&text[a.span], a.value)
+        })
+        .collect();
+    // `1.234 EUR` may be a thousand or a little over one. A reader that
+    // has to pick does not pick; `150` and `12 %` are not money at all.
+    assert_eq!(
+        found,
+        [
+            ("330,00 EUR", Decimal::new(33_000, 2)),
+            ("87,04 EUR", Decimal::new(8_704, 2)),
+        ]
+    );
+}
+
+#[test]
+fn a_long_archive_names_the_first_head_that_was_not_signed() {
+    let (_, bytes) = archived(3000);
+    let notary = Notary::from_seed(&[1; 32]).public();
+    assert_eq!(archive::audit(&bytes, &notary).map(|a| a.heads), Ok(3000));
+
+    let heads: Vec<usize> = archive::frames(&bytes)
+        .flatten()
+        .filter(|(_, frame)| matches!(frame, archive::Frame::Head(_)))
+        .map(|(offset, _)| offset)
+        .collect();
+    // A head frame is a tag, a length and 144 bytes, the last 64 of them
+    // the signature.
+    let forge = |bytes: &mut [u8], head: usize| bytes[heads[head] + 5 + 143] ^= 1;
+
+    let mut forged = bytes.clone();
+    forge(&mut forged, 2500);
+    assert_eq!(
+        archive::audit(&forged, &notary),
+        Err(AuditError::BadSignature {
+            offset: heads[2500]
+        })
+    );
+    forge(&mut forged, 1700);
+    assert_eq!(
+        archive::audit(&forged, &notary),
+        Err(AuditError::BadSignature {
+            offset: heads[1700]
+        })
+    );
+
+    // A forged head is reported ahead of anything wrong after it.
+    forged[heads[2000] + 6] ^= 1;
+    assert_eq!(
+        archive::audit(&forged, &notary),
+        Err(AuditError::BadSignature {
+            offset: heads[1700]
+        })
+    );
+}
