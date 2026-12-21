@@ -1,0 +1,19 @@
+laicai
+Copyright 2026 Kartik (zauberstern) and the laicai contributors
+https://github.com/zauberstern/laicai
+
+This product includes software developed by Kartik (zauberstern).
+
+The source code is licensed under the Apache License, Version 2.0; see
+LICENSE. Section 4(d) of that licence asks that this file travel with
+anything you distribute that is built from laicai.
+
+The documentation, the paper and the artwork (everything under docs/,
+paper/, site/ and assets/, and the Markdown files at the top level) are
+licensed under Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/legalcode
+Credit them as "laicai, by Kartik (zauberstern)", with a link to the
+repository.
+
+The five brand marks drawn into assets/art/architecture.drawio.svg are
+from Simple Icons (CC0) and remain the trademarks of their owners.

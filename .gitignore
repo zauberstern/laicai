@@ -1,0 +1,6 @@
+/target
+*.journal
+*.seal
+/paper/*.pdf
+!/paper/laicai.pdf
+.DS_Store

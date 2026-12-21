@@ -1,0 +1,1 @@
+doc-valid-idents = ["TigerBeetle", "FoundationDB", "DuckDB", "BLAKE3", "SipHash", "OpenAPI", "JSON-RPC", "ECMAScript", "PostgreSQL", "AgentDojo", "..", "CaMeL", "FIDES", "AirGapAgent", "GlassDB", "DBSP", "ExtractConf", "io_uring", "SQLite"]

@@ -1,0 +1,68 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+authors = ["Kartik (zauberstern)"]
+repository = "https://github.com/zauberstern/laicai"
+
+[workspace.dependencies]
+laicai-core = { path = "crates/laicai-core" }
+laicai-book = { path = "crates/laicai-book" }
+laicai-gate = { path = "crates/laicai-gate" }
+laicai-lens = { path = "crates/laicai-lens" }
+laicai-flow = { path = "crates/laicai-flow" }
+laicai-seal = { path = "crates/laicai-seal" }
+laicai-wire = { path = "crates/laicai-wire" }
+laicai-sim = { path = "crates/laicai-sim" }
+
+blake3 = "1.8"
+cedar-policy = "4.16"
+ed25519-dalek = "3.0"
+memchr = "2.8"
+aho-corasick = "1.1"
+serde_json = { version = "1.0", features = ["arbitrary_precision", "preserve_order"] }
+
+criterion = { version = "0.8", default-features = false }
+proptest = "1.12"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+float_arithmetic = "deny"
+cast_possible_truncation = "deny"
+cast_sign_loss = "deny"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+# A ledger that wraps on overflow is worse than one that stops.
+overflow-checks = true
+debug = "line-tables-only"
+
+# The check above is for our arithmetic. Dependencies were written and
+# tested without it, and the curve code pays for it twice over.
+[profile.release.package."*"]
+overflow-checks = false
+
+[profile.bench.package."*"]
+overflow-checks = false
+
+# Our own code stays unoptimised for quick rebuilds; the curve arithmetic,
+# hashing and policy engine underneath are optimised, or the simulator spends
+# its life inside debug-mode ed25519.
+[profile.dev.package."*"]
+opt-level = 3
