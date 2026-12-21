@@ -1,0 +1,147 @@
+# Threat model
+
+## Who we worry about
+
+- **The text.** Anything a third party typed that ends up in the books: a
+  payment memo, a counterparty name, a scanned corporate-action notice.
+  It is the cheapest attacker to be and the most common.
+- **The agent.** Not malicious, but persuadable, and wrong in confident
+  prose. We treat it as an untrusted client with good manners.
+- **The tired human.** The reviewer who clicks approve on the fortieth
+  dividend of the morning.
+- **The insider after the fact.** Someone who would like the log to say
+  the agent was told something it was not, or was not told something it
+  was.
+- **The disk.** It tears writes, flips bits and lies about `fsync`.
+
+## What is ours to defend
+
+The posted books, the confidentiality of each client's data from agents
+working for other clients, and the integrity of the record of what every
+agent was told.
+
+## What is not
+
+The host operating system, the secret store holding the issuer and notary
+seeds, the correctness of prices and reference data loaded into laicai,
+the model provider, and the MCP client. If an attacker holds the notary
+seed, receipts prove nothing; if they hold the issuer seed, they can mint
+capabilities. Keep them where you keep signing keys.
+
+## MCP attack classes, one by one
+
+[MCPSecBench](https://arxiv.org/abs/2508.13220) sorts attacks on MCP
+deployments into seventeen kinds. Here is where each one meets laicai.
+
+| Attack | What laicai does about it |
+|---|---|
+| Prompt injection (direct) | The agent may ask anything; it can only call tools its capability names, and only propose. Posting needs a person. |
+| Tool misuse by a "confused" agent | Cedar policy is checked on every call; agents never post, never read memos, never act outside their cell. |
+| Schema inconsistencies | Inputs are parsed into typed proposals and malformed ones are refused with a reason. Outputs are minimised to the fields each tool declares. |
+| Slash-command overlap | Out of scope: a client-side naming problem. |
+| MCP rebinding | Over stdio there is no listener. Over HTTP the server binds to loopback, and refuses any request that carries an `Origin` header: agents are not browsers. |
+| Man in the middle | The HTTP server does not speak TLS and will not bind beyond loopback unless told a TLS proxy stands in front. Either way every answer is signed, so tampering in transit is detectable after the fact. |
+| Tool shadowing | One server, fixed tools, and a hash pin of their definitions in every listing. For somebody else's server behind `laicai proxy`, a tool is listed only if an operator pinned it. |
+| Data exfiltration | One client per capability; pseudonymised counterparties; sealed memos; a final byte-level scan for any string registered as sensitive, which withholds the answer if one appears. |
+| Package name squatting (tool or server) | Partly ours: the pin lets a client notice tools that are not the ones it approved. Installing the right binary is yours. |
+| Indirect prompt injection | Untrusted text arrives as handles, never text. A proposal citing one is labelled untrusted, cannot be routine, and cannot post without a reviewer confirming they read it. |
+| Tool poisoning | Tool descriptions are ours, compiled into the binary and pinned. Another server's descriptions reach the agent through `laicai proxy` only as an operator approved them. |
+| Rug pull | The pin changes if the tools change; a client that remembers the pin will see it. Behind the proxy, a definition that changes by a byte stops being listed or callable, and the change is logged. |
+| Vulnerable client | Out of scope; but even a compromised client holds only one short-lived, one-client capability. |
+| Configuration drift | The policy is a file in version control, parsed at start; a policy that fails to parse fails closed. |
+| Sandbox escape | No code execution, no shell, no file access through any tool. |
+| Vulnerable server | Rust with `unsafe` forbidden, bounded lines, headers, bodies, connections and queue, no panics on malformed input (property-tested on bytes, on requests and on HTTP), small dependency tree. |
+
+Each row that is ours to defend is also an entry on the attack board.
+`laicai attacks` mounts all of them against a fresh gateway and prints
+what stopped each one; the test suite fails if any gets through, and
+`scripts/gates.py` removes a defence to prove the board notices.
+
+## Beyond the protocol
+
+**Persuasive wrong numbers.** `verify_claims` checks every figure in a
+draft against figures actually served, at the precision written. It does
+not check reasoning, and it skips dates, years and identifiers on purpose.
+
+**Two proposals that are each fine.** Reservations count against
+balances and cost basis, so two returns of capital that each pass alone
+cannot together exceed the basis.
+
+**The rubber stamp.** A human can still approve something wrong. laicai
+narrows what reaches them, routes only clean proposals as routine, and
+refuses an approval of untrusted-steered work unless the reviewer states
+they reviewed it. The signed log then records who posted, who declined,
+and whose approval the policy denied.
+
+**Rewriting history.** Every head commits to everything before it; any
+two heads have a consistency proof; `laicai verify-log` replays the
+archive and catches a single flipped bit.
+
+**Two histories.** A notary that holds the key can sign one history for
+the client and another for the regulator, and each will verify alone. A
+witness closes this: it remembers the last head it accepted and
+countersigns the next only with a proof that the new one extends the old.
+Shown a fork, it countersigns nothing and keeps the two heads, which
+carry the notary's own signature and cannot both be true. `laicai witness`
+does this from an archive. How many witnesses to require, and who runs
+them, is the deployment's decision; with none, this threat is open.
+
+**A misread document.** Whoever extracts a booking from a notice can
+say where in the notice each figure stands. The gateway opens the sealed
+document and checks: a figure the cited place does not state, exactly,
+is refused. This catches the transposed digit. It does not catch a
+notice that is itself wrong, which is why a document-backed booking
+still goes to a person.
+
+**A document that gives orders.** The gateway can read a dividend notice
+itself, with a procedure that matches labels and figures and has no way
+to follow an instruction. An agent that uses it inside a plan never
+sees the document's figures at all; they pass to the gate and are
+checked there. Anything the reader cannot read one way, it does not read.
+
+**The right number of the wrong kind.** A percentage is backed only by a
+ratio the session served, an amount only by money in the same currency.
+Before this, a long session backed almost any number by coincidence.
+
+**What the agent tried.** Refusals are logged and signed like answers, so
+an injection that failed is still on the record.
+
+**Replay of stale answers.** A receipt carries a freshness proof: it shows
+the answer was the latest for its question when the head was signed.
+
+## Known gaps
+
+- The archive is not itself replicated. Ship it somewhere append-only.
+- A witness checks that the log only grows. It does not check the
+  freshness map; replaying the archive does.
+- Three keys come from the environment (`LAICAI_NOTARY_SEED`,
+  `LAICAI_PSEUDONYM_SEED`, `LAICAI_WITNESS_SEED`). Whoever can read the
+  process environment can forge all three roles. Keep the witness on
+  another machine, or it witnesses nothing.
+- Evidence tells an agent whether its own figure matches a sealed
+  document at a place it names. That is one bit per attempt out of a
+  text the agent may not read, and attempts are logged. `read_document`
+  tells it which documents are dividend notices, and which of four
+  fields each one has.
+- A forged notice is read like a true one. The reader checks that a
+  document says what it is taken to say, not that the document is
+  honest; what it leads to waits for a person either way.
+- The proxy pins what a vendor's tools say they do, not what they do.
+  An approved tool's answers are the vendor's word, logged and scrubbed
+  and otherwise passed on. Prompts and resources are not proxied.
+- The built-in reader knows dividend notices as plain text. Everything
+  else needs a reader of your own, whose work is then checked.
+- Capabilities cannot be revoked before they expire. Keep them short.
+- laicai does not authenticate people. A reviewer is whoever holds a
+  reviewer's token, under the login the issuer wrote into it.
+- The review queue is in memory. After a restart, open reservations
+  lapse on time and post nothing, and must be proposed again.
+- Freshness covers questions asked in this gateway, not changes made in
+  some other system.
+- A wrong price loaded into laicai produces a consistent, receipted,
+  wrong answer. Provenance is not truth.
+- The claim checker reads German and English number conventions; Swiss
+  apostrophes too. Other conventions are not yet covered. It checks
+  figures and their kinds, not the sentence around them.
+
+Found something? [`SECURITY.md`](../SECURITY.md).
