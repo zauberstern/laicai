@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3fddbc925e6fc00ce5d2e47f779f43f004afb68441f47e67d9c42c88a8344474 # shrinks to ops = [Move { debit: 0, credit: 1, amount: 1, pending: true, linked: false, timeout: 1 }, Move { debit: 0, credit: 0, amount: 0, pending: false, linked: false, timeout: 0 }, Move { debit: 0, credit: 0, amount: 0, pending: false, linked: false, timeout: 0 }, Move { debit: 0, credit: 0, amount: 0, pending: false, linked: false, timeout: 0 }, Move { debit: 0, credit: 0, amount: 0, pending: false, linked: false, timeout: 0 }, Resolve { which: 18, post: false, amount: 0 }]
