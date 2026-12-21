@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>laicai: from every side</title>
+<meta name="description" content="A client's wealth sits at several banks, in funds inside funds and in holdings nobody prices. laicai makes one exact page of it.">
+<meta property="og:title" content="laicai: from every side">
+<meta property="og:description" content="Several banks, funds inside funds, holdings nobody prices. One exact page.">
+<meta property="og:image" content="https://zauberstern.github.io/laicai/assets/brand/social.png">
+<link rel="icon" href="assets/brand/favicon-64.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="night">
+
+<nav class="rooms" aria-label="Pages">
+  <a href="./">laicai</a>
+  <a href="sides.html" aria-current="page">From every side</a>
+  <a href="measured.html">Measured</a>
+  <a href="https://github.com/zauberstern/laicai">Source</a>
+</nav>
+
+<header class="arrival narrow">
+  <h1>It comes from every side</h1>
+  <p>Nobody's wealth lives in one place. Some of it is at a bank in Hamburg and some at one in Zürich. Some is in a fund that holds other funds. Some is a promise to a buyout fund that calls when it pleases, and some is a farm that has not been valued since the day it was bought.</p>
+  <p>Each of those arrives in its own format, on its own day, with its own idea of what a number means. The work is to make one page of it that is right to the cent, and to say plainly which figures are the book's and which are somebody's opinion.</p>
+</header>
+
+<main>
+
+<section class="compass" aria-labelledby="compass-heading">
+  <h2 id="compass-heading" class="narrow">Eight things that arrive, and what becomes of each</h2>
+  <ol class="sides">
+    <li>
+      <h3>Several banks</h3>
+      <p>Every holding and every balance is kept at a named bank, in the book itself. <code>custody</code> shows what each one keeps, and the banks add up to the client's worth exactly, however a holding is split among them.</p>
+    </li>
+    <li>
+      <h3>Their statements</h3>
+      <p><code>reconcile</code> sets a bank's statement against the book line by line. A position that differs, cash that differs and a security the book has never heard of are three different findings, and each is named.</p>
+    </li>
+    <li>
+      <h3>Funds inside funds</h3>
+      <p>A fund of funds is looked through to the companies at the bottom, however deep. A quarter of real filings turned up two funds that own each other. There is no finite answer to that, so laicai refused to give one and named the two.</p>
+    </li>
+    <li class="hub" aria-hidden="true">
+      <img src="assets/art/coin.svg" width="400" height="400" alt="">
+    </li>
+    <li>
+      <h3>Promises</h3>
+      <p>A commitment to a private fund is in the book: what was promised, what has been called, what came back and what can still be asked for. A call for more than was promised is refused the way an overdraft is.</p>
+    </li>
+    <li>
+      <h3>Opinions</h3>
+      <p>What a private holding is worth is the manager's to say. The figure is kept with its date, quoted with its date, and carried forward only by money the book saw move since.</p>
+    </li>
+    <li>
+      <h3>Returns nobody can look up</h3>
+      <p>An internal rate of return has no formula, so everyone searches for it. laicai's search ends in two rates a few billionths apart with the true one between them. When two rates fit the cash flows, it names neither.</p>
+    </li>
+    <li>
+      <h3>Other currencies</h3>
+      <p>Dollars are kept as dollars and francs as francs, each in a ledger of its own, to the smallest unit. They become euros only on the way out, at a rate with a date on it.</p>
+    </li>
+    <li>
+      <h3>Other people's words</h3>
+      <p>Memo lines and counterparty names are text a stranger wrote. An agent gets a sealed handle to them and never the text. A booking that leans on one waits for a person who has read it.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="onepage">
+  <div class="narrow">
+    <h2>One page</h2>
+    <p>A client opening a portal wants to know four things: what am I worth, where is it, what is it in, and what is about to be asked of me. <code>overview</code> answers all four in one call. Here is the Sommerfeld family, who exist only in <a href="https://github.com/zauberstern/laicai/blob/main/examples/three-banks.json">an example file</a>.</p>
+  </div>
+  <div class="statement" role="table" aria-label="Overview of the example family">
+    <h3>What it is worth, in euros</h3>
+    <dl>
+      <dt>Listed holdings and cash</dt><dd>447,229.96</dd>
+      <dt>Private holdings <small>as their managers last valued them</small></dt><dd>438,700.00</dd>
+    </dl>
+    <dl class="sum"><dt>Wealth</dt><dd>885,929.96</dd></dl>
+    <h3>Where it is kept</h3>
+    <dl>
+      <dt>Bankhaus Falkenried</dt><dd>288,000.00</dd>
+      <dt>Nordsee Privatbank</dt><dd>93,449.96</dd>
+      <dt>Limmat Kontor</dt><dd>65,780.00</dd>
+    </dl>
+    <h3>What it is in, looking through the funds</h3>
+    <dl>
+      <dt>Rheinwerk AG <small>over the family's limit</small></dt><dd>60.52%</dd>
+      <dt>Alpenbank AG <small>over the family's limit</small></dt><dd>26.42%</dd>
+      <dt>Atlas Robotics Inc.</dt><dd>9.23%</dd>
+    </dl>
+    <h3>What has no price</h3>
+    <dl>
+      <dt>Kiefernweg Buyout Fonds III <small>valued 30 September</small></dt><dd>395,000.00 · 14.85% a year</dd>
+      <dt>Tidewater Growth Partners II <small>valued 30 September, in dollars</small></dt><dd>47,500.00 · −12.27% a year</dd>
+      <dt>Gutshof Lindenau <small>never valued</small></dt><dd>no value, no rate</dd>
+    </dl>
+    <h3>What may be asked for</h3>
+    <dl>
+      <dt>Still callable by the two funds</dt><dd>283,000.00</dd>
+      <dt>Cash on hand</dt><dd>133,300.00</dd>
+    </dl>
+    <dl class="sum"><dt>Not covered</dt><dd>149,700.00</dd></dl>
+  </div>
+  <div class="narrow">
+    <p class="after">The page can show nothing its parts would not. A session that may not read private holdings does not get them by asking for the page they are on.</p>
+  </div>
+</section>
+
+<section class="narrow next">
+  <h2>How fast, against what</h2>
+  <p>The look-through on this page was run over a quarter of the American fund market beside three databases, and the ledger beside two. <a href="measured.html">The numbers, including the one laicai loses</a>.</p>
+</section>
+
+</main>
+
+<footer>
+  <img src="assets/brand/mark-256.png" width="40" height="40" alt="">
+  <p>laicai is by Kartik (<a href="https://github.com/zauberstern">zauberstern</a>) and free for any use, commercial or not, under the Apache License 2.0, which asks only that the credit travel with it. The coin is turned by <a href="https://github.com/zauberstern/laicai/blob/main/assets/art/guilloche.py">the same short program</a> as the other ornaments: round outside, square within, eight swells to the turn.</p>
+</footer>
+
+</body>
+</html>

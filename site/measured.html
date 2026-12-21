@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>laicai: measured</title>
+<meta name="description" content="laicai beside DuckDB, SQLite and PostgreSQL on a quarter of real fund filings and six million public transfers, with the method and the one it loses.">
+<meta property="og:title" content="laicai: measured">
+<meta property="og:description" content="Beside three databases, on public data, with the method and the one it loses.">
+<meta property="og:image" content="https://zauberstern.github.io/laicai/assets/brand/social.png">
+<link rel="icon" href="assets/brand/favicon-64.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="assay">
+
+<nav class="rooms" aria-label="Pages">
+  <a href="./">laicai</a>
+  <a href="sides.html">From every side</a>
+  <a href="measured.html" aria-current="page">Measured</a>
+  <a href="https://github.com/zauberstern/laicai">Source</a>
+</nav>
+
+<header class="slip">
+  <h1>Weighed against three others</h1>
+  <p class="narrow">A benchmark you write yourself, on data you made up, against nobody, is a mirror. So this one uses the SEC's own filings and a public set of payments, puts laicai beside DuckDB, SQLite and PostgreSQL, and prints the round it loses in the same ink as the ones it wins.</p>
+  <figure>
+    <img src="bench/real-ask.svg" width="720" height="320" alt="Time for one client's ten largest issuers, looked through every fund. laicai 0.28 milliseconds at the median; SQLite 2.3; DuckDB 4.9; PostgreSQL 9.4.">
+  </figure>
+</header>
+
+<main>
+
+<section class="narrow">
+  <h2>The question a client asks</h2>
+  <p>In the second quarter of 2025, American funds told the SEC what they held: 12,921 funds, 2.69 million holdings, 654,440 issuers, and 18,055 places where one fund holds another. A thousand invented clients each hold between five and forty of those real funds. Each asks: which ten companies do I own most of, once you look through all of it?</p>
+  <p>laicai answers the median client in 0.28&nbsp;ms. SQLite takes 8 times as long, DuckDB 17 times and PostgreSQL 33 times. The slowest client in a hundred waits 1.0&nbsp;ms for laicai and between 7 and 36&nbsp;ms for the others. All four give the same ten issuers and the same amounts, to the cent, for every client.</p>
+</section>
+
+<section class="lost">
+  <div class="narrow">
+    <h2>The round it loses</h2>
+    <p>Before anyone can be answered, each engine turns "fund holds fund holds company" into "fund holds company". DuckDB does that for the whole quarter in 0.80 seconds. laicai takes 1.30.</p>
+  </div>
+  <figure>
+    <img src="bench/real-flatten.svg" width="720" height="250" alt="Time to flatten the quarter. DuckDB 0.80 seconds; laicai 1.30; SQLite 9.8; PostgreSQL 14.8.">
+  </figure>
+  <div class="narrow">
+    <p>DuckDB used eight cores and floating point. laicai used one core, kept every weight an integer, shared out the rounding so that each fund's lines add up to exactly one, checked that no fund holds itself and fingerprinted the result. That is an explanation and not an excuse: it was 1.86 seconds until this page existed, and there is more to find.</p>
+  </div>
+</section>
+
+<section>
+  <div class="narrow">
+    <h2>Six million payments, each one on the disk</h2>
+    <p>PaySim is a public set of 6.36 million mobile-money transfers between nine million accounts. Each ledger takes them 8,190 at a time and may not say "done" until the batch would survive the power going out. A transfer is a row you can find again and two balances moved.</p>
+  </div>
+  <figure>
+    <img src="bench/real-ledger.svg" width="720" height="210" alt="Durable transfers a second. laicai 143 thousand; PostgreSQL 51 thousand; SQLite 18 thousand.">
+  </figure>
+  <div class="narrow">
+    <p>laicai posts 143,000 transfers a second, PostgreSQL 51,000 and SQLite 18,000. Afterwards, nine thousand balances sampled across the book are the same in all three. laicai was the least steady of them: its five rounds ran from 31 to 50 seconds on a laptop that was also being used, and its slowest batch in a hundred, at 284&nbsp;ms, is no better than PostgreSQL's 295. That one is a tie.</p>
+  </div>
+</section>
+
+<section aria-labelledby="tally-heading">
+  <h2 id="tally-heading" class="narrow">The tally</h2>
+  <div class="scroll">
+  <table class="tally">
+    <thead>
+      <tr><th></th><th>laicai</th><th>DuckDB</th><th>SQLite</th><th>PostgreSQL</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row">One client, median</th><td>282 µs<small>280 µs to 286 µs</small></td><td>4.87 ms<small>4.76 ms to 4.95 ms</small><small>×17.30 (16.86 to 17.58)</small></td><td>2.30 ms<small>2.30 ms to 2.31 ms</small><small>×8.17 (8.06 to 8.22)</small></td><td>9.40 ms<small>9.14 ms to 9.58 ms</small><small>×33.40 (32.43 to 34.03)</small></td></tr>
+      <tr><th scope="row">One client, 99th percentile</th><td>1.05 ms<small>1.02 ms to 1.06 ms</small></td><td>7.17 ms<small>6.00 ms to 9.07 ms</small><small>×6.86 (5.72 to 8.69)</small></td><td>8.76 ms<small>8.67 ms to 8.82 ms</small><small>×8.37 (8.26 to 8.59)</small></td><td>36.1 ms<small>34.9 ms to 37.4 ms</small><small>×34.51 (33.66 to 35.80)</small></td></tr>
+      <tr><th scope="row">Flatten the quarter</th><td>1.30 s<small>1.30 s to 1.32 s</small></td><td>802 ms<small>777 ms to 940 ms</small><small>×0.62 (0.60 to 0.72)</small></td><td>9.83 s<small>9.56 s to 9.95 s</small><small>×7.55 (7.30 to 7.65)</small></td><td>14.8 s<small>14.5 s to 15.0 s</small><small>×11.34 (11.03 to 11.57)</small></td></tr>
+      <tr><th scope="row">Post 6.36 M transfers</th><td>142,797 /s<small>31.0 s to 50.3 s</small></td><td></td><td>18,114 /s<small>260 s to 406 s</small><small>×7.88 (5.83 to 11.34)</small></td><td>51,294 /s<small>119 s to 152 s</small><small>×2.78 (2.40 to 4.00)</small></td></tr>
+      <tr><th scope="row">Slowest batch in a hundred</th><td>284 ms<small>129 ms to 330 ms</small></td><td></td><td>2.25 s<small>1.81 s to 2.96 s</small><small>×7.94 (6.28 to 17.43)</small></td><td>295 ms<small>253 ms to 684 ms</small><small>×1.04 (0.85 to 2.61)</small></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="narrow after">Medians over the measured rounds; in brackets, the 95% interval from ten thousand bootstrap resamples. A ratio is the other engine's time over laicai's, so above one means laicai was faster. With one exception, no round of one engine overlaps any round of the other. The exception is the slowest ledger batch, where laicai and PostgreSQL cannot be told apart.</p>
+</section>
+
+<section class="narrow fair">
+  <h2>What was done to keep it fair</h2>
+  <ul>
+    <li>Every engine reads the same integers. Weights are parts per billion before any of them sees a file, so nobody's answer depends on how somebody else parses a decimal.</li>
+    <li>Each database gets the query a careful engineer would write for it: a recursive common table expression into an indexed table, then a prepared statement per client. DuckDB runs on every core. PostgreSQL gets two gigabytes of shared buffers and unlogged tables for the look-through.</li>
+    <li>Rounds are interleaved, engine after engine, so that whatever else the laptop was doing landed on all of them. The first round warms up and is thrown away.</li>
+    <li>Durable means the same thing for all three ledgers: <code>F_FULLFSYNC</code> before a batch is acknowledged. That is laicai's journal, SQLite's write-ahead log with <code>fullfsync</code>, and PostgreSQL with <code>fsync_writethrough</code>.</li>
+    <li>The answers are compared. A fast wrong answer would have been thrown out; there were none.</li>
+  </ul>
+  <h2>What these numbers are not</h2>
+  <ul>
+    <li>They are one laptop, an Apple M2, with its owner's other programs open. The intervals are honest about that; the levels would move on a server.</li>
+    <li>They are not laicai against wealth platforms. Those are closed, and nobody publishes a number that can be rerun. These are the open engines such platforms are built on.</li>
+    <li>The databases are general and laicai is not. A database that did only this would do it as fast. What laicai adds is that the arithmetic is exact and the checks are not optional.</li>
+    <li>The clients are invented. The funds, and the payments, are not.</li>
+  </ul>
+  <h2>Run it</h2>
+<pre><code>git clone https://github.com/zauberstern/laicai &amp;&amp; cd laicai
+scripts/real/bench.sh</code></pre>
+  <p>About an hour and 720&nbsp;MB of downloads. If your numbers disagree with these, or you think one of the others was set up badly, <a href="https://github.com/zauberstern/laicai/issues/new/choose">say so</a> and the page gets corrected. The rest of laicai's own measurements, from a single call to a server under load, are in <a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md">the benchmark notes</a>.</p>
+</section>
+
+</main>
+
+<footer>
+  <img src="assets/brand/mark-256.png" width="40" height="40" alt="">
+  <p>laicai is by Kartik (<a href="https://github.com/zauberstern">zauberstern</a>) and free for any use, commercial or not, under the Apache License 2.0, which asks only that the credit travel with it. Fund data: SEC Form N-PORT, public domain. Payments: PaySim, MIT licence. Neither is kept in the repository.</p>
+</footer>
+
+</body>
+</html>
