@@ -1,0 +1,23 @@
+[package]
+name = "laicai-book"
+description = "A deterministic double-entry book with two-phase transfers, linked chains, bitemporal reads and a checksummed journal."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+laicai-core.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "transfers"
+harness = false
+
+[lints]
+workspace = true
