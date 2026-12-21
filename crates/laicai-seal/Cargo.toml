@@ -1,0 +1,24 @@
+[package]
+name = "laicai-seal"
+description = "A tamper-evident audit log: RFC 9162 Merkle proofs over BLAKE3, signed tree heads, freshness, and receipts an outsider can check."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+laicai-core.workspace = true
+ed25519-dalek.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "seal"
+harness = false
+
+[lints]
+workspace = true

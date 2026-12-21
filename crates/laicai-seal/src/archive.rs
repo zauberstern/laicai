@@ -1,0 +1,263 @@
+//! The archive: the log's entries and heads on disk, for auditors.
+//!
+//! The log proper keeps hashes. The archive keeps the bytes, in the order
+//! they were logged, with every signed head written where it was taken. An
+//! auditor replays the archive, recomputes each root, and checks each
+//! signature; any edited, dropped or reordered byte surfaces as a head that
+//! no longer matches. `laicai verify-log` is exactly this function.
+//!
+//! Frame: `tag: u8 | len: u32 LE | body`. Entry body: `key: [u8; 32] |
+//! payload`. Head body: `size: u64 | root | fresh | issued_at: u64 | sig`.
+
+use ed25519_dalek::VerifyingKey;
+use laicai_core::Digest;
+
+use crate::fresh::Freshness;
+use crate::head::{SignedHead, TreeHead};
+use crate::log::leaf;
+use crate::tree::Tree;
+
+const ENTRY: u8 = 1;
+const HEAD: u8 = 2;
+const HEAD_LEN: u32 = 8 + 32 + 32 + 8 + 64;
+
+/// Appends an entry frame to `out`.
+pub fn write_entry(out: &mut Vec<u8>, key: &Digest, payload: &[u8]) {
+    let len = u32::try_from(32 + payload.len()).expect("archive entries stay under 4 GiB");
+    out.push(ENTRY);
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(&key.0);
+    out.extend_from_slice(payload);
+}
+
+/// Appends a head frame to `out`.
+pub fn write_head(out: &mut Vec<u8>, head: &SignedHead) {
+    out.push(HEAD);
+    out.extend_from_slice(&HEAD_LEN.to_le_bytes());
+    let h = &head.head;
+    out.extend_from_slice(&h.size.to_le_bytes());
+    out.extend_from_slice(&h.root.0);
+    out.extend_from_slice(&h.fresh.0);
+    out.extend_from_slice(&h.issued_at.to_le_bytes());
+    out.extend_from_slice(&head.signature);
+}
+
+/// What a clean audit found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Audit {
+    /// Entries replayed.
+    pub entries: u64,
+    /// Heads checked.
+    pub heads: u64,
+    /// The last head, which an auditor should remember for next time.
+    pub last: Option<SignedHead>,
+}
+
+/// Where and why an audit stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuditError {
+    /// The bytes at `offset` are not a frame.
+    Malformed {
+        /// Byte offset of the bad frame.
+        offset: usize,
+    },
+    /// A head's signature fails.
+    BadSignature {
+        /// Byte offset of the head.
+        offset: usize,
+    },
+    /// A head disagrees with the entries before it.
+    Mismatch {
+        /// Byte offset of the head.
+        offset: usize,
+    },
+    /// Entries follow the last head, so nothing vouches for them.
+    Unsigned {
+        /// How many entries the last head covers.
+        covered: u64,
+    },
+}
+
+/// One frame of an archive.
+#[derive(Clone, Copy, Debug)]
+pub enum Frame<'a> {
+    /// A logged entry.
+    Entry {
+        /// What the entry answers.
+        key: Digest,
+        /// The bytes that were logged.
+        payload: &'a [u8],
+    },
+    /// A signed head, covering every entry before it.
+    Head(SignedHead),
+}
+
+/// Reads the frame at `offset`, returning it and the offset after it.
+fn frame(bytes: &[u8], offset: usize) -> Result<(Frame<'_>, usize), AuditError> {
+    let bad = AuditError::Malformed { offset };
+    let tag = bytes[offset];
+    let len = bytes.get(offset + 1..offset + 5).ok_or(bad)?;
+    let len = u32::from_le_bytes(len.try_into().map_err(|_| bad)?) as usize;
+    let body = bytes.get(offset + 5..offset + 5 + len).ok_or(bad)?;
+    let frame = match tag {
+        ENTRY if len >= 32 => Frame::Entry {
+            key: Digest(body[..32].try_into().map_err(|_| bad)?),
+            payload: &body[32..],
+        },
+        HEAD if len == HEAD_LEN as usize => Frame::Head(parse_head(body).ok_or(bad)?),
+        _ => return Err(bad),
+    };
+    Ok((frame, offset + 5 + len))
+}
+
+/// The frames of an archive, in order, each with its byte offset. Stops
+/// after the first frame that cannot be read.
+pub fn frames(bytes: &[u8]) -> impl Iterator<Item = Result<(usize, Frame<'_>), AuditError>> {
+    let mut at = 0;
+    let mut broken = false;
+    std::iter::from_fn(move || {
+        if broken || at >= bytes.len() {
+            return None;
+        }
+        let offset = at;
+        Some(match frame(bytes, offset) {
+            Ok((frame, next)) => {
+                at = next;
+                Ok((offset, frame))
+            }
+            Err(e) => {
+                broken = true;
+                Err(e)
+            }
+        })
+    })
+}
+
+/// How many leading bytes of `bytes` end in a complete head frame.
+///
+/// A gateway writes an entry and its head, flushes both, and only then
+/// answers. If it dies in between, the archive ends in a torn frame or in
+/// entries no head covers, and nobody was ever told about them. Cutting the
+/// archive back to this length before resuming loses nothing that was
+/// promised. Damage *before* the last head is not a torn tail and is not
+/// forgiven: the audit still has to pass on what remains.
+#[must_use]
+pub fn signed_prefix(bytes: &[u8]) -> usize {
+    let mut end = 0;
+    let mut at = 0;
+    while at < bytes.len() {
+        let Ok((frame, next)) = frame(bytes, at) else {
+            break;
+        };
+        at = next;
+        if matches!(frame, Frame::Head(_)) {
+            end = at;
+        }
+    }
+    end
+}
+
+/// Replays an archive and checks every head in it.
+pub fn audit(bytes: &[u8], notary: &VerifyingKey) -> Result<Audit, AuditError> {
+    replay(bytes, notary).map(|(audit, _)| audit)
+}
+
+/// [`audit`], and the rebuilt tree with it, for a caller that wants to
+/// produce proofs from an archive: a witness comparing it with a head it
+/// remembers, say.
+pub fn replay(bytes: &[u8], notary: &VerifyingKey) -> Result<(Audit, Tree), AuditError> {
+    let mut tree = Tree::new();
+    let mut fresh = Freshness::default();
+    let mut audit = Audit {
+        entries: 0,
+        heads: 0,
+        last: None,
+    };
+    // Rebuilding the tree costs a hash or two an entry. Checking a
+    // signature costs thirty times that, and no signature depends on
+    // another, so heads are checked a window at a time on every core.
+    let mut unchecked = Vec::new();
+    let mut walk = || {
+        for next in frames(bytes) {
+            match next? {
+                (_, Frame::Entry { key, payload }) => {
+                    let index = tree.push(leaf(&key, payload));
+                    fresh.bump(key, index);
+                    audit.entries += 1;
+                }
+                (offset, Frame::Head(head)) => {
+                    let h = head.head;
+                    if h.size != tree.len() || h.root != tree.root() || h.fresh != fresh.root() {
+                        return Err(AuditError::Mismatch { offset });
+                    }
+                    audit.heads += 1;
+                    audit.last = Some(head);
+                    unchecked.push((offset, head));
+                    if unchecked.len() == WINDOW {
+                        signed(&unchecked, notary)?;
+                        unchecked.clear();
+                    }
+                }
+            }
+        }
+        Ok(())
+    };
+    let walked = walk();
+    // A forged head is reported ahead of anything found after it.
+    signed(&unchecked, notary)?;
+    walked?;
+    let covered = audit.last.as_ref().map_or(0, |h| h.head.size);
+    if covered != tree.len() {
+        return Err(AuditError::Unsigned { covered });
+    }
+    Ok((audit, tree))
+}
+
+/// Heads whose signatures are checked together.
+const WINDOW: usize = 2048;
+/// Heads one thread checks sooner than a second thread could be started.
+const ALONE: usize = 256;
+
+/// Checks that the notary signed every one of `heads`, and names the
+/// first it did not.
+fn signed(heads: &[(usize, SignedHead)], notary: &VerifyingKey) -> Result<(), AuditError> {
+    let forged = |part: &[(usize, SignedHead)]| {
+        part.iter()
+            .find(|(_, head)| !head.verify(notary))
+            .map(|(offset, _)| *offset)
+    };
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let share = heads.len().div_ceil(cores).max(ALONE);
+    let first = if heads.len() <= share {
+        forged(heads)
+    } else {
+        std::thread::scope(|scope| {
+            let parts: Vec<_> = heads
+                .chunks(share)
+                .map(|part| scope.spawn(move || forged(part)))
+                .collect();
+            parts
+                .into_iter()
+                .filter_map(|part| part.join().expect("checking a signature does not panic"))
+                .min()
+        })
+    };
+    first.map_or(Ok(()), |offset| Err(AuditError::BadSignature { offset }))
+}
+
+fn parse_head(b: &[u8]) -> Option<SignedHead> {
+    let size = u64::from_le_bytes(b[0..8].try_into().ok()?);
+    let root = Digest(b[8..40].try_into().ok()?);
+    let fresh = Digest(b[40..72].try_into().ok()?);
+    let issued_at = u64::from_le_bytes(b[72..80].try_into().ok()?);
+    let signature = b[80..144].try_into().ok()?;
+    Some(SignedHead {
+        head: TreeHead {
+            size,
+            root,
+            fresh,
+            issued_at,
+        },
+        signature,
+    })
+}

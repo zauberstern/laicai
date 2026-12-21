@@ -1,0 +1,689 @@
+//! Checking the numbers in an agent's prose against numbers we can prove.
+//!
+//! An agent that reads a ledger and then writes "the portfolio is up 4,2 %"
+//! has made a claim. This module finds every number in such text and asks of
+//! each one: is there a fact, served to the agent with a receipt, that this
+//! number is an honest rendering of? "Honest" means equal after rounding to
+//! the precision the text shows: `4,2 Mio. €` is an honest rendering of
+//! `4 213 775,12`; `4,3 Mio. €` is not.
+//!
+//! Wealth managers in Frankfurt and Zürich and their clients in London all
+//! write numbers differently, and the agent will mirror whoever it talks to.
+//! So a token like `1.234` is read *both* ways (one point two three four, and
+//! one thousand two hundred thirty-four) and passes if either reading is
+//! backed. A token neither reading can parse, such as `1,2,3`, is skipped
+//! rather than guessed at.
+//!
+//! A figure also has a kind, and the kind must agree. A percentage is
+//! backed only by a ratio, never by an amount of money that happens to
+//! have the same digits; "4,2 Mio. USD" is not backed by 4.2 million euros.
+//! Without this, a session that has served a few hundred figures would
+//! back almost any number by coincidence.
+//!
+//! Identifiers and years are skipped on purpose: they are not quantities,
+//! and flagging them would teach operators to ignore the flags. Dates are
+//! found separately by [`dates`], for a caller that knows which dates it
+//! served.
+
+use core::ops::Range;
+
+use laicai_core::money::div_round;
+use laicai_core::{Currency, Money, Ppb, Rounding, Units};
+
+/// An exact decimal: `mantissa / 10^exponent`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Decimal {
+    /// Signed digits.
+    pub mantissa: i128,
+    /// Number of digits after the decimal point.
+    pub exponent: u32,
+}
+
+impl Decimal {
+    /// `mantissa / 10^exponent`.
+    pub const fn new(mantissa: i128, exponent: u32) -> Self {
+        Self { mantissa, exponent }
+    }
+
+    /// Whether the two are the same number, however many zeros each
+    /// was written with.
+    fn equals(self, other: Decimal) -> bool {
+        let e = self.exponent.max(other.exponent);
+        self.at(e).is_some() && self.at(e) == other.at(e)
+    }
+
+    fn at(self, exponent: u32) -> Option<i128> {
+        self.mantissa
+            .checked_mul(10i128.checked_pow(exponent.checked_sub(self.exponent)?)?)
+    }
+
+    /// `self + other`, exactly.
+    #[must_use]
+    pub fn checked_add(self, other: Decimal) -> Option<Decimal> {
+        let e = self.exponent.max(other.exponent);
+        Some(Decimal::new(self.at(e)?.checked_add(other.at(e)?)?, e))
+    }
+
+    /// `self - other`, exactly.
+    #[must_use]
+    pub fn checked_sub(self, other: Decimal) -> Option<Decimal> {
+        let e = self.exponent.max(other.exponent);
+        Some(Decimal::new(self.at(e)?.checked_sub(other.at(e)?)?, e))
+    }
+
+    /// `self / other` to `places` decimal places, rounded half to even.
+    /// `None` if `other` is not positive or the figures are too large.
+    #[must_use]
+    pub fn ratio(self, other: Decimal, places: u32) -> Option<Decimal> {
+        let e = self.exponent.max(other.exponent);
+        let (n, d) = (self.at(e)?, other.at(e)?);
+        if d <= 0 {
+            return None;
+        }
+        let n = n.checked_mul(10i128.checked_pow(places)?)?;
+        Some(Decimal::new(div_round(n, d, Rounding::HalfEven), places))
+    }
+
+    /// The same value with `places` fewer decimal places: `0.0421` shifted
+    /// by two is `4.21`. For showing a fraction as a percentage.
+    #[must_use]
+    pub fn shifted(self, places: u32) -> Option<Decimal> {
+        Some(Decimal::new(
+            self.mantissa,
+            self.exponent.checked_sub(places)?,
+        ))
+    }
+}
+
+impl core::fmt::Display for Decimal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let digits = self.mantissa.unsigned_abs().to_string();
+        let places = self.exponent as usize;
+        let sign = if self.mantissa < 0 { "-" } else { "" };
+        if places == 0 {
+            return write!(f, "{sign}{digits}");
+        }
+        let digits = format!("{digits:0>width$}", width = places + 1);
+        let (whole, fraction) = digits.split_at(digits.len() - places);
+        write!(f, "{sign}{whole}.{fraction}")
+    }
+}
+
+/// What a figure measures. A claim must agree with its fact in kind as
+/// well as in value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    /// An amount of money in one currency.
+    Money(Currency),
+    /// A share, rate or return: what a percent sign is put after.
+    Ratio,
+    /// A count, a number of units, or anything else.
+    Plain,
+}
+
+/// A figure the checker may rely on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Fact {
+    /// The exact value.
+    pub value: Decimal,
+    /// What it measures.
+    pub kind: Kind,
+}
+
+impl From<Money> for Fact {
+    fn from(m: Money) -> Self {
+        Fact {
+            value: Decimal::new(m.minor(), u32::from(m.currency().exponent())),
+            kind: Kind::Money(m.currency()),
+        }
+    }
+}
+
+impl From<Ppb> for Fact {
+    fn from(p: Ppb) -> Self {
+        Fact {
+            value: Decimal::new(i128::from(p.0), 9),
+            kind: Kind::Ratio,
+        }
+    }
+}
+
+impl From<Units> for Fact {
+    fn from(u: Units) -> Self {
+        Fact::from(Decimal::new(u.0, 6))
+    }
+}
+
+impl From<i64> for Fact {
+    fn from(n: i64) -> Self {
+        Fact::from(Decimal::new(i128::from(n), 0))
+    }
+}
+
+impl From<Decimal> for Fact {
+    fn from(value: Decimal) -> Self {
+        Fact {
+            value,
+            kind: Kind::Plain,
+        }
+    }
+}
+
+/// One number found in the text, with the fact that backs it, if any.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Finding {
+    /// Byte range of the number (with its unit and currency, if any).
+    pub span: Range<usize>,
+    /// The fact this number is an honest rendering of, or `None`.
+    pub backed_by: Option<Fact>,
+}
+
+/// Every quantity in `text`, each checked against `facts`.
+pub fn check(text: &str, facts: &[Fact]) -> Vec<Finding> {
+    tokens(text)
+        .into_iter()
+        .map(|t| {
+            let backed_by = t.readings.iter().find_map(|r| {
+                facts
+                    .iter()
+                    .copied()
+                    .find(|f| t.wants.agrees(f.kind) && r.admits(f.value))
+            });
+            Finding {
+                span: t.span,
+                backed_by,
+            }
+        })
+        .collect()
+}
+
+/// The findings no fact backs. An empty result is the only good answer.
+pub fn unsupported(text: &str, facts: &[Fact]) -> Vec<Range<usize>> {
+    check(text, facts)
+        .into_iter()
+        .filter(|f| f.backed_by.is_none())
+        .map(|f| f.span)
+        .collect()
+}
+
+/// Whether `text`, taken whole, is one figure that says exactly `fact`.
+///
+/// This is the strict sibling of [`check`], for holding a reading against
+/// the place in a document it claims to come from. There is no rounding
+/// allowance: `1.000,00` states one thousand and does not state 1000.40.
+pub fn states(text: &str, fact: Fact) -> bool {
+    let text = text.trim_matches(SPACES);
+    match tokens(text).as_slice() {
+        [token] => {
+            token.span == (0..text.len())
+                && token.wants.agrees(fact.kind)
+                && token.readings.iter().any(|r| r.value.equals(fact.value))
+        }
+        _ => false,
+    }
+}
+
+/// An amount of money found in a text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Amount {
+    /// Where it stands, currency included.
+    pub span: Range<usize>,
+    /// How much.
+    pub value: Decimal,
+    /// In what.
+    pub currency: Currency,
+}
+
+/// Every amount of money in `text` that can be read only one way.
+///
+/// This is for reading a document, where a wrong guess becomes a booking.
+/// `1.234 EUR` is a thousand to a German and a little over one to an
+/// American, so it is left out, and whoever needed it finds it missing.
+pub fn amounts(text: &str) -> Vec<Amount> {
+    tokens(text)
+        .into_iter()
+        .filter_map(|token| match (token.wants, token.readings.as_slice()) {
+            (Wants::Money(currency), [only]) => Some(Amount {
+                span: token.span,
+                value: only.value,
+                currency,
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What the text around a number says it measures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Wants {
+    /// A percent sign or basis points followed it.
+    Ratio,
+    /// A currency stood next to it.
+    Money(Currency),
+    /// Nothing said.
+    Anything,
+}
+
+impl Wants {
+    fn agrees(self, kind: Kind) -> bool {
+        match self {
+            Wants::Ratio => kind == Kind::Ratio,
+            Wants::Money(currency) => kind == Kind::Money(currency),
+            Wants::Anything => true,
+        }
+    }
+}
+
+/// One way to read a token: its value, and the width of rounding it implies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Reading {
+    value: Decimal,
+    /// One unit in the last place shown, at the same scale as `value`.
+    ulp: Decimal,
+}
+
+impl Reading {
+    /// Whether rounding `fact` to this reading's precision could yield it.
+    /// Inside half a unit of the last place shown, always. Exactly on the
+    /// half, only as someone would round it: away from zero, as most
+    /// people do, or to the even digit, as a banker does. `4,3` is an
+    /// honest 4.25 and not an honest 4.35.
+    fn admits(&self, fact: Decimal) -> bool {
+        let e = fact
+            .exponent
+            .max(self.value.exponent)
+            .max(self.ulp.exponent);
+        let (Some(f), Some(v), Some(u)) = (fact.at(e), self.value.at(e), self.ulp.at(e)) else {
+            return false;
+        };
+        // How much further from zero the fact is than the reading.
+        let towards = if v == 0 { f.signum() } else { v.signum() };
+        let Some(twice) = f.checked_sub(v).and_then(|d| d.checked_mul(2 * towards)) else {
+            return false;
+        };
+        if twice.abs() < u {
+            return true;
+        }
+        let shown_digit_is_even = (v / u) % 2 == 0;
+        twice == -u || (twice == u && shown_digit_is_even)
+    }
+}
+
+struct Token {
+    span: Range<usize>,
+    readings: Vec<Reading>,
+    wants: Wants,
+}
+
+fn tokens(text: &str) -> Vec<Token> {
+    let b = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if is_word(b[i]) {
+            // An identifier such as `DE0005140008` or `Q3`: digits inside a
+            // word are part of its name, not a quantity.
+            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
+                i += 1;
+            }
+            continue;
+        }
+        if !b[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        // `.5` and `,5`: a fraction written without its zero.
+        let bare = i > 0
+            && matches!(b[i - 1], b'.' | b',')
+            && (i < 2 || matches!(b[i - 2], b' ' | b'(' | b'-' | b'\n' | b'\t'));
+        let mut start = if bare { i - 1 } else { i };
+        let negative = minus_before(text, start).inspect(|s| start = *s).is_some();
+        // Digits and the separators between them.
+        let mut j = i;
+        while j < b.len()
+            && (b[j].is_ascii_digit()
+                || (matches!(b[j], b'.' | b',' | b'\'')
+                    && b.get(j + 1).is_some_and(u8::is_ascii_digit)))
+        {
+            j += 1;
+        }
+        let body = if bare {
+            format!("0{}", &text[i - 1..j])
+        } else {
+            text[i..j].to_owned()
+        };
+        let body = body.as_str();
+        let unit = unit_after(text, j);
+        let (scale, unit_end) = (unit.scale, unit.end);
+        let glued = unit_end == j && b.get(j).is_some_and(|c| is_word(*c) || *c == b'-');
+        if glued || is_date(body) || is_year(body, scale, unit_end != j) {
+            i = j.max(i + 1);
+            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'-') {
+                i += 1;
+            }
+            continue;
+        }
+        let mut readings = readings(body, negative, scale);
+        // Accountants write a negative in brackets. So do people adding an
+        // aside. Both readings stand, as with the decimal point.
+        if !negative && start > 0 && b[start - 1] == b'(' && b.get(unit_end) == Some(&b')') {
+            for r in readings.clone() {
+                let negated = Reading {
+                    value: Decimal::new(-r.value.mantissa, r.value.exponent),
+                    ..r
+                };
+                if !readings.contains(&negated) {
+                    readings.push(negated);
+                }
+            }
+        }
+        let mut end = unit_end;
+        let wants = if scale < 0 {
+            Wants::Ratio
+        } else if let Some(currency) = unit.currency {
+            Wants::Money(currency)
+        } else if let Some((currency, after)) = currency_after(text, unit_end) {
+            end = after;
+            Wants::Money(currency)
+        } else if let Some((currency, before)) = currency_before(text, start) {
+            start = before;
+            Wants::Money(currency)
+        } else {
+            Wants::Anything
+        };
+        if !readings.is_empty() {
+            out.push(Token {
+                span: start..end,
+                readings,
+                wants,
+            });
+        }
+        i = end.max(j);
+    }
+    out
+}
+
+struct Unit {
+    /// The power of ten the unit applies: `%` is `-2`, a million `+6`.
+    scale: i32,
+    /// Where the unit ends; where the number ends if there is none.
+    end: usize,
+    /// The currency the unit implies, as `TEUR` does.
+    currency: Option<Currency>,
+}
+
+/// The unit written after a number, if any.
+fn unit_after(text: &str, j: usize) -> Unit {
+    const EUR: Option<Currency> = Some(Currency::EUR);
+    const UNITS: [(&str, i32, Option<Currency>); 26] = [
+        ("%", -2, None),
+        ("Prozent", -2, None),
+        ("percent", -2, None),
+        ("Basispunkte", -4, None),
+        ("basis points", -4, None),
+        ("bps", -4, None),
+        ("bp", -4, None),
+        ("Bp", -4, None),
+        ("Milliarden", 9, None),
+        ("Mrd.", 9, None),
+        ("Mrd", 9, None),
+        ("billion", 9, None),
+        ("bn", 9, None),
+        ("Millionen", 6, None),
+        ("Mio.", 6, None),
+        ("Mio", 6, None),
+        ("million", 6, None),
+        ("TEUR", 3, EUR),
+        ("T€", 3, EUR),
+        ("Tausend", 3, None),
+        ("thousand", 3, None),
+        ("Tsd.", 3, None),
+        ("Tsd", 3, None),
+        ("k", 3, None),
+        ("m", 6, None),
+        ("M", 6, None),
+    ];
+    let rest = &text[j..];
+    let trimmed = rest.trim_start_matches(SPACES);
+    let gap = rest.len() - trimmed.len();
+    for (word, scale, currency) in UNITS {
+        if let Some(after) = trimmed.strip_prefix(word) {
+            let boundary = word.ends_with(['.', '%', '€'])
+                || !after.starts_with(|c: char| c.is_alphanumeric());
+            // One letter is a unit only hard against its number: `5k`, `4.2m`.
+            if boundary && (word.len() > 1 || word == "%" || gap == 0) {
+                return Unit {
+                    scale,
+                    end: j + gap + word.len(),
+                    currency,
+                };
+            }
+        }
+    }
+    Unit {
+        scale: 0,
+        end: j,
+        currency: None,
+    }
+}
+
+/// What may stand between a number and its unit or currency.
+const SPACES: [char; 3] = [' ', '\u{a0}', '\u{202f}'];
+
+/// How people write a currency next to an amount.
+const CURRENCY_WORDS: [(&str, Currency); 9] = [
+    ("€", Currency::EUR),
+    ("Euro", Currency::EUR),
+    ("euros", Currency::EUR),
+    ("$", Currency::USD),
+    ("US-Dollar", Currency::USD),
+    ("dollars", Currency::USD),
+    ("£", Currency::GBP),
+    ("Franken", Currency::CHF),
+    ("francs", Currency::CHF),
+];
+
+/// A currency written after position `at`, and where it ends.
+fn currency_after(text: &str, at: usize) -> Option<(Currency, usize)> {
+    let rest = &text[at..];
+    let trimmed = rest.trim_start_matches(SPACES);
+    let gap = rest.len() - trimmed.len();
+    let whole_word = |after: &str| !after.starts_with(|c: char| c.is_alphanumeric());
+    for (word, currency) in CURRENCY_WORDS {
+        if let Some(after) = trimmed.strip_prefix(word)
+            && (!word.is_ascii() || whole_word(after))
+        {
+            return Some((currency, at + gap + word.len()));
+        }
+    }
+    let code = trimmed.get(..3)?;
+    let currency = Currency::from_code(code)?;
+    whole_word(&trimmed[3..]).then_some((currency, at + gap + 3))
+}
+
+/// A currency written before position `at`, and where it starts.
+fn currency_before(text: &str, at: usize) -> Option<(Currency, usize)> {
+    let before = text[..at].trim_end_matches(SPACES);
+    for (word, currency) in CURRENCY_WORDS {
+        // Only the symbols are written in front: `€ 5`, `$5`.
+        if (!word.is_ascii() || word == "$")
+            && let Some(rest) = before.strip_suffix(word)
+        {
+            return Some((currency, rest.len()));
+        }
+    }
+    let start = before.len().checked_sub(3)?;
+    let code = before.get(start..)?;
+    let currency = Currency::from_code(code)?;
+    let whole_word = !before[..start].ends_with(|c: char| c.is_alphanumeric());
+    whole_word.then_some((currency, start))
+}
+
+/// Every calendar date written in `text`, as `yyyymmdd`, in the two forms
+/// reports use: `30.06.2025` and `2025-06-30`. A date that never happened
+/// is not returned; neither is one with a two-digit year, which could be
+/// anything.
+pub fn dates(text: &str) -> Vec<(Range<usize>, u32)> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let date =
+            date_at(bytes, at, [4, 2, 2], b'-').or_else(|| date_at(bytes, at, [2, 2, 4], b'.'));
+        match date {
+            Some((end, date)) => {
+                out.push((at..end, date));
+                at = end;
+            }
+            None => at += 1,
+        }
+    }
+    out
+}
+
+/// A date starting at `at`: three runs of digits of the given `widths`,
+/// `sep` between them, the four-digit run being the year, and nothing
+/// alphanumeric touching either end.
+fn date_at(bytes: &[u8], at: usize, widths: [usize; 3], sep: u8) -> Option<(usize, u32)> {
+    let touching = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_alphanumeric);
+    if at > 0 && touching(at - 1) {
+        return None;
+    }
+    let mut parts = [0u32; 3];
+    let mut i = at;
+    for (n, width) in widths.into_iter().enumerate() {
+        if n > 0 {
+            if bytes.get(i) != Some(&sep) {
+                return None;
+            }
+            i += 1;
+        }
+        for digit in bytes.get(i..i + width)? {
+            if !digit.is_ascii_digit() {
+                return None;
+            }
+            parts[n] = parts[n] * 10 + u32::from(digit - b'0');
+        }
+        i += width;
+    }
+    let (year, month, day) = if widths[0] == 4 {
+        (parts[0], parts[1], parts[2])
+    } else {
+        (parts[2], parts[1], parts[0])
+    };
+    (!touching(i) && exists(year, month, day)).then_some((i, year * 10_000 + month * 100 + day))
+}
+
+/// Whether the calendar has this day: no 31 April, and 29 February only
+/// in a leap year.
+#[must_use]
+pub fn exists(year: u32, month: u32, day: u32) -> bool {
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    year >= 1 && (1..=days).contains(&day)
+}
+
+fn readings(body: &str, negative: bool, scale: i32) -> Vec<Reading> {
+    let mut out: Vec<Reading> = Vec::new();
+    // (thousands separators, decimal separator)
+    for (thousands, decimal) in [(&[',', '\''][..], '.'), (&['.', '\''][..], ',')] {
+        if let Some(r) = read(body, thousands, decimal, negative, scale)
+            && !out.contains(&r)
+        {
+            out.push(r);
+        }
+    }
+    out
+}
+
+fn read(
+    body: &str,
+    thousands: &[char],
+    decimal: char,
+    negative: bool,
+    scale: i32,
+) -> Option<Reading> {
+    let (int, frac) = match body.split_once(decimal) {
+        Some((i, f)) if f.chars().all(|c| c.is_ascii_digit()) => (i, f),
+        Some(_) => return None,
+        None => (body, ""),
+    };
+    let groups: Vec<&str> = int.split(thousands).collect();
+    if groups
+        .iter()
+        .any(|g| !g.chars().all(|c| c.is_ascii_digit()) || g.is_empty())
+    {
+        return None;
+    }
+    if groups.len() > 1 && (groups[0].len() > 3 || groups[1..].iter().any(|g| g.len() != 3)) {
+        return None;
+    }
+    let digits: String = groups.concat() + frac;
+    let mut mantissa: i128 = digits.parse().ok()?;
+    if negative {
+        mantissa = -mantissa;
+    }
+    let shown = u32::try_from(frac.len()).ok()?;
+    let (value, ulp) = if scale >= 0 {
+        let shift = u32::try_from(scale).ok()?;
+        let up = 10i128.checked_pow(shift)?;
+        if shown >= shift {
+            (
+                Decimal::new(mantissa, shown - shift),
+                Decimal::new(1, shown - shift),
+            )
+        } else {
+            let k = 10i128.pow(shift - shown);
+            (
+                Decimal::new(mantissa.checked_mul(k)?, 0),
+                Decimal::new(up / 10i128.pow(shown), 0),
+            )
+        }
+    } else {
+        let down = scale.unsigned_abs();
+        (
+            Decimal::new(mantissa, shown + down),
+            Decimal::new(1, shown + down),
+        )
+    };
+    Some(Reading { value, ulp })
+}
+
+fn minus_before(text: &str, i: usize) -> Option<usize> {
+    let before = &text[..i];
+    let start = before
+        .strip_suffix('-')
+        .or_else(|| before.strip_suffix('\u{2212}'))?
+        .len();
+    let prior = text[..start].chars().next_back();
+    prior.is_none_or(|c| !c.is_alphanumeric()).then_some(start)
+}
+
+fn is_word(c: u8) -> bool {
+    c.is_ascii_alphabetic() || c == b'_'
+}
+
+/// `31.12.2025`, `1.1.26` and their kin.
+fn is_date(body: &str) -> bool {
+    let parts: Vec<&str> = body.split('.').collect();
+    parts.len() == 3
+        && parts[0].len() <= 2
+        && parts[1].len() <= 2
+        && matches!(parts[2].len(), 2 | 4)
+}
+
+/// A bare four-digit integer between 1900 and 2100 with no unit is a year.
+fn is_year(body: &str, scale: i32, has_unit: bool) -> bool {
+    !has_unit
+        && scale == 0
+        && body.len() == 4
+        && body
+            .parse::<u32>()
+            .is_ok_and(|y| (1900..=2100).contains(&y))
+}
