@@ -1,0 +1,80 @@
+# Contributing
+
+Thank you for being here. laicai guards other people's money, so the bar
+is high, but the path is short.
+
+## Where to start
+
+Issues labelled [`good first issue`](https://github.com/zauberstern/laicai/labels/good%20first%20issue)
+are small, have a clear finish line, and come with a note on where in the
+code to look. Three kinds of help are always wanted and need no issue:
+
+- **An office file for a bank we have not seen.** Custodians disagree
+  about everything. A fictional statement in a real layout, and the test
+  that reads it, teaches laicai more than a feature does.
+- **A number we got wrong.** Run `scripts/bench.sh` or the comparison
+  under `scripts/real` on your own machine. If another engine was set up
+  unfairly, say how; the page gets corrected.
+- **A promise we forgot.** Something that should always be true of the
+  books and is not in [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
+
+Questions go to [Discussions](https://github.com/zauberstern/laicai/discussions).
+
+## Before you write code
+
+Open an issue first for anything larger than a fix. Ten minutes of
+discussion saves a week of review. If your change touches what laicai
+promises, say which invariant in [`docs/INVARIANTS.md`](docs/INVARIANTS.md)
+it affects, or propose a new one.
+
+## The loop
+
+```sh
+cargo fmt --all
+cargo clippy --workspace --all-targets
+cargo test --workspace
+cargo run --release -p laicai -- sim --seeds 200
+```
+
+CI runs the same, plus a thousand simulator seeds. All four must be clean;
+there are no allowed warnings. `make verify` is every gate CI has, in
+one word.
+
+## House rules
+
+- **No floats.** Money, rates, units and weights have exact types in
+  `laicai-core`. The linter enforces it; please don't `#[allow]` around it.
+- **No `unsafe`.** Also enforced.
+- **Determinism.** No wall clocks, randomness or hash-map iteration order
+  in anything the simulator drives. Time and randomness come in as
+  arguments. If a test passes only sometimes, it is a bug.
+- **Errors are values.** Library code does not panic on bad input; it
+  returns a typed error that says what was wrong. `expect` is for
+  invariants we have proven, with a message saying why it holds.
+- **Every new rule gets a test that fails without it,** and, if the
+  simulator can reach it, a check in `laicai-sim`. We mutate the code to
+  make sure (see `.claude/skills/adding-an-invariant`).
+- **Names over comments.** A comment explains *why*; if it explains
+  *what*, rename something. Tests are named as sentences:
+  `a_torn_tail_is_a_crash_and_is_dropped`.
+- **Dependencies are liabilities.** Each one is something a bank's
+  security team will read. Propose new ones in the issue first.
+- **Prose matters too.** Documentation is written for a sharp reader in a
+  hurry: plain words, one idea per paragraph, a link instead of a lecture.
+
+## When the simulator finds something
+
+You will get a seed. `laicai sim --seed <n>` replays it exactly. Shrink the
+tick count until the failure is the last thing that happens, then turn it
+into a unit test before you fix it. `.claude/skills/bisecting-a-sim-seed`
+walks through it.
+
+## Commits and pull requests
+
+Small commits that each build and pass. A subject line in the imperative
+("Count open reservations against cost basis"), a body that says why.
+Pull requests describe the problem, the change, and how you know it works.
+
+By contributing you agree your work is licensed like the rest of the
+project, code under Apache 2.0 and words and artwork under CC BY 4.0,
+and to follow the [code of conduct](CODE_OF_CONDUCT.md).
