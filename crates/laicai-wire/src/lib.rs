@@ -1,0 +1,35 @@
+//! # laicai-wire
+//!
+//! The door agents knock on. An MCP server that serves a client's books to
+//! an agent, through eleven tools, under one signed capability: to one agent
+//! over stdio, or to many over HTTP.
+//!
+//! - [`world`]: the reference data and the book a gateway serves from.
+//! - [`tools`]: the tool definitions agents see, pinned by digest.
+//! - [`gateway`]: one session, and the single road every call takes.
+//! - [`hub`]: a session per agent over one gateway.
+//! - [`guard`]: minimisation, pseudonyms and the sensitive-string scrubber.
+//! - [`rpc`]: JSON-RPC framing, bounded.
+//! - [`proxy`]: the same log and scrubber in front of another vendor's server.
+//! - [`http`]: the little of HTTP/1.1 that MCP needs, and no more.
+//! - [`metrics`]: counters and a latency histogram for whoever is on call.
+
+pub mod gateway;
+pub mod guard;
+pub mod http;
+pub mod hub;
+pub mod metrics;
+pub mod office;
+pub mod proxy;
+pub mod rpc;
+pub mod tools;
+pub mod world;
+
+pub use gateway::{Gateway, Keys, Refusal, Session, verify_result};
+pub use hub::Hub;
+pub use metrics::Metrics;
+pub use rpc::Host;
+pub use world::{
+    Annotation, Client, CurrencyHedge, Guideline, History, Instrument, Mark, PrivateHolding,
+    Valuation, World,
+};

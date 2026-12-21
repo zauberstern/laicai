@@ -1,0 +1,194 @@
+//! Many agents, one set of books.
+//!
+//! A [`Gateway`] answers one session. A hub keeps a session per agent and
+//! puts the right one in front of the gateway before each request, so a
+//! hundred agents share one ledger, one log and one vault, and none of
+//! them shares what it has been told with another.
+//!
+//! There is one writer. Requests are answered one at a time, in the order
+//! they arrive, which is what lets the log be a single history and the
+//! simulator replay it. At forty microseconds a call that is some
+//! twenty-five thousand calls a second before the question of a second
+//! core comes up.
+
+use std::collections::BTreeMap;
+use std::io;
+
+use ed25519_dalek::VerifyingKey;
+use laicai_core::{CellId, Digest, Domain};
+use laicai_flow::{Actor, Grant, Policy, capability};
+use serde_json::{Value, json};
+
+use crate::gateway::{Gateway, Keys, Session};
+use crate::rpc::Host;
+use crate::world::World;
+
+/// Sessions a hub will hold at once. Past this, a new agent is turned
+/// away until an old capability expires.
+pub const MAX_SESSIONS: usize = 4096;
+
+/// Why a request was not put to the gateway at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Denied {
+    /// The token is not one this issuer signed, or it has expired.
+    BadToken,
+    /// [`MAX_SESSIONS`] agents are already being served.
+    Full,
+    /// The token is good, and it is an agent's. Agents do not review.
+    NotAReviewer,
+}
+
+/// What a reviewer asks of the hub.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Review {
+    /// What is waiting in my cell?
+    Waiting,
+    /// Post or decline one of them.
+    Decide {
+        /// The reservation, by the number its proposer gave it.
+        reservation: u64,
+        /// Post it, or let it go.
+        post: bool,
+        /// The reviewer's statement that they read the findings.
+        reviewed: bool,
+    },
+}
+
+/// The gateway and everyone it is serving.
+#[derive(Debug)]
+pub struct Hub {
+    gateway: Gateway,
+    issuer: VerifyingKey,
+    /// Whose session the gateway holds, by the digest of their token.
+    active: Option<Digest>,
+    /// Everyone else's.
+    parked: BTreeMap<Digest, Session>,
+}
+
+impl Hub {
+    /// A hub over `world` that admits tokens signed by `issuer`.
+    pub fn new(world: World, policy: Policy, keys: &Keys, issuer: VerifyingKey) -> Hub {
+        // Until the first agent arrives the gateway holds a grant for
+        // nothing, in no cell, that expired at the beginning of time.
+        let nobody = Grant::new("", CellId(u32::MAX), &[], 0, 0);
+        Hub {
+            gateway: Gateway::new(world, nobody, policy, keys),
+            issuer,
+            active: None,
+            parked: BTreeMap::new(),
+        }
+    }
+
+    /// The gateway, for what the host does around the agents: resuming
+    /// the log and replaying the journal.
+    pub fn gateway(&mut self) -> &mut Gateway {
+        &mut self.gateway
+    }
+
+    /// How many agents hold a session.
+    pub fn sessions(&self) -> usize {
+        self.parked.len() + usize::from(self.active.is_some())
+    }
+
+    /// Answers one JSON-RPC message on behalf of whoever holds `token`.
+    /// What the request wrote is with the host before the reply exists.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the host's storage reports. The reply is then lost with
+    /// it, as it should be: an answer the record lacks was never given.
+    pub fn handle(
+        &mut self,
+        token: &str,
+        message: &Value,
+        host: &mut impl Host,
+    ) -> io::Result<Result<Option<Value>, Denied>> {
+        let now = host.now();
+        if let Err(denied) = self.seat(token, now) {
+            return Ok(Err(denied));
+        }
+        self.gateway.advance(now);
+        let reply = self.gateway.handle(message);
+        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+        Ok(Ok(reply))
+    }
+
+    /// Answers a person holding a reviewer's `token`: what waits in their
+    /// cell, or their decision on one reservation. A decision is on the
+    /// record, and what it posted is with the host, before the reply.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the host's storage reports.
+    pub fn review(
+        &mut self,
+        token: &str,
+        ask: Review,
+        host: &mut impl Host,
+    ) -> io::Result<Result<Value, Denied>> {
+        let now = host.now();
+        // A reviewer holds no session: there is nothing to remember
+        // between two decisions, so the token is checked every time.
+        let Ok(grant) = capability::verify(token, &self.issuer, now) else {
+            return Ok(Err(Denied::BadToken));
+        };
+        if !grant.reviews() {
+            return Ok(Err(Denied::NotAReviewer));
+        }
+        self.gateway.advance(now);
+        let answer = match ask {
+            Review::Waiting => json!({ "waiting": self.gateway.waiting(grant.cell) }),
+            Review::Decide {
+                reservation,
+                post,
+                reviewed,
+            } => {
+                let person = Actor::Human {
+                    id: grant.agent,
+                    cells: vec![grant.cell],
+                };
+                match self
+                    .gateway
+                    .decide_in(grant.cell, reservation, &person, reviewed, post)
+                {
+                    Ok(()) => json!({ "status": if post { "posted" } else { "declined" } }),
+                    Err(refusal) => json!({ "status": "refused", "reason": refusal.0 }),
+                }
+            }
+        };
+        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+        Ok(Ok(answer))
+    }
+
+    /// Puts the session for `token` in front of the gateway.
+    fn seat(&mut self, token: &str, now: u64) -> Result<(), Denied> {
+        let key = Domain::Capability.hash(token.as_bytes());
+        if self.active == Some(key) {
+            return Ok(());
+        }
+        let session = if let Some(known) = self.parked.remove(&key) {
+            known
+        } else {
+            let grant =
+                capability::verify(token, &self.issuer, now).map_err(|_| Denied::BadToken)?;
+            if grant.reviews() {
+                // A person's token at the agents' door. It opens no tool
+                // anyway; turning it away here says so sooner.
+                return Err(Denied::BadToken);
+            }
+            if self.sessions() >= MAX_SESSIONS {
+                self.parked
+                    .retain(|_, session| session.grant().not_after >= now);
+            }
+            if self.sessions() >= MAX_SESSIONS {
+                return Err(Denied::Full);
+            }
+            Session::new(grant)
+        };
+        let previous = self.gateway.switch(session);
+        if let Some(previous_key) = self.active.replace(key) {
+            self.parked.insert(previous_key, previous);
+        }
+        Ok(())
+    }
+}

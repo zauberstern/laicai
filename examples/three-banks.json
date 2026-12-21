@@ -1,0 +1,101 @@
+{
+  "laicai_office": 1,
+  "as_of": "2025-01-02",
+  "custodians": [
+    {"id": 1, "name": "Bankhaus Falkenried"},
+    {"id": 2, "name": "Nordsee Privatbank"},
+    {"id": 3, "name": "Limmat Kontor"}
+  ],
+  "private_holdings": [
+    {"id": 40, "name": "Kiefernweg Buyout Fonds III", "currency": "EUR"},
+    {"id": 41, "name": "Tidewater Growth Partners II", "currency": "USD"},
+    {"id": 42, "name": "Gutshof Lindenau", "currency": "EUR"}
+  ],
+  "issuers": [
+    {"id": 1, "name": "Rheinwerk AG", "country": "DE", "sector": "Industrials", "currency": "EUR"},
+    {"id": 2, "name": "Alpenbank AG", "country": "DE", "sector": "Financials", "currency": "EUR"},
+    {"id": 5, "name": "Atlas Robotics Inc.", "country": "US", "sector": "Technology", "currency": "USD"}
+  ],
+  "instruments": [
+    {"id": 1, "isin": "DE000RHW0017", "name": "Rheinwerk AG", "price": "120.00", "currency": "EUR", "withholding": "0.26375", "issuer": 1},
+    {"id": 2, "isin": "DE000ALP0012", "name": "Alpenbank AG", "price": "45.50", "currency": "EUR", "withholding": "0.26375", "issuer": 2},
+    {"id": 5, "isin": "US00ATLAS005", "name": "Atlas Robotics Inc.", "price": "210.00", "currency": "USD", "withholding": "0.3", "issuer": 5},
+    {"id": 10, "isin": "DE000EUF1003", "name": "Europa Substanz Fonds", "price": "100.00", "currency": "EUR",
+     "holds": [
+       {"isin": "DE000RHW0017", "weight": "0.55"},
+       {"isin": "DE000ALP0012", "weight": "0.35"}
+     ]}
+  ],
+  "fx": [{"from": "USD", "to": "EUR", "rate": "0.92"}],
+  "clients": [
+    {
+      "cell": 1,
+      "name": "Familie Sommerfeld",
+      "base": "EUR",
+      "custody": [
+        {
+          "at": 1,
+          "cash": {"EUR": "84000.00"},
+          "holdings": [
+            {"isin": "DE000RHW0017", "units": "700", "cost": "70000.00"},
+            {"isin": "DE000EUF1003", "units": "1200", "cost": "115000.00"}
+          ]
+        },
+        {
+          "at": 2,
+          "cash": {"EUR": "12500.00"},
+          "holdings": [
+            {"isin": "DE000RHW0017", "units": "333.333", "cost": "36100.00"},
+            {"isin": "DE000ALP0012", "units": "900", "cost": "39000.00"}
+          ]
+        },
+        {
+          "at": 3,
+          "cash": {"USD": "40000.00"},
+          "holdings": [
+            {"isin": "US00ATLAS005", "units": "150", "cost": "27000.00"}
+          ]
+        }
+      ],
+      "commitments": [
+        {
+          "to": 40,
+          "committed": "500000.00",
+          "called": [
+            {"date": "2021-03-15", "amount": "150000.00"},
+            {"date": "2021-11-02", "amount": "125000.00"},
+            {"date": "2023-02-20", "amount": "100000.00"}
+          ],
+          "distributed": [
+            {"date": "2023-09-29", "amount": "60000.00", "recallable": "20000.00"},
+            {"date": "2024-06-28", "amount": "90000.00"}
+          ],
+          "valued": [
+            {"date": "2024-06-30", "value": "410000.00"},
+            {"date": "2024-09-30", "value": "395000.00"}
+          ]
+        },
+        {
+          "to": 41,
+          "committed": "200000.00",
+          "called": [{"date": "2024-05-10", "amount": "50000.00"}],
+          "valued": [{"date": "2024-09-30", "value": "47500.00"}]
+        },
+        {
+          "to": 42,
+          "committed": "800000.00",
+          "called": [{"date": "2019-07-01", "amount": "800000.00"}],
+          "distributed": [
+            {"date": "2020-12-31", "amount": "30000.00"},
+            {"date": "2021-12-31", "amount": "30000.00"},
+            {"date": "2022-12-31", "amount": "31500.00"},
+            {"date": "2023-12-31", "amount": "31500.00"}
+          ]
+        }
+      ],
+      "guidelines": [
+        {"name": "No more than 35% in any one issuer", "each_issuer_at_most": "0.35"}
+      ]
+    }
+  ]
+}

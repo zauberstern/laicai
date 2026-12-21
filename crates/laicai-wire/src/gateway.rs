@@ -1,0 +1,1054 @@
+//! One agent's session with the books of one client.
+//!
+//! Every tool call takes the same road: the capability must name the tool,
+//! the policy must allow it, the tool runs against the book, and its answer
+//! is minimised, scrubbed, written to the log and handed back with a receipt.
+//! There is no second road. The order matters and is tested: a call the
+//! policy refuses never touches the book, and an answer the scrubber refuses
+//! never reaches the log or the agent.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ed25519_dalek::VerifyingKey;
+use laicai_book::{Book, Command, code};
+use laicai_core::{
+    CellId, Currency, Digest, Domain, InstrumentId, Money, Ppb, Rounding, TransferId, Units, canon,
+};
+use laicai_flow::{Action, Actor, Grant, Handle, Policy, Tool, Vault};
+use laicai_gate::{
+    self as gate, Doubt, Event, Finding, Proposal, Reserved, Route, Security, chart,
+};
+use laicai_lens::{ChangeSet, CostModel, Exposures, Strategy};
+use laicai_seal::archive::{self, AuditError};
+use laicai_seal::claims::{self, Fact};
+use laicai_seal::{Log, Notary, Receipt};
+use serde_json::{Value, json};
+
+use crate::guard::{self, Scrubber};
+use crate::tools;
+use crate::world::World;
+
+mod analysis;
+mod custody;
+mod evidence;
+mod overview;
+mod plan;
+mod private;
+mod reader;
+
+/// The secrets a gateway runs with. Both are 32 bytes of seed material that
+/// the operator provides; neither is ever derived from anything an agent sees.
+#[derive(Clone)]
+pub struct Keys {
+    /// Seeds the notary's ed25519 key.
+    pub notary: [u8; 32],
+    /// Keys the pseudonyms.
+    pub pseudonyms: [u8; 32],
+}
+
+/// A tool call that did not produce an answer, in words the agent can act on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal(pub String);
+
+/// What belongs to one agent rather than to the books: its grant, and
+/// the figures and dates it has been served.
+#[derive(Debug)]
+pub struct Session {
+    grant: Grant,
+    agent: Actor,
+    /// Every figure served this session; `verify_claims` checks against these.
+    facts: BTreeSet<Fact>,
+    /// Every date served this session, as `yyyymmdd`.
+    dates: BTreeSet<u32>,
+}
+
+impl Session {
+    /// A session for a verified grant. Verify the token first, with
+    /// [`laicai_flow::capability::verify`]; this constructor trusts its input.
+    pub fn new(grant: Grant) -> Session {
+        Session {
+            agent: Actor::Agent {
+                id: grant.agent.clone(),
+                cell: grant.cell,
+            },
+            grant,
+            facts: BTreeSet::new(),
+            dates: BTreeSet::new(),
+        }
+    }
+
+    /// The grant this session runs on.
+    pub fn grant(&self) -> &Grant {
+        &self.grant
+    }
+}
+
+/// The books, the log and the rules, and the one session being served.
+pub struct Gateway {
+    world: World,
+    session: Session,
+    policy: Policy,
+    config: gate::Config,
+    log: Log,
+    archive: Vec<u8>,
+    vault: Vault,
+    memos: BTreeMap<TransferId, Handle>,
+    scrubber: Scrubber,
+    pseudonyms: [u8; 32],
+    exposures: Exposures,
+    /// The holdings the exposure view has been told of, per cell.
+    applied: BTreeMap<CellId, BTreeMap<InstrumentId, i128>>,
+    /// Reservations waiting for a person, per cell.
+    reserved: BTreeMap<CellId, BTreeMap<u64, Waiting>>,
+    now: u64,
+    pin: Digest,
+    journal: Vec<Command>,
+}
+
+/// A reservation, and what its reviewer is shown.
+struct Waiting {
+    reserved: Reserved,
+    brief: Value,
+}
+
+impl core::fmt::Debug for Gateway {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Gateway")
+            .field("cell", &self.session.grant.cell)
+            .field("agent", &self.session.grant.agent)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Gateway {
+    /// A gateway for a verified grant. Verify the token first, with
+    /// [`laicai_flow::capability::verify`]; this constructor trusts its input.
+    pub fn new(world: World, grant: Grant, policy: Policy, keys: &Keys) -> Gateway {
+        // No client's name or account number leaves in anyone's answer,
+        // their own session's included.
+        let sensitive: Vec<&str> = world
+            .clients
+            .values()
+            .flat_map(|c| std::iter::once(&c.name).chain(&c.sensitive))
+            .chain(world.annotations.values().map(|a| &a.counterparty))
+            .map(String::as_str)
+            .collect();
+        let scrubber = Scrubber::new(sensitive);
+        let pin = tools::pin(&tools::listing(Tool::ALL));
+        Gateway {
+            session: Session::new(grant),
+            world,
+            policy,
+            config: gate::Config::default(),
+            log: Log::new(Notary::from_seed(&keys.notary)),
+            archive: Vec::new(),
+            vault: Vault::default(),
+            memos: BTreeMap::new(),
+            scrubber,
+            pseudonyms: keys.pseudonyms,
+            exposures: Exposures::new(),
+            applied: BTreeMap::new(),
+            reserved: BTreeMap::new(),
+            now: 0,
+            pin,
+            journal: Vec::new(),
+        }
+    }
+
+    /// Serves `session` from now on and hands back the one served until
+    /// now. The books, the log and the vault stay; only whose questions
+    /// are being answered changes.
+    pub fn switch(&mut self, session: Session) -> Session {
+        std::mem::replace(&mut self.session, session)
+    }
+
+    /// Advances the gateway's clock (milliseconds, or any monotone unit the
+    /// capability's `not_after` is written in).
+    pub fn set_time(&mut self, now: u64) {
+        self.now = self.now.max(now);
+    }
+
+    /// The cell this session serves.
+    pub fn cell(&self) -> CellId {
+        self.session.grant.cell
+    }
+
+    /// The ledger, for the human side of the house.
+    pub fn book(&self) -> &Book {
+        &self.world.book
+    }
+
+    /// Moves the clock and lets the book lapse whatever has passed its
+    /// deadline. A host calls this with wall time before every request, so
+    /// an abandoned reservation cannot hold a client's cash for ever.
+    pub fn advance(&mut self, now: u64) {
+        self.set_time(now);
+        if now > self.world.book.clock() {
+            self.execute(Command::Expire { now });
+            let book = &self.world.book;
+            for open in self.reserved.values_mut() {
+                open.retain(|_, w| w.reserved.is_open(book));
+            }
+        }
+    }
+
+    /// Hands over the archive bytes written since the last call, for a host
+    /// that stores them as it goes.
+    pub fn take_archive(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.archive)
+    }
+
+    /// Continues the log of an earlier session from its archive, so one
+    /// deployment keeps one history however often it restarts. Call it
+    /// before the first request; the archive must be this notary's and
+    /// must check out in full.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the audit of the archive found.
+    pub fn resume_log(&mut self, archive: &[u8]) -> Result<u64, AuditError> {
+        self.log.resume(archive)
+    }
+
+    /// The archive auditors replay.
+    pub fn archive(&self) -> &[u8] {
+        &self.archive
+    }
+
+    /// The notary's public key.
+    pub fn notary(&self) -> VerifyingKey {
+        self.log.public()
+    }
+
+    /// The pin over the tool definitions.
+    pub fn pin(&self) -> Digest {
+        self.pin
+    }
+
+    /// The reservations of this session's cell that wait for a person.
+    pub fn reserved(&self) -> Vec<u64> {
+        self.reserved
+            .get(&self.session.grant.cell)
+            .map(|open| open.keys().copied().collect())
+            .unwrap_or_default()
+    }
+
+    /// What waits for a person in `cell`, as a reviewer should see it:
+    /// who proposed what, where the gate sent it and why.
+    pub fn waiting(&self, cell: CellId) -> Vec<Value> {
+        self.reserved
+            .get(&cell)
+            .map(|open| open.values().map(|w| w.brief.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    /// The tools this session's capability unlocks.
+    pub fn tools(&self) -> Vec<Tool> {
+        Tool::ALL
+            .into_iter()
+            .filter(|t| self.session.grant.allows(*t))
+            .collect()
+    }
+
+    /// A human approves (or, with `post = false`, declines) a reservation
+    /// in this session's cell.
+    pub fn decide(
+        &mut self,
+        id: u64,
+        approver: &Actor,
+        reviewed: bool,
+        post: bool,
+    ) -> Result<(), Refusal> {
+        self.decide_in(self.session.grant.cell, id, approver, reviewed, post)
+    }
+
+    /// A human approves or declines reservation `id` of `cell`. Whatever
+    /// comes of it goes on the signed record with the approver's name: a
+    /// booking posted, one declined, and an approval the policy denied.
+    pub fn decide_in(
+        &mut self,
+        cell: CellId,
+        id: u64,
+        approver: &Actor,
+        reviewed: bool,
+        post: bool,
+    ) -> Result<(), Refusal> {
+        let outcome = self.resolve(cell, id, approver, reviewed, post);
+        let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
+        let mut event = json!({
+            "event": "decision", "reservation": id, "by": by, "reviewed": reviewed, "at": self.now,
+            "decision": match (&outcome, post) {
+                (Err(_), _) => "denied",
+                (Ok(()), true) => "posted",
+                (Ok(()), false) => "declined",
+            },
+        });
+        if let Err(refusal) = &outcome {
+            event["reason"] = json!(refusal.0.chars().take(MAX_REASON).collect::<String>());
+        }
+        self.record(cell, b"decision", &event);
+        outcome
+    }
+
+    fn resolve(
+        &mut self,
+        cell: CellId,
+        id: u64,
+        approver: &Actor,
+        reviewed: bool,
+        post: bool,
+    ) -> Result<(), Refusal> {
+        let reserved = self
+            .reserved
+            .get(&cell)
+            .and_then(|open| open.get(&id))
+            .map(|w| &w.reserved)
+            .ok_or_else(|| Refusal(format!("no reservation {id}")))?;
+        let now = self.world.book.clock();
+        let command = if post {
+            gate::approve(&self.policy, reserved, approver, reviewed, now)
+                .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?
+        } else {
+            reserved.decline(now)
+        };
+        let reply = self.execute(command);
+        if !reply.transfer_errors.is_empty() {
+            return Err(Refusal(format!(
+                "the book refused: {:?}",
+                reply.transfer_errors
+            )));
+        }
+        self.reserved.entry(cell).or_default().remove(&id);
+        Ok(())
+    }
+
+    /// Every command the gateway applied to the book since the last call, in
+    /// order. A durable deployment writes these to its journal; the simulator
+    /// replays them to check that the journal would rebuild the same book.
+    pub fn drain_commands(&mut self) -> Vec<Command> {
+        std::mem::take(&mut self.journal)
+    }
+
+    /// Applies a command on the human side of the house (expiries, opening
+    /// balances, statements arriving), recording it like any other.
+    pub fn execute(&mut self, command: Command) -> laicai_book::Reply {
+        let reply = self.world.book.execute(&command);
+        self.journal.push(command);
+        reply
+    }
+
+    /// Runs one tool call end to end and returns the structured result with
+    /// its receipt, or a refusal. A refusal is written to the log as well:
+    /// what an agent was denied is as much a part of the record as what it
+    /// was told.
+    pub fn call(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
+        let outcome = self.answer(tool, args);
+        if let Err(refusal) = &outcome {
+            self.record_refusal(tool, &refusal.0);
+        }
+        outcome
+    }
+
+    fn record_refusal(&mut self, tool: Tool, reason: &str) {
+        // Reasons can quote what the agent sent; keep the record bounded.
+        let reason: String = reason.chars().take(MAX_REASON).collect();
+        let event =
+            json!({ "event": "refused", "tool": tool.name(), "reason": reason, "at": self.now });
+        self.record(self.session.grant.cell, b"refused", &event);
+    }
+
+    /// Writes something that happened, as opposed to something that was
+    /// asked, to the log.
+    fn record(&mut self, cell: CellId, kind: &[u8], event: &Value) {
+        let payload = canon::to_string(event).unwrap_or_default();
+        // Each event is its own question, so none supersedes another: its
+        // place in the log is part of its key, and that never repeats, not
+        // even across restarts.
+        let key = Domain::Receipt.hash_parts(&[
+            &cell.0.to_le_bytes(),
+            kind,
+            &self.log.len().to_le_bytes(),
+        ]);
+        self.log.append(key, payload.as_bytes());
+        archive::write_entry(&mut self.archive, &key, payload.as_bytes());
+        archive::write_head(&mut self.archive, &self.log.sign(self.now));
+    }
+
+    fn answer(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
+        if self.now > self.session.grant.not_after {
+            return Err(Refusal("this session's capability has expired".into()));
+        }
+        if !self.session.grant.allows(tool) {
+            return Err(Refusal(format!(
+                "this session is not granted `{}`",
+                tool.name()
+            )));
+        }
+        // A plan is not an action, and neither is an overview. Their parts
+        // are, and each comes back through here to be asked about.
+        if let Some(action) = action(tool) {
+            let verdict = self.policy.decide(
+                &self.session.agent,
+                action,
+                self.session.grant.cell,
+                &laicai_flow::Circumstances::default(),
+            );
+            if !verdict.allowed {
+                return Err(Refusal(format!("policy: {}", verdict.because.join("; "))));
+            }
+        }
+        // The question is part of the receipt's key, so it must have exactly
+        // one spelling.
+        let question = canon::to_string(args)
+            .map_err(|_| Refusal("arguments must be canonical JSON: no floats".into()))?;
+        let mut data = match tool {
+            Tool::Nav => self.nav()?,
+            Tool::Exposure => self.exposure(args)?,
+            Tool::Transactions => self.transactions(args)?,
+            Tool::ProposeBooking => self.propose(args)?,
+            Tool::VerifyClaims => self.verify_claims(args)?,
+            Tool::Breakdown => self.breakdown(args)?,
+            Tool::Performance => self.performance(args)?,
+            Tool::CheckTrade => self.check_trade(args)?,
+            Tool::Calculate => self.calculate(args)?,
+            Tool::ReadDocument => self.read_document(args)?,
+            Tool::RunPlan => self.run_plan(args)?,
+            Tool::Custody => self.custody()?,
+            Tool::Reconcile => self.reconcile(args)?,
+            Tool::PrivateAssets => self.private_assets()?,
+            Tool::Overview => self.overview()?,
+        };
+        guard::minimise(&mut data, &tools::allowed_fields(tool));
+        let payload = canon::to_string(&data)
+            .map_err(|_| Refusal("internal: non-canonical answer".into()))?;
+        if !self.scrubber.clean(&payload) {
+            return Err(Refusal(
+                "answer withheld: it contained a value marked sensitive".into(),
+            ));
+        }
+        let receipt = self.seal(tool, &question, payload.as_bytes());
+        Ok(json!({ "data": data, "receipt": receipt_json(&receipt, &self.log.public()) }))
+    }
+
+    fn seal(&mut self, tool: Tool, args: &str, payload: &[u8]) -> Receipt {
+        let key = Domain::Receipt.hash_parts(&[
+            &self.session.grant.cell.0.to_le_bytes(),
+            tool.name().as_bytes(),
+            args.as_bytes(),
+        ]);
+        let index = self.log.append(key, payload);
+        archive::write_entry(&mut self.archive, &key, payload);
+        let head = self.log.sign(self.now);
+        archive::write_head(&mut self.archive, &head);
+        self.log
+            .receipt(index)
+            .expect("the entry was just appended and signed")
+    }
+
+    fn base(&self) -> Currency {
+        self.world
+            .clients
+            .get(&self.session.grant.cell)
+            .map_or(Currency::EUR, |c| c.base)
+    }
+
+    /// `m` in this session's reporting currency. A currency with no rate on
+    /// file is a refusal: a position silently valued at zero is a wrong
+    /// figure with a receipt.
+    fn in_base(&self, m: Money, of: &str) -> Result<Money, Refusal> {
+        let base = self.base();
+        if m.currency() == base {
+            return Ok(m);
+        }
+        let rate = self.world.fx.get(&(m.currency(), base)).ok_or_else(|| {
+            Refusal(format!(
+                "there is no exchange rate from {} to {base} on file, so {of} cannot be valued",
+                m.currency()
+            ))
+        })?;
+        m.convert(*rate, base, Rounding::HalfEven)
+            .map_err(|_| Refusal(format!("{of} is too large to value")))
+    }
+
+    fn holdings(&self) -> Result<Vec<(InstrumentId, i128, Money)>, Refusal> {
+        self.holdings_of(self.session.grant.cell)
+    }
+
+    /// What `cell` holds: instrument, units, and value in this session's
+    /// reporting currency.
+    fn holdings_of(&self, cell: CellId) -> Result<Vec<(InstrumentId, i128, Money)>, Refusal> {
+        // The cell's own accounts, and not every instrument the office
+        // knows: a client holds dozens of thousands. One instrument kept
+        // at two custodians is one holding here, valued once.
+        let mut units_of: BTreeMap<InstrumentId, i128> = BTreeMap::new();
+        for account in self.world.book.accounts_between(chart::of(cell)) {
+            if account.code == code::POSITION
+                && let Some(id) = account.ledger.as_instrument()
+            {
+                *units_of.entry(id).or_default() += account.credit_balance();
+            }
+        }
+        let mut held = Vec::new();
+        for (id, units) in units_of {
+            let Some(inst) = self.world.instruments.get(&id) else {
+                continue;
+            };
+            if units == 0 {
+                continue;
+            }
+            let value = units
+                .checked_mul(inst.price.minor())
+                .map(|v| laicai_core::money::div_round(v, Units::ONE.0, Rounding::HalfEven))
+                .ok_or_else(|| Refusal(format!("{} is too large to value", inst.name)))?;
+            let value =
+                self.in_base(Money::from_minor(value, inst.price.currency()), &inst.name)?;
+            if value.minor().unsigned_abs() > laicai_lens::view::MAX_HOLDING.unsigned_abs() {
+                return Err(Refusal(format!("{} is too large to value", inst.name)));
+            }
+            held.push((id, units, value));
+        }
+        Ok(held)
+    }
+
+    fn nav(&mut self) -> Result<Value, Refusal> {
+        let base = self.base();
+        // Cash in every currency the client holds, not only the one they
+        // report in.
+        let mut cash = 0;
+        for account in self
+            .world
+            .book
+            .accounts_between(chart::of(self.session.grant.cell))
+        {
+            // Nothing in a currency needs no rate to be worth nothing.
+            if account.code != code::CASH || account.credit_balance() == 0 {
+                continue;
+            }
+            let Some(currency) = account.ledger.as_currency() else {
+                continue;
+            };
+            let held = Money::from_minor(account.credit_balance(), currency);
+            cash += self.in_base(held, &format!("cash in {currency}"))?.minor();
+        }
+        let mut total = cash;
+        let mut positions = Vec::new();
+        for (id, units, value) in self.holdings()? {
+            let inst = &self.world.instruments[&id];
+            total += value.minor();
+            self.session
+                .facts
+                .extend([Fact::from(Units(units)), Fact::from(value)]);
+            positions.push(json!({
+                "isin": inst.isin, "name": inst.name,
+                "units": Units(units).to_string(), "value": amount(value),
+            }));
+        }
+        let (cash, total) = (
+            Money::from_minor(cash, base),
+            Money::from_minor(total, base),
+        );
+        self.session
+            .facts
+            .extend([Fact::from(cash), Fact::from(total)]);
+        Ok(json!({
+            "nav": amount(total), "cash": amount(cash), "currency": base.code(),
+            "positions": positions, "as_of": self.world.book.clock(),
+        }))
+    }
+
+    fn exposure(&mut self, args: &Value) -> Result<Value, Refusal> {
+        let top = usize::try_from(arg_u64(args, "top")?.unwrap_or(10).clamp(1, 50)).unwrap_or(10);
+        let limit = i64::try_from(arg_u64(args, "limit_percent")?.unwrap_or(10).clamp(1, 100))
+            .unwrap_or(10);
+        let cell = self.session.grant.cell;
+        let now: BTreeMap<InstrumentId, i128> = self
+            .holdings()?
+            .into_iter()
+            .map(|(i, _, v)| (i, v.minor()))
+            .collect();
+        let applied = self.applied.get(&cell).cloned().unwrap_or_default();
+        let mut deltas = Vec::new();
+        for id in now.keys().chain(applied.keys()).collect::<BTreeSet<_>>() {
+            let d = now.get(id).copied().unwrap_or(0) - applied.get(id).copied().unwrap_or(0);
+            if d != 0 {
+                deltas.push((cell, *id, d));
+            }
+        }
+        let change = ChangeSet {
+            holdings: deltas,
+            graph: None,
+            definition: self.world.graph.digest(),
+        };
+        let refresh = self
+            .exposures
+            .refresh(&self.world.graph, &change, CostModel::default());
+        self.applied.insert(cell, now);
+        let base = self.base();
+        let rows = self.exposures.top(cell, top + 1);
+        let total: i128 = self.exposures.cell(cell).map_or(0, |m| {
+            m.values().map(|v| laicai_lens::view::to_minor(*v)).sum()
+        });
+        let share = |v: i128| analysis::share(v, total);
+        let unmapped = self
+            .exposures
+            .cell(cell)
+            .and_then(|m| m.get(&laicai_core::IssuerId::UNMAPPED))
+            .map_or(0, |v| laicai_lens::view::to_minor(*v));
+        let mut issuers = Vec::new();
+        for (issuer, v) in rows {
+            if issuer == laicai_core::IssuerId::UNMAPPED {
+                continue;
+            }
+            if issuers.len() == top {
+                break;
+            }
+            let value = Money::from_minor(v, base);
+            self.session
+                .facts
+                .extend([Fact::from(value), Fact::from(share(v))]);
+            issuers.push(json!({
+                "issuer": self.world.issuers.get(&issuer).cloned().unwrap_or_else(|| issuer.to_string()),
+                "value": amount(value), "share_percent": percent(share(v)),
+            }));
+        }
+        let breaches: Vec<Value> = self
+            .exposures
+            .concentration_breaches(cell, Ppb::percent(limit))
+            .into_iter()
+            .map(|(issuer, s)| json!({
+                "issuer": self.world.issuers.get(&issuer).cloned().unwrap_or_else(|| issuer.to_string()),
+                "share_percent": percent(s),
+            }))
+            .collect();
+        let total_money = Money::from_minor(total, base);
+        self.session.facts.insert(Fact::from(total_money));
+        Ok(json!({
+            "total": amount(total_money), "currency": base.code(), "issuers": issuers,
+            "breaches": breaches, "limit_percent": limit, "unmapped": amount(Money::from_minor(unmapped, base)),
+            "refresh": strategy_name(refresh.strategy),
+        }))
+    }
+
+    fn transactions(&mut self, args: &Value) -> Result<Value, Refusal> {
+        let limit = arg_u64(args, "limit")?.unwrap_or(20).clamp(1, 200);
+        let base = self.base();
+        let cash = chart::cash_at(self.session.grant.cell, self.custodian(args)?, base);
+        let mut out = Vec::new();
+        let latest: Vec<_> = self
+            .world
+            .book
+            .postings_of(cash)
+            .take(usize::try_from(limit).unwrap_or(20))
+            .copied()
+            .collect();
+        for p in latest {
+            let money = Money::from_minor(i128::try_from(p.amount).unwrap_or(i128::MAX), base);
+            self.session.facts.insert(Fact::from(money));
+            self.session.dates.insert(p.effective);
+            let mut row = json!({
+                "date": date(p.effective), "amount": amount(money), "currency": base.code(),
+                "direction": if p.credit == cash { "in" } else { "out" },
+            });
+            if let Some(a) = self.world.annotations.get(&p.transfer) {
+                row["counterparty"] = json!(guard::pseudonym(
+                    &self.pseudonyms,
+                    self.session.grant.cell,
+                    "cp",
+                    &a.counterparty
+                ));
+                let handle = *self
+                    .memos
+                    .entry(p.transfer)
+                    .or_insert_with(|| self.vault.hide(self.session.grant.cell, a.memo.clone()));
+                row["memo"] = json!(handle.to_string());
+            }
+            out.push(row);
+        }
+        Ok(json!({ "transactions": out }))
+    }
+
+    /// What the gate needs to know of each instrument.
+    fn securities(&self) -> BTreeMap<InstrumentId, Security> {
+        self.world
+            .instruments
+            .iter()
+            .map(|(id, i)| {
+                (
+                    *id,
+                    Security {
+                        currency: i.price.currency(),
+                        withholding: i.withholding,
+                    },
+                )
+            })
+            .collect()
+    }
+
+    fn propose(&mut self, args: &Value) -> Result<Value, Refusal> {
+        let id = arg_u64(args, "id")?
+            .filter(|id| *id != 0)
+            .ok_or_else(|| Refusal("`id` is required and must not be zero".into()))?;
+        if self.reserved().len() >= MAX_OPEN {
+            return Err(Refusal(format!(
+                "{MAX_OPEN} proposals are waiting for review; none can be added until some are decided"
+            )));
+        }
+        if self.reserved().contains(&id) {
+            return Err(Refusal(format!(
+                "proposal {id} is already reserved; use a new id"
+            )));
+        }
+        let reading = self.event(
+            args.get("reading")
+                .ok_or_else(|| Refusal("`reading` is required".into()))?,
+        )?;
+        let second_reading = args
+            .get("second_reading")
+            .map(|e| self.event(e))
+            .transpose()?;
+        let mut steered = false;
+        let sources = match args.get("sources") {
+            None | Some(Value::Null) => &[][..],
+            Some(Value::Array(list)) => list,
+            Some(_) => return Err(Refusal("`sources` must be a list of handles".into())),
+        };
+        for s in sources {
+            let handle = s
+                .as_str()
+                .and_then(Handle::parse)
+                .ok_or_else(|| Refusal(format!("not a source handle: {s}")))?;
+            if !self.vault.owns(handle, self.session.grant.cell) {
+                return Err(Refusal(format!("unknown source {handle}")));
+            }
+            steered = true;
+        }
+        let mut doubts = Vec::new();
+        if let Some(evidence) = args.get("evidence") {
+            let grounding = self.ground(&args["reading"], evidence)?;
+            if !grounding.contradicted.is_empty() {
+                return Ok(json!({ "status": "refused", "findings": grounding.contradicted }));
+            }
+            doubts = grounding.doubts;
+            steered = true;
+        }
+        let proposal = Proposal {
+            id,
+            cell: self.session.grant.cell,
+            at: self.custodian(args)?,
+            by: self.session.agent.clone(),
+            reading,
+            second_reading,
+            steered_by_untrusted: steered,
+            doubts,
+        };
+        let securities = self.securities();
+        match gate::check(&self.world.book, &securities, &self.config, proposal) {
+            Err(refused) => {
+                Ok(json!({ "status": "refused", "findings": describe(&refused.findings) }))
+            }
+            Ok(checked) => {
+                let findings = describe(checked.findings());
+                let legs = checked.transfers().len();
+                let route = match checked.route() {
+                    Route::Routine => "routine",
+                    Route::Review => "review",
+                };
+                let (command, reserved) = checked.reserve(self.world.book.clock());
+                let reply = self.execute(command);
+                if !reply.transfer_errors.is_empty() {
+                    let why: Vec<String> = reply
+                        .transfer_errors
+                        .iter()
+                        .map(|(_, e)| format!("the book refused a leg: {e:?}"))
+                        .collect();
+                    return Ok(json!({ "status": "refused", "findings": why }));
+                }
+                let brief = json!({
+                    "reservation": id, "proposed_by": self.session.grant.agent, "route": route,
+                    "findings": findings, "legs": legs, "reading": args["reading"],
+                    "shaped_by_untrusted_text": steered,
+                });
+                self.reserved
+                    .entry(self.session.grant.cell)
+                    .or_default()
+                    .insert(id, Waiting { reserved, brief });
+                Ok(
+                    json!({ "status": "reserved", "route": route, "findings": findings, "legs": legs, "reservation": id }),
+                )
+            }
+        }
+    }
+
+    fn event(&self, e: &Value) -> Result<Event, Refusal> {
+        let text = |k: &str| e.get(k).and_then(Value::as_str);
+        let currency = text("currency")
+            .and_then(Currency::from_code)
+            .ok_or_else(|| Refusal("unknown currency".into()))?;
+        let money = |k: &str| -> Result<Money, Refusal> {
+            let s = text(k).ok_or_else(|| Refusal(format!("`{k}` is required for this kind")))?;
+            Money::parse(s, currency).map_err(|err| Refusal(format!("`{k}`: {err}")))
+        };
+        let effective = text("effective")
+            .and_then(parse_date)
+            .ok_or_else(|| Refusal("`effective` must be a date that exists, yyyy-mm-dd".into()))?;
+        let instrument = || -> Result<InstrumentId, Refusal> {
+            let isin =
+                text("isin").ok_or_else(|| Refusal("`isin` is required for this kind".into()))?;
+            self.world
+                .by_isin(isin)
+                .map(|(id, _)| id)
+                .ok_or_else(|| Refusal(format!("unknown ISIN {isin}")))
+        };
+        let fund = || -> Result<InstrumentId, Refusal> {
+            e.get("fund")
+                .and_then(Value::as_u64)
+                .and_then(|id| u32::try_from(id).ok())
+                .map(InstrumentId)
+                .filter(|id| self.world.private.contains_key(id))
+                .ok_or_else(|| {
+                    Refusal("`fund` must be the number of a private holding on file".into())
+                })
+        };
+        let ratio = |k: &str| -> Result<u32, Refusal> {
+            e.get(k)
+                .and_then(Value::as_u64)
+                .and_then(|v| u32::try_from(v).ok())
+                .filter(|v| *v > 0)
+                .ok_or_else(|| Refusal(format!("`{k}` must be a positive integer")))
+        };
+        Ok(match text("kind") {
+            Some("dividend") => Event::Dividend {
+                instrument: instrument()?,
+                gross: money("gross")?,
+                withheld: money("withheld")?,
+                effective,
+            },
+            Some("return_of_capital") => Event::ReturnOfCapital {
+                instrument: instrument()?,
+                amount: money("amount")?,
+                effective,
+            },
+            Some("split") => Event::Split {
+                instrument: instrument()?,
+                from: ratio("from")?,
+                to: ratio("to")?,
+                price: money("price")?,
+                cash_in_lieu: money("cash_in_lieu")?,
+                effective,
+            },
+            Some("fee") => Event::Fee {
+                amount: money("amount")?,
+                effective,
+            },
+            Some("capital_call") => Event::CapitalCall {
+                fund: fund()?,
+                amount: money("amount")?,
+                effective,
+            },
+            Some("distribution") => Event::Distribution {
+                fund: fund()?,
+                amount: money("amount")?,
+                recallable: match e.get("recallable") {
+                    None | Some(Value::Null) => Money::zero(currency),
+                    Some(_) => money("recallable")?,
+                },
+                effective,
+            },
+            _ => {
+                return Err(Refusal(
+                    "`kind` must be dividend, return_of_capital, split, fee, capital_call or distribution".into(),
+                ));
+            }
+        })
+    }
+
+    fn verify_claims(&mut self, args: &Value) -> Result<Value, Refusal> {
+        let text = args
+            .get("text")
+            .and_then(Value::as_str)
+            .ok_or_else(|| Refusal("`text` is required".into()))?;
+        if text.len() > MAX_CLAIM_TEXT {
+            return Err(Refusal(format!(
+                "`text` is limited to {MAX_CLAIM_TEXT} bytes; check a long document in parts"
+            )));
+        }
+        let facts: Vec<Fact> = self.session.facts.iter().copied().collect();
+        let findings = claims::check(text, &facts);
+        let unsupported: Vec<Value> = findings
+            .iter()
+            .filter(|f| f.backed_by.is_none())
+            .map(|f| json!({ "text": &text[f.span.clone()], "at": f.span.start }))
+            .collect();
+        // A date nobody served is not a wrong date: letters carry their
+        // own. It is listed apart, for a person to glance at.
+        let dates: Vec<Value> = claims::dates(text)
+            .into_iter()
+            .filter(|(_, date)| !self.session.dates.contains(date))
+            .map(|(span, _)| json!({ "text": &text[span.clone()], "at": span.start }))
+            .collect();
+        Ok(json!({
+            "checked": findings.len(), "unsupported": unsupported, "dates_not_served": dates,
+        }))
+    }
+}
+
+/// How much of a refusal's reason the log keeps, in characters.
+const MAX_REASON: usize = 240;
+
+/// How many proposals may wait for review at once. Each one holds money.
+pub const MAX_OPEN: usize = 64;
+
+/// The longest draft `verify_claims` reads in one call, as its schema says.
+const MAX_CLAIM_TEXT: usize = 20_000;
+
+fn action(tool: Tool) -> Option<Action> {
+    Some(match tool {
+        Tool::Nav => Action::ReadNav,
+        Tool::Exposure | Tool::Breakdown => Action::ReadExposure,
+        Tool::Transactions => Action::ReadTransactions,
+        Tool::ProposeBooking => Action::ProposeBooking,
+        Tool::VerifyClaims => Action::VerifyClaims,
+        Tool::Custody | Tool::Reconcile => Action::ReadCustody,
+        Tool::PrivateAssets => Action::ReadPrivate,
+        Tool::Performance => Action::ReadPerformance,
+        Tool::CheckTrade => Action::CheckTrade,
+        Tool::Calculate => Action::Calculate,
+        Tool::ReadDocument => Action::ReadDocument,
+        Tool::RunPlan | Tool::Overview => return None,
+    })
+}
+
+fn arg_u64(args: &Value, key: &str) -> Result<Option<u64>, Refusal> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v
+            .as_u64()
+            .map(Some)
+            .ok_or_else(|| Refusal(format!("`{key}` must be a non-negative integer"))),
+    }
+}
+
+/// `1234.50`, without the currency code.
+fn amount(m: Money) -> String {
+    let s = m.to_string();
+    s.split_once(' ').map_or(s.clone(), |(n, _)| n.to_owned())
+}
+
+/// A share as a percentage with two decimals: `48.00`.
+fn percent(p: Ppb) -> String {
+    let hundredths = laicai_core::money::div_round(i128::from(p.0), 100_000, Rounding::HalfEven);
+    let sign = if hundredths < 0 { "-" } else { "" };
+    let h = hundredths.unsigned_abs();
+    format!("{sign}{}.{:02}", h / 100, h % 100)
+}
+
+fn date(yyyymmdd: u32) -> String {
+    format!(
+        "{:04}-{:02}-{:02}",
+        yyyymmdd / 10_000,
+        yyyymmdd / 100 % 100,
+        yyyymmdd % 100
+    )
+}
+
+/// A calendar date written `yyyy-mm-dd`, as `yyyymmdd`; `None` for any
+/// other spelling and for a date that never happened.
+fn parse_date(s: &str) -> Option<u32> {
+    match claims::dates(s).as_slice() {
+        [(span, date)] if *span == (0..s.len()) && s.contains('-') => Some(*date),
+        _ => None,
+    }
+}
+
+fn strategy_name(s: Strategy) -> &'static str {
+    match s {
+        Strategy::NoOp => "unchanged",
+        Strategy::Delta => "delta",
+        Strategy::Rebuild { .. } => "rebuild",
+        Strategy::Full(_) => "full",
+    }
+}
+
+fn describe(findings: &[Finding]) -> Vec<String> {
+    findings
+        .iter()
+        .map(|f| match f {
+            Finding::UnknownInstrument(i) => format!("unknown instrument {i}"),
+            Finding::WrongCurrency { expected } => format!("this security pays in {expected}"),
+            Finding::NotPositive => "amounts must be positive".into(),
+            Finding::NoPosition(_) => "the client holds none of this security".into(),
+            Finding::WithholdingMissing { expected } => format!("withholding tax is missing; the statutory rate gives {expected}"),
+            Finding::WithholdingDiffers { expected } => format!("withholding differs from the statutory {expected}; a treaty rate?"),
+            Finding::WithholdingExceedsGross => "more withheld than paid".into(),
+            Finding::BasisExceeded { available } => format!("return of capital exceeds the remaining cost basis of {available}; book the excess as a gain"),
+            Finding::BadRatio => "the split ratio is not a split".into(),
+            Finding::CashInLieuWrong { expected } => format!("cash in lieu should be {expected}"),
+            Finding::NoCommitment(_) => "the client has no commitment to this holding in this currency".into(),
+            Finding::BeyondCommitment { unfunded } => format!("the call exceeds the {unfunded} still uncalled"),
+            Finding::RecallExceeds { most } => format!("at most {most} of this could be called again"),
+            Finding::ReadingsDisagree => "the two readings disagree".into(),
+            Finding::SingleReading => "only one reading was given".into(),
+            Finding::UntrustedInfluence => "untrusted text shaped this proposal".into(),
+            Finding::Material => "above the materiality threshold".into(),
+            Finding::Doubtful(Doubt::Uncited(field)) => format!("no place in the document was cited for `{field}`"),
+            Finding::Doubtful(Doubt::Unsure(field, percent)) => format!("whoever read the document was only {percent} % sure of `{field}`"),
+        })
+        .collect()
+}
+
+fn hex(d: &Digest) -> String {
+    d.to_hex()
+}
+
+/// A receipt as JSON, for the wire.
+pub fn receipt_json(r: &Receipt, notary: &VerifyingKey) -> Value {
+    let h = &r.head.head;
+    json!({
+        "key": hex(&r.key), "index": r.index,
+        "tree_size": h.size, "root": hex(&h.root), "fresh_root": hex(&h.fresh), "issued_at": h.issued_at,
+        "signature": laicai_core::hex::encode(&r.head.signature),
+        "notary": laicai_core::hex::encode(notary.as_bytes()),
+        "inclusion": r.inclusion.iter().map(hex).collect::<Vec<_>>(),
+        "fresh": { "rank": r.fresh.rank, "size": r.fresh.size, "path": r.fresh.path.iter().map(hex).collect::<Vec<_>>() },
+    })
+}
+
+/// Reads a receipt back out of the JSON [`receipt_json`] wrote.
+pub(crate) fn receipt_from(r: &Value) -> Option<Receipt> {
+    let digest = |v: &Value| v.as_str().and_then(Digest::from_hex);
+    let digests = |v: &Value| -> Option<Vec<Digest>> { v.as_array()?.iter().map(digest).collect() };
+    let signature: [u8; 64] = laicai_core::hex::decode(r["signature"].as_str()?)?
+        .try_into()
+        .ok()?;
+    Some(Receipt {
+        key: digest(&r["key"])?,
+        index: r["index"].as_u64()?,
+        head: laicai_seal::SignedHead {
+            head: laicai_seal::TreeHead {
+                size: r["tree_size"].as_u64()?,
+                root: digest(&r["root"])?,
+                fresh: digest(&r["fresh_root"])?,
+                issued_at: r["issued_at"].as_u64()?,
+            },
+            signature,
+        },
+        inclusion: digests(&r["inclusion"])?,
+        fresh: laicai_seal::fresh::FreshProof {
+            rank: r["fresh"]["rank"].as_u64()?,
+            size: r["fresh"]["size"].as_u64()?,
+            path: digests(&r["fresh"]["path"])?,
+        },
+    })
+}
+
+/// Checks a tool result the way a client would: canonicalise `data`, rebuild
+/// the receipt from JSON, verify it against a pinned notary key.
+pub fn verify_result(result: &Value, notary: &VerifyingKey) -> bool {
+    let Ok(payload) = canon::to_string(&result["data"]) else {
+        return false;
+    };
+    result
+        .get("receipt")
+        .and_then(receipt_from)
+        .is_some_and(|receipt| receipt.verify(payload.as_bytes(), notary).is_ok())
+}

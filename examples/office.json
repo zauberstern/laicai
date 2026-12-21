@@ -1,0 +1,106 @@
+{
+  "laicai_office": 1,
+  "as_of": "2025-01-02",
+  "custodians": [{"id": 1, "name": "Nordsee Privatbank"}],
+  "private_holdings": [{"id": 40, "name": "Kiefernweg Buyout Fonds III", "currency": "EUR"}],
+  "issuers": [
+    {"id": 1, "name": "Rheinwerk AG", "country": "DE", "sector": "Industrials", "currency": "EUR"},
+    {"id": 2, "name": "Alpenbank AG", "country": "DE", "sector": "Financials", "currency": "EUR"},
+    {"id": 3, "name": "Nordlicht Energie SE", "country": "DE", "sector": "Utilities", "currency": "EUR"},
+    {"id": 4, "name": "Hanse Logistik AG", "country": "DE", "sector": "Industrials", "currency": "EUR"},
+    {"id": 5, "name": "Atlas Robotics Inc.", "country": "US", "sector": "Technology", "currency": "USD"},
+    {"id": 6, "name": "Kontor Versicherung AG", "country": "DE", "currency": "EUR"}
+  ],
+  "instruments": [
+    {"id": 1, "isin": "DE000RHW0017", "name": "Rheinwerk AG", "price": "120.00", "currency": "EUR", "withholding": "0.26375", "issuer": 1},
+    {"id": 2, "isin": "DE000ALP0012", "name": "Alpenbank AG", "price": "45.50", "currency": "EUR", "withholding": "0.26375", "issuer": 2},
+    {"id": 3, "isin": "DE000NRD0015", "name": "Nordlicht Energie SE", "price": "18.20", "currency": "EUR", "withholding": "0.26375", "issuer": 3},
+    {"id": 4, "isin": "DE000HNS0019", "name": "Hanse Logistik AG", "price": "64.00", "currency": "EUR", "withholding": "0.26375", "issuer": 4},
+    {"id": 5, "isin": "US00ATLAS005", "name": "Atlas Robotics Inc.", "price": "210.00", "currency": "USD", "withholding": "0.3", "issuer": 5},
+    {"id": 6, "isin": "DE000KTR0011", "name": "Kontor Versicherung AG", "price": "80.00", "currency": "EUR", "withholding": "0.26375", "issuer": 6},
+    {"id": 10, "isin": "DE000EUF1003", "name": "Europa Substanz Fonds", "price": "100.00", "currency": "EUR",
+     "holds": [
+       {"isin": "DE000RHW0017", "weight": "0.30"},
+       {"isin": "DE000ALP0012", "weight": "0.25"},
+       {"isin": "DE000NRD0015", "weight": "0.20"},
+       {"isin": "DE000HNS0019", "weight": "0.15"}
+     ]},
+    {"id": 11, "isin": "IE00WQETF011", "name": "Welt Qualität ETF", "price": "75.00", "currency": "EUR",
+     "holds": [
+       {"isin": "US00ATLAS005", "weight": "0.40"},
+       {"isin": "DE000RHW0017", "weight": "0.20"},
+       {"isin": "DE000KTR0011", "weight": "0.20"},
+       {"isin": "DE000EUF1003", "weight": "0.20"}
+     ]}
+  ],
+  "fx": [{"from": "USD", "to": "EUR", "rate": "0.92"}],
+  "clients": [
+    {
+      "cell": 1,
+      "name": "Familie Adler",
+      "base": "EUR",
+      "sensitive": ["DE89370400440532013000"],
+      "cash": {"EUR": "250000.00"},
+      "holdings": [
+        {"isin": "DE000RHW0017", "units": "150", "cost": "18000.00"},
+        {"isin": "DE000ALP0012", "units": "400", "cost": "18200.00"},
+        {"isin": "DE000EUF1003", "units": "1000", "cost": "98000.00"}
+      ],
+      "custody": [
+        {"at": 1, "holdings": [{"isin": "IE00WQETF011", "units": "300", "cost": "21000.00"}]}
+      ],
+      "commitments": [
+        {
+          "to": 40,
+          "committed": "300000.00",
+          "called": [{"date": "2024-03-01", "amount": "80000.00"}],
+          "valued": [{"date": "2024-12-31", "value": "82000.00"}]
+        }
+      ],
+      "hedges": [{"sold": "USD", "bought": "EUR", "notional": "5000.00"}],
+      "guidelines": [
+        {"name": "No more than 35% in any one issuer", "each_issuer_at_most": "0.35"},
+        {"name": "Financials at most 40%", "together_at_most": "0.40", "issuers": [2, 6]},
+        {"name": "At most 10% in holdings that cannot be looked through", "unplaced_at_most": "0.10"}
+      ],
+      "valuations": {
+        "flows_at": "close",
+        "known": [
+          {"date": "2025-01-02", "value": "405200.00"},
+          {"date": "2025-03-31", "value": "398750.00"},
+          {"date": "2025-06-30", "value": "421300.00", "flow": "10000.00"},
+          {"date": "2025-09-30", "value": "428100.00"},
+          {"date": "2025-12-31", "value": "440512.37", "flow": "-5000.00"}
+        ],
+        "reported": [
+          {"date": "2025-01-02", "value": "405200.00"},
+          {"date": "2025-03-31", "value": "398750.00"},
+          {"date": "2025-06-30", "value": "420950.00", "flow": "10000.00"},
+          {"date": "2025-09-30", "value": "428100.00"},
+          {"date": "2025-12-31", "value": "440512.37", "flow": "-5000.00"}
+        ]
+      },
+      "owns": [{"cell": 3, "share": "0.75"}]
+    },
+    {
+      "cell": 2,
+      "name": "Stiftung Brandt",
+      "base": "EUR",
+      "sensitive": ["DE02120300000000202051"],
+      "cash": {"EUR": "900000.00"},
+      "holdings": [
+        {"isin": "DE000NRD0015", "units": "2000", "cost": "36000.00"},
+        {"isin": "DE000HNS0019", "units": "500", "cost": "30000.00"},
+        {"isin": "US00ATLAS005", "units": "100", "cost": "19000.00"}
+      ]
+    },
+    {
+      "cell": 3,
+      "name": "Adler Beteiligungs GmbH",
+      "base": "EUR",
+      "sensitive": ["DE75512108001245126199"],
+      "cash": {"EUR": "60000.00"},
+      "holdings": [{"isin": "DE000KTR0011", "units": "200", "cost": "15000.00"}]
+    }
+  ]
+}
