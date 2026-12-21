@@ -1,0 +1,159 @@
+# 0002 · What we took from the literature, and what we left
+
+*Status: living. Update it when a source changes the code.*
+
+A reading list proves nothing; this is the ledger of what each source
+actually changed in laicai, and, just as important, what it offers that we
+have not used. "Left" is not "rejected": most of those lines are work
+waiting for a reason.
+
+## Agents and their attackers
+
+**CaMeL, *Defeating Prompt Injections by Design*** (Debenedetti et al., 2025)
+- Took: untrusted data never enters the model's context. Memo text lives
+  in a vault and travels as a handle; a proposal that cites one is tainted.
+- Left: the heart of CaMeL, a privileged planner whose program is run by
+  an interpreter that tracks capabilities on every value. laicai does not
+  run the agent, so it cannot interpret its plan; it can only guard the
+  boundary. An agent that guesses a memo's intent from amounts and dates
+  is outside what we stop.
+
+**FIDES, *Securing AI Agents with Information-Flow Control*** (Costa et al., 2025)
+- Took: a two-part label (confidentiality, integrity) joined on every
+  combination, and the rule that low-integrity input cannot cause a
+  consequential action without endorsement (here, a reviewer's attestation).
+- Left: variable hiding with a quarantined model that inspects hidden
+  values under constrained output, and dynamic label propagation through
+  the agent's own context. Our labels stop at the gateway.
+
+**AirGapAgent** (Bagdasarian et al., CCS 2024)
+- Took: data minimisation before the model sees anything. Each tool
+  declares its fields; everything else is dropped.
+- Left: *contextual* minimisation, where a separate minimiser decides
+  per task what is appropriate to share. Ours is a static allow-list.
+
+**MCPSecBench** (Yang et al., 2025)
+- Took: its seventeen attack classes as the checklist for the threat
+  model, one row each.
+- Left: we have not run its playground against laicai. That would turn a
+  table of claims into measurements.
+
+**Cedar** (Cutler et al., OOPSLA 2024)
+- Took: the language and its deny-overrides semantics; `forbid` rules for
+  the lines nothing may cross; failing closed on any error.
+- Left: schema validation and automated policy analysis, which are what
+  make Cedar *analyzable*. Policies are parsed, not yet validated against a
+  schema or checked by a solver for, say, "no permit ever lets an agent post".
+
+**Let Me Speak Freely?** (Tam et al., EMNLP 2024) and **ExtractConf** (Kumar, 2026)
+- Took: constrain the proposal, not the reasoning; and treat disagreement
+  between two independent readings of a document as the signal to route to
+  a person.
+- Left: ExtractConf's actual engine, a classifier fusing disagreement,
+  model uncertainty, OCR and layout signals into a calibrated confidence.
+  We use the one binary signal that needs no model.
+
+## Storage and its failures
+
+**Protocol-Aware Recovery** (Alagappan et al., FAST 2018)
+- Took: recovery must know the protocol. A damaged last frame is a crash;
+  a damaged frame with valid frames after it is corruption, and guessing
+  loses acknowledged data.
+- Left: the replicated half, CTRL, which repairs a corrupted entry from
+  peers. One node has no peers.
+
+**Can Applications Recover from fsync Failures?** (Rebello et al., ATC 2020)
+- Took: after a failed `fsync` the page cache cannot be trusted and a retry
+  proves nothing. The journal poisons itself.
+- Left: nothing we know of.
+
+**FoundationDB** (Zhou et al., SIGMOD 2021)
+- Took: the system as a deterministic function of a seed, tested in
+  simulation with injected faults, and the habit of proving the simulator
+  can fail.
+- Left: `BUGGIFY`, fault points compiled *into* the production code paths,
+  and swizzle-clog style network faults. Our faults come from outside: the
+  disk, the clock, the agent and the reviewer.
+
+**High-Performance DBMSs with io_uring** (Jasny et al., PVLDB 2026)
+- Took: its first guideline, to establish that I/O is the bottleneck
+  before reaching for io_uring. It is not, so we did not.
+- Left: everything else, on purpose.
+
+**Viewstamped Replication Revisited** (Liskov & Cowling, 2012) and **FlexiRaft** (Yadav & Rahut, CIDR 2023)
+- Took: the constraint they impose on a single node today. The book is a
+  deterministic state machine over a command log, with time as an input,
+  so it can be replicated later without redesign.
+- Left: replication itself.
+
+## Proof and provenance
+
+**Efficient Data Structures for Tamper-Evident Logging** (Crosby & Wallach, 2009)
+- Took: the history tree, logarithmic inclusion and consistency proofs.
+- Left: their auditors. A log is only tamper-evident if someone other
+  than the logger remembers its heads. laicai signs heads and can prove
+  consistency, but ships no witness or gossip, so a notary willing to show
+  different histories to different parties is not yet caught.
+
+**GlassDB** (Yue et al., PVLDB 2023)
+- Took: freshness. Each head commits to a map from key to latest entry.
+- Left: its two-level persistent tree, deferred verification and batching.
+  We rebuild the freshness root per head and sign every call.
+
+**Jolt** (Arun, Setty, Thaler, EUROCRYPT 2024) and **Verus** (Lattuada et al., SOSP 2024)
+- Took: only a shape. Gate rules are total, side-effect-free functions so
+  that they can be proven or run in a zkVM later.
+- Left: no proof has been written and nothing runs in a zkVM. What
+  stands in for one today is smaller and honest about it: every history
+  of four commands over two accounts is walked and compared with a plain
+  model (`crates/laicai-book/tests/exhaustive.rs`).
+
+## Views and kernels
+
+**DBSP** (Budiu et al., VLDB 2023)
+- Took: the rule for incrementalising a bilinear operator, applied to
+  holdings joined with flattened weights, and the insistence that the
+  incremental result equal the batch result exactly.
+- Left: the general circuit model, and incremental *recursion*. A change
+  to the fund graph re-flattens the affected funds from scratch.
+
+**Enzyme** (Yadav et al., SIGMOD 2026)
+- Took: refresh as a planning problem with correctness rules first and a
+  cost model second.
+- Left: change-set batching across many views and its statistics-driven
+  costing; our cost model is two constants.
+
+**Parsing Gigabytes of JSON per Second** (Langdale & Lemire, 2019)
+- Took: the lesson that framing must be decided before parsing; lines are
+  bounded before any JSON work.
+- Left: SIMD parsing. Messages are kilobytes.
+
+## The books
+
+**Balancing Coupling in Software Design** (Khononov): crate boundaries
+follow knowledge shared, and the design record states each crate's secret.
+
+**Release It!** (Nygard): bounded input (bulkhead), fail fast on policy
+errors, a cap on open reservations (back-pressure), a poisoned journal
+rather than a limping one. Left: no circuit breaker around a custodian
+feed, because there is no feed yet.
+
+**Managing the Risks of Payment Systems** (Turner & Wunnicke): provisional
+versus final settlement became propose versus post. Left: finality rules
+across institutions.
+
+**Distributed Ledgers** (Townsend): the framing of a ledger as an
+information and commitment device shaped why receipts matter. No mechanism
+from it is implemented.
+
+**Systems Performance** (Gregg): method over anecdote in the benchmarks.
+Left: we have not yet published a profile (flame graph) of the call path.
+
+**Rust Atomics and Locks** (Bos) and **C++ Concurrency in Action** (Williams):
+their main effect was a decision to have no shared mutable state at all.
+One writer, no locks, nothing lock-free to get wrong.
+
+**SQL Performance Explained** (Winand), **DuckDB in Action**, **DuckLake**,
+**Apache Polaris**: laicai has no SQL surface. Polaris's credential vending
+informed the short-lived, narrowly scoped capability. The rest waits for
+the analytical export.

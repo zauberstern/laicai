@@ -1,0 +1,443 @@
+# 0001 · The architecture of laicai
+
+*Status: accepted. Supersedes nothing; everything else builds on it.*
+
+## The problem, in one paragraph
+
+A wealth manager's books are the most boring and the most dangerous data in
+the building. Boring, because they are mostly integers that must add up.
+Dangerous, because a wrong integer is someone's school fees. Now everyone
+wants an AI agent to read those books, answer the family's questions,
+draft the quarterly letter, and clear the backlog of corporate actions that
+a human currently books by hand. Language models are good at all of that
+and bad at exactly one thing the books cannot forgive: being reliably,
+checkably right. laicai is the piece in between. It lets an agent see what
+it should, do what it may, and prove what it said, and it makes the rest
+impossible rather than unlikely.
+
+## What must always be true
+
+The invariants are the specification. Each has a name, a one-line
+statement and the tests that hold it, in [`INVARIANTS.md`](../INVARIANTS.md).
+In short:
+
+- money is never created or destroyed by a booking, on any ledger;
+- nothing an agent proposes reaches the posted books without a human who
+  is not the proposer;
+- text from outside never steers a booking on its own;
+- an agent sees one client, and only through the tools its capability names;
+- every answer an agent receives can be checked later by someone who
+  trusts nothing but a public key;
+- a crash loses at most the last, unacknowledged command, and never
+  invents one.
+
+Everything below exists to keep those six sentences true.
+
+## Five shapes we considered
+
+We sketched five architectures seriously enough to find where each breaks.
+
+**A. A thin MCP proxy over the existing database.** The agent gets
+read-only SQL views and a "propose" endpoint. Cheapest by far, and it is
+what most teams ship first. It fails on four of six invariants: isolation
+is a `WHERE` clause someone will forget, answers carry no provenance,
+memo text flows straight into the model, and "read-only" says nothing about
+what the model *writes* into a client letter.
+
+**B. An event-sourced ledger with a booking agent and guardrail prompts.**
+Better history, same weakness: the guardrails are themselves model calls.
+A defence that works 98 % of the time against an adversary who gets
+unlimited tries is not a defence. (`MCPSecBench` measures exactly this
+across seventeen attack types; prompt-level defences leak on most of them.)
+
+**C. A verifiable ledger database at the core.** In the spirit of
+`GlassDB`: every read comes with a proof against a signed digest. Superb
+provenance, and an honest answer to "was this number real". But it proves
+the *storage*, not the *accounting*: a perfectly verifiable record of a
+dividend booked without its withholding tax is still wrong. And the full
+system is heavy for a component that must run beside every agent.
+
+**D. A full dual-model quarantine.** `CaMeL`'s design: a privileged planner
+that never sees untrusted data, a quarantined reader that never acts, and
+an interpreter tracking capabilities through every value. The strongest
+injection story in the literature, and a research system's weight to carry.
+
+**E. A deterministic gateway.** A small, exact core (ledger, look-through,
+accounting gate, audit log) behind a capability-scoped MCP face, with the
+whole thing runnable as a deterministic function of a seed so it can be
+simulated under faults.
+
+| | A | B | C | D | E |
+|---|---|---|---|---|---|
+| Accounting invariants enforced in code | no | partly | no | no | **yes** |
+| Answers provable to a third party | no | no | **yes** | no | **yes** |
+| Injection cannot steer bookings | no | no | no | **yes** | **yes** |
+| Isolation is structural | no | no | partly | partly | **yes** |
+| Fits beside one agent, one process | **yes** | **yes** | no | no | **yes** |
+| Testable under deterministic simulation | no | no | partly | no | **yes** |
+
+E wins, and it does so by borrowing the one idea each loser got right:
+C's signed digests and freshness proofs live in the audit log; D's
+"untrusted data travels as an opaque handle" lives in the vault; B's
+append-only history lives in the journal. A's simplicity lives in the
+deployment story: one binary, stdin and stdout.
+
+## The shape
+
+```
+            agent (any MCP client)
+                     │  JSON-RPC, over stdio or HTTP
+   ┌─────────────────▼──────────────────┐
+   │                wire                │  frames · versions · pin · guards
+   └──┬─────────┬──────────┬─────────┬──┘
+      │         │          │         │
+ ┌────▼───┐ ┌───▼────┐ ┌───▼───┐ ┌───▼───┐
+ │  lens  │ │  gate  │ │ flow  │ │ seal  │  look-through · accounting ·
+ └────┬───┘ └───┬────┘ └───┬───┘ └───┬───┘  labels & policy · audit log
+      │     ┌───▼────┐     │         │
+      │     │  book  │     │         │      double entry · two-phase · journal
+      │     └───┬────┘     │         │
+   ┌──▼─────────▼──────────▼─────────▼──┐
+   │                core                │  money · ids · digests · canonical JSON
+   └────────────────────────────────────┘
+```
+
+`gate` also asks `flow` about labels. `sim` drives the top of this stack
+with a seed; `laicai` is the binary.
+
+Crate boundaries follow Khononov's rule of thumb from *Balancing Coupling*:
+components that share a lot of knowledge should live close together, and
+components that live far apart should share little. `book` and `gate`
+share the chart of accounts, so `gate` owns it and `book` stays oblivious
+to what an account is *for*. `seal` knows nothing about money at all; it
+logs bytes. `wire` is the only crate that knows MCP exists, so when the
+protocol changes again (it changed shape twice in eighteen months) the
+blast radius is one directory.
+
+## The components, and the decisions inside them
+
+### core: integers all the way down
+
+Money is an `i128` count of minor units tagged with an ISO 4217 currency.
+Rates carry ten decimal places, unit quantities six, proportions nine
+(parts per billion). The workspace lints *deny* floating-point arithmetic;
+there is no `f64` to be tempted by. Every rounding is explicit and named,
+banker's rounding by default, and allocation uses the largest-remainder
+method so that splitting 100.00 three ways gives 33.34, 33.33, 33.33 and
+never loses the cent. Hashes are BLAKE3 in key-derivation mode with one
+context string per purpose, so a hash made for one job can never be
+passed off as another. JSON that gets hashed is canonicalised by RFC 8785
+and may contain integers only; a float in a hashed document is an error,
+not a rounding.
+
+### book: TigerBeetle's ledger, shape for shape
+
+The book copies the data model of TigerBeetle deliberately: accounts with
+four running totals, transfers between two accounts on one ledger,
+two-phase transfers (reserve, then post or void, or let lapse), and linked
+chains that succeed or fail together. Payment-systems literature calls
+this the split between provisional and final settlement (Turner and
+Wunnicke, *Managing the Risks of Payment Systems*); laicai maps it
+directly: an agent's proposal is provisional, a human's approval makes it
+final. Keeping the shape identical means a deployment can move its books
+onto a TigerBeetle cluster later without changing what an account is.
+
+Two additions. Every account belongs to a *cell* (a client), and a
+transfer between cells is refused by the book itself, so isolation is a
+property of the data rather than of every query. And every transfer
+carries an effective date beside the book's own timestamp, making the
+ledger bitemporal: a restated dividend is a new fact with an old date,
+and the report as it stood on any day can be reproduced exactly.
+
+The journal frames every command as `magic | length | BLAKE3 | payload`
+and syncs before the command is applied. On open, a damaged *last* frame
+is a torn write from a crash and is cut off; a damaged frame with valid
+frames after it is corruption and the journal refuses to open rather than
+guess. That distinction is the central lesson of protocol-aware recovery
+(Alagappan et al., FAST 2018). A failed `fsync` poisons the journal for
+good, because after a failed sync the kernel may already have dropped the
+dirty pages and a retry that "succeeds" proves nothing (Rebello et al.,
+ATC 2020).
+
+Expiry deserves a sentence because the property test found a real bug
+there. Events inside one batch get consecutive timestamps, so a deadline
+can fall *between* two transfers of the same batch. The book now evaluates
+deadlines at batch boundaries only. Every replica draws the line in the
+same place, which is all determinism needs.
+
+### lens: look-through as sparse linear algebra
+
+A family that holds a fund that holds a fund holds, in the end, slices of
+companies. The look-through graph is flattened once into a CSR layout
+(offsets, issuers, weights in parts per billion) in topological order, so
+computing a client's exposure is a single pass that multiplies values by
+weights and accumulates per issuer. Kepner and Gilbert's framing of graph
+algorithms as semiring operations gives the extension point: the same
+propagation computes reachability, maximum depth or minimum weight by
+swapping the semiring.
+
+Exactness takes care. A fund's weights may sum to less than one (cash,
+derivatives, unknowns); the remainder goes to an explicit `UNMAPPED`
+issuer rather than vanishing, and each flattened instrument's weights are
+apportioned to sum to exactly one billion. Values are accumulated as
+`value × weight` without dividing, so the view is *linear*: the exposure of
+a sum is exactly the sum of the exposures. That linearity is what makes
+incremental maintenance correct.
+
+Incremental maintenance follows DBSP: the change in a join is the change in
+one side joined with the old other side plus the new first side joined
+with the change in the other. A trade is a change in holdings; a fund
+rebalancing is a change in the graph; both reduce to a delta. Deciding
+*whether* to apply a delta follows Databricks' Enzyme: a small cost model
+compares the delta, a rebuild of the affected clients, and a full
+recomputation, and correctness rules come first (a new rule set or a new
+kernel version forces a full rebuild, whatever the cost). A property test
+holds the line: after any sequence of trades, rebalancings and
+redefinitions, the incremental view equals the full recomputation, to the
+unit.
+
+### gate: accounting rules, not suggestions
+
+The gate turns a proposal into transfers and checks them:
+
+- a dividend's net and withholding legs sum to its gross, and withholding
+  is present when the security's statutory rate says it must be (absent
+  is a refusal, different is a review, since treaty rates exist);
+- a return of capital never exceeds the remaining cost basis, *counting
+  reservations already open*, so two proposals cannot each pass alone and
+  overdraw together;
+- a split keeps whole units, pays cash for the fraction at the post-split
+  price, and conserves value to within half a cent (property-tested
+  across ratios and prices);
+- the client must actually hold the security, at the bank the event is
+  said to have happened at.
+
+The gate owns the chart of accounts, and an account's id is computed,
+not allocated: client, ledger, instrument, custodian and purpose packed
+into 128 bits. Where an asset is kept is therefore part of the book and
+not a column beside it. A share at two banks is two position accounts on
+one ledger, so one balance check covers both, a client's accounts are one
+contiguous range of ids whichever banks hold them, and a custodian's
+statement can be held against the book line by line with no mapping
+table to drift. Cost basis and income stay with the client: they belong
+to the holding, not to whoever keeps it this year.
+
+A promise to a private fund is kept the same way. Five accounts per
+commitment: money paid in and money sent back, and beside them the
+promise itself, split into what has been drawn and what can still be
+called. The uncalled account may not go below zero, so a call for more
+than was promised is an overdraft, refused by the same rule that stops
+cash being spent twice, and a call waiting for approval holds its share
+of the promise as a pending transfer holds cash. Nothing about private
+assets needed a second engine.
+
+What such a holding is *worth* is not the book's to know. The manager's
+figure is stored with its date and quoted with it; `lens` carries it
+forward by the calls and distributions since and computes the internal
+rate of return. No closed form exists for that rate, so every
+implementation searches. Ours searches in sixty-four-bit binary fixed
+point over a daily factor at or below one, rounding every product both
+ways, and returns the two rates the true one lies between. Descartes'
+rule of signs and Norstrøm's criterion decide beforehand whether there
+is exactly one rate to find; if not, the answer is that there is not.
+
+The gate also routes. Following `ExtractConf`, a proposal may carry two
+independent readings of the same source document; if they disagree, a
+person decides. A proposal that cites a sealed memo is marked as steered
+by untrusted text and can only go to review. Above a materiality
+threshold, everything goes to review. "Routine" never means "posted":
+routine proposals are reserved exactly like the rest and merely flagged as
+safe to approve in bulk.
+
+Readings may be produced however the agent likes. The "Let Me Speak
+Freely" result (Tam et al., EMNLP 2024) is that forcing a model into a
+rigid output format while it reasons costs accuracy, so laicai asks only
+that the *final* proposal fit the schema; the reasoning before it is the
+agent's business.
+
+The types make the order unskippable: only `check` makes a `Checked`, only
+a `Checked` makes a `Reserved`, and only a `Reserved` can be approved.
+
+### flow: what may be read, and what may steer
+
+Every value has a confidentiality (public, one client, or restricted) and
+an integrity (trusted or untrusted). Combining values joins their labels,
+and labels only ever tighten; this is FIDES's model reduced to the two
+questions a gateway must answer. Memo lines, counterparty names and
+anything else a third party typed are stored in a vault, and the agent
+gets a handle like `memo:1:7`. It can cite the handle; it can never read
+the text. That is the quarantine half of CaMeL without the second model.
+
+Authorisation is Cedar. The policy is a text file compliance can read,
+deny-by-default, with `forbid` rules that hold the lines no `permit` may
+cross: agents never post, nobody approves their own proposal, untrusted
+text never posts unreviewed. Cedar's semantics are mechanised in Lean,
+which matters for a component whose one job is to say no correctly.
+Policy reasons are sorted before they are returned, because Cedar reports
+them as a set and determinism does not get a day off.
+
+Agents authenticate with short-lived, ed25519-signed capability tokens
+naming one client and a set of tools, in the manner of the credential
+vending Apache Polaris does for table access. There is no other way in.
+
+### seal: the log that makes lying expensive
+
+Every answer an agent receives is appended to a Merkle log (RFC 9162's
+tree, the one Certificate Transparency runs on; Crosby and Wallach showed
+the same structure gives logarithmic proofs for tamper-evident logging),
+and the log's head is signed after every append. The agent gets a receipt:
+an inclusion proof, the signed head, and a freshness proof. Freshness is
+`GlassDB`'s contribution: each head also commits to a sorted map from
+"question" to "latest answer", so a receipt proves not only that an answer
+was given but that it had not been superseded when it was given.
+
+The archive stores entries and heads in order; `laicai verify-log` replays
+it and checks every head. Flipping one bit anywhere is caught.
+
+Receipts make one more check possible: `verify_claims`. It finds every
+number in an agent's draft, reads ambiguous ones in both German and
+English conventions (`1.234` is either), and asks whether some served
+figure, rounded to the precision the text shows, is that number. "4,2 Mio. €"
+passes against 4 213 775,12; "4,3 Mio. €" does not. Dates, years and
+identifiers are skipped on purpose, because a checker that cries wolf
+gets switched off.
+
+### wire: MCP, bounded
+
+The gateway speaks the 2026-07-28 revision of MCP, where the handshake is
+gone and every request carries its version, and still accepts the older
+`initialize` for clients that have not moved. Request lines are capped at
+one mebibyte, read through a bounded reader, so an absurd message costs an
+error rather than the process. This is Nygard's bulkhead, applied at the
+frame. Each tool's output passes three guards: fields not declared for the
+tool are dropped (`AirGapAgent`'s minimisation), client identifiers are
+replaced by keyed pseudonyms stable within a client, and the final bytes
+are searched for every string marked sensitive. If one is found, the
+answer is withheld. That last guard has never fired in a simulation run,
+which is how it should be: it exists for the day someone adds a field and
+forgets.
+
+The tool definitions are hashed into a pin published with every listing,
+so a client can notice if the tools it was approved to use start
+describing themselves differently.
+
+Four later decisions live here, each with its own record. Many agents
+are served over HTTP by one writer, and answers waiting on the same disk
+flush share it ([0011](../decisions/0011-one-writer-many-agents.md)). A
+person decides through a door no agent's token opens
+([0012](../decisions/0012-a-person-has-their-own-door.md)). An agent
+that must act on a document writes a plan over handles, and the gateway
+reads the document and fills in the figures, so that what the document
+says never passes through the model
+([0013](../decisions/0013-the-agent-writes-the-plan-the-gateway-reads-the-mail.md)).
+And the same log can stand in front of other people's MCP servers, whose
+tools are shown only while their definitions match the ones a person
+approved
+([0014](../decisions/0014-other-peoples-tools-are-pinned-before-they-are-shown.md)).
+
+### sim: the whole system as a function of a seed
+
+FoundationDB found its bugs by running the database inside a simulator
+with a seeded clock, network and disk, for years of simulated time per
+night (Zhou et al., SIGMOD 2021). TigerBeetle's VOPR does the same. laicai
+is small enough to do it from the first commit. Each tick the simulator
+picks, by seed, between honest reads, honest and invented claims,
+dividends with and without withholding, a dividend misread as a return of
+capital, a fee proposed because a poisoned memo asked for it, a human who
+approves, declines, rubber-stamps or forgets, a clock that leaps past
+every deadline, and a disk that tears or flips bits in the journal. After
+every tick it checks the book's invariants, the audit log, journal replay,
+and whether anything happened that never should. A failing seed replays
+exactly.
+
+To check the simulator itself, we removed the withholding rule from the
+gate and ran it: the first seed failed. A simulator that cannot fail is
+decoration.
+
+## Performance
+
+Measured, not asserted; numbers and method live in
+[`BENCHMARKS.md`](../BENCHMARKS.md). Brendan Gregg's USE method frames
+the analysis: for each resource, utilisation, saturation and errors.
+
+One choice deserves its reasoning here. io_uring is the fashionable answer
+to database I/O, and the 2026 PVLDB study of it is clear about when it
+helps: its first guideline is to check what the bottleneck is. In memory
+it is the signature and the policy evaluation. With the journal and the
+archive on disk it is the flush, about three milliseconds on the laptop
+these numbers come from, and no submission interface makes a flush
+shorter. What helps is sharing it: the server answers everything that is
+waiting, flushes once, and only then lets the replies go, which took the
+durable server from a few hundred requests a second to several thousand.
+Blocking I/O on one writer thread is simpler than a ring and, for this
+workload, as fast.
+
+## Deliberately not yet
+
+- **Synchronous replication.** `laicai follow` keeps a standby copy of
+  the journal and the archive, appending only what replays and audits
+  and still begins with what it copied before. That is replication after
+  the fact: an answer given since the last pass is not in the copy. The
+  book is a deterministic state machine fed by a journal of commands,
+  which is precisely what Viewstamped Replication and Raft replicate,
+  and FlexiRaft's flexible quorums would suit two data centres. Until a
+  single node's availability is the problem, a consensus layer is
+  complexity without a customer.
+- **TigerBeetle as the book.** The shapes match on purpose. Swapping the
+  embedded book for a TigerBeetle cluster is a backend change, not a
+  redesign.
+- **Machine-checked proofs.** The gate's rules and the book's invariants
+  are written as total, side-effect-free checks, the form Verus wants. The
+  first candidates for proof are the largest-remainder allocation and
+  the RFC 9162 proof verifiers. Until then the book is checked
+  exhaustively in a small scope: every history of four commands over two
+  accounts, against a second model.
+- **A writer per core.** Cells share nothing: the book refuses a
+  transfer between two of them. So the book could be split by cell, one
+  writer each, without changing a rule. It has not been, because one
+  writer is bounded by the disk long before the processor, and a second
+  writer on the same disk buys nothing.
+- **io_uring.** The server's bound with a disk is the flush, about three
+  milliseconds here, shared by everyone waiting. A faster way of asking
+  for the flush does not shorten it. io_uring would earn its place with
+  direct I/O and a journal preallocated on a fast device, on Linux,
+  measured there; none of which this was developed on.
+- **Snapshots.** A restart replays the journal at about two million
+  transfers a second and audits the log on every core. A snapshot would
+  be a second format with its own ways to be wrong, to save seconds.
+- **A custodian's own format.** `serve --office` reads an office from one
+  strict JSON file: clients, opening cash and holdings, instruments,
+  what the funds hold. Turning a custodian's export into that file, and
+  feeding the days after the opening one, is the part most particular to
+  each bank and is not here.
+- **Zero-knowledge statements.** Jolt-style proofs could let a family
+  verify its NAV calculation without seeing other clients' data. The
+  receipts already prove provenance; proving computation is the next
+  rung, and an expensive one.
+- **A faster JSON parser.** simdjson parses gigabytes per second;
+  laicai's messages are kilobytes and its JSON cost is noise beside one
+  signature.
+- **An analytical surface.** DuckDB, reading an export of postings and
+  receipts, is the natural home for the reports a back office wants.
+  The postings are already ordered and bitemporal; DuckLake's catalog
+  model would version the exports.
+- **A persistent sorted Merkle map.** The freshness map is rebuilt when a
+  head is signed, linear in the number of distinct questions. A
+  persistent structure would make heads logarithmic; it has not been
+  needed.
+
+## Assumptions, stated so they can be challenged
+
+- Prices and reference data come from a trusted source outside laicai and
+  are correct when loaded. The gate checks bookings against them; it does
+  not check them.
+- One process holds the book and is its only writer. Agents are many
+  and each has a session of its own, but their requests are answered one
+  at a time.
+- The notary and issuer seeds are kept in a secret store the operator
+  trusts. laicai never generates or stores them.
+- Withholding rates in reference data are statutory; treaty rates are
+  legitimate exceptions a human confirms, which is why a different rate
+  is a review and not a refusal.
+- Fractions of a micro-unit after a split are not paid for. No custodian
+  pays for them either.
