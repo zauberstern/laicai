@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 312" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="Vector kernel against the scalar kernel. Leaves per second on one thread, for portfolios that hold the same instruments.">
+<rect width="720" height="312" rx="6" fill="#F6F3EC"/>
+<text x="24" y="30" font-size="17" font-weight="600" fill="#2B2724">Vector kernel against the scalar kernel</text>
+<text x="24" y="49" font-size="12.5" fill="#6F6A63">Leaves per second on one thread, for portfolios that hold the same instruments.</text>
+<text x="110.0" y="106.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">8 portfolios</text>
+<path d="M120,82 h364.9 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-364.9 z" fill="#B8693F"/>
+<text x="496.9" y="95.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">773M</text>
+<path d="M120,102 h452.0 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-452.0 z" fill="#0A8AA0"/>
+<text x="584.0" y="115.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">955M</text>
+<text x="110.0" y="168.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">64 portfolios</text>
+<path d="M120,144 h404.3 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-404.3 z" fill="#B8693F"/>
+<text x="536.3" y="157.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">855M</text>
+<path d="M120,164 h506.0 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-506.0 z" fill="#0A8AA0"/>
+<text x="638.0" y="177.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">1.1B</text>
+<text x="110.0" y="230.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">512 portfolios</text>
+<path d="M120,206 h408.2 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-408.2 z" fill="#B8693F"/>
+<text x="540.2" y="219.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">863M</text>
+<path d="M120,226 h458.8 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-458.8 z" fill="#0A8AA0"/>
+<text x="590.8" y="239.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">969M</text>
+<rect x="120" y="284" width="12" height="12" rx="2" fill="#B8693F"/>
+<text x="138.0" y="294.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">scalar</text>
+<rect x="210" y="284" width="12" height="12" rx="2" fill="#0A8AA0"/>
+<text x="228.0" y="294.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">vector</text>
+</svg>

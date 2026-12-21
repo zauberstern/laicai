@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="Transfers per second, by batch size. One thread. The durable line flushes every batch to the disk before it is applied.">
+<rect width="720" height="400" rx="6" fill="#F6F3EC"/>
+<text x="24" y="30" font-size="17" font-weight="600" fill="#2B2724">Transfers per second, by batch size</text>
+<text x="24" y="49" font-size="12.5" fill="#6F6A63">One thread. The durable line flushes every batch to the disk before it is applied.</text>
+<line x1="70.0" y1="348.0" x2="570.0" y2="348.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="352.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">100</text>
+<line x1="70.0" y1="294.4" x2="570.0" y2="294.4" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="298.4" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">1K</text>
+<line x1="70.0" y1="240.8" x2="570.0" y2="240.8" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="244.8" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">10K</text>
+<line x1="70.0" y1="187.2" x2="570.0" y2="187.2" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="191.2" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">100K</text>
+<line x1="70.0" y1="133.6" x2="570.0" y2="133.6" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="137.6" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">1M</text>
+<line x1="70.0" y1="80.0" x2="570.0" y2="80.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="84.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">10M</text>
+<text x="62.0" y="70.0" font-size="11" fill="#6F6A63" text-anchor="end" font-weight="400">transfers/s</text>
+<text x="70.0" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">1</text>
+<text x="195.0" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">10</text>
+<text x="320.0" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">100</text>
+<text x="445.0" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">1,000</text>
+<text x="559.2" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">8,190</text>
+<text x="320.0" y="386.0" font-size="11" fill="#6F6A63" text-anchor="middle" font-weight="400">transfers per batch (log scale)</text>
+<path d="M70.0,103.0 L195.0,95.7 L320.0,95.7 L445.0,99.1 L559.2,99.9" fill="none" stroke="#B8693F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="70.0" cy="103.0" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="195.0" cy="95.7" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="320.0" cy="95.7" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="445.0" cy="99.1" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="559.2" cy="99.9" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="569.2" y="103.9" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">in memory</text>
+<path d="M70.0,314.2 L320.0,212.7 L559.2,129.4" fill="none" stroke="#0A8AA0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="70.0" cy="314.2" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="320.0" cy="212.7" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="559.2" cy="129.4" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<text x="569.2" y="133.4" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">flushed to disk</text>
+</svg>

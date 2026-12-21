@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="Proofs stay small as the log grows. Time to build or check one proof. A thousand times more entries costs a few more hashes.">
+<rect width="720" height="400" rx="6" fill="#F6F3EC"/>
+<text x="24" y="30" font-size="17" font-weight="600" fill="#2B2724">Proofs stay small as the log grows</text>
+<text x="24" y="49" font-size="12.5" fill="#6F6A63">Time to build or check one proof. A thousand times more entries costs a few more hashes.</text>
+<line x1="70.0" y1="348.0" x2="570.0" y2="348.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="352.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">0</text>
+<line x1="70.0" y1="303.3" x2="570.0" y2="303.3" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="307.3" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">1</text>
+<line x1="70.0" y1="258.7" x2="570.0" y2="258.7" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="262.7" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">2</text>
+<line x1="70.0" y1="214.0" x2="570.0" y2="214.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="218.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">3</text>
+<line x1="70.0" y1="169.3" x2="570.0" y2="169.3" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="173.3" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">4</text>
+<line x1="70.0" y1="124.7" x2="570.0" y2="124.7" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="128.7" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">5</text>
+<line x1="70.0" y1="80.0" x2="570.0" y2="80.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="84.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">6</text>
+<text x="62.0" y="70.0" font-size="11" fill="#6F6A63" text-anchor="end" font-weight="400">microseconds</text>
+<text x="90.0" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">1K</text>
+<text x="243.3" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">10K</text>
+<text x="396.7" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">100K</text>
+<text x="550.0" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">1M</text>
+<text x="320.0" y="386.0" font-size="11" fill="#6F6A63" text-anchor="middle" font-weight="400">entries in the log (log scale)</text>
+<path d="M90.0,222.9 L243.3,188.0 L396.7,152.2 L550.0,108.2" fill="none" stroke="#8A4FBF" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="90.0" cy="222.9" r="4" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="243.3" cy="188.0" r="4" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="396.7" cy="152.2" r="4" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="550.0" cy="108.2" r="4" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
+<text x="560.0" y="112.2" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">check append-only</text>
+<path d="M90.0,258.0 L243.3,222.4 L396.7,195.8 L550.0,168.5" fill="none" stroke="#0A8AA0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="90.0" cy="258.0" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="243.3" cy="222.4" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="396.7" cy="195.8" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="550.0" cy="168.5" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<text x="560.0" y="172.5" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">check inclusion</text>
+<path d="M90.0,306.2 L243.3,314.3 L396.7,302.9 L550.0,293.7" fill="none" stroke="#B8693F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="90.0" cy="306.2" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="243.3" cy="314.3" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="396.7" cy="302.9" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="550.0" cy="293.7" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="560.0" y="297.7" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">build a proof</text>
+</svg>

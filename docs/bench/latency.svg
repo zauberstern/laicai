@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 310" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="Latency of a whole call. 200,000 calls per tool, every one timed: request in, signed answer out.">
+<rect width="720" height="310" rx="6" fill="#F6F3EC"/>
+<text x="24" y="30" font-size="17" font-weight="600" fill="#2B2724">Latency of a whole call</text>
+<text x="24" y="49" font-size="12.5" fill="#6F6A63">200,000 calls per tool, every one timed: request in, signed answer out.</text>
+<line x1="120.0" y1="78.0" x2="120.0" y2="232.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="120.0" y="250.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">10 µs</text>
+<line x1="281.5" y1="78.0" x2="281.5" y2="232.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="281.5" y="250.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">30 µs</text>
+<line x1="458.5" y1="78.0" x2="458.5" y2="232.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="458.5" y="250.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">100 µs</text>
+<line x1="620.0" y1="78.0" x2="620.0" y2="232.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="620.0" y="250.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">300 µs</text>
+<text x="108.0" y="112.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">net worth</text>
+<line x1="302.6" y1="108.0" x2="445.1" y2="108.0" stroke="#6F6A63" stroke-width="1.5"/>
+<circle cx="302.6" cy="108" r="5" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="351.9" cy="108" r="5" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="445.1" cy="108" r="5" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
+<text x="302.6" y="96.0" font-size="12" fill="#2B2724" text-anchor="middle" font-weight="400">35 µs</text>
+<text x="455.1" y="112.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">91 µs</text>
+<text x="108.0" y="158.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">look-through</text>
+<line x1="325.0" y1="154.0" x2="421.4" y2="154.0" stroke="#6F6A63" stroke-width="1.5"/>
+<circle cx="325.0" cy="154" r="5" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="358.2" cy="154" r="5" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="421.4" cy="154" r="5" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
+<text x="325.0" y="142.0" font-size="12" fill="#2B2724" text-anchor="middle" font-weight="400">40 µs</text>
+<text x="431.4" y="158.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">78 µs</text>
+<text x="108.0" y="204.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">claim check</text>
+<line x1="273.1" y1="200.0" x2="361.4" y2="200.0" stroke="#6F6A63" stroke-width="1.5"/>
+<circle cx="273.1" cy="200" r="5" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="316.3" cy="200" r="5" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="361.4" cy="200" r="5" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
+<text x="273.1" y="188.0" font-size="12" fill="#2B2724" text-anchor="middle" font-weight="400">28 µs</text>
+<text x="371.4" y="204.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">52 µs</text>
+<circle cx="125" cy="288" r="5" fill="#B8693F"/>
+<text x="136.0" y="292.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">median</text>
+<circle cx="195" cy="288" r="5" fill="#0A8AA0"/>
+<text x="206.0" y="292.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">99th percentile</text>
+<circle cx="328" cy="288" r="5" fill="#8A4FBF"/>
+<text x="339.0" y="292.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">99.9th</text>
+</svg>

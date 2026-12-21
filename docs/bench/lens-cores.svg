@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="4,096 portfolios across cores. Speed-up over one thread, on four fast cores and four slow ones. Same bytes out at every setting.">
+<rect width="720" height="400" rx="6" fill="#F6F3EC"/>
+<text x="24" y="30" font-size="17" font-weight="600" fill="#2B2724">4,096 portfolios across cores</text>
+<text x="24" y="49" font-size="12.5" fill="#6F6A63">Speed-up over one thread, on four fast cores and four slow ones. Same bytes out at every setting.</text>
+<line x1="70.0" y1="348.0" x2="570.0" y2="348.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="352.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">0×</text>
+<line x1="70.0" y1="281.0" x2="570.0" y2="281.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="285.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">2×</text>
+<line x1="70.0" y1="214.0" x2="570.0" y2="214.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="218.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">4×</text>
+<line x1="70.0" y1="147.0" x2="570.0" y2="147.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="151.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">6×</text>
+<line x1="70.0" y1="80.0" x2="570.0" y2="80.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="84.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">8×</text>
+<text x="62.0" y="70.0" font-size="11" fill="#6F6A63" text-anchor="end" font-weight="400">speed-up</text>
+<text x="90.0" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">1</text>
+<text x="155.7" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">2</text>
+<text x="287.1" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">4</text>
+<text x="550.0" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">8</text>
+<text x="320.0" y="386.0" font-size="11" fill="#6F6A63" text-anchor="middle" font-weight="400">worker threads</text>
+<line x1="90.0" y1="314.5" x2="550.0" y2="80.0" stroke="#6F6A63" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="560.0" y="84.0" font-size="12" fill="#6F6A63" text-anchor="start" font-weight="400">perfect scaling</text>
+<path d="M90.0,314.5 L155.7,282.7 L287.1,229.0 L550.0,191.1" fill="none" stroke="#B8693F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="90.0" cy="314.5" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="155.7" cy="282.7" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="287.1" cy="229.0" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="550.0" cy="191.1" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="560.0" y="195.1" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">measured</text>
+</svg>
