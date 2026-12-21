@@ -1,0 +1,20 @@
+[package]
+name = "laicai-gate"
+description = "The invariant gate: an agent's booking proposal becomes a reserved, checked set of transfers, or a precise refusal."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+laicai-core.workspace = true
+laicai-book.workspace = true
+laicai-flow.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
