@@ -6,7 +6,7 @@ use std::sync::Arc;
 use laicai_core::{AccountId, Digest, TransferId};
 
 use crate::book::{Book, Command, Posting, Reply, Settled, Violation};
-use crate::journal::Mark;
+use crate::journal::{Mark, W};
 use crate::model::{Account, PendingState, Transfer};
 use crate::store::disk::Disk;
 use crate::store::run::{self, Table};
@@ -226,7 +226,9 @@ impl PagedBook {
             for (at, p) in stretch.postings().enumerate() {
                 for account in [p.debit, p.credit] {
                     let key = run::movement_key(account, stretch.base + at as u64);
-                    memory.push((key.to_vec(), run::movement_bytes(account, p)));
+                    let mut value = W(Vec::new());
+                    run::write_movement(&mut value, account, p);
+                    memory.push((key.to_vec(), value.0));
                 }
             }
         }
@@ -242,7 +244,9 @@ impl PagedBook {
             .flat_map(crate::book::Segment::settled)
             .map(|s| {
                 let key = s.transfer.id.0.to_be_bytes();
-                (key.to_vec(), run::settled_bytes(s))
+                let mut value = W(Vec::new());
+                run::write_settled(&mut value, s);
+                (key.to_vec(), value.0)
             })
             .collect();
         memory.sort_unstable();

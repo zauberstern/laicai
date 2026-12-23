@@ -34,8 +34,9 @@ pub(crate) struct Checkpoint {
     /// The number the next run gets.
     pub(crate) next: u64,
     pub(crate) open: Vec<Transfer>,
-    /// By level, smallest first, and by age within a level, oldest first.
-    pub(crate) levels: Vec<Vec<Run>>,
+    /// The runs of transfers, and those of movements: by level, smallest
+    /// first, and by age within a level, oldest first.
+    pub(crate) history: [Vec<Vec<Run>>; 2],
     /// The runs that hold accounts, oldest first.
     pub(crate) accounts: Vec<Run>,
 }
@@ -56,8 +57,10 @@ impl Checkpoint {
             w.u128(t.id.0);
             write_transfer(&mut w, t);
         }
-        w.u64(self.levels.len() as u64);
-        for level in self.levels.iter().chain([&self.accounts]) {
+        for levels in &self.history {
+            w.u64(levels.len() as u64);
+        }
+        for level in self.history.iter().flatten().chain([&self.accounts]) {
             w.u64(level.len() as u64);
             for run in level {
                 w.u64(run.id);
@@ -99,14 +102,15 @@ impl Checkpoint {
             recorded: r.u64()?,
             next: r.u64()?,
             open: Vec::new(),
-            levels: Vec::new(),
+            history: [const { Vec::new() }; 2],
             accounts: Vec::new(),
         };
         for _ in 0..r.u64()? {
             let id = TransferId(r.u128()?);
             checkpoint.open.push(read_transfer(id, &mut r)?);
         }
-        let levels = r.u64()?;
+        let (transfers, movements) = (r.u64()?, r.u64()?);
+        let levels = transfers.checked_add(movements)?;
         for at in 0..=levels {
             let mut level = Vec::new();
             for _ in 0..r.u64()? {
@@ -131,7 +135,7 @@ impl Checkpoint {
                 });
             }
             if at < levels {
-                checkpoint.levels.push(level);
+                checkpoint.history[usize::from(at >= transfers)].push(level);
             } else {
                 checkpoint.accounts = level;
             }

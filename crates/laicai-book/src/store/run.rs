@@ -1,11 +1,9 @@
 //! A run: one stretch of settled history, sorted, in one file.
 //!
-//! It holds two trees and a filter: transfers by identifier, movements by
-//! account and age, and a filter over the transfers. The accounts that
-//! changed in a stretch, with what they had become, are a run of their own,
-//! because they are superseded and history is not. A run is written either from a stretch
-//! the book has let go of or by merging older runs, a bounded number of
-//! rows at a time.
+//! It holds one table: transfers by identifier with a filter over them,
+//! movements by account and age, or the accounts that changed with what they
+//! had become. A run is written either from a stretch the book has let go of
+//! or by merging older runs, a bounded number of rows at a time.
 
 use std::cmp::Reverse;
 use std::sync::Arc;
@@ -258,32 +256,27 @@ enum Source {
 
 /// The rows of a table still to be written, last first.
 enum Order {
-    Start,
+    Start(Table),
     Transfers(Vec<Settled>),
     Movements(Vec<(AccountId, usize)>),
-    Touched,
     Accounts(Vec<Account>),
 }
 
 impl Job {
-    /// Writes out a stretch: its transfers and movements, or its accounts.
-    pub(crate) fn frozen(id: u64, stretch: Arc<Segment>, first: Table) -> Job {
-        let start = match first {
-            Table::Accounts => Order::Touched,
-            _ => Order::Start,
-        };
+    /// Writes out one table of a stretch.
+    pub(crate) fn frozen(id: u64, stretch: Arc<Segment>, table: Table) -> Job {
         Job {
-            source: Source::Frozen(stretch, start),
+            source: Source::Frozen(stretch, Order::Start(table)),
             writer: Writer::new(id),
         }
     }
 
-    /// Writes several runs as one, all of history or all of accounts.
-    pub(crate) fn merge(id: u64, inputs: Vec<Run>, first: Table) -> Job {
+    /// Writes several runs of a table as one.
+    pub(crate) fn merge(id: u64, inputs: Vec<Run>, table: Table) -> Job {
         Job {
             source: Source::Runs {
                 inputs,
-                table: first,
+                table,
                 rows: None,
             },
             writer: Writer::new(id),
@@ -317,11 +310,7 @@ impl Job {
                         rows -= 1;
                     }
                     if from.row().is_none() {
-                        *merged = None;
-                        match table {
-                            Table::Transfers => *table = Table::Movements,
-                            Table::Movements | Table::Accounts => self.source = Source::Done,
-                        }
+                        self.source = Source::Done;
                     }
                 }
                 Source::Done => {}
@@ -337,72 +326,67 @@ impl Job {
     }
 }
 
-/// Writes rows of the table `order` is at. True once there are none in any.
+/// Writes rows of the table `order` is at. True once there are none left.
 fn write_frozen(segment: &Segment, order: &mut Order, rows: &mut u64, writer: &mut Writer) -> bool {
-    // Each table is sorted when it is reached, so that no one step sorts
-    // them all.
-    let next = match order {
-        Order::Start => {
+    // Used again for every row.
+    let mut value = W(Vec::with_capacity(TRANSFERS.value));
+    match order {
+        Order::Start(Table::Transfers) => {
             let mut all: Vec<Settled> = segment.settled().cloned().collect();
             all.sort_unstable_by_key(|s| Reverse(s.transfer.id));
-            Order::Transfers(all)
+            *order = Order::Transfers(all);
+            false
         }
-        Order::Transfers(all) => {
-            while *rows > 0
-                && let Some(settled) = all.pop()
-            {
-                writer.push(
-                    Table::Transfers,
-                    &settled.transfer.id.0.to_be_bytes(),
-                    &settled_bytes(&settled),
-                );
-                *rows -= 1;
-            }
-            if !all.is_empty() {
-                return false;
-            }
-            let mut threads: Vec<(AccountId, usize)> = segment
-                .postings()
-                .enumerate()
+        Order::Start(Table::Movements) => {
+            let postings = segment.postings().enumerate();
+            let mut threads: Vec<(AccountId, usize)> = postings
                 .flat_map(|(at, p)| [(p.debit, at), (p.credit, at)])
                 .collect();
             threads.sort_unstable_by(|a, b| b.cmp(a));
-            Order::Movements(threads)
+            *order = Order::Movements(threads);
+            false
         }
-        Order::Movements(threads) => {
-            while *rows > 0
-                && let Some((account, at)) = threads.pop()
-            {
-                writer.push(
-                    Table::Movements,
-                    &movement_key(account, segment.base + at as u64),
-                    &movement_bytes(account, segment.posting(at)),
-                );
-                *rows -= 1;
-            }
-            return threads.is_empty();
-        }
-        Order::Touched => {
+        Order::Start(Table::Accounts) => {
             let mut all = segment.accounts.clone();
             all.sort_unstable_by_key(|a| Reverse(a.id));
-            Order::Accounts(all)
+            *order = Order::Accounts(all);
+            false
+        }
+        Order::Transfers(all) => {
+            for settled in taken(all, rows) {
+                value.0.clear();
+                write_settled(&mut value, &settled);
+                let key = settled.transfer.id.0.to_be_bytes();
+                writer.push(Table::Transfers, &key, &value.0);
+            }
+            all.is_empty()
+        }
+        Order::Movements(all) => {
+            for (account, at) in taken(all, rows) {
+                value.0.clear();
+                write_movement(&mut value, account, segment.posting(at));
+                let key = movement_key(account, segment.base + at as u64);
+                writer.push(Table::Movements, &key, &value.0);
+            }
+            all.is_empty()
         }
         Order::Accounts(all) => {
-            while *rows > 0
-                && let Some(account) = all.pop()
-            {
-                writer.push(
-                    Table::Accounts,
-                    &account.id.0.to_be_bytes(),
-                    &account_bytes(&account),
-                );
-                *rows -= 1;
+            for account in taken(all, rows) {
+                value.0.clear();
+                write_account(&mut value, &account);
+                writer.push(Table::Accounts, &account.id.0.to_be_bytes(), &value.0);
             }
-            return all.is_empty();
+            all.is_empty()
         }
-    };
-    *order = next;
-    false
+    }
+}
+
+/// Takes rows off the end, a chunk's worth or as many as `rows` allows.
+fn taken<T>(all: &mut Vec<T>, rows: &mut u64) -> impl Iterator<Item = T> {
+    let some = usize::try_from(*rows).unwrap_or(usize::MAX);
+    let some = some.min(all.len()).min(CHUNK / PAGE * 32);
+    *rows -= some as u64;
+    all.drain(all.len() - some..).rev()
 }
 
 // --- rows -----------------------------------------------------------------
@@ -416,9 +400,8 @@ pub(crate) fn movement_key(account: AccountId, place: u64) -> [u8; 24] {
     key
 }
 
-pub(crate) fn settled_bytes(settled: &Settled) -> Vec<u8> {
-    let mut w = W(Vec::with_capacity(TRANSFERS.value));
-    write_transfer(&mut w, &settled.transfer);
+pub(crate) fn write_settled(w: &mut W, settled: &Settled) {
+    write_transfer(w, &settled.transfer);
     w.u8(match settled.state {
         None => 0,
         Some(PendingState::Open) => 1,
@@ -426,7 +409,6 @@ pub(crate) fn settled_bytes(settled: &Settled) -> Vec<u8> {
         Some(PendingState::Voided) => 3,
         Some(PendingState::Expired) => 4,
     });
-    w.0
 }
 
 /// Everything about a transfer but its identifier.
@@ -494,16 +476,14 @@ pub(crate) fn settled((key, value): (&[u8], &[u8])) -> Settled {
     read().expect("a row has all its bytes")
 }
 
-pub(crate) fn movement_bytes(account: AccountId, p: &Posting) -> Vec<u8> {
+pub(crate) fn write_movement(w: &mut W, account: AccountId, p: &Posting) {
     let credited = p.credit == account;
-    let mut w = W(Vec::with_capacity(MOVEMENTS.value));
     w.u128(p.transfer.0);
     w.u128(if credited { p.debit.0 } else { p.credit.0 });
     w.u128(p.amount);
     w.u8(u8::from(credited));
     w.u32(p.effective);
     w.u64(p.timestamp);
-    w.0
 }
 
 pub(crate) fn movement((key, value): (&[u8], &[u8])) -> (AccountId, Posting) {
@@ -531,8 +511,7 @@ pub(crate) fn movement((key, value): (&[u8], &[u8])) -> (AccountId, Posting) {
     read().expect("a row has all its bytes")
 }
 
-pub(crate) fn account_bytes(a: &Account) -> Vec<u8> {
-    let mut w = W(Vec::with_capacity(ACCOUNTS.value));
+fn write_account(w: &mut W, a: &Account) {
     w.u32(a.cell.0);
     w.u32(a.ledger.0);
     w.u16(a.code);
@@ -544,7 +523,6 @@ pub(crate) fn account_bytes(a: &Account) -> Vec<u8> {
     w.u128(a.credits_posted);
     w.u64(a.timestamp);
     w.u64(a.latest);
-    w.0
 }
 
 pub(crate) fn account((key, value): (&[u8], &[u8])) -> Account {

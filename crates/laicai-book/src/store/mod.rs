@@ -6,7 +6,8 @@
 //! chance.
 //!
 //! **Runs.** After a fixed number of transfers the book lets go of what has
-//! settled, and that becomes a sorted run. Eight runs of one level are
+//! settled, and that becomes sorted runs: one of transfers, one of movements
+//! and one of the accounts that changed. Eight runs of one level are
 //! merged into one of the next. So a transfer is written once a level, and
 //! the number of levels grows with the logarithm of history.
 //!
@@ -173,24 +174,60 @@ impl Underway {
     }
 }
 
+/// The runs of one table of history.
+struct Levels {
+    table: Table,
+    /// Smallest first; within a level, oldest first. Everything in a level
+    /// is newer than everything in the next.
+    runs: Vec<Vec<Run>>,
+    /// The oldest runs of a level on their way to the next.
+    merges: Vec<Option<Underway>>,
+}
+
+impl Levels {
+    fn new(table: Table, runs: Vec<Vec<Run>>) -> Levels {
+        let merges = runs.iter().map(|_| None).collect();
+        Levels {
+            table,
+            runs,
+            merges,
+        }
+    }
+
+    /// Adds the newest run of a level.
+    fn push(&mut self, level: usize, run: Run) {
+        if self.runs.len() == level {
+            self.runs.push(Vec::new());
+            self.merges.push(None);
+        }
+        self.runs[level].push(run);
+    }
+
+    fn newest_first(&self) -> impl Iterator<Item = &Run> {
+        self.runs.iter().flat_map(|level| level.iter().rev())
+    }
+
+    fn oldest_first(&self) -> impl Iterator<Item = &Run> {
+        self.runs.iter().rev().flatten()
+    }
+}
+
 /// The runs, and the work on them.
 pub(crate) struct Store {
     disk: Arc<dyn Disk>,
     cache: Mutex<Cache>,
     sizes: Sizes,
-    /// Smallest first; within a level, oldest first. Everything in a level
-    /// is newer than everything in the next.
-    levels: Vec<Vec<Run>>,
-    /// The oldest runs of a level on their way to the next.
-    merges: Vec<Option<Underway>>,
+    /// Transfers and movements are written and merged side by side. Neither
+    /// has to wait for the other, and there are as many runs of each.
+    history: [Levels; 2],
     /// The runs that hold accounts, oldest first. An account is as the last
     /// of them to have it says.
     accounts: Vec<Run>,
     /// Which of those are becoming one, and the work.
     condensing: Option<(std::ops::Range<usize>, Underway)>,
-    /// The book's frozen stretch on its way to the first level, its accounts
-    /// on theirs, and where in the journal it ends.
-    flush: Option<([Underway; 2], Mark)>,
+    /// The book's frozen stretch on its way to the disk, a run for each
+    /// table and the accounts last, and where in the journal it ends.
+    flush: Option<([Underway; 3], Mark)>,
     /// The number the next run gets.
     next: u64,
     /// Files the next checkpoint will not name.
@@ -245,7 +282,7 @@ impl Store {
         origin: Digest,
     ) -> Result<(Store, Option<Found>), StoreError> {
         let found = Checkpoint::read(&*disk)?;
-        let (mut levels, mut changed) = (Vec::new(), Vec::new());
+        let (mut history, mut changed) = ([const { Vec::new() }; 2], Vec::new());
         let mut next = 0;
         let mut book = None;
         if let Some((checkpoint, digest)) = found {
@@ -253,8 +290,9 @@ impl Store {
                 return Err(StoreError::OtherBooks);
             }
             for run in checkpoint
-                .levels
+                .history
                 .iter()
+                .flatten()
                 .flatten()
                 .chain(&checkpoint.accounts)
             {
@@ -266,7 +304,7 @@ impl Store {
                     });
                 }
             }
-            levels = checkpoint.levels;
+            history = checkpoint.history;
             changed = checkpoint.accounts;
             next = checkpoint.next;
             let mut rows = Merged::new(Table::Accounts, changed.iter(), &*disk)?;
@@ -290,18 +328,21 @@ impl Store {
         // What the checkpoint does not name was being written when the
         // machine died, or was about to be removed.
         for file in disk.names()? {
-            let mut runs = levels.iter().flatten().chain(&changed);
+            let mut runs = history.iter().flatten().flatten().chain(&changed);
             let named = runs.any(|run| run::name(run.id) == file);
             if file == checkpoint::UNFINISHED || (file.starts_with("run-") && !named) {
                 disk.remove(&file)?;
             }
         }
+        let [transfers, movements] = history;
         let store = Store {
             disk,
             cache: Mutex::new(Cache::new(sizes.cache)),
             sizes,
-            merges: levels.iter().map(|_| None).collect(),
-            levels,
+            history: [
+                Levels::new(Table::Transfers, transfers),
+                Levels::new(Table::Movements, movements),
+            ],
             accounts: changed,
             condensing: None,
             flush: None,
@@ -364,7 +405,8 @@ impl Store {
             self.advance_flush(book, u64::MAX)?;
             book.freeze();
             let stretch = book.frozen().expect("just now").segment.clone();
-            let parts = [Table::Transfers, Table::Accounts].map(|part| {
+            let tables = [Table::Transfers, Table::Movements, Table::Accounts];
+            let parts = tables.map(|part| {
                 let job = Job::frozen(self.number(), stretch.clone(), part);
                 self.start(job, self.sizes.stretch)
             });
@@ -390,25 +432,25 @@ impl Store {
     }
 
     fn advance_flush(&mut self, book: &mut Book, transfers: u64) -> Result<(), StoreError> {
-        let Some(([run, accounts], _)) = &mut self.flush else {
+        let Some((parts, _)) = &mut self.flush else {
             return Ok(());
         };
         if self.unpublished.is_some() {
             return Ok(());
         }
-        // Both are due at once.
-        accounts.advance(transfers, &*self.disk)?;
-        if !run.advance(transfers, &*self.disk)? {
+        // All are due at once.
+        let mut due = true;
+        for part in parts {
+            due &= part.advance(transfers, &*self.disk)?;
+        }
+        if !due {
             return Ok(());
         }
-        let ([run, accounts], mark) = self.flush.take().expect("just seen");
-        let run = run.wait(&*self.disk)?;
-        self.accounts.push(accounts.wait(&*self.disk)?);
-        if self.levels.is_empty() {
-            self.levels.push(Vec::new());
-            self.merges.push(None);
+        let ([transfers, movements, accounts], mark) = self.flush.take().expect("just seen");
+        for (levels, run) in self.history.iter_mut().zip([transfers, movements]) {
+            levels.push(0, run.wait(&*self.disk)?);
         }
-        self.levels[0].push(run);
+        self.accounts.push(accounts.wait(&*self.disk)?);
         let frozen = book.frozen().expect("held until now");
         let digest = Checkpoint {
             origin: self.origin,
@@ -417,7 +459,7 @@ impl Store {
             recorded: frozen.segment.base + frozen.segment.postings().len() as u64,
             next: self.next,
             open: frozen.open.clone(),
-            levels: self.levels.clone(),
+            history: self.history.each_ref().map(|levels| levels.runs.clone()),
             accounts: self.accounts.clone(),
         }
         .write(&*self.disk)?;
@@ -474,35 +516,38 @@ impl Store {
     }
 
     fn advance_merges(&mut self, transfers: u64) -> Result<(), StoreError> {
-        let fanout = self.sizes.fanout;
-        let mut level = 0;
-        // What a run of the next level holds, at the least.
-        let mut holds = self.sizes.stretch;
-        while level < self.levels.len() {
-            holds = holds.saturating_mul(fanout);
-            // A level twice as long as it should be is behind, and every
-            // read pays for it. Batches larger than a stretch can do that.
-            let behind = self.levels[level].len() >= 2 * fanout;
-            if self.merges[level].is_none() && self.levels[level].len() >= fanout {
-                let inputs = self.levels[level][..fanout].to_vec();
-                let job = Job::merge(self.number(), inputs, Table::Transfers);
-                self.merges[level] = Some(self.start(job, holds));
-            }
-            let transfers = if behind { u64::MAX } else { transfers };
-            if let Some(run) = &mut self.merges[level]
-                && run.advance(transfers, &*self.disk)?
-            {
-                let run = self.merges[level].take().expect("just seen");
-                let run = run.wait(&*self.disk)?;
-                let old = self.levels[level].drain(..fanout);
-                self.spent.extend(old.map(|run| run.id));
-                if self.levels.len() == level + 1 {
-                    self.levels.push(Vec::new());
-                    self.merges.push(None);
+        let Sizes {
+            fanout, threads, ..
+        } = self.sizes;
+        for levels in &mut self.history {
+            let mut level = 0;
+            // What a run of the next level holds, at the least.
+            let mut holds = self.sizes.stretch;
+            while level < levels.runs.len() {
+                holds = holds.saturating_mul(fanout);
+                let runs = levels.runs[level].len();
+                if levels.merges[level].is_none() && runs >= fanout {
+                    let inputs = levels.runs[level][..fanout].to_vec();
+                    let job = Job::merge(self.next, inputs, levels.table);
+                    self.next += 1;
+                    let merge = Underway::start(job, holds, threads, &self.disk);
+                    levels.merges[level] = Some(merge);
                 }
-                self.levels[level + 1].push(run);
+                // A level twice as long as it should be is behind, and every
+                // read pays for it. Batches larger than a stretch can do that.
+                let behind = runs >= 2 * fanout;
+                let transfers = if behind { u64::MAX } else { transfers };
+                if let Some(run) = &mut levels.merges[level]
+                    && run.advance(transfers, &*self.disk)?
+                {
+                    let run = levels.merges[level].take().expect("just seen");
+                    let run = run.wait(&*self.disk)?;
+                    let old = levels.runs[level].drain(..fanout);
+                    self.spent.extend(old.map(|run| run.id));
+                    levels.push(level + 1, run);
+                }
+                level += 1;
             }
-            level += 1;
         }
         Ok(())
     }
@@ -546,10 +591,6 @@ impl Store {
         self.accounts.iter().map(|run| run.accounts.rows).sum()
     }
 
-    fn newest_first(&self) -> impl Iterator<Item = &Run> {
-        self.levels.iter().flat_map(|level| level.iter().rev())
-    }
-
     /// The settled transfers among `ids`.
     pub(crate) fn find(&self, mut ids: Vec<TransferId>) -> Result<Vec<Settled>, StoreError> {
         ids.sort_unstable();
@@ -559,7 +600,7 @@ impl Store {
             return Ok(found);
         };
         let (least, greatest) = (least.0.to_be_bytes(), greatest.0.to_be_bytes());
-        for run in self.newest_first() {
+        for run in self.history[0].newest_first() {
             if greatest < run.least || run.greatest < least {
                 continue;
             }
@@ -590,7 +631,10 @@ impl Store {
         Past {
             store: self,
             account,
-            runs: self.newest_first().collect::<Vec<_>>().into_iter(),
+            runs: self.history[1]
+                .newest_first()
+                .collect::<Vec<_>>()
+                .into_iter(),
             at: None,
         }
     }
@@ -602,7 +646,10 @@ impl Store {
         table: Table,
         memory: Vec<Row>,
     ) -> Result<impl Iterator<Item = Result<Row, StoreError>>, StoreError> {
-        let mut merged = Merged::new(table, oldest_first(&self.levels), &*self.disk)?;
+        let mut levels = self.history.iter();
+        let levels = levels.find(|levels| levels.table == table);
+        let levels = levels.expect("accounts are all in memory");
+        let mut merged = Merged::new(table, levels.oldest_first(), &*self.disk)?;
         let mut memory = memory.into_iter().peekable();
         Ok(std::iter::from_fn(move || {
             let Some((key, value)) = merged.row() else {
@@ -621,7 +668,7 @@ impl Store {
 
     /// Runs in each level, for tests and for the curious.
     pub(crate) fn shape(&self) -> Vec<usize> {
-        self.levels.iter().map(Vec::len).collect()
+        self.history[0].runs.iter().map(Vec::len).collect()
     }
 }
 
@@ -634,7 +681,8 @@ impl Drop for Store {
         }
         let flush = self.flush.take().into_iter().flat_map(|(runs, _)| runs);
         let accounts = self.condensing.take().map(|(_, run)| run);
-        for run in self.merges.drain(..).flatten().chain(flush).chain(accounts) {
+        let merges = self.history.iter_mut().flat_map(|l| l.merges.drain(..));
+        for run in merges.flatten().chain(flush).chain(accounts) {
             if let Worker::Thread(thread) = run.by {
                 drop(thread.join());
             }
@@ -644,10 +692,6 @@ impl Drop for Store {
 
 /// A key and what is under it.
 pub(crate) type Row = (Vec<u8>, Vec<u8>);
-
-fn oldest_first(levels: &[Vec<Run>]) -> impl Iterator<Item = &Run> {
-    levels.iter().rev().flatten()
-}
 
 /// See [`Store::past`].
 pub(crate) struct Past<'a> {
