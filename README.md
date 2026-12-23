@@ -19,6 +19,22 @@ is a gateway that lets the agent see what it should, propose what it
 may, and prove what it said, and that makes everything else impossible
 rather than unlikely.
 
+A receipt proves what the agent was told. It does not prove that it was
+*right*, so laicai can be checked on that too. An answer from last spring
+can be asked again of the books as they stood that second. And a client's
+net asset value can be worked out again from what the banks signed, by a
+stranger, without laicai's server or its word.
+
+| | |
+|---|---|
+| **0 broken promises** | in a thousand simulated offices: 781,895 tool calls, 26,289 disk faults |
+| **24 of 24 attacks stopped** | from a poisoned memo to a notary keeping two histories; `laicai attacks` mounts them all |
+| **8, 17 and 33 times sooner** | than SQLite, DuckDB and PostgreSQL to say what a client owns inside their funds, on [real filings](#measured) |
+| **57 µs** | for a whole call at the median, policy, log entry and signature included |
+
+Rust, Apache 2.0, and early: there is no release yet, and
+[what it does not do](#what-it-does-not-do-yet) is written down.
+
 ## Who it is for
 
 Anyone who answers for money that is not theirs and would like an agent
@@ -26,17 +42,19 @@ to help without being trusted.
 
 - **Wealth managers, private banks and family offices** get the whole
   of it: many custodians, funds inside funds, holdings nobody prices,
-  and one exact page per client.
+  and [one exact page per client](https://zauberstern.github.io/laicai/sides.html).
 - **Fintechs and anyone building a ledger** can take the book alone: a
   double-entry engine with two-phase transfers and a journal that
-  survives the power going out, as a Rust crate with one dependency.
+  survives the power going out, as a Rust crate
+  ([`laicai-book`](crates/laicai-book)) that needs only our own core.
 - **Teams building a client portal or a white-label dashboard** get a
   backend whose every figure is an integer and arrives with a receipt.
 - **Compliance and audit** can take the log alone: a record of what
-  every agent was told, checkable years later with one public key.
+  every agent was told, checkable years later with one public key, and
+  [a guide to attacking it](docs/AUDIT.md).
 - **Anyone wiring agents to tools** can take the proxy alone: another
-  vendor's MCP server, shown to the agent only while its tools are the
-  ones a person approved.
+  vendor's MCP server, [shown to the agent only while its tools are the
+  ones a person approved](docs/RUNNING.md#other-vendors-servers).
 
 The crates are separate so that each of these is possible without the
 rest.
@@ -128,83 +146,26 @@ direction has its own file format.
 
 ## Plugging in an agent
 
+To try it on the fictional office, with keys that are public and so prove
+nothing:
+
 ```sh
 cargo install --path crates/laicai
-
-# where capabilities are made: the seed that signs them, 64 hex digits
-export LAICAI_ISSUER_SEED=…
-laicai issuer-key              # the public half, for the server
-TOKEN=$(laicai token --cell 1 --tools nav,exposure,transactions,verify_claims --ttl 3600)
-
-# where agents connect: the public half, and two seeds of the server's own
-export LAICAI_ISSUER_PUBLIC=… LAICAI_NOTARY_SEED=… LAICAI_PSEUDONYM_SEED=…
-claude mcp add laicai -- laicai serve --token "$TOKEN" --archive answers.log
+claude mcp add laicai -- laicai serve --demo-keys \
+    --token "$(laicai token --demo-keys --cell 1)"
 ```
 
-A server that is given the issuer's seed does not start: whoever broke
-into it could sign themselves a capability for anything.
-
-That is one agent over stdio. For many, run a server and hand each agent
-its own token as a bearer credential:
+Then ask your agent what the client is worth, or to book the dividend.
+For books that matter, make your own keys and serve many agents at once
+over HTTP:
 
 ```sh
-laicai serve --listen 127.0.0.1:7878 --archive answers.log --journal books.journal
+laicai serve --listen 127.0.0.1:7878 --office examples/office.json \
+    --archive answers.log --journal books.journal
 ```
 
-It speaks plain HTTP on loopback and expects whatever fronts it to hold
-the certificate ([why](docs/decisions/0011-one-writer-many-agents.md)).
-`/metrics` is there for Prometheus and `laicai load` for curiosity.
-There is a [`Dockerfile`](Dockerfile) and a hardened
-[systemd unit](packaging/laicai.service) for keeping it running.
-
-A capability can be taken back before it expires. The server looks at the
-list before every request, and serves nobody while it cannot read it:
-
-```sh
-touch revoked
-laicai serve --listen 127.0.0.1:7878 --revoked revoked …
-laicai revoke --revoked revoked --token "$TOKEN"     # this one, or the id `token` printed
-laicai revoke --revoked revoked --holder copilot     # everything made out to an agent
-```
-
-People and agents can also come in by your company's own login. laicai is
-then what OAuth calls a resource server: a client that arrives without a
-token is told which provider to ask, as the
-[MCP specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
-has it, and your rules turn a group into a client and a list of tools:
-
-```sh
-laicai serve --listen 127.0.0.1:7878 --sso sso.json …
-```
-
-[`examples/sso.json`](examples/sso.json) has the shape Entra needs. The
-provider's public keys are a file too, read again when it changes; laicai
-does not fetch them itself, so give that to cron, writing to a temporary
-name and moving it into place. A login for several clients picks one with
-`/mcp/2`. The token an agent calls tools with never opens `/review`,
-whoever it belongs to. RS256, ES256 and EdDSA are understood. We have
-tested against a provider of our own making and not yet against Entra,
-Okta or Keycloak.
-
-Who may do what is a Cedar policy, and you can bring your own. Whatever
-it says, agents never post, nobody approves their own proposal and nobody
-reaches a client who is not theirs:
-
-```sh
-laicai policy > rules.cedar           # the shipped rules, to start from
-laicai check-policy rules.cedar       # who may do what under them
-laicai serve --listen 127.0.0.1:7878 --policy rules.cedar …
-```
-
-What agents propose waits for a person, and the person needs a token of
-their own. It opens no tool, and an agent's token decides nothing:
-
-```sh
-BEN=$(laicai token --cell 1 --reviewer ben)
-curl -H "Authorization: Bearer $BEN" localhost:7878/review
-curl -H "Authorization: Bearer $BEN" localhost:7878/review \
-     -d '{"reservation": 7, "decision": "approve", "reviewed": true}'
-```
+[`docs/RUNNING.md`](docs/RUNNING.md) has the rest: keys, company login,
+your own policy, the review queue, other vendors' servers, backups.
 
 Any MCP client works: laicai speaks the
 [2026-07-28 revision](https://modelcontextprotocol.io/specification/2026-07-28)
@@ -223,123 +184,26 @@ and still answers the older `initialize` handshake. The fifteen tools:
 | `calculate`, `verify_claims` | exact arithmetic, and a check of every figure in a draft |
 | `read_document`, `run_plan` | a notice read by the gateway and booked without its figures passing through the model |
 
-Other servers your agent uses can sit behind the same log:
+## Checking up on it
+
+None of this needs the server to be running, or to be believed:
 
 ```sh
-laicai proxy --pin -- some-vendor-mcp > pins.json     # read it, keep what you approve
-laicai proxy --pins pins.json --archive vendor.log -- some-vendor-mcp
+laicai verify-log answers.log --notary <public key>      # nothing was changed since
+laicai reproduce answers.log --entry 2 --notary <public key> \
+    --journal books.journal --office examples/office.json   # the books still say so
+laicai recheck examples/recheck/pack.json \
+    --trust examples/recheck/trust.json                  # and so do the banks
 ```
 
-The agent then sees a vendor's tool only while its definition is the one
-you approved, byte for byte. A description that grows a second sentence
-next month stops being listed, and the log says which.
-
-Several servers, for several agents, go behind laicai's own. They then
-share its address, tokens, log and review queue:
-
-```sh
-laicai serve --listen 127.0.0.1:7878 --servers servers.json …
-```
-
-[`examples/servers.json`](examples/servers.json) shows the file. It says
-which clients and agents a server is for and gives each tool its pin, as
-`laicai proxy --pin` prints it, and a rule: `allow`, or `review` for a
-call that a person should see first. An agent needs a token that says so,
-as in `laicai token --cell 1 --tools nav,exposure,servers`, and finds the
-tools as `prices__quote` and `mail__send`. A held call
-shows up in `/review` beside the bookings:
-
-```sh
-curl -H "Authorization: Bearer $BEN" localhost:7878/review \
-  -d '{"call": 41, "decision": "release", "reviewed": true}'
-```
-
-The agent repeats it, and that call goes out once. A slow vendor holds up
-only those who called it. Servers are run as commands and spoken to over
-stdio; for a remote one, give the command of a bridge.
-
-Without `--office` it serves the fictional demo office. With it, it
-serves the office in a file: clients, their opening cash and holdings,
-instruments, and what the funds among them hold. It goes on with what
-came after: the lines of the custodians' statements, memos and all, and
-the notices they sent. What third parties wrote in either reaches an
-agent only as a handle.
-[`examples/office.json`](examples/office.json) is the demo office in
-that format, and the reader is strict: amounts are strings, an unknown
-key is an error, and every error names its place. A client whose assets
-sit at several banks lists them bank by bank;
-[`examples/three-banks.json`](examples/three-banks.json) is a family
-with three, one of them in dollars, a buyout fund part-way through its
-life, a young fund under water and a farm nobody has valued.
-
-```sh
-laicai check-office examples/office.json
-laicai serve --listen 127.0.0.1:7878 --office examples/office.json \
-    --archive answers.log --journal books.journal
-```
-
-A line added at the end of a client's `transactions` is booked at the next
-start; a notice under `documents` is not booked until an agent proposes
-it and a person agrees. Turning a custodian's export into that file is
-yours to write, for now.
-
-Later, an auditor can run:
-
-```sh
-laicai verify-log answers.log --notary <public key>
-laicai read-log answers.log --notary <public key> --agent copilot
-laicai witness answers.log --notary <public key> --state witness.state
-laicai check-journal books.journal --archive answers.log --notary <public key>
-```
-
-And when somebody asks about a figure from last spring, the books can be
-asked again as they stood. `reproduce` takes an archived answer, replays
-the journal to the moment it was signed and puts the same question;
-`report` gives what a client held on a day, as known then, and says what
-has been restated since. `read-log` numbers the entries:
-
-```sh
-laicai reproduce answers.log --entry 2 --notary <public key> --journal books.journal
-laicai report --journal books.journal --cell 1 --on 2026-03-31 --known-at 2026-04-01
-```
-
-Prices are not in the journal, so give both the `--office` file that was
-being served. If a price in it has changed, `reproduce` says so by
-failing.
-
-And a second machine can keep a standby copy that grows only by what it
-has checked: the journal must replay, the archive must audit, and both
-must still begin with what was copied before.
-
-```sh
-laicai follow --journal books.journal --archive answers.log \
-    --notary <public key> --to /var/lib/laicai-standby --every 5
-```
-
-A receipt proves what was said. To prove it was *right*, an auditor can
-work the figure out again from what each bank and price source signed,
-with nothing of laicai's but the arithmetic:
-
-```sh
-laicai recheck examples/recheck/pack.json --trust examples/recheck/trust.json
-```
-
-The claim can come from any system. A bank the client listed and the pack
-left out is a refusal. This needs signed inputs, which you will have to
-ask for; [what it shows and what it cannot](docs/concepts/recheck.md) is
-one page. [`site/recheck.js`](site/recheck.js) does the same in another
-language, so that one program need not be believed.
-
-A single receipt needs none of this: [`site/verify.js`](site/verify.js)
-checks one in a browser, against nothing but the notary's public key.
-
-`read-log` prints who asked what, for which client, and what they were
-told. `witness` is for an auditor who wants to be sure they are being
-shown the same history as everyone else. `check-journal` replays a
-journal without touching it and prints one digest for the whole book.
-Both files only
-ever grow, so a backup is a copy, and a copy is good when these commands
-say of it what they say of the original.
+The last takes a net asset value from any system, laicai or not, and
+refuses if a bank on the client's own list is missing. It runs on the
+example as it stands. For your own clients it needs statements signed by
+their banks, and we have not found a custodian who publishes those yet.
+[What it shows and what it cannot](docs/concepts/recheck.md) is one page,
+and [`site/recheck.js`](site/recheck.js) does the same in another
+language. To check a single receipt, [paste it into a
+browser](https://zauberstern.github.io/laicai/#check).
 
 ## How it is built
 
@@ -362,9 +226,9 @@ long form is a [paper](paper/laicai.pdf).
 - **A simulator on top of the tests.** Every seed drives the gateway through
   honest questions, invented claims, misread dividends, poisoned memos,
   careless reviewers, leaping clocks and a disk that tears and flips bits,
-  checking every invariant after every step. One thousand seeds, two
-  thirds of a million tool calls, twenty-nine thousand disk faults: zero
-  violations. Remove a single accounting rule and the first seed fails.
+  checking every invariant after every step. One thousand seeds, nearly
+  eight hundred thousand tool calls, twenty-six thousand disk faults:
+  zero violations. Remove a single accounting rule and the first seed fails.
   A failing seed replays exactly.
   `cargo run --release -p laicai -- sim --seeds 1000`
 - **Attacks that are run, not listed.** `laicai attacks` mounts twenty-four
@@ -397,30 +261,19 @@ evidence.
 
 ## Measured
 
-All of it on one laptop, an Apple M2, with the method written down and
-the script that reruns it in the repository.
+Each with its method and the script that reruns it.
 
-**What an agent waits for.** A whole call, from JSON in to signed
-receipt out, takes 35 µs at the median and 91 µs on the worst call in a
-thousand. Every one of 200,000 calls is timed; nothing is averaged away.
-
-<p align="center">
-  <img src="docs/bench/latency.svg" alt="Latency of a whole call for three tools: medians between 28 and 40 microseconds, 99.9th percentiles between 52 and 91" width="720">
-</p>
-
-**What a crowd of agents gets.** No answer leaves before its record
-would survive a power cut. One agent alone gets what the disk gives,
-about 330 answers a second. The flush is shared by everyone waiting, so
-256 agents get nearly nineteen thousand.
-
-<p align="center">
-  <img src="docs/bench/load.svg" alt="Requests per second over HTTP as agents are added from 1 to 256. In memory: 12,661 rising to 23,357. Synced to disk: 329 rising to 18,958." width="720">
-</p>
+**What an agent waits for.** Asking what a client is worth, from JSON in
+to signed receipt out, takes 57 µs at the median and 122 µs on the worst call in a
+thousand, on a shared four-core cloud machine. Every one of 200,000 calls
+is timed; nothing is averaged away. With a disk under it, no answer
+leaves before its record would survive a power cut, and everyone waiting
+[shares one flush](docs/BENCHMARKS.md#many-agents-one-server).
 
 **Beside other engines, on other people's data.** One quarter of the
 SEC's fund filings, 2.7 million holdings, and a thousand clients asking
-what they own once every fund is looked through. laicai answers the
-median client in 0.28 ms. SQLite takes 8 times as long, DuckDB 17 and
+what they own once every fund is looked through. On an Apple M2 laptop,
+laicai answers the median client in 0.28 ms. SQLite takes 8 times as long, DuckDB 17 and
 PostgreSQL 33, over ten interleaved rounds that never overlap, and all
 four agree to the cent.
 
@@ -477,8 +330,19 @@ The full reading list, with what each one changed, is in the design document.
 
 Read [`CONTRIBUTING.md`](CONTRIBUTING.md); it is short. The best first
 contribution is an invariant we forgot, and the second best is a number
-of ours you could not reproduce. Questions go to
+of ours you could not reproduce. Three things we cannot do alone:
+
+- **Try the company login against a real one.** It has met a provider we
+  wrote ourselves and not yet Entra, Okta or Keycloak.
+- **Teach it a custodian.** A made-up statement in a real bank's layout,
+  and the code that turns it into an office file.
+- **Break it.** [`docs/AUDIT.md`](docs/AUDIT.md) says where we would
+  start, and what holds each part up today.
+
+If you keep books for other people and want to try it on a copy of
+yours, say so in
 [Discussions](https://github.com/zauberstern/laicai/discussions), and
+leave the clients out of it. Questions go there too;
 [`SUPPORT.md`](SUPPORT.md) says what goes where. Security issues go to
 [`SECURITY.md`](SECURITY.md), not the issue tracker.
 

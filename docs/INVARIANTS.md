@@ -446,20 +446,27 @@ journal always arrives at the same one.
 `a_torn_tail_is_reported_and_left_alone`
 
 **D5a. The past can be asked again.**\* A statement for any day, as known
-at any reading of the book's clock, reads the same whatever was booked
-since; and
-an archived answer that came from the books alone is what the journal,
+at any reading the book's clock has reached, reads the same whatever was
+booked since, and `report` says so when a moment is still ahead of it. An
+archived answer that came from the books alone is what the journal,
 replayed to that moment, still gives. An answer that depended on its
 session (`verify_claims`, `calculate`, documents, plans, proposals) is
 said to be so and not reproduced. Prices, rates and names are not in the
-journal: they are taken from the office file, and if that has changed the
-answer does not reproduce.
+journal: they are taken from the office file, and if one the answer rests
+on has changed it does not reproduce. An answer whose book was already
+past the moment it was signed at, because the machine's clock was set
+back, reproduces too; if it carries no `as_of`, `reproduce` says that the
+two times disagree.
 `sim`: `a_statement_reads_the_same_after_the_day_it_is_for_was_restated`,
 `an_answer_is_reproduced_from_the_journal_after_the_books_have_moved_on`,
-`a_changed_answer_or_another_price_does_not_reproduce` · `laicai`:
+`a_changed_answer_or_another_price_does_not_reproduce`,
+`a_statement_quoted_by_an_answers_own_clock_does_not_change_later`,
+`an_answer_given_after_the_machines_clock_was_set_back_still_reproduces`,
+`a_book_that_is_ahead_of_every_signed_head_still_reproduces_its_answers` ·
+`laicai`:
 `an_archived_answer_is_reproduced_or_the_difference_is_shown`,
-`a_report_reads_the_journal_at_a_day_and_a_moment` · `sim`: end of every
-run
+`a_report_reads_the_journal_at_a_day_and_a_moment` · `sim`: a sample at
+the end of every run
 
 **D6. What an earlier laicai wrote, every later one reads.** A journal
 and an archive in each of their two formats are kept in the repository.

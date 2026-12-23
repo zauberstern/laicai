@@ -188,6 +188,25 @@ TigerBeetle 0.18.2, SQLite 3.55.0, PostgreSQL 16.16.
 
 ## What an agent waits for
 
+**Calls cost more than the tables below say.** Since those runs, the log
+also records who asked and what, a second entry for every call. We
+measured what that costs by building the code before and after it on one
+machine, a shared virtual one with four Intel Xeon cores, 200,000 calls
+per tool:
+
+| Tool | median, before → now | 99th | 99.9th |
+|---|---|---|---|
+| `nav` | 38 → 57 µs | 62 → 89 µs | 79 → 122 µs |
+| `exposure` | 48 → 67 µs | 72 → 160 µs | 83 → 194 µs |
+| `verify_claims` | 31 → 50 µs | 52 → 80 µs | 60 → 119 µs |
+
+Over HTTP the same machine answers about a sixth fewer requests with 16
+agents and a fifth fewer with 256. The machine was shared and each tool
+ran once at this length, so trust the medians more than the tails. The
+laptop has not been measured again. Its figures, in the rest of this
+section, in the next and in the paper, are for the code without the
+second entry.
+
 ![Latency of a whole call](bench/latency.svg)
 
 A whole call is a line of JSON in and a signed, receipted answer out,
