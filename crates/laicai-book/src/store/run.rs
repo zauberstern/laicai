@@ -289,11 +289,12 @@ impl Merged {
 /// Every account that `runs` hold, given oldest first, as the newest of them
 /// to have it says, in order. As many as `readers` threads each read a range
 /// of identifiers at a time, and that is how they come back.
-pub(crate) fn accounts(
+pub(crate) fn accounts<T: Send>(
     runs: &[Run],
     readers: usize,
     disk: &dyn Disk,
-) -> Result<Vec<Vec<Account>>, StoreError> {
+    keep: impl Fn(Account) -> T + Sync,
+) -> Result<Vec<Vec<T>>, StoreError> {
     let Some(largest) = runs.iter().max_by_key(|run| run.accounts.rows) else {
         return Ok(Vec::new());
     };
@@ -309,11 +310,12 @@ pub(crate) fn accounts(
     let read = |part: usize| {
         let from = part.checked_sub(1).map_or(&[0][..], |at| &bounds[at]);
         let mut rows = Merged::from(Table::Accounts, runs.iter(), from, disk)?;
-        let mut some = Vec::new();
+        let share = usize::try_from(largest.accounts.rows).unwrap_or_default() / (bounds.len() + 1);
+        let mut some = Vec::with_capacity(share + share / 4);
         while let Some(row) = rows.row()
             && bounds.get(part).is_none_or(|end| row[0] < end[0])
         {
-            some.push(account(row));
+            some.push(keep(account(row)));
             rows.next(disk)?;
         }
         Ok(some)
@@ -783,7 +785,7 @@ mod tests {
                 _ => 0,
             };
             for readers in [1, 2, 3, 4, 16, 64] {
-                let ranges = accounts(&runs, readers, &disk).unwrap();
+                let ranges = accounts(&runs, readers, &disk, |a| a).unwrap();
                 if count == 40_000 {
                     assert!(ranges.len() > readers / 2, "{} ranges", ranges.len());
                     let longest = ranges.iter().map(Vec::len).max().unwrap();
@@ -810,9 +812,9 @@ mod tests {
                 bytes[at] ^= 1;
             };
             flip();
-            assert!(accounts(&runs, 4, &disk).is_err(), "part {part}");
+            assert!(accounts(&runs, 4, &disk, |a| a).is_err(), "part {part}");
             flip();
         }
-        assert!(accounts(&runs, 4, &disk).is_ok());
+        assert!(accounts(&runs, 4, &disk, |a| a).is_ok());
     }
 }

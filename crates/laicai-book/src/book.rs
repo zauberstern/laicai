@@ -163,26 +163,29 @@ struct Accounts {
 }
 
 #[derive(Clone, Debug)]
-struct Held {
+pub(crate) struct Held {
     account: Account,
     /// The last stretch in which it changed.
     touched: u32,
 }
 
+impl From<Account> for Held {
+    fn from(account: Account) -> Held {
+        Held {
+            account,
+            touched: 0,
+        }
+    }
+}
+
 impl Accounts {
     /// All of these, which are given in id order, put in place by as many
     /// as `hands` threads.
-    fn ordered(accounts: Vec<Vec<Account>>, hands: usize) -> Accounts {
+    fn ordered(parts: &[Vec<Held>], hands: usize) -> Accounts {
         let empty = Index::default();
-        let held = |some: Vec<Account>| {
-            let entries = empty.entries(some.iter().map(|account| account.id.0));
-            let held = some.into_iter().map(|account| Held {
-                account,
-                touched: 0,
-            });
-            (held.collect::<Vec<_>>(), entries)
-        };
-        let (parts, entries): (Vec<_>, Vec<_>) = shared(accounts, hands, held).into_iter().unzip();
+        let entries = shared(parts.iter().collect(), hands, |part| {
+            empty.entries(part.iter().map(|held| held.account.id.0))
+        });
         let mut sorted = 0;
         let entries: Vec<_> = parts
             .iter()
@@ -194,7 +197,7 @@ impl Accounts {
             })
             .collect();
         Accounts {
-            rows: Rows::joined(&parts, hands),
+            rows: Rows::joined(parts, hands),
             index: empty.filled(&entries, hands),
             sorted,
             ..Accounts::default()
@@ -876,7 +879,7 @@ impl Book {
 
     /// A book as it was when a stretch of history ended.
     pub(crate) fn restored(
-        accounts: Vec<Vec<Account>>,
+        accounts: &[Vec<Held>],
         open: Vec<Transfer>,
         clock: u64,
         recorded: u64,

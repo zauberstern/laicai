@@ -30,7 +30,7 @@ use std::thread::JoinHandle;
 
 use laicai_core::{Digest, TransferId};
 
-use crate::book::{Book, Settled};
+use crate::book::{Book, Held, Settled};
 use crate::journal::Mark;
 use crate::model::Transfer;
 use cache::Cache;
@@ -303,9 +303,9 @@ impl Store {
             next = checkpoint.next;
             let cores = std::thread::available_parallelism().map_or(1, NonZero::get);
             let readers = if sizes.threads { cores } else { 1 };
-            let accounts = run::accounts(&changed, readers, &*disk)?;
+            let accounts = run::accounts(&changed, readers, &*disk, Held::from)?;
             let was = Book::restored(
-                accounts,
+                &accounts,
                 checkpoint.open,
                 checkpoint.clock,
                 checkpoint.recorded,
