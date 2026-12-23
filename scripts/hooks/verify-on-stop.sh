@@ -17,7 +17,7 @@ fail() { echo "$1" >&2; exit 2; }
 # throwaway index so that nothing the agent has staged is disturbed.
 index=$(mktemp)
 trap 'rm -f "$index"' EXIT
-cp "$(git rev-parse --git-path index)" "$index" 2>/dev/null
+cp -p "$(git rev-parse --git-path index)" "$index" 2>/dev/null
 tree=$(GIT_INDEX_FILE="$index" git add -A 2>/dev/null && GIT_INDEX_FILE="$index" git write-tree) || exit 0
 base=$(git merge-base HEAD origin/main 2>/dev/null || echo HEAD)
 
