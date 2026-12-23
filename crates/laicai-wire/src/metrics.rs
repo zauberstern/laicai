@@ -36,6 +36,8 @@ pub enum Outcome {
     Refused,
     /// A protocol error: unknown method, bad parameters, unparseable.
     Error,
+    /// Let go to another vendor's server. Its answer is counted apart.
+    Sent,
     /// Turned away before the gateway: no token, a bad one, no room.
     Denied,
 }
@@ -55,6 +57,7 @@ impl Outcome {
             Outcome::Answered => "answered",
             Outcome::Refused => "refused",
             Outcome::Error => "error",
+            Outcome::Sent => "sent",
             Outcome::Denied => "denied",
         }
     }
@@ -123,6 +126,10 @@ impl Metrics {
     }
 }
 
+/// What calls to other vendors' tools are counted under. The time is the
+/// gateway's own, without the vendor's.
+pub const ANOTHER_SERVER: &str = "another_server";
+
 /// The name a request is counted under: the tool for `tools/call`, the
 /// method otherwise, and `other` for anything this server does not know,
 /// so a client cannot mint label values.
@@ -136,6 +143,9 @@ pub fn what(message: &Value) -> &'static str {
     ];
     let method = message.get("method").and_then(Value::as_str);
     if method == Some("tools/call") {
+        if crate::hub::addressed(message) {
+            return ANOTHER_SERVER;
+        }
         return message["params"]["name"]
             .as_str()
             .and_then(laicai_flow::Tool::from_name)

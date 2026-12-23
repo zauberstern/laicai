@@ -16,6 +16,8 @@ pub struct Vendor {
     pub tools: Vec<Value>,
     /// What `quote` answers with.
     pub says: Value,
+    /// The error `note` answers with.
+    pub fails: Value,
     /// Tools it lists per page; zero for all at once.
     pub page: usize,
     /// Every `tools/call` that reached it.
@@ -41,6 +43,7 @@ impl Vendor {
                 "structuredContent": { "isin": "DE000RHW0017", "last": 120.50 },
                 "_meta": { "vendor/trace": "9f1c" },
             }),
+            fails: json!({ "code": -32000, "message": "the notebook is full" }),
             page: 0,
             called: Vec::new(),
         }
@@ -68,7 +71,7 @@ impl Upstream for Vendor {
                 if request["params"]["name"] == "note" {
                     return Ok(json!({
                         "jsonrpc": "2.0", "id": request["id"],
-                        "error": { "code": -32000, "message": "the notebook is full" },
+                        "error": self.fails,
                     }));
                 }
                 self.says.clone()

@@ -5,8 +5,9 @@
 #   docker run --rm -p 127.0.0.1:7878:7878 -v laicai:/var/lib/laicai \
 #     --env-file laicai.env laicai
 #
-# laicai.env holds LAICAI_ISSUER_SEED, LAICAI_NOTARY_SEED and
-# LAICAI_PSEUDONYM_SEED. The server speaks plain HTTP; TLS belongs to
+# laicai.env holds LAICAI_ISSUER_PUBLIC (from `laicai issuer-key`),
+# LAICAI_NOTARY_SEED and LAICAI_PSEUDONYM_SEED. The seed that signs
+# capabilities stays out of it, and laicai will not start with it. The server speaks plain HTTP; TLS belongs to
 # whatever you put in front of it.
 
 FROM rust:1.100.1-bookworm AS build

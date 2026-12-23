@@ -41,9 +41,10 @@ waiting for a reason.
 **Cedar** (Cutler et al., OOPSLA 2024)
 - Took: the language and its deny-overrides semantics; `forbid` rules for
   the lines nothing may cross; failing closed on any error.
-- Left: schema validation and automated policy analysis, which are what
-  make Cedar *analyzable*. Policies are parsed, not yet validated against a
-  schema or checked by a solver for, say, "no permit ever lets an agent post".
+  Policies are validated against a schema when loaded
+  ([0003](../decisions/0003-policies-are-validated-against-a-schema.md)).
+- Left: automated policy analysis. No solver has checked, say, that "no
+  permit ever lets an agent post"; tests ask instead.
 
 **Let Me Speak Freely?** (Tam et al., EMNLP 2024) and **ExtractConf** (Kumar, 2026)
 - Took: constrain the proposal, not the reasoning; and treat disagreement
@@ -90,23 +91,25 @@ waiting for a reason.
 
 **Efficient Data Structures for Tamper-Evident Logging** (Crosby & Wallach, 2009)
 - Took: the history tree, logarithmic inclusion and consistency proofs.
-- Left: their auditors. A log is only tamper-evident if someone other
-  than the logger remembers its heads. laicai signs heads and can prove
-  consistency, but ships no witness or gossip, so a notary willing to show
-  different histories to different parties is not yet caught.
+  A log is only tamper-evident if someone other than the logger remembers
+  its heads, so there is a witness to run elsewhere
+  ([0005](../decisions/0005-witnesses-countersign.md)).
+- Left: gossip. Two witnesses do not talk to each other, so a notary that
+  shows each of them its own history is caught only when somebody compares
+  what they hold.
 
 **GlassDB** (Yue et al., PVLDB 2023)
 - Took: freshness. Each head commits to a map from key to latest entry.
 - Left: its two-level persistent tree, deferred verification and batching.
-  We rebuild the freshness root per head and sign every call.
+  Ours is a trie over hashed keys, and we sign every call.
 
 **Jolt** (Arun, Setty, Thaler, EUROCRYPT 2024) and **Verus** (Lattuada et al., SOSP 2024)
-- Took: only a shape. Gate rules are total, side-effect-free functions so
-  that they can be proven or run in a zkVM later.
-- Left: no proof has been written and nothing runs in a zkVM. What
-  stands in for one today is smaller and honest about it: every history
-  of four commands over two accounts is walked and compared with a plain
-  model (`crates/laicai-book/tests/exhaustive.rs`).
+- Took: the aim, not the tools. The book's arithmetic, rounding and the
+  Merkle verifiers are proven with Kani, on the code that runs
+  ([0018](../decisions/0018-proofs-are-about-the-code-that-runs.md)).
+- Left: Verus itself, whose proofs have no bound on size, and Jolt:
+  nothing runs in a zkVM. The gate's rules are total, side-effect-free
+  functions, which is the shape either would want, and have no proof.
 
 ## Views and kernels
 

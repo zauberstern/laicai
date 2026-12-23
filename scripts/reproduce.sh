@@ -24,7 +24,7 @@ for copy in one two; do
   # Tracked files only where there is a repository to ask; the copies sit
   # at different paths, which is the point.
   if git rev-parse --git-dir >/dev/null 2>&1 && [ -n "$(git ls-files | head -1)" ]; then
-    git ls-files -z -- Cargo.toml Cargo.lock rust-toolchain.toml crates | cpio -0pdm "$work/$copy" 2>/dev/null
+    git ls-files -z -- Cargo.toml Cargo.lock rust-toolchain.toml crates | tar -cf - --null -T - | tar -xf - -C "$work/$copy"
   else
     cp -R Cargo.toml Cargo.lock rust-toolchain.toml crates "$work/$copy/"
   fi

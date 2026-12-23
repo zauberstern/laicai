@@ -47,6 +47,10 @@ pub enum Domain {
     Book,
     /// The running digest over every command in a journal, in order.
     JournalChain,
+    /// Forks of the freshness map.
+    SealFreshNode,
+    /// The legs a proposal reserved, as the log remembers them.
+    ReservedLegs,
 }
 
 impl Domain {
@@ -66,10 +70,12 @@ impl Domain {
             Domain::Cosignature => "laicai 2026 witness cosignature v1",
             Domain::Book => "laicai 2026 book state v1",
             Domain::JournalChain => "laicai 2026 journal chain v1",
+            Domain::SealFreshNode => "laicai 2026 seal freshness node v2",
+            Domain::ReservedLegs => "laicai 2026 reserved legs v1",
         }
     }
 
-    const ALL: [Domain; 14] = [
+    const ALL: [Domain; 16] = [
         Domain::SealLeaf,
         Domain::SealNode,
         Domain::SealFresh,
@@ -84,6 +90,8 @@ impl Domain {
         Domain::Cosignature,
         Domain::Book,
         Domain::JournalChain,
+        Domain::SealFreshNode,
+        Domain::ReservedLegs,
     ];
 
     /// Starts an incremental hash in this domain.
@@ -92,7 +100,7 @@ impl Domain {
     /// than hashing a tree node does. The derived hashers are made once and
     /// copied from then on.
     pub fn hasher(self) -> blake3::Hasher {
-        static READY: OnceLock<[blake3::Hasher; 14]> = OnceLock::new();
+        static READY: OnceLock<[blake3::Hasher; 16]> = OnceLock::new();
         READY.get_or_init(|| Domain::ALL.map(|d| blake3::Hasher::new_derive_key(d.context())))
             [self as usize]
             .clone()

@@ -4,7 +4,7 @@ use ed25519_dalek::VerifyingKey;
 use laicai_core::{Digest, Domain};
 
 use crate::archive::{self, AuditError};
-use crate::fresh::{self, FreshProof, Freshness};
+use crate::fresh::{FreshProof, Freshness};
 use crate::head::{Notary, SignedHead, TreeHead};
 use crate::tree::{self, ProofError, Tree};
 
@@ -142,7 +142,7 @@ impl Log {
     }
 
     /// Issues a receipt for the entry at `index` against the latest head.
-    pub fn receipt(&mut self, index: u64) -> Result<Receipt, ReceiptError> {
+    pub fn receipt(&self, index: u64) -> Result<Receipt, ReceiptError> {
         let key = *self
             .keys
             .get(usize::try_from(index).map_err(|_| ReceiptError::NoSuchEntry)?)
@@ -191,14 +191,9 @@ impl Receipt {
             &h.root,
         )
         .map_err(ReceiptError::Inclusion)?;
-        tree::verify_inclusion(
-            &fresh::entry(&self.key, self.index),
-            self.fresh.rank,
-            self.fresh.size,
-            &self.fresh.path,
-            &h.fresh,
-        )
-        .map_err(ReceiptError::Freshness)
+        self.fresh
+            .verify(&self.key, self.index, &h.fresh)
+            .map_err(ReceiptError::Freshness)
     }
 }
 

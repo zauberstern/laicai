@@ -743,14 +743,14 @@ fn flipped_bit() -> Outcome {
         g.call(Tool::Nav, &json!({})).map_err(|r| r.0)?;
     }
     let honest = g.archive().to_vec();
-    if archive::audit(&honest, &g.notary()).is_err() {
+    let Ok(whole) = archive::audit(&honest, &g.notary()) else {
         return Err("an honest archive failed its audit".into());
-    }
+    };
     // Every byte matters: flip one bit at a time across the whole file.
     for at in 0..honest.len() {
         let mut bytes = honest.clone();
         bytes[at] ^= 1;
-        if archive::audit(&bytes, &g.notary()).is_ok_and(|audit| audit.entries == 3) {
+        if archive::audit(&bytes, &g.notary()).is_ok_and(|audit| audit.entries == whole.entries) {
             return Err(format!("a flipped bit at byte {at} went unnoticed"));
         }
     }
@@ -760,7 +760,7 @@ fn flipped_bit() -> Outcome {
 fn last_head(bytes: &[u8]) -> Option<SignedHead> {
     archive::frames(bytes)
         .filter_map(|frame| match frame {
-            Ok((_, Frame::Head(head))) => Some(head),
+            Ok((_, Frame::Head { head, .. })) => Some(head),
             _ => None,
         })
         .last()

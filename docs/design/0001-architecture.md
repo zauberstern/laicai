@@ -153,7 +153,11 @@ transfer between cells is refused by the book itself, so isolation is a
 property of the data rather than of every query. And every transfer
 carries an effective date beside the book's own timestamp, making the
 ledger bitemporal: a restated dividend is a new fact with an old date,
-and the report as it stood on any day can be reproduced exactly.
+and `laicai report` gives a client's cash and units for any day, as known
+at any moment. `laicai reproduce` goes the rest of the way for an
+archived answer, by replaying the journal to that moment and asking
+again. Prices are the exception: the book does not hold them, so both
+rely on the office file the answer was given from.
 
 The journal frames every command with its length, a digest and a link to
 the frame before it, and syncs before the command is applied. A crash
@@ -250,9 +254,11 @@ ways, and returns the two rates the true one lies between. Descartes'
 rule of signs and Norstrøm's criterion decide beforehand whether there
 is exactly one rate to find; if not, the answer is that there is not.
 
-The gate also routes. Following `ExtractConf`, a proposal may carry two
-independent readings of the same source document; if they disagree, a
-person decides. A proposal that cites a sealed memo is marked as steered
+The gate also routes. Following `ExtractConf`, a proposal may carry a
+second reading of the same source document; if the two disagree, a person
+decides. The gate knows whose each reading is, and one reader agreeing
+with itself is sent to a person as well, because it is still one reader.
+A proposal that cites a sealed memo is marked as steered
 by untrusted text and can only go to review. Above a materiality
 threshold, everything goes to review. "Routine" never means "posted":
 routine proposals are reserved exactly like the rest and merely flagged as
@@ -296,7 +302,7 @@ tree, the one Certificate Transparency runs on; Crosby and Wallach showed
 the same structure gives logarithmic proofs for tamper-evident logging),
 and the log's head is signed after every append. The agent gets a receipt:
 an inclusion proof, the signed head, and a freshness proof. Freshness is
-`GlassDB`'s contribution: each head also commits to a sorted map from
+`GlassDB`'s contribution: each head also commits to a map from
 "question" to "latest answer", so a receipt proves not only that an answer
 was given but that it had not been superseded when it was given.
 
@@ -395,12 +401,17 @@ workload, as fast.
 - **TigerBeetle as the book.** The shapes match on purpose. Swapping the
   embedded book for a TigerBeetle cluster is a backend change, not a
   redesign.
-- **Machine-checked proofs.** The gate's rules and the book's invariants
-  are written as total, side-effect-free checks, the form Verus wants. The
-  first candidates for proof are the largest-remainder allocation and
-  the RFC 9162 proof verifiers. Until then the book is checked
+- **More machine-checked proofs.** The book's arithmetic, rounding and
+  the RFC 9162 verifiers have them
+  ([0018](../decisions/0018-proofs-are-about-the-code-that-runs.md)).
+  The gate's rules do not, though they are written as total,
+  side-effect-free checks and are the next candidates, and neither does
+  the book's bookkeeping of accounts and chains, which is checked
   exhaustively in a small scope: every history of four commands over two
   accounts, against a second model.
+- **Dated prices.** The office file has one price per instrument. With a
+  price history beside the journal, `laicai report` could value a past
+  day and not only count what was held on it.
 - **A writer per core.** Cells share nothing: the book refuses a
   transfer between two of them. So the book could be split by cell, one
   writer each, without changing a rule. It has not been, because one
@@ -417,9 +428,9 @@ workload, as fast.
   [0017](../decisions/0017-settled-history-lives-on-disk.md).
 - **A custodian's own format.** `serve --office` reads an office from one
   strict JSON file: clients, opening cash and holdings, instruments,
-  what the funds hold. Turning a custodian's export into that file, and
-  feeding the days after the opening one, is the part most particular to
-  each bank and is not here.
+  what the funds hold, and the statement lines and notices since. Turning
+  a custodian's export into that file is the part most particular to each
+  bank and is not here; nor is taking in a line without a restart.
 - **Zero-knowledge statements.** Jolt-style proofs could let a family
   verify its NAV calculation without seeing other clients' data. The
   receipts already prove provenance. `laicai recheck` proves the
@@ -432,10 +443,6 @@ workload, as fast.
   receipts, is the natural home for the reports a back office wants.
   The postings are already ordered and bitemporal; DuckLake's catalog
   model would version the exports.
-- **A persistent sorted Merkle map.** The freshness map is rebuilt when a
-  head is signed, linear in the number of distinct questions. A
-  persistent structure would make heads logarithmic; it has not been
-  needed.
 
 ## Assumptions, stated so they can be challenged
 

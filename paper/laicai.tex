@@ -146,7 +146,7 @@ short-lived ed25519 capabilities naming one cell and a set of tools.
 Every answer is appended to an RFC~9162 Merkle tree~\cite{rfc9162,crosby}
 and the head is signed. A receipt carries an inclusion proof, the signed
 head, and a freshness proof in the style of GlassDB~\cite{glassdb}: each
-head also commits to a sorted map from question to latest answer, so a
+head also commits to a map from question to latest answer, so a
 receipt shows its answer had not been superseded. Answers are canonicalised
 by RFC~8785~\cite{rfc8785} before hashing, and every hash is domain-separated.
 A \texttt{verify\_claims} tool then checks each number in an agent's prose

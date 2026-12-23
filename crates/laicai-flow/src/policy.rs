@@ -4,7 +4,9 @@
 //! the rules (compliance, not engineering) can read and change them, and so
 //! the rules can be analysed on their own: Cedar's semantics are formalised in
 //! Lean, see <https://www.amazon.science/publications/cedar-a-new-language-for-expressive-fast-safe-and-analyzable-authorization>.
-//! The default policy ships in `policies/default.cedar`.
+//! The default policy ships in `policies/default.cedar`, and a deployment may
+//! bring its own. Either is read together with `policies/floor.cedar`, whose
+//! `forbid`s no other file can lift.
 
 use std::str::FromStr;
 
@@ -70,7 +72,25 @@ pub enum Action {
 }
 
 impl Action {
-    const fn name(self) -> &'static str {
+    /// Every action, reads first.
+    pub const ALL: [Action; 13] = [
+        Action::ReadNav,
+        Action::ReadExposure,
+        Action::ReadCustody,
+        Action::ReadPrivate,
+        Action::ReadTransactions,
+        Action::ReadPerformance,
+        Action::ReadDocument,
+        Action::CheckTrade,
+        Action::Calculate,
+        Action::VerifyClaims,
+        Action::ProposeBooking,
+        Action::PostBooking,
+        Action::RevealMemo,
+    ];
+
+    /// The action's name in a policy.
+    pub const fn name(self) -> &'static str {
         match self {
             Action::ReadNav => "read_nav",
             Action::ReadExposure => "read_exposure",
@@ -141,15 +161,36 @@ impl core::fmt::Display for PolicyError {
 impl std::error::Error for PolicyError {}
 
 const DEFAULT: &str = include_str!("../policies/default.cedar");
+const FLOOR: &str = include_str!("../policies/floor.cedar");
 const SCHEMA: &str = include_str!("../policies/laicai.cedarschema");
 
 impl Policy {
     /// The policy shipped with laicai.
     pub fn shipped() -> Policy {
-        Policy::parse(DEFAULT).expect("the shipped policy parses; a test holds it to that")
+        Policy::with_rules(DEFAULT).expect("the shipped policy parses; a test holds it to that")
     }
 
-    /// Parses Cedar policy text.
+    /// The rules of the shipped policy, as a deployment would start from
+    /// to write its own.
+    pub fn shipped_rules() -> &'static str {
+        DEFAULT
+    }
+
+    /// A deployment's own `rules`, on top of the ones that hold everywhere.
+    /// What they do not permit is refused, and they cannot permit an agent
+    /// to post, anyone to reach a client who is not theirs, or anyone to
+    /// approve their own proposal.
+    ///
+    /// # Errors
+    ///
+    /// The text is not Cedar, or speaks of what does not exist here.
+    pub fn with_rules(rules: &str) -> Result<Policy, PolicyError> {
+        // On their own first, so that an error is about the file as given.
+        Policy::parse(rules)?;
+        Policy::parse(&format!("{FLOOR}\n{rules}"))
+    }
+
+    /// Parses Cedar policy text and nothing besides.
     pub fn parse(text: &str) -> Result<Policy, PolicyError> {
         let set = PolicySet::from_str(text).map_err(|e| PolicyError(e.to_string()))?;
         let (schema, _) = Schema::from_cedarschema_str(SCHEMA)

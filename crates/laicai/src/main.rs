@@ -3,11 +3,19 @@
 //! ```text
 //! laicai demo                       a guided tour of a fictional office
 //! laicai token --cell 1 --ttl 3600  sign a capability for an agent
+//! laicai issuer-key                 the public half of the key that signs them
+//! laicai revoke --revoked <file>    take a capability back
+//! laicai policy                     print the shipped access rules
+//! laicai check-policy <file>        read a policy and say who may do what
 //! laicai serve --token <lcap1...>   serve MCP on stdin/stdout
-//! laicai serve --listen <addr>      serve MCP over HTTP to many agents
+//! laicai serve --listen <addr>      serve MCP over HTTP to many agents, with
+//!                                   other vendors' servers behind it if asked
 //! laicai sim --seeds 1000           run the deterministic simulator
 //! laicai verify-log <archive> --notary <hex>
+//! laicai read-log <archive> --notary <hex>  who asked what, and was told what
 //! laicai check-journal <journal>    replay a journal and digest its book
+//! laicai report --journal <file>    a client's balances on a day, as known then
+//! laicai reproduce <archive>        ask an archived question again, and compare
 //! laicai check-office <file>        read an office file and say what is in it
 //! laicai follow --to <directory>    keep a checked copy of a journal and archive
 //! laicai recheck <pack> --trust <file>     work a net asset value out again
@@ -24,21 +32,29 @@ use std::net::TcpListener;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ed25519_dalek::VerifyingKey;
 use laicai_book::{Book, Command, FileStorage, Journal, MemStorage, journal};
-use laicai_flow::{Grant, Issuer, Policy, Tool, capability};
+use laicai_flow::{Action, Actor, Circumstances, Grant, Issuer, Policy, Tool, capability};
 use laicai_seal::witness::Refused;
 use laicai_seal::{SignedHead, Witness, archive};
 use laicai_sim::fixture;
 use laicai_wire::gateway::last_position;
 use laicai_wire::restart::{RestartError, restart};
-use laicai_wire::{Gateway, Host, Hub, Keys, World, office};
+use laicai_wire::{Gateway, Host, Hub, Keys, Logins, Standing, World, office};
 
+mod child;
 mod demo;
 mod follow;
 mod listen;
 mod load;
+mod past;
 mod proxy;
+mod read;
 mod recheck;
+mod revoked;
+mod servers;
+mod sso;
+mod watched;
 
 const USAGE: &str = "\
 laicai: a deterministic gateway between AI agents and books of account
@@ -47,16 +63,26 @@ usage:
   laicai demo
   laicai token --cell <id> [--tools nav,exposure,...] [--ttl <seconds>] [--agent <name>]
   laicai token --cell <id> --reviewer <login> [--ttl <seconds>]
+  laicai issuer-key
+  laicai revoke --revoked <file> (--token <capability or id> | --holder <name>)
+  laicai policy
+  laicai check-policy <file>
   laicai serve --token <capability> [--office <file>] [--archive <path>] [--journal <path>]
-  laicai serve --listen <address:port> [--office <file>] [--archive <path>] [--journal <path>]
-               [--behind-proxy]
+               [--policy <file>] [--revoked <file>]
+  laicai serve --listen <address:port> [--behind-proxy] [--sso <file>] [--servers <file>]
+               [and any of the above but --token]
   laicai serve ... --adopt-journal   take a restored journal as it is, and say so in the log
   laicai sim [--seeds <n> | --seed <n>] [--ticks <n>]
   laicai attacks
   laicai load --target <address:port> --token <capability> [--connections <n>] [--seconds <n>] [--tool <name>]
   laicai verify-log <archive> --notary <hex public key>
+  laicai read-log <archive> --notary <hex public key> [--agent <name>] [--cell <id>] [--tool <name>]
   laicai witness <archive> --notary <hex public key> --state <path>
   laicai check-journal <journal> [--archive <path> --notary <hex public key>]
+  laicai report --journal <path> --cell <id> [--office <file>] [--on <yyyy-mm-dd>]
+                [--known-at <yyyy-mm-dd | seconds>]
+  laicai reproduce <archive> --entry <n> --notary <hex public key> --journal <path>
+                [--office <file>] [--cell <id> --tool <name> [--arguments <json>]]
   laicai check-office <file>
   laicai follow --to <directory> [--journal <path>] [--archive <path> --notary <hex public key>]
                 [--every <seconds>]
@@ -64,11 +90,14 @@ usage:
   laicai pack --claim <file> <signed document>...
   laicai recheck <pack> --trust <file>
   laicai proxy --pin -- <server command>
-  laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] -- <server command>
+  laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] [--agent <name>] -- <server command>
 
-keys come from LAICAI_ISSUER_SEED, LAICAI_NOTARY_SEED and, for serve,
-LAICAI_PSEUDONYM_SEED; a witness signs with LAICAI_WITNESS_SEED
-and `sign` with LAICAI_SIGNER_SEED (64 hex digits each).
+capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
+serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
+signs its log with LAICAI_NOTARY_SEED and pseudonyms with
+LAICAI_PSEUDONYM_SEED, which `reproduce` needs too for transactions. A
+witness signs with LAICAI_WITNESS_SEED and `sign` with LAICAI_SIGNER_SEED
+(64 hex digits each).
 `--demo-keys` uses fixed, public test keys instead; never in production.
 ";
 
@@ -77,13 +106,23 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("demo") => demo::run(),
         Some("token") => token(&args[1..]),
+        Some("issuer-key") => issuer_key(&args[1..]),
+        Some("revoke") => revoked::run(&args[1..]),
+        Some("policy") => {
+            print!("{}", Policy::shipped_rules());
+            Ok(())
+        }
+        Some("check-policy") => check_policy(&args[1..]),
         Some("serve") => serve(&args[1..]),
         Some("sim") => sim(&args[1..]),
         Some("attacks") => attacks(),
         Some("load") => load(&args[1..]),
         Some("verify-log") => verify_log(&args[1..]),
+        Some("read-log") => read::run(&args[1..]),
         Some("witness") => witness(&args[1..]),
         Some("check-journal") => check_journal(&args[1..]),
+        Some("report") => past::report(&args[1..]),
+        Some("reproduce") => past::reproduce(&args[1..]),
         Some("check-office") => check_office(&args[1..]),
         Some("follow") => follow(&args[1..]),
         Some("sign") => recheck::sign(&args[1..]),
@@ -163,9 +202,11 @@ fn token(args: &[String]) -> Result<(), String> {
     let ttl = number(args, "--ttl", 3600)?;
     if let Some(login) = flag(args, "--reviewer") {
         // A person's token: it decides what agents proposed and opens no
-        // tool. The nonce keeps two issued in the same second apart.
-        let grant = Grant::reviewer(login, cell, now().saturating_add(ttl), now());
-        println!("{}", issuer.issue(&grant));
+        // tool.
+        hand_over(
+            &issuer,
+            &Grant::reviewer(login, cell, now().saturating_add(ttl), nonce()),
+        );
         return Ok(());
     }
     let grant = Grant::new(
@@ -173,29 +214,143 @@ fn token(args: &[String]) -> Result<(), String> {
         cell,
         &tools,
         now().saturating_add(ttl),
-        now(),
+        nonce(),
     );
-    println!("{}", issuer.issue(&grant));
+    hand_over(&issuer, &grant);
+    Ok(())
+}
+
+/// Prints the token, and beside it what it is revoked by.
+fn hand_over(issuer: &Issuer, grant: &Grant) {
+    println!("{}", issuer.issue(grant));
+    eprintln!("laicai: to take it back, revoke token {}", grant.id());
+}
+
+/// A number no other grant has, so that each can be revoked alone. It need
+/// not be secret: the signature is what cannot be guessed.
+fn nonce() -> u64 {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let digest = laicai_core::Domain::Capability
+        .hash_parts(&[&since.to_le_bytes(), &std::process::id().to_le_bytes()]);
+    digest
+        .0
+        .iter()
+        .take(8)
+        .fold(0, |n, b| n << 8 | u64::from(*b))
+}
+
+fn issuer_key(args: &[String]) -> Result<(), String> {
+    let issuer = Issuer::from_seed(&seed(args, "LAICAI_ISSUER_SEED", DEMO_ISSUER)?);
+    println!("{}", laicai_core::hex::encode(issuer.public().as_bytes()));
+    Ok(())
+}
+
+/// The key `serve` checks capabilities with. The seed that signs them has
+/// no business where agents connect: whoever took over that process could
+/// make themselves a capability for anything.
+fn issuer_public(args: &[String]) -> Result<VerifyingKey, String> {
+    if args.iter().any(|a| a == "--demo-keys") {
+        let demo = seed(args, "LAICAI_ISSUER_SEED", DEMO_ISSUER)?;
+        return Ok(Issuer::from_seed(&demo).public());
+    }
+    if std::env::var_os("LAICAI_ISSUER_SEED").is_some() {
+        return Err(
+            "LAICAI_ISSUER_SEED is set here, and a server must not hold it: it signs \
+             capabilities. Give the server LAICAI_ISSUER_PUBLIC, which `laicai issuer-key` \
+             prints, and keep the seed where `laicai token` is run"
+                .into(),
+        );
+    }
+    let hex = std::env::var("LAICAI_ISSUER_PUBLIC").map_err(|_| {
+        "LAICAI_ISSUER_PUBLIC is not set; `laicai issuer-key` prints it (or pass --demo-keys to \
+         experiment)"
+    })?;
+    public_key(&hex).map_err(|e| format!("LAICAI_ISSUER_PUBLIC: {e}"))
+}
+
+fn public_key(hex: &str) -> Result<VerifyingKey, String> {
+    let bytes: [u8; 32] = laicai_core::hex::decode(hex.trim())
+        .and_then(|b| b.try_into().ok())
+        .ok_or("must be 64 hex digits")?;
+    VerifyingKey::from_bytes(&bytes).map_err(|_| "not an ed25519 public key".into())
+}
+
+/// The rules to serve by: the file `--policy` names, or the shipped ones.
+fn policy(args: &[String]) -> Result<Policy, String> {
+    let Some(path) = flag(args, "--policy") else {
+        return Ok(Policy::shipped());
+    };
+    read_policy(path)
+}
+
+fn read_policy(path: &str) -> Result<Policy, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    Policy::with_rules(&text).map_err(|e| format!("{path}: {e}"))
+}
+
+/// Reads a policy as `serve` would and says what comes of it for an agent
+/// and for an adviser of the client in question.
+fn check_policy(args: &[String]) -> Result<(), String> {
+    let path = args.first().ok_or("which policy file?")?;
+    let policy = read_policy(path)?;
+    let cell = laicai_core::CellId(1);
+    let agent = Actor::Agent {
+        id: "an agent".into(),
+        cell,
+    };
+    let adviser = Actor::Human {
+        id: "an adviser".into(),
+        cells: vec![cell],
+    };
+    let proposed = Circumstances {
+        proposer: Some(agent.clone()),
+        ..Circumstances::default()
+    };
+    println!("{:<18}{:<8}adviser", "", "agent");
+    for action in Action::ALL {
+        let may = |who: &Actor| {
+            if policy.decide(who, action, cell, &proposed).allowed {
+                "yes"
+            } else {
+                "no"
+            }
+        };
+        println!("{:<18}{:<8}{}", action.name(), may(&agent), may(&adviser));
+    }
+    println!(
+        "\nfor a client of their own; a rule that names one agent, person or client may say \
+         otherwise for them. nobody reaches another's."
+    );
     Ok(())
 }
 
 fn serve(args: &[String]) -> Result<(), String> {
-    let issuer = Issuer::from_seed(&seed(args, "LAICAI_ISSUER_SEED", DEMO_ISSUER)?);
+    let issuer = issuer_public(args)?;
     let notary = seed(args, "LAICAI_NOTARY_SEED", DEMO_NOTARY)?;
     let pseudonyms = seed(args, "LAICAI_PSEUDONYM_SEED", DEMO_PSEUDONYMS)?;
     let keys = Keys { notary, pseudonyms };
     if let Some(address) = flag(args, "--listen") {
         return listen(args, address, &issuer, &keys);
     }
+    if flag(args, "--sso").is_some() {
+        return Err("--sso is for agents that come over HTTP, with --listen".into());
+    }
+    if flag(args, "--servers").is_some() {
+        return Err(
+            "--servers goes with --listen; `laicai proxy` fronts one server over stdio".into(),
+        );
+    }
     let token = flag(args, "--token").ok_or("--token or --listen is required")?;
-    let grant = capability::verify(token, &issuer.public(), now())
+    let grant = capability::verify(token, &issuer, now())
         .map_err(|e| format!("capability refused: {e:?}"))?;
     let (world, setup, whose) = office(args)?;
     eprintln!(
         "laicai: serving cell {} to `{}` from {whose}",
         grant.cell.0, grant.agent
     );
-    let mut gateway = Gateway::new(world, grant, Policy::shipped(), &keys);
+    let mut gateway = Gateway::new(world, grant, policy(args)?, &keys);
     let mut disk = Disk::open(args, &setup, &mut gateway)?;
     if disk.archive.is_some() {
         eprintln!(
@@ -225,7 +380,12 @@ fn office(args: &[String]) -> Result<(World, Vec<Command>, String), String> {
 
 /// Serves many agents over HTTP, each with its own capability as a
 /// bearer token.
-fn listen(args: &[String], address: &str, issuer: &Issuer, keys: &Keys) -> Result<(), String> {
+fn listen(
+    args: &[String],
+    address: &str,
+    issuer: &VerifyingKey,
+    keys: &Keys,
+) -> Result<(), String> {
     let listener = TcpListener::bind(address).map_err(|e| format!("{address}: {e}"))?;
     let bound = listener.local_addr().map_err(|e| e.to_string())?;
     // This speaks plain HTTP, and a bearer token in plain HTTP belongs to
@@ -238,13 +398,26 @@ fn listen(args: &[String], address: &str, issuer: &Issuer, keys: &Keys) -> Resul
         ));
     }
     let (world, setup, whose) = office(args)?;
-    let mut hub = Hub::new(world, Policy::shipped(), keys, issuer.public());
-    let disk = Disk::open(args, &setup, hub.gateway())?;
+    let (company, front) = flag(args, "--sso")
+        .map(sso::Company::open)
+        .transpose()?
+        .unzip();
+    let (servers, commands) = flag(args, "--servers")
+        .map(servers::read)
+        .transpose()?
+        .unwrap_or_default();
+    let mut hub = Hub::new(world, policy(args)?, keys, *issuer).with_servers(servers);
+    let mut disk = Disk::open(args, &setup, hub.gateway())?;
+    disk.company = company;
     eprintln!(
         "laicai: serving {whose} on http://{bound}/mcp; notary {}",
         laicai_core::hex::encode(hub.gateway().notary().as_bytes())
     );
-    listen::run(&listener, hub, disk)
+    listen::run(&listener, hub, disk, front.unwrap_or_default(), commands)
+}
+
+fn revoked_list(args: &[String]) -> Result<Option<revoked::List>, String> {
+    flag(args, "--revoked").map(revoked::List::open).transpose()
 }
 
 /// An archive as it was found.
@@ -288,6 +461,10 @@ impl<'a> LogFile<'a> {
 struct Disk {
     archive: Option<File>,
     journal: Option<Journal<FileStorage>>,
+    /// Where to look before anyone is served.
+    revoked: Option<revoked::List>,
+    /// Whose company tokens to take beside capabilities.
+    company: Option<sso::Company>,
 }
 
 impl Disk {
@@ -306,7 +483,7 @@ impl Disk {
         let resumed = restart(gateway, setup, bytes, storage, adopt).map_err(|e| {
             let path = match e {
                 RestartError::Log(_) | RestartError::JournalMissing { .. } => log,
-                RestartError::Journal(_) | RestartError::OtherBooks => books,
+                RestartError::Journal(_) | RestartError::OtherBooks(_) => books,
             };
             format!("{}: {e}", path.unwrap_or_default())
         })?;
@@ -324,6 +501,8 @@ impl Disk {
         let mut disk = Disk {
             archive,
             journal: resumed.journal,
+            revoked: revoked_list(args)?,
+            company: None,
         };
         disk.persist(&gateway.take_archive(), &[])
             .map_err(|e| format!("{}: {e}", log.unwrap_or_default()))?;
@@ -334,6 +513,18 @@ impl Disk {
 impl Host for Disk {
     fn now(&mut self) -> u64 {
         now()
+    }
+
+    fn standing(&mut self, grant: &Grant) -> Standing {
+        self.revoked
+            .as_mut()
+            .map_or(Standing::Good, |list| list.standing(grant))
+    }
+
+    fn logins(&mut self) -> Logins {
+        self.company
+            .as_mut()
+            .map_or(Logins::None, sso::Company::logins)
     }
 
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()> {
@@ -439,7 +630,7 @@ fn attacks() -> Result<(), String> {
 }
 
 /// The archive path and the notary's public key from the command line.
-fn archive_and_notary(args: &[String]) -> Result<(&str, ed25519_dalek::VerifyingKey), String> {
+fn archive_and_notary(args: &[String]) -> Result<(&str, VerifyingKey), String> {
     let path = args
         .first()
         .filter(|a| !a.starts_with("--"))
@@ -447,12 +638,9 @@ fn archive_and_notary(args: &[String]) -> Result<(&str, ed25519_dalek::Verifying
     Ok((path, notary_key(args)?))
 }
 
-fn notary_key(args: &[String]) -> Result<ed25519_dalek::VerifyingKey, String> {
+fn notary_key(args: &[String]) -> Result<VerifyingKey, String> {
     let key = flag(args, "--notary").ok_or("--notary is required")?;
-    let key: [u8; 32] = laicai_core::hex::decode(key)
-        .and_then(|b| b.try_into().ok())
-        .ok_or("--notary must be 64 hex digits")?;
-    Ok(ed25519_dalek::VerifyingKey::from_bytes(&key).map_err(|_| "not an ed25519 public key")?)
+    public_key(key).map_err(|e| format!("--notary: {e}"))
 }
 
 fn follow(args: &[String]) -> Result<(), String> {

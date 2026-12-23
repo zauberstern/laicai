@@ -12,7 +12,9 @@
 //! logs more often than they are sent over slow links.
 
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
-use laicai_core::{CellId, Domain, hex};
+use std::collections::BTreeSet;
+
+use laicai_core::{CellId, Digest, Domain, hex};
 
 /// The tools a token can unlock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -173,6 +175,12 @@ impl Grant {
         self.tools & tool.bit() != 0
     }
 
+    /// What this grant is revoked by: a digest of what it says. Two tokens
+    /// for the same grant, however they are spelled, have one id.
+    pub fn id(&self) -> Digest {
+        Domain::Capability.hash(&self.encode())
+    }
+
     fn encode(&self) -> Vec<u8> {
         let mut b = Vec::with_capacity(32 + self.agent.len());
         b.extend_from_slice(&self.cell.0.to_le_bytes());
@@ -221,7 +229,7 @@ impl Issuer {
     /// Signs a grant into its wire form.
     pub fn issue(&self, grant: &Grant) -> String {
         let body = grant.encode();
-        let sig = self.key.sign(&Domain::Capability.hash(&body).0);
+        let sig = self.key.sign(&grant.id().0);
         format!(
             "lcap1.{}.{}",
             hex::encode(&body),
@@ -254,4 +262,62 @@ pub fn verify(token: &str, issuer: &VerifyingKey, now: u64) -> Result<Grant, Cap
         return Err(CapabilityError::Expired);
     }
     Ok(grant)
+}
+
+/// The id of the grant in `token`, whoever signed it. For naming a token to
+/// revoke; it says nothing of whether the token is good.
+pub fn id_of(token: &str) -> Option<Digest> {
+    let (body, _) = token.trim().strip_prefix("lcap1.")?.split_once('.')?;
+    Some(Grant::decode(&hex::decode(body)?)?.id())
+}
+
+/// Grants taken back before they expired.
+///
+/// The list is text, one entry a line: `token <id>` for one grant,
+/// `holder <name>` for every grant made out to an agent or a person, past
+/// and future, until the line is removed. `#` begins a comment line.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Revoked {
+    tokens: BTreeSet<Digest>,
+    holders: BTreeSet<String>,
+}
+
+impl Revoked {
+    /// Reads a list.
+    ///
+    /// # Errors
+    ///
+    /// Names the first line that is not an entry. The rest is not used
+    /// either: the line that cannot be read may be the one that mattered.
+    pub fn parse(text: &str) -> Result<Revoked, String> {
+        let mut revoked = Revoked::default();
+        for (number, line) in (1..).zip(text.lines()) {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let read = match line.split_once(char::is_whitespace) {
+                Some(("token", id)) => Digest::from_hex(id.trim()).map(|id| {
+                    revoked.tokens.insert(id);
+                }),
+                Some(("holder", name)) => {
+                    revoked.holders.insert(name.trim().to_owned());
+                    Some(())
+                }
+                _ => None,
+            };
+            if read.is_none() {
+                return Err(format!(
+                    "line {number} is neither `token <64 hex digits>` nor `holder <name>`"
+                ));
+            }
+        }
+        Ok(revoked)
+    }
+
+    /// Whether `grant` has been taken back.
+    pub fn covers(&self, grant: &Grant) -> bool {
+        self.holders.contains(grant.agent.trim())
+            || !self.tokens.is_empty() && self.tokens.contains(&grant.id())
+    }
 }
