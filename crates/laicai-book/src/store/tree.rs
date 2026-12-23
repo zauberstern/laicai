@@ -374,6 +374,46 @@ impl Cursor {
         self.descend(pages, |_, _| 0)
     }
 
+    /// Goes to the first row whose key is `key` or greater, if there is one.
+    pub fn at_least(&mut self, key: &[u8], pages: &impl Pages) -> Result<(), StoreError> {
+        self.at_most(key, pages)?;
+        match self.row() {
+            None => self.first(pages),
+            Some((found, _)) if found < key => self.next(pages),
+            Some(_) => Ok(()),
+        }
+    }
+
+    /// Keys that divide the rows into about `parts` equal parts, in order;
+    /// fewer if the tree is small.
+    pub fn divide(&self, parts: usize, pages: &impl Pages) -> Result<Vec<Vec<u8>>, StoreError> {
+        let mut level = vec![(self.root.page, self.root.digest)];
+        let mut firsts: Vec<Vec<u8>> = Vec::new();
+        for _ in 0..self.root.height {
+            if firsts.len() >= 8 * parts {
+                break;
+            }
+            firsts.clear();
+            let mut next = Vec::new();
+            for (at, digest) in level {
+                let page = pages.page(at, &digest)?;
+                for n in 0..rows(&page) {
+                    let first = &row(&page, self.shape.index(), n)[..self.shape.key];
+                    firsts.push(first.to_vec());
+                    next.push(pointer(&page, self.shape, n));
+                }
+            }
+            level = next;
+        }
+        let mut keys: Vec<_> = (1..parts)
+            .map(|part| part * firsts.len() / parts)
+            .filter(|at| *at > 0)
+            .map(|at| firsts[at].clone())
+            .collect();
+        keys.dedup();
+        Ok(keys)
+    }
+
     /// Goes to the last row whose key is at most `key`, if there is one.
     pub fn at_most(&mut self, key: &[u8], pages: &impl Pages) -> Result<(), StoreError> {
         // A search that begins where the last one ended skips the descent.

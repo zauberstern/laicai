@@ -117,6 +117,24 @@ impl Merged {
         Ok(merged)
     }
 
+    /// The same, but at the first row whose key is `key` or greater.
+    fn from<'a>(
+        table: Table,
+        runs: impl Iterator<Item = &'a Run>,
+        key: &[u8],
+        disk: &dyn Disk,
+    ) -> Result<Merged, StoreError> {
+        let mut merged = Merged {
+            runs: runs.map(|run| (run.id, table.cursor(run))).collect(),
+            at: None,
+        };
+        for (run, cursor) in &mut merged.runs {
+            cursor.at_least(key, &Direct { disk, run: *run })?;
+        }
+        merged.choose();
+        Ok(merged)
+    }
+
     fn choose(&mut self) {
         let mut least: Option<(usize, &[u8])> = None;
         for (i, (_, cursor)) in self.runs.iter().enumerate() {
@@ -151,6 +169,49 @@ impl Merged {
         self.choose();
         Ok(())
     }
+}
+
+/// Every account that `runs` hold, given oldest first, as the newest of them
+/// to have it says, in order. Each of `readers` threads reads a range of
+/// identifiers, and they come back a range at a time.
+pub(crate) fn accounts(
+    runs: &[Run],
+    readers: usize,
+    disk: &dyn Disk,
+) -> Result<Vec<Vec<Account>>, StoreError> {
+    let Some(largest) = runs.iter().max_by_key(|run| run.accounts.rows) else {
+        return Ok(Vec::new());
+    };
+    let pages = Direct {
+        disk,
+        run: largest.id,
+    };
+    let bounds = Table::Accounts.cursor(largest).divide(readers, &pages)?;
+    let read = |part: usize| {
+        let from = part.checked_sub(1).map_or(&[][..], |at| &bounds[at]);
+        let mut rows = Merged::from(Table::Accounts, runs.iter(), from, disk)?;
+        let mut some = Vec::new();
+        while let Some(row) = rows.row()
+            && bounds.get(part).is_none_or(|end| row.0 < end.as_slice())
+        {
+            some.push(account(row));
+            rows.next(disk)?;
+        }
+        Ok(some)
+    };
+    if bounds.is_empty() {
+        return Ok(vec![read(0)?]);
+    }
+    std::thread::scope(|scope| {
+        let read = &read;
+        let readers: Vec<_> = (0..=bounds.len())
+            .map(|part| scope.spawn(move || read(part)))
+            .collect();
+        let done = |reader: std::thread::ScopedJoinHandle<'_, _>| {
+            reader.join().map_err(|_| StoreError::Poisoned)?
+        };
+        readers.into_iter().map(done).collect()
+    })
 }
 
 /// Writes a run.
@@ -552,4 +613,68 @@ pub(crate) fn account((key, value): (&[u8], &[u8])) -> Account {
 
 fn wide(key: &[u8]) -> u128 {
     u128::from_be_bytes(key.try_into().expect("sixteen bytes"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::disk::MemDisk;
+
+    /// A run of every `step`th account up to `count`, each marked with the
+    /// run's number.
+    fn run(id: u64, count: u128, step: usize, disk: &MemDisk) -> Run {
+        let mut writer = Writer::new(id);
+        for n in (0..count).step_by(step) {
+            let mut account = Account::new(AccountId(n), CellId(1), Ledger(1), 1);
+            account.timestamp = id;
+            let mut value = W(Vec::new());
+            write_account(&mut value, &account);
+            writer.push(Table::Accounts, &n.to_be_bytes(), &value.0);
+        }
+        writer.finish(disk).unwrap()
+    }
+
+    #[test]
+    fn however_many_read_the_accounts_they_read_the_same() {
+        for count in [0, 1, 30, 3_000, 40_000] {
+            let disk = MemDisk::default();
+            let runs = [(0, 1), (1, 3), (2, 7)].map(|(id, step)| run(id, count, step, &disk));
+            let newest = |n: u128| match n {
+                n if n.is_multiple_of(7) => 2,
+                n if n.is_multiple_of(3) => 1,
+                _ => 0,
+            };
+            for readers in [1, 2, 3, 4, 16, 64] {
+                let ranges = accounts(&runs, readers, &disk).unwrap();
+                if count == 40_000 {
+                    assert!(ranges.len() > readers / 2, "{} ranges", ranges.len());
+                    let longest = ranges.iter().map(Vec::len).max().unwrap();
+                    assert!(longest <= 4 * 40_000 / readers, "{longest} in one");
+                }
+                let read = ranges.into_iter().flatten();
+                let found: Vec<_> = read.map(|a| (a.id.0, a.timestamp)).collect();
+                let meant: Vec<_> = (0..count).map(|n| (n, newest(n))).collect();
+                assert_eq!(found, meant, "{count} accounts, {readers} readers");
+            }
+        }
+    }
+
+    #[test]
+    fn a_damaged_page_is_noticed_by_whoever_reads_it() {
+        let disk = MemDisk::default();
+        let runs = [run(0, 20_000, 1, &disk)];
+        for part in 0..10 {
+            let at = |files: &mut Vec<u8>| files.len() / 10 * part + 100;
+            let flip = || {
+                let mut files = disk.files();
+                let bytes = files.files.get_mut(&name(0)).unwrap();
+                let at = at(bytes);
+                bytes[at] ^= 1;
+            };
+            flip();
+            assert!(accounts(&runs, 4, &disk).is_err(), "part {part}");
+            flip();
+        }
+        assert!(accounts(&runs, 4, &disk).is_ok());
+    }
 }

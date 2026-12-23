@@ -24,6 +24,7 @@
 //! moved away, and the next start builds another.
 
 use std::io;
+use std::num::NonZero;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
@@ -307,12 +308,9 @@ impl Store {
             history = checkpoint.history;
             changed = checkpoint.accounts;
             next = checkpoint.next;
-            let mut rows = Merged::new(Table::Accounts, changed.iter(), &*disk)?;
-            let mut accounts = Vec::new();
-            while let Some(row) = rows.row() {
-                accounts.push(run::account(row));
-                rows.next(&*disk)?;
-            }
+            let cores = std::thread::available_parallelism().map_or(1, NonZero::get);
+            let readers = if sizes.threads { cores } else { 1 };
+            let accounts = run::accounts(&changed, readers, &*disk)?;
             let was = Book::restored(
                 accounts,
                 checkpoint.open,

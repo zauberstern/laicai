@@ -167,6 +167,26 @@ struct Held {
 }
 
 impl Accounts {
+    /// All of these, which are given in id order.
+    fn ordered(accounts: Vec<Vec<Account>>) -> Accounts {
+        let count = accounts.iter().map(Vec::len).sum();
+        let mut all = Accounts {
+            index: Index::default().another(count),
+            ..Accounts::default()
+        };
+        for account in accounts.into_iter().flatten() {
+            all.index
+                .insert(all.index.hash(account.id.0), all.rows.len());
+            all.rows.push(Held {
+                account,
+                touched: 0,
+            });
+        }
+        let places = all.rows.iter().enumerate();
+        all.ordered = places.map(|(at, held)| (held.account.id, at)).collect();
+        all
+    }
+
     fn place(&self, id: AccountId) -> Option<usize> {
         self.index
             .find(self.index.hash(id.0), |at| self.rows[at].account.id == id)
@@ -829,7 +849,7 @@ impl Book {
 
     /// A book as it was when a stretch of history ended.
     pub(crate) fn restored(
-        accounts: impl IntoIterator<Item = Account>,
+        accounts: Vec<Vec<Account>>,
         open: Vec<Transfer>,
         clock: u64,
         recorded: u64,
@@ -838,9 +858,7 @@ impl Book {
             clock,
             ..Book::default()
         };
-        for account in accounts {
-            book.accounts.open(account);
-        }
+        book.accounts = Accounts::ordered(accounts);
         book.expiries = open.iter().filter_map(due).collect();
         book.recent.base = recorded;
         book.recent.hold(open);
