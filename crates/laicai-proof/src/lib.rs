@@ -23,6 +23,8 @@
 
 mod document;
 mod recheck;
+mod text;
 
 pub use document::{Signed, Trust};
 pub use recheck::{Difference, Line, Pack, Rechecked, Refused, recheck};
+pub use text::{plain, read};

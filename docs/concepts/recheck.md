@@ -39,7 +39,9 @@ Then the documents:
 
 All are for the claim's day. Amounts are strings, and a member the format
 does not have is refused, because its signer said something the auditor
-would never be told.
+would never be told. So is a text that two JSON readers could take two
+ways, such as an object with one name twice. A price has no more decimal
+places than its currency, so one quoted to four places does not fit yet.
 
 Each document travels as `{"document", "key", "signature"}`. The bytes
 signed are the line `laicai-signed-v1`, a newline, and the document as
@@ -72,8 +74,11 @@ command then names each figure that differs, and a person decides.
   is confirmed.
 - **An account the client left off their own list.** Nobody else in the
   pack knows about it.
-- **That a statement was not replaced later the same day.** If a bank
-  signed two versions, the pack's maker chose which to include.
+- **What else the maker of the pack could have put in it.** If a bank
+  signed two versions of a statement, or the client two registers for one
+  day, the maker chose. If the trust file accepts two price sources and
+  they disagree, the maker chose between those too. The verdict names the
+  source, so accept one for each thing, or ask for the other's figures.
 - **Holdings nobody prices.** Private funds and buildings are not part of
   the claim here, as they are not part of `nav`. Nor are short positions
   or accrued interest.

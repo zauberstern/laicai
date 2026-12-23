@@ -112,6 +112,33 @@ test("nothing in a pack can be changed, dropped or repeated unnoticed", async ()
   }
 });
 
+test("a text that two readers could take two ways is refused by both", async () => {
+  const claimed = '"nav": "447229.96"';
+  assert.ok(pack.includes(claimed));
+  const before = (extra) => pack.replace(claimed, `"nav": ${extra}, ${claimed}`);
+  const version = '"laicai_pack": 1';
+  assert.ok(pack.includes(version));
+  const cases = [
+    ["a name twice", before('"1.00"')],
+    ["a name twice, once in escapes", pack.replace(claimed, `"n\\u0061v": "1.00", ${claimed}`)],
+    ["half a surrogate pair", before('"\\ud800"')],
+    ["deep nesting", before("[".repeat(200) + "]".repeat(200))],
+    ["serde_json's own name for a number", pack.replace(version, '"laicai_pack": {"$serde_json::private::Number": "1"}')],
+    ["a version with a fraction", pack.replace(version, '"laicai_pack": 1.0')],
+    ["a zero before the version", pack.replace(version, '"laicai_pack": 01')],
+    ["a member called __proto__", pack.replace(claimed, `"__proto__": {}, ${claimed}`)],
+    ["a byte-order mark", `\ufeff${pack}`],
+    ["something after the end", `${pack}{}`],
+    ["a comma too many", pack.replace(claimed, `${claimed},`)],
+    ["a long run of zeros", pack.replace(claimed, `"nav": "0.${"0".repeat(200_000)}1"`)],
+  ];
+  const began = performance.now();
+  for (const [i, verdict] of (await agreed(cases)).entries()) {
+    assert.equal(verdict.ok, false, cases[i][0]);
+  }
+  assert.ok(performance.now() - began < 5_000, "no pack this small takes long to refuse");
+});
+
 test("on fortunes made up at random both come to the same cent", async () => {
   // A small generator with a fixed seed: a failure can be had again.
   let state = 20260101;
