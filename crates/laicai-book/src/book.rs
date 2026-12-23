@@ -1001,13 +1001,16 @@ impl Book {
 
     /// The settled movements into and out of one account, newest first.
     pub fn postings_of(&self, account: AccountId) -> impl Iterator<Item = &Posting> {
-        let newest = self.accounts.get(account).map_or(0, |a| a.latest);
-        let mut link = newest;
-        core::iter::from_fn(move || {
-            let Recorded { posting, before } = self.recorded_at(link.checked_sub(1)?)?;
-            link = before[usize::from(posting.credit == account)];
-            Some(posting)
-        })
+        self.chain(account)
+    }
+
+    /// The same, for whoever wants to go on where memory ends.
+    pub(crate) fn chain(&self, account: AccountId) -> Chain<'_> {
+        Chain {
+            book: self,
+            account,
+            link: self.accounts.get(account).map_or(0, |a| a.latest),
+        }
     }
 
     /// How many movements were ever recorded.
@@ -1117,15 +1120,35 @@ impl Segment {
         self.history.iter().map(|recorded| &recorded.posting)
     }
 
-    /// The movement that many after its first.
-    pub(crate) fn posting(&self, at: usize) -> &Posting {
-        &self.history[at].posting
+    /// The movement that many after its first, and one more than the place
+    /// of the one before it for `account`.
+    pub(crate) fn movement(&self, at: usize, account: AccountId) -> (&Posting, u64) {
+        let Recorded { posting, before } = &self.history[at];
+        (posting, before[usize::from(posting.credit == account)])
     }
 
     /// Its transfers, in the order they came.
     pub(crate) fn settled(&self) -> impl Iterator<Item = &Settled> {
         let moved_on = |s: &Settled| self.ended && s.state == Some(PendingState::Open);
         self.transfers.rows.iter().filter(move |s| !moved_on(s))
+    }
+}
+
+/// One account's movements, newest first, as far back as memory goes.
+pub(crate) struct Chain<'a> {
+    book: &'a Book,
+    account: AccountId,
+    /// One more than the place of the next; zero if there is none.
+    pub(crate) link: u64,
+}
+
+impl<'a> Iterator for Chain<'a> {
+    type Item = &'a Posting;
+
+    fn next(&mut self) -> Option<&'a Posting> {
+        let recorded = self.book.recorded_at(self.link.checked_sub(1)?)?;
+        self.link = recorded.before[usize::from(recorded.posting.credit == self.account)];
+        Some(&recorded.posting)
     }
 }
 

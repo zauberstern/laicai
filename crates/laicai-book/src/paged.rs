@@ -185,8 +185,17 @@ impl PagedBook {
         &self,
         account: AccountId,
     ) -> impl Iterator<Item = Result<Posting, StoreError>> {
-        let recent = self.book.postings_of(account).copied().map(Ok);
-        recent.chain(self.store.iter().flat_map(move |s| s.past(account)))
+        let mut recent = self.book.chain(account);
+        let mut past = None;
+        std::iter::from_fn(move || {
+            if past.is_none() {
+                if let Some(posting) = recent.next() {
+                    return Some(Ok(*posting));
+                }
+                past = Some(self.store.as_ref()?.past(account, recent.link));
+            }
+            past.as_mut()?.next()
+        })
     }
 
     /// As [`Book::credit_balance_as_of`].
@@ -225,7 +234,7 @@ impl PagedBook {
                 for account in [p.debit, p.credit] {
                     let key = run::movement_key(account, stretch.base + at as u64);
                     let mut value = W(Vec::new());
-                    run::write_movement(&mut value, account, p);
+                    run::write_movement(&mut value, account, stretch.movement(at, account));
                     memory.push((key.to_vec(), value.0));
                 }
             }

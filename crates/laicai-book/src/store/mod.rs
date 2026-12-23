@@ -43,7 +43,7 @@ mod cache;
 mod checkpoint;
 pub mod disk;
 pub(crate) mod run;
-pub mod tree;
+mod tree;
 
 /// Why history could not be read or written.
 #[derive(Debug)]
@@ -248,7 +248,7 @@ pub(crate) struct Found {
     pub(crate) digest: Digest,
 }
 
-/// A run's pages, by way of the cache, which keeps them packed.
+/// A run's pages, by way of the cache.
 struct Cached<'a> {
     store: &'a Store,
     run: u64,
@@ -257,16 +257,17 @@ struct Cached<'a> {
 impl Pages for Cached<'_> {
     fn page(&self, at: u64, digest: &Digest) -> Result<Page, StoreError> {
         let cache = || self.store.cache.lock().map_err(|_| StoreError::Poisoned);
-        let run = self.store.direct(self.run);
         let held = cache()?.get(self.run, at);
-        let page = if let Some(page) = held {
-            page
-        } else {
-            let page = run.closed(at, digest)?;
-            cache()?.put(self.run, at, page.clone());
-            page
-        };
-        run.open(page, at)
+        if let Some(page) = held {
+            return Ok(page);
+        }
+        let page = self.store.direct(self.run).page(at, digest)?;
+        cache()?.put(self.run, at, page.clone());
+        Ok(page)
+    }
+
+    fn damaged(&self, at: u64) -> StoreError {
+        self.store.direct(self.run).damaged(at)
     }
 }
 
@@ -589,9 +590,8 @@ impl Store {
         let Some((least, greatest)) = ids.first().copied().zip(ids.last().copied()) else {
             return Ok(found);
         };
-        let (least, greatest) = (least.0.to_be_bytes(), greatest.0.to_be_bytes());
         for run in self.history[0].newest_first() {
-            if greatest < run.least || run.greatest < least {
+            if greatest.0 < run.least || run.greatest < least.0 {
                 continue;
             }
             let pages = Cached {
@@ -602,7 +602,8 @@ impl Store {
             let mut cursor = Table::Transfers.cursor(run);
             for id in &ids {
                 let key = id.0.to_be_bytes();
-                if key < run.least || run.greatest < key || !filter.may_hold(&key, &pages)? {
+                let within = run.least <= id.0 && id.0 <= run.greatest;
+                if !within || !filter.may_hold(&key, &pages)? {
                     continue;
                 }
                 cursor.at_most(&key, &pages)?;
@@ -616,15 +617,13 @@ impl Store {
         Ok(found)
     }
 
-    /// An account's movements that are on the disk, newest first.
-    pub(crate) fn past(&self, account: laicai_core::AccountId) -> Past<'_> {
+    /// An account's movements that are on the disk, newest first. `link` is
+    /// one more than the place of the newest of them, or zero.
+    pub(crate) fn past(&self, account: laicai_core::AccountId, link: u64) -> Past<'_> {
         Past {
             store: self,
             account,
-            runs: self.history[1]
-                .newest_first()
-                .collect::<Vec<_>>()
-                .into_iter(),
+            link,
             at: None,
         }
     }
@@ -687,38 +686,47 @@ pub(crate) type Row = (Vec<u8>, Vec<u8>);
 pub(crate) struct Past<'a> {
     store: &'a Store,
     account: laicai_core::AccountId,
-    runs: std::vec::IntoIter<&'a Run>,
-    at: Option<(Cached<'a>, Cursor)>,
+    link: u64,
+    /// The run the last movement was in, and the place in it.
+    at: Option<(&'a Run, Cursor)>,
 }
 
 impl Past<'_> {
-    fn step(&mut self) -> Result<Option<crate::Posting>, StoreError> {
-        loop {
-            if let Some((pages, cursor)) = &mut self.at
-                && let Some(row) = cursor.row()
-            {
-                let (account, posting) = run::movement(row);
-                if account == self.account {
-                    cursor.back(pages)?;
-                    return Ok(Some(posting));
-                }
+    fn step(&mut self, place: u64) -> Result<crate::Posting, StoreError> {
+        let holds = |run: &Run| run.least <= u128::from(place) && u128::from(place) <= run.greatest;
+        let pages = |run: &Run| Cached {
+            store: self.store,
+            run: run.id,
+        };
+        let key = run::movement_key(self.account, place);
+        let (run, cursor) = match &mut self.at {
+            // Movements of one account in one run lie side by side.
+            Some((run, cursor)) if holds(run) => {
+                cursor.back(&pages(run))?;
+                (*run, cursor)
             }
-            let Some(run) = self.runs.next() else {
-                return Ok(None);
-            };
-            let pages = Cached {
-                store: self.store,
-                run: run.id,
-            };
-            // Most accounts are in few runs, and most runs say so at once.
-            let mut filter = Filter::new(run::TRANSFERS.key, run.filter);
-            if !filter.may_hold(&self.account.0.to_be_bytes(), &pages)? {
-                continue;
+            at => {
+                let mut runs = self.store.history[1].newest_first();
+                let run = runs.find(|run| holds(run)).ok_or_else(|| lost(None))?;
+                let mut cursor = Table::Movements.cursor(run);
+                cursor.at_most(&key, &pages(run))?;
+                let (run, cursor) = at.insert((run, cursor));
+                (*run, cursor)
             }
-            let mut cursor = Table::Movements.cursor(run);
-            cursor.at_most(&run::movement_key(self.account, u64::MAX), &pages)?;
-            self.at = Some((pages, cursor));
-        }
+        };
+        let row = cursor.row().filter(|(found, _)| *found == key);
+        let row = row.ok_or_else(|| lost(Some(run)))?;
+        self.link = run::before(row);
+        Ok(run::movement(row).1)
+    }
+}
+
+/// A movement is not where another says it is, although every page is what
+/// was written: so what was written was wrong.
+fn lost(run: Option<&Run>) -> StoreError {
+    StoreError::Damaged {
+        file: run.map_or_else(|| checkpoint::NAME.to_owned(), |run| run::name(run.id)),
+        page: 0,
     }
 }
 
@@ -726,13 +734,12 @@ impl Iterator for Past<'_> {
     type Item = Result<crate::Posting, StoreError>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let step = self.step();
+        let step = self.step(self.link.checked_sub(1)?);
         if step.is_err() {
             // One error, and then nothing: the caller has been told.
-            self.runs = Vec::new().into_iter();
-            self.at = None;
+            self.link = 0;
         }
-        step.transpose()
+        Some(step)
     }
 }
 

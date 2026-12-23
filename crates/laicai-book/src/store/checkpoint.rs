@@ -20,7 +20,9 @@ use crate::model::Transfer;
 /// The file's name, and its name while it is being written.
 pub(crate) const NAME: &str = "checkpoint";
 pub(crate) const UNFINISHED: &str = "checkpoint.new";
-const MAGIC: u32 = u32::from_le_bytes(*b"LCK1");
+const MAGIC: u32 = u32::from_le_bytes(*b"LCK2");
+/// Its pages are packed in another way, and their movements not chained.
+const BEFORE: u32 = u32::from_le_bytes(*b"LCK1");
 
 /// See the module.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,8 +69,8 @@ impl Checkpoint {
                     w.u8(root.height);
                     w.u64(root.rows);
                 }
-                w.0.extend_from_slice(&run.least);
-                w.0.extend_from_slice(&run.greatest);
+                w.u128(run.least);
+                w.u128(run.greatest);
             }
         }
         let sum = Domain::Checkpoint.hash(&w.0);
@@ -125,8 +127,8 @@ impl Checkpoint {
                     filter: root()?,
                     movements: root()?,
                     accounts: root()?,
-                    least: r.take()?,
-                    greatest: r.take()?,
+                    least: r.u128()?,
+                    greatest: r.u128()?,
                 });
             }
             if at < levels {
@@ -147,7 +149,9 @@ impl Checkpoint {
         Ok(digest(&bytes))
     }
 
-    /// Reads the checkpoint, if there has been one, and its digest.
+    /// Reads the checkpoint, if there has been one, and its digest. One in
+    /// the format before this is as good as none: the journal has all of it,
+    /// and history is built again from there.
     pub(crate) fn read(disk: &dyn Disk) -> Result<Option<(Checkpoint, Digest)>, StoreError> {
         let damaged = || StoreError::Damaged {
             file: NAME.to_owned(),
@@ -158,6 +162,12 @@ impl Checkpoint {
         };
         let mut bytes = vec![0; usize::try_from(len).map_err(|_| damaged())?];
         disk.read(NAME, 0, &mut bytes)?;
+        if let Some((body, sum)) = bytes.split_last_chunk::<32>()
+            && Domain::Checkpoint.hash(body).0 == *sum
+            && body.starts_with(&BEFORE.to_le_bytes())
+        {
+            return Ok(None);
+        }
         let checkpoint = Checkpoint::decode(&bytes).ok_or_else(damaged)?;
         Ok(Some((checkpoint, digest(&bytes))))
     }

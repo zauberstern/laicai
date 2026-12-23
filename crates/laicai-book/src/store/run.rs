@@ -1,9 +1,14 @@
 //! A run: one stretch of settled history, sorted, in one file.
 //!
 //! It holds one table: transfers by identifier with a filter over them,
-//! movements by account and age with a filter over the accounts, or the
-//! accounts that changed with what they had become. A run is written either from a stretch the book has let go of
+//! movements by account and age, or the accounts that changed with what they
+//! had become. A run is written either from a stretch the book has let go of
 //! or by merging older runs, a bounded number of rows at a time.
+//!
+//! A movement knows the place in history of the one before it for the same
+//! account, and a run of movements knows which places it holds. So whoever
+//! reads an account's past goes from run to run without asking those that
+//! have none of it.
 
 use std::cmp::Reverse;
 use std::sync::Arc;
@@ -13,21 +18,82 @@ use laicai_core::{AccountId, CellId, Digest, TransferId};
 use super::StoreError;
 use super::disk::Disk;
 use super::tree::{
-    Builder, Cursor, FilterBuilder, Output, PAGE, Page, Pages, Root, Shape, is_meant, opened,
+    Builder, Cursor, FilterBuilder, Output, PAGE, Page, Pages, Root, Shape, is_meant,
 };
 use crate::book::{Posting, Segment, Settled};
 use crate::journal::{R, W};
 use crate::model::{Account, AccountFlags, Ledger, PendingState, Transfer, TransferFlags};
+use crate::packed::{Layout, Per};
 
 /// Transfers by identifier.
 pub(crate) const TRANSFERS: Shape = Shape {
     key: 16,
-    value: 108,
+    row: &Layout::of(
+        &Layout::list(
+            [
+                (16, Per::Row), // identifier
+                (16, Per::Row), // debit
+                (16, Per::Row), // credit
+                (16, Per::Row), // amount
+                (16, Per::Row), // reservation it is about
+                (16, Per::Row), // the caller's own
+                (4, Per::Row),  // ledger
+                (2, Per::Row),  // code
+                (1, Per::Row),  // flags
+                (8, Per::Row),  // timeout
+                (4, Per::Row),  // effective
+                (8, Per::Row),  // timestamp
+                (1, Per::Row),  // how it ended
+            ],
+            1,
+        ),
+        false,
+    ),
 };
 /// Movements by account and place in history.
-pub(crate) const MOVEMENTS: Shape = Shape { key: 24, value: 61 };
+pub(crate) const MOVEMENTS: Shape = Shape {
+    key: 24,
+    row: &Layout::of(
+        &Layout::list(
+            [
+                (16, Per::Thread), // account
+                (8, Per::Row),     // place
+                (16, Per::Placed), // transfer
+                (16, Per::Row),    // other account
+                (16, Per::Row),    // amount
+                (1, Per::Row),     // side
+                (4, Per::Row),     // effective
+                (8, Per::Placed),  // timestamp
+                (8, Per::Thread),  // the one before
+            ],
+            2,
+        ),
+        true,
+    ),
+};
 /// Accounts by identifier.
-pub(crate) const ACCOUNTS: Shape = Shape { key: 16, value: 91 };
+pub(crate) const ACCOUNTS: Shape = Shape {
+    key: 16,
+    row: &Layout::of(
+        &Layout::list(
+            [
+                (16, Per::Row), // identifier
+                (4, Per::Row),  // cell
+                (4, Per::Row),  // ledger
+                (2, Per::Row),  // code
+                (1, Per::Row),  // flags
+                (16, Per::Row), // debits pending
+                (16, Per::Row), // debits posted
+                (16, Per::Row), // credits pending
+                (16, Per::Row), // credits posted
+                (8, Per::Row),  // timestamp
+                (8, Per::Row),  // latest movement
+            ],
+            1,
+        ),
+        false,
+    ),
+};
 
 /// Written in one go.
 const CHUNK: usize = 256 << 10;
@@ -40,14 +106,14 @@ pub(crate) struct Run {
     pub(crate) id: u64,
     pub(crate) pages: u64,
     pub(crate) transfers: Root,
-    /// Over the identifiers of its transfers, or the accounts its movements
-    /// are of.
+    /// Over the identifiers of its transfers.
     pub(crate) filter: Root,
     pub(crate) movements: Root,
     pub(crate) accounts: Root,
-    /// The range its transfers' identifiers lie in.
-    pub(crate) least: [u8; 16],
-    pub(crate) greatest: [u8; 16],
+    /// The range its transfers' identifiers lie in, or its movements'
+    /// places, of which it then has every one.
+    pub(crate) least: u128,
+    pub(crate) greatest: u128,
 }
 
 /// What a run's file is called.
@@ -62,8 +128,7 @@ pub(crate) struct Direct<'a> {
 }
 
 impl Direct<'_> {
-    /// A page as it lies on the disk.
-    pub(crate) fn closed(&self, at: u64, digest: &Digest) -> Result<Page, StoreError> {
+    fn read(&self, at: u64, digest: &Digest) -> Result<Page, StoreError> {
         let mut page = [0; PAGE];
         self.disk
             .read(&name(self.run), at * PAGE as u64, &mut page)?;
@@ -73,20 +138,16 @@ impl Direct<'_> {
             Err(self.damaged(at))
         }
     }
+}
 
-    pub(crate) fn open(&self, page: Page, at: u64) -> Result<Page, StoreError> {
-        opened(page).ok_or_else(|| self.damaged(at))
+impl Pages for Direct<'_> {
+    fn page(&self, at: u64, digest: &Digest) -> Result<Page, StoreError> {
+        self.read(at, digest)
     }
 
     fn damaged(&self, at: u64) -> StoreError {
         let file = name(self.run);
         StoreError::Damaged { file, page: at }
-    }
-}
-
-impl Pages for Direct<'_> {
-    fn page(&self, at: u64, digest: &Digest) -> Result<Page, StoreError> {
-        self.open(self.closed(at, digest)?, at)
     }
 }
 
@@ -195,6 +256,11 @@ impl Merged {
         self.runs[self.at?].1.row()
     }
 
+    /// The same, key and value in one.
+    fn whole(&self) -> Option<&[u8]> {
+        self.runs[self.at?].1.whole()
+    }
+
     fn advance(&mut self, run: usize, disk: &dyn Disk) -> Result<(), StoreError> {
         let (id, cursor) = &mut self.runs[run];
         cursor.next(&Direct { disk, run: *id })?;
@@ -241,7 +307,9 @@ pub(crate) fn accounts(
     };
     let bounds = Table::Accounts.cursor(largest).divide(readers, &pages)?;
     let read = |part: usize| {
-        let from = part.checked_sub(1).map_or(&[][..], |at| &bounds[at]);
+        let from = part
+            .checked_sub(1)
+            .map_or(&[0; ACCOUNTS.key][..], |at| &bounds[at]);
         let mut rows = Merged::from(Table::Accounts, runs.iter(), from, disk)?;
         let mut some = Vec::new();
         while let Some(row) = rows.row()
@@ -278,9 +346,8 @@ struct Writer {
     filter: FilterBuilder,
     movements: Builder,
     accounts: Builder,
-    range: Option<([u8; 16], [u8; 16])>,
-    /// The account whose movements are being written.
-    last: Option<[u8; 16]>,
+    /// See [`Run::least`].
+    range: (u128, u128),
 }
 
 impl Writer {
@@ -294,30 +361,28 @@ impl Writer {
             filter: FilterBuilder::new(TRANSFERS.key),
             movements: Builder::new(MOVEMENTS),
             accounts: Builder::new(ACCOUNTS),
-            range: None,
-            last: None,
+            range: (u128::MAX, 0),
         }
     }
 
-    fn push(&mut self, table: Table, key: &[u8], value: &[u8]) {
+    fn push(&mut self, table: Table, row: &[u8]) {
         let out = &mut self.out;
-        match table {
+        let ranged = match table {
             Table::Transfers => {
-                let key16 = key.try_into().expect("sixteen bytes");
-                self.range = Some((self.range.map_or(key16, |(least, _)| least), key16));
+                let key = &row[..TRANSFERS.key];
                 self.filter.push(key, out);
-                self.transfers.push(key, value, out);
+                self.transfers.push(row, out);
+                wide(key)
             }
             Table::Movements => {
-                let account = key[..16].try_into().expect("sixteen bytes");
-                if self.last != Some(account) {
-                    self.last = Some(account);
-                    self.filter.push(&account, out);
-                }
-                self.movements.push(key, value, out);
+                self.movements.push(row, out);
+                let (_, place) = number(&row[..MOVEMENTS.key]);
+                u128::from(place)
             }
-            Table::Accounts => self.accounts.push(key, value, out),
-        }
+            Table::Accounts => return self.accounts.push(row, out),
+        };
+        let (least, greatest) = self.range;
+        self.range = (least.min(ranged), greatest.max(ranged));
     }
 
     /// Hands finished pages to the disk once there are enough of them.
@@ -346,7 +411,7 @@ impl Writer {
         let filter = filter.finish(&mut self.out);
         self.drain(disk, 0)?;
         disk.sync(&self.name)?;
-        let (least, greatest) = self.range.unwrap_or(([u8::MAX; 16], [0; 16]));
+        let (least, greatest) = self.range;
         Ok(Run {
             id: self.id,
             pages: self.out.pages,
@@ -426,9 +491,9 @@ impl Job {
                         None => merged.insert(Merged::new(*table, inputs.iter(), disk)?),
                     };
                     while rows > 0
-                        && let Some((key, value)) = from.row()
+                        && let Some(row) = from.whole()
                     {
-                        self.writer.push(*table, key, value);
+                        self.writer.push(*table, row);
                         from.next(disk)?;
                         self.writer.drain(disk, CHUNK)?;
                         rows -= 1;
@@ -453,7 +518,7 @@ impl Job {
 /// Writes rows of the table `order` is at. True once there are none left.
 fn write_frozen(segment: &Segment, order: &mut Order, rows: &mut u64, writer: &mut Writer) -> bool {
     // Used again for every row.
-    let mut value = W(Vec::with_capacity(TRANSFERS.value));
+    let mut row = W(Vec::with_capacity(TRANSFERS.row.width()));
     match order {
         Order::Start(Table::Transfers) => {
             let mut all: Vec<Settled> = segment.settled().cloned().collect();
@@ -478,27 +543,30 @@ fn write_frozen(segment: &Segment, order: &mut Order, rows: &mut u64, writer: &m
         }
         Order::Transfers(all) => {
             for settled in taken(all, rows) {
-                value.0.clear();
-                write_settled(&mut value, &settled);
-                let key = settled.transfer.id.0.to_be_bytes();
-                writer.push(Table::Transfers, &key, &value.0);
+                row.0.clear();
+                row.0
+                    .extend_from_slice(&settled.transfer.id.0.to_be_bytes());
+                write_settled(&mut row, &settled);
+                writer.push(Table::Transfers, &row.0);
             }
             all.is_empty()
         }
         Order::Movements(all) => {
             for (account, at) in taken(all, rows) {
-                value.0.clear();
-                write_movement(&mut value, account, segment.posting(at));
-                let key = movement_key(account, segment.base + at as u64);
-                writer.push(Table::Movements, &key, &value.0);
+                row.0.clear();
+                row.0
+                    .extend_from_slice(&movement_key(account, segment.base + at as u64));
+                write_movement(&mut row, account, segment.movement(at, account));
+                writer.push(Table::Movements, &row.0);
             }
             all.is_empty()
         }
         Order::Accounts(all) => {
             for account in taken(all, rows) {
-                value.0.clear();
-                write_account(&mut value, &account);
-                writer.push(Table::Accounts, &account.id.0.to_be_bytes(), &value.0);
+                row.0.clear();
+                row.0.extend_from_slice(&account.id.0.to_be_bytes());
+                write_account(&mut row, &account);
+                writer.push(Table::Accounts, &row.0);
             }
             all.is_empty()
         }
@@ -600,7 +668,8 @@ pub(crate) fn settled((key, value): (&[u8], &[u8])) -> Settled {
     read().expect("a row has all its bytes")
 }
 
-pub(crate) fn write_movement(w: &mut W, account: AccountId, p: &Posting) {
+/// `before` is one more than the place of the account's movement before.
+pub(crate) fn write_movement(w: &mut W, account: AccountId, (p, before): (&Posting, u64)) {
     let credited = p.credit == account;
     w.u128(p.transfer.0);
     w.u128(if credited { p.debit.0 } else { p.credit.0 });
@@ -608,6 +677,13 @@ pub(crate) fn write_movement(w: &mut W, account: AccountId, p: &Posting) {
     w.u8(u8::from(credited));
     w.u32(p.effective);
     w.u64(p.timestamp);
+    w.u64(before);
+}
+
+/// Where in history the movement before this one is; see [`write_movement`].
+pub(crate) fn before((_, value): (&[u8], &[u8])) -> u64 {
+    let before = value.last_chunk().expect("a row has all its bytes");
+    u64::from_le_bytes(*before)
 }
 
 pub(crate) fn movement((key, value): (&[u8], &[u8])) -> (AccountId, Posting) {
@@ -690,9 +766,9 @@ mod tests {
         for n in (0..count).step_by(step) {
             let mut account = Account::new(AccountId(n), CellId(1), Ledger(1), 1);
             account.timestamp = id;
-            let mut value = W(Vec::new());
-            write_account(&mut value, &account);
-            writer.push(Table::Accounts, &n.to_be_bytes(), &value.0);
+            let mut row = W(n.to_be_bytes().to_vec());
+            write_account(&mut row, &account);
+            writer.push(Table::Accounts, &row.0);
         }
         writer.finish(disk).unwrap()
     }

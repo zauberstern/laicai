@@ -6,9 +6,9 @@
 //! is written as soon as it is full, so building a tree of any size holds
 //! one page a level in memory.
 //!
-//! A page of rows is packed by column on the disk and laid out in full once
-//! read, so how many rows it holds depends on how alike they are, and nobody
-//! above this module can tell.
+//! A page of rows is packed by field, so how many it holds depends on how
+//! alike they are, and nobody above this module can tell. It is never
+//! unpacked: whoever wants a row has that row read out of it.
 //!
 //! A page carries no checksum of its own. Whoever points at a page knows its
 //! digest, so what is read is either exactly the page that was meant or an
@@ -16,71 +16,55 @@
 //! of the same name are all the same mistake. A root vouches for everything
 //! under it (Merkle, 1987; ZFS does this for a file system).
 
-use std::cmp::Ordering;
 use std::sync::Arc;
 
 use laicai_core::{Digest, Domain};
 
 use super::StoreError;
-use crate::planes::{self, Varying};
+use crate::packed::{Group, Layout, View};
 
 /// Bytes in a page.
-pub const PAGE: usize = 4096;
-/// Kind, bytes in a row if they are packed, rows.
+pub(crate) const PAGE: usize = 4096;
+/// Kind, a zero, rows.
 const HEADER: usize = 4;
 const ROWS: u8 = 1;
 const INDEX: u8 = 2;
 const FILTER: u8 = 3;
-/// Rows that vary little are read a whole page at a time all the same.
-const MOST_ROWS: usize = 1024;
 /// What an index row holds beside the key: a place and a digest.
 const POINTER: usize = 8 + 32;
 
 /// A page as read, shared with whoever else is reading it.
-pub type Page = Arc<[u8]>;
+pub(crate) type Page = Arc<[u8]>;
 
 /// How wide a row's two halves are. Keys compare as bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Shape {
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Shape {
     /// Bytes of the key.
-    pub key: usize,
-    /// Bytes of the value.
-    pub value: usize,
-}
-
-impl Shape {
-    const fn row(self) -> usize {
-        self.key + self.value
-    }
-
-    const fn index(self) -> Shape {
-        Shape {
-            key: self.key,
-            value: POINTER,
-        }
-    }
+    pub(crate) key: usize,
+    /// What a row, key and value, is made of.
+    pub(crate) row: &'static Layout,
 }
 
 /// The top of a tree, and everything needed to trust the rest of it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Root {
+pub(crate) struct Root {
     /// Where its page is, counted in pages from the start of the file.
-    pub page: u64,
+    pub(crate) page: u64,
     /// That page's digest.
-    pub digest: Digest,
+    pub(crate) digest: Digest,
     /// Levels of index above the rows.
-    pub height: u8,
+    pub(crate) height: u8,
     /// Rows, which is zero for a tree without any page.
-    pub rows: u64,
+    pub(crate) rows: u64,
 }
 
 /// Pages on their way to a file.
 #[derive(Debug, Default)]
-pub struct Output {
+pub(crate) struct Output {
     /// Pages finished and not yet taken.
-    pub bytes: Vec<u8>,
+    pub(crate) bytes: Vec<u8>,
     /// Pages finished in all.
-    pub pages: u64,
+    pub(crate) pages: u64,
 }
 
 impl Output {
@@ -95,144 +79,169 @@ fn digest(page: &[u8]) -> Digest {
     Domain::Page.hash(page)
 }
 
-/// A page being filled.
+/// A page of rows being filled.
+#[derive(Debug)]
+struct Leaf {
+    rows: Group,
+    /// Used again for every page.
+    page: Vec<u8>,
+}
+
+impl Leaf {
+    /// Hands the page over and starts another.
+    fn seal(&mut self, key: usize, out: &mut Output) -> (Vec<u8>, u64, Digest) {
+        let first = self.rows.rows()[..key].to_vec();
+        self.page.clear();
+        self.page.extend_from_slice(&header(ROWS, self.rows.len()));
+        self.rows.write(&mut self.page);
+        self.page.resize(PAGE, 0);
+        self.rows.clear();
+        let (page, digest) = out.add(&self.page);
+        (first, page, digest)
+    }
+}
+
+fn header(kind: u8, rows: usize) -> [u8; HEADER] {
+    let rows = u16::try_from(rows).expect("a page holds fewer");
+    let [low, high] = rows.to_le_bytes();
+    [kind, 0, low, high]
+}
+
+/// A page of index being filled.
 #[derive(Debug)]
 struct Filling {
     bytes: Vec<u8>,
     rows: usize,
-    /// Which columns vary, in a page that will be packed.
-    varying: Varying,
 }
 
 impl Filling {
-    fn new(kind: u8) -> Filling {
+    fn new() -> Filling {
         let mut bytes = Vec::with_capacity(PAGE);
-        bytes.extend_from_slice(&[kind, 0, 0, 0]);
-        Filling {
-            bytes,
-            rows: 0,
-            varying: Varying::default(),
-        }
+        bytes.extend_from_slice(&[0; HEADER]);
+        Filling { bytes, rows: 0 }
     }
 
-    /// Adds a row if there is room for it.
-    fn add(&mut self, key: &[u8], value: &[&[u8]]) -> bool {
-        let end = self.bytes.len();
+    /// Adds a pointer if there is room for it.
+    fn add(&mut self, key: &[u8], page: u64, digest: &Digest) -> bool {
+        if self.bytes.len() + key.len() + POINTER > PAGE {
+            return false;
+        }
         self.bytes.extend_from_slice(key);
-        for part in value {
-            self.bytes.extend_from_slice(part);
-        }
-        let fits = if self.bytes[0] == ROWS {
-            let (before, row) = self.bytes[HEADER..].split_at(end - HEADER);
-            let first = before.get(..row.len()).unwrap_or(row);
-            self.rows < MOST_ROWS
-                && self
-                    .varying
-                    .add_within(first, row, self.rows + 1, PAGE - HEADER)
-        } else {
-            self.bytes.len() <= PAGE
-        };
-        if fits {
-            self.rows += 1;
-        } else {
-            self.bytes.truncate(end);
-        }
-        fits
+        self.bytes.extend_from_slice(&page.to_le_bytes());
+        self.bytes.extend_from_slice(&digest.0);
+        self.rows += 1;
+        true
     }
 
     /// Hands the page over and starts another.
     fn seal(&mut self, key: usize, out: &mut Output) -> (Vec<u8>, u64, Digest) {
-        let rows = u16::try_from(self.rows).expect("a page holds fewer");
-        self.bytes[2..4].copy_from_slice(&rows.to_le_bytes());
+        self.bytes[..HEADER].copy_from_slice(&header(INDEX, self.rows));
         let first = self.bytes[HEADER..HEADER + key].to_vec();
-        if self.bytes[0] == ROWS {
-            let (header, rows) = self.bytes.split_at(HEADER);
-            let width = rows.len() / self.rows;
-            let mut packed = Vec::with_capacity(PAGE);
-            packed.extend_from_slice(header);
-            packed[1] = u8::try_from(width).expect("rows are narrower");
-            planes::pack_columns(rows, width, &self.varying, &mut packed);
-            self.varying.clear();
-            self.bytes = packed;
-        }
         self.bytes.resize(PAGE, 0);
         let (page, digest) = out.add(&self.bytes);
-        self.bytes[1] = 0;
         self.bytes.truncate(HEADER);
         self.rows = 0;
         (first, page, digest)
     }
 }
 
+/// The levels of index above some pages.
+#[derive(Debug)]
+struct Index {
+    key: usize,
+    /// The page being filled at each level, lowest first.
+    levels: Vec<Filling>,
+}
+
+impl Index {
+    fn new(key: usize) -> Index {
+        Index {
+            key,
+            levels: Vec::new(),
+        }
+    }
+
+    /// Points at a page of the level below `level`.
+    fn push(&mut self, level: usize, below: (Vec<u8>, u64, Digest), out: &mut Output) {
+        if self.levels.len() == level {
+            self.levels.push(Filling::new());
+        }
+        let (first, page, digest) = below;
+        if !self.levels[level].add(&first, page, &digest) {
+            let full = self.levels[level].seal(self.key, out);
+            self.push(level + 1, full, out);
+            let added = self.levels[level].add(&first, page, &digest);
+            assert!(added, "a page holds more than one row");
+        }
+    }
+
+    /// Writes what is left, given the last page below, and returns the root
+    /// over `rows` rows.
+    fn finish(mut self, last: (Vec<u8>, u64, Digest), rows: u64, out: &mut Output) -> Root {
+        let (mut top, mut height) = (last, 0);
+        while height < self.levels.len() {
+            self.push(height, top, out);
+            top = self.levels[height].seal(self.key, out);
+            height += 1;
+        }
+        let (_, page, digest) = top;
+        Root {
+            page,
+            digest,
+            height: u8::try_from(height).expect("a tree is a few levels high"),
+            rows,
+        }
+    }
+}
+
 /// Builds a tree.
 #[derive(Debug)]
-pub struct Builder {
-    shape: Shape,
-    /// The page being filled at each level, rows first.
-    levels: Vec<Filling>,
+pub(crate) struct Builder {
+    key: usize,
+    leaf: Leaf,
+    index: Index,
     rows: u64,
 }
 
 impl Builder {
     /// A tree without rows.
-    pub fn new(shape: Shape) -> Builder {
+    pub(crate) fn new(shape: Shape) -> Builder {
         Builder {
-            shape,
-            levels: Vec::new(),
+            key: shape.key,
+            leaf: Leaf {
+                rows: Group::new(shape.row),
+                page: Vec::new(),
+            },
+            index: Index::new(shape.key),
             rows: 0,
         }
     }
 
     /// Adds a row. Its key must be greater than the last one's.
-    pub fn push(&mut self, key: &[u8], value: &[u8], out: &mut Output) {
-        self.rows += 1;
-        self.push_at(0, key, &[value], out);
-    }
-
-    fn push_at(&mut self, level: usize, key: &[u8], value: &[&[u8]], out: &mut Output) {
-        if self.levels.len() == level {
-            let kind = if level == 0 { ROWS } else { INDEX };
-            self.levels.push(Filling::new(kind));
-        }
-        let filling = &mut self.levels[level];
+    pub(crate) fn push(&mut self, row: &[u8], out: &mut Output) {
         debug_assert!(
-            filling.rows == 0 || {
-                let row = key.len() + value.iter().map(|part| part.len()).sum::<usize>();
-                let last = filling.bytes.len() - row;
-                &filling.bytes[last..last + key.len()] < key
+            {
+                let last = self.leaf.rows.rows().rchunks_exact(row.len()).next();
+                last.is_none_or(|last| last[..self.key] < row[..self.key])
             },
             "rows arrive in order"
         );
-        if !filling.add(key, value) {
-            self.seal(level, out);
-            let added = self.levels[level].add(key, value);
+        if !self.leaf.rows.add(row, PAGE - HEADER) {
+            let full = self.leaf.seal(self.key, out);
+            self.index.push(0, full, out);
+            let added = self.leaf.rows.add(row, PAGE - HEADER);
             assert!(added, "a page holds more than one row");
         }
-    }
-
-    /// Writes out a level's page and points at it from the level above.
-    fn seal(&mut self, level: usize, out: &mut Output) {
-        let (first, page, digest) = self.levels[level].seal(self.shape.key, out);
-        self.push_at(level + 1, &first, &[&page.to_le_bytes(), &digest.0], out);
+        self.rows += 1;
     }
 
     /// Writes what is left and returns the root.
-    pub fn finish(mut self, out: &mut Output) -> Root {
-        if self.levels.is_empty() {
+    pub(crate) fn finish(mut self, out: &mut Output) -> Root {
+        if self.rows == 0 {
             return Root::default();
         }
-        let mut level = 0;
-        while level + 1 < self.levels.len() {
-            self.seal(level, out);
-            level += 1;
-        }
-        let (_, page, digest) = self.levels[level].seal(self.shape.key, out);
-        Root {
-            page,
-            digest,
-            height: u8::try_from(level).expect("a tree is a few levels high"),
-            rows: self.rows,
-        }
+        let last = self.leaf.seal(self.key, out);
+        self.index.finish(last, self.rows, out)
     }
 }
 
@@ -246,70 +255,59 @@ const PROBES: u64 = 7;
 /// are indexed by first key like any others, so that a filter need not be in
 /// memory to be used.
 #[derive(Debug)]
-pub struct FilterBuilder {
-    index: Builder,
+pub(crate) struct FilterBuilder {
+    index: Index,
     page: Vec<u8>,
     first: Vec<u8>,
+    /// Keys in the page being filled, and in all.
     keys: usize,
+    all: u64,
 }
 
 impl FilterBuilder {
     /// A filter over keys of `key` bytes.
-    pub fn new(key: usize) -> FilterBuilder {
-        let mut index = Builder::new(Shape { key, value: 0 });
-        // Level 0 is the pages of bits, and nothing is ever pushed there.
-        index.levels.push(Filling::new(FILTER));
+    pub(crate) fn new(key: usize) -> FilterBuilder {
         FilterBuilder {
-            index,
+            index: Index::new(key),
             page: Vec::new(),
             first: Vec::new(),
             keys: 0,
+            all: 0,
         }
     }
 
     /// Adds a key, greater than the last.
-    pub fn push(&mut self, key: &[u8], out: &mut Output) {
+    pub(crate) fn push(&mut self, key: &[u8], out: &mut Output) {
         if self.keys == PER_FILTER {
-            self.seal(out);
+            let full = self.seal(out);
+            self.index.push(0, full, out);
         }
         if self.keys == 0 {
             self.page.clear();
-            self.page.extend_from_slice(&[FILTER, 0, 0, 0]);
+            self.page.extend_from_slice(&header(FILTER, 0));
             self.page.resize(PAGE, 0);
             self.first = key.to_vec();
         }
         self.keys += 1;
-        self.index.rows += 1;
+        self.all += 1;
         for bit in bits(key) {
             self.page[HEADER + bit / 8] |= 1 << (bit % 8);
         }
     }
 
-    fn seal(&mut self, out: &mut Output) {
+    fn seal(&mut self, out: &mut Output) -> (Vec<u8>, u64, Digest) {
         let (page, digest) = out.add(&self.page);
         self.keys = 0;
-        self.index
-            .push_at(1, &self.first, &[&page.to_le_bytes(), &digest.0], out);
+        (std::mem::take(&mut self.first), page, digest)
     }
 
     /// Writes what is left and returns the root.
-    pub fn finish(mut self, out: &mut Output) -> Root {
+    pub(crate) fn finish(mut self, out: &mut Output) -> Root {
         if self.keys == 0 {
             return Root::default();
         }
-        self.seal(out);
-        let mut level = 1;
-        while level + 1 < self.index.levels.len() {
-            self.index.seal(level, out);
-            level += 1;
-        }
-        let (_, page, digest) = self.index.levels[level].seal(self.first.len(), out);
-        Root {
-            page,
-            digest,
-            height: u8::try_from(level).expect("a tree is a few levels high"),
-            rows: self.index.rows,
-        }
+        let last = self.seal(out);
+        self.index.finish(last, self.all, out)
     }
 }
 
@@ -340,51 +338,35 @@ fn mix(z: u64) -> u64 {
 }
 
 /// Where pages come from.
-pub trait Pages {
-    /// The page at `at`, [`opened`], which is refused unless `digest` is the
-    /// digest of what lies on the disk.
+pub(crate) trait Pages {
+    /// The page at `at`, which is refused unless `digest` is its digest.
     fn page(&self, at: u64, digest: &Digest) -> Result<Page, StoreError>;
+
+    /// What to say of a page that is not what it should be.
+    fn damaged(&self, at: u64) -> StoreError;
 }
 
 /// Whether `page` is what `wanted` is the digest of.
-pub fn is_meant(page: &[u8], wanted: &Digest) -> bool {
+pub(crate) fn is_meant(page: &[u8], wanted: &Digest) -> bool {
     digest(page) == *wanted
-}
-
-/// A page as it is worked with, from one as it lies on the disk: `None` if it
-/// is not one. Rows are laid out in full, and other pages are what they were.
-pub fn opened(page: Page) -> Option<Page> {
-    if page.first() != Some(&ROWS) {
-        return Some(page);
-    }
-    let (header, packed) = page.split_at_checked(HEADER)?;
-    let (width, rows) = (usize::from(header[1]), rows(&page));
-    let mut out = Vec::with_capacity(HEADER + width * rows);
-    out.extend_from_slice(header);
-    planes::unpack(packed, width, rows, &mut out)?;
-    Some(out.into())
 }
 
 fn rows(page: &[u8]) -> usize {
     usize::from(u16::from_le_bytes([page[2], page[3]]))
 }
 
-fn row(page: &[u8], shape: Shape, at: usize) -> &[u8] {
-    let from = HEADER + at * shape.row();
-    &page[from..from + shape.row()]
+/// Row `at` of a page of index over keys of `key` bytes.
+fn entry(page: &[u8], key: usize, at: usize) -> (&[u8], &[u8]) {
+    let from = HEADER + at * (key + POINTER);
+    page[from..from + key + POINTER].split_at(key)
 }
 
-/// How many of a page's rows have a key below `key`, or up to it.
-fn below(page: &[u8], shape: Shape, key: &[u8], including: bool) -> usize {
+/// How many of a page of index's rows have a key up to `key`.
+fn up_to(page: &[u8], key: &[u8]) -> usize {
     let (mut low, mut high) = (0, rows(page));
     while low < high {
         let middle = usize::midpoint(low, high);
-        let before = match row(page, shape, middle)[..shape.key].cmp(key) {
-            Ordering::Less => true,
-            Ordering::Equal => including,
-            Ordering::Greater => false,
-        };
-        if before {
+        if entry(page, key.len(), middle).0 <= key {
             low = middle + 1;
         } else {
             high = middle;
@@ -393,42 +375,54 @@ fn below(page: &[u8], shape: Shape, key: &[u8], including: bool) -> usize {
     low
 }
 
-fn pointer(page: &[u8], shape: Shape, at: usize) -> (u64, Digest) {
-    let value = &row(page, shape.index(), at)[shape.key..];
-    let (place, digest) = value.split_at(8);
+fn pointer(page: &[u8], key: usize, at: usize) -> (u64, Digest) {
+    let (place, digest) = entry(page, key, at).1.split_at(8);
     (
         u64::from_le_bytes(place.try_into().expect("eight bytes")),
         Digest(digest.try_into().expect("the rest is a digest")),
     )
 }
 
+/// A page of rows being read.
+#[derive(Clone, Debug)]
+struct Reading {
+    page: Page,
+    view: View,
+    at: usize,
+}
+
 /// A place in a tree, from which rows can be read in either direction.
 #[derive(Clone, Debug)]
-pub struct Cursor {
+pub(crate) struct Cursor {
     shape: Shape,
     root: Root,
-    /// The page at each level from the root down, and the row in it. Empty
-    /// when the cursor is past either end.
+    /// The page of index at each level from the root down, and the row in it.
     path: Vec<(Page, usize)>,
+    /// The page below them. None when the cursor is past either end.
+    leaf: Option<Reading>,
+    /// The row the cursor is at.
+    row: Vec<u8>,
 }
 
 impl Cursor {
     /// At no row yet.
-    pub fn new(shape: Shape, root: Root) -> Cursor {
+    pub(crate) fn new(shape: Shape, root: Root) -> Cursor {
         Cursor {
             shape,
             root,
             path: Vec::new(),
+            leaf: None,
+            row: vec![0; shape.row.width()],
         }
     }
 
     /// Goes to the first row.
-    pub fn first(&mut self, pages: &impl Pages) -> Result<(), StoreError> {
-        self.descend(pages, |_, _| 0)
+    pub(crate) fn first(&mut self, pages: &impl Pages) -> Result<(), StoreError> {
+        self.descend(pages, |_| Some(0), |_, _| Some(0))
     }
 
     /// Goes to the first row whose key is `key` or greater, if there is one.
-    pub fn at_least(&mut self, key: &[u8], pages: &impl Pages) -> Result<(), StoreError> {
+    pub(crate) fn at_least(&mut self, key: &[u8], pages: &impl Pages) -> Result<(), StoreError> {
         self.at_most(key, pages)?;
         match self.row() {
             None => self.first(pages),
@@ -439,7 +433,11 @@ impl Cursor {
 
     /// Keys that divide the rows into about `parts` equal parts, in order;
     /// fewer if the tree is small.
-    pub fn divide(&self, parts: usize, pages: &impl Pages) -> Result<Vec<Vec<u8>>, StoreError> {
+    pub(crate) fn divide(
+        &self,
+        parts: usize,
+        pages: &impl Pages,
+    ) -> Result<Vec<Vec<u8>>, StoreError> {
         let mut level = vec![(self.root.page, self.root.digest)];
         let mut firsts: Vec<Vec<u8>> = Vec::new();
         for _ in 0..self.root.height {
@@ -451,9 +449,8 @@ impl Cursor {
             for (at, digest) in level {
                 let page = pages.page(at, &digest)?;
                 for n in 0..rows(&page) {
-                    let first = &row(&page, self.shape.index(), n)[..self.shape.key];
-                    firsts.push(first.to_vec());
-                    next.push(pointer(&page, self.shape, n));
+                    firsts.push(entry(&page, self.shape.key, n).0.to_vec());
+                    next.push(pointer(&page, self.shape.key, n));
                 }
             }
             level = next;
@@ -468,64 +465,95 @@ impl Cursor {
     }
 
     /// Goes to the last row whose key is at most `key`, if there is one.
-    pub fn at_most(&mut self, key: &[u8], pages: &impl Pages) -> Result<(), StoreError> {
+    pub(crate) fn at_most(&mut self, key: &[u8], pages: &impl Pages) -> Result<(), StoreError> {
         // A search that begins where the last one ended skips the descent.
         // Looking a sorted batch of keys up costs little more than reading.
-        if let Some((leaf, _)) = self.path.last() {
-            let within = below(leaf, self.shape, key, true);
-            if within > 0 && within < rows(leaf) {
-                self.path.last_mut().expect("just seen").1 = within - 1;
+        if let Some(leaf) = &mut self.leaf {
+            let within = leaf.view.below(&leaf.page[HEADER..], key, true);
+            if within > 0 && within < leaf.view.rows() {
+                self.settle(within - 1);
                 return Ok(());
             }
         }
-        let shape = self.shape;
-        let mut none = false;
-        self.descend(pages, |page, leaf| {
-            let shape = if leaf { shape } else { shape.index() };
-            let n = below(page, shape, key, true);
-            none |= n == 0;
-            n.saturating_sub(1)
-        })?;
-        if none {
-            self.path.clear();
-        }
-        Ok(())
+        self.descend(
+            pages,
+            |page| up_to(page, key).checked_sub(1),
+            |view, page| view.below(page, key, true).checked_sub(1),
+        )
     }
 
+    /// Goes down from the root by the rows picked at each level, or to no
+    /// row if one picks none.
     fn descend(
         &mut self,
         pages: &impl Pages,
-        mut pick: impl FnMut(&[u8], bool) -> usize,
+        pick: impl Fn(&[u8]) -> Option<usize>,
+        pick_row: impl Fn(&mut View, &[u8]) -> Option<usize>,
     ) -> Result<(), StoreError> {
         self.path.clear();
+        self.leaf = None;
         if self.root.rows == 0 {
             return Ok(());
         }
         let (mut at, mut digest) = (self.root.page, self.root.digest);
-        for level in (0..=usize::from(self.root.height)).rev() {
+        for _ in 0..self.root.height {
             let page = pages.page(at, &digest)?;
-            let n = pick(&page, level == 0);
-            if level > 0 {
-                (at, digest) = pointer(&page, self.shape, n);
-            }
+            let Some(n) = pick(&page) else {
+                return Ok(());
+            };
+            (at, digest) = pointer(&page, self.shape.key, n);
             self.path.push((page, n));
+        }
+        self.open(pages, at, &digest, pick_row)
+    }
+
+    /// Goes to a page of rows, and to the one picked there.
+    fn open(
+        &mut self,
+        pages: &impl Pages,
+        at: u64,
+        digest: &Digest,
+        pick: impl FnOnce(&mut View, &[u8]) -> Option<usize>,
+    ) -> Result<(), StoreError> {
+        let page = pages.page(at, digest)?;
+        let view = Some(&page)
+            .filter(|page| page[0] == ROWS)
+            .and_then(|page| View::of(&page[HEADER..], self.shape.row, rows(page)));
+        let mut view = view.ok_or_else(|| pages.damaged(at))?;
+        if let Some(n) = pick(&mut view, &page[HEADER..]) {
+            self.leaf = Some(Reading { page, view, at: n });
+            self.settle(n);
         }
         Ok(())
     }
 
+    /// Reads row `at` of the page the cursor is in.
+    fn settle(&mut self, at: usize) {
+        if let Some(leaf) = &mut self.leaf {
+            leaf.at = at;
+            leaf.view.read(&leaf.page[HEADER..], at, &mut self.row);
+        }
+    }
+
     /// The row the cursor is at.
-    pub fn row(&self) -> Option<(&[u8], &[u8])> {
-        let (leaf, at) = self.path.last()?;
-        Some(row(leaf, self.shape, *at).split_at(self.shape.key))
+    pub(crate) fn row(&self) -> Option<(&[u8], &[u8])> {
+        self.leaf.as_ref()?;
+        Some(self.row.split_at(self.shape.key))
+    }
+
+    /// The same, key and value in one.
+    pub(crate) fn whole(&self) -> Option<&[u8]> {
+        self.leaf.as_ref()?;
+        Some(&self.row)
     }
 
     /// Goes one row on.
-    pub fn next(&mut self, pages: &impl Pages) -> Result<(), StoreError> {
+    pub(crate) fn next(&mut self, pages: &impl Pages) -> Result<(), StoreError> {
         self.step(pages, |at, rows| (at + 1 < rows).then_some(at + 1), |_| 0)
     }
 
     /// Goes one row back.
-    pub fn back(&mut self, pages: &impl Pages) -> Result<(), StoreError> {
+    pub(crate) fn back(&mut self, pages: &impl Pages) -> Result<(), StoreError> {
         self.step(pages, |at, _| at.checked_sub(1), |rows| rows - 1)
     }
 
@@ -535,7 +563,14 @@ impl Cursor {
         beside: impl Fn(usize, usize) -> Option<usize>,
         edge: impl Fn(usize) -> usize,
     ) -> Result<(), StoreError> {
-        let full = self.path.len();
+        let Some(leaf) = &self.leaf else {
+            return Ok(());
+        };
+        if let Some(next) = beside(leaf.at, leaf.view.rows()) {
+            self.settle(next);
+            return Ok(());
+        }
+        self.leaf = None;
         // Up to the lowest level that has a neighbour, and down its side.
         while let Some((page, at)) = self.path.last_mut() {
             if let Some(next) = beside(*at, rows(page)) {
@@ -544,9 +579,11 @@ impl Cursor {
             }
             self.path.pop();
         }
-        while !self.path.is_empty() && self.path.len() < full {
-            let (page, at) = self.path.last().expect("not empty");
-            let (place, digest) = pointer(page, self.shape, *at);
+        while let Some((page, at)) = self.path.last() {
+            let (place, digest) = pointer(page, self.shape.key, *at);
+            if self.path.len() == usize::from(self.root.height) {
+                return self.open(pages, place, &digest, |view, _| Some(edge(view.rows())));
+            }
             let below = pages.page(place, &digest)?;
             let at = edge(rows(&below));
             self.path.push((below, at));
@@ -557,7 +594,7 @@ impl Cursor {
 
 /// Asks a filter about keys, which are best asked for in order.
 #[derive(Debug)]
-pub struct Filter {
+pub(crate) struct Filter {
     key: usize,
     root: Root,
     held: Option<Stretch>,
@@ -574,7 +611,7 @@ struct Stretch {
 
 impl Filter {
     /// A filter over keys of `key` bytes.
-    pub fn new(key: usize, root: Root) -> Filter {
+    pub(crate) fn new(key: usize, root: Root) -> Filter {
         Filter {
             key,
             root,
@@ -583,7 +620,7 @@ impl Filter {
     }
 
     /// False if `key` is certainly not among the keys.
-    pub fn may_hold(&mut self, key: &[u8], pages: &impl Pages) -> Result<bool, StoreError> {
+    pub(crate) fn may_hold(&mut self, key: &[u8], pages: &impl Pages) -> Result<bool, StoreError> {
         let fits =
             |s: &Stretch| s.from.as_slice() <= key && s.to.as_deref().is_none_or(|to| key < to);
         if !self.held.as_ref().is_some_and(fits) {
@@ -599,23 +636,19 @@ impl Filter {
         if self.root.rows == 0 {
             return Ok(None);
         }
-        let shape = Shape {
-            key: self.key,
-            value: 0,
-        };
         let (mut at, mut digest) = (self.root.page, self.root.digest);
         let (mut from, mut to) = (Vec::new(), None);
         for _ in 0..self.root.height {
             let page = pages.page(at, &digest)?;
-            let n = below(&page, shape.index(), key, true);
+            let n = up_to(&page, key);
             let Some(chosen) = n.checked_sub(1) else {
                 return Ok(None);
             };
-            from = row(&page, shape.index(), chosen)[..self.key].to_vec();
+            from = entry(&page, self.key, chosen).0.to_vec();
             if n < rows(&page) {
-                to = Some(row(&page, shape.index(), n)[..self.key].to_vec());
+                to = Some(entry(&page, self.key, n).0.to_vec());
             }
-            (at, digest) = pointer(&page, shape, chosen);
+            (at, digest) = pointer(&page, self.key, chosen);
         }
         Ok(Some(Stretch {
             page: pages.page(at, &digest)?,
@@ -628,18 +661,25 @@ impl Filter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::packed::Per;
 
-    const SHAPE: Shape = Shape { key: 4, value: 60 };
+    const PLAIN: (usize, Per) = (4, Per::Row);
+    const SHAPE: Shape = Shape {
+        key: 4,
+        row: &Layout::of(&Layout::list([PLAIN, PLAIN, (16, Per::Row)], 1), false),
+    };
 
     impl Pages for Output {
         fn page(&self, at: u64, digest: &Digest) -> Result<Page, StoreError> {
             let from = usize::try_from(at).unwrap() * PAGE;
             let page = &self.bytes[from..from + PAGE];
-            let meant = is_meant(page, digest).then(|| opened(page.into()));
-            meant.flatten().ok_or(StoreError::Damaged {
-                file: String::new(),
-                page: at,
-            })
+            let meant = is_meant(page, digest).then(|| page.into());
+            meant.ok_or_else(|| self.damaged(at))
+        }
+
+        fn damaged(&self, page: u64) -> StoreError {
+            let file = String::new();
+            StoreError::Damaged { file, page }
         }
     }
 
@@ -650,7 +690,9 @@ mod tests {
         let mut filter = FilterBuilder::new(4);
         for i in 0..n {
             let key = (2 * i + 1).to_be_bytes();
-            tree.push(&key, &[u8::try_from(i % 251).unwrap(); 60], &mut out);
+            // Wide enough that a tree of a few thousand has three levels.
+            let noise = Domain::Page.hash(&key).0;
+            tree.push(&[&key[..], &noise[..20]].concat(), &mut out);
             filter.push(&key, &mut out);
         }
         let (tree, filter) = (tree.finish(&mut out), filter.finish(&mut out));
