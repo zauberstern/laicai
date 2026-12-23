@@ -248,7 +248,7 @@ impl Sim {
             let tool = question.tool.name();
             let (world, _) = fixture::office();
             let again = past::reproduce(world, &self.history, &question, at, &answer, keys);
-            if !matches!(again, Again::Same { .. }) {
+            if !matches!(again, Again::Same { late: false, .. }) {
                 self.violation(format!(
                     "{tool}: the answer of tick {tick} does not reproduce"
                 ));

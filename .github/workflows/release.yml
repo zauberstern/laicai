@@ -53,10 +53,6 @@ jobs:
           - { os: macos-15, target: aarch64-apple-darwin }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
     env:
       TARGET: ${{ matrix.target }}
     steps:
@@ -74,22 +70,16 @@ jobs:
           "./laicai-$TARGET" attacks
       - name: Rebuild twice elsewhere and compare
         run: test "$(scripts/reproduce.sh)" = "$(cut -d' ' -f1 "laicai-$TARGET.sha256")"
-      - uses: actions/attest-build-provenance@v4
-        if: github.ref_type == 'tag'
-        with:
-          subject-path: laicai-${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
           name: laicai-${{ matrix.target }}
           path: laicai-${{ matrix.target }}*
           if-no-files-found: error
 
-  draft:
+  bundle:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
@@ -109,8 +99,35 @@ jobs:
         run: |
           (cd dist && shasum -a 256 -c ./*.sha256)
           ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist
+          if-no-files-found: error
+
+  # The only job that may sign or write, and it exists only for a tag: a
+  # rehearsal runs a pull request's code and is never given the means.
+  draft:
+    if: github.ref_type == 'tag'
+    needs: bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/laicai-*
+            !dist/*.sha256
       - name: Draft the release
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
