@@ -19,8 +19,11 @@
 //! loop over a holding's leaves reads two flat, contiguous arrays.
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
-use laicai_core::{Digest, Domain, InstrumentId, IssuerId, Ppb, money::allocate};
+use laicai_core::{Digest, Domain, InstrumentId, IssuerId, Ppb};
 
 /// What an instrument is, as far as look-through cares.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +71,8 @@ pub struct Graph {
     /// Instruments whose flattening reads instrument `i`: the reverse edges,
     /// used to find what an edit to one fund invalidates.
     parents: Vec<Vec<u32>>,
+    /// Every instrument, after all it holds.
+    order: Vec<u32>,
     digest: Digest,
 }
 
@@ -108,86 +113,86 @@ impl Sparse {
 }
 
 impl Graph {
-    /// Validates and flattens a graph.
+    /// Validates and flattens a graph, on as many cores as there are.
     pub fn build(nodes: BTreeMap<InstrumentId, Node>) -> Result<Graph, GraphError> {
+        Graph::build_on(nodes, 0)
+    }
+
+    /// The same with `workers` threads; zero means one per available core.
+    /// The graph does not depend on how many there are.
+    pub fn build_on(
+        nodes: BTreeMap<InstrumentId, Node>,
+        workers: usize,
+    ) -> Result<Graph, GraphError> {
         let ids: Vec<InstrumentId> = nodes.keys().copied().collect();
-        let index: BTreeMap<InstrumentId, u32> = ids
-            .iter()
-            .enumerate()
-            .map(|(i, id)| {
-                (
-                    *id,
-                    u32::try_from(i).expect("fewer than 4 billion instruments"),
-                )
+        let edges = Edges::resolve(&ids, &nodes)?;
+        let mut parents = edges.parents();
+        let levels = levels(&ids, &edges, &parents)?;
+        for held_by in &mut parents {
+            held_by.dedup();
+        }
+
+        let leaves = nodes.values().filter_map(|node| match node {
+            Node::Leaf(issuer) => Some(*issuer),
+            Node::Fund(_) => None,
+        });
+        let mut slots: Vec<IssuerId> = leaves.chain([IssuerId::UNMAPPED]).collect();
+        slots.sort_unstable();
+        slots.dedup();
+        let slot = |issuer| dense(slots.binary_search(&issuer).expect("collected above"));
+        let flat: Vec<OnceLock<Leaves>> = nodes
+            .values()
+            .map(|node| match node {
+                Node::Leaf(issuer) => vec![(slot(*issuer), Ppb::ONE.0)].into(),
+                Node::Fund(_) => OnceLock::new(),
             })
             .collect();
-
-        let mut parents = vec![Vec::new(); ids.len()];
-        for (fund, node) in &nodes {
-            if let Node::Fund(parts) = node {
-                let mut total: i64 = 0;
-                for (child, w) in parts {
-                    let Some(&c) = index.get(child) else {
-                        return Err(GraphError::UnknownConstituent {
-                            fund: *fund,
-                            missing: *child,
-                        });
-                    };
-                    if w.0 < 0 {
-                        return Err(GraphError::BadWeights(*fund));
-                    }
-                    total = total.saturating_add(w.0);
-                    parents[c as usize].push(index[fund]);
-                }
-                if total > Ppb::ONE.0 {
-                    return Err(GraphError::BadWeights(*fund));
-                }
-            }
-        }
-        for p in &mut parents {
-            p.sort_unstable();
-            p.dedup();
-        }
-
-        let order = topological(&ids, &nodes, &index)?;
-        let mut flat: Vec<Vec<(IssuerId, i64)>> = vec![Vec::new(); ids.len()];
-        for i in order {
-            flat[i as usize] = flatten_one(&nodes[&ids[i as usize]], &index, &flat);
-        }
+        let work = Flatten {
+            edges: &edges,
+            flat: &flat,
+            slots: slots.len(),
+            unmapped: slot(IssuerId::UNMAPPED),
+        };
+        work.run(&levels, workers);
 
         let mut graph = Graph {
+            index: ids.iter().copied().zip(0..).collect(),
             nodes,
-            index,
             ids,
             flat_offsets: Vec::new(),
             flat_issuers: Vec::new(),
             flat_weights: Vec::new(),
             flat_slots: Vec::new(),
-            slots: Vec::new(),
+            slots,
             parents,
+            order: levels.concat(),
             digest: Digest::ZERO,
         };
-        graph.pack(&flat);
+        graph.pack(flat);
         graph.digest = graph.compute_digest();
         Ok(graph)
     }
 
-    fn pack(&mut self, flat: &[Vec<(IssuerId, i64)>]) {
-        self.slots = flat.iter().flatten().map(|(i, _)| *i).collect();
-        self.slots.sort_unstable();
-        self.slots.dedup();
+    fn pack(&mut self, flat: Vec<OnceLock<Leaves>>) {
+        let done = |leaves: OnceLock<Leaves>| leaves.into_inner().expect("every level is done");
+        let flat: Vec<Leaves> = flat.into_iter().map(done).collect();
+        let count = flat.iter().map(Vec::len).sum();
         self.flat_offsets = Vec::with_capacity(flat.len() + 1);
+        self.flat_issuers = Vec::with_capacity(count);
+        self.flat_weights = Vec::with_capacity(count);
+        self.flat_slots = Vec::with_capacity(count);
         self.flat_offsets.push(0);
-        for leaves in flat {
-            for (issuer, w) in leaves {
-                self.flat_issuers.push(*issuer);
+        for leaves in &flat {
+            for (slot, w) in leaves {
+                self.flat_issuers.push(self.slots[*slot as usize]);
                 self.flat_weights.push(*w);
-                let slot = self.slots.binary_search(issuer).expect("collected above");
-                self.flat_slots
-                    .push(u32::try_from(slot).expect("slot fits u32"));
+                self.flat_slots.push(*slot);
             }
-            let end = u32::try_from(self.flat_issuers.len()).expect("leaf count fits u32");
-            self.flat_offsets.push(end);
+            self.flat_offsets.push(dense(self.flat_issuers.len()));
+        }
+        // It was given a slot, the last one, in case a fund needed it.
+        if !self.flat_issuers.contains(&IssuerId::UNMAPPED) {
+            self.slots.pop();
         }
     }
 
@@ -379,17 +384,16 @@ impl Graph {
         &self,
         leaf: impl Fn(IssuerId) -> S::T,
     ) -> BTreeMap<InstrumentId, S::T> {
-        let order = topological(&self.ids, &self.nodes, &self.index).expect("validated at build");
         let mut values: Vec<Option<S::T>> = vec![None; self.ids.len()];
-        for i in order {
-            let v = match &self.nodes[&self.ids[i as usize]] {
+        for i in &self.order {
+            let v = match &self.nodes[&self.ids[*i as usize]] {
                 Node::Leaf(issuer) => leaf(*issuer),
                 Node::Fund(parts) => parts.iter().fold(S::zero(), |acc, (c, w)| {
                     let child = values[self.index[c] as usize].clone().expect("child first");
                     S::add(acc, S::mul(S::edge(*w), child))
                 }),
             };
-            values[i as usize] = Some(v);
+            values[*i as usize] = Some(v);
         }
         self.ids
             .iter()
@@ -435,48 +439,122 @@ impl Semiring for Reaches {
     }
 }
 
-/// Kahn's algorithm, children before parents. Ties are broken by dense
-/// index, so the order is a pure function of the graph.
-fn topological(
+/// An instrument's leaves while they are worked out: slots and weights.
+type Leaves = Vec<(u32, i64)>;
+
+fn dense(i: usize) -> u32 {
+    u32::try_from(i).expect("fewer than 4 billion instruments and leaves")
+}
+
+/// What each fund holds, by dense index, in one array.
+struct Edges {
+    offsets: Vec<usize>,
+    to: Vec<(u32, i64)>,
+}
+
+impl Edges {
+    /// Looks every constituent up once, and refuses what cannot be a fund.
+    fn resolve(
+        ids: &[InstrumentId],
+        nodes: &BTreeMap<InstrumentId, Node>,
+    ) -> Result<Edges, GraphError> {
+        // Numbers given out in turn need no search, only a table.
+        let most = ids.last().map_or(0, |id| id.0 as usize);
+        let mut table = Vec::new();
+        if most / 4 <= ids.len() {
+            table.resize(most + 1, None);
+            for (i, id) in ids.iter().enumerate() {
+                table[id.0 as usize] = Some(dense(i));
+            }
+        }
+        let place = |id: InstrumentId| {
+            if table.is_empty() {
+                ids.binary_search(&id).ok().map(dense)
+            } else {
+                *table.get(id.0 as usize)?
+            }
+        };
+        let mut edges = Edges {
+            offsets: vec![0],
+            to: Vec::new(),
+        };
+        for (fund, node) in nodes {
+            if let Node::Fund(parts) = node {
+                let mut total: i64 = 0;
+                for (child, w) in parts {
+                    let Some(c) = place(*child) else {
+                        return Err(GraphError::UnknownConstituent {
+                            fund: *fund,
+                            missing: *child,
+                        });
+                    };
+                    if w.0 < 0 {
+                        return Err(GraphError::BadWeights(*fund));
+                    }
+                    total = total.saturating_add(w.0);
+                    edges.to.push((c, w.0));
+                }
+                if total > Ppb::ONE.0 {
+                    return Err(GraphError::BadWeights(*fund));
+                }
+            }
+            edges.offsets.push(edges.to.len());
+        }
+        Ok(edges)
+    }
+
+    fn of(&self, i: usize) -> &[(u32, i64)] {
+        &self.to[self.offsets[i]..self.offsets[i + 1]]
+    }
+
+    fn len(&self) -> usize {
+        self.offsets.len() - 1
+    }
+
+    /// Who holds each instrument, in order, once for every time they do.
+    fn parents(&self) -> Vec<Vec<u32>> {
+        let mut parents = vec![Vec::new(); self.len()];
+        for i in 0..self.len() {
+            for (child, _) in self.of(i) {
+                parents[*child as usize].push(dense(i));
+            }
+        }
+        parents
+    }
+}
+
+/// Kahn's algorithm, a level at a time: everything in a level holds only
+/// what is in the levels before it, so a level can be worked out in any
+/// order and by any number of threads.
+fn levels(
     ids: &[InstrumentId],
-    nodes: &BTreeMap<InstrumentId, Node>,
-    index: &BTreeMap<InstrumentId, u32>,
-) -> Result<Vec<u32>, GraphError> {
-    let n = ids.len();
-    let mut pending_children = vec![0usize; n];
-    let mut parents: Vec<Vec<u32>> = vec![Vec::new(); n];
-    for (i, id) in ids.iter().enumerate() {
-        if let Node::Fund(parts) = &nodes[id] {
-            pending_children[i] = parts.len();
-            for (c, _) in parts {
-                parents[index[c] as usize].push(u32::try_from(i).expect("index fits"));
-            }
-        }
-    }
-    let mut ready: std::collections::BTreeSet<u32> = (0..n)
-        .filter(|i| pending_children[*i] == 0)
-        .map(|i| u32::try_from(i).expect("index fits"))
+    edges: &Edges,
+    parents: &[Vec<u32>],
+) -> Result<Vec<Vec<u32>>, GraphError> {
+    let mut pending: Vec<usize> = (0..edges.len()).map(|i| edges.of(i).len()).collect();
+    let mut level: Vec<u32> = (0..pending.len())
+        .filter(|i| pending[*i] == 0)
+        .map(dense)
         .collect();
-    let mut order = Vec::with_capacity(n);
-    while let Some(i) = ready.pop_first() {
-        order.push(i);
-        for &p in &parents[i as usize] {
-            pending_children[p as usize] -= 1;
-            if pending_children[p as usize] == 0 {
-                ready.insert(p);
+    let mut levels = Vec::new();
+    let mut ordered = 0;
+    while !level.is_empty() {
+        ordered += level.len();
+        let mut next = Vec::new();
+        for i in &level {
+            for p in &parents[*i as usize] {
+                pending[*p as usize] -= 1;
+                if pending[*p as usize] == 0 {
+                    next.push(*p);
+                }
             }
         }
+        levels.push(std::mem::replace(&mut level, next));
     }
-    if order.len() < n {
-        return Err(GraphError::Cycle(ring(
-            ids,
-            nodes,
-            index,
-            &pending_children,
-            &parents,
-        )));
+    if ordered < ids.len() {
+        return Err(GraphError::Cycle(ring(ids, edges, &pending, parents)));
     }
-    Ok(order)
+    Ok(levels)
 }
 
 /// The funds to blame for a cycle. Everything that holds a ring, at any
@@ -487,12 +565,11 @@ fn topological(
 /// rings.
 fn ring(
     ids: &[InstrumentId],
-    nodes: &BTreeMap<InstrumentId, Node>,
-    index: &BTreeMap<InstrumentId, u32>,
-    pending_children: &[usize],
+    edges: &Edges,
+    pending: &[usize],
     parents: &[Vec<u32>],
 ) -> Vec<InstrumentId> {
-    let mut stuck: Vec<bool> = pending_children.iter().map(|left| *left > 0).collect();
+    let mut stuck: Vec<bool> = pending.iter().map(|left| *left > 0).collect();
     let mut holders: Vec<usize> = parents
         .iter()
         .map(|held_by| held_by.iter().filter(|p| stuck[**p as usize]).count())
@@ -502,11 +579,8 @@ fn ring(
         .collect();
     while let Some(i) = outside.pop() {
         stuck[i] = false;
-        let Node::Fund(parts) = &nodes[&ids[i]] else {
-            continue;
-        };
-        for (child, _) in parts {
-            let c = index[child] as usize;
+        for (child, _) in edges.of(i) {
+            let c = *child as usize;
             if stuck[c] {
                 holders[c] -= 1;
                 if holders[c] == 0 {
@@ -521,56 +595,122 @@ fn ring(
         .collect()
 }
 
-fn flatten_one(
-    node: &Node,
-    index: &BTreeMap<InstrumentId, u32>,
-    flat: &[Vec<(IssuerId, i64)>],
-) -> Vec<(IssuerId, i64)> {
-    let parts = match node {
-        Node::Leaf(issuer) => return vec![(*issuer, Ppb::ONE.0)],
-        Node::Fund(parts) => parts,
-    };
-    // Exact contributions at scale 10^18 (weight times child weight), summed
-    // per issuer, then apportioned back to 10^9 so they total exactly 100%.
-    // Gathered and sorted, not kept in a map: a fund of a quarter of a
-    // million lines is one sort, not a quarter of a million insertions.
-    let mut exact: Vec<(IssuerId, i128)> = Vec::new();
-    let mut mapped: i64 = 0;
-    for (child, w) in parts {
-        mapped += w.0;
-        let leaves = &flat[index[child] as usize];
-        exact.extend(
-            leaves
-                .iter()
-                .map(|(issuer, cw)| (*issuer, i128::from(w.0) * i128::from(*cw))),
-        );
-    }
-    let residual = Ppb::ONE.0 - mapped;
-    if residual > 0 {
-        exact.push((
-            IssuerId::UNMAPPED,
-            i128::from(residual) * i128::from(Ppb::ONE.0),
-        ));
-    }
-    exact.sort_unstable_by_key(|(issuer, _)| *issuer);
-    exact.dedup_by(|later, kept| {
-        let same = later.0 == kept.0;
-        if same {
-            kept.1 += later.1;
+/// Constituents a level needs before a second thread is worth starting.
+const SHARED: usize = 4096;
+
+/// The flattening of every fund.
+struct Flatten<'a> {
+    edges: &'a Edges,
+    /// Each instrument's leaves, once its level is done.
+    flat: &'a [OnceLock<Leaves>],
+    slots: usize,
+    unmapped: u32,
+}
+
+/// What one thread adds up in: a total for every slot, zero unless the slot
+/// is among `touched`.
+struct Scratch {
+    totals: Vec<u64>,
+    touched: Vec<u32>,
+    rest: Vec<(u64, usize)>,
+}
+
+impl Scratch {
+    fn new(slots: usize) -> Scratch {
+        Scratch {
+            totals: vec![0; slots],
+            touched: Vec::new(),
+            rest: Vec::new(),
         }
-        same
-    });
-    exact.retain(|(_, v)| *v != 0);
-    let issuers: Vec<IssuerId> = exact.iter().map(|(issuer, _)| *issuer).collect();
-    let weights: Vec<i64> = exact
-        .iter()
-        .map(|(_, v)| i64::try_from(*v).expect("sum of products bounded by 10^18"))
-        .collect();
-    let shares = allocate(i128::from(Ppb::ONE.0), &weights).unwrap_or_default();
-    issuers
-        .into_iter()
-        .zip(shares)
-        .filter(|(_, s)| *s != 0)
-        .map(|(i, s)| (i, i64::try_from(s).expect("share of 10^9 fits i64")))
-        .collect()
+    }
+
+    fn add(&mut self, slot: u32, by: u64) {
+        let total = &mut self.totals[slot as usize];
+        if *total == 0 && by != 0 {
+            self.touched.push(slot);
+        }
+        *total += by;
+    }
+}
+
+impl Flatten<'_> {
+    fn run(&self, levels: &[Vec<u32>], workers: usize) {
+        let workers = match workers {
+            0 => thread::available_parallelism().map_or(1, usize::from),
+            n => n,
+        };
+        let mut scratch = vec![Scratch::new(self.slots)];
+        for level in levels {
+            let is_fund = |i: &&u32| self.flat[**i as usize].get().is_none();
+            let mut funds: Vec<u32> = level.iter().filter(is_fund).copied().collect();
+            let size = |i: &u32| self.edges.of(*i as usize).len();
+            if workers == 1 || funds.iter().map(size).sum::<usize>() < SHARED {
+                for i in funds {
+                    self.one(i, &mut scratch[0]);
+                }
+                continue;
+            }
+            // The largest first, so that nobody begins one as the others
+            // finish.
+            funds.sort_unstable_by_key(|i| std::cmp::Reverse(size(i)));
+            scratch.resize_with(workers, || Scratch::new(self.slots));
+            let next = AtomicUsize::new(0);
+            thread::scope(|scope| {
+                for scratch in &mut scratch {
+                    let (next, funds) = (&next, &funds);
+                    scope.spawn(move || {
+                        while let Some(i) = funds.get(next.fetch_add(1, Ordering::Relaxed)) {
+                            self.one(*i, scratch);
+                        }
+                    });
+                }
+            });
+        }
+    }
+
+    /// Flattens one fund, whose constituents are flat.
+    fn one(&self, fund: u32, scratch: &mut Scratch) {
+        const ONE: u64 = Ppb::ONE.0.unsigned_abs();
+        // Exact contributions at scale 10^18, a weight times a child's
+        // weight. A child's come to 10^9 and so do the fund's own, with what
+        // it leaves out, so the contributions come to 10^18 exactly.
+        let mut left_out = ONE;
+        for (child, weight) in self.edges.of(fund as usize) {
+            let weight = weight.unsigned_abs();
+            left_out -= weight;
+            let leaves = self.flat[*child as usize].get();
+            for (slot, share) in leaves.expect("a level below") {
+                scratch.add(*slot, weight * share.unsigned_abs());
+            }
+        }
+        scratch.add(self.unmapped, left_out * ONE);
+        let Scratch {
+            totals,
+            touched,
+            rest,
+        } = scratch;
+        touched.sort_unstable();
+        // Back to 10^9 by the largest remainder, as `money::allocate` does.
+        let mut left = ONE;
+        let mut leaves: Leaves = Vec::with_capacity(touched.len());
+        for (at, slot) in touched.drain(..).enumerate() {
+            let exact = std::mem::take(&mut totals[slot as usize]);
+            let share = exact / ONE;
+            left -= share;
+            rest.push((exact % ONE, at));
+            leaves.push((slot, share.cast_signed()));
+        }
+        let left = usize::try_from(left).expect("less than one for each leaf");
+        if left > 0 {
+            // Which have the largest matters, and not in what order.
+            let largest = |a: &(u64, usize), b: &(u64, usize)| b.0.cmp(&a.0).then(a.1.cmp(&b.1));
+            rest.select_nth_unstable_by(left - 1, largest);
+            for (_, at) in &rest[..left] {
+                leaves[*at].1 += 1;
+            }
+        }
+        rest.clear();
+        leaves.retain(|(_, share)| *share != 0);
+        self.flat[fund as usize].set(leaves).expect("once each");
+    }
 }
