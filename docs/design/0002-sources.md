@@ -134,6 +134,9 @@ waiting for a reason.
 **Parsing Gigabytes of JSON per Second** (Langdale & Lemire, 2019)
 - Took: the lesson that framing must be decided before parsing; lines are
   bounded before any JSON work.
+- Also: loops over bytes without a branch on what they hold, which the
+  compiler then does many at a time. That is how a row finds out whether it
+  still fits its page.
 - Left: SIMD parsing. Messages are kilobytes.
 
 ## The books
@@ -168,5 +171,8 @@ another thread costs is why single transfers stay on one.
 **Apache Polaris**: laicai has no SQL surface. Winand's rule that every index
 is paid for on every insert is why the order of accounts is kept apart from
 the index that finds them, and is touched only when one is opened. Polaris's credential vending
-informed the short-lived, narrowly scoped capability. The rest waits for
-the analytical export.
+informed the short-lived, narrowly scoped capability. What the three say of
+Parquet, that columns pack well because their values are alike, holds for a
+page of a ledger too, and DuckLake's remark that compaction competes with
+the writes is what [decision 0031](../decisions/0031-rows-are-packed-by-column.md)
+starts from. The rest waits for the analytical export.

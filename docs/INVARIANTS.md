@@ -284,7 +284,8 @@ lost end from a crash; D9 can.
 `book`: `no_flipped_bit_anywhere_is_taken_for_a_crash` (every bit of three
 journals), `a_crash_at_any_byte_keeps_what_was_whole_and_opens`,
 `blocks_reserved_and_never_written_are_a_crash`,
-`any_sectors_of_a_write_into_zeroed_space_may_be_missing` (every
+`any_sectors_of_a_write_into_zeroed_space_may_be_missing`,
+`no_group_holds_a_sector_of_zeros` (every
 combination), `damage_in_front_of_zeroed_space_is_no_crash`,
 `a_sector_lost_behind_a_later_batch_is_no_crash`,
 `what_is_left_of_a_later_batch_is_not_taken_for_the_rest_of_a_torn_one`,
@@ -361,7 +362,8 @@ not to how often they changed.
 `a_crash_at_any_step_leaves_the_same_book`,
 `no_flipped_bit_is_answered_from`,
 `a_restart_reads_the_accounts_and_not_their_history`,
-`however_many_read_the_accounts_they_read_the_same` · `sim`
+`however_many_read_the_accounts_they_read_the_same`,
+`rows_come_back_as_they_were` · `sim`
 
 **D11. History counts only if the signed log names it.** A checkpoint is
 written down, named in the log, and only when the log is on the disk does

@@ -33,6 +33,8 @@ Since then:
   it (`LCJ4`). Journals in the earlier formats are read and carried on. Do not open a new
   journal with an older build: it would take the new frames for a torn
   tail and cut them off.
+- Large batches in the journal are packed by column, which takes about a
+  sixth of the space.
 - `serve --history <dir>` keeps settled history on disk: sorted files of
   checksummed pages, merged in the background, and a checkpoint the signed
   log names. The time and memory the book needs to come back then follow

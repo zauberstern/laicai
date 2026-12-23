@@ -175,7 +175,10 @@ What is settled never changes, so it need not stay in memory. With
 thousand for files that are sorted, written once and merged in the
 background: a log-structured merge tree (O'Neil et al., 1996) whose files
 are B+-trees. Each parent page holds its children's digests, so what is
-read is what was written, up to a checkpoint the signed log names. The
+read is what was written, up to a checkpoint the signed log names. In a
+page the rows are packed by column, and a column that is the same in all
+of them is written once ([decision
+0031](../decisions/0031-rows-are-packed-by-column.md)). The
 accounts and the open reservations stay in memory, because every transfer
 needs them. A command's reads of the past happen before it changes
 anything, so a disk that fails leaves the book as it was. The files are

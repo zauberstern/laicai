@@ -28,3 +28,4 @@ superseded by a new page, never edited into agreeing with the present.
 | [0016](0016-the-log-is-the-commit-record.md) | The signed log is the commit record for the journal |
 | [0017](0017-settled-history-lives-on-disk.md) | Settled history lives on disk |
 | [0030](0030-five-upgrades-chosen-by-measurement.md) | Five upgrades to the book, chosen by measurement |
+| [0031](0031-rows-are-packed-by-column.md) | Rows are packed by column |
