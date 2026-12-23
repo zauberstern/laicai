@@ -12,6 +12,10 @@ const FILE: &str = include_str!("../../../examples/office.json");
 struct Detached;
 
 impl Host for Detached {
+    fn mark(&self) -> Option<laicai_book::Mark> {
+        None
+    }
+
     fn now(&mut self) -> u64 {
         0
     }
@@ -69,13 +73,13 @@ fn the_example_file_is_the_fictional_office() {
 
 #[test]
 fn it_answers_as_the_fixture_does() {
-    let (read, _) = office::load(FILE).expect("the example loads");
-    let (built, _) = fixture::office();
+    let read = || office::load(FILE).expect("the example loads").0;
+    let built = || fixture::office().0;
     for cell in [ADLER, BRANDT] {
         for tool in ["nav", "exposure", "custody", "private_assets"] {
             assert_eq!(
-                ask(read.clone(), cell, tool),
-                ask(built.clone(), cell, tool),
+                ask(read(), cell, tool),
+                ask(built(), cell, tool),
                 "{tool} of {cell:?}"
             );
         }
@@ -87,7 +91,7 @@ fn it_answers_as_the_fixture_does() {
         let latest = said["transactions"].as_array().unwrap()[..2].to_vec();
         (latest, said["documents"].clone())
     };
-    assert_eq!(since(read), since(built));
+    assert_eq!(since(read()), since(built()));
 }
 
 #[test]

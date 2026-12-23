@@ -35,6 +35,10 @@ impl Host for Shelf {
         self.archive.extend_from_slice(archive);
         Ok(())
     }
+
+    fn mark(&self) -> Option<laicai_book::Mark> {
+        None
+    }
 }
 
 /// An office with a price feed for everybody, whose `quote` may be called

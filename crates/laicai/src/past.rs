@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use laicai_book::{Book, Command, Journal, MemStorage};
+use laicai_book::{Command, Journal, MemStorage, PagedBook};
 use laicai_core::{CellId, CustodianId, Money, Units};
 use laicai_flow::Tool;
 use laicai_seal::archive;
@@ -26,11 +26,11 @@ pub(crate) fn report(args: &[String]) -> Result<(), String> {
     if !world.clients.contains_key(&cell) {
         return Err(format!("this office has no client {}", cell.0));
     }
-    let mut book = Book::new();
+    let mut book = PagedBook::default();
     for command in &commands {
-        book.execute(command);
+        book.execute(command).map_err(|e| e.to_string())?;
     }
-    book.check().map_err(|broken| {
+    book.memory().check().map_err(|broken| {
         format!("the journal replays to a book that does not hold: {broken:?}")
     })?;
 
@@ -39,7 +39,8 @@ pub(crate) fn report(args: &[String]) -> Result<(), String> {
         cell,
         on.unwrap_or(u32::MAX),
         known_at.unwrap_or(u64::MAX),
-    );
+    )
+    .map_err(|e| e.to_string())?;
     let mut out = format!(
         "client {}, {}, {}\n",
         cell.0,
@@ -51,10 +52,11 @@ pub(crate) fn report(args: &[String]) -> Result<(), String> {
         )),
         match known_at {
             None => "as known now".to_owned(),
-            Some(t) if t <= book.clock() => format!("as known when the book's clock read {t}"),
+            Some(t) if t <= book.memory().clock() =>
+                format!("as known when the book's clock read {t}"),
             Some(t) => format!(
                 "as known now: the book's clock reads {} and has not reached {t}, so this may still change",
-                book.clock()
+                book.memory().clock()
             ),
         },
     );
@@ -130,7 +132,8 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
         pseudonyms,
     };
     let asked = format!("`{}` for client {}", question.tool.name(), question.cell.0);
-    match past::reproduce(world, &commands, &question, at, &answer, &keys) {
+    let again = past::reproduce(world, &commands, &question, at, &answer, &keys);
+    match again.map_err(|e| e.to_string())? {
         Again::Same {
             commands,
             except,

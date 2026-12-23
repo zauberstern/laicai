@@ -41,7 +41,7 @@ impl Gateway {
     fn kept(&self) -> BTreeMap<InstrumentId, Vec<(CustodianId, i128)>> {
         let mut kept: BTreeMap<InstrumentId, Vec<(CustodianId, i128)>> = BTreeMap::new();
         let cell = self.session.grant.cell;
-        for account in self.world.book.accounts_between(chart::of(cell)) {
+        for account in self.book().accounts_between(chart::of(cell)) {
             let units = account.credit_balance();
             if account.code != code::POSITION || units == 0 {
                 continue;
@@ -58,8 +58,7 @@ impl Gateway {
     /// Cash the client has at each custodian, by currency.
     fn cash_kept(&self) -> BTreeMap<(CustodianId, Currency), i128> {
         let cell = self.session.grant.cell;
-        self.world
-            .book
+        self.book()
             .accounts_between(chart::of(cell))
             .filter(|account| account.code == code::CASH && account.credit_balance() != 0)
             .filter_map(|account| {
@@ -140,7 +139,7 @@ impl Gateway {
         self.session.facts.insert(Fact::from(total));
         Ok(json!({
             "total": amount(total), "currency": base.code(),
-            "custodians": custodians, "as_of": self.world.book.clock(),
+            "custodians": custodians, "as_of": self.book().clock(),
         }))
     }
 
@@ -156,7 +155,7 @@ impl Gateway {
         Ok(json!({
             "custodian": keeper.0, "name": self.keeper(keeper),
             "agreed": agreed, "clean": breaks.is_empty(), "breaks": breaks,
-            "as_of": self.world.book.clock(),
+            "as_of": self.book().clock(),
         }))
     }
 

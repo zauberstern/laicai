@@ -115,10 +115,17 @@ fn the_archive_says_who_asked_what_and_what_they_were_told() {
 
 #[test]
 fn a_proposal_that_gave_way_at_the_start_is_on_the_record_unasked() {
-    let dir = std::env::temp_dir().join(format!("laicai-gave-way-{}", std::process::id()));
+    gives_way(false);
+    gives_way(true);
+}
+
+/// With settled history on the disk, or without.
+fn gives_way(paged: bool) {
+    let dir = std::env::temp_dir().join(format!("laicai-gave-way-{paged}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = |name: &str| dir.join(name).to_str().unwrap().to_owned();
     let (office, archive, journal) = (file("office"), file("log"), file("journal"));
+    let history = file("history");
     let example = include_str!("../../../examples/office.json");
     std::fs::write(&office, example).unwrap();
     let serve = |tools: &str, asked: &str| {
@@ -130,16 +137,22 @@ fn a_proposal_that_gave_way_at_the_start_is_on_the_record_unasked() {
         let mut args = vec!["serve", "--demo-keys", "--office", &office];
         args.extend(["--token", token.trim()]);
         args.extend(files);
+        if paged {
+            args.extend(["--history", &history]);
+        }
         let (ok, answered, said) = laicai(&args, asked);
         assert!(ok, "{said}");
         answered
     };
-    let fee = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
-        "name": "propose_booking", "arguments": { "id": 7, "reading": {
-            "kind": "fee", "amount": "200000.00", "currency": "EUR",
-            "effective": "2026-05-15" } } } });
-    let answered = serve("propose_booking", &format!("{fee}\n"));
-    assert!(answered.contains("reserved"), "{answered}");
+    let propose = |id: u64, amount: &str| {
+        let fee = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "propose_booking", "arguments": { "id": id, "reading": {
+                "kind": "fee", "amount": amount, "currency": "EUR",
+                "effective": "2026-05-15" } } } });
+        let answered = serve("propose_booking", &format!("{fee}\n"));
+        assert!(answered.contains("reserved"), "{answered}");
+    };
+    propose(7, "200000.00");
 
     // The bank has since paid out more than the proposal leaves.
     let mut grown: Value = serde_json::from_str(example).unwrap();
@@ -148,8 +161,12 @@ fn a_proposal_that_gave_way_at_the_start_is_on_the_record_unasked() {
     std::fs::write(&office, grown.to_string()).unwrap();
     // Nobody asks this one anything.
     serve("nav", "");
+    // The hold stays gone after the next start too, which leaves room for
+    // this one, and is not let go twice.
+    propose(8, "140000.00");
     let log = std::fs::read(&archive).unwrap();
     let log = String::from_utf8_lossy(&log);
-    assert!(log.contains("gave way") && !log.contains(r#""at":0"#));
+    assert_eq!(log.matches("gave way").count(), 1);
+    assert!(!log.contains(r#""at":0"#));
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -13,6 +13,7 @@
 //! itself, and `laicai sim --seed <n>` replays it exactly.
 
 pub mod attacks;
+mod camera;
 pub mod fixture;
 pub mod rng;
 pub mod run;

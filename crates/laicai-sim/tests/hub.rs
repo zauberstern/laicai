@@ -19,6 +19,10 @@ struct Shelf {
 }
 
 impl Host for Shelf {
+    fn mark(&self) -> Option<laicai_book::Mark> {
+        None
+    }
+
     fn now(&mut self) -> u64 {
         self.now
     }

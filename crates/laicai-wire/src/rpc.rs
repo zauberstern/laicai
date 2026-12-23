@@ -15,7 +15,7 @@
 use std::io::{self, BufRead, Read, Write};
 use std::sync::Arc;
 
-use laicai_book::Command;
+use laicai_book::{Command, Mark};
 use laicai_flow::{Grant, KeySet, Tool, Trust};
 use serde_json::{Value, json};
 
@@ -219,6 +219,9 @@ impl Gateway {
             let reply = self.handle(message);
             self.vouch();
             host.persist(&self.take_archive(), &self.drain_commands())?;
+            if let Some(mark) = host.mark() {
+                self.settle(mark).map_err(io::Error::other)?;
+            }
             Ok(reply)
         })
     }
@@ -274,6 +277,11 @@ pub trait Host {
     ///
     /// Any failure to store them; the session ends without replying.
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()>;
+
+    /// Where the journal has got to, for a host that keeps one. Settled
+    /// history leaves memory only up to here, so a host with a journal that
+    /// says `None` keeps all of it there.
+    fn mark(&self) -> Option<Mark>;
 }
 
 fn skip_line(input: &mut impl BufRead) -> io::Result<()> {

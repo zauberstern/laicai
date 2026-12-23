@@ -267,7 +267,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
         custodians,
         annotations: BTreeMap::new(),
         documents: BTreeMap::new(),
-        book: Book::new(),
+        book: Book::new().into(),
     };
     let mut opening = Opening {
         book: Book::new(),
@@ -299,7 +299,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
         }
     }
     world.estate = Estate::build(stakes).or_else(|e| wrong("office.clients", format!("{e:?}")))?;
-    world.book = opening.book;
+    world.book = opening.book.into();
     world.unfunded = opening.unfunded;
     Ok((world, opening.commands))
 }
@@ -1062,7 +1062,7 @@ mod tests {
         for command in &commands {
             replayed.execute(command);
         }
-        assert_eq!(replayed.digest(), world.book.digest());
+        assert_eq!(replayed.digest(), world.book.digest().expect("in memory"));
         assert_eq!(world.labels["country"][&IssuerId(1)], "GB");
         assert!(!world.labels.contains_key("sector"));
     }

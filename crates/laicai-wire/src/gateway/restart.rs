@@ -14,9 +14,9 @@
 //! client whose opening changed is refused, because the journal has
 //! already said what they opened with and the book was built on it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use laicai_book::{Book, Command, Transfer};
+use laicai_book::{Account, Book, Command, PagedBook, Transfer};
 use laicai_core::{AccountId, CellId, CustodianId, Digest, Domain, TransferId};
 use laicai_flow::Actor;
 use laicai_gate::{self as gate, Proposal, Reserved, Route};
@@ -101,8 +101,25 @@ impl Gateway {
         setup: &[Command],
         recorded: &[Command],
     ) -> Result<Vec<Command>, String> {
-        let Opened { lacking, gave_way } = self.world.resume(setup, recorded, self.now)?;
-        for (cell, id) in gave_way {
+        let opened = self.world.resume(setup, recorded, self.now)?;
+        Ok(self.take_up(opened))
+    }
+
+    /// Opens in the book, which is what the journal made it, whatever `setup`
+    /// has and it does not, and puts every reservation still open back before
+    /// a person. Returns the commands the journal lacks, in order.
+    ///
+    /// # Errors
+    ///
+    /// The book and `setup` tell different stories about a client.
+    pub fn open_office(&mut self, setup: &[Command]) -> Result<Vec<Command>, String> {
+        let opened = self.world.open_office(setup, self.now)?;
+        Ok(self.take_up(opened))
+    }
+
+    /// Logs what gave way and puts the rest back in the queue.
+    fn take_up(&mut self, opened: Opened) -> Vec<Command> {
+        for (cell, id) in opened.gave_way {
             let event = json!({
                 "event": "gave way", "cell": cell.0, "reservation": id, "at": self.now,
                 "reason": "the office file has a line that needs the money",
@@ -110,13 +127,13 @@ impl Gateway {
             self.note(cell, b"gave way", &event);
         }
         self.reopen();
-        Ok(lacking)
+        opened.lacking
     }
 
     /// Puts every reservation the book still holds back in the queue.
     fn reopen(&mut self) {
         let mut recalled = std::mem::take(&mut self.recalled);
-        for ((cell, id), legs) in gate::still_open(&self.world.book) {
+        for ((cell, id), legs) in gate::still_open(self.world.book.memory()) {
             let explained = recalled.remove(&(cell, id)).and_then(|event| {
                 let reserved = self.explain(cell, id, &event, legs.clone())?;
                 Some(Waiting {
@@ -190,29 +207,40 @@ impl World {
         recorded: &[Command],
         now: u64,
     ) -> Result<Opened, String> {
-        let mut book = Book::new();
+        self.book = PagedBook::default();
         for command in recorded {
-            book.execute(command);
+            self.book.execute(command).map_err(|e| e.to_string())?;
         }
-        let mut before = Openings::of(recorded.iter().filter(|c| opens(c)))?;
+        self.open_office(setup, now)
+    }
+
+    /// Opens in the book whatever `setup` has and it does not, at `now`, and
+    /// returns that; see [`Gateway::open_office`].
+    ///
+    /// What was opened before is read off the book and not the journal,
+    /// whose beginning is not read when there is a checkpoint.
+    ///
+    /// # Errors
+    ///
+    /// The book and `setup` tell different stories about a client.
+    pub fn open_office(&mut self, setup: &[Command], now: u64) -> Result<Opened, String> {
+        let mut before = Openings::of(&self.book)?;
         let mut renamed = BTreeMap::new();
         let mut next = before.highest;
         let mut lacking = Vec::new();
         let mut gave_way = Vec::new();
         for command in setup {
             let cell = cell_of(command)?;
-            match before.next(cell) {
-                Some(done) if plain(done) == plain(command) => {
-                    renamed.extend(ids(command).zip(ids(done)));
-                }
-                Some(_) => {
+            match before.next(cell, command) {
+                Next::Same(done) => renamed.extend(ids(command).zip(done)),
+                Next::Different => {
                     return Err(format!(
                         "client {} opened differently when this journal was begun; the journal \
                          is the book, so what changed since belongs in it as a booking",
                         cell.0
                     ));
                 }
-                None => {
+                Next::Nothing => {
                     let mut command = command.clone();
                     if let Command::CreateTransfers { transfers, .. } = &mut command {
                         for transfer in transfers {
@@ -221,7 +249,7 @@ impl World {
                             transfer.id = TransferId(next);
                         }
                     }
-                    let (booked, gone) = make_room(&mut book, cell, command, now)?;
+                    let (booked, gone) = make_room(&mut self.book, cell, command, now)?;
                     lacking.extend(booked);
                     gave_way.extend(gone.into_iter().map(|id| (cell, id)));
                 }
@@ -238,7 +266,6 @@ impl World {
             .into_iter()
             .map(|(id, said)| (renamed.get(&id).copied().unwrap_or(id), said))
             .collect();
-        self.book = book;
         Ok(Opened { lacking, gave_way })
     }
 }
@@ -247,29 +274,29 @@ impl World {
 /// proposals if it takes that. Returns what was booked, in order, and the
 /// proposals that went.
 fn make_room(
-    book: &mut Book,
+    book: &mut PagedBook,
     cell: CellId,
     mut command: Command,
     now: u64,
 ) -> Result<(Vec<Command>, Vec<u64>), String> {
     let (mut done, mut gone) = (Vec::new(), Vec::new());
     loop {
-        let clock = book.clock();
+        let clock = book.memory().clock();
         match &mut command {
             Command::CreateAccounts { now, .. }
             | Command::CreateTransfers { now, .. }
             | Command::Expire { now } => *now = clock,
         }
-        let reply = book.execute(&command);
+        let reply = book.execute(&command).map_err(|e| e.to_string())?;
         if reply.account_errors.is_empty() && reply.transfer_errors.is_empty() {
             done.push(command);
             return Ok((done, gone));
         }
         // A refused command moves the clock all the same.
-        let clock = book.clock();
+        let clock = book.memory().clock();
         let room = if now > clock {
             Command::Expire { now }
-        } else if let Some((id, legs)) = in_the_way(book, cell, &command) {
+        } else if let Some((id, legs)) = in_the_way(book.memory(), cell, &command) {
             gone.push(id);
             gate::release(&legs, clock)
         } else {
@@ -278,7 +305,7 @@ fn make_room(
                 cell.0, reply.account_errors, reply.transfer_errors
             ));
         };
-        let reply = book.execute(&room);
+        let reply = book.execute(&room).map_err(|e| e.to_string())?;
         if !reply.transfer_errors.is_empty() {
             return Err(format!(
                 "the book refused to let go: {:?}",
@@ -306,51 +333,102 @@ fn in_the_way(book: &Book, cell: CellId, command: &Command) -> Option<(u64, Vec<
         .map(|((_, id), legs)| (id, legs))
 }
 
-/// What a journal opened, client by client, in order.
-struct Openings<'a> {
-    of: BTreeMap<CellId, std::collections::VecDeque<&'a Command>>,
+/// What the book was opened with, client by client, in order.
+struct Openings {
+    accounts: BTreeMap<CellId, VecDeque<Account>>,
+    transfers: BTreeMap<CellId, VecDeque<Transfer>>,
     /// The highest transfer id an opening used.
     highest: u128,
 }
 
-impl<'a> Openings<'a> {
-    fn of(commands: impl Iterator<Item = &'a Command>) -> Result<Openings<'a>, String> {
+/// What the book has where an office's next opening command would be.
+enum Next {
+    /// The same, with transfers of these ids.
+    Same(Vec<TransferId>),
+    /// Something else, or only a part.
+    Different,
+    /// Nothing.
+    Nothing,
+}
+
+impl Openings {
+    /// Nothing an agent or a reviewer does creates an account, or a transfer
+    /// with so low an id.
+    fn of(book: &PagedBook) -> Result<Openings, String> {
+        let mut accounts: BTreeMap<CellId, Vec<Account>> = BTreeMap::new();
+        for account in book.memory().accounts() {
+            let of = accounts.entry(account.cell).or_default();
+            of.push(account.clone());
+        }
+        let in_order = |(cell, mut of): (CellId, Vec<Account>)| {
+            of.sort_unstable_by_key(|a| a.timestamp);
+            (cell, of.into())
+        };
         let mut openings = Openings {
-            of: BTreeMap::new(),
+            accounts: accounts.into_iter().map(in_order).collect(),
+            transfers: BTreeMap::new(),
             highest: 0,
         };
-        for command in commands {
-            let highest = ids(command).map(|id| id.0).max().unwrap_or(0);
-            openings.highest = openings.highest.max(highest);
+        let transfers = book.transfers_below(TransferId(PROPOSALS_FROM));
+        for transfer in transfers.map_err(|e| e.to_string())? {
+            openings.highest = transfer.id.0;
+            let cell = owner(transfer.debit);
             openings
-                .of
-                .entry(cell_of(command)?)
+                .transfers
+                .entry(cell)
                 .or_default()
-                .push_back(command);
+                .push_back(transfer);
         }
         Ok(openings)
     }
 
-    fn next(&mut self, cell: CellId) -> Option<&'a Command> {
-        self.of.get_mut(&cell)?.pop_front()
+    fn next(&mut self, cell: CellId, command: &Command) -> Next {
+        match command {
+            Command::CreateAccounts { accounts, .. } => {
+                let same = |a: &Account, b: &Account| {
+                    (a.id, a.cell, a.ledger, a.code, a.flags)
+                        == (b.id, b.cell, b.ledger, b.code, b.flags)
+                };
+                take(self.accounts.entry(cell).or_default(), accounts, same)
+                    .map_or_else(|other| other, |_| Next::Same(Vec::new()))
+            }
+            Command::CreateTransfers { transfers, .. } => {
+                let same = |a: &Transfer, b: &Transfer| plain(a) == plain(b);
+                take(self.transfers.entry(cell).or_default(), transfers, same).map_or_else(
+                    |other| other,
+                    |done| Next::Same(done.iter().map(|t| t.id).collect()),
+                )
+            }
+            Command::Expire { .. } => Next::Nothing,
+        }
     }
 
     fn unread(&self) -> Option<CellId> {
-        self.of
-            .iter()
-            .find(|(_, left)| !left.is_empty())
-            .map(|(cell, _)| *cell)
+        let accounts = self.accounts.iter().filter(|(_, left)| !left.is_empty());
+        let transfers = self.transfers.iter().filter(|(_, left)| !left.is_empty());
+        let cells = accounts.map(|(cell, _)| cell);
+        cells.chain(transfers.map(|(cell, _)| cell)).min().copied()
     }
 }
 
-/// Whether a command is of the kind that opens an office. Nothing an agent
-/// or a reviewer does creates an account, or a transfer with so low an id.
-fn opens(command: &Command) -> bool {
-    match command {
-        Command::CreateAccounts { .. } => true,
-        Command::CreateTransfers { .. } => ids(command).all(|id| id.0 < PROPOSALS_FROM),
-        Command::Expire { .. } => false,
+/// Takes off the front of `there` what `meant` says, if it is there.
+fn take<T>(
+    there: &mut VecDeque<T>,
+    meant: &[T],
+    same: impl Fn(&T, &T) -> bool,
+) -> Result<Vec<T>, Next> {
+    if there.is_empty() {
+        return Err(Next::Nothing);
     }
+    if there.len() < meant.len() || !there.iter().zip(meant).all(|(a, b)| same(a, b)) {
+        return Err(Next::Different);
+    }
+    Ok(there.drain(..meant.len()).collect())
+}
+
+/// The client an account belongs to, by its number.
+fn owner(account: AccountId) -> CellId {
+    CellId(u32::try_from(account.0 >> 96).unwrap_or_default())
 }
 
 fn ids(command: &Command) -> impl Iterator<Item = TransferId> {
@@ -363,7 +441,6 @@ fn ids(command: &Command) -> impl Iterator<Item = TransferId> {
 
 /// The one client an opening command is about.
 fn cell_of(command: &Command) -> Result<CellId, String> {
-    let owner = |account: AccountId| CellId(u32::try_from(account.0 >> 96).unwrap_or_default());
     let cells: BTreeSet<CellId> = match command {
         Command::CreateAccounts { accounts, .. } => accounts.iter().map(|a| a.cell).collect(),
         Command::CreateTransfers { transfers, .. } => transfers
@@ -378,18 +455,12 @@ fn cell_of(command: &Command) -> Result<CellId, String> {
     }
 }
 
-/// A command without the two things that depend on what else was in the
-/// file: its time, and the numbers of its transfers.
-fn plain(command: &Command) -> Command {
-    let mut command = command.clone();
-    match &mut command {
-        Command::CreateAccounts { now, .. } | Command::Expire { now } => *now = 0,
-        Command::CreateTransfers { now, transfers } => {
-            *now = 0;
-            for transfer in transfers {
-                transfer.id = TransferId(0);
-            }
-        }
+/// A transfer without the two things that depend on what else was in the
+/// file: its number, and when the book took it.
+fn plain(transfer: &Transfer) -> Transfer {
+    Transfer {
+        id: TransferId(0),
+        timestamp: 0,
+        ..transfer.clone()
     }
-    command
 }

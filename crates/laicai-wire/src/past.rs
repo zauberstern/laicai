@@ -18,7 +18,8 @@
 //! office, which the caller supplies as it was; an answer worked out from
 //! other prices does not reproduce, and that is the finding.
 
-use laicai_book::{Book, Command, Ledger, code};
+use laicai_book::store::StoreError;
+use laicai_book::{Command, Ledger, PagedBook, code};
 use laicai_core::{AccountId, CellId, CustodianId, Digest, canon};
 use laicai_flow::{Grant, Policy, Tool};
 use laicai_gate::chart;
@@ -53,23 +54,37 @@ pub struct Line {
 /// before it, and nothing booked later can join in. That holds once the
 /// clock has read `known_at`; a moment still ahead of it can change. Lines
 /// that are nothing on both counts are left out.
-pub fn statement(book: &Book, cell: CellId, on: u32, known_at: u64) -> Vec<Line> {
-    let then = |account| {
-        known_at
-            .checked_sub(1)
-            .map_or(0, |last| book.credit_balance_as_of(account, on, last))
-    };
-    book.accounts_between(chart::of(cell))
-        .filter(|a| a.code == code::CASH || a.code == code::POSITION)
-        .map(|a| Line {
-            account: a.id,
-            ledger: a.ledger,
-            custodian: chart::custodian_of(a.id),
-            then: then(a.id),
-            now: book.credit_balance_as_of(a.id, on, u64::MAX),
-        })
-        .filter(|line| line.then != 0 || line.now != 0)
-        .collect()
+///
+/// # Errors
+///
+/// History on the disk could not be read.
+pub fn statement(
+    book: &PagedBook,
+    cell: CellId,
+    on: u32,
+    known_at: u64,
+) -> Result<Vec<Line>, StoreError> {
+    let mut lines = Vec::new();
+    for a in book.memory().accounts_between(chart::of(cell)) {
+        if a.code != code::CASH && a.code != code::POSITION {
+            continue;
+        }
+        let then = match known_at.checked_sub(1) {
+            Some(last) => book.credit_balance_as_of(a.id, on, last)?,
+            None => 0,
+        };
+        let now = book.credit_balance_as_of(a.id, on, u64::MAX)?;
+        if then != 0 || now != 0 {
+            lines.push(Line {
+                account: a.id,
+                ledger: a.ledger,
+                custodian: chart::custodian_of(a.id),
+                then,
+                now,
+            });
+        }
+    }
+    Ok(lines)
 }
 
 /// A question an agent asked, spelled out.
@@ -217,6 +232,10 @@ fn beside_the_books(tool: Tool) -> Option<&'static [&'static str]> {
 /// The book can have been ahead of `issued_at`. An answer with an `as_of`
 /// says where the book was, and is looked for there. For one without, the
 /// later states are tried too, and a match among them is marked `late`.
+///
+/// # Errors
+///
+/// None while the book it builds is in memory, as it is.
 pub fn reproduce(
     office: World,
     commands: &[Command],
@@ -224,13 +243,13 @@ pub fn reproduce(
     issued_at: u64,
     answer: &Value,
     keys: &Keys,
-) -> Again {
+) -> Result<Again, StoreError> {
     let Some(except) = beside_the_books(question.tool) else {
-        return Again::NotFromTheBooks;
+        return Ok(Again::NotFromTheBooks);
     };
     let grant = Grant::new("auditor", question.cell, &Tool::ALL, u64::MAX, 0);
     let mut world = office;
-    world.book = Book::new();
+    world.book = PagedBook::default();
     let mut gateway = Gateway::new(world, grant, Policy::shipped(), keys);
     let as_of = answer.get("as_of").and_then(Value::as_u64);
     let reading = as_of.map_or(issued_at, |as_of| as_of.max(issued_at));
@@ -247,7 +266,7 @@ pub fn reproduce(
             }
             late = true;
         }
-        gateway.execute(command.clone());
+        gateway.execute(command.clone())?;
         if gateway.book().clock() < reading {
             continue;
         }
@@ -258,18 +277,18 @@ pub fn reproduce(
             let mut data = data.clone();
             set_aside(&mut data, except);
             if data == given {
-                return Again::Same {
+                return Ok(Again::Same {
                     commands: i + 1,
                     except,
                     late,
-                };
+                });
             }
         }
         if !late || last == Again::TooEarly {
             last = Again::Different { instead };
         }
     }
-    last
+    Ok(last)
 }
 
 /// Blanks the fields `names` wherever they stand in `value`. They have to

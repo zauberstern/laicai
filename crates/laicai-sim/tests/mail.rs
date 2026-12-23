@@ -50,7 +50,7 @@ fn statement() -> Value {
 
 fn gateway(file: &Value, journal: &mut Vec<Command>) -> Gateway {
     let (world, setup) = office::load(&file.to_string()).unwrap();
-    world.book.check().unwrap();
+    world.book.check().unwrap().unwrap();
     let grant = Grant::new("copilot", HAUS, &Tool::ALL, u64::MAX, 1);
     let mut gateway = Gateway::new(world, grant, Policy::shipped(), &KEYS);
     journal.extend(gateway.resume_book(&setup, journal).unwrap());

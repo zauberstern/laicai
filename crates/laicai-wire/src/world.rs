@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use laicai_book::Book;
+use laicai_book::PagedBook;
 use laicai_core::{
     CellId, Currency, CustodianId, InstrumentId, IssuerId, Money, Ppb, Rate, TransferId,
 };
@@ -123,7 +123,7 @@ pub struct CurrencyHedge {
 }
 
 /// Everything the gateway serves from.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct World {
     /// Clients by cell.
     pub clients: BTreeMap<CellId, Client>,
@@ -161,7 +161,7 @@ pub struct World {
     /// Notices received, by the client they concern.
     pub documents: BTreeMap<CellId, Vec<Document>>,
     /// The ledger.
-    pub book: Book,
+    pub book: PagedBook,
     /// Lines of the office file, by their place in it, that spend more than
     /// the file accounts for. They are in the commands that came with this
     /// and not in `book`: only a journal can know of a booking that paid
