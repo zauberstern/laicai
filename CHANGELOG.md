@@ -181,8 +181,8 @@ Since then:
 - `laicai report`: a client's cash and units for any day, as the book
   knew them at any moment, with what was restated since.
 - `laicai reproduce`: an archived answer asked again of the books as they
-  stood, from the journal, and compared. The simulator does it to its own
-  answers at the end of every run.
+  stood, from the journal, and compared. The simulator does it to a
+  sample of its own answers at the end of every run.
 - Machine-checked proofs, with Kani, of the book's arithmetic, of
   rounding, and of the verifiers behind receipts and witnesses.
   `scripts/prove.sh` runs them and `scripts/prove_gates.py` shows they
