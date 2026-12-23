@@ -13,14 +13,19 @@
 //! One agent alone waits for one sync, as before. A hundred wait for one
 //! between them.
 //!
+//! Seats are for those with something to say. When every connection is
+//! taken, the next one gets the seat of whoever has kept the server
+//! waiting longest, those who never proved a capability first. Opening
+//! connections and saying nothing therefore shuts nobody out.
+//!
 //! There is no shutdown procedure. Everything promised is already synced,
 //! so stopping the process is the procedure.
 
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use laicai_book::Command;
@@ -30,7 +35,8 @@ use laicai_wire::hub::{Denied, Hub, Review};
 use laicai_wire::metrics::{self, Metrics, Outcome};
 use serde_json::{Value, json};
 
-/// Connections served at once; the next one is refused.
+/// Connections served at once. The next one takes the seat of one that is
+/// only waiting, and is refused if there is none.
 const MAX_CONNECTIONS: usize = 512;
 /// Requests that may wait for the books; the next one is refused.
 const QUEUE: usize = 1024;
@@ -69,29 +75,106 @@ pub(crate) fn run(
         .spawn(move || books(hub, host, &queue))
         .map_err(|e| format!("could not start the books thread: {e}"))?;
 
-    let open = Arc::new(AtomicUsize::new(0));
+    let room = Arc::new(Room::default());
     for stream in listener.incoming() {
-        let Ok(mut stream) = stream else { continue };
-        if open.fetch_add(1, Ordering::Relaxed) >= MAX_CONNECTIONS {
-            open.fetch_sub(1, Ordering::Relaxed);
+        let Ok(stream) = stream else { continue };
+        let stream = Arc::new(stream);
+        let Some(number) = room.seat(&stream, MAX_CONNECTIONS) else {
             let mut out = Vec::new();
             http::respond(&mut out, 503, "text/plain", b"too many connections\n", true);
-            let _ = stream.write_all(&out);
+            let _ = (&*stream).write_all(&out);
             continue;
-        }
-        let (jobs, seat) = (jobs.clone(), Arc::clone(&open));
+        };
+        let (jobs, seats) = (jobs.clone(), Arc::clone(&room));
         let spawned = std::thread::Builder::new()
             .name("connection".into())
             .spawn(move || {
                 // A connection that fails has failed for its client only.
-                let _ = connection(stream, &jobs);
-                seat.fetch_sub(1, Ordering::Relaxed);
+                let _ = connection(&stream, &jobs, &seats, number);
+                seats.leave(number);
             });
         if spawned.is_err() {
-            open.fetch_sub(1, Ordering::Relaxed);
+            room.leave(number);
         }
     }
     Ok(())
+}
+
+/// Who is connected, and who among them is keeping the server waiting.
+#[derive(Default)]
+struct Room {
+    seats: Mutex<Seats>,
+}
+
+#[derive(Default)]
+struct Seats {
+    taken: BTreeMap<u64, Seat>,
+    next: u64,
+}
+
+struct Seat {
+    stream: Arc<TcpStream>,
+    /// Whether a capability it sent was ever honoured.
+    known: bool,
+    /// Since when the server has waited for its next whole request; `None`
+    /// while the server is the one working.
+    waiting: Option<Instant>,
+}
+
+impl Room {
+    fn lock(&self) -> MutexGuard<'_, Seats> {
+        self.seats.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Seats a connection and returns its number. In a full room somebody
+    /// who is only waiting is shown out for it; `None` if nobody is.
+    fn seat(&self, stream: &Arc<TcpStream>, most: usize) -> Option<u64> {
+        let mut seats = self.lock();
+        if seats.taken.len() >= most {
+            let idlest = seats
+                .taken
+                .iter()
+                .filter_map(|(number, seat)| Some((seat.known, seat.waiting?, *number)))
+                .min()?;
+            if let Some(out) = seats.taken.remove(&idlest.2) {
+                // Its thread wakes to a closed connection and ends.
+                let _ = out.stream.shutdown(Shutdown::Both);
+            }
+        }
+        let number = seats.next;
+        seats.next += 1;
+        seats.taken.insert(
+            number,
+            Seat {
+                stream: Arc::clone(stream),
+                known: false,
+                waiting: Some(Instant::now()),
+            },
+        );
+        Some(number)
+    }
+
+    /// Notes that a whole request has arrived and is being answered.
+    /// Returns whether the seat is still this connection's.
+    fn heard(&self, number: u64) -> bool {
+        self.lock()
+            .taken
+            .get_mut(&number)
+            .map(|seat| seat.waiting = None)
+            .is_some()
+    }
+
+    /// Notes that the answer is sent and the next request is awaited.
+    fn answered(&self, number: u64, known: bool) {
+        if let Some(seat) = self.lock().taken.get_mut(&number) {
+            seat.known |= known;
+            seat.waiting = Some(Instant::now());
+        }
+    }
+
+    fn leave(&self, number: u64) {
+        self.lock().taken.remove(&number);
+    }
 }
 
 /// The host as the hub sees it between two syncs: it keeps what it is
@@ -204,7 +287,12 @@ fn stop(e: &std::io::Error) -> ! {
 }
 
 /// Reads requests off one connection until it closes or misbehaves.
-fn connection(mut stream: TcpStream, jobs: &SyncSender<Job>) -> std::io::Result<()> {
+fn connection(
+    mut stream: &TcpStream,
+    jobs: &SyncSender<Job>,
+    room: &Room,
+    number: u64,
+) -> std::io::Result<()> {
     stream.set_read_timeout(Some(IDLE))?;
     stream.set_nodelay(true)?;
     let mut buffer = Vec::new();
@@ -231,9 +319,13 @@ fn connection(mut stream: TcpStream, jobs: &SyncSender<Job>) -> std::io::Result<
             }
             Parsed::Whole(request, used) => {
                 let close = request.close;
+                if !room.heard(number) {
+                    return Ok(());
+                }
                 out.clear();
-                route(&request, jobs, &mut out);
+                let known = route(&request, jobs, &mut out);
                 stream.write_all(&out)?;
+                room.answered(number, known);
                 if close {
                     return Ok(());
                 }
@@ -243,118 +335,124 @@ fn connection(mut stream: TcpStream, jobs: &SyncSender<Job>) -> std::io::Result<
     }
 }
 
-/// Answers one request into `out`.
-fn route(request: &Request<'_>, jobs: &SyncSender<Job>, out: &mut Vec<u8>) {
-    let plain = |out: &mut Vec<u8>, status, text: &str| {
-        http::respond(out, status, "text/plain", text.as_bytes(), request.close);
-    };
+/// Answers one request into `out`. Returns whether it came with a
+/// capability that was honoured.
+fn route(request: &Request<'_>, jobs: &SyncSender<Job>, out: &mut Vec<u8>) -> bool {
     if request.from_a_browser {
-        return plain(out, 403, "browsers are not served here\n");
+        return plain(request, out, 403, "browsers are not served here\n");
     }
     match (request.method, request.path) {
-        ("GET", "/healthz") => plain(out, 200, "ok\n"),
+        ("GET", "/healthz") => plain(request, out, 200, "ok\n"),
         ("GET", "/metrics") => {
             let (reply, answer) = mpsc::channel();
             match ask_books(jobs, Job::Metrics { reply }, &answer) {
-                Some(text) => http::respond(
-                    out,
-                    200,
-                    "text/plain; version=0.0.4",
-                    text.as_bytes(),
-                    request.close,
-                ),
-                None => plain(out, 503, "busy\n"),
-            }
-        }
-        ("POST", "/mcp") => {
-            let Some(token) = request.bearer else {
-                return plain(out, 401, "a capability is required\n");
-            };
-            let Ok(message) = serde_json::from_slice::<Value>(request.body) else {
-                let error = json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Parse error" } });
-                return http::respond(
-                    out,
-                    400,
-                    "application/json",
-                    error.to_string().as_bytes(),
-                    request.close,
-                );
-            };
-            let (reply, answer) = mpsc::channel();
-            let job = Job::Call {
-                token: token.to_owned(),
-                message,
-                reply,
-            };
-            match ask_books(jobs, job, &answer) {
-                Some(Ok(Some(reply))) => {
-                    http::respond(
-                        out,
-                        200,
-                        "application/json",
-                        reply.to_string().as_bytes(),
-                        request.close,
-                    );
+                Some(text) => {
+                    let kind = "text/plain; version=0.0.4";
+                    http::respond(out, 200, kind, text.as_bytes(), request.close);
+                    false
                 }
-                Some(Ok(None)) => http::respond(out, 202, "text/plain", b"", request.close),
-                Some(Err(denied)) => turn_away(out, denied, request.close),
-                None => plain(out, 503, "busy\n"),
+                None => plain(request, out, 503, "busy\n"),
             }
         }
-        ("GET" | "POST", "/review") => {
-            let Some(token) = request.bearer else {
-                return plain(out, 401, "a reviewer's capability is required\n");
-            };
-            let ask = if request.method == "GET" {
-                Review::Waiting
-            } else if let Some(decision) = decision(request.body) {
-                decision
+        ("POST", "/mcp") => call(request, jobs, out),
+        ("GET" | "POST", "/review") => review(request, jobs, out),
+        (_, "/mcp" | "/review" | "/healthz" | "/metrics") => {
+            plain(request, out, 405, "wrong method\n")
+        }
+        _ => plain(request, out, 404, "nothing here\n"),
+    }
+}
+
+/// Answers in a line of text, to somebody who showed no capability.
+fn plain(request: &Request<'_>, out: &mut Vec<u8>, status: u16, text: &str) -> bool {
+    http::respond(out, status, "text/plain", text.as_bytes(), request.close);
+    false
+}
+
+/// An agent's message, for the hub to answer.
+fn call(request: &Request<'_>, jobs: &SyncSender<Job>, out: &mut Vec<u8>) -> bool {
+    let json = "application/json";
+    let Some(token) = request.bearer else {
+        return plain(request, out, 401, "a capability is required\n");
+    };
+    let Ok(message) = serde_json::from_slice::<Value>(request.body) else {
+        let error = json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Parse error" } });
+        http::respond(out, 400, json, error.to_string().as_bytes(), request.close);
+        return false;
+    };
+    let (reply, answer) = mpsc::channel();
+    let job = Job::Call {
+        token: token.to_owned(),
+        message,
+        reply,
+    };
+    match ask_books(jobs, job, &answer) {
+        Some(Ok(Some(reply))) => {
+            http::respond(out, 200, json, reply.to_string().as_bytes(), request.close);
+            true
+        }
+        Some(Ok(None)) => {
+            http::respond(out, 202, "text/plain", b"", request.close);
+            true
+        }
+        Some(Err(denied)) => turn_away(request, out, denied),
+        None => plain(request, out, 503, "busy\n"),
+    }
+}
+
+/// A person at the review door: what waits, or a decision on it.
+fn review(request: &Request<'_>, jobs: &SyncSender<Job>, out: &mut Vec<u8>) -> bool {
+    let Some(token) = request.bearer else {
+        return plain(request, out, 401, "a reviewer's capability is required\n");
+    };
+    let ask = if request.method == "GET" {
+        Review::Waiting
+    } else if let Some(decision) = decision(request.body) {
+        decision
+    } else {
+        return plain(
+            request,
+            out,
+            400,
+            "send {\"reservation\": <number>, \"decision\": \"approve\" or \"decline\", \"reviewed\": true or false}\n",
+        );
+    };
+    let (reply, answer) = mpsc::channel();
+    let job = Job::Review {
+        token: token.to_owned(),
+        ask,
+        reply,
+    };
+    match ask_books(jobs, job, &answer) {
+        Some(Ok(said)) => {
+            let status = if said["status"] == "refused" {
+                409
             } else {
-                return plain(
-                    out,
-                    400,
-                    "send {\"reservation\": <number>, \"decision\": \"approve\" or \"decline\", \"reviewed\": true or false}\n",
-                );
+                200
             };
-            let (reply, answer) = mpsc::channel();
-            let job = Job::Review {
-                token: token.to_owned(),
-                ask,
-                reply,
-            };
-            match ask_books(jobs, job, &answer) {
-                Some(Ok(said)) => {
-                    let status = if said["status"] == "refused" {
-                        409
-                    } else {
-                        200
-                    };
-                    let body = said.to_string();
-                    http::respond(
-                        out,
-                        status,
-                        "application/json",
-                        body.as_bytes(),
-                        request.close,
-                    );
-                }
-                Some(Err(denied)) => turn_away(out, denied, request.close),
-                None => plain(out, 503, "busy\n"),
-            }
+            let body = said.to_string();
+            http::respond(
+                out,
+                status,
+                "application/json",
+                body.as_bytes(),
+                request.close,
+            );
+            true
         }
-        (_, "/mcp" | "/review" | "/healthz" | "/metrics") => plain(out, 405, "wrong method\n"),
-        _ => plain(out, 404, "nothing here\n"),
+        Some(Err(denied)) => turn_away(request, out, denied),
+        None => plain(request, out, 503, "busy\n"),
     }
 }
 
 /// Says why the hub would not hear a request.
-fn turn_away(out: &mut Vec<u8>, denied: Denied, close: bool) {
+fn turn_away(request: &Request<'_>, out: &mut Vec<u8>, denied: Denied) -> bool {
     let (status, why) = match denied {
         Denied::BadToken => (401, "that capability is not valid here\n"),
         Denied::NotAReviewer => (403, "an agent's capability decides nothing\n"),
         Denied::Full => (503, "busy\n"),
     };
-    http::respond(out, status, "text/plain", why.as_bytes(), close);
+    plain(request, out, status, why)
 }
 
 /// Reads a reviewer's decision. Every field must be there and be what it

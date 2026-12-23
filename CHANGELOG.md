@@ -30,6 +30,14 @@ Since then:
   naming the agent, the client, the tool and the question, and
   `laicai read-log` prints them. `laicai proxy --agent` names the agent
   for a proxied server's log.
+- A restart keeps the review queue. What was waiting for a person is put
+  back from the journal and the archive, findings and all.
+- A client can be added to an office file after its journal was begun,
+  and is opened in the book at the next start.
+- A full server makes room for a new connection by closing the one that
+  has waited longest, so silent connections no longer lock everyone out.
+- An agent's own second reading no longer makes a proposal routine. It
+  goes to review, and the reviewer is told whose the readings are.
 - The proxy reads a vendor's errors as it reads its answers: one holding
   something marked sensitive is withheld, and every error is logged.
 - `serve --listen`: MCP over HTTP for many agents, a session each over

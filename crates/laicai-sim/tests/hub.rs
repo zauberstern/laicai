@@ -109,10 +109,11 @@ fn two_agents_share_the_books_and_nothing_else() {
     assert_eq!(hub.gateway().book().check(), Ok(()));
 
     // One log for everyone, already with the host, and it audits: eight
-    // answers, the question behind each, and Ben's decision.
+    // answers, the question behind each, the two proposals that wait for a
+    // person, and Ben's decision.
     let notary = hub.gateway().notary();
     let audit = laicai_seal::archive::audit(&shelf.archive, &notary).unwrap();
-    assert_eq!(audit.entries, 17);
+    assert_eq!(audit.entries, 19);
 }
 
 #[test]
@@ -356,7 +357,8 @@ fn a_person_decides_at_their_own_door_and_it_goes_on_the_record() {
     assert_eq!(
         waiting["waiting"][0],
         json!({
-            "reservation": 1, "proposed_by": "copilot", "route": "routine", "findings": [],
+            "reservation": 1, "proposed_by": "copilot", "route": "review",
+            "findings": ["both readings came from the agent that proposed this"],
             "legs": 1, "reading": fee, "shaped_by_untrusted_text": false,
         })
     );

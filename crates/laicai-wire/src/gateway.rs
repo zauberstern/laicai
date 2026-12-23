@@ -10,13 +10,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ed25519_dalek::VerifyingKey;
-use laicai_book::{Book, Command, code};
+use laicai_book::{Book, Command, PendingState, Transfer, code};
 use laicai_core::{
     CellId, Currency, Digest, Domain, InstrumentId, Money, Ppb, Rounding, TransferId, Units, canon,
 };
 use laicai_flow::{Action, Actor, Grant, Handle, Policy, Tool, Vault};
 use laicai_gate::{
-    self as gate, Doubt, Event, Finding, Proposal, Reserved, Route, Security, chart,
+    self as gate, Doubt, Event, Finding, Proposal, Reserved, Route, Second, Security, chart,
 };
 use laicai_lens::{ChangeSet, CostModel, Exposures, Strategy};
 use laicai_seal::archive::{self, AuditError};
@@ -35,6 +35,7 @@ mod overview;
 mod plan;
 mod private;
 mod reader;
+mod restart;
 
 /// The secrets a gateway runs with. Both are 32 bytes of seed material that
 /// the operator provides; neither is ever derived from anything an agent sees.
@@ -100,6 +101,9 @@ pub struct Gateway {
     applied: BTreeMap<CellId, BTreeMap<InstrumentId, i128>>,
     /// Reservations waiting for a person, per cell.
     reserved: BTreeMap<CellId, BTreeMap<u64, Waiting>>,
+    /// Proposals an earlier run logged, until the book is resumed and says
+    /// which of them are still open.
+    recalled: BTreeMap<(CellId, u64), Value>,
     now: u64,
     pin: Digest,
     journal: Vec<Command>,
@@ -107,8 +111,27 @@ pub struct Gateway {
 
 /// A reservation, and what its reviewer is shown.
 struct Waiting {
-    reserved: Reserved,
+    held: Held,
     brief: Value,
+}
+
+enum Held {
+    /// A proposal, which a person may post or decline.
+    Known(Box<Reserved>),
+    /// Money the book holds for a proposal the log cannot account for. It
+    /// can be let go and nothing else.
+    Unexplained(Vec<Transfer>),
+}
+
+impl Held {
+    fn is_open(&self, book: &Book) -> bool {
+        match self {
+            Held::Known(reserved) => reserved.is_open(book),
+            Held::Unexplained(legs) => legs
+                .iter()
+                .any(|leg| book.pending_state(leg.id) == Some(PendingState::Open)),
+        }
+    }
 }
 
 impl core::fmt::Debug for Gateway {
@@ -149,6 +172,7 @@ impl Gateway {
             exposures: Exposures::new(),
             applied: BTreeMap::new(),
             reserved: BTreeMap::new(),
+            recalled: BTreeMap::new(),
             now: 0,
             pin,
             journal: Vec::new(),
@@ -187,7 +211,7 @@ impl Gateway {
             self.execute(Command::Expire { now });
             let book = &self.world.book;
             for open in self.reserved.values_mut() {
-                open.retain(|_, w| w.reserved.is_open(book));
+                open.retain(|_, w| w.held.is_open(book));
             }
         }
     }
@@ -201,13 +225,16 @@ impl Gateway {
     /// Continues the log of an earlier session from its archive, so one
     /// deployment keeps one history however often it restarts. Call it
     /// before the first request; the archive must be this notary's and
-    /// must check out in full.
+    /// must check out in full. Do it before [`Gateway::resume_book`],
+    /// which asks the log who proposed what is still waiting.
     ///
     /// # Errors
     ///
     /// Whatever the audit of the archive found.
     pub fn resume_log(&mut self, archive: &[u8]) -> Result<u64, AuditError> {
-        self.log.resume(archive)
+        let entries = self.log.resume(archive)?;
+        self.recall(archive);
+        Ok(entries)
     }
 
     /// The archive auditors replay.
@@ -298,18 +325,25 @@ impl Gateway {
         reviewed: bool,
         post: bool,
     ) -> Result<(), Refusal> {
-        let reserved = self
+        let held = self
             .reserved
             .get(&cell)
             .and_then(|open| open.get(&id))
-            .map(|w| &w.reserved)
+            .map(|w| &w.held)
             .ok_or_else(|| Refusal(format!("no reservation {id}")))?;
         let now = self.world.book.clock();
-        let command = if post {
-            gate::approve(&self.policy, reserved, approver, reviewed, now)
-                .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?
-        } else {
-            reserved.decline(now)
+        let command = match (held, post) {
+            (Held::Known(reserved), true) => {
+                gate::approve(&self.policy, reserved, approver, reviewed, now)
+                    .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?
+            }
+            (Held::Known(reserved), false) => reserved.decline(now),
+            (Held::Unexplained(_), true) => {
+                return Err(Refusal(
+                    "the log does not say who proposed this or why; it can only be declined".into(),
+                ));
+            }
+            (Held::Unexplained(legs), false) => gate::release(legs, now),
         };
         let reply = self.execute(command);
         if !reply.transfer_errors.is_empty() {
@@ -723,7 +757,13 @@ impl Gateway {
         let second_reading = args
             .get("second_reading")
             .map(|e| self.event(e))
-            .transpose()?;
+            .transpose()?
+            // It came in the same call from the same agent, whoever the
+            // agent says it asked.
+            .map(|event| Second {
+                by: self.session.agent.clone(),
+                event,
+            });
         let mut steered = false;
         let sources = match args.get("sources") {
             None | Some(Value::Null) => &[][..],
@@ -786,10 +826,12 @@ impl Gateway {
                     "findings": findings, "legs": legs, "reading": args["reading"],
                     "shaped_by_untrusted_text": steered,
                 });
+                self.log_proposal(id, &reserved, &brief);
+                let held = Held::Known(Box::new(reserved));
                 self.reserved
                     .entry(self.session.grant.cell)
                     .or_default()
-                    .insert(id, Waiting { reserved, brief });
+                    .insert(id, Waiting { held, brief });
                 Ok(
                     json!({ "status": "reserved", "route": route, "findings": findings, "legs": legs, "reservation": id }),
                 )
@@ -1010,6 +1052,7 @@ fn describe(findings: &[Finding]) -> Vec<String> {
             Finding::RecallExceeds { most } => format!("at most {most} of this could be called again"),
             Finding::ReadingsDisagree => "the two readings disagree".into(),
             Finding::SingleReading => "only one reading was given".into(),
+            Finding::SameReader => "both readings came from the agent that proposed this".into(),
             Finding::UntrustedInfluence => "untrusted text shaped this proposal".into(),
             Finding::Material => "above the materiality threshold".into(),
             Finding::Doubtful(Doubt::Uncited(field)) => format!("no place in the document was cited for `{field}`"),

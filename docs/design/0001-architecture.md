@@ -241,9 +241,11 @@ ways, and returns the two rates the true one lies between. Descartes'
 rule of signs and Norstrøm's criterion decide beforehand whether there
 is exactly one rate to find; if not, the answer is that there is not.
 
-The gate also routes. Following `ExtractConf`, a proposal may carry two
-independent readings of the same source document; if they disagree, a
-person decides. A proposal that cites a sealed memo is marked as steered
+The gate also routes. Following `ExtractConf`, a proposal may carry a
+second reading of the same source document; if the two disagree, a person
+decides. The gate knows whose each reading is, and one reader agreeing
+with itself is sent to a person as well, because it is still one reader.
+A proposal that cites a sealed memo is marked as steered
 by untrusted text and can only go to review. Above a materiality
 threshold, everything goes to review. "Routine" never means "posted":
 routine proposals are reserved exactly like the rest and merely flagged as

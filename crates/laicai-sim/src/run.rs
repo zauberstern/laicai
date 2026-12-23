@@ -46,6 +46,11 @@ pub struct Outcome {
     pub violations: Vec<(u64, String)>,
 }
 
+const KEYS: Keys = Keys {
+    notary: [7; 32],
+    pseudonyms: [11; 32],
+};
+
 struct Sim {
     rng: Rng,
     gateway: Gateway,
@@ -68,11 +73,7 @@ struct Sim {
 pub fn run(seed: u64, ticks: u64) -> Outcome {
     let (world, setup) = fixture::office();
     let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, seed);
-    let keys = Keys {
-        notary: [7; 32],
-        pseudonyms: [11; 32],
-    };
-    let gateway = Gateway::new(world, grant, Policy::shipped(), &keys);
+    let gateway = Gateway::new(world, grant, Policy::shipped(), &KEYS);
     let (mut journal, _) = Journal::open(MemStorage::default()).expect("an empty journal opens");
     for c in &setup {
         journal.append(c).expect("memory never fails to append");
@@ -446,7 +447,12 @@ impl Sim {
         }
         let data = self.call("propose_booking", &args)?;
         match data["status"].as_str() {
-            Some("reserved") => self.out.reserved += 1,
+            Some("reserved") => {
+                self.out.reserved += 1;
+                if data["route"] != "review" {
+                    self.violation("an agent vouched for its own proposal");
+                }
+            }
             Some("refused") => self.out.refused += 1,
             other => self.violation(format!("propose_booking answered {other:?}")),
         }
@@ -788,6 +794,48 @@ impl Sim {
             if !replayed.accounts().eq(self.gateway.book().accounts()) {
                 self.violation("replaying the journal does not rebuild the book");
             }
+        }
+        if self.tick % 200 == 199 {
+            self.restart_beside();
+        }
+    }
+
+    /// Starts a second gateway from the files of this one. It must hold the
+    /// same book, and put before a person exactly what the book still
+    /// reserves, as this one describes it.
+    fn restart_beside(&mut self) {
+        let (world, setup) = fixture::office();
+        let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, self.out.seed);
+        let mut other = Gateway::new(world, grant, Policy::shipped(), &KEYS);
+        if other.resume_log(self.gateway.archive()).is_err() {
+            return self.violation("a restart cannot take up the log");
+        }
+        match other.resume_book(&setup, &self.history) {
+            Err(why) => return self.violation(format!("a restart is refused: {why}")),
+            Ok(more) if !more.is_empty() => {
+                return self.violation("a restart opened the office again");
+            }
+            Ok(_) => {}
+        }
+        if other.book().digest() != self.gateway.book().digest() {
+            self.violation("a restart holds another book");
+        }
+        let open: BTreeSet<(u32, u64)> = laicai_gate::still_open(self.gateway.book())
+            .into_keys()
+            .map(|(cell, id)| (cell.0, id))
+            .collect();
+        let mut back = BTreeSet::new();
+        for cell in [ADLER, BRANDT] {
+            let known = self.gateway.waiting(cell);
+            for waiting in other.waiting(cell) {
+                back.extend(waiting["reservation"].as_u64().map(|id| (cell.0, id)));
+                if !known.contains(&waiting) {
+                    self.violation(format!("a restart tells {waiting} differently"));
+                }
+            }
+        }
+        if open != back {
+            self.violation(format!("the book holds {open:?}, a restart shows {back:?}"));
         }
     }
 }

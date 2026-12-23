@@ -95,7 +95,7 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::ProposeBooking => (
-            "Propose a booking for a corporate action, a fee, or a private holding's capital call or distribution (name the holding by its `fund` number from private_assets). If the client's assets are kept at more than one custodian, say which one the event happened at with `custodian`. Nothing is posted: a valid proposal is reserved for a human to approve, an invalid one is refused with reasons. Give a second, independent reading of the source document if you can; disagreement sends the proposal to review. If whoever read the document recorded where each figure stands, pass that as `evidence`: byte offsets into the document and a confidence per field. A figure the document does not state at the place cited is refused.",
+            "Propose a booking for a corporate action, a fee, or a private holding's capital call or distribution (name the holding by its `fund` number from private_assets). If the client's assets are kept at more than one custodian, say which one the event happened at with `custodian`. Nothing is posted: a valid proposal is reserved for a human to approve, an invalid one is refused with reasons. Read the source document twice if you can and give the second reading as well: a disagreement is shown to the reviewer. Both readings are yours, so their agreement vouches for nothing, and the reviewer is told so. If whoever read the document recorded where each figure stands, pass that as `evidence`: byte offsets into the document and a confidence per field. A figure the document does not state at the place cited is refused.",
             json!({
                 "type": "object",
                 "properties": {

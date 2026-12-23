@@ -11,9 +11,9 @@
 //! and rates are decimal strings; a JSON number with a fraction is refused
 //! wherever it stands. Every error names the place in the file.
 //!
-//! The file gives the opening position only. Once a journal exists, the
-//! journal is the book, and a file whose opening no longer matches it is
-//! refused by whoever opens the journal.
+//! Once a journal exists, the journal is the book. A client added to the
+//! file since is opened in it; a file that tells a different story about a
+//! client already there is refused by whoever opens the journal.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

@@ -68,7 +68,11 @@ balances and cost basis, so two returns of capital that each pass alone
 cannot together exceed the basis.
 
 **The rubber stamp.** A human can still approve something wrong. laicai
-narrows what reaches them, routes only clean proposals as routine, and
+routes only clean proposals as routine, and clean means that somebody
+other than the proposer read the source and agreed. An agent that sends
+both readings itself has its proposal marked for review, with that as the
+reason. Since no tool yet lets a second agent add a reading to another's
+proposal, everything an agent proposes today goes to review. laicai also
 refuses an approval of untrusted-steered work unless the reviewer states
 they reviewed it. The signed log then records who posted, who declined,
 and whose approval the policy denied.
@@ -114,6 +118,12 @@ an injection that failed is still on the record.
 **Replay of stale answers.** A receipt carries a freshness proof: it shows
 the answer was the latest for its question when the head was signed.
 
+**The silent crowd.** Connections cost an attacker nothing and the server
+has 512. Once they are taken, the one that has waited longest gives way
+to the next arrival, starting with those that never showed a valid token.
+Many machines at once can still crowd a server; put the TLS proxy's own
+limits in front.
+
 ## Known gaps
 
 - The archive is not itself replicated. Ship it somewhere append-only.
@@ -142,8 +152,10 @@ the answer was the latest for its question when the head was signed.
 - Capabilities cannot be revoked before they expire. Keep them short.
 - laicai does not authenticate people. A reviewer is whoever holds a
   reviewer's token, under the login the issuer wrote into it.
-- The review queue is in memory. After a restart, open reservations
-  lapse on time and post nothing, and must be proposed again.
+- The review queue is put back together after a restart from the journal
+  and the archive. A server run with a journal and no archive has nobody
+  to say who proposed what: what it holds can then only be declined, or
+  left to lapse.
 - Freshness covers questions asked in this gateway, not changes made in
   some other system.
 - A wrong price loaded into laicai produces a consistent, receipted,

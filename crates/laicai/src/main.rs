@@ -255,9 +255,6 @@ fn listen(args: &[String], address: &str, issuer: &Issuer, keys: &Keys) -> Resul
     listen::run(&listener, hub, disk)
 }
 
-/// An archive is one session's log. Appending a second session to it would
-/// make every later head disagree with the file, so an existing one is never
-/// reopened or overwritten.
 /// Opens the archive for appending. A new file starts a new log. An
 /// existing one is audited and carried on, after cutting off anything a
 /// crash left behind that no head covers.
@@ -293,9 +290,9 @@ fn open_archive(
     Ok(file)
 }
 
-/// Opens the journal and brings the book up to what it records: a new
-/// journal receives the office's opening commands, an existing one must
-/// begin with them and the rest is replayed.
+/// Opens the journal and brings the book up to what it records. What the
+/// office opens with and the journal lacks, all of it on the first run and
+/// a new client's part of it on a later one, is written to the journal.
 fn open_journal(
     path: &str,
     setup: &[Command],
@@ -303,21 +300,12 @@ fn open_journal(
 ) -> Result<Journal<FileStorage>, String> {
     let storage = FileStorage::open(path.as_ref()).map_err(|e| format!("{path}: {e}"))?;
     let (mut journal, recovery) = Journal::open(storage).map_err(|e| format!("{path}: {e:?}"))?;
-    let recorded = recovery.commands;
-    if recorded.is_empty() {
-        for command in setup {
-            journal
-                .append(command)
-                .map_err(|e| format!("{path}: {e:?}"))?;
-        }
-    } else if recorded.len() < setup.len() || recorded[..setup.len()] != *setup {
-        return Err(format!("{path}: this journal belongs to different books"));
-    } else {
-        for command in &recorded[setup.len()..] {
-            gateway.execute(command.clone());
-        }
-        gateway.drain_commands();
-    }
+    let opened = gateway
+        .resume_book(setup, &recovery.commands)
+        .map_err(|e| format!("{path}: {e}"))?;
+    journal
+        .append_all(&opened)
+        .map_err(|e| format!("{path}: {e:?}"))?;
     Ok(journal)
 }
 

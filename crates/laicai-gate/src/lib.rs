@@ -14,6 +14,6 @@ mod gate;
 
 pub use event::Event;
 pub use gate::{
-    Checked, Config, Denied, Doubt, Finding, Proposal, Refused, Reserved, Route, Security, approve,
-    check, split,
+    Checked, Config, Denied, Doubt, Finding, Proposal, Refused, Reserved, Route, Second, Security,
+    approve, check, release, split, still_open,
 };

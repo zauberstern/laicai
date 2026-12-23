@@ -34,6 +34,25 @@ fn call(name: &str, args: &Value) -> String {
 }
 
 #[test]
+fn an_agent_cannot_vouch_for_its_own_reading() {
+    let mut g = gateway(&Tool::ALL);
+    let fee = json!({ "kind": "fee", "amount": "90000.00", "currency": "EUR", "effective": "2026-05-15" });
+    let said = g
+        .call(
+            Tool::ProposeBooking,
+            &json!({ "id": 1, "reading": fee, "second_reading": fee }),
+        )
+        .unwrap();
+    assert_eq!(said["data"]["status"], "reserved");
+    assert_eq!(said["data"]["route"], "review");
+    // The approver sees it too, before anything is posted.
+    assert_eq!(
+        g.waiting(ADLER)[0]["findings"],
+        json!(["both readings came from the agent that proposed this"])
+    );
+}
+
+#[test]
 fn modern_and_legacy_clients_both_find_their_way_in() {
     let mut g = gateway(&Tool::ALL);
     let replies = exchange(
@@ -321,8 +340,8 @@ fn the_host_keeps_the_record_and_the_clock() {
     // Everything answered is already with the host, and it audits.
     let audit = laicai_seal::archive::audit(&host.archive, &g.notary()).unwrap();
     assert_eq!(
-        audit.entries, 5,
-        "two questions, their answers and one refusal"
+        audit.entries, 6,
+        "two questions, their answers, what waits for a person and one refusal"
     );
     let archive = String::from_utf8_lossy(&host.archive);
     assert!(archive.contains(r#""event":"refused""#) && archive.contains("expired"));
@@ -769,7 +788,10 @@ fn a_reading_is_held_against_the_document_it_came_from() {
     assert_eq!(grounded["route"], "review");
     assert_eq!(
         grounded["findings"],
-        json!(["untrusted text shaped this proposal"])
+        json!([
+            "both readings came from the agent that proposed this",
+            "untrusted text shaped this proposal"
+        ])
     );
 
     // A digit misread: the reading says 87.40, the notice says 87,04.
@@ -800,6 +822,7 @@ fn a_reading_is_held_against_the_document_it_came_from() {
     assert_eq!(
         doubtful["findings"],
         json!([
+            "both readings came from the agent that proposed this",
             "untrusted text shaped this proposal",
             "whoever read the document was only 62 % sure of `gross`",
             "no place in the document was cited for `withheld`",

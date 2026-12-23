@@ -91,8 +91,22 @@ is never routine.\*
 material amounts: all go to review.\*
 `gate`: `doubt_sends_a_proposal_to_a_person`
 
+**P4a. Nobody vouches for themselves.**\* A second reading by whoever
+made the first is not a second opinion: the proposal goes to review, and
+the reviewer is told that both readings are the agent's own.
+`gate`: `a_reader_who_agrees_with_themselves_is_one_reader` · `wire`:
+`an_agent_cannot_vouch_for_its_own_reading` · `sim`
+
 **P5. A lapsed reservation never posts.**\*
 `book`: `an_unresolved_reservation_lapses_on_time` · `sim`
+
+**P5a. What waited for a person before a restart waits for them after
+it,** with the same findings, and can be posted or declined as before.
+Money the book holds for a proposal the log cannot account for is shown
+too, and can only be let go.\*
+`sim`: `what_waited_for_a_person_waits_for_them_after_a_restart`,
+`what_the_log_cannot_explain_can_only_be_let_go`, every 200 ticks ·
+`laicai`: `what_waits_for_a_person_survives_the_server`
 
 **P6. A figure the source document contradicts is never reserved.** Where
 a proposal cites its place in the document, that place must state the
@@ -319,6 +333,18 @@ format goes on in the newer one.
 `an_archive_from_the_first_release_still_audits`,
 `todays_writer_still_writes_the_second_formats_bytes`,
 `a_log_begun_in_the_first_format_goes_on_in_the_second`
+
+**D6a. An office may grow without starting over.** A client added to the
+office file is opened in the existing book at the next start, after
+everything already recorded. A client whose opening changed, or who is
+gone from the file, stops the server from opening the journal.
+`sim`: `a_client_added_to_the_office_is_opened_in_the_journal_it_has`,
+`an_opening_a_crash_cut_short_is_finished`
+
+**D6b. Silence locks nobody out.** When every connection is taken, a new
+one is given the place of the one that has waited longest, those that
+never showed a valid token first.
+`laicai`: `silent_connections_lock_nobody_out`
 
 **D7. A standby copy grows only by what was checked.** `laicai follow`
 appends to its copy of a journal only what replays to a book that
