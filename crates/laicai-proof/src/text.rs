@@ -152,18 +152,31 @@ impl Reader<'_> {
     }
 }
 
-/// Text from a file somebody else wrote, fit for a terminal: what would
-/// move the cursor or turn the line around is spelled out instead.
+/// The most characters of somebody else's text that are shown at once.
+const SHOWN: usize = 160;
+
+/// Text from a file somebody else wrote, fit for a terminal. What would
+/// move the cursor, turn the line around or not be seen is spelled out; a
+/// run of blanks is one space, so that nothing can be pushed to the start
+/// of a line; and a long text is cut.
 #[must_use]
 pub fn plain(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        let turns = matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-        if c.is_control() || turns {
-            out.extend(c.escape_unicode());
-        } else {
-            out.push(c);
+    let mut out = String::new();
+    let mut blank = false;
+    for (shown, c) in text.chars().enumerate() {
+        if shown == SHOWN {
+            out.push('…');
+            break;
         }
+        let unseen = matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
+        if c.is_control() || unseen {
+            out.extend(c.escape_unicode());
+        } else if !c.is_whitespace() {
+            out.push(c);
+        } else if !blank {
+            out.push(' ');
+        }
+        blank = c.is_whitespace() && !c.is_control();
     }
     out
 }

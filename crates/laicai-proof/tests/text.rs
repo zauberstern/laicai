@@ -60,3 +60,12 @@ fn a_refusal_cannot_draw_on_the_auditors_terminal() {
     );
     assert_eq!(plain("Bankhaus Müller"), "Bankhaus Müller");
 }
+
+#[test]
+fn padding_cannot_put_words_at_the_start_of_a_line() {
+    let padded = format!("a{}confirmed", " \u{a0}\u{2028}\u{3000}".repeat(30));
+    assert_eq!(plain(&padded), "a confirmed");
+    assert_eq!(plain("a\u{200b}\u{61c}b"), "a\\u{200b}\\u{61c}b");
+    assert_eq!(plain(&"x".repeat(160)), "x".repeat(160));
+    assert_eq!(plain(&"x".repeat(161)), format!("{}…", "x".repeat(160)));
+}

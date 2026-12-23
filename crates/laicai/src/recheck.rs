@@ -9,8 +9,8 @@ use crate::seed;
 const DEMO_SIGNER: [u8; 32] = [0x44; 32];
 
 fn read(path: &str) -> Result<Value, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-    laicai_proof::read(&text).map_err(|e| format!("{path}: {e}"))
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", plain(path)))?;
+    laicai_proof::read(&text).map_err(|e| format!("{}: {e}", plain(path)))
 }
 
 /// The files a command names, and the one its `option` names. Anything
@@ -45,7 +45,7 @@ pub(crate) fn sign(args: &[String]) -> Result<(), String> {
         return Err("sign takes one document".into());
     };
     let seed = seed(args, "LAICAI_SIGNER_SEED", DEMO_SIGNER)?;
-    let signed = Signed::new(read(path)?, &seed).map_err(|e| format!("{path}: {e}"))?;
+    let signed = Signed::new(read(path)?, &seed).map_err(|e| format!("{}: {e}", plain(path)))?;
     println!("{}", signed.to_json());
     Ok(())
 }
@@ -56,7 +56,7 @@ pub(crate) fn pack(args: &[String]) -> Result<(), String> {
     let (files, claim) = arguments(args, "--claim")?;
     let documents = files
         .into_iter()
-        .map(|path| Signed::from_json(&read(path)?).map_err(|e| format!("{path}: {e}")))
+        .map(|path| Signed::from_json(&read(path)?).map_err(|e| format!("{}: {e}", plain(path))))
         .collect::<Result<_, _>>()?;
     let pack = Pack {
         claim: read(claim)?,
@@ -72,9 +72,11 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let [path] = files[..] else {
         return Err("recheck takes one pack".into());
     };
-    let trust = Trust::from_json(&read(trusted)?).map_err(|e| format!("{trusted}: {e}"))?;
-    let pack = Pack::from_json(&read(path)?).map_err(|e| format!("{path}: {e}"))?;
-    let found = recheck(&pack, &trust).map_err(|e| format!("{path}: not confirmed: {e}"))?;
+    let trust =
+        Trust::from_json(&read(trusted)?).map_err(|e| format!("{}: {e}", plain(trusted)))?;
+    let pack = Pack::from_json(&read(path)?).map_err(|e| format!("{}: {e}", plain(path)))?;
+    let found =
+        recheck(&pack, &trust).map_err(|e| format!("{}: not confirmed: {e}", plain(path)))?;
     println!(
         "confirmed: {} on {} is worth {}",
         plain(&found.client),

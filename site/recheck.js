@@ -100,6 +100,16 @@ function read(text) {
   return whole;
 }
 
+/** Somebody else's text, fit to be shown: see `plain` in crates/laicai-proof. */
+function plain(text) {
+  const shown = [...text.slice(0, 640)];
+  const cut = shown.length > 160 ? [...shown.slice(0, 160), "…"] : shown;
+  return cut
+    .join("")
+    .replace(/[\p{Cc}\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`)
+    .replace(/\s+/gu, " ");
+}
+
 function members(value, what, known) {
   if (value === null || typeof value !== "object" || Array.isArray(value) || value instanceof Digits) {
     fail(`${what} is not an object`);
@@ -190,6 +200,7 @@ async function recompute(client, asOf, base, documents, trusted) {
   const units = new Map();
   const prices = new Map();
   const rates = new Map();
+  const sources = new Set();
 
   const read = {
     register(at) {
@@ -245,9 +256,11 @@ async function recompute(client, asOf, base, documents, trusted) {
     }
     const at = members(document, kind, KINDS[kind]);
     const speaker = kind === "register" ? at.text("client") : kind === "statement" ? at.text("keeper") : null;
-    trusted.some((t) => t.key === key.toLowerCase() && t.signs === kind && (speaker === null || t.name === speaker)) ||
+    const source =
+      trusted.find((t) => t.key === key.toLowerCase() && t.signs === kind && (speaker === null || t.name === speaker)) ??
       fail(`the ${kind} document is signed with a key the trust file does not accept for it`);
     at.text("as_of") === asOf || fail(`the ${kind} document is for ${at.text("as_of")}, and the claim for ${asOf}`);
+    sources.add(`${kind}: ${source.name}`);
     read[kind](at);
   }
 
@@ -278,7 +291,7 @@ async function recompute(client, asOf, base, documents, trusted) {
     positions.set(isin, value);
     nav = fit(nav + value);
   }
-  return { nav, cash: total, positions };
+  return { nav, cash: total, positions, sources: [...sources].sort() };
 }
 
 /**
@@ -287,7 +300,7 @@ async function recompute(client, asOf, base, documents, trusted) {
  *
  * @param {string} packText the pack, as JSON text
  * @param {string} trustText the auditor's trust file, as JSON text
- * @returns {Promise<{ ok: boolean, why: string }>}
+ * @returns {Promise<{ ok: boolean, why: string, sources: string[] }>}
  */
 export async function recheck(packText, trustText) {
   try {
@@ -330,8 +343,12 @@ export async function recheck(packText, trustText) {
       }
     }
     const { client, as_of: day } = pack.get("claim");
-    return { ok: true, why: `${client} on ${day} is worth ${show(found.nav, base)} ${base}, if these signed the truth` };
+    return {
+      ok: true,
+      why: `${plain(client)} on ${plain(day)} is worth ${show(found.nav, base)} ${base}, if these signed the truth`,
+      sources: found.sources,
+    };
   } catch (problem) {
-    return { ok: false, why: problem.message };
+    return { ok: false, why: plain(problem.message), sources: [] };
   }
 }

@@ -158,6 +158,16 @@ fn a_position_claimed_or_left_out_is_a_difference() {
 }
 
 #[test]
+fn a_claim_full_of_inventions_does_not_scroll_the_refusal_away() {
+    let mut many = claim();
+    let invented = (0..500).map(|i| json!({"isin": format!("X{i}"), "value": "1.00"}));
+    many["positions"].as_array_mut().unwrap().extend(invented);
+    let said = refusal(many, documents()).to_string();
+    assert_eq!(said.lines().count(), 22, "{said}");
+    assert!(said.ends_with("and 480 more"), "{said}");
+}
+
+#[test]
 fn a_bank_left_out_is_missed_even_when_the_claim_agrees_with_the_rest() {
     let mut without = documents();
     without.remove(AT_LIMMAT);

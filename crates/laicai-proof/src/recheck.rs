@@ -70,6 +70,10 @@ pub struct Difference {
     pub recomputed: Option<Money>,
 }
 
+/// The most differences a refusal lists. A claim is not signed, and one
+/// with a thousand made-up positions would scroll the refusal away.
+const LISTED: usize = 20;
+
 /// Why a claim was not confirmed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
@@ -111,7 +115,7 @@ impl fmt::Display for Refused {
             Refused::Differs(all) => {
                 f.write_str("the claim is not what the signed documents come to")?;
                 let said = |m: Option<Money>| m.map_or("nothing".to_owned(), |m| m.to_string());
-                for d in all {
+                for d in all.iter().take(LISTED) {
                     write!(
                         f,
                         "\n  {}: claimed {}, recomputed {}",
@@ -119,6 +123,9 @@ impl fmt::Display for Refused {
                         said(d.claimed),
                         said(d.recomputed)
                     )?;
+                }
+                if all.len() > LISTED {
+                    write!(f, "\n  and {} more", all.len() - LISTED)?;
                 }
                 Ok(())
             }

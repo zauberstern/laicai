@@ -240,9 +240,12 @@ be read two ways is read by neither.
 
 **R5. A verdict is on everything that was asked, and looks like one only
 if it is.** An argument the command does not use is an error, and text out
-of a pack cannot move the cursor of the terminal it is shown on.
+of a pack is cut short and cannot move the cursor, or be padded to the
+start of a line.
 `laicai`: `a_verdict_is_never_on_less_than_was_asked` · `proof`:
-`a_refusal_cannot_draw_on_the_auditors_terminal`
+`a_refusal_cannot_draw_on_the_auditors_terminal`,
+`padding_cannot_put_words_at_the_start_of_a_line`,
+`a_claim_full_of_inventions_does_not_scroll_the_refusal_away`
 
 ## Analysis
 
