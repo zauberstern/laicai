@@ -405,9 +405,10 @@ workload, as fast.
   for the flush does not shorten it. io_uring would earn its place with
   direct I/O and a journal preallocated on a fast device, on Linux,
   measured there; none of which this was developed on.
-- **Snapshots.** A restart replays the journal at about two million
-  transfers a second and audits the log on every core. A snapshot would
-  be a second format with its own ways to be wrong, to save seconds.
+- **History on disk.** The whole book is in memory and a restart replays
+  the journal, so restart, memory and the longest pause all grow with
+  history. What to do about it is proposed in
+  [0017](../decisions/0017-settled-history-lives-on-disk.md).
 - **A custodian's own format.** `serve --office` reads an office from one
   strict JSON file: clients, opening cash and holdings, instruments,
   what the funds hold. Turning a custodian's export into that file, and
