@@ -106,7 +106,7 @@ waiting for a reason.
 **Jolt** (Arun, Setty, Thaler, EUROCRYPT 2024) and **Verus** (Lattuada et al., SOSP 2024)
 - Took: the aim, not the tools. The book's arithmetic, rounding and the
   Merkle verifiers are proven with Kani, on the code that runs
-  ([0016](../decisions/0016-proofs-are-about-the-code-that-runs.md)).
+  ([0018](../decisions/0018-proofs-are-about-the-code-that-runs.md)).
 - Left: Verus itself, whose proofs have no bound on size, and Jolt:
   nothing runs in a zkVM. The gate's rules are total, side-effect-free
   functions, which is the shape either would want, and have no proof.

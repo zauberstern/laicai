@@ -1,6 +1,6 @@
 name: prove
 
-# The machine-checked proofs (docs/decisions/0016), whenever the code
+# The machine-checked proofs (docs/decisions/0018), whenever the code
 # they are about changes, and once a week against nothing having changed.
 
 on:

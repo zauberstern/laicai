@@ -1,4 +1,4 @@
-# 0016: Proofs are about the code that runs
+# 0018: Proofs are about the code that runs
 
 Status: accepted (2026-12-23)
 

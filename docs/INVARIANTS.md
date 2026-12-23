@@ -42,7 +42,7 @@ sides alike and leaves both accounts within their constraints, and an
 open reservation can always be released. Rounding goes the way its name
 says for every quotient and remainder. Checked by Kani on the code that
 runs; what is assumed and what is left out is in
-[decision 0016](decisions/0016-proofs-are-about-the-code-that-runs.md).
+[decision 0018](decisions/0018-proofs-are-about-the-code-that-runs.md).
 `scripts/prove.sh`: `a_movement_creates_nothing_and_overdraws_nobody`,
 `settling_moves_what_was_settled_and_frees_the_rest`,
 `a_reservation_can_always_be_released`, `rounding_goes_where_it_says`,

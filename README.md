@@ -280,7 +280,7 @@ long form is a [paper](paper/laicai.pdf).
   creates money or overdraws a guarded account is proven for every
   balance and every amount a 128-bit number can hold, and that no forged receipt passes, for logs of
   up to eight entries. A solver checks the code that ships, not a model
-  of it. [What that leaves out](docs/decisions/0016-proofs-are-about-the-code-that-runs.md)
+  of it. [What that leaves out](docs/decisions/0018-proofs-are-about-the-code-that-runs.md)
   is written down too.
 - **Tests that are tested.** Mutation testing changes the money core and
   the accounting gate a line at a time and expects a test to object. A

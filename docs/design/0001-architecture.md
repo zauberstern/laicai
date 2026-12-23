@@ -392,7 +392,7 @@ workload, as fast.
   redesign.
 - **More machine-checked proofs.** The book's arithmetic, rounding and
   the RFC 9162 verifiers have them
-  ([0016](../decisions/0016-proofs-are-about-the-code-that-runs.md)).
+  ([0018](../decisions/0018-proofs-are-about-the-code-that-runs.md)).
   The gate's rules do not, though they are written as total,
   side-effect-free checks and are the next candidates, and neither does
   the book's bookkeeping of accounts and chains, which is checked
