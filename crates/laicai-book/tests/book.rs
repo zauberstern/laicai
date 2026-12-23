@@ -549,11 +549,8 @@ fn accounts_come_in_order_whatever_order_they_were_opened_in() {
                 1,
             );
             let accounts = vec![account];
-            assert!(
-                book.execute(&Command::CreateAccounts { now, accounts })
-                    .account_errors
-                    .is_empty()
-            );
+            let reply = book.execute(&Command::CreateAccounts { now, accounts });
+            assert_eq!(reply.account_errors, []);
         }
         let mut sorted = order.to_vec();
         sorted.sort_unstable();

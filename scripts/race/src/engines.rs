@@ -2,6 +2,7 @@
 //! against that engine's own client.
 
 use std::collections::BTreeMap;
+use std::net::TcpStream;
 use std::path::Path;
 use std::pin::pin;
 use std::sync::Arc;
@@ -17,6 +18,7 @@ use laicai_core::{AccountId, CellId, Currency, TransferId};
 use tigerbeetle as tb;
 
 use crate::Move;
+use crate::served;
 
 const DATE: u32 = 20_261_223;
 /// Accounts created per request.
@@ -25,10 +27,19 @@ const OPENING: usize = 8_000;
 pub enum Engine {
     Laicai(Box<DurableBook<FileStorage>>),
     Pages(Box<DurablePages<FileStorage>>),
+    /// `Pages` in a process of its own, behind a socket: see `served`.
+    Served(TcpStream),
     TigerBeetle(tb::Client),
     Sqlite(rusqlite::Connection),
     Postgres(postgres::Client),
 }
+
+/// Movements on an account statement.
+pub const LINES: usize = 10;
+/// What an account statement takes: transfers by either of their accounts.
+/// Without it both would read every transfer there is.
+const INDEXES: &str = "create index if not exists transfer_debit on transfer (debit, id);
+     create index if not exists transfer_credit on transfer (credit, id);";
 
 impl Engine {
     pub fn connect(name: &str, place: &str) -> Engine {
@@ -47,15 +58,30 @@ impl Engine {
                 let book = DurablePages::open(journal, Arc::new(disk), Sizes::default());
                 Engine::Pages(Box::new(book.expect("the book opens")))
             }
+            "served" => Engine::Served(served::connect(place)),
             "tigerbeetle" => Engine::TigerBeetle(tb::Client::new(0, place).expect("a client")),
             "sqlite" => Engine::Sqlite(sqlite(place).expect("the database opens")),
             "postgres" => Engine::Postgres(postgres(place)),
+            "sqlite_indexed" => {
+                let db = sqlite(place).expect("the database opens");
+                db.execute_batch(INDEXES).expect("sql");
+                Engine::Sqlite(db)
+            }
+            "postgres_indexed" => {
+                let mut db = postgres(place);
+                db.batch_execute(INDEXES).expect("sql");
+                Engine::Postgres(db)
+            }
             _ => panic!("no engine called {name}"),
         }
     }
 
     pub fn open_accounts(&mut self, count: u64) {
-        let ids: Vec<u64> = (1..=count).collect();
+        self.open_these(&(1..=count).collect::<Vec<_>>());
+    }
+
+    /// Opens accounts, numbered in turn.
+    pub fn open_these(&mut self, ids: &[u64]) {
         match self {
             Engine::Laicai(book) => {
                 for some in ids.chunks(OPENING) {
@@ -69,6 +95,11 @@ impl Engine {
                     let command = opening(book.book().memory().clock(), some);
                     let reply = book.submit(&command).expect("the disk takes it");
                     assert!(reply.account_errors.is_empty());
+                }
+            }
+            Engine::Served(server) => {
+                for some in ids.chunks(OPENING) {
+                    served::ask(server, served::OPEN, some);
                 }
             }
             Engine::TigerBeetle(client) => {
@@ -95,7 +126,7 @@ impl Engine {
                     let mut insert = tx
                         .prepare("insert into account values (?, 0, 0)")
                         .expect("sql");
-                    for id in &ids {
+                    for id in ids {
                         insert.execute([id.cast_signed()]).expect("a row");
                     }
                 }
@@ -103,7 +134,9 @@ impl Engine {
             }
             Engine::Postgres(db) => {
                 db.batch_execute(&format!(
-                    "insert into account select i, 0, 0 from generate_series(1, {count}) i"
+                    "insert into account select i, 0, 0 from generate_series({}, {}) i",
+                    ids[0],
+                    ids[ids.len() - 1]
                 ))
                 .expect("sql");
                 for alone in ["vacuum analyze account", "checkpoint"] {
@@ -125,6 +158,13 @@ impl Engine {
                 let command = posting(book.book().memory().clock(), batch);
                 let reply = book.submit(&command).expect("the disk takes it");
                 assert!(reply.transfer_errors.is_empty());
+            }
+            Engine::Served(server) => {
+                let words = batch
+                    .iter()
+                    .flat_map(|m| [m.id, m.debit, m.credit, m.cents]);
+                let words: Vec<u64> = words.collect();
+                served::ask(server, served::POST, &words);
             }
             Engine::TigerBeetle(client) => {
                 let transfers: Vec<tb::Transfer> = batch
@@ -157,6 +197,10 @@ impl Engine {
         match self {
             Engine::Laicai(book) => held(book.book(), ids),
             Engine::Pages(book) => held(book.book().memory(), ids),
+            Engine::Served(server) => served::ask(server, served::BALANCES, ids)
+                .iter()
+                .map(|cents| cents.cast_signed().into())
+                .collect(),
             Engine::TigerBeetle(client) => ids
                 .chunks(OPENING)
                 .flat_map(|some| {
@@ -192,6 +236,97 @@ impl Engine {
             }
         }
     }
+}
+
+impl Engine {
+    /// The last movements of an account, newest first: the identifier and
+    /// the amount of each. `None` if the engine has no way but to read
+    /// every transfer.
+    pub fn statement(&mut self, id: u64) -> Option<Vec<(u64, u64)>> {
+        let number = |wide: u128| u64::try_from(wide).expect("ours are small");
+        let account = AccountId(id.into());
+        let signed = id.cast_signed();
+        Some(match self {
+            Engine::Laicai(book) => book
+                .book()
+                .postings_of(account)
+                .take(LINES)
+                .map(|p| (number(p.transfer.0), number(p.amount)))
+                .collect(),
+            Engine::Pages(book) => book
+                .book()
+                .postings_of(account)
+                .take(LINES)
+                .map(|p| p.expect("the page reads"))
+                .map(|p| (number(p.transfer.0), number(p.amount)))
+                .collect(),
+            Engine::Served(server) => served::ask(server, served::STATEMENT, &[id])
+                .as_chunks()
+                .0
+                .iter()
+                .map(|[id, cents]| (*id, *cents))
+                .collect(),
+            Engine::TigerBeetle(client) => {
+                let flags = tb::AccountFilterFlags::Debits
+                    | tb::AccountFilterFlags::Credits
+                    | tb::AccountFilterFlags::Reversed;
+                let filter = tb::AccountFilter {
+                    account_id: id.into(),
+                    limit: u32::try_from(LINES).expect("few"),
+                    flags,
+                    ..Default::default()
+                };
+                let found = wait(client.get_account_transfers(filter)).expect("an answer");
+                let line = |t: &tb::Transfer| (number(t.id), number(t.amount));
+                found.iter().map(line).collect()
+            }
+            Engine::Sqlite(db) => {
+                if !is_indexed_sqlite(db) {
+                    return None;
+                }
+                let mut lines = db.prepare_cached(&statement_sql("?1")).expect("sql");
+                let line = |row: &rusqlite::Row<'_>| {
+                    let (id, cents): (i64, i64) = (row.get(0)?, row.get(1)?);
+                    Ok((id.cast_unsigned(), cents.cast_unsigned()))
+                };
+                let found = lines.query_map([signed], line).expect("sql");
+                found.collect::<Result<_, _>>().expect("rows")
+            }
+            Engine::Postgres(db) => {
+                static LINES_OF: std::sync::OnceLock<Option<postgres::Statement>> =
+                    std::sync::OnceLock::new();
+                let query = LINES_OF.get_or_init(|| {
+                    let indexed = "select 1 from pg_indexes where indexname = 'transfer_debit'";
+                    let indexed = db.query_opt(indexed, &[]).expect("sql").is_some();
+                    indexed.then(|| db.prepare(&statement_sql("$1")).expect("sql"))
+                });
+                let found = db.query(query.as_ref()?, &[&signed]).expect("sql");
+                let line = |row: &postgres::Row| {
+                    let (id, cents): (i64, i64) = (row.get(0), row.get(1));
+                    (id.cast_unsigned(), cents.cast_unsigned())
+                };
+                found.iter().map(line).collect()
+            }
+        })
+    }
+}
+
+/// The last lines of either side, and of those the last.
+fn statement_sql(account: &str) -> String {
+    let side = |side: &str| {
+        format!(
+            "select * from (select id, cents from transfer where {side} = {account}
+             order by id desc limit {LINES}) {side}s"
+        )
+    };
+    let (debits, credits) = (side("debit"), side("credit"));
+    format!("select id, cents from ({debits} union all {credits}) t order by id desc limit {LINES}")
+}
+
+fn is_indexed_sqlite(db: &rusqlite::Connection) -> bool {
+    let count = "select count(*) from sqlite_master where name = 'transfer_debit'";
+    let count: i64 = db.query_row(count, [], |row| row.get(0)).expect("sql");
+    count == 1
 }
 
 fn opening(now: u64, ids: &[u64]) -> Command {

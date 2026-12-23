@@ -59,7 +59,6 @@ def main():
             balances = []
             for engine in engines[n % 2 :] + engines[: n % 2]:
                 measured, found = round_of(engine, shape)
-                engine.fresh()
                 balances.append(found)
                 kept[engine.name][size].append(measured)
                 print(f"{n + 1}/{args.rounds} {size} {engine.name}: "

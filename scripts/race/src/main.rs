@@ -5,19 +5,23 @@
 //! ```text
 //! race post   <engine> <where> <workload> <accounts> <transfers> <batch> <clients>
 //! race reopen <engine> <where> <accounts>
+//! race serve  <where> <port>
 //! ```
 //!
 //! `post` opens the accounts, then posts the transfers a batch at a time,
 //! no client starting a batch before its last is acknowledged as durable, and
 //! prints each batch's time. `reopen` connects to what `post` left, after
 //! the engine was killed, and prints how long until it answered for one
-//! account, with every thousandth balance after that.
+//! account, with every thousandth balance after that, and then the last ten
+//! movements of each of a thousand accounts, one after another, from the
+//! engines that can say. `serve` is laicai's book in a process of its own.
 
 use std::fmt::Write as _;
 use std::io::Read as _;
 use std::time::Instant;
 
 mod engines;
+mod served;
 
 use engines::Engine;
 
@@ -200,12 +204,31 @@ fn main() {
                 .iter()
                 .map(i128::to_string)
                 .collect();
+            // The first asks for whatever has to be prepared.
+            engine.statement(1);
+            let mut statements = String::new();
+            let mut seen = 0_u64;
+            let every = usize::try_from(number(accounts) / 1_000)
+                .expect("few")
+                .max(1);
+            for id in (1..=number(accounts)).step_by(every).take(1_000) {
+                let one = Instant::now();
+                let lines = engine.statement(id);
+                let took = one.elapsed().as_nanos();
+                let Some(lines) = lines else { break };
+                let _ = write!(statements, "{took},");
+                for (id, cents) in lines {
+                    seen = seen.wrapping_mul(31).wrapping_add(id).wrapping_mul(31) ^ cents;
+                }
+            }
             println!(
-                r#"{{"first_answer_ns":{first},"memory":{memory},"balances":[{}]}}"#,
-                balances.join(",")
+                r#"{{"first_answer_ns":{first},"memory":{memory},"balances":[{}],"statement_ns":[{}],"statements":{seen}}}"#,
+                balances.join(","),
+                statements.trim_end_matches(',')
             );
             std::process::exit(0);
         }
+        ["serve", place, port] => served::serve(place, port),
         _ => {
             eprintln!("see the top of scripts/race/src/main.rs");
             std::process::exit(2);

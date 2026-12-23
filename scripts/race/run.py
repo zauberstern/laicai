@@ -71,12 +71,15 @@ class Embedded:
 
     clients = 1
 
-    def __init__(self, name, directory):
-        self.name, self.dir = name, directory / name
+    def __init__(self, name, directory, kind=None):
+        self.name, self.dir, self.kind = name, directory / name, kind or name
         self.place = str(self.dir / "data")
 
-    def fresh(self):
+    def clear(self):
         shutil.rmtree(self.dir, ignore_errors=True)
+
+    def fresh(self):
+        self.clear()
         self.dir.mkdir(parents=True)
 
     def start(self):
@@ -89,9 +92,38 @@ class Embedded:
         return sum(f.stat().st_blocks * 512 for f in self.dir.rglob("*") if f.is_file())
 
 
+def await_port(place):
+    """Waits until a server listens. The TigerBeetle client backs off between
+    attempts to connect; that is its patience, and not the server's time to
+    come up."""
+    host, port = place.split(":")
+    while True:
+        try:
+            socket.create_connection((host, int(port))).close()
+            break
+        except ConnectionRefusedError:
+            time.sleep(0.001)
+
+
+class Served(Embedded):
+    """laicai's book with history on disk, behind a socket."""
+
+    def __init__(self, directory):
+        super().__init__("served", directory)
+        self.place, self.server = "127.0.0.1:3918", None
+
+    def start(self):
+        self.server = subprocess.Popen([RACE, "serve", self.dir / "data", self.place.split(":")[1]])
+        await_port(self.place)
+
+    def kill(self):
+        self.server.kill()
+        self.server.wait()
+
+
 class TigerBeetle(Embedded):
     def __init__(self, directory, name="tigerbeetle", clients=1):
-        super().__init__(name, directory)
+        super().__init__(name, directory, "tigerbeetle")
         self.clients = clients
         self.binary, self.place, self.server = tigerbeetle(directory), "127.0.0.1:3917", None
 
@@ -109,15 +141,7 @@ class TigerBeetle(Embedded):
             stdout=subprocess.DEVNULL,
             stderr=open(self.dir / "log", "a"),
         )
-        # The client backs off between attempts to connect; that is its
-        # patience, and not the server's time to come up.
-        host, port = self.place.split(":")
-        while True:
-            try:
-                socket.create_connection((host, int(port))).close()
-                break
-            except ConnectionRefusedError:
-                time.sleep(0.001)
+        await_port(self.place)
 
     def kill(self):
         self.server.kill()
@@ -137,8 +161,8 @@ class Postgres(Embedded):
         "max_parallel_workers_per_gather": "0",
     }
 
-    def __init__(self, directory):
-        super().__init__("postgres", directory)
+    def __init__(self, directory, name="postgres"):
+        super().__init__(name, directory, name.replace("-", "_"))
         found = sorted(glob.glob("/usr/lib/postgresql/*/bin")) + [os.path.dirname(shutil.which("initdb") or "")]
         self.bin = pathlib.Path(found[-1] if found[-1] else found[-2])
         self.as_user = ["runuser", "-u", "postgres", "--"] if os.geteuid() == 0 else []
@@ -183,7 +207,7 @@ def race(*args):
 def round_of(engine, shape):
     engine.fresh()
     engine.start()
-    out = race("post", engine.name.split("-")[0], engine.place, shape["kind"], shape["accounts"], shape["transfers"], shape["batch"], engine.clients)
+    out = race("post", engine.kind, engine.place, shape["kind"], shape["accounts"], shape["transfers"], shape["batch"], engine.clients)
     engine.kill()
     out["bytes"] = engine.bytes()
     # Everything written so far is on its way to the disk already; let it
@@ -192,11 +216,16 @@ def round_of(engine, shape):
     start = time.perf_counter_ns()
     engine.start()
     started = time.perf_counter_ns() - start
-    back = race("reopen", engine.name.split("-")[0], engine.place, shape["accounts"])
+    back = race("reopen", engine.kind, engine.place, shape["accounts"])
     engine.kill()
     out["restart_ns"] = started + back["first_answer_ns"]
     out["memory_after_restart"] = back["memory"]
-    return out, back["balances"]
+    out["statement_ns"] = back["statement_ns"]
+    # Nothing of one engine's is on the disk while another runs.
+    engine.clear()
+    # With several clients the batches interleave, and so do the statements.
+    comparable = back["statement_ns"] and engine.clients == 1
+    return out, (back["balances"], back["statements"] if comparable else None)
 
 
 def sync_ns(directory):
@@ -250,10 +279,13 @@ def main():
     engines = [
         Embedded("laicai", directory),
         Embedded("pages", directory),
+        Served(directory),
         TigerBeetle(directory),
         TigerBeetle(directory, "tigerbeetle-4", 4),
         Embedded("sqlite", directory),
+        Embedded("sqlite-indexed", directory, "sqlite_indexed"),
         Postgres(directory),
+        Postgres(directory, "postgres-indexed"),
     ]
     if args.engines:
         engines = [engine for engine in engines if engine.name in args.engines.split(",")]
@@ -277,8 +309,11 @@ def main():
                 took = measured["post_ns"] / 1e9
                 print(f"{name} {n}/{args.rounds} {engine.name}: {measured['transfers'] / took:,.0f}/s, "
                       f"back in {measured['restart_ns'] / 1e6:,.0f} ms", file=sys.stderr, flush=True)
-            if any(those != next(iter(balances.values())) for those in balances.values()):
-                sys.exit(f"{name}: the ledgers do not agree on the balances")
+            for n, what in enumerate(("balances", "statements")):
+                said = {engine: json.dumps(both[n]) for engine, both in balances.items() if both[n] is not None}
+                if len(set(said.values())) > 1:
+                    sys.exit(f"{name}: the ledgers do not agree on the {what}: "
+                             + "; ".join(f"{engine} {text[:60]}" for engine, text in said.items()))
         results["workloads"][name] = {"shape": shape, "engines": kept}
     (directory / "results.json").write_text(json.dumps(results))
 
