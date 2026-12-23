@@ -13,6 +13,8 @@
 
 use laicai_core::{Digest, Domain};
 
+use crate::shared;
+
 /// An append-only Merkle tree over pre-hashed leaves.
 #[derive(Clone, Debug, Default)]
 pub struct Tree {
@@ -37,6 +39,17 @@ impl Tree {
     /// An empty tree.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The tree that pushing `leaves` one by one would build.
+    pub(crate) fn of(leaves: Vec<Digest>) -> Tree {
+        let mut levels = Vec::new();
+        let mut row = leaves;
+        while !row.is_empty() {
+            let above = shared(row.as_chunks::<2>().0, |[left, right]| node(left, right));
+            levels.push(std::mem::replace(&mut row, above));
+        }
+        Tree { levels }
     }
 
     /// Number of leaves.

@@ -278,6 +278,18 @@ in the file, its last entry included, stops the restart.
 `a_torn_tail_is_cut_back_to_the_last_promise`,
 `no_flipped_bit_in_an_archive_is_taken_for_a_crash`
 
+**E6a. A signature need not be checked twice, a byte is always checked.**
+The log records its own digest now and then. A restart that finds the
+bytes up to there unchanged does not go over their signatures again; it
+still hashes every one of them, and audits what follows in full. When
+anything does not add up, everything is audited. `verify-log`, a witness
+and `follow` take nobody's word and check every signature.
+`seal`: `a_vouched_archive_gives_the_log_a_full_audit_gives`,
+`no_flipped_bit_in_a_vouched_archive_is_missed`,
+`what_counts_is_that_the_bytes_are_the_ones_vouched_for`,
+`an_auditor_does_not_take_the_notarys_word` · `sim`:
+`a_long_log_records_its_own_digest_and_still_shows_any_damage`
+
 **E7. Refusals are on the record.** A refused call is logged and signed
 like an answer, under a key no other refusal shares.
 `wire`: `a_refusal_is_on_the_record_and_a_restart_keeps_it`

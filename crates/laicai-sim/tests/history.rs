@@ -169,6 +169,59 @@ fn a_restart_begins_at_the_last_checkpoint_the_log_names() {
     assert_eq!(again.log, office.log, "nothing was amiss");
 }
 
+/// The log says of itself what it came to, so that a restart need not check
+/// every signature it ever made. It may not miss anything for that.
+#[test]
+fn a_long_log_records_its_own_digest_and_still_shows_any_damage() {
+    let mut office = day(1_000);
+    for _ in 0..1100 {
+        office.gateway.call(Tool::Nav, &json!({})).unwrap();
+        office.flush();
+    }
+    let sums = |log: &[u8]| {
+        archive::frames(log)
+            .filter_map(|frame| match frame.unwrap() {
+                (at, Frame::Entry { payload, .. }) => Some((at, payload)),
+                (_, Frame::Head { .. }) => None,
+            })
+            .filter_map(|(at, payload)| {
+                let event: Value = serde_json::from_slice(payload).ok()?;
+                let sum = event.get("log")?;
+                let digest = sum["digest"].as_str()?.to_owned();
+                Some((at, sum["bytes"].as_u64()?, digest))
+            })
+            .collect::<Vec<_>>()
+    };
+    let recorded = sums(&office.log);
+    assert_eq!(recorded.len(), 1);
+    let (at, bytes, digest) = &recorded[0];
+    assert_eq!(*bytes, *at as u64);
+    let mut written = archive::Written::default();
+    written.add(&office.log[..*at]);
+    assert_eq!(written.so_far().digest.to_hex(), *digest);
+
+    // The digest goes on over a restart where it left off.
+    let (mut again, _) = start(&office.log, office.journal(), office.files(), false).unwrap();
+    assert_eq!(again.log, office.log);
+    for _ in 0..1100 {
+        again.gateway.call(Tool::Nav, &json!({})).unwrap();
+        again.flush();
+    }
+    let recorded = sums(&again.log);
+    assert_eq!(recorded.len(), 2);
+    let (at, _, digest) = &recorded[1];
+    let mut written = archive::Written::default();
+    written.add(&again.log[..*at]);
+    assert_eq!(written.so_far().digest.to_hex(), *digest);
+
+    for at in (0..again.log.len()).step_by(again.log.len() / 40) {
+        let mut damaged = again.log.clone();
+        damaged[at] ^= 4;
+        let up = start(&damaged, again.journal(), again.files(), false);
+        assert!(matches!(up, Err(RestartError::Log(_))), "byte {at}");
+    }
+}
+
 #[test]
 fn history_nobody_vouched_for_is_built_again_from_the_journal() {
     let (office, other) = (day(1_000), day(2_000));
