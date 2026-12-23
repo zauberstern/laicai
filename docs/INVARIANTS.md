@@ -160,6 +160,20 @@ a client who is not theirs.
 `flow`: `a_deployments_own_policy_cannot_lower_the_floor` · `laicai`:
 `an_office_serves_by_its_own_rules`
 
+**I2e. A company login opens what the deployment's rules say, and only for
+a token its provider signed for this server.** The algorithm is the key's
+and never the token's choice; issuer and audience match to the byte; a
+name that can change hands is not taken for an identity. The provider's
+keys are read again when they change, and a session goes on only while its
+token still checks out. A token that opens any tool never opens the review
+queue.
+`flow`: `the_standards_own_examples_are_read_and_nothing_near_them_is`,
+`a_token_for_somebody_else_or_another_time_is_no_token`,
+`a_company_token_opens_what_the_rules_say_and_no_more`,
+`the_token_that_calls_tools_never_reviews`,
+`a_rules_file_that_could_mean_more_than_it_says_is_refused` · `laicai`:
+`people_and_agents_come_in_by_the_companys_own_login`
+
 **I3. Memo text never reaches an agent; client identifiers leave only as
 pseudonyms.**\*
 `flow`: `sealed_memos_open_only_for_their_cell` · `wire`:

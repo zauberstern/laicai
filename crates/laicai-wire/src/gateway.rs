@@ -395,6 +395,11 @@ impl Gateway {
         outcome
     }
 
+    /// The session being served.
+    pub(crate) fn session(&self) -> &Session {
+        &self.session
+    }
+
     /// The grant of the session being served.
     pub(crate) fn grant(&self) -> &Grant {
         &self.session.grant

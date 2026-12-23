@@ -29,11 +29,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use laicai_book::Command;
+use laicai_core::CellId;
 use laicai_flow::Grant;
 use laicai_wire::http::{self, Parsed, Request};
-use laicai_wire::hub::{Denied, Hub, Review};
+use laicai_wire::hub::{Caller, Denied, Hub, Review};
 use laicai_wire::metrics::{self, Metrics, Outcome};
-use laicai_wire::{Host, Standing};
+use laicai_wire::{Host, Logins, Standing};
+
+use crate::sso::Front;
 use serde_json::{Value, json};
 
 /// Connections served at once. The next one takes the seat of one that is
@@ -51,11 +54,13 @@ const IDLE: Duration = Duration::from_secs(60);
 enum Job {
     Call {
         token: String,
+        cell: Option<CellId>,
         message: Value,
         reply: Sender<Result<Option<Value>, Denied>>,
     },
     Review {
         token: String,
+        cell: Option<CellId>,
         ask: Review,
         reply: Sender<Result<Value, Denied>>,
     },
@@ -69,6 +74,7 @@ pub(crate) fn run(
     listener: &TcpListener,
     hub: Hub,
     host: impl Host + Send + 'static,
+    front: Front,
 ) -> Result<(), String> {
     let (jobs, queue) = mpsc::sync_channel(QUEUE);
     std::thread::Builder::new()
@@ -76,7 +82,7 @@ pub(crate) fn run(
         .spawn(move || books(hub, host, &queue))
         .map_err(|e| format!("could not start the books thread: {e}"))?;
 
-    let room = Arc::new(Room::default());
+    let (room, front) = (Arc::new(Room::default()), Arc::new(front));
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
         let stream = Arc::new(stream);
@@ -87,11 +93,12 @@ pub(crate) fn run(
             continue;
         };
         let (jobs, seats) = (jobs.clone(), Arc::clone(&room));
+        let front = Arc::clone(&front);
         let spawned = std::thread::Builder::new()
             .name("connection".into())
             .spawn(move || {
                 // A connection that fails has failed for its client only.
-                let _ = connection(&stream, &jobs, &seats, number);
+                let _ = connection(&stream, &jobs, &front, &seats, number);
                 seats.leave(number);
             });
         if spawned.is_err() {
@@ -195,6 +202,10 @@ impl<H: Host> Host for Held<H> {
         self.host.standing(grant)
     }
 
+    fn logins(&mut self) -> Logins {
+        self.host.logins()
+    }
+
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> std::io::Result<()> {
         self.archive.extend_from_slice(archive);
         self.commands.extend_from_slice(commands);
@@ -236,9 +247,21 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>) {
                 Job::Metrics { reply } => {
                     let _ = reply.send(seen.render(hub.sessions()));
                 }
-                Job::Review { token, ask, reply } => {
+                Job::Review {
+                    token,
+                    cell,
+                    ask,
+                    reply,
+                } => {
                     let answer = hub
-                        .review(&token, ask, &mut held)
+                        .review(
+                            Caller {
+                                token: &token,
+                                cell,
+                            },
+                            ask,
+                            &mut held,
+                        )
                         .unwrap_or_else(|e| stop(&e));
                     let outcome = match &answer {
                         Ok(said) if said["status"] == "refused" => Outcome::Refused,
@@ -254,11 +277,19 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>) {
                 }
                 Job::Call {
                     token,
+                    cell,
                     message,
                     reply,
                 } => {
                     let answer = hub
-                        .handle(&token, &message, &mut held)
+                        .handle(
+                            Caller {
+                                token: &token,
+                                cell,
+                            },
+                            &message,
+                            &mut held,
+                        )
                         .unwrap_or_else(|e| stop(&e));
                     let outcome = match &answer {
                         Ok(reply) => Outcome::of(reply.as_ref()),
@@ -295,6 +326,7 @@ fn stop(e: &std::io::Error) -> ! {
 fn connection(
     mut stream: &TcpStream,
     jobs: &SyncSender<Job>,
+    front: &Front,
     room: &Room,
     number: u64,
 ) -> std::io::Result<()> {
@@ -328,7 +360,7 @@ fn connection(
                     return Ok(());
                 }
                 out.clear();
-                let known = route(&request, jobs, &mut out);
+                let known = route(&request, jobs, front, &mut out);
                 stream.write_all(&out)?;
                 room.answered(number, known);
                 if close {
@@ -342,11 +374,19 @@ fn connection(
 
 /// Answers one request into `out`. Returns whether it came with a
 /// capability that was honoured.
-fn route(request: &Request<'_>, jobs: &SyncSender<Job>, out: &mut Vec<u8>) -> bool {
+fn route(request: &Request<'_>, jobs: &SyncSender<Job>, front: &Front, out: &mut Vec<u8>) -> bool {
     if request.from_a_browser {
         return plain(request, out, 403, "browsers are not served here\n");
     }
-    match (request.method, request.path) {
+    // `/mcp/2` is `/mcp` for client 2.
+    let (path, cell) = match request.path.rsplit_once('/') {
+        Some((door @ ("/mcp" | "/review"), number)) => match number.parse() {
+            Ok(number) => (door, Some(CellId(number))),
+            Err(_) => return plain(request, out, 404, "nothing here\n"),
+        },
+        _ => (request.path, None),
+    };
+    match (request.method, path) {
         ("GET", "/healthz") => plain(request, out, 200, "ok\n"),
         ("GET", "/metrics") => {
             let (reply, answer) = mpsc::channel();
@@ -359,8 +399,16 @@ fn route(request: &Request<'_>, jobs: &SyncSender<Job>, out: &mut Vec<u8>) -> bo
                 None => plain(request, out, 503, "busy\n"),
             }
         }
-        ("POST", "/mcp") => call(request, jobs, out),
-        ("GET" | "POST", "/review") => review(request, jobs, out),
+        ("GET", path) if Front::describes(path) => match &front.metadata {
+            Some(text) => {
+                let kind = "application/json";
+                http::respond(out, 200, kind, text.as_bytes(), request.close);
+                false
+            }
+            None => plain(request, out, 404, "nothing here\n"),
+        },
+        ("POST", "/mcp") => call(request, jobs, front, cell, out),
+        ("GET" | "POST", "/review") => review(request, jobs, front, cell, out),
         (_, "/mcp" | "/review" | "/healthz" | "/metrics") => {
             plain(request, out, 405, "wrong method\n")
         }
@@ -374,11 +422,37 @@ fn plain(request: &Request<'_>, out: &mut Vec<u8>, status: u16, text: &str) -> b
     false
 }
 
+/// [`plain`], with what an OAuth client needs to go and get a token.
+fn refuse(
+    request: &Request<'_>,
+    front: &Front,
+    out: &mut Vec<u8>,
+    status: u16,
+    text: &str,
+) -> bool {
+    let challenge = front.challenge(status);
+    http::respond_with(
+        out,
+        status,
+        "text/plain",
+        text.as_bytes(),
+        request.close,
+        challenge.as_deref(),
+    );
+    false
+}
+
 /// An agent's message, for the hub to answer.
-fn call(request: &Request<'_>, jobs: &SyncSender<Job>, out: &mut Vec<u8>) -> bool {
+fn call(
+    request: &Request<'_>,
+    jobs: &SyncSender<Job>,
+    front: &Front,
+    cell: Option<CellId>,
+    out: &mut Vec<u8>,
+) -> bool {
     let json = "application/json";
     let Some(token) = request.bearer else {
-        return plain(request, out, 401, "a capability is required\n");
+        return refuse(request, front, out, 401, "a capability is required\n");
     };
     let Ok(message) = serde_json::from_slice::<Value>(request.body) else {
         let error = json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Parse error" } });
@@ -388,6 +462,7 @@ fn call(request: &Request<'_>, jobs: &SyncSender<Job>, out: &mut Vec<u8>) -> boo
     let (reply, answer) = mpsc::channel();
     let job = Job::Call {
         token: token.to_owned(),
+        cell,
         message,
         reply,
     };
@@ -400,15 +475,27 @@ fn call(request: &Request<'_>, jobs: &SyncSender<Job>, out: &mut Vec<u8>) -> boo
             http::respond(out, 202, "text/plain", b"", request.close);
             true
         }
-        Some(Err(denied)) => turn_away(request, out, denied),
+        Some(Err(denied)) => turn_away(request, front, out, denied),
         None => plain(request, out, 503, "busy\n"),
     }
 }
 
 /// A person at the review door: what waits, or a decision on it.
-fn review(request: &Request<'_>, jobs: &SyncSender<Job>, out: &mut Vec<u8>) -> bool {
+fn review(
+    request: &Request<'_>,
+    jobs: &SyncSender<Job>,
+    front: &Front,
+    cell: Option<CellId>,
+    out: &mut Vec<u8>,
+) -> bool {
     let Some(token) = request.bearer else {
-        return plain(request, out, 401, "a reviewer's capability is required\n");
+        return refuse(
+            request,
+            front,
+            out,
+            401,
+            "a reviewer's capability is required\n",
+        );
     };
     let ask = if request.method == "GET" {
         Review::Waiting
@@ -425,6 +512,7 @@ fn review(request: &Request<'_>, jobs: &SyncSender<Job>, out: &mut Vec<u8>) -> b
     let (reply, answer) = mpsc::channel();
     let job = Job::Review {
         token: token.to_owned(),
+        cell,
         ask,
         reply,
     };
@@ -445,20 +533,25 @@ fn review(request: &Request<'_>, jobs: &SyncSender<Job>, out: &mut Vec<u8>) -> b
             );
             true
         }
-        Some(Err(denied)) => turn_away(request, out, denied),
+        Some(Err(denied)) => turn_away(request, front, out, denied),
         None => plain(request, out, 503, "busy\n"),
     }
 }
 
 /// Says why the hub would not hear a request.
-fn turn_away(request: &Request<'_>, out: &mut Vec<u8>, denied: Denied) -> bool {
+fn turn_away(request: &Request<'_>, front: &Front, out: &mut Vec<u8>, denied: Denied) -> bool {
     let (status, why) = match denied {
         Denied::BadToken => (401, "that capability is not valid here\n"),
         Denied::NotAReviewer => (403, "an agent's capability decides nothing\n"),
         Denied::Full => (503, "busy\n"),
-        Denied::Unsure => (503, "whether that capability was revoked cannot be read\n"),
+        Denied::NotEntitled => (403, "that login opens nothing here\n"),
+        Denied::WhichClient => (
+            400,
+            "that login serves several clients: put the number of one at the end, as in /mcp/1\n",
+        ),
+        Denied::Unsure => (503, "whether that token is good cannot be told just now\n"),
     };
-    plain(request, out, status, why)
+    refuse(request, front, out, status, why)
 }
 
 /// Reads a reviewer's decision. Every field must be there and be what it
@@ -545,6 +638,7 @@ mod tests {
             let (reply, answer) = mpsc::channel();
             jobs.send(Job::Call {
                 token: token.clone(),
+                cell: None,
                 message: nav.clone(),
                 reply,
             })

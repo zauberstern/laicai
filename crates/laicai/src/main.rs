@@ -35,7 +35,7 @@ use laicai_seal::archive::AuditError;
 use laicai_seal::witness::Refused;
 use laicai_seal::{SignedHead, Witness, archive};
 use laicai_sim::fixture;
-use laicai_wire::{Gateway, Host, Hub, Keys, Standing, World, office};
+use laicai_wire::{Gateway, Host, Hub, Keys, Logins, Standing, World, office};
 
 mod demo;
 mod follow;
@@ -44,6 +44,8 @@ mod load;
 mod proxy;
 mod read;
 mod revoked;
+mod sso;
+mod watched;
 
 const USAGE: &str = "\
 laicai: a deterministic gateway between AI agents and books of account
@@ -58,7 +60,8 @@ usage:
   laicai check-policy <file>
   laicai serve --token <capability> [--office <file>] [--archive <path>] [--journal <path>]
                [--policy <file>] [--revoked <file>]
-  laicai serve --listen <address:port> [--behind-proxy] [and any of the above but --token]
+  laicai serve --listen <address:port> [--behind-proxy] [--sso <file>]
+               [and any of the above but --token]
   laicai sim [--seeds <n> | --seed <n>] [--ticks <n>]
   laicai attacks
   laicai load --target <address:port> --token <capability> [--connections <n>] [--seconds <n>] [--tool <name>]
@@ -308,6 +311,9 @@ fn serve(args: &[String]) -> Result<(), String> {
     if let Some(address) = flag(args, "--listen") {
         return listen(args, address, &issuer, &keys);
     }
+    if flag(args, "--sso").is_some() {
+        return Err("--sso is for agents that come over HTTP, with --listen".into());
+    }
     let token = flag(args, "--token").ok_or("--token or --listen is required")?;
     let grant = capability::verify(token, &issuer, now())
         .map_err(|e| format!("capability refused: {e:?}"))?;
@@ -325,6 +331,7 @@ fn serve(args: &[String]) -> Result<(), String> {
             .map(|path| open_journal(path, &setup, &mut gateway))
             .transpose()?,
         revoked: revoked_list(args)?,
+        company: None,
     };
     if disk.archive.is_some() {
         eprintln!(
@@ -372,6 +379,10 @@ fn listen(
         ));
     }
     let (world, setup, whose) = office(args)?;
+    let (company, front) = flag(args, "--sso")
+        .map(sso::Company::open)
+        .transpose()?
+        .unzip();
     let mut hub = Hub::new(world, policy(args)?, keys, *issuer);
     let disk = Disk {
         archive: flag(args, "--archive")
@@ -381,12 +392,13 @@ fn listen(
             .map(|path| open_journal(path, &setup, hub.gateway()))
             .transpose()?,
         revoked: revoked_list(args)?,
+        company,
     };
     eprintln!(
         "laicai: serving {whose} on http://{bound}/mcp; notary {}",
         laicai_core::hex::encode(hub.gateway().notary().as_bytes())
     );
-    listen::run(&listener, hub, disk)
+    listen::run(&listener, hub, disk, front.unwrap_or_default())
 }
 
 fn revoked_list(args: &[String]) -> Result<Option<revoked::List>, String> {
@@ -453,6 +465,8 @@ struct Disk {
     journal: Option<Journal<FileStorage>>,
     /// Where to look before anyone is served.
     revoked: Option<revoked::List>,
+    /// Whose company tokens to take beside capabilities.
+    company: Option<sso::Company>,
 }
 
 impl Host for Disk {
@@ -464,6 +478,12 @@ impl Host for Disk {
         self.revoked
             .as_mut()
             .map_or(Standing::Good, |list| list.standing(grant))
+    }
+
+    fn logins(&mut self) -> Logins {
+        self.company
+            .as_mut()
+            .map_or(Logins::None, sso::Company::logins)
     }
 
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()> {

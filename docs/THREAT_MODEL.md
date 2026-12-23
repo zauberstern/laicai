@@ -156,8 +156,16 @@ limits in front.
   else needs a reader of your own, whose work is then checked.
 - A revoked capability is refused by the server that reads the list.
   Two servers need the list in both places, and laicai does not carry it.
-- laicai does not authenticate people. A reviewer is whoever holds a
-  reviewer's token, under the login the issuer wrote into it.
+- laicai does not authenticate people itself. A reviewer is whoever holds
+  a reviewer's token: a capability, under the name the issuer wrote into
+  it, or one from the company's login, which is as good as that login.
+- An agent that comes in by a person's login is logged under that person's
+  name, and the same person may approve what it proposed, from the program
+  meant for reviewing. That is a person checking their agent. It is not a
+  second person, and laicai does not insist on one.
+- A company token is good until it expires or its holder is put on the
+  revoked list. laicai does not ask the provider whether an account was
+  closed in the meantime.
 - The review queue is put back together after a restart from the journal
   and the archive. A server run with a journal and no archive has nobody
   to say who proposed what: what it holds can then only be declined, or

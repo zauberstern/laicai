@@ -166,6 +166,25 @@ laicai revoke --revoked revoked --token "$TOKEN"     # this one, or the id `toke
 laicai revoke --revoked revoked --holder copilot     # everything made out to an agent
 ```
 
+People and agents can also come in by your company's own login. laicai is
+then what OAuth calls a resource server: a client that arrives without a
+token is told which provider to ask, as the
+[MCP specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+has it, and your rules turn a group into a client and a list of tools:
+
+```sh
+laicai serve --listen 127.0.0.1:7878 --sso sso.json …
+```
+
+[`examples/sso.json`](examples/sso.json) has the shape Entra needs. The
+provider's public keys are a file too, read again when it changes; laicai
+does not fetch them itself, so give that to cron, writing to a temporary
+name and moving it into place. A login for several clients picks one with
+`/mcp/2`. The token an agent calls tools with never opens `/review`,
+whoever it belongs to. RS256, ES256 and EdDSA are understood. We have
+tested against a provider of our own making and not yet against Entra,
+Okta or Keycloak.
+
 Who may do what is a Cedar policy, and you can bring your own. Whatever
 it says, agents never post, nobody approves their own proposal and nobody
 reaches a client who is not theirs:

@@ -13,9 +13,10 @@
 //! client and everyone else's session.
 
 use std::io::{self, BufRead, Read, Write};
+use std::sync::Arc;
 
 use laicai_book::Command;
-use laicai_flow::{Grant, Tool};
+use laicai_flow::{Grant, KeySet, Tool, Trust};
 use serde_json::{Value, json};
 
 use crate::gateway::Gateway;
@@ -235,6 +236,19 @@ pub enum Standing {
     Unknown,
 }
 
+/// The deployment's identity provider, as the host knows it just now.
+#[derive(Clone, Debug, Default)]
+pub enum Logins {
+    /// There is none; only capabilities open anything.
+    #[default]
+    None,
+    /// There is one, and its keys cannot be read. Its tokens open nothing
+    /// until they can.
+    Unreadable,
+    /// Whom to trust for what, and the keys that show it is them.
+    Known(Arc<(Trust, KeySet)>),
+}
+
 /// What the gateway needs from the process around it.
 pub trait Host {
     /// Whether `grant` still stands. Asked before every request, so that
@@ -246,6 +260,11 @@ pub trait Host {
 
     /// Wall time, in the unit capabilities expire in.
     fn now(&mut self) -> u64;
+
+    /// Whose company tokens to take. Asked whenever one is shown.
+    fn logins(&mut self) -> Logins {
+        Logins::None
+    }
 
     /// Makes one request's records durable: the archive frames it produced
     /// and the commands it applied to the book.

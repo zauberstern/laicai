@@ -25,6 +25,7 @@ cedar-policy = "4.16"
 ed25519-dalek = "3.0"
 memchr = "2.8"
 aho-corasick = "1.1"
+ring = "0.17"
 serde_json = { version = "1.0", features = ["arbitrary_precision", "preserve_order"] }
 
 criterion = { version = "0.8", default-features = false }

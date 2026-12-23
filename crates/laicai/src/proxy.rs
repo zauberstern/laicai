@@ -139,6 +139,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             .transpose()?,
         journal: None,
         revoked: None,
+        company: None,
     };
     eprintln!(
         "laicai: proxying `{}`; notary {}",

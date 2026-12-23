@@ -53,6 +53,11 @@ Since then:
 - Over HTTP an expired capability is answered with 401 and not with a
   refusal inside a 200, so that a client knows to get another. The attempt
   is logged as before.
+- `serve --sso <file>`: agents and people can come in by the company's own
+  login. laicai checks the provider's access tokens, publishes the
+  protected-resource metadata MCP clients look for, and maps claims to
+  clients and tools by rules in a file.
+- `/mcp/<client>` and `/review/<client>` name the client a request is for.
 - The proxy reads a vendor's errors as it reads its answers: one holding
   something marked sensitive is withheld, and every error is logged.
 - `serve --listen`: MCP over HTTP for many agents, a session each over

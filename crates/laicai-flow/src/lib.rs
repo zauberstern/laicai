@@ -12,11 +12,13 @@
 //! more often, never less.
 
 pub mod capability;
+pub mod company;
 pub mod label;
 pub mod policy;
 pub mod vault;
 
 pub use capability::{CapabilityError, Grant, Issuer, Revoked, Tool};
+pub use company::{Door, KeySet, LoginError, Trust};
 pub use label::{Confidentiality, Integrity, Label, Labeled};
 pub use policy::{Action, Actor, Circumstances, Policy, Verdict};
 pub use vault::{Handle, Vault, VaultError};
