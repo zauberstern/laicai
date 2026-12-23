@@ -19,6 +19,8 @@ architecture and its reasons: `docs/design/0001-architecture.md`.
 - `make verify` before the pull request if the change touches book, gate,
   flow, seal or wire. Commit first: `make gates` plants defects in the
   tree and takes them out again
+- `scripts/prove.sh <crate>` after touching code with a `proofs.rs` beside
+  it (core, book, seal); it needs Kani and says how to get it
 - `cargo run -p laicai -- demo` to see the whole thing work
 
 ## Done means

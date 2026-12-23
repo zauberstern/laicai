@@ -162,6 +162,25 @@ pub fn verify_inclusion(
     path: &[Digest],
     root: &Digest,
 ) -> Result<(), ProofError> {
+    if climb(leaf, index, size, path, node)? == *root {
+        Ok(())
+    } else {
+        Err(ProofError::RootMismatch)
+    }
+}
+
+/// The root an audit path leads to.
+///
+/// Written for any hash type and any way of joining two, so that the
+/// proofs in `tree/proofs.rs` are about this very code, with the hash
+/// function replaced by the one thing assumed of it.
+fn climb<H: Copy>(
+    leaf: &H,
+    index: u64,
+    size: u64,
+    path: &[H],
+    mut node: impl FnMut(&H, &H) -> H,
+) -> Result<H, ProofError> {
     if index >= size {
         return Err(ProofError::OutOfRange);
     }
@@ -186,11 +205,7 @@ pub fn verify_inclusion(
     if s != 0 {
         return Err(ProofError::WrongLength);
     }
-    if r == *root {
-        Ok(())
-    } else {
-        Err(ProofError::RootMismatch)
-    }
+    Ok(r)
 }
 
 /// Checks that the tree of `new_size` leaves extends the tree of `old_size`
@@ -217,13 +232,28 @@ pub fn verify_consistency(
             Err(ProofError::RootMismatch)
         };
     }
-    let mut path: Vec<Digest> = Vec::with_capacity(proof.len() + 1);
-    if old_size.is_power_of_two() {
-        path.push(*old_root);
+    if extend(old_size, old_root, new_size, proof, node)? == (*old_root, *new_root) {
+        Ok(())
+    } else {
+        Err(ProofError::RootMismatch)
     }
-    path.extend_from_slice(proof);
-    let Some((first, rest)) = path.split_first() else {
-        return Err(ProofError::WrongLength);
+}
+
+/// The two roots a consistency proof leads to, for `0 < old_size <
+/// new_size`. Generic for the same reason as [`climb`].
+fn extend<H: Copy>(
+    old_size: u64,
+    old_root: &H,
+    new_size: u64,
+    proof: &[H],
+    mut node: impl FnMut(&H, &H) -> H,
+) -> Result<(H, H), ProofError> {
+    // A tree of 2ᵏ leaves is itself the first node of the path, and the
+    // proof leaves it out because the verifier already has it.
+    let (first, rest) = if old_size.is_power_of_two() {
+        (old_root, proof)
+    } else {
+        proof.split_first().ok_or(ProofError::WrongLength)?
     };
     let (mut f, mut s) = (old_size - 1, new_size - 1);
     while f & 1 == 1 {
@@ -251,11 +281,7 @@ pub fn verify_consistency(
     if s != 0 {
         return Err(ProofError::WrongLength);
     }
-    if fr == *old_root && sr == *new_root {
-        Ok(())
-    } else {
-        Err(ProofError::RootMismatch)
-    }
+    Ok((fr, sr))
 }
 
 /// The hash of an interior node.
@@ -272,3 +298,6 @@ pub fn empty() -> Digest {
 fn split(n: u64) -> u64 {
     1 << (n - 1).ilog2()
 }
+
+#[cfg(kani)]
+mod proofs;

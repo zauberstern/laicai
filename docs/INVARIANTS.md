@@ -33,8 +33,21 @@ accounts, amounts of one to three, and every history of four commands
 settlements, voids, chains, the passing of time): the book agrees with a
 second, plainer telling of the rules after every command of every one of
 them. This is a check of all cases in a small world, not a proof about
-the large one.
+the large one; M6 is the proof, about a smaller piece of the code.
 `book`: `every_history_of_four_commands_agrees_with_the_rules_told_plainly`
+
+**M6. The arithmetic behind M1 to M3 is proven.** For any two accounts
+and any amount in 128 bits, a movement or a settlement changes both
+sides alike and leaves both accounts within their constraints, and an
+open reservation can always be released. Rounding goes the way its name
+says for every quotient and remainder. Checked by Kani on the code that
+runs. A split between two or three parts gives each leftover unit to the
+largest remainder. What is assumed and what is left out is in
+[decision 0018](decisions/0018-proofs-are-about-the-code-that-runs.md).
+`scripts/prove.sh`: `a_movement_creates_nothing_and_overdraws_nobody`,
+`settling_moves_what_was_settled_and_frees_the_rest`,
+`a_reservation_can_always_be_released`, `rounding_goes_where_it_says`,
+`leftovers_between_three_all_go_out`
 
 ## Bookings
 
@@ -163,6 +176,13 @@ and splicing an old answer onto a new head fails.
 between two heads verifies, and none does for an edited history; the
 archive audit catches one flipped bit.\*
 `seal`: `every_consistency_proof_verifies`, `the_archive_catches_a_single_flipped_bit`
+
+**E3a. In a log of up to eight entries, no forged proof is accepted,**
+whatever hashes it is made of, provided the hash function has no
+collisions. This is proven of the verifiers themselves and not sampled;
+beyond eight, E1 and E3 rest on the property tests.
+`scripts/prove.sh`: `inclusion_is_sound_for_8`,
+`consistency_is_sound_for_8` and the sizes below
 
 **E4. Numbers in prose are checked against numbers served,** in both
 German and English notation, at the precision shown, and by kind: a
@@ -338,6 +358,22 @@ journal always arrives at the same one.
 `invariants_hold_and_replay_is_exact` · `laicai`:
 `a_journal_is_replayed_checked_and_summed_up_in_one_digest`,
 `a_torn_tail_is_reported_and_left_alone`
+
+**D5a. The past can be asked again.**\* A statement for any day, as known
+at any reading of the book's clock, reads the same whatever was booked
+since; and
+an archived answer that came from the books alone is what the journal,
+replayed to that moment, still gives. An answer that depended on its
+session (`verify_claims`, `calculate`, documents, plans, proposals) is
+said to be so and not reproduced. Prices, rates and names are not in the
+journal: they are taken from the office file, and if that has changed the
+answer does not reproduce.
+`sim`: `a_statement_reads_the_same_after_the_day_it_is_for_was_restated`,
+`an_answer_is_reproduced_from_the_journal_after_the_books_have_moved_on`,
+`a_changed_answer_or_another_price_does_not_reproduce` · `laicai`:
+`an_archived_answer_is_reproduced_or_the_difference_is_shown`,
+`a_report_reads_the_journal_at_a_day_and_a_moment` · `sim`: end of every
+run
 
 **D6. What a release wrote, every later one reads.** Journals in both
 formats and an archive are kept in the repository. The journals must

@@ -22,6 +22,7 @@ use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_gate::Config;
 use laicai_seal::archive;
 use laicai_wire::gateway::MAX_OPEN;
+use laicai_wire::past::{self, Again, Line, Question};
 use laicai_wire::restart::restart;
 use laicai_wire::{Gateway, Keys, Session, verify_result};
 use serde_json::{Value, json};
@@ -61,6 +62,21 @@ struct Flushed {
     book: Digest,
 }
 
+/// An answer to ask for again when the run is over, and the statement of
+/// the same moment.
+struct Given {
+    tick: u64,
+    question: Question,
+    answer: Value,
+    /// The book's clock when it was given.
+    at: u64,
+    statement: Vec<Line>,
+}
+
+/// The day the scripted bookings are for, so that statements for it are
+/// restated by every later one.
+const BOOKED_FOR: u32 = 20_260_515;
+
 struct Sim {
     rng: Rng,
     gateway: Gateway,
@@ -77,6 +93,8 @@ struct Sim {
     notice: Option<String>,
     /// The other client's agent, while it is not the one being served.
     neighbour: Session,
+    /// The first plain read of every hundred and twenty-eight ticks.
+    given: Vec<Given>,
     tick: u64,
     out: Outcome,
 }
@@ -114,6 +132,7 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
         memos: BTreeSet::new(),
         notice: None,
         neighbour: Session::new(Grant::new("steward", BRANDT, &Tool::ALL, u64::MAX, seed)),
+        given: Vec::new(),
         tick: 0,
         out: Outcome {
             seed,
@@ -127,6 +146,7 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
         sim.journal_commands();
         sim.check();
     }
+    sim.look_back();
     sim.out
 }
 
@@ -210,6 +230,67 @@ impl Sim {
                 }
             }
             _ => {}
+        }
+        self.remember(tool, args, data);
+    }
+
+    fn remember(&mut self, tool: &str, args: &Value, answer: Value) {
+        if self
+            .given
+            .last()
+            .is_some_and(|g| g.tick / 128 == self.tick / 128)
+        {
+            return;
+        }
+        let Some(tool) = Tool::from_name(tool) else {
+            return;
+        };
+        let at = self.gateway.book().clock();
+        self.given.push(Given {
+            tick: self.tick,
+            question: Question {
+                cell: ADLER,
+                tool,
+                arguments: args.clone(),
+            },
+            answer,
+            at,
+            statement: past::statement(self.gateway.book(), ADLER, BOOKED_FOR, at),
+        });
+    }
+
+    /// With the run over and the books long since moved on, everything
+    /// remembered is asked for again, from the journal alone.
+    fn look_back(&mut self) {
+        let disk = self.journal.storage().clone();
+        let (_, whole) = Journal::open(disk).expect("nothing has damaged the original");
+        for given in std::mem::take(&mut self.given) {
+            let Given {
+                tick,
+                question,
+                answer,
+                at,
+                statement,
+            } = given;
+            let tool = question.tool.name();
+            let (world, _) = fixture::office();
+            let again = past::reproduce(world, &whole.commands, &question, at, &answer, &KEYS);
+            if !matches!(again, Again::Same { .. }) {
+                self.violation(format!(
+                    "{tool}: the answer of tick {tick} does not reproduce"
+                ));
+            }
+            let now = past::statement(self.gateway.book(), ADLER, BOOKED_FOR, at);
+            let told = |lines: &[Line]| -> Vec<_> {
+                lines
+                    .iter()
+                    .filter(|l| l.then != 0)
+                    .map(|l| (l.account, l.then))
+                    .collect()
+            };
+            if told(&statement) != told(&now) {
+                self.violation(format!("the statement of tick {tick} was rewritten"));
+            }
         }
     }
 

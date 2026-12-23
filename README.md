@@ -215,6 +215,21 @@ laicai witness answers.log --notary <public key> --state witness.state
 laicai check-journal books.journal --archive answers.log --notary <public key>
 ```
 
+And when somebody asks about a figure from last spring, the books can be
+asked again as they stood. `reproduce` takes an archived answer, replays
+the journal to the moment it was signed and puts the same question;
+`report` gives what a client held on a day, as known then, and says what
+has been restated since:
+
+```sh
+laicai reproduce answers.log --entry 0 --notary <public key> --journal books.journal
+laicai report --journal books.journal --cell 1 --on 2026-03-31 --known-at 2026-04-01
+```
+
+Prices are not in the journal, so give both the `--office` file that was
+being served. If a price in it has changed, `reproduce` says so by
+failing.
+
 And a second machine can keep a standby copy that grows only by what it
 has checked: the journal must replay, the archive must audit, and both
 must still begin with what was copied before.
@@ -278,6 +293,13 @@ long form is a [paper](paper/laicai.pdf).
   of them, from a poisoned memo to a notary with two histories, against
   a fresh gateway and prints what stopped each. A gate removes a defence
   to prove the board would notice.
+- **Proofs where a proof will go.** That the book's arithmetic never
+  creates money or overdraws a guarded account is proven for every
+  balance and every amount a 128-bit number can hold, and that no forged Merkle path leads
+  to a signed root, for logs of up to eight entries and a hash without
+  collisions. A solver checks the code that ships, not a model
+  of it. [What that leaves out](docs/decisions/0018-proofs-are-about-the-code-that-runs.md)
+  is written down too.
 - **Tests that are tested.** Mutation testing changes the money core and
   the accounting gate a line at a time and expects a test to object. A
   second model reads every crate looking for what the first one missed;

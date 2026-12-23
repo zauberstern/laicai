@@ -517,11 +517,7 @@ impl Gateway {
     }
 
     fn seal(&mut self, tool: Tool, args: &str, payload: &[u8]) -> Receipt {
-        let key = Domain::Receipt.hash_parts(&[
-            &self.session.grant.cell.0.to_le_bytes(),
-            tool.name().as_bytes(),
-            args.as_bytes(),
-        ]);
+        let key = question_key(self.session.grant.cell, tool, args);
         let index = self.log.append(key, payload);
         archive::write_entry(&mut self.archive, &key, payload);
         let head = self.log.sign(self.now);
@@ -976,6 +972,16 @@ impl Gateway {
             "checked": findings.len(), "unsupported": unsupported, "dates_not_served": dates,
         }))
     }
+}
+
+/// What an answer is filed under in the log: whose books, which tool, and
+/// the canonical spelling of the arguments.
+pub(crate) fn question_key(cell: CellId, tool: Tool, args: &str) -> Digest {
+    Domain::Receipt.hash_parts(&[
+        &cell.0.to_le_bytes(),
+        tool.name().as_bytes(),
+        args.as_bytes(),
+    ])
 }
 
 /// How much of a refusal's reason the log keeps, in characters.

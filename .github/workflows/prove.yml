@@ -1,0 +1,46 @@
+name: prove
+
+# The machine-checked proofs (docs/decisions/0018), whenever the code
+# they are about changes, and once a week against nothing having changed.
+
+on:
+  push:
+    branches: [main]
+    paths: &proven
+      - crates/laicai-core/**
+      - crates/laicai-book/**
+      - crates/laicai-seal/**
+      - scripts/prove*
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/prove.yml
+  pull_request:
+    paths: *proven
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prove-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prove:
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - scripts/prove.sh laicai-core laicai-book
+          - scripts/prove.sh laicai-seal
+          # A proof that cannot fail proves nothing.
+          - python3 scripts/prove_gates.py
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo install --locked kani-verifier@0.69.0
+      - run: cargo kani setup
+      - run: ${{ matrix.run }}

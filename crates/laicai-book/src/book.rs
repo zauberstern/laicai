@@ -319,16 +319,7 @@ impl Book {
         }
         let mut dr = dr.clone();
         let mut cr = cr.clone();
-        let add = |v: u128| grow(v, t.amount);
-        if t.flags.pending {
-            dr.debits_pending = add(dr.debits_pending)?;
-            cr.credits_pending = add(cr.credits_pending)?;
-        } else {
-            dr.debits_posted = add(dr.debits_posted)?;
-            cr.credits_posted = add(cr.credits_posted)?;
-        }
-        check_constraints(&dr)?;
-        check_constraints(&cr)?;
+        move_value(&mut dr, &mut cr, t.amount, t.flags.pending)?;
 
         let mut stored = t.clone();
         stored.timestamp = ts;
@@ -399,14 +390,8 @@ impl Book {
         // frees the rest; it is not kept back for a second post.
         let mut dr = self.accounts[&p.debit].clone();
         let mut cr = self.accounts[&p.credit].clone();
-        dr.debits_pending -= p.amount;
-        cr.credits_pending -= p.amount;
-        if t.flags.post_pending {
-            dr.debits_posted = grow(dr.debits_posted, amount)?;
-            cr.credits_posted = grow(cr.credits_posted, amount)?;
-        }
-        check_constraints(&dr)?;
-        check_constraints(&cr)?;
+        let settled = if t.flags.post_pending { amount } else { 0 };
+        settle(&mut dr, &mut cr, p.amount, settled)?;
 
         let mut stored = t.clone();
         stored.amount = amount;
@@ -448,12 +433,11 @@ impl Book {
             self.expiries.pop_first();
             let p = &self.transfers[&id];
             let (debit, credit, amount) = (p.debit, p.credit, p.amount);
-            if let Some(a) = self.accounts.get_mut(&debit) {
-                a.debits_pending -= amount;
-            }
-            if let Some(a) = self.accounts.get_mut(&credit) {
-                a.credits_pending -= amount;
-            }
+            let mut dr = self.accounts[&debit].clone();
+            let mut cr = self.accounts[&credit].clone();
+            release(&mut dr, &mut cr, amount);
+            self.accounts.insert(debit, dr);
+            self.accounts.insert(credit, cr);
             self.pending.insert(id, PendingState::Expired);
             lapsed.push(id);
         }
@@ -741,6 +725,47 @@ fn grow(total: u128, by: u128) -> Result<u128, TransferError> {
         .ok_or(TransferError::Overflow)
 }
 
+/// Debits `dr` and credits `cr` by `amount`, as a reservation or for good.
+/// On an error the two are not to be used: the caller works on copies.
+fn move_value(
+    dr: &mut Account,
+    cr: &mut Account,
+    amount: u128,
+    pending: bool,
+) -> Result<(), TransferError> {
+    if pending {
+        dr.debits_pending = grow(dr.debits_pending, amount)?;
+        cr.credits_pending = grow(cr.credits_pending, amount)?;
+    } else {
+        dr.debits_posted = grow(dr.debits_posted, amount)?;
+        cr.credits_posted = grow(cr.credits_posted, amount)?;
+    }
+    check_constraints(dr)?;
+    check_constraints(cr)
+}
+
+/// Frees a reservation of `held` between `dr` and `cr`.
+fn release(dr: &mut Account, cr: &mut Account, held: u128) {
+    dr.debits_pending -= held;
+    cr.credits_pending -= held;
+}
+
+/// Ends a reservation of `held` between `dr` and `cr`, moving `settled`
+/// of it for good and freeing the rest. Works on copies, like
+/// [`move_value`].
+fn settle(
+    dr: &mut Account,
+    cr: &mut Account,
+    held: u128,
+    settled: u128,
+) -> Result<(), TransferError> {
+    release(dr, cr, held);
+    dr.debits_posted = grow(dr.debits_posted, settled)?;
+    cr.credits_posted = grow(cr.credits_posted, settled)?;
+    check_constraints(dr)?;
+    check_constraints(cr)
+}
+
 fn check_constraints(a: &Account) -> Result<(), TransferError> {
     if a.flags.debits_must_not_exceed_credits
         && a.debits_pending.saturating_add(a.debits_posted) > a.credits_posted
@@ -754,3 +779,6 @@ fn check_constraints(a: &Account) -> Result<(), TransferError> {
     }
     Ok(())
 }
+
+#[cfg(kani)]
+mod proofs;

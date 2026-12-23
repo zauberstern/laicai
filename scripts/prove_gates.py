@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Proves the proofs can fail.
+
+A proof about code nobody could break is a proof about nothing. Each check
+here plants a defect in a copy of the tree, runs the one proof that should
+object, and expects it to. The tree you are working in is not touched.
+
+Needs Kani; see scripts/prove.sh.
+"""
+
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+# (what is broken, crate, file, the code, what it becomes, the proof)
+DEFECTS = [
+    ("a settlement credits more than it debits", "laicai-book", "src/book.rs",
+     "cr.credits_posted = grow(cr.credits_posted, settled)?",
+     "cr.credits_posted = grow(cr.credits_posted, held)?",
+     "settling_moves_what_was_settled_and_frees_the_rest"),
+    ("exactly half always rounds down", "laicai-core", "src/money.rs",
+     "r < rest || (r == rest && q % 2 == 0)",
+     "r <= rest",
+     "rounding_goes_where_it_says"),
+    ("a lapsed reservation posts what it held", "laicai-book", "src/book.rs",
+     "    cr.credits_pending -= held;\n",
+     "    cr.credits_pending -= held;\n    cr.credits_posted += held;\n",
+     "a_reservation_can_always_be_released"),
+    ("leftover units go to the last parts and not the largest remainders", "laicai-core", "src/money.rs",
+     "remainders.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));",
+     "remainders.reverse();",
+     "leftovers_between_two_all_go_out"),
+    ("the last leaf of a lopsided tree is joined on the wrong side", "laicai-seal", "src/tree.rs",
+     "if f & 1 == 1 || f == s {\n            r = node(p, &r);",
+     "if f & 1 == 1 {\n            r = node(p, &r);",
+     "inclusion_is_sound_for_3"),
+    ("the old root is not followed up the tree", "laicai-seal", "src/tree.rs",
+     "            fr = node(c, &fr);\n",
+     "",
+     "consistency_is_sound_for_4"),
+]
+
+
+def main():
+    survived = 0
+    with tempfile.TemporaryDirectory() as scratch:
+        tree = pathlib.Path(scratch) / "laicai"
+        tree.mkdir()
+        for name in ("Cargo.toml", "Cargo.lock"):
+            shutil.copy(ROOT / name, tree / name)
+        shutil.copytree(ROOT / "crates", tree / "crates")
+        for what, crate, file, code, broken, proof in DEFECTS:
+            path = tree / "crates" / crate / file
+            original = path.read_text()
+            if original.count(code) != 1:
+                sys.exit(f"{file}: expected exactly one {code!r}; the code moved, update scripts/prove_gates.py")
+            path.write_text(original.replace(code, broken))
+            done = subprocess.run(
+                ["cargo", "kani", "-p", crate, "--harness", proof, "--output-format", "terse"],
+                cwd=tree, capture_output=True, text=True,
+            )
+            path.write_text(original)
+            # Not any failure will do: a defect that does not compile was
+            # not caught by the proof.
+            caught = done.returncode != 0 and "VERIFICATION:- FAILED" in done.stdout
+            survived += not caught
+            print(f"  {'ok  ' if caught else 'FAIL'}  {what}: {proof}", flush=True)
+            if not caught:
+                print(done.stdout[-2000:], done.stderr[-2000:], file=sys.stderr)
+    if survived:
+        sys.exit(f"{survived} defect(s) went unnoticed")
+    print("every proof tried can fail")
+
+
+if __name__ == "__main__":
+    main()
