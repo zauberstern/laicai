@@ -203,6 +203,41 @@ like an answer, under a key no other refusal shares.
 `arbitrary_bytes_are_answered_or_ignored`,
 `arbitrary_requests_are_answered_in_protocol`
 
+## Rechecking
+
+These hold for anyone's figure, laicai's or not, and are kept by a crate
+that reads none of laicai's own records.
+
+**R1. A net asset value is confirmed only if it is what the signed
+documents come to,** to the minor unit, and so is every other figure the
+claim makes. A holding without a price or a balance without a rate is a
+refusal, never a smaller sum.
+`proof`: `a_true_claim_is_confirmed_with_the_names_it_rests_on`,
+`a_claim_off_by_a_cent_is_shown_beside_the_right_figure`,
+`a_position_claimed_or_left_out_is_a_difference`,
+`a_holding_without_a_price_or_a_rate_is_never_left_out` · `laicai`:
+`what_the_gateway_says_a_family_is_worth_is_what_its_banks_signed`
+
+**R2. An account left out is noticed.** The client signs the list of their
+accounts; one without a statement, or a statement without one, is a
+refusal even when the claimed figure agrees with the rest.
+`proof`: `a_bank_left_out_is_missed_even_when_the_claim_agrees_with_the_rest`,
+`a_statement_nobody_registered_or_given_twice_is_refused`,
+`without_one_register_of_this_client_nothing_is_confirmed`
+
+**R3. A document counts only from whom the auditor accepts it.** Its key
+must be in the auditor's own file, for that kind of document and, for a
+register or a statement, under the name it speaks for; and it must be for
+the claim's day.
+`proof`: `a_good_signature_by_the_wrong_party_is_refused`,
+`a_document_altered_after_signing_is_refused`,
+`a_document_for_another_day_is_refused`
+
+**R4. Two programs give one verdict.** The Rust and the JavaScript recheck
+agree on every single-field change, omission and repetition in the example
+pack, and to the cent on portfolios made up at random.
+`site/test/recheck.test.mjs`
+
 ## Analysis
 
 **A1. A breakdown adds up.** By country, sector or currency, the parts

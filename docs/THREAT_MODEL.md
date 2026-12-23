@@ -109,7 +109,18 @@ an injection that failed is still on the record.
 **Replay of stale answers.** A receipt carries a freshness proof: it shows
 the answer was the latest for its question when the head was signed.
 
+**The operator's own figure.** A receipt proves what was said and not
+that it was right. `laicai recheck` works a net asset value out again
+from documents the client's banks and price sources signed, under keys
+the auditor chose, and refuses if an account on the client's own list has
+no statement. What it cannot show is in
+[`concepts/recheck.md`](concepts/recheck.md).
+
 ## Known gaps
+
+- A recheck is as good as its signers. A bank that signs a false balance,
+  a price source that signs a wrong price and a client who leaves an
+  account off their own list are all believed.
 
 - The archive is not itself replicated. Ship it somewhere append-only.
 - A witness checks that the log only grows. It does not check the

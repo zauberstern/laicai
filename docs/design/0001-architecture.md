@@ -114,6 +114,12 @@ logs bytes. `wire` is the only crate that knows MCP exists, so when the
 protocol changes again (it changed shape twice in eighteen months) the
 blast radius is one directory.
 
+`proof` came later and stands apart from the picture: it depends on
+`core`, and only the `laicai` binary depends on it. It works a client's net asset value out
+again for somebody who does not trust the rest of this diagram, so it may
+not borrow the book's, the lens's or the log's idea of anything
+([0015](../decisions/0015-a-figure-can-be-worked-out-again-by-a-stranger.md)).
+
 ## The components, and the decisions inside them
 
 ### core: integers all the way down
@@ -416,8 +422,9 @@ workload, as fast.
   each bank and is not here.
 - **Zero-knowledge statements.** Jolt-style proofs could let a family
   verify its NAV calculation without seeing other clients' data. The
-  receipts already prove provenance; proving computation is the next
-  rung, and an expensive one.
+  receipts already prove provenance. `laicai recheck` proves the
+  computation to an auditor who may see the inputs; proving it to
+  someone who may not is the next rung, and an expensive one.
 - **A faster JSON parser.** simdjson parses gigabytes per second;
   laicai's messages are kilobytes and its JSON cost is noise beside one
   signature.
