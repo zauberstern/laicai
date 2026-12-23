@@ -53,6 +53,13 @@ Since then:
 - Over HTTP an expired capability is answered with 401 and not with a
   refusal inside a 200, so that a client knows to get another. The attempt
   is logged as before.
+- `serve --servers <file>`: other vendors' MCP servers behind the same
+  address, tokens and log as the books, for many agents. Each tool is
+  pinned and either allowed or held until a person lets the call go.
+- A vendor's server that does not answer within a minute is given up on,
+  and none is handed laicai's own environment. Both hold for `laicai
+  proxy` too: a vendor that is itself configured through `LAICAI_…`
+  variables needs them in its command.
 - `serve --sso <file>`: agents and people can come in by the company's own
   login. laicai checks the provider's access tokens, publishes the
   protected-resource metadata MCP clients look for, and maps claims to

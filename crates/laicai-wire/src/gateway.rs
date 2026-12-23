@@ -32,6 +32,7 @@ use crate::world::World;
 mod analysis;
 mod custody;
 mod evidence;
+mod outside;
 mod overview;
 mod plan;
 mod private;
@@ -64,6 +65,8 @@ pub struct Session {
     dates: BTreeSet<u32>,
     /// What the host said of the grant, last it was asked.
     standing: Standing,
+    /// Whether another vendor's server has told this agent anything.
+    outside: bool,
 }
 
 impl Session {
@@ -79,6 +82,7 @@ impl Session {
             facts: BTreeSet::new(),
             dates: BTreeSet::new(),
             standing: Standing::Good,
+            outside: false,
         }
     }
 
@@ -844,7 +848,9 @@ impl Gateway {
                 by: self.session.agent.clone(),
                 event,
             });
-        let mut steered = false;
+        // What another vendor's server said is a stranger's text, and
+        // nobody can tell which of the agent's thoughts it is behind.
+        let mut steered = self.session.outside;
         let sources = match args.get("sources") {
             None | Some(Value::Null) => &[][..],
             Some(Value::Array(list)) => list,

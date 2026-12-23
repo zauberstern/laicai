@@ -43,7 +43,7 @@ deployments into seventeen kinds. Here is where each one meets laicai.
 | Slash-command overlap | Out of scope: a client-side naming problem. |
 | MCP rebinding | Over stdio there is no listener. Over HTTP the server binds to loopback, and refuses any request that carries an `Origin` header: agents are not browsers. |
 | Man in the middle | The HTTP server does not speak TLS and will not bind beyond loopback unless told a TLS proxy stands in front. Either way every answer is signed, so tampering in transit is detectable after the fact. |
-| Tool shadowing | One server, fixed tools, and a hash pin of their definitions in every listing. For somebody else's server behind `laicai proxy`, a tool is listed only if an operator pinned it. |
+| Tool shadowing | Fixed tools, and a hash pin of their definitions in every listing. For somebody else's server, behind `laicai proxy` or `serve --servers`, a tool is listed only if an operator pinned it, and in the second case under its server's name, so two vendors cannot claim one. |
 | Data exfiltration | One client per capability; pseudonymised counterparties; sealed memos; a final byte-level scan for any string registered as sensitive, which withholds the answer if one appears. |
 | Package name squatting (tool or server) | Partly ours: the pin lets a client notice tools that are not the ones it approved. Installing the right binary is yours. |
 | Indirect prompt injection | Untrusted text arrives as handles, never text. A proposal citing one is labelled untrusted, cannot be routine, and cannot post without a reviewer confirming they read it. |
@@ -146,6 +146,19 @@ limits in front.
 - A forged notice is read like a true one. The reader checks that a
   document says what it is taken to say, not that the document is
   honest; what it leads to waits for a person either way.
+- A vendor's tool that is allowed without review is a way out. An agent
+  holds figures, and may have read text that wants them sent somewhere;
+  arguments are searched for names and account numbers and not for
+  figures. Give `review` to every tool that sends, writes or takes free
+  text.
+- Vendors' servers run as child processes of the same user. They are not
+  given laicai's environment, which does not stop a hostile program from
+  looking for it. Run one you do not trust that far as another user, by
+  putting that in its command.
+- A server named for `any` client serves them all from one process. What
+  it remembers of one it can tell another.
+- Calls held for a person are in memory. A restart forgets them, sent and
+  approved alike, and the agent has to ask again.
 - The proxy pins what a vendor's tools say they do, not what they do.
   An approved tool's answers are the vendor's word, logged and scrubbed
   and otherwise passed on. Prompts and resources are not proxied.

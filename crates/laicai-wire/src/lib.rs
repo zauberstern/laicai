@@ -7,7 +7,8 @@
 //! - [`world`]: the reference data and the book a gateway serves from.
 //! - [`tools`]: the tool definitions agents see, pinned by digest.
 //! - [`gateway`]: one session, and the single road every call takes.
-//! - [`hub`]: a session per agent over one gateway.
+//! - [`hub`]: a session per agent over one gateway, and the other vendors'
+//!   servers those agents may reach.
 //! - [`guard`]: minimisation, pseudonyms and the sensitive-string scrubber.
 //! - [`rpc`]: JSON-RPC framing, bounded.
 //! - [`proxy`]: the same log and scrubber in front of another vendor's server.

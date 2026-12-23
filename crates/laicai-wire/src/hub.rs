@@ -23,6 +23,10 @@ use crate::gateway::{Gateway, Keys, Session};
 use crate::rpc::{Host, Logins, Standing};
 use crate::world::World;
 
+mod servers;
+
+pub use servers::{Call, Servers, Step, addressed};
+
 /// Sessions a hub will hold at once. Past this, a new agent is turned
 /// away until an old capability expires.
 pub const MAX_SESSIONS: usize = 4096;
@@ -83,6 +87,15 @@ pub enum Review {
         /// The reviewer's statement that they read the findings.
         reviewed: bool,
     },
+    /// Let a call to another vendor's server go, or not.
+    Release {
+        /// The number the call waits under.
+        call: u64,
+        /// Let it go, once, or turn it down.
+        send: bool,
+        /// The reviewer's statement that they read what would be sent.
+        reviewed: bool,
+    },
 }
 
 /// The gateway and everyone it is serving.
@@ -94,6 +107,8 @@ pub struct Hub {
     active: Option<Digest>,
     /// Everyone else's.
     parked: BTreeMap<Digest, Session>,
+    /// The other vendors' servers these agents may reach.
+    servers: Servers,
 }
 
 impl Hub {
@@ -107,7 +122,15 @@ impl Hub {
             issuer,
             active: None,
             parked: BTreeMap::new(),
+            servers: Servers::default(),
         }
+    }
+
+    /// The same hub, with other vendors' servers behind it.
+    #[must_use]
+    pub fn with_servers(mut self, servers: Servers) -> Hub {
+        self.servers = servers;
+        self
     }
 
     /// The gateway, for what the host does around the agents: resuming
@@ -146,7 +169,14 @@ impl Hub {
         // What comes of it is dropped: the client is told at the door that
         // it needs another token.
         let stands = self.gateway.stands();
-        let reply = self.gateway.handle(message);
+        self.gateway
+            .heard_outside(self.servers.told(self.gateway.grant()));
+        let mut reply = self.gateway.handle(message);
+        if message["method"] == "tools/list"
+            && let Some(reply) = &mut reply
+        {
+            self.servers.list(self.gateway.grant(), reply);
+        }
         host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
         Ok(match standing {
             Standing::Unknown => Err(Denied::Unsure),
@@ -193,7 +223,18 @@ impl Hub {
             return Ok(Err(denied));
         }
         let answer = match ask {
-            Review::Waiting => json!({ "waiting": self.gateway.waiting(grant.cell) }),
+            Review::Waiting => {
+                let mut answer = json!({ "waiting": self.gateway.waiting(grant.cell) });
+                if !self.servers.is_empty() {
+                    answer["calls"] = json!(self.servers.waiting(grant.cell, now));
+                }
+                answer
+            }
+            Review::Release {
+                call,
+                send,
+                reviewed,
+            } => self.release(&grant, call, send, reviewed, now),
             Review::Decide {
                 reservation,
                 post,

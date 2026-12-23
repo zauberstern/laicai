@@ -1,4 +1,4 @@
-# 0017: The review queue is put back together, not stored
+# 0020: The review queue is put back together, not stored
 
 Status: accepted (2026-12-23)
 

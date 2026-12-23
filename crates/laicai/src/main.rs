@@ -8,7 +8,8 @@
 //! laicai policy                     print the shipped access rules
 //! laicai check-policy <file>        read a policy and say who may do what
 //! laicai serve --token <lcap1...>   serve MCP on stdin/stdout
-//! laicai serve --listen <addr>      serve MCP over HTTP to many agents
+//! laicai serve --listen <addr>      serve MCP over HTTP to many agents, with
+//!                                   other vendors' servers behind it if asked
 //! laicai sim --seeds 1000           run the deterministic simulator
 //! laicai verify-log <archive> --notary <hex>
 //! laicai read-log <archive> --notary <hex>  who asked what, and was told what
@@ -37,6 +38,7 @@ use laicai_seal::{SignedHead, Witness, archive};
 use laicai_sim::fixture;
 use laicai_wire::{Gateway, Host, Hub, Keys, Logins, Standing, World, office};
 
+mod child;
 mod demo;
 mod follow;
 mod listen;
@@ -44,6 +46,7 @@ mod load;
 mod proxy;
 mod read;
 mod revoked;
+mod servers;
 mod sso;
 mod watched;
 
@@ -60,7 +63,7 @@ usage:
   laicai check-policy <file>
   laicai serve --token <capability> [--office <file>] [--archive <path>] [--journal <path>]
                [--policy <file>] [--revoked <file>]
-  laicai serve --listen <address:port> [--behind-proxy] [--sso <file>]
+  laicai serve --listen <address:port> [--behind-proxy] [--sso <file>] [--servers <file>]
                [and any of the above but --token]
   laicai sim [--seeds <n> | --seed <n>] [--ticks <n>]
   laicai attacks
@@ -314,6 +317,11 @@ fn serve(args: &[String]) -> Result<(), String> {
     if flag(args, "--sso").is_some() {
         return Err("--sso is for agents that come over HTTP, with --listen".into());
     }
+    if flag(args, "--servers").is_some() {
+        return Err(
+            "--servers goes with --listen; `laicai proxy` fronts one server over stdio".into(),
+        );
+    }
     let token = flag(args, "--token").ok_or("--token or --listen is required")?;
     let grant = capability::verify(token, &issuer, now())
         .map_err(|e| format!("capability refused: {e:?}"))?;
@@ -383,7 +391,11 @@ fn listen(
         .map(sso::Company::open)
         .transpose()?
         .unzip();
-    let mut hub = Hub::new(world, policy(args)?, keys, *issuer);
+    let (servers, commands) = flag(args, "--servers")
+        .map(servers::read)
+        .transpose()?
+        .unwrap_or_default();
+    let mut hub = Hub::new(world, policy(args)?, keys, *issuer).with_servers(servers);
     let disk = Disk {
         archive: flag(args, "--archive")
             .map(|path| open_archive(path, |bytes| hub.gateway().resume_log(bytes)))
@@ -398,7 +410,7 @@ fn listen(
         "laicai: serving {whose} on http://{bound}/mcp; notary {}",
         laicai_core::hex::encode(hub.gateway().notary().as_bytes())
     );
-    listen::run(&listener, hub, disk, front.unwrap_or_default())
+    listen::run(&listener, hub, disk, front.unwrap_or_default(), commands)
 }
 
 fn revoked_list(args: &[String]) -> Result<Option<revoked::List>, String> {

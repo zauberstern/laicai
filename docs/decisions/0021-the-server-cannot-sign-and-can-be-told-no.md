@@ -1,4 +1,4 @@
-# 0018: The server cannot sign, and can be told no
+# 0021: The server cannot sign, and can be told no
 
 Status: accepted (2026-12-23)
 

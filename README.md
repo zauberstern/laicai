@@ -233,6 +233,28 @@ The agent then sees a vendor's tool only while its definition is the one
 you approved, byte for byte. A description that grows a second sentence
 next month stops being listed, and the log says which.
 
+Several servers, for several agents, go behind laicai's own. They then
+share its address, tokens, log and review queue:
+
+```sh
+laicai serve --listen 127.0.0.1:7878 --servers servers.json …
+```
+
+[`examples/servers.json`](examples/servers.json) shows the file. It says
+which clients and agents a server is for and gives each tool its pin, as
+`laicai proxy --pin` prints it, and a rule: `allow`, or `review` for a call that a person should see first. The
+agent finds the tools as `prices__quote` and `mail__send`. A held call
+shows up in `/review` beside the bookings:
+
+```sh
+curl -H "Authorization: Bearer $BEN" localhost:7878/review \
+  -d '{"call": 41, "decision": "release", "reviewed": true}'
+```
+
+The agent repeats it, and that call goes out once. A slow vendor holds up
+only those who called it. Servers are run as commands and spoken to over
+stdio; for a remote one, give the command of a bridge.
+
 Without `--office` it serves the fictional demo office. With it, it
 serves the office in a file: clients, their opening cash and holdings,
 instruments, and what the funds among them hold. It goes on with what

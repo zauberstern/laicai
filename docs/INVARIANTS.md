@@ -446,6 +446,41 @@ like any answer.
 `an_error_is_on_the_record_before_the_agent_has_it`,
 `nothing_but_tools_is_passed_on`
 
+**V4. Behind one server, an agent reaches another vendor's tool only as
+the operator's rules have it.** The rules name the clients and agents a
+server is for and the tools it may be used for; whatever is not named is
+answered as if it did not exist, and is logged. A definition is held
+against its pin when a server starts and every minute after.
+`sim`: `each_agent_reaches_the_servers_and_tools_its_rules_name`,
+`a_definition_that_changed_is_out_of_reach_and_said_so_once`,
+`a_file_of_servers_that_leaves_something_open_is_refused` · `laicai`:
+`several_servers_are_reached_through_one`
+
+**V5. A call whose rule is `review` goes out only after a person of that
+client let it go:** that call, word for word, from that agent, once, within
+a day.
+`sim`: `a_call_that_needs_a_person_goes_once_and_as_they_saw_it`,
+`a_declined_call_is_not_sent_and_an_old_release_is_none`,
+`one_agent_cannot_fill_the_queue_for_the_rest`,
+`whatever_the_order_nothing_reaches_a_vendor_that_was_not_let_go`
+
+**V6. What goes to a vendor is on the signed log before it goes, and what
+comes back before the agent has it.** Nothing marked sensitive goes out or
+comes in, and a capability taken back meanwhile gets no answer.
+`sim`: `the_question_is_on_the_record_before_it_is_sent_and_the_answer_before_it_is_given`,
+`what_is_marked_sensitive_goes_neither_out_nor_in`,
+`an_answer_for_a_capability_taken_back_meanwhile_is_not_given`
+
+**V7. A vendor's words count as a stranger's.** Whatever an agent proposes
+after hearing from one is marked as shaped by untrusted text.
+`sim`: `a_booking_proposed_after_a_vendor_spoke_says_so`
+
+**V8. A vendor's trouble is the vendor's.** One that is slow, silent or
+dead delays nobody but those who called it, and none is handed laicai's
+seeds.
+`laicai`: `several_servers_are_reached_through_one`,
+`a_server_that_says_nothing_is_not_waited_for_for_ever`
+
 ## Determinism
 
 **X1. A seed is a complete description of a run.**

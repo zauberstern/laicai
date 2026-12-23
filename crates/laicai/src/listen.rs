@@ -18,6 +18,10 @@
 //! waiting longest, those who never proved a capability first. Opening
 //! connections and saying nothing therefore shuts nobody out.
 //!
+//! A call to another vendor's server crosses the queue twice, once to be
+//! let go and once with the answer. The vendor is waited for in between, by
+//! the connection that asked, while the books go on serving everyone else.
+//!
 //! There is no shutdown procedure. Everything promised is already synced,
 //! so stopping the process is the procedure.
 
@@ -32,10 +36,11 @@ use laicai_book::Command;
 use laicai_core::CellId;
 use laicai_flow::Grant;
 use laicai_wire::http::{self, Parsed, Request};
-use laicai_wire::hub::{Caller, Denied, Hub, Review};
+use laicai_wire::hub::{self, Call, Caller, Denied, Hub, Review, Step};
 use laicai_wire::metrics::{self, Metrics, Outcome};
 use laicai_wire::{Host, Logins, Standing};
 
+use crate::servers::Lines;
 use crate::sso::Front;
 use serde_json::{Value, json};
 
@@ -51,12 +56,27 @@ const BATCH: usize = 256;
 const IDLE: Duration = Duration::from_secs(60);
 
 /// What a connection asks of the thread that owns the books.
-enum Job {
+pub(crate) enum Job {
     Call {
-        token: String,
-        cell: Option<CellId>,
-        message: Value,
+        from: Asked,
         reply: Sender<Result<Option<Value>, Denied>>,
+    },
+    /// A call to another server's tool, to be let go or not.
+    Send {
+        from: Asked,
+        reply: Sender<Result<Step, Denied>>,
+    },
+    /// What that server said to it.
+    Told {
+        asked: Box<Call>,
+        said: Result<Value, String>,
+        reply: Sender<Result<Value, Denied>>,
+    },
+    /// The tools another server offers now.
+    Learn {
+        server: String,
+        offered: Vec<Value>,
+        reply: Sender<()>,
     },
     Review {
         token: String,
@@ -69,18 +89,37 @@ enum Job {
     },
 }
 
+/// An agent's message, and what it came with.
+pub(crate) struct Asked {
+    token: String,
+    cell: Option<CellId>,
+    message: Value,
+}
+
+impl Asked {
+    fn caller(&self) -> Caller<'_> {
+        Caller {
+            token: &self.token,
+            cell: self.cell,
+        }
+    }
+}
+
 /// Serves until the process is stopped.
 pub(crate) fn run(
     listener: &TcpListener,
     hub: Hub,
     host: impl Host + Send + 'static,
     front: Front,
+    commands: BTreeMap<String, Vec<String>>,
 ) -> Result<(), String> {
     let (jobs, queue) = mpsc::sync_channel(QUEUE);
     std::thread::Builder::new()
         .name("books".into())
         .spawn(move || books(hub, host, &queue))
         .map_err(|e| format!("could not start the books thread: {e}"))?;
+
+    let lines = Arc::new(Lines::open(commands, &jobs)?);
 
     let (room, front) = (Arc::new(Room::default()), Arc::new(front));
     for stream in listener.incoming() {
@@ -93,12 +132,17 @@ pub(crate) fn run(
             continue;
         };
         let (jobs, seats) = (jobs.clone(), Arc::clone(&room));
-        let front = Arc::clone(&front);
+        let (front, lines) = (Arc::clone(&front), Arc::clone(&lines));
         let spawned = std::thread::Builder::new()
             .name("connection".into())
             .spawn(move || {
                 // A connection that fails has failed for its client only.
-                let _ = connection(&stream, &jobs, &front, &seats, number);
+                let doors = Doors {
+                    jobs: &jobs,
+                    front: &front,
+                    lines: &lines,
+                };
+                let _ = connection(&stream, doors, &seats, number);
                 seats.leave(number);
             });
         if spawned.is_err() {
@@ -106,6 +150,14 @@ pub(crate) fn run(
         }
     }
     Ok(())
+}
+
+/// What a connection's requests can lead to.
+#[derive(Clone, Copy)]
+struct Doors<'a> {
+    jobs: &'a SyncSender<Job>,
+    front: &'a Front,
+    lines: &'a Lines,
 }
 
 /// Who is connected, and who among them is keeping the server waiting.
@@ -230,6 +282,23 @@ struct Ready {
     send: Box<dyn FnOnce()>,
 }
 
+impl Ready {
+    fn new<T: 'static>(
+        what: &'static str,
+        outcome: Outcome,
+        started: Instant,
+        reply: Sender<T>,
+        answer: T,
+    ) -> Ready {
+        Ready {
+            what,
+            outcome,
+            started,
+            send: Box::new(move || drop(reply.send(answer))),
+        }
+    }
+}
+
 /// The one thread that touches the books.
 fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>) {
     let mut seen = Metrics::default();
@@ -242,66 +311,11 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>) {
     while let Ok(first) = queue.recv() {
         let mut next = Some(first);
         while let Some(job) = next {
-            let started = Instant::now();
-            match job {
-                Job::Metrics { reply } => {
-                    let _ = reply.send(seen.render(hub.sessions()));
-                }
-                Job::Review {
-                    token,
-                    cell,
-                    ask,
-                    reply,
-                } => {
-                    let answer = hub
-                        .review(
-                            Caller {
-                                token: &token,
-                                cell,
-                            },
-                            ask,
-                            &mut held,
-                        )
-                        .unwrap_or_else(|e| stop(&e));
-                    let outcome = match &answer {
-                        Ok(said) if said["status"] == "refused" => Outcome::Refused,
-                        Ok(_) => Outcome::Answered,
-                        Err(_) => Outcome::Denied,
-                    };
-                    ready.push(Ready {
-                        what: "review",
-                        outcome,
-                        started,
-                        send: Box::new(move || drop(reply.send(answer))),
-                    });
-                }
-                Job::Call {
-                    token,
-                    cell,
-                    message,
-                    reply,
-                } => {
-                    let answer = hub
-                        .handle(
-                            Caller {
-                                token: &token,
-                                cell,
-                            },
-                            &message,
-                            &mut held,
-                        )
-                        .unwrap_or_else(|e| stop(&e));
-                    let outcome = match &answer {
-                        Ok(reply) => Outcome::of(reply.as_ref()),
-                        Err(_) => Outcome::Denied,
-                    };
-                    ready.push(Ready {
-                        what: metrics::what(&message),
-                        outcome,
-                        started,
-                        send: Box::new(move || drop(reply.send(answer))),
-                    });
-                }
+            if let Job::Metrics { reply } = job {
+                let _ = reply.send(seen.render(hub.sessions()));
+            } else {
+                let done = work(job, &mut hub, &mut held).unwrap_or_else(|e| stop(&e));
+                ready.push(done);
             }
             next = (ready.len() < BATCH)
                 .then(|| queue.try_recv().ok())
@@ -316,6 +330,64 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>) {
     }
 }
 
+/// Does one job, all but letting the answer go.
+fn work(job: Job, hub: &mut Hub, held: &mut Held<impl Host>) -> std::io::Result<Ready> {
+    let started = Instant::now();
+    Ok(match job {
+        Job::Metrics { .. } => unreachable!("the counters are not the hub's to answer"),
+        Job::Learn {
+            server,
+            offered,
+            reply,
+        } => {
+            hub.learn(&server, offered, held)?;
+            Ready::new("tools/learn", Outcome::Answered, started, reply, ())
+        }
+        Job::Send { from, reply } => {
+            let step = hub.send(from.caller(), &from.message, held)?;
+            let outcome = match &step {
+                Ok(Step::Done(reply)) => Outcome::of(reply.as_ref()),
+                Ok(Step::Send(_)) => Outcome::Sent,
+                Err(_) => Outcome::Denied,
+            };
+            let what = metrics::what(&from.message);
+            Ready::new(what, outcome, started, reply, step)
+        }
+        Job::Told { asked, said, reply } => {
+            let answer = hub.told(*asked, said, held)?;
+            let outcome = match &answer {
+                Ok(reply) => Outcome::of(Some(reply)),
+                Err(_) => Outcome::Denied,
+            };
+            Ready::new(metrics::ANOTHER_SERVER, outcome, started, reply, answer)
+        }
+        Job::Review {
+            token,
+            cell,
+            ask,
+            reply,
+        } => {
+            let token = &token;
+            let answer = hub.review(Caller { token, cell }, ask, held)?;
+            let outcome = match &answer {
+                Ok(said) if said["status"] == "refused" => Outcome::Refused,
+                Ok(_) => Outcome::Answered,
+                Err(_) => Outcome::Denied,
+            };
+            Ready::new("review", outcome, started, reply, answer)
+        }
+        Job::Call { from, reply } => {
+            let answer = hub.handle(from.caller(), &from.message, held)?;
+            let outcome = match &answer {
+                Ok(reply) => Outcome::of(reply.as_ref()),
+                Err(_) => Outcome::Denied,
+            };
+            let what = metrics::what(&from.message);
+            Ready::new(what, outcome, started, reply, answer)
+        }
+    })
+}
+
 /// The record could not be kept, so no answer may leave, now or later.
 fn stop(e: &std::io::Error) -> ! {
     eprintln!("laicai: storage failed, stopping: {e}");
@@ -325,8 +397,7 @@ fn stop(e: &std::io::Error) -> ! {
 /// Reads requests off one connection until it closes or misbehaves.
 fn connection(
     mut stream: &TcpStream,
-    jobs: &SyncSender<Job>,
-    front: &Front,
+    doors: Doors<'_>,
     room: &Room,
     number: u64,
 ) -> std::io::Result<()> {
@@ -360,7 +431,7 @@ fn connection(
                     return Ok(());
                 }
                 out.clear();
-                let known = route(&request, jobs, front, &mut out);
+                let known = route(&request, doors, &mut out);
                 stream.write_all(&out)?;
                 room.answered(number, known);
                 if close {
@@ -374,7 +445,8 @@ fn connection(
 
 /// Answers one request into `out`. Returns whether it came with a
 /// capability that was honoured.
-fn route(request: &Request<'_>, jobs: &SyncSender<Job>, front: &Front, out: &mut Vec<u8>) -> bool {
+fn route(request: &Request<'_>, doors: Doors<'_>, out: &mut Vec<u8>) -> bool {
+    let Doors { jobs, front, .. } = doors;
     if request.from_a_browser {
         return plain(request, out, 403, "browsers are not served here\n");
     }
@@ -407,7 +479,7 @@ fn route(request: &Request<'_>, jobs: &SyncSender<Job>, front: &Front, out: &mut
             }
             None => plain(request, out, 404, "nothing here\n"),
         },
-        ("POST", "/mcp") => call(request, jobs, front, cell, out),
+        ("POST", "/mcp") => call(request, doors, cell, out),
         ("GET" | "POST", "/review") => review(request, jobs, front, cell, out),
         (_, "/mcp" | "/review" | "/healthz" | "/metrics") => {
             plain(request, out, 405, "wrong method\n")
@@ -443,13 +515,8 @@ fn refuse(
 }
 
 /// An agent's message, for the hub to answer.
-fn call(
-    request: &Request<'_>,
-    jobs: &SyncSender<Job>,
-    front: &Front,
-    cell: Option<CellId>,
-    out: &mut Vec<u8>,
-) -> bool {
+fn call(request: &Request<'_>, doors: Doors<'_>, cell: Option<CellId>, out: &mut Vec<u8>) -> bool {
+    let Doors { jobs, front, lines } = doors;
     let json = "application/json";
     let Some(token) = request.bearer else {
         return refuse(request, front, out, 401, "a capability is required\n");
@@ -459,14 +526,18 @@ fn call(
         http::respond(out, 400, json, error.to_string().as_bytes(), request.close);
         return false;
     };
-    let (reply, answer) = mpsc::channel();
-    let job = Job::Call {
+    let from = Asked {
         token: token.to_owned(),
         cell,
         message,
-        reply,
     };
-    match ask_books(jobs, job, &answer) {
+    let answered = if !lines.is_empty() && hub::addressed(&from.message) {
+        elsewhere(jobs, lines, from)
+    } else {
+        let (reply, answer) = mpsc::channel();
+        ask_books(jobs, Job::Call { from, reply }, &answer)
+    };
+    match answered {
         Some(Ok(Some(reply))) => {
             http::respond(out, 200, json, reply.to_string().as_bytes(), request.close);
             true
@@ -478,6 +549,28 @@ fn call(
         Some(Err(denied)) => turn_away(request, front, out, denied),
         None => plain(request, out, 503, "busy\n"),
     }
+}
+
+/// A call to another vendor's tool: let go by the books, put to the
+/// vendor, and back through the books with the answer. `None` if the books
+/// are too busy to begin.
+fn elsewhere(
+    jobs: &SyncSender<Job>,
+    lines: &Lines,
+    from: Asked,
+) -> Option<Result<Option<Value>, Denied>> {
+    let (reply, answer) = mpsc::channel();
+    let asked = match ask_books(jobs, Job::Send { from, reply }, &answer)? {
+        Ok(Step::Send(asked)) => asked,
+        Ok(Step::Done(reply)) => return Some(Ok(reply)),
+        Err(denied) => return Some(Err(denied)),
+    };
+    let said = lines.ask(asked.server(), &asked.params());
+    let (reply, answer) = mpsc::channel();
+    // The vendor has been asked. That is not dropped for a full queue: this
+    // one waits its turn.
+    jobs.send(Job::Told { asked, said, reply }).ok()?;
+    Some(answer.recv().ok()?.map(Some))
 }
 
 /// A person at the review door: what waits, or a decision on it.
@@ -506,7 +599,7 @@ fn review(
             request,
             out,
             400,
-            "send {\"reservation\": <number>, \"decision\": \"approve\" or \"decline\", \"reviewed\": true or false}\n",
+            "send {\"reservation\": <number>, \"decision\": \"approve\" or \"decline\", \"reviewed\": true or false}, or {\"call\": <number>, \"decision\": \"release\" or \"decline\", \"reviewed\": true or false}\n",
         );
     };
     let (reply, answer) = mpsc::channel();
@@ -562,15 +655,28 @@ fn decision(body: &[u8]) -> Option<Review> {
     if fields.len() != 3 {
         return None;
     }
+    let said = |key: &str| fields.get(key)?.as_str();
+    let reviewed = fields.get("reviewed")?.as_bool()?;
+    if let Some(call) = fields.get("call") {
+        return Some(Review::Release {
+            call: call.as_u64()?,
+            send: either(said("decision")?, "release")?,
+            reviewed,
+        });
+    }
     Some(Review::Decide {
         reservation: fields.get("reservation")?.as_u64()?,
-        post: match fields.get("decision")?.as_str()? {
-            "approve" => true,
-            "decline" => false,
-            _ => return None,
-        },
-        reviewed: fields.get("reviewed")?.as_bool()?,
+        post: either(said("decision")?, "approve")?,
+        reviewed,
     })
+}
+
+/// Whether a decision is `yes` or `decline`; `None` if it is neither.
+fn either(decision: &str, yes: &str) -> Option<bool> {
+    match decision {
+        "decline" => Some(false),
+        said => (said == yes).then_some(true),
+    }
 }
 
 /// Queues a job and waits for its answer. `None` if the queue is full.
@@ -636,13 +742,12 @@ mod tests {
         std::thread::spawn(move || books(hub, disk, &queue));
         let ask = || {
             let (reply, answer) = mpsc::channel();
-            jobs.send(Job::Call {
+            let from = Asked {
                 token: token.clone(),
                 cell: None,
                 message: nav.clone(),
-                reply,
-            })
-            .unwrap();
+            };
+            jobs.send(Job::Call { from, reply }).unwrap();
             answer
         };
         let brief = Duration::from_millis(50);
