@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>laicai: measured</title>
-<meta name="description" content="laicai beside DuckDB, SQLite and PostgreSQL on a quarter of real fund filings, and beside TigerBeetle on two million transfers, with the method and the rounds it loses.">
+<meta name="description" content="laicai beside DuckDB, SQLite and PostgreSQL on a quarter of real fund filings, and beside TigerBeetle on ten million real payments, with the method and the rounds it loses.">
 <meta property="og:title" content="laicai: measured">
 <meta property="og:description" content="Beside four other engines, with the method and the rounds it loses.">
 <meta property="og:image" content="https://zauberstern.github.io/laicai/assets/brand/social.png">
@@ -25,7 +25,7 @@
 
 <header class="slip">
   <h1>Weighed against four others</h1>
-  <p class="narrow">A benchmark you write yourself, on data you made up, against nobody, is a mirror. So this one uses the SEC's own filings, puts laicai beside DuckDB, SQLite and PostgreSQL, races its ledger against TigerBeetle's, and prints the rounds it loses in the same ink as the ones it wins.</p>
+  <p class="narrow">A benchmark you write yourself, on data you made up, against nobody, is a mirror. So this one uses the SEC's own filings, puts laicai beside DuckDB, SQLite and PostgreSQL, races its ledger against TigerBeetle's on real payments, and prints the rounds it loses in the same ink as the ones it wins.</p>
   <figure>
     <img src="bench/real-ask.svg" width="720" height="320" alt="Time for one client's ten largest issuers, looked through every fund. laicai 0.28 milliseconds at the median; SQLite 2.3; DuckDB 4.9; PostgreSQL 9.4.">
   </figure>
@@ -55,27 +55,27 @@
 <section>
   <div class="narrow">
     <h2>Beside the ledger it copies</h2>
-    <p>laicai's ledger takes its shape from TigerBeetle, so that is the opponent that matters. Two million invented transfers go between a million accounts, 8,189 at a time, and nobody may say "done" until the batch is on the disk. One Rust program drives every engine through its native client.</p>
+    <p>laicai's ledger takes its shape from TigerBeetle, so that is the opponent that matters. The payments are real: ten million transfers of two dollar stablecoins on Ethereum in June 2025, between 2.2 million accounts, 8,189 at a time. Nobody may say "done" until the batch is on the disk. One Rust program drives every engine through its native client.</p>
   </div>
   <figure>
-    <img src="bench/race-post.svg" width="720" height="304" alt="Durable transfers a second. laicai 587 thousand; TigerBeetle 242 thousand; TigerBeetle with four clients 235 thousand; SQLite 188 thousand; PostgreSQL 105 thousand.">
+    <img src="bench/race-real-post.svg" width="720" height="464" alt="Real payments a second, each batch on the disk. laicai 1,788 thousand; with history on disk 1,609 thousand; behind a socket 1,551 thousand; TigerBeetle 369 thousand; TigerBeetle with four clients 356 thousand; SQLite 224 thousand, with an index 64 thousand; PostgreSQL 223 thousand, with an index 116 thousand.">
   </figure>
   <div class="narrow">
-    <p>This does not make laicai the better database. It is a library in the client's own process and its whole book must fit in memory. TigerBeetle is a server that writes a log made for replication and storage that can outgrow memory; run as a single copy, it pays for all that and gets little of it back.</p>
+    <p>This does not make laicai the better database. It keeps one book, with one writer, and every account in memory. TigerBeetle writes a log made for replication; run as a single copy, it pays for that and gets little of it back. And the server that <code>laicai serve</code> starts also signs and logs every answer, which was not timed here.</p>
     <p>An earlier version of this page drove the databases from Python and laicai from Rust, and left TigerBeetle out. Its ledger figures are withdrawn.</p>
   </div>
 </section>
 
 <section class="lost">
   <div class="narrow">
-    <h2>Two more it loses</h2>
-    <p>Kill each engine after those two million transfers and start it again. SQLite answers in 5 milliseconds. laicai takes 3.7 seconds, because it replays everything that ever happened, and it will take longer next year.</p>
+    <h2>More it loses</h2>
+    <p>Kill each engine after those ten million payments and start it again. SQLite answers in 1 millisecond. laicai takes 5.6 seconds, because it replays everything that ever happened. With settled history on disk it takes 0.4, which grows with the number of accounts and no longer with the years, but is still three hundred times as long as SQLite's.</p>
   </div>
   <figure>
-    <img src="bench/race-restart.svg" width="720" height="304" alt="From killed to answering again. SQLite 4.7 milliseconds; laicai 3.7 seconds; PostgreSQL 6.3; TigerBeetle 12; TigerBeetle with four clients 15.">
+    <img src="bench/race-real-restart.svg" width="720" height="464" alt="From killed to answering again after ten million payments. SQLite 1.2 milliseconds, with an index 5.7; laicai 5.6 seconds; with history on disk 0.39; behind a socket 0.39; PostgreSQL 14, with an index 27; TigerBeetle 22; TigerBeetle with four clients 22.">
   </figure>
   <div class="narrow">
-    <p>The other is the pause. On a small, busy book, laicai's slowest batch in a hundred takes 48&nbsp;ms, against 9 for SQLite, 18 for TigerBeetle and 33 for PostgreSQL. Those batches are the ones in which a table in memory doubles, and each doubling takes longer than the last.</p>
+    <p>SQLite also posts single payments faster than laicai behind a socket, 16,000 a second against 13,900, and finds an account's latest movements slightly faster from its index than laicai does from disk. And it needs a third of the disk space that laicai does when it keeps history there.</p>
   </div>
 </section>
 
@@ -98,20 +98,19 @@
   <div class="scroll">
   <table class="tally" aria-labelledby="race-heading">
     <thead>
-      <tr><th></th><th>laicai</th><th>TigerBeetle</th><th>SQLite</th><th>PostgreSQL</th></tr>
+      <tr><th></th><th>laicai, as a server</th><th>TigerBeetle</th><th>SQLite</th><th>PostgreSQL</th></tr>
     </thead>
     <tbody>
-      <tr><th scope="row">A million accounts</th><td>587,322 /s</td><td>241,568 /s<small>×2.43 (2.08 to 2.91)</small></td><td>187,872 /s<small>×3.13 (2.65 to 3.61)</small></td><td>105,176 /s<small>×5.58 (4.78 to 6.26)</small></td></tr>
-      <tr><th scope="row">Ten thousand accounts</th><td>1,454,524 /s</td><td>908,961 /s<small>×1.6 (1.37 to 1.69)</small></td><td>1,396,814 /s<small>×1.04 (0.95 to 1.06), tie</small></td><td>332,511 /s<small>×4.37 (3.98 to 4.44)</small></td></tr>
-      <tr><th scope="row">Batches of a hundred</th><td>631,189 /s</td><td>179,975 /s<small>×3.51 (3.17 to 4.24)</small></td><td>335,251 /s<small>×1.88 (1.6 to 2.41)</small></td><td>122,100 /s<small>×5.17 (4.67 to 5.56)</small></td></tr>
-      <tr><th scope="row">One transfer at a time</th><td>14,000 /s</td><td>4,149 /s<small>×3.37 (3.18 to 3.62)</small></td><td>13,524 /s<small>×1.04 (1 to 1.1), tie</small></td><td>6,211 /s<small>×2.25 (2.11 to 2.35)</small></td></tr>
-      <tr><th scope="row">Slowest in a hundred, a million</th><td>60 ms</td><td>50 ms<small>×0.83 (0.76 to 0.97)</small></td><td>57 ms<small>×0.94 (0.8 to 1.07), tie</small></td><td>140 ms<small>×2.33 (2.11 to 2.64)</small></td></tr>
-      <tr><th scope="row">The same, ten thousand</th><td>48 ms</td><td>18 ms<small>×0.38 (0.35 to 0.4)</small></td><td>8.7 ms<small>×0.18 (0.17 to 0.19)</small></td><td>33 ms<small>×0.7 (0.64 to 0.81)</small></td></tr>
-      <tr><th scope="row">Back from a kill</th><td>3.7 s</td><td>12 s<small>×3.1 (2.78 to 3.45)</small></td><td>4.7 ms<small>×0.0013 (0.001 to 0.0014)</small></td><td>6.3 s<small>×1.69 (1.52 to 1.9)</small></td></tr>
+      <tr><th scope="row">Payments a second</th><td>1,550,857</td><td>368,779<small>×4.2 (3.9 to 4.6)</small></td><td>223,991<small>×6.9 (6.2 to 7.4)</small></td><td>222,863<small>×7.0 (6.3 to 7.4)</small></td></tr>
+      <tr><th scope="row">Batches of a hundred, a second</th><td>890,120</td><td>87,434<small>×10 (9.8 to 11)</small></td><td>283,413<small>×3.1 (3.0 to 3.3)</small></td><td>138,615<small>×6.4 (6.1 to 6.7)</small></td></tr>
+      <tr><th scope="row">One at a time, a second</th><td>13,881</td><td>4,173<small>×3.3 (3.1 to 3.7)</small></td><td>16,039<small>×0.87 (0.80 to 0.96)</small></td><td>6,217<small>×2.2 (2.1 to 2.5)</small></td></tr>
+      <tr><th scope="row">Slowest batch in a hundred</th><td>15 ms</td><td>41 ms<small>×2.7 (2.5 to 3.1)</small></td><td>54 ms<small>×3.6 (3.3 to 4.2)</small></td><td>51 ms<small>×3.4 (3.2 to 4.0)</small></td></tr>
+      <tr><th scope="row">An account’s ten latest</th><td>27 µs</td><td>701 µs<small>×26 (21 to 28)</small></td><td>20 µs<small>×0.74 (0.60 to 0.80), indexed</small></td><td>66 µs<small>×2.5 (1.9 to 2.7), indexed</small></td></tr>
+      <tr><th scope="row">Back from a kill</th><td>0.39 s</td><td>22 s<small>×57 (50 to 63)</small></td><td>1.2 ms<small>×0.0032 (0.0029 to 0.0036)</small></td><td>14 s<small>×35 (32 to 38)</small></td></tr>
     </tbody>
   </table>
   </div>
-  <p class="narrow after">Medians of five rounds, on another machine from the table above. A tie is where the rounds overlap too much to tell the two apart.</p>
+  <p class="narrow after">Ten million real payments; medians of ten rounds, on another machine from the table above. laicai sits behind a socket here, with history on disk, which is the slowest of the three ways it was run. The two databases keep an index for the account lookup only in the row that says so; with it SQLite posts at under a third of its speed and PostgreSQL at half. Of 252 comparisons, corrected for their number, laicai is faster in 225, slower in 24 and level in 3.</p>
 </section>
 
 <section class="narrow fair">
@@ -125,15 +124,16 @@
   </ul>
   <h2>What these numbers are not</h2>
   <ul>
-    <li>They are one laptop, an Apple M2, with its owner's other programs open, and for the race a shared virtual machine with four cores whose disk acknowledges a small write in 67&nbsp;µs. The intervals are honest about that; the levels would move on a server.</li>
+    <li>They are one laptop, an Apple M2, with its owner's other programs open, and for the race a shared virtual machine with four cores whose disk acknowledges a small write in 66&nbsp;µs. It does so because a sync there stops at the virtual disk and does not empty the cache behind it. That is the same for every engine and flatters them all. The intervals are honest about that; the levels would move on a server.</li>
     <li>They are not laicai against wealth platforms. Those are closed, and nobody publishes a number that can be rerun. These are the open engines such platforms are built on.</li>
     <li>The databases are general and laicai is not. A database that did only this would do it as fast. What laicai adds is that the arithmetic is exact and the checks are not optional.</li>
-    <li>The clients and the transfers are invented. The funds are not.</li>
+    <li>The clients are invented. The funds and the payments are not. Only totals of the payments are kept, no address and no transfer.</li>
   </ul>
   <h2>Run it</h2>
 <pre><code>git clone https://github.com/zauberstern/laicai &amp;&amp; cd laicai
 scripts/real/bench.sh
-scripts/race/run.py &amp;&amp; scripts/race/report.py target/race-data/results.json</code></pre>
+scripts/race/stablecoins.py target/race-data
+scripts/race/run.py --small --file target/race-data/stablecoins.moves --transfers 10000000</code></pre>
   <p>The race needs Linux. The first takes under an hour and 720&nbsp;MB of downloads. If your numbers disagree with these, or you think one of the others was set up badly, <a href="https://github.com/zauberstern/laicai/issues/new/choose">say so</a> and the page gets corrected. The rest of laicai's own measurements, from a single call to a server under load, are in <a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md">the benchmark notes</a>.</p>
 </section>
 
