@@ -214,6 +214,7 @@ impl Gateway {
         serve_lines(input, output, |message| {
             self.advance(host.now());
             let reply = self.handle(message);
+            self.vouch();
             host.persist(&self.take_archive(), &self.drain_commands())?;
             Ok(reply)
         })

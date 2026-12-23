@@ -188,6 +188,9 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>) {
                 .then(|| queue.try_recv().ok())
                 .flatten();
         }
+        // The log's word on the journal goes last, once for the whole flush.
+        hub.gateway().vouch();
+        held.archive.extend(hub.gateway().take_archive());
         held.flush().unwrap_or_else(|e| stop(&e));
         for answer in ready.drain(..) {
             let micros = u64::try_from(answer.started.elapsed().as_micros()).unwrap_or(u64::MAX);

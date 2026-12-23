@@ -51,7 +51,14 @@ def machine():
         except (OSError, subprocess.CalledProcessError):
             return ""
 
-    cpu = sh("sysctl", "-n", "machdep.cpu.brand_string") or platform.processor() or platform.machine()
+    linux = pathlib.Path("/proc/cpuinfo")
+    named = [line for line in linux.read_text().splitlines() if line.startswith("model name")] if linux.exists() else []
+    cpu = (
+        sh("sysctl", "-n", "machdep.cpu.brand_string")
+        or (f"{named[0].split(': ')[1]}, {len(named)} cores" if named else "")
+        or platform.processor()
+        or platform.machine()
+    )
     return {"cpu": cpu, "os": f"{platform.system()} {platform.release()}", "rustc": sh("rustc", "--version")}
 
 

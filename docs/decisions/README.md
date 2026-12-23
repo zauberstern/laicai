@@ -25,3 +25,5 @@ superseded by a new page, never edited into agreeing with the present.
 | [0012](0012-a-person-has-their-own-door.md) | A person has their own door |
 | [0013](0013-the-agent-writes-the-plan-the-gateway-reads-the-mail.md) | The agent writes the plan, the gateway reads the mail |
 | [0014](0014-other-peoples-tools-are-pinned-before-they-are-shown.md) | Other people's tools are pinned before they are shown |
+| [0016](0016-the-log-is-the-commit-record.md) | The signed log is the commit record for the journal |
+| [0017](0017-settled-history-lives-on-disk.md) | Settled history lives on disk (proposed) |

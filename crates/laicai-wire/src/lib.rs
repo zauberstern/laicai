@@ -9,6 +9,7 @@
 //! - [`gateway`]: one session, and the single road every call takes.
 //! - [`hub`]: a session per agent over one gateway.
 //! - [`guard`]: minimisation, pseudonyms and the sensitive-string scrubber.
+//! - [`restart`]: the books and the log, held to each other after a crash.
 //! - [`rpc`]: JSON-RPC framing, bounded.
 //! - [`proxy`]: the same log and scrubber in front of another vendor's server.
 //! - [`http`]: the little of HTTP/1.1 that MCP needs, and no more.
@@ -21,6 +22,7 @@ pub mod hub;
 pub mod metrics;
 pub mod office;
 pub mod proxy;
+pub mod restart;
 pub mod rpc;
 pub mod tools;
 pub mod world;

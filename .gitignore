@@ -4,3 +4,4 @@
 /paper/*.pdf
 !/paper/laicai.pdf
 .DS_Store
+__pycache__/

@@ -2,16 +2,19 @@
 //! wrote, every later one has to read, and read to the same book.
 //!
 //! `golden/journal-v1.bin` was written by the first release and is not to
-//! be regenerated. If this test fails, the change under review has altered
-//! the format or what a command means on replay; the remedy is a new
-//! frame magic and a reader for both, not a new golden file.
+//! be regenerated, and nor is `golden/journal-v2.bin`, the same commands in
+//! the format that chains its frames. If a test here fails, the change under
+//! review has altered the format or what a command means on replay; the
+//! remedy is a new frame magic and a reader for all, not a new golden file.
 
 use laicai_book::{
-    Account, Command, DurableBook, Journal, Ledger, MemStorage, PendingState, Transfer, code,
+    Account, Command, DurableBook, Journal, Ledger, MemStorage, PendingState, Position, Transfer,
+    code,
 };
 use laicai_core::{AccountId, CellId, Currency, TransferId};
 
 const V1: &[u8] = include_bytes!("golden/journal-v1.bin");
+const V2: &[u8] = include_bytes!("golden/journal-v2.bin");
 const EUR: Ledger = Ledger::currency(Currency::EUR);
 
 /// One of everything the format can say.
@@ -66,8 +69,16 @@ fn written() -> Vec<Command> {
 
 #[test]
 fn a_journal_from_the_first_release_opens_to_the_same_book() {
-    let storage = MemStorage { bytes: V1.to_vec() };
-    let (durable, torn) = DurableBook::open(storage).expect("the first release's journal");
+    for golden in [V1, V2] {
+        opens_to_the_same_book(golden);
+    }
+}
+
+fn opens_to_the_same_book(golden: &[u8]) {
+    let storage = MemStorage {
+        bytes: golden.to_vec(),
+    };
+    let (durable, torn) = DurableBook::open(storage).expect("a journal of ours");
     assert_eq!(torn, 0);
     let book = durable.book();
     assert_eq!(book.check(), Ok(()));
@@ -88,11 +99,22 @@ fn a_journal_from_the_first_release_opens_to_the_same_book() {
 }
 
 #[test]
-fn todays_writer_still_writes_the_first_releases_bytes() {
+fn todays_writer_still_writes_the_same_bytes() {
     let mut journal = Journal::open(MemStorage::default()).unwrap().0;
     journal.append_all(&written()).unwrap();
     assert!(
-        journal.storage().bytes == V1,
+        journal.storage().bytes == V2,
         "the journal's bytes have changed"
     );
+}
+
+#[test]
+fn both_formats_of_one_history_are_at_one_position() {
+    let position = |golden: &[u8]| {
+        let bytes = golden.to_vec();
+        Journal::open(MemStorage { bytes }).unwrap().0.position()
+    };
+    let counted = written().iter().fold(Position::START, Position::then);
+    assert_eq!(position(V1), counted);
+    assert_eq!(position(V2), counted);
 }

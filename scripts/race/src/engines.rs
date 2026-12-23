@@ -1,0 +1,340 @@
+//! The four ledgers, each written the way a careful engineer would write it
+//! against that engine's own client.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::pin::pin;
+use std::sync::Arc;
+use std::task::{Context, Poll, Wake, Waker};
+use std::time::Duration;
+
+use laicai_book::{Account, Command, DurableBook, FileStorage, Ledger, Transfer, code};
+use laicai_core::{AccountId, CellId, Currency, TransferId};
+use tigerbeetle as tb;
+
+use crate::Move;
+
+const DATE: u32 = 20_261_223;
+/// Accounts created per request.
+const OPENING: usize = 8_000;
+
+pub enum Engine {
+    Laicai(Box<DurableBook<FileStorage>>),
+    TigerBeetle(tb::Client),
+    Sqlite(rusqlite::Connection),
+    Postgres(postgres::Client),
+}
+
+impl Engine {
+    pub fn connect(name: &str, place: &str) -> Engine {
+        match name {
+            "laicai" => {
+                let (book, torn) =
+                    DurableBook::open_file(Path::new(place)).expect("the journal opens");
+                assert_eq!(torn, 0);
+                Engine::Laicai(Box::new(book))
+            }
+            "tigerbeetle" => Engine::TigerBeetle(tb::Client::new(0, place).expect("a client")),
+            "sqlite" => Engine::Sqlite(sqlite(place).expect("the database opens")),
+            "postgres" => Engine::Postgres(postgres(place)),
+            _ => panic!("no engine called {name}"),
+        }
+    }
+
+    pub fn open_accounts(&mut self, count: u64) {
+        let ids: Vec<u64> = (1..=count).collect();
+        match self {
+            Engine::Laicai(book) => {
+                for some in ids.chunks(OPENING) {
+                    let accounts = some
+                        .iter()
+                        .map(|id| {
+                            let id = AccountId(u128::from(*id));
+                            Account::new(id, CellId(1), ledger(), code::CASH)
+                        })
+                        .collect();
+                    let now = book.book().clock();
+                    let reply = book
+                        .submit(&Command::CreateAccounts { now, accounts })
+                        .expect("the disk takes it");
+                    assert!(reply.account_errors.is_empty());
+                }
+            }
+            Engine::TigerBeetle(client) => {
+                for some in ids.chunks(OPENING) {
+                    let accounts: Vec<tb::Account> = some
+                        .iter()
+                        .map(|id| tb::Account {
+                            id: u128::from(*id),
+                            ledger: 1,
+                            code: 1,
+                            ..Default::default()
+                        })
+                        .collect();
+                    let done = wait(client.create_accounts(&accounts)).expect("an answer");
+                    assert!(
+                        done.iter()
+                            .all(|r| r.status == tb::CreateAccountStatus::Created)
+                    );
+                }
+            }
+            Engine::Sqlite(db) => {
+                let tx = db.transaction().expect("a transaction");
+                {
+                    let mut insert = tx
+                        .prepare("insert into account values (?, 0, 0)")
+                        .expect("sql");
+                    for id in &ids {
+                        insert.execute([id.cast_signed()]).expect("a row");
+                    }
+                }
+                tx.commit().expect("a commit");
+            }
+            Engine::Postgres(db) => {
+                db.batch_execute(&format!(
+                    "insert into account select i, 0, 0 from generate_series(1, {count}) i"
+                ))
+                .expect("sql");
+                for alone in ["vacuum analyze account", "checkpoint"] {
+                    db.batch_execute(alone).expect("sql");
+                }
+            }
+        }
+    }
+
+    /// Posts one batch. When this returns the batch survives a power cut.
+    pub fn post(&mut self, batch: &[Move]) {
+        match self {
+            Engine::Laicai(book) => {
+                let transfers = batch
+                    .iter()
+                    .map(|m| {
+                        Transfer::new(
+                            TransferId(u128::from(m.id)),
+                            AccountId(u128::from(m.debit)),
+                            AccountId(u128::from(m.credit)),
+                            u128::from(m.cents),
+                            ledger(),
+                            DATE,
+                        )
+                    })
+                    .collect();
+                let now = book.book().clock();
+                let reply = book
+                    .submit(&Command::CreateTransfers { now, transfers })
+                    .expect("the disk takes it");
+                assert!(reply.transfer_errors.is_empty());
+            }
+            Engine::TigerBeetle(client) => {
+                let transfers: Vec<tb::Transfer> = batch
+                    .iter()
+                    .map(|m| tb::Transfer {
+                        id: u128::from(m.id),
+                        debit_account_id: u128::from(m.debit),
+                        credit_account_id: u128::from(m.credit),
+                        amount: u128::from(m.cents),
+                        user_data_32: DATE,
+                        ledger: 1,
+                        code: 1,
+                        ..Default::default()
+                    })
+                    .collect();
+                let done = wait(client.create_transfers(&transfers)).expect("an answer");
+                assert_eq!(done.len(), transfers.len());
+                assert!(
+                    done.iter()
+                        .all(|r| r.status == tb::CreateTransferStatus::Created)
+                );
+            }
+            Engine::Sqlite(db) => post_sqlite(db, batch).expect("sql"),
+            Engine::Postgres(db) => post_postgres(db, batch).expect("sql"),
+        }
+    }
+
+    /// Credits less debits of each account.
+    pub fn balances(&mut self, ids: &[u64]) -> Vec<i128> {
+        match self {
+            Engine::Laicai(book) => ids
+                .iter()
+                .map(|id| {
+                    let account = book.book().account(AccountId(u128::from(*id)));
+                    account.expect("an account").credit_balance()
+                })
+                .collect(),
+            Engine::TigerBeetle(client) => ids
+                .chunks(OPENING)
+                .flat_map(|some| {
+                    let wide: Vec<u128> = some.iter().map(|id| u128::from(*id)).collect();
+                    wait(client.lookup_accounts(&wide)).expect("an answer")
+                })
+                .map(|a| a.credits_posted.cast_signed() - a.debits_posted.cast_signed())
+                .collect(),
+            Engine::Sqlite(db) => {
+                let mut one = db
+                    .prepare("select credits - debits from account where id = ?")
+                    .expect("sql");
+                ids.iter()
+                    .map(|id| {
+                        one.query_row([id.cast_signed()], |row| row.get::<_, i64>(0))
+                            .expect("an account")
+                            .into()
+                    })
+                    .collect()
+            }
+            Engine::Postgres(db) => {
+                let one = db
+                    .prepare("select credits - debits from account where id = $1")
+                    .expect("sql");
+                ids.iter()
+                    .map(|id| {
+                        let row = db
+                            .query_one(&one, &[&id.cast_signed()])
+                            .expect("an account");
+                        i128::from(row.get::<_, i64>(0))
+                    })
+                    .collect()
+            }
+        }
+    }
+}
+
+fn ledger() -> Ledger {
+    Ledger::currency(Currency::EUR)
+}
+
+/// Runs a future to its end on this thread.
+fn wait<F: Future>(future: F) -> F::Output {
+    struct Unpark(std::thread::Thread);
+    impl Wake for Unpark {
+        fn wake(self: Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+    let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
+    let mut future = pin!(future);
+    loop {
+        match future.as_mut().poll(&mut Context::from_waker(&waker)) {
+            Poll::Ready(out) => return out,
+            Poll::Pending => std::thread::park(),
+        }
+    }
+}
+
+/// What each account gains on either side over a batch, in account order.
+/// An account that moves a hundred times in a batch is written once.
+fn sums(batch: &[Move]) -> BTreeMap<i64, (i64, i64)> {
+    let mut sums: BTreeMap<i64, (i64, i64)> = BTreeMap::new();
+    for m in batch {
+        sums.entry(m.debit.cast_signed()).or_default().0 += m.cents.cast_signed();
+        sums.entry(m.credit.cast_signed()).or_default().1 += m.cents.cast_signed();
+    }
+    sums
+}
+
+fn sqlite(place: &str) -> rusqlite::Result<rusqlite::Connection> {
+    let db = rusqlite::Connection::open(place)?;
+    // `synchronous = full` in WAL mode syncs the log at every commit.
+    db.execute_batch(
+        "pragma journal_mode = wal; pragma synchronous = full;
+         pragma cache_size = -4000000; pragma mmap_size = 0;
+         create table if not exists account
+           (id integer primary key, debits integer not null, credits integer not null);
+         create table if not exists transfer
+           (id integer primary key, debit integer not null, credit integer not null,
+            cents integer not null, effective integer not null);",
+    )?;
+    Ok(db)
+}
+
+fn post_sqlite(db: &mut rusqlite::Connection, batch: &[Move]) -> rusqlite::Result<()> {
+    let tx = db.transaction()?;
+    {
+        let mut insert = tx.prepare_cached("insert into transfer values (?, ?, ?, ?, ?)")?;
+        for m in batch {
+            insert.execute((
+                m.id.cast_signed(),
+                m.debit.cast_signed(),
+                m.credit.cast_signed(),
+                m.cents.cast_signed(),
+                DATE,
+            ))?;
+        }
+        let mut update = tx.prepare_cached(
+            "update account set debits = debits + ?, credits = credits + ? where id = ?",
+        )?;
+        for (id, (debits, credits)) in sums(batch) {
+            assert_eq!(update.execute((debits, credits, id))?, 1);
+        }
+    }
+    tx.commit()
+}
+
+fn postgres(place: &str) -> postgres::Client {
+    // After a kill the server recovers before it lets anyone in.
+    let mut db = loop {
+        match postgres::Client::connect(place, postgres::NoTls) {
+            Ok(db) => break db,
+            Err(_) => std::thread::sleep(Duration::from_millis(2)),
+        }
+    };
+    // One round trip a batch: both statements in one function, plans kept.
+    db.batch_execute(
+        "create table if not exists account
+           (id bigint primary key, debits bigint not null, credits bigint not null)
+           with (fillfactor = 50);
+         create table if not exists transfer
+           (id bigint primary key, debit bigint not null, credit bigint not null,
+            cents bigint not null, effective integer not null);
+         create or replace function post(ids bigint[], debits_ bigint[], credits_ bigint[],
+             cents_ bigint[], day integer, accounts bigint[], out_ bigint[], in_ bigint[])
+           returns bigint language plpgsql as $$
+           declare touched bigint;
+           begin
+             insert into transfer
+               select i, d, c, a, day from unnest(ids, debits_, credits_, cents_) t(i, d, c, a);
+             update account set debits = debits + o, credits = credits + n
+               from unnest(accounts, out_, in_) s(i, o, n) where account.id = s.i;
+             get diagnostics touched = row_count;
+             return touched;
+           end $$;",
+    )
+    .expect("sql");
+    db
+}
+
+fn post_postgres(db: &mut postgres::Client, batch: &[Move]) -> Result<(), postgres::Error> {
+    let column =
+        |f: fn(&Move) -> u64| -> Vec<i64> { batch.iter().map(|m| f(m).cast_signed()).collect() };
+    let sums = sums(batch);
+    let accounts: Vec<i64> = sums.keys().copied().collect();
+    let out: Vec<i64> = sums.values().map(|s| s.0).collect();
+    let into: Vec<i64> = sums.values().map(|s| s.1).collect();
+    let post = prepared(db)?;
+    let touched: i64 = db
+        .query_one(
+            &post,
+            &[
+                &column(|m| m.id),
+                &column(|m| m.debit),
+                &column(|m| m.credit),
+                &column(|m| m.cents),
+                &DATE.cast_signed(),
+                &accounts,
+                &out,
+                &into,
+            ],
+        )?
+        .get(0);
+    assert_eq!(touched, accounts.len() as i64);
+    Ok(())
+}
+
+/// The statement, prepared the first time.
+fn prepared(db: &mut postgres::Client) -> Result<postgres::Statement, postgres::Error> {
+    static POST: std::sync::OnceLock<postgres::Statement> = std::sync::OnceLock::new();
+    if let Some(post) = POST.get() {
+        return Ok(post.clone());
+    }
+    let post = db.prepare("select post($1, $2, $3, $4, $5, $6, $7, $8)")?;
+    Ok(POST.get_or_init(|| post).clone())
+}

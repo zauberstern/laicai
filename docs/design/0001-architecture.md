@@ -149,15 +149,18 @@ carries an effective date beside the book's own timestamp, making the
 ledger bitemporal: a restated dividend is a new fact with an old date,
 and the report as it stood on any day can be reproduced exactly.
 
-The journal frames every command as `magic | length | BLAKE3 | payload`
-and syncs before the command is applied. On open, a damaged *last* frame
-is a torn write from a crash and is cut off; a damaged frame with valid
-frames after it is corruption and the journal refuses to open rather than
-guess. That distinction is the central lesson of protocol-aware recovery
-(Alagappan et al., FAST 2018). A failed `fsync` poisons the journal for
-good, because after a failed sync the kernel may already have dropped the
-dirty pages and a retry that "succeeds" proves nothing (Rebello et al.,
-ATC 2020).
+The journal frames every command with its length, a digest and a link to
+the frame before it, and syncs before the command is applied. A crash
+leaves the beginning of a write and that is cut off. A frame that is whole
+and fails its checksum is damage, wherever it is, and the journal refuses
+to open rather than guess. That distinction is the central lesson of
+protocol-aware recovery (Alagappan et al., FAST 2018). A journal that
+simply lost its end looks like a crash from the inside, so the signed log
+keeps the journal's position and a restart compares them ([decision
+0016](../decisions/0016-the-log-is-the-commit-record.md)). A failed
+`fsync` poisons the journal for good, because after a failed sync the
+kernel may already have dropped the dirty pages and a retry that
+"succeeds" proves nothing (Rebello et al., ATC 2020).
 
 Expiry deserves a sentence because the property test found a real bug
 there. Events inside one batch get consecutive timestamps, so a deadline
@@ -402,9 +405,10 @@ workload, as fast.
   for the flush does not shorten it. io_uring would earn its place with
   direct I/O and a journal preallocated on a fast device, on Linux,
   measured there; none of which this was developed on.
-- **Snapshots.** A restart replays the journal at about two million
-  transfers a second and audits the log on every core. A snapshot would
-  be a second format with its own ways to be wrong, to save seconds.
+- **History on disk.** The whole book is in memory and a restart replays
+  the journal, so restart, memory and the longest pause all grow with
+  history. What to do about it is proposed in
+  [0017](../decisions/0017-settled-history-lives-on-disk.md).
 - **A custodian's own format.** `serve --office` reads an office from one
   strict JSON file: clients, opening cash and holdings, instruments,
   what the funds hold. Turning a custodian's export into that file, and

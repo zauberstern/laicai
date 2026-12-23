@@ -20,6 +20,10 @@ use crate::tree::Tree;
 const ENTRY: u8 = 1;
 const HEAD: u8 = 2;
 const HEAD_LEN: u32 = 8 + 32 + 32 + 8 + 64;
+/// A head with its tag and length.
+const HEAD_FRAME: usize = 5 + HEAD_LEN as usize;
+/// More zeros than a signature ends in by itself.
+const UNFILLED: usize = 8;
 
 /// Appends an entry frame to `out`.
 pub fn write_entry(out: &mut Vec<u8>, key: &Digest, payload: &[u8]) {
@@ -157,6 +161,45 @@ pub fn signed_prefix(bytes: &[u8]) -> usize {
     end
 }
 
+/// [`signed_prefix`], for a caller about to cut off the rest: checks first
+/// that the rest is what a crash leaves.
+///
+/// A crash leaves the beginning of a write, perhaps with blocks after it
+/// that were never filled and read as zeros. A whole head the notary signed,
+/// sitting where the frames can no longer be followed, is something else: it
+/// was written, so its answer may have been given, and a byte before it has
+/// changed since.
+///
+/// # Errors
+///
+/// [`AuditError::Malformed`] at the first byte that cannot be followed.
+pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError> {
+    let mut end = signed_prefix(bytes);
+    let zeros = bytes.iter().rev().take_while(|b| **b == 0).count();
+    if zeros >= UNFILLED
+        && let Some(last) = end.checked_sub(HEAD_FRAME)
+        && let Ok((Frame::Head(head), _)) = frame(bytes, last)
+        && !head.verify(notary)
+    {
+        // Framed like a head, and its signature never arrived.
+        end = signed_prefix(&bytes[..last]);
+    }
+    let tail = &bytes[end..];
+    let covered = match end.checked_sub(HEAD_FRAME).map(|at| frame(bytes, at)) {
+        Some(Ok((Frame::Head(head), _))) => head.head.size,
+        _ => 0,
+    };
+    let possible = covered..=covered.saturating_add(tail.len() as u64);
+    let whole = tail
+        .windows(HEAD_FRAME - 5)
+        .filter_map(parse_head)
+        .any(|head| possible.contains(&head.head.size) && head.verify(notary));
+    if whole {
+        return Err(AuditError::Malformed { offset: end });
+    }
+    Ok(end)
+}
+
 /// Replays an archive and checks every head in it.
 pub fn audit(bytes: &[u8], notary: &VerifyingKey) -> Result<Audit, AuditError> {
     replay(bytes, notary).map(|(audit, _)| audit)
@@ -166,8 +209,21 @@ pub fn audit(bytes: &[u8], notary: &VerifyingKey) -> Result<Audit, AuditError> {
 /// produce proofs from an archive: a witness comparing it with a head it
 /// remembers, say.
 pub fn replay(bytes: &[u8], notary: &VerifyingKey) -> Result<(Audit, Tree), AuditError> {
+    rebuild(bytes, notary).map(|rebuilt| (rebuilt.audit, rebuilt.tree))
+}
+
+/// Everything an audit works out on its way, for a log that carries on.
+pub(crate) struct Rebuilt {
+    pub(crate) audit: Audit,
+    pub(crate) tree: Tree,
+    pub(crate) fresh: Freshness,
+    pub(crate) keys: Vec<Digest>,
+}
+
+pub(crate) fn rebuild(bytes: &[u8], notary: &VerifyingKey) -> Result<Rebuilt, AuditError> {
     let mut tree = Tree::new();
     let mut fresh = Freshness::default();
+    let mut keys = Vec::new();
     let mut audit = Audit {
         entries: 0,
         heads: 0,
@@ -183,6 +239,7 @@ pub fn replay(bytes: &[u8], notary: &VerifyingKey) -> Result<(Audit, Tree), Audi
                 (_, Frame::Entry { key, payload }) => {
                     let index = tree.push(leaf(&key, payload));
                     fresh.bump(key, index);
+                    keys.push(key);
                     audit.entries += 1;
                 }
                 (offset, Frame::Head(head)) => {
@@ -210,7 +267,12 @@ pub fn replay(bytes: &[u8], notary: &VerifyingKey) -> Result<(Audit, Tree), Audi
     if covered != tree.len() {
         return Err(AuditError::Unsigned { covered });
     }
-    Ok((audit, tree))
+    Ok(Rebuilt {
+        audit,
+        tree,
+        fresh,
+        keys,
+    })
 }
 
 /// Heads whose signatures are checked together.

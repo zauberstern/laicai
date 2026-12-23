@@ -3,7 +3,8 @@
 Numbers without a method are rumours, so the method comes first, and the
 numbers that flatter least come before the ones that flatter most.
 
-**Machine.** One laptop: Apple M2, four fast cores and four slow ones,
+**Machine.** One laptop, except for the race between ledgers, which
+names its own: Apple M2, four fast cores and four slow ones,
 16 GiB, macOS 27.2, its own SSD, on mains power with nothing else
 running. `rustc 1.100.1`, release profile, thin LTO, one codegen unit,
 overflow checks left on in laicai's own code.
@@ -24,10 +25,11 @@ chart, the sentence is wrong.
 
 ## Beside other engines
 
-Everything further down this page is laicai timed against a stopwatch.
-This section is laicai timed against DuckDB, SQLite and PostgreSQL, on
-data none of us made up. `scripts/real/bench.sh` downloads it, runs all
-of it in about an hour and rewrites [`bench/real.json`](bench/real.json).
+Most of this page is laicai timed against a stopwatch.
+This section and the next are not. Here laicai is timed against DuckDB,
+SQLite and PostgreSQL, on data none of us made up.
+`scripts/real/bench.sh` downloads it, runs all of it in under an hour and
+rewrites [`bench/real.json`](bench/real.json).
 
 ![What one client waits for](bench/real-ask.svg)
 
@@ -57,36 +59,17 @@ to exactly one, refuses a fund that holds itself and fingerprints the
 result. It was 1.86 s the first time this was run, and a third of that
 went on the day; there is more to find.
 
-![Durable transfers a second](bench/real-ledger.svg)
-
-**The ledger.** PaySim, a public set of 6,362,604 mobile-money transfers
-between 9,073,900 accounts. Each ledger takes them 8,190 at a time and
-may not acknowledge a batch until it would survive the power going out.
-A transfer is a row that can be found again and two balances moved.
-laicai posts 143,000 a second, PostgreSQL 51,000 and SQLite 18,000, and
-nine thousand balances sampled afterwards are the same in all three.
-
-laicai was the least steady of the three. Its five rounds ran from 31 to
-50 seconds on a machine that was also being used, which is why the
-interval on its lead over PostgreSQL is as wide as 2.4 to 4.0. Its
-slowest batch in a hundred took 284 ms against PostgreSQL's 295 ms, and
-that is a tie (p = 0.42).
-
 | | laicai | DuckDB | SQLite | PostgreSQL |
 |---|---:|---:|---:|---:|
 | One client, median | 282 µs | 4.87 ms · ×17.30 (16.86 to 17.58) | 2.30 ms · ×8.17 (8.06 to 8.22) | 9.40 ms · ×33.40 (32.43 to 34.03) |
 | One client, 99th percentile | 1.05 ms | 7.17 ms · ×6.86 (5.72 to 8.69) | 8.76 ms · ×8.37 (8.26 to 8.59) | 36.1 ms · ×34.51 (33.66 to 35.80) |
 | Flatten the quarter | 1.30 s | 802 ms · ×0.62 (0.60 to 0.72) | 9.83 s · ×7.55 (7.30 to 7.65) | 14.8 s · ×11.34 (11.03 to 11.57) |
-| Post 6.36 M transfers | 142,797 /s |  | 18,114 /s · ×7.88 (5.83 to 11.34) | 51,294 /s · ×2.78 (2.40 to 4.00) |
-| Slowest batch in a hundred | 284 ms |  | 2.25 s · ×7.94 (6.28 to 17.43) | 295 ms · ×1.04 (0.85 to 2.61) |
 
-Medians over the measured rounds, ten for look-through and five for the
-ledger. A ratio is the other engine's time over laicai's, with the 95%
-interval of that ratio from ten thousand bootstrap resamples of the
-rounds. Apart from the tie just named, every comparison separates
-completely: no round of one engine overlaps any round of the other,
-which for ten rounds a side is p = 0.00001 on a Mann-Whitney test and
-for five is p = 0.008.
+Medians over ten measured rounds. A ratio is the other engine's time over
+laicai's, with the 95% interval of that ratio from ten thousand bootstrap
+resamples of the rounds. Every comparison separates completely: no round
+of one engine overlaps any round of the other, which for ten rounds a
+side is p = 0.00001 on a Mann-Whitney test.
 
 **Kept fair.** Every engine reads the same integers: weights are parts
 per billion before any of them opens a file. Each database gets the
@@ -95,9 +78,8 @@ expression into an indexed table and then a prepared statement per
 client; DuckDB runs on every core and PostgreSQL has two gigabytes of
 shared buffers. Rounds are interleaved, engine after engine, so that
 whatever else the machine was doing fell on all of them, and the first
-round is thrown away. Durable means `F_FULLFSYNC` before a batch is
-acknowledged, for all three ledgers. The answers are compared, and a
-fast wrong one would have been thrown out.
+round is thrown away. The answers are compared, and a fast wrong one
+would have been thrown out.
 
 **Not claimed.** These are not wealth platforms, which are closed and
 publish nothing that can be rerun; they are the open engines such
@@ -112,6 +94,97 @@ hold one of them. It names the two now. And the kernel that reads an
 accumulator as wide as the graph, fine for four thousand issuers, would
 have read 654,440 slots for a client who reaches a few thousand; the
 one measured here reads only what a portfolio reaches.
+
+## Four ledgers, one race
+
+The book copies [TigerBeetle](https://docs.tigerbeetle.com)'s data model,
+so TigerBeetle is the opponent that matters. `scripts/race/run.py` races
+the two of them, SQLite and PostgreSQL on the same transfers, and
+`scripts/race/report.py` rewrites [`bench/race.json`](bench/race.json)
+and the two charts here.
+
+**This replaces an unfair comparison.** An earlier version of this page
+said laicai posted transfers 2.8 times as fast as PostgreSQL and 7.9
+times as fast as SQLite. The two databases were driven from Python and
+laicai from Rust, and TigerBeetle was not there. Those figures are
+withdrawn. Every engine is now driven by one Rust program through its
+native client.
+
+![Transfers a second, each batch on the disk](bench/race-post.svg)
+
+| | laicai | TigerBeetle | TigerBeetle, 4 clients | SQLite | PostgreSQL |
+|---|---:|---:|---:|---:|---:|
+| A million accounts, full batches | 587,322 /s | 241,568 /s · ×2.43 (2.08 to 2.91) | 235,139 /s · ×2.5 (2.14 to 2.8) | 187,872 /s · ×3.13 (2.65 to 3.61) | 105,176 /s · ×5.58 (4.78 to 6.26) |
+| Ten thousand accounts, full batches | 1,454,524 /s | 908,961 /s · ×1.6 (1.37 to 1.69) | 894,828 /s · ×1.63 (1.35 to 1.69) | 1,396,814 /s · ×1.04 (0.95 to 1.06), tie | 332,511 /s · ×4.37 (3.98 to 4.44) |
+| Batches of a hundred | 631,189 /s | 179,975 /s · ×3.51 (3.17 to 4.24) | 205,314 /s · ×3.07 (2.78 to 3.72) | 335,251 /s · ×1.88 (1.6 to 2.41) | 122,100 /s · ×5.17 (4.67 to 5.56) |
+| One transfer at a time | 14,000 /s | 4,149 /s · ×3.37 (3.18 to 3.62) | 4,400 /s · ×3.18 (3 to 3.58) | 13,524 /s · ×1.04 (1 to 1.1), tie | 6,211 /s · ×2.25 (2.11 to 2.35) |
+| Slowest full batch in a hundred, a million accounts | 60 ms | 50 ms · ×0.83 (0.76 to 0.97) | 182 ms · ×3.02 (2.74 to 3.42) | 57 ms · ×0.94 (0.8 to 1.07), tie | 140 ms · ×2.33 (2.11 to 2.64) |
+| The same, ten thousand accounts | 48 ms | 18 ms · ×0.38 (0.35 to 0.4) | 68 ms · ×1.41 (1.23 to 1.51) | 8.7 ms · ×0.18 (0.17 to 0.19) | 33 ms · ×0.7 (0.64 to 0.81) |
+| Killed, and answering again | 3.7 s | 12 s · ×3.1 (2.78 to 3.45) | 15 s · ×4.12 (3.2 to 5.35) | 4.7 ms · ×0.0013 (0.001 to 0.0014) | 6.3 s · ×1.69 (1.52 to 1.9) |
+| On the disk after two million transfers | 258 MB | 3,486 MB | 3,562 MB | 84 MB | 1,189 MB |
+
+Medians of five rounds after one thrown away. A ratio is the other
+engine's time over laicai's with its 95% interval, so above one means
+laicai was faster. "Tie" means the rounds overlap too much to tell them
+apart (p > 0.05). Batch times with four clients include waiting behind
+the other three.
+
+**Read this before the ratios.** They do not say laicai is a better
+database than TigerBeetle, because the two are not doing the same work.
+
+- laicai is a library in the client's own process. TigerBeetle and
+  PostgreSQL are servers, so each batch crosses a socket.
+- TigerBeetle writes a replicated log and then its storage, with indexes,
+  on pages it can evict. Run as one replica, it pays for that design and
+  gets none of the replication. laicai writes one journal and keeps
+  everything else in memory, so its book must fit there.
+- The SQLite and PostgreSQL ledgers do less per transfer. They write each
+  account once per batch, with its changes added up, keep 64-bit amounts
+  and check no limits. laicai and TigerBeetle check every transfer in
+  turn. That is why SQLite does so well on a book of few accounts.
+- TigerBeetle is built for servers with fast disks and more cores than
+  this machine's four, which it shares here with the client.
+
+**Where laicai loses.**
+
+- *Restart.* SQLite answers in 4.7 ms, laicai in 3.7 s. laicai
+  replays its whole history, so its figure grows with every transfer ever
+  posted. SQLite only recovers the end of its write-ahead log.
+- *Pauses.* With ten thousand accounts, laicai's slowest batch in a
+  hundred takes 48 ms, against 8.7 ms for SQLite, 18 ms for TigerBeetle and
+  33 ms for PostgreSQL. The slow batches are the ones in which the
+  table of transfers doubles: they fall at 458,752, 917,504 and 1,835,008
+  transfers in every round. The last of those took about 200 ms, and the
+  next will take about twice that.
+- *No lead on a hot book.* With ten thousand accounts SQLite
+  posts full batches as fast as laicai, and single transfers too.
+
+Restart and pauses have one cause: settled history lives in memory.
+
+![From killed to answering again](bench/race-restart.svg)
+
+**Kept fair.** One batch in flight per client. Nothing is acknowledged
+before it is on the disk: `fdatasync` for laicai, SQLite
+(`synchronous=full`, write-ahead log) and PostgreSQL
+(`synchronous_commit=on`), direct I/O for TigerBeetle. Each database
+stores a transfer as a row that can be found by its identifier, updates
+two balances and refuses unknown accounts. PostgreSQL gets one stored
+procedure call per batch and four gigabytes of shared buffers;
+TigerBeetle gets a four-gigabyte cache and a second entry with four
+clients, because it can work on several requests at once. Rounds are
+interleaved and each starts with a different engine. After every round
+the engine is killed with SIGKILL and started again, and every
+account's balance is held to the other engines'. They agreed every time.
+
+**Not claimed.** The machine was a shared virtual one: four Intel Xeon
+cores, 15 GiB, Linux 6.18, ext4. One small `fdatasync` there takes
+67 µs, so the disk, or the host in front of it, acknowledges far
+sooner than the laptop's in the rest of this page. On a slower disk the
+flush takes a larger share and single transfers draw together. SIGKILL
+tests a crash of the program and not a power cut. The transfers are
+invented, from a fixed seed. `run.py --file` posts a file instead, and
+`scripts/race/paysim.sql` prepares the public PaySim set for it. Versions:
+TigerBeetle 0.18.2, SQLite 3.55.0, PostgreSQL 16.16.
 
 ## What an agent waits for
 
@@ -187,10 +260,9 @@ needed it yet.
 | Posted transfers, flushed to disk | 8,190 | 6.83 ms | 1.2 M /s |
 | Restart: read, checksum and replay a journal | 1,000,000 | 465 ms | 2.2 M /s |
 
-The batch size is TigerBeetle's, so the numbers are comparable in kind.
-They are not comparable in value: TigerBeetle replicates across machines
-and these are one thread on one laptop. Ten thousand accounts, every
-transfer checked against the balance rules.
+One thread on the laptop, ten thousand accounts, every transfer checked
+against the balance rules. For laicai beside other ledgers, see the race
+above.
 
 In memory a transfer costs about a quarter of a microsecond whether it
 arrives alone or with eight thousand others. Batching buys nothing
@@ -273,14 +345,16 @@ They were not flat the first time. See the end of this page.
 
 ## What these numbers are not
 
-- **One machine, and a laptop.** Nothing here was measured on a server,
-  on Linux, or on a disk with power-loss protection. The shape should
-  carry over; the values will not.
+- **Two small machines.** A laptop, and for the race a shared virtual
+  machine. Nothing here was measured on a server of its own or on a disk
+  known to have power-loss protection. The shape should carry over; the
+  values will not.
 - **One process.** `laicai follow` keeps a checked copy after the fact,
   which costs the server nothing; there is no synchronous replication,
   so there is none of its cost in these figures.
 - **Synthetic offices.** No real custodian's data was used. The fund
-  filings and the payments in the first section are real; the latency
+  filings in the first section are real; the transfers in the race are
+  not; the latency
   and load figures use the small demo office, and the size sweep uses
   generated ones, which are tidier than real books.
 - **Loopback.** The load test has no network in it.

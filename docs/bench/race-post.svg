@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 304" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="Transfers a second, each batch on the disk before it counts. 2,006,305 transfers between 1,000,000 accounts, 8,189 to a batch, every engine through its native client.">
+<rect width="720" height="304" rx="6" fill="#F6F3EC"/>
+<text x="24" y="30" font-size="17" font-weight="600" fill="#2B2724">Transfers a second, each batch on the disk before it counts</text>
+<text x="24" y="49" font-size="12.5" fill="#6F6A63">2,006,305 transfers between 1,000,000 accounts, 8,189 to a batch, every engine through its native client.</text>
+<text x="148.0" y="100.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="600">laicai</text>
+<path d="M160,86 h386.0 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-386.0 z" fill="#B8693F"/>
+<text x="560.0" y="96.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">587K /s</text>
+<text x="560.0" y="110.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400"></text>
+<text x="148.0" y="140.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">TigerBeetle</text>
+<path d="M160,126 h156.4 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-156.4 z" fill="#8D8A84"/>
+<text x="330.4" y="136.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">242K /s</text>
+<text x="330.4" y="150.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">2.4× slower</text>
+<text x="148.0" y="180.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">TigerBeetle, 4 clients</text>
+<path d="M160,166 h152.1 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-152.1 z" fill="#8D8A84"/>
+<text x="326.1" y="176.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">235K /s</text>
+<text x="326.1" y="190.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">2.5× slower</text>
+<text x="148.0" y="220.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">SQLite</text>
+<path d="M160,206 h120.8 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-120.8 z" fill="#8D8A84"/>
+<text x="294.8" y="216.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">188K /s</text>
+<text x="294.8" y="230.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">3.1× slower</text>
+<text x="148.0" y="260.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">PostgreSQL</text>
+<path d="M160,246 h65.8 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-65.8 z" fill="#8D8A84"/>
+<text x="239.8" y="256.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">105K /s</text>
+<text x="239.8" y="270.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">5.6× slower</text>
+</svg>
