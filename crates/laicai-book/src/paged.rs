@@ -95,7 +95,7 @@ impl PagedBook {
         let Command::CreateTransfers { transfers, .. } = command else {
             return Ok(BTreeMap::new());
         };
-        let away = named(transfers).filter(|id| self.book.transfer(*id).is_none());
+        let away = named(transfers).filter(|id| self.book.standing(*id).is_none());
         let found = self.find(away.collect())?;
         Ok(found.into_iter().map(|s| (s.transfer.id, s)).collect())
     }
@@ -165,11 +165,8 @@ impl PagedBook {
     }
 
     fn standing(&self, id: TransferId) -> Result<Option<Settled>, StoreError> {
-        if let Some(transfer) = self.book.transfer(id) {
-            return Ok(Some(Settled {
-                transfer: transfer.clone(),
-                state: self.book.pending_state(id),
-            }));
+        if let Some(settled) = self.book.standing(id) {
+            return Ok(Some(settled.clone()));
         }
         Ok(self.find(vec![id])?.pop())
     }
@@ -226,7 +223,7 @@ impl PagedBook {
     fn movements(&self) -> Result<impl Iterator<Item = Result<Row, StoreError>>, StoreError> {
         let mut memory: Vec<Row> = Vec::new();
         for stretch in self.stretches() {
-            for (at, p) in stretch.history.iter().enumerate() {
+            for (at, p) in stretch.postings().enumerate() {
                 for account in [p.debit, p.credit] {
                     let key = run::movement_key(account, stretch.base + at as u64);
                     memory.push((key.to_vec(), run::movement_bytes(account, p)));
@@ -242,10 +239,10 @@ impl PagedBook {
     pub fn digest(&self) -> Result<Digest, StoreError> {
         let mut memory: Vec<Row> = self
             .stretches()
-            .flat_map(|s| s.transfers.values().map(|t| s.standing(t)))
+            .flat_map(crate::book::Segment::settled)
             .map(|s| {
                 let key = s.transfer.id.0.to_be_bytes();
-                (key.to_vec(), run::settled_bytes(&s))
+                (key.to_vec(), run::settled_bytes(s))
             })
             .collect();
         memory.sort_unstable();

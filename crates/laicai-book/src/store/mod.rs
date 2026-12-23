@@ -272,12 +272,11 @@ impl Store {
             let mut rows = Merged::new(Table::Accounts, changed.iter(), &*disk)?;
             let mut accounts = Vec::new();
             while let Some(row) = rows.row() {
-                let account = run::account(row);
-                accounts.push((account.id, account));
+                accounts.push(run::account(row));
                 rows.next(&*disk)?;
             }
             let was = Book::restored(
-                accounts.into_iter().collect(),
+                accounts,
                 checkpoint.open,
                 checkpoint.clock,
                 checkpoint.recorded,
@@ -382,8 +381,7 @@ impl Store {
     fn is_full(&self, book: &Book) -> bool {
         let recent = book.recent();
         let settled = recent.transfers.len() - recent.held;
-        let touched = recent.touched.as_ref().map_or(0, |t| t.len() / 2);
-        settled.max(touched) >= self.sizes.stretch
+        settled.max(book.touched() / 2) >= self.sizes.stretch
     }
 
     fn number(&mut self) -> u64 {
@@ -416,7 +414,7 @@ impl Store {
             origin: self.origin,
             mark,
             clock: frozen.clock,
-            recorded: frozen.segment.base + frozen.segment.history.len() as u64,
+            recorded: frozen.segment.base + frozen.segment.postings().len() as u64,
             next: self.next,
             open: frozen.open.clone(),
             levels: self.levels.clone(),

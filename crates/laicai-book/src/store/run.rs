@@ -7,7 +7,7 @@
 //! the book has let go of or by merging older runs, a bounded number of
 //! rows at a time.
 
-use std::collections::HashMap;
+use std::cmp::Reverse;
 use std::sync::Arc;
 
 use laicai_core::{AccountId, CellId, TransferId};
@@ -259,10 +259,10 @@ enum Source {
 /// The rows of a table still to be written, last first.
 enum Order {
     Start,
-    Transfers(Vec<TransferId>),
+    Transfers(Vec<Settled>),
     Movements(Vec<(AccountId, usize)>),
     Touched,
-    Accounts(Vec<AccountId>),
+    Accounts(Vec<Account>),
 }
 
 impl Job {
@@ -343,28 +343,26 @@ fn write_frozen(segment: &Segment, order: &mut Order, rows: &mut u64, writer: &m
     // them all.
     let next = match order {
         Order::Start => {
-            let mut ids: Vec<TransferId> = segment.transfers.keys().copied().collect();
-            ids.sort_unstable_by(|a, b| b.cmp(a));
-            Order::Transfers(ids)
+            let mut all: Vec<Settled> = segment.settled().cloned().collect();
+            all.sort_unstable_by_key(|s| Reverse(s.transfer.id));
+            Order::Transfers(all)
         }
-        Order::Transfers(ids) => {
+        Order::Transfers(all) => {
             while *rows > 0
-                && let Some(id) = ids.pop()
+                && let Some(settled) = all.pop()
             {
-                let settled = segment.standing(&segment.transfers[&id]);
                 writer.push(
                     Table::Transfers,
-                    &id.0.to_be_bytes(),
+                    &settled.transfer.id.0.to_be_bytes(),
                     &settled_bytes(&settled),
                 );
                 *rows -= 1;
             }
-            if !ids.is_empty() {
+            if !all.is_empty() {
                 return false;
             }
             let mut threads: Vec<(AccountId, usize)> = segment
-                .history
-                .iter()
+                .postings()
                 .enumerate()
                 .flat_map(|(at, p)| [(p.debit, at), (p.credit, at)])
                 .collect();
@@ -378,31 +376,29 @@ fn write_frozen(segment: &Segment, order: &mut Order, rows: &mut u64, writer: &m
                 writer.push(
                     Table::Movements,
                     &movement_key(account, segment.base + at as u64),
-                    &movement_bytes(account, &segment.history[at]),
+                    &movement_bytes(account, segment.posting(at)),
                 );
                 *rows -= 1;
             }
             return threads.is_empty();
         }
         Order::Touched => {
-            let touched = segment.touched.iter().flat_map(HashMap::keys);
-            let mut ids: Vec<AccountId> = touched.copied().collect();
-            ids.sort_unstable_by(|a, b| b.cmp(a));
-            Order::Accounts(ids)
+            let mut all = segment.accounts.clone();
+            all.sort_unstable_by_key(|a| Reverse(a.id));
+            Order::Accounts(all)
         }
-        Order::Accounts(ids) => {
+        Order::Accounts(all) => {
             while *rows > 0
-                && let Some(id) = ids.pop()
+                && let Some(account) = all.pop()
             {
-                let account = &segment.touched.as_ref().expect("it has the id")[&id];
                 writer.push(
                     Table::Accounts,
-                    &id.0.to_be_bytes(),
-                    &account_bytes(account),
+                    &account.id.0.to_be_bytes(),
+                    &account_bytes(&account),
                 );
                 *rows -= 1;
             }
-            return ids.is_empty();
+            return all.is_empty();
         }
     };
     *order = next;

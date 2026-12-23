@@ -25,6 +25,7 @@ pub mod journal;
 pub mod model;
 mod paged;
 pub mod store;
+mod table;
 
 pub use book::{Book, Command, Posting, Reply, Violation};
 pub use journal::{FileStorage, Journal, JournalError, Mark, MemStorage, Position, Storage};

@@ -114,7 +114,7 @@ proptest! {
         let a: Vec<_> = d.book().accounts().cloned().collect();
         let b: Vec<_> = replayed.book().accounts().cloned().collect();
         prop_assert_eq!(a, b);
-        prop_assert_eq!(d.book().postings(), replayed.book().postings());
+        prop_assert!(d.book().postings().eq(replayed.book().postings()));
         prop_assert_eq!(d.book().digest(), replayed.book().digest());
     }
 }

@@ -8,7 +8,7 @@
 //! let a replicated deployment keep many copies in lockstep (state machine
 //! replication; see Liskov and Cowling, *Viewstamped Replication Revisited*).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use laicai_core::{AccountId, Digest, Domain, TransferId};
@@ -16,6 +16,7 @@ use laicai_core::{AccountId, Digest, Domain, TransferId};
 use crate::model::{
     Account, AccountError, Ledger, PendingState, Transfer, TransferError, TransferFlags, signed,
 };
+use crate::table::{Index, Rows};
 
 /// A settled movement, kept in order for reads "as of" a point in time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,12 +105,24 @@ pub enum Violation {
 
 /// Remembers how to put things back if a linked chain fails halfway.
 enum Undo {
-    Account(Account),
-    Transfer(TransferId),
-    Pending(TransferId, Option<PendingState>),
+    Account(usize, Account),
+    /// The last transfer entered.
+    Transfer,
+    Pending(usize, Option<PendingState>),
     ExpiryAdded((u64, TransferId)),
     ExpiryRemoved((u64, TransferId)),
-    History(usize),
+    /// The last movement recorded.
+    History,
+}
+
+/// Where the steps of a linked chain are noted. A transfer by itself is
+/// refused before it changes anything, and has nothing to put back.
+type Undos<'a> = Option<&'a mut Vec<Undo>>;
+
+fn note(undo: &mut Undos<'_>, step: impl FnOnce() -> Undo) {
+    if let Some(undo) = undo {
+        undo.push(step());
+    }
 }
 
 /// The book.
@@ -120,7 +133,7 @@ enum Undo {
 /// about the rest: ask the `PagedBook`.
 #[derive(Clone, Debug, Default)]
 pub struct Book {
-    accounts: BTreeMap<AccountId, Account>,
+    accounts: Accounts,
     /// What happened since history was last handed over.
     recent: Segment,
     /// History on its way to the disk.
@@ -131,26 +144,127 @@ pub struct Book {
     clock: u64,
 }
 
+/// Every account. A row is never removed, so its number is good for as long
+/// as the book is.
+#[derive(Clone, Debug, Default)]
+struct Accounts {
+    rows: Rows<Held>,
+    index: Index,
+    /// Their order. Only opening an account changes it.
+    ordered: BTreeMap<AccountId, usize>,
+    /// The accounts that changed in this stretch, if anybody will want to
+    /// know.
+    touched: Option<Vec<usize>>,
+    /// Which stretch this is.
+    stretch: u32,
+}
+
+#[derive(Clone, Debug)]
+struct Held {
+    account: Account,
+    /// The last stretch in which it changed.
+    touched: u32,
+}
+
+impl Accounts {
+    fn place(&self, id: AccountId) -> Option<usize> {
+        self.index
+            .find(self.index.hash(id.0), |at| self.rows[at].account.id == id)
+    }
+
+    fn get(&self, id: AccountId) -> Option<&Account> {
+        Some(&self.rows[self.place(id)?].account)
+    }
+
+    fn open(&mut self, account: Account) {
+        let id = account.id;
+        let touched = self.stretch;
+        let at = self.rows.push(Held { account, touched });
+        self.index.insert(self.index.hash(id.0), at);
+        self.ordered.insert(id, at);
+        self.touched.iter_mut().for_each(|all| all.push(at));
+    }
+
+    /// Changes an account, and returns what it was.
+    fn put(&mut self, at: usize, account: Account) -> Account {
+        let held = &mut self.rows[at];
+        if let Some(touched) = &mut self.touched
+            && held.touched != self.stretch
+        {
+            held.touched = self.stretch;
+            touched.push(at);
+        }
+        std::mem::replace(&mut held.account, account)
+    }
+
+    /// Every account, in id order.
+    fn iter(&self) -> impl Iterator<Item = &Account> {
+        self.ordered.values().map(|at| &self.rows[*at].account)
+    }
+}
+
+/// Transfers and how they stand, by identifier.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Transfers {
+    rows: Rows<Settled>,
+    index: Index,
+}
+
+impl Transfers {
+    pub(crate) fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    fn place(&self, id: TransferId) -> Option<usize> {
+        self.index
+            .find(self.index.hash(id.0), |at| self.rows[at].transfer.id == id)
+    }
+
+    fn get(&self, id: TransferId) -> Option<&Settled> {
+        self.place(id).map(|at| &self.rows[at])
+    }
+
+    /// Enters a transfer that is not in it.
+    fn insert(&mut self, transfer: Transfer, state: Option<PendingState>) {
+        let hash = self.index.hash(transfer.id.0);
+        let at = self.rows.push(Settled { transfer, state });
+        self.index.insert(hash, at);
+    }
+
+    /// Takes the last one out again.
+    fn undo(&mut self) {
+        let last = self.rows.pop().expect("one was entered");
+        let hash = self.index.hash(last.transfer.id.0);
+        self.index.remove(hash, self.rows.len());
+    }
+}
+
+/// A movement, and for its debit account and its credit account where the
+/// movement before it is (one more than the place; zero for none). With the
+/// head each account keeps, this reads one account's past without reading
+/// everyone's, and costs a write nothing it was not already touching.
+#[derive(Clone, Debug)]
+struct Recorded {
+    posting: Posting,
+    before: [u64; 2],
+}
+
 /// A stretch of history.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Segment {
-    pub(crate) transfers: HashMap<TransferId, Transfer>,
-    pub(crate) pending: HashMap<TransferId, PendingState>,
+    pub(crate) transfers: Transfers,
     /// How many of `transfers` were reservations left open by the stretch
     /// before.
     pub(crate) held: usize,
     /// How many movements came before this stretch.
     pub(crate) base: u64,
-    pub(crate) history: Vec<Posting>,
-    /// For each entry of `history`, where the movement before it through
-    /// its debit account is, and the one before it through its credit
-    /// account (one more than the place; zero for none). With the head each
-    /// account keeps, this reads one account's past without reading
-    /// everyone's, and costs a write nothing it was not already touching.
-    before: Vec<[u64; 2]>,
-    /// The accounts that changed and what they have become, if anybody will
-    /// want to know. A stretch can then be written without the book.
-    pub(crate) touched: Option<HashMap<AccountId, Account>>,
+    history: Rows<Recorded>,
+    /// Once nothing is added any more: the accounts that changed, in no
+    /// order, and what they had become. A stretch can then be written
+    /// without the book.
+    pub(crate) accounts: Vec<Account>,
+    /// Whether it has ended. What was open then has moved on to the next.
+    ended: bool,
 }
 
 /// A stretch of history that nothing is added to any more, and what the
@@ -235,7 +349,7 @@ impl Book {
             let ts = base + i as u64;
             let result = if a.id.0 == 0 {
                 Err(AccountError::IdMustNotBeZero)
-            } else if let Some(existing) = self.accounts.get(&a.id) {
+            } else if let Some(existing) = self.accounts.get(a.id) {
                 let same = existing.cell == a.cell
                     && existing.ledger == a.ledger
                     && existing.code == a.code
@@ -255,8 +369,7 @@ impl Book {
             } else {
                 let mut a = a.clone();
                 a.timestamp = ts;
-                self.recent.touch(&a);
-                self.accounts.insert(a.id, a);
+                self.accounts.open(a);
                 Ok(())
             };
             if let Err(e) = result {
@@ -290,6 +403,7 @@ impl Book {
             .iter()
             .rposition(|t| !t.flags.linked)
             .map_or(0, |p| p + 1);
+        let places = self.places(transfers);
         let mut i = 0;
         while i < open_tail {
             let start = i;
@@ -297,8 +411,10 @@ impl Book {
             let mut failed: Option<(usize, TransferError)> = None;
             loop {
                 let t = &transfers[i];
+                let chain = t.flags.linked || i > start;
                 if failed.is_none()
-                    && let Err(e) = self.apply(t, base + i as u64, &mut undo)
+                    && let Err(e) =
+                        self.apply(t, places[i], base + i as u64, chain.then_some(&mut undo))
                 {
                     failed = Some((i, e));
                 }
@@ -331,7 +447,20 @@ impl Book {
         reply
     }
 
-    fn apply(&mut self, t: &Transfer, ts: u64, undo: &mut Vec<Undo>) -> Result<(), TransferError> {
+    /// Where the accounts of each transfer are, debit and credit. Finding
+    /// them for all at once lets the processor wait for many at a time.
+    fn places(&self, transfers: &[Transfer]) -> Vec<[Option<usize>; 2]> {
+        let place = |t: &Transfer| [t.debit, t.credit].map(|id| self.accounts.place(id));
+        transfers.iter().map(place).collect()
+    }
+
+    fn apply(
+        &mut self,
+        t: &Transfer,
+        places: [Option<usize>; 2],
+        ts: u64,
+        undo: Undos<'_>,
+    ) -> Result<(), TransferError> {
         let TransferFlags {
             pending,
             post_pending,
@@ -363,17 +492,18 @@ impl Book {
             });
         }
         if post_pending || void_pending {
-            self.resolve(t, ts, undo)
+            self.resolve(t, places, ts, undo)
         } else {
-            self.reserve_or_post(t, ts, undo)
+            self.reserve_or_post(t, places, ts, undo)
         }
     }
 
     fn reserve_or_post(
         &mut self,
         t: &Transfer,
+        [debit, credit]: [Option<usize>; 2],
         ts: u64,
-        undo: &mut Vec<Undo>,
+        mut undo: Undos<'_>,
     ) -> Result<(), TransferError> {
         if t.pending_id.is_some() {
             return Err(TransferError::PendingIdMustBeEmpty);
@@ -384,14 +514,9 @@ impl Book {
         if t.debit == t.credit {
             return Err(TransferError::AccountsMustBeDifferent);
         }
-        let dr = self
-            .accounts
-            .get(&t.debit)
-            .ok_or(TransferError::DebitAccountNotFound)?;
-        let cr = self
-            .accounts
-            .get(&t.credit)
-            .ok_or(TransferError::CreditAccountNotFound)?;
+        let debit = debit.ok_or(TransferError::DebitAccountNotFound)?;
+        let credit = credit.ok_or(TransferError::CreditAccountNotFound)?;
+        let [dr, cr] = [debit, credit].map(|at| &self.accounts.rows[at].account);
         if dr.ledger != cr.ledger || dr.ledger != t.ledger {
             return Err(TransferError::LedgerMustMatch);
         }
@@ -418,28 +543,29 @@ impl Book {
         } else {
             self.thread(&mut dr, &mut cr)
         };
-        self.put_account(dr, undo);
-        self.put_account(cr, undo);
+        self.put_account(debit, dr, &mut undo);
+        self.put_account(credit, cr, &mut undo);
         if t.flags.pending {
-            self.set_pending(t.id, PendingState::Open, undo);
             if t.timeout > 0 {
                 let key = (ts.saturating_add(t.timeout), t.id);
                 self.expiries.insert(key);
-                undo.push(Undo::ExpiryAdded(key));
+                note(&mut undo, || Undo::ExpiryAdded(key));
             }
         } else {
-            self.record(&stored, t.amount, before, undo);
+            self.record(&stored, [t.debit, t.credit], before, &mut undo);
         }
-        self.recent.transfers.insert(t.id, stored);
-        undo.push(Undo::Transfer(t.id));
+        let state = t.flags.pending.then_some(PendingState::Open);
+        self.recent.transfers.insert(stored, state);
+        note(&mut undo, || Undo::Transfer);
         Ok(())
     }
 
     fn resolve(
         &mut self,
         t: &Transfer,
+        [debit, credit]: [Option<usize>; 2],
         ts: u64,
-        undo: &mut Vec<Undo>,
+        mut undo: Undos<'_>,
     ) -> Result<(), TransferError> {
         let pid = t.pending_id.ok_or(TransferError::PendingIdRequired)?;
         let p = self
@@ -477,8 +603,8 @@ impl Book {
 
         // The whole reservation ends here. Posting less than was held
         // frees the rest; it is not kept back for a second post.
-        let mut dr = self.accounts[&p.debit].clone();
-        let mut cr = self.accounts[&p.credit].clone();
+        let [debit, credit] = [debit, credit].map(|at| at.expect("the reservation has them"));
+        let [mut dr, mut cr] = [debit, credit].map(|at| self.accounts.rows[at].account.clone());
         dr.debits_pending -= p.amount;
         cr.credits_pending -= p.amount;
         if t.flags.post_pending {
@@ -496,24 +622,27 @@ impl Book {
         } else {
             [0; 2]
         };
-        self.put_account(dr, undo);
-        self.put_account(cr, undo);
+        self.put_account(debit, dr, &mut undo);
+        self.put_account(credit, cr, &mut undo);
         let state = if t.flags.post_pending {
             PendingState::Posted
         } else {
             PendingState::Voided
         };
-        self.set_pending(pid, state, undo);
+        // An open reservation is handed on from stretch to stretch.
+        let at = self.recent.transfers.place(pid).expect("it is open");
+        let prior = self.recent.transfers.rows[at].state.replace(state);
+        note(&mut undo, || Undo::Pending(at, prior));
         if let Some(key) = due(&p)
             && self.expiries.remove(&key)
         {
-            undo.push(Undo::ExpiryRemoved(key));
+            note(&mut undo, || Undo::ExpiryRemoved(key));
         }
         if t.flags.post_pending {
-            self.record(&stored, amount, before, undo);
+            self.record(&stored, [p.debit, p.credit], before, &mut undo);
         }
-        self.recent.transfers.insert(t.id, stored);
-        undo.push(Undo::Transfer(t.id));
+        self.recent.transfers.insert(stored, None);
+        note(&mut undo, || Undo::Transfer);
         Ok(())
     }
 
@@ -525,32 +654,26 @@ impl Book {
                 break;
             }
             self.expiries.pop_first();
-            let p = &self.recent.transfers[&id];
-            let (debit, credit, amount) = (p.debit, p.credit, p.amount);
-            if let Some(a) = self.accounts.get_mut(&debit) {
-                a.debits_pending -= amount;
-                self.recent.touch(a);
-            }
-            if let Some(a) = self.accounts.get_mut(&credit) {
-                a.credits_pending -= amount;
-                self.recent.touch(a);
-            }
-            self.recent.pending.insert(id, PendingState::Expired);
+            let at = self.recent.transfers.place(id).expect("it is open");
+            let held = &mut self.recent.transfers.rows[at];
+            held.state = Some(PendingState::Expired);
+            let (p, amount) = (&held.transfer, held.transfer.amount);
+            let [debit, credit] = [p.debit, p.credit]
+                .map(|id| self.accounts.place(id).expect("the reservation has them"));
+            let mut dr = self.accounts.rows[debit].account.clone();
+            dr.debits_pending -= amount;
+            self.accounts.put(debit, dr);
+            let mut cr = self.accounts.rows[credit].account.clone();
+            cr.credits_pending -= amount;
+            self.accounts.put(credit, cr);
             lapsed.push(id);
         }
         lapsed
     }
 
-    fn put_account(&mut self, a: Account, undo: &mut Vec<Undo>) {
-        self.recent.touch(&a);
-        if let Some(prior) = self.accounts.insert(a.id, a) {
-            undo.push(Undo::Account(prior));
-        }
-    }
-
-    fn set_pending(&mut self, id: TransferId, state: PendingState, undo: &mut Vec<Undo>) {
-        let prior = self.recent.pending.insert(id, state);
-        undo.push(Undo::Pending(id, prior));
+    fn put_account(&mut self, at: usize, a: Account, undo: &mut Undos<'_>) {
+        let prior = self.accounts.put(at, a);
+        note(undo, || Undo::Account(at, prior));
     }
 
     /// Makes the movement about to be recorded the latest through both
@@ -563,48 +686,41 @@ impl Book {
         ]
     }
 
-    fn record(&mut self, t: &Transfer, amount: u128, before: [u64; 2], undo: &mut Vec<Undo>) {
-        undo.push(Undo::History(self.recent.history.len()));
-        let (debit, credit) = match t.pending_id.and_then(|p| self.transfer(p)) {
-            Some(p) => (p.debit, p.credit),
-            None => (t.debit, t.credit),
-        };
-        self.recent.before.push(before);
-        self.recent.history.push(Posting {
+    fn record(
+        &mut self,
+        t: &Transfer,
+        [debit, credit]: [AccountId; 2],
+        before: [u64; 2],
+        undo: &mut Undos<'_>,
+    ) {
+        let posting = Posting {
             transfer: t.id,
             debit,
             credit,
-            amount,
+            amount: t.amount,
             effective: t.effective,
             timestamp: t.timestamp,
-        });
+        };
+        self.recent.history.push(Recorded { posting, before });
+        note(undo, || Undo::History);
     }
 
     fn rollback(&mut self, undo: Vec<Undo>) {
         for u in undo.into_iter().rev() {
             match u {
-                Undo::Account(a) => {
-                    self.recent.touch(&a);
-                    self.accounts.insert(a.id, a);
+                Undo::Account(at, a) => {
+                    self.accounts.put(at, a);
                 }
-                Undo::Transfer(id) => {
-                    self.recent.transfers.remove(&id);
-                }
-                Undo::Pending(id, Some(s)) => {
-                    self.recent.pending.insert(id, s);
-                }
-                Undo::Pending(id, None) => {
-                    self.recent.pending.remove(&id);
-                }
+                Undo::Transfer => self.recent.transfers.undo(),
+                Undo::Pending(at, state) => self.recent.transfers.rows[at].state = state,
                 Undo::ExpiryAdded(k) => {
                     self.expiries.remove(&k);
                 }
                 Undo::ExpiryRemoved(k) => {
                     self.expiries.insert(k);
                 }
-                Undo::History(len) => {
-                    self.recent.history.truncate(len);
-                    self.recent.before.truncate(len);
+                Undo::History => {
+                    self.recent.history.pop();
                 }
             }
         }
@@ -617,22 +733,16 @@ impl Book {
     /// digests, so two copies of a journal can be compared by replaying each
     /// and reading out one line.
     pub fn digest(&self) -> Digest {
-        let mut transfers: Vec<Settled> = self
-            .recent
-            .transfers
-            .values()
-            .map(|t| self.recent.standing(t))
-            .collect();
+        let mut transfers: Vec<&Settled> = self.recent.settled().collect();
         transfers.sort_unstable_by_key(|s| s.transfer.id);
         let mut threads: Vec<(AccountId, &Posting)> = self
             .recent
-            .history
-            .iter()
+            .postings()
             .flat_map(|p| [(p.debit, p), (p.credit, p)])
             .collect();
         threads.sort_by_key(|(account, _)| *account);
         let done: Result<Digest, core::convert::Infallible> = self.digest_of(
-            transfers.into_iter().map(Ok),
+            transfers.into_iter().cloned().map(Ok),
             threads.into_iter().map(|(account, p)| Ok((account, *p))),
         );
         match done {
@@ -649,8 +759,8 @@ impl Book {
     ) -> Result<Digest, E> {
         let mut h = Domain::Book.hasher();
         h.update(&self.clock.to_le_bytes());
-        h.update(&(self.accounts.len() as u64).to_le_bytes());
-        for a in self.accounts.values() {
+        h.update(&(self.accounts.rows.len() as u64).to_le_bytes());
+        for a in self.accounts.iter() {
             h.update(&a.id.0.to_le_bytes());
             h.update(&a.cell.0.to_le_bytes());
             h.update(&a.ledger.0.to_le_bytes());
@@ -719,16 +829,18 @@ impl Book {
 
     /// A book as it was when a stretch of history ended.
     pub(crate) fn restored(
-        accounts: BTreeMap<AccountId, Account>,
+        accounts: impl IntoIterator<Item = Account>,
         open: Vec<Transfer>,
         clock: u64,
         recorded: u64,
     ) -> Book {
         let mut book = Book {
-            accounts,
             clock,
             ..Book::default()
         };
+        for account in accounts {
+            book.accounts.open(account);
+        }
         book.expiries = open.iter().filter_map(due).collect();
         book.recent.base = recorded;
         book.recent.hold(open);
@@ -738,29 +850,45 @@ impl Book {
 
     /// Starts noting which accounts change.
     pub(crate) fn track(&mut self) {
-        self.recent.touched.get_or_insert_default();
+        if self.accounts.touched.is_none() {
+            self.accounts.touched = Some(Vec::new());
+            self.accounts.stretch += 1;
+        }
+    }
+
+    /// How many accounts changed in this stretch.
+    pub(crate) fn touched(&self) -> usize {
+        self.accounts.touched.as_ref().map_or(0, Vec::len)
     }
 
     /// Ends the current stretch of history and begins another. The one that
     /// ended before must have been let go.
     pub(crate) fn freeze(&mut self) {
         assert!(self.frozen.is_none(), "one stretch at a time");
-        let room = self.recent.transfers.len();
-        let next = Segment {
-            transfers: HashMap::with_capacity(room),
-            pending: HashMap::new(),
-            held: 0,
-            base: self.recorded(),
-            history: Vec::with_capacity(room),
-            before: Vec::with_capacity(room),
-            touched: Some(HashMap::with_capacity(2 * room)),
-        };
-        let mut segment = core::mem::replace(&mut self.recent, next);
-        let mut open: Vec<Transfer> = segment
-            .pending
-            .extract_if(|_, state| *state == PendingState::Open)
-            .filter_map(|(id, _)| segment.transfers.remove(&id))
+        let accounts = &mut self.accounts;
+        let touched = accounts.touched.replace(Vec::new()).unwrap_or_default();
+        accounts.stretch += 1;
+        self.recent.accounts = touched
+            .into_iter()
+            .map(|at| accounts.rows[at].account.clone())
             .collect();
+        self.recent.ended = true;
+        let next = Segment {
+            transfers: Transfers {
+                rows: Rows::default(),
+                index: self
+                    .recent
+                    .transfers
+                    .index
+                    .another(self.recent.transfers.len()),
+            },
+            base: self.recorded(),
+            ..Segment::default()
+        };
+        let segment = core::mem::replace(&mut self.recent, next);
+        let is_open = |s: &&Settled| s.state == Some(PendingState::Open);
+        let open = segment.transfers.rows.iter().filter(is_open);
+        let mut open: Vec<Transfer> = open.map(|s| s.transfer.clone()).collect();
         open.sort_unstable_by_key(|t| t.id);
         self.recent.hold(open.clone());
         self.frozen = Some(Frozen {
@@ -787,23 +915,24 @@ impl Book {
 
     /// Looks up an account.
     pub fn account(&self, id: AccountId) -> Option<&Account> {
-        self.accounts.get(&id)
+        self.accounts.get(id)
     }
 
     /// Looks up a transfer.
     pub fn transfer(&self, id: TransferId) -> Option<&Transfer> {
-        let frozen = || self.frozen.as_ref()?.segment.transfers.get(&id);
-        let found = || self.found.get(&id).map(|s| &s.transfer);
-        let recent = self.recent.transfers.get(&id);
-        recent.or_else(frozen).or_else(found)
+        self.standing(id).map(|s| &s.transfer)
     }
 
     /// Where a reservation stands, if `id` names one.
     pub fn pending_state(&self, id: TransferId) -> Option<PendingState> {
-        let frozen = || self.frozen.as_ref()?.segment.pending.get(&id).copied();
-        let found = || self.found.get(&id)?.state;
-        let recent = self.recent.pending.get(&id).copied();
-        recent.or_else(frozen).or_else(found)
+        self.standing(id)?.state
+    }
+
+    /// A transfer and how it stands. The latest stretch to have it is right.
+    pub(crate) fn standing(&self, id: TransferId) -> Option<&Settled> {
+        let frozen = || self.frozen.as_ref()?.segment.transfers.get(id);
+        let recent = self.recent.transfers.get(id);
+        recent.or_else(frozen).or_else(|| self.found.get(&id))
     }
 
     /// The accounts whose ids lie in `ids`, in id order. A chart that
@@ -813,25 +942,26 @@ impl Book {
         &self,
         ids: core::ops::RangeInclusive<AccountId>,
     ) -> impl Iterator<Item = &Account> {
-        self.accounts.range(ids).map(|(_, account)| account)
+        let places = self.accounts.ordered.range(ids);
+        places.map(|(_, at)| &self.accounts.rows[*at].account)
     }
 
     /// Every account, in id order.
     pub fn accounts(&self) -> impl Iterator<Item = &Account> {
-        self.accounts.values()
+        self.accounts.iter()
     }
 
     /// Settled movements, in the order the book learned of them.
-    pub fn postings(&self) -> &[Posting] {
-        &self.recent.history
+    pub fn postings(&self) -> impl ExactSizeIterator<Item = &Posting> {
+        self.recent.postings()
     }
 
     /// The settled movements into and out of one account, newest first.
     pub fn postings_of(&self, account: AccountId) -> impl Iterator<Item = &Posting> {
-        let newest = self.accounts.get(&account).map_or(0, |a| a.latest);
+        let newest = self.accounts.get(account).map_or(0, |a| a.latest);
         let mut link = newest;
         core::iter::from_fn(move || {
-            let (posting, before) = self.recorded_at(link.checked_sub(1)?)?;
+            let Recorded { posting, before } = self.recorded_at(link.checked_sub(1)?)?;
             link = before[usize::from(posting.credit == account)];
             Some(posting)
         })
@@ -842,14 +972,14 @@ impl Book {
         self.recent.base + self.recent.history.len() as u64
     }
 
-    fn recorded_at(&self, place: u64) -> Option<(&Posting, &[u64; 2])> {
+    fn recorded_at(&self, place: u64) -> Option<&Recorded> {
         let older = self.frozen.as_ref().map(|f| &*f.segment);
         [Some(&self.recent), older]
             .into_iter()
             .flatten()
             .find_map(|s| {
                 let at = usize::try_from(place.checked_sub(s.base)?).ok()?;
-                Some((s.history.get(at)?, s.before.get(at)?))
+                s.history.get(at)
             })
     }
 
@@ -877,7 +1007,7 @@ impl Book {
     /// credits.
     pub(crate) fn moved(&self) -> BTreeMap<AccountId, (u128, u128)> {
         let mut moved: BTreeMap<AccountId, (u128, u128)> = BTreeMap::new();
-        for id in self.accounts.keys() {
+        for id in self.accounts.ordered.keys() {
             let of = moved.entry(*id).or_default();
             for p in self.postings_of(*id) {
                 of.0 += if p.debit == *id { p.amount } else { 0 };
@@ -894,14 +1024,13 @@ impl Book {
     ) -> Result<(), Violation> {
         let mut by_ledger: BTreeMap<Ledger, [Sum; 4]> = BTreeMap::new();
         let mut reserved: BTreeMap<AccountId, (u128, u128)> = BTreeMap::new();
-        for (id, state) in &self.recent.pending {
-            if *state == PendingState::Open {
-                let t = &self.recent.transfers[id];
+        for Settled { transfer: t, state } in self.recent.settled() {
+            if *state == Some(PendingState::Open) {
                 reserved.entry(t.debit).or_default().0 += t.amount;
                 reserved.entry(t.credit).or_default().1 += t.amount;
             }
         }
-        for a in self.accounts.values() {
+        for a in self.accounts.iter() {
             let s = by_ledger.entry(a.ledger).or_default();
             s[0].add(a.debits_posted);
             s[1].add(a.credits_posted);
@@ -936,23 +1065,24 @@ impl Segment {
     fn hold(&mut self, open: Vec<Transfer>) {
         self.held = open.len();
         for t in open {
-            self.pending.insert(t.id, PendingState::Open);
-            self.transfers.insert(t.id, t);
+            self.transfers.insert(t, Some(PendingState::Open));
         }
     }
 
-    fn touch(&mut self, account: &Account) {
-        if let Some(touched) = &mut self.touched {
-            touched.insert(account.id, account.clone());
-        }
+    /// Its movements, in order.
+    pub(crate) fn postings(&self) -> impl ExactSizeIterator<Item = &Posting> {
+        self.history.iter().map(|recorded| &recorded.posting)
     }
 
-    /// A transfer of this stretch and how it stands.
-    pub(crate) fn standing(&self, t: &Transfer) -> Settled {
-        Settled {
-            transfer: t.clone(),
-            state: self.pending.get(&t.id).copied(),
-        }
+    /// The movement that many after its first.
+    pub(crate) fn posting(&self, at: usize) -> &Posting {
+        &self.history[at].posting
+    }
+
+    /// Its transfers, in the order they came.
+    pub(crate) fn settled(&self) -> impl Iterator<Item = &Settled> {
+        let moved_on = |s: &Settled| self.ended && s.state == Some(PendingState::Open);
+        self.transfers.rows.iter().filter(move |s| !moved_on(s))
     }
 }
 
