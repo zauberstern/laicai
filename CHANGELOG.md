@@ -57,6 +57,11 @@ Since then:
 - The ledger is raced against TigerBeetle, SQLite and PostgreSQL, each
   through its native client (`scripts/race`). The earlier ledger figures,
   which drove the databases from Python, are withdrawn.
+- CI runs the site's receipt tests, which a newer Node had been failing
+  to find, and splits its thousand simulator seeds over four machines.
+  `scripts/sim.sh` does the same over the cores of one.
+- The coding agents' hooks see committed work, new files and worktrees,
+  and `scripts/test_hooks.py` proves each of them can object.
 - `serve --listen`: MCP over HTTP for many agents, a session each over
   one ledger and one log, with `/metrics` and `/healthz`; `laicai load`
   to measure it.

@@ -20,5 +20,5 @@ A rule nobody has seen fail is a rule nobody has tested.
    behaviour, add an action to `crates/laicai-sim/src/run.rs` that
    provokes it and a check that it never succeeds.
 5. **Prove the test can fail.** Comment out the rule, run the unit test
-   and `laicai sim --seeds 50`. Both must fail. Restore the rule.
-6. **Run the loop**: fmt, clippy, test, `sim --seeds 200`.
+   and `scripts/sim.sh 50`. Both must fail. Restore the rule.
+6. **Run the loop**: fmt, clippy, test, `scripts/sim.sh 200`.
