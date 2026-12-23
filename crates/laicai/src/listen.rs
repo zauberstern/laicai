@@ -26,9 +26,9 @@
 //! so stopping the process is the procedure.
 
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
+use std::sync::mpsc::{self, Receiver, RecvError, Sender, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -38,6 +38,7 @@ use laicai_flow::Grant;
 use laicai_wire::http::{self, Parsed, Request};
 use laicai_wire::hub::{self, Call, Caller, Denied, Hub, Review, Step};
 use laicai_wire::metrics::{self, Metrics, Outcome};
+use laicai_wire::wait::{Wait, Watchers};
 use laicai_wire::{Host, Logins, Standing};
 
 use crate::servers::Lines;
@@ -114,9 +115,11 @@ pub(crate) fn run(
     commands: BTreeMap<String, Vec<String>>,
 ) -> Result<(), String> {
     let (jobs, queue) = mpsc::sync_channel(QUEUE);
+    let watchers = Arc::new(Watchers::here());
+    let among = Arc::clone(&watchers);
     std::thread::Builder::new()
         .name("books".into())
-        .spawn(move || books(hub, host, &queue))
+        .spawn(move || books(hub, host, &queue, &among))
         .map_err(|e| format!("could not start the books thread: {e}"))?;
 
     let lines = Arc::new(Lines::open(commands, &jobs)?);
@@ -133,6 +136,7 @@ pub(crate) fn run(
         };
         let (jobs, seats) = (jobs.clone(), Arc::clone(&room));
         let (front, lines) = (Arc::clone(&front), Arc::clone(&lines));
+        let watchers = Arc::clone(&watchers);
         let spawned = std::thread::Builder::new()
             .name("connection".into())
             .spawn(move || {
@@ -141,6 +145,7 @@ pub(crate) fn run(
                     jobs: &jobs,
                     front: &front,
                     lines: &lines,
+                    watchers: &watchers,
                 };
                 let _ = connection(&stream, doors, &seats, number);
                 seats.leave(number);
@@ -158,6 +163,7 @@ struct Doors<'a> {
     jobs: &'a SyncSender<Job>,
     front: &'a Front,
     lines: &'a Lines,
+    watchers: &'a Watchers,
 }
 
 /// Who is connected, and who among them is keeping the server waiting.
@@ -304,7 +310,8 @@ impl Ready {
 }
 
 /// The one thread that touches the books.
-fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>) {
+fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>, watchers: &Watchers) {
+    let mut wait = Wait::new(watchers);
     let mut seen = Metrics::default();
     let mut held = Held {
         host,
@@ -312,7 +319,7 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>) {
         commands: Vec::new(),
     };
     let mut ready = Vec::new();
-    while let Ok(first) = queue.recv() {
+    while let Ok(first) = received(queue, &mut wait) {
         let mut next = Some(first);
         while let Some(job) = next {
             if let Job::Metrics { reply } = job {
@@ -342,6 +349,42 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>) {
             (answer.send)();
         }
     }
+}
+
+/// The next thing to come down a channel.
+fn received<T>(mut from: &Receiver<T>, wait: &mut Wait<'_>) -> Result<T, RecvError> {
+    let look = |from: &mut &Receiver<T>| match from.try_recv() {
+        Ok(next) => Some(Ok(next)),
+        Err(TryRecvError::Disconnected) => Some(Err(RecvError)),
+        Err(TryRecvError::Empty) => None,
+    };
+    wait.until(&mut from, look, |from| from.recv())
+}
+
+/// Reads what a connection sends next.
+fn read(stream: &mut &TcpStream, into: &mut [u8], wait: &mut Wait<'_>) -> std::io::Result<usize> {
+    let mut on = (stream, into, false);
+    wait.until(
+        &mut on,
+        |(stream, into, watched)| {
+            if !*watched {
+                *watched = true;
+                if let Err(e) = stream.set_nonblocking(true) {
+                    return Some(Err(e));
+                }
+            }
+            match stream.read(into) {
+                Err(e) if e.kind() == ErrorKind::WouldBlock => None,
+                read => Some(stream.set_nonblocking(false).and(read)),
+            }
+        },
+        |(stream, into, watched)| {
+            if *watched {
+                stream.set_nonblocking(false)?;
+            }
+            stream.read(into)
+        },
+    )
 }
 
 /// Does one job, all but letting the answer go.
@@ -420,10 +463,11 @@ fn connection(
     let mut buffer = Vec::new();
     let mut chunk = [0; 8192];
     let mut out = Vec::new();
+    let mut wait = Wait::new(doors.watchers);
     loop {
         match http::parse(&buffer) {
             Parsed::Partial => {
-                let n = stream.read(&mut chunk)?;
+                let n = read(&mut stream, &mut chunk, &mut wait)?;
                 if n == 0 {
                     return Ok(());
                 }
@@ -460,7 +504,7 @@ fn connection(
 /// Answers one request into `out`. Returns whether it came with a
 /// capability that was honoured.
 fn route(request: &Request<'_>, doors: Doors<'_>, out: &mut Vec<u8>) -> bool {
-    let Doors { jobs, front, .. } = doors;
+    let front = doors.front;
     if request.from_a_browser {
         return plain(request, out, 403, "browsers are not served here\n");
     }
@@ -476,7 +520,7 @@ fn route(request: &Request<'_>, doors: Doors<'_>, out: &mut Vec<u8>) -> bool {
         ("GET", "/healthz") => plain(request, out, 200, "ok\n"),
         ("GET", "/metrics") => {
             let (reply, answer) = mpsc::channel();
-            match ask_books(jobs, Job::Metrics { reply }, &answer) {
+            match ask_books(doors, Job::Metrics { reply }, &answer) {
                 Some(text) => {
                     let kind = "text/plain; version=0.0.4";
                     http::respond(out, 200, kind, text.as_bytes(), request.close);
@@ -494,7 +538,7 @@ fn route(request: &Request<'_>, doors: Doors<'_>, out: &mut Vec<u8>) -> bool {
             None => plain(request, out, 404, "nothing here\n"),
         },
         ("POST", "/mcp") => call(request, doors, cell, out),
-        ("GET" | "POST", "/review") => review(request, jobs, front, cell, out),
+        ("GET" | "POST", "/review") => review(request, doors, cell, out),
         (_, "/mcp" | "/review" | "/healthz" | "/metrics") => {
             plain(request, out, 405, "wrong method\n")
         }
@@ -530,7 +574,7 @@ fn refuse(
 
 /// An agent's message, for the hub to answer.
 fn call(request: &Request<'_>, doors: Doors<'_>, cell: Option<CellId>, out: &mut Vec<u8>) -> bool {
-    let Doors { jobs, front, lines } = doors;
+    let Doors { front, lines, .. } = doors;
     let json = "application/json";
     let Some(token) = request.bearer else {
         return refuse(request, front, out, 401, "a capability is required\n");
@@ -546,10 +590,10 @@ fn call(request: &Request<'_>, doors: Doors<'_>, cell: Option<CellId>, out: &mut
         message,
     };
     let answered = if !lines.is_empty() && hub::addressed(&from.message) {
-        elsewhere(jobs, lines, from)
+        elsewhere(doors, from)
     } else {
         let (reply, answer) = mpsc::channel();
-        ask_books(jobs, Job::Call { from, reply }, &answer)
+        ask_books(doors, Job::Call { from, reply }, &answer)
     };
     match answered {
         Some(Ok(Some(reply))) => {
@@ -568,33 +612,29 @@ fn call(request: &Request<'_>, doors: Doors<'_>, cell: Option<CellId>, out: &mut
 /// A call to another vendor's tool: let go by the books, put to the
 /// vendor, and back through the books with the answer. `None` if the books
 /// are too busy to begin.
-fn elsewhere(
-    jobs: &SyncSender<Job>,
-    lines: &Lines,
-    from: Asked,
-) -> Option<Result<Option<Value>, Denied>> {
+fn elsewhere(doors: Doors<'_>, from: Asked) -> Option<Result<Option<Value>, Denied>> {
     let (reply, answer) = mpsc::channel();
-    let asked = match ask_books(jobs, Job::Send { from, reply }, &answer)? {
+    let asked = match ask_books(doors, Job::Send { from, reply }, &answer)? {
         Ok(Step::Send(asked)) => asked,
         Ok(Step::Done(reply)) => return Some(Ok(reply)),
         Err(denied) => return Some(Err(denied)),
     };
-    let said = lines.ask(asked.server(), &asked.params());
+    let said = doors.lines.ask(asked.server(), &asked.params());
     let (reply, answer) = mpsc::channel();
     // The vendor has been asked. That is not dropped for a full queue: this
     // one waits its turn.
-    jobs.send(Job::Told { asked, said, reply }).ok()?;
+    doors.jobs.send(Job::Told { asked, said, reply }).ok()?;
     Some(answer.recv().ok()?.map(Some))
 }
 
 /// A person at the review door: what waits, or a decision on it.
 fn review(
     request: &Request<'_>,
-    jobs: &SyncSender<Job>,
-    front: &Front,
+    doors: Doors<'_>,
     cell: Option<CellId>,
     out: &mut Vec<u8>,
 ) -> bool {
+    let front = doors.front;
     let Some(token) = request.bearer else {
         return refuse(
             request,
@@ -623,7 +663,7 @@ fn review(
         ask,
         reply,
     };
-    match ask_books(jobs, job, &answer) {
+    match ask_books(doors, job, &answer) {
         Some(Ok(said)) => {
             let status = if said["status"] == "refused" {
                 409
@@ -694,9 +734,9 @@ fn either(decision: &str, yes: &str) -> Option<bool> {
 }
 
 /// Queues a job and waits for its answer. `None` if the queue is full.
-fn ask_books<T>(jobs: &SyncSender<Job>, job: Job, answer: &Receiver<T>) -> Option<T> {
-    match jobs.try_send(job) {
-        Ok(()) => answer.recv().ok(),
+fn ask_books<T>(doors: Doors<'_>, job: Job, answer: &Receiver<T>) -> Option<T> {
+    match doors.jobs.try_send(job) {
+        Ok(()) => received(answer, &mut Wait::soon(doors.watchers)).ok(),
         Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => None,
     }
 }
@@ -757,7 +797,7 @@ mod tests {
             begun,
             finish: gate,
         };
-        std::thread::spawn(move || books(hub, disk, &queue));
+        std::thread::spawn(move || books(hub, disk, &queue, &Watchers::here()));
         let ask = || {
             let (reply, answer) = mpsc::channel();
             let from = Asked {
