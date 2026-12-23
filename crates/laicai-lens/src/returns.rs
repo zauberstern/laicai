@@ -13,9 +13,9 @@
 //! decimal, and each party is sure the other rounded wrongly. Here a
 //! linked return is carried as an interval: every link is rounded down for
 //! the lower bound and up for the upper, so the true value lies between
-//! them. [`Growth::rate`] says whether the interval is narrow enough to
-//! name one figure at a billionth, and it always is for any history a
-//! person will live to see.
+//! them. [`Growth::rate`] says whether the interval names one figure at a
+//! billionth. It nearly always does. A very narrow one can still lie across
+//! the point where one billionth rounds up to the next, and then it says so.
 
 use laicai_core::{Ppb, Rounding, money::div_round};
 
