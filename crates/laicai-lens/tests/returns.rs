@@ -231,9 +231,11 @@ proptest! {
     fn without_flows_the_two_measures_agree(open in 1i128..1_000_000_000_000, close in 0i128..1_000_000_000_000) {
         prop_assume!(close < open * 1_000);
         let dietz = modified_dietz(open, close, &[], 0, 30).unwrap();
-        let (twr, tight) = time_weighted(&[day(0, open, 0), day(30, close, 0)], Timing::Open).unwrap().rate();
-        prop_assert!(tight);
-        prop_assert_eq!(dietz, twr);
+        let growth = time_weighted(&[day(0, open, 0), day(30, close, 0)], Timing::Open).unwrap();
+        let (twr, one_figure) = growth.rate();
+        prop_assert!(names_one_figure_or_straddles(&growth), "{growth:?}");
+        // On the edge between two figures, Dietz is one of the two.
+        prop_assert!(dietz == twr || (!one_figure && dietz.0 == twr.0 + 1), "{dietz:?} {growth:?}");
     }
 }
 
