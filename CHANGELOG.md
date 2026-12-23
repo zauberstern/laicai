@@ -38,6 +38,10 @@ Since then:
   has waited longest, so silent connections no longer lock everyone out.
 - An agent's own second reading no longer makes a proposal routine. It
   goes to review, and the reviewer is told whose the readings are.
+- An office file carries statement lines (`transactions`) and notices
+  (`documents`). Their memos and texts are sealed and reach an agent as
+  handles, which until now only the demo office had any of. The
+  `transactions` tool lists the notices.
 - The proxy reads a vendor's errors as it reads its answers: one holding
   something marked sensitive is withheld, and every error is logged.
 - `serve --listen`: MCP over HTTP for many agents, a session each over

@@ -191,7 +191,10 @@ next month stops being listed, and the log says which.
 
 Without `--office` it serves the fictional demo office. With it, it
 serves the office in a file: clients, their opening cash and holdings,
-instruments, and what the funds among them hold.
+instruments, and what the funds among them hold. It goes on with what
+came after: the lines of the custodians' statements, memos and all, and
+the notices they sent. What third parties wrote in either reaches an
+agent only as a handle.
 [`examples/office.json`](examples/office.json) is the demo office in
 that format, and the reader is strict: amounts are strings, an unknown
 key is an error, and every error names its place. A client whose assets
@@ -206,7 +209,10 @@ laicai serve --listen 127.0.0.1:7878 --office examples/office.json \
     --archive answers.log --journal books.journal
 ```
 
-Turning a custodian's export into that file is yours to write, for now.
+A line added at the end of a client's `transactions` is booked at the next
+start; a notice under `documents` is not booked until an agent proposes
+it and a person agrees. Turning a custodian's export into that file is
+yours to write, for now.
 
 Later, an auditor can run:
 

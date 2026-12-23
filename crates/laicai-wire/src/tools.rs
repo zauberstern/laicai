@@ -84,7 +84,7 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::Transactions => (
-            "Recent cash movements in the reporting currency, at one custodian if you name it. Counterparties are pseudonymised and memo texts are sealed: you receive a handle such as memo:1:7, which you may cite as a source but cannot read.",
+            "Recent cash movements in the reporting currency, at one custodian if you name it. Counterparties are pseudonymised and memo texts are sealed: you receive a handle such as memo:1:7, which you may cite as a source but cannot read. `documents` lists the latest notices received for the client, as handles of the same kind: nothing is booked for one until you propose it, and `read_document` tells you whether it is a kind the gateway can read.",
             json!({
                 "type": "object",
                 "properties": {
@@ -296,6 +296,9 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
         ],
         Tool::Transactions => &[
             "transactions",
+            "documents",
+            "document",
+            "custodian",
             "date",
             "amount",
             "currency",

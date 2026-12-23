@@ -146,6 +146,16 @@ pseudonyms.**\*
 `flow`: `sealed_memos_open_only_for_their_cell` · `wire`:
 `memos_arrive_sealed_and_counterparties_pseudonymised`
 
+**I3a. That holds for a real office and not only for the demo.** An office
+file carries the custodians' statement lines and the notices they sent.
+The lines are booked, once, in the order given; memos and notices are
+sealed and counterparties pseudonymised as they are read in; and a notice
+waits, unbooked, for an agent to propose it by handle.\*
+`sim`: `a_statement_is_booked_and_what_it_says_is_sealed`,
+`a_notice_that_came_in_is_read_booked_and_never_shown`,
+`lines_added_to_the_statement_are_booked_at_the_next_start`,
+`what_is_wrong_with_a_line_is_named_with_its_place` · `sim`
+
 **I4. What the gateway reads from a sealed document stays in the
 gateway.**\* The agent learns what kind of document it was. The figures
 go to the accounting gate by reference, inside a plan, and to no tool

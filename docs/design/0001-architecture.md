@@ -409,9 +409,9 @@ workload, as fast.
   be a second format with its own ways to be wrong, to save seconds.
 - **A custodian's own format.** `serve --office` reads an office from one
   strict JSON file: clients, opening cash and holdings, instruments,
-  what the funds hold. Turning a custodian's export into that file, and
-  feeding the days after the opening one, is the part most particular to
-  each bank and is not here.
+  what the funds hold, and the statement lines and notices since. Turning
+  a custodian's export into that file is the part most particular to each
+  bank and is not here; nor is taking in a line without a restart.
 - **Zero-knowledge statements.** Jolt-style proofs could let a family
   verify its NAV calculation without seeing other clients' data. The
   receipts already prove provenance; proving computation is the next

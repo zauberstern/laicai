@@ -94,6 +94,8 @@ pub struct Gateway {
     archive: Vec<u8>,
     vault: Vault,
     memos: BTreeMap<TransferId, Handle>,
+    /// Handles of notices, by client and place in the client's file.
+    filed: BTreeMap<(CellId, usize), Handle>,
     scrubber: Scrubber,
     pseudonyms: [u8; 32],
     exposures: Exposures,
@@ -153,7 +155,12 @@ impl Gateway {
             .clients
             .values()
             .flat_map(|c| std::iter::once(&c.name).chain(&c.sensitive))
-            .chain(world.annotations.values().map(|a| &a.counterparty))
+            .chain(
+                world
+                    .annotations
+                    .values()
+                    .filter_map(|a| a.counterparty.as_ref()),
+            )
             .map(String::as_str)
             .collect();
         let scrubber = Scrubber::new(sensitive);
@@ -167,6 +174,7 @@ impl Gateway {
             archive: Vec::new(),
             vault: Vault::default(),
             memos: BTreeMap::new(),
+            filed: BTreeMap::new(),
             scrubber,
             pseudonyms: keys.pseudonyms,
             exposures: Exposures::new(),
@@ -702,21 +710,48 @@ impl Gateway {
                 "direction": if p.credit == cash { "in" } else { "out" },
             });
             if let Some(a) = self.world.annotations.get(&p.transfer) {
-                row["counterparty"] = json!(guard::pseudonym(
-                    &self.pseudonyms,
-                    self.session.grant.cell,
-                    "cp",
-                    &a.counterparty
-                ));
-                let handle = *self
-                    .memos
-                    .entry(p.transfer)
-                    .or_insert_with(|| self.vault.hide(self.session.grant.cell, a.memo.clone()));
-                row["memo"] = json!(handle.to_string());
+                let cell = self.session.grant.cell;
+                if let Some(party) = &a.counterparty {
+                    row["counterparty"] =
+                        json!(guard::pseudonym(&self.pseudonyms, cell, "cp", party));
+                }
+                if let Some(memo) = &a.memo {
+                    let handle = *self
+                        .memos
+                        .entry(p.transfer)
+                        .or_insert_with(|| self.vault.hide(cell, memo.clone()));
+                    row["memo"] = json!(handle.to_string());
+                }
             }
             out.push(row);
         }
-        Ok(json!({ "transactions": out }))
+        let documents = self.documents(limit);
+        Ok(json!({ "transactions": out, "documents": documents }))
+    }
+
+    /// The client's latest notices, each as a handle.
+    fn documents(&mut self, limit: u64) -> Vec<Value> {
+        let cell = self.session.grant.cell;
+        let filed = self.world.documents.get(&cell).map_or(&[][..], |d| d);
+        let mut latest: Vec<_> = filed.iter().enumerate().collect();
+        latest.sort_by_key(|(place, document)| std::cmp::Reverse((document.date, *place)));
+        latest.truncate(usize::try_from(limit).unwrap_or(20));
+        latest
+            .into_iter()
+            .map(|(place, document)| {
+                self.session.dates.insert(document.date);
+                let handle = *self
+                    .filed
+                    .entry((cell, place))
+                    .or_insert_with(|| self.vault.hide(cell, document.text.clone()));
+                let mut row =
+                    json!({ "date": date(document.date), "document": handle.to_string() });
+                if let Some(bank) = document.custodian {
+                    row["custodian"] = json!(bank.0);
+                }
+                row
+            })
+            .collect()
     }
 
     /// What the gate needs to know of each instrument.

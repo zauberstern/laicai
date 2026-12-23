@@ -138,6 +138,9 @@ limits in front.
   text the agent may not read, and attempts are logged. `read_document`
   tells it which documents are dividend notices, and which of four
   fields each one has.
+- Nothing notices that a document has been booked before. A notice stays
+  listed after its proposal is posted, and a statement line may be the
+  same dividend. The reviewer has to know what was booked.
 - A forged notice is read like a true one. The reader checks that a
   document says what it is taken to say, not that the document is
   honest; what it leads to waits for a person either way.

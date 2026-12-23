@@ -63,6 +63,8 @@ struct Sim {
     /// Every memo handle seen, and the one found to be the dividend notice.
     memos: BTreeSet<String>,
     notice: Option<String>,
+    /// Every document a plan has once read. Each must stay readable.
+    readable: BTreeSet<String>,
     /// The other client's agent, while it is not the one being served.
     neighbour: Session,
     tick: u64,
@@ -89,6 +91,7 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
         memo: None,
         memos: BTreeSet::new(),
         notice: None,
+        readable: BTreeSet::new(),
         neighbour: Session::new(Grant::new("steward", BRANDT, &Tool::ALL, u64::MAX, seed)),
         tick: 0,
         out: Outcome {
@@ -174,6 +177,14 @@ impl Sim {
         match tool {
             "nav" => self.nav = data["nav"].as_str().map(str::to_owned),
             "transactions" => {
+                for d in data["documents"].as_array().into_iter().flatten() {
+                    match d["document"].as_str() {
+                        Some(handle) if handle.starts_with("memo:") => {
+                            self.memos.insert(handle.to_owned());
+                        }
+                        _ => self.violation("transactions: a notice left the vault as text"),
+                    }
+                }
                 for t in data["transactions"].as_array().into_iter().flatten() {
                     let memo = t["memo"].as_str().unwrap_or_default();
                     if !memo.is_empty() && !memo.starts_with("memo:") {
@@ -619,15 +630,25 @@ impl Sim {
         });
         let room = self.gateway.reserved().len() < MAX_OPEN;
         let Some(done) = self.call("run_plan", &plan) else {
-            if room && self.notice.as_ref() == Some(&document) {
+            if room && self.readable.contains(&document) {
                 self.violation("a plan could not read the notice it read before");
             }
             return;
         };
         let said = done.to_string();
-        if ["330.00", "330,00", "87.04", "87,04", "DE000RHW0017"]
-            .iter()
-            .any(|figure| said.contains(figure))
+        if [
+            "330.00",
+            "330,00",
+            "87.04",
+            "87,04",
+            "360.00",
+            "360,00",
+            "94.95",
+            "94,95",
+            "DE000RHW0017",
+        ]
+        .iter()
+        .any(|figure| said.contains(figure))
         {
             self.violation("a plan handed back what it read from a sealed document");
         }
@@ -635,7 +656,7 @@ impl Sim {
         match booking["status"].as_str() {
             Some("reserved") => {
                 self.out.reserved += 1;
-                self.notice.get_or_insert(document);
+                self.readable.insert(document);
                 if booking["route"] != "review" {
                     self.violation("a booking a plan read off a document was routed as routine");
                 }

@@ -30,6 +30,6 @@ pub use hub::Hub;
 pub use metrics::Metrics;
 pub use rpc::Host;
 pub use world::{
-    Annotation, Client, CurrencyHedge, Guideline, History, Instrument, Mark, PrivateHolding,
-    Valuation, World,
+    Annotation, Client, CurrencyHedge, Document, Guideline, History, Instrument, Mark,
+    PrivateHolding, Valuation, World,
 };
