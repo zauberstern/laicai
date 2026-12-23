@@ -315,6 +315,20 @@ mod tests {
     }
 
     #[test]
+    fn a_hash_is_not_taken_for_the_identifier() {
+        let mut index = Index::default();
+        let hash = index.hash(1);
+        index.insert(hash, 0);
+        index.insert(hash, 1);
+        assert_eq!(index.find(hash, |row| row == 0), Some(0));
+        assert_eq!(index.find(hash, |row| row == 1), Some(1));
+        assert_eq!(index.find(hash, |row| row == 2), None);
+        index.remove(hash, 0);
+        assert_eq!(index.find(hash, |row| row == 0), None);
+        assert_eq!(index.find(hash, |row| row == 1), Some(1));
+    }
+
+    #[test]
     fn rows_stay_where_they_are() {
         let mut rows = Rows::default();
         for i in 0..3 * BLOCK {

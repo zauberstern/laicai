@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Races four ledgers on the same transfers, each through its native client.
 
-    scripts/race/run.py [--rounds 5] [--dir target/race-data] [--file transfers.tsv]
+    scripts/race/run.py [--rounds 10] [--dir target/race-data] [--file transfers.tsv]
 
-laicai is linked in, SQLite is linked in, PostgreSQL and TigerBeetle are
+laicai is linked in, with history in memory and with history on disk
+(`pages`). SQLite is linked in, PostgreSQL and TigerBeetle are
 servers on this machine. The client is one Rust program for all four
 (src/main.rs), and a client has one batch in flight at a time. No engine may
 acknowledge a batch before it is on the disk. After each round the engine
 is killed, started again, timed until it answers, and its balances are held
-to the other three.
+to the others.
 
 TigerBeetle runs as a cluster of one replica: its log and its storage, and
 none of the replication it is built for. It needs Linux and direct I/O. It
@@ -46,7 +47,7 @@ WORKLOADS = {
     "spread": {"kind": "spread", "accounts": 1_000_000, "transfers": 245 * FULL, "batch": FULL},
     "hot": {"kind": "hot", "accounts": 10_000, "transfers": 122 * FULL, "batch": FULL},
     "hundred": {"kind": "hot", "accounts": 10_000, "transfers": 40_000, "batch": 100},
-    "single": {"kind": "hot", "accounts": 10_000, "transfers": 1_000, "batch": 1},
+    "single": {"kind": "hot", "accounts": 10_000, "transfers": 4_000, "batch": 1},
 }
 
 
@@ -212,7 +213,7 @@ def sync_ns(directory):
 
 def main():
     args = argparse.ArgumentParser()
-    args.add_argument("--rounds", type=int, default=5)
+    args.add_argument("--rounds", type=int, default=10)
     args.add_argument("--dir", type=pathlib.Path, default=ROOT / "target" / "race-data")
     args.add_argument("--file", type=pathlib.Path, help="transfers to post in place of the invented ones")
     args.add_argument("--only", help="one workload, for trying things out")
@@ -230,6 +231,7 @@ def main():
         workloads = {args.file.stem: {"kind": str(args.file.resolve()), "accounts": max(map(max, lines)), "transfers": len(lines), "batch": FULL}}
     engines = [
         Embedded("laicai", directory),
+        Embedded("pages", directory),
         TigerBeetle(directory),
         TigerBeetle(directory, "tigerbeetle-4", 4),
         Embedded("sqlite", directory),

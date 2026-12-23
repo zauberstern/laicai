@@ -431,10 +431,10 @@ impl Book {
             let mut failed: Option<(usize, TransferError)> = None;
             loop {
                 let t = &transfers[i];
-                let chain = t.flags.linked || i > start;
+                // The last of a chain has nothing after it that can fail.
+                let undo = t.flags.linked.then_some(&mut undo);
                 if failed.is_none()
-                    && let Err(e) =
-                        self.apply(t, places[i], base + i as u64, chain.then_some(&mut undo))
+                    && let Err(e) = self.apply(t, places[i], base + i as u64, undo)
                 {
                     failed = Some((i, e));
                 }

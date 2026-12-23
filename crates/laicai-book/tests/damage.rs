@@ -276,6 +276,28 @@ fn a_sector_lost_behind_a_later_batch_is_no_crash() {
     }
 }
 
+/// Two batches damaged at once can leave frames that look like the rest of
+/// one torn batch. Their count gives them away.
+#[test]
+fn what_is_left_of_a_later_batch_is_not_taken_for_the_rest_of_a_torn_one() {
+    let mut journal = Journal::open(MemStorage::default()).unwrap().0;
+    let mut ends = Vec::new();
+    for batch in [
+        vec![accounts()],
+        vec![payment(1), payments(2, 9)],
+        vec![payment(3), payment(4), payment(5)],
+    ] {
+        journal.append_all(&batch).unwrap();
+        ends.push(journal.storage().bytes.len());
+    }
+    let whole = journal.storage().bytes.clone();
+    // The end of the second batch with the beginning of the third, and
+    // nothing after that.
+    let mut bytes = whole.clone();
+    blank(&mut bytes, ends[1] / SECTOR, ends[0]);
+    assert!(open(&bytes).is_err());
+}
+
 /// Where a journal of these commands stands.
 fn position(commands: &[Command]) -> Position {
     commands.iter().fold(Position::START, Position::then)
@@ -366,9 +388,13 @@ fn a_journal_file_is_zeroed_ahead_and_reads_back() {
         assert_eq!(found.commands, commands);
         assert_eq!(len() as u64, end.offset, "what was never used is cut off");
     }
-    let (mut journal, _) = start();
-    journal.append(&payment(23)).unwrap();
-    drop(journal);
-    assert_eq!(start().1.commands.len(), commands.len() + 1);
+    // Each start cuts off the zeros the last one left, and writes from there.
+    for id in 23..26 {
+        let (mut journal, found) = start();
+        assert_eq!(found.commands, commands);
+        commands.push(payment(id));
+        journal.append(&payment(id)).unwrap();
+    }
+    assert_eq!(start().1.commands, commands);
     std::fs::remove_file(&dir).unwrap();
 }

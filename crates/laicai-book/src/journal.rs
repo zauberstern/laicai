@@ -819,8 +819,7 @@ fn scan(bytes: &[u8], from: Mark) -> Result<Scan, JournalError> {
         let in_place = frame
             .before
             .map_or(!chained, |before| before == position.chain);
-        let begins = frame.nth.is_none_or(|nth| (nth == 0) == (owed == 0));
-        if !in_place || !begins || (owed > 0 && frame.left != owed - 1) {
+        if !in_place || (owed > 0 && frame.left != owed - 1) {
             return Err(corrupt);
         }
         if owed == 0 {

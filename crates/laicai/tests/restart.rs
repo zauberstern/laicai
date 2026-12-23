@@ -122,9 +122,14 @@ fn a_day_of_work(files: &Files) -> String {
     server.notary.clone()
 }
 
+/// How much of a file was written to. A journal ends in zeros kept ready.
+fn written(bytes: &[u8]) -> usize {
+    bytes.iter().rposition(|b| *b != 0).unwrap() + 1
+}
+
 fn flip_near_the_end(path: &Path) {
     let mut bytes = std::fs::read(path).unwrap();
-    let at = bytes.len() - 60;
+    let at = written(&bytes) - 60;
     bytes[at] ^= 0x08;
     std::fs::write(path, bytes).unwrap();
 }
@@ -163,8 +168,9 @@ fn one_flipped_bit_in_the_last_booking_is_not_shrugged_off() {
 fn a_journal_that_lost_its_end_is_caught_by_the_log() {
     let files = Files::new("short");
     let notary = a_day_of_work(&files);
-    let bytes = std::fs::read(files.journal()).unwrap();
-    std::fs::write(files.journal(), &bytes[..bytes.len() - 1]).unwrap();
+    let mut bytes = std::fs::read(files.journal()).unwrap();
+    bytes.truncate(written(&bytes) - 1);
+    std::fs::write(files.journal(), &bytes).unwrap();
 
     // By itself this is exactly what a crash looks like, and the checker
     // does not claim to know better.
@@ -176,10 +182,7 @@ fn a_journal_that_lost_its_end_is_caught_by_the_log() {
     let refused = files.serve(&[]).err().expect("it must not start");
     assert!(refused.contains("known to have held"), "{refused}");
     // Refusing left the evidence alone.
-    assert_eq!(
-        std::fs::read(files.journal()).unwrap().len(),
-        bytes.len() - 1
-    );
+    assert!(std::fs::read(files.journal()).unwrap() == bytes);
 
     // An operator who knows what happened can go on, on the record.
     drop(files.serve(&["--adopt-journal"]).unwrap());
