@@ -8,7 +8,7 @@
 //   import { recheck } from "./recheck.js";
 //   const verdict = await recheck(packText, trustText);
 
-import { canonical, Digits, parseExactly, unhex } from "./verify.js";
+import { canonical, Digits, unhex } from "./verify.js";
 
 const EXPONENT = { EUR: 2, USD: 2, CHF: 2, GBP: 2, JPY: 0, SEK: 2 };
 const UNITS = 6;
@@ -21,6 +21,94 @@ const fail = (why) => {
 const ten = (n) => 10n ** BigInt(n);
 /** The Rust checker stops where a 128-bit integer does, and so does this one. */
 const fit = (n) => (n < LIMIT && n >= -LIMIT ? n : fail("an amount is too large to work with"));
+
+/**
+ * Reads the part of JSON the format uses, and only one way: objects,
+ * lists, text and whole numbers, no name twice in an object, no half of a
+ * surrogate pair, nothing nested deeper than sixteen.
+ */
+function read(text) {
+  let at = 0;
+  const wrong = (what) => fail(`${what}, at character ${at}`);
+  const space = () => {
+    while (at < text.length && " \t\n\r".includes(text[at])) {
+      at += 1;
+    }
+  };
+  const take = (wanted) => {
+    space();
+    const found = text[at] === wanted;
+    at += found ? 1 : 0;
+    return found;
+  };
+  const string = () => {
+    text[at] === '"' || wrong("expected text in quotes");
+    let end = at + 1;
+    while (text[end] !== '"') {
+      end < text.length || wrong("text without an end");
+      end += text[end] === "\\" ? 2 : 1;
+    }
+    const value = JSON.parse(text.slice(at, end + 1));
+    /\p{Surrogate}/u.test(value) && wrong("text that is not Unicode");
+    at = end + 1;
+    return value;
+  };
+  const listed = (close, item) => {
+    at += 1;
+    if (take(close)) {
+      return;
+    }
+    do {
+      item();
+      if (take(close)) {
+        return;
+      }
+    } while (take(","));
+    wrong(`expected a comma or \`${close}\``);
+  };
+  const value = (depth) => {
+    depth <= 16 || wrong("this is nested too deeply");
+    space();
+    if (text[at] === "{") {
+      const object = Object.create(null);
+      listed("}", () => {
+        space();
+        const name = string();
+        take(":") || wrong("expected a colon");
+        Object.hasOwn(object, name) && wrong(`\`${name}\` is given twice in one object`);
+        object[name] = value(depth + 1);
+      });
+      return object;
+    }
+    if (text[at] === "[") {
+      const list = [];
+      listed("]", () => list.push(value(depth + 1)));
+      return list;
+    }
+    if (text[at] === '"') {
+      return string();
+    }
+    const digits = /(?:0|[1-9][0-9]*)(?![0-9])/y;
+    digits.lastIndex = at;
+    const [number] = digits.exec(text) ?? wrong("expected an object, a list, text or a whole number");
+    at += number.length;
+    return new Digits(number);
+  };
+  const whole = value(0);
+  space();
+  at === text.length || wrong("something follows the end");
+  return whole;
+}
+
+/** Somebody else's text, fit to be shown: see `plain` in crates/laicai-proof. */
+function plain(text) {
+  const shown = [...text.slice(0, 640)];
+  const cut = shown.length > 160 ? [...shown.slice(0, 160), "…"] : shown;
+  return cut
+    .join("")
+    .replace(/[\p{Cc}\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`)
+    .replace(/\s+/gu, " ");
+}
 
 function members(value, what, known) {
   if (value === null || typeof value !== "object" || Array.isArray(value) || value instanceof Digits) {
@@ -48,7 +136,12 @@ function scaled(text, scale) {
   if (whole === "" && given === "") {
     fail(`\`${text}\` is not an amount`);
   }
-  const fraction = given.replace(/0+$/, "");
+  // Not a regular expression: /0+$/ takes the square of a long run's time.
+  let end = given.length;
+  while (given[end - 1] === "0") {
+    end -= 1;
+  }
+  const fraction = given.slice(0, end);
   if (fraction.length > scale) {
     fail(`\`${text}\` has too many decimal places`);
   }
@@ -107,6 +200,7 @@ async function recompute(client, asOf, base, documents, trusted) {
   const units = new Map();
   const prices = new Map();
   const rates = new Map();
+  const sources = new Set();
 
   const read = {
     register(at) {
@@ -162,9 +256,11 @@ async function recompute(client, asOf, base, documents, trusted) {
     }
     const at = members(document, kind, KINDS[kind]);
     const speaker = kind === "register" ? at.text("client") : kind === "statement" ? at.text("keeper") : null;
-    trusted.some((t) => t.key === key.toLowerCase() && t.signs === kind && (speaker === null || t.name === speaker)) ||
+    const source =
+      trusted.find((t) => t.key === key.toLowerCase() && t.signs === kind && (speaker === null || t.name === speaker)) ??
       fail(`the ${kind} document is signed with a key the trust file does not accept for it`);
     at.text("as_of") === asOf || fail(`the ${kind} document is for ${at.text("as_of")}, and the claim for ${asOf}`);
+    sources.add(`${kind}: ${source.name}`);
     read[kind](at);
   }
 
@@ -195,7 +291,7 @@ async function recompute(client, asOf, base, documents, trusted) {
     positions.set(isin, value);
     nav = fit(nav + value);
   }
-  return { nav, cash: total, positions };
+  return { nav, cash: total, positions, sources: [...sources].sort() };
 }
 
 /**
@@ -204,11 +300,11 @@ async function recompute(client, asOf, base, documents, trusted) {
  *
  * @param {string} packText the pack, as JSON text
  * @param {string} trustText the auditor's trust file, as JSON text
- * @returns {Promise<{ ok: boolean, why: string }>}
+ * @returns {Promise<{ ok: boolean, why: string, sources: string[] }>}
  */
 export async function recheck(packText, trustText) {
   try {
-    const trust = members(parseExactly(trustText), "the trust file", ["laicai_trust", "keys"]);
+    const trust = members(read(trustText), "the trust file", ["laicai_trust", "keys"]);
     trust.version("laicai_trust");
     const trusted = trust.list("keys").map((entry) => {
       const t = members(entry, "a trusted key", ["key", "name", "signs"]);
@@ -216,7 +312,7 @@ export async function recheck(packText, trustText) {
       Object.hasOwn(KINDS, t.text("signs")) || fail(`nobody can be trusted to sign \`${t.text("signs")}\``);
       return { key: t.text("key").toLowerCase(), name: t.text("name"), signs: t.text("signs") };
     });
-    const pack = members(parseExactly(packText), "the pack", ["laicai_pack", "claim", "documents"]);
+    const pack = members(read(packText), "the pack", ["laicai_pack", "claim", "documents"]);
     pack.version("laicai_pack");
     const documents = pack.list("documents").map((entry) => {
       const d = members(entry, "a signed document", ["document", "key", "signature"]);
@@ -247,8 +343,12 @@ export async function recheck(packText, trustText) {
       }
     }
     const { client, as_of: day } = pack.get("claim");
-    return { ok: true, why: `${client} on ${day} is worth ${show(found.nav, base)} ${base}, if these signed the truth` };
+    return {
+      ok: true,
+      why: `${plain(client)} on ${plain(day)} is worth ${show(found.nav, base)} ${base}, if these signed the truth`,
+      sources: found.sources,
+    };
   } catch (problem) {
-    return { ok: false, why: problem.message };
+    return { ok: false, why: plain(problem.message), sources: [] };
   }
 }

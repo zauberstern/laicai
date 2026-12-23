@@ -81,3 +81,21 @@ fn a_pack_that_does_not_hold_fails_the_command_and_says_why() {
         "{said}"
     );
 }
+
+#[test]
+fn a_verdict_is_never_on_less_than_was_asked() {
+    let [pack, trust] = ["pack", "trust"].map(|name| format!("{EXAMPLES}/recheck/{name}.json"));
+    let (pack, trust) = (pack.as_str(), trust.as_str());
+    assert!(laicai(&["recheck", pack, "--trust", trust], "").0);
+    for args in [
+        &["recheck", pack, "no-such-pack", "--trust", trust][..],
+        &["recheck", pack, "--trust", trust, "--trust", trust],
+        &["recheck", pack, "--trust", trust, "--as-of", "2030-01-01"],
+        &["recheck", pack, "--trust"],
+        &["recheck", "--trust", trust],
+        &["sign", "--demo-keys", pack, pack],
+    ] {
+        let (passed, said) = laicai(args, "");
+        assert!(!passed, "{args:?}: {said}");
+    }
+}

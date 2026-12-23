@@ -19,6 +19,7 @@ use laicai_core::{Currency, Money, MoneyError, Rate, Rounding, Units, money};
 use serde_json::{Value, json};
 
 use crate::document::{Fields, Signed, Trust};
+use crate::text::plain;
 
 /// A claim and the documents that are said to bear it out.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,6 +70,10 @@ pub struct Difference {
     pub recomputed: Option<Money>,
 }
 
+/// The most differences a refusal lists. A claim is not signed, and one
+/// with a thousand made-up positions would scroll the refusal away.
+const LISTED: usize = 20;
+
 /// Why a claim was not confirmed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
@@ -105,19 +110,22 @@ impl fmt::Display for Refused {
             | Refused::Register(s)
             | Refused::MissingStatement(s)
             | Refused::StrayStatement(s)
-            | Refused::Reference(s) => f.write_str(s),
+            | Refused::Reference(s) => f.write_str(&plain(s)),
             Refused::TooLarge => f.write_str("an amount is too large to work with"),
             Refused::Differs(all) => {
                 f.write_str("the claim is not what the signed documents come to")?;
                 let said = |m: Option<Money>| m.map_or("nothing".to_owned(), |m| m.to_string());
-                for d in all {
+                for d in all.iter().take(LISTED) {
                     write!(
                         f,
                         "\n  {}: claimed {}, recomputed {}",
-                        d.figure,
+                        plain(&d.figure),
                         said(d.claimed),
                         said(d.recomputed)
                     )?;
+                }
+                if all.len() > LISTED {
+                    write!(f, "\n  and {} more", all.len() - LISTED)?;
                 }
                 Ok(())
             }

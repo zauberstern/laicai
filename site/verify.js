@@ -156,7 +156,7 @@ export class Digits {
 }
 
 /** Parses JSON without letting a 64-bit integer pass through a double. */
-export function parseExactly(text) {
+function parseExactly(text) {
   return JSON.parse(text, (_, value, context) =>
     typeof value === "number" ? new Digits(context ? context.source : String(value)) : value,
   );

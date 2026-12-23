@@ -137,7 +137,8 @@ limits in front.
 
 - A recheck is as good as its signers. A bank that signs a false balance,
   a price source that signs a wrong price and a client who leaves an
-  account off their own list are all believed.
+  account off their own list are all believed. Where the auditor accepts
+  two sources for one thing, whoever makes the pack picks between them.
 
 - The archive is not itself replicated. Ship it somewhere append-only.
 - A witness checks that the log only grows. It does not check the

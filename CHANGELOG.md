@@ -27,6 +27,8 @@ Since then:
   the two. A booking whose approval never reached the log is taken back,
   on the record. `check-journal` takes `--archive` and `--notary` to make
   the same comparison, and `serve --adopt-journal` accepts a restored file.
+  A deployment that already keeps both files needs that flag once, at its
+  first start on this version: its log says nothing of the journal yet.
 - A new journal or archive has its directory synced too, so a power cut
   cannot take away the file's name.
 - The journal's frames are chained and know their batch (`LCJ2`).
