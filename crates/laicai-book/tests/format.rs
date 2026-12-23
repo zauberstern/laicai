@@ -207,5 +207,8 @@ fn a_digest_of_a_command_is_the_same_in_every_version() {
         .iter()
         .flat_map(encode_plainly)
         .collect();
-    assert_eq!(Domain::ReservedLegs.hash(&all).to_hex(), "3ad00e747497fb9ba08cb62de3042d19102da441cc762b34abb5b493f72aeaec");
+    assert_eq!(
+        Domain::ReservedLegs.hash(&all).to_hex(),
+        "3ad00e747497fb9ba08cb62de3042d19102da441cc762b34abb5b493f72aeaec"
+    );
 }

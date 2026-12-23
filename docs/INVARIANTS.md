@@ -434,9 +434,11 @@ lost end from a crash; D9 can.
 `book`: `no_flipped_bit_anywhere_is_taken_for_a_crash` (every bit of three
 journals), `a_crash_at_any_byte_keeps_what_was_whole_and_opens`,
 `blocks_reserved_and_never_written_are_a_crash`,
-`any_sectors_of_a_write_into_zeroed_space_may_be_missing`,
-`no_group_holds_a_sector_of_zeros` (every
-combination), `a_record_that_could_pass_for_a_crash_is_not_written`, `damage_in_front_of_zeroed_space_is_no_crash`,
+`any_sectors_of_a_write_into_zeroed_space_may_be_missing` (every
+combination),
+`packed_rows_that_are_nearly_all_zeros_do_not_pass_for_a_crash`,
+`a_record_that_could_pass_for_a_crash_is_not_written`,
+`damage_in_front_of_zeroed_space_is_no_crash`,
 `a_sector_lost_behind_a_later_batch_is_no_crash`,
 `what_is_left_of_a_later_batch_is_not_taken_for_the_rest_of_a_torn_one`,
 `a_journal_file_is_zeroed_ahead_and_reads_back`,
@@ -489,10 +491,17 @@ in all three formats and archives in both are kept in the repository.
 The journals must replay to the same book digest and stand at the same
 position, and the archives must audit to the same signed heads. Today's
 writer must still produce the newest of each byte for byte, and a file
-begun in an older format goes on in the newest.
+begun in an older format goes on in the newest. A digest of a command that
+the log keeps comes out the same in every version. History on disk is the
+exception: it can be made from the journal, so what an earlier format has
+is not read but built again.
 `book`: `a_journal_from_the_first_release_opens_to_the_same_book`,
 `all_formats_of_one_history_are_at_one_position`,
 `todays_writer_still_writes_the_same_bytes`,
+`packed_batches_are_written_as_ever_and_read_back_as_given`,
+`a_journal_is_carried_on_from_where_an_earlier_version_left_it`,
+`a_digest_of_a_command_is_the_same_in_every_version`,
+`history_from_an_earlier_release_is_built_again`,
 `a_journal_of_an_earlier_release_is_carried_on_in_todays_format` · `seal`:
 `an_archive_from_the_first_release_still_audits`,
 `todays_writer_still_writes_the_second_formats_bytes`,
@@ -554,7 +563,8 @@ not to how often they changed.
 `no_flipped_bit_is_answered_from`,
 `a_restart_reads_the_accounts_and_not_their_history`,
 `however_many_read_the_accounts_they_read_the_same`,
-`rows_come_back_as_they_were`,
+`plain_rows_come_back`, `threaded_rows_come_back`,
+`no_bytes_are_too_strange_to_look_at`,
 `history_being_cleared_when_the_machine_dies_still_opens` · `laicai`:
 `a_running_server_moves_its_history_to_the_disk` · `sim`
 
