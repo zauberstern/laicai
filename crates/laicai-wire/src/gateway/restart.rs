@@ -46,7 +46,8 @@ impl Gateway {
         self.note(self.session.grant.cell, PROPOSED, &event);
     }
 
-    /// Finds the proposals in an archive that has just been audited.
+    /// Finds the proposals in an archive that has just been audited, and
+    /// the agents that heard from another vendor's server.
     pub(super) fn recall(&mut self, bytes: &[u8]) {
         let entries = archive::frames(bytes)
             .flatten()
@@ -57,22 +58,28 @@ impl Gateway {
         for (index, (key, payload)) in (0u64..).zip(entries) {
             // The entry's key says what kind of thing it is, so an answer
             // that merely looks like a proposal is not taken for one.
-            let proposed = |event: &Value| {
+            let ours = |event: &Value, kind: &[u8]| {
                 let cell = event["cell"].as_u64().and_then(|c| u32::try_from(c).ok())?;
-                let id = event["reservation"].as_u64()?;
-                let expected = Domain::Receipt.hash_parts(&[
-                    &cell.to_le_bytes(),
-                    PROPOSED,
-                    &index.to_le_bytes(),
-                ]);
-                (key == expected).then_some((CellId(cell), id))
+                let expected =
+                    Domain::Receipt.hash_parts(&[&cell.to_le_bytes(), kind, &index.to_le_bytes()]);
+                (key == expected).then_some(CellId(cell))
             };
+            // Only a question put to such a server has the number of a call.
+            if memchr::memmem::find(payload, br#""event":"asked""#).is_some()
+                && let Ok(event) = serde_json::from_slice::<Value>(payload)
+                && event["call"].is_u64()
+                && ours(&event, b"asked").is_some()
+                && let Some(agent) = event["agent"].as_str()
+            {
+                self.told_outside.insert(agent.to_owned());
+            }
             // Cheaper than parsing every answer ever given.
             if memchr::memmem::find(payload, br#""event":"proposed""#).is_some()
                 && let Ok(event) = serde_json::from_slice::<Value>(payload)
-                && let Some(place) = proposed(&event)
+                && let Some(cell) = ours(&event, PROPOSED)
+                && let Some(id) = event["reservation"].as_u64()
             {
-                self.recalled.insert(place, event);
+                self.recalled.insert((cell, id), event);
             }
         }
     }
@@ -82,6 +89,10 @@ impl Gateway {
     /// still open back before a person. Returns the commands the journal
     /// lacks, in order; with nothing recorded, that is all of `setup`.
     ///
+    /// What the office file says happened, happened. If the money for it is
+    /// held for proposals of that client, they give way, the latest first.
+    /// Set the time first, so that those past their deadline are gone.
+    ///
     /// # Errors
     ///
     /// The journal and `setup` tell different stories about a client.
@@ -90,7 +101,14 @@ impl Gateway {
         setup: &[Command],
         recorded: &[Command],
     ) -> Result<Vec<Command>, String> {
-        let lacking = self.world.resume(setup, recorded)?;
+        let (lacking, gave_way) = self.world.resume(setup, recorded, self.now)?;
+        for (cell, id) in gave_way {
+            let event = json!({
+                "event": "gave way", "cell": cell.0, "reservation": id, "at": self.now,
+                "reason": "the office file has a line that needs the money",
+            });
+            self.note(cell, b"gave way", &event);
+        }
         self.reopen();
         Ok(lacking)
     }
@@ -150,9 +168,10 @@ impl Gateway {
 
 impl World {
     /// Puts in place of this office's book the one `recorded` rebuilds, with
-    /// whatever `setup` has and the journal does not opened in it, and
-    /// returns that; see [`Gateway::resume_book`]. For anyone who reads a
-    /// journal without serving from it.
+    /// whatever `setup` has and the journal does not opened in it at `now`.
+    /// Returns what was opened and the proposals that gave way to it; see
+    /// [`Gateway::resume_book`]. For anyone who reads a journal without
+    /// serving from it.
     ///
     /// # Errors
     ///
@@ -161,7 +180,8 @@ impl World {
         &mut self,
         setup: &[Command],
         recorded: &[Command],
-    ) -> Result<Vec<Command>, String> {
+        now: u64,
+    ) -> Result<(Vec<Command>, Vec<(CellId, u64)>), String> {
         let mut book = Book::new();
         for command in recorded {
             book.execute(command);
@@ -170,6 +190,7 @@ impl World {
         let mut renamed = BTreeMap::new();
         let mut next = before.highest;
         let mut lacking = Vec::new();
+        let mut gave_way = Vec::new();
         for command in setup {
             let cell = cell_of(command)?;
             match before.next(cell) {
@@ -185,28 +206,16 @@ impl World {
                 }
                 None => {
                     let mut command = command.clone();
-                    let now = book.clock();
-                    match &mut command {
-                        Command::CreateTransfers { now: at, transfers } => {
-                            *at = now;
-                            for transfer in transfers {
-                                next += 1;
-                                renamed.insert(transfer.id, TransferId(next));
-                                transfer.id = TransferId(next);
-                            }
-                        }
-                        Command::CreateAccounts { now: at, .. } | Command::Expire { now: at } => {
-                            *at = now;
+                    if let Command::CreateTransfers { transfers, .. } = &mut command {
+                        for transfer in transfers {
+                            next += 1;
+                            renamed.insert(transfer.id, TransferId(next));
+                            transfer.id = TransferId(next);
                         }
                     }
-                    let reply = book.execute(&command);
-                    if !reply.account_errors.is_empty() || !reply.transfer_errors.is_empty() {
-                        return Err(format!(
-                            "the book refused to open client {}: {:?} {:?}",
-                            cell.0, reply.account_errors, reply.transfer_errors
-                        ));
-                    }
-                    lacking.push(command);
+                    let (booked, gone) = make_room(&mut book, cell, command, now)?;
+                    lacking.extend(booked);
+                    gave_way.extend(gone.into_iter().map(|id| (cell, id)));
                 }
             }
         }
@@ -222,8 +231,71 @@ impl World {
             .map(|(id, said)| (renamed.get(&id).copied().unwrap_or(id), said))
             .collect();
         self.book = book;
-        Ok(lacking)
+        Ok((lacking, gave_way))
     }
+}
+
+/// Books `command`, which the office file has for `cell`, letting go of
+/// proposals if it takes that. Returns what was booked, in order, and the
+/// proposals that went.
+fn make_room(
+    book: &mut Book,
+    cell: CellId,
+    mut command: Command,
+    now: u64,
+) -> Result<(Vec<Command>, Vec<u64>), String> {
+    let (mut done, mut gone) = (Vec::new(), Vec::new());
+    loop {
+        let clock = book.clock();
+        match &mut command {
+            Command::CreateAccounts { now, .. }
+            | Command::CreateTransfers { now, .. }
+            | Command::Expire { now } => *now = clock,
+        }
+        let reply = book.execute(&command);
+        if reply.account_errors.is_empty() && reply.transfer_errors.is_empty() {
+            done.push(command);
+            return Ok((done, gone));
+        }
+        // A refused command moves the clock all the same.
+        let clock = book.clock();
+        let room = if now > clock {
+            Command::Expire { now }
+        } else if let Some((id, legs)) = in_the_way(book, cell, &command) {
+            gone.push(id);
+            gate::release(&legs, clock)
+        } else {
+            return Err(format!(
+                "the book refused to open client {}: {:?} {:?}",
+                cell.0, reply.account_errors, reply.transfer_errors
+            ));
+        };
+        let reply = book.execute(&room);
+        if !reply.transfer_errors.is_empty() {
+            return Err(format!(
+                "the book refused to let go: {:?}",
+                reply.transfer_errors
+            ));
+        }
+        done.push(room);
+    }
+}
+
+/// Of the proposals of `cell` that hold money in an account `command` pays
+/// from, the one reserved last. The book's own order decides, and not the
+/// number, which is the agent's to choose.
+fn in_the_way(book: &Book, cell: CellId, command: &Command) -> Option<(u64, Vec<Transfer>)> {
+    let Command::CreateTransfers { transfers, .. } = command else {
+        return None;
+    };
+    let from: BTreeSet<AccountId> = transfers.iter().map(|t| t.debit).collect();
+    gate::still_open(book)
+        .into_iter()
+        .filter(|((whose, _), legs)| {
+            *whose == cell && legs.iter().any(|leg| from.contains(&leg.debit))
+        })
+        .max_by_key(|(_, legs)| legs.iter().map(|leg| leg.timestamp).max())
+        .map(|((_, id), legs)| (id, legs))
 }
 
 /// What a journal opened, client by client, in order.

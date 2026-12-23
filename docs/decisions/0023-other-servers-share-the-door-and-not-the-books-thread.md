@@ -24,7 +24,8 @@ something it lacked: a call that was sent and never answered.
 tools laicai knows. A vendor's tools are names in a file, approved one by
 one, and what may be done with each is decided by whoever reads its
 definition, at that moment. Two rules are enough: `allow` and `review`.
-What is left out is denied.
+What is left out is denied. The capability has a word in it too: one that
+does not say `servers` opens laicai's own tools and nothing else.
 
 **A release is for a call and not for a tool.** The person sees the
 arguments, and lets those arguments go, once. The agent then repeats the

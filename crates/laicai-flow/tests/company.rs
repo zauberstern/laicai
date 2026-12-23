@@ -42,7 +42,7 @@ fn rules() -> Value {
         "audience": "laicai", "identity": "oid", "keys": "keys.json",
         "grants": [
             { "when": { "groups": "adler", "azp": "copilot" }, "cell": 1, "tools": ["nav"] },
-            { "when": { "roles": "analyst", "azp": "copilot" }, "cell": 1, "tools": ["exposure"] },
+            { "when": { "roles": "analyst", "azp": "copilot" }, "cell": 1, "tools": ["exposure", "servers"] },
             { "when": { "groups": "brandt", "azp": "copilot" }, "cell": 2, "tools": ["nav"] },
             { "when": { "groups": "adler", "scp": "review" }, "cell": 1, "review": true },
         ],
@@ -75,11 +75,13 @@ fn a_company_token_opens_what_the_rules_say_and_no_more() {
     assert_eq!((grant.agent.as_str(), grant.cell), ("u-17", CellId(1)));
     assert!(grant.allows(Tool::Nav) && !grant.allows(Tool::Exposure));
     assert_eq!(grant.not_after, NOW + 59);
+    assert!(!grant.reaches_servers());
 
     // Two rules for one client add up; two clients have to be told apart.
     let analyst = with(&claims(), "roles", json!("analyst"));
     let both = admit(&analyst, Door::Tools, None).unwrap();
     assert!(both.allows(Tool::Nav) && both.allows(Tool::Exposure));
+    assert!(both.reaches_servers());
     let two = with(&claims(), "groups", json!(["adler", "brandt"]));
     assert_eq!(admit(&two, Door::Tools, None), Err(LoginError::WhichClient));
     assert_eq!(admit(&two, Door::Tools, Some(2)).unwrap().cell, CellId(2));

@@ -4,7 +4,7 @@
 //! run it, and it is a stranger: it may say too much, or nothing.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::process::{ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{ChildStdout, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::time::{Duration, Instant};
 
@@ -22,8 +22,10 @@ const AHEAD: usize = 16;
 
 /// The server.
 pub(crate) struct Child {
-    process: std::process::Child,
-    to: ChildStdin,
+    process: Option<std::process::Child>,
+    /// Lines for the thread that writes them. A server that has stopped
+    /// reading holds that thread up and nobody else.
+    to: SyncSender<Vec<u8>>,
     from: Receiver<io::Result<Value>>,
     patience: Duration,
 }
@@ -53,14 +55,26 @@ impl Child {
             .map_err(|e| format!("{program}: {e}"))?;
         let (to, from) = (process.stdin.take(), process.stdout.take());
         let from = from.ok_or("the server has no stdout")?;
+        let mut stdin = to.ok_or("the server has no stdin")?;
+        let (to, lines) = mpsc::sync_channel::<Vec<u8>>(AHEAD);
+        std::thread::Builder::new()
+            .name("to vendor".into())
+            .spawn(move || {
+                for line in lines {
+                    if stdin.write_all(&line).and_then(|()| stdin.flush()).is_err() {
+                        return;
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
         let (heard, answers) = mpsc::sync_channel(AHEAD);
         std::thread::Builder::new()
             .name("vendor".into())
             .spawn(move || listen(from, &heard))
             .map_err(|e| e.to_string())?;
         let mut child = Child {
-            process,
-            to: to.ok_or("the server has no stdin")?,
+            process: Some(process),
+            to,
             from: answers,
             patience,
         };
@@ -84,9 +98,11 @@ impl Child {
     }
 
     fn send(&mut self, message: &Value) -> io::Result<()> {
-        serde_json::to_writer(&mut self.to, message)?;
-        self.to.write_all(b"\n")?;
-        self.to.flush()
+        let mut line = serde_json::to_vec(message)?;
+        line.push(b'\n');
+        self.to
+            .try_send(line)
+            .map_err(|_| io::Error::other("it stopped listening"))
     }
 }
 
@@ -149,14 +165,36 @@ impl Upstream for Child {
 
 impl Drop for Child {
     fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
+        let Some(mut process) = self.process.take() else {
+            return;
+        };
+        let _ = process.kill();
+        // One that runs as somebody else cannot be killed from here. It
+        // ends when it finds its input closed, or does not; either way
+        // nobody waits for it but this thread.
+        let _ = std::thread::Builder::new()
+            .name("vendor's end".into())
+            .spawn(move || process.wait());
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_that_stops_reading_is_not_waited_for_either() {
+        let script =
+            r#"read l; echo '{"jsonrpc":"2.0","id":"laicai-hello","result":{}}'; exec sleep 30"#;
+        let deaf = ["sh", "-c", script].map(str::to_owned);
+        let mut child = Child::start_with(&deaf, Duration::from_millis(300)).unwrap();
+        let started = Instant::now();
+        // More than a pipe holds.
+        let long = json!({ "id": 1, "method": "tools/call", "params": "x".repeat(500_000) });
+        assert!(child.ask(&long).is_err());
+        drop(child);
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
 
     #[test]
     fn a_server_that_says_nothing_is_not_waited_for_for_ever() {

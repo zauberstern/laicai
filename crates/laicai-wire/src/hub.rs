@@ -169,8 +169,6 @@ impl Hub {
         // What comes of it is dropped: the client is told at the door that
         // it needs another token.
         let stands = self.gateway.stands();
-        self.gateway
-            .heard_outside(self.servers.told(self.gateway.grant()));
         let mut reply = self.gateway.handle(message);
         if message["method"] == "tools/list"
             && let Some(reply) = &mut reply
@@ -292,7 +290,14 @@ impl Hub {
     fn seat(&mut self, caller: Caller<'_>, now: u64, host: &mut impl Host) -> Result<(), Denied> {
         // One company token may serve several clients, a session each.
         let cell = caller.cell.map_or(0, |cell| cell.0);
-        let key = Domain::Capability.hash_parts(&[caller.token.as_bytes(), &cell.to_le_bytes()]);
+        // A capability reads the same in capitals, and is one session
+        // however it is spelled. In a company token case has a meaning.
+        let token = if company(caller.token) {
+            caller.token.to_owned()
+        } else {
+            caller.token.to_ascii_lowercase()
+        };
+        let key = Domain::Capability.hash_parts(&[token.as_bytes(), &cell.to_le_bytes()]);
         // A capability is checked once: the key it was checked with does
         // not change while the server runs. The company's keys and rules
         // may, so its tokens are checked every time, and a session goes on

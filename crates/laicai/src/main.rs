@@ -34,6 +34,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ed25519_dalek::VerifyingKey;
 use laicai_book::{Book, Command, FileStorage, Journal, MemStorage, journal};
+use laicai_flow::capability::OTHER_SERVERS;
 use laicai_flow::{Action, Actor, Circumstances, Grant, Issuer, Policy, Tool, capability};
 use laicai_seal::witness::Refused;
 use laicai_seal::{SignedHead, Witness, archive};
@@ -61,7 +62,7 @@ laicai: a deterministic gateway between AI agents and books of account
 
 usage:
   laicai demo
-  laicai token --cell <id> [--tools nav,exposure,...] [--ttl <seconds>] [--agent <name>]
+  laicai token --cell <id> [--tools nav,exposure,...,servers] [--ttl <seconds>] [--agent <name>]
   laicai token --cell <id> --reviewer <login> [--ttl <seconds>]
   laicai issuer-key
   laicai revoke --revoked <file> (--token <capability or id> | --holder <name>)
@@ -196,6 +197,7 @@ fn token(args: &[String]) -> Result<(), String> {
         None => Tool::ALL.to_vec(),
         Some(list) => list
             .split(',')
+            .filter(|n| n.trim() != OTHER_SERVERS)
             .map(|n| Tool::from_name(n.trim()).ok_or_else(|| format!("no tool named `{n}`")))
             .collect::<Result<_, _>>()?,
     };
@@ -216,6 +218,12 @@ fn token(args: &[String]) -> Result<(), String> {
         now().saturating_add(ttl),
         nonce(),
     );
+    let named = flag(args, "--tools").unwrap_or_default().split(',');
+    let grant = if named.map(str::trim).any(|n| n == OTHER_SERVERS) {
+        grant.with_servers()
+    } else {
+        grant
+    };
     hand_over(&issuer, &grant);
     Ok(())
 }
@@ -375,6 +383,12 @@ fn office(args: &[String]) -> Result<(World, Vec<Command>, String), String> {
     };
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     let (world, setup) = office::load(&text).map_err(|e| format!("{path}: {e}"))?;
+    if let (Some(place), None) = (world.unfunded.first(), flag(args, "--journal")) {
+        return Err(format!(
+            "{path}: {place}: pays out more than the client has, and there is no --journal to \
+             say where it came from"
+        ));
+    }
     Ok((world, setup, format!("the office in {path}")))
 }
 
@@ -480,6 +494,7 @@ impl Disk {
             .map(|path| FileStorage::open(path.as_ref()).map_err(|e| format!("{path}: {e}")))
             .transpose()?;
         let bytes = archive.as_ref().map(|log| log.bytes.as_slice());
+        gateway.set_time(now());
         let resumed = restart(gateway, setup, bytes, storage, adopt).map_err(|e| {
             let path = match e {
                 RestartError::Log(_) | RestartError::JournalMissing { .. } => log,
@@ -808,6 +823,12 @@ fn check_office(args: &[String]) -> Result<(), String> {
         world.book.accounts().count(),
         world.book.postings().len()
     );
+    for place in &world.unfunded {
+        println!(
+            "{place}: pays out more than this file accounts for; it can be served only with the \
+             journal of the bookings that paid for it"
+        );
+    }
     println!("state {}", world.book.digest().to_hex());
     Ok(())
 }

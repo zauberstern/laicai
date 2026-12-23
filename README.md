@@ -243,8 +243,10 @@ laicai serve --listen 127.0.0.1:7878 --servers servers.json …
 
 [`examples/servers.json`](examples/servers.json) shows the file. It says
 which clients and agents a server is for and gives each tool its pin, as
-`laicai proxy --pin` prints it, and a rule: `allow`, or `review` for a call that a person should see first. The
-agent finds the tools as `prices__quote` and `mail__send`. A held call
+`laicai proxy --pin` prints it, and a rule: `allow`, or `review` for a
+call that a person should see first. An agent needs a token that says so,
+as in `laicai token --cell 1 --tools nav,exposure,servers`, and finds the
+tools as `prices__quote` and `mail__send`. A held call
 shows up in `/review` beside the bookings:
 
 ```sh

@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use laicai_wire::hub::Servers;
+use laicai_wire::hub::{Call, Servers};
 use laicai_wire::proxy::{self, Upstream};
 use serde_json::{Value, json};
 
@@ -53,6 +53,8 @@ struct Line {
 struct Up {
     child: Option<Child>,
     asked: u64,
+    /// What the hub answered when it was last told of the tools.
+    turn: u64,
 }
 
 impl Lines {
@@ -91,12 +93,15 @@ impl Lines {
         self.lines.is_empty()
     }
 
-    /// Puts one call to `server` and waits for what it says.
-    pub(crate) fn ask(&self, server: &str, params: &Value) -> Result<Value, String> {
-        let line = self.lines.get(server).ok_or("there is no such server")?;
+    /// Puts one call to its server and waits for what that says.
+    pub(crate) fn ask(&self, call: &Call) -> Result<Value, String> {
+        let line = self
+            .lines
+            .get(call.server())
+            .ok_or("there is no such server")?;
         let ahead = line.waiting.fetch_add(1, Ordering::Relaxed);
         let said = if ahead < WAITING {
-            line.ask(params)
+            line.ask(call)
         } else {
             Err("too many calls are waiting for it".into())
         };
@@ -110,11 +115,14 @@ impl Line {
         self.up.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn ask(&self, params: &Value) -> Result<Value, String> {
+    fn ask(&self, call: &Call) -> Result<Value, String> {
         let mut up = self.lock();
+        if up.turn != call.turn() {
+            return Err("its tools changed before the call was sent".into());
+        }
         up.asked += 1;
         let request = json!({
-            "jsonrpc": "2.0", "id": up.asked, "method": "tools/call", "params": params,
+            "jsonrpc": "2.0", "id": up.asked, "method": "tools/call", "params": call.params(),
         });
         let child = up.child.as_mut().ok_or("it is not running just now")?;
         child.ask(&request).map_err(|e| {
@@ -152,7 +160,7 @@ impl Line {
     /// Nobody can call it meanwhile.
     fn look(&self, jobs: &SyncSender<Job>) -> Result<(), String> {
         let mut up = self.lock();
-        let Up { child, asked } = &mut *up;
+        let Up { child, asked, turn } = &mut *up;
         let offered = match child {
             Some(_) => Ok(()),
             None => Child::start(&self.command).map(|started| *child = Some(started)),
@@ -175,7 +183,7 @@ impl Line {
             reply,
         };
         if jobs.send(job).is_ok() {
-            let _ = learned.recv();
+            *turn = learned.recv().unwrap_or_default();
         }
         trouble
     }

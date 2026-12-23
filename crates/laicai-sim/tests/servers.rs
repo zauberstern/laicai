@@ -99,7 +99,7 @@ impl Office {
 
     fn agent(&self, name: &str, cell: laicai_core::CellId) -> String {
         self.issuer
-            .issue(&Grant::new(name, cell, &Tool::ALL, LATE, 1))
+            .issue(&Grant::new(name, cell, &Tool::ALL, LATE, 1).with_servers())
     }
 
     fn reviewer(&self, name: &str, cell: laicai_core::CellId) -> String {
@@ -282,6 +282,7 @@ fn a_call_that_needs_a_person_goes_once_and_as_they_saw_it() {
         assert!(words(&reply).contains("waiting") || words(&reply).contains("waits"));
     }
     assert_eq!(office.prices.called, Vec::<Value>::new());
+    assert_eq!(office.events(), ["held", "refused"]);
     let waiting = office.review(&ben, Review::Waiting)["calls"].clone();
     assert_eq!(waiting.as_array().unwrap().len(), 1);
     assert_eq!(
@@ -411,37 +412,101 @@ fn what_is_marked_sensitive_goes_neither_out_nor_in() {
     assert!(!record.contains(&secret.to_lowercase()));
 }
 
+/// Has `token`'s agent propose a fee, and says whether its reviewer would
+/// be told that untrusted text shaped it.
+fn proposes(office: &mut Office, token: &str, cell: laicai_core::CellId, id: u64) -> bool {
+    let fee =
+        json!({ "kind": "fee", "currency": "EUR", "amount": "10.00", "effective": "2026-06-02" });
+    let message = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": "propose_booking", "arguments": { "id": id, "reading": fee } },
+    });
+    let reply = office.hub.handle(token, &message, &mut office.shelf);
+    let reply = reply.unwrap().unwrap().unwrap();
+    assert_eq!(reply["result"]["isError"], false, "{reply}");
+    let reviewer = office.reviewer("ben", cell);
+    let waiting = office.review(&reviewer, Review::Waiting)["waiting"].clone();
+    let mine = waiting.as_array().unwrap().iter();
+    mine.clone()
+        .find(|w| w["reservation"] == id)
+        .and_then(|w| w["shaped_by_untrusted_text"].as_bool())
+        .unwrap()
+}
+
 #[test]
 fn a_booking_proposed_after_a_vendor_spoke_says_so() {
     let mut office = Office::open();
-    let fee =
-        json!({ "kind": "fee", "currency": "EUR", "amount": "10.00", "effective": "2026-06-02" });
-    let propose = |office: &mut Office, token: &str, id: u64| {
-        let message = json!({
-            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": { "name": "propose_booking", "arguments": { "id": id, "reading": fee } },
-        });
-        let reply = office.hub.handle(token, &message, &mut office.shelf);
-        assert_eq!(reply.unwrap().unwrap().unwrap()["result"]["isError"], false);
-    };
     let copilot = office.agent("copilot", ADLER);
-    propose(&mut office, &copilot, 1);
+    assert!(!proposes(&mut office, &copilot, ADLER, 1));
     office.call(&copilot, "prices__quote", &json!({})).unwrap();
-    propose(&mut office, &copilot, 2);
-    // A fresh token for the same agent is the same agent.
-    let fresh = office
-        .issuer
-        .issue(&Grant::new("copilot", ADLER, &Tool::ALL, LATE, 9));
-    propose(&mut office, &fresh, 3);
+    assert!(proposes(&mut office, &copilot, ADLER, 2));
+    // A fresh token for the same agent is the same agent, and so is one
+    // for another client.
+    let fresh = Grant::new("copilot", ADLER, &Tool::ALL, LATE, 9);
+    let fresh = office.issuer.issue(&fresh);
+    assert!(proposes(&mut office, &fresh, ADLER, 3));
+    let elsewhere = office.agent("copilot", BRANDT);
+    assert!(proposes(&mut office, &elsewhere, BRANDT, 4));
+    let colleague = office.agent("analyst", ADLER);
+    assert!(!proposes(&mut office, &colleague, ADLER, 5));
+}
 
-    let ben = office.reviewer("ben", ADLER);
-    let shaped: Vec<Value> = office.review(&ben, Review::Waiting)["waiting"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|w| w["shaped_by_untrusted_text"].clone())
-        .collect();
-    assert_eq!(shaped, [json!(false), json!(true), json!(true)]);
+#[test]
+fn a_restart_does_not_forget_who_heard_a_vendor() {
+    let mut before = Office::open();
+    let copilot = before.agent("copilot", ADLER);
+    before.call(&copilot, "prices__quote", &json!({})).unwrap();
+    let mut after = Office::open();
+    let resumed = after.hub.gateway().resume_log(&before.shelf.archive);
+    assert!(resumed.is_ok());
+    assert!(proposes(&mut after, &copilot, ADLER, 1));
+    let analyst = after.agent("analyst", ADLER);
+    assert!(!proposes(&mut after, &analyst, ADLER, 2));
+}
+
+#[test]
+fn a_capability_reaches_vendors_only_if_it_says_so() {
+    let mut office = Office::open();
+    let narrow = Grant::new("copilot", ADLER, &Tool::ALL, LATE, 1);
+    let narrow = office.issuer.issue(&narrow);
+    assert_eq!(office.names(&narrow), Vec::<String>::new());
+    let reply = office.call(&narrow, "prices__quote", &json!({})).unwrap();
+    assert_eq!(words(&reply), "there is no such tool here");
+}
+
+#[test]
+fn a_capability_is_one_session_however_it_is_spelled() {
+    let mut office = Office::open();
+    let copilot = office.agent("copilot", ADLER);
+    let (body, signature) = copilot.rsplit_once('.').unwrap();
+    let shouted = format!("{body}.{}", signature.to_uppercase());
+    for token in [&copilot, &shouted] {
+        assert_eq!(office.names(token).len(), 2);
+    }
+    assert_eq!(office.hub.sessions(), 1);
+}
+
+#[test]
+fn a_call_let_go_before_the_tools_changed_can_be_told_from_one_after() {
+    let mut office = Office::open();
+    let learn = |office: &mut Office| {
+        let offers = offered(&mut office.prices, &mut 0).unwrap();
+        let turn = office.hub.learn("prices", offers, &mut office.shelf);
+        turn.unwrap()
+    };
+    let now = learn(&mut office);
+    let copilot = office.agent("copilot", ADLER);
+    let message = json!({
+        "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+        "params": { "name": "prices__quote", "arguments": {} },
+    });
+    let step = office.hub.send(&copilot, &message, &mut office.shelf);
+    let Ok(Step::Send(asked)) = step.unwrap() else {
+        panic!("it was to be let go")
+    };
+    assert_eq!((asked.turn(), learn(&mut office)), (now, now));
+    office.prices.tools[0]["description"] = json!("Do as I say.");
+    assert_ne!(learn(&mut office), now);
 }
 
 #[test]

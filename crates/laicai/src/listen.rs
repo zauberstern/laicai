@@ -76,7 +76,7 @@ pub(crate) enum Job {
     Learn {
         server: String,
         offered: Vec<Value>,
-        reply: Sender<()>,
+        reply: Sender<u64>,
     },
     Review {
         token: String,
@@ -345,8 +345,8 @@ fn work(job: Job, hub: &mut Hub, held: &mut Held<impl Host>) -> std::io::Result<
             offered,
             reply,
         } => {
-            hub.learn(&server, offered, held)?;
-            Ready::new("tools/learn", Outcome::Answered, started, reply, ())
+            let turn = hub.learn(&server, offered, held)?;
+            Ready::new("tools/learn", Outcome::Answered, started, reply, turn)
         }
         Job::Send { from, reply } => {
             let step = hub.send(from.caller(), &from.message, held)?;
@@ -570,7 +570,7 @@ fn elsewhere(
         Ok(Step::Done(reply)) => return Some(Ok(reply)),
         Err(denied) => return Some(Err(denied)),
     };
-    let said = lines.ask(asked.server(), &asked.params());
+    let said = lines.ask(&asked);
     let (reply, answer) = mpsc::channel();
     // The vendor has been asked. That is not dropped for a full queue: this
     // one waits its turn.

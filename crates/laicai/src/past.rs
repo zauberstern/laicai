@@ -167,7 +167,7 @@ fn books(args: &[String]) -> Result<(World, Vec<Command>), String> {
     let (_, found) = Journal::open(MemStorage { bytes }).map_err(|e| format!("{path}: {e}"))?;
     // The office may have grown since, but not have become another one.
     world
-        .resume(&setup, &found.commands)
+        .resume(&setup, &found.commands, 0)
         .map_err(|e| format!("{path}: this journal is not of {whose}: {e}"))?;
     Ok((world, found.commands))
 }

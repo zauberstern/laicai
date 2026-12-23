@@ -251,6 +251,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
     }
 
     let mut world = World {
+        unfunded: Vec::new(),
         clients: BTreeMap::new(),
         instruments,
         issuers,
@@ -273,6 +274,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
         commands: Vec::new(),
         next: 1,
         as_of,
+        unfunded: Vec::new(),
     };
     let mut stakes = BTreeMap::new();
     let clients = root.list("clients")?;
@@ -298,6 +300,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
     }
     world.estate = Estate::build(stakes).or_else(|e| wrong("office.clients", format!("{e:?}")))?;
     world.book = opening.book;
+    world.unfunded = opening.unfunded;
     Ok((world, opening.commands))
 }
 
@@ -636,6 +639,8 @@ struct Opening {
     commands: Vec<Command>,
     next: u128,
     as_of: u32,
+    /// See [`World::unfunded`].
+    unfunded: Vec<String>,
 }
 
 impl Opening {
