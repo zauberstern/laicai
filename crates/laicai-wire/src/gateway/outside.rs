@@ -16,12 +16,6 @@ impl Gateway {
         &self.scrubber
     }
 
-    /// Notes whether the agent being served has heard from another
-    /// vendor's server. What it proposes then says so.
-    pub(crate) fn heard_outside(&mut self, heard: bool) {
-        self.session.outside |= heard;
-    }
-
     /// Puts something that happened to a call on the record, and returns
     /// its place there. `more` says what is particular to the event.
     pub(crate) fn note_outside(
@@ -71,6 +65,8 @@ impl Gateway {
         call: u64,
         payload: &str,
     ) -> Receipt {
+        // What the agent proposes from now on says so.
+        self.told_outside.insert(grant.agent.clone());
         let asked = json!({
             "event": "asked", "agent": grant.agent, "cell": grant.cell.0, "tool": tool,
             "question": question, "call": call, "at": self.now,

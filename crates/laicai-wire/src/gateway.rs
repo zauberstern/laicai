@@ -40,6 +40,8 @@ mod private;
 mod reader;
 mod restart;
 
+pub use restart::Opened;
+
 /// The secrets a gateway runs with. Both are 32 bytes of seed material that
 /// the operator provides; neither is ever derived from anything an agent sees.
 #[derive(Clone)]
@@ -66,8 +68,6 @@ pub struct Session {
     dates: BTreeSet<u32>,
     /// What the host said of the grant, last it was asked.
     standing: Standing,
-    /// Whether another vendor's server has told this agent anything.
-    outside: bool,
 }
 
 impl Session {
@@ -83,7 +83,6 @@ impl Session {
             facts: BTreeSet::new(),
             dates: BTreeSet::new(),
             standing: Standing::Good,
-            outside: false,
         }
     }
 
@@ -115,6 +114,10 @@ pub struct Gateway {
     /// Proposals an earlier run logged, until the book is resumed and says
     /// which of them are still open.
     recalled: BTreeMap<(CellId, u64), Value>,
+    /// Every agent another vendor's server has ever told something, by
+    /// name: neither a new token, another client nor a restart makes it
+    /// forget.
+    told_outside: BTreeSet<String>,
     now: u64,
     pin: Digest,
     journal: Vec<Command>,
@@ -208,17 +211,13 @@ impl Gateway {
     /// [`laicai_flow::capability::verify`]; this constructor trusts its input.
     pub fn new(world: World, grant: Grant, policy: Policy, keys: &Keys) -> Gateway {
         // No client's name or account number leaves in anyone's answer,
-        // their own session's included.
+        // their own session's included. Counterparties are not on the
+        // list: a payer chooses what they are called, and one called `EUR`
+        // would have every answer withheld. They leave as pseudonyms.
         let sensitive: Vec<&str> = world
             .clients
             .values()
             .flat_map(|c| std::iter::once(&c.name).chain(&c.sensitive))
-            .chain(
-                world
-                    .annotations
-                    .values()
-                    .filter_map(|a| a.counterparty.as_ref()),
-            )
             .map(String::as_str)
             .collect();
         let scrubber = Scrubber::new(sensitive);
@@ -239,6 +238,7 @@ impl Gateway {
             applied: BTreeMap::new(),
             reserved: BTreeMap::new(),
             recalled: BTreeMap::new(),
+            told_outside: BTreeSet::new(),
             now: 0,
             pin,
             journal: Vec::new(),
@@ -1023,7 +1023,7 @@ impl Gateway {
             });
         // What another vendor's server said is a stranger's text, and
         // nobody can tell which of the agent's thoughts it is behind.
-        let mut steered = self.session.outside;
+        let mut steered = self.told_outside.contains(&self.session.grant.agent);
         let sources = match args.get("sources") {
             None | Some(Value::Null) => &[][..],
             Some(Value::Array(list)) => list,

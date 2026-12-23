@@ -25,7 +25,7 @@ use crate::world::World;
 
 mod servers;
 
-pub use servers::{Call, Servers, Step, addressed};
+pub use servers::{Call, Servers, Step, Unanswered, addressed};
 
 /// Sessions a hub will hold at once. Past this, a new agent is turned
 /// away until an old capability expires.
@@ -169,8 +169,6 @@ impl Hub {
         // What comes of it is dropped: the client is told at the door that
         // it needs another token.
         let stands = self.gateway.stands();
-        self.gateway
-            .heard_outside(self.servers.told(self.gateway.grant()));
         let mut reply = self.gateway.handle(message);
         if message["method"] == "tools/list"
             && let Some(reply) = &mut reply
@@ -292,7 +290,27 @@ impl Hub {
     fn seat(&mut self, caller: Caller<'_>, now: u64, host: &mut impl Host) -> Result<(), Denied> {
         // One company token may serve several clients, a session each.
         let cell = caller.cell.map_or(0, |cell| cell.0);
-        let key = Domain::Capability.hash_parts(&[caller.token.as_bytes(), &cell.to_le_bytes()]);
+        // A capability reads the same in capitals, and is one session
+        // however it is spelled. In a company token case has a meaning.
+        // It is for one client, named in the request or not.
+        let (token, cell) = if company(caller.token) {
+            (caller.token.to_owned(), cell)
+        } else {
+            (caller.token.to_ascii_lowercase(), 0)
+        };
+        let key = Domain::Capability.hash_parts(&[token.as_bytes(), &cell.to_le_bytes()]);
+        if !company(caller.token)
+            && let Some(asked) = caller.cell
+        {
+            let known = if self.active == Some(key) {
+                Some(self.gateway.session())
+            } else {
+                self.parked.get(&key)
+            };
+            if known.is_some_and(|session| session.grant().cell != asked) {
+                return Err(Denied::NotEntitled);
+            }
+        }
         // A capability is checked once: the key it was checked with does
         // not change while the server runs. The company's keys and rules
         // may, so its tokens are checked every time, and a session goes on

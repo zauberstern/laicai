@@ -38,7 +38,7 @@ deployments into seventeen kinds. Here is where each one meets laicai.
 | Attack | What laicai does about it |
 |---|---|
 | Prompt injection (direct) | The agent may ask anything; it can only call tools its capability names, and only propose. Posting needs a person. |
-| Tool misuse by a "confused" agent | Cedar policy is checked on every call; agents never post, never read memos, never act outside their cell. |
+| Tool misuse by a "confused" agent | Cedar policy is checked on every call to laicai's own tools; agents never post, never read memos, never act outside their cell. |
 | Schema inconsistencies | Inputs are parsed into typed proposals and malformed ones are refused with a reason. Outputs are minimised to the fields each tool declares. |
 | Slash-command overlap | Out of scope: a client-side naming problem. |
 | MCP rebinding | Over stdio there is no listener. Over HTTP the server binds to loopback, and refuses any request that carries an `Origin` header: agents are not browsers. |
@@ -166,9 +166,15 @@ limits in front.
 - Vendors' servers run as child processes of the same user. They are not
   given laicai's environment, which does not stop a hostile program from
   looking for it. Run one you do not trust that far as another user, by
-  putting that in its command.
+  putting that in its command. laicai cannot end a process of another
+  user's; after three such runs that would not end it stops starting more
+  and says so.
 - A server named for `any` client serves them all from one process. What
   it remembers of one it can tell another.
+- The Cedar policy has no say over vendors' tools. The capability has to
+  say `servers`, and the rest is in the file of servers.
+- Counterparties' names are not among the strings no answer may hold, since
+  a payer picks their own. They are pseudonymised where they are listed.
 - Calls held for a person are in memory. A restart forgets them, sent and
   approved alike, and the agent has to ask again.
 - The proxy pins what a vendor's tools say they do, not what they do.

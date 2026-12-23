@@ -135,7 +135,27 @@ pub enum CapabilityError {
 /// of tools can produce it.
 const REVIEWS: u32 = 1 << 31;
 
+/// The bit that lets a grant reach other vendors' servers, as far as the
+/// operator's rules for those go.
+const SERVERS: u32 = 1 << 30;
+
+/// What a list of tools calls [`Grant::with_servers`].
+pub const OTHER_SERVERS: &str = "servers";
+
 impl Grant {
+    /// The same grant, which also reaches other vendors' servers. A grant
+    /// that does not say so opens laicai's own tools and nothing else.
+    #[must_use]
+    pub fn with_servers(mut self) -> Grant {
+        self.tools |= SERVERS;
+        self
+    }
+
+    /// Whether it reaches other vendors' servers. A reviewer's does not.
+    pub fn reaches_servers(&self) -> bool {
+        self.tools & SERVERS != 0 && self.tools & REVIEWS == 0
+    }
+
     /// A grant for a person who decides what agents proposed in `cell`.
     /// It opens no tool; a grant made by [`Grant::new`] decides nothing.
     pub fn reviewer(login: impl Into<String>, cell: CellId, not_after: u64, nonce: u64) -> Grant {
