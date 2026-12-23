@@ -28,7 +28,7 @@ pub mod world;
 pub use gateway::{Gateway, Keys, Refusal, Session, verify_result};
 pub use hub::Hub;
 pub use metrics::Metrics;
-pub use rpc::Host;
+pub use rpc::{Host, Standing};
 pub use world::{
     Annotation, Client, CurrencyHedge, Document, Guideline, History, Instrument, Mark,
     PrivateHolding, Valuation, World,

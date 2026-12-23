@@ -16,7 +16,7 @@ pub mod label;
 pub mod policy;
 pub mod vault;
 
-pub use capability::{CapabilityError, Grant, Issuer, Tool};
+pub use capability::{CapabilityError, Grant, Issuer, Revoked, Tool};
 pub use label::{Confidentiality, Integrity, Label, Labeled};
 pub use policy::{Action, Actor, Circumstances, Policy, Verdict};
 pub use vault::{Handle, Vault, VaultError};

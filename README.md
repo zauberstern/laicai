@@ -130,13 +130,18 @@ direction has its own file format.
 ```sh
 cargo install --path crates/laicai
 
-export LAICAI_ISSUER_SEED=…   # 64 hex digits, from your secret store
-export LAICAI_NOTARY_SEED=…
-export LAICAI_PSEUDONYM_SEED=…
+# where capabilities are made: the seed that signs them, 64 hex digits
+export LAICAI_ISSUER_SEED=…
+laicai issuer-key              # the public half, for the server
 TOKEN=$(laicai token --cell 1 --tools nav,exposure,transactions,verify_claims --ttl 3600)
 
+# where agents connect: the public half, and two seeds of the server's own
+export LAICAI_ISSUER_PUBLIC=… LAICAI_NOTARY_SEED=… LAICAI_PSEUDONYM_SEED=…
 claude mcp add laicai -- laicai serve --token "$TOKEN" --archive answers.log
 ```
+
+A server that is given the issuer's seed does not start: whoever broke
+into it could sign themselves a capability for anything.
 
 That is one agent over stdio. For many, run a server and hand each agent
 its own token as a bearer credential:
@@ -150,6 +155,26 @@ the certificate ([why](docs/decisions/0011-one-writer-many-agents.md)).
 `/metrics` is there for Prometheus and `laicai load` for curiosity.
 There is a [`Dockerfile`](Dockerfile) and a hardened
 [systemd unit](packaging/laicai.service) for keeping it running.
+
+A capability can be taken back before it expires. The server looks at the
+list before every request, and serves nobody while it cannot read it:
+
+```sh
+touch revoked
+laicai serve --listen 127.0.0.1:7878 --revoked revoked …
+laicai revoke --revoked revoked --token "$TOKEN"     # this one, or the id `token` printed
+laicai revoke --revoked revoked --holder copilot     # everything made out to an agent
+```
+
+Who may do what is a Cedar policy, and you can bring your own. Whatever
+it says, agents never post, nobody approves their own proposal and nobody
+reaches a client who is not theirs:
+
+```sh
+laicai policy > rules.cedar           # the shipped rules, to start from
+laicai check-policy rules.cedar       # who may do what under them
+laicai serve --listen 127.0.0.1:7878 --policy rules.cedar …
+```
 
 What agents propose waits for a person, and the person needs a token of
 their own. It opens no tool, and an agent's token decides nothing:

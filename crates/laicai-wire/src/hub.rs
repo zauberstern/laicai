@@ -20,7 +20,7 @@ use laicai_flow::{Actor, Grant, Policy, capability};
 use serde_json::{Value, json};
 
 use crate::gateway::{Gateway, Keys, Session};
-use crate::rpc::Host;
+use crate::rpc::{Host, Standing};
 use crate::world::World;
 
 /// Sessions a hub will hold at once. Past this, a new agent is turned
@@ -30,12 +30,16 @@ pub const MAX_SESSIONS: usize = 4096;
 /// Why a request was not put to the gateway at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Denied {
-    /// The token is not one this issuer signed, or it has expired.
+    /// The token is not one this issuer signed, or it has expired or been
+    /// revoked.
     BadToken,
     /// [`MAX_SESSIONS`] agents are already being served.
     Full,
     /// The token is good, and it is an agent's. Agents do not review.
     NotAReviewer,
+    /// Whether the token was revoked cannot be read just now, so for now
+    /// nobody's is good.
+    Unsure,
 }
 
 /// What a reviewer asks of the hub.
@@ -108,9 +112,20 @@ impl Hub {
             return Ok(Err(denied));
         }
         self.gateway.advance(now);
+        let standing = host.standing(self.gateway.grant());
+        self.gateway.judge(standing);
+        // A session whose grant ran out or was taken back still goes
+        // through the gateway, which puts what it tried on the record.
+        // What comes of it is dropped: the client is told at the door that
+        // it needs another token.
+        let stands = self.gateway.stands();
         let reply = self.gateway.handle(message);
         host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
-        Ok(Ok(reply))
+        Ok(match standing {
+            Standing::Unknown => Err(Denied::Unsure),
+            _ if !stands => Err(Denied::BadToken),
+            _ => Ok(reply),
+        })
     }
 
     /// Answers a person holding a reviewer's `token`: what waits in their
@@ -136,6 +151,19 @@ impl Hub {
             return Ok(Err(Denied::NotAReviewer));
         }
         self.gateway.advance(now);
+        let turned_away = match host.standing(&grant) {
+            Standing::Good => None,
+            Standing::Revoked => Some(("this capability was revoked", Denied::BadToken)),
+            Standing::Unknown => Some((
+                "whether this capability was revoked cannot be read",
+                Denied::Unsure,
+            )),
+        };
+        if let Some((reason, denied)) = turned_away {
+            self.gateway.turn_away(&grant, reason);
+            host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+            return Ok(Err(denied));
+        }
         let answer = match ask {
             Review::Waiting => json!({ "waiting": self.gateway.waiting(grant.cell) }),
             Review::Decide {

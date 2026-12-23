@@ -2,11 +2,12 @@
 #
 #   install -m 755 laicai /usr/local/bin/laicai
 #   install -m 644 packaging/laicai.service /etc/systemd/system/
-#   install -m 600 /dev/null /etc/laicai/env    # then put the three seeds in it
+#   install -m 600 /dev/null /etc/laicai/env    # then put the three keys in it
 #   systemctl enable --now laicai
 #
-# /etc/laicai/env holds LAICAI_ISSUER_SEED, LAICAI_NOTARY_SEED and
-# LAICAI_PSEUDONYM_SEED, one NAME=value per line.
+# /etc/laicai/env holds LAICAI_ISSUER_PUBLIC (from `laicai issuer-key`, run
+# where LAICAI_ISSUER_SEED is kept, which is not here), LAICAI_NOTARY_SEED
+# and LAICAI_PSEUDONYM_SEED, one NAME=value per line.
 
 [Unit]
 Description=laicai, a gateway between AI agents and the books

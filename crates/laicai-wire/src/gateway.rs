@@ -25,6 +25,7 @@ use laicai_seal::{Log, Notary, Receipt};
 use serde_json::{Value, json};
 
 use crate::guard::{self, Scrubber};
+use crate::rpc::Standing;
 use crate::tools;
 use crate::world::World;
 
@@ -61,6 +62,8 @@ pub struct Session {
     facts: BTreeSet<Fact>,
     /// Every date served this session, as `yyyymmdd`.
     dates: BTreeSet<u32>,
+    /// What the host said of the grant, last it was asked.
+    standing: Standing,
 }
 
 impl Session {
@@ -75,6 +78,7 @@ impl Session {
             grant,
             facts: BTreeSet::new(),
             dates: BTreeSet::new(),
+            standing: Standing::Good,
         }
     }
 
@@ -391,6 +395,31 @@ impl Gateway {
         outcome
     }
 
+    /// The grant of the session being served.
+    pub(crate) fn grant(&self) -> &Grant {
+        &self.session.grant
+    }
+
+    /// Takes the host's word on the grant being served.
+    pub(crate) fn judge(&mut self, standing: Standing) {
+        self.session.standing = standing;
+    }
+
+    /// Whether the session being served may ask for anything at all.
+    pub(crate) fn stands(&self) -> bool {
+        self.session.standing == Standing::Good && self.now <= self.session.grant.not_after
+    }
+
+    /// Puts on the record that a person came with a grant that no longer
+    /// opens the review queue.
+    pub(crate) fn turn_away(&mut self, grant: &Grant, reason: &str) {
+        let event = json!({
+            "event": "refused", "agent": grant.agent, "cell": grant.cell.0,
+            "tool": "review", "question": "", "reason": reason, "at": self.now,
+        });
+        self.record(grant.cell, b"refused", &event);
+    }
+
     fn record_refusal(&mut self, tool: Tool, args: &Value, reason: &str) {
         // Reasons can quote what the agent sent; keep the record bounded.
         let reason: String = reason.chars().take(MAX_REASON).collect();
@@ -428,6 +457,17 @@ impl Gateway {
     fn answer(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
         if self.now > self.session.grant.not_after {
             return Err(Refusal("this session's capability has expired".into()));
+        }
+        match self.session.standing {
+            Standing::Good => {}
+            Standing::Revoked => {
+                return Err(Refusal("this session's capability was revoked".into()));
+            }
+            Standing::Unknown => {
+                return Err(Refusal(
+                    "whether this session's capability was revoked cannot be read".into(),
+                ));
+            }
         }
         if !self.session.grant.allows(tool) {
             return Err(Refusal(format!(

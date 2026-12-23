@@ -15,7 +15,7 @@
 use std::io::{self, BufRead, Read, Write};
 
 use laicai_book::Command;
-use laicai_flow::Tool;
+use laicai_flow::{Grant, Tool};
 use serde_json::{Value, json};
 
 use crate::gateway::Gateway;
@@ -213,6 +213,8 @@ impl Gateway {
     ) -> io::Result<()> {
         serve_lines(input, output, |message| {
             self.advance(host.now());
+            let standing = host.standing(self.grant());
+            self.judge(standing);
             let reply = self.handle(message);
             host.persist(&self.take_archive(), &self.drain_commands())?;
             Ok(reply)
@@ -220,8 +222,28 @@ impl Gateway {
     }
 }
 
+/// Whether a grant that is signed and in date is still good.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Standing {
+    /// Nobody has taken it back.
+    #[default]
+    Good,
+    /// It was taken back.
+    Revoked,
+    /// Nobody can say: the list of what was taken back cannot be read. It
+    /// opens nothing until somebody can.
+    Unknown,
+}
+
 /// What the gateway needs from the process around it.
 pub trait Host {
+    /// Whether `grant` still stands. Asked before every request, so that
+    /// taking a grant back ends the session it is being used in.
+    fn standing(&mut self, grant: &Grant) -> Standing {
+        let _ = grant;
+        Standing::Good
+    }
+
     /// Wall time, in the unit capabilities expire in.
     fn now(&mut self) -> u64;
 

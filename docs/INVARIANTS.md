@@ -141,6 +141,25 @@ owns and no more.
 `a_token_is_checked_once_and_expires_for_everyone`,
 `a_consolidated_breakdown_takes_the_owned_share_and_no_more`
 
+**I2b. A capability can be taken back, and then opens nothing from the
+next request on,** in the middle of a session too and however its holder
+spells it. What it was tried for is on the record. While the list of what
+was taken back cannot be read, nobody is served.
+`flow`: `a_token_is_revoked_by_what_it_grants_and_not_by_how_it_is_spelled`
+· `sim`: `a_capability_taken_back_ends_the_session_it_is_used_in` ·
+`laicai`: `a_capability_is_taken_back_while_the_server_runs`
+
+**I2c. The server cannot make a capability.** It checks them with a public
+key, and does not start in the presence of the seed that signs them.
+`laicai`: `a_server_checks_capabilities_with_a_key_that_cannot_make_one`
+
+**I2d. A deployment's own policy cannot lower the floor.** Whatever a
+policy file permits, agents never post or open a memo, nobody approves
+their own proposal, untrusted text never posts unread, and nobody reaches
+a client who is not theirs.
+`flow`: `a_deployments_own_policy_cannot_lower_the_floor` · `laicai`:
+`an_office_serves_by_its_own_rules`
+
 **I3. Memo text never reaches an agent; client identifiers leave only as
 pseudonyms.**\*
 `flow`: `sealed_memos_open_only_for_their_cell` · `wire`:

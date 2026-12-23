@@ -42,6 +42,17 @@ Since then:
   (`documents`). Their memos and texts are sealed and reach an agent as
   handles, which until now only the demo office had any of. The
   `transactions` tool lists the notices.
+- The server no longer holds the seed that signs capabilities. It checks
+  them with `LAICAI_ISSUER_PUBLIC`, which `laicai issuer-key` prints, and
+  refuses to start with `LAICAI_ISSUER_SEED` in its environment.
+- Capabilities can be revoked: `laicai revoke` adds one, or everything
+  made out to one name, to the list `serve --revoked` reads.
+- `serve --policy <file>` serves by a deployment's own Cedar rules, over a
+  floor of `forbid`s no file can lift. `laicai policy` prints the shipped
+  rules and `laicai check-policy` says who may do what.
+- Over HTTP an expired capability is answered with 401 and not with a
+  refusal inside a 200, so that a client knows to get another. The attempt
+  is logged as before.
 - The proxy reads a vendor's errors as it reads its answers: one holding
   something marked sensitive is withheld, and every error is logged.
 - `serve --listen`: MCP over HTTP for many agents, a session each over

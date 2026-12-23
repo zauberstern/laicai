@@ -27,3 +27,4 @@ superseded by a new page, never edited into agreeing with the present.
 | [0014](0014-other-peoples-tools-are-pinned-before-they-are-shown.md) | Other people's tools are pinned before they are shown |
 | [0016](0016-a-new-question-touches-one-path.md) | A new question touches one path |
 | [0017](0017-the-queue-is-put-back-together.md) | The review queue is put back together, not stored |
+| [0018](0018-the-server-cannot-sign-and-can-be-told-no.md) | The server cannot sign, and can be told no |

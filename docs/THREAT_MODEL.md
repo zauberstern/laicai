@@ -26,7 +26,9 @@ The host operating system, the secret store holding the issuer and notary
 seeds, the correctness of prices and reference data loaded into laicai,
 the model provider, and the MCP client. If an attacker holds the notary
 seed, receipts prove nothing; if they hold the issuer seed, they can mint
-capabilities. Keep them where you keep signing keys.
+capabilities. The server has to hold the first. It never holds the second,
+and does not start if it finds it: capabilities are made elsewhere, and
+the server has the public half to check them with.
 
 ## MCP attack classes, one by one
 
@@ -48,7 +50,7 @@ deployments into seventeen kinds. Here is where each one meets laicai.
 | Tool poisoning | Tool descriptions are ours, compiled into the binary and pinned. Another server's descriptions reach the agent through `laicai proxy` only as an operator approved them. |
 | Rug pull | The pin changes if the tools change; a client that remembers the pin will see it. Behind the proxy, a definition that changes by a byte stops being listed or callable, and the change is logged. |
 | Vulnerable client | Out of scope; but even a compromised client holds only one short-lived, one-client capability. |
-| Configuration drift | The policy is a file in version control, parsed at start; a policy that fails to parse fails closed. |
+| Configuration drift | The policy is a file in version control (`--policy`), read at start and checked against a schema; one that does not hold stops the server. What must never be allowed is forbidden in rules compiled in, which no file can lift. |
 | Sandbox escape | No code execution, no shell, no file access through any tool. |
 | Vulnerable server | Rust with `unsafe` forbidden, bounded lines, headers, bodies, connections and queue, no panics on malformed input (property-tested on bytes, on requests and on HTTP), small dependency tree. |
 
@@ -152,7 +154,8 @@ limits in front.
   string: register each spelling you use.
 - The built-in reader knows dividend notices as plain text. Everything
   else needs a reader of your own, whose work is then checked.
-- Capabilities cannot be revoked before they expire. Keep them short.
+- A revoked capability is refused by the server that reads the list.
+  Two servers need the list in both places, and laicai does not carry it.
 - laicai does not authenticate people. A reviewer is whoever holds a
   reviewer's token, under the login the issuer wrote into it.
 - The review queue is put back together after a restart from the journal

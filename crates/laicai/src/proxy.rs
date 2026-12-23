@@ -138,6 +138,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             .map(|path| open_archive(path, |bytes| proxy.resume(bytes)))
             .transpose()?,
         journal: None,
+        revoked: None,
     };
     eprintln!(
         "laicai: proxying `{}`; notary {}",

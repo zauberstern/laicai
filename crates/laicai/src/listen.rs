@@ -29,10 +29,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use laicai_book::Command;
-use laicai_wire::Host;
+use laicai_flow::Grant;
 use laicai_wire::http::{self, Parsed, Request};
 use laicai_wire::hub::{Denied, Hub, Review};
 use laicai_wire::metrics::{self, Metrics, Outcome};
+use laicai_wire::{Host, Standing};
 use serde_json::{Value, json};
 
 /// Connections served at once. The next one takes the seat of one that is
@@ -188,6 +189,10 @@ struct Held<H> {
 impl<H: Host> Host for Held<H> {
     fn now(&mut self) -> u64 {
         self.host.now()
+    }
+
+    fn standing(&mut self, grant: &Grant) -> Standing {
+        self.host.standing(grant)
     }
 
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> std::io::Result<()> {
@@ -451,6 +456,7 @@ fn turn_away(request: &Request<'_>, out: &mut Vec<u8>, denied: Denied) -> bool {
         Denied::BadToken => (401, "that capability is not valid here\n"),
         Denied::NotAReviewer => (403, "an agent's capability decides nothing\n"),
         Denied::Full => (503, "busy\n"),
+        Denied::Unsure => (503, "whether that capability was revoked cannot be read\n"),
     };
     plain(request, out, status, why)
 }
