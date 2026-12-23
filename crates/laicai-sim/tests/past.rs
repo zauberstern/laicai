@@ -71,6 +71,7 @@ impl Office {
             answer,
             &KEYS,
         )
+        .unwrap()
     }
 }
 
@@ -157,7 +158,7 @@ fn a_changed_answer_or_another_price_does_not_reproduce() {
         tool: Tool::Nav,
         arguments: json!({}),
     };
-    let again = reproduce(world, &office.journal, &question, 10_000, &nav, &KEYS);
+    let again = reproduce(world, &office.journal, &question, 10_000, &nav, &KEYS).unwrap();
     assert!(matches!(again, Again::Different { .. }), "{again:?}");
 }
 
@@ -206,7 +207,7 @@ fn a_statement_reads_the_same_after_the_day_it_is_for_was_restated() {
     office.gateway.advance(10_000);
     let reported_at = office.gateway.book().clock();
     let day = 20_260_331;
-    let before = statement(office.gateway.book(), ADLER, day, reported_at);
+    let before = statement(office.gateway.books(), ADLER, day, reported_at).unwrap();
     let cash = chart::cash(ADLER, Currency::EUR);
     let of = |lines: &[laicai_wire::past::Line]| *lines.iter().find(|l| l.account == cash).unwrap();
     assert_eq!(of(&before).then, of(&before).now);
@@ -225,16 +226,18 @@ fn a_statement_reads_the_same_after_the_day_it_is_for_was_restated() {
             late(u128::MAX - 1, 700, 20_260_401),
         ],
     });
+    let reply = reply.unwrap();
     assert!(reply.transfer_errors.is_empty(), "{reply:?}");
 
-    let after = statement(office.gateway.book(), ADLER, day, reported_at);
+    let after = statement(office.gateway.books(), ADLER, day, reported_at).unwrap();
     assert_eq!(of(&after).then, of(&before).then);
     assert_eq!(of(&after).now, of(&before).then + 500);
-    let today = statement(office.gateway.book(), ADLER, u32::MAX, u64::MAX);
+    let today = statement(office.gateway.books(), ADLER, u32::MAX, u64::MAX).unwrap();
     assert_eq!(of(&today).then, of(&before).then + 1200);
     // Another client's statement did not notice.
     assert!(
-        statement(office.gateway.book(), BRANDT, day, reported_at)
+        statement(office.gateway.books(), BRANDT, day, reported_at)
+            .unwrap()
             .iter()
             .all(|line| line.then == line.now)
     );
@@ -245,7 +248,7 @@ fn a_statement_quoted_by_an_answers_own_clock_does_not_change_later() {
     let mut office = Office::open();
     let as_of = office.ask(10_000, Tool::Nav, &json!({}))["as_of"].clone();
     let as_of = as_of.as_u64().unwrap();
-    let before = statement(office.gateway.book(), ADLER, u32::MAX, as_of);
+    let before = statement(office.gateway.books(), ADLER, u32::MAX, as_of).unwrap();
     // Booked at once, with the clock still where the answer left it.
     let cash = chart::cash(ADLER, Currency::EUR);
     let ledger = laicai_book::Ledger::currency(Currency::EUR);
@@ -258,11 +261,13 @@ fn a_statement_quoted_by_an_answers_own_clock_does_not_change_later() {
         ledger,
         20_260_330,
     );
-    office.gateway.execute(Command::CreateTransfers {
+    let reply = office.gateway.execute(Command::CreateTransfers {
         now: as_of,
         transfers: vec![paid],
     });
-    let after = statement(office.gateway.book(), ADLER, u32::MAX, as_of);
+    let reply = reply.unwrap();
+    assert!(reply.transfer_errors.is_empty(), "{reply:?}");
+    let after = statement(office.gateway.books(), ADLER, u32::MAX, as_of).unwrap();
     let then = |lines: &[laicai_wire::past::Line]| -> Vec<i128> {
         lines.iter().map(|line| line.then).collect()
     };

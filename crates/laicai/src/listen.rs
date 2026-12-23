@@ -32,7 +32,7 @@ use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use laicai_book::Command;
+use laicai_book::{Command, Mark};
 use laicai_core::CellId;
 use laicai_flow::Grant;
 use laicai_wire::http::{self, Parsed, Request};
@@ -250,6 +250,10 @@ impl<H: Host> Host for Held<H> {
         self.host.now()
     }
 
+    fn mark(&self) -> Option<Mark> {
+        self.host.mark()
+    }
+
     fn standing(&mut self, grant: &Grant) -> Standing {
         self.host.standing(grant)
     }
@@ -327,6 +331,11 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>) {
         held.persist(&gateway.take_archive(), &gateway.drain_commands())
             .and_then(|()| held.flush())
             .unwrap_or_else(|e| stop(&e));
+        if let Some(mark) = held.mark() {
+            gateway
+                .settle(mark)
+                .unwrap_or_else(|e| stop(&std::io::Error::other(e)));
+        }
         for answer in ready.drain(..) {
             let micros = u64::try_from(answer.started.elapsed().as_micros()).unwrap_or(u64::MAX);
             seen.observe(answer.what, answer.outcome, micros);
@@ -710,6 +719,10 @@ mod tests {
     }
 
     impl Host for Slow {
+        fn mark(&self) -> Option<Mark> {
+            None
+        }
+
         fn now(&mut self) -> u64 {
             1
         }

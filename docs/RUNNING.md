@@ -158,6 +158,23 @@ start; a notice under `documents` is not booked until an agent proposes
 it and a person agrees. Turning a custodian's export into that file is
 yours to write, for now.
 
+## A long history
+
+A book of millions of transfers wants `--history <directory>` as well.
+Settled transfers then live in files there instead of in memory, and a
+restart reads the journal from the last checkpoint instead of from the
+first transfer:
+
+```sh
+laicai serve --listen 127.0.0.1:7878 --archive answers.log \
+    --journal books.journal --history books.history
+```
+
+It does not shorten the audit of the signed log, which every start does in
+full and which takes most of the time once the log is long: about 16
+seconds for 1.18 million entries on a four-core machine. The directory can
+be deleted while the server is stopped; it is built again from the journal.
+
 ## What an auditor runs
 
 With the notary's public key and copies of the two files, an auditor can

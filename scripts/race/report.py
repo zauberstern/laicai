@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Turns a race into docs/bench/race.json and its two charts.
 
-    scripts/race/report.py <results.json>
+    scripts/race/report.py <results.json> [name]
+
+With a name, writes <name>.json, <name>-post.svg and <name>-restart.svg.
 
 The statistics are those of scripts/real/report.py: medians over rounds,
 95% bootstrap intervals, and an exact Mann-Whitney test of every engine
-against laicai. Standard library only.
+against laicai, once with history in memory and once with it on disk. That
+is dozens of tests, of which a few would come out by luck, so a verdict of
+faster or slower is given on p values corrected for all of them (Holm, 1979)
+and everything else is a tie. Standard library only.
 """
 
 import json
@@ -19,14 +24,55 @@ from report import OUT, bars, duration, human, machine, percentile, summary  # n
 
 NAMES = {
     "laicai": "laicai",
+    "pages": "laicai, history on disk",
     "tigerbeetle": "TigerBeetle",
     "tigerbeetle-4": "TigerBeetle, 4 clients",
+    "served": "laicai, behind a socket",
     "sqlite": "SQLite",
+    "sqlite-indexed": "SQLite, indexed",
     "postgres": "PostgreSQL",
+    "postgres-indexed": "PostgreSQL, indexed",
 }
 
 
-def main(path):
+OURS = ("laicai", "laicai, history on disk", "laicai, behind a socket")
+# What the others are held to beside laicai with everything in memory.
+AGAINST = {"against_disk": OURS[1], "against_served": OURS[2]}
+MEASURES = ("post", "batch_median", "batch_p99", "restart", "statement")
+
+
+def standings(engines, measure, rng):
+    """The usual summary, and the others' standing against laicai's other ways to run."""
+    out = summary(engines, measure, rng)
+    others = {name: e for name, e in engines.items() if name not in OURS}
+    for against, ours in AGAINST.items():
+        if ours in engines:
+            for name, row in summary({"laicai": engines[ours], **others}, measure, rng).items():
+                if name != "laicai":
+                    out[name][against] = {k: row[k] for k in ("times_laicai", "times_low", "times_high", "p")}
+    return out
+
+
+def judge(workloads):
+    """Marks each comparison with another ledger faster, slower or tie, for laicai."""
+    found = [
+        row
+        for workload in workloads.values()
+        for measure in MEASURES
+        for name, engine in workload.get(measure, {}).items()
+        if name not in OURS
+        for row in (engine, *map(engine.get, AGAINST))
+        if row
+    ]
+    held = 0
+    for rank, row in enumerate(sorted(found, key=lambda row: row["p"])):
+        held = max(held, min(1, row["p"] * (len(found) - rank)))
+        row["p_corrected"] = held
+        row["laicai_is"] = "tie" if held > 0.05 else "faster" if row["times_laicai"] > 1 else "slower"
+    return len(found)
+
+
+def main(path, called="race"):
     results = json.loads(pathlib.Path(path).read_text())
     rng = random.Random(20_261_223)
     report = {
@@ -39,18 +85,23 @@ def main(path):
     for name, workload in results["workloads"].items():
         engines = {NAMES[key]: rounds for key, rounds in workload["engines"].items()}
         transfers = engines["laicai"][0]["transfers"]
-        post = summary(engines, lambda e: [r["post_ns"] for r in e], rng)
+        post = standings(engines, lambda e: [r["post_ns"] for r in e], rng)
         for row in post.values():
             row["per_second"] = round(transfers * 1e9 / row["median_ns"])
         report["workloads"][name] = {
-            "shape": dict(workload["shape"], transfers=transfers),
+            "shape": dict(workload["shape"], kind=pathlib.Path(workload["shape"]["kind"]).name, transfers=transfers),
             "post": post,
-            "batch_median": summary(engines, lambda e: [statistics.median(r["batch_ns"]) for r in e], rng),
-            "batch_p99": summary(engines, lambda e: [percentile(r["batch_ns"], 99) for r in e], rng),
-            "restart": summary(engines, lambda e: [r["restart_ns"] for r in e], rng),
+            "batch_median": standings(engines, lambda e: [statistics.median(r["batch_ns"]) for r in e], rng),
+            "batch_p99": standings(engines, lambda e: [percentile(r["batch_ns"], 99) for r in e], rng),
+            "restart": standings(engines, lambda e: [r["restart_ns"] for r in e], rng),
             "disk_bytes": {key: round(statistics.median(r["bytes"] for r in e)) for key, e in engines.items()},
         }
-    (OUT / "race.json").write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
+        speaking = {name: e for name, e in engines.items() if e[0].get("statement_ns")}
+        if speaking:
+            statement = standings(speaking, lambda e: [statistics.median(r["statement_ns"]) for r in e], rng)
+            report["workloads"][name]["statement"] = statement
+    report["comparisons"] = judge(report["workloads"])
+    (OUT / f"{called}.json").write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
     main_event = report["workloads"].get("spread") or next(iter(report["workloads"].values()))
     shape = main_event["shape"]
     what = f"{shape['transfers']:,} transfers between {shape['accounts']:,} accounts"
@@ -58,32 +109,40 @@ def main(path):
         main_event["post"],
         "Transfers a second, each batch on the disk before it counts",
         f"{what}, {shape['batch']:,} to a batch, every engine through its native client.",
-        "race-post.svg",
+        f"{called}-post.svg",
         lambda row: row["per_second"],
         lambda v: f"{human(v)} /s",
         "rate",
-        left=160,
+        left=180,
     )
     bars(
         main_event["restart"],
         "From killed to answering again",
         f"After {what}.",
-        "race-restart.svg",
+        f"{called}-restart.svg",
         lambda row: row["median_ns"],
         duration,
         "time",
-        left=160,
+        left=180,
     )
     for name, w in report["workloads"].items():
         print(f"\n{name} {w['shape']}")
         for engine in w["post"]:
-            p, m, t, r = (w[k][engine] for k in ("post", "batch_median", "batch_p99", "restart"))
-            print(
-                f"  {engine:24} {p['per_second']:>9,}/s x{p.get('times_laicai', 1)} ({p.get('times_low', '')}-{p.get('times_high', '')}) p={p.get('p', 0):.3f}"
-                f" | batch {duration(m['median_ns'])} p99 {duration(t['median_ns'])} x{t.get('times_laicai', 1)} p={t.get('p', 0):.3f}"
-                f" | back {duration(r['median_ns'])} | {w['disk_bytes'][engine] / 1e6:,.0f} MB"
-            )
+            told = [
+                f"{engine:24} {w['post'][engine]['per_second']:>9,}/s",
+                f"{w['disk_bytes'][engine] / 1e6:>7,.0f} MB",
+            ]
+            for measure in MEASURES:
+                row = w.get(measure, {}).get(engine)
+                if row:
+                    stands = "/".join(
+                        f"x{r['times_laicai']}{'' if r['laicai_is'] == 'faster' else ' ' + r['laicai_is'].upper()}"
+                        for r in (row, *map(row.get, AGAINST))
+                        if r and "laicai_is" in r
+                    )
+                    told.append(f"{measure} {duration(row['median_ns'])} {stands}")
+            print("  " + " | ".join(told))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

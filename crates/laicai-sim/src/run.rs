@@ -15,18 +15,22 @@
 //! one-in-a-million bug into a test case.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
-use laicai_book::{Command, Journal, MemStorage};
+use laicai_book::store::Sizes;
+use laicai_book::store::disk::{MemDisk, MemFiles};
+use laicai_book::{Book, Command, Journal, MemStorage};
 use laicai_core::Digest;
 use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_gate::Config;
 use laicai_seal::archive;
 use laicai_wire::gateway::MAX_OPEN;
 use laicai_wire::past::{self, Again, Line, Question};
-use laicai_wire::restart::restart;
+use laicai_wire::restart::{History, restart};
 use laicai_wire::{Gateway, Keys, Session, verify_result};
 use serde_json::{Value, json};
 
+use crate::camera::Camera;
 use crate::fixture::{self, ADLER, BRANDT};
 use crate::rng::Rng;
 
@@ -43,6 +47,8 @@ pub struct Outcome {
     pub refused: u64,
     /// Reservations posted by a human.
     pub posted: u64,
+    /// Checkpoints of the history that came to count.
+    pub checkpoints: u64,
     /// Disk faults injected and survived.
     pub faults: u64,
     /// Everything that broke an invariant: `(tick, what)`.
@@ -52,6 +58,15 @@ pub struct Outcome {
 const KEYS: Keys = Keys {
     notary: [7; 32],
     pseudonyms: [11; 32],
+};
+
+/// Small enough for a run of a few hundred ticks to fill several levels, and
+/// without threads, whose steps no seed decides.
+const SIZES: Sizes = Sizes {
+    stretch: 4,
+    fanout: 2,
+    cache: 8,
+    threads: false,
 };
 
 /// What one flush left: the length of each file, and the book they are of.
@@ -81,6 +96,14 @@ struct Sim {
     rng: Rng,
     gateway: Gateway,
     journal: Journal<MemStorage>,
+    /// The same commands applied to a book that keeps everything in memory.
+    plain: Book,
+    /// Where settled history goes.
+    history: Camera,
+    /// It as it was at the last flush, before it moved.
+    past: MemFiles,
+    /// It as it was at some earlier time.
+    older: MemFiles,
     /// The disk before the last flush and after it.
     flushed: Flushed,
     pending: Flushed,
@@ -106,25 +129,38 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
     let (world, setup) = fixture::office();
     let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, seed);
     let mut gateway = Gateway::new(world, grant, Policy::shipped(), &KEYS);
+    let history = Camera::new(seed);
     let journal = restart(
         &mut gateway,
         &setup,
         Some(&[]),
         Some(MemStorage::default()),
+        Some(History {
+            disk: Arc::new(history.clone()),
+            sizes: SIZES,
+        }),
         false,
     )
     .ok()
     .and_then(|up| up.journal)
     .expect("an office opens on an empty disk");
+    let mut plain = Book::new();
+    for command in &setup {
+        plain.execute(command);
+    }
     let opened = Flushed {
         journal: journal.storage().bytes.len(),
         log: gateway.archive().len(),
-        book: gateway.book().digest(),
+        book: plain.digest(),
     };
     let mut sim = Sim {
         rng: Rng::new(seed),
         gateway,
         journal,
+        plain,
+        past: history.files(),
+        older: MemFiles::default(),
+        history,
         flushed: opened.clone(),
         pending: opened,
         next_request: 1,
@@ -266,7 +302,8 @@ impl Sim {
             },
             answer,
             at,
-            statement: past::statement(self.gateway.book(), ADLER, BOOKED_FOR, at),
+            statement: past::statement(self.gateway.books(), ADLER, BOOKED_FOR, at)
+                .expect("the disk is whole"),
         });
     }
 
@@ -284,13 +321,15 @@ impl Sim {
             } = given;
             let tool = question.tool.name();
             let (world, _) = fixture::office();
-            let again = past::reproduce(world, &commands, &question, at, &answer, &KEYS);
+            let again = past::reproduce(world, &commands, &question, at, &answer, &KEYS)
+                .expect("the book is in memory");
             if !matches!(again, Again::Same { late: false, .. }) {
                 self.violation(format!(
                     "{tool}: the answer of tick {tick} does not reproduce"
                 ));
             }
-            let now = past::statement(self.gateway.book(), ADLER, BOOKED_FOR, at);
+            let now = past::statement(self.gateway.books(), ADLER, BOOKED_FOR, at)
+                .expect("the disk is whole");
             let told = |lines: &[Line]| -> Vec<_> {
                 lines
                     .iter()
@@ -857,7 +896,9 @@ impl Sim {
     fn leap(&mut self) {
         let now = self.gateway.book().clock() + Config::default().reservation_timeout + 1;
         let open = self.gateway.reserved();
-        self.gateway.execute(Command::Expire { now });
+        if let Err(e) = self.gateway.execute(Command::Expire { now }) {
+            self.violation(format!("history failed on a good disk: {e}"));
+        }
         let ben = Actor::Human {
             id: "ben".into(),
             cells: vec![ADLER],
@@ -870,41 +911,83 @@ impl Sim {
     }
 
     /// The disk goes wrong, on a copy, and the office is started again from
-    /// it. Either the machine died somewhere in the last flush, and the
-    /// restart must come back to the book as it was before or after it; or a
-    /// bit flipped, and the restart must refuse.
+    /// it. Either the machine died somewhere in the last flush or in what
+    /// followed it, and the restart must come back to the book as it was
+    /// before or after; or a bit flipped, and the restart must refuse. The
+    /// history is a copy of what the journal says, so it can also be gone or
+    /// be an old one, and that must change nothing.
     fn damage_disk(&mut self) {
         self.out.faults += 1;
         let mut journal = self.journal.storage().bytes.clone();
         let mut log = self.gateway.archive().to_vec();
+        let mut history = self.history.files();
+        // A bit in the journal, and one in the history.
+        let (mut in_journal, mut in_history) = (None, false);
         let crashed = self.rng.chance(50);
         if crashed {
-            // The journal is written first, and the log only once it is safe.
-            if self.rng.chance(50) {
-                journal.truncate(self.within(self.flushed.journal, journal.len()));
-                log.truncate(self.flushed.log);
-            } else {
-                log.truncate(self.within(self.flushed.log, log.len()));
+            // The journal is written first, the log only once it is safe,
+            // and the history moves when both are.
+            history = self.past.clone();
+            match self.rng.below(5) {
+                0 => {
+                    if self.rng.chance(50) {
+                        journal.truncate(self.within(self.flushed.journal, journal.len()));
+                    } else {
+                        self.lose_sectors(&mut journal);
+                    }
+                    log.truncate(self.flushed.log);
+                }
+                1 => log.truncate(self.within(self.flushed.log, log.len())),
+                2 => history = self.history.photo().after_crash(self.rng.chance(50)),
+                3 => history = MemFiles::default(),
+                _ => history = self.older.clone(),
             }
         } else {
-            let file = if self.rng.chance(50) {
-                &mut journal
-            } else {
+            // A stretch of nothing but new accounts leaves a run without rows.
+            let mut files: Vec<_> = history.files.values_mut().collect();
+            files.retain(|bytes| !bytes.is_empty());
+            let which = self.rng.below(4);
+            in_history = which > 1 && !files.is_empty();
+            let file = if in_history {
+                let nth = usize::try_from(self.rng.below(files.len() as u64)).unwrap_or(0);
+                files.swap_remove(nth)
+            } else if which == 1 {
                 &mut log
+            } else {
+                &mut journal
             };
             let at = usize::try_from(self.rng.below(file.len() as u64)).unwrap_or(0);
             file[at] ^= 1 << self.rng.below(8);
+            in_journal = (!in_history && which != 1).then_some(at as u64);
         }
         let (world, setup) = fixture::office();
         let nobody = Grant::new("", ADLER, &[], 0, 0);
         let mut again = Gateway::new(world, nobody, Policy::shipped(), &KEYS);
         let storage = MemStorage { bytes: journal };
-        match restart(&mut again, &setup, Some(&log), Some(storage), false) {
+        let history = Some(History {
+            disk: Arc::new(MemDisk::from(history)),
+            sizes: SIZES,
+        });
+        let up = restart(
+            &mut again,
+            &setup,
+            Some(&log),
+            Some(storage),
+            history,
+            false,
+        );
+        // Damage to a page shows when the page is read, and this reads all.
+        let up = up.and_then(|up| Ok((up.begun, again.books().digest()?)));
+        match up {
+            // A page that nothing refers to any more may say what it likes.
+            Ok((_, book)) if in_history && book == self.pending.book => {}
+            // The history stands in for the journal it was made from.
+            Ok((begun, book))
+                if in_journal.is_some_and(|at| at < begun.offset) && book == self.pending.book => {}
             Ok(_) if !crashed => self.violation("it started on a damaged file"),
             Err(e) if crashed => self.violation(format!("it did not survive a crash: {e}")),
-            Ok(_) => {
-                let book = again.book().digest();
-                if book != self.flushed.book && book != self.gateway.book().digest() {
+            Ok((_, book)) => {
+                if book != self.flushed.book && book != self.pending.book {
                     self.violation("a crash brought back a book that never was");
                 }
                 // The log is written after the journal and vouches for it,
@@ -919,6 +1002,20 @@ impl Sim {
             }
             Err(_) => {}
         }
+    }
+
+    /// Leaves any of the sectors of the last flush and zeros for the others,
+    /// as a crash does while writing into space zeroed beforehand.
+    fn lose_sectors(&mut self, journal: &mut Vec<u8>) {
+        let mut from = self.flushed.journal;
+        while from < journal.len() {
+            let end = journal.len().min((from / 512 + 1) * 512);
+            if self.rng.chance(50) {
+                journal[from..end].fill(0);
+            }
+            from = end;
+        }
+        journal.resize(self.within(from, from + 2000), 0);
     }
 
     /// Every command the journal holds.
@@ -937,35 +1034,55 @@ impl Sim {
     fn journal_commands(&mut self) {
         self.flushed = self.pending.clone();
         self.gateway.vouch();
-        if self
-            .journal
-            .append_all(&self.gateway.drain_commands())
-            .is_err()
-        {
+        let commands = self.gateway.drain_commands();
+        for command in &commands {
+            self.plain.execute(command);
+        }
+        if self.journal.append_all(&commands).is_err() {
             self.violation("the in-memory journal refused an append");
         }
         self.pending = Flushed {
             journal: self.journal.storage().bytes.len(),
             log: self.gateway.archive().len(),
-            book: self.gateway.book().digest(),
+            book: self.plain.digest(),
         };
+        if self.rng.chance(2) {
+            self.older = self.past.clone();
+        }
+        self.past = self.history.files();
+        self.history.rewind();
+        let before = self.gateway.books().published();
+        if let Err(e) = self.gateway.settle(self.journal.mark()) {
+            self.violation(format!("history failed on a good disk: {e}"));
+        }
+        if self.gateway.books().published() != before {
+            self.out.checkpoints += 1;
+        }
     }
 
     fn check(&mut self) {
-        if let Err(v) = self.gateway.book().check() {
+        if let Err(v) = self.plain.check() {
             self.violation(format!("book invariant: {v:?}"));
         }
         if self.tick.is_multiple_of(16) {
             if let Err(e) = archive::audit(self.gateway.archive(), &self.gateway.notary()) {
                 self.violation(format!("archive audit: {e:?}"));
             }
+            match self.gateway.books().check() {
+                Ok(Ok(())) => {}
+                Ok(Err(v)) => self.violation(format!("book invariant, on disk: {v:?}")),
+                Err(e) => self.violation(format!("history cannot be read: {e}")),
+            }
             let (_, recovery) =
                 Journal::open(self.journal.storage().clone()).expect("an undamaged journal opens");
-            let mut replayed = laicai_book::Book::new();
+            let mut replayed = Book::new();
             for c in &recovery.commands {
                 replayed.execute(c);
             }
-            if !replayed.accounts().eq(self.gateway.book().accounts()) {
+            let replayed = replayed.digest();
+            if replayed != self.plain.digest()
+                || self.gateway.books().digest().ok() != Some(replayed)
+            {
                 self.violation("replaying the journal does not rebuild the book");
             }
         }
@@ -991,7 +1108,8 @@ impl Sim {
             }
             Ok(_) => {}
         }
-        if other.book().digest() != self.gateway.book().digest() {
+        let books = [&other, &self.gateway].map(|g| g.books().digest().expect("the disk is whole"));
+        if books[0] != books[1] {
             self.violation("a restart holds another book");
         }
         let open: BTreeSet<(u32, u64)> = laicai_gate::still_open(self.gateway.book())

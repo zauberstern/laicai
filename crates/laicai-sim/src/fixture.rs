@@ -130,7 +130,7 @@ pub fn office() -> (World, Vec<Command>) {
                 text: NEXT_NOTICE.into(),
             }],
         )]),
-        book,
+        book: book.into(),
     };
     (world, commands)
 }

@@ -281,23 +281,30 @@ four agree to the cent.
   <img src="docs/bench/real-ask.svg" alt="Time for one client's ten largest issuers, looked through every fund: laicai 0.28 ms, SQLite 2.3 ms, DuckDB 4.9 ms, PostgreSQL 9.4 ms" width="720">
 </p>
 
-**Beside the ledger it copies.** Two million transfers between a million
-accounts, each batch on the disk before it counts, every engine through
-its native client. laicai posts 587,000 a second, one replica of
-TigerBeetle 242,000, SQLite 188,000 and PostgreSQL 105,000. They are not
-doing the same work: laicai is a library whose book must fit in memory,
-and TigerBeetle is a server built to replicate and to outgrow memory.
+**Beside the ledger it copies.** Ten million real stablecoin payments
+between 2.2 million accounts, each batch on the disk before it counts, every
+engine through its native client. laicai posts 1,788,000 a second, 1,609,000
+with history on disk, and 1,551,000 when it also sits behind a socket as a
+server does; TigerBeetle posts 369,000, SQLite 224,000 and PostgreSQL
+223,000. The lead holds at twenty million payments and in batches of a
+hundred, over interleaved rounds and after correcting for the number of
+comparisons. They are not doing the same work: laicai is a book with one
+writer, its signed log was not in the race, and TigerBeetle is built to
+replicate.
 
 <p align="center">
-  <img src="docs/bench/race-post.svg" alt="Durable transfers a second: laicai 587 thousand, TigerBeetle 242 thousand, TigerBeetle with four clients 235 thousand, SQLite 188 thousand, PostgreSQL 105 thousand" width="720">
+  <img src="docs/bench/race-real-post.svg" alt="Real payments a second, each batch on the disk: laicai 1,788 thousand, with history on disk 1,609 thousand, behind a socket 1,551 thousand, TigerBeetle 369 thousand, with four clients 356 thousand, SQLite 224 thousand, indexed 64 thousand, PostgreSQL 223 thousand, indexed 116 thousand" width="720">
 </p>
 
-**Where it does not win.** After those two million transfers SQLite is
-back from a crash in 5 milliseconds and laicai in 3.7 seconds, because
-laicai replays its whole history. Its slowest batches are slower than
-those of all three on a small, busy book, and there SQLite matches its
-speed. DuckDB flattens the whole fund market in 0.80 seconds and laicai
-takes 1.30. All of it, with intervals, how each engine was set up and
+**Where it does not win.** After those ten million payments SQLite is back
+from a crash in 1 millisecond. laicai takes 5.6 seconds, because it replays
+its whole history, or 0.4 with `--history`, which keeps that on disk. **Both are the book
+alone.** `laicai serve` with an archive also audits its whole signed log
+before it answers: 16 seconds for 1.18 million entries, with `--history` or
+without. SQLite also posts single transfers faster than laicai behind a socket, reads an
+account's latest movements slightly faster from its index than laicai does
+from disk, and needs a third of the space that `--history` does. DuckDB
+flattens the whole fund market in 0.80 seconds and laicai takes 1.30. All of it, with intervals, how each engine was set up and
 what none of these numbers mean, is in
 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md). `scripts/real/bench.sh` and
 `scripts/race/run.py` rerun the comparisons.

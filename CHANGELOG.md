@@ -31,11 +31,31 @@ Since then:
   first start on this version: its log says nothing of the journal yet.
 - A new journal or archive has its directory synced too, so a power cut
   cannot take away the file's name.
-- The journal's frames are chained and know their batch (`LCJ2`).
-  Journals in the first format are read and carried on. Do not open a new
+- The journal's frames are chained, and know their batch and their place in
+  it (`LCJ4`). Journals in the earlier formats are read and carried on. Do not open a new
   journal with an older build: it would take the new frames for a torn
   tail and cut them off.
+- Large batches in the journal are packed by column, which takes about a
+  sixth of the space.
+- The race runs on real payments too, with laicai behind a socket and with
+  account statements timed.
+- `serve --history <dir>` keeps settled history on disk: sorted files of
+  checksummed pages, merged in the background, and a checkpoint the signed
+  log names. The time and memory the book needs to come back then follow
+  the number of accounts and not the length of history. The signed log is
+  still audited whole at every restart. Without the flag nothing changes. The files
+  are derived from the journal and can be deleted.
+- The `state` digest that `check-journal` and `check-office` print is
+  computed differently, so that it can be read from disk in one pass. Do
+  not compare one with a digest printed by an older build.
 - `laicai sim` runs a seed per core.
+- The book keeps its rows in arrays that grow a block at a time, found by a
+  small index, in place of the standard maps. It is two to three times as
+  fast on large books and no batch waits for a table to double.
+  `Book::postings` returns an iterator and no longer a slice.
+- Small batches are written into journal space zeroed beforehand, so a sync
+  need not record a new file size. A journal file ends in up to 4 MiB of
+  zeros, which a start cuts off.
 - The operating manual moved from the README to `docs/RUNNING.md`.
 - The published time for a call, 35 µs, is withdrawn. Logging who asked
   what added about 19 µs to each on the machine where both were measured;

@@ -160,10 +160,12 @@ again. Prices are the exception: the book does not hold them, so both
 rely on the office file the answer was given from.
 
 The journal frames every command with its length, a digest and a link to
-the frame before it, and syncs before the command is applied. A crash
-leaves the beginning of a write and that is cut off. A frame that is whole
-and fails its checksum is damage, wherever it is, and the journal refuses
-to open rather than guess. That distinction is the central lesson of
+the frame before it, and syncs before the command is applied. Small batches
+go into space zeroed beforehand, because a sync that also records a new
+file size takes about twice as long. A crash leaves some sectors of a write
+and zeros for the others, and that is cut off. A frame that is whole and
+fails its checksum, or has a gap although a later batch follows it, is
+damage, and the journal refuses to open rather than guess. That distinction is the central lesson of
 protocol-aware recovery (Alagappan et al., FAST 2018). A journal that
 simply lost its end looks like a crash from the inside, so the signed log
 keeps the journal's position and a restart compares them ([decision
@@ -171,6 +173,27 @@ keeps the journal's position and a restart compares them ([decision
 `fsync` poisons the journal for good, because after a failed sync the
 kernel may already have dropped the dirty pages and a retry that
 "succeeds" proves nothing (Rebello et al., ATC 2020).
+
+In memory, accounts and transfers lie in arrays in the order they came,
+which grow a block at a time, and an index of eight bytes a row finds them.
+A standard map copies every row when it doubles, and the batch that finds
+it full waits ([decision
+0030](../decisions/0030-five-upgrades-chosen-by-measurement.md)).
+
+What is settled never changes, so it need not stay in memory. With
+`serve --history`, transfers and movements leave it in stretches of 32
+thousand for files that are sorted, written once and merged in the
+background: a log-structured merge tree (O'Neil et al., 1996) whose files
+are B+-trees. Each parent page holds its children's digests, so what is
+read is what was written, up to a checkpoint the signed log names. In a
+page the rows are packed by column, and a column that is the same in all
+of them is written once ([decision
+0031](../decisions/0031-rows-are-packed-by-column.md)). The
+accounts and the open reservations stay in memory, because every transfer
+needs them. A command's reads of the past happen before it changes
+anything, so a disk that fails leaves the book as it was. The files are
+derived: delete them and they are built again from the journal
+([decision 0017](../decisions/0017-settled-history-lives-on-disk.md)).
 
 Expiry deserves a sentence because the property test found a real bug
 there. Events inside one batch get consecutive timestamps, so a deadline
@@ -360,10 +383,10 @@ picks, by seed, between honest reads, honest and invented claims,
 dividends with and without withholding, a dividend misread as a return of
 capital, a fee proposed because a poisoned memo asked for it, a human who
 approves, declines, rubber-stamps or forgets, a clock that leaps past
-every deadline, and a disk that tears or flips bits in the journal. After
-every tick it checks the book's invariants, the audit log, journal replay,
-and whether anything happened that never should. A failing seed replays
-exactly.
+every deadline, and a disk that tears or flips bits in the journal, the
+log and the files of history. After every tick it checks the book's
+invariants, the audit log, journal replay, and whether anything happened
+that never should. A failing seed replays exactly.
 
 To check the simulator itself, we removed the withholding rule from the
 gate and ran it: the first seed failed. A simulator that cannot fail is
@@ -422,10 +445,12 @@ workload, as fast.
   for the flush does not shorten it. io_uring would earn its place with
   direct I/O and a journal preallocated on a fast device, on Linux,
   measured there; none of which this was developed on.
-- **History on disk.** The whole book is in memory and a restart replays
-  the journal, so restart, memory and the longest pause all grow with
-  history. What to do about it is proposed in
-  [0017](../decisions/0017-settled-history-lives-on-disk.md).
+- **History on disk by default.** `serve --history` keeps settled
+  transfers in sorted files and starts from a checkpoint. Without it the
+  whole book is in memory and a restart replays the journal, which is
+  simpler, and quick enough for a book of a few hundred thousand transfers.
+- **A log that need not be read whole.** A restart still audits the signed
+  log from its first entry, and that grows with every answer given.
 - **A custodian's own format.** `serve --office` reads an office from one
   strict JSON file: clients, opening cash and holdings, instruments,
   what the funds hold, and the statement lines and notices since. Turning
