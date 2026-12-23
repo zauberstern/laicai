@@ -36,3 +36,4 @@ superseded by a new page, never edited into agreeing with the present.
 | [0023](0023-other-servers-share-the-door-and-not-the-books-thread.md) | Other servers share the door and not the books' thread |
 | [0030](0030-five-upgrades-chosen-by-measurement.md) | Five upgrades to the book, chosen by measurement |
 | [0031](0031-rows-are-packed-by-column.md) | Rows are packed by column |
+| [0032](0032-where-laicai-still-lost.md) | What to do where laicai still lost |

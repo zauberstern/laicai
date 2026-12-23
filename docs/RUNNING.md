@@ -170,10 +170,18 @@ laicai serve --listen 127.0.0.1:7878 --archive answers.log \
     --journal books.journal --history books.history
 ```
 
-It does not shorten the audit of the signed log, which every start does in
-full and which takes most of the time once the log is long: about 16
-seconds for 1.18 million entries on a four-core machine. The directory can
-be deleted while the server is stopped; it is built again from the journal.
+The signed log is held to its own record at every start. It writes down its
+digest every 2,048 entries, and a start that finds the file unchanged up to
+the last of those checks the signatures after it: 0.2 seconds for a log of
+200,000 answers on a four-core machine. If the file has changed, or an
+earlier version wrote it, all of it is audited, which takes about 5 seconds
+for the same log and once only. `verify-log` always audits all of it.
+
+The history directory can be deleted while the server is stopped; it is
+built again from the journal. The same happens at the first start after an
+upgrade that changes its format. The server says so, takes about a second
+for each million transfers, and keeps the old files until the new ones
+count, so there has to be room for both.
 
 ## What an auditor runs
 
