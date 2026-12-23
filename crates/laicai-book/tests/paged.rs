@@ -7,7 +7,8 @@ use laicai_book::store::disk::{Disk, FileDisk, MemDisk, MemFiles};
 use laicai_book::{
     Account, Book, Command, Journal, Ledger, Mark, MemStorage, Opened, PagedBook, Posting, Transfer,
 };
-use laicai_core::{AccountId, CellId, Digest, TransferId};
+use laicai_core::{AccountId, CellId, TransferId};
+use std::collections::BTreeSet;
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -176,7 +177,7 @@ fn both(commands: &[Command], disk: Arc<dyn Disk>, sizes: Sizes, look_every: usi
         book: mut paged,
         mark,
         ..
-    } = PagedBook::open(disk, sizes, Digest::ZERO).unwrap();
+    } = PagedBook::open(disk, sizes).unwrap();
     assert_eq!(mark, Mark::START);
     let mut plain = Book::new();
     let (mut journal, _) = Journal::open(MemStorage::default()).unwrap();
@@ -317,7 +318,7 @@ fn history_being_cleared_when_the_machine_dies_still_opens() {
         ..Counting::default()
     });
     PagedBook::clear(&*disk).unwrap();
-    let opened = PagedBook::open(disk, SMALL, Digest::ZERO).unwrap();
+    let opened = PagedBook::open(disk, SMALL).unwrap();
     assert_eq!(opened.mark, Mark::START);
 }
 
@@ -332,7 +333,7 @@ fn history_without_an_account_is_not_searched_for_it() {
         cache: 1,
         threads: false,
     };
-    let opened = PagedBook::open(disk.clone(), sizes, Digest::ZERO).unwrap();
+    let opened = PagedBook::open(disk.clone(), sizes).unwrap();
     let mut paged = opened.book;
     let account = |n: u64| AccountId(u128::from(1 + n));
     // Only every second account ever moves.
@@ -392,7 +393,7 @@ fn a_real_directory_does_as_well() {
     drop(whole);
     let Opened {
         book: again, mark, ..
-    } = PagedBook::open(Arc::new(FileDisk::open(&dir).unwrap()), SMALL, Digest::ZERO).unwrap();
+    } = PagedBook::open(Arc::new(FileDisk::open(&dir).unwrap()), SMALL).unwrap();
     assert!(mark.position.commands > 250, "{mark:?}");
     let mut again = again;
     let from = usize::try_from(mark.position.commands).unwrap();
@@ -409,7 +410,7 @@ fn restart(disk: MemFiles, journal: Vec<u8>) -> (PagedBook, u64) {
         book: mut paged,
         mark,
         ..
-    } = PagedBook::open(Arc::new(MemDisk::from(disk)), SMALL, Digest::ZERO).unwrap();
+    } = PagedBook::open(Arc::new(MemDisk::from(disk)), SMALL).unwrap();
     let storage = MemStorage { bytes: journal };
     let (_, found) = Journal::open_from(storage, mark, None).unwrap();
     // One command to a batch here.
@@ -431,7 +432,7 @@ fn a_crash_at_any_step_leaves_the_same_book() {
         });
         let Opened {
             book: mut paged, ..
-        } = PagedBook::open(Arc::new(disk.clone()), SMALL, Digest::ZERO).unwrap();
+        } = PagedBook::open(Arc::new(disk.clone()), SMALL).unwrap();
         let mut plain = Book::new();
         let (mut journal, _) = Journal::open(MemStorage::default()).unwrap();
         for command in &commands {
@@ -474,7 +475,7 @@ fn no_flipped_bit_is_answered_from() {
             book: mut paged,
             mark,
             ..
-        } = PagedBook::open(Arc::new(MemDisk::from(disk)), SMALL, Digest::ZERO)?;
+        } = PagedBook::open(Arc::new(MemDisk::from(disk)), SMALL)?;
         let from = usize::try_from(mark.position.commands).unwrap();
         for command in &commands[from..] {
             paged.execute(command)?;
@@ -504,7 +505,7 @@ fn no_flipped_bit_is_answered_from() {
 fn a_checkpoint_counts_from_when_it_is_published() {
     let commands = history(3, 120);
     let disk = MemDisk::default();
-    let open = || PagedBook::open(Arc::new(disk.clone()), SMALL, Digest::ZERO).unwrap();
+    let open = || PagedBook::open(Arc::new(disk.clone()), SMALL).unwrap();
     let mut paged = open().book;
     let (mut journal, _) = Journal::open(MemStorage::default()).unwrap();
     let mut published = None;
@@ -519,13 +520,43 @@ fn a_checkpoint_counts_from_when_it_is_published() {
         }
         // Somebody else, opening a copy of the directory now.
         let copy = MemDisk::from(disk.files().after_crash(true));
-        let found = PagedBook::open(Arc::new(copy), SMALL, Digest::ZERO).unwrap();
+        let found = PagedBook::open(Arc::new(copy), SMALL).unwrap();
         assert_eq!(found.checkpoint, published);
     }
     assert!(published.is_some());
-    let other = PagedBook::open(Arc::new(disk.clone()), SMALL, Digest([1; 32]));
-    assert!(matches!(
-        other,
-        Err(laicai_book::store::StoreError::OtherBooks)
-    ));
+}
+
+#[test]
+fn transfers_with_low_ids_are_listed_wherever_they_are_kept() {
+    let commands = history(5, 200);
+    let mut memory = Book::new();
+    let (mut paged, mut journal) = (
+        PagedBook::open(Arc::new(MemDisk::default()), SMALL)
+            .unwrap()
+            .book,
+        Journal::open(MemStorage::default()).unwrap().0,
+    );
+    let mut ids = BTreeSet::new();
+    for command in &commands {
+        memory.execute(command);
+        journal.append(command).unwrap();
+        paged.execute(command).unwrap();
+        paged.settle(journal.mark()).unwrap();
+        if let Command::CreateTransfers { transfers, .. } = command {
+            ids.extend(transfers.iter().map(|t| t.id));
+        }
+    }
+    assert!(
+        paged.levels().iter().sum::<usize>() > 0,
+        "{:?}",
+        paged.levels()
+    );
+    let middle = *ids.iter().nth(ids.len() / 2).unwrap();
+    let below: Vec<_> = ids
+        .range(..middle)
+        .filter_map(|id| memory.transfer(*id))
+        .cloned()
+        .collect();
+    assert!(below.len() > 1);
+    assert_eq!(paged.transfers_below(middle).unwrap(), below);
 }

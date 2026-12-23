@@ -1,0 +1,39 @@
+{
+  "servers": {
+    "prices": {
+      "command": [
+        "prices-mcp",
+        "--read-only"
+      ],
+      "clients": "any",
+      "agents": "any",
+      "tools": {
+        "quote": {
+          "pin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "rule": "allow"
+        }
+      }
+    },
+    "mail": {
+      "command": [
+        "mail-mcp"
+      ],
+      "clients": [
+        1
+      ],
+      "agents": [
+        "copilot"
+      ],
+      "tools": {
+        "search": {
+          "pin": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "rule": "allow"
+        },
+        "send": {
+          "pin": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "rule": "review"
+        }
+      }
+    }
+  }
+}

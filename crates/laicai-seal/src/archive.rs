@@ -8,6 +8,8 @@
 //!
 //! Frame: `tag: u8 | len: u32 LE | body`. Entry body: `key: [u8; 32] |
 //! payload`. Head body: `size: u64 | root | fresh | issued_at: u64 | sig`.
+//! A head's tag says how its `fresh` root was computed: 4 for the trie in
+//! use now, 2 for the sorted list the first archives were written with.
 
 use ed25519_dalek::VerifyingKey;
 use laicai_core::Digest;
@@ -17,8 +19,11 @@ use crate::head::{SignedHead, TreeHead};
 use crate::log::leaf;
 use crate::tree::Tree;
 
+// No tag is one flipped bit away from another. The two roots of a log with a
+// single entry are the same, so there only the tag tells the formats apart.
 const ENTRY: u8 = 1;
-const HEAD: u8 = 2;
+const LISTED_HEAD: u8 = 2;
+const HEAD: u8 = 4;
 const HEAD_LEN: u32 = 8 + 32 + 32 + 8 + 64;
 /// A head with its tag and length.
 const HEAD_FRAME: usize = 5 + HEAD_LEN as usize;
@@ -93,7 +98,12 @@ pub enum Frame<'a> {
         payload: &'a [u8],
     },
     /// A signed head, covering every entry before it.
-    Head(SignedHead),
+    Head {
+        /// The head.
+        head: SignedHead,
+        /// Whether its freshness root is the first format's.
+        listed: bool,
+    },
 }
 
 /// Reads the frame at `offset`, returning it and the offset after it.
@@ -108,7 +118,10 @@ fn frame(bytes: &[u8], offset: usize) -> Result<(Frame<'_>, usize), AuditError> 
             key: Digest(body[..32].try_into().map_err(|_| bad)?),
             payload: &body[32..],
         },
-        HEAD if len == HEAD_LEN as usize => Frame::Head(parse_head(body).ok_or(bad)?),
+        HEAD | LISTED_HEAD if len == HEAD_LEN as usize => Frame::Head {
+            head: parse_head(body).ok_or(bad)?,
+            listed: tag == LISTED_HEAD,
+        },
         _ => return Err(bad),
     };
     Ok((frame, offset + 5 + len))
@@ -154,7 +167,7 @@ pub fn signed_prefix(bytes: &[u8]) -> usize {
             break;
         };
         at = next;
-        if matches!(frame, Frame::Head(_)) {
+        if matches!(frame, Frame::Head { .. }) {
             end = at;
         }
     }
@@ -178,7 +191,7 @@ pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError>
     let zeros = bytes.iter().rev().take_while(|b| **b == 0).count();
     if zeros >= UNFILLED
         && let Some(last) = end.checked_sub(HEAD_FRAME)
-        && let Ok((Frame::Head(head), _)) = frame(bytes, last)
+        && let Ok((Frame::Head { head, .. }, _)) = frame(bytes, last)
         && !head.verify(notary)
     {
         // Framed like a head, and its signature never arrived.
@@ -186,7 +199,7 @@ pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError>
     }
     let tail = &bytes[end..];
     let covered = match end.checked_sub(HEAD_FRAME).map(|at| frame(bytes, at)) {
-        Some(Ok((Frame::Head(head), _))) => head.head.size,
+        Some(Ok((Frame::Head { head, .. }, _))) => head.head.size,
         _ => 0,
     };
     let possible = covered..=covered.saturating_add(tail.len() as u64);
@@ -242,9 +255,14 @@ pub(crate) fn rebuild(bytes: &[u8], notary: &VerifyingKey) -> Result<Rebuilt, Au
                     keys.push(key);
                     audit.entries += 1;
                 }
-                (offset, Frame::Head(head)) => {
+                (offset, Frame::Head { head, listed }) => {
                     let h = head.head;
-                    if h.size != tree.len() || h.root != tree.root() || h.fresh != fresh.root() {
+                    let latest = if listed {
+                        fresh.listed_root()
+                    } else {
+                        fresh.root()
+                    };
+                    if h.size != tree.len() || h.root != tree.root() || h.fresh != latest {
                         return Err(AuditError::Mismatch { offset });
                     }
                     audit.heads += 1;

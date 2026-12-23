@@ -90,8 +90,7 @@ impl<S: Storage> DurablePages<S> {
         disk: std::sync::Arc<dyn store::disk::Disk>,
         sizes: store::Sizes,
     ) -> Result<DurablePages<S>, PagesError> {
-        let origin = Position::START.chain;
-        let Opened { mut book, mark, .. } = PagedBook::open(disk, sizes, origin)?;
+        let Opened { mut book, mark, .. } = PagedBook::open(disk, sizes)?;
         let (journal, found) = Journal::open_from(storage, mark, None)?;
         let mut commands = found.commands.iter();
         let mut done = mark.position.commands;

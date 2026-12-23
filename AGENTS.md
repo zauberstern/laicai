@@ -5,7 +5,7 @@ Notes for coding agents (and humans who like checklists).
 ## Shape
 
 A Cargo workspace under `crates/`. `core` is the root. `book`, `lens`,
-`seal` and `flow` depend on it alone and know nothing of each other;
+`seal`, `flow` and `proof` depend on it alone and know nothing of each other;
 `gate` adds `book` and `flow`; `wire` is the only crate that sees them
 all; `sim` drives `wire`; `laicai` is the binary. Keep it that way: a new
 edge between the middle crates needs a reason in the design document. The
@@ -19,6 +19,8 @@ architecture and its reasons: `docs/design/0001-architecture.md`.
 - `make verify` before the pull request if the change touches book, gate,
   flow, seal or wire. Commit first: `make gates` plants defects in the
   tree and takes them out again
+- `scripts/prove.sh <crate>` after touching code with a `proofs.rs` beside
+  it (core, book, seal); it needs Kani and says how to get it
 - `cargo run -p laicai -- demo` to see the whole thing work
 
 ## Done means

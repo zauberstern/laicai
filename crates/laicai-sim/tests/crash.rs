@@ -123,7 +123,7 @@ fn events(archive: &[u8]) -> Vec<Value> {
     archive::frames(archive)
         .filter_map(|frame| match frame.unwrap().1 {
             Frame::Entry { payload, .. } => serde_json::from_slice(payload).ok(),
-            Frame::Head(_) => None,
+            Frame::Head { .. } => None,
         })
         .filter(|entry: &Value| entry["event"].is_string())
         .collect()

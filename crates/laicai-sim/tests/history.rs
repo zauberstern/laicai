@@ -10,8 +10,9 @@ use laicai_core::Digest;
 use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_seal::archive::{self, Frame};
 use laicai_sim::fixture::{self, ADLER};
+use laicai_wire::past::statement;
 use laicai_wire::restart::{History, RestartError, Resumed, restart};
-use laicai_wire::{Gateway, Keys};
+use laicai_wire::{Gateway, Keys, World, office};
 use serde_json::{Value, json};
 
 struct Office {
@@ -37,7 +38,17 @@ fn start_sized(
     history: MemFiles,
     adopt: bool,
 ) -> Result<(Office, Resumed<MemStorage>), RestartError> {
-    let (world, setup) = fixture::office();
+    start_as(fixture::office(), stretch, log, journal, history, adopt)
+}
+
+fn start_as(
+    (world, setup): (World, Vec<Command>),
+    stretch: usize,
+    log: &[u8],
+    journal: &[u8],
+    history: MemFiles,
+    adopt: bool,
+) -> Result<(Office, Resumed<MemStorage>), RestartError> {
     let keys = Keys {
         notary: [1; 32],
         pseudonyms: [2; 32],
@@ -77,6 +88,11 @@ fn start_sized(
 impl Office {
     /// Books one fee of `cents`, in three flushes.
     fn book(&mut self, id: u64, cents: u64) {
+        self.propose(id, cents);
+        self.approve(id);
+    }
+
+    fn propose(&mut self, id: u64, cents: u64) {
         let now = self.gateway.book().clock() + 10;
         self.gateway.advance(now);
         let amount = format!("{}.{:02}", cents / 100, cents % 100);
@@ -85,6 +101,9 @@ impl Office {
         let said = self.gateway.call(Tool::ProposeBooking, &args).unwrap();
         assert_eq!(said["data"]["status"], "reserved", "{said}");
         self.flush();
+    }
+
+    fn approve(&mut self, id: u64) {
         let ben = Actor::Human {
             id: "ben".into(),
             cells: vec![ADLER],
@@ -124,7 +143,7 @@ fn named(log: &[u8]) -> Vec<String> {
     archive::frames(log)
         .filter_map(|frame| match frame.unwrap().1 {
             Frame::Entry { payload, .. } => serde_json::from_slice::<Value>(payload).ok(),
-            Frame::Head(_) => None,
+            Frame::Head { .. } => None,
         })
         .filter_map(|event| Some(event["history"].as_str()?.to_owned()))
         .collect()
@@ -263,4 +282,71 @@ fn an_agent_is_told_the_same_from_the_disk_as_from_memory() {
         in_memory < rows,
         "{rows} rows, {in_memory} of them in memory"
     );
+}
+
+/// The example office, with whatever `change` does to its clients.
+fn example(change: impl FnOnce(&mut Vec<Value>)) -> (World, Vec<Command>) {
+    let file = include_str!("../../../examples/office.json");
+    let mut file: Value = serde_json::from_str(file).unwrap();
+    change(file["clients"].as_array_mut().unwrap());
+    office::load(&file.to_string()).unwrap()
+}
+
+#[test]
+fn an_office_that_has_changed_is_held_to_the_openings_in_its_history() {
+    let new =
+        json!({ "cell": 77, "name": "Haushalt Neu", "base": "EUR", "cash": { "EUR": "5.00" } });
+    let same = || example(|_| ());
+    let grown = || example(|clients| clients.insert(0, new.clone()));
+    let begin =
+        |office, from: &Office| start_as(office, 2, &from.log, from.journal(), from.files(), false);
+
+    let (mut first, _) = start_as(same(), 2, &[], &[], MemFiles::default(), false).unwrap();
+    for n in 0..12 {
+        first.book(7 + n, 1_000 + n);
+    }
+    first.propose(40, 500);
+    let known = first.gateway.book().clock();
+    let told = statement(first.gateway.books(), ADLER, u32::MAX, known).unwrap();
+
+    // Unchanged, it opens nothing again.
+    let (again, up) = begin(same(), &first).unwrap();
+    assert!(up.begun.position.commands > same().1.len() as u64);
+    assert_eq!(again.journal(), first.journal());
+    assert_eq!(again.digest(), first.digest());
+
+    // A client added is opened behind what is there, once.
+    let (mut second, up) = begin(grown(), &again).unwrap();
+    assert!(up.begun.position.commands > 0);
+    assert!(second.journal().starts_with(again.journal()));
+    assert!(second.journal().len() > again.journal().len());
+    let all = statement(
+        second.gateway.books(),
+        laicai_core::CellId(77),
+        u32::MAX,
+        u64::MAX,
+    );
+    assert_eq!(all.unwrap()[0].now, 500);
+    second.flush();
+    let (mut third, up) = begin(grown(), &second).unwrap();
+    assert!(up.begun.position.commands > 0);
+    assert_eq!(third.journal(), second.journal());
+    assert_eq!(third.digest(), second.digest());
+
+    // What was waiting still waits, with its reasons, and history on the
+    // disk says what it said.
+    assert_eq!(third.gateway.waiting(ADLER), first.gateway.waiting(ADLER));
+    let after = statement(third.gateway.books(), ADLER, u32::MAX, known).unwrap();
+    assert_eq!(after, told);
+    third.approve(40);
+
+    // A client who opens otherwise, or is gone, is another office.
+    let gone = example(|clients| drop(clients.remove(1)));
+    let other = example(|clients| clients[0]["cash"]["EUR"] = json!("1.00"));
+    for office in [gone, other] {
+        let Err(RestartError::OtherBooks(why)) = begin(office, &first) else {
+            panic!("it started");
+        };
+        assert!(why.contains("move its directory away"), "{why}");
+    }
 }

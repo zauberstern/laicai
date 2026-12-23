@@ -20,7 +20,7 @@ A receipt carries:
 - an **inclusion proof**: the handful of sibling hashes needed to walk from
   the answer up to the root (about twenty for a million answers);
 - the **signed head** it climbs to;
-- a **freshness proof**: each head also commits to a sorted map from
+- a **freshness proof**: each head also commits to a map from
   question to latest answer, an idea from
   [GlassDB](https://arxiv.org/abs/2207.00944). The receipt shows that its
   answer was the map's entry for its question.

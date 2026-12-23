@@ -3,8 +3,8 @@
 use laicai_core::CellId;
 use laicai_flow::capability::{self, CapabilityError};
 use laicai_flow::{
-    Action, Actor, Circumstances, Confidentiality, Grant, Issuer, Label, Labeled, Policy, Tool,
-    Vault, VaultError,
+    Action, Actor, Circumstances, Confidentiality, Grant, Issuer, Label, Labeled, Policy, Revoked,
+    Tool, Vault, VaultError,
 };
 use proptest::prelude::*;
 
@@ -281,4 +281,76 @@ fn a_reviewers_grant_opens_no_tool_and_an_agents_reviews_nothing() {
     // However many tools an agent is given, reviewing is not among them.
     assert!(!Grant::new("copilot", ADLER, &Tool::ALL, 100, 1).reviews());
     assert!(!Grant::new("copilot", ADLER, &[], 100, 1).reviews());
+}
+
+#[test]
+fn a_deployments_own_policy_cannot_lower_the_floor() {
+    let anything_goes = Policy::with_rules("permit (principal, action, resource);").unwrap();
+    let (mine, other) = (CellId(1), CellId(2));
+    let agent = Actor::Agent {
+        id: "copilot".into(),
+        cell: mine,
+    };
+    let ben = Actor::Human {
+        id: "ben".into(),
+        cells: vec![mine],
+    };
+    let plain = Circumstances::default();
+    let allowed = |who: &Actor, what, cell, why: &Circumstances| {
+        anything_goes.decide(who, what, cell, why).allowed
+    };
+    assert!(allowed(&agent, Action::ReadNav, mine, &plain));
+    assert!(!allowed(&agent, Action::PostBooking, mine, &plain));
+    assert!(!allowed(&agent, Action::RevealMemo, mine, &plain));
+    for who in [&agent, &ben] {
+        assert!(!allowed(who, Action::ReadNav, other, &plain), "{who:?}");
+    }
+    assert!(!allowed(&ben, Action::PostBooking, other, &plain));
+    let own = Circumstances {
+        proposer: Some(ben.clone()),
+        ..plain.clone()
+    };
+    assert!(!allowed(&ben, Action::PostBooking, mine, &own));
+    let unread = Circumstances {
+        proposer: Some(agent.clone()),
+        steered_by_untrusted: true,
+        reviewed: false,
+    };
+    assert!(!allowed(&ben, Action::PostBooking, mine, &unread));
+
+    // Fewer rules are fewer permissions, down to none at all.
+    let nothing = Policy::with_rules("").unwrap();
+    assert!(
+        !nothing
+            .decide(&agent, Action::ReadNav, mine, &plain)
+            .allowed
+    );
+    assert!(Policy::with_rules("permit (principal, action").is_err());
+}
+
+#[test]
+fn a_token_is_revoked_by_what_it_grants_and_not_by_how_it_is_spelled() {
+    let issuer = Issuer::from_seed(&[7; 32]);
+    let grant = |nonce| Grant::new("copilot", CellId(1), &Tool::ALL, 1_000, nonce);
+    let token = issuer.issue(&grant(1));
+    let shouted = format!("lcap1.{}", token["lcap1.".len()..].to_uppercase());
+    let same = capability::verify(&shouted, &issuer.public(), 1).unwrap();
+    assert_eq!(same.id(), grant(1).id());
+    assert_eq!(capability::id_of(&token), Some(grant(1).id()));
+    assert_eq!(capability::id_of(&shouted), Some(grant(1).id()));
+
+    let list = format!(
+        "# stolen laptop\n\ntoken {}\nholder  temp agent \n",
+        grant(1).id()
+    );
+    let revoked = Revoked::parse(&list).unwrap();
+    assert!(revoked.covers(&same));
+    assert!(!revoked.covers(&grant(2)));
+    assert!(revoked.covers(&Grant::reviewer("temp agent", CellId(9), 5, 5)));
+
+    // A line that cannot be read may be the one that mattered.
+    for bad in ["token 12ab", "holder ", "tokn abc", &grant(1).id().to_hex()] {
+        let error = Revoked::parse(&format!("# list\n{bad}\n")).unwrap_err();
+        assert!(error.contains("line 2"), "{error}");
+    }
 }

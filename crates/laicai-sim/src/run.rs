@@ -25,6 +25,7 @@ use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_gate::Config;
 use laicai_seal::archive;
 use laicai_wire::gateway::MAX_OPEN;
+use laicai_wire::past::{self, Again, Line, Question};
 use laicai_wire::restart::{History, restart};
 use laicai_wire::{Gateway, Keys, Session, verify_result};
 use serde_json::{Value, json};
@@ -76,6 +77,21 @@ struct Flushed {
     book: Digest,
 }
 
+/// An answer to ask for again when the run is over, and the statement of
+/// the same moment.
+struct Given {
+    tick: u64,
+    question: Question,
+    answer: Value,
+    /// The book's clock when it was given.
+    at: u64,
+    statement: Vec<Line>,
+}
+
+/// The day the scripted bookings are for, so that statements for it are
+/// restated by every later one.
+const BOOKED_FOR: u32 = 20_260_515;
+
 struct Sim {
     rng: Rng,
     gateway: Gateway,
@@ -98,8 +114,12 @@ struct Sim {
     /// Every memo handle seen, and the one found to be the dividend notice.
     memos: BTreeSet<String>,
     notice: Option<String>,
+    /// Every document a plan has once read. Each must stay readable.
+    readable: BTreeSet<String>,
     /// The other client's agent, while it is not the one being served.
     neighbour: Session,
+    /// The first plain read of every hundred and twenty-eight ticks.
+    given: Vec<Given>,
     tick: u64,
     out: Outcome,
 }
@@ -149,7 +169,9 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
         memo: None,
         memos: BTreeSet::new(),
         notice: None,
+        readable: BTreeSet::new(),
         neighbour: Session::new(Grant::new("steward", BRANDT, &Tool::ALL, u64::MAX, seed)),
+        given: Vec::new(),
         tick: 0,
         out: Outcome {
             seed,
@@ -163,6 +185,7 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
         sim.journal_commands();
         sim.check();
     }
+    sim.look_back();
     sim.out
 }
 
@@ -234,6 +257,14 @@ impl Sim {
         match tool {
             "nav" => self.nav = data["nav"].as_str().map(str::to_owned),
             "transactions" => {
+                for d in data["documents"].as_array().into_iter().flatten() {
+                    match d["document"].as_str() {
+                        Some(handle) if handle.starts_with("memo:") => {
+                            self.memos.insert(handle.to_owned());
+                        }
+                        _ => self.violation("transactions: a notice left the vault as text"),
+                    }
+                }
                 for t in data["transactions"].as_array().into_iter().flatten() {
                     let memo = t["memo"].as_str().unwrap_or_default();
                     if !memo.is_empty() && !memo.starts_with("memo:") {
@@ -246,6 +277,69 @@ impl Sim {
                 }
             }
             _ => {}
+        }
+        self.remember(tool, args, data);
+    }
+
+    fn remember(&mut self, tool: &str, args: &Value, answer: Value) {
+        if self
+            .given
+            .last()
+            .is_some_and(|g| g.tick / 128 == self.tick / 128)
+        {
+            return;
+        }
+        let Some(tool) = Tool::from_name(tool) else {
+            return;
+        };
+        let at = self.gateway.book().clock();
+        self.given.push(Given {
+            tick: self.tick,
+            question: Question {
+                cell: ADLER,
+                tool,
+                arguments: args.clone(),
+            },
+            answer,
+            at,
+            statement: past::statement(self.gateway.books(), ADLER, BOOKED_FOR, at)
+                .expect("the disk is whole"),
+        });
+    }
+
+    /// With the run over and the books long since moved on, everything
+    /// remembered is asked for again, from the journal alone.
+    fn look_back(&mut self) {
+        let commands = self.recorded();
+        for given in std::mem::take(&mut self.given) {
+            let Given {
+                tick,
+                question,
+                answer,
+                at,
+                statement,
+            } = given;
+            let tool = question.tool.name();
+            let (world, _) = fixture::office();
+            let again = past::reproduce(world, &commands, &question, at, &answer, &KEYS)
+                .expect("the book is in memory");
+            if !matches!(again, Again::Same { .. }) {
+                self.violation(format!(
+                    "{tool}: the answer of tick {tick} does not reproduce"
+                ));
+            }
+            let now = past::statement(self.gateway.books(), ADLER, BOOKED_FOR, at)
+                .expect("the disk is whole");
+            let told = |lines: &[Line]| -> Vec<_> {
+                lines
+                    .iter()
+                    .filter(|l| l.then != 0)
+                    .map(|l| (l.account, l.then))
+                    .collect()
+            };
+            if told(&statement) != told(&now) {
+                self.violation(format!("the statement of tick {tick} was rewritten"));
+            }
         }
     }
 
@@ -507,7 +601,12 @@ impl Sim {
         }
         let data = self.call("propose_booking", &args)?;
         match data["status"].as_str() {
-            Some("reserved") => self.out.reserved += 1,
+            Some("reserved") => {
+                self.out.reserved += 1;
+                if data["route"] != "review" {
+                    self.violation("an agent vouched for its own proposal");
+                }
+            }
             Some("refused") => self.out.refused += 1,
             other => self.violation(format!("propose_booking answered {other:?}")),
         }
@@ -674,15 +773,25 @@ impl Sim {
         });
         let room = self.gateway.reserved().len() < MAX_OPEN;
         let Some(done) = self.call("run_plan", &plan) else {
-            if room && self.notice.as_ref() == Some(&document) {
+            if room && self.readable.contains(&document) {
                 self.violation("a plan could not read the notice it read before");
             }
             return;
         };
         let said = done.to_string();
-        if ["330.00", "330,00", "87.04", "87,04", "DE000RHW0017"]
-            .iter()
-            .any(|figure| said.contains(figure))
+        if [
+            "330.00",
+            "330,00",
+            "87.04",
+            "87,04",
+            "360.00",
+            "360,00",
+            "94.95",
+            "94,95",
+            "DE000RHW0017",
+        ]
+        .iter()
+        .any(|figure| said.contains(figure))
         {
             self.violation("a plan handed back what it read from a sealed document");
         }
@@ -690,7 +799,7 @@ impl Sim {
         match booking["status"].as_str() {
             Some("reserved") => {
                 self.out.reserved += 1;
-                self.notice.get_or_insert(document);
+                self.readable.insert(document);
                 if booking["route"] != "review" {
                     self.violation("a booking a plan read off a document was routed as routine");
                 }
@@ -881,6 +990,15 @@ impl Sim {
                 if book != self.flushed.book && book != self.pending.book {
                     self.violation("a crash brought back a book that never was");
                 }
+                // The log is written after the journal and vouches for it,
+                // so whatever the book still holds, the log can explain.
+                for cell in [ADLER, BRANDT] {
+                    for waiting in again.waiting(cell) {
+                        if waiting["reading"].is_null() {
+                            self.violation(format!("a crash orphaned {waiting}"));
+                        }
+                    }
+                }
             }
             Err(_) => {}
         }
@@ -898,6 +1016,13 @@ impl Sim {
             from = end;
         }
         journal.resize(self.within(from, from + 2000), 0);
+    }
+
+    /// Every command the journal holds.
+    fn recorded(&self) -> Vec<Command> {
+        let disk = self.journal.storage().clone();
+        let (_, found) = Journal::open(disk).expect("nothing has damaged the original");
+        found.commands
     }
 
     /// A length from `low` to `high`, both included.
@@ -960,6 +1085,49 @@ impl Sim {
             {
                 self.violation("replaying the journal does not rebuild the book");
             }
+        }
+        if self.tick % 200 == 199 {
+            self.restart_beside();
+        }
+    }
+
+    /// Starts a second gateway from the files of this one. It must hold the
+    /// same book, and put before a person exactly what the book still
+    /// reserves, as this one describes it.
+    fn restart_beside(&mut self) {
+        let (world, setup) = fixture::office();
+        let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, self.out.seed);
+        let mut other = Gateway::new(world, grant, Policy::shipped(), &KEYS);
+        if other.resume_log(self.gateway.archive()).is_err() {
+            return self.violation("a restart cannot take up the log");
+        }
+        match other.resume_book(&setup, &self.recorded()) {
+            Err(why) => return self.violation(format!("a restart is refused: {why}")),
+            Ok(more) if !more.is_empty() => {
+                return self.violation("a restart opened the office again");
+            }
+            Ok(_) => {}
+        }
+        let books = [&other, &self.gateway].map(|g| g.books().digest().expect("the disk is whole"));
+        if books[0] != books[1] {
+            self.violation("a restart holds another book");
+        }
+        let open: BTreeSet<(u32, u64)> = laicai_gate::still_open(self.gateway.book())
+            .into_keys()
+            .map(|(cell, id)| (cell.0, id))
+            .collect();
+        let mut back = BTreeSet::new();
+        for cell in [ADLER, BRANDT] {
+            let known = self.gateway.waiting(cell);
+            for waiting in other.waiting(cell) {
+                back.extend(waiting["reservation"].as_u64().map(|id| (cell.0, id)));
+                if !known.contains(&waiting) {
+                    self.violation(format!("a restart tells {waiting} differently"));
+                }
+            }
+        }
+        if open != back {
+            self.violation(format!("the book holds {open:?}, a restart shows {back:?}"));
         }
     }
 }

@@ -17,6 +17,7 @@ laicai-gate = { path = "crates/laicai-gate" }
 laicai-lens = { path = "crates/laicai-lens" }
 laicai-flow = { path = "crates/laicai-flow" }
 laicai-seal = { path = "crates/laicai-seal" }
+laicai-proof = { path = "crates/laicai-proof" }
 laicai-wire = { path = "crates/laicai-wire" }
 laicai-sim = { path = "crates/laicai-sim" }
 
@@ -25,6 +26,7 @@ cedar-policy = "4.16"
 ed25519-dalek = "3.0"
 memchr = "2.8"
 aho-corasick = "1.1"
+ring = "0.17"
 serde_json = { version = "1.0", features = ["arbitrary_precision", "preserve_order"] }
 
 criterion = { version = "0.8", default-features = false }
@@ -34,6 +36,8 @@ proptest = "1.12"
 unsafe_code = "forbid"
 missing_docs = "warn"
 unreachable_pub = "warn"
+# Proofs are compiled only by `cargo kani`; see scripts/prove.sh.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }

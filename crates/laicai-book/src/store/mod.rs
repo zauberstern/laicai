@@ -58,8 +58,6 @@ pub enum StoreError {
         /// The page in it.
         page: u64,
     },
-    /// The history is that of other books.
-    OtherBooks,
     /// An earlier write failed; nothing further is accepted.
     Poisoned,
 }
@@ -72,10 +70,6 @@ impl std::fmt::Display for StoreError {
                 f,
                 "history damaged at page {page} of {file}; move its directory away, and it is \
                  built again from the journal"
-            ),
-            StoreError::OtherBooks => f.write_str(
-                "this history belongs to different books; move its directory away, and one is \
-                 built from the journal",
             ),
             StoreError::Poisoned => f.write_str("history closed by an earlier failure"),
         }
@@ -235,8 +229,6 @@ pub(crate) struct Store {
     spent: Vec<u64>,
     /// Files the unpublished one does not name.
     unnamed: Vec<u64>,
-    /// Which books these are.
-    origin: Digest,
     /// The checkpoint a restart would begin at.
     published: Option<Digest>,
     /// A checkpoint written and not yet given its name.
@@ -284,16 +276,12 @@ impl Store {
     pub(crate) fn open(
         disk: Arc<dyn Disk>,
         sizes: Sizes,
-        origin: Digest,
     ) -> Result<(Store, Option<Found>), StoreError> {
         let found = Checkpoint::read(&*disk)?;
         let (mut history, mut changed) = ([const { Vec::new() }; 2], Vec::new());
         let mut next = 0;
         let mut book = None;
         if let Some((checkpoint, digest)) = found {
-            if checkpoint.origin != origin {
-                return Err(StoreError::OtherBooks);
-            }
             for run in checkpoint
                 .history
                 .iter()
@@ -351,7 +339,6 @@ impl Store {
             next,
             spent: Vec::new(),
             unnamed: Vec::new(),
-            origin,
             published: book.as_ref().map(|found: &Found| found.digest),
             unpublished: None,
             unwanted: Vec::new(),
@@ -457,7 +444,6 @@ impl Store {
         self.accounts.push(accounts.wait(&*self.disk)?);
         let frozen = book.frozen().expect("held until now");
         let digest = Checkpoint {
-            origin: self.origin,
             mark,
             clock: frozen.clock,
             recorded: frozen.segment.base + frozen.segment.postings().len() as u64,

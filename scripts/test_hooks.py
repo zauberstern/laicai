@@ -94,6 +94,17 @@ with tempfile.TemporaryDirectory() as scratch:
     git(repo, "commit", "-qam", "hide it")
     expect("committing the change does not hide it", 2, stop(CLIPPY_SAYS="warning: no"))
     expect("the fixed tree passes", 0, stop())
+    # An edit of the same size in the same instant as the commit: git can
+    # only tell by the index being no newer than the file.
+    source, index = repo / "crates/a.rs", repo / ".git/index"
+    git(repo, "config", "core.trustctime", "false")
+    then = source.stat().st_mtime_ns - 60 * 10**9
+    os.utime(source, ns=(then, then))
+    git(repo, "add", "-A")
+    source.write_text("fn x() {}\n")
+    for path in (source, index):
+        os.utime(path, ns=(then, then))
+    expect("an edit too quick for git's clock is still seen", 2, stop(CLIPPY_SAYS="warning: no"))
     for lint in ("#[allow(dead_code)]", "#[expect(dead_code)]", "#[cfg_attr(test, allow(dead_code))]"):
         (repo / "crates/new.rs").write_text(f"{lint}\nfn d() {{}}\n")
         expect(f"{lint} in a new file is refused", 2, stop())

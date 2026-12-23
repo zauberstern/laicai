@@ -47,15 +47,13 @@ impl From<Book> for PagedBook {
 
 impl PagedBook {
     /// Opens the history in `disk`. An empty directory is an empty book at
-    /// the journal's start. `origin` says which books these are, and is the
-    /// journal's chain after the commands that opened them.
+    /// the journal's start.
     ///
     /// # Errors
     ///
-    /// If something there is not what was written, or is of other books. The
-    /// directory can then be moved away and built again from the journal.
-    pub fn open(disk: Arc<dyn Disk>, sizes: Sizes, origin: Digest) -> Result<Opened, StoreError> {
-        let (store, found) = Store::open(disk, sizes, origin)?;
+    /// If something there is not what was written. The directory can then be moved away and built again from the journal.
+    pub fn open(disk: Arc<dyn Disk>, sizes: Sizes) -> Result<Opened, StoreError> {
+        let (store, found) = Store::open(disk, sizes)?;
         let checkpoint = found.as_ref().map(|f| f.digest);
         let (mut book, mark) =
             found.map_or_else(|| (Book::new(), Mark::START), |f| (f.book, f.mark));
@@ -236,12 +234,16 @@ impl PagedBook {
         self.all(Table::Movements, memory)
     }
 
-    /// As [`Book::digest`], and equal to it for the same commands. Reads all
-    /// of history.
-    pub fn digest(&self) -> Result<Digest, StoreError> {
+    /// Every transfer in id order. Of those in memory, only the ones that
+    /// `wanted` picks.
+    fn settled(
+        &self,
+        wanted: impl Fn(&Settled) -> bool,
+    ) -> Result<impl Iterator<Item = Result<Settled, StoreError>>, StoreError> {
         let mut memory: Vec<Row> = self
             .stretches()
             .flat_map(crate::book::Segment::settled)
+            .filter(|s| wanted(s))
             .map(|s| {
                 let key = s.transfer.id.0.to_be_bytes();
                 let mut value = W(Vec::new());
@@ -250,9 +252,24 @@ impl PagedBook {
             })
             .collect();
         memory.sort_unstable();
-        let transfers = self.all(Table::Transfers, memory)?;
+        let rows = self.all(Table::Transfers, memory)?;
+        Ok(rows.map(|row| row.map(|(key, value)| run::settled((&key, &value)))))
+    }
+
+    /// The transfers whose ids come before `end`, in id order. Reads no
+    /// others, so those with low ids can be had from a book of any size.
+    pub fn transfers_below(&self, end: TransferId) -> Result<Vec<Transfer>, StoreError> {
+        let within =
+            |s: &Result<Settled, StoreError>| s.as_ref().map_or(true, |s| s.transfer.id < end);
+        let rows = self.settled(|s| s.transfer.id < end)?.take_while(within);
+        rows.map(|row| row.map(|s| s.transfer)).collect()
+    }
+
+    /// As [`Book::digest`], and equal to it for the same commands. Reads all
+    /// of history.
+    pub fn digest(&self) -> Result<Digest, StoreError> {
         self.book.digest_of(
-            transfers.map(|row| row.map(|(key, value)| run::settled((&key, &value)))),
+            self.settled(|_| true)?,
             self.movements()?
                 .map(|row| row.map(|(key, value)| run::movement((&key, &value)))),
         )

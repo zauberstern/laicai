@@ -25,9 +25,6 @@ const MAGIC: u32 = u32::from_le_bytes(*b"LCK1");
 /// See the module.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Checkpoint {
-    /// Which books these are: the journal's chain after the commands that
-    /// opened them.
-    pub(crate) origin: Digest,
     pub(crate) mark: Mark,
     pub(crate) clock: u64,
     pub(crate) recorded: u64,
@@ -45,7 +42,6 @@ impl Checkpoint {
     fn encode(&self) -> Vec<u8> {
         let mut w = W(Vec::new());
         w.u32(MAGIC);
-        w.0.extend_from_slice(&self.origin.0);
         w.u64(self.mark.position.commands);
         w.0.extend_from_slice(&self.mark.position.chain.0);
         w.u64(self.mark.offset);
@@ -90,7 +86,6 @@ impl Checkpoint {
             return None;
         }
         let mut checkpoint = Checkpoint {
-            origin: Digest(r.take()?),
             mark: Mark {
                 position: Position {
                     commands: r.u64()?,

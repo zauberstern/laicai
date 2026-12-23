@@ -23,8 +23,9 @@ agent, a receipt that verifies for something not served, a log rewritten
 undetected, a crash that invents or loses an acknowledged command. Also
 panics or unbounded resource use triggered by input.
 
-[`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) lists what is out of scope.
+[`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) lists what is out of scope,
+and [`docs/AUDIT.md`](docs/AUDIT.md) says where we would start.
 
 ## Supported versions
 
-Before 1.0, only the latest release receives fixes.
+There is no release yet; until there is, only `main` receives fixes.

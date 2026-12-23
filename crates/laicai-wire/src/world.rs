@@ -61,9 +61,21 @@ pub struct Client {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Annotation {
     /// Counterparty account number. Sensitive; pseudonymised on the way out.
-    pub counterparty: String,
+    pub counterparty: Option<String>,
     /// Free text. Untrusted; sealed in the vault on the way out.
-    pub memo: String,
+    pub memo: Option<String>,
+}
+
+/// A notice somebody sent about a client's assets. Nothing is booked for
+/// it: that is for an agent to propose and a person to post.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Document {
+    /// The day it came, as `yyyymmdd`.
+    pub date: u32,
+    /// The bank that sent it, where that is known.
+    pub custodian: Option<CustodianId>,
+    /// What it says. Untrusted; sealed in the vault on the way out.
+    pub text: String,
 }
 
 /// What a portfolio was worth at one close, and what the client moved.
@@ -146,6 +158,8 @@ pub struct World {
     pub custodians: BTreeMap<CustodianId, String>,
     /// Custodian annotations on transfers.
     pub annotations: BTreeMap<TransferId, Annotation>,
+    /// Notices received, by the client they concern.
+    pub documents: BTreeMap<CellId, Vec<Document>>,
     /// The ledger.
     pub book: PagedBook,
 }

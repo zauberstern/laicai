@@ -99,6 +99,19 @@ pin = " if *approved == pin(&tool)"
 with without(ROOT / "crates/laicai-wire/src/proxy.rs", pin):
     expect("a rewritten tool description gets through without the pin check", False, run(*attacks).returncode == 0)
 
+print("The recheck")
+proof = ("cargo", "test", "--quiet", "-p", "laicai-proof")
+expect("the clean crate passes", True, run(*proof).returncode == 0)
+# Believe a pack that leaves out one of the client's banks.
+missed = """    if let Some((keeper, account)) = register.difference(&inputs.statements).next() {
+        return Err(Refused::MissingStatement(format!(
+            "{client} lists account {account} at {keeper}, and there is no statement for it"
+        )));
+    }
+"""
+with without(ROOT / "crates/laicai-proof/src/recheck.rs", missed):
+    expect("a left-out bank goes unnoticed without the register check", False, run(*proof).returncode == 0)
+
 print()
 if failures:
     sys.exit(f"{failures} gate(s) cannot fail")
