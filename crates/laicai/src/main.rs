@@ -8,6 +8,8 @@
 //! laicai sim --seeds 1000           run the deterministic simulator
 //! laicai verify-log <archive> --notary <hex>
 //! laicai check-journal <journal>    replay a journal and digest its book
+//! laicai report --journal <file>    a client's balances on a day, as known then
+//! laicai reproduce <archive>        ask an archived question again, and compare
 //! laicai check-office <file>        read an office file and say what is in it
 //! laicai follow --to <directory>    keep a checked copy of a journal and archive
 //! laicai proxy --pins <file> -- <server>   stand in front of another MCP server
@@ -35,6 +37,7 @@ mod demo;
 mod follow;
 mod listen;
 mod load;
+mod past;
 mod proxy;
 
 const USAGE: &str = "\
@@ -53,14 +56,18 @@ usage:
   laicai verify-log <archive> --notary <hex public key>
   laicai witness <archive> --notary <hex public key> --state <path>
   laicai check-journal <journal>
+  laicai report --journal <path> --cell <id> [--office <file>] [--on <yyyy-mm-dd>]
+                [--known-at <yyyy-mm-dd | seconds>]
+  laicai reproduce <archive> --entry <n> --notary <hex public key> --journal <path>
+                [--office <file>] [--cell <id> --tool <name> [--arguments <json>]]
   laicai check-office <file>
   laicai follow --to <directory> [--journal <path>] [--archive <path> --notary <hex public key>]
                 [--every <seconds>]
   laicai proxy --pin -- <server command>
   laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] -- <server command>
 
-keys come from LAICAI_ISSUER_SEED, LAICAI_NOTARY_SEED and, for serve,
-LAICAI_PSEUDONYM_SEED; a witness signs with LAICAI_WITNESS_SEED
+keys come from LAICAI_ISSUER_SEED, LAICAI_NOTARY_SEED and, for serve and
+for reproducing transactions, LAICAI_PSEUDONYM_SEED; a witness signs with LAICAI_WITNESS_SEED
 (64 hex digits each).
 `--demo-keys` uses fixed, public test keys instead; never in production.
 ";
@@ -77,6 +84,8 @@ fn main() -> ExitCode {
         Some("verify-log") => verify_log(&args[1..]),
         Some("witness") => witness(&args[1..]),
         Some("check-journal") => check_journal(&args[1..]),
+        Some("report") => past::report(&args[1..]),
+        Some("reproduce") => past::reproduce(&args[1..]),
         Some("check-office") => check_office(&args[1..]),
         Some("follow") => follow(&args[1..]),
         Some("proxy") => proxy::run(&args[1..]),

@@ -1,0 +1,239 @@
+//! What the books said before can be said again: a statement as it was
+//! known at the time, and an answer an agent was once given.
+
+use laicai_book::{Command, Transfer, code};
+use laicai_core::{Currency, Rounding, TransferId};
+use laicai_flow::{Actor, Grant, Policy, Tool};
+use laicai_gate::chart;
+use laicai_sim::fixture::{self, ADLER, BRANDT};
+use laicai_wire::past::{Again, Question, reproduce, statement};
+use laicai_wire::{Gateway, Keys};
+use serde_json::{Value, json};
+
+const KEYS: Keys = Keys {
+    notary: [1; 32],
+    pseudonyms: [2; 32],
+};
+
+/// An office, everything its book was ever told, and its agent.
+struct Office {
+    gateway: Gateway,
+    journal: Vec<Command>,
+}
+
+impl Office {
+    fn open() -> Office {
+        let (world, journal) = fixture::office();
+        let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, 1);
+        Office {
+            gateway: Gateway::new(world, grant, Policy::shipped(), &KEYS),
+            journal,
+        }
+    }
+
+    /// Asks as an agent would at `now`, and returns the answer.
+    fn ask(&mut self, now: u64, tool: Tool, arguments: &Value) -> Value {
+        self.gateway.advance(now);
+        let answer = self.gateway.call(tool, arguments).unwrap();
+        self.journal.extend(self.gateway.drain_commands());
+        answer["data"].clone()
+    }
+
+    /// Books a fee of ten euros, proposed and approved.
+    fn fee(&mut self, now: u64, id: u64) {
+        let fee = json!({ "kind": "fee", "currency": "EUR", "amount": "10.00", "effective": "2026-06-02" });
+        let args = json!({ "id": id, "reading": fee, "second_reading": fee });
+        assert_eq!(
+            self.ask(now, Tool::ProposeBooking, &args)["status"],
+            "reserved"
+        );
+        let ben = Actor::Human {
+            id: "ben".into(),
+            cells: vec![ADLER],
+        };
+        self.gateway.decide(id, &ben, true, true).unwrap();
+        self.journal.extend(self.gateway.drain_commands());
+    }
+
+    fn again(&self, now: u64, tool: Tool, arguments: &Value, answer: &Value) -> Again {
+        let question = Question {
+            cell: ADLER,
+            tool,
+            arguments: arguments.clone(),
+        };
+        reproduce(
+            fixture::office().0,
+            &self.journal,
+            &question,
+            now,
+            answer,
+            &KEYS,
+        )
+    }
+}
+
+/// Every tool the books alone can answer for, with arguments.
+fn questions() -> Vec<(Tool, Value)> {
+    vec![
+        (Tool::Nav, json!({})),
+        (Tool::Custody, json!({})),
+        (
+            Tool::Reconcile,
+            json!({ "custodian": 0, "positions": [], "cash": [] }),
+        ),
+        (Tool::PrivateAssets, json!({})),
+        (Tool::Overview, json!({})),
+        (Tool::Breakdown, json!({ "by": "country" })),
+        (Tool::Performance, json!({ "method": "time_weighted" })),
+        (
+            Tool::CheckTrade,
+            json!({ "isin": "DE000RHW0017", "amount": "5000.00" }),
+        ),
+        (Tool::Exposure, json!({ "top": 5 })),
+        (Tool::Transactions, json!({ "limit": 10 })),
+    ]
+}
+
+#[test]
+fn an_answer_is_reproduced_from_the_journal_after_the_books_have_moved_on() {
+    let mut office = Office::open();
+    let mut given = Vec::new();
+    // The same questions before a booking, in the very second of it, and
+    // after it.
+    for now in [10_000, 20_000, 30_000] {
+        for (tool, arguments) in questions() {
+            let answer = office.ask(now, tool, &arguments);
+            given.push((now, tool, arguments, answer));
+        }
+        office.fee(now, now);
+    }
+    // The books really did move: the first and last answers differ.
+    assert_ne!(given[0].3["cash"], given[20].3["cash"]);
+
+    for (now, tool, arguments, answer) in &given {
+        let again = office.again(*now, *tool, arguments, answer);
+        assert!(
+            matches!(again, Again::Same { .. }),
+            "{} at {now}: {again:?}",
+            tool.name()
+        );
+    }
+}
+
+#[test]
+fn a_changed_answer_or_another_price_does_not_reproduce() {
+    let mut office = Office::open();
+    let nav = office.ask(10_000, Tool::Nav, &json!({}));
+
+    let mut forged = nav.clone();
+    forged["cash"] = json!("1.00");
+    let Again::Different { instead: Ok(books) } =
+        office.again(10_000, Tool::Nav, &json!({}), &forged)
+    else {
+        panic!("a forged answer reproduced");
+    };
+    assert_eq!(books, nav);
+
+    // What became true later was not true then.
+    office.fee(20_000, 1);
+    let later = office.ask(30_000, Tool::Nav, &json!({}));
+    assert_ne!(later["cash"], nav["cash"]);
+    let mut early = later;
+    early["as_of"] = nav["as_of"].clone();
+    let again = office.again(10_000, Tool::Nav, &json!({}), &early);
+    assert!(matches!(again, Again::Different { .. }), "{again:?}");
+
+    let (mut world, _) = fixture::office();
+    for instrument in world.instruments.values_mut() {
+        instrument.price = instrument
+            .price
+            .scale(laicai_core::Ppb::percent(110), Rounding::HalfEven)
+            .unwrap();
+    }
+    let question = Question {
+        cell: ADLER,
+        tool: Tool::Nav,
+        arguments: json!({}),
+    };
+    let again = reproduce(world, &office.journal, &question, 10_000, &nav, &KEYS);
+    assert!(matches!(again, Again::Different { .. }), "{again:?}");
+}
+
+#[test]
+fn what_the_books_alone_cannot_answer_is_said_to_be_so() {
+    let mut office = Office::open();
+    let checked = office.ask(
+        10_000,
+        Tool::VerifyClaims,
+        &json!({ "text": "4,6 Mio. Euro" }),
+    );
+    let args = json!({ "text": "4,6 Mio. Euro" });
+    assert_eq!(
+        office.again(10_000, Tool::VerifyClaims, &args, &checked),
+        Again::NotFromTheBooks
+    );
+    // A journal that stops short of the answer is not evidence against it.
+    let nav = office.ask(20_000, Tool::Nav, &json!({}));
+    office.journal.pop();
+    assert_eq!(
+        office.again(20_000, Tool::Nav, &json!({}), &nav),
+        Again::TooEarly
+    );
+}
+
+#[test]
+fn a_question_is_recognised_by_the_key_its_answer_is_filed_under() {
+    let mut office = Office::open();
+    let result = office.gateway.call(Tool::Exposure, &json!({ "top": 5 }));
+    let key = result.unwrap()["receipt"]["key"].clone();
+    let key = laicai_core::Digest::from_hex(key.as_str().unwrap()).unwrap();
+    let asked = |cell, tool, arguments| Question {
+        cell,
+        tool,
+        arguments,
+    };
+    assert!(asked(ADLER, Tool::Exposure, json!({ "top": 5 })).is(&key));
+    assert!(!asked(ADLER, Tool::Exposure, json!({ "top": 6 })).is(&key));
+    assert!(!asked(ADLER, Tool::Nav, json!({ "top": 5 })).is(&key));
+    assert!(!asked(BRANDT, Tool::Exposure, json!({ "top": 5 })).is(&key));
+}
+
+#[test]
+fn a_statement_reads_the_same_after_the_day_it_is_for_was_restated() {
+    let mut office = Office::open();
+    office.gateway.advance(10_000);
+    let reported_at = office.gateway.book().clock();
+    let day = 20_260_331;
+    let before = statement(office.gateway.book(), ADLER, day, reported_at);
+    let cash = chart::cash(ADLER, Currency::EUR);
+    let of = |lines: &[laicai_wire::past::Line]| *lines.iter().find(|l| l.account == cash).unwrap();
+    assert_eq!(of(&before).then, of(&before).now);
+
+    // In April a payment of 5.00 turns up that belonged in March, and one
+    // of 7.00 arrives that belongs to April.
+    let ledger = laicai_book::Ledger::currency(Currency::EUR);
+    let capital = chart::account(ADLER, ledger, code::CAPITAL, 0);
+    let late = |id, amount, effective| {
+        Transfer::new(TransferId(id), capital, cash, amount, ledger, effective)
+    };
+    let reply = office.gateway.execute(Command::CreateTransfers {
+        now: 20_000,
+        transfers: vec![
+            late(u128::MAX, 500, 20_260_330),
+            late(u128::MAX - 1, 700, 20_260_401),
+        ],
+    });
+    assert!(reply.transfer_errors.is_empty(), "{reply:?}");
+
+    let after = statement(office.gateway.book(), ADLER, day, reported_at);
+    assert_eq!(of(&after).then, of(&before).then);
+    assert_eq!(of(&after).now, of(&before).then + 500);
+    let today = statement(office.gateway.book(), ADLER, u32::MAX, u64::MAX);
+    assert_eq!(of(&today).then, of(&before).then + 1200);
+    // Another client's statement did not notice.
+    assert!(
+        statement(office.gateway.book(), BRANDT, day, reported_at)
+            .iter()
+            .all(|line| line.then == line.now)
+    );
+}

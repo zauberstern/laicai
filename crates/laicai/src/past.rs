@@ -1,0 +1,298 @@
+//! `laicai report` and `laicai reproduce`: what the books said before.
+//!
+//! Both read the journal and change nothing.
+
+use std::fmt::Write as _;
+
+use laicai_book::{Book, Command, Journal, MemStorage};
+use laicai_core::{CellId, CustodianId, Money, Units};
+use laicai_flow::Tool;
+use laicai_seal::archive::{self, Frame};
+use laicai_wire::past::{self, Again, Line, Question};
+use laicai_wire::{Keys, World};
+use serde_json::{Value, json};
+
+use crate::{DEMO_PSEUDONYMS, archive_and_notary, flag, number, office, seed};
+
+/// Prints a client's cash and holdings at the end of a day, as the book
+/// knew them at some moment, and marks what has been restated since.
+pub(crate) fn report(args: &[String]) -> Result<(), String> {
+    let cell = cell(args)?.ok_or("--cell is required")?;
+    let on = flag(args, "--on")
+        .map(|text| day(text).ok_or_else(|| format!("--on wants a yyyy-mm-dd date, got `{text}`")))
+        .transpose()?;
+    let known_at = flag(args, "--known-at").map(moment).transpose()?;
+    let (world, commands) = books(args)?;
+    if !world.clients.contains_key(&cell) {
+        return Err(format!("this office has no client {}", cell.0));
+    }
+    let mut book = Book::new();
+    for command in &commands {
+        book.execute(command);
+    }
+    book.check().map_err(|broken| {
+        format!("the journal replays to a book that does not hold: {broken:?}")
+    })?;
+
+    let lines = past::statement(
+        &book,
+        cell,
+        on.unwrap_or(u32::MAX),
+        known_at.unwrap_or(u64::MAX),
+    );
+    let mut out = format!(
+        "client {}, {}, {}\n",
+        cell.0,
+        on.map_or("every day on the books".to_owned(), |d| format!(
+            "at the end of {:04}-{:02}-{:02}",
+            d / 10_000,
+            d / 100 % 100,
+            d % 100
+        )),
+        known_at.map_or("as known now".to_owned(), |t| format!(
+            "as known at {t}, the book's clock"
+        )),
+    );
+    for line in &lines {
+        let (what, then, now) = describe(&world, line);
+        let _ = write!(out, "  {what:<44} {then:>20}");
+        if line.then != line.now {
+            let _ = write!(out, "   restated since: {now}");
+        }
+        out.push('\n');
+    }
+    if lines.is_empty() {
+        out.push_str("  nothing\n");
+    }
+    print!("{out}");
+    Ok(())
+}
+
+/// Puts an archived question to the books as they stood, and says whether
+/// they give the archived answer.
+pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
+    let (path, notary) = archive_and_notary(args)?;
+    let wanted =
+        flag(args, "--entry").ok_or("--entry says which answer; a receipt calls it `index`")?;
+    let wanted: usize = wanted
+        .parse()
+        .map_err(|_| format!("--entry wants a number, got `{wanted}`"))?;
+    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    archive::audit(&bytes, &notary).map_err(|e| format!("{path}: {e:?}"))?;
+
+    let mut frames = archive::frames(&bytes).flatten().map(|(_, frame)| frame);
+    let mut entries = 0;
+    let (key, payload) = frames
+        .by_ref()
+        .find_map(|frame| match frame {
+            Frame::Entry { key, payload } => {
+                entries += 1;
+                (entries == wanted + 1).then_some((key, payload))
+            }
+            Frame::Head(_) => None,
+        })
+        .ok_or_else(|| format!("{path}: holds {entries} entries, numbered from 0"))?;
+    // The audit has passed, so a signed head follows every entry.
+    let issued_at = frames
+        .find_map(|frame| match frame {
+            Frame::Head(signed) => Some(signed.head.issued_at),
+            Frame::Entry { .. } => None,
+        })
+        .ok_or("no signed head follows the entry")?;
+    let answer: Value =
+        serde_json::from_slice(payload).map_err(|e| format!("entry {wanted}: {e}"))?;
+    if let Some(event) = answer.get("event").and_then(Value::as_str) {
+        return Err(format!(
+            "entry {wanted} records an event ({event}), not an answer; there is nothing to ask again"
+        ));
+    }
+
+    let (world, commands) = books(args)?;
+    let question = question(args, &world, &key)?.ok_or_else(|| {
+        format!(
+            "entry {wanted} answers a question these options do not spell out. The log keeps a \
+             hash of the question: give --cell, --tool and --arguments and it will confirm them"
+        )
+    })?;
+    // Only a list of transactions shows pseudonyms, and only the operator
+    // holds the key they are made with.
+    let pseudonyms = if question.tool == Tool::Transactions {
+        seed(args, "LAICAI_PSEUDONYM_SEED", DEMO_PSEUDONYMS)?
+    } else {
+        [0; 32]
+    };
+    let keys = Keys {
+        // Signs only a log that is thrown away.
+        notary: [0; 32],
+        pseudonyms,
+    };
+    let asked = format!("`{}` for client {}", question.tool.name(), question.cell.0);
+    match past::reproduce(world, &commands, &question, issued_at, &answer, &keys) {
+        Again::Same { commands, except } => {
+            println!("entry {wanted}, {asked}, signed at {issued_at}");
+            println!("reproduced: the books after {commands} commands give the same answer");
+            if !except.is_empty() {
+                println!("(but for `{except}`, which describes the run and not the books)");
+            }
+            Ok(())
+        }
+        Again::Different { instead } => {
+            let instead = match instead {
+                Ok(data) => data.to_string(),
+                Err(refusal) => format!("a refusal: {}", refusal.0),
+            };
+            Err(format!(
+                "entry {wanted}, {asked}, does NOT reproduce.\n  archived: {answer}\n  the books: {instead}\n\
+                 Prices, rates and names come from the office file and not from the journal: \
+                 check first that it is the one that was being served"
+            ))
+        }
+        Again::TooEarly => Err(format!(
+            "the journal ends before {issued_at}, when entry {wanted} was signed; it is not the \
+             whole journal, or not this archive's"
+        )),
+        Again::NotFromTheBooks => Err(format!(
+            "`{}` answers from what its session had been told, not from the books alone, so the \
+             journal cannot repeat it; its entry in the archive is the record",
+            question.tool.name()
+        )),
+    }
+}
+
+/// The office and the whole journal, which must have begun as that office.
+fn books(args: &[String]) -> Result<(World, Vec<Command>), String> {
+    let path = flag(args, "--journal").ok_or("--journal is required")?;
+    let (world, setup, whose) = office(args)?;
+    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    // On a copy in memory, so that a torn tail is reported by whoever
+    // owns the file and not cut off here.
+    let (_, found) = Journal::open(MemStorage { bytes }).map_err(|e| format!("{path}: {e}"))?;
+    if !found.commands.starts_with(&setup) {
+        return Err(format!("{path}: this journal does not begin as {whose}"));
+    }
+    Ok((world, found.commands))
+}
+
+/// The question `key` stands for: the one spelled out, or the first
+/// that asks some tool about some client with no arguments.
+fn question(
+    args: &[String],
+    world: &World,
+    key: &laicai_core::Digest,
+) -> Result<Option<Question>, String> {
+    let arguments = match flag(args, "--arguments") {
+        None => json!({}),
+        Some(text) => serde_json::from_str(text).map_err(|e| format!("--arguments: {e}"))?,
+    };
+    let cells: Vec<CellId> = match cell(args)? {
+        Some(cell) => vec![cell],
+        None => world.clients.keys().copied().collect(),
+    };
+    let tools = match flag(args, "--tool") {
+        Some(name) => vec![Tool::from_name(name).ok_or_else(|| format!("no tool named `{name}`"))?],
+        None => Tool::ALL.to_vec(),
+    };
+    Ok(cells
+        .into_iter()
+        .flat_map(|cell| tools.iter().map(move |tool| (cell, *tool)))
+        .map(|(cell, tool)| Question {
+            cell,
+            tool,
+            arguments: arguments.clone(),
+        })
+        .find(|question| question.is(key)))
+}
+
+fn cell(args: &[String]) -> Result<Option<CellId>, String> {
+    flag(args, "--cell")
+        .map(|_| {
+            u32::try_from(number(args, "--cell", 0)?)
+                .map(CellId)
+                .map_err(|_| "--cell is too large".to_owned())
+        })
+        .transpose()
+}
+
+/// What a line counts, and its two balances written out.
+fn describe(world: &World, line: &Line) -> (String, String, String) {
+    let keeper = if line.custodian == CustodianId::HOUSE {
+        String::new()
+    } else {
+        let name = world.custodians.get(&line.custodian);
+        format!(" at {}", name.map_or("an unknown bank", String::as_str))
+    };
+    if let Some(currency) = line.ledger.as_currency() {
+        let money = |minor| Money::from_minor(minor, currency).to_string();
+        return (format!("cash{keeper}"), money(line.then), money(line.now));
+    }
+    let name = line
+        .ledger
+        .as_instrument()
+        .and_then(|id| world.instruments.get(&id))
+        .map_or("an instrument not on file", |i| i.name.as_str());
+    let units = |n| Units(n).to_string();
+    (format!("{name}{keeper}"), units(line.then), units(line.now))
+}
+
+/// A date that exists, `yyyy-mm-dd`, as `yyyymmdd`.
+fn day(text: &str) -> Option<u32> {
+    match laicai_seal::claims::dates(text).as_slice() {
+        [(span, date)] if *span == (0..text.len()) && text.contains('-') => Some(*date),
+        _ => None,
+    }
+}
+
+/// A moment on the book's clock, which a server keeps in Unix seconds:
+/// a number of them, or a date, meaning the last second of it in UTC.
+fn moment(text: &str) -> Result<u64, String> {
+    if let Ok(seconds) = text.parse() {
+        return Ok(seconds);
+    }
+    day(text)
+        .and_then(end_of_day)
+        .ok_or_else(|| format!("--known-at wants seconds or a yyyy-mm-dd date, got `{text}`"))
+}
+
+/// The last Unix second of a date, by counting days since 1 March of the
+/// year zero, so that the leap day comes last. Nothing before 1970.
+fn end_of_day(date: u32) -> Option<u64> {
+    let (year, month, day) = (
+        u64::from(date / 10_000),
+        u64::from(date / 100 % 100),
+        u64::from(date % 100),
+    );
+    let (year, month) = if month > 2 {
+        (year, month - 3)
+    } else {
+        (year.checked_sub(1)?, month + 9)
+    };
+    let days = 365 * year + year / 4 - year / 100 + year / 400 + (153 * month + 2) / 5 + day - 1;
+    // 719,468 of those days had passed on 1 January 1970.
+    Some((days.checked_sub(719_468)? + 1) * 86_400 - 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_date_ends_at_its_last_second_in_utc() {
+        for (date, end) in [
+            (19_700_101, 86_399),
+            (20_000_229, 951_868_799),
+            (20_000_301, 951_955_199),
+            (20_260_331, 1_775_001_599),
+        ] {
+            assert_eq!(end_of_day(date), Some(end), "{date}");
+        }
+        assert_eq!(end_of_day(19_691_231), None);
+    }
+
+    #[test]
+    fn a_moment_is_seconds_or_a_date_that_exists() {
+        assert_eq!(moment("12"), Ok(12));
+        assert_eq!(moment("1970-01-01"), Ok(86_399));
+        assert!(moment("2026-02-30").is_err());
+        assert!(moment("yesterday").is_err());
+    }
+}
