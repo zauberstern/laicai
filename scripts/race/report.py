@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Turns a race into docs/bench/race.json and its two charts.
 
-    scripts/race/report.py <results.json>
+    scripts/race/report.py <results.json> [name]
+
+With a name, writes <name>.json, <name>-post.svg and <name>-restart.svg.
 
 The statistics are those of scripts/real/report.py: medians over rounds,
 95% bootstrap intervals, and an exact Mann-Whitney test of every engine
@@ -25,24 +27,29 @@ NAMES = {
     "pages": "laicai, history on disk",
     "tigerbeetle": "TigerBeetle",
     "tigerbeetle-4": "TigerBeetle, 4 clients",
+    "served": "laicai, behind a socket",
     "sqlite": "SQLite",
+    "sqlite-indexed": "SQLite, indexed",
     "postgres": "PostgreSQL",
+    "postgres-indexed": "PostgreSQL, indexed",
 }
 
 
-OURS = ("laicai", "laicai, history on disk")
-MEASURES = ("post", "batch_median", "batch_p99", "restart")
+OURS = ("laicai", "laicai, history on disk", "laicai, behind a socket")
+# What the others are held to beside laicai with everything in memory.
+AGAINST = {"against_disk": OURS[1], "against_served": OURS[2]}
+MEASURES = ("post", "batch_median", "batch_p99", "restart", "statement")
 
 
 def standings(engines, measure, rng):
-    """The usual summary, and the others' standing against laicai with its history on disk."""
-    on_disk = OURS[1]
+    """The usual summary, and the others' standing against laicai's other ways to run."""
     out = summary(engines, measure, rng)
-    if on_disk in engines:
-        others = {name: e for name, e in engines.items() if name not in OURS}
-        for name, row in summary({"laicai": engines[on_disk], **others}, measure, rng).items():
-            if name != "laicai":
-                out[name]["against_disk"] = {k: row[k] for k in ("times_laicai", "times_low", "times_high", "p")}
+    others = {name: e for name, e in engines.items() if name not in OURS}
+    for against, ours in AGAINST.items():
+        if ours in engines:
+            for name, row in summary({"laicai": engines[ours], **others}, measure, rng).items():
+                if name != "laicai":
+                    out[name][against] = {k: row[k] for k in ("times_laicai", "times_low", "times_high", "p")}
     return out
 
 
@@ -52,9 +59,9 @@ def judge(workloads):
         row
         for workload in workloads.values()
         for measure in MEASURES
-        for name, engine in workload[measure].items()
+        for name, engine in workload.get(measure, {}).items()
         if name not in OURS
-        for row in (engine, engine.get("against_disk"))
+        for row in (engine, *map(engine.get, AGAINST))
         if row
     ]
     held = 0
@@ -65,7 +72,7 @@ def judge(workloads):
     return len(found)
 
 
-def main(path):
+def main(path, called="race"):
     results = json.loads(pathlib.Path(path).read_text())
     rng = random.Random(20_261_223)
     report = {
@@ -89,8 +96,12 @@ def main(path):
             "restart": standings(engines, lambda e: [r["restart_ns"] for r in e], rng),
             "disk_bytes": {key: round(statistics.median(r["bytes"] for r in e)) for key, e in engines.items()},
         }
+        speaking = {name: e for name, e in engines.items() if e[0].get("statement_ns")}
+        if speaking:
+            statement = standings(speaking, lambda e: [statistics.median(r["statement_ns"]) for r in e], rng)
+            report["workloads"][name]["statement"] = statement
     report["comparisons"] = judge(report["workloads"])
-    (OUT / "race.json").write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
+    (OUT / f"{called}.json").write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
     main_event = report["workloads"].get("spread") or next(iter(report["workloads"].values()))
     shape = main_event["shape"]
     what = f"{shape['transfers']:,} transfers between {shape['accounts']:,} accounts"
@@ -98,7 +109,7 @@ def main(path):
         main_event["post"],
         "Transfers a second, each batch on the disk before it counts",
         f"{what}, {shape['batch']:,} to a batch, every engine through its native client.",
-        "race-post.svg",
+        f"{called}-post.svg",
         lambda row: row["per_second"],
         lambda v: f"{human(v)} /s",
         "rate",
@@ -108,7 +119,7 @@ def main(path):
         main_event["restart"],
         "From killed to answering again",
         f"After {what}.",
-        "race-restart.svg",
+        f"{called}-restart.svg",
         lambda row: row["median_ns"],
         duration,
         "time",
@@ -117,15 +128,21 @@ def main(path):
     for name, w in report["workloads"].items():
         print(f"\n{name} {w['shape']}")
         for engine in w["post"]:
-            p, m, t, r = (w[k][engine] for k in ("post", "batch_median", "batch_p99", "restart"))
-            print(
-                f"  {engine:24} {p['per_second']:>9,}/s x{p.get('times_laicai', 1)} ({p.get('times_low', '')}-{p.get('times_high', '')}) p={p.get('p', 0):.3f}"
-                f" {p.get('laicai_is', '')}/{p.get('against_disk', {}).get('laicai_is', '')}"
-                f" | batch {duration(m['median_ns'])} p99 {duration(t['median_ns'])} x{t.get('times_laicai', 1)} p={t.get('p', 0):.3f}"
-                f" {t.get('laicai_is', '')}/{t.get('against_disk', {}).get('laicai_is', '')}"
-                f" | back {duration(r['median_ns'])} {r.get('laicai_is', '')}/{r.get('against_disk', {}).get('laicai_is', '')} | {w['disk_bytes'][engine] / 1e6:,.0f} MB"
-            )
+            told = [
+                f"{engine:24} {w['post'][engine]['per_second']:>9,}/s",
+                f"{w['disk_bytes'][engine] / 1e6:>7,.0f} MB",
+            ]
+            for measure in MEASURES:
+                row = w.get(measure, {}).get(engine)
+                if row:
+                    stands = "/".join(
+                        f"x{r['times_laicai']}{'' if r['laicai_is'] == 'faster' else ' ' + r['laicai_is'].upper()}"
+                        for r in (row, *map(row.get, AGAINST))
+                        if r and "laicai_is" in r
+                    )
+                    told.append(f"{measure} {duration(row['median_ns'])} {stands}")
+            print("  " + " | ".join(told))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

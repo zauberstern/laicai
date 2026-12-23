@@ -261,7 +261,7 @@ def main():
     args.add_argument("--dir", type=pathlib.Path, default=ROOT / "target" / "race-data")
     args.add_argument("--file", type=pathlib.Path, help="transfers to post in place of the invented ones")
     args.add_argument("--transfers", type=int, help="only the first so many of a .moves file")
-    args.add_argument("--batch", type=int, default=FULL, help="transfers in a batch, with --file")
+    args.add_argument("--small", action="store_true", help="with --file, also batches of a hundred and of one")
     args.add_argument("--engines", help="only these, separated by commas")
     args.add_argument("--only", help="one workload, for trying things out")
     args = args.parse_args()
@@ -275,7 +275,12 @@ def main():
     workloads = {name: shape for name, shape in WORKLOADS.items() if args.only in (None, name)}
     if args.file:
         accounts, transfers = extent(args.file, args.transfers)
-        workloads = {args.file.stem: {"kind": str(args.file.resolve()), "accounts": accounts, "transfers": transfers, "batch": args.batch}}
+        whole = {"kind": str(args.file.resolve()), "accounts": accounts, "transfers": transfers, "batch": FULL}
+        workloads = {"full": whole}
+        if args.small:
+            for name, batch, count in (("hundred", 100, 200_000), ("single", 1, 4_000)):
+                accounts, transfers = extent(args.file, min(count, transfers))
+                workloads[name] = dict(whole, accounts=accounts, transfers=transfers, batch=batch)
     engines = [
         Embedded("laicai", directory),
         Embedded("pages", directory),
