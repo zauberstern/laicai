@@ -33,12 +33,12 @@ it affects, or propose a new one.
 cargo fmt --all
 cargo clippy --workspace --all-targets
 cargo test --workspace
-cargo run --release -p laicai -- sim --seeds 200
+scripts/sim.sh 200
 ```
 
 CI runs the same, plus a thousand simulator seeds. All four must be clean;
-there are no allowed warnings. `make verify` is every gate CI has, in
-one word.
+there are no allowed warnings. `make quick` is the short version for while
+you work, and `make verify` is every gate CI has.
 
 ## House rules
 

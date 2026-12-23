@@ -13,12 +13,19 @@ architecture and its reasons: `docs/design/0001-architecture.md`.
 
 ## Commands
 
-- `cargo test --workspace` (about two minutes; the simulator tests are
-  the slow part)
-- `cargo clippy --workspace --all-targets` must print nothing
-- `cargo run --release -p laicai -- sim --seeds 200` before anything that
-  touches book, gate, flow, seal or wire
+- One test: `cargo test -p laicai-gate --test gate <part of its name>`
+- `make quick` while working: format, clippy, crate edges, hooks, tests
+  and forty simulator seeds, in one to three minutes
+- `make verify` before the pull request if the change touches book, gate,
+  flow, seal or wire. Commit first: `make gates` plants defects in the
+  tree and takes them out again
 - `cargo run -p laicai -- demo` to see the whole thing work
+
+## Done means
+
+The behaviour happens through the `laicai` binary, on data it loaded from
+a file, and still holds after a restart. Tests alone have been wrong about
+this before. `finishing-a-change` is the list.
 
 ## Rules that bite
 
@@ -29,8 +36,23 @@ architecture and its reasons: `docs/design/0001-architecture.md`.
   the same change, with the test that holds the new promise.
 - Fixture data is fictional. Never put a real person's or company's data
   in the repository.
+- A gate is never edited to get to green. `scripts/hooks/gate-lock.sh`
+  lists them and blocks the edit tools; going round it with a shell command
+  is the same thing. If a gate is wrong, stop and ask.
+
+## Several branches at once
+
+- One branch, one worktree, one concern. Merge main often; never rebase a
+  branch someone else has pulled.
+- Decision numbers, the CHANGELOG and `docs/INVARIANTS.md` are where
+  branches collide. Take a decision number last, just before the pull
+  request.
+- A change to a crate's public types that another branch may be using goes
+  to main first, alone and small.
 
 ## Skills
 
+- `.claude/skills/finishing-a-change`: from "it seems done" to a pull
+  request.
 - `.claude/skills/adding-an-invariant`: the full loop for a new rule.
 - `.claude/skills/bisecting-a-sim-seed`: from a failing seed to a test.
