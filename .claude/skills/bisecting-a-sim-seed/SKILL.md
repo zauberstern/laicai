@@ -19,4 +19,4 @@ reproduction, not a flake.
 4. **Write the regression test** in the crate that owns the invariant,
    reproducing just those steps without the simulator. Watch it fail.
 5. **Fix, then** run the test, the original seed, and
-   `laicai sim --seeds 1000`.
+   `scripts/sim.sh 1000`.
