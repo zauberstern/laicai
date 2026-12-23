@@ -5,20 +5,23 @@
 //! be regenerated, and nor are `golden/journal-v2.bin`, the same commands in
 //! the format that chains its frames, and `golden/journal-v4.bin`, in the one
 //! that numbers them within their batch. `golden/journal-v4-packed.bin` has
-//! batches large enough to be packed by column. If a test here fails, the change under
+//! batches large enough to be packed by column of bytes, as they were for a
+//! while, and `golden/journal-v4-bits.bin` the same ones packed to the bit.
+//! If a test here fails, the change under
 //! review has altered the format or what a command means on replay; the
 //! remedy is a new frame magic and a reader for all, not a new golden file.
 
 use laicai_book::{
     Account, Command, DurableBook, Journal, Ledger, MemStorage, PendingState, Position, Transfer,
-    code,
+    code, journal::encode_plainly,
 };
-use laicai_core::{AccountId, CellId, Currency, TransferId};
+use laicai_core::{AccountId, CellId, Currency, Domain, TransferId};
 
 const V1: &[u8] = include_bytes!("golden/journal-v1.bin");
 const V2: &[u8] = include_bytes!("golden/journal-v2.bin");
 const V4: &[u8] = include_bytes!("golden/journal-v4.bin");
 const PACKED: &[u8] = include_bytes!("golden/journal-v4-packed.bin");
+const BITS: &[u8] = include_bytes!("golden/journal-v4-bits.bin");
 const EUR: Ledger = Ledger::currency(Currency::EUR);
 
 /// One of everything the format can say.
@@ -169,12 +172,40 @@ fn packed_batches_are_written_as_ever_and_read_back_as_given() {
     let mut journal = Journal::open(MemStorage::default()).unwrap().0;
     journal.append_all(&packed()).unwrap();
     assert!(
-        journal.storage().bytes == PACKED,
+        journal.storage().bytes == BITS,
         "the journal's bytes have changed"
     );
+    for golden in [PACKED, BITS] {
+        let bytes = golden.to_vec();
+        let (_, found) = Journal::open(MemStorage { bytes }).unwrap();
+        assert_eq!(found.commands, packed());
+    }
+}
+
+/// A position is of the bytes a journal has, so whoever carries on one that
+/// an earlier version began has to be where that version was.
+#[test]
+fn a_journal_is_carried_on_from_where_an_earlier_version_left_it() {
     let bytes = PACKED.to_vec();
-    let (journal, found) = Journal::open(MemStorage { bytes }).unwrap();
-    assert_eq!(found.commands, packed());
-    let counted = packed().iter().fold(Position::START, Position::then);
-    assert_eq!(journal.position(), counted);
+    let (mut journal, _) = Journal::open(MemStorage { bytes }).unwrap();
+    let left = journal.position();
+    journal.append_all(&packed()).unwrap();
+    let bytes = journal.storage().bytes.clone();
+    assert!(bytes.starts_with(PACKED));
+    // Who appended counts the commands, and vouches for what they come to.
+    let now = packed().iter().fold(left, Position::then);
+    let (_, found) = Journal::open_vouched(MemStorage { bytes }, now).unwrap();
+    assert_eq!(found.commands, [packed(), packed()].concat());
+}
+
+/// What is waiting for approval is in the signed log as a digest of its legs,
+/// and has to be known by it after an upgrade.
+#[test]
+fn a_digest_of_a_command_is_the_same_in_every_version() {
+    let all: Vec<u8> = [written(), packed()]
+        .concat()
+        .iter()
+        .flat_map(encode_plainly)
+        .collect();
+    assert_eq!(Domain::ReservedLegs.hash(&all).to_hex(), "3ad00e747497fb9ba08cb62de3042d19102da441cc762b34abb5b493f72aeaec");
 }
