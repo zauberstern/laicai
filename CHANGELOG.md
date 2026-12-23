@@ -36,6 +36,10 @@ Since then:
   journal with an older build: it would take the new frames for a torn
   tail and cut them off.
 - `laicai sim` runs a seed per core.
+- The operating manual moved from the README to `docs/RUNNING.md`.
+- The published time for a call, 35 µs, is withdrawn. Logging who asked
+  what added about 19 µs to each on the machine where both were measured;
+  `docs/BENCHMARKS.md` has the figures.
 - The ledger is raced against TigerBeetle, SQLite and PostgreSQL, each
   through its native client (`scripts/race`). The earlier ledger figures,
   which drove the databases from Python, are withdrawn.
