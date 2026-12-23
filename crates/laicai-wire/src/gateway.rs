@@ -10,13 +10,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ed25519_dalek::VerifyingKey;
-use laicai_book::{Book, Command, Position, code};
+use laicai_book::{Book, Command, PendingState, Position, Transfer, code};
 use laicai_core::{
     CellId, Currency, Digest, Domain, InstrumentId, Money, Ppb, Rounding, TransferId, Units, canon,
 };
 use laicai_flow::{Action, Actor, Grant, Handle, Policy, Tool, Vault};
 use laicai_gate::{
-    self as gate, Doubt, Event, Finding, Proposal, Reserved, Route, Security, chart,
+    self as gate, Doubt, Event, Finding, Proposal, Reserved, Route, Second, Security, chart,
 };
 use laicai_lens::{ChangeSet, CostModel, Exposures, Strategy};
 use laicai_seal::archive::{self, AuditError, Frame};
@@ -25,16 +25,19 @@ use laicai_seal::{Log, Notary, Receipt};
 use serde_json::{Value, json};
 
 use crate::guard::{self, Scrubber};
+use crate::rpc::Standing;
 use crate::tools;
 use crate::world::World;
 
 mod analysis;
 mod custody;
 mod evidence;
+mod outside;
 mod overview;
 mod plan;
 mod private;
 mod reader;
+mod restart;
 
 /// The secrets a gateway runs with. Both are 32 bytes of seed material that
 /// the operator provides; neither is ever derived from anything an agent sees.
@@ -60,6 +63,10 @@ pub struct Session {
     facts: BTreeSet<Fact>,
     /// Every date served this session, as `yyyymmdd`.
     dates: BTreeSet<u32>,
+    /// What the host said of the grant, last it was asked.
+    standing: Standing,
+    /// Whether another vendor's server has told this agent anything.
+    outside: bool,
 }
 
 impl Session {
@@ -74,6 +81,8 @@ impl Session {
             grant,
             facts: BTreeSet::new(),
             dates: BTreeSet::new(),
+            standing: Standing::Good,
+            outside: false,
         }
     }
 
@@ -93,6 +102,8 @@ pub struct Gateway {
     archive: Vec<u8>,
     vault: Vault,
     memos: BTreeMap<TransferId, Handle>,
+    /// Handles of notices, by client and place in the client's file.
+    filed: BTreeMap<(CellId, usize), Handle>,
     scrubber: Scrubber,
     pseudonyms: [u8; 32],
     exposures: Exposures,
@@ -100,6 +111,9 @@ pub struct Gateway {
     applied: BTreeMap<CellId, BTreeMap<InstrumentId, i128>>,
     /// Reservations waiting for a person, per cell.
     reserved: BTreeMap<CellId, BTreeMap<u64, Waiting>>,
+    /// Proposals an earlier run logged, until the book is resumed and says
+    /// which of them are still open.
+    recalled: BTreeMap<(CellId, u64), Value>,
     now: u64,
     pin: Digest,
     journal: Vec<Command>,
@@ -138,8 +152,27 @@ pub fn last_position(archive: &[u8]) -> Option<Position> {
 
 /// A reservation, and what its reviewer is shown.
 struct Waiting {
-    reserved: Reserved,
+    held: Held,
     brief: Value,
+}
+
+enum Held {
+    /// A proposal, which a person may post or decline.
+    Known(Box<Reserved>),
+    /// Money the book holds for a proposal the log cannot account for. It
+    /// can be let go and nothing else.
+    Unexplained(Vec<Transfer>),
+}
+
+impl Held {
+    fn is_open(&self, book: &Book) -> bool {
+        match self {
+            Held::Known(reserved) => reserved.is_open(book),
+            Held::Unexplained(legs) => legs
+                .iter()
+                .any(|leg| book.pending_state(leg.id) == Some(PendingState::Open)),
+        }
+    }
 }
 
 impl core::fmt::Debug for Gateway {
@@ -161,7 +194,12 @@ impl Gateway {
             .clients
             .values()
             .flat_map(|c| std::iter::once(&c.name).chain(&c.sensitive))
-            .chain(world.annotations.values().map(|a| &a.counterparty))
+            .chain(
+                world
+                    .annotations
+                    .values()
+                    .filter_map(|a| a.counterparty.as_ref()),
+            )
             .map(String::as_str)
             .collect();
         let scrubber = Scrubber::new(sensitive);
@@ -175,11 +213,13 @@ impl Gateway {
             archive: Vec::new(),
             vault: Vault::default(),
             memos: BTreeMap::new(),
+            filed: BTreeMap::new(),
             scrubber,
             pseudonyms: keys.pseudonyms,
             exposures: Exposures::new(),
             applied: BTreeMap::new(),
             reserved: BTreeMap::new(),
+            recalled: BTreeMap::new(),
             now: 0,
             pin,
             journal: Vec::new(),
@@ -220,7 +260,7 @@ impl Gateway {
             self.execute(Command::Expire { now });
             let book = &self.world.book;
             for open in self.reserved.values_mut() {
-                open.retain(|_, w| w.reserved.is_open(book));
+                open.retain(|_, w| w.held.is_open(book));
             }
         }
     }
@@ -234,7 +274,8 @@ impl Gateway {
     /// Continues the log of an earlier session from its archive, so one
     /// deployment keeps one history however often it restarts. Call it
     /// before the first request; the archive must be this notary's and
-    /// must check out in full.
+    /// must check out in full. Do it before [`Gateway::resume_book`],
+    /// which asks the log who proposed what is still waiting.
     ///
     /// # Errors
     ///
@@ -242,6 +283,7 @@ impl Gateway {
     pub fn resume_log(&mut self, archive: &[u8]) -> Result<u64, AuditError> {
         let entries = self.log.resume(archive)?;
         self.vouched = last_position(archive);
+        self.recall(archive);
         Ok(entries)
     }
 
@@ -288,6 +330,7 @@ impl Gateway {
             event["adopted"] = json!(true);
         }
         self.write_down(books_key(), &event);
+        archive::write_head(&mut self.archive, &self.log.sign(self.now));
         self.vouched = Some(position);
     }
 
@@ -357,7 +400,7 @@ impl Gateway {
         let outcome = self.resolve(cell, id, approver, reviewed, post);
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
         let mut event = json!({
-            "event": "decision", "reservation": id, "by": by, "reviewed": reviewed, "at": self.now,
+            "event": "decision", "cell": cell.0, "reservation": id, "by": by, "reviewed": reviewed, "at": self.now,
             "decision": match (&outcome, post) {
                 (Err(_), _) => "denied",
                 (Ok(()), true) => "posted",
@@ -379,18 +422,25 @@ impl Gateway {
         reviewed: bool,
         post: bool,
     ) -> Result<(), Refusal> {
-        let reserved = self
+        let held = self
             .reserved
             .get(&cell)
             .and_then(|open| open.get(&id))
-            .map(|w| &w.reserved)
+            .map(|w| &w.held)
             .ok_or_else(|| Refusal(format!("no reservation {id}")))?;
         let now = self.world.book.clock();
-        let command = if post {
-            gate::approve(&self.policy, reserved, approver, reviewed, now)
-                .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?
-        } else {
-            reserved.decline(now)
+        let command = match (held, post) {
+            (Held::Known(reserved), true) => {
+                gate::approve(&self.policy, reserved, approver, reviewed, now)
+                    .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?
+            }
+            (Held::Known(reserved), false) => reserved.decline(now),
+            (Held::Unexplained(_), true) => {
+                return Err(Refusal(
+                    "the log does not say who proposed this or why; it can only be declined".into(),
+                ));
+            }
+            (Held::Unexplained(legs), false) => gate::release(legs, now),
         };
         let reply = self.execute(command);
         if !reply.transfer_errors.is_empty() {
@@ -426,22 +476,62 @@ impl Gateway {
     pub fn call(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
         let outcome = self.answer(tool, args);
         if let Err(refusal) = &outcome {
-            self.record_refusal(tool, &refusal.0);
+            self.record_refusal(tool, args, &refusal.0);
         }
         outcome
     }
 
-    fn record_refusal(&mut self, tool: Tool, reason: &str) {
+    /// The session being served.
+    pub(crate) fn session(&self) -> &Session {
+        &self.session
+    }
+
+    /// The grant of the session being served.
+    pub(crate) fn grant(&self) -> &Grant {
+        &self.session.grant
+    }
+
+    /// Takes the host's word on the grant being served.
+    pub(crate) fn judge(&mut self, standing: Standing) {
+        self.session.standing = standing;
+    }
+
+    /// Whether the session being served may ask for anything at all.
+    pub(crate) fn stands(&self) -> bool {
+        self.session.standing == Standing::Good && self.now <= self.session.grant.not_after
+    }
+
+    /// Puts on the record that a person came with a grant that no longer
+    /// opens the review queue.
+    pub(crate) fn turn_away(&mut self, grant: &Grant, reason: &str) {
+        let event = json!({
+            "event": "refused", "agent": grant.agent, "cell": grant.cell.0,
+            "tool": "review", "question": "", "reason": reason, "at": self.now,
+        });
+        self.record(grant.cell, b"refused", &event);
+    }
+
+    fn record_refusal(&mut self, tool: Tool, args: &Value, reason: &str) {
         // Reasons can quote what the agent sent; keep the record bounded.
         let reason: String = reason.chars().take(MAX_REASON).collect();
-        let event =
-            json!({ "event": "refused", "tool": tool.name(), "reason": reason, "at": self.now });
+        let question: String = canon::foreign(args).chars().take(MAX_QUESTION).collect();
+        let event = json!({
+            "event": "refused", "agent": self.session.grant.agent,
+            "cell": self.session.grant.cell.0, "tool": tool.name(),
+            "question": question, "reason": reason, "at": self.now,
+        });
         self.record(self.session.grant.cell, b"refused", &event);
     }
 
     /// Writes something that happened, as opposed to something that was
     /// asked, to the log.
     fn record(&mut self, cell: CellId, kind: &[u8], event: &Value) {
+        self.note(cell, kind, event);
+        archive::write_head(&mut self.archive, &self.log.sign(self.now));
+    }
+
+    /// [`Self::record`], leaving the signature to whatever is logged next.
+    fn note(&mut self, cell: CellId, kind: &[u8], event: &Value) {
         // Each event is its own question, so none supersedes another: its
         // place in the log is part of its key, and that never repeats, not
         // even across restarts.
@@ -457,12 +547,22 @@ impl Gateway {
         let payload = canon::to_string(event).unwrap_or_default();
         self.log.append(key, payload.as_bytes());
         archive::write_entry(&mut self.archive, &key, payload.as_bytes());
-        archive::write_head(&mut self.archive, &self.log.sign(self.now));
     }
 
     fn answer(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
         if self.now > self.session.grant.not_after {
             return Err(Refusal("this session's capability has expired".into()));
+        }
+        match self.session.standing {
+            Standing::Good => {}
+            Standing::Revoked => {
+                return Err(Refusal("this session's capability was revoked".into()));
+            }
+            Standing::Unknown => {
+                return Err(Refusal(
+                    "whether this session's capability was revoked cannot be read".into(),
+                ));
+            }
         }
         if !self.session.grant.allows(tool) {
             return Err(Refusal(format!(
@@ -516,12 +616,17 @@ impl Gateway {
         Ok(json!({ "data": data, "receipt": receipt_json(&receipt, &self.log.public()) }))
     }
 
+    /// Logs an answer and, just before it, who asked what: the receipt's
+    /// key commits to the question, but nobody can read a hash. One signed
+    /// head covers both entries.
     fn seal(&mut self, tool: Tool, args: &str, payload: &[u8]) -> Receipt {
-        let key = Domain::Receipt.hash_parts(&[
-            &self.session.grant.cell.0.to_le_bytes(),
-            tool.name().as_bytes(),
-            args.as_bytes(),
-        ]);
+        let asked = json!({
+            "event": "asked", "agent": self.session.grant.agent,
+            "cell": self.session.grant.cell.0, "tool": tool.name(),
+            "question": args, "at": self.now,
+        });
+        self.note(self.session.grant.cell, b"asked", &asked);
+        let key = question_key(self.session.grant.cell, tool, args);
         let index = self.log.append(key, payload);
         archive::write_entry(&mut self.archive, &key, payload);
         let head = self.log.sign(self.now);
@@ -736,21 +841,48 @@ impl Gateway {
                 "direction": if p.credit == cash { "in" } else { "out" },
             });
             if let Some(a) = self.world.annotations.get(&p.transfer) {
-                row["counterparty"] = json!(guard::pseudonym(
-                    &self.pseudonyms,
-                    self.session.grant.cell,
-                    "cp",
-                    &a.counterparty
-                ));
-                let handle = *self
-                    .memos
-                    .entry(p.transfer)
-                    .or_insert_with(|| self.vault.hide(self.session.grant.cell, a.memo.clone()));
-                row["memo"] = json!(handle.to_string());
+                let cell = self.session.grant.cell;
+                if let Some(party) = &a.counterparty {
+                    row["counterparty"] =
+                        json!(guard::pseudonym(&self.pseudonyms, cell, "cp", party));
+                }
+                if let Some(memo) = &a.memo {
+                    let handle = *self
+                        .memos
+                        .entry(p.transfer)
+                        .or_insert_with(|| self.vault.hide(cell, memo.clone()));
+                    row["memo"] = json!(handle.to_string());
+                }
             }
             out.push(row);
         }
-        Ok(json!({ "transactions": out }))
+        let documents = self.documents(limit);
+        Ok(json!({ "transactions": out, "documents": documents }))
+    }
+
+    /// The client's latest notices, each as a handle.
+    fn documents(&mut self, limit: u64) -> Vec<Value> {
+        let cell = self.session.grant.cell;
+        let filed = self.world.documents.get(&cell).map_or(&[][..], |d| d);
+        let mut latest: Vec<_> = filed.iter().enumerate().collect();
+        latest.sort_by_key(|(place, document)| std::cmp::Reverse((document.date, *place)));
+        latest.truncate(usize::try_from(limit).unwrap_or(20));
+        latest
+            .into_iter()
+            .map(|(place, document)| {
+                self.session.dates.insert(document.date);
+                let handle = *self
+                    .filed
+                    .entry((cell, place))
+                    .or_insert_with(|| self.vault.hide(cell, document.text.clone()));
+                let mut row =
+                    json!({ "date": date(document.date), "document": handle.to_string() });
+                if let Some(bank) = document.custodian {
+                    row["custodian"] = json!(bank.0);
+                }
+                row
+            })
+            .collect()
     }
 
     /// What the gate needs to know of each instrument.
@@ -791,8 +923,16 @@ impl Gateway {
         let second_reading = args
             .get("second_reading")
             .map(|e| self.event(e))
-            .transpose()?;
-        let mut steered = false;
+            .transpose()?
+            // It came in the same call from the same agent, whoever the
+            // agent says it asked.
+            .map(|event| Second {
+                by: self.session.agent.clone(),
+                event,
+            });
+        // What another vendor's server said is a stranger's text, and
+        // nobody can tell which of the agent's thoughts it is behind.
+        let mut steered = self.session.outside;
         let sources = match args.get("sources") {
             None | Some(Value::Null) => &[][..],
             Some(Value::Array(list)) => list,
@@ -854,10 +994,12 @@ impl Gateway {
                     "findings": findings, "legs": legs, "reading": args["reading"],
                     "shaped_by_untrusted_text": steered,
                 });
+                self.log_proposal(id, &reserved, &brief);
+                let held = Held::Known(Box::new(reserved));
                 self.reserved
                     .entry(self.session.grant.cell)
                     .or_default()
-                    .insert(id, Waiting { reserved, brief });
+                    .insert(id, Waiting { held, brief });
                 Ok(
                     json!({ "status": "reserved", "route": route, "findings": findings, "legs": legs, "reservation": id }),
                 )
@@ -978,8 +1120,22 @@ impl Gateway {
     }
 }
 
+/// What an answer is filed under in the log: whose books, which tool, and
+/// the canonical spelling of the arguments.
+pub(crate) fn question_key(cell: CellId, tool: Tool, args: &str) -> Digest {
+    Domain::Receipt.hash_parts(&[
+        &cell.0.to_le_bytes(),
+        tool.name().as_bytes(),
+        args.as_bytes(),
+    ])
+}
+
 /// How much of a refusal's reason the log keeps, in characters.
 const MAX_REASON: usize = 240;
+
+/// How much of a refused question the log keeps, in characters. The
+/// question behind an answer is kept whole.
+const MAX_QUESTION: usize = 2_000;
 
 /// How many proposals may wait for review at once. Each one holds money.
 pub const MAX_OPEN: usize = 64;
@@ -1074,6 +1230,7 @@ fn describe(findings: &[Finding]) -> Vec<String> {
             Finding::RecallExceeds { most } => format!("at most {most} of this could be called again"),
             Finding::ReadingsDisagree => "the two readings disagree".into(),
             Finding::SingleReading => "only one reading was given".into(),
+            Finding::SameReader => "both readings came from the agent that proposed this".into(),
             Finding::UntrustedInfluence => "untrusted text shaped this proposal".into(),
             Finding::Material => "above the materiality threshold".into(),
             Finding::Doubtful(Doubt::Uncited(field)) => format!("no place in the document was cited for `{field}`"),
@@ -1095,7 +1252,10 @@ pub fn receipt_json(r: &Receipt, notary: &VerifyingKey) -> Value {
         "signature": laicai_core::hex::encode(&r.head.signature),
         "notary": laicai_core::hex::encode(notary.as_bytes()),
         "inclusion": r.inclusion.iter().map(hex).collect::<Vec<_>>(),
-        "fresh": { "rank": r.fresh.rank, "size": r.fresh.size, "path": r.fresh.path.iter().map(hex).collect::<Vec<_>>() },
+        "fresh": {
+            "bits": r.fresh.path.iter().map(|(bit, _)| *bit).collect::<Vec<_>>(),
+            "path": r.fresh.path.iter().map(|(_, other)| hex(other)).collect::<Vec<_>>(),
+        },
     })
 }
 
@@ -1103,6 +1263,17 @@ pub fn receipt_json(r: &Receipt, notary: &VerifyingKey) -> Value {
 pub(crate) fn receipt_from(r: &Value) -> Option<Receipt> {
     let digest = |v: &Value| v.as_str().and_then(Digest::from_hex);
     let digests = |v: &Value| -> Option<Vec<Digest>> { v.as_array()?.iter().map(digest).collect() };
+    let forks = |fresh: &Value| -> Option<Vec<(u8, Digest)>> {
+        let bits = fresh["bits"].as_array()?;
+        let path = digests(&fresh["path"])?;
+        if bits.len() != path.len() {
+            return None;
+        }
+        bits.iter()
+            .zip(path)
+            .map(|(bit, other)| Some((u8::try_from(bit.as_u64()?).ok()?, other)))
+            .collect()
+    };
     let signature: [u8; 64] = laicai_core::hex::decode(r["signature"].as_str()?)?
         .try_into()
         .ok()?;
@@ -1120,9 +1291,7 @@ pub(crate) fn receipt_from(r: &Value) -> Option<Receipt> {
         },
         inclusion: digests(&r["inclusion"])?,
         fresh: laicai_seal::fresh::FreshProof {
-            rank: r["fresh"]["rank"].as_u64()?,
-            size: r["fresh"]["size"].as_u64()?,
-            path: digests(&r["fresh"]["path"])?,
+            path: forks(&r["fresh"])?,
         },
     })
 }

@@ -1,7 +1,7 @@
 // The browser's verifier against the real server: every answer the demo
 // office gives must check out, and nothing altered may.
 //
-//   cargo build --release -p laicai && node --test site/test/
+//   cargo build --release -p laicai && node --test site/test/*.test.mjs
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -53,10 +53,11 @@ test("BLAKE3 here is BLAKE3 there, at every awkward length", () => {
 
 test("every answer the server gives verifies", async () => {
   assert.equal(answers.length, asked.length);
+  // Each answer is logged after the question it answers.
   for (const [i, answer] of answers.entries()) {
     assert.deepEqual(await verify(answer, notary), {
       ok: true,
-      why: `entry ${i} of a log of ${i + 1}, signed by the notary you named`,
+      why: `entry ${2 * i + 1} of a log of ${2 * i + 2}, signed by the notary you named`,
     });
   }
 });

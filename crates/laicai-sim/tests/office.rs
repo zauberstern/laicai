@@ -1,5 +1,5 @@
 //! The example office file describes the same fictional office the
-//! fixture builds in code, before any income was booked. Read from the
+//! fixture builds in code. Read from the
 //! file, it must be the same office and answer the same questions.
 
 use laicai_flow::{Grant, Policy, Tool};
@@ -60,32 +60,34 @@ fn the_example_file_is_the_fictional_office() {
     assert_eq!(read.custodians, built.custodians);
     assert_eq!(read.private, built.private);
     assert_eq!(read.marks, built.marks);
+    assert_eq!(read.documents, built.documents);
+    // The two offices number their transfers differently.
+    let said =
+        |world: &laicai_wire::World| -> Vec<_> { world.annotations.values().cloned().collect() };
+    assert_eq!(said(&read), said(&built));
 }
 
 #[test]
 fn it_answers_as_the_fixture_does() {
     let (read, _) = office::load(FILE).expect("the example loads");
     let (built, _) = fixture::office();
-    // The foundation has had no income, so its books are the same to the cent.
-    for tool in ["nav", "exposure", "custody"] {
-        assert_eq!(
-            ask(read.clone(), BRANDT, tool),
-            ask(built.clone(), BRANDT, tool),
-            "{tool}"
-        );
+    for cell in [ADLER, BRANDT] {
+        for tool in ["nav", "exposure", "custody", "private_assets"] {
+            assert_eq!(
+                ask(read.clone(), cell, tool),
+                ask(built.clone(), cell, tool),
+                "{tool} of {cell:?}"
+            );
+        }
     }
-    // The family's differ by the two dividends the fixture goes on to book.
-    let nav = ask(read.clone(), ADLER, "nav");
-    assert_eq!(nav["cash"], "250000.00");
-    assert_eq!(nav["nav"], "408700.00");
-    assert_eq!(
-        nav["positions"],
-        ask(built.clone(), ADLER, "nav")["positions"]
-    );
-    assert_eq!(
-        ask(read, ADLER, "private_assets")["holdings"],
-        ask(built, ADLER, "private_assets")["holdings"]
-    );
+    // The file opens with its holdings bought on the first day and the
+    // fixture buys them a few days later. What came after is the same.
+    let since = |world: laicai_wire::World| {
+        let said = ask(world, ADLER, "transactions");
+        let latest = said["transactions"].as_array().unwrap()[..2].to_vec();
+        (latest, said["documents"].clone())
+    };
+    assert_eq!(since(read), since(built));
 }
 
 #[test]

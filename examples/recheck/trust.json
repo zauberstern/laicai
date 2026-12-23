@@ -1,0 +1,35 @@
+{
+ "laicai_trust": 1,
+ "keys": [
+  {
+   "key": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+   "name": "Familie Sommerfeld",
+   "signs": "register"
+  },
+  {
+   "key": "af06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341d",
+   "name": "Bankhaus Falkenried",
+   "signs": "statement"
+  },
+  {
+   "key": "2df04125f0015afb47ce853aef8772094ff9498c14cb1b9e12973c2927da0fa6",
+   "name": "Nordsee Privatbank",
+   "signs": "statement"
+  },
+  {
+   "key": "a7f6dfaf8f38b89ba8ce649b594f91e4d01fdc57f9c9493df43b5e50a9987367",
+   "name": "Limmat Kontor",
+   "signs": "statement"
+  },
+  {
+   "key": "e2fe2a39b7326642827d6d82d497622cd6c297fe78270eaa436b01f086b6f3cb",
+   "name": "Kursblatt Nord",
+   "signs": "prices"
+  },
+  {
+   "key": "e2fe2a39b7326642827d6d82d497622cd6c297fe78270eaa436b01f086b6f3cb",
+   "name": "Kursblatt Nord",
+   "signs": "rates"
+  }
+ ]
+}

@@ -1,0 +1,270 @@
+//! What the books said before, said again.
+//!
+//! Two questions come up after the fact, and each has its own clock to
+//! turn back.
+//!
+//! *What did we report for the end of March, back in April?* The book is
+//! bitemporal: every movement carries the day it happened and the moment
+//! the book learned of it. [`statement`] reads a client's cash and units
+//! at one point on both clocks, so a figure that was restated since is
+//! still there as it was.
+//!
+//! *Is this archived answer really what the books gave?* The archive
+//! proves an answer was given. [`reproduce`] proves the rest: it rebuilds
+//! the book from the journal as it stood at that moment, puts the same
+//! question to a fresh gateway, and compares the two answers.
+//!
+//! Prices, rates and names are not in the journal. They come from the
+//! office, which the caller supplies as it was; an answer worked out from
+//! other prices does not reproduce, and that is the finding.
+
+use laicai_book::{Book, Command, Ledger, code};
+use laicai_core::{AccountId, CellId, CustodianId, Digest, canon};
+use laicai_flow::{Grant, Policy, Tool};
+use laicai_gate::chart;
+use laicai_seal::archive::{Frame, frames};
+use serde_json::{Value, json};
+
+use crate::gateway::{Gateway, Keys, Refusal, question_key};
+use crate::world::World;
+
+/// One balance of a client: cash at a bank, or units of a holding there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Line {
+    /// The account.
+    pub account: AccountId,
+    /// What it counts: a currency, or an instrument's units.
+    pub ledger: Ledger,
+    /// Who keeps it.
+    pub custodian: CustodianId,
+    /// The balance on the day asked about, as known at the moment asked
+    /// about, in minor or micro units.
+    pub then: i128,
+    /// The balance on the same day, as known now. Where the two differ,
+    /// the past was restated in between.
+    pub now: i128,
+}
+
+/// The cash and units of `cell` at the end of the day `on` (`yyyymmdd`),
+/// counting only what `book` had learned when its clock read `known_at`.
+///
+/// The clock reads the stamp the next movement will get, and an answer's
+/// `as_of` is such a reading. So what was known then is what was stamped
+/// before it, and nothing booked later can join in. Lines that are nothing on both counts are left out.
+pub fn statement(book: &Book, cell: CellId, on: u32, known_at: u64) -> Vec<Line> {
+    let then = |account| {
+        known_at
+            .checked_sub(1)
+            .map_or(0, |last| book.credit_balance_as_of(account, on, last))
+    };
+    book.accounts_between(chart::of(cell))
+        .filter(|a| a.code == code::CASH || a.code == code::POSITION)
+        .map(|a| Line {
+            account: a.id,
+            ledger: a.ledger,
+            custodian: chart::custodian_of(a.id),
+            then: then(a.id),
+            now: book.credit_balance_as_of(a.id, on, u64::MAX),
+        })
+        .filter(|line| line.then != 0 || line.now != 0)
+        .collect()
+}
+
+/// A question an agent asked, spelled out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Question {
+    /// The client it was about.
+    pub cell: CellId,
+    /// The tool that was called.
+    pub tool: Tool,
+    /// The arguments it was called with.
+    pub arguments: Value,
+}
+
+impl Question {
+    /// The question an "asked" event in the log records.
+    pub fn logged(event: &[u8]) -> Option<Question> {
+        let event: Value = serde_json::from_slice(event).ok()?;
+        (event["event"] == "asked").then_some(())?;
+        Some(Question {
+            cell: CellId(u32::try_from(event["cell"].as_u64()?).ok()?),
+            tool: Tool::from_name(event["tool"].as_str()?)?,
+            arguments: serde_json::from_str(event["question"].as_str()?).ok()?,
+        })
+    }
+
+    /// Whether this is the question an archived entry with `key` answers.
+    /// The key is a hash of client, tool and arguments, so the archive can
+    /// confirm a question whoever spells it out.
+    pub fn is(&self, key: &Digest) -> bool {
+        canon::to_string(&self.arguments)
+            .is_ok_and(|arguments| question_key(self.cell, self.tool, &arguments) == *key)
+    }
+}
+
+/// An answer as the archive holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Archived<'a> {
+    /// What the question hashes to; see [`Question::is`].
+    pub key: Digest,
+    /// The bytes that were served.
+    pub payload: &'a [u8],
+    /// The entry logged just before it, which says what was asked.
+    pub before: Option<&'a [u8]>,
+    /// The latest time any head had been signed at by then. The book had
+    /// reached it. A machine's clock can be set back between two runs of a
+    /// server, and then the answer's own head names a time the book had
+    /// already left behind.
+    pub at: u64,
+}
+
+/// Entry number `index` of an archive that has passed its audit.
+pub fn archived(archive: &[u8], index: u64) -> Option<Archived<'_>> {
+    let mut entries = 0;
+    let mut at = 0;
+    let (mut found, mut before) = (None, None);
+    for (_, frame) in frames(archive).flatten() {
+        match frame {
+            Frame::Entry { key, payload } => {
+                if entries == index {
+                    found = Some((key, payload, before));
+                }
+                before = Some(payload);
+                entries += 1;
+            }
+            Frame::Head { head, .. } => {
+                at = at.max(head.head.issued_at);
+                if let Some((key, payload, before)) = found {
+                    return Some(Archived {
+                        key,
+                        payload,
+                        before,
+                        at,
+                    });
+                }
+            }
+        }
+    }
+    None
+}
+
+/// What asking again came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Again {
+    /// The books as they stood give the same answer.
+    Same {
+        /// How many commands of the journal had been applied.
+        commands: usize,
+        /// What in the answer was left out of the comparison, because it
+        /// describes the run and not the books. Empty if nothing was.
+        except: &'static [&'static str],
+    },
+    /// They give another one, at every moment the answer could be from.
+    Different {
+        /// The answer at the last of those moments, or why there was none.
+        instead: Result<Value, Refusal>,
+    },
+    /// The journal never reached the moment the answer was given.
+    TooEarly,
+    /// The answer depends on what else its session had been told, or the
+    /// call was a proposal and not a question. The books alone cannot
+    /// repeat it.
+    NotFromTheBooks,
+}
+
+/// The part of `tool`'s answer that describes the run it was given in,
+/// or `None` if the books alone do not decide the answer.
+fn beside_the_books(tool: Tool) -> Option<&'static [&'static str]> {
+    match tool {
+        Tool::Nav
+        | Tool::Custody
+        | Tool::Reconcile
+        | Tool::PrivateAssets
+        | Tool::Overview
+        | Tool::Breakdown
+        | Tool::Performance
+        | Tool::CheckTrade => Some(&[]),
+        // Whether the view was updated or rebuilt to answer.
+        Tool::Exposure => Some(&["refresh"]),
+        // Handles are numbered in the order texts were first shown.
+        Tool::Transactions => Some(&["memo", "document"]),
+        Tool::ProposeBooking
+        | Tool::VerifyClaims
+        | Tool::Calculate
+        | Tool::ReadDocument
+        | Tool::RunPlan => None,
+    }
+}
+
+/// Puts `question` to the books as they stood when an answer was given
+/// at `issued_at` (see [`Archived::at`]), and compares the result with `answer`.
+///
+/// `office` supplies everything but the book; `commands` is the whole
+/// journal. A server lets its book catch up with the clock before every
+/// answer, so the answer was given after the journal reached `issued_at`
+/// and before anything a later request brought. Several requests can share
+/// a second; each state the book passed through in it is tried.
+pub fn reproduce(
+    office: World,
+    commands: &[Command],
+    question: &Question,
+    issued_at: u64,
+    answer: &Value,
+    keys: &Keys,
+) -> Again {
+    let Some(except) = beside_the_books(question.tool) else {
+        return Again::NotFromTheBooks;
+    };
+    let grant = Grant::new("auditor", question.cell, &Tool::ALL, u64::MAX, 0);
+    let mut world = office;
+    world.book = Book::new();
+    let mut gateway = Gateway::new(world, grant, Policy::shipped(), keys);
+    gateway.set_time(issued_at);
+
+    let mut given = answer.clone();
+    set_aside(&mut given, except);
+    let mut last = Again::TooEarly;
+    for (i, command) in commands.iter().enumerate() {
+        let reached = gateway.book().clock() >= issued_at;
+        if reached && matches!(command, Command::Expire { now } if *now > issued_at) {
+            break;
+        }
+        gateway.execute(command.clone());
+        if gateway.book().clock() < issued_at {
+            continue;
+        }
+        let instead = gateway
+            .call(question.tool, &question.arguments)
+            .map(|mut result| result["data"].take());
+        if let Ok(data) = &instead {
+            let mut data = data.clone();
+            set_aside(&mut data, except);
+            if data == given {
+                return Again::Same {
+                    commands: i + 1,
+                    except,
+                };
+            }
+        }
+        last = Again::Different { instead };
+    }
+    last
+}
+
+/// Blanks the fields `names` wherever they stand in `value`. They have to
+/// be there on both sides still: only what they say is set aside.
+fn set_aside(value: &mut Value, names: &[&str]) {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map {
+                if names.contains(&key.as_str()) {
+                    *inner = json!("");
+                } else {
+                    set_aside(inner, names);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|item| set_aside(item, names)),
+        _ => {}
+    }
+}

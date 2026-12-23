@@ -11,17 +11,18 @@
 //! basis, a split conserves value. Extraction research gives the rest:
 //! models misclassify corporate actions in characteristic ways (a return of
 //! capital read as a dividend is the classic), so a proposal can carry a
-//! second, independent reading of the same document, and the gate routes any
-//! disagreement to a person. See Hunter, Mapper and friends in the
-//! `ExtractConf` line of work, and Tam et al., "Let Me Speak Freely?" (2024)
-//! for why the readings may reason freely before they are made to fit a form.
+//! second reading of the same document. The gate sends any disagreement to a
+//! person, and any reader who agrees only with itself. See Hunter, Mapper
+//! and friends in the `ExtractConf` line of work, and Tam et al., "Let Me
+//! Speak Freely?" (2024) for why the readings may reason freely before they
+//! are made to fit a form.
 
 use std::collections::BTreeMap;
 
-use laicai_book::{Book, Command, Ledger, PendingState, Transfer, code};
+use laicai_book::{Book, Command, Ledger, PendingState, Transfer, code, journal::encode};
 use laicai_core::{
-    AccountId, CellId, Currency, CustodianId, InstrumentId, Money, Ppb, Rounding, TransferId,
-    Units, money::div_round,
+    AccountId, CellId, Currency, CustodianId, Digest, Domain, InstrumentId, Money, Ppb, Rounding,
+    TransferId, Units, money::div_round,
 };
 use laicai_flow::{Action, Actor, Circumstances, Policy};
 
@@ -73,12 +74,24 @@ pub struct Proposal {
     pub by: Actor,
     /// The reading the booking would follow.
     pub reading: Event,
-    /// An independent second reading of the same source, if one was made.
-    pub second_reading: Option<Event>,
+    /// A second reading of the same source, if one was made, and by whom.
+    pub second_reading: Option<Second>,
     /// Whether untrusted text (a memo, a scanned notice) shaped the proposal.
     pub steered_by_untrusted: bool,
     /// Fields whoever read the source document would not vouch for.
     pub doubts: Vec<Doubt>,
+}
+
+/// A second reading, and whose it is.
+///
+/// Two readings are worth more than one because two readers rarely make
+/// the same mistake. One reader asked twice makes it twice.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Second {
+    /// Who read the source this time.
+    pub by: Actor,
+    /// What they made of it.
+    pub event: Event,
 }
 
 /// A field of a reading that its extractor could not stand behind.
@@ -148,6 +161,8 @@ pub enum Finding {
     ReadingsDisagree,
     /// Only one reading was made.
     SingleReading,
+    /// A second reading agrees, and it is the proposer's own.
+    SameReader,
     /// Untrusted text shaped the proposal.
     UntrustedInfluence,
     /// Above the materiality threshold.
@@ -164,6 +179,7 @@ impl Finding {
             Finding::WithholdingDiffers { .. }
                 | Finding::ReadingsDisagree
                 | Finding::SingleReading
+                | Finding::SameReader
                 | Finding::UntrustedInfluence
                 | Finding::Material
                 | Finding::Doubtful(_)
@@ -198,7 +214,7 @@ pub struct Refused {
 }
 
 /// The reservation a checked proposal turned into. Only [`Checked::reserve`]
-/// makes one.
+/// makes one, and only [`Reserved::reopen`] makes it again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reserved {
     proposal: Proposal,
@@ -225,7 +241,7 @@ pub fn check(
         cell: proposal.cell,
         at: proposal.at,
         // The cell is part of the id: two clients' agents may both call
-        // their first proposal number one.
+        // their first proposal number one. [`still_open`] reads it back.
         seed: (u128::from(proposal.cell.0) << 80) | (u128::from(proposal.id) << 16),
         findings: Vec::new(),
         transfers: Vec::new(),
@@ -284,7 +300,8 @@ pub fn check(
 
     match &proposal.second_reading {
         None => findings.push(Finding::SingleReading),
-        Some(second) if second != event => findings.push(Finding::ReadingsDisagree),
+        Some(second) if second.event != *event => findings.push(Finding::ReadingsDisagree),
+        Some(second) if second.by == proposal.by => findings.push(Finding::SameReader),
         Some(_) => {}
     }
     if proposal.steered_by_untrusted {
@@ -412,33 +429,91 @@ impl Reserved {
     }
 
     fn resolve(&self, now: u64, post: bool) -> Command {
-        let last = self.legs.len().saturating_sub(1);
-        let transfers = self
-            .legs
-            .iter()
-            .enumerate()
-            .map(|(i, leg)| {
-                // The resolving transfer names the same accounts and ledger as
-                // the reservation; the book checks that they match.
-                let mut t = Transfer::new(
-                    TransferId(leg.id.0 | (1 << 127)),
-                    leg.debit,
-                    leg.credit,
-                    0,
-                    leg.ledger,
-                    leg.effective,
-                )
-                .with_code(leg.code)
-                .with_user_data(leg.user_data);
-                t.pending_id = Some(leg.id);
-                t.flags.post_pending = post;
-                t.flags.void_pending = !post;
-                t.flags.linked = i < last;
-                t
-            })
-            .collect();
-        Command::CreateTransfers { now, transfers }
+        resolve(&self.legs, now, post)
     }
+
+    /// A digest of exactly what was reserved, to be kept with the proposal
+    /// wherever that is recorded. [`Reserved::reopen`] asks for it back.
+    pub fn sealed(&self) -> Digest {
+        sealed(&self.legs)
+    }
+
+    /// Takes up a reservation again after a restart: `legs` as the book
+    /// still holds them, the proposal as it was recorded, and the digest
+    /// recorded with it. `None` if the legs are not the ones that were
+    /// reserved then, in which case nobody should approve them now.
+    pub fn reopen(
+        proposal: Proposal,
+        route: Route,
+        legs: Vec<Transfer>,
+        recorded: Digest,
+    ) -> Option<Reserved> {
+        (sealed(&legs) == recorded).then_some(Reserved {
+            proposal,
+            route,
+            legs,
+        })
+    }
+}
+
+/// The legs of every reservation `book` still holds, by the cell and the
+/// proposal they belong to.
+pub fn still_open(book: &Book) -> BTreeMap<(CellId, u64), Vec<Transfer>> {
+    let mut open: BTreeMap<(CellId, u64), Vec<Transfer>> = BTreeMap::new();
+    for leg in book.open_reservations() {
+        let low = |bits: u128| u64::try_from(bits & u128::from(u64::MAX)).ok();
+        let (cell, id) = (low(leg.id.0 >> 80), low(leg.id.0 >> 16));
+        if let (Some(cell), Some(id)) = (cell.and_then(|c| u32::try_from(c).ok()), id) {
+            open.entry((CellId(cell), id))
+                .or_default()
+                .push(leg.clone());
+        }
+    }
+    open
+}
+
+/// Lets go of legs nobody can explain. There is no way to post them: that
+/// takes a [`Reserved`], and a [`Reserved`] takes a proposal.
+pub fn release(legs: &[Transfer], now: u64) -> Command {
+    resolve(legs, now, false)
+}
+
+fn sealed(legs: &[Transfer]) -> Digest {
+    // When the book took them is the book's to say, and not part of what
+    // was asked of it.
+    let mut transfers = legs.to_vec();
+    for leg in &mut transfers {
+        leg.timestamp = 0;
+    }
+    Domain::ReservedLegs.hash(&encode(&Command::CreateTransfers { now: 0, transfers }))
+}
+
+fn resolve(legs: &[Transfer], now: u64, post: bool) -> Command {
+    let last = legs.len().saturating_sub(1);
+    let transfers = legs
+        .iter()
+        .enumerate()
+        .map(|(i, leg)| {
+            // The resolving transfer names the same accounts and ledger as
+            // the reservation; the book checks that they match.
+            let mut t = Transfer::new(
+                TransferId(leg.id.0 | (1 << 127)),
+                leg.debit,
+                leg.credit,
+                0,
+                leg.ledger,
+                leg.effective,
+            )
+            .with_code(leg.code)
+            .with_user_data(leg.user_data);
+            t.pending_id = Some(leg.id);
+            t.flags.post_pending = post;
+            t.flags.void_pending = !post;
+            t.flags.linked = i < last;
+            t
+        })
+        .collect();
+    Command::CreateTransfers { now, transfers }
 }
 
 /// The state of one check: findings so far and the legs being built.

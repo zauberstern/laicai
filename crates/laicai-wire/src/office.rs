@@ -2,7 +2,8 @@
 //!
 //! An office file is one JSON document: who the clients are, what they
 //! held on the opening day, what the instruments are and what the funds
-//! among them hold. From it comes a [`World`] and the commands that open
+//! among them hold. It may go on with what came after: the lines of the
+//! custodians' statements and the notices they sent. From it comes a [`World`] and the commands that open
 //! its book, the same pair the built-in fictional office provides.
 //!
 //! The reader is strict because the file is about money. A key it does not
@@ -11,9 +12,10 @@
 //! and rates are decimal strings; a JSON number with a fraction is refused
 //! wherever it stands. Every error names the place in the file.
 //!
-//! The file gives the opening position only. Once a journal exists, the
-//! journal is the book, and a file whose opening no longer matches it is
-//! refused by whoever opens the journal.
+//! Once a journal exists, the journal is the book. A client added to the
+//! file since is opened in it, and a line added at the end of a client's
+//! `transactions` is booked in it; a file that tells a different story about a
+//! client already there is refused by whoever opens the journal.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -32,6 +34,8 @@ use serde_json::{Map, Value};
 use crate::world::{
     Client, CurrencyHedge, Guideline, History, Instrument, Mark, PrivateHolding, Valuation, World,
 };
+
+mod statement;
 
 /// The format this reader understands, as the file's `laicai_office`.
 pub const VERSION: u64 = 1;
@@ -261,6 +265,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
         marks: BTreeMap::new(),
         custodians,
         annotations: BTreeMap::new(),
+        documents: BTreeMap::new(),
         book: Book::new(),
     };
     let mut opening = Opening {
@@ -474,6 +479,8 @@ fn read_client(
             "owns",
             "custody",
             "commitments",
+            "transactions",
+            "documents",
         ],
     )?;
     let cell = CellId(part.id("cell")?);
@@ -500,6 +507,8 @@ fn read_client(
     for (at, value) in part.list("commitments")? {
         open_commitment(value, at, cell, world, opening)?;
     }
+    statement::transactions(&part, cell, base, world, opening)?;
+    statement::documents(&part, cell, world)?;
 
     let mut hedges = Vec::new();
     for (at, value) in part.list("hedges")? {

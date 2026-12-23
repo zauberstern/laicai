@@ -2,17 +2,49 @@ name: release
 
 # A tag starting with v builds the binaries, proves each can be rebuilt
 # to the same bytes, attests where it was built, and leaves a draft
-# release for a person to read and publish.
+# release for a person to read and publish (docs/RELEASING.md).
+#
+# Without a tag it is a rehearsal: everything up to the attestation and
+# the draft, so that the first run of this file is not a release.
 
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/release-flags.sh
+      - scripts/release_check.py
+      - scripts/reproduce.sh
+      - rust-toolchain.toml
+      # Dated only by the pull request that prepares a release.
+      - CITATION.cff
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  # A rehearsal gives way to the next one. A release is never cut short.
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
 jobs:
+  ready:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The tag, the versions and the changelog agree, on main
+        if: github.ref_type == 'tag'
+        run: |
+          scripts/release_check.py "$GITHUB_REF_NAME"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
   build:
+    needs: ready
     strategy:
       matrix:
         include:
@@ -20,6 +52,7 @@ jobs:
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
           - { os: macos-15, target: aarch64-apple-darwin }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
@@ -35,9 +68,14 @@ jobs:
           RUSTFLAGS=$(release_flags "$(pwd -P)") cargo build --release --locked -p laicai --target "$TARGET"
           cp "target/$TARGET/release/laicai" "laicai-$TARGET"
           shasum -a 256 "laicai-$TARGET" > "laicai-$TARGET.sha256"
+      - name: What was built runs
+        run: |
+          "./laicai-$TARGET" demo
+          "./laicai-$TARGET" attacks
       - name: Rebuild twice elsewhere and compare
         run: test "$(scripts/reproduce.sh)" = "$(cut -d' ' -f1 "laicai-$TARGET.sha256")"
       - uses: actions/attest-build-provenance@v4
+        if: github.ref_type == 'tag'
         with:
           subject-path: laicai-${{ matrix.target }}
       - uses: actions/upload-artifact@v7
@@ -49,6 +87,7 @@ jobs:
   draft:
     needs: build
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -66,7 +105,14 @@ jobs:
           output-file: dist/laicai.cdx.json
           upload-artifact: false
           upload-release-assets: false
+      - name: What a release would hold
+        run: |
+          (cd dist && shasum -a 256 -c ./*.sha256)
+          ls -l dist
       - name: Draft the release
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes dist/*
+        run: |
+          scripts/release_check.py "$GITHUB_REF_NAME" > notes.md
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "laicai ${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*
