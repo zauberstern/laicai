@@ -223,12 +223,27 @@ laicai follow --journal books.journal --archive answers.log \
     --notary <public key> --to /var/lib/laicai-standby --every 5
 ```
 
+A receipt proves what was said. To prove it was *right*, an auditor can
+work the figure out again from what each bank and price source signed,
+with nothing of laicai's but the arithmetic:
+
+```sh
+laicai recheck examples/recheck/pack.json --trust examples/recheck/trust.json
+```
+
+The claim can come from any system. A bank the client listed and the pack
+left out is a refusal. This needs signed inputs, which you will have to
+ask for; [what it shows and what it cannot](docs/concepts/recheck.md) is
+one page. [`site/recheck.js`](site/recheck.js) does the same in another
+language, so that one program need not be believed.
+
 A single receipt needs none of this: [`site/verify.js`](site/verify.js)
 checks one in a browser, against nothing but the notary's public key.
 
-The second is for an auditor who wants to be sure they are being shown
-the same history as everyone else. The third replays a journal without
-touching it and prints one digest for the whole book. Both files only
+Of the auditor's three commands, `witness` is for one who wants to be
+sure they are being shown the same history as everyone else.
+`check-journal` replays a journal without touching it and prints one
+digest for the whole book. Both files only
 ever grow, so a backup is a copy, and a copy is good when these commands
 say of it what they say of the original.
 
@@ -238,7 +253,8 @@ say of it what they say of the original.
   <img src="assets/art/architecture.drawio.svg" alt="An agent's question enters through the door (laicai-wire, speaking MCP), is checked by the guard (laicai-flow), and is answered from the book (laicai-book) through the lens (laicai-lens); a proposal goes to the rules (laicai-gate) and waits for a person; every answer is stamped by the notary (laicai-seal) and leaves with a receipt an auditor can check. laicai-core is the floor under all of them, and laicai-sim runs the whole of it from a seed with faults injected." width="100%">
 </p>
 
-Nine crates, each named for what it does in that picture. The file
+Nine crates, each named for what it does in that picture, and a tenth,
+`laicai-proof`, that stands outside it to check the result. The file
 opens in [draw.io](https://www.drawio.com) if you would like to move
 the furniture.
 

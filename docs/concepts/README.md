@@ -15,5 +15,7 @@ skim ten. Each stands alone; read them in any order.
   valuations that are opinions, and a rate of return given as two bounds.
 - [Receipts](receipts.md): how one public key lets anyone check what an
   agent was told, years later.
+- [Rechecking a net asset value](recheck.md): how an auditor works a
+  client's total out again from what each bank signed.
 - [Handles, not text](handles.md): how laicai keeps a poisoned memo from
   steering anything.

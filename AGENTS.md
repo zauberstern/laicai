@@ -5,7 +5,7 @@ Notes for coding agents (and humans who like checklists).
 ## Shape
 
 A Cargo workspace under `crates/`. `core` is the root. `book`, `lens`,
-`seal` and `flow` depend on it alone and know nothing of each other;
+`seal`, `flow` and `proof` depend on it alone and know nothing of each other;
 `gate` adds `book` and `flow`; `wire` is the only crate that sees them
 all; `sim` drives `wire`; `laicai` is the binary. Keep it that way: a new
 edge between the middle crates needs a reason in the design document. The

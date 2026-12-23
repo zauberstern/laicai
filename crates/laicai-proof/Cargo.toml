@@ -1,0 +1,17 @@
+[package]
+name = "laicai-proof"
+description = "Recomputes a client's net asset value from inputs their banks and price sources signed, for an auditor who trusts neither laicai nor whoever made the claim."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+laicai-core.workspace = true
+ed25519-dalek.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

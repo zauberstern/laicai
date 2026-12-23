@@ -1,0 +1,163 @@
+{
+ "laicai_pack": 1,
+ "claim": {
+  "client": "Familie Sommerfeld",
+  "as_of": "2025-01-02",
+  "currency": "EUR",
+  "nav": "447229.96",
+  "cash": "133300.00",
+  "positions": [
+   {
+    "isin": "DE000RHW0017",
+    "value": "123999.96"
+   },
+   {
+    "isin": "DE000ALP0012",
+    "value": "40950.00"
+   },
+   {
+    "isin": "US00ATLAS005",
+    "value": "28980.00"
+   },
+   {
+    "isin": "DE000EUF1003",
+    "value": "120000.00"
+   }
+  ]
+ },
+ "documents": [
+  {
+   "document": {
+    "kind": "register",
+    "client": "Familie Sommerfeld",
+    "as_of": "2025-01-02",
+    "accounts": [
+     {
+      "keeper": "Bankhaus Falkenried",
+      "account": "4471-0"
+     },
+     {
+      "keeper": "Nordsee Privatbank",
+      "account": "NP-20-118"
+     },
+     {
+      "keeper": "Limmat Kontor",
+      "account": "LK.88213"
+     }
+    ]
+   },
+   "key": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+   "signature": "366cbf79b9e0654fb2feb0dc877a7c632202d4f78d1b85cfbb5122ff2e1bb6e207c17b3b905465d02c1a5cf3e9aecafc5d04cec74ccaa6e3d4fa5a081288490c"
+  },
+  {
+   "document": {
+    "kind": "statement",
+    "keeper": "Bankhaus Falkenried",
+    "account": "4471-0",
+    "as_of": "2025-01-02",
+    "cash": {
+     "EUR": "84000.00"
+    },
+    "positions": [
+     {
+      "isin": "DE000RHW0017",
+      "units": "700"
+     },
+     {
+      "isin": "DE000EUF1003",
+      "units": "1200"
+     }
+    ]
+   },
+   "key": "af06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341d",
+   "signature": "d3b5e72adfb0905e7365e12c372987765aa73f33ef8a5740fe02f2b00ef9c4a4c00a3fcb1be45005867fb7f1d088b27188bb5740449d8b0d5febf7c677168702"
+  },
+  {
+   "document": {
+    "kind": "statement",
+    "keeper": "Nordsee Privatbank",
+    "account": "NP-20-118",
+    "as_of": "2025-01-02",
+    "cash": {
+     "EUR": "12500.00"
+    },
+    "positions": [
+     {
+      "isin": "DE000RHW0017",
+      "units": "333.333"
+     },
+     {
+      "isin": "DE000ALP0012",
+      "units": "900"
+     }
+    ]
+   },
+   "key": "2df04125f0015afb47ce853aef8772094ff9498c14cb1b9e12973c2927da0fa6",
+   "signature": "303dc2e0079c748968ededd5f723eeca7dc658f18f5329e427f59f15210388db532f4dbc5a7619a7f0971b7db36afc6b65004caf989224f8c33d0d811d21da0a"
+  },
+  {
+   "document": {
+    "kind": "statement",
+    "keeper": "Limmat Kontor",
+    "account": "LK.88213",
+    "as_of": "2025-01-02",
+    "cash": {
+     "USD": "40000.00"
+    },
+    "positions": [
+     {
+      "isin": "US00ATLAS005",
+      "units": "150"
+     }
+    ]
+   },
+   "key": "a7f6dfaf8f38b89ba8ce649b594f91e4d01fdc57f9c9493df43b5e50a9987367",
+   "signature": "a60b6c00de08a9ba85638d9a155aed2cbc773f7d76a236a848cfa2a7bc6e5f2ab232a3da5bc3a32bcda76807487e2aa7f0abe42e2a6614c523f41e9d2a306708"
+  },
+  {
+   "document": {
+    "kind": "prices",
+    "as_of": "2025-01-02",
+    "prices": [
+     {
+      "isin": "DE000RHW0017",
+      "price": "120.00",
+      "currency": "EUR"
+     },
+     {
+      "isin": "DE000ALP0012",
+      "price": "45.50",
+      "currency": "EUR"
+     },
+     {
+      "isin": "US00ATLAS005",
+      "price": "210.00",
+      "currency": "USD"
+     },
+     {
+      "isin": "DE000EUF1003",
+      "price": "100.00",
+      "currency": "EUR"
+     }
+    ]
+   },
+   "key": "e2fe2a39b7326642827d6d82d497622cd6c297fe78270eaa436b01f086b6f3cb",
+   "signature": "e06abae3432209a92ff506feea9914136e31a89b9263b87d6ab54661e08671bb337ec6bf46a11b966678244bf7c7c5c1dea53b8bd86732ae5a402f0640200503"
+  },
+  {
+   "document": {
+    "kind": "rates",
+    "as_of": "2025-01-02",
+    "rates": [
+     {
+      "from": "USD",
+      "to": "EUR",
+      "rate": "0.92"
+     }
+    ]
+   },
+   "key": "e2fe2a39b7326642827d6d82d497622cd6c297fe78270eaa436b01f086b6f3cb",
+   "signature": "4ac40ef139cfcb8f57a53d7a32b22c36b4e7bcdc3bee4948ab277eb38465711e571a8150e64654f81d9762f22c395445253b8864445bc5ab9ae7d481e410570d"
+  }
+ ]
+}

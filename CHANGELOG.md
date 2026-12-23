@@ -20,6 +20,11 @@ The first cut. Everything is new:
 
 Since then:
 
+- `laicai recheck`: works a client's net asset value out again from
+  statements, prices and rates signed by the banks and price sources
+  themselves, and notices an account that was left out. The claim may
+  come from any system. `laicai sign` and `laicai pack` make the files,
+  and `site/recheck.js` is a second checker in another language.
 - `serve --listen`: MCP over HTTP for many agents, a session each over
   one ledger and one log, with `/metrics` and `/healthz`; `laicai load`
   to measure it.

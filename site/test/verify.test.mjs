@@ -1,7 +1,7 @@
 // The browser's verifier against the real server: every answer the demo
 // office gives must check out, and nothing altered may.
 //
-//   cargo build --release -p laicai && node --test site/test/
+//   cargo build --release -p laicai && node --test site/test/*.test.mjs
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

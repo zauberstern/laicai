@@ -148,20 +148,20 @@ const HEAD = framed("laicai 2026 seal tree head v1");
 // --- Canonical JSON: RFC 8785, integers only -------------------------------
 
 /** A number kept as the digits it arrived in, since a double may not hold them. */
-class Digits {
+export class Digits {
   constructor(source) {
     this.source = source;
   }
 }
 
 /** Parses JSON without letting a 64-bit integer pass through a double. */
-function parseExactly(text) {
+export function parseExactly(text) {
   return JSON.parse(text, (_, value, context) =>
     typeof value === "number" ? new Digits(context ? context.source : String(value)) : value,
   );
 }
 
-function canonical(value) {
+export function canonical(value) {
   if (value instanceof Digits) {
     if (!/^-?\d+$/.test(value.source)) {
       throw new Error(`number ${value.source} is not an integer`);
@@ -181,7 +181,7 @@ function canonical(value) {
 
 // --- The receipt ------------------------------------------------------------
 
-function unhex(text, length) {
+export function unhex(text, length) {
   if (typeof text !== "string" || text.length !== length * 2 || /[^0-9a-f]/i.test(text)) {
     throw new Error(`expected ${length} bytes of hex`);
   }

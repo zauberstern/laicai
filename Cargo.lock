@@ -925,6 +925,7 @@ dependencies = [
  "laicai-book",
  "laicai-core",
  "laicai-flow",
+ "laicai-proof",
  "laicai-seal",
  "laicai-sim",
  "laicai-wire",
@@ -979,6 +980,15 @@ dependencies = [
  "criterion",
  "laicai-core",
  "proptest",
+]
+
+[[package]]
+name = "laicai-proof"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "laicai-core",
+ "serde_json",
 ]
 
 [[package]]
