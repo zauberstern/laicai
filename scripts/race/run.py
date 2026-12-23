@@ -191,16 +191,26 @@ class Postgres(Embedded):
 
     def kill(self):
         # The postmaster's own pid: with runuser in front, ours is another.
-        pid = int((self.data / "postmaster.pid").read_text().split()[0])
+        lock = (self.data / "postmaster.pid").read_text().splitlines()
+        pid, shared = int(lock[0]), lock[6].split()[1]
         os.kill(pid, signal.SIGKILL)
         self.server.wait()
         # Its children leave once they notice, and must before a new start.
-        while subprocess.run(["pgrep", "-f", f"postgres.*{self.data}|postgres: "], capture_output=True).stdout:
+        # So must their hold on the shared memory, or it refuses to start.
+        while (subprocess.run(["pgrep", "-f", f"postgres.*{self.data}|postgres: "], capture_output=True).stdout
+               or attached(shared)):
             time.sleep(0.01)
 
 
+def attached(shared):
+    """Whether any process still has this System V shared memory."""
+    segments = pathlib.Path("/proc/sysvipc/shm")
+    rows = [line.split() for line in segments.read_text().splitlines()[1:]] if segments.exists() else []
+    return any(row[1] == shared and row[6] != "0" for row in rows)
+
+
 def race(*args):
-    out = subprocess.run([RACE, *map(str, args)], check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+    out = subprocess.run([RACE, *map(str, args)], check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=1800).stdout
     return json.loads(out)
 
 
@@ -319,8 +329,9 @@ def main():
                 if len(set(said.values())) > 1:
                     sys.exit(f"{name}: the ledgers do not agree on the {what}: "
                              + "; ".join(f"{engine} {text[:60]}" for engine, text in said.items()))
-        results["workloads"][name] = {"shape": shape, "engines": kept}
-    (directory / "results.json").write_text(json.dumps(results))
+            # After every round, so that an interrupted race is not lost.
+            results["workloads"][name] = {"shape": shape, "engines": kept}
+            (directory / "results.json").write_text(json.dumps(results))
 
 
 if __name__ == "__main__":
