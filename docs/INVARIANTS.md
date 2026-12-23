@@ -494,7 +494,8 @@ writer must still produce the newest of each byte for byte, and a file
 begun in an older format goes on in the newest. A digest of a command that
 the log keeps comes out the same in every version. History on disk is the
 exception: it can be made from the journal, so what an earlier format has
-is not read but built again.
+is not read but built again. The old files stay until the new ones count, and
+if the journal does not read, nothing of them has been touched.
 `book`: `a_journal_from_the_first_release_opens_to_the_same_book`,
 `all_formats_of_one_history_are_at_one_position`,
 `todays_writer_still_writes_the_same_bytes`,
@@ -533,7 +534,9 @@ and the copy left as it was. Copies of both files open together.
 `a_standby_copy_of_both_files_can_be_served_from`
 
 **D8. An account's totals are the sum of its recorded movements.** The
-book's self-check walks each account's history and compares.
+book's self-check walks each account's history and compares, and holds
+every movement to the one it names as the account's last before it, which is
+the way a statement goes.
 `book`: `invariants_hold_and_replay_is_exact`,
 `every_history_of_four_commands_agrees_with_the_rules_told_plainly` · `sim`: every tick
 
@@ -575,7 +578,8 @@ history again from the journal, and a journal cut short is refused whatever
 history lies beside it, also if zeros take the place of its end. An adopted
 journal starts afresh: what the log named before it counts no more. What the journal holds *before* the checkpoint is
 not read at a restart, so damage there does not stop one;
-`laicai check-journal` reads all of it.
+`laicai check-journal` reads all of it. The first start after an upgrade
+that changes the format of history does read it, and stops at such damage.
 `book`: `a_checkpoint_counts_from_when_it_is_published`,
 `zeros_where_the_journal_was_are_not_where_a_checkpoint_left_it` · `sim`:
 `what_the_log_named_before_a_journal_was_adopted_no_longer_counts`,

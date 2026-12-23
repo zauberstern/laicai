@@ -34,6 +34,9 @@ pub struct Opened {
     pub mark: Mark,
     /// The digest of the checkpoint it was read from, if there was one.
     pub checkpoint: Option<Digest>,
+    /// Whether there is history of an earlier format, which is not read. It
+    /// stays until a checkpoint of this one takes its place.
+    pub outdated: bool,
 }
 
 impl From<Book> for PagedBook {
@@ -53,7 +56,7 @@ impl PagedBook {
     ///
     /// If something there is not what was written. The directory can then be moved away and built again from the journal.
     pub fn open(disk: Arc<dyn Disk>, sizes: Sizes) -> Result<Opened, StoreError> {
-        let (store, found) = Store::open(disk, sizes)?;
+        let (store, found, outdated) = Store::open(disk, sizes)?;
         let checkpoint = found.as_ref().map(|f| f.digest);
         let (mut book, mark) =
             found.map_or_else(|| (Book::new(), Mark::START), |f| (f.book, f.mark));
@@ -66,6 +69,7 @@ impl PagedBook {
             },
             mark,
             checkpoint,
+            outdated,
         })
     }
 
@@ -282,14 +286,34 @@ impl PagedBook {
     /// As [`Book::check`]. Reads all of history.
     pub fn check(&self) -> Result<Result<(), Violation>, StoreError> {
         let mut moved: BTreeMap<AccountId, (u128, u128)> = BTreeMap::new();
+        // A statement goes from movement to movement and not through this
+        // table, so each has to name the one before it here.
+        let mut last = None;
+        let ends_at = |last: Option<(AccountId, u64)>| {
+            last.filter(|(id, end)| self.account(*id).is_none_or(|a| a.latest != *end))
+        };
         for row in self.movements()? {
-            let (account, p, _) = run::movement(&row?);
+            let row = row?;
+            let (account, p, before) = run::movement(&row);
+            if last.is_none_or(|(id, _)| id != account) {
+                if let Some((broken, _)) = ends_at(last) {
+                    return Ok(Err(Violation::HistoryDrift(broken)));
+                }
+                last = Some((account, 0));
+            }
+            if last != Some((account, before)) {
+                return Ok(Err(Violation::HistoryDrift(account)));
+            }
+            last = Some((account, run::place(&row) + 1));
             let of = moved.entry(account).or_default();
             if p.credit == account {
                 of.1 += p.amount;
             } else {
                 of.0 += p.amount;
             }
+        }
+        if let Some((broken, _)) = ends_at(last) {
+            return Ok(Err(Violation::HistoryDrift(broken)));
         }
         Ok(self.book.check_given(&moved))
     }

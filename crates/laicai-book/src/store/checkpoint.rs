@@ -40,6 +40,17 @@ pub(crate) struct Checkpoint {
     pub(crate) accounts: Vec<Run>,
 }
 
+/// What a directory says of where to begin.
+pub(crate) enum Begin {
+    /// There has been no checkpoint.
+    Nowhere,
+    /// There is one in the format before this. The journal has all it names,
+    /// and history is built again from there.
+    Outdated,
+    /// At this one, which has this digest.
+    At(Box<Checkpoint>, Digest),
+}
+
 impl Checkpoint {
     fn encode(&self) -> Vec<u8> {
         let mut w = W(Vec::new());
@@ -153,16 +164,14 @@ impl Checkpoint {
         Ok(digest(&bytes))
     }
 
-    /// Reads the checkpoint, if there has been one, and its digest. One in
-    /// the format before this is as good as none: the journal has all of it,
-    /// and history is built again from there.
-    pub(crate) fn read(disk: &dyn Disk) -> Result<Option<(Checkpoint, Digest)>, StoreError> {
+    /// Reads the checkpoint, if there has been one.
+    pub(crate) fn read(disk: &dyn Disk) -> Result<Begin, StoreError> {
         let damaged = || StoreError::Damaged {
             file: NAME.to_owned(),
             page: 0,
         };
         let Some(len) = disk.len(NAME)? else {
-            return Ok(None);
+            return Ok(Begin::Nowhere);
         };
         let mut bytes = vec![0; usize::try_from(len).map_err(|_| damaged())?];
         disk.read(NAME, 0, &mut bytes)?;
@@ -170,10 +179,10 @@ impl Checkpoint {
             && Domain::Checkpoint.hash(body).0 == *sum
             && body.starts_with(&BEFORE.to_le_bytes())
         {
-            return Ok(None);
+            return Ok(Begin::Outdated);
         }
         let checkpoint = Checkpoint::decode(&bytes).ok_or_else(damaged)?;
-        Ok(Some((checkpoint, digest(&bytes))))
+        Ok(Begin::At(Box::new(checkpoint), digest(&bytes)))
     }
 }
 

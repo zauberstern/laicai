@@ -34,7 +34,7 @@ use crate::book::{Book, Held, Settled};
 use crate::journal::Mark;
 use crate::model::Transfer;
 use cache::Cache;
-use checkpoint::Checkpoint;
+use checkpoint::{Begin, Checkpoint};
 use disk::Disk;
 use run::{Direct, Job, Merged, Run, Table};
 use tree::{Cursor, Filter, Page, Pages, Sweep};
@@ -273,16 +273,18 @@ impl Pages for Cached<'_> {
 
 impl Store {
     /// Opens a directory. If it holds a checkpoint, also returns the book as
-    /// it was then and where in the journal that is.
+    /// it was then and where in the journal that is. Last comes whether it
+    /// holds history of an earlier format.
     pub(crate) fn open(
         disk: Arc<dyn Disk>,
         sizes: Sizes,
-    ) -> Result<(Store, Option<Found>), StoreError> {
-        let found = Checkpoint::read(&*disk)?;
+    ) -> Result<(Store, Option<Found>, bool), StoreError> {
+        let begin = Checkpoint::read(&*disk)?;
+        let outdated = matches!(begin, Begin::Outdated);
         let (mut history, mut changed) = ([const { Vec::new() }; 2], Vec::new());
         let mut next = 0;
         let mut book = None;
-        if let Some((checkpoint, digest)) = found {
+        if let Begin::At(checkpoint, digest) = begin {
             for run in checkpoint
                 .history
                 .iter()
@@ -318,8 +320,17 @@ impl Store {
             });
         }
         // What the checkpoint does not name was being written when the
-        // machine died, or was about to be removed.
+        // machine died, or was about to be removed. Runs of an earlier format
+        // are still named by theirs. Should the journal turn out not to be
+        // readable, the laicai that wrote them can go on from there, so they
+        // stay until a checkpoint takes the place of that one.
+        let mut spent = Vec::new();
         for file in disk.names()? {
+            if outdated && let Some(id) = run::number(&file) {
+                next = next.max(id.saturating_add(1));
+                spent.push(id);
+                continue;
+            }
             let mut runs = history.iter().flatten().flatten().chain(&changed);
             let named = runs.any(|run| run::name(run.id) == file);
             if file == checkpoint::UNFINISHED || (file.starts_with("run-") && !named) {
@@ -339,7 +350,7 @@ impl Store {
             condensing: None,
             flush: None,
             next,
-            spent: Vec::new(),
+            spent,
             unnamed: Vec::new(),
             published: book.as_ref().map(|found: &Found| found.digest),
             unpublished: None,
@@ -347,7 +358,7 @@ impl Store {
             removing: None,
             poisoned: false,
         };
-        Ok((store, book))
+        Ok((store, book, outdated))
     }
 
     /// Empties a directory of whatever this store has written there.

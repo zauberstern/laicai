@@ -406,11 +406,15 @@ fn a_real_directory_does_as_well() {
 
 /// Opens what a crash left and brings it up to the end of the journal.
 fn restart(disk: MemFiles, journal: Vec<u8>) -> (PagedBook, u64) {
+    resume(MemDisk::from(disk), journal)
+}
+
+fn resume(disk: MemDisk, journal: Vec<u8>) -> (PagedBook, u64) {
     let Opened {
         book: mut paged,
         mark,
         ..
-    } = PagedBook::open(Arc::new(MemDisk::from(disk)), SMALL).unwrap();
+    } = PagedBook::open(Arc::new(disk), SMALL).unwrap();
     let storage = MemStorage { bytes: journal };
     let (_, found) = Journal::open_from(storage, mark, None).unwrap();
     // One command to a batch here.
@@ -540,6 +544,12 @@ fn history_from_an_earlier_release_is_built_again() {
         paged.settle(journal.mark()).unwrap();
         paged.publish().unwrap();
     }
+    // A journal that does not read has to leave history as it was: whoever
+    // wrote it can still begin from it.
+    let runs = |files: &MemFiles| {
+        let names = files.files.keys().filter(|name| name.starts_with("run-"));
+        names.cloned().collect::<BTreeSet<_>>()
+    };
     let mut files = disk.files().clone();
     let mut older = 0;
     for bytes in files.files.values_mut() {
@@ -552,8 +562,18 @@ fn history_from_an_earlier_release_is_built_again() {
         }
     }
     assert!(older > 0);
-    let (again, from) = restart(files, journal.storage().bytes.clone());
+    let before = runs(&files);
+    let disk = MemDisk::from(files.clone());
+    let opened = PagedBook::open(Arc::new(disk.clone()), SMALL).unwrap();
+    assert!(opened.outdated && opened.checkpoint.is_none());
+    drop(opened);
+    assert_eq!(disk.files().files, files.files, "nothing is touched yet");
+
+    let (again, from) = resume(disk.clone(), journal.storage().bytes.clone());
     assert_eq!(from, 0, "from the start of the journal");
+    assert_eq!(again.check().unwrap(), Ok(()));
+    let now = runs(&disk.files());
+    assert!(!now.is_empty() && now.is_disjoint(&before), "old ones go");
     assert_eq!(again.digest().unwrap(), paged.digest().unwrap());
 }
 

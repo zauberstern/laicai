@@ -464,10 +464,17 @@ fn connection(
     let mut chunk = [0; 8192];
     let mut out = Vec::new();
     let mut wait = Wait::new(doors.watchers);
+    // Whether the last request came with a capability. The cores are not
+    // kept busy for anybody else, who could send a byte at a time for ever.
+    let mut known = false;
     loop {
         match http::parse(&buffer) {
             Parsed::Partial => {
-                let n = read(&mut stream, &mut chunk, &mut wait)?;
+                let n = if known {
+                    read(&mut stream, &mut chunk, &mut wait)?
+                } else {
+                    stream.read(&mut chunk)?
+                };
                 if n == 0 {
                     return Ok(());
                 }
@@ -489,7 +496,7 @@ fn connection(
                     return Ok(());
                 }
                 out.clear();
-                let known = route(&request, doors, &mut out);
+                known = route(&request, doors, &mut out);
                 stream.write_all(&out)?;
                 room.answered(number, known);
                 if close {

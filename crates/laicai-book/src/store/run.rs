@@ -105,6 +105,12 @@ pub(crate) fn name(id: u64) -> String {
     format!("run-{id:016x}")
 }
 
+/// The run whose file this is, if it is one's.
+pub(crate) fn number(file: &str) -> Option<u64> {
+    let id = u64::from_str_radix(file.strip_prefix("run-")?, 16).ok()?;
+    (name(id) == file).then_some(id)
+}
+
 /// Reads a run's pages past the cache, for reading all of it once.
 pub(crate) struct Direct<'a> {
     pub(crate) disk: &'a dyn Disk,
@@ -284,6 +290,11 @@ impl Merged {
         }
         Ok(())
     }
+}
+
+/// Where in history a movement is.
+pub(crate) fn place(row: &[u128]) -> u64 {
+    u64::try_from(row[1]).expect("it was written as eight bytes")
 }
 
 /// Every account that `runs` hold, given oldest first, as the newest of them

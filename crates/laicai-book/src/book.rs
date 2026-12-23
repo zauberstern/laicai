@@ -99,7 +99,7 @@ pub enum Violation {
     /// Pending totals disagree with the open reservations.
     PendingDrift(AccountId),
     /// An account's posted totals are not the sum of the movements
-    /// recorded for it.
+    /// recorded for it, or those do not lead from the latest to the first.
     HistoryDrift(AccountId),
 }
 
