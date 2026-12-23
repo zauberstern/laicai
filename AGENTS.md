@@ -18,6 +18,8 @@ architecture and its reasons: `docs/design/0001-architecture.md`.
 - `cargo clippy --workspace --all-targets` must print nothing
 - `cargo run --release -p laicai -- sim --seeds 200` before anything that
   touches book, gate, flow, seal or wire
+- `scripts/prove.sh <crate>` after touching code with a `proofs.rs` beside
+  it (core, book, seal); it needs Kani and says how to get it
 - `cargo run -p laicai -- demo` to see the whole thing work
 
 ## Rules that bite

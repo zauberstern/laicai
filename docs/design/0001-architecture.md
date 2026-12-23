@@ -147,7 +147,11 @@ transfer between cells is refused by the book itself, so isolation is a
 property of the data rather than of every query. And every transfer
 carries an effective date beside the book's own timestamp, making the
 ledger bitemporal: a restated dividend is a new fact with an old date,
-and the report as it stood on any day can be reproduced exactly.
+and `laicai report` gives a client's cash and units for any day, as known
+at any moment. `laicai reproduce` goes the rest of the way for an
+archived answer, by replaying the journal to that moment and asking
+again. Prices are the exception: the book does not hold them, so both
+rely on the office file the answer was given from.
 
 The journal frames every command as `magic | length | BLAKE3 | payload`
 and syncs before the command is applied. On open, a damaged *last* frame
@@ -386,12 +390,17 @@ workload, as fast.
 - **TigerBeetle as the book.** The shapes match on purpose. Swapping the
   embedded book for a TigerBeetle cluster is a backend change, not a
   redesign.
-- **Machine-checked proofs.** The gate's rules and the book's invariants
-  are written as total, side-effect-free checks, the form Verus wants. The
-  first candidates for proof are the largest-remainder allocation and
-  the RFC 9162 proof verifiers. Until then the book is checked
+- **More machine-checked proofs.** The book's arithmetic, rounding and
+  the RFC 9162 verifiers have them
+  ([0016](../decisions/0016-proofs-are-about-the-code-that-runs.md)).
+  The gate's rules do not, though they are written as total,
+  side-effect-free checks and are the next candidates, and neither does
+  the book's bookkeeping of accounts and chains, which is checked
   exhaustively in a small scope: every history of four commands over two
   accounts, against a second model.
+- **Dated prices.** The office file has one price per instrument. With a
+  price history beside the journal, `laicai report` could value a past
+  day and not only count what was held on it.
 - **A writer per core.** Cells share nothing: the book refuses a
   transfer between two of them. So the book could be split by cell, one
   writer each, without changing a rule. It has not been, because one
