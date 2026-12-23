@@ -59,3 +59,53 @@ both.
 
 An upgrade that misses its prediction by so much that it is not worth its
 code is taken out again.
+
+## What happened
+
+| | Predicted | Measured | |
+|---|---|---|---|
+| 1. One small index | applying a transfer in at most 600 ns, from 1,450 | 420 to 550 ns | met |
+| 2. No growth all at once | longest apply under 15 ms, from 184; p99 on hot accounts below SQLite's | 5 ms; 4.2 ms against 9.3 | met |
+| 3. Zeroed journal space | single transfers ×1.4, and significantly faster than SQLite | ×1.97; ×1.69 SQLite | met |
+| 4. Sync while applying | at least 10% on full batches | 6 to 22%, and p99 on a million accounts from 6.4 to 9.5 ms | **taken out** |
+| 5. Accounts on all cores | restart under 0.3 s, from 0.8 | 0.26 s to open the history, 0.43 to 0.45 s to the first answer | **missed** |
+
+**Why the fourth was taken out.** The gain was in the predicted range and
+the price was not. A write that failed would have found the book already
+ahead of the disk, and today a failed write leaves the book as it was. That
+promise is worth more than a tenth of a speed that already leads.
+
+**What took its place.** Once the book was fast, writing history became what
+batches waited for, up to 116 ms. A run held transfers and movements, one
+after the other; now each is a run of its own, written and merged by its own
+thread. With all the changes together, the slowest batch in a hundred on a
+million accounts, with history on disk, went from 33 to 21 ms. This was not one of the five and had no
+prediction. It is also where the next gain is: SQLite's slowest batches on a
+hot book are still shorter.
+
+**What got worse.** The batch that finds the zeroed space used up writes four
+more megabytes of it. The slowest of 400 batches of a hundred went from 3 to
+6 ms, while their p99 fell to a quarter.
+
+With twenty million transfers on disk, the slowest batch went from 64 to
+84 ms and the slowest in a hundred from 32 to 49, while the speed went from
+522,000 to 653,000 a second. Batches arrive faster than the merges of a long
+history can be written, and the wait comes all at once. Spreading that wait
+over many batches, or merging only parts of a level, is the next thing to
+measure.
+
+**The format had to change.** Any sectors of a torn write can now be missing,
+so a gap no longer proves that nothing came after it. A frame says which of
+its batch it is, and a gap counts as a crash only if everything found after
+it is the rest of the same batch. The new format is `LCJ4`: a test that flips
+every bit showed that `LCJ3` is one flipped bit from both of the formats
+before it.
+
+The race itself, with every comparison, is in the
+[benchmarks](../BENCHMARKS.md#four-ledgers-one-race).
+
+## What would change our minds
+
+A disk on which writing into zeroed space is no faster than appending. Then
+the zeros are waste, and the third upgrade can go while
+the format stays.

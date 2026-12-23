@@ -27,3 +27,4 @@ superseded by a new page, never edited into agreeing with the present.
 | [0014](0014-other-peoples-tools-are-pinned-before-they-are-shown.md) | Other people's tools are pinned before they are shown |
 | [0016](0016-the-log-is-the-commit-record.md) | The signed log is the commit record for the journal |
 | [0017](0017-settled-history-lives-on-disk.md) | Settled history lives on disk |
+| [0030](0030-five-upgrades-chosen-by-measurement.md) | Five upgrades to the book, chosen by measurement |

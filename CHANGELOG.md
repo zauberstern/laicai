@@ -29,8 +29,8 @@ Since then:
   the same comparison, and `serve --adopt-journal` accepts a restored file.
 - A new journal or archive has its directory synced too, so a power cut
   cannot take away the file's name.
-- The journal's frames are chained and know their batch (`LCJ2`).
-  Journals in the first format are read and carried on. Do not open a new
+- The journal's frames are chained, and know their batch and their place in
+  it (`LCJ4`). Journals in the earlier formats are read and carried on. Do not open a new
   journal with an older build: it would take the new frames for a torn
   tail and cut them off.
 - `serve --history <dir>` keeps settled history on disk: sorted files of
@@ -41,9 +41,15 @@ Since then:
   are derived from the journal and can be deleted.
 - The `state` digest that `check-journal` and `check-office` print is
   computed differently, so that it can be read from disk in one pass. Do
-  not compare one with a digest printed by an older build. The journal's
-  format has not changed.
+  not compare one with a digest printed by an older build.
 - `laicai sim` runs a seed per core.
+- The book keeps its rows in arrays that grow a block at a time, found by a
+  small index, in place of the standard maps. It is two to three times as
+  fast on large books and no batch waits for a table to double.
+  `Book::postings` returns an iterator and no longer a slice.
+- Small batches are written into journal space zeroed beforehand, so a sync
+  need not record a new file size. A journal file ends in up to 4 MiB of
+  zeros, which a start cuts off.
 - The ledger is raced against TigerBeetle, SQLite and PostgreSQL, each
   through its native client (`scripts/race`). The earlier ledger figures,
   which drove the databases from Python, are withdrawn.

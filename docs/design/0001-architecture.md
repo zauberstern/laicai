@@ -150,10 +150,12 @@ ledger bitemporal: a restated dividend is a new fact with an old date,
 and the report as it stood on any day can be reproduced exactly.
 
 The journal frames every command with its length, a digest and a link to
-the frame before it, and syncs before the command is applied. A crash
-leaves the beginning of a write and that is cut off. A frame that is whole
-and fails its checksum is damage, wherever it is, and the journal refuses
-to open rather than guess. That distinction is the central lesson of
+the frame before it, and syncs before the command is applied. Small batches
+go into space zeroed beforehand, because a sync that also records a new
+file size takes about twice as long. A crash leaves some sectors of a write
+and zeros for the others, and that is cut off. A frame that is whole and
+fails its checksum, or has a gap although a later batch follows it, is
+damage, and the journal refuses to open rather than guess. That distinction is the central lesson of
 protocol-aware recovery (Alagappan et al., FAST 2018). A journal that
 simply lost its end looks like a crash from the inside, so the signed log
 keeps the journal's position and a restart compares them ([decision
@@ -161,6 +163,12 @@ keeps the journal's position and a restart compares them ([decision
 `fsync` poisons the journal for good, because after a failed sync the
 kernel may already have dropped the dirty pages and a retry that
 "succeeds" proves nothing (Rebello et al., ATC 2020).
+
+In memory, accounts and transfers lie in arrays in the order they came,
+which grow a block at a time, and an index of eight bytes a row finds them.
+A standard map copies every row when it doubles, and the batch that finds
+it full waits ([decision
+0030](../decisions/0030-five-upgrades-chosen-by-measurement.md)).
 
 What is settled never changes, so it need not stay in memory. With
 `serve --history`, transfers and movements leave it in stretches of 32

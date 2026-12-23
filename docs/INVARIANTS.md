@@ -274,15 +274,21 @@ move since.
 `book`: `the_journal_rebuilds_the_book_exactly`,
 `invariants_hold_and_replay_is_exact`
 
-**D2. Only a crash is taken for a crash.**\* What a crash leaves, the
-beginning of a write, is dropped, and a batch cut short is dropped whole.
+**D2. Only a crash is taken for a crash.**\* What a crash leaves, some of
+the sectors of the last write, is dropped, and a batch cut short is
+dropped whole. A sector that is missing before a later batch is damage.
 Anything else is refused wherever it is, the last record included: one
 flipped bit, or a record taken out, moved or repeated. Recovery never
 returns a command that was not written. A journal alone cannot tell a
 lost end from a crash; D9 can.
-`book`: `no_flipped_bit_anywhere_is_taken_for_a_crash` (every bit of two
+`book`: `no_flipped_bit_anywhere_is_taken_for_a_crash` (every bit of three
 journals), `a_crash_at_any_byte_keeps_what_was_whole_and_opens`,
 `blocks_reserved_and_never_written_are_a_crash`,
+`any_sectors_of_a_write_into_zeroed_space_may_be_missing` (every
+combination), `damage_in_front_of_zeroed_space_is_no_crash`,
+`a_sector_lost_behind_a_later_batch_is_no_crash`,
+`what_is_left_of_a_later_batch_is_not_taken_for_the_rest_of_a_torn_one`,
+`a_journal_file_is_zeroed_ahead_and_reads_back`,
 `a_batch_survives_whole_or_not_at_all`,
 `a_frame_taken_out_moved_or_repeated_is_refused`,
 `a_torn_tail_is_a_crash_and_is_dropped`,
@@ -304,15 +310,15 @@ journal always arrives at the same one.
 `a_journal_is_replayed_checked_and_summed_up_in_one_digest`,
 `a_torn_tail_is_reported_and_left_alone`
 
-**D6. What a release wrote, every later one reads.** Journals in both
-formats and an archive are kept in the repository. The journals must
+**D6. What a release wrote, every later one reads.** Journals in all
+three formats and an archive are kept in the repository. The journals must
 replay to the same book digest and stand at the same position, the
 archive must audit to the same signed head, and today's writer must still
-produce the newer journal and the archive byte for byte.
+produce the newest journal and the archive byte for byte.
 `book`: `a_journal_from_the_first_release_opens_to_the_same_book`,
-`both_formats_of_one_history_are_at_one_position`,
+`all_formats_of_one_history_are_at_one_position`,
 `todays_writer_still_writes_the_same_bytes`,
-`a_journal_of_the_first_release_is_carried_on_in_todays_format` · `seal`:
+`a_journal_of_an_earlier_release_is_carried_on_in_todays_format` · `seal`:
 `an_archive_from_the_first_release_still_audits`
 
 **D7. A standby copy grows only by what was checked.** `laicai follow`
@@ -354,7 +360,8 @@ not to how often they changed.
 `book`: `it_answers_as_the_book_in_memory_does`,
 `a_crash_at_any_step_leaves_the_same_book`,
 `no_flipped_bit_is_answered_from`,
-`a_restart_reads_the_accounts_and_not_their_history` · `sim`
+`a_restart_reads_the_accounts_and_not_their_history`,
+`however_many_read_the_accounts_they_read_the_same` · `sim`
 
 **D11. History counts only if the signed log names it.** A checkpoint is
 written down, named in the log, and only when the log is on the disk does

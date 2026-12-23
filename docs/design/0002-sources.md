@@ -56,15 +56,19 @@ waiting for a reason.
 ## Storage and its failures
 
 **Protocol-Aware Recovery** (Alagappan et al., FAST 2018)
-- Took: recovery must know the protocol. A damaged last frame is a crash;
-  a damaged frame with valid frames after it is corruption, and guessing
-  loses acknowledged data.
+- Took: recovery must know the protocol. A frame with sectors missing is a
+  crash if nothing that came after it was finished. If something was, or if
+  the frame is all there and wrong, it is corruption, and guessing loses
+  acknowledged data. Each frame says its place in its batch for this, which
+  is their identifier stored apart from the entry.
 - Left: the replicated half, CTRL, which repairs a corrupted entry from
   peers. One node has no peers.
 
 **Can Applications Recover from fsync Failures?** (Rebello et al., ATC 2020)
 - Took: after a failed `fsync` the page cache cannot be trusted and a retry
   proves nothing. The journal poisons itself.
+- Took: direct I/O does not remove the failure cases, one reason not to
+  move the journal to it.
 - Left: nothing we know of.
 
 **FoundationDB** (Zhou et al., SIGMOD 2021)
@@ -77,7 +81,11 @@ waiting for a reason.
 
 **High-Performance DBMSs with io_uring** (Jasny et al., PVLDB 2026)
 - Took: its first guideline, to establish that I/O is the bottleneck
-  before reaching for io_uring. It is not, so we did not.
+  before reaching for io_uring. With large batches it is 8% of the time.
+  With single transfers it is nearly all, and there the paper finds that
+  linking a write to its fsync gains nothing over issuing them in turn. So
+  we made the sync itself cheaper ([decision
+  0030](../decisions/0030-five-upgrades-chosen-by-measurement.md)).
 - Left: everything else, on purpose.
 
 **Viewstamped Replication Revisited** (Liskov & Cowling, 2012) and **FlexiRaft** (Yadav & Rahut, CIDR 2023)
@@ -146,14 +154,19 @@ across institutions.
 information and commitment device shaped why receipts matter. No mechanism
 from it is implemented.
 
-**Systems Performance** (Gregg): method over anecdote in the benchmarks.
+**Systems Performance** (Gregg): method over anecdote in the benchmarks. The
+time of a batch was split into its parts before anything was optimised, and
+the part that had been suspected, the disk, was not the one.
 Left: we have not yet published a profile (flame graph) of the call path.
 
 **Rust Atomics and Locks** (Bos) and **C++ Concurrency in Action** (Williams):
 their main effect was a decision to have no shared mutable state at all.
-One writer, no locks, nothing lock-free to get wrong.
+One writer, no locks, nothing lock-free to get wrong. What handing work to
+another thread costs is why single transfers stay on one.
 
 **SQL Performance Explained** (Winand), **DuckDB in Action**, **DuckLake**,
-**Apache Polaris**: laicai has no SQL surface. Polaris's credential vending
+**Apache Polaris**: laicai has no SQL surface. Winand's rule that every index
+is paid for on every insert is why the order of accounts is kept apart from
+the index that finds them, and is touched only when one is opened. Polaris's credential vending
 informed the short-lived, narrowly scoped capability. The rest waits for
 the analytical export.

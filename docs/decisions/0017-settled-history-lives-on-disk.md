@@ -147,3 +147,9 @@ The slowest batch misses. It is one batch in 2,450, and the slowest in a
 hundred differs by a tenth, but the line was drawn before the measurement
 and stays where it was. That is a second reason for the flag not to be the
 default yet.
+
+These are the numbers of the first build. After [decision
+0030](0030-five-upgrades-chosen-by-measurement.md) restart is ×1.22 (0.52 s),
+memory ×1.16 (0.42 GB) and the slowest batch ×3.5 (84 ms), at 653,000
+transfers a second in place of 522,000. The slowest batch still misses, by
+more. Memory now misses too, by 56 MB. The history stays behind a flag.

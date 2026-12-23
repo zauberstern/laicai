@@ -111,7 +111,7 @@ fn todays_writer_still_writes_the_same_bytes() {
 }
 
 #[test]
-fn both_formats_of_one_history_are_at_one_position() {
+fn all_formats_of_one_history_are_at_one_position() {
     let position = |golden: &[u8]| {
         let bytes = golden.to_vec();
         Journal::open(MemStorage { bytes }).unwrap().0.position()
@@ -119,4 +119,5 @@ fn both_formats_of_one_history_are_at_one_position() {
     let counted = written().iter().fold(Position::START, Position::then);
     assert_eq!(position(V1), counted);
     assert_eq!(position(V2), counted);
+    assert_eq!(position(V4), counted);
 }
