@@ -28,4 +28,4 @@ and [`docs/AUDIT.md`](docs/AUDIT.md) says where we would start.
 
 ## Supported versions
 
-Before 1.0, only the latest release receives fixes.
+There is no release yet; until there is, only `main` receives fixes.

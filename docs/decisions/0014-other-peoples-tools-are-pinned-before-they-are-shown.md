@@ -38,7 +38,8 @@ which we have a pin for yet. It answers the handshake itself, so the
 vendor's own `instructions` never reach the model either.
 
 It serves one agent over stdio and runs the vendor as a child process.
-A hung vendor is a hung proxy; there is no timeout yet.
+A vendor that says nothing for a minute ends the session. Several vendors
+and several agents are [0023](0023-other-servers-share-the-door-and-not-the-books-thread.md).
 
 Related: MCPSecBench's tool poisoning, tool shadowing and rug pull
 (<https://arxiv.org/abs/2508.13220>), which is where this list of what

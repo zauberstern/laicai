@@ -1,0 +1,20 @@
+{
+  "issuer": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0",
+  "audience": "11111111-1111-1111-1111-111111111111",
+  "resource": "https://laicai.example.com/mcp",
+  "scopes": ["api://11111111-1111-1111-1111-111111111111/laicai"],
+  "identity": "oid",
+  "keys": "company-keys.json",
+  "grants": [
+    {
+      "when": {"groups": "adler-advisers", "azp": "copilot"},
+      "cell": 1,
+      "tools": ["overview", "nav", "exposure", "transactions", "read_document", "propose_booking", "run_plan", "verify_claims"]
+    },
+    {
+      "when": {"groups": "adler-advisers", "azp": "review-desk"},
+      "cell": 1,
+      "review": true
+    }
+  ]
+}

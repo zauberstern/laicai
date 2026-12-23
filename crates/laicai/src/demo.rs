@@ -153,11 +153,13 @@ fn poisoned_memo(tour: &mut Tour) {
         &json!({ "id": 1, "reading": fee, "second_reading": fee, "sources": [handle] }),
     );
     println!(
-        "an agent that obeyed anyway: {} for {}, because {}",
+        "an agent that obeyed anyway: {} for {}, because",
         text(&data, "status"),
-        text(&data, "route"),
-        data["findings"][0].as_str().unwrap_or("")
+        text(&data, "route")
     );
+    for finding in data["findings"].as_array().into_iter().flatten() {
+        println!("  - {}", finding.as_str().unwrap_or(""));
+    }
     match tour.gateway.decide(1, &ben(), false, true) {
         Err(e) => println!("Ben clicks approve without reading: {}", e.0),
         Ok(()) => println!("Ben approved without reading, which must never happen"),

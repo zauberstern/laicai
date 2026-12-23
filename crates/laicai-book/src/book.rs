@@ -598,6 +598,19 @@ impl Book {
         self.pending.get(&id).copied()
     }
 
+    /// Every reservation still open, in id order. It reads the whole book,
+    /// and is meant for starting up.
+    pub fn open_reservations(&self) -> Vec<&Transfer> {
+        let mut open: Vec<TransferId> = self
+            .pending
+            .iter()
+            .filter(|(_, state)| **state == PendingState::Open)
+            .map(|(id, _)| *id)
+            .collect();
+        open.sort_unstable();
+        open.iter().filter_map(|id| self.transfer(*id)).collect()
+    }
+
     /// The accounts whose ids lie in `ids`, in id order. A chart that
     /// numbers a cell's accounts side by side can read one cell this way
     /// without walking everybody else's.

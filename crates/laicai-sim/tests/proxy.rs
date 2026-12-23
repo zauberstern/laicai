@@ -96,7 +96,30 @@ fn an_answer_arrives_with_a_receipt_over_what_the_vendor_said() {
     let again = ask(&mut proxy, "tools/call", &call);
     assert!(verify_proxied(&again["result"], &proxy.notary()));
     let audit = archive::audit(&proxy.take_archive(), &proxy.notary()).unwrap();
-    assert_eq!((audit.entries, audit.heads), (2, 2));
+    assert_eq!(
+        (audit.entries, audit.heads),
+        (4, 2),
+        "each answer is preceded by who asked what, under one head"
+    );
+}
+
+#[test]
+fn the_record_says_who_asked_a_vendor_what() {
+    let mut proxy = approved(&[]).serving("copilot");
+    let call = json!({ "name": "quote", "arguments": { "of": "DE000RHW0017" } });
+    ask(&mut proxy, "tools/call", &call);
+    let bytes = proxy.take_archive();
+    let first = archive::frames(&bytes).next().unwrap().unwrap();
+    let (_, archive::Frame::Entry { payload, .. }) = first else {
+        panic!("the record opens with an entry");
+    };
+    assert_eq!(
+        serde_json::from_slice::<Value>(payload).unwrap(),
+        json!({
+            "event": "asked", "agent": "copilot", "tool": "quote",
+            "question": r#"{"of":"DE000RHW0017"}"#, "at": 0,
+        })
+    );
 }
 
 #[test]
@@ -141,6 +164,44 @@ fn the_vendors_own_errors_come_back_as_errors() {
     );
     assert_eq!(reply["error"]["message"], "the notebook is full");
     assert_eq!(reply.get("result"), None);
+}
+
+#[test]
+fn an_error_is_read_for_sensitive_strings_like_any_answer() {
+    let iban = "DE89 3704 0044 0532 0130 00";
+    // In the message, in the data beside it, or in a key: an error has
+    // more than one place to put a thing.
+    for error in [
+        json!({ "code": -32000, "message": format!("no account {iban}") }),
+        json!({ "code": -32000, "message": "no", "data": { "account": iban } }),
+        json!({ "code": -32000, "message": "no", "data": { iban: 1 } }),
+    ] {
+        let mut proxy = approved(&[iban]);
+        proxy.upstream().fails = error;
+        let reply = ask(
+            &mut proxy,
+            "tools/call",
+            &json!({ "name": "note", "arguments": {} }),
+        );
+        assert!(!reply.to_string().contains("3704"), "{reply}");
+        assert_eq!(reply["result"]["isError"], true);
+        let record = String::from_utf8_lossy(&proxy.take_archive()).into_owned();
+        assert!(record.contains(r#""event":"scrubbed""#) && !record.contains("3704"));
+    }
+}
+
+#[test]
+fn an_error_is_on_the_record_before_the_agent_has_it() {
+    let mut proxy = approved(&[]);
+    ask(
+        &mut proxy,
+        "tools/call",
+        &json!({ "name": "note", "arguments": { "of": "x" } }),
+    );
+    let bytes = proxy.take_archive();
+    assert!(archive::audit(&bytes, &proxy.notary()).is_ok());
+    let record = String::from_utf8_lossy(&bytes).into_owned();
+    assert!(record.contains("the notebook is full"), "{record}");
 }
 
 #[test]

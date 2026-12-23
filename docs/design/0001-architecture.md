@@ -254,9 +254,11 @@ ways, and returns the two rates the true one lies between. Descartes'
 rule of signs and Norstrøm's criterion decide beforehand whether there
 is exactly one rate to find; if not, the answer is that there is not.
 
-The gate also routes. Following `ExtractConf`, a proposal may carry two
-independent readings of the same source document; if they disagree, a
-person decides. A proposal that cites a sealed memo is marked as steered
+The gate also routes. Following `ExtractConf`, a proposal may carry a
+second reading of the same source document; if the two disagree, a person
+decides. The gate knows whose each reading is, and one reader agreeing
+with itself is sent to a person as well, because it is still one reader.
+A proposal that cites a sealed memo is marked as steered
 by untrusted text and can only go to review. Above a materiality
 threshold, everything goes to review. "Routine" never means "posted":
 routine proposals are reserved exactly like the rest and merely flagged as
@@ -300,7 +302,7 @@ tree, the one Certificate Transparency runs on; Crosby and Wallach showed
 the same structure gives logarithmic proofs for tamper-evident logging),
 and the log's head is signed after every append. The agent gets a receipt:
 an inclusion proof, the signed head, and a freshness proof. Freshness is
-`GlassDB`'s contribution: each head also commits to a sorted map from
+`GlassDB`'s contribution: each head also commits to a map from
 "question" to "latest answer", so a receipt proves not only that an answer
 was given but that it had not been superseded when it was given.
 
@@ -426,9 +428,9 @@ workload, as fast.
   [0017](../decisions/0017-settled-history-lives-on-disk.md).
 - **A custodian's own format.** `serve --office` reads an office from one
   strict JSON file: clients, opening cash and holdings, instruments,
-  what the funds hold. Turning a custodian's export into that file, and
-  feeding the days after the opening one, is the part most particular to
-  each bank and is not here.
+  what the funds hold, and the statement lines and notices since. Turning
+  a custodian's export into that file is the part most particular to each
+  bank and is not here; nor is taking in a line without a restart.
 - **Zero-knowledge statements.** Jolt-style proofs could let a family
   verify its NAV calculation without seeing other clients' data. The
   receipts already prove provenance. `laicai recheck` proves the
@@ -441,10 +443,6 @@ workload, as fast.
   receipts, is the natural home for the reports a back office wants.
   The postings are already ordered and bitemporal; DuckLake's catalog
   model would version the exports.
-- **A persistent sorted Merkle map.** The freshness map is rebuilt when a
-  head is signed, linear in the number of distinct questions. A
-  persistent structure would make heads logarithmic; it has not been
-  needed.
 
 ## Assumptions, stated so they can be challenged
 

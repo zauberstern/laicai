@@ -143,6 +143,7 @@ export const blake3 = (bytes) => hashWith(IV, 0, bytes);
 const LEAF = framed("laicai 2026 seal leaf v1");
 const NODE = framed("laicai 2026 seal node v1");
 const FRESH = framed("laicai 2026 seal freshness v1");
+const FORK = framed("laicai 2026 seal freshness node v2");
 const HEAD = framed("laicai 2026 seal tree head v1");
 
 // --- Canonical JSON: RFC 8785, integers only -------------------------------
@@ -234,6 +235,27 @@ function includes(leaf, index, size, path, root) {
 }
 
 /**
+ * Walks from a key's entry in the freshness map up to the map's root. Each
+ * fork parts the keys below it on one bit; nearer the root, on an earlier one.
+ */
+function isLatest(key, index, bits, path, root) {
+  if (bits.length !== path.length) {
+    return false;
+  }
+  let below = 256;
+  let r = FRESH(key, u64(index));
+  for (const [i, bit] of bits.entries()) {
+    if (bit >= below) {
+      return false;
+    }
+    below = bit;
+    const one = (key[bit >> 3] >> (7 - (bit & 7))) & 1;
+    r = one ? FORK(Uint8Array.of(bit), path[i], r) : FORK(Uint8Array.of(bit), r, path[i]);
+  }
+  return same(r, root);
+}
+
+/**
  * Checks that the notary signed a log holding exactly this answer, and
  * nothing newer for the same question when it signed.
  *
@@ -256,9 +278,8 @@ export async function verify(resultText, notaryHex) {
     if (!includes(leaf, index, size, paths(receipt.inclusion), root)) {
       return { ok: false, why: "this answer is not in the log the notary signed" };
     }
-    const latest = FRESH(key, u64(index));
-    const { rank, size: keys, path } = receipt.fresh;
-    if (!includes(latest, whole(rank, "rank"), whole(keys, "size"), paths(path), freshRoot)) {
+    const bits = receipt.fresh.bits.map((bit) => whole(bit, "bit"));
+    if (!isLatest(key, index, bits, paths(receipt.fresh.path), freshRoot)) {
       return { ok: false, why: "a newer answer to the same question was already logged" };
     }
     const message = HEAD(u64(size), root, freshRoot, u64(whole(receipt.issued_at, "issued_at")));

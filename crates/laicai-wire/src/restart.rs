@@ -40,8 +40,8 @@ pub enum RestartError {
     Log(AuditError),
     /// The journal does not open, or is not the one the log vouches for.
     Journal(String),
-    /// The journal begins with another office's opening commands.
-    OtherBooks,
+    /// The journal and the office tell different stories about a client.
+    OtherBooks(String),
     /// The log vouches for a journal, and none was given.
     JournalMissing {
         /// How many commands it held.
@@ -54,7 +54,7 @@ impl core::fmt::Display for RestartError {
         match self {
             RestartError::Log(e) => write!(f, "not a log this notary can continue: {e:?}"),
             RestartError::Journal(e) => f.write_str(e),
-            RestartError::OtherBooks => f.write_str("this journal belongs to different books"),
+            RestartError::OtherBooks(why) => f.write_str(why),
             RestartError::JournalMissing { commands } => write!(
                 f,
                 "the log vouches for a journal of {commands} commands, and none was given"
@@ -73,8 +73,9 @@ impl From<JournalError> for RestartError {
 
 /// Brings a fresh `gateway` up to what an archive and a journal record, and
 /// holds the two to each other. `setup` is the office's opening commands,
-/// which the gateway's book already has: a new journal receives them, an
-/// existing one must begin with them.
+/// which the gateway's book already has: a new journal receives them, and an
+/// existing one whatever it lacks of them ([`Gateway::resume_book`]). What
+/// was waiting for a person waits again.
 ///
 /// `adopt` takes the journal as it is, whatever the log says about it, and
 /// puts that on the record. It is for an operator who has restored a file
@@ -118,15 +119,10 @@ pub fn restart<S: Storage>(
     } else {
         Journal::open(storage)?
     };
-    if found.commands.is_empty() {
-        journal.append_all(setup)?;
-    } else if !found.commands.starts_with(setup) {
-        return Err(RestartError::OtherBooks);
-    }
-    for command in found.commands.into_iter().skip(setup.len()) {
-        gateway.execute(command);
-    }
-    gateway.drain_commands();
+    let opened = gateway
+        .resume_book(setup, &found.commands)
+        .map_err(RestartError::OtherBooks)?;
+    journal.append_all(&opened)?;
     resumed.dropped = found.unvouched.len();
     if archive.is_some() {
         gateway.keep(journal.position(), resumed.dropped, adopt);

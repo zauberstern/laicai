@@ -13,9 +13,10 @@
 //! client and everyone else's session.
 
 use std::io::{self, BufRead, Read, Write};
+use std::sync::Arc;
 
 use laicai_book::Command;
-use laicai_flow::Tool;
+use laicai_flow::{Grant, KeySet, Tool, Trust};
 use serde_json::{Value, json};
 
 use crate::gateway::Gateway;
@@ -213,6 +214,8 @@ impl Gateway {
     ) -> io::Result<()> {
         serve_lines(input, output, |message| {
             self.advance(host.now());
+            let standing = host.standing(self.grant());
+            self.judge(standing);
             let reply = self.handle(message);
             self.vouch();
             host.persist(&self.take_archive(), &self.drain_commands())?;
@@ -221,10 +224,48 @@ impl Gateway {
     }
 }
 
+/// Whether a grant that is signed and in date is still good.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Standing {
+    /// Nobody has taken it back.
+    #[default]
+    Good,
+    /// It was taken back.
+    Revoked,
+    /// Nobody can say: the list of what was taken back cannot be read. It
+    /// opens nothing until somebody can.
+    Unknown,
+}
+
+/// The deployment's identity provider, as the host knows it just now.
+#[derive(Clone, Debug, Default)]
+pub enum Logins {
+    /// There is none; only capabilities open anything.
+    #[default]
+    None,
+    /// There is one, and its keys cannot be read. Its tokens open nothing
+    /// until they can.
+    Unreadable,
+    /// Whom to trust for what, and the keys that show it is them.
+    Known(Arc<(Trust, KeySet)>),
+}
+
 /// What the gateway needs from the process around it.
 pub trait Host {
+    /// Whether `grant` still stands. Asked before every request, so that
+    /// taking a grant back ends the session it is being used in.
+    fn standing(&mut self, grant: &Grant) -> Standing {
+        let _ = grant;
+        Standing::Good
+    }
+
     /// Wall time, in the unit capabilities expire in.
     fn now(&mut self) -> u64;
+
+    /// Whose company tokens to take. Asked whenever one is shown.
+    fn logins(&mut self) -> Logins {
+        Logins::None
+    }
 
     /// Makes one request's records durable: the archive frames it produced
     /// and the commands it applied to the book.

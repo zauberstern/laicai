@@ -89,6 +89,7 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
     let Archived {
         key,
         payload,
+        before,
         at: issued_at,
     } = past::archived(&bytes, wanted)
         .ok_or_else(|| format!("{path}: holds {} entries, numbered from 0", audit.entries))?;
@@ -101,10 +102,13 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
     }
 
     let (world, commands) = books(args)?;
-    let question = question(args, &world, &key)?.ok_or_else(|| {
+    let logged = before.and_then(Question::logged).filter(|q| q.is(&key));
+    let question = logged.map_or_else(|| question(args, &world, &key), |q| Ok(Some(q)))?;
+    let question = question.ok_or_else(|| {
         format!(
-            "entry {wanted} answers a question these options do not spell out. The log keeps a \
-             hash of the question: give --cell, --tool and --arguments and it will confirm them"
+            "entry {wanted} answers a question these options do not spell out. This part of the \
+             log keeps only a hash of it: give --cell, --tool and --arguments and it will \
+             confirm them"
         )
     })?;
     // Only a list of transactions shows pseudonyms, and only the operator
@@ -125,7 +129,8 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
             println!("entry {wanted}, {asked}, signed at {issued_at}");
             println!("reproduced: the books after {commands} commands give the same answer");
             if !except.is_empty() {
-                println!("(but for `{except}`, which describes the run and not the books)");
+                let except = except.join("` and `");
+                println!("(but for `{except}`: about the run and not about the books)");
             }
             Ok(())
         }
@@ -152,17 +157,18 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// The office and the whole journal, which must have begun as that office.
+/// The office and the whole journal, which must be of that office.
 fn books(args: &[String]) -> Result<(World, Vec<Command>), String> {
     let path = flag(args, "--journal").ok_or("--journal is required")?;
-    let (world, setup, whose) = office(args)?;
+    let (mut world, setup, whose) = office(args)?;
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
     // On a copy in memory, so that a torn tail is reported by whoever
     // owns the file and not cut off here.
     let (_, found) = Journal::open(MemStorage { bytes }).map_err(|e| format!("{path}: {e}"))?;
-    if !found.commands.starts_with(&setup) {
-        return Err(format!("{path}: this journal does not begin as {whose}"));
-    }
+    // The office may have grown since, but not have become another one.
+    world
+        .resume(&setup, &found.commands)
+        .map_err(|e| format!("{path}: this journal is not of {whose}: {e}"))?;
     Ok((world, found.commands))
 }
 

@@ -26,7 +26,9 @@ The host operating system, the secret store holding the issuer and notary
 seeds, the correctness of prices and reference data loaded into laicai,
 the model provider, and the MCP client. If an attacker holds the notary
 seed, receipts prove nothing; if they hold the issuer seed, they can mint
-capabilities. Keep them where you keep signing keys.
+capabilities. The server has to hold the first. It never holds the second,
+and does not start if it finds it: capabilities are made elsewhere, and
+the server has the public half to check them with.
 
 ## MCP attack classes, one by one
 
@@ -41,14 +43,14 @@ deployments into seventeen kinds. Here is where each one meets laicai.
 | Slash-command overlap | Out of scope: a client-side naming problem. |
 | MCP rebinding | Over stdio there is no listener. Over HTTP the server binds to loopback, and refuses any request that carries an `Origin` header: agents are not browsers. |
 | Man in the middle | The HTTP server does not speak TLS and will not bind beyond loopback unless told a TLS proxy stands in front. Either way every answer is signed, so tampering in transit is detectable after the fact. |
-| Tool shadowing | One server, fixed tools, and a hash pin of their definitions in every listing. For somebody else's server behind `laicai proxy`, a tool is listed only if an operator pinned it. |
+| Tool shadowing | Fixed tools, and a hash pin of their definitions in every listing. For somebody else's server, behind `laicai proxy` or `serve --servers`, a tool is listed only if an operator pinned it, and in the second case under its server's name, so two vendors cannot claim one. |
 | Data exfiltration | One client per capability; pseudonymised counterparties; sealed memos; a final byte-level scan for any string registered as sensitive, which withholds the answer if one appears. |
 | Package name squatting (tool or server) | Partly ours: the pin lets a client notice tools that are not the ones it approved. Installing the right binary is yours. |
 | Indirect prompt injection | Untrusted text arrives as handles, never text. A proposal citing one is labelled untrusted, cannot be routine, and cannot post without a reviewer confirming they read it. |
 | Tool poisoning | Tool descriptions are ours, compiled into the binary and pinned. Another server's descriptions reach the agent through `laicai proxy` only as an operator approved them. |
 | Rug pull | The pin changes if the tools change; a client that remembers the pin will see it. Behind the proxy, a definition that changes by a byte stops being listed or callable, and the change is logged. |
 | Vulnerable client | Out of scope; but even a compromised client holds only one short-lived, one-client capability. |
-| Configuration drift | The policy is a file in version control, parsed at start; a policy that fails to parse fails closed. |
+| Configuration drift | The policy is a file in version control (`--policy`), read at start and checked against a schema; one that does not hold stops the server. What must never be allowed is forbidden in rules compiled in, which no file can lift. |
 | Sandbox escape | No code execution, no shell, no file access through any tool. |
 | Vulnerable server | Rust with `unsafe` forbidden, bounded lines, headers, bodies, connections and queue, no panics on malformed input (property-tested on bytes, on requests and on HTTP), small dependency tree. |
 
@@ -68,7 +70,11 @@ balances and cost basis, so two returns of capital that each pass alone
 cannot together exceed the basis.
 
 **The rubber stamp.** A human can still approve something wrong. laicai
-narrows what reaches them, routes only clean proposals as routine, and
+routes only clean proposals as routine, and clean means that somebody
+other than the proposer read the source and agreed. An agent that sends
+both readings itself has its proposal marked for review, with that as the
+reason. Since no tool yet lets a second agent add a reading to another's
+proposal, everything an agent proposes today goes to review. laicai also
 refuses an approval of untrusted-steered work unless the reviewer states
 they reviewed it. The signed log then records who posted, who declined,
 and whose approval the policy denied.
@@ -103,6 +109,11 @@ checked there. Anything the reader cannot read one way, it does not read.
 ratio the session served, an amount only by money in the same currency.
 Before this, a long session backed almost any number by coincidence.
 
+**Who was told.** Beside every answer the log names the agent, the
+client, the tool and the question, in words a person can read
+(`laicai read-log`). The archive is therefore as confidential as the
+books, and belongs where they are kept.
+
 **What the agent tried.** Refusals are logged and signed like answers, so
 an injection that failed is still on the record.
 
@@ -115,6 +126,12 @@ from documents the client's banks and price sources signed, under keys
 the auditor chose, and refuses if an account on the client's own list has
 no statement. What it cannot show is in
 [`concepts/recheck.md`](concepts/recheck.md).
+
+**The silent crowd.** Connections cost an attacker nothing and the server
+has 512. Once they are taken, the one that has waited longest gives way
+to the next arrival, starting with those that never showed a valid token.
+Many machines at once can still crowd a server; put the TLS proxy's own
+limits in front.
 
 ## Known gaps
 
@@ -134,19 +151,49 @@ no statement. What it cannot show is in
   text the agent may not read, and attempts are logged. `read_document`
   tells it which documents are dividend notices, and which of four
   fields each one has.
+- Nothing notices that a document has been booked before. A notice stays
+  listed after its proposal is posted, and a statement line may be the
+  same dividend. The reviewer has to know what was booked.
 - A forged notice is read like a true one. The reader checks that a
   document says what it is taken to say, not that the document is
   honest; what it leads to waits for a person either way.
+- A vendor's tool that is allowed without review is a way out. An agent
+  holds figures, and may have read text that wants them sent somewhere;
+  arguments are searched for names and account numbers and not for
+  figures. Give `review` to every tool that sends, writes or takes free
+  text.
+- Vendors' servers run as child processes of the same user. They are not
+  given laicai's environment, which does not stop a hostile program from
+  looking for it. Run one you do not trust that far as another user, by
+  putting that in its command.
+- A server named for `any` client serves them all from one process. What
+  it remembers of one it can tell another.
+- Calls held for a person are in memory. A restart forgets them, sent and
+  approved alike, and the agent has to ask again.
 - The proxy pins what a vendor's tools say they do, not what they do.
   An approved tool's answers are the vendor's word, logged and scrubbed
   and otherwise passed on. Prompts and resources are not proxied.
+- The scrubber looks for a sensitive string as it was registered, in any
+  letter case. An account number written with other spacing is another
+  string: register each spelling you use.
 - The built-in reader knows dividend notices as plain text. Everything
   else needs a reader of your own, whose work is then checked.
-- Capabilities cannot be revoked before they expire. Keep them short.
-- laicai does not authenticate people. A reviewer is whoever holds a
-  reviewer's token, under the login the issuer wrote into it.
-- The review queue is in memory. After a restart, open reservations
-  lapse on time and post nothing, and must be proposed again.
+- A revoked capability is refused by the server that reads the list.
+  Two servers need the list in both places, and laicai does not carry it.
+- laicai does not authenticate people itself. A reviewer is whoever holds
+  a reviewer's token: a capability, under the name the issuer wrote into
+  it, or one from the company's login, which is as good as that login.
+- An agent that comes in by a person's login is logged under that person's
+  name, and the same person may approve what it proposed, from the program
+  meant for reviewing. That is a person checking their agent. It is not a
+  second person, and laicai does not insist on one.
+- A company token is good until it expires or its holder is put on the
+  revoked list. laicai does not ask the provider whether an account was
+  closed in the meantime.
+- The review queue is put back together after a restart from the journal
+  and the archive. A server run with a journal and no archive has nobody
+  to say who proposed what: what it holds can then only be declined, or
+  left to lapse.
 - Freshness covers questions asked in this gateway, not changes made in
   some other system.
 - A wrong price loaded into laicai produces a consistent, receipted,

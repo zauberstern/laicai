@@ -7,7 +7,8 @@
 //! - [`world`]: the reference data and the book a gateway serves from.
 //! - [`tools`]: the tool definitions agents see, pinned by digest.
 //! - [`gateway`]: one session, and the single road every call takes.
-//! - [`hub`]: a session per agent over one gateway.
+//! - [`hub`]: a session per agent over one gateway, and the other vendors'
+//!   servers those agents may reach.
 //! - [`guard`]: minimisation, pseudonyms and the sensitive-string scrubber.
 //! - [`restart`]: the books and the log, held to each other after a crash.
 //! - [`past`]: an earlier statement read back, an earlier answer recomputed.
@@ -32,8 +33,8 @@ pub mod world;
 pub use gateway::{Gateway, Keys, Refusal, Session, verify_result};
 pub use hub::Hub;
 pub use metrics::Metrics;
-pub use rpc::Host;
+pub use rpc::{Host, Logins, Standing};
 pub use world::{
-    Annotation, Client, CurrencyHedge, Guideline, History, Instrument, Mark, PrivateHolding,
-    Valuation, World,
+    Annotation, Client, CurrencyHedge, Document, Guideline, History, Instrument, Mark,
+    PrivateHolding, Valuation, World,
 };

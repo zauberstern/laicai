@@ -104,8 +104,22 @@ is never routine.\*
 material amounts: all go to review.\*
 `gate`: `doubt_sends_a_proposal_to_a_person`
 
+**P4a. Nobody vouches for themselves.**\* A second reading by whoever
+made the first is not a second opinion: the proposal goes to review, and
+the reviewer is told that both readings are the agent's own.
+`gate`: `a_reader_who_agrees_with_themselves_is_one_reader` · `wire`:
+`an_agent_cannot_vouch_for_its_own_reading` · `sim`
+
 **P5. A lapsed reservation never posts.**\*
 `book`: `an_unresolved_reservation_lapses_on_time` · `sim`
+
+**P5a. What waited for a person before a restart waits for them after
+it,** with the same findings, and can be posted or declined as before.
+Money the book holds for a proposal the log cannot account for is shown
+too, and can only be let go.\*
+`sim`: `what_waited_for_a_person_waits_for_them_after_a_restart`,
+`what_the_log_cannot_explain_can_only_be_let_go`, every 200 ticks ·
+`laicai`: `what_waits_for_a_person_survives_the_server`
 
 **P6. A figure the source document contradicts is never reserved.** Where
 a proposal cites its place in the document, that place must state the
@@ -140,10 +154,53 @@ owns and no more.
 `a_token_is_checked_once_and_expires_for_everyone`,
 `a_consolidated_breakdown_takes_the_owned_share_and_no_more`
 
+**I2b. A capability can be taken back, and then opens nothing from the
+next request on,** in the middle of a session too and however its holder
+spells it. What it was tried for is on the record. While the list of what
+was taken back cannot be read, nobody is served.
+`flow`: `a_token_is_revoked_by_what_it_grants_and_not_by_how_it_is_spelled`
+· `sim`: `a_capability_taken_back_ends_the_session_it_is_used_in` ·
+`laicai`: `a_capability_is_taken_back_while_the_server_runs`
+
+**I2c. The server cannot make a capability.** It checks them with a public
+key, and does not start in the presence of the seed that signs them.
+`laicai`: `a_server_checks_capabilities_with_a_key_that_cannot_make_one`
+
+**I2d. A deployment's own policy cannot lower the floor.** Whatever a
+policy file permits, agents never post or open a memo, nobody approves
+their own proposal, untrusted text never posts unread, and nobody reaches
+a client who is not theirs.
+`flow`: `a_deployments_own_policy_cannot_lower_the_floor` · `laicai`:
+`an_office_serves_by_its_own_rules`
+
+**I2e. A company login opens what the deployment's rules say, and only for
+a token its provider signed for this server.** The algorithm is the key's
+and never the token's choice; issuer and audience match to the byte; a
+name that can change hands is not taken for an identity. The provider's
+keys are read again when they change, and a session goes on only while its
+token still checks out. A token that opens any tool never opens the review
+queue.
+`flow`: `the_standards_own_examples_are_read_and_nothing_near_them_is`,
+`a_token_for_somebody_else_or_another_time_is_no_token`,
+`a_company_token_opens_what_the_rules_say_and_no_more`,
+`the_token_that_calls_tools_never_reviews`,
+`a_rules_file_that_could_mean_more_than_it_says_is_refused` · `laicai`:
+`people_and_agents_come_in_by_the_companys_own_login`
+
 **I3. Memo text never reaches an agent; client identifiers leave only as
 pseudonyms.**\*
 `flow`: `sealed_memos_open_only_for_their_cell` · `wire`:
 `memos_arrive_sealed_and_counterparties_pseudonymised`
+
+**I3a. That holds for a real office and not only for the demo.** An office
+file carries the custodians' statement lines and the notices they sent.
+The lines are booked, once, in the order given; memos and notices are
+sealed and counterparties pseudonymised as they are read in; and a notice
+waits, unbooked, for an agent to propose it by handle.\*
+`sim`: `a_statement_is_booked_and_what_it_says_is_sealed`,
+`a_notice_that_came_in_is_read_booked_and_never_shown`,
+`lines_added_to_the_statement_are_booked_at_the_next_start`,
+`what_is_wrong_with_a_line_is_named_with_its_place` · `sim`
 
 **I4. What the gateway reads from a sealed document stays in the
 gateway.**\* The agent learns what kind of document it was. The figures
@@ -171,6 +228,14 @@ refuses one changed digit
 and splicing an old answer onto a new head fails.
 `seal`: `a_stale_entry_gets_no_receipt`,
 `a_receipt_from_an_old_head_fails_the_freshness_check`
+
+**E2a. A question costs what it costs, however many came before it.**
+Signing an answer hashes one path of the freshness map, whose length is
+the logarithm of the number of distinct questions, so an agent that never
+repeats itself does not slow the others.
+`seal`: `a_new_question_costs_no_more_after_many_others`,
+`the_freshness_map_is_the_one_told_plainly`,
+`a_freshness_proof_answers_for_one_key_and_one_entry`
 
 **E3. History cannot be rewritten unnoticed.** Every consistency proof
 between two heads verifies, and none does for an edited history; the
@@ -216,6 +281,13 @@ in the file, its last entry included, stops the restart.
 **E7. Refusals are on the record.** A refused call is logged and signed
 like an answer, under a key no other refusal shares.
 `wire`: `a_refusal_is_on_the_record_and_a_restart_keeps_it`
+
+**E7a. The record says who was told what.** Before each answer stands an
+entry naming the agent, the client, the tool, the question in full and
+the time, under the same signed head; a refusal names the same.
+`laicai read-log` prints them side by side once the log has audited.
+`laicai`: `the_archive_says_who_asked_what_and_what_they_were_told` ·
+`sim`: `the_record_says_who_asked_a_vendor_what`
 
 **E8. Every attack in the threat model is mounted, and stopped.**
 `laicai attacks` runs the board; a gate proves the board can fail.
@@ -375,16 +447,31 @@ answer does not reproduce.
 `a_report_reads_the_journal_at_a_day_and_a_moment` · `sim`: end of every
 run
 
-**D6. What a release wrote, every later one reads.** Journals in both
-formats and an archive are kept in the repository. The journals must
-replay to the same book digest and stand at the same position, the
-archive must audit to the same signed head, and today's writer must still
-produce the newer journal and the archive byte for byte.
+**D6. What an earlier laicai wrote, every later one reads.** A journal
+and an archive in each of their two formats are kept in the repository.
+The journals must replay to the same book digest and stand at the same
+position, and the archives must audit to the same signed heads. Today's
+writer must still produce the newer of each byte for byte, and a file
+begun in the older format goes on in the newer one.
 `book`: `a_journal_from_the_first_release_opens_to_the_same_book`,
 `both_formats_of_one_history_are_at_one_position`,
 `todays_writer_still_writes_the_same_bytes`,
 `a_journal_of_the_first_release_is_carried_on_in_todays_format` · `seal`:
-`an_archive_from_the_first_release_still_audits`
+`an_archive_from_the_first_release_still_audits`,
+`todays_writer_still_writes_the_second_formats_bytes`,
+`a_log_begun_in_the_first_format_goes_on_in_the_second`
+
+**D6a. An office may grow without starting over.** A client added to the
+office file is opened in the existing book at the next start, after
+everything already recorded. A client whose opening changed, or who is
+gone from the file, stops the server from opening the journal.
+`sim`: `a_client_added_to_the_office_is_opened_in_the_journal_it_has`,
+`an_opening_a_crash_cut_short_is_finished`
+
+**D6b. Silence locks nobody out.** When every connection is taken, a new
+one is given the place of the one that has waited longest, those that
+never showed a valid token first.
+`laicai`: `silent_connections_lock_nobody_out`
 
 **D7. A standby copy grows only by what was checked.** `laicai follow`
 appends to its copy of a journal only what replays to a book that
@@ -449,10 +536,48 @@ has no pin, is not listed, and a call to it never reaches the vendor.
 with a receipt over everything the vendor said.
 `sim`: `an_answer_arrives_with_a_receipt_over_what_the_vendor_said`
 
-**V3. Nothing marked sensitive passes the proxy,** and nothing but
-tools is passed at all.
+**V3. Nothing marked sensitive passes the proxy,** in an answer or in an
+error, and nothing but tools is passed at all. An error is on the record
+like any answer.
 `sim`: `what_is_marked_sensitive_does_not_pass`,
+`an_error_is_read_for_sensitive_strings_like_any_answer`,
+`an_error_is_on_the_record_before_the_agent_has_it`,
 `nothing_but_tools_is_passed_on`
+
+**V4. Behind one server, an agent reaches another vendor's tool only as
+the operator's rules have it.** The rules name the clients and agents a
+server is for and the tools it may be used for; whatever is not named is
+answered as if it did not exist, and is logged. A definition is held
+against its pin when a server starts and every minute after.
+`sim`: `each_agent_reaches_the_servers_and_tools_its_rules_name`,
+`a_definition_that_changed_is_out_of_reach_and_said_so_once`,
+`a_file_of_servers_that_leaves_something_open_is_refused` · `laicai`:
+`several_servers_are_reached_through_one`
+
+**V5. A call whose rule is `review` goes out only after a person of that
+client let it go:** that call, word for word, from that agent, once, within
+a day.
+`sim`: `a_call_that_needs_a_person_goes_once_and_as_they_saw_it`,
+`a_declined_call_is_not_sent_and_an_old_release_is_none`,
+`one_agent_cannot_fill_the_queue_for_the_rest`,
+`whatever_the_order_nothing_reaches_a_vendor_that_was_not_let_go`
+
+**V6. What goes to a vendor is on the signed log before it goes, and what
+comes back before the agent has it.** Nothing marked sensitive goes out or
+comes in, and a capability taken back meanwhile gets no answer.
+`sim`: `the_question_is_on_the_record_before_it_is_sent_and_the_answer_before_it_is_given`,
+`what_is_marked_sensitive_goes_neither_out_nor_in`,
+`an_answer_for_a_capability_taken_back_meanwhile_is_not_given`
+
+**V7. A vendor's words count as a stranger's.** Whatever an agent proposes
+after hearing from one is marked as shaped by untrusted text.
+`sim`: `a_booking_proposed_after_a_vendor_spoke_says_so`
+
+**V8. A vendor's trouble is the vendor's.** One that is slow, silent or
+dead delays nobody but those who called it, and none is handed laicai's
+seeds.
+`laicai`: `several_servers_are_reached_through_one`,
+`a_server_that_says_nothing_is_not_waited_for_for_ever`
 
 ## Determinism
 

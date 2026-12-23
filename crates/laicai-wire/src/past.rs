@@ -82,9 +82,20 @@ pub struct Question {
 }
 
 impl Question {
+    /// The question an "asked" event in the log records.
+    pub fn logged(event: &[u8]) -> Option<Question> {
+        let event: Value = serde_json::from_slice(event).ok()?;
+        (event["event"] == "asked").then_some(())?;
+        Some(Question {
+            cell: CellId(u32::try_from(event["cell"].as_u64()?).ok()?),
+            tool: Tool::from_name(event["tool"].as_str()?)?,
+            arguments: serde_json::from_str(event["question"].as_str()?).ok()?,
+        })
+    }
+
     /// Whether this is the question an archived entry with `key` answers.
     /// The key is a hash of client, tool and arguments, so the archive can
-    /// confirm a question without having written it down.
+    /// confirm a question whoever spells it out.
     pub fn is(&self, key: &Digest) -> bool {
         canon::to_string(&self.arguments)
             .is_ok_and(|arguments| question_key(self.cell, self.tool, &arguments) == *key)
@@ -98,6 +109,8 @@ pub struct Archived<'a> {
     pub key: Digest,
     /// The bytes that were served.
     pub payload: &'a [u8],
+    /// The entry logged just before it, which says what was asked.
+    pub before: Option<&'a [u8]>,
     /// The latest time any head had been signed at by then. The book had
     /// reached it. A machine's clock can be set back between two runs of a
     /// server, and then the answer's own head names a time the book had
@@ -109,19 +122,25 @@ pub struct Archived<'a> {
 pub fn archived(archive: &[u8], index: u64) -> Option<Archived<'_>> {
     let mut entries = 0;
     let mut at = 0;
-    let mut found = None;
+    let (mut found, mut before) = (None, None);
     for (_, frame) in frames(archive).flatten() {
         match frame {
             Frame::Entry { key, payload } => {
                 if entries == index {
-                    found = Some((key, payload));
+                    found = Some((key, payload, before));
                 }
+                before = Some(payload);
                 entries += 1;
             }
-            Frame::Head(signed) => {
-                at = at.max(signed.head.issued_at);
-                if let Some((key, payload)) = found {
-                    return Some(Archived { key, payload, at });
+            Frame::Head { head, .. } => {
+                at = at.max(head.head.issued_at);
+                if let Some((key, payload, before)) = found {
+                    return Some(Archived {
+                        key,
+                        payload,
+                        before,
+                        at,
+                    });
                 }
             }
         }
@@ -138,7 +157,7 @@ pub enum Again {
         commands: usize,
         /// What in the answer was left out of the comparison, because it
         /// describes the run and not the books. Empty if nothing was.
-        except: &'static str,
+        except: &'static [&'static str],
     },
     /// They give another one, at every moment the answer could be from.
     Different {
@@ -155,7 +174,7 @@ pub enum Again {
 
 /// The part of `tool`'s answer that describes the run it was given in,
 /// or `None` if the books alone do not decide the answer.
-fn beside_the_books(tool: Tool) -> Option<&'static str> {
+fn beside_the_books(tool: Tool) -> Option<&'static [&'static str]> {
     match tool {
         Tool::Nav
         | Tool::Custody
@@ -164,11 +183,11 @@ fn beside_the_books(tool: Tool) -> Option<&'static str> {
         | Tool::Overview
         | Tool::Breakdown
         | Tool::Performance
-        | Tool::CheckTrade => Some(""),
+        | Tool::CheckTrade => Some(&[]),
         // Whether the view was updated or rebuilt to answer.
-        Tool::Exposure => Some("refresh"),
-        // Handles are numbered in the order memos were first shown.
-        Tool::Transactions => Some("memo"),
+        Tool::Exposure => Some(&["refresh"]),
+        // Handles are numbered in the order texts were first shown.
+        Tool::Transactions => Some(&["memo", "document"]),
         Tool::ProposeBooking
         | Tool::VerifyClaims
         | Tool::Calculate
@@ -232,20 +251,20 @@ pub fn reproduce(
     last
 }
 
-/// Blanks the field `name` wherever it stands in `value`. It has to be
-/// there on both sides still: only what it says is set aside.
-fn set_aside(value: &mut Value, name: &str) {
+/// Blanks the fields `names` wherever they stand in `value`. They have to
+/// be there on both sides still: only what they say is set aside.
+fn set_aside(value: &mut Value, names: &[&str]) {
     match value {
         Value::Object(map) => {
             for (key, inner) in map {
-                if key == name {
+                if names.contains(&key.as_str()) {
                     *inner = json!("");
                 } else {
-                    set_aside(inner, name);
+                    set_aside(inner, names);
                 }
             }
         }
-        Value::Array(items) => items.iter_mut().for_each(|item| set_aside(item, name)),
+        Value::Array(items) => items.iter_mut().for_each(|item| set_aside(item, names)),
         _ => {}
     }
 }

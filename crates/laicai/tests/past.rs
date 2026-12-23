@@ -82,6 +82,25 @@ impl Left {
         self.dir.join(file).to_str().unwrap().to_owned()
     }
 
+    /// The log's number for the answer `tool` gave.
+    fn entry(&self, tool: &str) -> String {
+        let archive = self.path("answers.log");
+        let (read, said) = laicai(
+            &[
+                "read-log",
+                &archive,
+                "--notary",
+                &self.notary,
+                "--tool",
+                tool,
+            ],
+            "",
+        );
+        assert!(read, "{said}");
+        let line: Value = serde_json::from_str(said.lines().next().unwrap()).unwrap();
+        line["entry"].to_string()
+    }
+
     fn reproduce(&self, entry: &str, more: &[&str]) -> (bool, String) {
         let (archive, journal, office) = (
             self.path("answers.log"),
@@ -123,20 +142,21 @@ fn an_archived_answer_is_reproduced_or_the_difference_is_shown() {
             ("no_such_tool", json!({})),
         ],
     );
-    let (same, said) = left.reproduce("0", &[]);
+    let nav = left.entry("nav");
+    let (same, said) = left.reproduce(&nav, &[]);
     assert!(same, "{said}");
     assert!(said.contains("`nav` for client 1"), "{said}");
     assert!(said.contains("give the same answer"), "{said}");
 
-    // The archive keeps a hash of the question. With arguments, somebody
-    // has to say what they were.
-    let (known, said) = left.reproduce("1", &[]);
-    assert!(!known && said.contains("--arguments"), "{said}");
-    let (same, said) = left.reproduce("1", &["--arguments", r#"{"top":3}"#]);
+    // The log says what was asked, arguments and all.
+    let (same, said) = left.reproduce(&left.entry("exposure"), &[]);
     assert!(same && said.contains("but for `refresh`"), "{said}");
-    let (same, said) = left.reproduce("2", &["--arguments", r#"{"limit":5}"#, "--demo-keys"]);
-    assert!(same && said.contains("but for `memo`"), "{said}");
-    let (same, said) = left.reproduce("3", &["--arguments", r#"{"text":"250.000 Euro"}"#]);
+    let (same, said) = left.reproduce(&left.entry("transactions"), &["--demo-keys"]);
+    assert!(
+        same && said.contains("but for `memo` and `document`"),
+        "{said}"
+    );
+    let (same, said) = left.reproduce(&left.entry("verify_claims"), &[]);
     assert!(!same && said.contains("not from the books alone"), "{said}");
     let (found, said) = left.reproduce("99", &[]);
     assert!(!found && said.contains("numbered from 0"), "{said}");
@@ -145,7 +165,7 @@ fn an_archived_answer_is_reproduced_or_the_difference_is_shown() {
     let priced = OFFICE.replacen(r#""price": ""#, r#""price": "1"#, 1);
     assert_ne!(priced, OFFICE);
     std::fs::write(left.path("office.json"), priced).unwrap();
-    let (same, said) = left.reproduce("0", &[]);
+    let (same, said) = left.reproduce(&nav, &[]);
     assert!(!same && said.contains("does NOT reproduce"), "{said}");
 }
 
@@ -168,12 +188,12 @@ fn a_report_reads_the_journal_at_a_day_and_a_moment() {
         laicai(&args, "")
     };
     let (good, said) = report(&[]);
-    assert!(good && said.contains("250000.00 EUR"), "{said}");
+    assert!(good && said.contains("250252.96 EUR"), "{said}");
     // Nothing had happened yet, and nothing was yet known.
     let (good, said) = report(&["--on", "2024-12-31"]);
     assert!(good && said.contains("nothing"), "{said}");
     let (good, said) = report(&["--known-at", "0"]);
-    assert!(good && said.contains("now: 250000.00 EUR"), "{said}");
+    assert!(good && said.contains("now: 250252.96 EUR"), "{said}");
     let (good, said) = report(&["--known-at", "2026-02-30"]);
     assert!(!good && said.contains("yyyy-mm-dd"), "{said}");
     let args = [
@@ -188,4 +208,16 @@ fn a_report_reads_the_journal_at_a_day_and_a_moment() {
     let (good, said) = laicai(&args, "");
     assert!(!good && said.contains("no client 9"), "{said}");
     assert_eq!(std::fs::read(&journal).unwrap(), before);
+}
+
+#[test]
+fn an_office_that_has_grown_can_still_be_asked_about_before() {
+    let left = Left::after("grown", &[("nav", json!({}))]);
+    let mut office: Value = serde_json::from_str(OFFICE).unwrap();
+    let lines = office["clients"][0]["transactions"].as_array_mut().unwrap();
+    let line = lines[0].clone();
+    lines.push(line);
+    std::fs::write(left.path("office.json"), office.to_string()).unwrap();
+    let (same, said) = left.reproduce(&left.entry("nav"), &[]);
+    assert!(same, "{said}");
 }

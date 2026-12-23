@@ -11,7 +11,8 @@ use laicai_book::{Book, Command, Ledger, Transfer, code};
 use laicai_core::{CellId, Currency, CustodianId, InstrumentId, Money, Ppb, TransferId, Units};
 use laicai_flow::{Actor, Policy};
 use laicai_gate::{
-    Config, Event, Finding, Proposal, Refused, Route, Security, approve, chart, check, split,
+    Config, Event, Finding, Proposal, Refused, Route, Second, Security, approve, chart, check,
+    split,
 };
 use proptest::prelude::*;
 
@@ -94,13 +95,24 @@ fn adviser(id: &str) -> Actor {
     }
 }
 
+/// A reading by somebody who did not make the first.
+fn second(event: Event) -> Second {
+    Second {
+        by: Actor::Agent {
+            id: "reader".into(),
+            cell: ADLER,
+        },
+        event,
+    }
+}
+
 fn proposal(id: u64, reading: Event) -> Proposal {
     Proposal {
         id,
         cell: ADLER,
         at: CustodianId::HOUSE,
         by: agent(),
-        second_reading: Some(reading.clone()),
+        second_reading: Some(second(reading.clone())),
         reading,
         steered_by_untrusted: false,
         doubts: Vec::new(),
@@ -313,11 +325,11 @@ fn a_three_for_two_split_pays_cash_for_the_half_share() {
 #[test]
 fn doubt_sends_a_proposal_to_a_person() {
     let mut p = proposal(1, dividend(33_000, 8_704));
-    p.second_reading = Some(Event::ReturnOfCapital {
+    p.second_reading = Some(second(Event::ReturnOfCapital {
         instrument: SAP,
         amount: eur(33_000),
         effective: PAY_DATE,
-    });
+    }));
     p.steered_by_untrusted = true;
     let checked = check(&book(), &securities(), &Config::default(), p).unwrap();
     assert_eq!(checked.route(), Route::Review);
@@ -337,6 +349,22 @@ fn doubt_sends_a_proposal_to_a_person() {
         checked.findings(),
         [Finding::SingleReading, Finding::Material]
     );
+}
+
+#[test]
+fn a_reader_who_agrees_with_themselves_is_one_reader() {
+    let mut p = proposal(1, dividend(33_000, 8_704));
+    p.second_reading = Some(Second {
+        by: p.by.clone(),
+        event: p.reading.clone(),
+    });
+    let checked = check(&book(), &securities(), &Config::default(), p.clone()).unwrap();
+    assert_eq!(checked.route(), Route::Review);
+    assert_eq!(checked.findings(), [Finding::SameReader]);
+
+    p.second_reading = Some(second(p.reading.clone()));
+    let checked = check(&book(), &securities(), &Config::default(), p).unwrap();
+    assert_eq!(checked.route(), Route::Routine);
 }
 
 #[test]

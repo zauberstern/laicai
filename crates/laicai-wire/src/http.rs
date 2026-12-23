@@ -129,6 +129,20 @@ pub fn parse(bytes: &[u8]) -> Parsed<'_> {
 
 /// Appends a response to `out`.
 pub fn respond(out: &mut Vec<u8>, status: u16, content_type: &str, body: &[u8], close: bool) {
+    let challenge = (status == 401).then_some("Bearer");
+    respond_with(out, status, content_type, body, close, challenge);
+}
+
+/// [`respond`], telling the client what token would open the door.
+/// `challenge` is the server's own text, with no line break in it.
+pub fn respond_with(
+    out: &mut Vec<u8>,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+    close: bool,
+    challenge: Option<&str>,
+) {
     let reason = match status {
         200 => "OK",
         202 => "Accepted",
@@ -148,8 +162,8 @@ pub fn respond(out: &mut Vec<u8>, status: u16, content_type: &str, body: &[u8], 
         "HTTP/1.1 {status} {reason}\r\ncontent-type: {content_type}\r\ncontent-length: {}\r\n",
         body.len()
     );
-    if status == 401 {
-        out.extend_from_slice(b"www-authenticate: Bearer\r\n");
+    if let Some(challenge) = challenge {
+        let _ = write!(out, "www-authenticate: {challenge}\r\n");
     }
     if close {
         out.extend_from_slice(b"connection: close\r\n");

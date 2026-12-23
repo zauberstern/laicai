@@ -1,11 +1,11 @@
 //! Many agents over one set of books, and the HTTP they arrive by.
 
-use laicai_flow::{Actor, Grant, Issuer, Policy, Tool};
+use laicai_flow::{Actor, Grant, Issuer, Policy, Revoked, Tool};
 use laicai_sim::fixture::{self, ADLER, BRANDT};
 use laicai_wire::http::{self, Parsed};
 use laicai_wire::hub::{Denied, Hub, Review};
 use laicai_wire::metrics::{self, Metrics, Outcome};
-use laicai_wire::{Host, Keys};
+use laicai_wire::{Host, Keys, Standing};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -14,11 +14,21 @@ use serde_json::{Value, json};
 struct Shelf {
     now: u64,
     archive: Vec<u8>,
+    /// What was taken back; `Err` when the list cannot be read.
+    revoked: Option<Result<Revoked, ()>>,
 }
 
 impl Host for Shelf {
     fn now(&mut self) -> u64 {
         self.now
+    }
+
+    fn standing(&mut self, grant: &Grant) -> Standing {
+        match &self.revoked {
+            Some(Err(())) => Standing::Unknown,
+            Some(Ok(list)) if list.covers(grant) => Standing::Revoked,
+            _ => Standing::Good,
+        }
     }
 
     fn persist(&mut self, archive: &[u8], _: &[laicai_book::Command]) -> std::io::Result<()> {
@@ -109,10 +119,11 @@ fn two_agents_share_the_books_and_nothing_else() {
     assert_eq!(hub.gateway().book().check(), Ok(()));
 
     // One log for everyone, already with the host, and it audits: eight
-    // answers and Ben's decision.
+    // answers, the question behind each, the two proposals that wait for a
+    // person, and Ben's decision.
     let notary = hub.gateway().notary();
     let audit = laicai_seal::archive::audit(&shelf.archive, &notary).unwrap();
-    assert_eq!(audit.entries, 9);
+    assert_eq!(audit.entries, 19);
 }
 
 #[test]
@@ -137,16 +148,83 @@ fn a_token_is_checked_once_and_expires_for_everyone() {
     let token = issuer.issue(&Grant::new("copilot", ADLER, &Tool::ALL, 1_000, 1));
     assert!(ask(&mut hub, &mut shelf, &token, "nav", &json!({})).is_ok());
     shelf.now = 1_001;
+    // The door says so, which is how a client learns to get another; the
+    // log says what was tried.
     assert_eq!(
-        ask(&mut hub, &mut shelf, &token, "nav", &json!({})),
-        Err("this session's capability has expired".into())
+        hub.handle(&token, &call("nav", &json!({})), &mut shelf)
+            .unwrap(),
+        Err(Denied::BadToken)
     );
+    let said = String::from_utf8_lossy(&shelf.archive);
+    assert!(said.contains("this session's capability has expired"));
     // And a session that was never opened cannot be opened late.
     let late = issuer.issue(&Grant::new("late", BRANDT, &Tool::ALL, 1_000, 3));
     assert_eq!(
         hub.handle(&late, &ping, &mut shelf).unwrap(),
         Err(Denied::BadToken)
     );
+}
+
+#[test]
+fn a_capability_taken_back_ends_the_session_it_is_used_in() {
+    let (mut hub, issuer) = hub();
+    let mut shelf = Shelf::default();
+    let grant = |name: &str, nonce| Grant::new(name, ADLER, &Tool::ALL, 1_000, nonce);
+    let (stolen, kept) = (issuer.issue(&grant("a", 1)), issuer.issue(&grant("a", 2)));
+    let ben = Grant::reviewer("ben", ADLER, 1_000, 3);
+    let bens = issuer.issue(&ben);
+    let nav = call("nav", &json!({}));
+    for token in [&stolen, &kept] {
+        assert!(hub.handle(token, &nav, &mut shelf).unwrap().is_ok());
+    }
+    assert!(hub.handle(&stolen, &nav, &mut shelf).unwrap().is_ok());
+
+    // Mid-session, and for that token alone, however it is spelled.
+    let taken_back = |text: &str| Some(Ok(Revoked::parse(text).unwrap()));
+    shelf.revoked = taken_back(&format!("token {}", grant("a", 1).id()));
+    let shouted = format!("lcap1.{}", stolen["lcap1.".len()..].to_uppercase());
+    let before = shelf.archive.len();
+    for token in [&stolen, &shouted] {
+        assert_eq!(
+            hub.handle(token, &nav, &mut shelf).unwrap(),
+            Err(Denied::BadToken)
+        );
+    }
+    let said = String::from_utf8_lossy(&shelf.archive[before..]).into_owned();
+    assert_eq!(said.matches("capability was revoked").count(), 2);
+    assert!(hub.handle(&kept, &nav, &mut shelf).unwrap().is_ok());
+
+    // A person's works the same way, and what they tried is on the record.
+    assert!(
+        hub.review(&bens, Review::Waiting, &mut shelf)
+            .unwrap()
+            .is_ok()
+    );
+    shelf.revoked = taken_back("holder ben");
+    let before = shelf.archive.len();
+    let refused = hub.review(&bens, Review::Waiting, &mut shelf).unwrap();
+    assert_eq!(refused, Err(Denied::BadToken));
+    let said = String::from_utf8_lossy(&shelf.archive[before..]).into_owned();
+    assert!(said.contains(r#""agent":"ben""#) && said.contains("capability was revoked"));
+
+    // With the list unreadable nobody is let in, and everybody is again
+    // once it can be read.
+    shelf.revoked = Some(Err(()));
+    for token in [&stolen, &kept] {
+        assert_eq!(
+            hub.handle(token, &nav, &mut shelf).unwrap(),
+            Err(Denied::Unsure)
+        );
+    }
+    assert_eq!(
+        hub.review(&bens, Review::Waiting, &mut shelf).unwrap(),
+        Err(Denied::Unsure)
+    );
+    shelf.revoked = None;
+    assert!(hub.handle(&stolen, &nav, &mut shelf).unwrap().is_ok());
+
+    let notary = hub.gateway().notary();
+    laicai_seal::archive::audit(&shelf.archive, &notary).unwrap();
 }
 
 fn whole(bytes: &[u8]) -> (http::Request<'_>, usize) {
@@ -356,7 +434,8 @@ fn a_person_decides_at_their_own_door_and_it_goes_on_the_record() {
     assert_eq!(
         waiting["waiting"][0],
         json!({
-            "reservation": 1, "proposed_by": "copilot", "route": "routine", "findings": [],
+            "reservation": 1, "proposed_by": "copilot", "route": "review",
+            "findings": ["both readings came from the agent that proposed this"],
             "legs": 1, "reading": fee, "shaped_by_untrusted_text": false,
         })
     );
@@ -382,9 +461,9 @@ fn a_person_decides_at_their_own_door_and_it_goes_on_the_record() {
     // record still audits.
     let record = String::from_utf8_lossy(&shelf.archive).into_owned();
     for said in [
-        r#""by":"ben","decision":"posted""#,
-        r#""by":"ben","decision":"declined""#,
-        r#""by":"carla","decision":"denied""#,
+        r#""by":"ben","cell":1,"decision":"posted""#,
+        r#""by":"ben","cell":1,"decision":"declined""#,
+        r#""by":"carla","cell":2,"decision":"denied""#,
     ] {
         assert!(record.contains(said), "{said}");
     }

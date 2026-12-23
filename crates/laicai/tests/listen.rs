@@ -165,7 +165,7 @@ fn two_agents_are_served_over_http_and_the_record_survives_a_restart() {
         ),
     ));
     assert_eq!(
-        reply[0].1["result"]["structuredContent"]["receipt"]["index"], 4,
+        reply[0].1["result"]["structuredContent"]["receipt"]["index"], 8,
         "{}",
         reply[0].1
     );
@@ -298,6 +298,90 @@ fn a_person_reviews_over_http_with_a_token_of_their_own() {
 }
 
 #[test]
+fn what_waits_for_a_person_survives_the_server() {
+    let dir = std::env::temp_dir().join(format!("laicai-queue-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (archive, journal) = (dir.join("answers.log"), dir.join("books.journal"));
+    let _ = std::fs::remove_file(&archive);
+    let _ = std::fs::remove_file(&journal);
+    let files = [
+        "--archive",
+        archive.to_str().unwrap(),
+        "--journal",
+        journal.to_str().unwrap(),
+    ];
+    let ben = Command::new(LAICAI)
+        .args(["token", "--demo-keys", "--cell", "1", "--reviewer", "ben"])
+        .output()
+        .unwrap();
+    let ben = String::from_utf8(ben.stdout).unwrap().trim().to_owned();
+    let review = |server: &Server, method: &str, body: &str| {
+        let request = format!(
+            "{method} /review HTTP/1.1\r\nconnection: close\r\nauthorization: Bearer {ben}\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        responses(&raw(server, &request)).remove(0)
+    };
+
+    let server = start(&files);
+    let fee = json!({ "id": 7, "reading": {
+        "kind": "fee", "amount": "10.00", "currency": "EUR", "effective": "2026-05-15" } });
+    let ask = post(
+        Some(&token("1", "propose_booking")),
+        &call(1, "propose_booking", &fee),
+    )
+    .replace("host: laicai", "connection: close");
+    raw(&server, &ask);
+    let before = review(&server, "GET", "");
+    assert_eq!(before.1["waiting"][0]["reservation"], 7);
+    drop(server);
+
+    let server = start(&files);
+    assert_eq!(review(&server, "GET", ""), before);
+    let approve = r#"{"reservation": 7, "decision": "approve", "reviewed": true}"#;
+    let posted = review(&server, "POST", approve);
+    assert_eq!(posted, (200, json!({ "status": "posted" })));
+    drop(server);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn silent_connections_lock_nobody_out() {
+    let server = start(&[]);
+    let adler = token("1", "nav");
+    let ask = post(Some(&adler), &call(1, "nav", &json!({})));
+
+    // One agent is at work on a connection it means to keep.
+    let mut kept = TcpStream::connect(&server.address).unwrap();
+    let mut heard = [0; 12];
+    kept.write_all(ask.as_bytes()).unwrap();
+    kept.read_exact(&mut heard).unwrap();
+    assert_eq!(&heard, b"HTTP/1.1 200");
+
+    // Then more strangers than there are seats, half of them halfway
+    // through a request they will never finish.
+    let strangers: Vec<TcpStream> = (0..600)
+        .map(|n| {
+            let mut stranger = TcpStream::connect(&server.address).unwrap();
+            if n % 2 == 0 {
+                let _ = stranger.write_all(b"POST /mcp HTTP/1.1\r\n");
+            }
+            stranger
+        })
+        .collect();
+
+    let newcomer = ask.replace("host: laicai", "connection: close");
+    assert_eq!(responses(&raw(&server, &newcomer))[0].0, 200);
+
+    // The agent that was here first still has its connection.
+    kept.write_all(newcomer.as_bytes()).unwrap();
+    let mut rest = String::new();
+    kept.read_to_string(&mut rest).unwrap();
+    assert!(rest.contains("HTTP/1.1 200"), "{rest}");
+    drop(strangers);
+}
+
+#[test]
 fn it_will_not_listen_beyond_the_loopback_on_its_own() {
     let out = Command::new(LAICAI)
         .args(["serve", "--listen", "0.0.0.0:0", "--demo-keys"])
@@ -354,12 +438,12 @@ fn every_answer_given_under_load_is_on_the_record() {
         "{}",
         String::from_utf8_lossy(&audit.stderr)
     );
-    // Besides the answers the log notes how far the journal has got.
+    // Each answer follows its question, and the log also notes how far the journal has got.
     let log = std::fs::read(archive).unwrap();
     let notes = String::from_utf8_lossy(&log)
         .matches(r#""event":"books""#)
         .count();
     assert!(notes > 0);
-    let entries = format!("{} entries", answered + notes);
+    let entries = format!("{} entries", 2 * answered + notes);
     assert!(said.contains(&entries), "{said}");
 }

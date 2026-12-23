@@ -47,6 +47,53 @@ Since then:
   themselves, and notices an account that was left out. The claim may
   come from any system. `laicai sign` and `laicai pack` make the files,
   and `site/recheck.js` is a second checker in another language.
+- A call no longer slows down with the number of different questions
+  asked before it. The freshness map is a trie, where it was a sorted
+  list rehashed whole for every new question; after 15,000 different
+  questions a call takes about what the first one did. Archives have a
+  second format for it, and those in the first still audit. Receipts
+  changed shape: `fresh` carries `bits` and `path`.
+- The log says who was told what. Each answer is preceded by an entry
+  naming the agent, the client, the tool and the question, and
+  `laicai read-log` prints them. `laicai proxy --agent` names the agent
+  for a proxied server's log.
+- A restart keeps the review queue. What was waiting for a person is put
+  back from the journal and the archive, findings and all.
+- A client can be added to an office file after its journal was begun,
+  and is opened in the book at the next start.
+- A full server makes room for a new connection by closing the one that
+  has waited longest, so silent connections no longer lock everyone out.
+- An agent's own second reading no longer makes a proposal routine. It
+  goes to review, and the reviewer is told whose the readings are.
+- An office file carries statement lines (`transactions`) and notices
+  (`documents`). Their memos and texts are sealed and reach an agent as
+  handles, which until now only the demo office had any of. The
+  `transactions` tool lists the notices.
+- The server no longer holds the seed that signs capabilities. It checks
+  them with `LAICAI_ISSUER_PUBLIC`, which `laicai issuer-key` prints, and
+  refuses to start with `LAICAI_ISSUER_SEED` in its environment.
+- Capabilities can be revoked: `laicai revoke` adds one, or everything
+  made out to one name, to the list `serve --revoked` reads.
+- `serve --policy <file>` serves by a deployment's own Cedar rules, over a
+  floor of `forbid`s no file can lift. `laicai policy` prints the shipped
+  rules and `laicai check-policy` says who may do what.
+- Over HTTP an expired capability is answered with 401 and not with a
+  refusal inside a 200, so that a client knows to get another. The attempt
+  is logged as before.
+- `serve --servers <file>`: other vendors' MCP servers behind the same
+  address, tokens and log as the books, for many agents. Each tool is
+  pinned and either allowed or held until a person lets the call go.
+- A vendor's server that does not answer within a minute is given up on,
+  and none is handed laicai's own environment. Both hold for `laicai
+  proxy` too: a vendor that is itself configured through `LAICAI_…`
+  variables needs them in its command.
+- `serve --sso <file>`: agents and people can come in by the company's own
+  login. laicai checks the provider's access tokens, publishes the
+  protected-resource metadata MCP clients look for, and maps claims to
+  clients and tools by rules in a file.
+- `/mcp/<client>` and `/review/<client>` name the client a request is for.
+- The proxy reads a vendor's errors as it reads its answers: one holding
+  something marked sensitive is withheld, and every error is logged.
 - `serve --listen`: MCP over HTTP for many agents, a session each over
   one ledger and one log, with `/metrics` and `/healthz`; `laicai load`
   to measure it.

@@ -168,7 +168,7 @@ fn an_archive_is_copied_only_under_the_notary_that_signed_it() {
     assert!(!copy.join("answers.log").exists());
 
     let (ok, said) = follow(&notary);
-    assert!(ok && said.contains("2 entries"), "{said}");
+    assert!(ok && said.contains("4 entries"), "{said}");
     assert_eq!(
         std::fs::read(copy.join("answers.log")).unwrap(),
         std::fs::read(&source).unwrap()
