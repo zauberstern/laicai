@@ -118,6 +118,17 @@ pub struct Call {
     question: String,
     number: u64,
     turn: u64,
+    /// The release it uses up, if it needed one, and its number.
+    released: Option<(u64, Held)>,
+}
+
+/// Why a call has no answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unanswered {
+    /// It was never sent. A person's leave for it still stands.
+    NotSent(String),
+    /// It was sent, and nobody knows what came of it.
+    Silent(String),
 }
 
 impl Call {
@@ -380,9 +391,11 @@ impl Hub {
             return Err(why.into());
         };
         let mut more = json!({});
+        let mut released = None;
         if rule == Rule::Review {
-            let number = self.released(&grant, name, &question, &arguments, now)?;
+            let (number, held) = self.released(&grant, name, &question, &arguments, now)?;
             more["released"] = json!(number);
+            released = Some((number, held));
         }
         let number = self
             .gateway
@@ -397,10 +410,11 @@ impl Hub {
             question,
             number,
             turn,
+            released,
         })
     }
 
-    /// The number under which a person let exactly this call go. It is
+    /// The leave a person gave for exactly this call, with its number. It is
     /// used up by asking. Without one, the call is put in front of a
     /// person, and the agent is told so.
     fn released(
@@ -410,10 +424,11 @@ impl Hub {
         question: &str,
         arguments: &Value,
         now: u64,
-    ) -> Result<u64, String> {
+    ) -> Result<(u64, Held), String> {
         self.servers.lapse(now);
         let mut mine = 0;
         let mut same = None;
+        let place = |number| (grant.cell, number);
         for ((_, number), held) in self
             .servers
             .held
@@ -433,12 +448,14 @@ impl Hub {
                 self.gateway.refuse_outside(grant, name, question, &why);
                 Err(why)
             }
-            Some((number, Fate::Released)) => {
-                self.servers.held.remove(&(grant.cell, number));
-                Ok(number)
-            }
+            Some((number, Fate::Released)) => self
+                .servers
+                .held
+                .remove(&place(number))
+                .map(|held| (number, held))
+                .ok_or_else(|| "that call is no longer held".into()),
             Some((number, Fate::Declined)) => {
-                self.servers.held.remove(&(grant.cell, number));
+                self.servers.held.remove(&place(number));
                 let why = format!("a person declined call {number}");
                 self.gateway.refuse_outside(grant, name, question, &why);
                 Err(why)
@@ -460,7 +477,7 @@ impl Hub {
                     since: now,
                     fate: Fate::Waiting,
                 };
-                self.servers.held.insert((grant.cell, number), held);
+                self.servers.held.insert(place(number), held);
                 Err(format!(
                     "nothing was sent: a person has to see this first. It waits as call {number}; repeat it unchanged once they have decided"
                 ))
@@ -511,7 +528,7 @@ impl Hub {
     pub fn told(
         &mut self,
         call: Call,
-        said: Result<Value, String>,
+        said: Result<Value, Unanswered>,
         host: &mut impl Host,
     ) -> io::Result<Result<Value, Denied>> {
         self.gateway.advance(host.now());
@@ -521,12 +538,15 @@ impl Hub {
             name,
             question,
             number,
+            released,
             ..
         } = call;
         let standing = host.standing(&grant);
         let gone = standing != Standing::Good || host.now() > grant.not_after;
         let said = match said {
-            Ok(_) if gone => Err("the capability ended before the answer came".to_owned()),
+            Ok(_) if gone => Err(Unanswered::Silent(
+                "the capability ended before the answer came".to_owned(),
+            )),
             Ok(reply) => Ok(proxy::read(&reply, self.gateway.scrubber())),
             Err(why) => Err(why),
         };
@@ -536,7 +556,14 @@ impl Hub {
                 .note_outside(event, &grant, &name, &question, more);
         };
         let reply = match said {
-            Err(why) => {
+            Err(Unanswered::NotSent(why)) => {
+                unanswered("not sent", &why);
+                if let Some((number, held)) = released {
+                    self.servers.held.insert((grant.cell, number), held);
+                }
+                refusal(&id, &format!("nothing was sent: {why}. Try it again"))
+            }
+            Err(Unanswered::Silent(why)) => {
                 unanswered("failed", &why);
                 refusal(
                     &id,

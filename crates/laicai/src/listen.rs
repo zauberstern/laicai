@@ -36,7 +36,7 @@ use laicai_book::Command;
 use laicai_core::CellId;
 use laicai_flow::Grant;
 use laicai_wire::http::{self, Parsed, Request};
-use laicai_wire::hub::{self, Call, Caller, Denied, Hub, Review, Step};
+use laicai_wire::hub::{self, Call, Caller, Denied, Hub, Review, Step, Unanswered};
 use laicai_wire::metrics::{self, Metrics, Outcome};
 use laicai_wire::{Host, Logins, Standing};
 
@@ -69,7 +69,7 @@ pub(crate) enum Job {
     /// What that server said to it.
     Told {
         asked: Box<Call>,
-        said: Result<Value, String>,
+        said: Result<Value, Unanswered>,
         reply: Sender<Result<Value, Denied>>,
     },
     /// The tools another server offers now.

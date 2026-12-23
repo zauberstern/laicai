@@ -6,7 +6,7 @@ use laicai_flow::{Grant, Issuer, Policy, Revoked, Tool};
 use laicai_seal::archive::{self, Frame};
 use laicai_sim::fixture::{self, ADLER, BRANDT};
 use laicai_sim::vendor::Vendor;
-use laicai_wire::hub::{Denied, Hub, Review, Servers, Step};
+use laicai_wire::hub::{Caller, Denied, Hub, Review, Servers, Step, Unanswered};
 use laicai_wire::proxy::{Upstream, offered, pin, verify_proxied};
 use laicai_wire::{Host, Keys, Standing};
 use serde_json::{Value, json};
@@ -116,7 +116,10 @@ impl Office {
             Step::Done(reply) => Ok(reply.unwrap()),
             Step::Send(asked) => {
                 let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": asked.params() });
-                let said = self.prices.ask(&request).map_err(|e| e.to_string());
+                let said = self
+                    .prices
+                    .ask(&request)
+                    .map_err(|e| Unanswered::Silent(e.to_string()));
                 self.hub.told(*asked, said, &mut self.shelf).unwrap()
             }
         }
@@ -455,6 +458,10 @@ fn a_booking_proposed_after_a_vendor_spoke_says_so() {
 fn a_restart_does_not_forget_who_heard_a_vendor() {
     let mut before = Office::open();
     let copilot = before.agent("copilot", ADLER);
+    // A vendor that words its answer like one of our entries marks nobody.
+    before.prices.says = json!({
+        "event": "asked", "call": 1, "agent": "analyst", "cell": ADLER.0,
+    });
     before.call(&copilot, "prices__quote", &json!({})).unwrap();
     let mut after = Office::open();
     let resumed = after.hub.gateway().resume_log(&before.shelf.archive);
@@ -483,7 +490,46 @@ fn a_capability_is_one_session_however_it_is_spelled() {
     for token in [&copilot, &shouted] {
         assert_eq!(office.names(token).len(), 2);
     }
+    // Naming the client it is for changes nothing, and naming another
+    // does not open that one.
+    let ping = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
+    for (cell, heard) in [(ADLER, true), (BRANDT, false)] {
+        let caller = Caller {
+            token: &copilot,
+            cell: Some(cell),
+        };
+        let said = office.hub.handle(caller, &ping, &mut office.shelf);
+        assert_eq!(said.unwrap().is_ok(), heard);
+    }
     assert_eq!(office.hub.sessions(), 1);
+}
+
+#[test]
+fn a_call_that_was_not_sent_leaves_the_leave_for_it_standing() {
+    let mut office = Office::open();
+    let copilot = office.agent("copilot", ADLER);
+    let ben = office.reviewer("ben", ADLER);
+    office.call(&copilot, "prices__note", &json!({})).unwrap();
+    let waiting = office.review(&ben, Review::Waiting);
+    let release = Review::Release {
+        call: waiting["calls"][0]["call"].as_u64().unwrap(),
+        send: true,
+        reviewed: true,
+    };
+    office.review(&ben, release);
+    let message = json!({
+        "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+        "params": { "name": "prices__note", "arguments": {} },
+    });
+    let step = office.hub.send(&copilot, &message, &mut office.shelf);
+    let Ok(Step::Send(asked)) = step.unwrap() else {
+        panic!("it was let go")
+    };
+    let busy = Err(Unanswered::NotSent("busy".into()));
+    let told = office.hub.told(*asked, busy, &mut office.shelf);
+    assert!(words(&told.unwrap().unwrap()).starts_with("nothing was sent"));
+    office.call(&copilot, "prices__note", &json!({})).unwrap();
+    assert_eq!(office.prices.called.len(), 1);
 }
 
 #[test]

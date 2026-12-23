@@ -4,7 +4,9 @@
 //! run it, and it is a stranger: it may say too much, or nothing.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::unix::process::CommandExt;
 use std::process::{ChildStdout, Command, Stdio};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::time::{Duration, Instant};
 
@@ -20,6 +22,10 @@ const PATIENCE: Duration = Duration::from_secs(60);
 /// none; past this many the server waits.
 const AHEAD: usize = 16;
 
+/// Threads that runs of one server may have left behind, blocked on a
+/// process that would not end. Each run has three.
+const LEFT_BEHIND: usize = 9;
+
 /// The server.
 pub(crate) struct Child {
     process: Option<std::process::Child>,
@@ -28,14 +34,24 @@ pub(crate) struct Child {
     to: SyncSender<Vec<u8>>,
     from: Receiver<io::Result<Value>>,
     patience: Duration,
+    running: Arc<()>,
 }
 
 impl Child {
-    pub(crate) fn start(command: &[String]) -> Result<Child, String> {
-        Child::start_with(command, PATIENCE)
+    /// Starts `command`. Every thread that serves it holds `running`, which
+    /// is how a server that cannot be got rid of is not started for ever.
+    pub(crate) fn start(command: &[String], running: &Arc<()>) -> Result<Child, String> {
+        Child::start_with(command, running, PATIENCE)
     }
 
-    fn start_with(command: &[String], patience: Duration) -> Result<Child, String> {
+    fn start_with(
+        command: &[String],
+        running: &Arc<()>,
+        patience: Duration,
+    ) -> Result<Child, String> {
+        if Arc::strong_count(running) > LEFT_BEHIND {
+            return Err("earlier runs of it have not ended; end them, and it is started".into());
+        }
         let (program, arguments) = command
             .split_first()
             .ok_or("which server? give its command after `--`")?;
@@ -51,6 +67,8 @@ impl Child {
             .args(arguments)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
+            // A group of its own, so that what it starts ends with it.
+            .process_group(0)
             .spawn()
             .map_err(|e| format!("{program}: {e}"))?;
         let (to, from) = (process.stdin.take(), process.stdout.take());
@@ -59,24 +77,35 @@ impl Child {
         let (to, lines) = mpsc::sync_channel::<Vec<u8>>(AHEAD);
         std::thread::Builder::new()
             .name("to vendor".into())
-            .spawn(move || {
-                for line in lines {
-                    if stdin.write_all(&line).and_then(|()| stdin.flush()).is_err() {
-                        return;
+            .spawn({
+                let held = Arc::clone(running);
+                move || {
+                    for line in lines {
+                        if stdin.write_all(&line).and_then(|()| stdin.flush()).is_err() {
+                            break;
+                        }
                     }
+                    drop(held);
                 }
             })
             .map_err(|e| e.to_string())?;
         let (heard, answers) = mpsc::sync_channel(AHEAD);
         std::thread::Builder::new()
             .name("vendor".into())
-            .spawn(move || listen(from, &heard))
+            .spawn({
+                let held = Arc::clone(running);
+                move || {
+                    listen(from, &heard);
+                    drop(held);
+                }
+            })
             .map_err(|e| e.to_string())?;
         let mut child = Child {
             process: Some(process),
             to,
             from: answers,
             patience,
+            running: Arc::clone(running),
         };
         // Servers from before the 2026 revision expect a handshake and
         // answer nothing until they have had one. Newer ones refuse it,
@@ -168,13 +197,27 @@ impl Drop for Child {
         let Some(mut process) = self.process.take() else {
             return;
         };
+        // Its whole group: the program in the command is often a wrapper,
+        // and the server a child of it. Killing a group takes a system call
+        // the standard library lacks, or the program for it.
+        let group = format!("-{}", process.id());
+        let _ = Command::new("kill")
+            .args(["-KILL", "--", &group])
+            .stderr(Stdio::null())
+            .status();
         let _ = process.kill();
         // One that runs as somebody else cannot be killed from here. It
         // ends when it finds its input closed, or does not; either way
         // nobody waits for it but this thread.
         let _ = std::thread::Builder::new()
             .name("vendor's end".into())
-            .spawn(move || process.wait());
+            .spawn({
+                let held = Arc::clone(&self.running);
+                move || {
+                    let _ = process.wait();
+                    drop(held);
+                }
+            });
     }
 }
 
@@ -187,7 +230,8 @@ mod tests {
         let script =
             r#"read l; echo '{"jsonrpc":"2.0","id":"laicai-hello","result":{}}'; exec sleep 30"#;
         let deaf = ["sh", "-c", script].map(str::to_owned);
-        let mut child = Child::start_with(&deaf, Duration::from_millis(300)).unwrap();
+        let mut child =
+            Child::start_with(&deaf, &Arc::new(()), Duration::from_millis(300)).unwrap();
         let started = Instant::now();
         // More than a pipe holds.
         let long = json!({ "id": 1, "method": "tools/call", "params": "x".repeat(500_000) });
@@ -197,10 +241,31 @@ mod tests {
     }
 
     #[test]
+    fn what_a_wrapper_started_ends_with_it() {
+        let wrapped = ["sh", "-c", "sleep 30 & wait"].map(str::to_owned);
+        let running = Arc::new(());
+        assert!(Child::start_with(&wrapped, &running, Duration::from_millis(100)).is_err());
+        let until = Instant::now() + Duration::from_secs(10);
+        while Arc::strong_count(&running) > 1 {
+            assert!(Instant::now() < until, "something is still running");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn a_server_that_cannot_be_ended_is_not_started_for_ever() {
+        let running = Arc::new(());
+        let stuck = vec![Arc::clone(&running); LEFT_BEHIND];
+        let refused = Child::start_with(&["true".to_owned()], &running, PATIENCE);
+        assert!(refused.err().unwrap().contains("have not ended"));
+        drop(stuck);
+    }
+
+    #[test]
     fn a_server_that_says_nothing_is_not_waited_for_for_ever() {
         let silent = ["sleep".to_owned(), "30".to_owned()];
         let started = Instant::now();
-        let failed = Child::start_with(&silent, Duration::from_millis(100));
+        let failed = Child::start_with(&silent, &Arc::new(()), Duration::from_millis(100));
         assert!(failed.err().unwrap().contains("too long"));
         assert!(started.elapsed() < Duration::from_secs(10));
     }

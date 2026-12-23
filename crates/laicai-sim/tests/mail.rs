@@ -250,14 +250,22 @@ fn a_proposal_gives_way_to_a_line_that_needs_its_money() {
     let mut journal = Vec::new();
     let mut g = gateway(&file(&json!([]), &json!([])), &mut journal);
     g.advance(1_000);
-    fee(&mut g, 1, "50.00");
+    fee(&mut g, 9, "50.00");
     fee(&mut g, 2, "400.00");
+    // The latest of all, and it holds nothing the line could use.
+    let dividend = json!({ "kind": "dividend", "isin": "DE000EXAMPL1", "gross": "30.00",
+        "withheld": "7.91", "currency": "EUR", "effective": "2026-02-05" });
+    ask(
+        &mut g,
+        Tool::ProposeBooking,
+        &json!({ "id": 3, "reading": dividend }),
+    );
     journal.extend(g.drain_commands());
 
     let lines = json!([{ "date": "2026-02-06", "paid": "100.00" }]);
     let mut g = gateway(&file(&lines, &json!([])), &mut journal);
-    // The newest went, the older one still fits.
-    assert_eq!(g.reserved(), [1]);
+    // The later fee went, whatever its number; the older still fits.
+    assert_eq!(g.reserved(), [3, 9]);
     assert!(String::from_utf8_lossy(g.archive()).contains("gave way"));
     assert_eq!(ask(&mut g, Tool::Nav, &json!({}))["cash"], "450.00");
     // The journal has it all, and says it the same way twice.

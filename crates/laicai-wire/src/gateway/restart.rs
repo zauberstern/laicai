@@ -101,7 +101,7 @@ impl Gateway {
         setup: &[Command],
         recorded: &[Command],
     ) -> Result<Vec<Command>, String> {
-        let (lacking, gave_way) = self.world.resume(setup, recorded, self.now)?;
+        let Opened { lacking, gave_way } = self.world.resume(setup, recorded, self.now)?;
         for (cell, id) in gave_way {
             let event = json!({
                 "event": "gave way", "cell": cell.0, "reservation": id, "at": self.now,
@@ -166,12 +166,20 @@ impl Gateway {
     }
 }
 
+/// What a book lacked of its office when it was read back.
+#[derive(Debug)]
+pub struct Opened {
+    /// The commands that opened it, in order. The journal lacks them.
+    pub lacking: Vec<Command>,
+    /// The proposals that gave way to them.
+    pub gave_way: Vec<(CellId, u64)>,
+}
+
 impl World {
     /// Puts in place of this office's book the one `recorded` rebuilds, with
     /// whatever `setup` has and the journal does not opened in it at `now`.
-    /// Returns what was opened and the proposals that gave way to it; see
-    /// [`Gateway::resume_book`]. For anyone who reads a journal without
-    /// serving from it.
+    /// See [`Gateway::resume_book`]; this is for anyone who reads a journal
+    /// without serving from it.
     ///
     /// # Errors
     ///
@@ -181,7 +189,7 @@ impl World {
         setup: &[Command],
         recorded: &[Command],
         now: u64,
-    ) -> Result<(Vec<Command>, Vec<(CellId, u64)>), String> {
+    ) -> Result<Opened, String> {
         let mut book = Book::new();
         for command in recorded {
             book.execute(command);
@@ -231,7 +239,7 @@ impl World {
             .map(|(id, said)| (renamed.get(&id).copied().unwrap_or(id), said))
             .collect();
         self.book = book;
-        Ok((lacking, gave_way))
+        Ok(Opened { lacking, gave_way })
     }
 }
 

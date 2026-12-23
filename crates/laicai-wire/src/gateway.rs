@@ -39,6 +39,8 @@ mod private;
 mod reader;
 mod restart;
 
+pub use restart::Opened;
+
 /// The secrets a gateway runs with. Both are 32 bytes of seed material that
 /// the operator provides; neither is ever derived from anything an agent sees.
 #[derive(Clone)]

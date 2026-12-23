@@ -480,11 +480,13 @@ office file is opened in the existing book at the next start, after
 everything already recorded. A client whose opening changed, or who is
 gone from the file, stops the server from opening the journal. A new
 statement line may spend what a booking brought in, and a proposal that
-holds the money it needs gives way to it, on the record.
+holds the money it needs gives way to it, the last one made first, on the
+record before the server answers anybody.
 `sim`: `a_client_added_to_the_office_is_opened_in_the_journal_it_has`,
 `an_opening_a_crash_cut_short_is_finished`,
 `a_proposal_gives_way_to_a_line_that_needs_its_money`,
-`a_line_may_spend_what_a_booking_brought`
+`a_line_may_spend_what_a_booking_brought` · `laicai`:
+`a_proposal_that_gave_way_at_the_start_is_on_the_record_unasked`
 
 **D6b. Silence locks nobody out.** When every connection is taken, a new
 one is given the place of the one that has waited longest, those that
@@ -576,9 +578,11 @@ against its pin when a server starts and every minute after.
 
 **V5. A call whose rule is `review` goes out only after a person of that
 client let it go:** that call, word for word, from that agent, once, within
-a day.
+a day. If the server could not take it and nothing was sent, that once is
+not used up.
 `sim`: `a_call_that_needs_a_person_goes_once_and_as_they_saw_it`,
 `a_declined_call_is_not_sent_and_an_old_release_is_none`,
+`a_call_that_was_not_sent_leaves_the_leave_for_it_standing`,
 `one_agent_cannot_fill_the_queue_for_the_rest`,
 `whatever_the_order_nothing_reaches_a_vendor_that_was_not_let_go`
 
@@ -600,7 +604,9 @@ dead delays nobody but those who called it, and none is handed laicai's
 seeds.
 `laicai`: `several_servers_are_reached_through_one`,
 `a_server_that_says_nothing_is_not_waited_for_for_ever`,
-`a_server_that_stops_reading_is_not_waited_for_either`
+`a_server_that_stops_reading_is_not_waited_for_either`,
+`what_a_wrapper_started_ends_with_it`,
+`a_server_that_cannot_be_ended_is_not_started_for_ever`
 
 ## Determinism
 

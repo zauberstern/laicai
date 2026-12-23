@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use laicai_wire::hub::{Call, Servers};
+use laicai_wire::hub::{Call, Servers, Unanswered};
 use laicai_wire::proxy::{self, Upstream};
 use serde_json::{Value, json};
 
@@ -45,6 +45,8 @@ struct Line {
     /// The server while it runs and its tools have been checked.
     up: Mutex<Up>,
     waiting: AtomicUsize,
+    /// Held by whatever its runs have left going.
+    running: Arc<()>,
     /// Wakes the thread that starts it.
     fell: Sender<()>,
 }
@@ -72,6 +74,7 @@ impl Lines {
                 command,
                 up: Mutex::default(),
                 waiting: AtomicUsize::new(0),
+                running: Arc::new(()),
                 fell,
             });
             let (kept, jobs, ready) = (Arc::clone(&line), jobs.clone(), ready.clone());
@@ -94,20 +97,24 @@ impl Lines {
     }
 
     /// Puts one call to its server and waits for what that says.
-    pub(crate) fn ask(&self, call: &Call) -> Result<Value, String> {
+    pub(crate) fn ask(&self, call: &Call) -> Result<Value, Unanswered> {
         let line = self
             .lines
             .get(call.server())
-            .ok_or("there is no such server")?;
+            .ok_or_else(|| not_sent("there is no such server"))?;
         let ahead = line.waiting.fetch_add(1, Ordering::Relaxed);
         let said = if ahead < WAITING {
             line.ask(call)
         } else {
-            Err("too many calls are waiting for it".into())
+            Err(not_sent("too many calls are waiting for it"))
         };
         line.waiting.fetch_sub(1, Ordering::Relaxed);
         said
     }
+}
+
+fn not_sent(why: &str) -> Unanswered {
+    Unanswered::NotSent(why.to_owned())
 }
 
 impl Line {
@@ -115,22 +122,25 @@ impl Line {
         self.up.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn ask(&self, call: &Call) -> Result<Value, String> {
+    fn ask(&self, call: &Call) -> Result<Value, Unanswered> {
         let mut up = self.lock();
         if up.turn != call.turn() {
-            return Err("its tools changed before the call was sent".into());
+            return Err(not_sent("its tools changed meanwhile"));
         }
         up.asked += 1;
         let request = json!({
             "jsonrpc": "2.0", "id": up.asked, "method": "tools/call", "params": call.params(),
         });
-        let child = up.child.as_mut().ok_or("it is not running just now")?;
+        let child = up
+            .child
+            .as_mut()
+            .ok_or_else(|| not_sent("it is not running just now"))?;
         child.ask(&request).map_err(|e| {
             // What it says next might belong to this question. It starts
             // over instead.
             up.child = None;
             let _ = self.fell.send(());
-            e.to_string()
+            Unanswered::Silent(e.to_string())
         })
     }
 
@@ -163,7 +173,9 @@ impl Line {
         let Up { child, asked, turn } = &mut *up;
         let offered = match child {
             Some(_) => Ok(()),
-            None => Child::start(&self.command).map(|started| *child = Some(started)),
+            None => {
+                Child::start(&self.command, &self.running).map(|started| *child = Some(started))
+            }
         }
         .and_then(|()| {
             let running = child.as_mut().ok_or("it is not running")?;

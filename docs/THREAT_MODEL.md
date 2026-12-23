@@ -166,7 +166,9 @@ limits in front.
 - Vendors' servers run as child processes of the same user. They are not
   given laicai's environment, which does not stop a hostile program from
   looking for it. Run one you do not trust that far as another user, by
-  putting that in its command.
+  putting that in its command. laicai cannot end a process of another
+  user's; after three such runs that would not end it stops starting more
+  and says so.
 - A server named for `any` client serves them all from one process. What
   it remembers of one it can tell another.
 - The Cedar policy has no say over vendors' tools. The capability has to
