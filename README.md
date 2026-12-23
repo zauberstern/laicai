@@ -32,8 +32,8 @@ stranger, without laicai's server or its word.
 | **8, 17 and 33 times sooner** | than SQLite, DuckDB and PostgreSQL to say what a client owns inside their funds, on [real filings](#measured) |
 | **57 µs** | for a whole call at the median, policy, log entry and signature included |
 
-Rust, Apache 2.0, and early: there is no release yet, and
-[what it does not do](#what-it-does-not-do-yet) is written down.
+Rust, Apache 2.0, and early: [0.1.0](https://github.com/zauberstern/laicai/releases) is
+the first release, and [what it does not do](#what-it-does-not-do-yet) is written down.
 
 ## Who it is for
 
@@ -251,13 +251,12 @@ long form is a [paper](paper/laicai.pdf).
   replaying the journal rebuilds the book to the unit.
 - **Numbers with their method,** which get a section of their own below.
 
-There is no release yet: build from source, as above. The workflow for
-one is written and waits for its first tag. It builds each binary twice in
-two directories (`scripts/reproduce.sh` does the same on your machine),
-refuses to go on unless the bytes agree, and attaches a build attestation
-and a bill of materials to a draft for a person to publish. None of that
-has been exercised by a real release, so take it as a plan and not as
-evidence.
+**You need not trust our binaries either.** Each one on the
+[releases page](https://github.com/zauberstern/laicai/releases) was built three times in three directories, and the
+workflow stops unless the bytes agree; `scripts/reproduce.sh` builds it twice
+more on your machine. `gh attestation verify laicai-<target> --repo
+zauberstern/laicai` says which commit and which run it came from, and a
+bill of materials lists what is inside.
 
 ## Measured
 

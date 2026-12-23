@@ -4,7 +4,49 @@ Notable changes, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [semantic versioning](https://semver.org) once we reach 1.0.
 
-## Unreleased
+## 0.1.0, 2026-12-24
+
+The first release: a gateway between AI agents and books of account, in
+one binary for Linux (x86-64 and Arm) and macOS (Apple silicon).
+
+**What is in it**
+
+- A double-entry book, exact to the cent, with a journal that survives a
+  crash. It remembers when it learned each thing, so any past day can be
+  read as it was known then. `serve --history` keeps settled history on
+  disk.
+- Fifteen tools for agents over MCP, on stdio or over HTTP for many agents
+  at once: what a client has and where, look-through exposure, returns,
+  holdings without a price, a trade held against the mandate.
+- Proposals that wait for a person. Accounting rules check each one, and
+  untrusted text reaches the agent as handles, never as words.
+- Signed capabilities that expire and can be revoked, or your company's
+  own login, under a Cedar policy you can read and replace.
+- A receipt for every answer, from a signed log that anyone can audit with
+  one public key.
+- Other vendors' MCP servers behind the same door, their tools pinned.
+- Ways to check up on it without the server: `verify-log`,
+  `check-journal`, `witness`, `reproduce`, `report` and `recheck`.
+
+**What to know before using it**
+
+- Nobody outside the project has audited it. `docs/AUDIT.md` is written
+  for whoever wants to.
+- It is one process with one writer. It does not replicate and does not
+  terminate TLS. Prices and other reference data are trusted as given.
+- Until 1.0, commands, tool definitions and the office format may change
+  between minor versions. Journals and archives written by this release
+  will be read by every later one.
+- Its first commit is from 21 December 2026, and it was written with AI
+  models. Do not take it on trust: `docs/INVARIANTS.md` names the tests,
+  simulator checks and proofs that hold each promise.
+
+`docs/RUNNING.md` is the manual, and `docs/BENCHMARKS.md` has every
+measurement with its method, including the races laicai loses.
+
+## Before 0.1.0
+
+What changed while it was being built, for anyone who ran it from source.
 
 The first cut. Everything is new:
 
