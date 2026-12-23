@@ -1,8 +1,8 @@
 //! A run: one stretch of settled history, sorted, in one file.
 //!
 //! It holds one table: transfers by identifier with a filter over them,
-//! movements by account and age, or the accounts that changed with what they
-//! had become. A run is written either from a stretch the book has let go of
+//! movements by account and age with a filter over the accounts, or the
+//! accounts that changed with what they had become. A run is written either from a stretch the book has let go of
 //! or by merging older runs, a bounded number of rows at a time.
 
 use std::cmp::Reverse;
@@ -40,6 +40,8 @@ pub(crate) struct Run {
     pub(crate) id: u64,
     pub(crate) pages: u64,
     pub(crate) transfers: Root,
+    /// Over the identifiers of its transfers, or the accounts its movements
+    /// are of.
     pub(crate) filter: Root,
     pub(crate) movements: Root,
     pub(crate) accounts: Root,
@@ -277,6 +279,8 @@ struct Writer {
     movements: Builder,
     accounts: Builder,
     range: Option<([u8; 16], [u8; 16])>,
+    /// The account whose movements are being written.
+    last: Option<[u8; 16]>,
 }
 
 impl Writer {
@@ -291,6 +295,7 @@ impl Writer {
             movements: Builder::new(MOVEMENTS),
             accounts: Builder::new(ACCOUNTS),
             range: None,
+            last: None,
         }
     }
 
@@ -303,7 +308,14 @@ impl Writer {
                 self.filter.push(key, out);
                 self.transfers.push(key, value, out);
             }
-            Table::Movements => self.movements.push(key, value, out),
+            Table::Movements => {
+                let account = key[..16].try_into().expect("sixteen bytes");
+                if self.last != Some(account) {
+                    self.last = Some(account);
+                    self.filter.push(&account, out);
+                }
+                self.movements.push(key, value, out);
+            }
             Table::Accounts => self.accounts.push(key, value, out),
         }
     }

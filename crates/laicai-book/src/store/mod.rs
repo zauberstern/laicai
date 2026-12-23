@@ -722,6 +722,11 @@ impl Past<'_> {
                 store: self.store,
                 run: run.id,
             };
+            // Most accounts are in few runs, and most runs say so at once.
+            let mut filter = Filter::new(run::TRANSFERS.key, run.filter);
+            if !filter.may_hold(&self.account.0.to_be_bytes(), &pages)? {
+                continue;
+            }
             let mut cursor = Table::Movements.cursor(run);
             cursor.at_most(&run::movement_key(self.account, u64::MAX), &pages)?;
             self.at = Some((pages, cursor));

@@ -34,6 +34,7 @@ for was that: 1.5 of 7.5 seconds.
 | Merge without asking every run about every row | One run often has the next several rows, and always when identifiers are given out in turn | None found | **Yes** |
 | Move runs that do not overlap instead of merging them (one of the choices in Sarkar et al., PVLDB 2021) | No rewriting for identifiers given out in turn | Does nothing for movements, which are two thirds of the rows | Not now |
 | Slow every batch a little so that none waits long (bLSM: Sears and Ramakrishnan, SIGMOD 2012; Luo and Carey, PVLDB 2019) | Bounds the pause | Treats the symptom. Merges that keep up need no brake | Not now |
+| A filter over the accounts in each run of movements, as there is over identifiers | Real accounts are in few runs, and a statement went down the tree of every one | Two pages a run even so | **Yes**, after the first race |
 | Answer before all accounts are read | The only way to come near SQLite's restart | Every read of an account could then fail. Large, for less than half a second | No |
 
 DuckLake's authors put the reason to start with the merges in a sentence:
@@ -49,6 +50,10 @@ compaction competes with the writes going on at the same time.
    one run until it gets there. Keys are compared as numbers.
 3. **The order of accounts** is kept apart only for those that were not
    opened in order, so a restart no longer builds a tree of them all.
+4. **A run of movements** has a filter over its accounts. The first race on
+   10 million payments showed the need: a statement of ten movements from
+   disk took 127 µs, against 19 for SQLite and 64 for PostgreSQL with an
+   index made for it. With the filter it is about 31.
 
 **The trap.** The journal takes a sector of zeros for one that never reached
 the disk, and that is how it tells a crash from damage. A packed column can

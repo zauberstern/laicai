@@ -8,7 +8,9 @@ use laicai_book::{
     Account, Book, Command, Journal, Ledger, Mark, MemStorage, Opened, PagedBook, Posting, Transfer,
 };
 use laicai_core::{AccountId, CellId, Digest, TransferId};
+use std::io;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const ACCOUNTS: u64 = 9;
 
@@ -260,6 +262,98 @@ fn a_restart_reads_the_accounts_and_not_their_history() {
         paged.account_rows()
     );
     assert!(paged.account_rows() >= accounts);
+}
+
+/// A disk that counts what is read from it.
+#[derive(Debug, Default)]
+struct Counting {
+    disk: MemDisk,
+    reads: AtomicU64,
+}
+
+impl Disk for Counting {
+    fn append(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.disk.append(name, bytes)
+    }
+    fn sync(&self, name: &str) -> io::Result<()> {
+        self.disk.sync(name)
+    }
+    fn read(&self, name: &str, at: u64, into: &mut [u8]) -> io::Result<()> {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.disk.read(name, at, into)
+    }
+    fn len(&self, name: &str) -> io::Result<Option<u64>> {
+        self.disk.len(name)
+    }
+    fn names(&self) -> io::Result<Vec<String>> {
+        self.disk.names()
+    }
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.disk.rename(from, to)
+    }
+    fn remove(&self, name: &str) -> io::Result<()> {
+        self.disk.remove(name)
+    }
+}
+
+/// Most accounts are in few runs. Asking after one of them must not go down
+/// the tree of every run there is.
+#[test]
+fn history_without_an_account_is_not_searched_for_it() {
+    let disk = Arc::new(Counting::default());
+    let sizes = Sizes {
+        stretch: 1_000,
+        fanout: 16,
+        cache: 1,
+        threads: false,
+    };
+    let opened = PagedBook::open(disk.clone(), sizes, Digest::ZERO).unwrap();
+    let mut paged = opened.book;
+    let account = |n: u64| AccountId(u128::from(1 + n));
+    // Only every second account ever moves.
+    let accounts = 4_000;
+    let all = (0..accounts).map(|n| Account::new(account(n), CellId(1), Ledger(1), 1));
+    let mut commands = vec![Command::CreateAccounts {
+        now: 1,
+        accounts: all.collect(),
+    }];
+    for batch in 0..120 {
+        let transfers = (0..100).map(|n| {
+            let id = batch * 100 + n;
+            let debit = 2 * (id % (accounts / 2));
+            let credit = 2 * ((id + 7) % (accounts / 2));
+            let id = TransferId(1 + u128::from(id));
+            Transfer::new(id, account(debit), account(credit), 1, Ledger(1), 1)
+        });
+        commands.push(Command::CreateTransfers {
+            now: accounts * (2 + batch),
+            transfers: transfers.collect(),
+        });
+    }
+    let (mut journal, _) = Journal::open(MemStorage::default()).unwrap();
+    for command in &commands {
+        journal.append(command).unwrap();
+        let reply = paged.execute(command).unwrap();
+        assert!(reply.account_errors.is_empty() && reply.transfer_errors.is_empty());
+        paged.settle(journal.mark()).unwrap();
+        paged.publish().unwrap();
+    }
+    let runs = u64::try_from(paged.levels().iter().sum::<usize>()).unwrap();
+    assert!(runs >= 5, "{runs} runs");
+
+    let idle: Vec<_> = (0..accounts).filter(|n| n % 2 == 1).take(500).collect();
+    let before = disk.reads.load(Ordering::Relaxed);
+    for n in &idle {
+        assert_eq!(paged.postings_of(account(*n)).count(), 0);
+    }
+    let reads = disk.reads.load(Ordering::Relaxed) - before;
+    let asked = u64::try_from(idle.len()).unwrap() * runs;
+    // The filter's index and a page of its bits, and now and then a false
+    // alarm. The tree alone would take more than three.
+    assert!(
+        reads * 10 <= asked * 21,
+        "{reads} pages read asking {asked} times"
+    );
 }
 
 #[test]
