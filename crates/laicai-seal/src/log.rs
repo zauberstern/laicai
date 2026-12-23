@@ -3,7 +3,7 @@
 use ed25519_dalek::VerifyingKey;
 use laicai_core::{Digest, Domain};
 
-use crate::archive::{self, AuditError, Frame};
+use crate::archive::{self, AuditError};
 use crate::fresh::{self, FreshProof, Freshness};
 use crate::head::{Notary, SignedHead, TreeHead};
 use crate::tree::{self, ProofError, Tree};
@@ -85,13 +85,11 @@ impl Log {
     /// If the log already has entries.
     pub fn resume(&mut self, bytes: &[u8]) -> Result<u64, AuditError> {
         assert!(self.is_empty(), "only an empty log can resume an archive");
-        let (audit, _) = archive::replay(bytes, &self.public())?;
-        for frame in archive::frames(bytes).flatten() {
-            if let (_, Frame::Entry { key, payload }) = frame {
-                self.append(key, payload);
-            }
-        }
-        self.head = audit.last;
+        let rebuilt = archive::rebuild(bytes, &self.public())?;
+        self.tree = rebuilt.tree;
+        self.fresh = rebuilt.fresh;
+        self.keys = rebuilt.keys;
+        self.head = rebuilt.audit.last;
         Ok(self.len())
     }
 

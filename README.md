@@ -85,9 +85,10 @@ Ben reads it, and declines. Nothing moved.
    prose against the numbers it was actually given, in German and English
    notation alike, and by kind: a percentage is not backed by an amount
    that happens to share its digits, nor euros by dollars.
-6. **A crash loses at most the command in flight.** A torn tail is
-   dropped, corruption refuses to open, and a failed `fsync` is never
-   retried into a lie.
+6. **A crash loses at most what nobody was told.** A write cut short is
+   dropped; one flipped bit anywhere refuses to open; a failed `fsync` is
+   never retried into a lie. The signed log vouches for the journal, and
+   a restart holds each to the other.
 7. **The agent does no arithmetic and copies no digits on trust.** Sums,
    differences and shares come from `calculate`, on figures already
    served. A booking taken from a document says where in the document
@@ -211,7 +212,7 @@ Later, an auditor can run:
 ```sh
 laicai verify-log answers.log --notary <public key>
 laicai witness answers.log --notary <public key> --state witness.state
-laicai check-journal books.journal
+laicai check-journal books.journal --archive answers.log --notary <public key>
 ```
 
 And a second machine can keep a standby copy that grows only by what it

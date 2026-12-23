@@ -25,7 +25,7 @@ pub mod journal;
 pub mod model;
 
 pub use book::{Book, Command, Posting, Reply, Violation};
-pub use journal::{FileStorage, Journal, JournalError, MemStorage, Storage};
+pub use journal::{FileStorage, Journal, JournalError, MemStorage, Position, Storage};
 pub use model::{
     Account, AccountError, AccountFlags, Ledger, PendingState, Transfer, TransferError,
     TransferFlags, code,

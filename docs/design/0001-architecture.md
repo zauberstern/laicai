@@ -149,15 +149,18 @@ carries an effective date beside the book's own timestamp, making the
 ledger bitemporal: a restated dividend is a new fact with an old date,
 and the report as it stood on any day can be reproduced exactly.
 
-The journal frames every command as `magic | length | BLAKE3 | payload`
-and syncs before the command is applied. On open, a damaged *last* frame
-is a torn write from a crash and is cut off; a damaged frame with valid
-frames after it is corruption and the journal refuses to open rather than
-guess. That distinction is the central lesson of protocol-aware recovery
-(Alagappan et al., FAST 2018). A failed `fsync` poisons the journal for
-good, because after a failed sync the kernel may already have dropped the
-dirty pages and a retry that "succeeds" proves nothing (Rebello et al.,
-ATC 2020).
+The journal frames every command with its length, a digest and a link to
+the frame before it, and syncs before the command is applied. A crash
+leaves the beginning of a write and that is cut off. A frame that is whole
+and fails its checksum is damage, wherever it is, and the journal refuses
+to open rather than guess. That distinction is the central lesson of
+protocol-aware recovery (Alagappan et al., FAST 2018). A journal that
+simply lost its end looks like a crash from the inside, so the signed log
+keeps the journal's position and a restart compares them ([decision
+0016](../decisions/0016-the-log-is-the-commit-record.md)). A failed
+`fsync` poisons the journal for good, because after a failed sync the
+kernel may already have dropped the dirty pages and a retry that
+"succeeds" proves nothing (Rebello et al., ATC 2020).
 
 Expiry deserves a sentence because the property test found a real bug
 there. Events inside one batch get consecutive timestamps, so a deadline

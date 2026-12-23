@@ -17,18 +17,19 @@
 //! and every dependency is one more thing to audit in a tool that guards
 //! money.
 
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{self, BufWriter, Read, Write};
 use std::net::TcpListener;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use laicai_book::{Book, Command, FileStorage, Journal, MemStorage};
+use laicai_book::{Book, Command, FileStorage, Journal, MemStorage, journal};
 use laicai_flow::{Grant, Issuer, Policy, Tool, capability};
-use laicai_seal::archive::AuditError;
 use laicai_seal::witness::Refused;
 use laicai_seal::{SignedHead, Witness, archive};
 use laicai_sim::fixture;
+use laicai_wire::gateway::last_position;
+use laicai_wire::restart::{RestartError, restart};
 use laicai_wire::{Gateway, Host, Hub, Keys, World, office};
 
 mod demo;
@@ -47,12 +48,13 @@ usage:
   laicai serve --token <capability> [--office <file>] [--archive <path>] [--journal <path>]
   laicai serve --listen <address:port> [--office <file>] [--archive <path>] [--journal <path>]
                [--behind-proxy]
+  laicai serve ... --adopt-journal   take a restored journal as it is, and say so in the log
   laicai sim [--seeds <n> | --seed <n>] [--ticks <n>]
   laicai attacks
   laicai load --target <address:port> --token <capability> [--connections <n>] [--seconds <n>] [--tool <name>]
   laicai verify-log <archive> --notary <hex public key>
   laicai witness <archive> --notary <hex public key> --state <path>
-  laicai check-journal <journal>
+  laicai check-journal <journal> [--archive <path> --notary <hex public key>]
   laicai check-office <file>
   laicai follow --to <directory> [--journal <path>] [--archive <path> --notary <hex public key>]
                 [--every <seconds>]
@@ -186,14 +188,7 @@ fn serve(args: &[String]) -> Result<(), String> {
         grant.cell.0, grant.agent
     );
     let mut gateway = Gateway::new(world, grant, Policy::shipped(), &keys);
-    let mut disk = Disk {
-        archive: flag(args, "--archive")
-            .map(|path| open_archive(path, |bytes| gateway.resume_log(bytes)))
-            .transpose()?,
-        journal: flag(args, "--journal")
-            .map(|path| open_journal(path, &setup, &mut gateway))
-            .transpose()?,
-    };
+    let mut disk = Disk::open(args, &setup, &mut gateway)?;
     if disk.archive.is_some() {
         eprintln!(
             "laicai: archiving every answer; notary {}",
@@ -236,14 +231,7 @@ fn listen(args: &[String], address: &str, issuer: &Issuer, keys: &Keys) -> Resul
     }
     let (world, setup, whose) = office(args)?;
     let mut hub = Hub::new(world, Policy::shipped(), keys, issuer.public());
-    let disk = Disk {
-        archive: flag(args, "--archive")
-            .map(|path| open_archive(path, |bytes| hub.gateway().resume_log(bytes)))
-            .transpose()?,
-        journal: flag(args, "--journal")
-            .map(|path| open_journal(path, &setup, hub.gateway()))
-            .transpose()?,
-    };
+    let disk = Disk::open(args, &setup, hub.gateway())?;
     eprintln!(
         "laicai: serving {whose} on http://{bound}/mcp; notary {}",
         laicai_core::hex::encode(hub.gateway().notary().as_bytes())
@@ -251,76 +239,88 @@ fn listen(args: &[String], address: &str, issuer: &Issuer, keys: &Keys) -> Resul
     listen::run(&listener, hub, disk)
 }
 
-/// An archive is one session's log. Appending a second session to it would
-/// make every later head disagree with the file, so an existing one is never
-/// reopened or overwritten.
-/// Opens the archive for appending. A new file starts a new log. An
-/// existing one is audited and carried on, after cutting off anything a
-/// crash left behind that no head covers.
-fn open_archive(
-    path: &str,
-    resume: impl FnOnce(&[u8]) -> Result<u64, AuditError>,
-) -> Result<File, String> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .append(true)
-        .create(true)
-        .open(path)
-        .map_err(|e| format!("{path}: {e}"))?;
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)
-        .map_err(|e| format!("{path}: {e}"))?;
-    let promised = archive::signed_prefix(&bytes);
-    if promised < bytes.len() {
-        eprintln!(
-            "laicai: {path}: dropping {} bytes written after the last signed head",
-            bytes.len() - promised
-        );
-        file.set_len(promised as u64)
-            .and_then(|()| file.sync_all())
-            .map_err(|e| format!("{path}: {e}"))?;
-        bytes.truncate(promised);
-    }
-    let entries =
-        resume(&bytes).map_err(|e| format!("{path}: not a log this notary can continue: {e:?}"))?;
-    if entries > 0 {
-        eprintln!("laicai: {path}: continuing a log of {entries} entries");
-    }
-    Ok(file)
+/// An archive as it was found.
+struct LogFile<'a> {
+    path: &'a str,
+    file: File,
+    bytes: Vec<u8>,
 }
 
-/// Opens the journal and brings the book up to what it records: a new
-/// journal receives the office's opening commands, an existing one must
-/// begin with them and the rest is replayed.
-fn open_journal(
-    path: &str,
-    setup: &[Command],
-    gateway: &mut Gateway,
-) -> Result<Journal<FileStorage>, String> {
-    let storage = FileStorage::open(path.as_ref()).map_err(|e| format!("{path}: {e}"))?;
-    let (mut journal, recovery) = Journal::open(storage).map_err(|e| format!("{path}: {e:?}"))?;
-    let recorded = recovery.commands;
-    if recorded.is_empty() {
-        for command in setup {
-            journal
-                .append(command)
-                .map_err(|e| format!("{path}: {e:?}"))?;
-        }
-    } else if recorded.len() < setup.len() || recorded[..setup.len()] != *setup {
-        return Err(format!("{path}: this journal belongs to different books"));
-    } else {
-        for command in &recorded[setup.len()..] {
-            gateway.execute(command.clone());
-        }
-        gateway.drain_commands();
+impl<'a> LogFile<'a> {
+    fn open(path: &'a str) -> Result<LogFile<'a>, String> {
+        let read = || {
+            let mut file = journal::open_appendable(path.as_ref())?;
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes)?;
+            Ok(LogFile { path, file, bytes })
+        };
+        read().map_err(|e: io::Error| format!("{path}: {e}"))
     }
-    Ok(journal)
+
+    /// Cuts off what no head covers, for a log of `entries` to be written
+    /// on after its first `keep` bytes.
+    fn carry_on(self, keep: usize, entries: u64) -> Result<File, String> {
+        let path = self.path;
+        let torn = self.bytes.len() - keep;
+        if torn > 0 {
+            eprintln!("laicai: {path}: dropping {torn} bytes written after the last signed head");
+            self.file
+                .set_len(keep as u64)
+                .and_then(|()| self.file.sync_all())
+                .map_err(|e| format!("{path}: {e}"))?;
+        }
+        if entries > 0 {
+            eprintln!("laicai: {path}: continuing a log of {entries} entries");
+        }
+        Ok(self.file)
+    }
 }
 
 /// Where the records go. Nothing is answered until `persist` has returned.
 struct Disk {
     archive: Option<File>,
     journal: Option<Journal<FileStorage>>,
+}
+
+impl Disk {
+    /// Opens what `--archive` and `--journal` name, brings the gateway up to
+    /// what they record and holds the two to each other. New files start a
+    /// new history; existing ones are checked in full and carried on, less
+    /// whatever a crash left behind that nobody was told about.
+    fn open(args: &[String], setup: &[Command], gateway: &mut Gateway) -> Result<Disk, String> {
+        let adopt = args.iter().any(|a| a == "--adopt-journal");
+        let (log, books) = (flag(args, "--archive"), flag(args, "--journal"));
+        let archive = log.map(LogFile::open).transpose()?;
+        let storage = books
+            .map(|path| FileStorage::open(path.as_ref()).map_err(|e| format!("{path}: {e}")))
+            .transpose()?;
+        let bytes = archive.as_ref().map(|log| log.bytes.as_slice());
+        let resumed = restart(gateway, setup, bytes, storage, adopt).map_err(|e| {
+            let path = match e {
+                RestartError::Log(_) | RestartError::JournalMissing { .. } => log,
+                RestartError::Journal(_) | RestartError::OtherBooks => books,
+            };
+            format!("{}: {e}", path.unwrap_or_default())
+        })?;
+        let archive = archive
+            .map(|log| log.carry_on(resumed.archive_len, resumed.entries))
+            .transpose()?;
+        if resumed.dropped > 0 {
+            eprintln!(
+                "laicai: {}: dropped {} commands the log does not vouch for; nobody was told \
+                 of them, and the log now says so",
+                books.unwrap_or_default(),
+                resumed.dropped
+            );
+        }
+        let mut disk = Disk {
+            archive,
+            journal: resumed.journal,
+        };
+        disk.persist(&gateway.take_archive(), &[])
+            .map_err(|e| format!("{}: {e}", log.unwrap_or_default()))?;
+        Ok(disk)
+    }
 }
 
 impl Host for Disk {
@@ -353,8 +353,23 @@ fn sim(args: &[String]) -> Result<(), String> {
     let mut out = io::stdout().lock();
     let mut failed = 0;
     let (mut calls, mut faults) = (0, 0);
-    for &s in &seeds {
-        let o = laicai_sim::run(s, ticks);
+    // A seed is a world of its own, so each core can have one. What is
+    // printed does not depend on how many there are.
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let outcomes = seeds.chunks(cores).flat_map(|some| {
+        std::thread::scope(|scope| {
+            let running: Vec<_> = some
+                .iter()
+                .map(|&s| scope.spawn(move || laicai_sim::run(s, ticks)))
+                .collect();
+            running
+                .into_iter()
+                .map(|run| run.join().expect("a panic in the simulator is a finding"))
+                .collect::<Vec<_>>()
+        })
+    });
+    for o in outcomes {
+        let s = o.seed;
         calls += o.calls;
         faults += o.faults;
         for (tick, what) in &o.violations {
@@ -512,13 +527,34 @@ fn verify_log(args: &[String]) -> Result<(), String> {
 
 /// Replays a journal without touching it, checks the book it rebuilds,
 /// and prints that book's digest. Two copies of a journal are the same
-/// books when the digests agree, which is how a backup is checked.
+/// books when the digests agree, which is how a backup is checked. Given
+/// the signed log as well, it holds the journal to what the log vouches
+/// for; without it, a journal that lost its end cannot be told from one
+/// that never had it, and the output says so.
 fn check_journal(args: &[String]) -> Result<(), String> {
     let path = args.first().ok_or("which journal?")?;
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let vouched = flag(args, "--archive")
+        .map(|log| {
+            let key = notary_key(args)?;
+            let bytes = std::fs::read(log).map_err(|e| format!("{log}: {e}"))?;
+            archive::recover(&bytes, &key)
+                .and_then(|kept| archive::audit(&bytes[..kept], &key).map(|_| kept))
+                .map_err(|e| format!("{log}: {e:?}"))
+                .and_then(|kept| {
+                    last_position(&bytes[..kept])
+                        .ok_or_else(|| format!("{log}: this log vouches for no journal"))
+                })
+        })
+        .transpose()?;
     // The journal is opened on a copy in memory: opening the file itself
     // would cut a torn tail off, and a checker should change nothing.
-    let (_, found) = Journal::open(MemStorage { bytes }).map_err(|e| format!("{path}: {e}"))?;
+    let storage = MemStorage { bytes };
+    let (_, found) = match vouched {
+        Some(position) => Journal::open_vouched(storage, position),
+        None => Journal::open(storage),
+    }
+    .map_err(|e| format!("{path}: {e}"))?;
     let mut book = Book::new();
     for command in &found.commands {
         book.execute(command);
@@ -537,6 +573,22 @@ fn check_journal(args: &[String]) -> Result<(), String> {
              acknowledged, and the next `serve` on this journal will drop it",
             found.torn_bytes
         );
+    }
+    if !found.unvouched.is_empty() {
+        println!(
+            "{} more commands follow that the log does not vouch for; they were never \
+             acknowledged, and the next `serve` on both files will drop them",
+            found.unvouched.len()
+        );
+    }
+    match vouched {
+        Some(position) => println!(
+            "the signed log vouches for all {} commands",
+            position.commands
+        ),
+        None => println!(
+            "checked on its own: give --archive and --notary to learn whether its end is missing"
+        ),
     }
     println!("state {}", book.digest().to_hex());
     Ok(())

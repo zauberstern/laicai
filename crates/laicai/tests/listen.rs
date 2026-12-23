@@ -354,5 +354,12 @@ fn every_answer_given_under_load_is_on_the_record() {
         "{}",
         String::from_utf8_lossy(&audit.stderr)
     );
-    assert!(said.contains("200 entries"), "{said}");
+    // Besides the answers the log notes how far the journal has got.
+    let log = std::fs::read(archive).unwrap();
+    let notes = String::from_utf8_lossy(&log)
+        .matches(r#""event":"books""#)
+        .count();
+    assert!(notes > 0);
+    let entries = format!("{} entries", answered + notes);
+    assert!(said.contains(&entries), "{said}");
 }

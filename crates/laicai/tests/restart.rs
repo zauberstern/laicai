@@ -1,0 +1,216 @@
+//! The real server, killed and started again on files that are whole,
+//! damaged, cut short, copied and mixed up.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+
+const LAICAI: &str = env!("CARGO_BIN_EXE_laicai");
+
+struct Server {
+    child: Child,
+    address: String,
+    notary: String,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn run(args: &[&str]) -> (bool, String) {
+    let out = Command::new(LAICAI).args(args).output().unwrap();
+    let said =
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    (out.status.success(), said)
+}
+
+/// The two files of one deployment.
+struct Files(PathBuf);
+
+impl Files {
+    fn new(name: &str) -> Files {
+        let dir = std::env::temp_dir().join(format!("laicai-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Files(dir)
+    }
+
+    fn journal(&self) -> PathBuf {
+        self.0.join("books.journal")
+    }
+
+    fn log(&self) -> PathBuf {
+        self.0.join("answers.log")
+    }
+
+    /// Starts a server on both, or says why it would not.
+    fn serve(&self, extra: &[&str]) -> Result<Server, String> {
+        let mut child = Command::new(LAICAI)
+            .args(["serve", "--listen", "127.0.0.1:0", "--demo-keys"])
+            .args(["--archive", self.log().to_str().unwrap()])
+            .args(["--journal", self.journal().to_str().unwrap()])
+            .args(extra)
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut said = String::new();
+        for line in BufReader::new(child.stderr.take().unwrap()).lines() {
+            let line = line.unwrap();
+            if let Some((address, notary)) = line
+                .split_once("http://")
+                .and_then(|(_, rest)| rest.split_once("/mcp; notary "))
+            {
+                return Ok(Server {
+                    child,
+                    address: address.to_owned(),
+                    notary: notary.to_owned(),
+                });
+            }
+            said += &line;
+        }
+        let _ = child.wait();
+        Err(said)
+    }
+
+    fn check(&self, notary: Option<&str>) -> (bool, String) {
+        let (journal, log) = (self.journal(), self.log());
+        let mut args = vec!["check-journal", journal.to_str().unwrap()];
+        if let Some(notary) = notary {
+            args.extend(["--archive", log.to_str().unwrap(), "--notary", notary]);
+        }
+        run(&args)
+    }
+}
+
+fn send(server: &Server, path: &str, token: &str, body: &str) -> String {
+    let mut stream = TcpStream::connect(&server.address).unwrap();
+    write!(
+        stream,
+        "POST {path} HTTP/1.1\r\nconnection: close\r\nauthorization: Bearer {token}\r\n\
+         content-length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply).unwrap();
+    reply
+}
+
+fn token(extra: &[&str]) -> String {
+    let args = [&["token", "--demo-keys", "--cell", "1"], extra].concat();
+    let out = Command::new(LAICAI).args(args).output().unwrap();
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+/// A server that has booked a fee an agent proposed and a person approved,
+/// and was then killed. Returns the notary's key.
+fn a_day_of_work(files: &Files) -> String {
+    let server = files.serve(&[]).unwrap();
+    let (agent, person) = (token(&[]), token(&["--reviewer", "ben"]));
+    let fee = r#"{"kind":"fee","currency":"EUR","amount":"10.00","effective":"2026-06-02"}"#;
+    let propose = format!(
+        r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"propose_booking","arguments":{{"id":7,"reading":{fee},"second_reading":{fee}}}}}}}"#
+    );
+    assert!(send(&server, "/mcp", &agent, &propose).contains("reserved"));
+    let approve = r#"{"reservation":7,"decision":"approve","reviewed":true}"#;
+    let said = send(&server, "/review", &person, approve);
+    assert!(said.contains("posted"), "{said}");
+    server.notary.clone()
+}
+
+fn flip_near_the_end(path: &Path) {
+    let mut bytes = std::fs::read(path).unwrap();
+    let at = bytes.len() - 60;
+    bytes[at] ^= 0x08;
+    std::fs::write(path, bytes).unwrap();
+}
+
+#[test]
+fn a_killed_server_starts_again_with_everything_it_acknowledged() {
+    let files = Files::new("again");
+    let notary = a_day_of_work(&files);
+    let (ok, before) = files.check(Some(&notary));
+    assert!(ok, "{before}");
+    assert!(before.contains("the signed log vouches for all"));
+    drop(files.serve(&[]).unwrap());
+    let (ok, after) = files.check(Some(&notary));
+    assert!(ok);
+    assert_eq!(before, after, "a restart changes nothing");
+    let _ = std::fs::remove_dir_all(files.0);
+}
+
+#[test]
+fn one_flipped_bit_in_the_last_booking_is_not_shrugged_off() {
+    let files = Files::new("flipped");
+    let notary = a_day_of_work(&files);
+    flip_near_the_end(&files.journal());
+    for notary in [None, Some(notary.as_str())] {
+        let (ok, said) = files.check(notary);
+        assert!(!ok && said.contains("damaged at byte"), "{said}");
+    }
+    let refused = files.serve(&[]).err().expect("it must not start");
+    assert!(refused.contains("damaged at byte"), "{refused}");
+    // Not even an operator who insists can have a damaged record.
+    assert!(files.serve(&["--adopt-journal"]).is_err());
+    let _ = std::fs::remove_dir_all(files.0);
+}
+
+#[test]
+fn a_journal_that_lost_its_end_is_caught_by_the_log() {
+    let files = Files::new("short");
+    let notary = a_day_of_work(&files);
+    let bytes = std::fs::read(files.journal()).unwrap();
+    std::fs::write(files.journal(), &bytes[..bytes.len() - 1]).unwrap();
+
+    // By itself this is exactly what a crash looks like, and the checker
+    // does not claim to know better.
+    let (ok, said) = files.check(None);
+    assert!(ok && said.contains("whether its end is missing"), "{said}");
+
+    let (ok, said) = files.check(Some(&notary));
+    assert!(!ok && said.contains("known to have held"), "{said}");
+    let refused = files.serve(&[]).err().expect("it must not start");
+    assert!(refused.contains("known to have held"), "{refused}");
+    // Refusing left the evidence alone.
+    assert_eq!(
+        std::fs::read(files.journal()).unwrap().len(),
+        bytes.len() - 1
+    );
+
+    // An operator who knows what happened can go on, on the record.
+    drop(files.serve(&["--adopt-journal"]).unwrap());
+    let log = std::fs::read(files.log()).unwrap();
+    assert!(String::from_utf8_lossy(&log).contains(r#""adopted":true"#));
+    drop(files.serve(&[]).unwrap());
+    let _ = std::fs::remove_dir_all(files.0);
+}
+
+#[test]
+fn a_standby_copy_of_both_files_can_be_served_from() {
+    let files = Files::new("standby");
+    let copy = Files::new("standby-copy");
+    let notary = a_day_of_work(&files);
+    let (ok, said) = run(&[
+        "follow",
+        "--journal",
+        files.journal().to_str().unwrap(),
+        "--archive",
+        files.log().to_str().unwrap(),
+        "--notary",
+        &notary,
+        "--to",
+        copy.0.to_str().unwrap(),
+    ]);
+    assert!(ok, "{said}");
+    assert_eq!(
+        files.check(Some(&notary)).1.lines().last(),
+        copy.check(Some(&notary)).1.lines().last()
+    );
+    drop(copy.serve(&[]).unwrap());
+    let _ = std::fs::remove_dir_all(files.0);
+    let _ = std::fs::remove_dir_all(copy.0);
+}

@@ -9,11 +9,12 @@ use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::process::{ChildStdin, ChildStdout, Command, Stdio};
 
 use laicai_core::Digest;
+use laicai_seal::archive;
 use laicai_wire::proxy::{self, Proxy, Upstream};
 use laicai_wire::rpc::LEGACY;
 use serde_json::{Value, json};
 
-use crate::{DEMO_NOTARY, Disk, flag, open_archive, seed};
+use crate::{DEMO_NOTARY, Disk, LogFile, flag, seed};
 
 /// The longest line taken from the upstream. It is a stranger too.
 const MAX_REPLY: u64 = 8 << 20;
@@ -134,7 +135,13 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let mut proxy = Proxy::new(upstream, pins, sensitive.lines().map(str::trim), &notary);
     let mut disk = Disk {
         archive: flag(args, "--archive")
-            .map(|path| open_archive(path, |bytes| proxy.resume(bytes)))
+            .map(|path| {
+                let log = LogFile::open(path)?;
+                let refused = |e| format!("{path}: not a log this notary can continue: {e:?}");
+                let keep = archive::recover(&log.bytes, &proxy.notary()).map_err(refused)?;
+                let entries = proxy.resume(&log.bytes[..keep]).map_err(refused)?;
+                log.carry_on(keep, entries)
+            })
             .transpose()?,
         journal: None,
     };

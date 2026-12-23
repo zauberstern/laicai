@@ -20,6 +20,20 @@ The first cut. Everything is new:
 
 Since then:
 
+- A damaged last record is no longer taken for a crash. One flipped bit
+  there used to drop an acknowledged booking and report that every
+  invariant held; now nothing opens on it.
+- The signed log records the journal's position, and a restart compares
+  the two. A booking whose approval never reached the log is taken back,
+  on the record. `check-journal` takes `--archive` and `--notary` to make
+  the same comparison, and `serve --adopt-journal` accepts a restored file.
+- A new journal or archive has its directory synced too, so a power cut
+  cannot take away the file's name.
+- The journal's frames are chained and know their batch (`LCJ2`).
+  Journals in the first format are read and carried on. Do not open a new
+  journal with an older build: it would take the new frames for a torn
+  tail and cut them off.
+- `laicai sim` runs a seed per core.
 - `serve --listen`: MCP over HTTP for many agents, a session each over
   one ledger and one log, with `/metrics` and `/healthz`; `laicai load`
   to measure it.
