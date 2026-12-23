@@ -109,10 +109,10 @@ fn two_agents_share_the_books_and_nothing_else() {
     assert_eq!(hub.gateway().book().check(), Ok(()));
 
     // One log for everyone, already with the host, and it audits: eight
-    // answers and Ben's decision.
+    // answers, the question behind each, and Ben's decision.
     let notary = hub.gateway().notary();
     let audit = laicai_seal::archive::audit(&shelf.archive, &notary).unwrap();
-    assert_eq!(audit.entries, 9);
+    assert_eq!(audit.entries, 17);
 }
 
 #[test]
@@ -382,9 +382,9 @@ fn a_person_decides_at_their_own_door_and_it_goes_on_the_record() {
     // record still audits.
     let record = String::from_utf8_lossy(&shelf.archive).into_owned();
     for said in [
-        r#""by":"ben","decision":"posted""#,
-        r#""by":"ben","decision":"declined""#,
-        r#""by":"carla","decision":"denied""#,
+        r#""by":"ben","cell":1,"decision":"posted""#,
+        r#""by":"ben","cell":1,"decision":"declined""#,
+        r#""by":"carla","cell":2,"decision":"denied""#,
     ] {
         assert!(record.contains(said), "{said}");
     }

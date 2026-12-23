@@ -3,75 +3,240 @@
 //! An inclusion proof says "this entry was logged". It does not say "and
 //! nothing newer was logged for the same thing since", which is exactly what
 //! an agent quoting a position needs to know. Following `GlassDB` (Yue et
-//! al., VLDB 2023), each tree head also commits to a sorted map of
-//! `key → latest index`; a receipt carries a proof into that map too, so a
-//! stale quote is caught by a verifier that never sees the log.
+//! al., VLDB 2023), each tree head also commits to a map of `key → latest
+//! index`; a receipt carries a proof into that map too, so a stale quote is
+//! caught by a verifier that never sees the log.
 //!
-//! The map is rebuilt into a tree only when a head is taken after it changed.
-//! That is O(keys) per head, which is fine for heads taken per batch; a
-//! persistent sorted Merkle structure would make it O(log keys), and is the
-//! obvious upgrade if heads ever need to be cheap.
-
-use std::collections::BTreeMap;
+//! The map is a binary trie over the bits of the key, with every run of
+//! bits that decides nothing left out (Morrison's PATRICIA, 1968, with a
+//! hash at each fork). Keys are digests, so the trie is as deep as the
+//! logarithm of its size, whatever the questions were. A new question
+//! touches one path from leaf to root, and the hundred-thousandth costs
+//! about what the hundredth did.
+//!
+//! The first format of the map was a Merkle tree over the sorted list of
+//! its entries. A key inserted in the middle of a list moves everything
+//! after it, so every new question rehashed the whole of it, and one agent
+//! asking many could slow all the others. [`Freshness::listed_root`] still
+//! computes that root, for auditing archives written then.
 
 use laicai_core::{Digest, Domain};
 
-use crate::tree::Tree;
+use crate::tree::{self, ProofError, Tree};
 
-/// Sorted `key → latest leaf index`, with a lazily rebuilt Merkle tree.
+/// Bits in a key.
+const BITS: u16 = 256;
+
+/// `key → latest leaf index`, with a root that commits to all of it.
 #[derive(Clone, Debug, Default)]
 pub struct Freshness {
-    latest: BTreeMap<Digest, u64>,
-    tree: Option<Tree>,
+    /// Leaves and forks, in the order they were made; none is ever removed.
+    nodes: Vec<Node>,
+    root: Option<usize>,
+}
+
+#[derive(Clone, Debug)]
+enum Node {
+    Leaf {
+        key: Digest,
+        index: u64,
+        hash: Digest,
+    },
+    /// The keys below agree on every bit before `bit` and part there.
+    Fork {
+        bit: u8,
+        sides: [usize; 2],
+        hash: Digest,
+    },
+}
+
+impl Node {
+    fn hash(&self) -> Digest {
+        match self {
+            Node::Leaf { hash, .. } | Node::Fork { hash, .. } => *hash,
+        }
+    }
 }
 
 /// A proof that `key → index` is an entry of the committed map.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FreshProof {
-    /// Position of the entry in key order.
-    pub rank: u64,
-    /// Number of keys in the committed map.
-    pub size: u64,
-    /// Audit path to the freshness root.
-    pub path: Vec<Digest>,
+    /// From the leaf up: the bit each fork parts on, and the hash of the
+    /// side not taken.
+    pub path: Vec<(u8, Digest)>,
+}
+
+impl FreshProof {
+    /// Checks that the map under `root` says `index` is the latest entry
+    /// for `key`.
+    ///
+    /// # Errors
+    ///
+    /// The path is not one a trie could have, or leads elsewhere.
+    pub fn verify(&self, key: &Digest, index: u64, root: &Digest) -> Result<(), ProofError> {
+        let mut below = BITS;
+        let mut hash = entry(key, index);
+        for (bit, other) in &self.path {
+            // Forks part on earlier bits the nearer they are to the root.
+            if u16::from(*bit) >= below {
+                return Err(ProofError::OutOfRange);
+            }
+            below = u16::from(*bit);
+            hash = if side(key, *bit) == 0 {
+                fork(*bit, &hash, other)
+            } else {
+                fork(*bit, other, &hash)
+            };
+        }
+        if hash == *root {
+            Ok(())
+        } else {
+            Err(ProofError::RootMismatch)
+        }
+    }
 }
 
 impl Freshness {
-    /// Records that `index` is now the latest entry for `key`.
-    pub fn bump(&mut self, key: Digest, index: u64) {
-        self.latest.insert(key, index);
-        self.tree = None;
+    /// Records that `index` is now the latest entry for `key`. Returns how
+    /// many nodes had to be hashed for it, which is the whole cost.
+    pub fn bump(&mut self, key: Digest, index: u64) -> usize {
+        let leaf = Node::Leaf {
+            key,
+            index,
+            hash: entry(&key, index),
+        };
+        let Some(root) = self.root else {
+            self.root = Some(self.add(leaf));
+            return 1;
+        };
+        let (mut path, nearest) = self.walk(root, &key, BITS);
+        let Node::Leaf { key: other, .. } = &self.nodes[nearest] else {
+            unreachable!("a walk over every bit ends at a leaf");
+        };
+        if let Some(bit) = first_difference(&key, other) {
+            // The key is new. Its fork goes above everything that parts on
+            // a later bit than it does.
+            let (above, displaced) = self.walk(root, &key, u16::from(bit));
+            path = above;
+            let added = self.add(leaf);
+            let mut sides = [displaced; 2];
+            sides[side(&key, bit)] = added;
+            let made = self.add(Node::Fork {
+                bit,
+                sides,
+                hash: Digest::ZERO,
+            });
+            match path.last() {
+                None => self.root = Some(made),
+                Some(&parent) => {
+                    if let Node::Fork { bit, sides, .. } = &mut self.nodes[parent] {
+                        sides[side(&key, *bit)] = made;
+                    }
+                }
+            }
+            path.push(made);
+        } else {
+            self.nodes[nearest] = leaf;
+        }
+        for &at in path.iter().rev() {
+            self.rehash(at);
+        }
+        1 + path.len()
     }
 
     /// The latest index for `key`.
     pub fn latest(&self, key: &Digest) -> Option<u64> {
-        self.latest.get(key).copied()
+        let (_, at) = self.walk(self.root?, key, BITS);
+        match &self.nodes[at] {
+            Node::Leaf { key: k, index, .. } if k == key => Some(*index),
+            _ => None,
+        }
     }
 
     /// The root over the current map.
-    pub fn root(&mut self) -> Digest {
-        self.tree().root()
+    pub fn root(&self) -> Digest {
+        self.root
+            .map_or_else(tree::empty, |root| self.nodes[root].hash())
     }
 
     /// Proves `key`'s current entry against [`Freshness::root`].
-    pub fn prove(&mut self, key: &Digest) -> Option<FreshProof> {
-        let rank = self.latest.range(..key).count() as u64;
-        self.latest.get(key)?;
-        let tree = self.tree();
-        let size = tree.len();
-        let path = tree.inclusion(rank, size).ok()?;
-        Some(FreshProof { rank, size, path })
+    pub fn prove(&self, key: &Digest) -> Option<FreshProof> {
+        self.latest(key)?;
+        let (forks, _) = self.walk(self.root?, key, BITS);
+        let path = forks
+            .iter()
+            .rev()
+            .filter_map(|&at| match &self.nodes[at] {
+                Node::Fork { bit, sides, .. } => {
+                    let other = sides[1 - side(key, *bit)];
+                    Some((*bit, self.nodes[other].hash()))
+                }
+                Node::Leaf { .. } => None,
+            })
+            .collect();
+        Some(FreshProof { path })
     }
 
-    fn tree(&mut self) -> &Tree {
-        self.tree.get_or_insert_with(|| {
-            let mut t = Tree::new();
-            for (k, i) in &self.latest {
-                t.push(entry(k, *i));
+    /// The root as the first format had it: a Merkle tree over the entries
+    /// in key order. It costs a pass over the whole map.
+    pub fn listed_root(&self) -> Digest {
+        let mut listed = Tree::new();
+        let mut ahead: Vec<usize> = self.root.into_iter().collect();
+        while let Some(at) = ahead.pop() {
+            match &self.nodes[at] {
+                Node::Leaf { hash, .. } => {
+                    listed.push(*hash);
+                }
+                Node::Fork { sides, .. } => ahead.extend([sides[1], sides[0]]),
             }
-            t
-        })
+        }
+        listed.root()
     }
+
+    fn add(&mut self, node: Node) -> usize {
+        self.nodes.push(node);
+        self.nodes.len() - 1
+    }
+
+    /// Follows `key` down from `at` through the forks that part before
+    /// `until`. Returns those forks and the node after them.
+    fn walk(&self, mut at: usize, key: &Digest, until: u16) -> (Vec<usize>, usize) {
+        let mut forks = Vec::new();
+        while let Node::Fork { bit, sides, .. } = &self.nodes[at]
+            && u16::from(*bit) < until
+        {
+            forks.push(at);
+            at = sides[side(key, *bit)];
+        }
+        (forks, at)
+    }
+
+    fn rehash(&mut self, at: usize) {
+        if let Node::Fork { bit, sides, .. } = self.nodes[at] {
+            let now = fork(
+                bit,
+                &self.nodes[sides[0]].hash(),
+                &self.nodes[sides[1]].hash(),
+            );
+            if let Node::Fork { hash, .. } = &mut self.nodes[at] {
+                *hash = now;
+            }
+        }
+    }
+}
+
+/// Which way `key` goes at `bit`, counting from its most significant.
+fn side(key: &Digest, bit: u8) -> usize {
+    usize::from(key.0[usize::from(bit / 8)] >> (7 - bit % 8) & 1)
+}
+
+fn first_difference(a: &Digest, b: &Digest) -> Option<u8> {
+    (0..=u8::MAX).find(|bit| side(a, *bit) != side(b, *bit))
+}
+
+/// The hash of a fork: which bit it parts on, and its two sides.
+fn fork(bit: u8, zero: &Digest, one: &Digest) -> Digest {
+    Domain::SealFreshNode.hash_parts(&[&[bit], &zero.0, &one.0])
 }
 
 /// The leaf hash of one map entry.

@@ -100,7 +100,7 @@ fn an_agent_reaches_another_server_through_pins_and_a_log() {
     assert!(replies[1]["result"]["_meta"]["laicai/receipt"]["signature"].is_string());
     assert_eq!(replies[2]["result"]["isError"], true);
 
-    // One answer and one refusal are on a log an auditor can check, and a
+    // One question, its answer and one refusal are on a log an auditor can check, and a
     // second run continues it.
     let notary = said.rsplit_once("notary ").unwrap().1.trim().to_owned();
     let audit = |entries: &str| {
@@ -111,7 +111,7 @@ fn an_agent_reaches_another_server_through_pins_and_a_log() {
         let said = String::from_utf8_lossy(&audit.stdout).into_owned();
         assert!(said.contains(entries), "{said}");
     };
-    audit("2 entries");
+    audit("3 entries");
 
     // The same question again, with the answer's figure marked sensitive.
     std::fs::write(&secrets, "408952.96\n").unwrap();
@@ -122,7 +122,7 @@ fn an_agent_reaches_another_server_through_pins_and_a_log() {
     let (replies, _) = run(&guarded, &asked);
     assert_eq!(replies[1]["result"]["isError"], true);
     assert!(!replies[1].to_string().contains("408952"));
-    audit("4 entries");
+    audit("5 entries");
 }
 
 #[test]

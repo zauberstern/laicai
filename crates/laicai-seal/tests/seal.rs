@@ -3,6 +3,7 @@
 use laicai_core::{Currency, Digest, Domain, Money, Ppb};
 use laicai_seal::archive::{self, AuditError};
 use laicai_seal::claims::{self, Decimal, Fact, Kind};
+use laicai_seal::fresh;
 use laicai_seal::head::TreeHead;
 use laicai_seal::tree::{self, verify_consistency, verify_inclusion};
 use laicai_seal::witness::{self, Refused};
@@ -103,6 +104,94 @@ fn a_receipt_from_an_old_head_fails_the_freshness_check() {
         forged.verify(b"old", &log.public()),
         Err(ReceiptError::Freshness(ProofError::RootMismatch))
     );
+}
+
+/// The map told plainly: sorted entries, split at the first bit on which
+/// they part.
+fn reference_fresh(entries: &[(Digest, u64)], from: u8) -> Digest {
+    match entries {
+        [] => tree::empty(),
+        [(key, index)] => fresh::entry(key, *index),
+        _ => {
+            let bit = |key: &Digest, at: u8| key.0[usize::from(at / 8)] >> (7 - at % 8) & 1;
+            let parts = (from..=u8::MAX)
+                .find(|at| {
+                    entries
+                        .iter()
+                        .any(|(k, _)| bit(k, *at) != bit(&entries[0].0, *at))
+                })
+                .unwrap();
+            let split = entries.partition_point(|(k, _)| bit(k, parts) == 0);
+            Domain::SealFreshNode.hash_parts(&[
+                &[parts],
+                &reference_fresh(&entries[..split], parts).0,
+                &reference_fresh(&entries[split..], parts).0,
+            ])
+        }
+    }
+}
+
+#[test]
+fn a_new_question_costs_no_more_after_many_others() {
+    let mut map = fresh::Freshness::default();
+    let cost: Vec<usize> = (0..50_000u64)
+        .map(|n| map.bump(key(&n.to_string()), n))
+        .collect();
+    let mean = |hashed: &[usize]| hashed.iter().sum::<usize>() / hashed.len();
+    // A path in a tree of fifty thousand is some sixteen forks long, and
+    // nine or so in a tree of five hundred. The whole map is a hundred
+    // thousand nodes.
+    assert!(mean(&cost[49_000..]) <= 2 * mean(&cost[..1_000]));
+    assert!(cost.iter().all(|hashed| *hashed < 64));
+}
+
+#[test]
+fn a_freshness_proof_answers_for_one_key_and_one_entry() {
+    let mut map = fresh::Freshness::default();
+    for n in 0..100u64 {
+        map.bump(key(&n.to_string()), n);
+    }
+    map.bump(key("7"), 100);
+    let root = map.root();
+    let proof = map.prove(&key("7")).unwrap();
+    assert_eq!(proof.verify(&key("7"), 100, &root), Ok(()));
+    assert!(proof.verify(&key("7"), 7, &root).is_err());
+    assert!(proof.verify(&key("8"), 100, &root).is_err());
+    assert_eq!(map.prove(&key("never asked")), None);
+    let mut disordered = proof.clone();
+    disordered.path.reverse();
+    assert_eq!(
+        disordered.verify(&key("7"), 100, &root),
+        Err(ProofError::OutOfRange)
+    );
+}
+
+proptest! {
+    /// Keys crowded into few bits, so that forks land above, below and
+    /// between forks already there.
+    #[test]
+    fn the_freshness_map_is_the_one_told_plainly(
+        said in proptest::collection::vec((any::<[u8; 2]>(), 0u8..3, any::<u64>()), 0..60)
+    ) {
+        let mut map = fresh::Freshness::default();
+        let mut plain = std::collections::BTreeMap::new();
+        for (bits, at, index) in said {
+            let mut k = Digest::ZERO;
+            k.0[usize::from(at) * 15] = bits[0] & 0x99;
+            k.0[31] = bits[1] & 0x81;
+            map.bump(k, index);
+            plain.insert(k, index);
+            let entries: Vec<_> = plain.iter().map(|(k, i)| (*k, *i)).collect();
+            prop_assert_eq!(map.root(), reference_fresh(&entries, 0));
+            let mut listed = Tree::new();
+            for (k, i) in &entries {
+                listed.push(fresh::entry(k, *i));
+                prop_assert_eq!(map.latest(k), Some(*i));
+                prop_assert_eq!(map.prove(k).unwrap().verify(k, *i, &map.root()), Ok(()));
+            }
+            prop_assert_eq!(map.listed_root(), listed.root());
+        }
+    }
 }
 
 #[test]
@@ -648,7 +737,7 @@ fn a_long_archive_names_the_first_head_that_was_not_signed() {
 
     let heads: Vec<usize> = archive::frames(&bytes)
         .flatten()
-        .filter(|(_, frame)| matches!(frame, archive::Frame::Head(_)))
+        .filter(|(_, frame)| matches!(frame, archive::Frame::Head { .. }))
         .map(|(offset, _)| offset)
         .collect();
     // A head frame is a tag, a length and 144 bytes, the last 64 of them

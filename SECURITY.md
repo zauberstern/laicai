@@ -27,4 +27,4 @@ panics or unbounded resource use triggered by input.
 
 ## Supported versions
 
-Before 1.0, only the latest release receives fixes.
+There is no release yet; until there is, only `main` receives fixes.

@@ -165,7 +165,7 @@ fn two_agents_are_served_over_http_and_the_record_survives_a_restart() {
         ),
     ));
     assert_eq!(
-        reply[0].1["result"]["structuredContent"]["receipt"]["index"], 4,
+        reply[0].1["result"]["structuredContent"]["receipt"]["index"], 8,
         "{}",
         reply[0].1
     );
@@ -354,5 +354,5 @@ fn every_answer_given_under_load_is_on_the_record() {
         "{}",
         String::from_utf8_lossy(&audit.stderr)
     );
-    assert!(said.contains("200 entries"), "{said}");
+    assert!(said.contains("400 entries"), "{said}");
 }

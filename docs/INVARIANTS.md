@@ -159,6 +159,14 @@ and splicing an old answer onto a new head fails.
 `seal`: `a_stale_entry_gets_no_receipt`,
 `a_receipt_from_an_old_head_fails_the_freshness_check`
 
+**E2a. A question costs what it costs, however many came before it.**
+Signing an answer hashes one path of the freshness map, whose length is
+the logarithm of the number of distinct questions, so an agent that never
+repeats itself does not slow the others.
+`seal`: `a_new_question_costs_no_more_after_many_others`,
+`the_freshness_map_is_the_one_told_plainly`,
+`a_freshness_proof_answers_for_one_key_and_one_entry`
+
 **E3. History cannot be rewritten unnoticed.** Every consistency proof
 between two heads verifies, and none does for an edited history; the
 archive audit catches one flipped bit.\*
@@ -194,6 +202,13 @@ is dropped, and nothing before it is forgiven.
 **E7. Refusals are on the record.** A refused call is logged and signed
 like an answer, under a key no other refusal shares.
 `wire`: `a_refusal_is_on_the_record_and_a_restart_keeps_it`
+
+**E7a. The record says who was told what.** Before each answer stands an
+entry naming the agent, the client, the tool, the question in full and
+the time, under the same signed head; a refusal names the same.
+`laicai read-log` prints them side by side once the log has audited.
+`laicai`: `the_archive_says_who_asked_what_and_what_they_were_told` ·
+`sim`: `the_record_says_who_asked_a_vendor_what`
 
 **E8. Every attack in the threat model is mounted, and stopped.**
 `laicai attacks` runs the board; a gate proves the board can fail.
@@ -293,14 +308,17 @@ journal always arrives at the same one.
 `a_journal_is_replayed_checked_and_summed_up_in_one_digest`,
 `a_torn_tail_is_reported_and_left_alone`
 
-**D6. What a release wrote, every later one reads.** A journal and an
-archive written by the first release are kept in the repository; the
-journal must replay to the same book digest and the archive must audit
-to the same signed head, and today's writer must still produce both
-files byte for byte.
+**D6. What an earlier laicai wrote, every later one reads.** A journal,
+and an archive in each of its two formats, are kept in the repository;
+the journal must replay to the same book digest and the archives must
+audit to the same signed heads. Today's writer must still produce the
+journal and the newer archive byte for byte, and a log begun in the older
+format goes on in the newer one.
 `book`: `a_journal_from_the_first_release_opens_to_the_same_book`,
 `todays_writer_still_writes_the_first_releases_bytes` · `seal`:
-`an_archive_from_the_first_release_still_audits`
+`an_archive_from_the_first_release_still_audits`,
+`todays_writer_still_writes_the_second_formats_bytes`,
+`a_log_begun_in_the_first_format_goes_on_in_the_second`
 
 **D7. A standby copy grows only by what was checked.** `laicai follow`
 appends to its copy of a journal only what replays to a book that
@@ -351,9 +369,12 @@ has no pin, is not listed, and a call to it never reaches the vendor.
 with a receipt over everything the vendor said.
 `sim`: `an_answer_arrives_with_a_receipt_over_what_the_vendor_said`
 
-**V3. Nothing marked sensitive passes the proxy,** and nothing but
-tools is passed at all.
+**V3. Nothing marked sensitive passes the proxy,** in an answer or in an
+error, and nothing but tools is passed at all. An error is on the record
+like any answer.
 `sim`: `what_is_marked_sensitive_does_not_pass`,
+`an_error_is_read_for_sensitive_strings_like_any_answer`,
+`an_error_is_on_the_record_before_the_agent_has_it`,
 `nothing_but_tools_is_passed_on`
 
 ## Determinism

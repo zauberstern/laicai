@@ -98,7 +98,7 @@ waiting for a reason.
 **GlassDB** (Yue et al., PVLDB 2023)
 - Took: freshness. Each head commits to a map from key to latest entry.
 - Left: its two-level persistent tree, deferred verification and batching.
-  We rebuild the freshness root per head and sign every call.
+  Ours is a trie over hashed keys, and we sign every call.
 
 **Jolt** (Arun, Setty, Thaler, EUROCRYPT 2024) and **Verus** (Lattuada et al., SOSP 2024)
 - Took: only a shape. Gate rules are total, side-effect-free functions so

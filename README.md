@@ -210,6 +210,7 @@ Later, an auditor can run:
 
 ```sh
 laicai verify-log answers.log --notary <public key>
+laicai read-log answers.log --notary <public key> --agent copilot
 laicai witness answers.log --notary <public key> --state witness.state
 laicai check-journal books.journal
 ```
@@ -226,8 +227,9 @@ laicai follow --journal books.journal --archive answers.log \
 A single receipt needs none of this: [`site/verify.js`](site/verify.js)
 checks one in a browser, against nothing but the notary's public key.
 
-The second is for an auditor who wants to be sure they are being shown
-the same history as everyone else. The third replays a journal without
+The second prints who asked what, for which client, and what they were
+told. The third is for an auditor who wants to be sure they are being shown
+the same history as everyone else. The last replays a journal without
 touching it and prints one digest for the whole book. Both files only
 ever grow, so a backup is a copy, and a copy is good when these commands
 say of it what they say of the original.
@@ -270,12 +272,13 @@ long form is a [paper](paper/laicai.pdf).
   replaying the journal rebuilds the book to the unit.
 - **Numbers with their method,** which get a section of their own below.
 
-Released binaries are built so that you can rebuild them and get the
-same bytes: `scripts/reproduce.sh` does it twice in two directories and
-prints the digest, and the release workflow refuses to publish a binary
-that fails it. Each one carries a build attestation
-(`gh attestation verify laicai-<target> --repo zauberstern/laicai`) and
-the release a bill of materials.
+There is no release yet: build from source, as above. The workflow for
+one is written and waits for its first tag. It builds each binary twice in
+two directories (`scripts/reproduce.sh` does the same on your machine),
+refuses to go on unless the bytes agree, and attaches a build attestation
+and a bill of materials to a draft for a person to publish. None of that
+has been exercised by a real release, so take it as a plan and not as
+evidence.
 
 ## Measured
 

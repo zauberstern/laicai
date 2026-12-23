@@ -131,7 +131,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         .transpose()?
         .unwrap_or_default();
     let notary = seed(args, "LAICAI_NOTARY_SEED", DEMO_NOTARY)?;
-    let mut proxy = Proxy::new(upstream, pins, sensitive.lines().map(str::trim), &notary);
+    let mut proxy = Proxy::new(upstream, pins, sensitive.lines().map(str::trim), &notary)
+        .serving(flag(args, "--agent").unwrap_or("agent"));
     let mut disk = Disk {
         archive: flag(args, "--archive")
             .map(|path| open_archive(path, |bytes| proxy.resume(bytes)))

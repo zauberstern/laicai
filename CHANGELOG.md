@@ -20,6 +20,18 @@ The first cut. Everything is new:
 
 Since then:
 
+- A call no longer slows down with the number of different questions
+  asked before it. The freshness map is a trie, where it was a sorted
+  list rehashed whole for every new question; after 15,000 different
+  questions a call takes about what the first one did. Archives have a
+  second format for it, and those in the first still audit. Receipts
+  changed shape: `fresh` carries `bits` and `path`.
+- The log says who was told what. Each answer is preceded by an entry
+  naming the agent, the client, the tool and the question, and
+  `laicai read-log` prints them. `laicai proxy --agent` names the agent
+  for a proxied server's log.
+- The proxy reads a vendor's errors as it reads its answers: one holding
+  something marked sensitive is withheld, and every error is logged.
 - `serve --listen`: MCP over HTTP for many agents, a session each over
   one ledger and one log, with `/metrics` and `/healthz`; `laicai load`
   to measure it.

@@ -178,18 +178,18 @@ fn a_refusal_is_on_the_record_and_a_restart_keeps_it() {
     let audit = laicai_seal::archive::audit(&archive, &g.notary()).unwrap();
     assert_eq!(
         (audit.entries, audit.heads),
-        (3, 3),
-        "two refusals and an answer"
+        (4, 3),
+        "two refusals, a question and its answer"
     );
 
     // A new process with the same keys takes the archive up, and its next
-    // refusal is a fourth entry, not a second copy of the first.
+    // refusal is a fifth entry, not a second copy of the first.
     let mut again = gateway(&[Tool::Nav]);
-    assert_eq!(again.resume_log(&archive), Ok(3));
+    assert_eq!(again.resume_log(&archive), Ok(4));
     assert!(again.call(Tool::Exposure, &json!({})).is_err());
     let whole = [archive, again.archive().to_vec()].concat();
     let audit = laicai_seal::archive::audit(&whole, &again.notary()).unwrap();
-    assert_eq!((audit.entries, audit.heads), (4, 4));
+    assert_eq!((audit.entries, audit.heads), (5, 4));
 }
 
 #[test]
@@ -320,7 +320,10 @@ fn the_host_keeps_the_record_and_the_clock() {
     assert_eq!(replies[2]["result"]["isError"], true);
     // Everything answered is already with the host, and it audits.
     let audit = laicai_seal::archive::audit(&host.archive, &g.notary()).unwrap();
-    assert_eq!(audit.entries, 3, "two answers and one refusal");
+    assert_eq!(
+        audit.entries, 5,
+        "two questions, their answers and one refusal"
+    );
     let archive = String::from_utf8_lossy(&host.archive);
     assert!(archive.contains(r#""event":"refused""#) && archive.contains("expired"));
     assert!(host.commands >= 3, "the reservation and the expiries");

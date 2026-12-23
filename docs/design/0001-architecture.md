@@ -287,7 +287,7 @@ tree, the one Certificate Transparency runs on; Crosby and Wallach showed
 the same structure gives logarithmic proofs for tamper-evident logging),
 and the log's head is signed after every append. The agent gets a receipt:
 an inclusion proof, the signed head, and a freshness proof. Freshness is
-`GlassDB`'s contribution: each head also commits to a sorted map from
+`GlassDB`'s contribution: each head also commits to a map from
 "question" to "latest answer", so a receipt proves not only that an answer
 was given but that it had not been superseded when it was given.
 
@@ -421,10 +421,6 @@ workload, as fast.
   receipts, is the natural home for the reports a back office wants.
   The postings are already ordered and bitemporal; DuckLake's catalog
   model would version the exports.
-- **A persistent sorted Merkle map.** The freshness map is rebuilt when a
-  head is signed, linear in the number of distinct questions. A
-  persistent structure would make heads logarithmic; it has not been
-  needed.
 
 ## Assumptions, stated so they can be challenged
 

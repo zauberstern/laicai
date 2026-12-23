@@ -103,6 +103,11 @@ checked there. Anything the reader cannot read one way, it does not read.
 ratio the session served, an amount only by money in the same currency.
 Before this, a long session backed almost any number by coincidence.
 
+**Who was told.** Beside every answer the log names the agent, the
+client, the tool and the question, in words a person can read
+(`laicai read-log`). The archive is therefore as confidential as the
+books, and belongs where they are kept.
+
 **What the agent tried.** Refusals are logged and signed like answers, so
 an injection that failed is still on the record.
 
@@ -129,6 +134,9 @@ the answer was the latest for its question when the head was signed.
 - The proxy pins what a vendor's tools say they do, not what they do.
   An approved tool's answers are the vendor's word, logged and scrubbed
   and otherwise passed on. Prompts and resources are not proxied.
+- The scrubber looks for a sensitive string as it was registered, in any
+  letter case. An account number written with other spacing is another
+  string: register each spelling you use.
 - The built-in reader knows dividend notices as plain text. Everything
   else needs a reader of your own, whose work is then checked.
 - Capabilities cannot be revoked before they expire. Keep them short.

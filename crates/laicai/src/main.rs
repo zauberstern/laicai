@@ -7,6 +7,7 @@
 //! laicai serve --listen <addr>      serve MCP over HTTP to many agents
 //! laicai sim --seeds 1000           run the deterministic simulator
 //! laicai verify-log <archive> --notary <hex>
+//! laicai read-log <archive> --notary <hex>  who asked what, and was told what
 //! laicai check-journal <journal>    replay a journal and digest its book
 //! laicai check-office <file>        read an office file and say what is in it
 //! laicai follow --to <directory>    keep a checked copy of a journal and archive
@@ -36,6 +37,7 @@ mod follow;
 mod listen;
 mod load;
 mod proxy;
+mod read;
 
 const USAGE: &str = "\
 laicai: a deterministic gateway between AI agents and books of account
@@ -51,13 +53,14 @@ usage:
   laicai attacks
   laicai load --target <address:port> --token <capability> [--connections <n>] [--seconds <n>] [--tool <name>]
   laicai verify-log <archive> --notary <hex public key>
+  laicai read-log <archive> --notary <hex public key> [--agent <name>] [--cell <id>] [--tool <name>]
   laicai witness <archive> --notary <hex public key> --state <path>
   laicai check-journal <journal>
   laicai check-office <file>
   laicai follow --to <directory> [--journal <path>] [--archive <path> --notary <hex public key>]
                 [--every <seconds>]
   laicai proxy --pin -- <server command>
-  laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] -- <server command>
+  laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] [--agent <name>] -- <server command>
 
 keys come from LAICAI_ISSUER_SEED, LAICAI_NOTARY_SEED and, for serve,
 LAICAI_PSEUDONYM_SEED; a witness signs with LAICAI_WITNESS_SEED
@@ -75,6 +78,7 @@ fn main() -> ExitCode {
         Some("attacks") => attacks(),
         Some("load") => load(&args[1..]),
         Some("verify-log") => verify_log(&args[1..]),
+        Some("read-log") => read::run(&args[1..]),
         Some("witness") => witness(&args[1..]),
         Some("check-journal") => check_journal(&args[1..]),
         Some("check-office") => check_office(&args[1..]),

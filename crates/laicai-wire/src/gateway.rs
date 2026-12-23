@@ -276,7 +276,7 @@ impl Gateway {
         let outcome = self.resolve(cell, id, approver, reviewed, post);
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
         let mut event = json!({
-            "event": "decision", "reservation": id, "by": by, "reviewed": reviewed, "at": self.now,
+            "event": "decision", "cell": cell.0, "reservation": id, "by": by, "reviewed": reviewed, "at": self.now,
             "decision": match (&outcome, post) {
                 (Err(_), _) => "denied",
                 (Ok(()), true) => "posted",
@@ -344,22 +344,32 @@ impl Gateway {
     pub fn call(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
         let outcome = self.answer(tool, args);
         if let Err(refusal) = &outcome {
-            self.record_refusal(tool, &refusal.0);
+            self.record_refusal(tool, args, &refusal.0);
         }
         outcome
     }
 
-    fn record_refusal(&mut self, tool: Tool, reason: &str) {
+    fn record_refusal(&mut self, tool: Tool, args: &Value, reason: &str) {
         // Reasons can quote what the agent sent; keep the record bounded.
         let reason: String = reason.chars().take(MAX_REASON).collect();
-        let event =
-            json!({ "event": "refused", "tool": tool.name(), "reason": reason, "at": self.now });
+        let question: String = canon::foreign(args).chars().take(MAX_QUESTION).collect();
+        let event = json!({
+            "event": "refused", "agent": self.session.grant.agent,
+            "cell": self.session.grant.cell.0, "tool": tool.name(),
+            "question": question, "reason": reason, "at": self.now,
+        });
         self.record(self.session.grant.cell, b"refused", &event);
     }
 
     /// Writes something that happened, as opposed to something that was
     /// asked, to the log.
     fn record(&mut self, cell: CellId, kind: &[u8], event: &Value) {
+        self.note(cell, kind, event);
+        archive::write_head(&mut self.archive, &self.log.sign(self.now));
+    }
+
+    /// [`Self::record`], leaving the signature to whatever is logged next.
+    fn note(&mut self, cell: CellId, kind: &[u8], event: &Value) {
         let payload = canon::to_string(event).unwrap_or_default();
         // Each event is its own question, so none supersedes another: its
         // place in the log is part of its key, and that never repeats, not
@@ -371,7 +381,6 @@ impl Gateway {
         ]);
         self.log.append(key, payload.as_bytes());
         archive::write_entry(&mut self.archive, &key, payload.as_bytes());
-        archive::write_head(&mut self.archive, &self.log.sign(self.now));
     }
 
     fn answer(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
@@ -430,7 +439,16 @@ impl Gateway {
         Ok(json!({ "data": data, "receipt": receipt_json(&receipt, &self.log.public()) }))
     }
 
+    /// Logs an answer and, just before it, who asked what: the receipt's
+    /// key commits to the question, but nobody can read a hash. One signed
+    /// head covers both entries.
     fn seal(&mut self, tool: Tool, args: &str, payload: &[u8]) -> Receipt {
+        let asked = json!({
+            "event": "asked", "agent": self.session.grant.agent,
+            "cell": self.session.grant.cell.0, "tool": tool.name(),
+            "question": args, "at": self.now,
+        });
+        self.note(self.session.grant.cell, b"asked", &asked);
         let key = Domain::Receipt.hash_parts(&[
             &self.session.grant.cell.0.to_le_bytes(),
             tool.name().as_bytes(),
@@ -895,6 +913,10 @@ impl Gateway {
 /// How much of a refusal's reason the log keeps, in characters.
 const MAX_REASON: usize = 240;
 
+/// How much of a refused question the log keeps, in characters. The
+/// question behind an answer is kept whole.
+const MAX_QUESTION: usize = 2_000;
+
 /// How many proposals may wait for review at once. Each one holds money.
 pub const MAX_OPEN: usize = 64;
 
@@ -1009,7 +1031,10 @@ pub fn receipt_json(r: &Receipt, notary: &VerifyingKey) -> Value {
         "signature": laicai_core::hex::encode(&r.head.signature),
         "notary": laicai_core::hex::encode(notary.as_bytes()),
         "inclusion": r.inclusion.iter().map(hex).collect::<Vec<_>>(),
-        "fresh": { "rank": r.fresh.rank, "size": r.fresh.size, "path": r.fresh.path.iter().map(hex).collect::<Vec<_>>() },
+        "fresh": {
+            "bits": r.fresh.path.iter().map(|(bit, _)| *bit).collect::<Vec<_>>(),
+            "path": r.fresh.path.iter().map(|(_, other)| hex(other)).collect::<Vec<_>>(),
+        },
     })
 }
 
@@ -1017,6 +1042,17 @@ pub fn receipt_json(r: &Receipt, notary: &VerifyingKey) -> Value {
 pub(crate) fn receipt_from(r: &Value) -> Option<Receipt> {
     let digest = |v: &Value| v.as_str().and_then(Digest::from_hex);
     let digests = |v: &Value| -> Option<Vec<Digest>> { v.as_array()?.iter().map(digest).collect() };
+    let forks = |fresh: &Value| -> Option<Vec<(u8, Digest)>> {
+        let bits = fresh["bits"].as_array()?;
+        let path = digests(&fresh["path"])?;
+        if bits.len() != path.len() {
+            return None;
+        }
+        bits.iter()
+            .zip(path)
+            .map(|(bit, other)| Some((u8::try_from(bit.as_u64()?).ok()?, other)))
+            .collect()
+    };
     let signature: [u8; 64] = laicai_core::hex::decode(r["signature"].as_str()?)?
         .try_into()
         .ok()?;
@@ -1034,9 +1070,7 @@ pub(crate) fn receipt_from(r: &Value) -> Option<Receipt> {
         },
         inclusion: digests(&r["inclusion"])?,
         fresh: laicai_seal::fresh::FreshProof {
-            rank: r["fresh"]["rank"].as_u64()?,
-            size: r["fresh"]["size"].as_u64()?,
-            path: digests(&r["fresh"]["path"])?,
+            path: forks(&r["fresh"])?,
         },
     })
 }

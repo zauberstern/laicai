@@ -11,7 +11,7 @@
 //! 2. **Every answer is on a signed log before the agent has it,** with a
 //!    receipt, as laicai's own answers are.
 //! 3. **Nothing marked sensitive passes.** The same scrubber reads the
-//!    answer's final bytes.
+//!    final bytes of every answer, and an error is an answer.
 //!
 //! It does not judge what an approved tool says in its answers. That text
 //! is as trustworthy as the server that wrote it. Prompts and resources
@@ -97,6 +97,8 @@ fn offered(upstream: &mut impl Upstream, asked: &mut u64) -> io::Result<Vec<Valu
 /// The proxy: one agent, one upstream, one log.
 #[derive(Debug)]
 pub struct Proxy<U> {
+    /// Who is asking, as the operator calls them.
+    agent: String,
     upstream: U,
     pins: BTreeMap<String, Digest>,
     /// The pinned tools whose definitions matched when last listed, or
@@ -119,6 +121,7 @@ impl<U: Upstream> Proxy<U> {
         notary: &[u8; 32],
     ) -> Proxy<U> {
         Proxy {
+            agent: "agent".to_owned(),
             upstream,
             pins,
             shown: None,
@@ -128,6 +131,13 @@ impl<U: Upstream> Proxy<U> {
             now: 0,
             asked: 0,
         }
+    }
+
+    /// Names the agent being served, for the log.
+    #[must_use]
+    pub fn serving(mut self, agent: impl Into<String>) -> Proxy<U> {
+        self.agent = agent.into();
+        self
     }
 
     /// The key receipts verify under.
@@ -260,6 +270,14 @@ impl<U: Upstream> Proxy<U> {
             "params": { "name": name, "arguments": arguments },
         }))?;
         if let Some(error) = reply.get("error") {
+            // An error is written by the same stranger as an answer, and
+            // says whatever the stranger likes.
+            let payload = canon::foreign(error);
+            if !self.scrubber.clean(&payload) {
+                self.record("scrubbed", name);
+                return Ok(withheld(id));
+            }
+            self.answer(name, &arguments, &payload);
             return Ok(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
         }
         let Some(Value::Object(mut result)) = reply.get("result").cloned() else {
@@ -277,17 +295,9 @@ impl<U: Upstream> Proxy<U> {
         let payload = canon::foreign(&result);
         if !self.scrubber.clean(&payload) {
             self.record("scrubbed", name);
-            return Ok(refusal(
-                id,
-                "the answer held something marked sensitive and was not passed on",
-            ));
+            return Ok(withheld(id));
         }
-        let key = Domain::Receipt.hash_parts(&[
-            b"proxied",
-            name.as_bytes(),
-            canon::foreign(&arguments).as_bytes(),
-        ]);
-        let index = self.append(key, payload.as_bytes());
+        let index = self.answer(name, &arguments, &payload);
         let receipt = self
             .log
             .receipt(index)
@@ -296,21 +306,50 @@ impl<U: Upstream> Proxy<U> {
         Ok(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
     }
 
+    /// Logs what a tool said and, just before it, who asked what. One
+    /// signed head covers both. Returns the place of the answer.
+    fn answer(&mut self, tool: &str, arguments: &Value, payload: &str) -> u64 {
+        let question = canon::foreign(arguments);
+        self.note(&json!({
+            "event": "asked", "agent": self.agent, "tool": tool,
+            "question": question, "at": self.now,
+        }));
+        let key = Domain::Receipt.hash_parts(&[b"proxied", tool.as_bytes(), question.as_bytes()]);
+        let index = self.append(key, payload.as_bytes());
+        self.sign();
+        index
+    }
+
     /// Writes something the proxy did, as opposed to something a tool
     /// said, to the log.
     fn record(&mut self, event: &str, tool: &str) {
         let tool: String = tool.chars().take(MAX_NAME).collect();
-        let event = json!({ "event": event, "tool": tool, "at": self.now });
+        self.note(&json!({
+            "event": event, "agent": self.agent, "tool": tool, "at": self.now,
+        }));
+        self.sign();
+    }
+
+    fn note(&mut self, event: &Value) {
         let key = Domain::Receipt.hash_parts(&[b"proxy event", &self.log.len().to_le_bytes()]);
-        self.append(key, canon::foreign(&event).as_bytes());
+        self.append(key, canon::foreign(event).as_bytes());
     }
 
     fn append(&mut self, key: Digest, payload: &[u8]) -> u64 {
-        let index = self.log.append(key, payload);
         archive::write_entry(&mut self.archive, &key, payload);
-        archive::write_head(&mut self.archive, &self.log.sign(self.now));
-        index
+        self.log.append(key, payload)
     }
+
+    fn sign(&mut self) {
+        archive::write_head(&mut self.archive, &self.log.sign(self.now));
+    }
+}
+
+fn withheld(id: &Value) -> Value {
+    refusal(
+        id,
+        "the answer held something marked sensitive and was not passed on",
+    )
 }
 
 fn refusal(id: &Value, why: &str) -> Value {
