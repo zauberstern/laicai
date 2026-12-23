@@ -35,6 +35,8 @@ Since then:
   tail and cut them off.
 - Large batches in the journal are packed by column, which takes about a
   sixth of the space.
+- The race runs on real payments too, with laicai behind a socket and with
+  account statements timed.
 - `serve --history <dir>` keeps settled history on disk: sorted files of
   checksummed pages, merged in the background, and a checkpoint the signed
   log names. The time and memory the book needs to come back then follow

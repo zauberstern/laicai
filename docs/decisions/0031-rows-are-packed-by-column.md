@@ -53,7 +53,8 @@ compaction competes with the writes going on at the same time.
 4. **A run of movements** has a filter over its accounts. The first race on
    10 million payments showed the need: a statement of ten movements from
    disk took 127 µs, against 19 for SQLite and 64 for PostgreSQL with an
-   index made for it. With the filter it is about 31.
+   index made for it. With the filter it takes 21, in a second race where
+   they took 20 and 66.
 
 **The trap.** The journal takes a sector of zeros for one that never reached
 the disk, and that is how it tells a crash from damage. A packed column can
@@ -77,7 +78,8 @@ One run each on all 30.3 million payments, history on disk, before and after:
 | On the disk | 16.1 GB | 3.6 GB |
 | Killed, and answering again | 1.7 s | 1.2 s |
 
-No predictions were written down for these three, as they were for 0030.
+This was measured before the filter, which was added later. No predictions
+were written down for any of these, as they were for 0030.
 The packing was tried first and recorded afterwards. The comparison with
 other engines is in the
 [benchmarks](../BENCHMARKS.md#the-same-race-on-real-payments).

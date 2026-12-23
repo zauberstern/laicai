@@ -89,7 +89,7 @@ def main(path, called="race"):
         for row in post.values():
             row["per_second"] = round(transfers * 1e9 / row["median_ns"])
         report["workloads"][name] = {
-            "shape": dict(workload["shape"], transfers=transfers),
+            "shape": dict(workload["shape"], kind=pathlib.Path(workload["shape"]["kind"]).name, transfers=transfers),
             "post": post,
             "batch_median": standings(engines, lambda e: [statistics.median(r["batch_ns"]) for r in e], rng),
             "batch_p99": standings(engines, lambda e: [percentile(r["batch_ns"], 99) for r in e], rng),
