@@ -153,6 +153,12 @@ pub fn div_round(n: i128, d: i128, mode: Rounding) -> i128 {
     assert!(d > 0, "divisor must be positive");
     let q = n.div_euclid(d); // floor, since d > 0
     let r = n.rem_euclid(d); // 0 <= r < d
+    settle_remainder(q, r, d, mode)
+}
+
+/// Where `q + r/d` rounds to, for `0 <= r < d`: `q` itself or the next
+/// whole number up.
+fn settle_remainder(q: i128, r: i128, d: i128, mode: Rounding) -> i128 {
     if r == 0 {
         return q;
     }
@@ -160,11 +166,9 @@ pub fn div_round(n: i128, d: i128, mode: Rounding) -> i128 {
         Rounding::Floor => q,
         Rounding::Ceiling => q + 1,
         Rounding::TowardZero => {
-            if n < 0 {
-                q + 1
-            } else {
-                q
-            }
+            // Something was left over, so a negative floor is a negative
+            // number.
+            if q < 0 { q + 1 } else { q }
         }
         Rounding::HalfEven => {
             // Compare r with d - r, not 2r with d: 2r can overflow.
@@ -529,7 +533,12 @@ pub fn allocate(total: i128, weights: &[i64]) -> Option<Vec<i128>> {
         remainders.push((n.rem_euclid(sum), i));
     }
     let floors = parts.iter().try_fold(0i128, |sum, p| sum.checked_add(*p))?;
-    let mut left = total - floors;
+    hand_out(&mut parts, remainders, total - floors);
+    Some(parts)
+}
+
+/// Gives `left` units, one each, to the parts with the largest remainders.
+fn hand_out(parts: &mut [i128], mut remainders: Vec<(i128, usize)>, mut left: i128) {
     remainders.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     for (_, i) in remainders {
         if left == 0 {
@@ -538,8 +547,10 @@ pub fn allocate(total: i128, weights: &[i64]) -> Option<Vec<i128>> {
         parts[i] += 1;
         left -= 1;
     }
-    Some(parts)
 }
+
+#[cfg(kani)]
+mod proofs;
 
 #[cfg(test)]
 mod tests {

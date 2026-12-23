@@ -34,6 +34,8 @@ proptest = "1.12"
 unsafe_code = "forbid"
 missing_docs = "warn"
 unreachable_pub = "warn"
+# Proofs are compiled only by `cargo kani`; see scripts/prove.sh.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
