@@ -40,7 +40,7 @@ jobs:
       - uses: actions/attest-build-provenance@v4
         with:
           subject-path: laicai-${{ matrix.target }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: laicai-${{ matrix.target }}
           path: laicai-${{ matrix.target }}*
