@@ -37,7 +37,7 @@ use cache::Cache;
 use checkpoint::Checkpoint;
 use disk::Disk;
 use run::{Direct, Job, Merged, Run, Table};
-use tree::{Cursor, Filter, Page, Pages};
+use tree::{Cursor, Filter, Page, Pages, Sweep};
 
 mod cache;
 mod checkpoint;
@@ -598,17 +598,16 @@ impl Store {
                 store: self,
                 run: run.id,
             };
-            let mut filter = Filter::new(run::TRANSFERS.key, run.filter);
-            let mut cursor = Table::Transfers.cursor(run);
+            let mut filter = Filter::new(run::ID, run.filter);
+            let mut cursor = Table::Transfers.cursor(run, Sweep::Some);
             for id in &ids {
-                let key = id.0.to_be_bytes();
                 let within = run.least <= id.0 && id.0 <= run.greatest;
-                if !within || !filter.may_hold(&key, &pages)? {
+                if !within || !filter.may_hold(&id.0.to_be_bytes(), &pages)? {
                     continue;
                 }
-                cursor.at_most(&key, &pages)?;
+                cursor.at_most(&[id.0], &pages)?;
                 if let Some(row) = cursor.row()
-                    && row.0 == key
+                    && row[0] == id.0
                 {
                     found.push(run::settled(row));
                 }
@@ -641,16 +640,17 @@ impl Store {
         let mut merged = Merged::new(table, levels.oldest_first(), &*self.disk)?;
         let mut memory = memory.into_iter().peekable();
         Ok(std::iter::from_fn(move || {
-            let Some((key, value)) = merged.row() else {
+            let Some(row) = merged.row() else {
                 return memory.next().map(Ok);
             };
+            let keys = table.keys();
             if memory
                 .peek()
-                .is_some_and(|(other, _)| other.as_slice() < key)
+                .is_some_and(|other| other[..keys] < row[..keys])
             {
                 return memory.next().map(Ok);
             }
-            let row = (key.to_vec(), value.to_vec());
+            let row = row.to_vec();
             Some(merged.next(&*self.disk).map(|()| row))
         }))
     }
@@ -679,8 +679,8 @@ impl Drop for Store {
     }
 }
 
-/// A key and what is under it.
-pub(crate) type Row = (Vec<u8>, Vec<u8>);
+/// A row of any of the tables.
+pub(crate) type Row = Vec<u128>;
 
 /// See [`Store::past`].
 pub(crate) struct Past<'a> {
@@ -698,7 +698,7 @@ impl Past<'_> {
             store: self.store,
             run: run.id,
         };
-        let key = run::movement_key(self.account, place);
+        let key = [self.account.0, place.into()];
         let (run, cursor) = match &mut self.at {
             // Movements of one account in one run lie side by side.
             Some((run, cursor)) if holds(run) => {
@@ -708,16 +708,17 @@ impl Past<'_> {
             at => {
                 let mut runs = self.store.history[1].newest_first();
                 let run = runs.find(|run| holds(run)).ok_or_else(|| lost(None))?;
-                let mut cursor = Table::Movements.cursor(run);
+                let mut cursor = Table::Movements.cursor(run, Sweep::Some);
                 cursor.at_most(&key, &pages(run))?;
                 let (run, cursor) = at.insert((run, cursor));
                 (*run, cursor)
             }
         };
-        let row = cursor.row().filter(|(found, _)| *found == key);
+        let row = cursor.row().filter(|row| row.starts_with(&key));
         let row = row.ok_or_else(|| lost(Some(run)))?;
-        self.link = run::before(row);
-        Ok(run::movement(row).1)
+        let (_, posting, before) = run::movement(row);
+        self.link = before;
+        Ok(posting)
     }
 }
 

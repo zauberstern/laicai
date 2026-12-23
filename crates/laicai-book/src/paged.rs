@@ -6,7 +6,7 @@ use std::sync::Arc;
 use laicai_core::{AccountId, Digest, TransferId};
 
 use crate::book::{Book, Command, Posting, Reply, Settled, Violation};
-use crate::journal::{Mark, W};
+use crate::journal::Mark;
 use crate::model::{Account, PendingState, Transfer};
 use crate::store::disk::Disk;
 use crate::store::run::{self, Table};
@@ -232,10 +232,9 @@ impl PagedBook {
         for stretch in self.stretches() {
             for (at, p) in stretch.postings().enumerate() {
                 for account in [p.debit, p.credit] {
-                    let key = run::movement_key(account, stretch.base + at as u64);
-                    let mut value = W(Vec::new());
-                    run::write_movement(&mut value, account, stretch.movement(at, account));
-                    memory.push((key.to_vec(), value.0));
+                    let (_, before) = stretch.movement(at, account);
+                    let place = stretch.base + at as u64;
+                    memory.push(run::movement_row(account, place, p, before).to_vec());
                 }
             }
         }
@@ -253,16 +252,11 @@ impl PagedBook {
             .stretches()
             .flat_map(crate::book::Segment::settled)
             .filter(|s| wanted(s))
-            .map(|s| {
-                let key = s.transfer.id.0.to_be_bytes();
-                let mut value = W(Vec::new());
-                run::write_settled(&mut value, s);
-                (key.to_vec(), value.0)
-            })
+            .map(|s| run::settled_row(s).to_vec())
             .collect();
         memory.sort_unstable();
         let rows = self.all(Table::Transfers, memory)?;
-        Ok(rows.map(|row| row.map(|(key, value)| run::settled((&key, &value)))))
+        Ok(rows.map(|row| row.map(|row| run::settled(&row))))
     }
 
     /// The transfers whose ids come before `end`, in id order. Reads no
@@ -280,7 +274,8 @@ impl PagedBook {
         self.book.digest_of(
             self.settled(|_| true)?,
             self.movements()?
-                .map(|row| row.map(|(key, value)| run::movement((&key, &value)))),
+                .map(|row| row.map(|row| run::movement(&row)))
+                .map(|row| row.map(|(account, posting, _)| (account, posting))),
         )
     }
 
@@ -288,8 +283,7 @@ impl PagedBook {
     pub fn check(&self) -> Result<Result<(), Violation>, StoreError> {
         let mut moved: BTreeMap<AccountId, (u128, u128)> = BTreeMap::new();
         for row in self.movements()? {
-            let (key, value) = row?;
-            let (account, p) = run::movement((&key, &value));
+            let (account, p, _) = run::movement(&row?);
             let of = moved.entry(account).or_default();
             if p.credit == account {
                 of.1 += p.amount;

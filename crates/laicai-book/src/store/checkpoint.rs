@@ -8,11 +8,11 @@
 //! does not read is therefore damage and never a crash. Between the two
 //! steps its digest can be put on a record somewhere else.
 
-use laicai_core::{Digest, Domain, TransferId};
+use laicai_core::{Digest, Domain};
 
 use super::StoreError;
 use super::disk::Disk;
-use super::run::{Run, read_transfer, write_transfer};
+use super::run::{self, Run};
 use super::tree::Root;
 use crate::journal::{Mark, Position, R, W};
 use crate::model::Transfer;
@@ -52,8 +52,9 @@ impl Checkpoint {
         w.u64(self.next);
         w.u64(self.open.len() as u64);
         for t in &self.open {
-            w.u128(t.id.0);
-            write_transfer(&mut w, t);
+            for number in run::transfer_row(t) {
+                w.u128(number);
+            }
         }
         for levels in &self.history {
             w.u64(levels.len() as u64);
@@ -103,8 +104,11 @@ impl Checkpoint {
             accounts: Vec::new(),
         };
         for _ in 0..r.u64()? {
-            let id = TransferId(r.u128()?);
-            checkpoint.open.push(read_transfer(id, &mut r)?);
+            let mut row = [0; 12];
+            for number in &mut row {
+                *number = r.u128()?;
+            }
+            checkpoint.open.push(run::transfer(&row)?);
         }
         let (transfers, movements) = (r.u64()?, r.u64()?);
         let levels = transfers.checked_add(movements)?;

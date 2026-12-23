@@ -36,15 +36,6 @@ const POINTER: usize = 8 + 32;
 /// A page as read, shared with whoever else is reading it.
 pub(crate) type Page = Arc<[u8]>;
 
-/// How wide a row's two halves are. Keys compare as bytes.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Shape {
-    /// Bytes of the key.
-    pub(crate) key: usize,
-    /// What a row, key and value, is made of.
-    pub(crate) row: &'static Layout,
-}
-
 /// The top of a tree, and everything needed to trust the rest of it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Root {
@@ -89,8 +80,9 @@ struct Leaf {
 
 impl Leaf {
     /// Hands the page over and starts another.
-    fn seal(&mut self, key: usize, out: &mut Output) -> (Vec<u8>, u64, Digest) {
-        let first = self.rows.rows()[..key].to_vec();
+    fn seal(&mut self, layout: &Layout, out: &mut Output) -> (Vec<u8>, u64, Digest) {
+        let mut first = Vec::with_capacity(layout.key_len());
+        layout.write_key(self.rows.rows(), &mut first);
         self.page.clear();
         self.page.extend_from_slice(&header(ROWS, self.rows.len()));
         self.rows.write(&mut self.page);
@@ -197,7 +189,7 @@ impl Index {
 /// Builds a tree.
 #[derive(Debug)]
 pub(crate) struct Builder {
-    key: usize,
+    layout: &'static Layout,
     leaf: Leaf,
     index: Index,
     rows: u64,
@@ -205,29 +197,29 @@ pub(crate) struct Builder {
 
 impl Builder {
     /// A tree without rows.
-    pub(crate) fn new(shape: Shape) -> Builder {
+    pub(crate) fn new(layout: &'static Layout) -> Builder {
         Builder {
-            key: shape.key,
+            layout,
             leaf: Leaf {
-                rows: Group::new(shape.row),
+                rows: Group::new(layout),
                 page: Vec::new(),
             },
-            index: Index::new(shape.key),
+            index: Index::new(layout.key_len()),
             rows: 0,
         }
     }
 
     /// Adds a row. Its key must be greater than the last one's.
-    pub(crate) fn push(&mut self, row: &[u8], out: &mut Output) {
+    pub(crate) fn push(&mut self, row: &[u128], out: &mut Output) {
         debug_assert!(
             {
                 let last = self.leaf.rows.rows().rchunks_exact(row.len()).next();
-                last.is_none_or(|last| last[..self.key] < row[..self.key])
+                last.is_none_or(|last| last[..self.layout.keys] < row[..self.layout.keys])
             },
             "rows arrive in order"
         );
         if !self.leaf.rows.add(row, PAGE - HEADER) {
-            let full = self.leaf.seal(self.key, out);
+            let full = self.leaf.seal(self.layout, out);
             self.index.push(0, full, out);
             let added = self.leaf.rows.add(row, PAGE - HEADER);
             assert!(added, "a page holds more than one row");
@@ -240,7 +232,7 @@ impl Builder {
         if self.rows == 0 {
             return Root::default();
         }
-        let last = self.leaf.seal(self.key, out);
+        let last = self.leaf.seal(self.layout, out);
         self.index.finish(last, self.rows, out)
     }
 }
@@ -391,28 +383,39 @@ struct Reading {
     at: usize,
 }
 
+/// How much is going to be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Sweep {
+    /// A few rows here and there, each read out of its page alone.
+    Some,
+    /// All rows in order, which goes faster a page at a time.
+    All,
+}
+
 /// A place in a tree, from which rows can be read in either direction.
 #[derive(Clone, Debug)]
 pub(crate) struct Cursor {
-    shape: Shape,
+    layout: &'static Layout,
     root: Root,
+    sweep: Sweep,
     /// The page of index at each level from the root down, and the row in it.
     path: Vec<(Page, usize)>,
     /// The page below them. None when the cursor is past either end.
     leaf: Option<Reading>,
-    /// The row the cursor is at.
-    row: Vec<u8>,
+    /// The row the cursor is at, or all of its page.
+    rows: Vec<u128>,
 }
 
 impl Cursor {
     /// At no row yet.
-    pub(crate) fn new(shape: Shape, root: Root) -> Cursor {
+    pub(crate) fn new(layout: &'static Layout, root: Root, sweep: Sweep) -> Cursor {
         Cursor {
-            shape,
+            layout,
             root,
+            sweep,
             path: Vec::new(),
             leaf: None,
-            row: vec![0; shape.row.width()],
+            rows: vec![0; layout.fields.len()],
         }
     }
 
@@ -422,11 +425,11 @@ impl Cursor {
     }
 
     /// Goes to the first row whose key is `key` or greater, if there is one.
-    pub(crate) fn at_least(&mut self, key: &[u8], pages: &impl Pages) -> Result<(), StoreError> {
+    pub(crate) fn at_least(&mut self, key: &[u128], pages: &impl Pages) -> Result<(), StoreError> {
         self.at_most(key, pages)?;
         match self.row() {
             None => self.first(pages),
-            Some((found, _)) if found < key => self.next(pages),
+            Some(row) if row[..key.len()] < *key => self.next(pages),
             Some(_) => Ok(()),
         }
     }
@@ -437,9 +440,10 @@ impl Cursor {
         &self,
         parts: usize,
         pages: &impl Pages,
-    ) -> Result<Vec<Vec<u8>>, StoreError> {
+    ) -> Result<Vec<Vec<u128>>, StoreError> {
+        let key_len = self.layout.key_len();
         let mut level = vec![(self.root.page, self.root.digest)];
-        let mut firsts: Vec<Vec<u8>> = Vec::new();
+        let mut firsts: Vec<Vec<u128>> = Vec::new();
         for _ in 0..self.root.height {
             if firsts.len() >= 8 * parts {
                 break;
@@ -449,8 +453,8 @@ impl Cursor {
             for (at, digest) in level {
                 let page = pages.page(at, &digest)?;
                 for n in 0..rows(&page) {
-                    firsts.push(entry(&page, self.shape.key, n).0.to_vec());
-                    next.push(pointer(&page, self.shape.key, n));
+                    firsts.push(self.layout.read_key(entry(&page, key_len, n).0));
+                    next.push(pointer(&page, key_len, n));
                 }
             }
             level = next;
@@ -465,20 +469,22 @@ impl Cursor {
     }
 
     /// Goes to the last row whose key is at most `key`, if there is one.
-    pub(crate) fn at_most(&mut self, key: &[u8], pages: &impl Pages) -> Result<(), StoreError> {
+    pub(crate) fn at_most(&mut self, key: &[u128], pages: &impl Pages) -> Result<(), StoreError> {
         // A search that begins where the last one ended skips the descent.
         // Looking a sorted batch of keys up costs little more than reading.
         if let Some(leaf) = &mut self.leaf {
-            let within = leaf.view.below(&leaf.page[HEADER..], key, true);
+            let within = leaf.view.up_to(&leaf.page[HEADER..], key);
             if within > 0 && within < leaf.view.rows() {
                 self.settle(within - 1);
                 return Ok(());
             }
         }
+        let mut bytes = Vec::with_capacity(self.layout.key_len());
+        self.layout.write_key(key, &mut bytes);
         self.descend(
             pages,
-            |page| up_to(page, key).checked_sub(1),
-            |view, page| view.below(page, key, true).checked_sub(1),
+            |page| up_to(page, &bytes).checked_sub(1),
+            |view, page| view.up_to(page, key).checked_sub(1),
         )
     }
 
@@ -488,7 +494,7 @@ impl Cursor {
         &mut self,
         pages: &impl Pages,
         pick: impl Fn(&[u8]) -> Option<usize>,
-        pick_row: impl Fn(&mut View, &[u8]) -> Option<usize>,
+        pick_row: impl Fn(&View, &[u8]) -> Option<usize>,
     ) -> Result<(), StoreError> {
         self.path.clear();
         self.leaf = None;
@@ -501,7 +507,7 @@ impl Cursor {
             let Some(n) = pick(&page) else {
                 return Ok(());
             };
-            (at, digest) = pointer(&page, self.shape.key, n);
+            (at, digest) = pointer(&page, self.layout.key_len(), n);
             self.path.push((page, n));
         }
         self.open(pages, at, &digest, pick_row)
@@ -513,38 +519,42 @@ impl Cursor {
         pages: &impl Pages,
         at: u64,
         digest: &Digest,
-        pick: impl FnOnce(&mut View, &[u8]) -> Option<usize>,
+        pick: impl FnOnce(&View, &[u8]) -> Option<usize>,
     ) -> Result<(), StoreError> {
         let page = pages.page(at, digest)?;
         let view = Some(&page)
             .filter(|page| page[0] == ROWS)
-            .and_then(|page| View::of(&page[HEADER..], self.shape.row, rows(page)));
-        let mut view = view.ok_or_else(|| pages.damaged(at))?;
-        if let Some(n) = pick(&mut view, &page[HEADER..]) {
+            .and_then(|page| View::of(&page[HEADER..], self.layout, rows(page)));
+        let view = view.ok_or_else(|| pages.damaged(at))?;
+        if let Some(n) = pick(&view, &page[HEADER..]) {
+            if self.sweep == Sweep::All {
+                view.read_all(&page[HEADER..], &mut self.rows);
+            }
             self.leaf = Some(Reading { page, view, at: n });
             self.settle(n);
         }
         Ok(())
     }
 
-    /// Reads row `at` of the page the cursor is in.
+    /// Goes to row `at` of the page the cursor is in.
     fn settle(&mut self, at: usize) {
         if let Some(leaf) = &mut self.leaf {
             leaf.at = at;
-            leaf.view.read(&leaf.page[HEADER..], at, &mut self.row);
+            if self.sweep == Sweep::Some {
+                leaf.view.read(&leaf.page[HEADER..], at, &mut self.rows);
+            }
         }
     }
 
     /// The row the cursor is at.
-    pub(crate) fn row(&self) -> Option<(&[u8], &[u8])> {
-        self.leaf.as_ref()?;
-        Some(self.row.split_at(self.shape.key))
-    }
-
-    /// The same, key and value in one.
-    pub(crate) fn whole(&self) -> Option<&[u8]> {
-        self.leaf.as_ref()?;
-        Some(&self.row)
+    pub(crate) fn row(&self) -> Option<&[u128]> {
+        let leaf = self.leaf.as_ref()?;
+        let width = self.layout.fields.len();
+        let from = match self.sweep {
+            Sweep::Some => 0,
+            Sweep::All => leaf.at * width,
+        };
+        Some(&self.rows[from..from + width])
     }
 
     /// Goes one row on.
@@ -580,7 +590,7 @@ impl Cursor {
             self.path.pop();
         }
         while let Some((page, at)) = self.path.last() {
-            let (place, digest) = pointer(page, self.shape.key, *at);
+            let (place, digest) = pointer(page, self.layout.key_len(), *at);
             if self.path.len() == usize::from(self.root.height) {
                 return self.open(pages, place, &digest, |view, _| Some(edge(view.rows())));
             }
@@ -661,12 +671,15 @@ impl Filter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::packed::Per;
+    use crate::packed::{Field, Per};
 
-    const PLAIN: (usize, Per) = (4, Per::Row);
-    const SHAPE: Shape = Shape {
-        key: 4,
-        row: &Layout::of(&Layout::list([PLAIN, PLAIN, (16, Per::Row)], 1), false),
+    const LAYOUT: Layout = Layout {
+        keys: 1,
+        fields: &[
+            Field::new(4, Per::Row),
+            Field::new(4, Per::Row),
+            Field::new(16, Per::Row),
+        ],
     };
 
     impl Pages for Output {
@@ -686,13 +699,14 @@ mod tests {
     /// Rows whose keys are the odd numbers below `2 * n`.
     fn odd(n: u32) -> (Output, Root, Root) {
         let mut out = Output::default();
-        let mut tree = Builder::new(SHAPE);
+        let mut tree = Builder::new(&LAYOUT);
         let mut filter = FilterBuilder::new(4);
         for i in 0..n {
             let key = (2 * i + 1).to_be_bytes();
             // Wide enough that a tree of a few thousand has three levels.
             let noise = Domain::Page.hash(&key).0;
-            tree.push(&[&key[..], &noise[..20]].concat(), &mut out);
+            let wide = u128::from_le_bytes(*noise.first_chunk().unwrap());
+            tree.push(&[u128::from(2 * i + 1), wide >> 96, wide], &mut out);
             filter.push(&key, &mut out);
         }
         let (tree, filter) = (tree.finish(&mut out), filter.finish(&mut out));
@@ -700,9 +714,7 @@ mod tests {
     }
 
     fn at(cursor: &Cursor) -> Option<u32> {
-        cursor
-            .row()
-            .map(|(key, _)| u32::from_be_bytes(key.try_into().unwrap()))
+        cursor.row().map(|row| u32::try_from(row[0]).unwrap())
     }
 
     #[test]
@@ -711,25 +723,27 @@ mod tests {
         for n in [0, 1, 63, 64, 2_000, 63 * 93 + 1, 20_000] {
             let (out, root, _) = odd(n);
             assert_eq!(root.rows, u64::from(n));
-            let mut cursor = Cursor::new(SHAPE, root);
-            cursor.first(&out).unwrap();
-            for i in 0..n {
-                assert_eq!(at(&cursor), Some(2 * i + 1));
-                cursor.next(&out).unwrap();
-            }
-            assert_eq!(at(&cursor), None);
-            cursor.at_most(&u32::MAX.to_be_bytes(), &out).unwrap();
-            for i in (0..n).rev() {
-                assert_eq!(at(&cursor), Some(2 * i + 1));
-                cursor.back(&out).unwrap();
-            }
-            assert_eq!(at(&cursor), None);
-            // Forwards, backwards and a fresh descent for each.
-            for key in (0..2 * n + 2).chain((0..2 * n + 2).rev()) {
-                let wanted = key.min(2 * n).checked_sub(1).map(|k| k | 1);
-                let wanted = wanted.map(|k| if k > key { k - 2 } else { k });
-                cursor.at_most(&key.to_be_bytes(), &out).unwrap();
-                assert_eq!(at(&cursor), wanted, "{key} of {n}");
+            for sweep in [Sweep::Some, Sweep::All] {
+                let mut cursor = Cursor::new(&LAYOUT, root, sweep);
+                cursor.first(&out).unwrap();
+                for i in 0..n {
+                    assert_eq!(at(&cursor), Some(2 * i + 1));
+                    cursor.next(&out).unwrap();
+                }
+                assert_eq!(at(&cursor), None);
+                cursor.at_most(&[u128::from(u32::MAX)], &out).unwrap();
+                for i in (0..n).rev() {
+                    assert_eq!(at(&cursor), Some(2 * i + 1));
+                    cursor.back(&out).unwrap();
+                }
+                assert_eq!(at(&cursor), None);
+                // Forwards, backwards and a fresh descent for each.
+                for key in (0..2 * n + 2).chain((0..2 * n + 2).rev()) {
+                    let wanted = key.min(2 * n).checked_sub(1).map(|k| k | 1);
+                    let wanted = wanted.map(|k| if k > key { k - 2 } else { k });
+                    cursor.at_most(&[u128::from(key)], &out).unwrap();
+                    assert_eq!(at(&cursor), wanted, "{key} of {n}");
+                }
             }
         }
     }
@@ -756,7 +770,7 @@ mod tests {
     fn no_flipped_bit_is_read() {
         let (mut out, root, _) = odd(200);
         let all = |out: &Output| {
-            let mut cursor = Cursor::new(SHAPE, root);
+            let mut cursor = Cursor::new(&LAYOUT, root, Sweep::Some);
             cursor.first(out)?;
             while cursor.row().is_some() {
                 cursor.next(out)?;

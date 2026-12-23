@@ -30,8 +30,8 @@ const FIRST: usize = MOST.ilog2() as usize;
 const THREADS: usize = 2;
 /// Set beside the length of a least value that is counted from the place.
 const FROM_PLACE: u8 = 0x80;
-/// More than one value reaches past the byte it starts in.
-const MARGIN: usize = 16;
+/// Eight bytes are written at a time.
+const MARGIN: usize = 8;
 
 /// What a field is once for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,95 +43,65 @@ pub(crate) enum Per {
     Thread,
 }
 
-/// Bytes of a row that are one number.
+/// One of the numbers a row is made of.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Field {
-    at: usize,
+    /// Bytes it takes when nothing is known of it.
     width: usize,
-    /// Most significant byte first, as in a key.
-    big: bool,
     per: Per,
 }
 
-/// How a row is made up.
+/// What rows are made of. A row is as many numbers as there are fields, the
+/// first `keys` of which it is sorted by.
+///
+/// Where rows come in threads the first field is an account, the second a
+/// place in history and the last one more than the place before it.
 #[derive(Debug)]
 pub(crate) struct Layout {
-    fields: &'static [Field],
-    /// Whether the first field is an account, the second a place in history
-    /// and the last one more than the place before it, all of eight bytes
-    /// but the account.
-    threaded: bool,
-    width: usize,
+    pub(crate) keys: usize,
+    pub(crate) fields: &'static [Field],
 }
 
 const PLACE: usize = 1;
 
 impl Layout {
-    /// Fields that follow each other, by width and what they are for. The
-    /// first `keys` of them are parts of a key.
-    pub(crate) const fn list<const N: usize>(widths: [(usize, Per); N], keys: usize) -> [Field; N] {
-        let mut fields = [Field {
-            at: 0,
-            width: 0,
-            big: false,
-            per: Per::Row,
-        }; N];
-        let (mut at, mut n) = (0, 0);
-        while n < N {
-            let (width, per) = widths[n];
-            fields[n] = Field {
-                at,
-                width,
-                big: n < keys,
-                per,
-            };
-            at += width;
-            n += 1;
-        }
-        fields
+    fn threaded(&self) -> bool {
+        self.fields[0].per == Per::Thread
     }
 
-    pub(crate) const fn of(fields: &'static [Field], threaded: bool) -> Layout {
-        assert!(fields.len() <= FIELDS);
-        let last = fields[fields.len() - 1];
-        Layout {
-            fields,
-            threaded,
-            width: last.at + last.width,
+    /// Bytes of a key in an index.
+    pub(crate) fn key_len(&self) -> usize {
+        self.fields[..self.keys].iter().map(|f| f.width).sum()
+    }
+
+    /// Writes the key of `row` so that it sorts as bytes.
+    pub(crate) fn write_key(&self, row: &[u128], out: &mut Vec<u8>) {
+        for (field, value) in self.fields[..self.keys].iter().zip(row) {
+            out.extend_from_slice(&value.to_be_bytes()[16 - field.width..]);
         }
     }
 
-    /// Bytes in a row.
-    pub(crate) const fn width(&self) -> usize {
-        self.width
-    }
-
-    /// The last field, if rows come in threads.
-    fn before(&self) -> Option<Field> {
-        self.fields.last().filter(|_| self.threaded).copied()
+    /// Reads a key [`Layout::write_key`] has written.
+    pub(crate) fn read_key(&self, mut bytes: &[u8]) -> Vec<u128> {
+        let keys = self.fields[..self.keys].iter();
+        keys.map(|field| {
+            let (key, rest) = bytes.split_at(field.width);
+            bytes = rest;
+            key.iter().fold(0, |n, byte| n << 8 | u128::from(*byte))
+        })
+        .collect()
     }
 }
 
 impl Field {
-    fn read(self, row: &[u8]) -> u128 {
-        let bytes = &row[self.at..self.at + self.width];
-        match self.width {
-            1 => u128::from(bytes[0]),
-            2 => number(bytes, self.big, u16::from_be_bytes, u16::from_le_bytes),
-            4 => number(bytes, self.big, u32::from_be_bytes, u32::from_le_bytes),
-            8 => number(bytes, self.big, u64::from_be_bytes, u64::from_le_bytes),
-            16 => number(bytes, self.big, u128::from_be_bytes, u128::from_le_bytes),
-            _ => unreachable!("fields are the size of an integer"),
-        }
+    pub(crate) const fn new(width: usize, per: Per) -> Field {
+        assert!(width <= 16);
+        Field { width, per }
     }
 
-    fn write(self, value: u128, row: &mut [u8]) {
-        let bytes = &mut row[self.at..self.at + self.width];
-        if self.big {
-            bytes.copy_from_slice(&value.to_be_bytes()[16 - self.width..]);
-        } else {
-            bytes.copy_from_slice(&value.to_le_bytes()[..self.width]);
-        }
+    /// How far `value` lies from the place of `row`, which it is in.
+    fn from_place(self, row: &[u128], value: u128) -> u128 {
+        self.cut(value.wrapping_sub(row[PLACE]))
     }
 
     /// The value as a number of this width that wraps.
@@ -144,47 +114,42 @@ impl Field {
     }
 }
 
-fn number<const N: usize, T: Into<u128>>(
-    bytes: &[u8],
-    big: bool,
-    most_first: fn([u8; N]) -> T,
-    least_first: fn([u8; N]) -> T,
-) -> u128 {
-    let bytes = bytes.try_into().expect("as long as the field is wide");
-    if big {
-        most_first(bytes)
-    } else {
-        least_first(bytes)
-    }
-    .into()
-}
-
-/// The range a field's values lie in.
+/// The range a field's values lie in, or could without taking more bits.
 #[derive(Clone, Copy, Debug)]
 struct Span {
     least: u128,
-    greatest: u128,
+    limit: u128,
 }
 
 impl Span {
     const NONE: Span = Span {
         least: u128::MAX,
-        greatest: 0,
+        limit: 0,
     };
 
     fn holds(self, value: u128) -> bool {
-        self.least <= value && value <= self.greatest
+        self.least <= value && value <= self.limit
     }
 
-    fn with(self, value: u128) -> Span {
+    /// The span that also holds `value`, given all it holds already.
+    fn with(self, value: u128, held: impl Iterator<Item = u128>) -> Span {
+        let (least, greatest) = if value < self.least {
+            (value, held.max().map_or(value, |held| held.max(value)))
+        } else if value > self.limit {
+            (self.least, value)
+        } else {
+            return self;
+        };
+        let bits = u128::BITS - (greatest - least).leading_zeros();
+        let more = u128::MAX.checked_shr(u128::BITS - bits).unwrap_or(0);
         Span {
-            least: self.least.min(value),
-            greatest: self.greatest.max(value),
+            least,
+            limit: least.saturating_add(more),
         }
     }
 
     fn bits(self) -> usize {
-        (u128::BITS - self.greatest.saturating_sub(self.least).leading_zeros()) as usize
+        (u128::BITS - self.limit.saturating_sub(self.least).leading_zeros()) as usize
     }
 
     /// Bytes its least value takes, without the zeros in front.
@@ -214,8 +179,8 @@ type Spans = [Span; FIELDS];
 #[derive(Clone, Debug)]
 pub(crate) struct Group {
     layout: &'static Layout,
-    /// The rows as they came.
-    rows: Vec<u8>,
+    /// The rows as they came, end to end.
+    rows: Vec<u128>,
     count: usize,
     /// The row each thread begins at.
     firsts: Vec<usize>,
@@ -243,7 +208,7 @@ impl Group {
     }
 
     /// The rows as they came, end to end.
-    pub(crate) fn rows(&self) -> &[u8] {
+    pub(crate) fn rows(&self) -> &[u128] {
         &self.rows
     }
 
@@ -257,40 +222,15 @@ impl Group {
 
     /// Takes in a row, unless the group would then be more than `room`
     /// bytes or [`MOST`] rows.
-    pub(crate) fn add(&mut self, row: &[u8], room: usize) -> bool {
-        let fields = self.layout.fields;
-        let place = self.place(row);
+    pub(crate) fn add(&mut self, row: &[u128], room: usize) -> bool {
         let begins = self.begins(row);
-        let mut values = [(0, 0); FIELDS];
-        let mut same = true;
-        for (n, field) in fields.iter().enumerate() {
-            if field.per == Per::Thread && !begins {
-                // Holds whatever a thread's row says of it.
-                values[n].0 = self.spans[n].least;
-                continue;
-            }
-            let value = field.read(row);
-            same &= self.spans[n].holds(value);
-            values[n].0 = value;
-            if field.per == Per::Placed {
-                let beside = field.cut(value.wrapping_sub(place));
-                same &= self.placed[n].holds(beside);
-                values[n].1 = beside;
-            }
-        }
         let threads = self.firsts.len() + usize::from(begins);
-        if same {
+        if self.holds(row, begins) {
             if self.count == MOST || self.cost.bytes(self.count + 1, threads) > room {
                 return false;
             }
         } else {
-            let (mut spans, mut placed) = (self.spans, self.placed);
-            for (n, (value, beside)) in values.iter().enumerate().take(fields.len()) {
-                spans[n] = spans[n].with(*value);
-                if fields[n].per == Per::Placed {
-                    placed[n] = placed[n].with(*beside);
-                }
-            }
+            let (spans, placed) = self.spans_with(row, begins);
             let cost = self.cost_of(&spans, &placed);
             if self.count == MOST || cost.bytes(self.count + 1, threads) > room {
                 return false;
@@ -305,30 +245,52 @@ impl Group {
         true
     }
 
-    fn place(&self, row: &[u8]) -> u128 {
-        let place = self.layout.fields.get(PLACE);
-        place
-            .filter(|_| self.layout.threaded)
-            .map_or(0, |f| f.read(row))
+    /// Whether no field needs more bits for `row`. That is so for nearly
+    /// every row, and there are a great many of them.
+    fn holds(&self, row: &[u128], begins: bool) -> bool {
+        let fields = self.layout.fields.iter().zip(row);
+        let mut held = true;
+        for ((field, value), (span, placed)) in fields.zip(self.spans.iter().zip(&self.placed)) {
+            held &= match field.per {
+                Per::Row => span.holds(*value),
+                Per::Placed => span.holds(*value) & placed.holds(field.from_place(row, *value)),
+                Per::Thread => !begins | span.holds(*value),
+            };
+        }
+        held
+    }
+
+    fn spans_with(&self, row: &[u128], begins: bool) -> (Spans, Spans) {
+        let (mut spans, mut placed) = (self.spans, self.placed);
+        let rows = || self.rows.chunks_exact(row.len());
+        for (n, (field, value)) in self.layout.fields.iter().zip(row).enumerate() {
+            if field.per != Per::Thread || begins {
+                spans[n] = spans[n].with(*value, rows().map(|row| row[n]));
+            }
+            if field.per == Per::Placed {
+                let held = rows().map(|row| field.from_place(row, row[n]));
+                placed[n] = placed[n].with(field.from_place(row, *value), held);
+            }
+        }
+        (spans, placed)
     }
 
     /// Whether `row` begins a thread: it is another account's than the last,
     /// or its predecessor is not the last.
-    fn begins(&self, row: &[u8]) -> bool {
-        let Some(before) = self.layout.before() else {
+    fn begins(&self, row: &[u128]) -> bool {
+        if !self.layout.threaded() {
             return false;
-        };
-        let Some(start) = self.rows.len().checked_sub(self.layout.width) else {
+        }
+        let Some(start) = self.rows.len().checked_sub(row.len()) else {
             return true;
         };
         let last = &self.rows[start..];
-        let account = self.layout.fields[0].width;
-        last[..account] != row[..account] || before.read(row) != self.place(last) + 1
+        last[0] != row[0] || row[row.len() - 1] != last[PLACE] + 1
     }
 
     fn cost_of(&self, spans: &Spans, placed: &Spans) -> Cost {
         let mut cost = Cost::default();
-        if self.layout.threaded {
+        if self.layout.threaded() {
             cost.fixed = THREADS;
             cost.thread = FIRST;
         }
@@ -349,11 +311,9 @@ impl Group {
         if self.count == 0 {
             return;
         }
-        let Layout {
-            fields, threaded, ..
-        } = *self.layout;
+        let fields = self.layout.fields;
         let start = out.len();
-        if threaded {
+        if self.layout.threaded() {
             let threads = u16::try_from(self.firsts.len()).expect("no more than rows");
             out.extend_from_slice(&threads.to_le_bytes());
         }
@@ -366,53 +326,85 @@ impl Group {
             out.extend_from_slice(&[bits, len | if from_place { FROM_PLACE } else { 0 }]);
             out.extend_from_slice(&span.least.to_le_bytes()[..span.len()]);
         }
-        let mut at = (out.len() - start) * 8;
         let end = start + self.cost.bytes(self.count, self.firsts.len());
-        out.resize(end + MARGIN, 0);
-        let bytes = &mut out[start..];
-        if threaded {
+        out.reserve(end - out.len() + MARGIN);
+        let mut bits = Bits::new(out);
+        if self.layout.threaded() {
             for first in &self.firsts {
-                put(bytes, at, *first as u128, FIRST);
-                at += FIRST;
+                bits.put(*first as u128, FIRST);
             }
         }
-        let width = self.layout.width;
-        let of_threads = fields
-            .iter()
-            .zip(&spans)
-            .filter(|(f, _)| f.per == Per::Thread);
-        for (field, (span, _)) in of_threads {
-            let bits = span.bits();
-            for first in &self.firsts {
-                put(
-                    bytes,
-                    at,
-                    field.read(&self.rows[first * width..]) - span.least,
-                    bits,
-                );
-                at += bits;
+        let width = fields.len();
+        for (n, (span, _)) in spans.iter().enumerate().take(width) {
+            if fields[n].per == Per::Thread {
+                for first in &self.firsts {
+                    bits.put(self.rows[first * width + n] - span.least, span.bits());
+                }
             }
         }
-        let of_rows = fields
-            .iter()
-            .zip(&spans)
-            .filter(|(f, _)| f.per != Per::Thread);
-        for (field, (span, from_place)) in of_rows {
-            let bits = span.bits();
-            if bits == 0 {
+        for (n, (span, from_place)) in spans.iter().enumerate().take(width) {
+            let field = fields[n];
+            let wide = span.bits();
+            if field.per == Per::Thread || wide == 0 {
                 continue;
             }
             for row in self.rows.chunks_exact(width) {
-                let mut value = field.read(row);
-                if *from_place {
-                    value = field.cut(value.wrapping_sub(self.place(row)));
-                }
-                put(bytes, at, value - span.least, bits);
-                at += bits;
+                let value = if *from_place {
+                    field.from_place(row, row[n])
+                } else {
+                    row[n]
+                };
+                bits.put(value - span.least, wide);
             }
         }
-        debug_assert_eq!(start + at.div_ceil(8), end, "as reckoned");
-        out.truncate(end);
+        bits.finish();
+        debug_assert_eq!(out.len(), end, "as reckoned");
+    }
+}
+
+/// Bits on their way onto the end of some bytes.
+struct Bits<'a> {
+    out: &'a mut Vec<u8>,
+    /// Those not written yet, fewer than 64.
+    held: u64,
+    some: usize,
+}
+
+impl Bits<'_> {
+    fn new(out: &mut Vec<u8>) -> Bits<'_> {
+        Bits {
+            out,
+            held: 0,
+            some: 0,
+        }
+    }
+
+    /// Adds the low `bits` of `value`, which has no others.
+    fn put(&mut self, value: u128, bits: usize) {
+        let halves = value.to_le_bytes();
+        let half = |at: usize| u64::from_le_bytes(halves.as_chunks::<8>().0[at]);
+        let (low, high) = (half(0), half(1));
+        self.put_half(low, bits.min(64));
+        if bits > 64 {
+            self.put_half(high, bits - 64);
+        }
+    }
+
+    fn put_half(&mut self, value: u64, bits: usize) {
+        self.held |= value << self.some;
+        self.some += bits;
+        if self.some >= 64 {
+            self.out.extend_from_slice(&self.held.to_le_bytes());
+            self.some -= 64;
+            // None of it is left if it ended where the eight bytes did.
+            let left = u32::try_from(bits - self.some).unwrap_or_default();
+            self.held = value.checked_shr(left).unwrap_or_default();
+        }
+    }
+
+    fn finish(self) {
+        self.out
+            .extend_from_slice(&self.held.to_le_bytes()[..self.some.div_ceil(8)]);
     }
 }
 
@@ -426,19 +418,6 @@ fn chosen(field: Field, whole: Span, placed: Span) -> (Span, bool) {
     }
 }
 
-/// Writes the low `bits` of `value`, which has no others, `at` bits into
-/// `bytes`, where there are zeros and [`MARGIN`] bytes to spare.
-fn put(bytes: &mut [u8], at: usize, value: u128, bits: usize) {
-    if bits > 64 {
-        put(bytes, at, value & u128::from(u64::MAX), 64);
-        return put(bytes, at + 64, value >> 64, bits - 64);
-    }
-    let there = bytes[at / 8..]
-        .first_chunk_mut::<16>()
-        .expect("the margin is as long");
-    *there = (u128::from_le_bytes(*there) | value << (at % 8)).to_le_bytes();
-}
-
 /// Reads `bits` bits from `at` bits into `bytes`.
 fn get(bytes: &[u8], at: usize, bits: usize) -> u128 {
     if bits == 0 {
@@ -448,6 +427,12 @@ fn get(bytes: &[u8], at: usize, bits: usize) -> u128 {
         return get(bytes, at, 64) | get(bytes, at + 64, bits - 64) << 64;
     }
     let from = &bytes[at / 8..];
+    // Eight bytes hold all of it unless it is very wide.
+    if bits <= 57
+        && let Some(word) = from.first_chunk::<8>()
+    {
+        return u128::from(u64::from_le_bytes(*word) >> (at % 8) & ((1 << bits) - 1));
+    }
     let word = from.first_chunk::<16>().copied().unwrap_or_else(|| {
         let mut word = [0; 16];
         word[..from.len()].copy_from_slice(from);
@@ -505,7 +490,7 @@ impl View {
             return Some(view);
         }
         let mut rest = bytes;
-        if layout.threaded {
+        if layout.threaded() {
             let (threads, after) = rest.split_first_chunk::<THREADS>()?;
             view.threads = usize::from(u16::from_le_bytes(*threads));
             rest = after;
@@ -518,7 +503,7 @@ impl View {
             column.bits = usize::from(*bits);
             column.from_place = len & FROM_PLACE != 0;
             let (least, after) = after.split_at_checked(usize::from(len & !FROM_PLACE))?;
-            if column.bits > 8 * field.width || least.len() > field.width {
+            if column.bits > 8 * field.width || least.len() > 16 {
                 return None;
             }
             let mut word = [0; 16];
@@ -528,7 +513,7 @@ impl View {
         }
         let mut at = (bytes.len() - rest.len()) * 8;
         view.first = at;
-        if layout.threaded {
+        if layout.threaded() {
             at += view.threads * FIRST;
         }
         for threads in [true, false] {
@@ -576,55 +561,85 @@ impl View {
     }
 
     /// Reads row `at` of the group in `bytes` into `row`.
-    pub(crate) fn read(&mut self, bytes: &[u8], at: usize, row: &mut [u8]) {
-        let fields = self.layout.fields;
-        let (mut thread, mut place, mut continues) = (0, 0, None);
-        if self.layout.threaded {
-            thread = self.thread_of(bytes, at);
-            let column = self.columns[PLACE];
-            place = column.get(bytes, at);
-            if at > self.first(bytes, thread) {
-                continues = Some(column.get(bytes, at - 1).wrapping_add(1));
+    pub(crate) fn read(&mut self, bytes: &[u8], at: usize, row: &mut [u128]) {
+        let columns = &self.columns;
+        if !self.layout.threaded() {
+            for (value, column) in row.iter_mut().zip(columns) {
+                *value = column.get(bytes, at);
+            }
+            return;
+        }
+        let place = columns[PLACE].get(bytes, at);
+        let last = row.len() - 1;
+        for ((value, column), field) in row.iter_mut().zip(columns).zip(self.layout.fields) {
+            if field.per != Per::Thread {
+                let found = column.get(bytes, at);
+                *value = if column.from_place {
+                    field.cut(found.wrapping_add(place))
+                } else {
+                    found
+                };
             }
         }
-        for (n, (field, column)) in fields.iter().zip(&self.columns).enumerate() {
-            let value = match field.per {
-                Per::Thread if n > 0 && continues.is_some() => continues.unwrap_or_default(),
-                Per::Thread => column.get(bytes, thread),
-                Per::Row => column.get(bytes, at),
-                Per::Placed => {
-                    let value = column.get(bytes, at);
-                    if column.from_place {
-                        value.wrapping_add(place)
-                    } else {
-                        value
-                    }
+        let thread = self.thread_of(bytes, at);
+        row[0] = self.columns[0].get(bytes, thread);
+        row[last] = if at > self.first(bytes, thread) {
+            self.columns[PLACE].get(bytes, at - 1) + 1
+        } else {
+            self.columns[last].get(bytes, thread)
+        };
+    }
+
+    /// Reads every row, end to end, a field at a time.
+    pub(crate) fn read_all(&self, bytes: &[u8], rows: &mut Vec<u128>) {
+        let fields = self.layout.fields;
+        let width = fields.len();
+        rows.clear();
+        rows.resize(self.rows * width, 0);
+        for (n, column) in self.columns.iter().enumerate().take(width) {
+            if fields[n].per == Per::Thread {
+                continue;
+            }
+            let values = rows.iter_mut().skip(n).step_by(width);
+            if column.bits == 0 {
+                values.for_each(|value| *value = column.least);
+            } else {
+                for (at, value) in values.enumerate() {
+                    *value = column.get(bytes, at);
                 }
-            };
-            field.write(value, row);
+            }
+            if column.from_place {
+                for row in rows.chunks_exact_mut(width) {
+                    row[n] = fields[n].cut(row[n].wrapping_add(row[PLACE]));
+                }
+            }
+        }
+        for thread in 0..self.threads {
+            let account = self.columns[0].get(bytes, thread);
+            let mut before = self.columns[width - 1].get(bytes, thread);
+            let (from, to) = (self.first(bytes, thread), self.first(bytes, thread + 1));
+            let of = rows.get_mut(from * width..to * width).unwrap_or_default();
+            for row in of.chunks_exact_mut(width) {
+                row[0] = account;
+                row[width - 1] = before;
+                before = row[PLACE] + 1;
+            }
         }
     }
 
-    /// How many rows come before `key`, or up to it if `including`.
-    pub(crate) fn below(&mut self, bytes: &[u8], key: &[u8], including: bool) -> usize {
-        let wanted = self.layout.fields[0].read(key);
+    /// How many rows have a key up to `key`.
+    pub(crate) fn up_to(&self, bytes: &[u8], key: &[u128]) -> usize {
+        let wanted = key[0];
         let column = self.columns[0];
-        if !self.layout.threaded {
-            return first_not(0, self.rows, |n| {
-                let found = column.get(bytes, n);
-                found < wanted || including && found == wanted
-            });
+        if !self.layout.threaded() {
+            return first_not(0, self.rows, |n| column.get(bytes, n) <= wanted);
         }
         // An account may have several threads, one after the other.
         let from = first_not(0, self.threads, |n| column.get(bytes, n) < wanted);
         let to = first_not(from, self.threads, |n| column.get(bytes, n) == wanted);
-        let place = self.layout.fields[PLACE].read(key);
         let places = self.columns[PLACE];
         let (first, last) = (self.first(bytes, from), self.first(bytes, to));
-        first_not(first, last, |n| {
-            let found = places.get(bytes, n);
-            found < place || including && found == place
-        })
+        first_not(first, last, |n| places.get(bytes, n) <= key[PLACE])
     }
 }
 
@@ -647,41 +662,40 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    const PLAIN: Layout = Layout::of(
-        &Layout::list(
-            [
-                (16, Per::Row),
-                (1, Per::Row),
-                (2, Per::Row),
-                (4, Per::Row),
-                (8, Per::Row),
-                (16, Per::Row),
-            ],
-            1,
-        ),
-        false,
-    );
-    const THREADED: Layout = Layout::of(
-        &Layout::list(
-            [
-                (16, Per::Thread),
-                (8, Per::Row),
-                (16, Per::Placed),
-                (8, Per::Placed),
-                (16, Per::Row),
-                (8, Per::Thread),
-            ],
-            2,
-        ),
-        true,
-    );
+    const PLAIN: Layout = Layout {
+        keys: 1,
+        fields: &[
+            Field::new(16, Per::Row),
+            Field::new(1, Per::Row),
+            Field::new(2, Per::Row),
+            Field::new(4, Per::Row),
+            Field::new(8, Per::Row),
+            Field::new(16, Per::Row),
+        ],
+    };
+    const THREADED: Layout = Layout {
+        keys: 2,
+        fields: &[
+            Field::new(16, Per::Thread),
+            Field::new(8, Per::Row),
+            Field::new(16, Per::Placed),
+            Field::new(8, Per::Placed),
+            Field::new(16, Per::Row),
+            Field::new(8, Per::Thread),
+        ],
+    };
+
+    fn cut(layout: &Layout, values: &[u128]) -> Vec<u128> {
+        let fields = layout.fields.iter().zip(values);
+        fields.map(|(field, value)| field.cut(*value)).collect()
+    }
 
     /// Writes `rows` in groups of at most `room` bytes and reads them back.
-    fn there_and_back(layout: &'static Layout, rows: &[Vec<u8>], room: usize) {
+    fn there_and_back(layout: &'static Layout, rows: &[Vec<u128>], room: usize) {
         let mut group = Group::new(layout);
-        let mut written: Vec<(Vec<u8>, Vec<Vec<u8>>)> = Vec::new();
+        let mut written: Vec<(Vec<u8>, Vec<Vec<u128>>)> = Vec::new();
         let mut held = Vec::new();
-        let mut seal = |group: &mut Group, held: &mut Vec<Vec<u8>>| {
+        let mut seal = |group: &mut Group, held: &mut Vec<Vec<u128>>| {
             // Not at the start, and with something after it.
             let mut out = vec![7; 3];
             group.write(&mut out);
@@ -702,7 +716,10 @@ mod tests {
             let bytes = &bytes[3..];
             let mut view = View::of(bytes, layout, held.len()).unwrap();
             assert_eq!(view.len(), bytes.len() - 5);
-            let mut row = vec![0; layout.width()];
+            let mut all = vec![9];
+            view.read_all(bytes, &mut all);
+            assert_eq!(all, held.concat());
+            let mut row = vec![0; layout.fields.len()];
             // On, back, and all over the place.
             let all = 0..held.len();
             let jumps = all.clone().map(|n| n * 7919 % held.len().max(1));
@@ -710,24 +727,13 @@ mod tests {
                 view.read(bytes, at, &mut row);
                 assert_eq!(row, held[at]);
             }
-            let key = layout
-                .fields
-                .iter()
-                .filter(|f| f.big)
-                .map(|f| f.width)
-                .sum();
             for at in all {
-                let near = |by: i8| {
-                    let mut key = held[at][..key].to_vec();
+                for by in [0, 1, -1] {
+                    let mut key = held[at][..layout.keys].to_vec();
                     let last = key.last_mut().unwrap();
-                    *last = last.wrapping_add_signed(by);
-                    key
-                };
-                for wanted in [near(0), near(1), near(-1)] {
-                    let less = held.iter().filter(|r| r[..key] < wanted[..]).count();
-                    let up_to = held.iter().filter(|r| r[..key] <= wanted[..]).count();
-                    assert_eq!(view.below(bytes, &wanted, false), less);
-                    assert_eq!(view.below(bytes, &wanted, true), up_to);
+                    *last = last.saturating_add_signed(by);
+                    let up_to = held.iter().filter(|r| r[..layout.keys] <= key[..]).count();
+                    assert_eq!(view.up_to(bytes, &key), up_to);
                 }
             }
         }
@@ -749,18 +755,9 @@ mod tests {
             rows in proptest::collection::vec(proptest::collection::vec(some_number(), 6), 0..80),
             room in 100usize..2000,
         ) {
-            let mut rows: Vec<_> = rows
-                .into_iter()
-                .map(|values| {
-                    let mut row = vec![0; PLAIN.width()];
-                    for (field, value) in PLAIN.fields.iter().zip(values) {
-                        field.write(field.cut(value), &mut row);
-                    }
-                    row
-                })
-                .collect();
+            let mut rows: Vec<_> = rows.iter().map(|row| cut(&PLAIN, row)).collect();
             rows.sort();
-            rows.dedup_by(|a, b| a[..16] == b[..16]);
+            rows.dedup_by_key(|row| row[0]);
             there_and_back(&PLAIN, &rows, room);
         }
 
@@ -789,12 +786,7 @@ mod tests {
                     };
                     last = Some((account, place));
                     let (id, at) = if how < 5 { (place * 3 + 1, place + 9) } else { (id, at) };
-                    let values = [account, place, id, at, amount, before];
-                    let mut row = vec![0; THREADED.width()];
-                    for (field, value) in THREADED.fields.iter().zip(values) {
-                        field.write(field.cut(value), &mut row);
-                    }
-                    row
+                    cut(&THREADED, &[account, place, id, at, amount, before])
                 })
                 .collect();
             there_and_back(&THREADED, &rows, room);
@@ -807,11 +799,12 @@ mod tests {
         ) {
             for layout in [&PLAIN, &THREADED] {
                 if let Some(mut view) = View::of(&bytes, layout, rows) {
-                    let mut row = vec![0; layout.width()];
+                    let mut row = vec![0; layout.fields.len()];
                     for at in 0..rows {
                         view.read(&bytes, at, &mut row);
                     }
-                    view.below(&bytes, &row, true);
+                    view.up_to(&bytes, &row);
+                    view.read_all(&bytes, &mut row);
                 }
             }
         }
@@ -820,12 +813,11 @@ mod tests {
     #[test]
     fn what_all_rows_share_takes_no_room() {
         let mut group = Group::new(&PLAIN);
-        let mut row = vec![3; PLAIN.width()];
-        for n in 0..1024u128 {
-            row[..16].copy_from_slice(&(n + (9 << 90)).to_be_bytes());
-            assert!(group.add(&row, usize::MAX));
+        let row = |n: u128| [n + (9 << 90), 3, 3, 3, 3, 3];
+        for n in 0..1024 {
+            assert!(group.add(&row(n), usize::MAX));
         }
-        assert!(!group.add(&row, usize::MAX), "a group ends somewhere");
+        assert!(!group.add(&row(1024), usize::MAX), "a group ends somewhere");
         let mut out = Vec::new();
         group.write(&mut out);
         // Ten bits for each identifier, and what is said once.
