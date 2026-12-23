@@ -36,6 +36,10 @@ Since then:
   journal with an older build: it would take the new frames for a torn
   tail and cut them off.
 - `laicai sim` runs a seed per core.
+- The operating manual moved from the README to `docs/RUNNING.md`.
+- The published time for a call, 35 µs, is withdrawn. Logging who asked
+  what added about 19 µs to each on the machine where both were measured;
+  `docs/BENCHMARKS.md` has the figures.
 - The ledger is raced against TigerBeetle, SQLite and PostgreSQL, each
   through its native client (`scripts/race`). The earlier ledger figures,
   which drove the databases from Python, are withdrawn.
@@ -181,8 +185,8 @@ Since then:
 - `laicai report`: a client's cash and units for any day, as the book
   knew them at any moment, with what was restated since.
 - `laicai reproduce`: an archived answer asked again of the books as they
-  stood, from the journal, and compared. The simulator does it to its own
-  answers at the end of every run.
+  stood, from the journal, and compared. The simulator does it to a
+  sample of its own answers at the end of every run.
 - Machine-checked proofs, with Kani, of the book's arithmetic, of
   rounding, and of the verifiers behind receipts and witnesses.
   `scripts/prove.sh` runs them and `scripts/prove_gates.py` shows they

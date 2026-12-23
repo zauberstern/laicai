@@ -49,9 +49,14 @@ pub(crate) fn report(args: &[String]) -> Result<(), String> {
             d / 100 % 100,
             d % 100
         )),
-        known_at.map_or("as known now".to_owned(), |t| format!(
-            "as known when the book's clock read {t}"
-        )),
+        match known_at {
+            None => "as known now".to_owned(),
+            Some(t) if t <= book.clock() => format!("as known when the book's clock read {t}"),
+            Some(t) => format!(
+                "as known now: the book's clock reads {} and has not reached {t}, so this may still change",
+                book.clock()
+            ),
+        },
     );
     // Without a day, whatever was booked since counts, and a new booking
     // restates nothing.
@@ -90,7 +95,8 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
         key,
         payload,
         before,
-        at: issued_at,
+        signed_at,
+        at,
     } = past::archived(&bytes, wanted)
         .ok_or_else(|| format!("{path}: holds {} entries, numbered from 0", audit.entries))?;
     let answer: Value =
@@ -124,13 +130,23 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
         pseudonyms,
     };
     let asked = format!("`{}` for client {}", question.tool.name(), question.cell.0);
-    match past::reproduce(world, &commands, &question, issued_at, &answer, &keys) {
-        Again::Same { commands, except } => {
-            println!("entry {wanted}, {asked}, signed at {issued_at}");
+    match past::reproduce(world, &commands, &question, at, &answer, &keys) {
+        Again::Same {
+            commands,
+            except,
+            late,
+        } => {
+            println!("entry {wanted}, {asked}, signed at {signed_at}");
             println!("reproduced: the books after {commands} commands give the same answer");
             if !except.is_empty() {
                 let except = except.join("` and `");
                 println!("(but for `{except}`: about the run and not about the books)");
+            }
+            if late {
+                println!(
+                    "but by then the book's clock had passed {at}: either the machine's clock had \
+                     been set back, or this answer is not from when its signature says"
+                );
             }
             Ok(())
         }
@@ -146,8 +162,8 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
             ))
         }
         Again::TooEarly => Err(format!(
-            "the journal ends before {issued_at}, when entry {wanted} was signed; it is not the \
-             whole journal, or not this archive's"
+            "the journal ends before {at}, a time the log had reached when entry {wanted} was \
+             signed; it is not the whole journal, or not this archive's"
         )),
         Again::NotFromTheBooks => Err(format!(
             "`{}` answers from what its session had been told, not from the books alone, so the \

@@ -51,6 +51,7 @@ main > section { padding-block: clamp(3rem, 7vw, 5rem); }
 .ledger td { padding: 1rem; vertical-align: top; border-bottom: 1px solid var(--copper-light); }
 .ledger td:first-child { width: 55%; border-right: 2px solid var(--umber); }
 .ledger td:last-child { color: var(--umber); font-size: 1rem; }
+main > .tenants { padding-top: 0; }
 
 .figures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 2rem 0; padding: 1.25rem 0; border-block: 1px solid var(--copper-light); }
 .figures div { text-align: center; }
@@ -71,6 +72,7 @@ main > section { padding-block: clamp(3rem, 7vw, 5rem); }
 .check output { display: block; min-height: 1.65em; margin-top: 1rem; font-weight: 600; color: var(--umber); }
 .check output[data-holds="false"] { color: var(--brick); }
 
+.begin h2:not(:first-child) { margin-top: 2.5rem; }
 .begin pre { background: #EFE8DC; padding: 1.25rem; overflow-x: auto; border-left: 2px solid var(--copper); font-size: 1rem; line-height: 1.7; }
 
 footer { display: flex; gap: 1rem; align-items: center; justify-content: center; padding: 2.5rem 1.25rem 3rem; color: var(--stone); font-size: .95rem; border-top: 1px solid var(--copper-light); }

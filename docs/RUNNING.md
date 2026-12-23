@@ -1,0 +1,223 @@
+# Running laicai
+
+What an operator does, roughly in the order they do it. The
+[README](../README.md) says what for, and the
+[threat model](THREAT_MODEL.md) what is left to you.
+
+## Keys and a first agent
+
+```sh
+cargo install --path crates/laicai
+
+# where capabilities are made: the seed that signs them, 64 hex digits
+export LAICAI_ISSUER_SEED=…
+laicai issuer-key              # the public half, for the server
+TOKEN=$(laicai token --cell 1 --tools nav,exposure,transactions,verify_claims --ttl 3600)
+
+# where agents connect: the public half, and two seeds of the server's own
+export LAICAI_ISSUER_PUBLIC=… LAICAI_NOTARY_SEED=… LAICAI_PSEUDONYM_SEED=…
+claude mcp add laicai -- laicai serve --token "$TOKEN" --archive answers.log
+```
+
+A server that is given the issuer's seed does not start: whoever broke
+into it could sign themselves a capability for anything. Any MCP client works;
+the [README](../README.md#plugging-in-an-agent) lists the tools.
+
+## Many agents
+
+The above is one agent over stdio. For many, run a server and hand each agent
+its own token as a bearer credential:
+
+```sh
+laicai serve --listen 127.0.0.1:7878 --archive answers.log --journal books.journal
+```
+
+It speaks plain HTTP on loopback and expects whatever fronts it to hold
+the certificate ([why](decisions/0011-one-writer-many-agents.md)).
+`/metrics` is there for Prometheus and `laicai load` for curiosity.
+There is a [`Dockerfile`](../Dockerfile) and a hardened
+[systemd unit](../packaging/laicai.service) for keeping it running.
+
+## Taking a capability back
+
+A capability can be taken back before it expires. The server looks at the
+list before every request, and serves nobody while it cannot read it:
+
+```sh
+touch revoked
+laicai serve --listen 127.0.0.1:7878 --revoked revoked …
+laicai revoke --revoked revoked --token "$TOKEN"     # this one, or the id `token` printed
+laicai revoke --revoked revoked --holder copilot     # everything made out to an agent
+```
+
+## Company login
+
+People and agents can also come in by your company's own login. laicai is
+then what OAuth calls a resource server: a client that arrives without a
+token is told which provider to ask, as the
+[MCP specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+has it, and your rules turn a group into a client and a list of tools:
+
+```sh
+laicai serve --listen 127.0.0.1:7878 --sso sso.json …
+```
+
+[`examples/sso.json`](../examples/sso.json) has the shape Entra needs. The
+provider's public keys are a file too, read again when it changes; laicai
+does not fetch them itself, so give that to cron, writing to a temporary
+name and moving it into place. A login for several clients picks one with
+`/mcp/2`. The token an agent calls tools with never opens `/review`,
+whoever it belongs to. RS256, ES256 and EdDSA are understood. We have
+tested against a provider of our own making and not yet against Entra,
+Okta or Keycloak.
+
+## Your own policy
+
+Who may do what is a Cedar policy, and you can bring your own. Whatever
+it says, agents never post, nobody approves their own proposal and nobody
+reaches a client who is not theirs:
+
+```sh
+laicai policy > rules.cedar           # the shipped rules, to start from
+laicai check-policy rules.cedar       # who may do what under them
+laicai serve --listen 127.0.0.1:7878 --policy rules.cedar …
+```
+
+## The review queue
+
+What agents propose waits for a person, and the person needs a token of
+their own. It opens no tool, and an agent's token decides nothing:
+
+```sh
+BEN=$(laicai token --cell 1 --reviewer ben)
+curl -H "Authorization: Bearer $BEN" localhost:7878/review
+curl -H "Authorization: Bearer $BEN" localhost:7878/review \
+     -d '{"reservation": 7, "decision": "approve", "reviewed": true}'
+```
+
+## Other vendors' servers
+
+Other servers your agent uses can sit behind the same log:
+
+```sh
+laicai proxy --pin -- some-vendor-mcp > pins.json     # read it, keep what you approve
+laicai proxy --pins pins.json --archive vendor.log -- some-vendor-mcp
+```
+
+The agent then sees a vendor's tool only while its definition is the one
+you approved, byte for byte. A description that grows a second sentence
+next month stops being listed, and the log says which.
+
+Several servers, for several agents, go behind laicai's own. They then
+share its address, tokens, log and review queue:
+
+```sh
+laicai serve --listen 127.0.0.1:7878 --servers servers.json …
+```
+
+[`examples/servers.json`](../examples/servers.json) shows the file. It says
+which clients and agents a server is for and gives each tool its pin, as
+`laicai proxy --pin` prints it, and a rule: `allow`, or `review` for a
+call that a person should see first. The agent finds the tools as
+`prices__quote` and `mail__send`. A held call shows up in `/review`
+beside the bookings:
+
+```sh
+curl -H "Authorization: Bearer $BEN" localhost:7878/review \
+  -d '{"call": 41, "decision": "release", "reviewed": true}'
+```
+
+The agent repeats it, and that call goes out once. A slow vendor holds up
+only those who called it. Servers are run as commands and spoken to over
+stdio; for a remote one, give the command of a bridge.
+
+## Your own office
+
+Without `--office` it serves the fictional demo office. With it, it
+serves the office in a file: clients, their opening cash and holdings,
+instruments, and what the funds among them hold. It goes on with what
+came after: the lines of the custodians' statements, memos and all, and
+the notices they sent. What third parties wrote in either reaches an
+agent only as a handle.
+[`examples/office.json`](../examples/office.json) is the demo office in
+that format, and the reader is strict: amounts are strings, an unknown
+key is an error, and every error names its place. A client whose assets
+sit at several banks lists them bank by bank;
+[`examples/three-banks.json`](../examples/three-banks.json) is a family
+with three, one of them in dollars, a buyout fund part-way through its
+life, a young fund under water and a farm nobody has valued.
+
+```sh
+laicai check-office examples/office.json
+laicai serve --listen 127.0.0.1:7878 --office examples/office.json \
+    --archive answers.log --journal books.journal
+```
+
+A line added at the end of a client's `transactions` is booked at the next
+start; a notice under `documents` is not booked until an agent proposes
+it and a person agrees. Turning a custodian's export into that file is
+yours to write, for now.
+
+## What an auditor runs
+
+With the notary's public key and copies of the two files, an auditor can
+run:
+
+```sh
+laicai verify-log answers.log --notary <public key>
+laicai read-log answers.log --notary <public key> --agent copilot
+laicai witness answers.log --notary <public key> --state witness.state
+laicai check-journal books.journal --archive answers.log --notary <public key>
+```
+
+`read-log` prints who asked what, for which client, and what they were
+told. `witness` is for an auditor who wants to be sure they are being
+shown the same history as everyone else. `check-journal` replays a
+journal without touching it and prints one digest for the whole book.
+Both files only ever grow, so a backup is a copy, and a copy is good when
+these commands say of it what they say of the original.
+
+And when somebody asks about a figure from last spring, the books can be
+asked again as they stood. `reproduce` takes an archived answer, replays
+the journal to the moment it was signed and puts the same question;
+`report` gives what a client held on a day, as known then, and says what
+has been restated since. `read-log` numbers the entries:
+
+```sh
+laicai reproduce answers.log --entry 2 --notary <public key> --journal books.journal
+laicai report --journal books.journal --cell 1 --on 2026-03-31 --known-at 2026-04-01
+```
+
+Prices are not in the journal, so give both the `--office` file that was
+being served. If a price the answer rests on has changed since,
+`reproduce` fails and shows both answers.
+
+## A standby copy
+
+A second machine can keep a standby copy that grows only by what it
+has checked: the journal must replay, the archive must audit, and both
+must still begin with what was copied before.
+
+```sh
+laicai follow --journal books.journal --archive answers.log \
+    --notary <public key> --to /var/lib/laicai-standby --every 5
+```
+
+## Working a figure out again
+
+A receipt proves what was said. To prove it was *right*, an auditor can
+work the figure out again from what each bank and price source signed,
+with nothing of laicai's but the arithmetic:
+
+```sh
+laicai recheck examples/recheck/pack.json --trust examples/recheck/trust.json
+```
+
+The claim can come from any system. A bank the client listed and the pack
+left out is a refusal. This needs signed inputs, which you will have to
+ask for; [what it shows and what it cannot](concepts/recheck.md) is
+one page. [`site/recheck.js`](../site/recheck.js) does the same in another
+language, so that one program need not be believed.
+
+A single receipt needs none of this: [`site/verify.js`](../site/verify.js)
+checks one in a browser, against nothing but the notary's public key.
