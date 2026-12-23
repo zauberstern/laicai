@@ -528,3 +528,45 @@ fn a_digest_tells_two_books_apart_and_nothing_else() {
     );
     assert_ne!(book(&told), book(&[open, pay(8, 100, 2), pay(7, 50, 3)]));
 }
+
+/// However they are numbered, and the more so if in turn.
+#[test]
+fn accounts_come_in_order_whatever_order_they_were_opened_in() {
+    let orders: [&[u128]; 5] = [
+        &[1, 2, 3, 4, 5],
+        &[5, 4, 3, 2, 1],
+        &[3, 4, 9, 1, 5, 10, 11, 2],
+        &[7],
+        &[],
+    ];
+    for order in orders {
+        let mut book = Book::new();
+        for (now, id) in (1..).zip(order) {
+            let account = Account::new(
+                AccountId(*id),
+                CellId(1),
+                Ledger::currency(Currency::EUR),
+                1,
+            );
+            let accounts = vec![account];
+            assert!(
+                book.execute(&Command::CreateAccounts { now, accounts })
+                    .account_errors
+                    .is_empty()
+            );
+        }
+        let mut sorted = order.to_vec();
+        sorted.sort_unstable();
+        assert!(book.accounts().map(|a| &a.id.0).eq(&sorted));
+        for from in 0..12 {
+            for to in from..12 {
+                let found = book.accounts_between(AccountId(from)..=AccountId(to));
+                let meant = sorted.iter().filter(|id| (from..=to).contains(id));
+                assert!(
+                    found.map(|a| &a.id.0).eq(meant),
+                    "{from} to {to} of {order:?}"
+                );
+            }
+        }
+    }
+}

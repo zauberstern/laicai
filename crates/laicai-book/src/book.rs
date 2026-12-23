@@ -150,7 +150,10 @@ pub struct Book {
 struct Accounts {
     rows: Rows<Held>,
     index: Index,
-    /// Their order. Only opening an account changes it.
+    /// How many of the first rows are in id order already, which is all of
+    /// them after a restart and where numbers are given out in turn.
+    sorted: usize,
+    /// The order of the others. Only opening an account changes it.
     ordered: BTreeMap<AccountId, usize>,
     /// The accounts that changed in this stretch, if anybody will want to
     /// know.
@@ -182,8 +185,7 @@ impl Accounts {
                 touched: 0,
             });
         }
-        let places = all.rows.iter().enumerate();
-        all.ordered = places.map(|(at, held)| (held.account.id, at)).collect();
+        all.sorted = count;
         all
     }
 
@@ -201,7 +203,11 @@ impl Accounts {
         let touched = self.stretch;
         let at = self.rows.push(Held { account, touched });
         self.index.insert(self.index.hash(id.0), at);
-        self.ordered.insert(id, at);
+        if self.sorted == at && (at == 0 || self.rows[at - 1].account.id < id) {
+            self.sorted += 1;
+        } else {
+            self.ordered.insert(id, at);
+        }
         self.touched.iter_mut().for_each(|all| all.push(at));
     }
 
@@ -217,9 +223,34 @@ impl Accounts {
         std::mem::replace(&mut held.account, account)
     }
 
-    /// Every account, in id order.
-    fn iter(&self) -> impl Iterator<Item = &Account> {
-        self.ordered.values().map(|at| &self.rows[*at].account)
+    /// The accounts whose ids lie in `ids`, in id order.
+    fn between(&self, ids: core::ops::RangeInclusive<AccountId>) -> impl Iterator<Item = &Account> {
+        let from = self.sorted_below(|id| id < *ids.start());
+        let to = self.sorted_below(|id| id <= *ids.end());
+        let mut sorted = (from..to).peekable();
+        let mut others = self.ordered.range(ids).peekable();
+        std::iter::from_fn(move || {
+            let at = match (sorted.peek(), others.peek()) {
+                (Some(at), Some((id, _))) if self.rows[*at].account.id < **id => sorted.next(),
+                (_, Some(_)) => others.next().map(|(_, at)| *at),
+                (_, None) => sorted.next(),
+            };
+            at.map(|at| &self.rows[at].account)
+        })
+    }
+
+    /// How many of the sorted rows come before the first whose id is not `low`.
+    fn sorted_below(&self, low: impl Fn(AccountId) -> bool) -> usize {
+        let (mut from, mut to) = (0, self.sorted);
+        while from < to {
+            let middle = usize::midpoint(from, to);
+            if low(self.rows[middle].account.id) {
+                from = middle + 1;
+            } else {
+                to = middle;
+            }
+        }
+        from
     }
 }
 
@@ -780,7 +811,7 @@ impl Book {
         let mut h = Domain::Book.hasher();
         h.update(&self.clock.to_le_bytes());
         h.update(&(self.accounts.rows.len() as u64).to_le_bytes());
-        for a in self.accounts.iter() {
+        for a in self.accounts() {
             h.update(&a.id.0.to_le_bytes());
             h.update(&a.cell.0.to_le_bytes());
             h.update(&a.ledger.0.to_le_bytes());
@@ -960,13 +991,13 @@ impl Book {
         &self,
         ids: core::ops::RangeInclusive<AccountId>,
     ) -> impl Iterator<Item = &Account> {
-        let places = self.accounts.ordered.range(ids);
-        places.map(|(_, at)| &self.accounts.rows[*at].account)
+        self.accounts.between(ids)
     }
 
     /// Every account, in id order.
     pub fn accounts(&self) -> impl Iterator<Item = &Account> {
-        self.accounts.iter()
+        self.accounts
+            .between(AccountId(u128::MIN)..=AccountId(u128::MAX))
     }
 
     /// Settled movements, in the order the book learned of them.
@@ -1025,7 +1056,7 @@ impl Book {
     /// credits.
     pub(crate) fn moved(&self) -> BTreeMap<AccountId, (u128, u128)> {
         let mut moved: BTreeMap<AccountId, (u128, u128)> = BTreeMap::new();
-        for id in self.accounts.ordered.keys() {
+        for Account { id, .. } in self.accounts() {
             let of = moved.entry(*id).or_default();
             for p in self.postings_of(*id) {
                 of.0 += if p.debit == *id { p.amount } else { 0 };
@@ -1048,7 +1079,7 @@ impl Book {
                 reserved.entry(t.credit).or_default().1 += t.amount;
             }
         }
-        for a in self.accounts.iter() {
+        for a in self.accounts() {
             let s = by_ledger.entry(a.ledger).or_default();
             s[0].add(a.debits_posted);
             s[1].add(a.credits_posted);
