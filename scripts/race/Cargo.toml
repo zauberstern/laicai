@@ -1,0 +1,23 @@
+# Not a member of the workspace: the engines raced here are nobody's
+# dependencies but the race's, and none of them reaches Cargo.lock.
+[workspace]
+
+[package]
+name = "race"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+laicai-book = { path = "../../crates/laicai-book" }
+laicai-core = { path = "../../crates/laicai-core" }
+postgres = "0.19"
+rusqlite = { version = "0.44", features = ["bundled"] }
+# The client must not be newer than the server: scripts/race/run.py fetches
+# the same version.
+tigerbeetle = "=0.18.2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+overflow-checks = true

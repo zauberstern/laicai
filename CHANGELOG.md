@@ -34,6 +34,9 @@ Since then:
   journal with an older build: it would take the new frames for a torn
   tail and cut them off.
 - `laicai sim` runs a seed per core.
+- The ledger is raced against TigerBeetle, SQLite and PostgreSQL, each
+  through its native client (`scripts/race`). The earlier ledger figures,
+  which drove the databases from Python, are withdrawn.
 - `serve --listen`: MCP over HTTP for many agents, a session each over
   one ledger and one log, with `/metrics` and `/healthz`; `laicai load`
   to measure it.
@@ -67,8 +70,7 @@ Since then:
   asked through the same door as any call, so a session without one of
   them does not get it by asking for the page.
 - laicai beside DuckDB, SQLite and PostgreSQL on public data: a quarter
-  of the SEC's fund filings for look-through, PaySim's transfers for the
-  ledger. `scripts/real/bench.sh` downloads, prepares, runs and redraws.
+  of the SEC's fund filings for look-through. `scripts/real/bench.sh` downloads, prepares, runs and redraws.
   Results, method and the round laicai loses are in
   `docs/BENCHMARKS.md`.
 - What the real filings found. Two funds that own each other: a cycle

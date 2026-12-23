@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Races four ledgers on the same transfers, each through its native client.
+
+    scripts/race/run.py [--rounds 5] [--dir target/race-data] [--file transfers.tsv]
+
+laicai is linked in, SQLite is linked in, PostgreSQL and TigerBeetle are
+servers on this machine. The client is one Rust program for all four
+(src/main.rs), and a client has one batch in flight at a time. No engine may
+acknowledge a batch before it is on the disk. After each round the engine
+is killed, started again, timed until it answers, and its balances are held
+to the other three.
+
+TigerBeetle runs as a cluster of one replica: its log and its storage, and
+none of the replication it is built for. It needs Linux and direct I/O. It
+runs a second time with four clients, because it works on several requests
+at once and one client never sends it more than one.
+
+Rounds are interleaved and each starts with a different engine; the first
+is thrown away. Needs a Rust toolchain, Linux and a Postgres. Close
+everything else first. Writes <dir>/results.json; report.py draws it.
+"""
+
+import argparse
+import glob
+import json
+import os
+import pathlib
+import platform
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+import zipfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+RACE = ROOT / "target" / "race" / "release" / "race"
+TIGERBEETLE = "0.18.2"
+# TigerBeetle's largest batch, and what is posted and to how many accounts.
+FULL = 8_189
+WORKLOADS = {
+    "spread": {"kind": "spread", "accounts": 1_000_000, "transfers": 245 * FULL, "batch": FULL},
+    "hot": {"kind": "hot", "accounts": 10_000, "transfers": 122 * FULL, "batch": FULL},
+    "hundred": {"kind": "hot", "accounts": 10_000, "transfers": 40_000, "batch": 100},
+    "single": {"kind": "hot", "accounts": 10_000, "transfers": 1_000, "batch": 1},
+}
+
+
+def tigerbeetle(directory):
+    """The server binary, fetched once."""
+    binary = directory / "bin" / "tigerbeetle"
+    if not binary.exists():
+        arch = {"x86_64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}[platform.machine()]
+        url = f"https://github.com/tigerbeetle/tigerbeetle/releases/download/{TIGERBEETLE}/tigerbeetle-{arch}-linux.zip"
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        archive, _ = urllib.request.urlretrieve(url, directory / "bin" / "tigerbeetle.zip")
+        with zipfile.ZipFile(archive) as z:
+            z.extract("tigerbeetle", binary.parent)
+        binary.chmod(0o755)
+    return binary
+
+
+class Embedded:
+    """An engine that lives in the client."""
+
+    clients = 1
+
+    def __init__(self, name, directory):
+        self.name, self.dir = name, directory / name
+        self.place = str(self.dir / "data")
+
+    def fresh(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+        self.dir.mkdir(parents=True)
+
+    def start(self):
+        pass
+
+    def kill(self):
+        pass
+
+    def bytes(self):
+        return sum(f.stat().st_blocks * 512 for f in self.dir.rglob("*") if f.is_file())
+
+
+class TigerBeetle(Embedded):
+    def __init__(self, directory, name="tigerbeetle", clients=1):
+        super().__init__(name, directory)
+        self.clients = clients
+        self.binary, self.place, self.server = tigerbeetle(directory), "127.0.0.1:3917", None
+
+    def fresh(self):
+        super().fresh()
+        subprocess.run(
+            [self.binary, "format", "--cluster=0", "--replica=0", "--replica-count=1", self.dir / "0_0.tigerbeetle"],
+            check=True,
+            capture_output=True,
+        )
+
+    def start(self):
+        self.server = subprocess.Popen(
+            [self.binary, "start", f"--addresses={self.place}", "--cache-grid=4GiB", self.dir / "0_0.tigerbeetle"],
+            stdout=subprocess.DEVNULL,
+            stderr=open(self.dir / "log", "a"),
+        )
+        # The client backs off between attempts to connect; that is its
+        # patience, and not the server's time to come up.
+        host, port = self.place.split(":")
+        while True:
+            try:
+                socket.create_connection((host, int(port))).close()
+                break
+            except ConnectionRefusedError:
+                time.sleep(0.001)
+
+    def kill(self):
+        self.server.kill()
+        self.server.wait()
+
+
+class Postgres(Embedded):
+    """Runs as the `postgres` user when started by root, which it refuses to be."""
+
+    SETTINGS = {
+        "listen_addresses": "",
+        "shared_buffers": "4GB",
+        "max_wal_size": "16GB",
+        "synchronous_commit": "on",
+        "wal_sync_method": "fdatasync",
+        "fsync": "on",
+        "max_parallel_workers_per_gather": "0",
+    }
+
+    def __init__(self, directory):
+        super().__init__("postgres", directory)
+        found = sorted(glob.glob("/usr/lib/postgresql/*/bin")) + [os.path.dirname(shutil.which("initdb") or "")]
+        self.bin = pathlib.Path(found[-1] if found[-1] else found[-2])
+        self.as_user = ["runuser", "-u", "postgres", "--"] if os.geteuid() == 0 else []
+        self.data = self.dir / "pg"
+        self.place = f"host={self.dir} port=54331 user=bench dbname=postgres"
+        self.server = None
+
+    def run(self, *cmd):
+        env = dict(os.environ, LC_ALL="C")
+        subprocess.run([*self.as_user, *cmd], check=True, capture_output=True, env=env, cwd="/")
+
+    def fresh(self):
+        super().fresh()
+        if self.as_user:
+            shutil.chown(self.dir, "postgres")
+        self.run(self.bin / "initdb", "-D", self.data, "-A", "trust", "-U", "bench", "--locale=C", "--encoding=UTF8")
+
+    def start(self):
+        options = [f"-c{key}={value}" for key, value in self.SETTINGS.items()]
+        self.server = subprocess.Popen(
+            [*self.as_user, self.bin / "postgres", "-D", self.data, "-k", self.dir, "-p", "54331", *options],
+            stdout=subprocess.DEVNULL,
+            stderr=open(self.dir / "log", "a"),
+            cwd="/",
+        )
+
+    def kill(self):
+        # The postmaster's own pid: with runuser in front, ours is another.
+        pid = int((self.data / "postmaster.pid").read_text().split()[0])
+        os.kill(pid, signal.SIGKILL)
+        self.server.wait()
+        # Its children leave once they notice, and must before a new start.
+        while subprocess.run(["pgrep", "-f", f"postgres.*{self.data}|postgres: "], capture_output=True).stdout:
+            time.sleep(0.01)
+
+
+def race(*args):
+    out = subprocess.run([RACE, *map(str, args)], check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+    return json.loads(out)
+
+
+def round_of(engine, shape):
+    engine.fresh()
+    engine.start()
+    out = race("post", engine.name.split("-")[0], engine.place, shape["kind"], shape["accounts"], shape["transfers"], shape["batch"], engine.clients)
+    engine.kill()
+    out["bytes"] = engine.bytes()
+    # Everything written so far is on its way to the disk already; let it
+    # finish, so that no engine restarts under another's writes.
+    os.sync()
+    start = time.perf_counter_ns()
+    engine.start()
+    started = time.perf_counter_ns() - start
+    back = race("reopen", engine.name.split("-")[0], engine.place, shape["accounts"])
+    engine.kill()
+    out["restart_ns"] = started + back["first_answer_ns"]
+    return out, back["balances"]
+
+
+def sync_ns(directory):
+    """What one small durable write costs here: the median of 200."""
+    each = []
+    with open(directory / "sync", "wb", buffering=0) as f:
+        for _ in range(200):
+            f.write(b"x" * 512)
+            start = time.perf_counter_ns()
+            os.fdatasync(f.fileno())
+            each.append(time.perf_counter_ns() - start)
+    (directory / "sync").unlink()
+    return sorted(each)[100]
+
+
+def main():
+    args = argparse.ArgumentParser()
+    args.add_argument("--rounds", type=int, default=5)
+    args.add_argument("--dir", type=pathlib.Path, default=ROOT / "target" / "race-data")
+    args.add_argument("--file", type=pathlib.Path, help="transfers to post in place of the invented ones")
+    args.add_argument("--only", help="one workload, for trying things out")
+    args = args.parse_args()
+    directory = args.dir.resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["cargo", "build", "--release", "--quiet", "--manifest-path", HERE / "Cargo.toml"],
+        check=True,
+        env=dict(os.environ, CARGO_TARGET_DIR=str(ROOT / "target" / "race")),
+    )
+    workloads = {name: shape for name, shape in WORKLOADS.items() if args.only in (None, name)}
+    if args.file:
+        lines = [tuple(map(int, line.split("\t")[:2])) for line in open(args.file, encoding="utf-8")]
+        workloads = {args.file.stem: {"kind": str(args.file.resolve()), "accounts": max(map(max, lines)), "transfers": len(lines), "batch": FULL}}
+    engines = [
+        Embedded("laicai", directory),
+        TigerBeetle(directory),
+        TigerBeetle(directory, "tigerbeetle-4", 4),
+        Embedded("sqlite", directory),
+        Postgres(directory),
+    ]
+    versions = {
+        "tigerbeetle": TIGERBEETLE,
+        "postgres": subprocess.run([engines[-1].bin / "postgres", "--version"], capture_output=True, text=True).stdout.split()[2],
+        "sqlite": re.search(r'^#define SQLITE_VERSION\s+"([^"]+)"', next(
+            pathlib.Path(p).read_text(errors="replace")
+            for p in glob.glob(str(pathlib.Path.home() / ".cargo/registry/src/*/libsqlite3-sys-*/sqlite3/sqlite3.h"))
+        ), re.M).group(1),
+    }
+    results = {"rounds": args.rounds, "versions": versions, "sync_ns": sync_ns(directory), "workloads": {}}
+    for name, shape in workloads.items():
+        kept = {engine.name: [] for engine in engines}
+        for n in range(args.rounds + 1):
+            balances = {}
+            for engine in engines[n % len(engines) :] + engines[: n % len(engines)]:
+                measured, balances[engine.name] = round_of(engine, shape)
+                if n > 0:
+                    kept[engine.name].append(measured)
+                took = measured["post_ns"] / 1e9
+                print(f"{name} {n}/{args.rounds} {engine.name}: {measured['transfers'] / took:,.0f}/s, "
+                      f"back in {measured['restart_ns'] / 1e6:,.0f} ms", file=sys.stderr, flush=True)
+            if any(those != balances["laicai"] for those in balances.values()):
+                sys.exit(f"{name}: the ledgers do not agree on the balances")
+        results["workloads"][name] = {"shape": shape, "engines": kept}
+    (directory / "results.json").write_text(json.dumps(results))
+
+
+if __name__ == "__main__":
+    main()

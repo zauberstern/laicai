@@ -311,21 +311,26 @@ four agree to the cent.
   <img src="docs/bench/real-ask.svg" alt="Time for one client's ten largest issuers, looked through every fund: laicai 0.28 ms, SQLite 2.3 ms, DuckDB 4.9 ms, PostgreSQL 9.4 ms" width="720">
 </p>
 
-**Six million payments, each on the disk before it counts.** The public
-PaySim transfers, posted with the same durability by all three: laicai
-143,000 a second, PostgreSQL 51,000, SQLite 18,000, and the balances
-match afterwards.
+**Beside the ledger it copies.** Two million transfers between a million
+accounts, each batch on the disk before it counts, every engine through
+its native client. laicai posts 587,000 a second, one replica of
+TigerBeetle 242,000, SQLite 188,000 and PostgreSQL 105,000. They are not
+doing the same work: laicai is a library whose book must fit in memory,
+and TigerBeetle is a server built to replicate and to outgrow memory.
 
 <p align="center">
-  <img src="docs/bench/real-ledger.svg" alt="Durable transfers a second: laicai 143 thousand, PostgreSQL 51 thousand, SQLite 18 thousand" width="720">
+  <img src="docs/bench/race-post.svg" alt="Durable transfers a second: laicai 587 thousand, TigerBeetle 242 thousand, TigerBeetle with four clients 235 thousand, SQLite 188 thousand, PostgreSQL 105 thousand" width="720">
 </p>
 
-**Where it does not win.** DuckDB flattens the whole fund market in 0.80
-seconds and laicai takes 1.30. laicai's slowest ledger batches are no
-better than PostgreSQL's. Both are on the page with everything else:
-intervals, how each engine was set up, and what none of these numbers
-mean, in [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md). One command reruns
-the comparison: `scripts/real/bench.sh`.
+**Where it does not win.** After those two million transfers SQLite is
+back from a crash in 5 milliseconds and laicai in 3.7 seconds, because
+laicai replays its whole history. Its slowest batches are slower than
+those of all three on a small, busy book, and there SQLite matches its
+speed. DuckDB flattens the whole fund market in 0.80 seconds and laicai
+takes 1.30. All of it, with intervals, how each engine was set up and
+what none of these numbers mean, is in
+[`docs/BENCHMARKS.md`](docs/BENCHMARKS.md). `scripts/real/bench.sh` and
+`scripts/race/run.py` rerun the comparisons.
 
 ## What it does not do (yet)
 
