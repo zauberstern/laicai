@@ -42,7 +42,7 @@ hashed into its leaf as it should be; that the compiler and Kani are right; larg
 gate's rules, the policy and the journal.
 
 Cost: some minutes of CI when these crates change, and a tool that
-brings its own compiler. `scripts/prove_gates.py` plants four defects and
+brings its own compiler. `scripts/prove_gates.py` plants six defects and
 expects a proof to object to each.
 
 We would change our minds if Kani could not follow a Rust edition we

@@ -323,7 +323,7 @@ impl Sim {
             let (world, _) = fixture::office();
             let again = past::reproduce(world, &commands, &question, at, &answer, &KEYS)
                 .expect("the book is in memory");
-            if !matches!(again, Again::Same { .. }) {
+            if !matches!(again, Again::Same { late: false, .. }) {
                 self.violation(format!(
                     "{tool}: the answer of tick {tick} does not reproduce"
                 ));

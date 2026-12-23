@@ -391,10 +391,33 @@ These figures, and those of the race with invented transfers, are from
 before rows were [packed by column](decisions/0031-rows-are-packed-by-column.md),
 which takes less space and merges faster. They have not been measured again.
 
-This is the book alone. A server also audits its signed log at a restart,
-all of it, and that still grows with every answer given.
+**This is the book alone, and so is every restart figure above.** A server
+also audits its signed log at a restart, all of it, and that still grows
+with every answer given. On a four-core cloud machine, with 528,299 commands
+in the journal and 1.18 million entries in the log, the journal alone was
+back in 0.58 s, or 0.09 s with `--history`. With the log `laicai serve` took
+about 16 s either way, and 1.6 GB of memory with `--history` against 1.9.
 
 ## What an agent waits for
+
+**Calls cost more than the tables below say.** Since those runs, the log
+also records who asked and what, a second entry for every call. We
+measured what that costs by building the code before and after it on one
+machine, a shared virtual one with four Intel Xeon cores, 200,000 calls
+per tool:
+
+| Tool | median, before → now | 99th | 99.9th |
+|---|---|---|---|
+| `nav` | 38 → 57 µs | 62 → 89 µs | 79 → 122 µs |
+| `exposure` | 48 → 67 µs | 72 → 160 µs | 83 → 194 µs |
+| `verify_claims` | 31 → 50 µs | 52 → 80 µs | 60 → 119 µs |
+
+Over HTTP the same machine answers about a sixth fewer requests with 16
+agents and a fifth fewer with 256. The machine was shared and each tool
+ran once at this length, so trust the medians more than the tails. The
+laptop has not been measured again. Its figures, in the rest of this
+section, in the next and in the paper, are for the code without the
+second entry.
 
 ![Latency of a whole call](bench/latency.svg)
 

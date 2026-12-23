@@ -51,7 +51,9 @@ pub struct Line {
 ///
 /// The clock reads the stamp the next movement will get, and an answer's
 /// `as_of` is such a reading. So what was known then is what was stamped
-/// before it, and nothing booked later can join in. Lines that are nothing on both counts are left out.
+/// before it, and nothing booked later can join in. That holds once the
+/// clock has read `known_at`; a moment still ahead of it can change. Lines
+/// that are nothing on both counts are left out.
 ///
 /// # Errors
 ///
@@ -126,10 +128,12 @@ pub struct Archived<'a> {
     pub payload: &'a [u8],
     /// The entry logged just before it, which says what was asked.
     pub before: Option<&'a [u8]>,
+    /// When its own head says it was signed, by the machine's clock.
+    pub signed_at: u64,
     /// The latest time any head had been signed at by then. The book had
-    /// reached it. A machine's clock can be set back between two runs of a
-    /// server, and then the answer's own head names a time the book had
-    /// already left behind.
+    /// reached it, and may have been further: a machine's clock can be set
+    /// back between two runs of a server, and not every request that moves
+    /// the book signs a head.
     pub at: u64,
 }
 
@@ -154,6 +158,7 @@ pub fn archived(archive: &[u8], index: u64) -> Option<Archived<'_>> {
                         key,
                         payload,
                         before,
+                        signed_at: head.head.issued_at,
                         at,
                     });
                 }
@@ -173,6 +178,10 @@ pub enum Again {
         /// What in the answer was left out of the comparison, because it
         /// describes the run and not the books. Empty if nothing was.
         except: &'static [&'static str],
+        /// Whether the book had already moved past the moment the answer
+        /// was signed at. The machine's clock had been set back, or the
+        /// answer is not from when its signature says.
+        late: bool,
     },
     /// They give another one, at every moment the answer could be from.
     Different {
@@ -220,6 +229,10 @@ fn beside_the_books(tool: Tool) -> Option<&'static [&'static str]> {
 /// and before anything a later request brought. Several requests can share
 /// a second; each state the book passed through in it is tried.
 ///
+/// The book can have been ahead of `issued_at`. An answer with an `as_of`
+/// says where the book was, and is looked for there. For one without, the
+/// later states are tried too, and a match among them is marked `late`.
+///
 /// # Errors
 ///
 /// None while the book it builds is in memory, as it is.
@@ -238,18 +251,23 @@ pub fn reproduce(
     let mut world = office;
     world.book = PagedBook::default();
     let mut gateway = Gateway::new(world, grant, Policy::shipped(), keys);
-    gateway.set_time(issued_at);
+    let as_of = answer.get("as_of").and_then(Value::as_u64);
+    let reading = as_of.map_or(issued_at, |as_of| as_of.max(issued_at));
+    gateway.set_time(reading);
 
     let mut given = answer.clone();
     set_aside(&mut given, except);
     let mut last = Again::TooEarly;
+    let mut late = false;
     for (i, command) in commands.iter().enumerate() {
-        let reached = gateway.book().clock() >= issued_at;
-        if reached && matches!(command, Command::Expire { now } if *now > issued_at) {
-            break;
+        if matches!(command, Command::Expire { now } if *now > reading) {
+            if as_of.is_some() && gateway.book().clock() >= reading {
+                break;
+            }
+            late = true;
         }
         gateway.execute(command.clone())?;
-        if gateway.book().clock() < issued_at {
+        if gateway.book().clock() < reading {
             continue;
         }
         let instead = gateway
@@ -262,10 +280,13 @@ pub fn reproduce(
                 return Ok(Again::Same {
                     commands: i + 1,
                     except,
+                    late,
                 });
             }
         }
-        last = Again::Different { instead };
+        if !late || last == Again::TooEarly {
+            last = Again::Different { instead };
+        }
     }
     Ok(last)
 }

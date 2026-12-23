@@ -70,6 +70,7 @@
   <div class="narrow">
     <h2>More it loses</h2>
     <p>Kill each engine after those ten million payments and start it again. SQLite answers in 1 millisecond. laicai takes 5.6 seconds, because it replays everything that ever happened. With settled history on disk it takes 0.4, which grows with the number of accounts and no longer with the years, but is still three hundred times as long as SQLite's.</p>
+    <p>And that is the book alone. <code>laicai serve</code> with an archive also audits its whole signed log before it answers. For 1.18 million entries that takes about 16 seconds, wherever the history is kept.</p>
   </div>
   <figure>
     <img src="bench/race-real-restart.svg" width="720" height="464" alt="From killed to answering again after ten million payments. SQLite 1.2 milliseconds, with an index 5.7; laicai 5.6 seconds; with history on disk 0.39; behind a socket 0.39; PostgreSQL 14, with an index 27; TigerBeetle 22; TigerBeetle with four clients 22.">
@@ -98,7 +99,7 @@
   <div class="scroll">
   <table class="tally" aria-labelledby="race-heading">
     <thead>
-      <tr><th></th><th>laicai, as a server</th><th>TigerBeetle</th><th>SQLite</th><th>PostgreSQL</th></tr>
+      <tr><th></th><th>laicai, behind a socket</th><th>TigerBeetle</th><th>SQLite</th><th>PostgreSQL</th></tr>
     </thead>
     <tbody>
       <tr><th scope="row">Payments a second</th><td>1,550,857</td><td>368,779<small>×4.2 (3.9 to 4.6)</small></td><td>223,991<small>×6.9 (6.2 to 7.4)</small></td><td>222,863<small>×7.0 (6.3 to 7.4)</small></td></tr>
@@ -106,7 +107,7 @@
       <tr><th scope="row">One at a time, a second</th><td>13,881</td><td>4,173<small>×3.3 (3.1 to 3.7)</small></td><td>16,039<small>×0.87 (0.80 to 0.96)</small></td><td>6,217<small>×2.2 (2.1 to 2.5)</small></td></tr>
       <tr><th scope="row">Slowest batch in a hundred</th><td>15 ms</td><td>41 ms<small>×2.7 (2.5 to 3.1)</small></td><td>54 ms<small>×3.6 (3.3 to 4.2)</small></td><td>51 ms<small>×3.4 (3.2 to 4.0)</small></td></tr>
       <tr><th scope="row">An account’s ten latest</th><td>27 µs</td><td>701 µs<small>×26 (21 to 28)</small></td><td>20 µs<small>×0.74 (0.60 to 0.80), indexed</small></td><td>66 µs<small>×2.5 (1.9 to 2.7), indexed</small></td></tr>
-      <tr><th scope="row">Back from a kill</th><td>0.39 s</td><td>22 s<small>×57 (50 to 63)</small></td><td>1.2 ms<small>×0.0032 (0.0029 to 0.0036)</small></td><td>14 s<small>×35 (32 to 38)</small></td></tr>
+      <tr><th scope="row">Back from a kill, the book alone</th><td>0.39 s</td><td>22 s<small>×57 (50 to 63)</small></td><td>1.2 ms<small>×0.0032 (0.0029 to 0.0036)</small></td><td>14 s<small>×35 (32 to 38)</small></td></tr>
     </tbody>
   </table>
   </div>

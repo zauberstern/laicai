@@ -313,3 +313,38 @@ fn an_answer_given_after_the_machines_clock_was_set_back_still_reproduces() {
     }
     assert_eq!(archived(&bytes, 5), None);
 }
+
+#[test]
+fn a_book_that_is_ahead_of_every_signed_head_still_reproduces_its_answers() {
+    // At 20,000 a request that signs nothing moves the book, and the
+    // server comes back with its machine's clock at 11,000. No head in the
+    // archive says how far the book had got.
+    let mut office = Office::open();
+    let early = office.ask(10_000, Tool::Exposure, &json!({ "top": 5 }));
+    office.fee(12_000, 1);
+    office.gateway.advance(20_000);
+    office.journal.extend(office.gateway.drain_commands());
+    let given: Vec<_> = questions()
+        .into_iter()
+        .map(|(tool, arguments)| {
+            let answer = office.ask(11_000, tool, &arguments);
+            (tool, arguments, answer)
+        })
+        .collect();
+    office.fee(30_000, 2);
+    for (tool, arguments, answer) in &given {
+        let again = office.again(11_000, *tool, arguments, answer);
+        let Again::Same { late, .. } = again else {
+            panic!("{}: {again:?}", tool.name());
+        };
+        // An answer that says what the book's clock read is looked for
+        // there. For any other, that the book was ahead is a finding.
+        assert_eq!(late, answer.get("as_of").is_none(), "{}", tool.name());
+    }
+    // An answer in its own time is not called late.
+    let again = office.again(10_000, Tool::Exposure, &json!({ "top": 5 }), &early);
+    assert!(
+        matches!(again, Again::Same { late: false, .. }),
+        "{again:?}"
+    );
+}
