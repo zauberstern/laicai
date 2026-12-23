@@ -1,0 +1,285 @@
+//! A book whose settled history is on the disk.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use laicai_core::{AccountId, Digest, TransferId};
+
+use crate::book::{Book, Command, Posting, Reply, Settled, Violation};
+use crate::journal::Mark;
+use crate::model::{Account, PendingState, Transfer};
+use crate::store::disk::Disk;
+use crate::store::run::{self, Table};
+use crate::store::{Row, Sizes, Store, StoreError, named};
+
+/// A [`Book`] that keeps in memory what can still change, and the rest in
+/// sorted files. It answers as the plain one does, except that an answer
+/// about the past can fail with the disk.
+///
+/// Without files it is a plain book, and nothing it answers can fail.
+#[derive(Debug, Default)]
+pub struct PagedBook {
+    book: Book,
+    store: Option<Store>,
+    /// Transfers and accounts since [`PagedBook::settle`] was last called.
+    owed: u64,
+}
+
+/// A [`PagedBook`] and where it was found to be.
+#[derive(Debug)]
+pub struct Opened {
+    /// The book.
+    pub book: PagedBook,
+    /// Where in the journal it is; commands after that are to be replayed.
+    pub mark: Mark,
+    /// The digest of the checkpoint it was read from, if there was one.
+    pub checkpoint: Option<Digest>,
+}
+
+impl From<Book> for PagedBook {
+    fn from(book: Book) -> PagedBook {
+        PagedBook {
+            book,
+            ..PagedBook::default()
+        }
+    }
+}
+
+impl PagedBook {
+    /// Opens the history in `disk`. An empty directory is an empty book at
+    /// the journal's start. `origin` says which books these are, and is the
+    /// journal's chain after the commands that opened them.
+    ///
+    /// # Errors
+    ///
+    /// If something there is not what was written, or is of other books. The
+    /// directory can then be moved away and built again from the journal.
+    pub fn open(disk: Arc<dyn Disk>, sizes: Sizes, origin: Digest) -> Result<Opened, StoreError> {
+        let (store, found) = Store::open(disk, sizes, origin)?;
+        let checkpoint = found.as_ref().map(|f| f.digest);
+        let (mut book, mark) =
+            found.map_or_else(|| (Book::new(), Mark::START), |f| (f.book, f.mark));
+        book.track();
+        Ok(Opened {
+            book: PagedBook {
+                book,
+                store: Some(store),
+                owed: 0,
+            },
+            mark,
+            checkpoint,
+        })
+    }
+
+    /// Empties `disk` of a history that is not to be begun from. The journal
+    /// has all of it.
+    pub fn clear(disk: &dyn Disk) -> Result<(), StoreError> {
+        Store::clear(disk)
+    }
+
+    /// Applies one command.
+    ///
+    /// # Errors
+    ///
+    /// If the disk fails or a page is damaged. The book is then unchanged.
+    pub fn execute(&mut self, command: &Command) -> Result<Reply, StoreError> {
+        let known = self.look_up(command)?;
+        Ok(self.apply(command, known))
+    }
+
+    /// Reads what a command will need to know.
+    pub(crate) fn look_up(
+        &self,
+        command: &Command,
+    ) -> Result<BTreeMap<TransferId, Settled>, StoreError> {
+        let Command::CreateTransfers { transfers, .. } = command else {
+            return Ok(BTreeMap::new());
+        };
+        let away = named(transfers).filter(|id| self.book.transfer(*id).is_none());
+        let found = self.find(away.collect())?;
+        Ok(found.into_iter().map(|s| (s.transfer.id, s)).collect())
+    }
+
+    fn find(&self, ids: Vec<TransferId>) -> Result<Vec<Settled>, StoreError> {
+        self.store.as_ref().map_or(Ok(Vec::new()), |s| s.find(ids))
+    }
+
+    /// Applies a command, given what [`PagedBook::look_up`] found for it.
+    pub(crate) fn apply(
+        &mut self,
+        command: &Command,
+        known: BTreeMap<TransferId, Settled>,
+    ) -> Reply {
+        self.owed += match command {
+            Command::CreateAccounts { accounts, .. } => accounts.len() as u64,
+            Command::CreateTransfers { transfers, .. } => transfers.len() as u64,
+            Command::Expire { .. } => 1,
+        };
+        self.book.execute_knowing(command, known)
+    }
+
+    /// Moves history towards the disk: a share of the work in proportion to
+    /// what was executed since the last call. `mark` is where the journal
+    /// is after the last command executed, and the journal has been synced
+    /// that far.
+    ///
+    /// # Errors
+    ///
+    /// If the disk fails. The book in memory is still right, and accepts
+    /// nothing further to settle; the process should restart.
+    pub fn settle(&mut self, mark: Mark) -> Result<(), StoreError> {
+        let owed = std::mem::take(&mut self.owed);
+        match &mut self.store {
+            Some(store) => store.settle(&mut self.book, owed, mark),
+            None => Ok(()),
+        }
+    }
+
+    /// The digest of a checkpoint that is written and has not taken its
+    /// place. Whoever keeps a record puts this on it, makes the record
+    /// durable and then calls [`PagedBook::publish`]; until then history
+    /// goes no further towards the disk.
+    pub fn unpublished(&self) -> Option<Digest> {
+        self.store.as_ref()?.unpublished()
+    }
+
+    /// The digest of the checkpoint a restart would begin at.
+    pub fn published(&self) -> Option<Digest> {
+        self.store.as_ref()?.published()
+    }
+
+    /// Lets the next restart begin at the checkpoint last written.
+    pub fn publish(&mut self) -> Result<(), StoreError> {
+        self.store.as_mut().map_or(Ok(()), Store::publish)
+    }
+
+    /// What is in memory: every account, every open reservation, and the
+    /// latest transfers and movements.
+    pub fn memory(&self) -> &Book {
+        &self.book
+    }
+
+    /// Looks up an account.
+    pub fn account(&self, id: AccountId) -> Option<&Account> {
+        self.book.account(id)
+    }
+
+    fn standing(&self, id: TransferId) -> Result<Option<Settled>, StoreError> {
+        if let Some(transfer) = self.book.transfer(id) {
+            return Ok(Some(Settled {
+                transfer: transfer.clone(),
+                state: self.book.pending_state(id),
+            }));
+        }
+        Ok(self.find(vec![id])?.pop())
+    }
+
+    /// Looks up a transfer.
+    pub fn transfer(&self, id: TransferId) -> Result<Option<Transfer>, StoreError> {
+        Ok(self.standing(id)?.map(|s| s.transfer))
+    }
+
+    /// Where a reservation stands, if `id` names one.
+    pub fn pending_state(&self, id: TransferId) -> Result<Option<PendingState>, StoreError> {
+        Ok(self.standing(id)?.and_then(|s| s.state))
+    }
+
+    /// The settled movements into and out of one account, newest first.
+    /// After an error there is nothing more.
+    pub fn postings_of(
+        &self,
+        account: AccountId,
+    ) -> impl Iterator<Item = Result<Posting, StoreError>> {
+        let recent = self.book.postings_of(account).copied().map(Ok);
+        recent.chain(self.store.iter().flat_map(move |s| s.past(account)))
+    }
+
+    /// As [`Book::credit_balance_as_of`].
+    pub fn credit_balance_as_of(
+        &self,
+        account: AccountId,
+        effective: u32,
+        known_at: u64,
+    ) -> Result<i128, StoreError> {
+        self.postings_of(account)
+            .map(|p| Ok(p?.toward(account, effective, known_at)))
+            .sum()
+    }
+
+    /// The stretches of history in memory, oldest first.
+    fn stretches(&self) -> impl Iterator<Item = &crate::book::Segment> {
+        let frozen = self.book.frozen().map(|f| &*f.segment);
+        frozen.into_iter().chain([self.book.recent()])
+    }
+
+    fn all(
+        &self,
+        table: Table,
+        memory: Vec<Row>,
+    ) -> Result<Box<dyn Iterator<Item = Result<Row, StoreError>> + '_>, StoreError> {
+        Ok(match &self.store {
+            Some(store) => Box::new(store.all(table, memory)?),
+            None => Box::new(memory.into_iter().map(Ok)),
+        })
+    }
+
+    fn movements(&self) -> Result<impl Iterator<Item = Result<Row, StoreError>>, StoreError> {
+        let mut memory: Vec<Row> = Vec::new();
+        for stretch in self.stretches() {
+            for (at, p) in stretch.history.iter().enumerate() {
+                for account in [p.debit, p.credit] {
+                    let key = run::movement_key(account, stretch.base + at as u64);
+                    memory.push((key.to_vec(), run::movement_bytes(account, p)));
+                }
+            }
+        }
+        memory.sort_unstable();
+        self.all(Table::Movements, memory)
+    }
+
+    /// As [`Book::digest`], and equal to it for the same commands. Reads all
+    /// of history.
+    pub fn digest(&self) -> Result<Digest, StoreError> {
+        let mut memory: Vec<Row> = self
+            .stretches()
+            .flat_map(|s| s.transfers.values().map(|t| s.standing(t)))
+            .map(|s| {
+                let key = s.transfer.id.0.to_be_bytes();
+                (key.to_vec(), run::settled_bytes(&s))
+            })
+            .collect();
+        memory.sort_unstable();
+        let transfers = self.all(Table::Transfers, memory)?;
+        self.book.digest_of(
+            transfers.map(|row| row.map(|(key, value)| run::settled((&key, &value)))),
+            self.movements()?
+                .map(|row| row.map(|(key, value)| run::movement((&key, &value)))),
+        )
+    }
+
+    /// As [`Book::check`]. Reads all of history.
+    pub fn check(&self) -> Result<Result<(), Violation>, StoreError> {
+        let mut moved: BTreeMap<AccountId, (u128, u128)> = BTreeMap::new();
+        for row in self.movements()? {
+            let (key, value) = row?;
+            let (account, p) = run::movement((&key, &value));
+            let of = moved.entry(account).or_default();
+            if p.credit == account {
+                of.1 += p.amount;
+            } else {
+                of.0 += p.amount;
+            }
+        }
+        Ok(self.book.check_given(&moved))
+    }
+
+    /// Runs in each level, smallest first.
+    pub fn levels(&self) -> Vec<usize> {
+        self.store.as_ref().map(Store::shape).unwrap_or_default()
+    }
+
+    /// Rows a restart reads to have every account back.
+    pub fn account_rows(&self) -> u64 {
+        self.store.as_ref().map_or(0, Store::account_rows)
+    }
+}

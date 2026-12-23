@@ -56,6 +56,7 @@ fn day() -> Disk {
         &setup,
         Some(&[]),
         Some(MemStorage::default()),
+        None,
         false,
     )
     .unwrap();
@@ -107,7 +108,14 @@ fn come_back(
     let storage = MemStorage {
         bytes: journal.to_vec(),
     };
-    let up = restart(&mut gateway, &setup, Some(archive), Some(storage), adopt)?;
+    let up = restart(
+        &mut gateway,
+        &setup,
+        Some(archive),
+        Some(storage),
+        None,
+        adopt,
+    )?;
     Ok((gateway, up))
 }
 
@@ -205,7 +213,9 @@ fn files_that_do_not_belong_together_do_not_start() {
     // A journal that is gone, and one nobody mentioned.
     assert!(come_back(whole_log, &[], false).is_err());
     let (mut gateway, setup) = office();
-    assert!(restart::<MemStorage>(&mut gateway, &setup, Some(whole_log), None, false).is_err());
+    assert!(
+        restart::<MemStorage>(&mut gateway, &setup, Some(whole_log), None, None, false).is_err()
+    );
 }
 
 #[test]

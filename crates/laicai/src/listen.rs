@@ -192,6 +192,11 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>) {
         hub.gateway().vouch();
         held.archive.extend(hub.gateway().take_archive());
         held.flush().unwrap_or_else(|e| stop(&e));
+        if let Some(mark) = held.host.mark() {
+            hub.gateway()
+                .settle(mark)
+                .unwrap_or_else(|e| stop(&std::io::Error::other(e)));
+        }
         for answer in ready.drain(..) {
             let micros = u64::try_from(answer.started.elapsed().as_micros()).unwrap_or(u64::MAX);
             seen.observe(answer.what, answer.outcome, micros);

@@ -13,10 +13,23 @@
 //! that position has lost something that *was* acknowledged, and nothing
 //! starts. Two files that are not of one history do not start either.
 
-use laicai_book::{Command, Journal, JournalError, Position, Storage};
+use std::sync::Arc;
+
+use laicai_book::store::disk::Disk;
+use laicai_book::store::{Sizes, StoreError};
+use laicai_book::{Command, Journal, JournalError, Mark, Opened, PagedBook, Position, Storage};
 use laicai_seal::archive::{self, AuditError};
 
 use crate::Gateway;
+
+/// Where settled history is kept, if not in memory.
+#[derive(Clone)]
+pub struct History {
+    /// The directory.
+    pub disk: Arc<dyn Disk>,
+    /// How large its parts are.
+    pub sizes: Sizes,
+}
 
 /// What a restart found.
 #[derive(Debug)]
@@ -31,6 +44,12 @@ pub struct Resumed<S: Storage> {
     /// Commands dropped from the end of the journal because the log does
     /// not vouch for them.
     pub dropped: usize,
+    /// Where in the journal the history left off. What comes before was not
+    /// read, and so not checked.
+    pub begun: Mark,
+    /// Whether there was history that did not count, and which was built
+    /// again from the journal.
+    pub rebuilt: bool,
 }
 
 /// Why the books and the log cannot be carried on.
@@ -40,6 +59,8 @@ pub enum RestartError {
     Log(AuditError),
     /// The journal does not open, or is not the one the log vouches for.
     Journal(String),
+    /// The history does not open.
+    History(String),
     /// The journal begins with another office's opening commands.
     OtherBooks,
     /// The log vouches for a journal, and none was given.
@@ -53,7 +74,7 @@ impl core::fmt::Display for RestartError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             RestartError::Log(e) => write!(f, "not a log this notary can continue: {e:?}"),
-            RestartError::Journal(e) => f.write_str(e),
+            RestartError::Journal(e) | RestartError::History(e) => f.write_str(e),
             RestartError::OtherBooks => f.write_str("this journal belongs to different books"),
             RestartError::JournalMissing { commands } => write!(
                 f,
@@ -71,6 +92,12 @@ impl From<JournalError> for RestartError {
     }
 }
 
+impl From<StoreError> for RestartError {
+    fn from(e: StoreError) -> Self {
+        RestartError::History(e.to_string())
+    }
+}
+
 /// Brings a fresh `gateway` up to what an archive and a journal record, and
 /// holds the two to each other. `setup` is the office's opening commands,
 /// which the gateway's book already has: a new journal receives them, an
@@ -79,6 +106,11 @@ impl From<JournalError> for RestartError {
 /// `adopt` takes the journal as it is, whatever the log says about it, and
 /// puts that on the record. It is for an operator who has restored a file
 /// from a copy and knows it.
+///
+/// `history` is where settled history is kept. A restart then begins at its
+/// last checkpoint and reads the journal from there. A checkpoint the log
+/// does not name does not count, and nor does any beside a journal that is
+/// adopted: history is then built again from the journal.
 ///
 /// What this adds to the log is in [`Gateway::take_archive`], to be written
 /// before anything is served.
@@ -92,6 +124,7 @@ pub fn restart<S: Storage>(
     setup: &[Command],
     archive: Option<&[u8]>,
     journal: Option<S>,
+    history: Option<History>,
     adopt: bool,
 ) -> Result<Resumed<S>, RestartError> {
     let bytes = archive.unwrap_or_default();
@@ -105,6 +138,8 @@ pub fn restart<S: Storage>(
         archive_len,
         entries,
         dropped: 0,
+        begun: Mark::START,
+        rebuilt: false,
     };
     let Some(storage) = journal else {
         return vouched.map_or(Ok(resumed), |position| {
@@ -113,20 +148,53 @@ pub fn restart<S: Storage>(
             })
         });
     };
-    let (mut journal, found) = if archive.is_some() && !adopt {
-        Journal::open_vouched(storage, vouched.unwrap_or(Position::START))?
-    } else {
-        Journal::open(storage)?
-    };
-    if found.commands.is_empty() {
-        journal.append_all(setup)?;
-    } else if !found.commands.starts_with(setup) {
-        return Err(RestartError::OtherBooks);
+    let held_to = (archive.is_some() && !adopt).then(|| vouched.unwrap_or(Position::START));
+    // An office brings its opening book with it. History has its own.
+    let mut begun = setup.len();
+    let mut from = Mark::START;
+    if let Some(History { disk, sizes }) = history {
+        let origin = setup.iter().fold(Position::START, Position::then).chain;
+        let mut opened = PagedBook::open(disk.clone(), sizes, origin)?;
+        let named = archive.is_none() || gateway.names(opened.checkpoint);
+        if opened.checkpoint.is_some() && (adopt || !named) {
+            drop(opened);
+            PagedBook::clear(&*disk)?;
+            opened = PagedBook::open(disk, sizes, origin)?;
+            resumed.rebuilt = true;
+        }
+        let Opened { book, mark, .. } = opened;
+        gateway.take_books(book);
+        begun = 0;
+        from = mark;
+        resumed.begun = mark;
     }
-    for command in found.commands.into_iter().skip(setup.len()) {
-        gateway.execute(command);
+    let (mut journal, mut found) = Journal::open_from(storage, from, held_to)?;
+    if from == Mark::START {
+        if found.commands.is_empty() {
+            journal.append_all(setup)?;
+            found.commands = setup.to_vec();
+            found.ends = vec![journal.mark()];
+        } else if !found.commands.starts_with(setup) {
+            return Err(RestartError::OtherBooks);
+        }
     }
-    gateway.drain_commands();
+    let mut commands = found.commands.into_iter().skip(begun);
+    let mut done = from.position.commands + begun as u64;
+    for end in found.ends {
+        let some = end.position.commands.saturating_sub(done);
+        for command in commands
+            .by_ref()
+            .take(usize::try_from(some).unwrap_or(usize::MAX))
+        {
+            gateway.execute(command)?;
+        }
+        done = done.max(end.position.commands);
+        gateway.drain_commands();
+        // Nobody has been told anything yet, so these can count at once.
+        // The log names the last of them before anything is served.
+        gateway.books_mut().settle(end)?;
+        gateway.books_mut().publish()?;
+    }
     resumed.dropped = found.unvouched.len();
     if archive.is_some() {
         gateway.keep(journal.position(), resumed.dropped, adopt);

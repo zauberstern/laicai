@@ -193,6 +193,7 @@ def round_of(engine, shape):
     back = race("reopen", engine.name.split("-")[0], engine.place, shape["accounts"])
     engine.kill()
     out["restart_ns"] = started + back["first_answer_ns"]
+    out["memory_after_restart"] = back["memory"]
     return out, back["balances"]
 
 

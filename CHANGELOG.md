@@ -33,6 +33,16 @@ Since then:
   Journals in the first format are read and carried on. Do not open a new
   journal with an older build: it would take the new frames for a torn
   tail and cut them off.
+- `serve --history <dir>` keeps settled history on disk: sorted files of
+  checksummed pages, merged in the background, and a checkpoint the signed
+  log names. The time and memory the book needs to come back then follow
+  the number of accounts and not the length of history. The signed log is
+  still audited whole at every restart. Without the flag nothing changes. The files
+  are derived from the journal and can be deleted.
+- The `state` digest that `check-journal` and `check-office` print is
+  computed differently, so that it can be read from disk in one pass. Do
+  not compare one with a digest printed by an older build. The journal's
+  format has not changed.
 - `laicai sim` runs a seed per core.
 - The ledger is raced against TigerBeetle, SQLite and PostgreSQL, each
   through its native client (`scripts/race`). The earlier ledger figures,

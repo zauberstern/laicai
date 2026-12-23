@@ -303,7 +303,7 @@ fn a_failed_sync_poisons_the_journal() {
         fn sync(&mut self) -> std::io::Result<()> {
             Err(std::io::Error::other("EIO"))
         }
-        fn read_all(&mut self) -> std::io::Result<Vec<u8>> {
+        fn read_from(&mut self, _: u64) -> std::io::Result<Vec<u8>> {
             self.0.read_all()
         }
         fn truncate(&mut self, len: u64) -> std::io::Result<()> {
@@ -466,7 +466,7 @@ fn a_batch_of_commands_is_made_durable_with_one_sync() {
             self.syncs += 1;
             self.inner.sync()
         }
-        fn read_all(&mut self) -> std::io::Result<Vec<u8>> {
+        fn read_from(&mut self, _: u64) -> std::io::Result<Vec<u8>> {
             self.inner.read_all()
         }
         fn truncate(&mut self, len: u64) -> std::io::Result<()> {

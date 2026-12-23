@@ -214,3 +214,26 @@ fn a_standby_copy_of_both_files_can_be_served_from() {
     let _ = std::fs::remove_dir_all(files.0);
     let _ = std::fs::remove_dir_all(copy.0);
 }
+
+#[test]
+fn history_is_kept_beside_a_journal_and_not_without_one() {
+    let files = Files::new("history");
+    let dir = files.0.join("history");
+    let past = ["--history", dir.to_str().unwrap()];
+    drop(files.serve(&past).unwrap());
+    assert!(dir.is_dir());
+    a_day_of_work(&files);
+    // Begun without it, or with it, it is the same office.
+    drop(files.serve(&past).unwrap());
+    drop(files.serve(&[]).unwrap());
+    let mut args = vec!["serve", "--listen", "127.0.0.1:0", "--demo-keys"];
+    args.extend(past);
+    let (ok, said) = run(&args);
+    assert!(!ok && said.contains("--journal"), "{said}");
+    // A checkpoint that is none.
+    std::fs::write(dir.join("checkpoint"), b"not one").unwrap();
+    let said = files.serve(&past).err().expect("it is damaged");
+    assert!(said.contains("move its directory away"), "{said}");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(files.serve(&past).is_ok());
+}

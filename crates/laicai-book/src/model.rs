@@ -118,7 +118,7 @@ pub struct Account {
     /// One more than the place, in the book's history, of the latest
     /// movement through this account; zero before the first. The book
     /// threads each account's movements together from here, newest first.
-    pub(crate) latest: u32,
+    pub(crate) latest: u64,
 }
 
 impl Account {

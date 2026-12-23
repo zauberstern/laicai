@@ -91,6 +91,14 @@ fn moves(workload: &str, accounts: u64, count: u64) -> Vec<Move> {
         .collect()
 }
 
+/// Memory this process holds now. Zero where there is no /proc to ask.
+fn resident() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let line = status.lines().find_map(|l| l.strip_prefix("VmRSS:"));
+    line.and_then(|l| l.trim().strip_suffix(" kB")?.trim().parse::<u64>().ok())
+        .map_or(0, |kb| kb * 1024)
+}
+
 fn main() {
     let started = Instant::now();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -110,6 +118,7 @@ fn main() {
             let clients = usize::try_from(number(clients)).expect("a small number");
             let accounts = number(accounts);
             let moves = moves(workload, accounts, number(transfers));
+            let before = resident();
             let mut others: Vec<Engine> = (1..clients)
                 .map(|_| Engine::connect(engine, place))
                 .collect();
@@ -143,12 +152,14 @@ fn main() {
                     .collect()
             });
             let post = start.elapsed().as_nanos();
+            // Less the transfers themselves, which are the harness's.
+            let grew = resident().saturating_sub(before);
             let mut each = String::new();
             for time in times {
                 let _ = write!(each, "{time},");
             }
             println!(
-                r#"{{"open_ns":{open},"post_ns":{post},"transfers":{},"batch_ns":[{}]}}"#,
+                r#"{{"open_ns":{open},"post_ns":{post},"memory":{grew},"transfers":{},"batch_ns":[{}]}}"#,
                 moves.len(),
                 each.trim_end_matches(',')
             );
@@ -159,6 +170,7 @@ fn main() {
             let mut engine = Engine::connect(engine, place);
             engine.balances(&[1]);
             let first = started.elapsed().as_nanos();
+            let memory = resident();
             let sample: Vec<u64> = (1..=number(accounts)).step_by(1_000).collect();
             let balances: Vec<String> = engine
                 .balances(&sample)
@@ -166,7 +178,7 @@ fn main() {
                 .map(i128::to_string)
                 .collect();
             println!(
-                r#"{{"first_answer_ns":{first},"balances":[{}]}}"#,
+                r#"{{"first_answer_ns":{first},"memory":{memory},"balances":[{}]}}"#,
                 balances.join(",")
             );
             std::process::exit(0);

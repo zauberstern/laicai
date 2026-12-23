@@ -1,8 +1,10 @@
 # 0017: Settled history lives on disk
 
-Status: proposed (2026-12-23). Nothing here is built.
+Status: accepted (2026-12-23), and built as `serve --history <dir>`.
+[What was built](#what-was-built) says where it differs from the proposal
+and what is still missing.
 
-The book is maps in memory, rebuilt from the whole journal at every start.
+The book was maps in memory, rebuilt from the whole journal at every start.
 The [race](../BENCHMARKS.md#four-ledgers-one-race) put numbers on what
 that costs:
 
@@ -95,3 +97,53 @@ merging; the switch. The old path stays until the fourth check passes.
 
 A customer who needs a standby that never misses an answer. Then
 TigerBeetle underneath is the better purchase than an engine of our own.
+
+## What was built
+
+The proposal above is as it was accepted. These are the differences.
+
+- **Pages are trees.** A run holds B+-trees whose parents carry their
+  children's digests, up to a root in the checkpoint. That replaces a
+  checksum per page: a page from the wrong place, or an old version of the
+  right one, is caught as well as a damaged one, and a checkpoint's digest
+  stands for all of history.
+- **Merging is a thread's work with a deadline counted in transfers.** When
+  a merge takes effect depends on the commands alone, so two machines end
+  with the same files. The simulator does the same work without threads.
+- **Accounts have runs of their own.** At first each run carried the
+  accounts it had changed. A restart then read every account many times
+  over, and took twice as long at twenty million transfers as at two. Now
+  they are merged whenever the newer runs hold as many rows as the one
+  before them.
+- **A checkpoint is announced, then counts.** It is written under another
+  name, its digest goes into the signed log with the next flush, and only
+  then is it renamed. A crash in between leaves the one before.
+- **Nobody waits for a deletion.** The slowest batches at twenty million
+  transfers were waiting for old files to be removed.
+- **It is a flag and not the default.** A book of a few hundred thousand
+  transfers gains nothing from it.
+
+Not built:
+
+- **A restart still audits the whole signed log.** The proposal called this
+  part of the work. The book no longer needs its beginning, and the log
+  does, so a server that has answered millions of calls still starts
+  slowly. It needs a starting point the notary has signed, and is the next
+  piece.
+- **The journal before the checkpoint is not read at a restart,** so damage
+  there is found by `laicai check-journal` and not by starting. It matters
+  only if history has to be built again.
+
+The fourth check, at two and at twenty million transfers between a million
+accounts ([benchmarks](../BENCHMARKS.md#ten-times-the-history)):
+
+| | allowed | on disk | in memory |
+|---|---|---|---|
+| Restart | ×1.5 | ×1.02 (0.80 s) | ×9.2 (34 s) |
+| Memory | no growth | ×1.05 (0.48 GB) | ×6.8 (7.6 GB) |
+| Slowest batch | ×1.5 | **×2.1** (64 ms) | ×8.2 (1.5 s) |
+
+The slowest batch misses. It is one batch in 2,450, and the slowest in a
+hundred differs by a tenth, but the line was drawn before the measurement
+and stays where it was. That is a second reason for the flag not to be the
+default yet.

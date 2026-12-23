@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use laicai_book::Book;
+use laicai_book::PagedBook;
 use laicai_core::{
     CellId, Currency, CustodianId, InstrumentId, IssuerId, Money, Ppb, Rate, TransferId,
 };
@@ -111,7 +111,7 @@ pub struct CurrencyHedge {
 }
 
 /// Everything the gateway serves from.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct World {
     /// Clients by cell.
     pub clients: BTreeMap<CellId, Client>,
@@ -147,7 +147,7 @@ pub struct World {
     /// Custodian annotations on transfers.
     pub annotations: BTreeMap<TransferId, Annotation>,
     /// The ledger.
-    pub book: Book,
+    pub book: PagedBook,
 }
 
 impl World {

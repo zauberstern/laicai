@@ -343,6 +343,35 @@ of either file the book is the one before the flush or the one after it.
 `laicai`: `one_flipped_bit_in_the_last_booking_is_not_shrugged_off`,
 `a_journal_that_lost_its_end_is_caught_by_the_log` · `sim`
 
+**D10. History on disk answers as history in memory does.**\* With
+`serve --history`, the same commands get the same replies, reads and
+digest whether the past is in memory or in pages. Whenever the machine
+dies while pages are written, merged or removed, the restart comes back to
+the same book. A page is held to a digest that leads up to the
+checkpoint's, so a damaged one is an error and never an answer. What a
+restart reads to have the accounts is in proportion to the accounts, and
+not to how often they changed.
+`book`: `it_answers_as_the_book_in_memory_does`,
+`a_crash_at_any_step_leaves_the_same_book`,
+`no_flipped_bit_is_answered_from`,
+`a_restart_reads_the_accounts_and_not_their_history` · `sim`
+
+**D11. History counts only if the signed log names it.** A checkpoint is
+written down, named in the log, and only when the log is on the disk does
+it take effect. A restart that finds one the log does not name builds
+history again from the journal, and a journal cut short is refused whatever
+history lies beside it. What the journal holds *before* the checkpoint is
+not read at a restart, so damage there does not stop one;
+`laicai check-journal` reads all of it.
+`book`: `a_checkpoint_counts_from_when_it_is_published` · `sim`:
+`a_restart_begins_at_the_last_checkpoint_the_log_names`,
+`a_checkpoint_the_log_has_not_named_does_not_count`,
+`history_nobody_vouched_for_is_built_again_from_the_journal`,
+`history_that_is_gone_is_built_again_and_the_log_names_it`,
+`a_journal_taken_as_it_is_brings_its_own_history`,
+`a_journal_cut_short_does_not_start_for_having_a_history` · `laicai`:
+`history_is_kept_beside_a_journal_and_not_without_one` · `sim`
+
 ## Look-through
 
 **L1. Flattening is exact:** every instrument's weights sum to one

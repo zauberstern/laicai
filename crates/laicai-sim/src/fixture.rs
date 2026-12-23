@@ -118,7 +118,7 @@ pub fn office() -> (World, Vec<Command>) {
         )]),
         custodians: BTreeMap::from([(NORDSEE, "Nordsee Privatbank".to_owned())]),
         annotations,
-        book,
+        book: book.into(),
     };
     (world, commands)
 }

@@ -10,7 +10,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ed25519_dalek::VerifyingKey;
-use laicai_book::{Book, Command, Position, code};
+use laicai_book::store::StoreError;
+use laicai_book::{Book, Command, Mark, PagedBook, Position, code};
 use laicai_core::{
     CellId, Currency, Digest, Domain, InstrumentId, Money, Ppb, Rounding, TransferId, Units, canon,
 };
@@ -107,6 +108,9 @@ pub struct Gateway {
     /// to vouch for it, and where the log last said it stood.
     position: Option<Position>,
     vouched: Option<Position>,
+    /// The checkpoints of the books' history that the log named last,
+    /// newest first.
+    histories: [Option<Digest>; 2],
 }
 
 /// What the entries that hold the journal's position are about. It is one
@@ -120,20 +124,35 @@ fn books_key() -> Digest {
 /// The last journal position an archive records. Audit the archive first:
 /// this reads what it says and does not ask who said it.
 pub fn last_position(archive: &[u8]) -> Option<Position> {
+    position_of(&books_events(archive).last()?)
+}
+
+fn books_events(archive: &[u8]) -> impl Iterator<Item = Value> {
     let books = books_key();
-    let payload = archive::frames(archive)
+    archive::frames(archive)
         .flatten()
-        .filter_map(|(_, frame)| match frame {
-            Frame::Entry { key, payload } if key == books => Some(payload),
+        .filter_map(move |(_, frame)| match frame {
+            Frame::Entry { key, payload } if key == books => serde_json::from_slice(payload).ok(),
             _ => None,
         })
-        .last()?;
-    let event: Value = serde_json::from_slice(payload).ok()?;
-    let chain = laicai_core::hex::decode(event["chain"].as_str()?)?;
+}
+
+fn position_of(event: &Value) -> Option<Position> {
     Some(Position {
         commands: event["commands"].as_u64()?,
-        chain: Digest(chain.try_into().ok()?),
+        chain: digest_of(event["chain"].as_str()?)?,
     })
+}
+
+fn digest_of(hex: &str) -> Option<Digest> {
+    let bytes = laicai_core::hex::decode(hex)?;
+    Some(Digest(bytes.try_into().ok()?))
+}
+
+/// What a caller is told when the disk has let the books down. Which file
+/// it was is for the operator, who finds out at the next restart.
+fn unreadable(_: StoreError) -> Refusal {
+    Refusal("the books could not be read".into())
 }
 
 /// A reservation, and what its reviewer is shown.
@@ -185,6 +204,7 @@ impl Gateway {
             journal: Vec::new(),
             position: None,
             vouched: None,
+            histories: [None; 2],
         }
     }
 
@@ -206,9 +226,27 @@ impl Gateway {
         self.session.grant.cell
     }
 
-    /// The ledger, for the human side of the house.
+    /// The ledger, for the human side of the house: every account and every
+    /// open reservation, and as much of the past as is in memory. That is
+    /// all of it unless history is kept on the disk; see
+    /// [`Gateway::books`].
     pub fn book(&self) -> &Book {
+        self.world.book.memory()
+    }
+
+    /// The ledger with all of its past.
+    pub fn books(&self) -> &PagedBook {
         &self.world.book
+    }
+
+    /// Puts books read from the disk in the place of the office's own.
+    pub(crate) fn take_books(&mut self, books: PagedBook) {
+        self.world.book = books;
+    }
+
+    /// The same, to move their history along.
+    pub(crate) fn books_mut(&mut self) -> &mut PagedBook {
+        &mut self.world.book
     }
 
     /// Moves the clock and lets the book lapse whatever has passed its
@@ -216,9 +254,10 @@ impl Gateway {
     /// an abandoned reservation cannot hold a client's cash for ever.
     pub fn advance(&mut self, now: u64) {
         self.set_time(now);
-        if now > self.world.book.clock() {
-            self.execute(Command::Expire { now });
-            let book = &self.world.book;
+        if now > self.book().clock() {
+            self.execute(Command::Expire { now })
+                .expect("what lapses was open, and what is open is in memory");
+            let book = self.world.book.memory();
             for open in self.reserved.values_mut() {
                 open.retain(|_, w| w.reserved.is_open(book));
             }
@@ -241,7 +280,12 @@ impl Gateway {
     /// Whatever the audit of the archive found.
     pub fn resume_log(&mut self, archive: &[u8]) -> Result<u64, AuditError> {
         let entries = self.log.resume(archive)?;
-        self.vouched = last_position(archive);
+        for event in books_events(archive) {
+            self.vouched = position_of(&event);
+            if let Some(named) = event["history"].as_str().and_then(digest_of) {
+                self.histories = [Some(named), self.histories[0]];
+            }
+        }
         Ok(entries)
     }
 
@@ -257,7 +301,8 @@ impl Gateway {
     pub(crate) fn keep(&mut self, position: Position, dropped: usize, adopted: bool) {
         self.position = Some(position);
         let news = self.vouched != Some(position);
-        if news || dropped > 0 {
+        let history = self.books().published();
+        if news || dropped > 0 || !self.names(history) {
             self.record_position(position, dropped, adopted && news);
         }
     }
@@ -270,10 +315,41 @@ impl Gateway {
     /// Does nothing for a deployment that does not keep both files.
     pub fn vouch(&mut self) {
         if let Some(position) = self.position
-            && self.vouched != Some(position)
+            && (self.vouched != Some(position) || !self.names(self.books().unpublished()))
         {
             self.record_position(position, 0, false);
         }
+    }
+
+    /// Whether the log names this checkpoint of the books' history as one of
+    /// the last two, or there is none to name. The last may have been
+    /// written down and, for a crash, never have come to count; then the one
+    /// before it still does.
+    pub(crate) fn names(&self, checkpoint: Option<Digest>) -> bool {
+        checkpoint.is_none() || self.histories.contains(&checkpoint)
+    }
+
+    /// Moves the books' history towards the disk, if that is where it is
+    /// kept. A host calls this after it has stored a flush, with the place
+    /// its journal has got to.
+    ///
+    /// A checkpoint counts from when the log that names it is on the disk,
+    /// so it is written after one flush, named in the next, and put in its
+    /// place after that. Without a log it counts at once.
+    ///
+    /// # Errors
+    ///
+    /// If the disk fails. The host should stop.
+    pub fn settle(&mut self, mark: Mark) -> Result<(), StoreError> {
+        let logged = self.position.is_some();
+        if logged && self.names(self.books().unpublished()) {
+            self.world.book.publish()?;
+        }
+        self.world.book.settle(mark)?;
+        if !logged {
+            self.world.book.publish()?;
+        }
+        Ok(())
     }
 
     fn record_position(&mut self, position: Position, dropped: usize, adopted: bool) {
@@ -286,6 +362,12 @@ impl Gateway {
         }
         if adopted {
             event["adopted"] = json!(true);
+        }
+        let books = self.books();
+        let history = books.unpublished().or(books.published());
+        if let Some(checkpoint) = history.filter(|_| !self.names(history)) {
+            event["history"] = json!(checkpoint.to_hex());
+            self.histories = [history, self.histories[0]];
         }
         self.write_down(books_key(), &event);
         self.vouched = Some(position);
@@ -385,14 +467,14 @@ impl Gateway {
             .and_then(|open| open.get(&id))
             .map(|w| &w.reserved)
             .ok_or_else(|| Refusal(format!("no reservation {id}")))?;
-        let now = self.world.book.clock();
+        let now = self.book().clock();
         let command = if post {
             gate::approve(&self.policy, reserved, approver, reviewed, now)
                 .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?
         } else {
             reserved.decline(now)
         };
-        let reply = self.execute(command);
+        let reply = self.execute(command).map_err(unreadable)?;
         if !reply.transfer_errors.is_empty() {
             return Err(Refusal(format!(
                 "the book refused: {:?}",
@@ -412,11 +494,16 @@ impl Gateway {
 
     /// Applies a command on the human side of the house (expiries, opening
     /// balances, statements arriving), recording it like any other.
-    pub fn execute(&mut self, command: Command) -> laicai_book::Reply {
-        let reply = self.world.book.execute(&command);
+    ///
+    /// # Errors
+    ///
+    /// If the command needs a part of history that cannot be read. Nothing
+    /// has then changed.
+    pub fn execute(&mut self, command: Command) -> Result<laicai_book::Reply, StoreError> {
+        let reply = self.world.book.execute(&command)?;
         self.position = self.position.map(|at| at.then(&command));
         self.journal.push(command);
-        reply
+        Ok(reply)
     }
 
     /// Runs one tool call end to end and returns the structured result with
@@ -567,7 +654,7 @@ impl Gateway {
         // knows: a client holds dozens of thousands. One instrument kept
         // at two custodians is one holding here, valued once.
         let mut units_of: BTreeMap<InstrumentId, i128> = BTreeMap::new();
-        for account in self.world.book.accounts_between(chart::of(cell)) {
+        for account in self.book().accounts_between(chart::of(cell)) {
             if account.code == code::POSITION
                 && let Some(id) = account.ledger.as_instrument()
             {
@@ -602,8 +689,7 @@ impl Gateway {
         // report in.
         let mut cash = 0;
         for account in self
-            .world
-            .book
+            .book()
             .accounts_between(chart::of(self.session.grant.cell))
         {
             // Nothing in a currency needs no rate to be worth nothing.
@@ -638,7 +724,7 @@ impl Gateway {
             .extend([Fact::from(cash), Fact::from(total)]);
         Ok(json!({
             "nav": amount(total), "cash": amount(cash), "currency": base.code(),
-            "positions": positions, "as_of": self.world.book.clock(),
+            "positions": positions, "as_of": self.book().clock(),
         }))
     }
 
@@ -725,8 +811,8 @@ impl Gateway {
             .book
             .postings_of(cash)
             .take(usize::try_from(limit).unwrap_or(20))
-            .copied()
-            .collect();
+            .collect::<Result<_, _>>()
+            .map_err(unreadable)?;
         for p in latest {
             let money = Money::from_minor(i128::try_from(p.amount).unwrap_or(i128::MAX), base);
             self.session.facts.insert(Fact::from(money));
@@ -828,7 +914,7 @@ impl Gateway {
             doubts,
         };
         let securities = self.securities();
-        match gate::check(&self.world.book, &securities, &self.config, proposal) {
+        match gate::check(self.book(), &securities, &self.config, proposal) {
             Err(refused) => {
                 Ok(json!({ "status": "refused", "findings": describe(&refused.findings) }))
             }
@@ -839,8 +925,8 @@ impl Gateway {
                     Route::Routine => "routine",
                     Route::Review => "review",
                 };
-                let (command, reserved) = checked.reserve(self.world.book.clock());
-                let reply = self.execute(command);
+                let (command, reserved) = checked.reserve(self.book().clock());
+                let reply = self.execute(command).map_err(unreadable)?;
                 if !reply.transfer_errors.is_empty() {
                     let why: Vec<String> = reply
                         .transfer_errors

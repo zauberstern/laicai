@@ -159,7 +159,9 @@ database than TigerBeetle, because the two are not doing the same work.
 - *No lead on a hot book.* With ten thousand accounts SQLite
   posts full batches as fast as laicai, and single transfers too.
 
-Restart and pauses have one cause: settled history lives in memory.
+Restart and pauses have one cause: settled history lives in memory. The
+race was run that way. `serve --history` keeps it on disk instead, which
+is [measured below](#ten-times-the-history).
 
 ![From killed to answering again](bench/race-restart.svg)
 
@@ -185,6 +187,33 @@ tests a crash of the program and not a power cut. The transfers are
 invented, from a fixed seed. `run.py --file` posts a file instead, and
 `scripts/race/paysim.sql` prepares the public PaySim set for it. Versions:
 TigerBeetle 0.18.2, SQLite 3.55.0, PostgreSQL 16.16.
+
+## Ten times the history
+
+`scripts/race/growth.py` posts two million transfers between a million
+accounts and then twenty million, once with everything in memory and once
+with settled history on disk ([decision
+0017](decisions/0017-settled-history-lives-on-disk.md)). It rewrites
+[`bench/growth.json`](bench/growth.json).
+
+| | In memory, 2 M | 20 M | On disk, 2 M | 20 M |
+|---|---:|---:|---:|---:|
+| Killed, and answering again | 3.7 s | 34 s | 0.78 s | 0.80 s |
+| Slowest batch | 180 ms | 1,470 ms | 30 ms | 64 ms |
+| Slowest batch in a hundred | 60 ms | 21 ms | 29 ms | 32 ms |
+| Memory | 1.1 GB | 7.6 GB | 0.45 GB | 0.48 GB |
+| Transfers a second | 585,000 | 570,000 | 542,000 | 522,000 |
+| On the disk, journal included | 0.26 GB | 2.3 GB | 1.4 GB | 9.8 GB |
+
+Medians of three rounds, on the machine of the race. With history on disk,
+restart and memory no longer follow it. The slowest batch still does a
+little: it doubled, where the decision allowed half as much again. The
+price is four times the disk space at twenty million transfers, because
+each is kept in the journal, by identifier and under both of its accounts,
+and about 8% of the speed.
+
+This is the book alone. A server also audits its signed log at a restart,
+all of it, and that still grows with every answer given.
 
 ## What an agent waits for
 

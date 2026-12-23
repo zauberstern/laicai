@@ -94,7 +94,7 @@ fn opens_to_the_same_book(golden: &[u8]) {
     );
     assert_eq!(
         book.digest().to_hex(),
-        "7a6a5ef8c384143f29532e60d83d256bc4238eb95a0cbb076aced883a3a964fe"
+        "35d753b156d294a268e34f6327615845493423b89ff2c3b351488f8117708c77"
     );
 }
 

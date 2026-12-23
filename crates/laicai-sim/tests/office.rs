@@ -64,27 +64,24 @@ fn the_example_file_is_the_fictional_office() {
 
 #[test]
 fn it_answers_as_the_fixture_does() {
-    let (read, _) = office::load(FILE).expect("the example loads");
-    let (built, _) = fixture::office();
+    let read = || office::load(FILE).expect("the example loads").0;
+    let built = || fixture::office().0;
     // The foundation has had no income, so its books are the same to the cent.
     for tool in ["nav", "exposure", "custody"] {
         assert_eq!(
-            ask(read.clone(), BRANDT, tool),
-            ask(built.clone(), BRANDT, tool),
+            ask(read(), BRANDT, tool),
+            ask(built(), BRANDT, tool),
             "{tool}"
         );
     }
     // The family's differ by the two dividends the fixture goes on to book.
-    let nav = ask(read.clone(), ADLER, "nav");
+    let nav = ask(read(), ADLER, "nav");
     assert_eq!(nav["cash"], "250000.00");
     assert_eq!(nav["nav"], "408700.00");
+    assert_eq!(nav["positions"], ask(built(), ADLER, "nav")["positions"]);
     assert_eq!(
-        nav["positions"],
-        ask(built.clone(), ADLER, "nav")["positions"]
-    );
-    assert_eq!(
-        ask(read, ADLER, "private_assets")["holdings"],
-        ask(built, ADLER, "private_assets")["holdings"]
+        ask(read(), ADLER, "private_assets")["holdings"],
+        ask(built(), ADLER, "private_assets")["holdings"]
     );
 }
 

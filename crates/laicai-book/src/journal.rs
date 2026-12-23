@@ -158,7 +158,12 @@ pub trait Storage {
     /// Makes everything appended so far durable.
     fn sync(&mut self) -> io::Result<()>;
     /// Reads the whole contents.
-    fn read_all(&mut self) -> io::Result<Vec<u8>>;
+    fn read_all(&mut self) -> io::Result<Vec<u8>> {
+        self.read_from(0)
+    }
+    /// Reads the contents after the first `offset` bytes. If there are not
+    /// that many it fails with [`io::ErrorKind::UnexpectedEof`].
+    fn read_from(&mut self, offset: u64) -> io::Result<Vec<u8>>;
     /// Cuts the contents down to `len` bytes.
     fn truncate(&mut self, len: u64) -> io::Result<()>;
 }
@@ -208,9 +213,12 @@ impl Storage for FileStorage {
         self.file.sync_data()
     }
 
-    fn read_all(&mut self) -> io::Result<Vec<u8>> {
+    fn read_from(&mut self, offset: u64) -> io::Result<Vec<u8>> {
+        if offset > self.file.metadata()?.len() {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
         let mut buf = Vec::new();
-        self.file.seek(SeekFrom::Start(0))?;
+        self.file.seek(SeekFrom::Start(offset))?;
         self.file.read_to_end(&mut buf)?;
         Ok(buf)
     }
@@ -238,8 +246,11 @@ impl Storage for MemStorage {
         Ok(())
     }
 
-    fn read_all(&mut self) -> io::Result<Vec<u8>> {
-        Ok(self.bytes.clone())
+    fn read_from(&mut self, offset: u64) -> io::Result<Vec<u8>> {
+        let from = usize::try_from(offset).unwrap_or(usize::MAX);
+        let rest = self.bytes.get(from..);
+        rest.map(<[u8]>::to_vec)
+            .ok_or_else(|| io::ErrorKind::UnexpectedEof.into())
     }
 
     fn truncate(&mut self, len: u64) -> io::Result<()> {
@@ -281,11 +292,31 @@ impl Position {
     }
 }
 
+/// A place in a journal from which it can be read on, without what comes
+/// before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    /// The position there.
+    pub position: Position,
+    /// Bytes before it.
+    pub offset: u64,
+}
+
+impl Mark {
+    /// The beginning.
+    pub const START: Mark = Mark {
+        position: Position::START,
+        offset: 0,
+    };
+}
+
 /// What recovery found.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Recovery {
     /// Commands found intact, in order.
     pub commands: Vec<Command>,
+    /// The end of every batch of them.
+    pub ends: Vec<Mark>,
     /// Bytes of torn tail that were dropped.
     pub torn_bytes: u64,
     /// Commands found whole after the last one vouched for, and dropped:
@@ -298,6 +329,8 @@ pub struct Recovery {
 pub struct Journal<S: Storage> {
     storage: S,
     position: Position,
+    /// Bytes in the storage.
+    offset: u64,
     poisoned: bool,
 }
 
@@ -308,7 +341,7 @@ impl<S: Storage> Journal<S> {
     ///
     /// Anything but a crash: see the module's documentation.
     pub fn open(storage: S) -> Result<(Journal<S>, Recovery), JournalError> {
-        Journal::recover(storage, None)
+        Journal::open_from(storage, Mark::START, None)
     }
 
     /// Opens a journal and holds it to a position somebody kept elsewhere,
@@ -327,31 +360,57 @@ impl<S: Storage> Journal<S> {
         storage: S,
         vouched: Position,
     ) -> Result<(Journal<S>, Recovery), JournalError> {
-        Journal::recover(storage, Some(vouched))
+        Journal::open_from(storage, Mark::START, Some(vouched))
     }
 
-    fn recover(
+    /// Opens a journal and reads it from `from` on, for a caller who has
+    /// what the commands before that led to. What comes before is not
+    /// looked at, except that the first command after it must say that it
+    /// follows it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Journal::open`], or as [`Journal::open_vouched`] if there is a
+    /// position to hold it to, and if the journal does not reach `from`.
+    pub fn open_from(
         mut storage: S,
+        from: Mark,
         vouched: Option<Position>,
     ) -> Result<(Journal<S>, Recovery), JournalError> {
-        let bytes = storage.read_all()?;
-        let mut found = scan(&bytes)?;
+        let bytes = match storage.read_from(from.offset) {
+            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => {
+                return Err(JournalError::Lost {
+                    vouched: from.position.commands,
+                    found: scan(&storage.read_all()?, Mark::START)?
+                        .end()
+                        .position
+                        .commands,
+                });
+            }
+            read => read?,
+        };
+        let mut found = scan(&bytes, from)?;
         let whole = found.end();
         let kept = vouched.map_or(Ok(whole), |v| found.hold_to(v))?;
-        let keep = usize::try_from(kept.position.commands).expect("they are all in memory");
+        let keep = usize::try_from(kept.position.commands - from.position.commands)
+            .expect("they are all in memory");
         let unvouched = found.commands.split_off(keep);
-        if kept.offset < bytes.len() {
-            storage.truncate(kept.offset as u64)?;
+        let len = from.offset + bytes.len() as u64;
+        if kept.offset < len {
+            storage.truncate(kept.offset)?;
         }
+        found.ends.retain(|end| end.offset <= kept.offset);
         Ok((
             Journal {
                 storage,
                 position: kept.position,
+                offset: kept.offset,
                 poisoned: false,
             },
             Recovery {
                 commands: found.commands,
-                torn_bytes: (bytes.len() - whole.offset) as u64,
+                ends: found.ends.split_off(1),
+                torn_bytes: len - whole.offset,
                 unvouched,
             },
         ))
@@ -400,7 +459,16 @@ impl<S: Storage> Journal<S> {
             return Err(JournalError::Io(e));
         }
         self.position = position;
+        self.offset += frames.len() as u64;
         Ok(())
+    }
+
+    /// Where the journal has got to, and where in its storage that is.
+    pub fn mark(&self) -> Mark {
+        Mark {
+            position: self.position,
+            offset: self.offset,
+        }
     }
 
     /// The storage underneath, for inspection.
@@ -423,10 +491,10 @@ impl<S: Storage> Journal<S> {
 /// As [`Journal::open_vouched`], except that any number of batches may
 /// follow the position: the original has moved on since it was noted.
 pub fn whole_len(bytes: &[u8], vouched: Option<Position>) -> Result<usize, JournalError> {
-    let found = scan(bytes)?;
+    let found = scan(bytes, Mark::START)?;
     vouched
         .map_or(Ok(found.end()), |v| found.find(v))
-        .map(|end| end.offset)
+        .map(|end| usize::try_from(end.offset).expect("it is within the bytes"))
 }
 
 /// Appends a frame to `out` and returns the position after it.
@@ -533,32 +601,34 @@ fn is_torn(bytes: &[u8], at: usize) -> bool {
     length_at(bytes, at).is_some_and(|len| len > fits) && frame_of(bytes, at, fits).is_none()
 }
 
-/// The end of a batch: where in the history, and where in the file.
-#[derive(Clone, Copy)]
-struct End {
-    position: Position,
-    offset: usize,
-}
-
 /// Everything intact in a journal.
 struct Scan {
     commands: Vec<Command>,
-    /// The end of every whole batch, after the start of the file itself.
-    ends: Vec<End>,
+    /// Where reading began, and the end of every whole batch.
+    ends: Vec<Mark>,
 }
 
 impl Scan {
-    fn end(&self) -> End {
+    fn end(&self) -> Mark {
         self.ends[self.ends.len() - 1]
     }
 
     /// The end of the batch at `vouched`.
-    fn find(&self, vouched: Position) -> Result<End, JournalError> {
+    fn find(&self, vouched: Position) -> Result<Mark, JournalError> {
         let (vouched_for, found) = (vouched.commands, self.end().position.commands);
         if found < vouched_for {
             return Err(JournalError::Lost {
                 vouched: vouched_for,
                 found,
+            });
+        }
+        // Whoever has read further than anybody vouched for is ahead of the
+        // record, by more than one crash explains.
+        let begun = self.ends[0].position.commands;
+        if vouched_for < begun {
+            return Err(JournalError::Unvouched {
+                vouched: vouched_for,
+                found: begun,
             });
         }
         self.ends
@@ -572,7 +642,7 @@ impl Scan {
     }
 
     /// The same, if no more than one batch follows it.
-    fn hold_to(&self, vouched: Position) -> Result<End, JournalError> {
+    fn hold_to(&self, vouched: Position) -> Result<Mark, JournalError> {
         let end = self.find(vouched)?;
         let last = self.ends.len() - 1;
         let one_before = self.ends[last.saturating_sub(1)];
@@ -586,21 +656,20 @@ impl Scan {
     }
 }
 
-fn scan(bytes: &[u8]) -> Result<Scan, JournalError> {
+/// Reads `bytes`, which begin at `from` in the journal.
+fn scan(bytes: &[u8], from: Mark) -> Result<Scan, JournalError> {
     let mut found = Scan {
         commands: Vec::new(),
-        ends: vec![End {
-            position: Position::START,
-            offset: 0,
-        }],
+        ends: vec![from],
     };
-    let mut position = Position::START;
+    let mut position = from.position;
     let mut chained = false;
     // Frames the current batch still owes.
     let mut owed = 0;
     let mut at = 0;
     while at < bytes.len() {
-        let corrupt = JournalError::Corrupt { offset: at as u64 };
+        let offset = from.offset + at as u64;
+        let corrupt = JournalError::Corrupt { offset };
         let Some(frame) = frame_at(bytes, at) else {
             // A frame being written when the machine died has nothing
             // whole after it.
@@ -619,20 +688,20 @@ fn scan(bytes: &[u8]) -> Result<Scan, JournalError> {
         }
         chained = frame.before.is_some();
         owed = frame.left;
-        let command =
-            decode(frame.payload).ok_or(JournalError::Undecodable { offset: at as u64 })?;
+        let command = decode(frame.payload).ok_or(JournalError::Undecodable { offset })?;
         found.commands.push(command);
         position = position.after(frame.payload);
         at = frame.end;
         if owed == 0 {
-            found.ends.push(End {
+            found.ends.push(Mark {
                 position,
-                offset: at,
+                offset: from.offset + at as u64,
             });
         }
     }
     // A batch with frames missing at its end was never acknowledged.
-    let whole = usize::try_from(found.end().position.commands).expect("they are all in memory");
+    let whole = usize::try_from(found.end().position.commands - from.position.commands)
+        .expect("they are all in memory");
     found.commands.truncate(whole);
     Ok(found)
 }
@@ -642,47 +711,47 @@ fn scan(bytes: &[u8]) -> Result<Scan, JournalError> {
 // Hand-written and fixed-width so the format is stable, obvious in a hex
 // dump, and free of any serialisation framework's versioning surprises.
 
-struct W(Vec<u8>);
+pub(crate) struct W(pub(crate) Vec<u8>);
 
 impl W {
-    fn u8(&mut self, v: u8) {
+    pub(crate) fn u8(&mut self, v: u8) {
         self.0.push(v);
     }
-    fn u16(&mut self, v: u16) {
+    pub(crate) fn u16(&mut self, v: u16) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
-    fn u32(&mut self, v: u32) {
+    pub(crate) fn u32(&mut self, v: u32) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
-    fn u64(&mut self, v: u64) {
+    pub(crate) fn u64(&mut self, v: u64) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
-    fn u128(&mut self, v: u128) {
+    pub(crate) fn u128(&mut self, v: u128) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
 }
 
-struct R<'a>(&'a [u8]);
+pub(crate) struct R<'a>(pub(crate) &'a [u8]);
 
 impl R<'_> {
-    fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
+    pub(crate) fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
         let (head, rest) = self.0.split_first_chunk::<N>()?;
         self.0 = rest;
         Some(*head)
     }
-    fn u8(&mut self) -> Option<u8> {
+    pub(crate) fn u8(&mut self) -> Option<u8> {
         self.take::<1>().map(|b| b[0])
     }
-    fn u16(&mut self) -> Option<u16> {
+    pub(crate) fn u16(&mut self) -> Option<u16> {
         self.take().map(u16::from_le_bytes)
     }
-    fn u32(&mut self) -> Option<u32> {
+    pub(crate) fn u32(&mut self) -> Option<u32> {
         self.take().map(u32::from_le_bytes)
     }
-    fn u64(&mut self) -> Option<u64> {
+    pub(crate) fn u64(&mut self) -> Option<u64> {
         self.take().map(u64::from_le_bytes)
     }
-    fn u128(&mut self) -> Option<u128> {
+    pub(crate) fn u128(&mut self) -> Option<u128> {
         self.take().map(u128::from_le_bytes)
     }
 }

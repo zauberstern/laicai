@@ -8,7 +8,11 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::Duration;
 
-use laicai_book::{Account, Command, DurableBook, FileStorage, Ledger, Transfer, code};
+use laicai_book::store::Sizes;
+use laicai_book::store::disk::FileDisk;
+use laicai_book::{
+    Account, Book, Command, DurableBook, DurablePages, FileStorage, Ledger, Transfer, code,
+};
 use laicai_core::{AccountId, CellId, Currency, TransferId};
 use tigerbeetle as tb;
 
@@ -20,6 +24,7 @@ const OPENING: usize = 8_000;
 
 pub enum Engine {
     Laicai(Box<DurableBook<FileStorage>>),
+    Pages(Box<DurablePages<FileStorage>>),
     TigerBeetle(tb::Client),
     Sqlite(rusqlite::Connection),
     Postgres(postgres::Client),
@@ -34,6 +39,14 @@ impl Engine {
                 assert_eq!(torn, 0);
                 Engine::Laicai(Box::new(book))
             }
+            "pages" => {
+                let place = Path::new(place);
+                std::fs::create_dir_all(place).expect("a directory");
+                let journal = FileStorage::open(&place.join("journal")).expect("a journal");
+                let disk = FileDisk::open(&place.join("history")).expect("a directory");
+                let book = DurablePages::open(journal, Arc::new(disk), Sizes::default());
+                Engine::Pages(Box::new(book.expect("the book opens")))
+            }
             "tigerbeetle" => Engine::TigerBeetle(tb::Client::new(0, place).expect("a client")),
             "sqlite" => Engine::Sqlite(sqlite(place).expect("the database opens")),
             "postgres" => Engine::Postgres(postgres(place)),
@@ -46,17 +59,15 @@ impl Engine {
         match self {
             Engine::Laicai(book) => {
                 for some in ids.chunks(OPENING) {
-                    let accounts = some
-                        .iter()
-                        .map(|id| {
-                            let id = AccountId(u128::from(*id));
-                            Account::new(id, CellId(1), ledger(), code::CASH)
-                        })
-                        .collect();
-                    let now = book.book().clock();
-                    let reply = book
-                        .submit(&Command::CreateAccounts { now, accounts })
-                        .expect("the disk takes it");
+                    let command = opening(book.book().clock(), some);
+                    let reply = book.submit(&command).expect("the disk takes it");
+                    assert!(reply.account_errors.is_empty());
+                }
+            }
+            Engine::Pages(book) => {
+                for some in ids.chunks(OPENING) {
+                    let command = opening(book.book().memory().clock(), some);
+                    let reply = book.submit(&command).expect("the disk takes it");
                     assert!(reply.account_errors.is_empty());
                 }
             }
@@ -106,23 +117,13 @@ impl Engine {
     pub fn post(&mut self, batch: &[Move]) {
         match self {
             Engine::Laicai(book) => {
-                let transfers = batch
-                    .iter()
-                    .map(|m| {
-                        Transfer::new(
-                            TransferId(u128::from(m.id)),
-                            AccountId(u128::from(m.debit)),
-                            AccountId(u128::from(m.credit)),
-                            u128::from(m.cents),
-                            ledger(),
-                            DATE,
-                        )
-                    })
-                    .collect();
-                let now = book.book().clock();
-                let reply = book
-                    .submit(&Command::CreateTransfers { now, transfers })
-                    .expect("the disk takes it");
+                let command = posting(book.book().clock(), batch);
+                let reply = book.submit(&command).expect("the disk takes it");
+                assert!(reply.transfer_errors.is_empty());
+            }
+            Engine::Pages(book) => {
+                let command = posting(book.book().memory().clock(), batch);
+                let reply = book.submit(&command).expect("the disk takes it");
                 assert!(reply.transfer_errors.is_empty());
             }
             Engine::TigerBeetle(client) => {
@@ -154,13 +155,8 @@ impl Engine {
     /// Credits less debits of each account.
     pub fn balances(&mut self, ids: &[u64]) -> Vec<i128> {
         match self {
-            Engine::Laicai(book) => ids
-                .iter()
-                .map(|id| {
-                    let account = book.book().account(AccountId(u128::from(*id)));
-                    account.expect("an account").credit_balance()
-                })
-                .collect(),
+            Engine::Laicai(book) => held(book.book(), ids),
+            Engine::Pages(book) => held(book.book().memory(), ids),
             Engine::TigerBeetle(client) => ids
                 .chunks(OPENING)
                 .flat_map(|some| {
@@ -196,6 +192,40 @@ impl Engine {
             }
         }
     }
+}
+
+fn opening(now: u64, ids: &[u64]) -> Command {
+    let account = |id: &u64| {
+        let id = AccountId(u128::from(*id));
+        Account::new(id, CellId(1), ledger(), code::CASH)
+    };
+    Command::CreateAccounts {
+        now,
+        accounts: ids.iter().map(account).collect(),
+    }
+}
+
+fn posting(now: u64, batch: &[Move]) -> Command {
+    let transfer = |m: &Move| {
+        Transfer::new(
+            TransferId(u128::from(m.id)),
+            AccountId(u128::from(m.debit)),
+            AccountId(u128::from(m.credit)),
+            u128::from(m.cents),
+            ledger(),
+            DATE,
+        )
+    };
+    Command::CreateTransfers {
+        now,
+        transfers: batch.iter().map(transfer).collect(),
+    }
+}
+
+fn held(book: &Book, ids: &[u64]) -> Vec<i128> {
+    let account = |id: &u64| book.account(AccountId(u128::from(*id)));
+    let balance = |id| account(id).expect("an account").credit_balance();
+    ids.iter().map(balance).collect()
 }
 
 fn ledger() -> Ledger {

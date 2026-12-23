@@ -1,0 +1,248 @@
+//! History on the disk beside the journal and the log: which of it counts,
+//! and that the books are the same whether it does or not.
+
+use std::sync::Arc;
+
+use laicai_book::store::Sizes;
+use laicai_book::store::disk::{MemDisk, MemFiles};
+use laicai_book::{Command, Journal, MemStorage};
+use laicai_core::Digest;
+use laicai_flow::{Actor, Grant, Policy, Tool};
+use laicai_seal::archive::{self, Frame};
+use laicai_sim::fixture::{self, ADLER};
+use laicai_wire::restart::{History, RestartError, Resumed, restart};
+use laicai_wire::{Gateway, Keys};
+use serde_json::{Value, json};
+
+struct Office {
+    gateway: Gateway,
+    journal: Journal<MemStorage>,
+    log: Vec<u8>,
+    history: MemDisk,
+}
+
+fn start(
+    log: &[u8],
+    journal: &[u8],
+    history: MemFiles,
+    adopt: bool,
+) -> Result<(Office, Resumed<MemStorage>), RestartError> {
+    start_sized(2, log, journal, history, adopt)
+}
+
+fn start_sized(
+    stretch: usize,
+    log: &[u8],
+    journal: &[u8],
+    history: MemFiles,
+    adopt: bool,
+) -> Result<(Office, Resumed<MemStorage>), RestartError> {
+    let (world, setup) = fixture::office();
+    let keys = Keys {
+        notary: [1; 32],
+        pseudonyms: [2; 32],
+    };
+    let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, 1);
+    let mut gateway = Gateway::new(world, grant, Policy::shipped(), &keys);
+    let history = MemDisk::from(history);
+    let storage = MemStorage {
+        bytes: journal.to_vec(),
+    };
+    let mut up = restart(
+        &mut gateway,
+        &setup,
+        Some(log),
+        Some(storage),
+        Some(History {
+            disk: Arc::new(history.clone()),
+            sizes: Sizes {
+                stretch,
+                fanout: 2,
+                cache: 8,
+                threads: false,
+            },
+        }),
+        adopt,
+    )?;
+    let log = [&log[..up.archive_len], &gateway.take_archive()].concat();
+    let office = Office {
+        gateway,
+        journal: up.journal.take().unwrap(),
+        log,
+        history,
+    };
+    Ok((office, up))
+}
+
+impl Office {
+    /// Books one fee of `cents`, in three flushes.
+    fn book(&mut self, id: u64, cents: u64) {
+        let now = self.gateway.book().clock() + 10;
+        self.gateway.advance(now);
+        let amount = format!("{}.{:02}", cents / 100, cents % 100);
+        let fee = json!({ "kind": "fee", "currency": "EUR", "amount": amount, "effective": "2026-06-02" });
+        let args = json!({ "id": id, "reading": fee, "second_reading": fee });
+        let said = self.gateway.call(Tool::ProposeBooking, &args).unwrap();
+        assert_eq!(said["data"]["status"], "reserved", "{said}");
+        self.flush();
+        let ben = Actor::Human {
+            id: "ben".into(),
+            cells: vec![ADLER],
+        };
+        self.gateway.decide(id, &ben, true, true).unwrap();
+        self.flush();
+        self.flush();
+    }
+
+    fn flush(&mut self) {
+        self.gateway.vouch();
+        let commands: Vec<Command> = self.gateway.drain_commands();
+        self.journal.append_all(&commands).unwrap();
+        self.log.extend(self.gateway.take_archive());
+        self.gateway.settle(self.journal.mark()).unwrap();
+        // What a restart would begin at is always on the record already.
+        if let Some(checkpoint) = self.gateway.books().published() {
+            assert!(named(&self.log).contains(&checkpoint.to_hex()));
+        }
+    }
+
+    fn digest(&self) -> Digest {
+        self.gateway.books().digest().unwrap()
+    }
+
+    fn journal(&self) -> &[u8] {
+        &self.journal.storage().bytes
+    }
+
+    fn files(&self) -> MemFiles {
+        self.history.files().clone()
+    }
+}
+
+/// Every checkpoint the log names, oldest first.
+fn named(log: &[u8]) -> Vec<String> {
+    archive::frames(log)
+        .filter_map(|frame| match frame.unwrap().1 {
+            Frame::Entry { payload, .. } => serde_json::from_slice::<Value>(payload).ok(),
+            Frame::Head(_) => None,
+        })
+        .filter_map(|event| Some(event["history"].as_str()?.to_owned()))
+        .collect()
+}
+
+/// Twelve fees booked, the first of `cents`.
+fn day(cents: u64) -> Office {
+    let (mut office, _) = start(&[], &[], MemFiles::default(), false).unwrap();
+    for n in 0..12 {
+        office.book(7 + n, cents + n);
+    }
+    office
+}
+
+#[test]
+fn a_restart_begins_at_the_last_checkpoint_the_log_names() {
+    let office = day(1_000);
+    let (again, up) = start(&office.log, office.journal(), office.files(), false).unwrap();
+    assert!(!up.rebuilt);
+    let all = office.journal.position().commands;
+    assert!(up.begun.position.commands > all / 2, "{:?}", up.begun);
+    assert_eq!(again.digest(), office.digest());
+    assert_eq!(again.log, office.log, "nothing was amiss");
+}
+
+#[test]
+fn history_nobody_vouched_for_is_built_again_from_the_journal() {
+    let (office, other) = (day(1_000), day(2_000));
+    assert_ne!(office.digest(), other.digest());
+    // Sound in itself, of the same office, and not what these books say.
+    let (mut again, up) = start(&office.log, office.journal(), other.files(), false).unwrap();
+    assert!(up.rebuilt);
+    assert_eq!(again.digest(), office.digest());
+    // What was built instead is on the record, and good for the next time.
+    again.book(50, 100);
+    let (last, up) = start(&again.log, again.journal(), again.files(), false).unwrap();
+    assert!(!up.rebuilt);
+    assert_eq!(last.digest(), again.digest());
+}
+
+#[test]
+fn history_that_is_gone_is_built_again_and_the_log_names_it() {
+    let office = day(1_000);
+    // In other pieces than before, so it is not the one the log knows.
+    let (again, up) =
+        start_sized(3, &office.log, office.journal(), MemFiles::default(), false).unwrap();
+    assert!(!up.rebuilt, "there was none to do again");
+    assert_eq!(again.digest(), office.digest());
+    let checkpoint = again.gateway.books().published().unwrap();
+    assert!(named(&again.log).ends_with(&[checkpoint.to_hex()]));
+}
+
+#[test]
+fn a_journal_taken_as_it_is_brings_its_own_history() {
+    let (office, other) = (day(1_000), day(2_000));
+    // Restored from a copy: other books, and the history of these.
+    let (again, up) = start(&office.log, other.journal(), office.files(), true).unwrap();
+    assert!(up.rebuilt);
+    assert_eq!(again.digest(), other.digest());
+    let (last, _) = start(&again.log, again.journal(), again.files(), false).unwrap();
+    assert_eq!(last.digest(), other.digest());
+}
+
+#[test]
+fn a_journal_cut_short_does_not_start_for_having_a_history() {
+    let office = day(1_000);
+    let short = &office.journal()[..office.journal().len() / 4];
+    assert!(start(&office.log, short, office.files(), false).is_err());
+    // Nor one that ends with it, short of what the log says was there.
+    let (_, up) = start(&office.log, office.journal(), office.files(), false).unwrap();
+    let end = usize::try_from(up.begun.offset).unwrap();
+    assert!(end < office.journal().len());
+    let short = &office.journal()[..end];
+    assert!(start(&office.log, short, office.files(), false).is_err());
+}
+
+#[test]
+fn a_checkpoint_the_log_has_not_named_does_not_count() {
+    let mut office = day(1_000);
+    let before = office.gateway.books().published();
+    // The host moves history on, over and over, and never writes the log.
+    for n in 0..60 {
+        let now = office.gateway.book().clock() + 10;
+        office.gateway.advance(now + n);
+        office
+            .journal
+            .append_all(&office.gateway.drain_commands())
+            .unwrap();
+        office.gateway.settle(office.journal.mark()).unwrap();
+    }
+    assert!(office.gateway.books().unpublished().is_some());
+    assert_eq!(office.gateway.books().published(), before);
+}
+
+#[test]
+fn an_agent_is_told_the_same_from_the_disk_as_from_memory() {
+    let office = day(1_000);
+    let (mut paged, _) = start(&office.log, office.journal(), office.files(), false).unwrap();
+    let in_memory = paged.gateway.book().postings().len();
+    let (mut plain, _) = start_sized(
+        1 << 20,
+        &office.log,
+        office.journal(),
+        MemFiles::default(),
+        false,
+    )
+    .unwrap();
+    let ask = |office: &mut Office| {
+        let said = office
+            .gateway
+            .call(Tool::Transactions, &json!({ "limit": 200 }));
+        said.unwrap()["data"].clone()
+    };
+    let told = ask(&mut paged);
+    assert_eq!(told, ask(&mut plain));
+    let rows = told["transactions"].as_array().unwrap().len();
+    assert!(
+        in_memory < rows,
+        "{rows} rows, {in_memory} of them in memory"
+    );
+}

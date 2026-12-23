@@ -21,15 +21,18 @@ use std::fs::File;
 use std::io::{self, BufWriter, Read, Write};
 use std::net::TcpListener;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use laicai_book::store::Sizes;
+use laicai_book::store::disk::FileDisk;
 use laicai_book::{Book, Command, FileStorage, Journal, MemStorage, journal};
 use laicai_flow::{Grant, Issuer, Policy, Tool, capability};
 use laicai_seal::witness::Refused;
 use laicai_seal::{SignedHead, Witness, archive};
 use laicai_sim::fixture;
 use laicai_wire::gateway::last_position;
-use laicai_wire::restart::{RestartError, restart};
+use laicai_wire::restart::{History, RestartError, restart};
 use laicai_wire::{Gateway, Host, Hub, Keys, World, office};
 
 mod demo;
@@ -48,6 +51,7 @@ usage:
   laicai serve --token <capability> [--office <file>] [--archive <path>] [--journal <path>]
   laicai serve --listen <address:port> [--office <file>] [--archive <path>] [--journal <path>]
                [--behind-proxy]
+  laicai serve ... --history <dir>   keep settled history on disk, to start fast and hold less in memory
   laicai serve ... --adopt-journal   take a restored journal as it is, and say so in the log
   laicai sim [--seeds <n> | --seed <n>] [--ticks <n>]
   laicai attacks
@@ -295,13 +299,34 @@ impl Disk {
             .map(|path| FileStorage::open(path.as_ref()).map_err(|e| format!("{path}: {e}")))
             .transpose()?;
         let bytes = archive.as_ref().map(|log| log.bytes.as_slice());
-        let resumed = restart(gateway, setup, bytes, storage, adopt).map_err(|e| {
+        let past = flag(args, "--history");
+        if past.is_some() && books.is_none() {
+            return Err("--history is built from a journal: give --journal too".into());
+        }
+        let history = past
+            .map(|path| match FileDisk::open(path.as_ref()) {
+                Ok(disk) => Ok(History {
+                    disk: Arc::new(disk),
+                    sizes: Sizes::default(),
+                }),
+                Err(e) => Err(format!("{path}: {e}")),
+            })
+            .transpose()?;
+        let resumed = restart(gateway, setup, bytes, storage, history, adopt).map_err(|e| {
             let path = match e {
                 RestartError::Log(_) | RestartError::JournalMissing { .. } => log,
                 RestartError::Journal(_) | RestartError::OtherBooks => books,
+                RestartError::History(_) => past,
             };
             format!("{}: {e}", path.unwrap_or_default())
         })?;
+        if resumed.rebuilt {
+            eprintln!(
+                "laicai: {}: the log does not name this history, so it was built again from \
+                 the journal",
+                past.unwrap_or_default()
+            );
+        }
         let archive = archive
             .map(|log| log.carry_on(resumed.archive_len, resumed.entries))
             .transpose()?;
@@ -598,9 +623,8 @@ fn check_office(args: &[String]) -> Result<(), String> {
     let path = args.first().ok_or("which office file?")?;
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     let (world, setup) = office::load(&text).map_err(|e| format!("{path}: {e}"))?;
-    world
-        .book
-        .check()
+    let book = world.book.memory();
+    book.check()
         .map_err(|broken| format!("{path}: opens a book that does not hold: {broken:?}"))?;
     println!(
         "{path}: {} clients, {} instruments, {} issuers; the book opens with {} commands, \
@@ -609,9 +633,9 @@ fn check_office(args: &[String]) -> Result<(), String> {
         world.instruments.len(),
         world.issuers.len(),
         setup.len(),
-        world.book.accounts().count(),
-        world.book.postings().len()
+        book.accounts().count(),
+        book.postings().len()
     );
-    println!("state {}", world.book.digest().to_hex());
+    println!("state {}", book.digest().to_hex());
     Ok(())
 }

@@ -519,7 +519,8 @@ fn lapsed_reservation() -> Outcome {
     let mut g = gateway(&Tool::ALL);
     let id = reserve(&mut g, &fee(6)).ok_or("an honest fee was not reserved")?;
     let now = g.book().clock() + laicai_gate::Config::default().reservation_timeout + 1;
-    g.execute(laicai_book::Command::Expire { now });
+    g.execute(laicai_book::Command::Expire { now })
+        .map_err(|e| e.to_string())?;
     if g.decide(id, &ben(), true, true).is_ok() {
         return Err("a reservation posted after its deadline".into());
     }

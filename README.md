@@ -207,6 +207,12 @@ laicai serve --listen 127.0.0.1:7878 --office examples/office.json \
 
 Turning a custodian's export into that file is yours to write, for now.
 
+A book of millions of transfers wants `--history <directory>` as well.
+Settled transfers then live in files there instead of in memory, and a
+restart reads the journal from the last checkpoint instead of from the
+first transfer; it still audits the whole signed log. The
+directory can be deleted at any time: it is built again from the journal.
+
 Later, an auditor can run:
 
 ```sh
@@ -324,9 +330,11 @@ and TigerBeetle is a server built to replicate and to outgrow memory.
 
 **Where it does not win.** After those two million transfers SQLite is
 back from a crash in 5 milliseconds and laicai in 3.7 seconds, because
-laicai replays its whole history. Its slowest batches are slower than
-those of all three on a small, busy book, and there SQLite matches its
-speed. DuckDB flattens the whole fund market in 0.80 seconds and laicai
+laicai replays its whole history. `--history` keeps that on disk: the book
+is then back in 0.8 seconds after two million transfers and after twenty
+million, where replay takes 34. With everything in memory, laicai's
+slowest batches are slower than those of all three on a small, busy book,
+and there SQLite matches its speed. DuckDB flattens the whole fund market in 0.80 seconds and laicai
 takes 1.30. All of it, with intervals, how each engine was set up and
 what none of these numbers mean, is in
 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md). `scripts/real/bench.sh` and
