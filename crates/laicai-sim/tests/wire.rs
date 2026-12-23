@@ -264,6 +264,10 @@ struct Week {
 }
 
 impl laicai_wire::Host for Week {
+    fn mark(&self) -> Option<laicai_book::Mark> {
+        None
+    }
+
     fn now(&mut self) -> u64 {
         self.now += 700_000;
         self.now
@@ -331,6 +335,10 @@ fn the_host_keeps_the_record_and_the_clock() {
 struct Detached;
 
 impl laicai_wire::Host for Detached {
+    fn mark(&self) -> Option<laicai_book::Mark> {
+        None
+    }
+
     fn now(&mut self) -> u64 {
         0
     }

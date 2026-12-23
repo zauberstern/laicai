@@ -363,11 +363,13 @@ impl Store {
 
     /// Empties a directory of whatever this store has written there.
     pub(crate) fn clear(disk: &dyn Disk) -> Result<(), StoreError> {
-        // The checkpoint first: what is left without one is nothing.
-        for name in [checkpoint::NAME, checkpoint::UNFINISHED] {
-            if disk.len(name)?.is_some() {
-                disk.remove(name)?;
-            }
+        // The checkpoint first: what is left without one is nothing. A file
+        // removed may be back after a crash, and one renamed is not.
+        if disk.len(checkpoint::NAME)?.is_some() {
+            disk.rename(checkpoint::NAME, checkpoint::UNFINISHED)?;
+        }
+        if disk.len(checkpoint::UNFINISHED)?.is_some() {
+            disk.remove(checkpoint::UNFINISHED)?;
         }
         for file in disk.names()? {
             if file.starts_with("run-") {

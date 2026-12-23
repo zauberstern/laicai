@@ -282,6 +282,9 @@ impl Gateway {
         let entries = self.log.resume(archive)?;
         for event in books_events(archive) {
             self.vouched = position_of(&event);
+            if event["adopted"] == true {
+                self.histories = [None; 2];
+            }
             if let Some(named) = event["history"].as_str().and_then(digest_of) {
                 self.histories = [Some(named), self.histories[0]];
             }
@@ -362,6 +365,8 @@ impl Gateway {
         }
         if adopted {
             event["adopted"] = json!(true);
+            // What it named before was the history of other books.
+            self.histories = [None; 2];
         }
         let books = self.books();
         let history = books.unpublished().or(books.published());

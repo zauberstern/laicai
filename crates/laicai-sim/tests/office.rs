@@ -12,6 +12,10 @@ const FILE: &str = include_str!("../../../examples/office.json");
 struct Detached;
 
 impl Host for Detached {
+    fn mark(&self) -> Option<laicai_book::Mark> {
+        None
+    }
+
     fn now(&mut self) -> u64 {
         0
     }

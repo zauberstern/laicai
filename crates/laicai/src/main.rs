@@ -26,7 +26,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use laicai_book::store::Sizes;
 use laicai_book::store::disk::FileDisk;
-use laicai_book::{Book, Command, FileStorage, Journal, MemStorage, journal};
+use laicai_book::{Book, Command, FileStorage, Journal, Mark, MemStorage, journal};
 use laicai_flow::{Grant, Issuer, Policy, Tool, capability};
 use laicai_seal::witness::Refused;
 use laicai_seal::{SignedHead, Witness, archive};
@@ -353,6 +353,10 @@ impl Host for Disk {
         now()
     }
 
+    fn mark(&self) -> Option<Mark> {
+        self.journal.as_ref().map(Journal::mark)
+    }
+
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()> {
         if let Some(journal) = &mut self.journal {
             journal
@@ -638,4 +642,71 @@ fn check_office(args: &[String]) -> Result<(), String> {
     );
     println!("state {}", book.digest().to_hex());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fmt::Write as _;
+
+    use laicai_book::store::disk::MemDisk;
+
+    use super::*;
+
+    /// The host the server really runs on has to say where its journal is.
+    /// One that did not kept all of a day in memory until the next restart.
+    #[test]
+    fn a_running_server_moves_its_history_to_the_disk() {
+        let dir = std::env::temp_dir().join(format!("laicai-moves-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (world, setup) = fixture::office();
+        let keys = Keys {
+            notary: DEMO_NOTARY,
+            pseudonyms: DEMO_PSEUDONYMS,
+        };
+        let grant = Grant::new("copilot", fixture::ADLER, &Tool::ALL, u64::MAX, 1);
+        let mut gateway = Gateway::new(world, grant, Policy::shipped(), &keys);
+        let history = History {
+            disk: std::sync::Arc::new(MemDisk::default()),
+            sizes: Sizes {
+                stretch: 2,
+                fanout: 2,
+                cache: 8,
+                threads: false,
+            },
+        };
+        let journal = FileStorage::open(&dir.join("books.journal")).unwrap();
+        let resumed = restart(
+            &mut gateway,
+            &setup,
+            None,
+            Some(journal),
+            Some(history),
+            false,
+        )
+        .unwrap();
+        let mut disk = Disk {
+            archive: None,
+            journal: resumed.journal,
+        };
+        let begun = gateway.books().published();
+
+        let fee = r#"{"kind":"fee","currency":"EUR","amount":"1.00","effective":"2026-06-02"}"#;
+        let mut asked = String::new();
+        for id in 7..27 {
+            writeln!(
+                asked,
+                r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"propose_booking","arguments":{{"id":{id},"reading":{fee},"second_reading":{fee}}}}}}}"#
+            )
+            .unwrap();
+        }
+        let mut told = Vec::new();
+        gateway
+            .serve(asked.as_bytes(), &mut told, &mut disk)
+            .unwrap();
+        assert!(String::from_utf8(told).unwrap().contains("reserved"));
+        assert!(gateway.books().published().is_some());
+        assert_ne!(gateway.books().published(), begun);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

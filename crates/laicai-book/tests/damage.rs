@@ -418,3 +418,96 @@ fn a_journal_file_is_zeroed_ahead_and_reads_back() {
     assert_eq!(start().1.commands, commands);
     std::fs::remove_file(&dir).unwrap();
 }
+
+#[test]
+fn zeros_where_the_journal_was_are_not_where_a_checkpoint_left_it() {
+    // The space zeroed ahead makes a file long enough whatever it holds.
+    for whole in [written().0, V1.to_vec()] {
+        let storage = MemStorage {
+            bytes: whole.clone(),
+        };
+        let mark = Journal::open(storage).unwrap().0.mark();
+        let open_at = |mut bytes: Vec<u8>| {
+            bytes.resize(whole.len() + 4_096, 0);
+            Journal::open_from(MemStorage { bytes }, mark, None)
+        };
+        let (journal, found) = open_at(whole.clone()).unwrap();
+        assert_eq!((found.commands.len(), journal.mark()), (0, mark));
+        for lost in [1, 50, whole.len() / 2, whole.len()] {
+            let short = whole[..whole.len() - lost].to_vec();
+            if whole[short.len()..].iter().all(|b| *b == 0) {
+                // The first format ends in zeros: nothing was lost.
+                continue;
+            }
+            assert!(
+                matches!(open_at(short), Err(JournalError::Lost { .. })),
+                "{lost} bytes lost"
+            );
+        }
+    }
+}
+
+/// A sector of zeros is how a crash is told from damage, so no record may
+/// hold one. Rows without an identifier could, and the book refuses them.
+#[test]
+fn a_record_that_could_pass_for_a_crash_is_not_written() {
+    let zero = Ledger(0);
+    let account = Account::new(AccountId(0), CellId(0), zero, 0);
+    let mut transfer = Transfer::new(TransferId(0), AccountId(0), AccountId(0), 0, zero, 0);
+    transfer.code = 0;
+    for command in [
+        Command::CreateAccounts {
+            now: 1,
+            accounts: vec![account; 40],
+        },
+        Command::CreateTransfers {
+            now: 1,
+            transfers: vec![transfer; 7],
+        },
+    ] {
+        let mut journal = Journal::open(MemStorage::default()).unwrap().0;
+        assert!(matches!(journal.append(&command), Err(JournalError::Blank)));
+        // Nothing was written, and the journal goes on.
+        journal.append(&accounts()).unwrap();
+        assert_eq!(open(&journal.storage().bytes).unwrap(), [accounts()]);
+    }
+}
+
+/// Packing rows that have nothing in common must not cost them their place.
+#[test]
+fn the_largest_batch_fits_whatever_is_in_it() {
+    let mut state = 1_u128;
+    let mut any = || {
+        state = state
+            .wrapping_mul(0x2360_ed05_1fc6_5da4_4385_df64_9fcc_f645)
+            .wrapping_add(0x5851_f42d_4c95_7f2d_1405_7b7e_f767_814f);
+        state ^ (state >> 64)
+    };
+    let mut transfers = Vec::new();
+    for _ in 0..(8 << 20) / 115 {
+        let low = any().to_le_bytes();
+        let four = |at: usize| u32::from_le_bytes(low[at..at + 4].try_into().unwrap());
+        let mut t = Transfer::new(
+            TransferId(any()),
+            AccountId(any()),
+            AccountId(any()),
+            any(),
+            Ledger(four(0)),
+            four(4),
+        );
+        t.pending_id = Some(TransferId(any() | 1));
+        t.user_data = any();
+        t.code = u16::from_le_bytes([low[8], low[9]]);
+        t.timeout = u64::from(four(12)) << 32 | u64::from(four(0));
+        t.flags.linked = low[10] & 1 == 1;
+        t.flags.pending = low[10] & 2 == 2;
+        transfers.push(t);
+    }
+    let command = Command::CreateTransfers { now: 1, transfers };
+    let mut journal = Journal::open(MemStorage::default()).unwrap().0;
+    journal.append(&command).unwrap();
+    let found = open(&journal.storage().bytes).unwrap();
+    // Not assert_eq: eight megabytes would be printed.
+    let same = found == [command];
+    assert!(same);
+}

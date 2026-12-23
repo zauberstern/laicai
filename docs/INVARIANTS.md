@@ -286,7 +286,7 @@ journals), `a_crash_at_any_byte_keeps_what_was_whole_and_opens`,
 `blocks_reserved_and_never_written_are_a_crash`,
 `any_sectors_of_a_write_into_zeroed_space_may_be_missing`,
 `no_group_holds_a_sector_of_zeros` (every
-combination), `damage_in_front_of_zeroed_space_is_no_crash`,
+combination), `a_record_that_could_pass_for_a_crash_is_not_written`, `damage_in_front_of_zeroed_space_is_no_crash`,
 `a_sector_lost_behind_a_later_batch_is_no_crash`,
 `what_is_left_of_a_later_batch_is_not_taken_for_the_rest_of_a_torn_one`,
 `a_journal_file_is_zeroed_ahead_and_reads_back`,
@@ -363,16 +363,21 @@ not to how often they changed.
 `no_flipped_bit_is_answered_from`,
 `a_restart_reads_the_accounts_and_not_their_history`,
 `however_many_read_the_accounts_they_read_the_same`,
-`rows_come_back_as_they_were` · `sim`
+`rows_come_back_as_they_were`,
+`history_being_cleared_when_the_machine_dies_still_opens` · `laicai`:
+`a_running_server_moves_its_history_to_the_disk` · `sim`
 
 **D11. History counts only if the signed log names it.** A checkpoint is
 written down, named in the log, and only when the log is on the disk does
 it take effect. A restart that finds one the log does not name builds
 history again from the journal, and a journal cut short is refused whatever
-history lies beside it. What the journal holds *before* the checkpoint is
+history lies beside it, also if zeros take the place of its end. An adopted
+journal starts afresh: what the log named before it counts no more. What the journal holds *before* the checkpoint is
 not read at a restart, so damage there does not stop one;
 `laicai check-journal` reads all of it.
-`book`: `a_checkpoint_counts_from_when_it_is_published` · `sim`:
+`book`: `a_checkpoint_counts_from_when_it_is_published`,
+`zeros_where_the_journal_was_are_not_where_a_checkpoint_left_it` · `sim`:
+`what_the_log_named_before_a_journal_was_adopted_no_longer_counts`,
 `a_restart_begins_at_the_last_checkpoint_the_log_names`,
 `a_checkpoint_the_log_has_not_named_does_not_count`,
 `history_nobody_vouched_for_is_built_again_from_the_journal`,

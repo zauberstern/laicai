@@ -189,6 +189,24 @@ fn a_journal_taken_as_it_is_brings_its_own_history() {
 }
 
 #[test]
+fn what_the_log_named_before_a_journal_was_adopted_no_longer_counts() {
+    let (office, other) = (day(1_000), day(2_000));
+    // Adopted while no history was kept, so nothing new was named.
+    let (adopted, _) = start_sized(
+        1 << 20,
+        &office.log,
+        other.journal(),
+        MemFiles::default(),
+        true,
+    )
+    .unwrap();
+    // The history of the books before is still lying there.
+    let (again, up) = start(&adopted.log, adopted.journal(), office.files(), false).unwrap();
+    assert!(up.rebuilt);
+    assert_eq!(again.digest(), other.digest());
+}
+
+#[test]
 fn a_journal_cut_short_does_not_start_for_having_a_history() {
     let office = day(1_000);
     let short = &office.journal()[..office.journal().len() / 4];

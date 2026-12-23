@@ -269,6 +269,8 @@ fn a_restart_reads_the_accounts_and_not_their_history() {
 struct Counting {
     disk: MemDisk,
     reads: AtomicU64,
+    /// A file that is back after every removal, as it may be after a crash.
+    keeps: Option<&'static str>,
 }
 
 impl Disk for Counting {
@@ -292,8 +294,31 @@ impl Disk for Counting {
         self.disk.rename(from, to)
     }
     fn remove(&self, name: &str) -> io::Result<()> {
+        if self.keeps == Some(name) {
+            return Ok(());
+        }
         self.disk.remove(name)
     }
+}
+
+#[test]
+fn history_being_cleared_when_the_machine_dies_still_opens() {
+    let whole = MemDisk::default();
+    drop(both(
+        &history(5, 200),
+        Arc::new(whole.clone()),
+        SMALL,
+        1_000,
+    ));
+    assert!(whole.names().unwrap().contains(&"checkpoint".to_owned()));
+    let disk = Arc::new(Counting {
+        disk: whole,
+        keeps: Some("checkpoint"),
+        ..Counting::default()
+    });
+    PagedBook::clear(&*disk).unwrap();
+    let opened = PagedBook::open(disk, SMALL, Digest::ZERO).unwrap();
+    assert_eq!(opened.mark, Mark::START);
 }
 
 /// Most accounts are in few runs. Asking after one of them must not go down

@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
 use std::time::{Duration, Instant};
 
-use laicai_book::Command;
+use laicai_book::{Command, Mark};
 use laicai_wire::Host;
 use laicai_wire::http::{self, Parsed, Request};
 use laicai_wire::hub::{Denied, Hub, Review};
@@ -105,6 +105,10 @@ struct Held<H> {
 impl<H: Host> Host for Held<H> {
     fn now(&mut self) -> u64 {
         self.host.now()
+    }
+
+    fn mark(&self) -> Option<Mark> {
+        self.host.mark()
     }
 
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> std::io::Result<()> {
@@ -410,6 +414,10 @@ mod tests {
     }
 
     impl Host for Slow {
+        fn mark(&self) -> Option<Mark> {
+            None
+        }
+
         fn now(&mut self) -> u64 {
             1
         }

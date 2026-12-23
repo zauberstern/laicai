@@ -84,6 +84,8 @@ const UNFILLED_V1: usize = 64;
 pub const MAX_FRAME: usize = 8 << 20;
 /// What a disk writes whole or not at all. Many write more.
 const SECTOR: u64 = 512;
+/// A sector of zeros has one of these in it, wherever it begins.
+const BLANK: usize = 256;
 /// Zeros written ahead of small batches.
 const AHEAD: usize = 4 << 20;
 /// A batch larger than this gains less from them than they cost.
@@ -132,6 +134,10 @@ pub enum JournalError {
     Poisoned,
     /// A command encodes to more than [`MAX_FRAME`] bytes.
     TooLarge,
+    /// A command of rows with nothing in them, not even identifiers. The
+    /// book would refuse every one, and on the disk the zeros would look
+    /// like what a crash leaves.
+    Blank,
 }
 
 impl std::fmt::Display for JournalError {
@@ -159,6 +165,7 @@ impl std::fmt::Display for JournalError {
             JournalError::Undecodable { offset } => write!(f, "undecodable frame at byte {offset}"),
             JournalError::Poisoned => f.write_str("journal poisoned by an earlier sync failure"),
             JournalError::TooLarge => f.write_str("command too large for one frame"),
+            JournalError::Blank => f.write_str("a command of rows without identifiers"),
         }
     }
 }
@@ -422,19 +429,29 @@ impl<S: Storage> Journal<S> {
         from: Mark,
         vouched: Option<Position>,
     ) -> Result<(Journal<S>, Recovery), JournalError> {
-        let bytes = match storage.read_from(from.offset) {
-            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => {
-                return Err(JournalError::Lost {
-                    vouched: from.position.commands,
-                    found: scan(&storage.read_all()?, Mark::START)?
-                        .end()
-                        .position
-                        .commands,
-                });
-            }
+        // With the byte before, which closed the last frame there.
+        let before = from.offset.min(1);
+        let read = match storage.read_from(from.offset - before) {
+            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => Vec::new(),
             read => read?,
         };
-        let mut found = scan(&bytes, from)?;
+        let lost = |found: &Scan| JournalError::Lost {
+            vouched: from.position.commands,
+            found: found.end().position.commands,
+        };
+        let Some((closed, bytes)) = read.split_at_checked(usize::from(before == 1)) else {
+            return Err(lost(&scan(&storage.read_all()?, Mark::START)?));
+        };
+        let mut found = scan(bytes, from)?;
+        // A file is as long as the space zeroed ahead in it. If nothing
+        // follows and that byte is zero, the journal may have ended long
+        // before. Or it is a frame of the first format, which nothing closed.
+        if found.commands.is_empty() && closed == [0] {
+            let whole = scan(&storage.read_all()?, Mark::START)?;
+            if !whole.ends.contains(&from) {
+                return Err(lost(&whole));
+            }
+        }
         let whole = found.end();
         let kept = vouched.map_or(Ok(whole), |v| found.hold_to(v))?;
         let keep = usize::try_from(kept.position.commands - from.position.commands)
@@ -456,7 +473,7 @@ impl<S: Storage> Journal<S> {
             Recovery {
                 commands: found.commands,
                 ends: found.ends.split_off(1),
-                torn_bytes: (from.offset + used(&bytes) as u64).saturating_sub(whole.offset),
+                torn_bytes: (from.offset + used(bytes) as u64).saturating_sub(whole.offset),
                 unvouched,
             },
         ))
@@ -559,6 +576,17 @@ fn write_frame(
     out.0.resize(start + HEADER, 0);
     encode_to(out, command);
     let (header, payload) = out.0[start..].split_at_mut(HEADER);
+    // An identifier is not zero, so rows never have this many in a row.
+    // Packed ones see to it themselves.
+    if payload[0] != TAG_PACKED
+        && payload
+            .as_chunks::<BLANK>()
+            .0
+            .iter()
+            .any(|c| c.iter().all(|b| *b == 0))
+    {
+        return Err(JournalError::Blank);
+    }
     let len = u32::try_from(payload.len()).map_err(|_| JournalError::TooLarge)?;
     if payload.len() > MAX_FRAME {
         return Err(JournalError::TooLarge);
@@ -935,20 +963,16 @@ fn encode_to(w: &mut W, command: &Command) {
                     | u8::from(a.flags.credits_must_not_exceed_debits) << 1);
             }
         }
-        Command::CreateTransfers { now, transfers } if transfers.len() >= PACKED_FROM => {
-            w.u8(TAG_PACKED);
-            w.u64(*now);
-            w.u32(u32::try_from(transfers.len()).expect("batch fits u32"));
-            let mut rows = W(Vec::with_capacity(ROW * GROUP));
-            for group in transfers.chunks(GROUP) {
-                rows.0.clear();
-                for t in group {
-                    write_row(&mut rows, t);
-                }
-                planes::pack(&rows.0, ROW, &mut w.0);
-            }
-        }
         Command::CreateTransfers { now, transfers } => {
+            let start = w.0.len();
+            if transfers.len() >= PACKED_FROM {
+                write_packed(w, *now, transfers);
+                if w.0.len() - start <= 1 + 8 + 4 + ROW * transfers.len() {
+                    return;
+                }
+                // They have nothing in common, and packing only added to them.
+                w.0.truncate(start);
+            }
             w.u8(TAG_TRANSFERS);
             w.u64(*now);
             w.u32(u32::try_from(transfers.len()).expect("batch fits u32"));
@@ -960,6 +984,20 @@ fn encode_to(w: &mut W, command: &Command) {
             w.u8(TAG_EXPIRE);
             w.u64(*now);
         }
+    }
+}
+
+fn write_packed(w: &mut W, now: u64, transfers: &[Transfer]) {
+    w.u8(TAG_PACKED);
+    w.u64(now);
+    w.u32(u32::try_from(transfers.len()).expect("batch fits u32"));
+    let mut rows = W(Vec::with_capacity(ROW * GROUP));
+    for group in transfers.chunks(GROUP) {
+        rows.0.clear();
+        for t in group {
+            write_row(&mut rows, t);
+        }
+        planes::pack(&rows.0, ROW, &mut w.0);
     }
 }
 
