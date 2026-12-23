@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ed25519_dalek::VerifyingKey;
-use laicai_book::{Book, Command, code};
+use laicai_book::{Book, Command, Position, code};
 use laicai_core::{
     CellId, Currency, Digest, Domain, InstrumentId, Money, Ppb, Rounding, TransferId, Units, canon,
 };
@@ -19,7 +19,7 @@ use laicai_gate::{
     self as gate, Doubt, Event, Finding, Proposal, Reserved, Route, Security, chart,
 };
 use laicai_lens::{ChangeSet, CostModel, Exposures, Strategy};
-use laicai_seal::archive::{self, AuditError};
+use laicai_seal::archive::{self, AuditError, Frame};
 use laicai_seal::claims::{self, Fact};
 use laicai_seal::{Log, Notary, Receipt};
 use serde_json::{Value, json};
@@ -103,6 +103,37 @@ pub struct Gateway {
     now: u64,
     pin: Digest,
     journal: Vec<Command>,
+    /// Where the journal stands with every command applied, if the log is
+    /// to vouch for it, and where the log last said it stood.
+    position: Option<Position>,
+    vouched: Option<Position>,
+}
+
+/// What the entries that hold the journal's position are about. It is one
+/// question with a latest answer, so they share a key, and the freshness
+/// map stays as small as the questions asked. No client is numbered zero,
+/// so no answer has this key.
+fn books_key() -> Digest {
+    Domain::Receipt.hash_parts(&[&0u32.to_le_bytes(), b"books"])
+}
+
+/// The last journal position an archive records. Audit the archive first:
+/// this reads what it says and does not ask who said it.
+pub fn last_position(archive: &[u8]) -> Option<Position> {
+    let books = books_key();
+    let payload = archive::frames(archive)
+        .flatten()
+        .filter_map(|(_, frame)| match frame {
+            Frame::Entry { key, payload } if key == books => Some(payload),
+            _ => None,
+        })
+        .last()?;
+    let event: Value = serde_json::from_slice(payload).ok()?;
+    let chain = laicai_core::hex::decode(event["chain"].as_str()?)?;
+    Some(Position {
+        commands: event["commands"].as_u64()?,
+        chain: Digest(chain.try_into().ok()?),
+    })
 }
 
 /// A reservation, and what its reviewer is shown.
@@ -152,6 +183,8 @@ impl Gateway {
             now: 0,
             pin,
             journal: Vec::new(),
+            position: None,
+            vouched: None,
         }
     }
 
@@ -207,7 +240,55 @@ impl Gateway {
     ///
     /// Whatever the audit of the archive found.
     pub fn resume_log(&mut self, archive: &[u8]) -> Result<u64, AuditError> {
-        self.log.resume(archive)
+        let entries = self.log.resume(archive)?;
+        self.vouched = last_position(archive);
+        Ok(entries)
+    }
+
+    /// The journal's position as the log last recorded it.
+    pub fn vouched(&self) -> Option<Position> {
+        self.vouched
+    }
+
+    /// From now on the log keeps the journal's position, starting from
+    /// `position`. Goes on the record at once if it is news: the journal is
+    /// new, `dropped` commands were taken off its end, or an operator chose
+    /// it over what the log said.
+    pub(crate) fn keep(&mut self, position: Position, dropped: usize, adopted: bool) {
+        self.position = Some(position);
+        let news = self.vouched != Some(position);
+        if news || dropped > 0 {
+            self.record_position(position, dropped, adopted && news);
+        }
+    }
+
+    /// Puts the journal's position on the record, if commands were applied
+    /// since it last was. A host calls this last before it takes the archive
+    /// and the commands of one flush, and stores the commands first: the
+    /// signed position then says that every one of them was on the disk.
+    ///
+    /// Does nothing for a deployment that does not keep both files.
+    pub fn vouch(&mut self) {
+        if let Some(position) = self.position
+            && self.vouched != Some(position)
+        {
+            self.record_position(position, 0, false);
+        }
+    }
+
+    fn record_position(&mut self, position: Position, dropped: usize, adopted: bool) {
+        let mut event = json!({
+            "event": "books", "commands": position.commands, "chain": position.chain.to_hex(),
+            "at": self.now,
+        });
+        if dropped > 0 {
+            event["dropped"] = json!(dropped);
+        }
+        if adopted {
+            event["adopted"] = json!(true);
+        }
+        self.write_down(books_key(), &event);
+        self.vouched = Some(position);
     }
 
     /// The archive auditors replay.
@@ -333,6 +414,7 @@ impl Gateway {
     /// balances, statements arriving), recording it like any other.
     pub fn execute(&mut self, command: Command) -> laicai_book::Reply {
         let reply = self.world.book.execute(&command);
+        self.position = self.position.map(|at| at.then(&command));
         self.journal.push(command);
         reply
     }
@@ -360,7 +442,6 @@ impl Gateway {
     /// Writes something that happened, as opposed to something that was
     /// asked, to the log.
     fn record(&mut self, cell: CellId, kind: &[u8], event: &Value) {
-        let payload = canon::to_string(event).unwrap_or_default();
         // Each event is its own question, so none supersedes another: its
         // place in the log is part of its key, and that never repeats, not
         // even across restarts.
@@ -369,6 +450,11 @@ impl Gateway {
             kind,
             &self.log.len().to_le_bytes(),
         ]);
+        self.write_down(key, event);
+    }
+
+    fn write_down(&mut self, key: Digest, event: &Value) {
+        let payload = canon::to_string(event).unwrap_or_default();
         self.log.append(key, payload.as_bytes());
         archive::write_entry(&mut self.archive, &key, payload.as_bytes());
         archive::write_head(&mut self.archive, &self.log.sign(self.now));

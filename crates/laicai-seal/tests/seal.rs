@@ -680,3 +680,39 @@ fn a_long_archive_names_the_first_head_that_was_not_signed() {
         })
     );
 }
+
+/// What a restart makes of an archive: how much of it is kept, if it is
+/// carried on at all.
+fn restart(bytes: &[u8]) -> Result<usize, AuditError> {
+    let notary = Notary::from_seed(&[9; 32]).public();
+    let kept = archive::recover(bytes, &notary)?;
+    archive::audit(&bytes[..kept], &notary).map(|_| kept)
+}
+
+#[test]
+fn no_flipped_bit_in_an_archive_is_taken_for_a_crash() {
+    let mut log = Log::new(Notary::from_seed(&[9; 32]));
+    let mut bytes = Vec::new();
+    for (at, answer) in (1u64..).zip(["first", "second", "third"]) {
+        let key = Domain::Receipt.hash(answer.as_bytes());
+        log.append(key, answer.as_bytes());
+        archive::write_entry(&mut bytes, &key, answer.as_bytes());
+        archive::write_head(&mut bytes, &log.sign(at));
+    }
+    assert_eq!(restart(&bytes), Ok(bytes.len()));
+    for bit in 0..bytes.len() * 8 {
+        let mut damaged = bytes.clone();
+        damaged[bit / 8] ^= 1 << (bit % 8);
+        assert!(
+            restart(&damaged).is_err(),
+            "bit {bit} was flipped and the log was carried on"
+        );
+    }
+    for cut in 0..bytes.len() {
+        let kept = restart(&bytes[..cut]).unwrap_or_else(|e| panic!("cut at {cut}: {e:?}"));
+        assert!(kept <= cut);
+        let mut unfilled = bytes[..cut].to_vec();
+        unfilled.resize(bytes.len().next_multiple_of(4096), 0);
+        assert!(restart(&unfilled).is_ok(), "zeros from {cut}");
+    }
+}

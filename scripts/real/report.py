@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turns the real-data runs into docs/bench/real.json and its charts.
 
-    scripts/real/report.py <look-through results.json> <ledger results.json>
+    scripts/real/report.py <look-through results.json>
 
 Every engine was measured once per round. What is reported for each is the
 median over rounds, with a 95% interval from ten thousand bootstrap
@@ -72,8 +72,7 @@ def summary(engines, measure, rng):
         row = {"median_ns": round(point), "low_ns": round(low), "high_ns": round(high), "rounds": len(values)}
         if name != "laicai":
             times, low, high = ratio(values, ours, rng)
-            row["times_laicai"] = round(times, 2)
-            row["times_low"], row["times_high"] = round(low, 2), round(high, 2)
+            row["times_laicai"], row["times_low"], row["times_high"] = map(places, (times, low, high))
             row["p"] = mann_whitney(values, ours)
         out[name] = row
     return out
@@ -84,13 +83,18 @@ def percentile(values, q):
     return ordered[min(len(ordered) - 1, len(ordered) * q // 100)]
 
 
+def places(ratio):
+    """Two places, or two figures for an engine so much faster that places would say zero."""
+    return round(ratio, 2) if ratio >= 0.1 else float(f"{ratio:.2g}")
+
+
 def times(row):
     if "times_laicai" not in row:
         return ""
     t = row["times_laicai"]
     if t >= 1:
         return f"{t:.0f}× slower" if t >= 10 else f"{t:.1f}× slower"
-    return f"{1 / t:.1f}× faster"
+    return f"{1 / t:.0f}× faster" if t <= 0.1 else f"{1 / t:.1f}× faster"
 
 
 def waits(report, spans):
@@ -123,9 +127,9 @@ def waits(report, spans):
     c.save("real-ask.svg")
 
 
-def bars(report, title, subtitle, name, value, fmt, note):
+def bars(report, title, subtitle, name, value, fmt, note, left=110):
     rows = sorted(report.items(), key=lambda kv: -value(kv[1]) if note == "rate" else value(kv[1]))
-    c = Chart(title, subtitle, height=TOP + 26 + len(rows) * 40 + 14, left=110, right=170)
+    c = Chart(title, subtitle, height=TOP + 26 + len(rows) * 40 + 14, left=left, right=170)
     top = max(value(row) for _, row in rows)
     sx = c.scale(0, top, c.x0, c.x1, log=False)
     for i, (engine, row) in enumerate(rows):
@@ -139,9 +143,9 @@ def bars(report, title, subtitle, name, value, fmt, note):
     c.save(name)
 
 
-def main(look, ledger):
+def main(look):
     rng = random.Random(20_250_630)
-    look, ledger = json.loads(pathlib.Path(look).read_text()), json.loads(pathlib.Path(ledger).read_text())
+    look = json.loads(pathlib.Path(look).read_text())
     engines = look["engines"]
     ask = summary(engines, lambda e: [statistics.median(r) for r in e["client_ns"]], rng)
     tail = summary(engines, lambda e: [percentile(r, 99) for r in e["client_ns"]], rng)
@@ -150,11 +154,6 @@ def main(look, ledger):
         name: (percentile([x for r in e["client_ns"] for x in r], 10), percentile([x for r in e["client_ns"] for x in r], 99))
         for name, e in engines.items()
     }
-    post = summary(ledger["engines"], lambda e: e["post_ns"], rng)
-    transfers = ledger["shape"]["transfers"]
-    for row in post.values():
-        row["per_second"] = round(transfers * 1e9 / row["median_ns"])
-    batch = summary(ledger["engines"], lambda e: [percentile(r, 99) for r in e["batch_ns"]], rng)
     report = {
         "machine": machine(),
         "look_through": {
@@ -166,15 +165,6 @@ def main(look, ledger):
             "ask_median": ask,
             "ask_p99": tail,
             "flatten": flatten,
-        },
-        "ledger": {
-            "data": "PaySim, every transfer with a positive amount",
-            "shape": ledger["shape"],
-            "rounds": ledger["rounds"],
-            "versions": {n: e["version"] for n, e in ledger["engines"].items() if "version" in e},
-            "balances_that_differ": {n: e["balances_that_differ"] for n, e in ledger["engines"].items() if n != "laicai"},
-            "post": post,
-            "batch_p99": batch,
         },
     }
     (OUT / "real.json").write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
@@ -189,17 +179,8 @@ def main(look, ledger):
         duration,
         "time",
     )
-    bars(
-        post,
-        "Transfers a second, each batch on the disk before it counts",
-        f"{transfers:,} PaySim transfers between {ledger['shape']['accounts']:,} accounts, {ledger['shape']['batch']:,} to a batch.",
-        "real-ledger.svg",
-        lambda row: row["per_second"],
-        lambda v: f"{human(v)} /s",
-        "rate",
-    )
     print(json.dumps(report, indent=1, sort_keys=True))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1])

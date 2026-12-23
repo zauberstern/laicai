@@ -1,0 +1,179 @@
+//! One round of the ledger race, for one engine, through that engine's own
+//! native client. `scripts/race/run.py` starts the servers, calls this once
+//! per engine and round, and does the statistics.
+//!
+//! ```text
+//! race post   <engine> <where> <workload> <accounts> <transfers> <batch> <clients>
+//! race reopen <engine> <where> <accounts>
+//! ```
+//!
+//! `post` opens the accounts, then posts the transfers a batch at a time,
+//! no client starting a batch before its last is acknowledged as durable, and
+//! prints each batch's time. `reopen` connects to what `post` left, after
+//! the engine was killed, and prints how long until it answered for one
+//! account, with every thousandth balance after that.
+
+use std::fmt::Write as _;
+use std::time::Instant;
+
+mod engines;
+
+use engines::Engine;
+
+/// One transfer, in cents.
+#[derive(Clone, Copy)]
+pub struct Move {
+    pub id: u64,
+    pub debit: u64,
+    pub credit: u64,
+    pub cents: u64,
+}
+
+/// SplitMix64: the same transfers for every engine, on every machine.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+/// `spread`: both sides anywhere. `hot`: half the transfers have one side
+/// among eight accounts, as an office's own cash and fee accounts would be.
+/// Anything else is a file of `debit \t credit \t cents` lines.
+fn moves(workload: &str, accounts: u64, count: u64) -> Vec<Move> {
+    if workload != "spread" && workload != "hot" {
+        let text = std::fs::read_to_string(workload).expect("a file of transfers");
+        return (1..)
+            .zip(text.lines())
+            .map(|(id, line)| {
+                let mut fields = line.split('\t').map(|f| f.parse().expect("a number"));
+                let mut next = || fields.next().expect("three fields");
+                Move {
+                    id,
+                    debit: next(),
+                    credit: next(),
+                    cents: next(),
+                }
+            })
+            .collect();
+    }
+    let mut rng = Rng(20_261_223);
+    (1..=count)
+        .map(|id| {
+            let mut debit = 1 + rng.below(accounts);
+            let mut credit = 1 + rng.below(accounts);
+            if workload == "hot" {
+                match rng.below(4) {
+                    0 => debit = 1 + rng.below(8),
+                    1 => credit = 1 + rng.below(8),
+                    _ => {}
+                }
+            }
+            if debit == credit {
+                credit = credit % accounts + 1;
+            }
+            Move {
+                id,
+                debit,
+                credit,
+                cents: 1 + rng.below(1_000_000),
+            }
+        })
+        .collect()
+}
+
+fn main() {
+    let started = Instant::now();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let number = |s: &str| s.parse::<u64>().expect("a number");
+    match args[..] {
+        [
+            "post",
+            engine,
+            place,
+            workload,
+            accounts,
+            transfers,
+            batch,
+            clients,
+        ] => {
+            let clients = usize::try_from(number(clients)).expect("a small number");
+            let accounts = number(accounts);
+            let moves = moves(workload, accounts, number(transfers));
+            let mut others: Vec<Engine> = (1..clients)
+                .map(|_| Engine::connect(engine, place))
+                .collect();
+            let mut engine = Engine::connect(engine, place);
+            let start = Instant::now();
+            engine.open_accounts(accounts);
+            let open = start.elapsed().as_nanos();
+            let batch = usize::try_from(number(batch)).expect("a small number");
+            others.push(engine);
+            let batches: Vec<&[Move]> = moves.chunks(batch).collect();
+            let start = Instant::now();
+            // Each client takes every so-many-th batch, one at a time.
+            let times: Vec<u128> = std::thread::scope(|scope| {
+                let running: Vec<_> = (0..)
+                    .zip(&mut others)
+                    .map(|(first, engine)| {
+                        let mine = batches.iter().skip(first).step_by(clients);
+                        scope.spawn(move || {
+                            let timed = |some: &&[Move]| {
+                                let one = Instant::now();
+                                engine.post(some);
+                                one.elapsed().as_nanos()
+                            };
+                            mine.map(timed).collect::<Vec<_>>()
+                        })
+                    })
+                    .collect();
+                running
+                    .into_iter()
+                    .flat_map(|client| client.join().expect("every batch is taken"))
+                    .collect()
+            });
+            let post = start.elapsed().as_nanos();
+            let mut each = String::new();
+            for time in times {
+                let _ = write!(each, "{time},");
+            }
+            println!(
+                r#"{{"open_ns":{open},"post_ns":{post},"transfers":{},"batch_ns":[{}]}}"#,
+                moves.len(),
+                each.trim_end_matches(',')
+            );
+            // Killed, not closed: what was acknowledged has to be there.
+            std::process::exit(0);
+        }
+        ["reopen", engine, place, accounts] => {
+            let mut engine = Engine::connect(engine, place);
+            engine.balances(&[1]);
+            let first = started.elapsed().as_nanos();
+            let sample: Vec<u64> = (1..=number(accounts)).step_by(1_000).collect();
+            let balances: Vec<String> = engine
+                .balances(&sample)
+                .iter()
+                .map(i128::to_string)
+                .collect();
+            println!(
+                r#"{{"first_answer_ns":{first},"balances":[{}]}}"#,
+                balances.join(",")
+            );
+            std::process::exit(0);
+        }
+        _ => {
+            eprintln!("see the top of scripts/race/src/main.rs");
+            std::process::exit(2);
+        }
+    }
+}

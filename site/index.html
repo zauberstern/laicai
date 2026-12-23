@@ -75,7 +75,7 @@ nothing moved</pre>
       <tr><td>One agent sees one client, through named tools, until its capability expires.</td><td>Signed capabilities, pseudonyms, and a final scan for anything sensitive</td></tr>
       <tr><td>Every answer can be checked later by someone who trusts only a public key.</td><td>A Merkle log, signed heads, freshness proofs</td></tr>
       <tr><td>Numbers in the agent's letter match the numbers it was given.</td><td>A claim checker that reads 4,2&nbsp;Mio. and 4.2&nbsp;million alike</td></tr>
-      <tr><td>A crash loses at most the command in flight.</td><td>A checksummed journal that drops a torn tail and refuses corruption</td></tr>
+      <tr><td>A crash loses at most what nobody was told.</td><td>A chained journal that refuses one flipped bit, held to the signed log at every start</td></tr>
     </tbody>
   </table>
   <p class="narrow after">The full list, with the tests that would fail, is in <a href="https://github.com/zauberstern/laicai/blob/main/docs/INVARIANTS.md">INVARIANTS.md</a>.</p>

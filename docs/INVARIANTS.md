@@ -186,10 +186,12 @@ nor a stranger's log is countersigned.
 
 **E6. A log is one history across restarts.** A restarted gateway audits
 its archive and extends it; what a crash left after the last signed head
-is dropped, and nothing before it is forgiven.
+is dropped, and nothing before it is forgiven. One flipped bit anywhere
+in the file, its last entry included, stops the restart.
 `seal`: `a_restarted_log_carries_on_where_the_archive_ends`,
 `a_log_does_not_resume_someone_elses_archive_or_a_damaged_one`,
-`a_torn_tail_is_cut_back_to_the_last_promise`
+`a_torn_tail_is_cut_back_to_the_last_promise`,
+`no_flipped_bit_in_an_archive_is_taken_for_a_crash`
 
 **E7. Refusals are on the record.** A refused call is logged and signed
 like an answer, under a key no other refusal shares.
@@ -318,9 +320,18 @@ move since.
 `book`: `the_journal_rebuilds_the_book_exactly`,
 `invariants_hold_and_replay_is_exact`
 
-**D2. Recovery drops a torn tail, refuses corruption, and never returns a
-command that was not written.**\*
-`book`: `a_torn_tail_is_a_crash_and_is_dropped`,
+**D2. Only a crash is taken for a crash.**\* What a crash leaves, the
+beginning of a write, is dropped, and a batch cut short is dropped whole.
+Anything else is refused wherever it is, the last record included: one
+flipped bit, or a record taken out, moved or repeated. Recovery never
+returns a command that was not written. A journal alone cannot tell a
+lost end from a crash; D9 can.
+`book`: `no_flipped_bit_anywhere_is_taken_for_a_crash` (every bit of two
+journals), `a_crash_at_any_byte_keeps_what_was_whole_and_opens`,
+`blocks_reserved_and_never_written_are_a_crash`,
+`a_batch_survives_whole_or_not_at_all`,
+`a_frame_taken_out_moved_or_repeated_is_refused`,
+`a_torn_tail_is_a_crash_and_is_dropped`,
 `damage_before_good_frames_is_corruption_and_refuses_to_open`
 
 **D3. A failed `fsync` is final.**
@@ -339,28 +350,44 @@ journal always arrives at the same one.
 `a_journal_is_replayed_checked_and_summed_up_in_one_digest`,
 `a_torn_tail_is_reported_and_left_alone`
 
-**D6. What a release wrote, every later one reads.** A journal and an
-archive written by the first release are kept in the repository; the
-journal must replay to the same book digest and the archive must audit
-to the same signed head, and today's writer must still produce both
-files byte for byte.
+**D6. What a release wrote, every later one reads.** Journals in both
+formats and an archive are kept in the repository. The journals must
+replay to the same book digest and stand at the same position, the
+archive must audit to the same signed head, and today's writer must still
+produce the newer journal and the archive byte for byte.
 `book`: `a_journal_from_the_first_release_opens_to_the_same_book`,
-`todays_writer_still_writes_the_first_releases_bytes` · `seal`:
+`both_formats_of_one_history_are_at_one_position`,
+`todays_writer_still_writes_the_same_bytes`,
+`a_journal_of_the_first_release_is_carried_on_in_todays_format` · `seal`:
 `an_archive_from_the_first_release_still_audits`
 
 **D7. A standby copy grows only by what was checked.** `laicai follow`
 appends to its copy of a journal only what replays to a book that
 holds, and to its copy of an archive only what audits under the
 notary's key; a source that no longer begins with the copy is refused
-and the copy left as it was.
+and the copy left as it was. Copies of both files open together.
 `laicai`: `a_journal_is_copied_as_it_grows_and_never_past_what_is_whole`,
 `a_rewritten_or_damaged_journal_is_refused_and_the_copy_kept`,
-`an_archive_is_copied_only_under_the_notary_that_signed_it`
+`an_archive_is_copied_only_under_the_notary_that_signed_it`,
+`a_standby_copy_of_both_files_can_be_served_from`
 
 **D8. An account's totals are the sum of its recorded movements.** The
 book's self-check walks each account's history and compares.
 `book`: `invariants_hold_and_replay_is_exact`,
 `every_history_of_four_commands_agrees_with_the_rules_told_plainly` · `sim`: every tick
+
+**D9. The books and the log tell one story.**\* The signed log records the
+journal's position after every flush that changed the book. A restart
+holds the journal to it: what was acknowledged is there, a booking whose
+approval never reached the log is taken back and the log says so, and two
+files that are not of one history do not start. After a crash at any byte
+of either file the book is the one before the flush or the one after it.
+`sim`: `a_crash_at_any_byte_of_a_flush_comes_back_to_one_story`,
+`a_flipped_bit_in_either_file_stops_the_restart`,
+`files_that_do_not_belong_together_do_not_start`,
+`an_operator_can_take_the_journal_as_it_is_and_the_log_says_so` ·
+`laicai`: `one_flipped_bit_in_the_last_booking_is_not_shrugged_off`,
+`a_journal_that_lost_its_end_is_caught_by_the_log` · `sim`
 
 ## Look-through
 

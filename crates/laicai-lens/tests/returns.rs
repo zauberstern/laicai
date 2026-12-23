@@ -137,6 +137,30 @@ fn a_restatement_names_the_days_and_both_returns() {
     );
 }
 
+/// However narrow, an interval can lie across the point where one billionth
+/// rounds up to the next. Then, and only then, there is no one figure.
+fn names_one_figure_or_straddles(growth: &Growth) -> bool {
+    let (rate, one_figure) = growth.rate();
+    let half_way_up = u128::try_from(2 * (1_000_000_000 + i128::from(rate.0)) + 1).unwrap();
+    one_figure || growth.contains(half_way_up, 2_000_000_000)
+}
+
+#[test]
+fn a_return_on_the_edge_between_two_figures_says_so() {
+    // Found by the property below.
+    let days = [
+        day(1, 1_185, 0),
+        day(2, 1_181, -19),
+        day(3, 286, -37),
+        day(4, 887, 10),
+        day(5, 720, -29),
+    ];
+    let growth = time_weighted(&days, Timing::Close).unwrap();
+    assert!(growth.slack() < 10_000);
+    assert!(!growth.rate().1);
+    assert!(names_one_figure_or_straddles(&growth));
+}
+
 /// A history of small integers, so the exact product fits in `u128`.
 fn history() -> impl Strategy<Value = Vec<Day>> {
     proptest::collection::vec((1u32..5, 1i128..2_000, -50i128..50), 2..7).prop_map(|steps| {
@@ -179,7 +203,7 @@ proptest! {
                 prop_assert!(growth.slack() >= 0);
                 if num <= den.saturating_mul(4) {
                     prop_assert!(growth.slack() < 10_000, "slack {}", growth.slack());
-                    prop_assert!(growth.rate().1);
+                    prop_assert!(names_one_figure_or_straddles(&growth), "{growth:?}");
                 }
             }
             Err(Unmeasured::NoCapital { .. } | Unmeasured::Underwater { .. }) => prop_assert!(!measurable),
@@ -207,9 +231,11 @@ proptest! {
     fn without_flows_the_two_measures_agree(open in 1i128..1_000_000_000_000, close in 0i128..1_000_000_000_000) {
         prop_assume!(close < open * 1_000);
         let dietz = modified_dietz(open, close, &[], 0, 30).unwrap();
-        let (twr, tight) = time_weighted(&[day(0, open, 0), day(30, close, 0)], Timing::Open).unwrap().rate();
-        prop_assert!(tight);
-        prop_assert_eq!(dietz, twr);
+        let growth = time_weighted(&[day(0, open, 0), day(30, close, 0)], Timing::Open).unwrap();
+        let (twr, one_figure) = growth.rate();
+        prop_assert!(names_one_figure_or_straddles(&growth), "{growth:?}");
+        // On the edge between two figures, Dietz is one of the two.
+        prop_assert!(dietz == twr || (!one_figure && dietz.0 == twr.0 + 1), "{dietz:?} {growth:?}");
     }
 }
 

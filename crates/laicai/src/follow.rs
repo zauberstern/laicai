@@ -8,17 +8,21 @@
 //! reported and the copy is left as it was, so the copy is always a state
 //! the server really passed through and can be served from.
 //!
+//! Given both files, it copies the log first and the journal only as far as
+//! the copied log vouches for it, so that the two copies open together.
+//!
 //! It copies after the fact. An answer acknowledged since the last pass is
 //! not in the copy yet, and this does not pretend otherwise.
 
-use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
 use ed25519_dalek::VerifyingKey;
-use laicai_book::{Book, Journal, MemStorage};
+use laicai_book::journal::{open_appendable, whole_len};
+use laicai_book::{Book, Journal, MemStorage, Position};
 use laicai_seal::archive;
+use laicai_wire::gateway::last_position;
 
 /// How much of `source` is good, and a line about what it holds.
 type Checked = Result<(usize, String), String>;
@@ -31,12 +35,17 @@ pub(crate) fn run(
 ) -> Result<(), String> {
     std::fs::create_dir_all(to).map_err(|e| format!("{to}: {e}"))?;
     loop {
-        if let Some(from) = journal {
-            bring_up(from, &Path::new(to).join("books.journal"), check_journal)?;
-        }
+        let mut vouched = None;
         if let Some((from, notary)) = &log {
             bring_up(from, &Path::new(to).join("answers.log"), |bytes| {
-                check_archive(bytes, notary)
+                let checked = check_archive(bytes, notary)?;
+                vouched = last_position(&bytes[..checked.0]);
+                Ok(checked)
+            })?;
+        }
+        if let Some(from) = journal {
+            bring_up(from, &Path::new(to).join("books.journal"), |bytes| {
+                check_journal(bytes, vouched)
             })?;
         }
         let Some(seconds) = every else {
@@ -47,7 +56,7 @@ pub(crate) fn run(
 }
 
 /// Appends to `copy` whatever `from` has gained and `check` vouches for.
-fn bring_up(from: &str, copy: &Path, check: impl Fn(&[u8]) -> Checked) -> Result<(), String> {
+fn bring_up(from: &str, copy: &Path, check: impl FnOnce(&[u8]) -> Checked) -> Result<(), String> {
     let source = std::fs::read(from).map_err(|e| format!("{from}: {e}"))?;
     let held = match std::fs::read(copy) {
         Ok(bytes) => bytes,
@@ -62,11 +71,7 @@ fn bring_up(from: &str, copy: &Path, check: impl Fn(&[u8]) -> Checked) -> Result
             held.len()
         ));
     }
-    let mut file = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(copy)
-        .map_err(|e| format!("{}: {e}", copy.display()))?;
+    let mut file = open_appendable(copy).map_err(|e| format!("{}: {e}", copy.display()))?;
     file.write_all(&source[held.len()..good])
         .and_then(|()| file.sync_all())
         .map_err(|e| format!("{}: {e}", copy.display()))?;
@@ -78,9 +83,10 @@ fn bring_up(from: &str, copy: &Path, check: impl Fn(&[u8]) -> Checked) -> Result
     Ok(())
 }
 
-fn check_journal(bytes: &[u8]) -> Checked {
+fn check_journal(bytes: &[u8], vouched: Option<Position>) -> Checked {
+    let good = whole_len(bytes, vouched).map_err(|e| e.to_string())?;
     let storage = MemStorage {
-        bytes: bytes.to_vec(),
+        bytes: bytes[..good].to_vec(),
     };
     let (_, found) = Journal::open(storage).map_err(|e| e.to_string())?;
     let mut book = Book::new();
@@ -89,9 +95,8 @@ fn check_journal(bytes: &[u8]) -> Checked {
     }
     book.check()
         .map_err(|broken| format!("replays to a book that does not hold: {broken:?}"))?;
-    let torn = usize::try_from(found.torn_bytes).map_err(|_| "torn tail out of range")?;
     Ok((
-        bytes.len() - torn,
+        good,
         format!(
             "{} commands, state {}",
             found.commands.len(),
@@ -101,7 +106,7 @@ fn check_journal(bytes: &[u8]) -> Checked {
 }
 
 fn check_archive(bytes: &[u8], notary: &VerifyingKey) -> Checked {
-    let promised = archive::signed_prefix(bytes);
+    let promised = archive::recover(bytes, notary).map_err(|e| format!("{e:?}"))?;
     let audit = archive::audit(&bytes[..promised], notary).map_err(|e| format!("{e:?}"))?;
     Ok((
         promised,

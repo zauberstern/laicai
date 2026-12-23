@@ -4,8 +4,8 @@
 //! Each tick an agent (scripted, but steered by the seed) does one thing
 //! through the real JSON-RPC path, a human sometimes answers a reservation,
 //! another client's agent sometimes takes a turn on the same gateway, time
-//! sometimes leaps forward, and every so often the disk is damaged and the
-//! journal reopened. After every tick the invariants are checked. A
+//! sometimes leaps forward, and every so often the machine dies in the middle
+//! of a flush, or a bit on the disk flips, and the office is started again. After every tick the invariants are checked. A
 //! violation is recorded with its tick, and the run carries on, so one seed
 //! can show every way it went wrong.
 //!
@@ -17,10 +17,12 @@
 use std::collections::BTreeSet;
 
 use laicai_book::{Command, Journal, MemStorage};
+use laicai_core::Digest;
 use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_gate::Config;
 use laicai_seal::archive;
 use laicai_wire::gateway::MAX_OPEN;
+use laicai_wire::restart::restart;
 use laicai_wire::{Gateway, Keys, Session, verify_result};
 use serde_json::{Value, json};
 
@@ -46,11 +48,26 @@ pub struct Outcome {
     pub violations: Vec<(u64, String)>,
 }
 
+const KEYS: Keys = Keys {
+    notary: [7; 32],
+    pseudonyms: [11; 32],
+};
+
+/// What one flush left: the length of each file, and the book they are of.
+#[derive(Clone)]
+struct Flushed {
+    journal: usize,
+    log: usize,
+    book: Digest,
+}
+
 struct Sim {
     rng: Rng,
     gateway: Gateway,
     journal: Journal<MemStorage>,
-    history: Vec<Command>,
+    /// The disk before the last flush and after it.
+    flushed: Flushed,
+    pending: Flushed,
     next_request: u64,
     next_proposal: u64,
     nav: Option<String>,
@@ -68,20 +85,28 @@ struct Sim {
 pub fn run(seed: u64, ticks: u64) -> Outcome {
     let (world, setup) = fixture::office();
     let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, seed);
-    let keys = Keys {
-        notary: [7; 32],
-        pseudonyms: [11; 32],
+    let mut gateway = Gateway::new(world, grant, Policy::shipped(), &KEYS);
+    let journal = restart(
+        &mut gateway,
+        &setup,
+        Some(&[]),
+        Some(MemStorage::default()),
+        false,
+    )
+    .ok()
+    .and_then(|up| up.journal)
+    .expect("an office opens on an empty disk");
+    let opened = Flushed {
+        journal: journal.storage().bytes.len(),
+        log: gateway.archive().len(),
+        book: gateway.book().digest(),
     };
-    let gateway = Gateway::new(world, grant, Policy::shipped(), &keys);
-    let (mut journal, _) = Journal::open(MemStorage::default()).expect("an empty journal opens");
-    for c in &setup {
-        journal.append(c).expect("memory never fails to append");
-    }
     let mut sim = Sim {
         rng: Rng::new(seed),
         gateway,
         journal,
-        history: setup,
+        flushed: opened.clone(),
+        pending: opened,
         next_request: 1,
         next_proposal: 1,
         nav: None,
@@ -738,37 +763,70 @@ impl Sim {
         }
     }
 
-    /// Damages a copy of the journal and reopens it. Recovery may lose a torn
-    /// tail; it may refuse to open; it may never return a command that was
-    /// not written.
+    /// The disk goes wrong, on a copy, and the office is started again from
+    /// it. Either the machine died somewhere in the last flush, and the
+    /// restart must come back to the book as it was before or after it; or a
+    /// bit flipped, and the restart must refuse.
     fn damage_disk(&mut self) {
-        let mut bytes = self.journal.storage().bytes.clone();
-        if bytes.len() < 16 {
-            return;
-        }
-        let len = bytes.len() as u64;
-        if self.rng.chance(50) {
-            bytes.truncate(usize::try_from(len - 1 - self.rng.below(len.min(64))).unwrap_or(0));
-        } else {
-            let at = usize::try_from(self.rng.below(len)).unwrap_or(0);
-            bytes[at] ^= 1 << self.rng.below(8);
-        }
         self.out.faults += 1;
-        if let Ok((_, recovery)) = Journal::open(MemStorage { bytes }) {
-            let n = recovery.commands.len();
-            if n > self.history.len() || recovery.commands[..] != self.history[..n] {
-                self.violation("recovery returned a command that was never written");
+        let mut journal = self.journal.storage().bytes.clone();
+        let mut log = self.gateway.archive().to_vec();
+        let crashed = self.rng.chance(50);
+        if crashed {
+            // The journal is written first, and the log only once it is safe.
+            if self.rng.chance(50) {
+                journal.truncate(self.within(self.flushed.journal, journal.len()));
+                log.truncate(self.flushed.log);
+            } else {
+                log.truncate(self.within(self.flushed.log, log.len()));
             }
+        } else {
+            let file = if self.rng.chance(50) {
+                &mut journal
+            } else {
+                &mut log
+            };
+            let at = usize::try_from(self.rng.below(file.len() as u64)).unwrap_or(0);
+            file[at] ^= 1 << self.rng.below(8);
+        }
+        let (world, setup) = fixture::office();
+        let nobody = Grant::new("", ADLER, &[], 0, 0);
+        let mut again = Gateway::new(world, nobody, Policy::shipped(), &KEYS);
+        let storage = MemStorage { bytes: journal };
+        match restart(&mut again, &setup, Some(&log), Some(storage), false) {
+            Ok(_) if !crashed => self.violation("it started on a damaged file"),
+            Err(e) if crashed => self.violation(format!("it did not survive a crash: {e}")),
+            Ok(_) => {
+                let book = again.book().digest();
+                if book != self.flushed.book && book != self.gateway.book().digest() {
+                    self.violation("a crash brought back a book that never was");
+                }
+            }
+            Err(_) => {}
         }
     }
 
+    /// A length from `low` to `high`, both included.
+    fn within(&mut self, low: usize, high: usize) -> usize {
+        low + usize::try_from(self.rng.below((high - low) as u64 + 1)).unwrap_or(0)
+    }
+
+    /// One flush: the commands, and then the log with its word on them.
     fn journal_commands(&mut self) {
-        for c in self.gateway.drain_commands() {
-            if self.journal.append(&c).is_err() {
-                self.violation("the in-memory journal refused an append");
-            }
-            self.history.push(c);
+        self.flushed = self.pending.clone();
+        self.gateway.vouch();
+        if self
+            .journal
+            .append_all(&self.gateway.drain_commands())
+            .is_err()
+        {
+            self.violation("the in-memory journal refused an append");
         }
+        self.pending = Flushed {
+            journal: self.journal.storage().bytes.len(),
+            log: self.gateway.archive().len(),
+            book: self.gateway.book().digest(),
+        };
     }
 
     fn check(&mut self) {
