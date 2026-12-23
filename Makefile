@@ -1,10 +1,13 @@
 # One name for each thing you might want to check. `make verify` is the
 # whole list; a change is done when it is green.
 
-.PHONY: verify fmt lint arch test doc site sim gates audit bench demo reproduce
+.PHONY: verify quick fmt lint arch test hooks doc site sim gates audit bench demo reproduce
 
-verify: fmt lint arch test doc site sim gates audit
+verify: fmt lint arch hooks test doc site sim gates audit
 	@echo "verify: every gate green"
+
+quick: fmt lint arch hooks test ## the loop while working; leaves out the long sim
+	@scripts/sim.sh 40
 
 fmt:    ## formatting
 	cargo fmt --all --check
@@ -19,15 +22,18 @@ arch:   ## crates depend on each other as the design says
 test:   ## unit, property and simulator tests
 	cargo test --workspace --quiet
 
+hooks:  ## the agent hooks and sim.sh object when they should
+	python3 scripts/test_hooks.py
+
 doc:    ## the API docs build without a warning
 	RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --quiet
 
 site:   ## the browser's receipt checker, against the real server
 	cargo build --release --quiet -p laicai
-	node --test site/test/
+	node --test site/test/*.test.mjs
 
 sim:    ## a thousand seeds of the deterministic simulator
-	cargo run --release --quiet -p laicai -- sim --seeds 1000
+	scripts/sim.sh 1000
 
 gates:  ## prove the gates above can fail
 	python3 scripts/gates.py
