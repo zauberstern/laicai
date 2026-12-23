@@ -194,6 +194,11 @@ fn a_report_reads_the_journal_at_a_day_and_a_moment() {
     assert!(good && said.contains("nothing"), "{said}");
     let (good, said) = report(&["--known-at", "0"]);
     assert!(good && said.contains("now: 250252.96 EUR"), "{said}");
+    // The book has not been to the year 2100, so what it will know then
+    // can still change, and the statement may not claim otherwise.
+    let (good, said) = report(&["--known-at", "2100-01-01"]);
+    assert!(good && said.contains("may still change"), "{said}");
+    assert!(!said.contains("as known when"), "{said}");
     let (good, said) = report(&["--known-at", "2026-02-30"]);
     assert!(!good && said.contains("yyyy-mm-dd"), "{said}");
     let args = [

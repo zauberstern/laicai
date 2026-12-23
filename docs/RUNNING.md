@@ -189,8 +189,8 @@ laicai report --journal books.journal --cell 1 --on 2026-03-31 --known-at 2026-0
 ```
 
 Prices are not in the journal, so give both the `--office` file that was
-being served. If a price in it has changed, `reproduce` says so by
-failing.
+being served. If a price the answer rests on has changed since,
+`reproduce` fails and shows both answers.
 
 ## A standby copy
 
