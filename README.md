@@ -278,8 +278,9 @@ long form is a [paper](paper/laicai.pdf).
   to prove the board would notice.
 - **Proofs where a proof will go.** That the book's arithmetic never
   creates money or overdraws a guarded account is proven for every
-  balance and every amount a 128-bit number can hold, and that no forged receipt passes, for logs of
-  up to eight entries. A solver checks the code that ships, not a model
+  balance and every amount a 128-bit number can hold, and that no forged Merkle path leads
+  to a signed root, for logs of up to eight entries and a hash without
+  collisions. A solver checks the code that ships, not a model
   of it. [What that leaves out](docs/decisions/0018-proofs-are-about-the-code-that-runs.md)
   is written down too.
 - **Tests that are tested.** Mutation testing changes the money core and

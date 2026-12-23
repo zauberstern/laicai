@@ -7,8 +7,8 @@ use std::fmt::Write as _;
 use laicai_book::{Book, Command, Journal, MemStorage};
 use laicai_core::{CellId, CustodianId, Money, Units};
 use laicai_flow::Tool;
-use laicai_seal::archive::{self, Frame};
-use laicai_wire::past::{self, Again, Line, Question};
+use laicai_seal::archive;
+use laicai_wire::past::{self, Again, Archived, Line, Question};
 use laicai_wire::{Keys, World};
 use serde_json::{Value, json};
 
@@ -50,14 +50,21 @@ pub(crate) fn report(args: &[String]) -> Result<(), String> {
             d % 100
         )),
         known_at.map_or("as known now".to_owned(), |t| format!(
-            "as known at {t}, the book's clock"
+            "as known when the book's clock read {t}"
         )),
     );
+    // Without a day, whatever was booked since counts, and a new booking
+    // restates nothing.
+    let since = if on.is_some() {
+        "restated since"
+    } else {
+        "now"
+    };
     for line in &lines {
         let (what, then, now) = describe(&world, line);
         let _ = write!(out, "  {what:<44} {then:>20}");
         if line.then != line.now {
-            let _ = write!(out, "   restated since: {now}");
+            let _ = write!(out, "   {since}: {now}");
         }
         out.push('\n');
     }
@@ -74,31 +81,17 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
     let (path, notary) = archive_and_notary(args)?;
     let wanted =
         flag(args, "--entry").ok_or("--entry says which answer; a receipt calls it `index`")?;
-    let wanted: usize = wanted
+    let wanted: u64 = wanted
         .parse()
         .map_err(|_| format!("--entry wants a number, got `{wanted}`"))?;
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    archive::audit(&bytes, &notary).map_err(|e| format!("{path}: {e:?}"))?;
-
-    let mut frames = archive::frames(&bytes).flatten().map(|(_, frame)| frame);
-    let mut entries = 0;
-    let (key, payload) = frames
-        .by_ref()
-        .find_map(|frame| match frame {
-            Frame::Entry { key, payload } => {
-                entries += 1;
-                (entries == wanted + 1).then_some((key, payload))
-            }
-            Frame::Head(_) => None,
-        })
-        .ok_or_else(|| format!("{path}: holds {entries} entries, numbered from 0"))?;
-    // The audit has passed, so a signed head follows every entry.
-    let issued_at = frames
-        .find_map(|frame| match frame {
-            Frame::Head(signed) => Some(signed.head.issued_at),
-            Frame::Entry { .. } => None,
-        })
-        .ok_or("no signed head follows the entry")?;
+    let audit = archive::audit(&bytes, &notary).map_err(|e| format!("{path}: {e:?}"))?;
+    let Archived {
+        key,
+        payload,
+        at: issued_at,
+    } = past::archived(&bytes, wanted)
+        .ok_or_else(|| format!("{path}: holds {} entries, numbered from 0", audit.entries))?;
     let answer: Value =
         serde_json::from_slice(payload).map_err(|e| format!("entry {wanted}: {e}"))?;
     if let Some(event) = answer.get("event").and_then(Value::as_str) {
@@ -242,8 +235,9 @@ fn day(text: &str) -> Option<u32> {
     }
 }
 
-/// A moment on the book's clock, which a server keeps in Unix seconds:
-/// a number of them, or a date, meaning the last second of it in UTC.
+/// A reading of the book's clock, which a server keeps in Unix seconds:
+/// a number of them, such as an answer's `as_of`, or a date, meaning the
+/// midnight in UTC that ends it.
 fn moment(text: &str) -> Result<u64, String> {
     if let Ok(seconds) = text.parse() {
         return Ok(seconds);
@@ -253,7 +247,7 @@ fn moment(text: &str) -> Result<u64, String> {
         .ok_or_else(|| format!("--known-at wants seconds or a yyyy-mm-dd date, got `{text}`"))
 }
 
-/// The last Unix second of a date, by counting days since 1 March of the
+/// The Unix second at which a date is over, by counting days since 1 March of the
 /// year zero, so that the leap day comes last. Nothing before 1970.
 fn end_of_day(date: u32) -> Option<u64> {
     let (year, month, day) = (
@@ -268,7 +262,7 @@ fn end_of_day(date: u32) -> Option<u64> {
     };
     let days = 365 * year + year / 4 - year / 100 + year / 400 + (153 * month + 2) / 5 + day - 1;
     // 719,468 of those days had passed on 1 January 1970.
-    Some((days.checked_sub(719_468)? + 1) * 86_400 - 1)
+    Some((days.checked_sub(719_468)? + 1) * 86_400)
 }
 
 #[cfg(test)]
@@ -276,12 +270,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_date_ends_at_its_last_second_in_utc() {
+    fn a_date_ends_at_midnight_in_utc() {
         for (date, end) in [
-            (19_700_101, 86_399),
-            (20_000_229, 951_868_799),
-            (20_000_301, 951_955_199),
-            (20_260_331, 1_775_001_599),
+            (19_700_101, 86_400),
+            (20_000_229, 951_868_800),
+            (20_000_301, 951_955_200),
+            (20_260_331, 1_775_001_600),
         ] {
             assert_eq!(end_of_day(date), Some(end), "{date}");
         }
@@ -291,7 +285,7 @@ mod tests {
     #[test]
     fn a_moment_is_seconds_or_a_date_that_exists() {
         assert_eq!(moment("12"), Ok(12));
-        assert_eq!(moment("1970-01-01"), Ok(86_399));
+        assert_eq!(moment("1970-01-01"), Ok(86_400));
         assert!(moment("2026-02-30").is_err());
         assert!(moment("yesterday").is_err());
     }

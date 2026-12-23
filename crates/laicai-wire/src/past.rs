@@ -19,9 +19,10 @@
 //! other prices does not reproduce, and that is the finding.
 
 use laicai_book::{Book, Command, Ledger, code};
-use laicai_core::{AccountId, CellId, CustodianId, canon};
+use laicai_core::{AccountId, CellId, CustodianId, Digest, canon};
 use laicai_flow::{Grant, Policy, Tool};
 use laicai_gate::chart;
+use laicai_seal::archive::{Frame, frames};
 use serde_json::{Value, json};
 
 use crate::gateway::{Gateway, Keys, Refusal, question_key};
@@ -45,16 +46,24 @@ pub struct Line {
 }
 
 /// The cash and units of `cell` at the end of the day `on` (`yyyymmdd`),
-/// counting only what `book` had learned by `known_at` on its own clock.
-/// Lines that are nothing on both counts are left out.
+/// counting only what `book` had learned when its clock read `known_at`.
+///
+/// The clock reads the stamp the next movement will get, and an answer's
+/// `as_of` is such a reading. So what was known then is what was stamped
+/// before it, and nothing booked later can join in. Lines that are nothing on both counts are left out.
 pub fn statement(book: &Book, cell: CellId, on: u32, known_at: u64) -> Vec<Line> {
+    let then = |account| {
+        known_at
+            .checked_sub(1)
+            .map_or(0, |last| book.credit_balance_as_of(account, on, last))
+    };
     book.accounts_between(chart::of(cell))
         .filter(|a| a.code == code::CASH || a.code == code::POSITION)
         .map(|a| Line {
             account: a.id,
             ledger: a.ledger,
             custodian: chart::custodian_of(a.id),
-            then: book.credit_balance_as_of(a.id, on, known_at),
+            then: then(a.id),
             now: book.credit_balance_as_of(a.id, on, u64::MAX),
         })
         .filter(|line| line.then != 0 || line.now != 0)
@@ -76,10 +85,48 @@ impl Question {
     /// Whether this is the question an archived entry with `key` answers.
     /// The key is a hash of client, tool and arguments, so the archive can
     /// confirm a question without having written it down.
-    pub fn is(&self, key: &laicai_core::Digest) -> bool {
+    pub fn is(&self, key: &Digest) -> bool {
         canon::to_string(&self.arguments)
             .is_ok_and(|arguments| question_key(self.cell, self.tool, &arguments) == *key)
     }
+}
+
+/// An answer as the archive holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Archived<'a> {
+    /// What the question hashes to; see [`Question::is`].
+    pub key: Digest,
+    /// The bytes that were served.
+    pub payload: &'a [u8],
+    /// The latest time any head had been signed at by then. The book had
+    /// reached it. A machine's clock can be set back between two runs of a
+    /// server, and then the answer's own head names a time the book had
+    /// already left behind.
+    pub at: u64,
+}
+
+/// Entry number `index` of an archive that has passed its audit.
+pub fn archived(archive: &[u8], index: u64) -> Option<Archived<'_>> {
+    let mut entries = 0;
+    let mut at = 0;
+    let mut found = None;
+    for (_, frame) in frames(archive).flatten() {
+        match frame {
+            Frame::Entry { key, payload } => {
+                if entries == index {
+                    found = Some((key, payload));
+                }
+                entries += 1;
+            }
+            Frame::Head(signed) => {
+                at = at.max(signed.head.issued_at);
+                if let Some((key, payload)) = found {
+                    return Some(Archived { key, payload, at });
+                }
+            }
+        }
+    }
+    None
 }
 
 /// What asking again came to.
@@ -130,8 +177,8 @@ fn beside_the_books(tool: Tool) -> Option<&'static str> {
     }
 }
 
-/// Puts `question` to the books as they stood when an answer was signed
-/// at `issued_at`, and compares the result with `answer`.
+/// Puts `question` to the books as they stood when an answer was given
+/// at `issued_at` (see [`Archived::at`]), and compares the result with `answer`.
 ///
 /// `office` supplies everything but the book; `commands` is the whole
 /// journal. A server lets its book catch up with the clock before every

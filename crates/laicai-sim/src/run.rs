@@ -253,8 +253,7 @@ impl Sim {
                     "{tool}: the answer of tick {tick} does not reproduce"
                 ));
             }
-            // The clock names the next moment; the last one known is before it.
-            let now = past::statement(self.gateway.book(), ADLER, BOOKED_FOR, at - 1);
+            let now = past::statement(self.gateway.book(), ADLER, BOOKED_FOR, at);
             let told = |lines: &[Line]| -> Vec<_> {
                 lines
                     .iter()

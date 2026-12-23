@@ -17,6 +17,8 @@ on:
       - scripts/release_check.py
       - scripts/reproduce.sh
       - rust-toolchain.toml
+      # Dated only by the pull request that prepares a release.
+      - CITATION.cff
   workflow_dispatch:
 
 permissions:

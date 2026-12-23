@@ -41,7 +41,8 @@ and any amount in 128 bits, a movement or a settlement changes both
 sides alike and leaves both accounts within their constraints, and an
 open reservation can always be released. Rounding goes the way its name
 says for every quotient and remainder. Checked by Kani on the code that
-runs; what is assumed and what is left out is in
+runs. A split between two or three parts gives each leftover unit to the
+largest remainder. What is assumed and what is left out is in
 [decision 0018](decisions/0018-proofs-are-about-the-code-that-runs.md).
 `scripts/prove.sh`: `a_movement_creates_nothing_and_overdraws_nobody`,
 `settling_moves_what_was_settled_and_frees_the_rest`,
@@ -313,7 +314,8 @@ journal always arrives at the same one.
 `a_torn_tail_is_reported_and_left_alone`
 
 **D5a. The past can be asked again.**\* A statement for any day, as known
-at any moment, reads the same however the books were restated since; and
+at any reading of the book's clock, reads the same whatever was booked
+since; and
 an archived answer that came from the books alone is what the journal,
 replayed to that moment, still gives. An answer that depended on its
 session (`verify_claims`, `calculate`, documents, plans, proposals) is

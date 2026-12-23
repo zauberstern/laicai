@@ -11,7 +11,8 @@ the last part.
    must print the notes.
 2. **Rehearse.** Any pull request that touches the release files builds
    all three targets twice over and compares them, without publishing
-   anything. So does running the `release` workflow by hand.
+   anything; the one from step 1 does, because it dates `CITATION.cff`.
+   So does running the `release` workflow by hand.
 3. **Tag** the merged commit, once CI is green on it:
    `git tag -a v0.1.0 -m "laicai 0.1.0" && git push origin v0.1.0`.
 4. **Read the draft.** The workflow leaves a draft release with the

@@ -5,8 +5,10 @@ use laicai_book::{Command, Transfer, code};
 use laicai_core::{Currency, Rounding, TransferId};
 use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_gate::chart;
+use laicai_seal::archive;
+use laicai_seal::{Log, Notary};
 use laicai_sim::fixture::{self, ADLER, BRANDT};
-use laicai_wire::past::{Again, Question, reproduce, statement};
+use laicai_wire::past::{Again, Question, archived, reproduce, statement};
 use laicai_wire::{Gateway, Keys};
 use serde_json::{Value, json};
 
@@ -236,4 +238,73 @@ fn a_statement_reads_the_same_after_the_day_it_is_for_was_restated() {
             .iter()
             .all(|line| line.then == line.now)
     );
+}
+
+#[test]
+fn a_statement_quoted_by_an_answers_own_clock_does_not_change_later() {
+    let mut office = Office::open();
+    let as_of = office.ask(10_000, Tool::Nav, &json!({}))["as_of"].clone();
+    let as_of = as_of.as_u64().unwrap();
+    let before = statement(office.gateway.book(), ADLER, u32::MAX, as_of);
+    // Booked at once, with the clock still where the answer left it.
+    let cash = chart::cash(ADLER, Currency::EUR);
+    let ledger = laicai_book::Ledger::currency(Currency::EUR);
+    let capital = chart::account(ADLER, ledger, code::CAPITAL, 0);
+    let paid = Transfer::new(
+        TransferId(u128::MAX),
+        capital,
+        cash,
+        500,
+        ledger,
+        20_260_330,
+    );
+    office.gateway.execute(Command::CreateTransfers {
+        now: as_of,
+        transfers: vec![paid],
+    });
+    let after = statement(office.gateway.book(), ADLER, u32::MAX, as_of);
+    let then = |lines: &[laicai_wire::past::Line]| -> Vec<i128> {
+        lines.iter().map(|line| line.then).collect()
+    };
+    assert_eq!(then(&after), then(&before));
+    assert_ne!(after, before);
+}
+
+#[test]
+fn an_answer_given_after_the_machines_clock_was_set_back_still_reproduces() {
+    // The server runs until 20,000, stops, and starts again at 15,000.
+    // Its book has been to 20,000 and does not go back.
+    let mut office = Office::open();
+    let mut log = Log::new(Notary::from_seed(&[1; 32]));
+    let mut bytes = Vec::new();
+    let mut given = Vec::new();
+    for (book_at, signed_at) in [
+        (10_000, 10_000),
+        (17_000, 17_000),
+        (20_000, 20_000),
+        (20_000, 15_000),
+        (30_000, 30_000),
+    ] {
+        let answer = office.ask(book_at, Tool::Nav, &json!({}));
+        let payload = laicai_core::canon::to_string(&answer).unwrap();
+        let key = laicai_core::Domain::Receipt.hash(b"nav");
+        log.append(key, payload.as_bytes());
+        archive::write_entry(&mut bytes, &key, payload.as_bytes());
+        archive::write_head(&mut bytes, &log.sign(signed_at));
+        given.push(answer);
+    }
+    archive::audit(&bytes, &log.public()).unwrap();
+    for (index, answer) in (0..).zip(&given) {
+        let entry = archived(&bytes, index).unwrap();
+        assert_eq!(
+            &serde_json::from_slice::<Value>(entry.payload).unwrap(),
+            answer
+        );
+        let again = office.again(entry.at, Tool::Nav, &json!({}), answer);
+        assert!(
+            matches!(again, Again::Same { .. }),
+            "entry {index}: {again:?}"
+        );
+    }
+    assert_eq!(archived(&bytes, 5), None);
 }

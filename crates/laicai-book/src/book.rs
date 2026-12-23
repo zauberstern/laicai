@@ -433,12 +433,11 @@ impl Book {
             self.expiries.pop_first();
             let p = &self.transfers[&id];
             let (debit, credit, amount) = (p.debit, p.credit, p.amount);
-            if let Some(a) = self.accounts.get_mut(&debit) {
-                a.debits_pending -= amount;
-            }
-            if let Some(a) = self.accounts.get_mut(&credit) {
-                a.credits_pending -= amount;
-            }
+            let mut dr = self.accounts[&debit].clone();
+            let mut cr = self.accounts[&credit].clone();
+            release(&mut dr, &mut cr, amount);
+            self.accounts.insert(debit, dr);
+            self.accounts.insert(credit, cr);
             self.pending.insert(id, PendingState::Expired);
             lapsed.push(id);
         }
@@ -745,6 +744,12 @@ fn move_value(
     check_constraints(cr)
 }
 
+/// Frees a reservation of `held` between `dr` and `cr`.
+fn release(dr: &mut Account, cr: &mut Account, held: u128) {
+    dr.debits_pending -= held;
+    cr.credits_pending -= held;
+}
+
 /// Ends a reservation of `held` between `dr` and `cr`, moving `settled`
 /// of it for good and freeing the rest. Works on copies, like
 /// [`move_value`].
@@ -754,8 +759,7 @@ fn settle(
     held: u128,
     settled: u128,
 ) -> Result<(), TransferError> {
-    dr.debits_pending -= held;
-    cr.credits_pending -= held;
+    release(dr, cr, held);
     dr.debits_posted = grow(dr.debits_posted, settled)?;
     cr.credits_posted = grow(cr.credits_posted, settled)?;
     check_constraints(dr)?;

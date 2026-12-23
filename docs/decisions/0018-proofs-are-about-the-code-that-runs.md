@@ -7,13 +7,15 @@ now, for three pieces of code, and checked by
 [Kani](https://model-checking.github.io/kani/) in CI:
 
 - **The book's arithmetic** (`crates/laicai-book/src/book/proofs.rs`).
-  Every change to a balance goes through one of two functions. For any
-  two accounts that satisfy their constraints and any amount, all 128
+  Every change to a balance goes through one of three functions: value
+  moves, a reservation settles, a reservation lapses. For any two accounts that satisfy their constraints and any amount, all 128
   bits of each, a step moves the same amount on both sides and leaves
   both constraints standing. That is the inductive step for M1 and M3.
 - **Rounding and the largest-remainder split**
-  (`crates/laicai-core/src/money/proofs.rs`), for every quotient and
-  remainder, between two and three parts.
+  (`crates/laicai-core/src/money/proofs.rs`). Rounding for every quotient
+  and remainder; the split between two and three parts, where every
+  leftover unit goes to the part with the largest remainder. That the
+  division before them is right is taken as given.
 - **The two Merkle verifiers** (`crates/laicai-seal/src/tree/proofs.rs`).
   In trees of up to eight leaves, no path makes a verifier accept a leaf
   that is not there or an old root that was not the root.
@@ -33,9 +35,10 @@ solver will do the first for all of `i128` and will not finish the
 second.
 
 What is **not** proven, and should not be said to be: that the book finds
-the right two accounts and restores both when a chain fails
-(`tests/exhaustive.rs` and the simulator hold that); that BLAKE3 has no
-collisions; that the compiler and Kani are right; larger trees; the
+the right two accounts, and when a reservation is due, and restores both
+accounts when a chain fails (`tests/exhaustive.rs` and the simulator hold that); that BLAKE3 has no
+collisions, that a signature cannot be forged, or that a payload is
+hashed into its leaf as it should be; that the compiler and Kani are right; larger trees; the
 gate's rules, the policy and the journal.
 
 Cost: some minutes of CI when these crates change, and a tool that

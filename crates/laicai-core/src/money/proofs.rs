@@ -39,29 +39,34 @@ fn rounding_goes_where_it_says() {
     assert!(up(Rounding::HalfEven) == nearest);
 }
 
-/// The leftover units go out one to a part and none is lost, whatever the
-/// parts and the remainders are.
+/// The leftover units all go out, one each, to the parts with the largest
+/// remainders, and between equals to the earlier part.
 fn leftovers_all_go_out<const N: usize>() {
     let floors: [i128; N] = kani::any();
+    // A floor at the very top of the range leaves nothing over to add.
+    kani::assume(floors.iter().all(|floor| *floor < i128::MAX));
+    let owed: [i128; N] = kani::any();
     let mut remainders = Vec::with_capacity(N);
-    let mut whole: i128 = 0;
-    for (i, floor) in floors.iter().enumerate() {
-        // `allocate` has already added these up without overflow, and
-        // the total they fall short of is an `i128` too.
-        kani::assume(i128::MIN / 8 < *floor && *floor < i128::MAX / 8);
-        whole += floor;
-        remainders.push((kani::any(), i));
+    for (i, r) in owed.iter().enumerate() {
+        remainders.push((*r, i));
     }
     let left: i128 = kani::any();
     kani::assume(0 <= left && left < i128::try_from(N).unwrap());
     let mut parts = floors;
     hand_out(&mut parts, remainders, left);
-    let mut sum = 0;
-    for (part, floor) in parts.iter().zip(floors) {
-        assert!(*part == floor || *part == floor + 1);
-        sum += part;
+
+    let mut given = 0;
+    for i in 0..N {
+        let one_more = parts[i] != floors[i];
+        assert!(!one_more || parts[i] == floors[i] + 1);
+        given += i128::from(one_more);
+        for j in 0..N {
+            if one_more && parts[j] == floors[j] {
+                assert!(owed[i] > owed[j] || (owed[i] == owed[j] && i < j));
+            }
+        }
     }
-    assert!(sum == whole + left);
+    assert!(given == left);
 }
 
 #[kani::proof]
@@ -77,7 +82,7 @@ fn leftovers_between_three_all_go_out() {
 }
 
 /// There are always fewer leftover units than parts, so the proofs above
-/// cover every call: the remainders add up to `left` times the sum of the
+/// leave out no split between two or three. (Shown for up to four.) The remainders add up to `left` times the sum of the
 /// weights, and each is smaller than that sum.
 #[kani::proof]
 #[kani::unwind(6)]

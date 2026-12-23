@@ -1,8 +1,8 @@
 //! Machine-checked proofs about the arithmetic of the book, run by
 //! `cargo kani`.
 //!
-//! Every change to a balance goes through [`move_value`] or [`settle`].
-//! These hand them two accounts with any totals an account can have, and
+//! Every change to a balance goes through [`move_value`], [`settle`] or,
+//! when a reservation lapses, [`release`]. These hand them two accounts with any totals an account can have, and
 //! any amount, all 128 bits of each: nothing is sampled and nothing is
 //! bounded. What they show is one step of an induction. A new account is
 //! [`sound`]; each step keeps two sound accounts sound and changes both
@@ -15,7 +15,7 @@
 
 use laicai_core::{AccountId, CellId};
 
-use super::{check_constraints, move_value, settle};
+use super::{check_constraints, move_value, release, settle};
 use crate::model::{Account, AccountFlags, Ledger};
 
 const MOST: u128 = i128::MAX.unsigned_abs();
@@ -113,12 +113,25 @@ fn settling_moves_what_was_settled_and_frees_the_rest() {
     }
 }
 
-/// Letting go is always possible. A reservation that could be made can be
-/// voided, whatever happened to the two accounts since.
+/// Letting go is always possible, and moves nothing. A reservation that
+/// could be made can lapse or be voided, whatever happened to the two
+/// accounts since.
 #[kani::proof]
 fn a_reservation_can_always_be_released() {
-    let (mut dr, mut cr) = (any_sound_account(1), any_sound_account(2));
+    let (dr, cr) = (any_sound_account(1), any_sound_account(2));
     let held: u128 = kani::any();
     kani::assume(held <= dr.debits_pending && held <= cr.credits_pending);
-    assert!(settle(&mut dr, &mut cr, held, 0).is_ok());
+
+    let (mut d, mut c) = (dr.clone(), cr.clone());
+    release(&mut d, &mut c, held);
+    assert!(sound(&d) && sound(&c));
+    assert!(same_but_for_totals(&d, &dr) && same_but_for_totals(&c, &cr));
+    assert!(dr.debits_pending - d.debits_pending == held);
+    assert!(cr.credits_pending - c.credits_pending == held);
+    assert!(d.debits_posted == dr.debits_posted && c.debits_posted == cr.debits_posted);
+    assert!(d.credits_posted == dr.credits_posted && c.credits_posted == cr.credits_posted);
+    assert!(d.credits_pending == dr.credits_pending && c.debits_pending == cr.debits_pending);
+
+    let (mut d, mut c) = (dr.clone(), cr.clone());
+    assert!(settle(&mut d, &mut c, held, 0).is_ok());
 }

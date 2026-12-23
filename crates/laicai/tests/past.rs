@@ -173,10 +173,7 @@ fn a_report_reads_the_journal_at_a_day_and_a_moment() {
     let (good, said) = report(&["--on", "2024-12-31"]);
     assert!(good && said.contains("nothing"), "{said}");
     let (good, said) = report(&["--known-at", "0"]);
-    assert!(
-        good && said.contains("restated since: 250000.00 EUR"),
-        "{said}"
-    );
+    assert!(good && said.contains("now: 250000.00 EUR"), "{said}");
     let (good, said) = report(&["--known-at", "2026-02-30"]);
     assert!(!good && said.contains("yyyy-mm-dd"), "{said}");
     let args = [
