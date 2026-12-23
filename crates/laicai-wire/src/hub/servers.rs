@@ -66,13 +66,16 @@ struct Server {
     tools: BTreeMap<String, (Digest, Rule)>,
     /// The approved definitions it offered when last asked.
     offers: Vec<Value>,
+    /// Counts the changes of `offers`. A call let go under one count is
+    /// not sent under the next.
+    turn: u64,
     /// What its changed definitions looked like when last logged.
     strayed: BTreeMap<String, Digest>,
 }
 
 impl Server {
     fn serves(&self, grant: &Grant) -> bool {
-        self.clients.has(&grant.cell) && self.agents.has(&grant.agent)
+        grant.reaches_servers() && self.clients.has(&grant.cell) && self.agents.has(&grant.agent)
     }
 }
 
@@ -101,9 +104,6 @@ pub struct Servers {
     /// By client and by the place in the log where the call was held: a
     /// number that never comes back, not even after a restart.
     held: BTreeMap<(CellId, u64), Held>,
-    /// Which agents have been told something by one of these servers. By
-    /// name, so that a new token does not wash it off.
-    told: BTreeSet<(CellId, String)>,
 }
 
 /// A call that may go out.
@@ -117,9 +117,27 @@ pub struct Call {
     arguments: Value,
     question: String,
     number: u64,
+    turn: u64,
+    /// The release it uses up, if it needed one, and its number.
+    released: Option<(u64, Held)>,
+}
+
+/// Why a call has no answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unanswered {
+    /// It was never sent. A person's leave for it still stands.
+    NotSent(String),
+    /// It was sent, and nobody knows what came of it.
+    Silent(String),
 }
 
 impl Call {
+    /// What [`Hub::learn`] returned when the server's tools were last
+    /// checked. If it has returned something else since, do not send this.
+    pub fn turn(&self) -> u64 {
+        self.turn
+    }
+
     /// The server to put it to.
     pub fn server(&self) -> &str {
         &self.server
@@ -200,6 +218,7 @@ impl Servers {
                 agents: who(server, "agents", &at, |v| v.as_str().map(str::to_owned))?,
                 tools,
                 offers: Vec::new(),
+                turn: 0,
                 strayed: BTreeMap::new(),
             };
             servers.known.insert(name.clone(), server);
@@ -210,12 +229,6 @@ impl Servers {
     /// Whether there are none.
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()
-    }
-
-    /// Whether one of them has told this agent anything.
-    pub(super) fn told(&self, grant: &Grant) -> bool {
-        // Most deployments have no servers and pay for no lookup.
-        !self.told.is_empty() && self.told.contains(&(grant.cell, grant.agent.clone()))
     }
 
     /// Adds to a tool listing what `grant` opens here.
@@ -260,18 +273,20 @@ impl Servers {
 
     /// The server and tool that `name` means to the bearer of `grant`, if
     /// it means anything.
-    fn find(&self, grant: &Grant, name: &str) -> Option<(String, String, Rule)> {
+    fn find(&self, grant: &Grant, name: &str) -> Option<(String, String, Rule, u64)> {
         let (server, tool) = name.split_once(BETWEEN)?;
         let known = self.known.get(server).filter(|s| s.serves(grant))?;
         let (_, rule) = known.tools.get(tool)?;
         let offered = known.offers.iter().any(|offer| offer["name"] == tool);
-        offered.then(|| (server.to_owned(), tool.to_owned(), *rule))
+        offered.then(|| (server.to_owned(), tool.to_owned(), *rule, known.turn))
     }
 }
 
 impl Hub {
     /// Takes note of the tools `server` offers now; none, if it cannot be
     /// asked. Until this is first called for a server, it has no tools.
+    /// Returns a number that is the same for as long as the tools are; see
+    /// [`Call::turn`].
     ///
     /// # Errors
     ///
@@ -281,14 +296,18 @@ impl Hub {
         server: &str,
         offered: Vec<Value>,
         host: &mut impl Host,
-    ) -> io::Result<()> {
+    ) -> io::Result<u64> {
         let Some(known) = self.servers.known.get_mut(server) else {
-            return Ok(());
+            return Ok(0);
         };
         self.gateway.advance(host.now());
         let pins = &known.tools;
         let (offers, changed) = proxy::approved(offered, |name| pins.get(name).map(|(pin, _)| pin));
-        known.offers = offers;
+        if known.offers != offers {
+            known.offers = offers;
+            known.turn += 1;
+        }
+        let turn = known.turn;
         for (tool, pin) in &changed {
             // It is asked every minute, and once is enough to say it.
             if known.strayed.get(tool) != Some(pin) {
@@ -297,7 +316,8 @@ impl Hub {
             }
         }
         known.strayed = changed.into_iter().collect();
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())
+        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+        Ok(turn)
     }
 
     /// Decides on a call to another server's tool, one that [`addressed`]
@@ -363,7 +383,7 @@ impl Hub {
             self.gateway.refuse_outside(&grant, name, "", why);
             return Err(why.into());
         }
-        let Some((server, tool, rule)) = self.servers.find(&grant, name) else {
+        let Some((server, tool, rule, turn)) = self.servers.find(&grant, name) else {
             // Whether it exists for somebody else is not this agent's
             // business.
             let why = "there is no such tool here";
@@ -371,9 +391,11 @@ impl Hub {
             return Err(why.into());
         };
         let mut more = json!({});
+        let mut released = None;
         if rule == Rule::Review {
-            let number = self.released(&grant, name, &question, &arguments, now)?;
+            let (number, held) = self.released(&grant, name, &question, &arguments, now)?;
             more["released"] = json!(number);
+            released = Some((number, held));
         }
         let number = self
             .gateway
@@ -387,10 +409,12 @@ impl Hub {
             arguments,
             question,
             number,
+            turn,
+            released,
         })
     }
 
-    /// The number under which a person let exactly this call go. It is
+    /// The leave a person gave for exactly this call, with its number. It is
     /// used up by asking. Without one, the call is put in front of a
     /// person, and the agent is told so.
     fn released(
@@ -400,10 +424,11 @@ impl Hub {
         question: &str,
         arguments: &Value,
         now: u64,
-    ) -> Result<u64, String> {
+    ) -> Result<(u64, Held), String> {
         self.servers.lapse(now);
         let mut mine = 0;
         let mut same = None;
+        let place = |number| (grant.cell, number);
         for ((_, number), held) in self
             .servers
             .held
@@ -416,15 +441,21 @@ impl Hub {
             }
         }
         match same {
-            Some((number, Fate::Waiting)) => Err(format!(
-                "call {number} is still waiting for a person; repeat it unchanged once they have decided"
-            )),
-            Some((number, Fate::Released)) => {
-                self.servers.held.remove(&(grant.cell, number));
-                Ok(number)
+            Some((number, Fate::Waiting)) => {
+                let why = format!(
+                    "call {number} is still waiting for a person; repeat it unchanged once they have decided"
+                );
+                self.gateway.refuse_outside(grant, name, question, &why);
+                Err(why)
             }
+            Some((number, Fate::Released)) => self
+                .servers
+                .held
+                .remove(&place(number))
+                .map(|held| (number, held))
+                .ok_or_else(|| "that call is no longer held".into()),
             Some((number, Fate::Declined)) => {
-                self.servers.held.remove(&(grant.cell, number));
+                self.servers.held.remove(&place(number));
                 let why = format!("a person declined call {number}");
                 self.gateway.refuse_outside(grant, name, question, &why);
                 Err(why)
@@ -446,7 +477,7 @@ impl Hub {
                     since: now,
                     fate: Fate::Waiting,
                 };
-                self.servers.held.insert((grant.cell, number), held);
+                self.servers.held.insert(place(number), held);
                 Err(format!(
                     "nothing was sent: a person has to see this first. It waits as call {number}; repeat it unchanged once they have decided"
                 ))
@@ -497,7 +528,7 @@ impl Hub {
     pub fn told(
         &mut self,
         call: Call,
-        said: Result<Value, String>,
+        said: Result<Value, Unanswered>,
         host: &mut impl Host,
     ) -> io::Result<Result<Value, Denied>> {
         self.gateway.advance(host.now());
@@ -507,12 +538,15 @@ impl Hub {
             name,
             question,
             number,
+            released,
             ..
         } = call;
         let standing = host.standing(&grant);
         let gone = standing != Standing::Good || host.now() > grant.not_after;
         let said = match said {
-            Ok(_) if gone => Err("the capability ended before the answer came".to_owned()),
+            Ok(_) if gone => Err(Unanswered::Silent(
+                "the capability ended before the answer came".to_owned(),
+            )),
             Ok(reply) => Ok(proxy::read(&reply, self.gateway.scrubber())),
             Err(why) => Err(why),
         };
@@ -522,7 +556,14 @@ impl Hub {
                 .note_outside(event, &grant, &name, &question, more);
         };
         let reply = match said {
-            Err(why) => {
+            Err(Unanswered::NotSent(why)) => {
+                unanswered("not sent", &why);
+                if let Some((number, held)) = released {
+                    self.servers.held.insert((grant.cell, number), held);
+                }
+                refusal(&id, &format!("nothing was sent: {why}. Try it again"))
+            }
+            Err(Unanswered::Silent(why)) => {
                 unanswered("failed", &why);
                 refusal(
                     &id,
@@ -565,7 +606,6 @@ impl Hub {
         number: u64,
         payload: &str,
     ) -> Value {
-        self.servers.told.insert((grant.cell, grant.agent.clone()));
         let receipt = self
             .gateway
             .seal_outside(grant, name, question, number, payload);

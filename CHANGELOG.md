@@ -121,7 +121,8 @@ Since then:
   is logged as before.
 - `serve --servers <file>`: other vendors' MCP servers behind the same
   address, tokens and log as the books, for many agents. Each tool is
-  pinned and either allowed or held until a person lets the call go.
+  pinned and either allowed or held until a person lets the call go. A
+  capability or a login rule has to name `servers` among its tools.
 - A vendor's server that does not answer within a minute is given up on,
   and none is handed laicai's own environment. Both hold for `laicai
   proxy` too: a vendor that is itself configured through `LAICAI_…`

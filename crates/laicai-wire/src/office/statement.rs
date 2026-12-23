@@ -5,7 +5,7 @@
 //! It is kept with the booking, and leaves only as a handle or a
 //! pseudonym.
 
-use laicai_book::{Ledger, code};
+use laicai_book::{Command, Ledger, Transfer, TransferError, code};
 use laicai_core::{AccountId, CellId, Currency, CustodianId, Money, TransferId};
 use laicai_gate::chart;
 use serde_json::Value;
@@ -133,8 +133,29 @@ fn move_cash(
         return wrong(&line.path(key), "an amount is more than nothing");
     }
     let id = TransferId(opening.next);
+    opening.next += 1;
+    let Ok(units) = u128::try_from(amount.minor()) else {
+        return wrong(&line.path(key), "an amount is more than nothing");
+    };
     let money = Ledger::currency(currency);
-    opening.transfer_on(date, from, to, amount.minor(), money, &line.at)?;
+    let command = Command::CreateTransfers {
+        now: opening.book.clock(),
+        transfers: vec![Transfer::new(id, from, to, units, money, date)],
+    };
+    let reply = opening.book.execute(&command);
+    match reply.transfer_errors[..] {
+        [] => {}
+        // The money may have come in by a booking, which is the journal's
+        // to know. The book that is served from decides.
+        [(_, TransferError::ExceedsCredits)] => opening.unfunded.push(line.at.clone()),
+        _ => {
+            return wrong(
+                &line.at,
+                format!("the book refused this: {:?}", reply.transfer_errors),
+            );
+        }
+    }
+    opening.commands.push(command);
     Ok(id)
 }
 

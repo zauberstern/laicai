@@ -9,7 +9,7 @@
     {
       "when": {"groups": "adler-advisers", "azp": "copilot"},
       "cell": 1,
-      "tools": ["overview", "nav", "exposure", "transactions", "read_document", "propose_booking", "run_plan", "verify_claims"]
+      "tools": ["overview", "nav", "exposure", "transactions", "read_document", "propose_booking", "run_plan", "verify_claims", "servers"]
     },
     {
       "when": {"groups": "adler-advisers", "azp": "review-desk"},

@@ -80,6 +80,7 @@ const DE_WITHHOLDING: i64 = 263_750_000;
 pub fn office() -> (World, Vec<Command>) {
     let (book, commands, annotations) = ledger();
     let world = World {
+        unfunded: Vec::new(),
         clients: clients(),
         instruments: instruments(),
         issuers: (1..=6)

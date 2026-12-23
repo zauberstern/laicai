@@ -152,6 +152,7 @@ number; a consolidated view takes the owned share of what the client
 owns and no more.
 `wire`: `two_agents_share_the_books_and_nothing_else`,
 `a_token_is_checked_once_and_expires_for_everyone`,
+`a_capability_is_one_session_however_it_is_spelled`,
 `a_consolidated_breakdown_takes_the_owned_share_and_no_more`
 
 **I2b. A capability can be taken back, and then opens nothing from the
@@ -196,10 +197,12 @@ pseudonyms.**\*
 file carries the custodians' statement lines and the notices they sent.
 The lines are booked, once, in the order given; memos and notices are
 sealed and counterparties pseudonymised as they are read in; and a notice
-waits, unbooked, for an agent to propose it by handle.\*
+waits, unbooked, for an agent to propose it by handle.\* What a payer
+calls itself withholds nobody's answer.
 `sim`: `a_statement_is_booked_and_what_it_says_is_sealed`,
 `a_notice_that_came_in_is_read_booked_and_never_shown`,
 `lines_added_to_the_statement_are_booked_at_the_next_start`,
+`what_a_payer_calls_itself_withholds_nobodys_answer`,
 `what_is_wrong_with_a_line_is_named_with_its_place` · `sim`
 
 **I4. What the gateway reads from a sealed document stays in the
@@ -513,10 +516,16 @@ office file is opened in the existing book at the next start, after
 everything already recorded. A client whose opening changed, or who is
 gone from the file, stops the server from opening the journal. That holds
 as well when a restart begins at a checkpoint and never reads the openings
-in the journal.
+in the journal. A new statement line may spend what a booking brought in,
+and a proposal that holds the money it needs gives way to it, the last one
+made first, on the record before the server answers anybody.
 `sim`: `a_client_added_to_the_office_is_opened_in_the_journal_it_has`,
 `an_opening_a_crash_cut_short_is_finished`,
-`an_office_that_has_changed_is_held_to_the_openings_in_its_history`
+`an_office_that_has_changed_is_held_to_the_openings_in_its_history`,
+`a_proposal_gives_way_to_a_line_that_needs_its_money`,
+`a_proposal_gives_way_as_well_when_the_start_is_at_a_checkpoint`,
+`a_line_may_spend_what_a_booking_brought` · `laicai`:
+`a_proposal_that_gave_way_at_the_start_is_on_the_record_unasked`
 
 **D6b. Silence locks nobody out.** When every connection is taken, a new
 one is given the place of the one that has waited longest, those that
@@ -634,21 +643,25 @@ like any answer.
 `an_error_is_on_the_record_before_the_agent_has_it`,
 `nothing_but_tools_is_passed_on`
 
-**V4. Behind one server, an agent reaches another vendor's tool only as
-the operator's rules have it.** The rules name the clients and agents a
+**V4. Behind one server, an agent reaches another vendor's tool only if
+its capability says `servers`, and then as the operator's rules have it.** The rules name the clients and agents a
 server is for and the tools it may be used for; whatever is not named is
 answered as if it did not exist, and is logged. A definition is held
 against its pin when a server starts and every minute after.
 `sim`: `each_agent_reaches_the_servers_and_tools_its_rules_name`,
 `a_definition_that_changed_is_out_of_reach_and_said_so_once`,
+`a_capability_reaches_vendors_only_if_it_says_so`,
+`a_call_let_go_before_the_tools_changed_can_be_told_from_one_after`,
 `a_file_of_servers_that_leaves_something_open_is_refused` · `laicai`:
 `several_servers_are_reached_through_one`
 
 **V5. A call whose rule is `review` goes out only after a person of that
 client let it go:** that call, word for word, from that agent, once, within
-a day.
+a day. If the server could not take it and nothing was sent, that once is
+not used up.
 `sim`: `a_call_that_needs_a_person_goes_once_and_as_they_saw_it`,
 `a_declined_call_is_not_sent_and_an_old_release_is_none`,
+`a_call_that_was_not_sent_leaves_the_leave_for_it_standing`,
 `one_agent_cannot_fill_the_queue_for_the_rest`,
 `whatever_the_order_nothing_reaches_a_vendor_that_was_not_let_go`
 
@@ -660,14 +673,19 @@ comes in, and a capability taken back meanwhile gets no answer.
 `an_answer_for_a_capability_taken_back_meanwhile_is_not_given`
 
 **V7. A vendor's words count as a stranger's.** Whatever an agent proposes
-after hearing from one is marked as shaped by untrusted text.
-`sim`: `a_booking_proposed_after_a_vendor_spoke_says_so`
+after hearing from one is marked as shaped by untrusted text, for any
+client, under any token and after any restart that has the archive.
+`sim`: `a_booking_proposed_after_a_vendor_spoke_says_so`,
+`a_restart_does_not_forget_who_heard_a_vendor`
 
 **V8. A vendor's trouble is the vendor's.** One that is slow, silent or
 dead delays nobody but those who called it, and none is handed laicai's
 seeds.
 `laicai`: `several_servers_are_reached_through_one`,
-`a_server_that_says_nothing_is_not_waited_for_for_ever`
+`a_server_that_says_nothing_is_not_waited_for_for_ever`,
+`a_server_that_stops_reading_is_not_waited_for_either`,
+`what_a_wrapper_started_ends_with_it`,
+`a_server_that_cannot_be_ended_is_not_started_for_ever`
 
 ## Determinism
 

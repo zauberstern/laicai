@@ -196,7 +196,6 @@ fn what_is_wrong_with_a_line_is_named_with_its_place() {
             json!({ "date": "2026-02-01", "received": "1.00", "at": 4 }),
             "[0].at",
         ),
-        (json!({ "date": "2026-02-01", "paid": "500.01" }), "[0]"),
         (
             json!({ "date": "2026-02-01", "paid": "1.00", "dividend_of": "DE000EXAMPL1" }),
             "[0].dividend_of",
@@ -222,4 +221,89 @@ fn what_is_wrong_with_a_line_is_named_with_its_place() {
     let blank = file(&json!([]), &json!([{ "date": "2026-02-01", "text": "" }]));
     let error = office::load(&blank.to_string()).unwrap_err();
     assert_eq!(error.at, "office.clients[0].documents[0].text");
+}
+
+#[test]
+fn what_a_payer_calls_itself_withholds_nobodys_answer() {
+    for name in ["EUR", "Beispiel AG", "a"] {
+        let line = json!([{ "date": "2026-02-01", "received": "1.00", "counterparty": name }]);
+        let mut g = gateway(&file(&line, &json!([])), &mut Vec::new());
+        assert_eq!(ask(&mut g, Tool::Nav, &json!({}))["cash"], "551.00");
+        let rows = ask(&mut g, Tool::Transactions, &json!({}));
+        assert_ne!(rows["transactions"][0]["counterparty"], json!(name));
+    }
+}
+
+fn fee(g: &mut Gateway, id: u64, amount: &str) {
+    let fee =
+        json!({ "kind": "fee", "amount": amount, "currency": "EUR", "effective": "2026-02-05" });
+    let said = ask(
+        g,
+        Tool::ProposeBooking,
+        &json!({ "id": id, "reading": fee }),
+    );
+    assert_eq!(said["status"], "reserved", "{said}");
+}
+
+#[test]
+fn a_proposal_gives_way_to_a_line_that_needs_its_money() {
+    let mut journal = Vec::new();
+    let mut g = gateway(&file(&json!([]), &json!([])), &mut journal);
+    g.advance(1_000);
+    fee(&mut g, 9, "50.00");
+    fee(&mut g, 2, "400.00");
+    // The latest of all, and it holds nothing the line could use.
+    let dividend = json!({ "kind": "dividend", "isin": "DE000EXAMPL1", "gross": "30.00",
+        "withheld": "7.91", "currency": "EUR", "effective": "2026-02-05" });
+    ask(
+        &mut g,
+        Tool::ProposeBooking,
+        &json!({ "id": 3, "reading": dividend }),
+    );
+    journal.extend(g.drain_commands());
+
+    let lines = json!([{ "date": "2026-02-06", "paid": "100.00" }]);
+    let mut g = gateway(&file(&lines, &json!([])), &mut journal);
+    // The later fee went, whatever its number; the older still fits.
+    assert_eq!(g.reserved(), [3, 9]);
+    assert!(String::from_utf8_lossy(g.archive()).contains("gave way"));
+    assert_eq!(ask(&mut g, Tool::Nav, &json!({}))["cash"], "450.00");
+    // The journal has it all, and says it the same way twice.
+    let digest = g.book().digest();
+    let written = journal.len();
+    let again = gateway(&file(&lines, &json!([])), &mut journal);
+    assert_eq!((again.book().digest(), journal.len()), (digest, written));
+}
+
+#[test]
+fn a_line_may_spend_what_a_booking_brought() {
+    let mut journal = Vec::new();
+    let mut g = gateway(&file(&json!([]), &json!([])), &mut journal);
+    let dividend = json!({ "kind": "dividend", "isin": "DE000EXAMPL1", "gross": "1000.00",
+        "withheld": "263.75", "currency": "EUR", "effective": "2026-02-05" });
+    ask(
+        &mut g,
+        Tool::ProposeBooking,
+        &json!({ "id": 1, "reading": dividend }),
+    );
+    let ben = Actor::Human {
+        id: "ben".into(),
+        cells: vec![HAUS],
+    };
+    g.decide(1, &ben, true, true).unwrap();
+    journal.extend(g.drain_commands());
+
+    let lines = file(
+        &json!([{ "date": "2026-02-06", "paid": "600.00" }]),
+        &json!([]),
+    );
+    let mut g = gateway(&lines, &mut journal);
+    assert_eq!(ask(&mut g, Tool::Nav, &json!({}))["cash"], "686.25");
+
+    // Without that journal nobody can say where the money came from.
+    let (world, setup) = office::load(&lines.to_string()).unwrap();
+    assert_eq!(world.unfunded, ["office.clients[0].transactions[0]"]);
+    let grant = Grant::new("copilot", HAUS, &Tool::ALL, u64::MAX, 1);
+    let mut g = Gateway::new(world, grant, Policy::shipped(), &KEYS);
+    assert!(g.resume_book(&setup, &[]).is_err());
 }

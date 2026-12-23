@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{self, BufWriter};
+use std::sync::Arc;
 
 use laicai_core::Digest;
 use laicai_seal::archive;
@@ -18,7 +19,7 @@ use crate::{DEMO_NOTARY, Disk, LogFile, flag, seed};
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let split = args.iter().position(|a| a == "--").unwrap_or(args.len());
     let (args, command) = (&args[..split], args.get(split + 1..).unwrap_or_default());
-    let mut upstream = Child::start(command)?;
+    let mut upstream = Child::start(command, &Arc::new(()))?;
 
     if args.iter().any(|a| a == "--pin") {
         let pins: BTreeMap<String, String> = proxy::survey(&mut upstream)

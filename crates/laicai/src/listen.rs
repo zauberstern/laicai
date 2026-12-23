@@ -36,7 +36,7 @@ use laicai_book::{Command, Mark};
 use laicai_core::CellId;
 use laicai_flow::Grant;
 use laicai_wire::http::{self, Parsed, Request};
-use laicai_wire::hub::{self, Call, Caller, Denied, Hub, Review, Step};
+use laicai_wire::hub::{self, Call, Caller, Denied, Hub, Review, Step, Unanswered};
 use laicai_wire::metrics::{self, Metrics, Outcome};
 use laicai_wire::wait::{Wait, Watchers};
 use laicai_wire::{Host, Logins, Standing};
@@ -70,14 +70,14 @@ pub(crate) enum Job {
     /// What that server said to it.
     Told {
         asked: Box<Call>,
-        said: Result<Value, String>,
+        said: Result<Value, Unanswered>,
         reply: Sender<Result<Value, Denied>>,
     },
     /// The tools another server offers now.
     Learn {
         server: String,
         offered: Vec<Value>,
-        reply: Sender<()>,
+        reply: Sender<u64>,
     },
     Review {
         token: String,
@@ -397,8 +397,8 @@ fn work(job: Job, hub: &mut Hub, held: &mut Held<impl Host>) -> std::io::Result<
             offered,
             reply,
         } => {
-            hub.learn(&server, offered, held)?;
-            Ready::new("tools/learn", Outcome::Answered, started, reply, ())
+            let turn = hub.learn(&server, offered, held)?;
+            Ready::new("tools/learn", Outcome::Answered, started, reply, turn)
         }
         Job::Send { from, reply } => {
             let step = hub.send(from.caller(), &from.message, held)?;
@@ -626,7 +626,7 @@ fn elsewhere(doors: Doors<'_>, from: Asked) -> Option<Result<Option<Value>, Deni
         Ok(Step::Done(reply)) => return Some(Ok(reply)),
         Err(denied) => return Some(Err(denied)),
     };
-    let said = doors.lines.ask(asked.server(), &asked.params());
+    let said = doors.lines.ask(&asked);
     let (reply, answer) = mpsc::channel();
     // The vendor has been asked. That is not dropped for a full queue: this
     // one waits its turn.

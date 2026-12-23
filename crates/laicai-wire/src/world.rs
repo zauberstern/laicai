@@ -162,6 +162,11 @@ pub struct World {
     pub documents: BTreeMap<CellId, Vec<Document>>,
     /// The ledger.
     pub book: PagedBook,
+    /// Lines of the office file, by their place in it, that spend more than
+    /// the file accounts for. They are in the commands that came with this
+    /// and not in `book`: only a journal can know of a booking that paid
+    /// for them, and without one this is an office that cannot be served.
+    pub unfunded: Vec<String>,
 }
 
 impl World {

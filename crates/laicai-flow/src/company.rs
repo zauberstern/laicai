@@ -23,7 +23,7 @@ use ring::signature::{
 };
 use serde_json::{Map, Value};
 
-use crate::capability::{Grant, Tool};
+use crate::capability::{Grant, OTHER_SERVERS, Tool};
 
 /// How far a provider's clock may run ahead of ours, in seconds.
 const SKEW: u64 = 60;
@@ -63,7 +63,8 @@ struct Rule {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum May {
-    Call(Vec<Tool>),
+    /// These tools, and other vendors' servers if it says so.
+    Call(Vec<Tool>, bool),
     Review,
 }
 
@@ -200,7 +201,7 @@ impl Trust {
             .filter(|name| !name.trim().is_empty())
             .ok_or(LoginError::BadToken)?;
 
-        let mut tools: BTreeMap<CellId, BTreeSet<Tool>> = BTreeMap::new();
+        let mut tools: BTreeMap<CellId, (BTreeSet<Tool>, bool)> = BTreeMap::new();
         let mut reviews = BTreeSet::new();
         for rule in &self.rules {
             if rule
@@ -209,7 +210,11 @@ impl Trust {
                 .all(|(claim, value)| says(&claims, claim, value))
             {
                 match &rule.may {
-                    May::Call(listed) => tools.entry(rule.cell).or_default().extend(listed),
+                    May::Call(listed, servers) => {
+                        let mine = tools.entry(rule.cell).or_default();
+                        mine.0.extend(listed);
+                        mine.1 |= servers;
+                    }
                     May::Review => {
                         reviews.insert(rule.cell);
                     }
@@ -241,12 +246,10 @@ impl Trust {
         Ok(match door {
             Door::Review => Grant::reviewer(name, cell, until, nonce),
             Door::Tools => {
-                let tools: Vec<Tool> = tools
-                    .remove(&cell)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .collect();
-                Grant::new(name, cell, &tools, until, nonce)
+                let (tools, servers) = tools.remove(&cell).unwrap_or_default();
+                let tools: Vec<Tool> = tools.into_iter().collect();
+                let grant = Grant::new(name, cell, &tools, until, nonce);
+                if servers { grant.with_servers() } else { grant }
             }
         })
     }
@@ -296,12 +299,14 @@ fn rule(value: &Value, at: &str) -> Result<Rule, String> {
         (Some(Value::Array(names)), None) if !names.is_empty() => May::Call(
             names
                 .iter()
+                .filter(|name| *name != OTHER_SERVERS)
                 .map(|name| {
                     name.as_str()
                         .and_then(Tool::from_name)
                         .ok_or_else(|| format!("{at}.tools: no tool named {name}"))
                 })
                 .collect::<Result<_, _>>()?,
+            names.iter().any(|name| name == OTHER_SERVERS),
         ),
         (None, Some(Value::Bool(true))) => May::Review,
         _ => return Err(format!("{at}: either a list of `tools`, or `review`: true")),
