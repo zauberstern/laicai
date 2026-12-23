@@ -16,7 +16,7 @@ use laicai_core::{AccountId, Digest, Domain, TransferId};
 use crate::model::{
     Account, AccountError, Ledger, PendingState, Transfer, TransferError, TransferFlags, signed,
 };
-use crate::table::{Index, Rows};
+use crate::table::{Index, Rows, shared};
 
 /// A settled movement, kept in order for reads "as of" a point in time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,23 +170,35 @@ struct Held {
 }
 
 impl Accounts {
-    /// All of these, which are given in id order.
-    fn ordered(accounts: Vec<Vec<Account>>) -> Accounts {
-        let count = accounts.iter().map(Vec::len).sum();
-        let mut all = Accounts {
-            index: Index::default().another(count),
-            ..Accounts::default()
-        };
-        for account in accounts.into_iter().flatten() {
-            all.index
-                .insert(all.index.hash(account.id.0), all.rows.len());
-            all.rows.push(Held {
+    /// All of these, which are given in id order, put in place by as many
+    /// as `hands` threads.
+    fn ordered(accounts: Vec<Vec<Account>>, hands: usize) -> Accounts {
+        let empty = Index::default();
+        let held = |some: Vec<Account>| {
+            let entries = empty.entries(some.iter().map(|account| account.id.0));
+            let held = some.into_iter().map(|account| Held {
                 account,
                 touched: 0,
             });
+            (held.collect::<Vec<_>>(), entries)
+        };
+        let (parts, entries): (Vec<_>, Vec<_>) = shared(accounts, hands, held).into_iter().unzip();
+        let mut sorted = 0;
+        let entries: Vec<_> = parts
+            .iter()
+            .zip(entries)
+            .map(|(part, entries)| {
+                let base = sorted;
+                sorted += part.len();
+                (base, entries)
+            })
+            .collect();
+        Accounts {
+            rows: Rows::joined(&parts, hands),
+            index: empty.filled(&entries, hands),
+            sorted,
+            ..Accounts::default()
         }
-        all.sorted = count;
-        all
     }
 
     fn place(&self, id: AccountId) -> Option<usize> {
@@ -868,12 +880,13 @@ impl Book {
         open: Vec<Transfer>,
         clock: u64,
         recorded: u64,
+        hands: usize,
     ) -> Book {
         let mut book = Book {
             clock,
             ..Book::default()
         };
-        book.accounts = Accounts::ordered(accounts);
+        book.accounts = Accounts::ordered(accounts, hands);
         book.expiries = open.iter().filter_map(due).collect();
         book.recent.base = recorded;
         book.recent.hold(open);

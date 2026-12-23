@@ -23,6 +23,7 @@ use super::tree::{
 use crate::book::{Posting, Segment, Settled};
 use crate::model::{Account, AccountFlags, Ledger, PendingState, Transfer, TransferFlags};
 use crate::packed::{Field, Layout, Per};
+use crate::table::shared;
 
 /// Transfers by identifier.
 const TRANSFERS: Layout = Layout {
@@ -286,8 +287,8 @@ impl Merged {
 }
 
 /// Every account that `runs` hold, given oldest first, as the newest of them
-/// to have it says, in order. Each of `readers` threads reads a range of
-/// identifiers, and they come back a range at a time.
+/// to have it says, in order. As many as `readers` threads each read a range
+/// of identifiers at a time, and that is how they come back.
 pub(crate) fn accounts(
     runs: &[Run],
     readers: usize,
@@ -300,9 +301,11 @@ pub(crate) fn accounts(
         disk,
         run: largest.id,
     };
+    // More ranges than readers, for they are not equally quick.
+    let parts = if readers > 1 { 4 * readers } else { 1 };
     let bounds = Table::Accounts
         .cursor(largest, Sweep::Some)
-        .divide(readers, &pages)?;
+        .divide(parts, &pages)?;
     let read = |part: usize| {
         let from = part.checked_sub(1).map_or(&[0][..], |at| &bounds[at]);
         let mut rows = Merged::from(Table::Accounts, runs.iter(), from, disk)?;
@@ -315,19 +318,8 @@ pub(crate) fn accounts(
         }
         Ok(some)
     };
-    if bounds.is_empty() {
-        return Ok(vec![read(0)?]);
-    }
-    std::thread::scope(|scope| {
-        let read = &read;
-        let readers: Vec<_> = (0..=bounds.len())
-            .map(|part| scope.spawn(move || read(part)))
-            .collect();
-        let done = |reader: std::thread::ScopedJoinHandle<'_, _>| {
-            reader.join().map_err(|_| StoreError::Poisoned)?
-        };
-        readers.into_iter().map(done).collect()
-    })
+    let ranges = (0..=bounds.len()).collect();
+    shared(ranges, readers, read).into_iter().collect()
 }
 
 /// Writes a run.

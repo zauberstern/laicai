@@ -309,6 +309,7 @@ impl Store {
                 checkpoint.open,
                 checkpoint.clock,
                 checkpoint.recorded,
+                readers,
             );
             book = Some(Found {
                 book: was,

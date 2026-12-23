@@ -100,7 +100,7 @@ impl Field {
     }
 
     /// How far `value` lies from the place of `row`, which it is in.
-    fn from_place(self, row: &[u128], value: u128) -> u128 {
+    fn beside(self, row: &[u128], value: u128) -> u128 {
         self.cut(value.wrapping_sub(row[PLACE]))
     }
 
@@ -253,7 +253,7 @@ impl Group {
         for ((field, value), (span, placed)) in fields.zip(self.spans.iter().zip(&self.placed)) {
             held &= match field.per {
                 Per::Row => span.holds(*value),
-                Per::Placed => span.holds(*value) & placed.holds(field.from_place(row, *value)),
+                Per::Placed => span.holds(*value) & placed.holds(field.beside(row, *value)),
                 Per::Thread => !begins | span.holds(*value),
             };
         }
@@ -268,8 +268,8 @@ impl Group {
                 spans[n] = spans[n].with(*value, rows().map(|row| row[n]));
             }
             if field.per == Per::Placed {
-                let held = rows().map(|row| field.from_place(row, row[n]));
-                placed[n] = placed[n].with(field.from_place(row, *value), held);
+                let held = rows().map(|row| field.beside(row, row[n]));
+                placed[n] = placed[n].with(field.beside(row, *value), held);
             }
         }
         (spans, placed)
@@ -350,7 +350,7 @@ impl Group {
             }
             for row in self.rows.chunks_exact(width) {
                 let value = if *from_place {
-                    field.from_place(row, row[n])
+                    field.beside(row, row[n])
                 } else {
                     row[n]
                 };
