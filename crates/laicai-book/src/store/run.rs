@@ -111,8 +111,22 @@ impl Table {
 pub(crate) struct Merged {
     /// Oldest first.
     runs: Vec<(u64, Cursor)>,
+    /// The key each of them is at.
+    keys: Vec<Option<Key>>,
     /// The run whose row is next.
     at: Option<usize>,
+    /// The least key any other run is at: until the run at hand gets there,
+    /// nobody else need be asked.
+    until: Option<Key>,
+}
+
+/// A key as numbers, which compare faster than bytes and in the same order.
+type Key = (u128, u64);
+
+fn number(key: &[u8]) -> Key {
+    let (head, tail) = key.split_at(16);
+    let tail = tail.try_into().map_or(0, u64::from_be_bytes);
+    (wide(head), tail)
 }
 
 impl Merged {
@@ -122,15 +136,7 @@ impl Merged {
         runs: impl Iterator<Item = &'a Run>,
         disk: &dyn Disk,
     ) -> Result<Merged, StoreError> {
-        let mut merged = Merged {
-            runs: runs.map(|run| (run.id, table.cursor(run))).collect(),
-            at: None,
-        };
-        for (run, cursor) in &mut merged.runs {
-            cursor.first(&Direct { disk, run: *run })?;
-        }
-        merged.choose();
-        Ok(merged)
+        Merged::starting(table, runs, disk, |cursor, pages| cursor.first(pages))
     }
 
     /// The same, but at the first row whose key is `key` or greater.
@@ -140,24 +146,43 @@ impl Merged {
         key: &[u8],
         disk: &dyn Disk,
     ) -> Result<Merged, StoreError> {
+        Merged::starting(table, runs, disk, |cursor, pages| {
+            cursor.at_least(key, pages)
+        })
+    }
+
+    fn starting<'a>(
+        table: Table,
+        runs: impl Iterator<Item = &'a Run>,
+        disk: &dyn Disk,
+        start: impl Fn(&mut Cursor, &Direct<'_>) -> Result<(), StoreError>,
+    ) -> Result<Merged, StoreError> {
         let mut merged = Merged {
             runs: runs.map(|run| (run.id, table.cursor(run))).collect(),
+            keys: Vec::new(),
             at: None,
+            until: None,
         };
         for (run, cursor) in &mut merged.runs {
-            cursor.at_least(key, &Direct { disk, run: *run })?;
+            start(cursor, &Direct { disk, run: *run })?;
+            merged.keys.push(cursor.row().map(|(key, _)| number(key)));
         }
         merged.choose();
         Ok(merged)
     }
 
     fn choose(&mut self) {
-        let mut least: Option<(usize, &[u8])> = None;
-        for (i, (_, cursor)) in self.runs.iter().enumerate() {
-            if let Some((key, _)) = cursor.row()
-                && least.is_none_or(|(_, other)| key <= other)
-            {
+        let mut least: Option<(usize, Key)> = None;
+        self.until = None;
+        for (i, key) in self.keys.iter().enumerate() {
+            let Some(key) = *key else {
+                continue;
+            };
+            if least.is_none_or(|(_, other)| key <= other) {
+                self.until = least.map(|(_, key)| key);
                 least = Some((i, key));
+            } else if self.until.is_none_or(|other| key < other) {
+                self.until = Some(key);
             }
         }
         self.at = least.map(|(i, _)| i);
@@ -168,21 +193,31 @@ impl Merged {
         self.runs[self.at?].1.row()
     }
 
+    fn advance(&mut self, run: usize, disk: &dyn Disk) -> Result<(), StoreError> {
+        let (id, cursor) = &mut self.runs[run];
+        cursor.next(&Direct { disk, run: *id })?;
+        self.keys[run] = cursor.row().map(|(key, _)| number(key));
+        Ok(())
+    }
+
     /// Goes on, past every row with the same key.
     pub(crate) fn next(&mut self, disk: &dyn Disk) -> Result<(), StoreError> {
         let Some(at) = self.at else {
             return Ok(());
         };
-        let (newer, rest) = self.runs[..=at].split_last_mut().expect("it holds one");
-        if let Some((key, _)) = newer.1.row() {
-            for (run, cursor) in rest {
-                if cursor.row().is_some_and(|(other, _)| other == key) {
-                    cursor.next(&Direct { disk, run: *run })?;
+        let key = self.keys[at];
+        if key == self.until {
+            for older in 0..at {
+                if self.keys[older] == key {
+                    self.advance(older, disk)?;
                 }
             }
         }
-        newer.1.next(&Direct { disk, run: newer.0 })?;
-        self.choose();
+        self.advance(at, disk)?;
+        let is_least = |key| self.until.is_none_or(|until| key < until);
+        if !self.keys[at].is_some_and(is_least) {
+            self.choose();
+        }
         Ok(())
     }
 }

@@ -27,23 +27,35 @@ const fn mask_len(width: usize) -> usize {
 
 /// Which columns of a group vary, of which there are at most 255, kept up to date as rows arrive.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Varying(Vec<u8>);
+pub(crate) struct Varying {
+    /// All ones for a column that varies, all zeros for another.
+    seen: Vec<u8>,
+    count: usize,
+}
 
 impl Varying {
-    /// Takes in a row, given the group's first.
-    fn add(&mut self, first: &[u8], row: &[u8]) {
-        self.0.resize(row.len(), 0);
-        for ((seen, a), b) in self.0.iter_mut().zip(first).zip(row) {
-            *seen |= a ^ b;
+    /// How many columns that did not vary do once `row` is in.
+    fn more(&mut self, first: &[u8], row: &[u8]) -> usize {
+        self.seen.resize(row.len(), 0);
+        let columns = || self.seen.iter().zip(first).zip(row);
+        // Nearly always none, which the compiler finds out many columns at
+        // a time.
+        let new = columns().fold(0, |any, ((seen, a), b)| any | (a ^ b) & !seen);
+        if new == 0 {
+            return 0;
         }
+        columns()
+            .filter(|((seen, a), b)| (*a ^ *b) & !**seen != 0)
+            .count()
     }
 
-    /// How many columns vary once `row` is in.
-    fn count_with(&self, first: &[u8], row: &[u8]) -> usize {
-        let varies = |((seen, a), b): ((&u8, &u8), &u8)| u8::from(seen | a ^ b != 0);
-        let columns = self.0.iter().zip(first).zip(row);
-        // In a byte each, which the compiler does many at a time.
-        columns.map(varies).sum::<u8>().into()
+    fn add(&mut self, first: &[u8], row: &[u8], more: usize) {
+        if more > 0 {
+            for ((seen, a), b) in self.seen.iter_mut().zip(first).zip(row) {
+                *seen |= if a == b { 0 } else { u8::MAX };
+            }
+            self.count += more;
+        }
     }
 
     /// Takes in a row unless a group of `rows` with it would pack to more
@@ -55,17 +67,17 @@ impl Varying {
         rows: usize,
         room: usize,
     ) -> bool {
-        self.0.resize(row.len(), 0);
-        let varying = self.count_with(first, row);
-        let fits = packed_len(row.len(), rows, varying) <= room;
+        let more = self.more(first, row);
+        let fits = packed_len(row.len(), rows, self.count + more) <= room;
         if fits {
-            self.add(first, row);
+            self.add(first, row, more);
         }
         fits
     }
 
     pub(crate) fn clear(&mut self) {
-        self.0.clear();
+        self.seen.clear();
+        self.count = 0;
     }
 }
 
@@ -82,20 +94,39 @@ pub(crate) fn pack(rows: &[u8], width: usize, out: &mut Vec<u8>) {
         return;
     };
     for row in rows.chunks_exact(width) {
-        varying.add(first, row);
+        let more = varying.more(first, row);
+        varying.add(first, row, more);
     }
+    pack_columns(rows, width, &varying, out);
+}
+
+/// The same, for whoever knows which columns vary.
+pub(crate) fn pack_columns(rows: &[u8], width: usize, varying: &Varying, out: &mut Vec<u8>) {
+    let first = &rows[..width];
     let start = out.len();
     out.resize(start + mask_len(width), 0);
-    for (column, seen) in varying.0.iter().enumerate() {
+    for (column, seen) in varying.seen.iter().enumerate() {
         if *seen == 0 {
             out.push(first[column]);
         } else {
             out[start + column / 8] |= 1 << (column % 8);
         }
     }
-    for (column, _) in varying.0.iter().enumerate().filter(|(_, seen)| **seen != 0) {
-        out.extend(rows[column..].iter().step_by(width));
-        out.push(END);
+    let count = rows.len() / width;
+    for (column, _) in varying
+        .seen
+        .iter()
+        .enumerate()
+        .filter(|(_, seen)| **seen != 0)
+    {
+        let start = out.len();
+        out.resize(start + count + 1, END);
+        for (to, from) in out[start..]
+            .iter_mut()
+            .zip(rows[column..].iter().step_by(width))
+        {
+            *to = *from;
+        }
     }
 }
 
@@ -197,10 +228,7 @@ mod tests {
             };
             assert!(pack(taken) <= 4_000);
             assert!(taken == 300 || pack(taken + 1) > 4_000);
-            assert_eq!(
-                pack(taken),
-                packed_len(85, taken, varying.count_with(&rows, &rows[..85]))
-            );
+            assert_eq!(pack(taken), packed_len(85, taken, varying.count));
         }
     }
 

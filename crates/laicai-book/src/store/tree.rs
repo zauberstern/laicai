@@ -151,7 +151,7 @@ impl Filling {
             let mut packed = Vec::with_capacity(PAGE);
             packed.extend_from_slice(header);
             packed[1] = u8::try_from(width).expect("rows are narrower");
-            planes::pack(rows, width, &mut packed);
+            planes::pack_columns(rows, width, &self.varying, &mut packed);
             self.varying.clear();
             self.bytes = packed;
         }
