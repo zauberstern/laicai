@@ -303,7 +303,7 @@ fn a_failed_sync_poisons_the_journal() {
         fn sync(&mut self) -> std::io::Result<()> {
             Err(std::io::Error::other("EIO"))
         }
-        fn read_all(&mut self) -> std::io::Result<Vec<u8>> {
+        fn read_from(&mut self, _: u64) -> std::io::Result<Vec<u8>> {
             self.0.read_all()
         }
         fn truncate(&mut self, len: u64) -> std::io::Result<()> {
@@ -466,7 +466,7 @@ fn a_batch_of_commands_is_made_durable_with_one_sync() {
             self.syncs += 1;
             self.inner.sync()
         }
-        fn read_all(&mut self) -> std::io::Result<Vec<u8>> {
+        fn read_from(&mut self, _: u64) -> std::io::Result<Vec<u8>> {
             self.inner.read_all()
         }
         fn truncate(&mut self, len: u64) -> std::io::Result<()> {
@@ -527,4 +527,43 @@ fn a_digest_tells_two_books_apart_and_nothing_else() {
         book(&[open.clone(), pay(7, 100, 2), pay(8, 50, 4)])
     );
     assert_ne!(book(&told), book(&[open, pay(8, 100, 2), pay(7, 50, 3)]));
+}
+
+/// However they are numbered, and the more so if in turn.
+#[test]
+fn accounts_come_in_order_whatever_order_they_were_opened_in() {
+    let orders: [&[u128]; 5] = [
+        &[1, 2, 3, 4, 5],
+        &[5, 4, 3, 2, 1],
+        &[3, 4, 9, 1, 5, 10, 11, 2],
+        &[7],
+        &[],
+    ];
+    for order in orders {
+        let mut book = Book::new();
+        for (now, id) in (1..).zip(order) {
+            let account = Account::new(
+                AccountId(*id),
+                CellId(1),
+                Ledger::currency(Currency::EUR),
+                1,
+            );
+            let accounts = vec![account];
+            let reply = book.execute(&Command::CreateAccounts { now, accounts });
+            assert_eq!(reply.account_errors, []);
+        }
+        let mut sorted = order.to_vec();
+        sorted.sort_unstable();
+        assert!(book.accounts().map(|a| &a.id.0).eq(&sorted));
+        for from in 0..12 {
+            for to in from..12 {
+                let found = book.accounts_between(AccountId(from)..=AccountId(to));
+                let meant = sorted.iter().filter(|id| (from..=to).contains(id));
+                assert!(
+                    found.map(|a| &a.id.0).eq(meant),
+                    "{from} to {to} of {order:?}"
+                );
+            }
+        }
+    }
 }

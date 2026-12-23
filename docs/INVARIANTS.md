@@ -412,15 +412,22 @@ move since.
 `book`: `the_journal_rebuilds_the_book_exactly`,
 `invariants_hold_and_replay_is_exact`
 
-**D2. Only a crash is taken for a crash.**\* What a crash leaves, the
-beginning of a write, is dropped, and a batch cut short is dropped whole.
+**D2. Only a crash is taken for a crash.**\* What a crash leaves, some of
+the sectors of the last write, is dropped, and a batch cut short is
+dropped whole. A sector that is missing before a later batch is damage.
 Anything else is refused wherever it is, the last record included: one
 flipped bit, or a record taken out, moved or repeated. Recovery never
 returns a command that was not written. A journal alone cannot tell a
 lost end from a crash; D9 can.
-`book`: `no_flipped_bit_anywhere_is_taken_for_a_crash` (every bit of two
+`book`: `no_flipped_bit_anywhere_is_taken_for_a_crash` (every bit of three
 journals), `a_crash_at_any_byte_keeps_what_was_whole_and_opens`,
 `blocks_reserved_and_never_written_are_a_crash`,
+`any_sectors_of_a_write_into_zeroed_space_may_be_missing`,
+`no_group_holds_a_sector_of_zeros` (every
+combination), `a_record_that_could_pass_for_a_crash_is_not_written`, `damage_in_front_of_zeroed_space_is_no_crash`,
+`a_sector_lost_behind_a_later_batch_is_no_crash`,
+`what_is_left_of_a_later_batch_is_not_taken_for_the_rest_of_a_torn_one`,
+`a_journal_file_is_zeroed_ahead_and_reads_back`,
 `a_batch_survives_whole_or_not_at_all`,
 `a_frame_taken_out_moved_or_repeated_is_refused`,
 `a_torn_tail_is_a_crash_and_is_dropped`,
@@ -465,16 +472,16 @@ two times disagree.
 `a_report_reads_the_journal_at_a_day_and_a_moment` · `sim`: a sample at
 the end of every run
 
-**D6. What an earlier laicai wrote, every later one reads.** A journal
-and an archive in each of their two formats are kept in the repository.
+**D6. What an earlier laicai wrote, every later one reads.** Journals
+in all three formats and archives in both are kept in the repository.
 The journals must replay to the same book digest and stand at the same
 position, and the archives must audit to the same signed heads. Today's
-writer must still produce the newer of each byte for byte, and a file
-begun in the older format goes on in the newer one.
+writer must still produce the newest of each byte for byte, and a file
+begun in an older format goes on in the newest.
 `book`: `a_journal_from_the_first_release_opens_to_the_same_book`,
-`both_formats_of_one_history_are_at_one_position`,
+`all_formats_of_one_history_are_at_one_position`,
 `todays_writer_still_writes_the_same_bytes`,
-`a_journal_of_the_first_release_is_carried_on_in_todays_format` · `seal`:
+`a_journal_of_an_earlier_release_is_carried_on_in_todays_format` · `seal`:
 `an_archive_from_the_first_release_still_audits`,
 `todays_writer_still_writes_the_second_formats_bytes`,
 `a_log_begun_in_the_first_format_goes_on_in_the_second`
@@ -482,9 +489,12 @@ begun in the older format goes on in the newer one.
 **D6a. An office may grow without starting over.** A client added to the
 office file is opened in the existing book at the next start, after
 everything already recorded. A client whose opening changed, or who is
-gone from the file, stops the server from opening the journal.
+gone from the file, stops the server from opening the journal. That holds
+as well when a restart begins at a checkpoint and never reads the openings
+in the journal.
 `sim`: `a_client_added_to_the_office_is_opened_in_the_journal_it_has`,
-`an_opening_a_crash_cut_short_is_finished`
+`an_opening_a_crash_cut_short_is_finished`,
+`an_office_that_has_changed_is_held_to_the_openings_in_its_history`
 
 **D6b. Silence locks nobody out.** When every connection is taken, a new
 one is given the place of the one that has waited longest, those that
@@ -518,6 +528,42 @@ of either file the book is the one before the flush or the one after it.
 `an_operator_can_take_the_journal_as_it_is_and_the_log_says_so` ·
 `laicai`: `one_flipped_bit_in_the_last_booking_is_not_shrugged_off`,
 `a_journal_that_lost_its_end_is_caught_by_the_log` · `sim`
+
+**D10. History on disk answers as history in memory does.**\* With
+`serve --history`, the same commands get the same replies, reads and
+digest whether the past is in memory or in pages. Whenever the machine
+dies while pages are written, merged or removed, the restart comes back to
+the same book. A page is held to a digest that leads up to the
+checkpoint's, so a damaged one is an error and never an answer. What a
+restart reads to have the accounts is in proportion to the accounts, and
+not to how often they changed.
+`book`: `it_answers_as_the_book_in_memory_does`,
+`a_crash_at_any_step_leaves_the_same_book`,
+`no_flipped_bit_is_answered_from`,
+`a_restart_reads_the_accounts_and_not_their_history`,
+`however_many_read_the_accounts_they_read_the_same`,
+`rows_come_back_as_they_were`,
+`history_being_cleared_when_the_machine_dies_still_opens` · `laicai`:
+`a_running_server_moves_its_history_to_the_disk` · `sim`
+
+**D11. History counts only if the signed log names it.** A checkpoint is
+written down, named in the log, and only when the log is on the disk does
+it take effect. A restart that finds one the log does not name builds
+history again from the journal, and a journal cut short is refused whatever
+history lies beside it, also if zeros take the place of its end. An adopted
+journal starts afresh: what the log named before it counts no more. What the journal holds *before* the checkpoint is
+not read at a restart, so damage there does not stop one;
+`laicai check-journal` reads all of it.
+`book`: `a_checkpoint_counts_from_when_it_is_published`,
+`zeros_where_the_journal_was_are_not_where_a_checkpoint_left_it` · `sim`:
+`what_the_log_named_before_a_journal_was_adopted_no_longer_counts`,
+`a_restart_begins_at_the_last_checkpoint_the_log_names`,
+`a_checkpoint_the_log_has_not_named_does_not_count`,
+`history_nobody_vouched_for_is_built_again_from_the_journal`,
+`history_that_is_gone_is_built_again_and_the_log_names_it`,
+`a_journal_taken_as_it_is_brings_its_own_history`,
+`a_journal_cut_short_does_not_start_for_having_a_history` · `laicai`:
+`history_is_kept_beside_a_journal_and_not_without_one` · `sim`
 
 ## Look-through
 

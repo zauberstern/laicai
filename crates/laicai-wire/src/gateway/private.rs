@@ -28,8 +28,7 @@ impl Gateway {
         let cell = self.session.grant.cell;
         let base = self.base();
         let commitments: Vec<(InstrumentId, Currency)> = self
-            .world
-            .book
+            .book()
             .accounts_between(chart::of(cell))
             .filter(|account| account.code == code::UNFUNDED)
             .filter_map(|account| Some((chart::sub_of(account.id), account.ledger.as_currency()?)))
@@ -58,7 +57,7 @@ impl Gateway {
                 balance(code::DISTRIBUTED),
                 balance(code::UNFUNDED),
             );
-            let mut flows = self.flows(of(code::PAID_IN), of(code::DISTRIBUTED));
+            let mut flows = self.flows(of(code::PAID_IN), of(code::DISTRIBUTED))?;
             let mut row = json!({
                 "fund": fund.0, "name": name, "currency": currency.code(),
                 "committed": amount(committed), "called": amount(called),
@@ -121,7 +120,7 @@ impl Gateway {
             "currency": base.code(), "holdings": holdings,
             "carried_forward": amount(figures[0]), "unfunded": amount(figures[1]),
             "cash": amount(figures[2]), "uncovered": amount(figures[3]),
-            "as_of": self.world.book.clock(),
+            "as_of": self.book().clock(),
         }))
     }
 
@@ -130,7 +129,7 @@ impl Gateway {
     fn cash_in_base(&self) -> Result<i128, Refusal> {
         let mut sum = 0;
         let cell = self.session.grant.cell;
-        for account in self.world.book.accounts_between(chart::of(cell)) {
+        for account in self.book().accounts_between(chart::of(cell)) {
             let held = account.credit_balance();
             if account.code == code::CASH
                 && held != 0
@@ -145,19 +144,27 @@ impl Gateway {
 
     /// Calls (negative) and distributions (positive) with their dates,
     /// oldest first, as the book recorded them.
-    fn flows(&self, paid_in: AccountId, distributed: AccountId) -> Vec<(u32, i128)> {
+    fn flows(
+        &self,
+        paid_in: AccountId,
+        distributed: AccountId,
+    ) -> Result<Vec<(u32, i128)>, Refusal> {
         let size = |amount: u128| i128::try_from(amount).unwrap_or(i128::MAX);
         let calls = self.world.book.postings_of(paid_in).map(|p| {
+            let p = p?;
             let sign = if p.credit == paid_in { -1 } else { 1 };
-            (p.effective, sign * size(p.amount))
+            Ok((p.effective, sign * size(p.amount)))
         });
         let paid = self.world.book.postings_of(distributed).map(|p| {
+            let p = p?;
             let sign = if p.debit == distributed { 1 } else { -1 };
-            (p.effective, sign * size(p.amount))
+            Ok((p.effective, sign * size(p.amount)))
         });
-        let mut flows: Vec<(u32, i128)> = calls.chain(paid).collect();
+        let flows: Result<Vec<(u32, i128)>, laicai_book::store::StoreError> =
+            calls.chain(paid).collect();
+        let mut flows = flows.map_err(super::unreadable)?;
         flows.sort_by_key(|(on, _)| *on);
-        flows
+        Ok(flows)
     }
 
     /// Writes `got / paid` under `key` as `1.85`, if anything was paid.

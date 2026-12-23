@@ -2,8 +2,10 @@
 //! wrote, every later one has to read, and read to the same book.
 //!
 //! `golden/journal-v1.bin` was written by the first release and is not to
-//! be regenerated, and nor is `golden/journal-v2.bin`, the same commands in
-//! the format that chains its frames. If a test here fails, the change under
+//! be regenerated, and nor are `golden/journal-v2.bin`, the same commands in
+//! the format that chains its frames, and `golden/journal-v4.bin`, in the one
+//! that numbers them within their batch. `golden/journal-v4-packed.bin` has
+//! batches large enough to be packed by column. If a test here fails, the change under
 //! review has altered the format or what a command means on replay; the
 //! remedy is a new frame magic and a reader for all, not a new golden file.
 
@@ -15,6 +17,8 @@ use laicai_core::{AccountId, CellId, Currency, TransferId};
 
 const V1: &[u8] = include_bytes!("golden/journal-v1.bin");
 const V2: &[u8] = include_bytes!("golden/journal-v2.bin");
+const V4: &[u8] = include_bytes!("golden/journal-v4.bin");
+const PACKED: &[u8] = include_bytes!("golden/journal-v4-packed.bin");
 const EUR: Ledger = Ledger::currency(Currency::EUR);
 
 /// One of everything the format can say.
@@ -69,7 +73,7 @@ fn written() -> Vec<Command> {
 
 #[test]
 fn a_journal_from_the_first_release_opens_to_the_same_book() {
-    for golden in [V1, V2] {
+    for golden in [V1, V2, V4] {
         opens_to_the_same_book(golden);
     }
 }
@@ -94,7 +98,7 @@ fn opens_to_the_same_book(golden: &[u8]) {
     );
     assert_eq!(
         book.digest().to_hex(),
-        "7a6a5ef8c384143f29532e60d83d256bc4238eb95a0cbb076aced883a3a964fe"
+        "35d753b156d294a268e34f6327615845493423b89ff2c3b351488f8117708c77"
     );
 }
 
@@ -103,13 +107,13 @@ fn todays_writer_still_writes_the_same_bytes() {
     let mut journal = Journal::open(MemStorage::default()).unwrap().0;
     journal.append_all(&written()).unwrap();
     assert!(
-        journal.storage().bytes == V2,
+        journal.storage().bytes == V4,
         "the journal's bytes have changed"
     );
 }
 
 #[test]
-fn both_formats_of_one_history_are_at_one_position() {
+fn all_formats_of_one_history_are_at_one_position() {
     let position = |golden: &[u8]| {
         let bytes = golden.to_vec();
         Journal::open(MemStorage { bytes }).unwrap().0.position()
@@ -117,4 +121,60 @@ fn both_formats_of_one_history_are_at_one_position() {
     let counted = written().iter().fold(Position::START, Position::then);
     assert_eq!(position(V1), counted);
     assert_eq!(position(V2), counted);
+    assert_eq!(position(V4), counted);
+}
+
+/// Batches that are packed, with every field different somewhere.
+fn packed() -> Vec<Command> {
+    let transfer = |i: u32| {
+        let wide = u128::from(i);
+        let (from, to) = (1 + wide % 3, 4 + wide % 5);
+        let mut t = Transfer::new(
+            TransferId(1 + (wide << (i % 100))),
+            AccountId(from),
+            AccountId(to),
+            wide * wide,
+            EUR,
+            20_260_101 + i % 7,
+        );
+        t.pending_id = (i % 11 == 3).then_some(TransferId(u128::MAX - wide));
+        t.flags.pending = i % 4 == 1;
+        t.flags.void_pending = i % 11 == 3;
+        t.flags.linked = i % 13 == 5;
+        t.timeout = u64::from(i % 2) << 40;
+        t.code = u16::try_from(i % 300).unwrap();
+        t.user_data = if i > 200 { u128::MAX } else { 0 };
+        t
+    };
+    let accounts = (1..=8).map(|id| Account::new(AccountId(id), CellId(1), EUR, code::CASH));
+    vec![
+        Command::CreateAccounts {
+            now: 1,
+            accounts: accounts.collect(),
+        },
+        // One group, and two with one row in the second.
+        Command::CreateTransfers {
+            now: 2,
+            transfers: (0..8).map(transfer).collect(),
+        },
+        Command::CreateTransfers {
+            now: 3,
+            transfers: (8..8 + 257).map(transfer).collect(),
+        },
+    ]
+}
+
+#[test]
+fn packed_batches_are_written_as_ever_and_read_back_as_given() {
+    let mut journal = Journal::open(MemStorage::default()).unwrap().0;
+    journal.append_all(&packed()).unwrap();
+    assert!(
+        journal.storage().bytes == PACKED,
+        "the journal's bytes have changed"
+    );
+    let bytes = PACKED.to_vec();
+    let (journal, found) = Journal::open(MemStorage { bytes }).unwrap();
+    assert_eq!(found.commands, packed());
+    let counted = packed().iter().fold(Position::START, Position::then);
+    assert_eq!(journal.position(), counted);
 }

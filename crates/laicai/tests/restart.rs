@@ -122,9 +122,14 @@ fn a_day_of_work(files: &Files) -> String {
     server.notary.clone()
 }
 
+/// How much of a file was written to. A journal ends in zeros kept ready.
+fn written(bytes: &[u8]) -> usize {
+    bytes.iter().rposition(|b| *b != 0).unwrap() + 1
+}
+
 fn flip_near_the_end(path: &Path) {
     let mut bytes = std::fs::read(path).unwrap();
-    let at = bytes.len() - 60;
+    let at = written(&bytes) - 60;
     bytes[at] ^= 0x08;
     std::fs::write(path, bytes).unwrap();
 }
@@ -163,8 +168,9 @@ fn one_flipped_bit_in_the_last_booking_is_not_shrugged_off() {
 fn a_journal_that_lost_its_end_is_caught_by_the_log() {
     let files = Files::new("short");
     let notary = a_day_of_work(&files);
-    let bytes = std::fs::read(files.journal()).unwrap();
-    std::fs::write(files.journal(), &bytes[..bytes.len() - 1]).unwrap();
+    let mut bytes = std::fs::read(files.journal()).unwrap();
+    bytes.truncate(written(&bytes) - 1);
+    std::fs::write(files.journal(), &bytes).unwrap();
 
     // By itself this is exactly what a crash looks like, and the checker
     // does not claim to know better.
@@ -176,10 +182,7 @@ fn a_journal_that_lost_its_end_is_caught_by_the_log() {
     let refused = files.serve(&[]).err().expect("it must not start");
     assert!(refused.contains("known to have held"), "{refused}");
     // Refusing left the evidence alone.
-    assert_eq!(
-        std::fs::read(files.journal()).unwrap().len(),
-        bytes.len() - 1
-    );
+    assert!(std::fs::read(files.journal()).unwrap() == bytes);
 
     // An operator who knows what happened can go on, on the record.
     drop(files.serve(&["--adopt-journal"]).unwrap());
@@ -213,4 +216,27 @@ fn a_standby_copy_of_both_files_can_be_served_from() {
     drop(copy.serve(&[]).unwrap());
     let _ = std::fs::remove_dir_all(files.0);
     let _ = std::fs::remove_dir_all(copy.0);
+}
+
+#[test]
+fn history_is_kept_beside_a_journal_and_not_without_one() {
+    let files = Files::new("history");
+    let dir = files.0.join("history");
+    let past = ["--history", dir.to_str().unwrap()];
+    drop(files.serve(&past).unwrap());
+    assert!(dir.is_dir());
+    a_day_of_work(&files);
+    // Begun without it, or with it, it is the same office.
+    drop(files.serve(&past).unwrap());
+    drop(files.serve(&[]).unwrap());
+    let mut args = vec!["serve", "--listen", "127.0.0.1:0", "--demo-keys"];
+    args.extend(past);
+    let (ok, said) = run(&args);
+    assert!(!ok && said.contains("--journal"), "{said}");
+    // A checkpoint that is none.
+    std::fs::write(dir.join("checkpoint"), b"not one").unwrap();
+    let said = files.serve(&past).err().expect("it is damaged");
+    assert!(said.contains("move its directory away"), "{said}");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(files.serve(&past).is_ok());
 }

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Races four ledgers on the same transfers, each through its native client.
 
-    scripts/race/run.py [--rounds 5] [--dir target/race-data] [--file transfers.tsv]
+    scripts/race/run.py [--rounds 10] [--dir target/race-data] [--file real.moves]
 
-laicai is linked in, SQLite is linked in, PostgreSQL and TigerBeetle are
+laicai is linked in, with history in memory and with history on disk
+(`pages`). SQLite is linked in, PostgreSQL and TigerBeetle are
 servers on this machine. The client is one Rust program for all four
 (src/main.rs), and a client has one batch in flight at a time. No engine may
 acknowledge a batch before it is on the disk. After each round the engine
 is killed, started again, timed until it answers, and its balances are held
-to the other three.
+to the others.
 
 TigerBeetle runs as a cluster of one replica: its log and its storage, and
 none of the replication it is built for. It needs Linux and direct I/O. It
@@ -21,6 +22,7 @@ everything else first. Writes <dir>/results.json; report.py draws it.
 """
 
 import argparse
+import array
 import glob
 import json
 import os
@@ -46,7 +48,7 @@ WORKLOADS = {
     "spread": {"kind": "spread", "accounts": 1_000_000, "transfers": 245 * FULL, "batch": FULL},
     "hot": {"kind": "hot", "accounts": 10_000, "transfers": 122 * FULL, "batch": FULL},
     "hundred": {"kind": "hot", "accounts": 10_000, "transfers": 40_000, "batch": 100},
-    "single": {"kind": "hot", "accounts": 10_000, "transfers": 1_000, "batch": 1},
+    "single": {"kind": "hot", "accounts": 10_000, "transfers": 4_000, "batch": 1},
 }
 
 
@@ -69,12 +71,15 @@ class Embedded:
 
     clients = 1
 
-    def __init__(self, name, directory):
-        self.name, self.dir = name, directory / name
+    def __init__(self, name, directory, kind=None):
+        self.name, self.dir, self.kind = name, directory / name, kind or name
         self.place = str(self.dir / "data")
 
-    def fresh(self):
+    def clear(self):
         shutil.rmtree(self.dir, ignore_errors=True)
+
+    def fresh(self):
+        self.clear()
         self.dir.mkdir(parents=True)
 
     def start(self):
@@ -87,9 +92,38 @@ class Embedded:
         return sum(f.stat().st_blocks * 512 for f in self.dir.rglob("*") if f.is_file())
 
 
+def await_port(place):
+    """Waits until a server listens. The TigerBeetle client backs off between
+    attempts to connect; that is its patience, and not the server's time to
+    come up."""
+    host, port = place.split(":")
+    while True:
+        try:
+            socket.create_connection((host, int(port))).close()
+            break
+        except ConnectionRefusedError:
+            time.sleep(0.001)
+
+
+class Served(Embedded):
+    """laicai's book with history on disk, behind a socket."""
+
+    def __init__(self, directory):
+        super().__init__("served", directory)
+        self.place, self.server = "127.0.0.1:3918", None
+
+    def start(self):
+        self.server = subprocess.Popen([RACE, "serve", self.dir / "data", self.place.split(":")[1]])
+        await_port(self.place)
+
+    def kill(self):
+        self.server.kill()
+        self.server.wait()
+
+
 class TigerBeetle(Embedded):
     def __init__(self, directory, name="tigerbeetle", clients=1):
-        super().__init__(name, directory)
+        super().__init__(name, directory, "tigerbeetle")
         self.clients = clients
         self.binary, self.place, self.server = tigerbeetle(directory), "127.0.0.1:3917", None
 
@@ -107,15 +141,7 @@ class TigerBeetle(Embedded):
             stdout=subprocess.DEVNULL,
             stderr=open(self.dir / "log", "a"),
         )
-        # The client backs off between attempts to connect; that is its
-        # patience, and not the server's time to come up.
-        host, port = self.place.split(":")
-        while True:
-            try:
-                socket.create_connection((host, int(port))).close()
-                break
-            except ConnectionRefusedError:
-                time.sleep(0.001)
+        await_port(self.place)
 
     def kill(self):
         self.server.kill()
@@ -135,8 +161,8 @@ class Postgres(Embedded):
         "max_parallel_workers_per_gather": "0",
     }
 
-    def __init__(self, directory):
-        super().__init__("postgres", directory)
+    def __init__(self, directory, name="postgres"):
+        super().__init__(name, directory, name.replace("-", "_"))
         found = sorted(glob.glob("/usr/lib/postgresql/*/bin")) + [os.path.dirname(shutil.which("initdb") or "")]
         self.bin = pathlib.Path(found[-1] if found[-1] else found[-2])
         self.as_user = ["runuser", "-u", "postgres", "--"] if os.geteuid() == 0 else []
@@ -165,23 +191,33 @@ class Postgres(Embedded):
 
     def kill(self):
         # The postmaster's own pid: with runuser in front, ours is another.
-        pid = int((self.data / "postmaster.pid").read_text().split()[0])
+        lock = (self.data / "postmaster.pid").read_text().splitlines()
+        pid, shared = int(lock[0]), lock[6].split()[1]
         os.kill(pid, signal.SIGKILL)
         self.server.wait()
         # Its children leave once they notice, and must before a new start.
-        while subprocess.run(["pgrep", "-f", f"postgres.*{self.data}|postgres: "], capture_output=True).stdout:
+        # So must their hold on the shared memory, or it refuses to start.
+        while (subprocess.run(["pgrep", "-f", f"postgres.*{self.data}|postgres: "], capture_output=True).stdout
+               or attached(shared)):
             time.sleep(0.01)
 
 
+def attached(shared):
+    """Whether any process still has this System V shared memory."""
+    segments = pathlib.Path("/proc/sysvipc/shm")
+    rows = [line.split() for line in segments.read_text().splitlines()[1:]] if segments.exists() else []
+    return any(row[1] == shared and row[6] != "0" for row in rows)
+
+
 def race(*args):
-    out = subprocess.run([RACE, *map(str, args)], check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+    out = subprocess.run([RACE, *map(str, args)], check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=1800).stdout
     return json.loads(out)
 
 
 def round_of(engine, shape):
     engine.fresh()
     engine.start()
-    out = race("post", engine.name.split("-")[0], engine.place, shape["kind"], shape["accounts"], shape["transfers"], shape["batch"], engine.clients)
+    out = race("post", engine.kind, engine.place, shape["kind"], shape["accounts"], shape["transfers"], shape["batch"], engine.clients)
     engine.kill()
     out["bytes"] = engine.bytes()
     # Everything written so far is on its way to the disk already; let it
@@ -190,10 +226,16 @@ def round_of(engine, shape):
     start = time.perf_counter_ns()
     engine.start()
     started = time.perf_counter_ns() - start
-    back = race("reopen", engine.name.split("-")[0], engine.place, shape["accounts"])
+    back = race("reopen", engine.kind, engine.place, shape["accounts"])
     engine.kill()
     out["restart_ns"] = started + back["first_answer_ns"]
-    return out, back["balances"]
+    out["memory_after_restart"] = back["memory"]
+    out["statement_ns"] = back["statement_ns"]
+    # Nothing of one engine's is on the disk while another runs.
+    engine.clear()
+    # With several clients the batches interleave, and so do the statements.
+    comparable = back["statement_ns"] and engine.clients == 1
+    return out, (back["balances"], back["statements"] if comparable else None)
 
 
 def sync_ns(directory):
@@ -209,11 +251,28 @@ def sync_ns(directory):
     return sorted(each)[100]
 
 
+def extent(file, limit):
+    """How many accounts and transfers a file of real ones holds, up to a limit."""
+    if file.suffix != ".moves":
+        lines = [tuple(map(int, line.split("\t")[:2])) for line in open(file, encoding="utf-8")]
+        return max(map(max, lines)), len(lines)
+    count = min(limit or sys.maxsize, file.stat().st_size // 16)
+    most = 0
+    with open(file, "rb") as f:
+        for at in range(0, count, 1 << 20):
+            words = array.array("I", f.read(16 * min(1 << 20, count - at)))
+            most = max(most, max(words[0::4]), max(words[1::4]))
+    return most, count
+
+
 def main():
     args = argparse.ArgumentParser()
-    args.add_argument("--rounds", type=int, default=5)
+    args.add_argument("--rounds", type=int, default=10)
     args.add_argument("--dir", type=pathlib.Path, default=ROOT / "target" / "race-data")
     args.add_argument("--file", type=pathlib.Path, help="transfers to post in place of the invented ones")
+    args.add_argument("--transfers", type=int, help="only the first so many of a .moves file")
+    args.add_argument("--small", action="store_true", help="with --file, also batches of a hundred and of one")
+    args.add_argument("--engines", help="only these, separated by commas")
     args.add_argument("--only", help="one workload, for trying things out")
     args = args.parse_args()
     directory = args.dir.resolve()
@@ -225,18 +284,29 @@ def main():
     )
     workloads = {name: shape for name, shape in WORKLOADS.items() if args.only in (None, name)}
     if args.file:
-        lines = [tuple(map(int, line.split("\t")[:2])) for line in open(args.file, encoding="utf-8")]
-        workloads = {args.file.stem: {"kind": str(args.file.resolve()), "accounts": max(map(max, lines)), "transfers": len(lines), "batch": FULL}}
+        accounts, transfers = extent(args.file, args.transfers)
+        whole = {"kind": str(args.file.resolve()), "accounts": accounts, "transfers": transfers, "batch": FULL}
+        workloads = {"full": whole}
+        if args.small:
+            for name, batch, count in (("hundred", 100, 200_000), ("single", 1, 4_000)):
+                accounts, transfers = extent(args.file, min(count, transfers))
+                workloads[name] = dict(whole, accounts=accounts, transfers=transfers, batch=batch)
     engines = [
         Embedded("laicai", directory),
+        Embedded("pages", directory),
+        Served(directory),
         TigerBeetle(directory),
         TigerBeetle(directory, "tigerbeetle-4", 4),
         Embedded("sqlite", directory),
+        Embedded("sqlite-indexed", directory, "sqlite_indexed"),
         Postgres(directory),
+        Postgres(directory, "postgres-indexed"),
     ]
+    if args.engines:
+        engines = [engine for engine in engines if engine.name in args.engines.split(",")]
     versions = {
         "tigerbeetle": TIGERBEETLE,
-        "postgres": subprocess.run([engines[-1].bin / "postgres", "--version"], capture_output=True, text=True).stdout.split()[2],
+        "postgres": subprocess.run([Postgres(directory).bin / "postgres", "--version"], capture_output=True, text=True).stdout.split()[2],
         "sqlite": re.search(r'^#define SQLITE_VERSION\s+"([^"]+)"', next(
             pathlib.Path(p).read_text(errors="replace")
             for p in glob.glob(str(pathlib.Path.home() / ".cargo/registry/src/*/libsqlite3-sys-*/sqlite3/sqlite3.h"))
@@ -254,10 +324,14 @@ def main():
                 took = measured["post_ns"] / 1e9
                 print(f"{name} {n}/{args.rounds} {engine.name}: {measured['transfers'] / took:,.0f}/s, "
                       f"back in {measured['restart_ns'] / 1e6:,.0f} ms", file=sys.stderr, flush=True)
-            if any(those != balances["laicai"] for those in balances.values()):
-                sys.exit(f"{name}: the ledgers do not agree on the balances")
-        results["workloads"][name] = {"shape": shape, "engines": kept}
-    (directory / "results.json").write_text(json.dumps(results))
+            for n, what in enumerate(("balances", "statements")):
+                said = {engine: json.dumps(both[n]) for engine, both in balances.items() if both[n] is not None}
+                if len(set(said.values())) > 1:
+                    sys.exit(f"{name}: the ledgers do not agree on the {what}: "
+                             + "; ".join(f"{engine} {text[:60]}" for engine, text in said.items()))
+            # After every round, so that an interrupted race is not lost.
+            results["workloads"][name] = {"shape": shape, "engines": kept}
+            (directory / "results.json").write_text(json.dumps(results))
 
 
 if __name__ == "__main__":

@@ -76,7 +76,7 @@ impl Gateway {
             "uncovered": private["uncovered"],
             "custodians": banks, "issuers": exposure["issuers"],
             "breaches": exposure["breaches"], "holdings": holdings,
-            "as_of": self.world.book.clock(),
+            "as_of": self.book().clock(),
         }))
     }
 }

@@ -1,0 +1,543 @@
+{
+ "comparisons": 39,
+ "machine": {
+  "cpu": "Intel(R) Xeon(R) Processor, 4 cores",
+  "os": "Linux 6.18.44-fc-v5705",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+ },
+ "one_small_sync_ns": 67892,
+ "rounds": 7,
+ "versions": {
+  "postgres": "16.16",
+  "sqlite": "3.55.0",
+  "tigerbeetle": "0.18.2"
+ },
+ "workloads": {
+  "full": {
+   "batch_median": {
+    "PostgreSQL": {
+     "against_disk": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 9.44,
+      "times_laicai": 8.83,
+      "times_low": 8.39
+     },
+     "against_served": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 8.98,
+      "times_laicai": 8.32,
+      "times_low": 7.83
+     },
+     "high_ns": 39079047,
+     "laicai_is": "faster",
+     "low_ns": 37725881,
+     "median_ns": 38331389,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "rounds": 7,
+     "times_high": 8.83,
+     "times_laicai": 8.27,
+     "times_low": 7.9
+    },
+    "SQLite": {
+     "against_disk": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 11.75,
+      "times_laicai": 10.88,
+      "times_low": 10.08
+     },
+     "against_served": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 11.19,
+      "times_laicai": 10.26,
+      "times_low": 9.41
+     },
+     "high_ns": 48683379,
+     "laicai_is": "faster",
+     "low_ns": 45174643,
+     "median_ns": 47256622,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "rounds": 7,
+     "times_high": 11.0,
+     "times_laicai": 10.19,
+     "times_low": 9.45
+    },
+    "TigerBeetle": {
+     "against_disk": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 7.28,
+      "times_laicai": 6.65,
+      "times_low": 6.28
+     },
+     "against_served": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 6.94,
+      "times_laicai": 6.27,
+      "times_low": 5.85
+     },
+     "high_ns": 30169108,
+     "laicai_is": "faster",
+     "low_ns": 28097365,
+     "median_ns": 28854881,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "rounds": 7,
+     "times_high": 6.81,
+     "times_laicai": 6.22,
+     "times_low": 5.88
+    },
+    "laicai": {
+     "high_ns": 4803490,
+     "low_ns": 4426691,
+     "median_ns": 4636556,
+     "rounds": 7
+    },
+    "laicai, behind a socket": {
+     "high_ns": 4891760,
+     "low_ns": 4330877,
+     "median_ns": 4604383,
+     "p": 1.0,
+     "rounds": 7,
+     "times_high": 1.1,
+     "times_laicai": 0.99,
+     "times_low": 0.91
+    },
+    "laicai, history on disk": {
+     "high_ns": 4567382,
+     "low_ns": 4141111,
+     "median_ns": 4341624,
+     "p": 0.09731934731934731,
+     "rounds": 7,
+     "times_high": 1.03,
+     "times_laicai": 0.94,
+     "times_low": 0.86
+    }
+   },
+   "batch_p99": {
+    "PostgreSQL": {
+     "against_disk": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 3.98,
+      "times_laicai": 3.52,
+      "times_low": 3.15
+     },
+     "against_served": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 3.62,
+      "times_laicai": 3.32,
+      "times_low": 3.16
+     },
+     "high_ns": 55632990,
+     "laicai_is": "faster",
+     "low_ns": 52369083,
+     "median_ns": 52969634,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "rounds": 7,
+     "times_high": 7.01,
+     "times_laicai": 6.41,
+     "times_low": 6.21
+    },
+    "SQLite": {
+     "against_disk": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 4.75,
+      "times_laicai": 4.26,
+      "times_low": 3.68
+     },
+     "against_served": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 4.24,
+      "times_laicai": 4.01,
+      "times_low": 3.7
+     },
+     "high_ns": 66581175,
+     "laicai_is": "faster",
+     "low_ns": 60607312,
+     "median_ns": 63973697,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "rounds": 7,
+     "times_high": 8.27,
+     "times_laicai": 7.74,
+     "times_low": 7.19
+    },
+    "TigerBeetle": {
+     "against_disk": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 4.19,
+      "times_laicai": 3.51,
+      "times_low": 3.15
+     },
+     "against_served": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 3.73,
+      "times_laicai": 3.31,
+      "times_low": 3.16
+     },
+     "high_ns": 58527669,
+     "laicai_is": "faster",
+     "low_ns": 52546626,
+     "median_ns": 52802769,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "rounds": 7,
+     "times_high": 7.38,
+     "times_laicai": 6.39,
+     "times_low": 6.21
+    },
+    "laicai": {
+     "high_ns": 8473671,
+     "low_ns": 7933742,
+     "median_ns": 8261954,
+     "rounds": 7
+    },
+    "laicai, behind a socket": {
+     "high_ns": 16645098,
+     "low_ns": 15388177,
+     "median_ns": 15945313,
+     "p": 0.0005827505827505828,
+     "rounds": 7,
+     "times_high": 2.1,
+     "times_laicai": 1.93,
+     "times_low": 1.82
+    },
+    "laicai, history on disk": {
+     "high_ns": 16729259,
+     "low_ns": 13666487,
+     "median_ns": 15033142,
+     "p": 0.0005827505827505828,
+     "rounds": 7,
+     "times_high": 2.09,
+     "times_laicai": 1.82,
+     "times_low": 1.62
+    }
+   },
+   "disk_bytes": {
+    "PostgreSQL": 7601606656,
+    "SQLite": 633331712,
+    "TigerBeetle": 35744931840,
+    "laicai": 387792896,
+    "laicai, behind a socket": 1779216384,
+    "laicai, history on disk": 1756729344
+   },
+   "post": {
+    "PostgreSQL": {
+     "against_disk": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 7.9,
+      "times_laicai": 7.47,
+      "times_low": 7.07
+     },
+     "against_served": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 7.14,
+      "times_laicai": 6.74,
+      "times_low": 6.28
+     },
+     "high_ns": 96823026933,
+     "laicai_is": "faster",
+     "low_ns": 93015421515,
+     "median_ns": 95227887401,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "per_second": 210023,
+     "rounds": 7,
+     "times_high": 8.67,
+     "times_laicai": 8.2,
+     "times_low": 7.84
+    },
+    "SQLite": {
+     "against_disk": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 9.24,
+      "times_laicai": 8.41,
+      "times_low": 7.99
+     },
+     "against_served": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 8.35,
+      "times_laicai": 7.6,
+      "times_low": 7.1
+     },
+     "high_ns": 113201191283,
+     "laicai_is": "faster",
+     "low_ns": 105114437055,
+     "median_ns": 107306896248,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "per_second": 186381,
+     "rounds": 7,
+     "times_high": 10.14,
+     "times_laicai": 9.24,
+     "times_low": 8.87
+    },
+    "TigerBeetle": {
+     "against_disk": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 6.15,
+      "times_laicai": 5.59,
+      "times_low": 5.32
+     },
+     "against_served": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 5.56,
+      "times_laicai": 5.05,
+      "times_low": 4.73
+     },
+     "high_ns": 75579977284,
+     "laicai_is": "faster",
+     "low_ns": 69860404477,
+     "median_ns": 71274133155,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "per_second": 280607,
+     "rounds": 7,
+     "times_high": 6.77,
+     "times_laicai": 6.14,
+     "times_low": 5.89
+    },
+    "laicai": {
+     "high_ns": 12059523435,
+     "low_ns": 11145850921,
+     "median_ns": 11608809753,
+     "per_second": 1722830,
+     "rounds": 7
+    },
+    "laicai, behind a socket": {
+     "high_ns": 15061301491,
+     "low_ns": 13342204900,
+     "median_ns": 14122271765,
+     "p": 0.0005827505827505828,
+     "per_second": 1416203,
+     "rounds": 7,
+     "times_high": 1.35,
+     "times_laicai": 1.22,
+     "times_low": 1.13
+    },
+    "laicai, history on disk": {
+     "high_ns": 13384757647,
+     "low_ns": 12055534321,
+     "median_ns": 12754042898,
+     "p": 0.006993006993006993,
+     "per_second": 1568130,
+     "rounds": 7,
+     "times_high": 1.2,
+     "times_laicai": 1.1,
+     "times_low": 1.02
+    }
+   },
+   "restart": {
+    "PostgreSQL": {
+     "against_disk": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 38.7,
+      "times_laicai": 35.27,
+      "times_low": 33.12
+     },
+     "against_served": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 37.48,
+      "times_laicai": 35.2,
+      "times_low": 33.62
+     },
+     "high_ns": 31128641188,
+     "laicai_is": "faster",
+     "low_ns": 28520736964,
+     "median_ns": 29263499856,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "rounds": 7,
+     "times_high": 2.6,
+     "times_laicai": 2.43,
+     "times_low": 2.33
+    },
+    "SQLite": {
+     "against_disk": {
+      "laicai_is": "slower",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 0.0054,
+      "times_laicai": 0.0047,
+      "times_low": 0.004
+     },
+     "against_served": {
+      "laicai_is": "slower",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 0.0052,
+      "times_laicai": 0.0047,
+      "times_low": 0.0041
+     },
+     "high_ns": 4360002,
+     "laicai_is": "slower",
+     "low_ns": 3452432,
+     "median_ns": 3935029,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "rounds": 7,
+     "times_high": 0.00036,
+     "times_laicai": 0.00033,
+     "times_low": 0.00028
+    },
+    "TigerBeetle": {
+     "against_disk": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 4.03,
+      "times_laicai": 3.88,
+      "times_low": 3.72
+     },
+     "against_served": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 3.98,
+      "times_laicai": 3.88,
+      "times_low": 3.73
+     },
+     "high_ns": 3238720822,
+     "laicai_is": "slower",
+     "low_ns": 3203330559,
+     "median_ns": 3223641936,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "rounds": 7,
+     "times_high": 0.28,
+     "times_laicai": 0.27,
+     "times_low": 0.26
+    },
+    "laicai": {
+     "high_ns": 12368871123,
+     "low_ns": 11694387914,
+     "median_ns": 12065740596,
+     "rounds": 7
+    },
+    "laicai, behind a socket": {
+     "high_ns": 862183677,
+     "low_ns": 813099548,
+     "median_ns": 831359838,
+     "p": 0.0005827505827505828,
+     "rounds": 7,
+     "times_high": 0.072,
+     "times_laicai": 0.069,
+     "times_low": 0.067
+    },
+    "laicai, history on disk": {
+     "high_ns": 865163008,
+     "low_ns": 801059037,
+     "median_ns": 829777362,
+     "p": 0.0005827505827505828,
+     "rounds": 7,
+     "times_high": 0.074,
+     "times_laicai": 0.069,
+     "times_low": 0.065
+    }
+   },
+   "shape": {
+    "accounts": 3732849,
+    "batch": 8189,
+    "kind": "stablecoins.moves",
+    "transfers": 20000000
+   },
+   "statement": {
+    "TigerBeetle": {
+     "against_disk": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 41.5,
+      "times_laicai": 35.39,
+      "times_low": 33.07
+     },
+     "against_served": {
+      "laicai_is": "faster",
+      "p": 0.0005827505827505828,
+      "p_corrected": 0.022727272727272728,
+      "times_high": 35.19,
+      "times_laicai": 31.27,
+      "times_low": 29.22
+     },
+     "high_ns": 1053988,
+     "laicai_is": "faster",
+     "low_ns": 905902,
+     "median_ns": 941214,
+     "p": 0.0005827505827505828,
+     "p_corrected": 0.022727272727272728,
+     "rounds": 7,
+     "times_high": 833.85,
+     "times_laicai": 736.47,
+     "times_low": 691.26
+    },
+    "laicai": {
+     "high_ns": 1318,
+     "low_ns": 1261,
+     "median_ns": 1278,
+     "rounds": 7
+    },
+    "laicai, behind a socket": {
+     "high_ns": 31060,
+     "low_ns": 29408,
+     "median_ns": 30103,
+     "p": 0.0005827505827505828,
+     "rounds": 7,
+     "times_high": 24.63,
+     "times_laicai": 23.55,
+     "times_low": 22.44
+    },
+    "laicai, history on disk": {
+     "high_ns": 27612,
+     "low_ns": 24923,
+     "median_ns": 26599,
+     "p": 0.0005827505827505828,
+     "rounds": 7,
+     "times_high": 21.9,
+     "times_laicai": 20.81,
+     "times_low": 19.02
+    }
+   }
+  }
+ }
+}

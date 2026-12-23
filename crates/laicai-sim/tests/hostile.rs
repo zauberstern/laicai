@@ -15,6 +15,10 @@ use serde_json::{Value, json};
 struct Keeping(Vec<u8>, u64);
 
 impl Host for Keeping {
+    fn mark(&self) -> Option<laicai_book::Mark> {
+        None
+    }
+
     fn now(&mut self) -> u64 {
         self.1 += 1;
         self.1
