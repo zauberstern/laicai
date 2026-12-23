@@ -350,3 +350,61 @@ fn an_office_that_has_changed_is_held_to_the_openings_in_its_history() {
         assert!(why.contains("move its directory away"), "{why}");
     }
 }
+
+#[test]
+fn a_proposal_gives_way_as_well_when_the_start_is_at_a_checkpoint() {
+    let paid = json!({ "date": "2026-06-03", "paid": "100000.00" });
+    let grown = || {
+        example(|clients| {
+            let lines = clients[0]["transactions"].as_array_mut().unwrap();
+            lines.push(paid.clone());
+        })
+    };
+    let begin = |from: &Office| {
+        let (office, up) =
+            start_as(grown(), 2, &from.log, from.journal(), from.files(), false).unwrap();
+        assert!(up.begun.position.commands > 0);
+        office
+    };
+    let gave_way = |office: &Office| {
+        let log = String::from_utf8_lossy(&office.log).into_owned();
+        log.matches(r#""event":"gave way""#).count()
+    };
+
+    let (mut first, _) =
+        start_as(example(|_| ()), 2, &[], &[], MemFiles::default(), false).unwrap();
+    for n in 0..12 {
+        first.book(7 + n, 1_000 + n);
+    }
+    first.propose(40, 500);
+    first.propose(41, 20_000_000);
+
+    let mut second = begin(&first);
+    assert_eq!(second.gateway.reserved(), [40]);
+    assert_eq!(gave_way(&second), 1);
+    second.flush();
+
+    // It stays gone, is not let go twice, and its money is free.
+    let mut third = begin(&second);
+    assert_eq!(third.gateway.reserved(), [40]);
+    assert_eq!(gave_way(&third), 1);
+    assert_eq!(third.digest(), second.digest());
+    assert_eq!(third.journal(), second.journal());
+    third.propose(42, 14_000_000);
+    third.approve(40);
+
+    // Cut short before the log had it, the start is made again.
+    let (again, up) = start_as(
+        grown(),
+        2,
+        &first.log,
+        second.journal(),
+        first.files(),
+        false,
+    )
+    .unwrap();
+    assert!(up.dropped > 0);
+    assert_eq!(again.gateway.reserved(), [40]);
+    assert_eq!(gave_way(&again), 1);
+    assert_eq!(again.digest(), second.digest());
+}

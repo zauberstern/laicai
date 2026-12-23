@@ -118,7 +118,18 @@ fn several_servers_are_reached_through_one() {
     std::fs::write(&script, VENDOR).unwrap();
 
     // A vendor in shell, laicai itself as another, and one that is not there.
-    let token = |cell: &str| run(&["token", "--demo-keys", "--cell", cell, "--agent", "copilot"]);
+    let token = |cell: &str| {
+        run(&[
+            "token",
+            "--demo-keys",
+            "--cell",
+            cell,
+            "--agent",
+            "copilot",
+            "--tools",
+            "nav,exposure,transactions,custody,calculate,verify_claims,servers",
+        ])
+    };
     let vendor = ["sh", &script];
     let inner = token("2");
     let books = [LAICAI, "serve", "--demo-keys", "--token", &inner];
@@ -154,7 +165,7 @@ fn several_servers_are_reached_through_one() {
         (listed(&adler, "shell__"), listed(&adler, "gone__")),
         (3, 0)
     );
-    assert!(listed(&adler, "books__") > 5);
+    assert_eq!(listed(&adler, "books__"), 6);
     assert_eq!(listed(&brandt, "shell__") + listed(&brandt, "books__"), 0);
 
     // Two servers, one door: its own books and another set.
