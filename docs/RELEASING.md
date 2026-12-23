@@ -15,6 +15,9 @@ the last part.
    So does running the `release` workflow by hand.
 3. **Tag** the merged commit, once CI is green on it:
    `git tag -a v0.1.0 -m "laicai 0.1.0" && git push origin v0.1.0`.
+   GitHub gives up on a build that no machine picked up in fifteen
+   minutes, which happens to the macOS one. It shows as cancelled with no
+   steps; re-run the failed jobs, and the tag stays as it is.
 4. **Read the draft.** The workflow leaves a draft release with the
    binaries, their digests, a bill of materials and the notes. Download
    one, then check it the way a stranger would:
