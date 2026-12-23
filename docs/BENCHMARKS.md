@@ -215,9 +215,12 @@ account's balance is held to the other engines'. They agreed every time.
 
 **Not claimed.** The machine was a shared virtual one: four Intel Xeon
 cores, 15 GiB, Linux 6.18, ext4. One small `fdatasync` there takes
-55 µs, so the disk, or the host in front of it, acknowledges far
-sooner than the laptop's in the rest of this page. On a slower disk the
-flush takes a larger share and single transfers draw together. SIGKILL
+55 µs, far less than on the laptop in the rest of this page. The reason is
+that the machine mounts its disk with `nobarrier`: a sync hands the data to
+the virtual disk and does not ask it to empty its own cache. That is the
+same for every engine, and it flatters them all. "On the disk" in both races
+means as far as that. Where a sync goes all the way, it takes a larger share
+and single transfers draw together. SIGKILL
 tests a crash of the program and not a power cut. The transfers are
 invented, from a fixed seed; the next section has real ones. Versions:
 TigerBeetle 0.18.2, SQLite 3.55.0, PostgreSQL 16.16.
@@ -341,8 +344,8 @@ With history on disk laicai is back in 0.83 s.
 for the race (`scripts/race/src/served.rs`). It passes batches to the book
 and answers. `laicai serve` also checks each caller's rights and signs and
 logs every answer, and none of that is timed. The rest of what was said
-about the race above holds here too: one shared virtual machine, no
-replication anywhere, and a book of accounts beside databases that can do
+about the race above holds here too: one shared virtual machine whose syncs
+stop at the virtual disk, no replication anywhere, and a book of accounts beside databases that can do
 much else.
 
 **An earlier run is not hidden.** The first ten rounds, before runs of
