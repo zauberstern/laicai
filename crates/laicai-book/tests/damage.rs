@@ -2,17 +2,20 @@
 //!
 //! A crash while appending leaves a *prefix* of what was being written,
 //! perhaps followed by blocks the file system reserved and never filled,
-//! which read as zeros. Nothing else is a crash. These tests go through
-//! every case there is for a small journal rather than a sample of them.
+//! which read as zeros. While writing into space zeroed beforehand it leaves
+//! any of the sectors being written, and zeros for the others. Nothing else
+//! is a crash. These tests go through every case there is for a small
+//! journal rather than a sample of them.
 
 use laicai_book::{
-    Account, Command, DurableBook, Journal, JournalError, Ledger, MemStorage, Position, Transfer,
-    code,
+    Account, Command, DurableBook, FileStorage, Journal, JournalError, Ledger, MemStorage,
+    Position, Transfer, code,
 };
 use laicai_core::{AccountId, CellId, Currency, TransferId};
 
 const EUR: Ledger = Ledger::currency(Currency::EUR);
 const V1: &[u8] = include_bytes!("golden/journal-v1.bin");
+const V2: &[u8] = include_bytes!("golden/journal-v2.bin");
 
 fn accounts() -> Command {
     Command::CreateAccounts {
@@ -56,7 +59,11 @@ fn open(bytes: &[u8]) -> Result<Vec<Command>, JournalError> {
 
 #[test]
 fn no_flipped_bit_anywhere_is_taken_for_a_crash() {
-    for (which, bytes) in [("today's", written().0), ("the first", V1.to_vec())] {
+    for (which, bytes) in [
+        ("today's", written().0),
+        ("the second", V2.to_vec()),
+        ("the first", V1.to_vec()),
+    ] {
         for bit in 0..bytes.len() * 8 {
             let mut damaged = bytes.clone();
             damaged[bit / 8] ^= 1 << (bit % 8);
@@ -140,8 +147,15 @@ fn a_batch_survives_whole_or_not_at_all() {
 }
 
 #[test]
-fn a_journal_of_the_first_release_is_carried_on_in_todays_format() {
-    let (mut book, torn) = DurableBook::open(MemStorage { bytes: V1.to_vec() }).unwrap();
+fn a_journal_of_an_earlier_release_is_carried_on_in_todays_format() {
+    for earlier in [V1, V2] {
+        is_carried_on(earlier);
+    }
+}
+
+fn is_carried_on(earlier: &[u8]) {
+    let bytes = earlier.to_vec();
+    let (mut book, torn) = DurableBook::open(MemStorage { bytes }).unwrap();
     assert_eq!(torn, 0);
     let mut next = payment(500);
     if let Command::CreateTransfers { now, .. } = &mut next {
@@ -149,9 +163,117 @@ fn a_journal_of_the_first_release_is_carried_on_in_todays_format() {
     }
     assert!(book.submit(&next).is_ok());
     let bytes = book.journal_mut().storage().bytes.clone();
-    assert!(bytes.starts_with(V1), "what was written is not rewritten");
+    assert!(
+        bytes.starts_with(earlier),
+        "what was written is not rewritten"
+    );
     let (again, _) = DurableBook::open(MemStorage { bytes }).unwrap();
     assert_eq!(again.book().digest(), book.book().digest());
+}
+
+/// A payment of so many transfers.
+fn payments(id: u128, count: u128) -> Command {
+    let Command::CreateTransfers { now, transfers } = payment(id) else {
+        unreachable!()
+    };
+    let one = |i| Transfer {
+        id: TransferId(id * 1000 + i),
+        ..transfers[0].clone()
+    };
+    Command::CreateTransfers {
+        now,
+        transfers: (0..count).map(one).collect(),
+    }
+}
+
+const SECTOR: usize = 512;
+
+/// Journals whose last batch is `last`, after others whose sizes put its
+/// start everywhere in a sector it can matter, and how much came before.
+fn placed(last: &[Command]) -> impl Iterator<Item = (Vec<u8>, usize, usize)> {
+    (0..40_u128).map(move |more| {
+        let mut journal = Journal::open(MemStorage::default()).unwrap().0;
+        journal.append(&accounts()).unwrap();
+        for i in 0..more {
+            journal.append(&Command::Expire { now: 1 }).unwrap();
+            if i % 7 == 0 {
+                journal.append(&payments(100 + i, 1 + i % 3)).unwrap();
+            }
+        }
+        let (before, commands) = (journal.storage().bytes.len(), journal.position().commands);
+        journal.append_all(last).unwrap();
+        let bytes = journal.storage().bytes.clone();
+        (bytes, before, usize::try_from(commands).unwrap())
+    })
+}
+
+fn blank(bytes: &mut [u8], sector: usize, from: usize) {
+    let end = bytes.len().min((sector + 1) * SECTOR);
+    bytes[from.max(sector * SECTOR)..end].fill(0);
+}
+
+#[test]
+fn any_sectors_of_a_write_into_zeroed_space_may_be_missing() {
+    let batch = [payments(1, 3), payment(2), payments(3, 4), payment(4)];
+    let mut starts = std::collections::BTreeSet::new();
+    for (whole, before, commands) in placed(&batch) {
+        starts.insert(before % SECTOR);
+        let sectors: Vec<usize> = (before / SECTOR..=(whole.len() - 1) / SECTOR).collect();
+        for missing in 1..1_usize << sectors.len() {
+            let mut bytes = whole.clone();
+            for (i, sector) in sectors.iter().enumerate() {
+                if missing >> i & 1 == 1 {
+                    blank(&mut bytes, *sector, before);
+                }
+            }
+            bytes.resize(whole.len().next_multiple_of(4096) + 4096, 0);
+            let found = open(&bytes)
+                .unwrap_or_else(|e| panic!("sectors {missing:b} missing from {before}: {e}"));
+            assert_eq!(found.len(), commands, "{missing:b} missing from {before}");
+        }
+    }
+    assert!(starts.len() > 30, "it began in {} places", starts.len());
+}
+
+#[test]
+fn damage_in_front_of_zeroed_space_is_no_crash() {
+    for last in [vec![payment(1)], vec![payment(1), payments(2, 6)]] {
+        for (whole, before, _) in placed(&last).step_by(13) {
+            let mut bytes = whole.clone();
+            bytes.resize(whole.len() + 5000, 0);
+            assert!(open(&bytes).is_ok());
+            for bit in before * 8..whole.len() * 8 {
+                bytes[bit / 8] ^= 1 << (bit % 8);
+                assert!(
+                    open(&bytes).is_err(),
+                    "bit {bit} was flipped, and it opened"
+                );
+                bytes[bit / 8] ^= 1 << (bit % 8);
+            }
+        }
+    }
+}
+
+/// A sector that comes to read as zeros after it was written is damage if a
+/// later batch shows that this one was finished.
+#[test]
+fn a_sector_lost_behind_a_later_batch_is_no_crash() {
+    let last = [payment(3), payments(4, 9)];
+    for (mut whole, before, _) in placed(&[payments(1, 9), payment(2)]) {
+        let written = whole.len();
+        let mut journal = Journal::open(MemStorage { bytes: whole }).unwrap().0;
+        journal.append_all(&last).unwrap();
+        whole = journal.storage().bytes.clone();
+        whole.resize(whole.len() + 5000, 0);
+        for sector in before / SECTOR..written / SECTOR {
+            let mut bytes = whole.clone();
+            blank(&mut bytes, sector, before);
+            assert!(
+                open(&bytes).is_err(),
+                "sector {sector} was lost, and it opened"
+            );
+        }
+    }
 }
 
 /// Where a journal of these commands stands.
@@ -213,4 +335,40 @@ fn another_history_of_the_same_length_is_refused() {
         Journal::open_vouched(MemStorage { bytes }, position(&commands)),
         Err(JournalError::Rewritten { vouched: 4 })
     ));
+}
+
+#[test]
+fn a_journal_file_is_zeroed_ahead_and_reads_back() {
+    let dir = std::env::temp_dir().join(format!("laicai-ahead-{}", std::process::id()));
+    let _ = std::fs::remove_file(&dir);
+    let len = || usize::try_from(std::fs::metadata(&dir).unwrap().len()).unwrap();
+    let start = || Journal::open(FileStorage::open(&dir).unwrap()).unwrap();
+    let (mut journal, _) = start();
+    journal.append(&accounts()).unwrap();
+    let ahead = len();
+    assert!(ahead > 1 << 20, "nothing was written ahead");
+    let mut commands = vec![accounts()];
+    for id in 1..=20 {
+        commands.push(payment(id));
+        journal.append(&payment(id)).unwrap();
+        assert_eq!(len(), ahead, "the file grew for a small batch");
+    }
+    // One that does not fit, and one after it.
+    for (id, count) in [(21, 60_000), (22, 1)] {
+        commands.push(payments(id, count));
+        journal.append(&payments(id, count)).unwrap();
+    }
+    let end = journal.mark();
+    drop(journal);
+    for _ in 0..2 {
+        let (journal, found) = start();
+        assert_eq!((journal.mark(), found.torn_bytes), (end, 0));
+        assert_eq!(found.commands, commands);
+        assert_eq!(len() as u64, end.offset, "what was never used is cut off");
+    }
+    let (mut journal, _) = start();
+    journal.append(&payment(23)).unwrap();
+    drop(journal);
+    assert_eq!(start().1.commands.len(), commands.len() + 1);
+    std::fs::remove_file(&dir).unwrap();
 }

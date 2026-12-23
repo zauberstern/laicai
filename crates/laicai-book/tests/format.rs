@@ -2,8 +2,9 @@
 //! wrote, every later one has to read, and read to the same book.
 //!
 //! `golden/journal-v1.bin` was written by the first release and is not to
-//! be regenerated, and nor is `golden/journal-v2.bin`, the same commands in
-//! the format that chains its frames. If a test here fails, the change under
+//! be regenerated, and nor are `golden/journal-v2.bin`, the same commands in
+//! the format that chains its frames, and `golden/journal-v4.bin`, in the one
+//! that numbers them within their batch. If a test here fails, the change under
 //! review has altered the format or what a command means on replay; the
 //! remedy is a new frame magic and a reader for all, not a new golden file.
 
@@ -15,6 +16,7 @@ use laicai_core::{AccountId, CellId, Currency, TransferId};
 
 const V1: &[u8] = include_bytes!("golden/journal-v1.bin");
 const V2: &[u8] = include_bytes!("golden/journal-v2.bin");
+const V4: &[u8] = include_bytes!("golden/journal-v4.bin");
 const EUR: Ledger = Ledger::currency(Currency::EUR);
 
 /// One of everything the format can say.
@@ -69,7 +71,7 @@ fn written() -> Vec<Command> {
 
 #[test]
 fn a_journal_from_the_first_release_opens_to_the_same_book() {
-    for golden in [V1, V2] {
+    for golden in [V1, V2, V4] {
         opens_to_the_same_book(golden);
     }
 }
@@ -103,7 +105,7 @@ fn todays_writer_still_writes_the_same_bytes() {
     let mut journal = Journal::open(MemStorage::default()).unwrap().0;
     journal.append_all(&written()).unwrap();
     assert!(
-        journal.storage().bytes == V2,
+        journal.storage().bytes == V4,
         "the journal's bytes have changed"
     );
 }

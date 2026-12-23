@@ -5,15 +5,17 @@
 //!
 //! Three failure stories shape the design.
 //!
-//! **A crash leaves a prefix; anything else is damage.** If the machine dies
-//! mid-append, the file ends early, or ends in blocks that were reserved and
-//! never filled and so read as zeros. That record was never acknowledged and
-//! dropping it is safe. A record that is all there and fails its checksum is
+//! **A crash leaves gaps; anything else is damage.** If the machine dies
+//! mid-append, the file ends early, or some sectors of what was being
+//! written still hold the zeros that were there before. That record was
+//! never acknowledged and dropping it is safe. A record that is all there and fails its checksum is
 //! a different thing: it was written whole and has changed since, so it may
 //! well have been acknowledged, and dropping it would silently discard
 //! committed history. The journal refuses to open, wherever in the file the
 //! record is. That includes the last one, where "nothing follows it" is
-//! tempting to read as "it was never finished". This is the
+//! tempting to read as "it was never finished". A gap is no excuse either
+//! once a later batch follows it: that one was only begun when this one was
+//! finished. This is the
 //! crash/corruption disentanglement of Alagappan et al., *Protocol-Aware
 //! Recovery for Consensus-Based Storage* (FAST 2018), applied to a single
 //! node.
@@ -30,22 +32,32 @@
 //! from what is actually on disk. See Rebello et al., *Can Applications
 //! Recover from fsync Failures?* (ATC 2020).
 //!
+//! **Space ahead.** A sync that also has to record a new file size costs
+//! about twice one that does not. So when a small batch reaches the end of
+//! the file, [`FileStorage`] writes a stretch of zeros along with it, and the
+//! batches after it fall into that stretch. Since their sectors reach the
+//! disk in any order, a crash can then leave a later one without an earlier.
+//!
 //! Frame layout, little-endian:
 //!
 //! ```text
-//! magic "LCJ2" | length u32 | left u32 | before [32] | sum [32] | payload [length] | end 0xA5
+//! magic "LCJ4" | length u32 | left u32 | nth u32 | before [32] | sum [32] | payload [length] | end 0xA5
 //!
 //! after = BLAKE3(before ‖ payload), and is the next frame's `before`
-//! sum   = BLAKE3(length ‖ left ‖ before ‖ after)
+//! sum   = BLAKE3(length ‖ left ‖ nth ‖ before ‖ after)
 //! ```
 //!
 //! `left` counts the frames still to come in the same batch: a batch is
-//! recovered whole or not at all. `before` chains the frames, so one taken
-//! out, moved or repeated is noticed. The last byte is never zero, so a
-//! frame whose final block did not arrive cannot pass for a damaged one.
+//! recovered whole or not at all. `nth` counts those that came before, which
+//! tells the rest of a torn batch from the batch after a damaged one.
+//! `before` chains the frames, so one taken out, moved or repeated is
+//! noticed. The last byte is never zero, so a frame whose final sector did
+//! not arrive cannot pass for a damaged one.
 //!
-//! The first format, `"LCJ1" | length u32 | BLAKE3(length ‖ payload) |
-//! payload`, is still read, and such a journal is carried on in the new one.
+//! There was no third format: its number is one flipped bit from either of
+//! the others. The second had no `nth`, and the first was `"LCJ1" | length u32 |
+//! BLAKE3(length ‖ payload) | payload`. Both are still read, and such a
+//! journal is carried on in the new one.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -58,8 +70,10 @@ use crate::model::{Account, AccountFlags, Ledger, Transfer, TransferFlags};
 
 const MAGIC_V1: [u8; 4] = *b"LCJ1";
 const HEADER_V1: usize = 4 + 4 + 32;
-const MAGIC: [u8; 4] = *b"LCJ2";
-const HEADER: usize = 4 + 4 + 4 + 32 + 32;
+const MAGIC_V2: [u8; 4] = *b"LCJ2";
+const HEADER_V2: usize = 4 + 4 + 4 + 32 + 32;
+const MAGIC: [u8; 4] = *b"LCJ4";
+const HEADER: usize = HEADER_V2 + 4;
 /// Closes every frame. Not zero, and not one flipped bit away from it.
 const END: u8 = 0xA5;
 /// More zeros than any frame of the first format ends in by itself.
@@ -67,6 +81,12 @@ const UNFILLED_V1: usize = 64;
 /// Frames larger than this are refused on write and treated as damage on
 /// read: a length field that claims gigabytes is a flipped bit, not a batch.
 pub const MAX_FRAME: usize = 8 << 20;
+/// What a disk writes whole or not at all. Many write more.
+const SECTOR: u64 = 512;
+/// Zeros written ahead of small batches.
+const AHEAD: usize = 4 << 20;
+/// A batch larger than this gains less from them than they cost.
+const SMALL: usize = 64 << 10;
 
 /// Why the journal could not be read or written.
 #[derive(Debug)]
@@ -172,12 +192,22 @@ pub trait Storage {
 #[derive(Debug)]
 pub struct FileStorage {
     file: File,
+    /// Where the next bytes go.
+    end: u64,
+    /// The file's length: zeros from `end` on.
+    len: u64,
 }
 
 impl FileStorage {
     /// Opens or creates the journal file.
     pub fn open(path: &Path) -> io::Result<FileStorage> {
-        open_appendable(path).map(|file| FileStorage { file })
+        let file = open_named(OpenOptions::new().write(true), path)?;
+        let len = file.metadata()?.len();
+        Ok(FileStorage {
+            file,
+            end: len,
+            len,
+        })
     }
 }
 
@@ -187,11 +217,11 @@ impl FileStorage {
 /// directory was never synced can be gone, with everything acknowledged
 /// from it.
 pub fn open_appendable(path: &Path) -> io::Result<File> {
-    let file = OpenOptions::new()
-        .read(true)
-        .append(true)
-        .create(true)
-        .open(path)?;
+    open_named(OpenOptions::new().append(true), path)
+}
+
+fn open_named(options: &mut OpenOptions, path: &Path) -> io::Result<File> {
+    let file = options.read(true).create(true).open(path)?;
     // Only Unix lets a directory be opened and synced.
     #[cfg(unix)]
     {
@@ -206,7 +236,17 @@ pub fn open_appendable(path: &Path) -> io::Result<File> {
 
 impl Storage for FileStorage {
     fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.file.write_all(bytes)
+        self.file.seek(SeekFrom::Start(self.end))?;
+        self.file.write_all(bytes)?;
+        self.end += bytes.len() as u64;
+        if self.end > self.len {
+            self.len = self.end;
+            if bytes.len() <= SMALL {
+                self.file.write_all(&vec![0; AHEAD])?;
+                self.len += AHEAD as u64;
+            }
+        }
+        Ok(())
     }
 
     fn sync(&mut self) -> io::Result<()> {
@@ -225,6 +265,7 @@ impl Storage for FileStorage {
 
     fn truncate(&mut self, len: u64) -> io::Result<()> {
         self.file.set_len(len)?;
+        (self.end, self.len) = (len, len);
         self.file.sync_all()
     }
 }
@@ -317,7 +358,8 @@ pub struct Recovery {
     pub commands: Vec<Command>,
     /// The end of every batch of them.
     pub ends: Vec<Mark>,
-    /// Bytes of torn tail that were dropped.
+    /// Bytes of torn tail that were dropped, not counting zeros at the end:
+    /// those were never written to.
     pub torn_bytes: u64,
     /// Commands found whole after the last one vouched for, and dropped:
     /// the machine died after writing them and before anyone was told.
@@ -332,6 +374,8 @@ pub struct Journal<S: Storage> {
     /// Bytes in the storage.
     offset: u64,
     poisoned: bool,
+    /// Room to put the next frames together in.
+    frames: Vec<u8>,
 }
 
 impl<S: Storage> Journal<S> {
@@ -406,11 +450,12 @@ impl<S: Storage> Journal<S> {
                 position: kept.position,
                 offset: kept.offset,
                 poisoned: false,
+                frames: Vec::new(),
             },
             Recovery {
                 commands: found.commands,
                 ends: found.ends.split_off(1),
-                torn_bytes: len - whole.offset,
+                torn_bytes: (from.offset + used(&bytes) as u64).saturating_sub(whole.offset),
                 unvouched,
             },
         ))
@@ -439,17 +484,14 @@ impl<S: Storage> Journal<S> {
         if commands.is_empty() {
             return Ok(());
         }
-        let mut left = u32::try_from(commands.len()).map_err(|_| JournalError::TooLarge)?;
-        let mut frames = Vec::new();
+        let count = u32::try_from(commands.len()).map_err(|_| JournalError::TooLarge)?;
+        let mut frames = W(std::mem::take(&mut self.frames));
+        frames.0.clear();
         let mut position = self.position;
-        for command in commands {
-            let payload = encode(command);
-            if payload.len() > MAX_FRAME {
-                return Err(JournalError::TooLarge);
-            }
-            left -= 1;
-            position = write_frame(&mut frames, position, left, &payload);
+        for (nth, command) in (0..count).zip(commands) {
+            position = write_frame(&mut frames, position, [count - nth - 1, nth], command)?;
         }
+        let W(frames) = frames;
         let result = self
             .storage
             .append(&frames)
@@ -460,6 +502,7 @@ impl<S: Storage> Journal<S> {
         }
         self.position = position;
         self.offset += frames.len() as u64;
+        self.frames = frames;
         Ok(())
     }
 
@@ -497,23 +540,33 @@ pub fn whole_len(bytes: &[u8], vouched: Option<Position>) -> Result<usize, Journ
         .map(|end| usize::try_from(end.offset).expect("it is within the bytes"))
 }
 
-/// Appends a frame to `out` and returns the position after it.
-fn write_frame(out: &mut Vec<u8>, before: Position, left: u32, payload: &[u8]) -> Position {
-    let len = u32::try_from(payload.len()).expect("bounded by MAX_FRAME");
+/// Appends a frame to `out` and returns the position after it. `place` is
+/// how many frames of its batch come after it, and how many came before.
+fn write_frame(
+    out: &mut W,
+    before: Position,
+    place: [u32; 2],
+    command: &Command,
+) -> Result<Position, JournalError> {
+    let start = out.0.len();
+    out.0.resize(start + HEADER, 0);
+    encode_to(out, command);
+    let (header, payload) = out.0[start..].split_at_mut(HEADER);
+    let len = u32::try_from(payload.len()).map_err(|_| JournalError::TooLarge)?;
+    if payload.len() > MAX_FRAME {
+        return Err(JournalError::TooLarge);
+    }
     let after = before.after(payload);
-    out.reserve(HEADER + payload.len() + 1);
-    out.extend_from_slice(&MAGIC);
-    out.extend_from_slice(&len.to_le_bytes());
-    out.extend_from_slice(&left.to_le_bytes());
-    out.extend_from_slice(&before.chain.0);
-    out.extend_from_slice(&sum(len, left, &before.chain, &after.chain).0);
-    out.extend_from_slice(payload);
-    out.push(END);
-    after
+    let place = place.map(u32::to_le_bytes).concat();
+    let sum = sum(len, &place, &before.chain, &after.chain);
+    let parts: [&[u8]; 5] = [&MAGIC, &len.to_le_bytes(), &place, &before.chain.0, &sum.0];
+    header.copy_from_slice(&parts.concat());
+    out.u8(END);
+    Ok(after)
 }
 
-fn sum(len: u32, left: u32, before: &Digest, after: &Digest) -> Digest {
-    Domain::Journal.hash_parts(&[&len.to_le_bytes(), &left.to_le_bytes(), &before.0, &after.0])
+fn sum(len: u32, place: &[u8], before: &Digest, after: &Digest) -> Digest {
+    Domain::Journal.hash_parts(&[&len.to_le_bytes(), place, &before.0, &after.0])
 }
 
 /// An intact frame.
@@ -521,6 +574,8 @@ struct Frame<'a> {
     payload: &'a [u8],
     /// Frames of the same batch still to come.
     left: u32,
+    /// Frames of the same batch before it; only today's format says.
+    nth: Option<u32>,
     /// The digest it was written after; the first format did not say.
     before: Option<Digest>,
     /// Where the next frame starts.
@@ -546,18 +601,30 @@ fn frame_of(bytes: &[u8], at: usize, len: usize) -> Option<Frame<'_>> {
     let digest = |from: usize| Some(Digest(bytes.get(from..from + 32)?.try_into().ok()?));
     let magic = bytes.get(at..at + 4)?;
     let len32 = u32::try_from(len).ok()?;
-    if magic == MAGIC {
-        let left = u32::from_le_bytes(bytes.get(at + 8..at + 12)?.try_into().ok()?);
-        let (before, claimed) = (digest(at + 12)?, digest(at + 44)?);
-        let payload = bytes.get(at + HEADER..at + HEADER + len)?;
-        let end = at + HEADER + len + 1;
+    let header = match magic {
+        m if m == MAGIC => HEADER,
+        m if m == MAGIC_V2 => HEADER_V2,
+        _ => 0,
+    };
+    if header > 0 {
+        let word = |from: usize| {
+            Some(u32::from_le_bytes(
+                bytes.get(from..from + 4)?.try_into().ok()?,
+            ))
+        };
+        let (place, digests) = (at + 8, at + header - 64);
+        let (before, claimed) = (digest(digests)?, digest(digests + 32)?);
+        let payload = bytes.get(at + header..at + header + len)?;
+        let end = at + header + len + 1;
         if bytes.get(end - 1) != Some(&END) {
             return None;
         }
         let after = Domain::JournalChain.hash_parts(&[&before.0, payload]);
-        (sum(len32, left, &before, &after) == claimed).then_some(Frame {
+        let nth = (header == HEADER).then(|| word(place + 4)).flatten();
+        (sum(len32, &bytes[place..digests], &before, &after) == claimed).then_some(Frame {
             payload,
-            left,
+            left: word(place)?,
+            nth,
             before: Some(before),
             end,
         })
@@ -567,6 +634,7 @@ fn frame_of(bytes: &[u8], at: usize, len: usize) -> Option<Frame<'_>> {
         (sum == digest(at + 8)?).then_some(Frame {
             payload,
             left: 0,
+            nth: None,
             before: None,
             end: at + HEADER_V1 + len,
         })
@@ -575,30 +643,98 @@ fn frame_of(bytes: &[u8], at: usize, len: usize) -> Option<Frame<'_>> {
     }
 }
 
-/// Whether the bytes from `at` on, which do not begin with an intact frame
-/// and contain none, are what a crash leaves of one being written.
-fn is_torn(bytes: &[u8], at: usize) -> bool {
-    let rest = &bytes[at..];
-    let zeros = rest.iter().rev().take_while(|b| **b == 0).count();
-    let written = &rest[..rest.len() - zeros];
-    let starts = |magic: [u8; 4]| {
-        let n = written.len().min(4);
-        written[..n] == magic[..n]
+/// How many bytes there are up to the zeros at the end.
+fn used(bytes: &[u8]) -> usize {
+    let last = bytes.iter().rposition(|b| *b != 0);
+    last.map_or(0, |last| last + 1)
+}
+
+/// Whether the bytes from `at` on, which do not begin with an intact frame,
+/// are what a crash leaves of a batch being written. `base` is where in the
+/// file `bytes` begin, and `size` how many frames the batch has, if one of
+/// them was read.
+fn is_torn(bytes: &[u8], at: usize, base: u64, size: Option<u32>) -> bool {
+    let used = used(bytes);
+    if used <= at {
+        return true;
+    }
+    let Some(followed) = is_followed_by_its_own(&bytes[..used], at, size) else {
+        return false;
     };
-    let (header, unfilled, trailer) = if starts(MAGIC) {
-        (HEADER, 1, 1)
-    } else if starts(MAGIC_V1) {
-        (HEADER_V1, UNFILLED_V1, 0)
+    // The end of the sector that a place is in, and whether none of what
+    // was written there arrived.
+    let sector_end = |place: usize| {
+        let left = SECTOR - (base + place as u64) % SECTOR;
+        bytes
+            .len()
+            .min(place + usize::try_from(left).expect("at most a sector"))
+    };
+    let is_blank = |from: usize| bytes[from..sector_end(from)].iter().all(|b| *b == 0);
+    if is_blank(at) {
+        return true;
+    }
+    let seen = &bytes[at..used.min(sector_end(at)).min(at + 4)];
+    if MAGIC_V1.starts_with(seen) && !MAGIC.starts_with(seen) {
+        return !followed && is_torn_v1(&bytes[at..]);
+    }
+    let header = if MAGIC.starts_with(seen) {
+        HEADER
+    } else if MAGIC_V2.starts_with(seen) {
+        HEADER_V2
     } else {
         return false;
     };
-    // The last block never arrived, or not even the header is all there.
-    if zeros >= unfilled || rest.len() < header + trailer {
+    let Some(len) = length_at(bytes, at) else {
+        // Not even that much is there, or it says what nobody writes.
+        return bytes.len() < at + 8;
+    };
+    let end = at + header + len + 1;
+    if end > used && !followed {
+        // Its end never arrived. Unless it is whole and what it says about
+        // its length is wrong.
+        let fits = used.checked_sub(at + header + 1);
+        return fits.is_none_or(|fits| frame_of(bytes, at, fits).is_none());
+    }
+    // Its end is here. A sector before that may still be missing, and if it
+    // is one of the header's, so may be the length.
+    let mut place = sector_end(at);
+    while place < end.min(used) {
+        if is_blank(place) {
+            return true;
+        }
+        place = sector_end(place);
+    }
+    false
+}
+
+/// Whether frames follow the one at `at` that arrived although it did not;
+/// nothing if they show that its batch had been finished.
+fn is_followed_by_its_own(bytes: &[u8], at: usize, mut size: Option<u32>) -> Option<bool> {
+    let mut followed = false;
+    let mut next = at + 1;
+    while next < bytes.len() {
+        let Some(frame) = frame_at(bytes, next) else {
+            next += 1;
+            continue;
+        };
+        let before = frame.nth.filter(|nth| *nth > 0)?;
+        let its = before + 1 + frame.left;
+        if *size.get_or_insert(its) != its || (frame.left == 0 && frame.end != bytes.len()) {
+            return None;
+        }
+        followed = true;
+        next = frame.end;
+    }
+    Some(followed)
+}
+
+/// The same for the first format, which had nothing to mark a frame's end.
+fn is_torn_v1(rest: &[u8]) -> bool {
+    if rest.len() - used(rest) >= UNFILLED_V1 || rest.len() < HEADER_V1 {
         return true;
     }
-    // Shorter than it says. Unless it is whole and what it says is wrong.
-    let fits = rest.len() - header - trailer;
-    length_at(bytes, at).is_some_and(|len| len > fits) && frame_of(bytes, at, fits).is_none()
+    let fits = rest.len() - HEADER_V1;
+    length_at(rest, 0).is_some_and(|len| len > fits) && frame_of(rest, 0, fits).is_none()
 }
 
 /// Everything intact in a journal.
@@ -666,15 +802,15 @@ fn scan(bytes: &[u8], from: Mark) -> Result<Scan, JournalError> {
     let mut chained = false;
     // Frames the current batch still owes.
     let mut owed = 0;
+    // And how many it has in all.
+    let mut size = 0;
     let mut at = 0;
     while at < bytes.len() {
         let offset = from.offset + at as u64;
         let corrupt = JournalError::Corrupt { offset };
         let Some(frame) = frame_at(bytes, at) else {
-            // A frame being written when the machine died has nothing
-            // whole after it.
-            let last = (at + 1..bytes.len()).all(|p| frame_at(bytes, p).is_none());
-            if last && is_torn(bytes, at) {
+            let size = (owed > 0).then_some(size);
+            if is_torn(bytes, at, from.offset, size) {
                 break;
             }
             return Err(corrupt);
@@ -683,8 +819,12 @@ fn scan(bytes: &[u8], from: Mark) -> Result<Scan, JournalError> {
         let in_place = frame
             .before
             .map_or(!chained, |before| before == position.chain);
-        if !in_place || (owed > 0 && frame.left != owed - 1) {
+        let begins = frame.nth.is_none_or(|nth| (nth == 0) == (owed == 0));
+        if !in_place || !begins || (owed > 0 && frame.left != owed - 1) {
             return Err(corrupt);
+        }
+        if owed == 0 {
+            size = frame.left.saturating_add(1);
         }
         chained = frame.before.is_some();
         owed = frame.left;
@@ -763,6 +903,11 @@ const TAG_EXPIRE: u8 = 3;
 /// Serialises a command.
 pub fn encode(command: &Command) -> Vec<u8> {
     let mut w = W(Vec::new());
+    encode_to(&mut w, command);
+    w.0
+}
+
+fn encode_to(w: &mut W, command: &Command) {
     match command {
         Command::CreateAccounts { now, accounts } => {
             w.u8(TAG_ACCOUNTS);
@@ -803,7 +948,6 @@ pub fn encode(command: &Command) -> Vec<u8> {
             w.u64(*now);
         }
     }
-    w.0
 }
 
 /// Deserialises a command; `None` if the bytes are not one.

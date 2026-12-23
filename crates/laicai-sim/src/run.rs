@@ -821,7 +821,11 @@ impl Sim {
             history = self.past.clone();
             match self.rng.below(5) {
                 0 => {
-                    journal.truncate(self.within(self.flushed.journal, journal.len()));
+                    if self.rng.chance(50) {
+                        journal.truncate(self.within(self.flushed.journal, journal.len()));
+                    } else {
+                        self.lose_sectors(&mut journal);
+                    }
                     log.truncate(self.flushed.log);
                 }
                 1 => log.truncate(self.within(self.flushed.log, log.len())),
@@ -880,6 +884,20 @@ impl Sim {
             }
             Err(_) => {}
         }
+    }
+
+    /// Leaves any of the sectors of the last flush and zeros for the others,
+    /// as a crash does while writing into space zeroed beforehand.
+    fn lose_sectors(&mut self, journal: &mut Vec<u8>) {
+        let mut from = self.flushed.journal;
+        while from < journal.len() {
+            let end = journal.len().min((from / 512 + 1) * 512);
+            if self.rng.chance(50) {
+                journal[from..end].fill(0);
+            }
+            from = end;
+        }
+        journal.resize(self.within(from, from + 2000), 0);
     }
 
     /// A length from `low` to `high`, both included.
