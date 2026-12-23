@@ -14,6 +14,7 @@
 //! account, with every thousandth balance after that.
 
 use std::fmt::Write as _;
+use std::io::Read as _;
 use std::time::Instant;
 
 mod engines;
@@ -48,8 +49,30 @@ impl Rng {
 
 /// `spread`: both sides anywhere. `hot`: half the transfers have one side
 /// among eight accounts, as an office's own cash and fee accounts would be.
-/// Anything else is a file of `debit \t credit \t cents` lines.
+/// A file called `.moves` is what stablecoins.py writes, of which the first
+/// `count` are taken; any other is `debit \t credit \t cents` lines.
 fn moves(workload: &str, accounts: u64, count: u64) -> Vec<Move> {
+    if workload.ends_with(".moves") {
+        let file = std::fs::File::open(workload).expect("a file of transfers");
+        let mut file = std::io::BufReader::with_capacity(1 << 20, file);
+        let mut row = [0; 16];
+        return (1..=count)
+            .map(|id| {
+                file.read_exact(&mut row).expect("that many transfers");
+                let number = |from: usize, to: usize| {
+                    let mut wide = [0; 8];
+                    wide[..to - from].copy_from_slice(&row[from..to]);
+                    u64::from_le_bytes(wide)
+                };
+                Move {
+                    id,
+                    debit: number(0, 4),
+                    credit: number(4, 8),
+                    cents: number(8, 16),
+                }
+            })
+            .collect();
+    }
     if workload != "spread" && workload != "hot" {
         let text = std::fs::read_to_string(workload).expect("a file of transfers");
         return (1..)

@@ -24,6 +24,7 @@ mod book;
 pub mod journal;
 pub mod model;
 mod paged;
+mod planes;
 pub mod store;
 mod table;
 

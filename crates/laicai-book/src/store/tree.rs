@@ -6,6 +6,10 @@
 //! is written as soon as it is full, so building a tree of any size holds
 //! one page a level in memory.
 //!
+//! A page of rows is packed by column on the disk and laid out in full once
+//! read, so how many rows it holds depends on how alike they are, and nobody
+//! above this module can tell.
+//!
 //! A page carries no checksum of its own. Whoever points at a page knows its
 //! digest, so what is read is either exactly the page that was meant or an
 //! error: a flipped bit, a page written in another's place and an older file
@@ -18,14 +22,17 @@ use std::sync::Arc;
 use laicai_core::{Digest, Domain};
 
 use super::StoreError;
+use crate::planes::{self, Varying};
 
 /// Bytes in a page.
 pub const PAGE: usize = 4096;
-/// Kind, padding, rows.
+/// Kind, bytes in a row if they are packed, rows.
 const HEADER: usize = 4;
 const ROWS: u8 = 1;
 const INDEX: u8 = 2;
 const FILTER: u8 = 3;
+/// Rows that vary little are read a whole page at a time all the same.
+const MOST_ROWS: usize = 1024;
 /// What an index row holds beside the key: a place and a digest.
 const POINTER: usize = 8 + 32;
 
@@ -44,10 +51,6 @@ pub struct Shape {
 impl Shape {
     const fn row(self) -> usize {
         self.key + self.value
-    }
-
-    const fn per_page(self) -> usize {
-        (PAGE - HEADER) / self.row()
     }
 
     const fn index(self) -> Shape {
@@ -97,22 +100,64 @@ fn digest(page: &[u8]) -> Digest {
 struct Filling {
     bytes: Vec<u8>,
     rows: usize,
+    /// Which columns vary, in a page that will be packed.
+    varying: Varying,
 }
 
 impl Filling {
     fn new(kind: u8) -> Filling {
         let mut bytes = Vec::with_capacity(PAGE);
         bytes.extend_from_slice(&[kind, 0, 0, 0]);
-        Filling { bytes, rows: 0 }
+        Filling {
+            bytes,
+            rows: 0,
+            varying: Varying::default(),
+        }
+    }
+
+    /// Adds a row if there is room for it.
+    fn add(&mut self, key: &[u8], value: &[&[u8]]) -> bool {
+        let end = self.bytes.len();
+        self.bytes.extend_from_slice(key);
+        for part in value {
+            self.bytes.extend_from_slice(part);
+        }
+        let fits = if self.bytes[0] == ROWS {
+            let (before, row) = self.bytes[HEADER..].split_at(end - HEADER);
+            let first = before.get(..row.len()).unwrap_or(row);
+            self.rows < MOST_ROWS
+                && self
+                    .varying
+                    .add_within(first, row, self.rows + 1, PAGE - HEADER)
+        } else {
+            self.bytes.len() <= PAGE
+        };
+        if fits {
+            self.rows += 1;
+        } else {
+            self.bytes.truncate(end);
+        }
+        fits
     }
 
     /// Hands the page over and starts another.
     fn seal(&mut self, key: usize, out: &mut Output) -> (Vec<u8>, u64, Digest) {
         let rows = u16::try_from(self.rows).expect("a page holds fewer");
         self.bytes[2..4].copy_from_slice(&rows.to_le_bytes());
-        self.bytes.resize(PAGE, 0);
         let first = self.bytes[HEADER..HEADER + key].to_vec();
+        if self.bytes[0] == ROWS {
+            let (header, rows) = self.bytes.split_at(HEADER);
+            let width = rows.len() / self.rows;
+            let mut packed = Vec::with_capacity(PAGE);
+            packed.extend_from_slice(header);
+            packed[1] = u8::try_from(width).expect("rows are narrower");
+            planes::pack(rows, width, &mut packed);
+            self.varying.clear();
+            self.bytes = packed;
+        }
+        self.bytes.resize(PAGE, 0);
         let (page, digest) = out.add(&self.bytes);
+        self.bytes[1] = 0;
         self.bytes.truncate(HEADER);
         self.rows = 0;
         (first, page, digest)
@@ -145,31 +190,24 @@ impl Builder {
     }
 
     fn push_at(&mut self, level: usize, key: &[u8], value: &[&[u8]], out: &mut Output) {
-        let shape = if level == 0 {
-            self.shape
-        } else {
-            self.shape.index()
-        };
         if self.levels.len() == level {
             let kind = if level == 0 { ROWS } else { INDEX };
             self.levels.push(Filling::new(kind));
         }
-        if self.levels[level].rows == shape.per_page() {
-            self.seal(level, out);
-        }
         let filling = &mut self.levels[level];
         debug_assert!(
             filling.rows == 0 || {
-                let last = filling.bytes.len() - shape.row();
-                &filling.bytes[last..last + shape.key] < key
+                let row = key.len() + value.iter().map(|part| part.len()).sum::<usize>();
+                let last = filling.bytes.len() - row;
+                &filling.bytes[last..last + key.len()] < key
             },
             "rows arrive in order"
         );
-        filling.bytes.extend_from_slice(key);
-        for part in value {
-            filling.bytes.extend_from_slice(part);
+        if !filling.add(key, value) {
+            self.seal(level, out);
+            let added = self.levels[level].add(key, value);
+            assert!(added, "a page holds more than one row");
         }
-        filling.rows += 1;
     }
 
     /// Writes out a level's page and points at it from the level above.
@@ -303,13 +341,28 @@ fn mix(z: u64) -> u64 {
 
 /// Where pages come from.
 pub trait Pages {
-    /// The page at `at`, which is refused unless `digest` is its digest.
+    /// The page at `at`, [`opened`], which is refused unless `digest` is the
+    /// digest of what lies on the disk.
     fn page(&self, at: u64, digest: &Digest) -> Result<Page, StoreError>;
 }
 
 /// Whether `page` is what `wanted` is the digest of.
 pub fn is_meant(page: &[u8], wanted: &Digest) -> bool {
     digest(page) == *wanted
+}
+
+/// A page as it is worked with, from one as it lies on the disk: `None` if it
+/// is not one. Rows are laid out in full, and other pages are what they were.
+pub fn opened(page: Page) -> Option<Page> {
+    if page.first() != Some(&ROWS) {
+        return Some(page);
+    }
+    let (header, packed) = page.split_at_checked(HEADER)?;
+    let (width, rows) = (usize::from(header[1]), rows(&page));
+    let mut out = Vec::with_capacity(HEADER + width * rows);
+    out.extend_from_slice(header);
+    planes::unpack(packed, width, rows, &mut out)?;
+    Some(out.into())
 }
 
 fn rows(page: &[u8]) -> usize {
@@ -582,14 +635,11 @@ mod tests {
         fn page(&self, at: u64, digest: &Digest) -> Result<Page, StoreError> {
             let from = usize::try_from(at).unwrap() * PAGE;
             let page = &self.bytes[from..from + PAGE];
-            if is_meant(page, digest) {
-                Ok(page.into())
-            } else {
-                Err(StoreError::Damaged {
-                    file: String::new(),
-                    page: at,
-                })
-            }
+            let meant = is_meant(page, digest).then(|| opened(page.into()));
+            meant.flatten().ok_or(StoreError::Damaged {
+                file: String::new(),
+                page: at,
+            })
         }
     }
 

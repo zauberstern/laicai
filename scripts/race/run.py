@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Races four ledgers on the same transfers, each through its native client.
 
-    scripts/race/run.py [--rounds 10] [--dir target/race-data] [--file transfers.tsv]
+    scripts/race/run.py [--rounds 10] [--dir target/race-data] [--file real.moves]
 
 laicai is linked in, with history in memory and with history on disk
 (`pages`). SQLite is linked in, PostgreSQL and TigerBeetle are
@@ -22,6 +22,7 @@ everything else first. Writes <dir>/results.json; report.py draws it.
 """
 
 import argparse
+import array
 import glob
 import json
 import os
@@ -211,11 +212,28 @@ def sync_ns(directory):
     return sorted(each)[100]
 
 
+def extent(file, limit):
+    """How many accounts and transfers a file of real ones holds, up to a limit."""
+    if file.suffix != ".moves":
+        lines = [tuple(map(int, line.split("\t")[:2])) for line in open(file, encoding="utf-8")]
+        return max(map(max, lines)), len(lines)
+    count = min(limit or sys.maxsize, file.stat().st_size // 16)
+    most = 0
+    with open(file, "rb") as f:
+        for at in range(0, count, 1 << 20):
+            words = array.array("I", f.read(16 * min(1 << 20, count - at)))
+            most = max(most, max(words[0::4]), max(words[1::4]))
+    return most, count
+
+
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("--rounds", type=int, default=10)
     args.add_argument("--dir", type=pathlib.Path, default=ROOT / "target" / "race-data")
     args.add_argument("--file", type=pathlib.Path, help="transfers to post in place of the invented ones")
+    args.add_argument("--transfers", type=int, help="only the first so many of a .moves file")
+    args.add_argument("--batch", type=int, default=FULL, help="transfers in a batch, with --file")
+    args.add_argument("--engines", help="only these, separated by commas")
     args.add_argument("--only", help="one workload, for trying things out")
     args = args.parse_args()
     directory = args.dir.resolve()
@@ -227,8 +245,8 @@ def main():
     )
     workloads = {name: shape for name, shape in WORKLOADS.items() if args.only in (None, name)}
     if args.file:
-        lines = [tuple(map(int, line.split("\t")[:2])) for line in open(args.file, encoding="utf-8")]
-        workloads = {args.file.stem: {"kind": str(args.file.resolve()), "accounts": max(map(max, lines)), "transfers": len(lines), "batch": FULL}}
+        accounts, transfers = extent(args.file, args.transfers)
+        workloads = {args.file.stem: {"kind": str(args.file.resolve()), "accounts": accounts, "transfers": transfers, "batch": args.batch}}
     engines = [
         Embedded("laicai", directory),
         Embedded("pages", directory),
@@ -237,9 +255,11 @@ def main():
         Embedded("sqlite", directory),
         Postgres(directory),
     ]
+    if args.engines:
+        engines = [engine for engine in engines if engine.name in args.engines.split(",")]
     versions = {
         "tigerbeetle": TIGERBEETLE,
-        "postgres": subprocess.run([engines[-1].bin / "postgres", "--version"], capture_output=True, text=True).stdout.split()[2],
+        "postgres": subprocess.run([Postgres(directory).bin / "postgres", "--version"], capture_output=True, text=True).stdout.split()[2],
         "sqlite": re.search(r'^#define SQLITE_VERSION\s+"([^"]+)"', next(
             pathlib.Path(p).read_text(errors="replace")
             for p in glob.glob(str(pathlib.Path.home() / ".cargo/registry/src/*/libsqlite3-sys-*/sqlite3/sqlite3.h"))
@@ -257,7 +277,7 @@ def main():
                 took = measured["post_ns"] / 1e9
                 print(f"{name} {n}/{args.rounds} {engine.name}: {measured['transfers'] / took:,.0f}/s, "
                       f"back in {measured['restart_ns'] / 1e6:,.0f} ms", file=sys.stderr, flush=True)
-            if any(those != balances["laicai"] for those in balances.values()):
+            if any(those != next(iter(balances.values())) for those in balances.values()):
                 sys.exit(f"{name}: the ledgers do not agree on the balances")
         results["workloads"][name] = {"shape": shape, "engines": kept}
     (directory / "results.json").write_text(json.dumps(results))

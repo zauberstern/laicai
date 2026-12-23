@@ -214,9 +214,14 @@ fn blank(bytes: &mut [u8], sector: usize, from: usize) {
 
 #[test]
 fn any_sectors_of_a_write_into_zeroed_space_may_be_missing() {
-    let batch = [payments(1, 3), payment(2), payments(3, 4), payment(4)];
+    any_sectors_may_be_missing(&[payments(1, 3), payment(2), payments(3, 4), payment(4)]);
+    // Enough at a time to be packed.
+    any_sectors_may_be_missing(&[payment(1), payments(2, 500), payments(3, 9)]);
+}
+
+fn any_sectors_may_be_missing(batch: &[Command]) {
     let mut starts = std::collections::BTreeSet::new();
-    for (whole, before, commands) in placed(&batch) {
+    for (whole, before, commands) in placed(batch) {
         starts.insert(before % SECTOR);
         let sectors: Vec<usize> = (before / SECTOR..=(whole.len() - 1) / SECTOR).collect();
         for missing in 1..1_usize << sectors.len() {
@@ -237,7 +242,11 @@ fn any_sectors_of_a_write_into_zeroed_space_may_be_missing() {
 
 #[test]
 fn damage_in_front_of_zeroed_space_is_no_crash() {
-    for last in [vec![payment(1)], vec![payment(1), payments(2, 6)]] {
+    for last in [
+        vec![payment(1)],
+        vec![payment(1), payments(2, 6)],
+        vec![payments(1, 300)],
+    ] {
         for (whole, before, _) in placed(&last).step_by(13) {
             let mut bytes = whole.clone();
             bytes.resize(whole.len() + 5000, 0);
@@ -259,7 +268,7 @@ fn damage_in_front_of_zeroed_space_is_no_crash() {
 #[test]
 fn a_sector_lost_behind_a_later_batch_is_no_crash() {
     let last = [payment(3), payments(4, 9)];
-    for (mut whole, before, _) in placed(&[payments(1, 9), payment(2)]) {
+    for (mut whole, before, _) in placed(&[payments(1, 600), payment(2)]) {
         let written = whole.len();
         let mut journal = Journal::open(MemStorage { bytes: whole }).unwrap().0;
         journal.append_all(&last).unwrap();
@@ -280,22 +289,33 @@ fn a_sector_lost_behind_a_later_batch_is_no_crash() {
 /// one torn batch. Their count gives them away.
 #[test]
 fn what_is_left_of_a_later_batch_is_not_taken_for_the_rest_of_a_torn_one() {
-    let mut journal = Journal::open(MemStorage::default()).unwrap().0;
-    let mut ends = Vec::new();
-    for batch in [
-        vec![accounts()],
-        vec![payment(1), payments(2, 9)],
-        vec![payment(3), payment(4), payment(5)],
-    ] {
-        journal.append_all(&batch).unwrap();
-        ends.push(journal.storage().bytes.len());
+    let mut tried = 0;
+    // The second batch ends a byte later each time.
+    for count in 8..250 {
+        let mut journal = Journal::open(MemStorage::default()).unwrap().0;
+        let mut ends = Vec::new();
+        for batch in [
+            vec![accounts()],
+            vec![payment(1), payments(2, count)],
+            vec![payment(3), payment(4), payment(5)],
+        ] {
+            journal.append_all(&batch).unwrap();
+            ends.push(journal.storage().bytes.len());
+        }
+        let mut bytes = journal.storage().bytes.clone();
+        // The sector with the end of the second batch in it, if it also has
+        // the beginning of the third and nothing after that.
+        let sector = ends[1] / SECTOR;
+        let one = (bytes.len() - ends[1]) / 3;
+        if (ends[0] + one..ends[1]).contains(&(sector * SECTOR))
+            && (ends[1]..ends[1] + one).contains(&((sector + 1) * SECTOR))
+        {
+            blank(&mut bytes, sector, ends[0]);
+            assert!(open(&bytes).is_err(), "{count} payments");
+            tried += 1;
+        }
     }
-    let whole = journal.storage().bytes.clone();
-    // The end of the second batch with the beginning of the third, and
-    // nothing after that.
-    let mut bytes = whole.clone();
-    blank(&mut bytes, ends[1] / SECTOR, ends[0]);
-    assert!(open(&bytes).is_err());
+    assert!(tried > 10, "{tried} such places");
 }
 
 /// Where a journal of these commands stands.

@@ -67,6 +67,7 @@ use laicai_core::{AccountId, CellId, Digest, Domain, TransferId};
 
 use crate::book::Command;
 use crate::model::{Account, AccountFlags, Ledger, Transfer, TransferFlags};
+use crate::planes::{self, GROUP};
 
 const MAGIC_V1: [u8; 4] = *b"LCJ1";
 const HEADER_V1: usize = 4 + 4 + 32;
@@ -548,6 +549,12 @@ fn write_frame(
     place: [u32; 2],
     command: &Command,
 ) -> Result<Position, JournalError> {
+    // Judged by its length unpacked, which is what a reader has to hold.
+    if let Command::CreateTransfers { transfers, .. } = command
+        && transfers.len() > MAX_FRAME / ROW
+    {
+        return Err(JournalError::TooLarge);
+    }
     let start = out.0.len();
     out.0.resize(start + HEADER, 0);
     encode_to(out, command);
@@ -849,6 +856,7 @@ fn scan(bytes: &[u8], from: Mark) -> Result<Scan, JournalError> {
 //
 // Hand-written and fixed-width so the format is stable, obvious in a hex
 // dump, and free of any serialisation framework's versioning surprises.
+// Batches of transfers have the same rows, turned on their side.
 
 pub(crate) struct W(pub(crate) Vec<u8>);
 
@@ -898,6 +906,12 @@ impl R<'_> {
 const TAG_ACCOUNTS: u8 = 1;
 const TAG_TRANSFERS: u8 = 2;
 const TAG_EXPIRE: u8 = 3;
+/// As [`TAG_TRANSFERS`], with the rows packed by column in groups.
+const TAG_PACKED: u8 = 4;
+/// Bytes of a transfer in a command.
+const ROW: usize = 115;
+/// Transfers in a batch from which on packing them saves something.
+const PACKED_FROM: usize = 8;
 
 /// Serialises a command.
 pub fn encode(command: &Command) -> Vec<u8> {
@@ -921,25 +935,25 @@ fn encode_to(w: &mut W, command: &Command) {
                     | u8::from(a.flags.credits_must_not_exceed_debits) << 1);
             }
         }
+        Command::CreateTransfers { now, transfers } if transfers.len() >= PACKED_FROM => {
+            w.u8(TAG_PACKED);
+            w.u64(*now);
+            w.u32(u32::try_from(transfers.len()).expect("batch fits u32"));
+            let mut rows = W(Vec::with_capacity(ROW * GROUP));
+            for group in transfers.chunks(GROUP) {
+                rows.0.clear();
+                for t in group {
+                    write_row(&mut rows, t);
+                }
+                planes::pack(&rows.0, ROW, &mut w.0);
+            }
+        }
         Command::CreateTransfers { now, transfers } => {
             w.u8(TAG_TRANSFERS);
             w.u64(*now);
             w.u32(u32::try_from(transfers.len()).expect("batch fits u32"));
             for t in transfers {
-                w.u128(t.id.0);
-                w.u128(t.debit.0);
-                w.u128(t.credit.0);
-                w.u128(t.amount);
-                w.u128(t.pending_id.map_or(0, |p| p.0));
-                w.u32(t.ledger.0);
-                w.u16(t.code);
-                w.u8(u8::from(t.flags.linked)
-                    | u8::from(t.flags.pending) << 1
-                    | u8::from(t.flags.post_pending) << 2
-                    | u8::from(t.flags.void_pending) << 3);
-                w.u64(t.timeout);
-                w.u32(t.effective);
-                w.u128(t.user_data);
+                write_row(w, t);
             }
         }
         Command::Expire { now } => {
@@ -947,6 +961,57 @@ fn encode_to(w: &mut W, command: &Command) {
             w.u64(*now);
         }
     }
+}
+
+/// A transfer as a command names it, [`ROW`] bytes.
+fn write_row(w: &mut W, t: &Transfer) {
+    w.u128(t.id.0);
+    w.u128(t.debit.0);
+    w.u128(t.credit.0);
+    w.u128(t.amount);
+    w.u128(t.pending_id.map_or(0, |p| p.0));
+    w.u32(t.ledger.0);
+    w.u16(t.code);
+    w.u8(u8::from(t.flags.linked)
+        | u8::from(t.flags.pending) << 1
+        | u8::from(t.flags.post_pending) << 2
+        | u8::from(t.flags.void_pending) << 3);
+    w.u64(t.timeout);
+    w.u32(t.effective);
+    w.u128(t.user_data);
+}
+
+fn read_row(r: &mut R<'_>) -> Option<Transfer> {
+    let id = TransferId(r.u128()?);
+    let debit = AccountId(r.u128()?);
+    let credit = AccountId(r.u128()?);
+    let amount = r.u128()?;
+    let pending = r.u128()?;
+    let ledger = Ledger(r.u32()?);
+    let code = r.u16()?;
+    let f = r.u8()?;
+    let timeout = r.u64()?;
+    let effective = r.u32()?;
+    let user_data = r.u128()?;
+    Some(Transfer {
+        id,
+        debit,
+        credit,
+        amount,
+        pending_id: (pending != 0).then_some(TransferId(pending)),
+        ledger,
+        code,
+        flags: TransferFlags {
+            linked: f & 1 != 0,
+            pending: f & 2 != 0,
+            post_pending: f & 4 != 0,
+            void_pending: f & 8 != 0,
+        },
+        timeout,
+        effective,
+        user_data,
+        timestamp: 0,
+    })
 }
 
 /// Deserialises a command; `None` if the bytes are not one.
@@ -977,36 +1042,26 @@ pub fn decode(bytes: &[u8]) -> Option<Command> {
             let n = r.u32()?;
             let mut transfers = Vec::new();
             for _ in 0..n {
-                let id = TransferId(r.u128()?);
-                let debit = AccountId(r.u128()?);
-                let credit = AccountId(r.u128()?);
-                let amount = r.u128()?;
-                let pending = r.u128()?;
-                let ledger = Ledger(r.u32()?);
-                let code = r.u16()?;
-                let f = r.u8()?;
-                let timeout = r.u64()?;
-                let effective = r.u32()?;
-                let user_data = r.u128()?;
-                transfers.push(Transfer {
-                    id,
-                    debit,
-                    credit,
-                    amount,
-                    pending_id: (pending != 0).then_some(TransferId(pending)),
-                    ledger,
-                    code,
-                    flags: TransferFlags {
-                        linked: f & 1 != 0,
-                        pending: f & 2 != 0,
-                        post_pending: f & 4 != 0,
-                        void_pending: f & 8 != 0,
-                    },
-                    timeout,
-                    effective,
-                    user_data,
-                    timestamp: 0,
-                });
+                transfers.push(read_row(&mut r)?);
+            }
+            Command::CreateTransfers { now, transfers }
+        }
+        TAG_PACKED => {
+            let now = r.u64()?;
+            let n = usize::try_from(r.u32()?).ok()?;
+            if !(PACKED_FROM..=MAX_FRAME / ROW).contains(&n) {
+                return None;
+            }
+            let mut transfers = Vec::with_capacity(n);
+            let mut rows = Vec::new();
+            while transfers.len() < n {
+                rows.clear();
+                let some = GROUP.min(n - transfers.len());
+                r.0 = planes::unpack(r.0, ROW, some, &mut rows)?;
+                let mut group = R(&rows);
+                for _ in 0..some {
+                    transfers.push(read_row(&mut group)?);
+                }
             }
             Command::CreateTransfers { now, transfers }
         }

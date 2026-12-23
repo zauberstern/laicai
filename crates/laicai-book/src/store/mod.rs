@@ -256,7 +256,7 @@ pub(crate) struct Found {
     pub(crate) digest: Digest,
 }
 
-/// A run's pages, by way of the cache.
+/// A run's pages, by way of the cache, which keeps them packed.
 struct Cached<'a> {
     store: &'a Store,
     run: u64,
@@ -265,12 +265,16 @@ struct Cached<'a> {
 impl Pages for Cached<'_> {
     fn page(&self, at: u64, digest: &Digest) -> Result<Page, StoreError> {
         let cache = || self.store.cache.lock().map_err(|_| StoreError::Poisoned);
-        if let Some(page) = cache()?.get(self.run, at) {
-            return Ok(page);
-        }
-        let page = self.store.direct(self.run).page(at, digest)?;
-        cache()?.put(self.run, at, page.clone());
-        Ok(page)
+        let run = self.store.direct(self.run);
+        let held = cache()?.get(self.run, at);
+        let page = if let Some(page) = held {
+            page
+        } else {
+            let page = run.closed(at, digest)?;
+            cache()?.put(self.run, at, page.clone());
+            page
+        };
+        run.open(page, at)
     }
 }
 

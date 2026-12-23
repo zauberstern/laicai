@@ -8,12 +8,12 @@
 use std::cmp::Reverse;
 use std::sync::Arc;
 
-use laicai_core::{AccountId, CellId, TransferId};
+use laicai_core::{AccountId, CellId, Digest, TransferId};
 
 use super::StoreError;
 use super::disk::Disk;
 use super::tree::{
-    Builder, Cursor, FilterBuilder, Output, PAGE, Page, Pages, Root, Shape, is_meant,
+    Builder, Cursor, FilterBuilder, Output, PAGE, Page, Pages, Root, Shape, is_meant, opened,
 };
 use crate::book::{Posting, Segment, Settled};
 use crate::journal::{R, W};
@@ -59,16 +59,32 @@ pub(crate) struct Direct<'a> {
     pub(crate) run: u64,
 }
 
-impl Pages for Direct<'_> {
-    fn page(&self, at: u64, digest: &laicai_core::Digest) -> Result<Page, StoreError> {
-        let file = name(self.run);
-        let mut page = vec![0; PAGE];
-        self.disk.read(&file, at * PAGE as u64, &mut page)?;
+impl Direct<'_> {
+    /// A page as it lies on the disk.
+    pub(crate) fn closed(&self, at: u64, digest: &Digest) -> Result<Page, StoreError> {
+        let mut page = [0; PAGE];
+        self.disk
+            .read(&name(self.run), at * PAGE as u64, &mut page)?;
         if is_meant(&page, digest) {
             Ok(page.into())
         } else {
-            Err(StoreError::Damaged { file, page: at })
+            Err(self.damaged(at))
         }
+    }
+
+    pub(crate) fn open(&self, page: Page, at: u64) -> Result<Page, StoreError> {
+        opened(page).ok_or_else(|| self.damaged(at))
+    }
+
+    fn damaged(&self, at: u64) -> StoreError {
+        let file = name(self.run);
+        StoreError::Damaged { file, page: at }
+    }
+}
+
+impl Pages for Direct<'_> {
+    fn page(&self, at: u64, digest: &Digest) -> Result<Page, StoreError> {
+        self.open(self.closed(at, digest)?, at)
     }
 }
 
