@@ -206,14 +206,17 @@ impl Agreeing {
             }
             // One machine named twice would count as two, under one
             // name or under two that lead to the same place.
-            let leads = address
+            // A name can lead to several places, in an order that is
+            // the machine's own: any one of them shared is the same.
+            let leads: Vec<String> = address
                 .to_socket_addrs()
-                .ok()
-                .and_then(|mut found| found.next())
-                .map_or_else(|| address.to_owned(), |to| to.to_string());
-            if !seen.insert(address.to_owned()) || !places.insert(leads) {
+                .map(|found| found.map(|to| to.to_string()).collect())
+                .unwrap_or_default();
+            let known = leads.iter().any(|to| places.contains(to));
+            if !seen.insert(address.to_owned()) || known {
                 return Err(format!("--replicas names `{address}` twice"));
             }
+            places.extend(leads);
             let member = Member::try_from(place + 1).map_err(|_| "too many replicas")?;
             groups.push((member, at.to_owned()));
             addresses.push((member, address.to_owned()));
