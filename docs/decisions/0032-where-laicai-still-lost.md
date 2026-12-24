@@ -60,7 +60,7 @@ One machine, the build before against the build after:
 | Auditing a log of 200,000 answers at a restart | 4.2 to 5.4 s | 0.12 to 0.17 s |
 | Flattening an invented fund market the size of the SEC's | 3.4 s | 0.55 s |
 | Durable answers a second from `laicai serve`, one agent | 3,659 | 4,708 |
-| Payments a second in full batches, history on disk | 1.21 M | 1.25 M |
+| Payments a second in full batches, history on disk, taking turns | 1.69 M | 1.63 M |
 
 DuckDB flattens the same invented market in 3.1 s. The real one could not be
 fetched where this was measured, so the published figures for it are still
@@ -73,6 +73,9 @@ memory, and that is where the lead in the race comes from.
 
 ## What it costs
 
+- **Loading with history on disk is 4% slower**, seven rounds against
+  seven. The writer packs each batch for the journal, and the threads behind
+  it pack history tighter and link it.
 - **There is no way back.** An older laicai refuses the new journal as
   undecodable, and the new history as damaged. It misreads neither.
 - **The first start after the upgrade builds history again** from the
