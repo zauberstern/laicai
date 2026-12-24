@@ -19,6 +19,7 @@ laicai-flow = { path = "crates/laicai-flow" }
 laicai-seal = { path = "crates/laicai-seal" }
 laicai-proof = { path = "crates/laicai-proof" }
 laicai-wire = { path = "crates/laicai-wire" }
+laicai-market = { path = "crates/laicai-market" }
 laicai-sim = { path = "crates/laicai-sim" }
 
 blake3 = "1.8"
@@ -27,6 +28,7 @@ ed25519-dalek = "3.0"
 memchr = "2.8"
 aho-corasick = "1.1"
 ring = "0.17"
+serde = "1.0"
 serde_json = { version = "1.0", features = ["arbitrary_precision", "preserve_order"] }
 
 criterion = { version = "0.8", default-features = false }

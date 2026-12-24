@@ -256,7 +256,7 @@ fn describe(world: &World, line: &Line) -> (String, String, String) {
 }
 
 /// A date that exists, `yyyy-mm-dd`, as `yyyymmdd`.
-fn day(text: &str) -> Option<u32> {
+pub(crate) fn day(text: &str) -> Option<u32> {
     match laicai_seal::claims::dates(text).as_slice() {
         [(span, date)] if *span == (0..text.len()) && text.contains('-') => Some(*date),
         _ => None,

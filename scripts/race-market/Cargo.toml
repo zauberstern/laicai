@@ -1,0 +1,21 @@
+# Not a member of the workspace: the engines raced here are nobody's
+# dependencies but the race's, and none of them reaches Cargo.lock.
+[workspace]
+
+[package]
+name = "race-market"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+laicai-book = { path = "../../crates/laicai-book" }
+laicai-core = { path = "../../crates/laicai-core" }
+laicai-market = { path = "../../crates/laicai-market" }
+lobster = "=0.7.0"
+orderbook-rs = "=0.16.1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+overflow-checks = true

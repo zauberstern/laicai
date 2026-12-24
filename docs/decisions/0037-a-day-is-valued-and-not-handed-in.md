@@ -24,7 +24,7 @@ person had made them agree. This is what was decided when that ended.
    the day asked about makes the answer a refusal that names it: valued
    at nothing it would be a wrong figure with a receipt.
 
-3. **A day's value is not kept.** *(Since [0038](0038-what-is-kept-is-a-copy.md) the days a return is measured on are kept, as a copy of what this point describes.)* The book says for any day what was
+3. **A day's value is not kept.** *(Since [0041](0041-what-is-kept-is-a-copy.md) the days a return is measured on are kept, as a copy of what this point describes.)* The book says for any day what was
    held: every movement carries the day it belongs to. So `nav` with
    `on` multiplies the one by the other when asked, and gives the same
    answer each time until the book or a price of that day or before is

@@ -1,4 +1,4 @@
-# 0038: What is kept of a client's days is a copy, brought forward by what a change touches
+# 0041: What is kept of a client's days is a copy, brought forward by what a change touches
 
 Status: accepted (2026-12-24), and built.
 
