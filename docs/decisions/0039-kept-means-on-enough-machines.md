@@ -77,8 +77,13 @@ machine does not come back.
    takes the next, and what it has beyond the note is gone on from
    only if all of its last piece is what the server holds there: after
    a power cut that is the only stretch the disk may have wrong.
-   A server is not started on one of a replica's two files without
-   the other.
+   Copies put there by hand are synced and noted when the replica
+   starts, before any server hears of them, and the note's name in its
+   directory is synced with it. A piece whose sync fails is taken away
+   and sent again. A server is not started on one of a replica's two
+   files without the other, by whatever name or link it is reached; a
+   copy of one file carried elsewhere is the operator's own doing and
+   nothing here can know it.
 
 7. **Each replica has a worker of its own in the server.** One that is
    slow, far behind, hung or switched off is waited for only by its own

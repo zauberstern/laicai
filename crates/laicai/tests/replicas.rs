@@ -660,6 +660,64 @@ fn what_a_power_cut_may_have_damaged_is_not_gone_on_from() {
 }
 
 #[test]
+fn copies_put_there_by_hand_are_noted_before_any_server_hears_of_them() {
+    let room = Room::new("by-hand");
+    let b = free_port();
+    let replicas = format!("127.0.0.1:{b}");
+    let first = room.replica("b", b);
+    let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
+    server.nav().expect("an answer");
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    first.kill();
+    // The server's own files, carried to a new machine: no note.
+    let (c, files) = (free_port(), room.files("a"));
+    std::fs::create_dir_all(room.0.join("c")).unwrap();
+    std::fs::write(room.0.join("c/books.journal"), &files[0]).unwrap();
+    std::fs::write(room.0.join("c/answers.log"), &files[1]).unwrap();
+    let _carried = room.replica("c", c);
+    // Whoever knocks is told of what is noted, and nothing else.
+    let (_line, held, has) = knock(c);
+    let mut whole = (files[0].len() as u64).to_le_bytes().to_vec();
+    whole.extend_from_slice(&(files[1].len() as u64).to_le_bytes());
+    assert_eq!(held.to_vec(), whole);
+    assert_eq!(has, held);
+    let note = std::fs::read(room.0.join("c/replica.held")).unwrap();
+    assert_eq!(note.len(), 48);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_replicas_file_under_another_name_is_still_a_replicas() {
+    let room = Room::new("linked");
+    let b = free_port();
+    let other = room.replica("b", b);
+    let replicas = format!("127.0.0.1:{b}");
+    let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
+    server.nav().expect("an answer");
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    other.kill();
+    std::os::unix::fs::symlink(room.0.join("b/books.journal"), room.0.join("mine.journal"))
+        .unwrap();
+    let token = Command::new(LAICAI)
+        .args(["token", "--cell", "1", "--demo-keys"])
+        .output()
+        .unwrap();
+    let token = String::from_utf8(token.stdout).unwrap();
+    let tried = Command::new(LAICAI)
+        .args(["serve", "--demo-keys", "--office", OFFICE])
+        .args(["--token", token.lines().next().unwrap()])
+        .args(["--journal", &room.path("mine.journal")])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&tried.stderr);
+    assert!(!tried.status.success(), "{said}");
+    assert!(said.contains("holds a replica's copies"), "{said}");
+}
+
+#[test]
 fn a_server_on_one_file_of_a_replicas_two_does_not_start() {
     let room = Room::new("half");
     let b = free_port();

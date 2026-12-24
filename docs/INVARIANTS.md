@@ -896,6 +896,8 @@ nothing was sent is mended before the next record needs it.
 `a_replica_cut_off_while_it_catches_up_goes_on_from_where_it_was`,
 `what_a_power_cut_may_have_damaged_is_not_gone_on_from`,
 `a_server_on_one_file_of_a_replicas_two_does_not_start`,
+`a_replicas_file_under_another_name_is_still_a_replicas`,
+`copies_put_there_by_hand_are_noted_before_any_server_hears_of_them`,
 `whoever_only_knocks_takes_nobodys_place`,
 `a_line_that_broke_in_a_quiet_hour_is_mended_before_the_next_booking`,
 `a_replica_whose_server_went_without_a_word_takes_the_next_one`,

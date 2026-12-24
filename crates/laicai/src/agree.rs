@@ -556,6 +556,16 @@ fn noted(note: &Path) -> Result<Option<Held>, String> {
     }
 }
 
+/// Makes the names in a directory last through a power cut: a file
+/// that was made, renamed or taken away there.
+fn sync_names(dir: &Path) -> io::Result<()> {
+    // Elsewhere a directory cannot be opened to be synced.
+    if cfg!(unix) {
+        File::open(dir)?.sync_all()?;
+    }
+    Ok(())
+}
+
 /// Writes down that `held` is held. The note is small and written anew
 /// each time it has grown long.
 fn note_down(note: &mut File, at: &Path, held: Held, anew: bool) -> io::Result<()> {
@@ -564,6 +574,9 @@ fn note_down(note: &mut File, at: &Path, held: Held, anew: bool) -> io::Result<(
         std::fs::write(&fresh, line(held))?;
         File::open(&fresh)?.sync_all()?;
         std::fs::rename(&fresh, at)?;
+        if let Some(dir) = at.parent() {
+            sync_names(dir)?;
+        }
         *note = open_appendable(at)?;
         return Ok(());
     }
@@ -632,25 +645,39 @@ fn cut(to: &Path, this: Held) -> Result<(), String> {
 /// makes them what the replica last said it held, and takes its note
 /// away, since from here on they are a server's.
 pub(crate) fn no_longer_a_replica(journal: Option<&str>, log: Option<&str>) -> Result<(), String> {
-    let beside = |path: &str| match Path::new(path).parent() {
-        Some(parent) if parent != Path::new("") => parent.to_owned(),
-        _ => PathBuf::from("."),
+    // Where a file really lies, whatever name or link it was given by.
+    let really = |path: &str| {
+        let path = Path::new(path);
+        std::fs::canonicalize(path).unwrap_or_else(|_| {
+            let dir = match path.parent() {
+                Some(parent) if parent != Path::new("") => parent,
+                _ => Path::new("."),
+            };
+            let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_owned());
+            path.file_name()
+                .map_or_else(|| dir.clone(), |name| dir.join(name))
+        })
     };
+    let (journal, log) = (journal.map(really), log.map(really));
     // Either file can lie in a replica's directory.
-    let Some(to) = [journal, log]
+    let mut to = None;
+    for dir in [&journal, &log]
         .into_iter()
         .flatten()
-        .map(beside)
-        .find(|dir| dir.join(NOTE).exists())
-    else {
+        .filter_map(|path| path.parent())
+    {
+        let note = dir.join(NOTE);
+        if note.try_exists().map_err(named(&note))? {
+            to = Some(dir.to_owned());
+            break;
+        }
+    }
+    let Some(to) = to else {
         return Ok(());
     };
     let to = to.as_path();
     let [ours, theirs, note] = kept(to);
-    let mine = |path: Option<&str>, kept: &Path| {
-        path.is_some_and(|path| Path::new(".").join(path) == Path::new(".").join(kept))
-    };
-    if !(mine(journal, &ours) && mine(log, &theirs)) {
+    if !(journal.as_deref() == Some(&ours) && log.as_deref() == Some(&theirs)) {
         return Err(format!(
             "{} holds a replica's copies, which are books.journal and answers.log there, both \
              or neither: serve with --journal and --archive naming the two, or copy them \
@@ -660,7 +687,9 @@ pub(crate) fn no_longer_a_replica(journal: Option<&str>, log: Option<&str>) -> R
     }
     let (held, _) = look(to)?;
     cut(to, held)?;
-    std::fs::remove_file(&note).map_err(named(&note))?;
+    std::fs::remove_file(&note)
+        .and_then(|()| sync_names(to))
+        .map_err(named(&note))?;
     eprintln!(
         "laicai: {} held a replica's copies: {} bytes of the journal and {} of the log, as it \
          last said; they are this server's files now",
@@ -682,6 +711,23 @@ struct Place {
     said: Mutex<String>,
 }
 
+/// Before a replica says anything of copies that have no note: they
+/// were put there by hand and synced by nobody, so they are synced, and
+/// noted as what is held, before any server hears of them.
+fn settle(to: &Path, held: Held) -> Result<(), String> {
+    let [journal, log, note] = kept(to);
+    if note.try_exists().map_err(named(&note))? {
+        return Ok(());
+    }
+    for path in [&journal, &log] {
+        open_appendable(path)
+            .and_then(|file| file.sync_all())
+            .map_err(named(path))?;
+    }
+    let mut noting = open_appendable(&note).map_err(named(&note))?;
+    note_down(&mut noting, &note, held, true).map_err(named(&note))
+}
+
 /// `laicai replica`: holds copies of a server's journal and log in `to`,
 /// and takes what the server at the other end of `listen` sends. With
 /// no address, says what the copies hold, changes nothing, and ends.
@@ -699,6 +745,7 @@ pub(crate) fn replica(listen: Option<&str>, to: &str) -> Result<(), String> {
     let door = TcpListener::bind(listen).map_err(|e| format!("{listen}: {e}"))?;
     std::fs::create_dir_all(to).map_err(|e| format!("{to}: {e}"))?;
     let (held, _) = look(Path::new(to))?;
+    settle(Path::new(to), held)?;
     let at = door.local_addr().map_err(|e| e.to_string())?;
     eprintln!(
         "laicai: replica at {at}, keeping {to}: {} bytes of the journal and {} of the log",
@@ -842,7 +889,13 @@ fn keep(mut stream: &TcpStream, to: &Path, place: &Place) -> Result<(), String> 
         // after a power cut only the last can be damaged.
         if sizes != [0, 0] {
             for (file, path) in files.iter().zip([&journal, &log]) {
-                file.sync_data().map_err(named(path))?;
+                if let Err(e) = file.sync_data() {
+                    // What a failed sync leaves may never reach the
+                    // disk and still read back well: it is taken away,
+                    // and sent again.
+                    cut(to, held)?;
+                    return Err(named(path)(e));
+                }
             }
         }
         has = (has.0 + sizes[0], has.1 + sizes[1]);
