@@ -164,22 +164,32 @@ impl<B: Send + 'static> Starting<B> {
     ///
     /// If a page the answer depends on is damaged.
     pub fn account(&self, id: AccountId) -> Result<Answer, StoreError> {
+        let account = self.glance(id);
+        self.begin();
+        account
+    }
+
+    /// The same for whoever wants no more than that: nothing begins to come
+    /// back, and nothing is written. Another process may have the book open.
+    ///
+    /// # Errors
+    ///
+    /// If a page the answer depends on is damaged.
+    pub fn glance(&self, id: AccountId) -> Result<Answer, StoreError> {
         let account = self
             .early
             .as_ref()
             .map_or(Ok(Answer::NotYet), |early| early.account(id));
         // The rest may be so far that it has cut the journal off where it
         // ends, or has put runs together and removed them.
-        let account = match account {
+        match account {
             Err(StoreError::Io(e))
                 if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::UnexpectedEof) =>
             {
                 Ok(Answer::NotYet)
             }
             account => account,
-        };
-        self.begin();
-        account
+        }
     }
 
     /// Whether the book is back, and [`Starting::wait`] would not wait.

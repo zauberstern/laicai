@@ -34,7 +34,7 @@ MEASURES = {
     "post": "payments a second",
     "batch_median": "the median batch",
     "batch_p99": "the slowest batch in a hundred",
-    "restart": "back from a kill",
+    "restart": "the first balance after a kill",
     "statement": "an account's ten latest",
 }
 
@@ -86,20 +86,22 @@ def everything(report):
     count = {verdict: sum(v == verdict for _, v, _ in found) for verdict in ("faster", "slower", "tie")}
     middle = statistics.median(ratio for ratio, _, _ in found)
 
-    per_decade, step = 10, 8.4
+    per_decade, step = 10, 7.5
     bins = {}
     for ratio, verdict, what in found:
         bins.setdefault(math.floor(math.log10(ratio) * per_decade), []).append((ratio, verdict, what))
     base = 118 + max(map(len, bins.values())) * step
     height = round(base + 92)
 
+    lost = [what for _, verdict, what in found if verdict == "slower"]
+    restarts = sum(MEASURES["restart"] in what and "SQLite" in what for what in lost)
     title = f"{count['faster']} of {len(found)} comparisons won"
     c = Picture(
         height,
         title,
         "Each dot is laicai against another ledger, at one thing, on real payments.",
         f"{title} on real payments, {count['slower']} lost and {count['tie']} level. "
-        f"The middle one has laicai {spoken(middle)}. The lost ones are nearly all restarts, against SQLite.",
+        f"The middle one has laicai {spoken(middle)}. Of the lost ones {restarts} are the first balance after a kill, against SQLite.",
     )
 
     def x(decades):
@@ -107,28 +109,26 @@ def everything(report):
 
     for d in range(-4, 5):
         c.add(f'<line x1="{x(d):.1f}" y1="{base + 6:.1f}" x2="{x(d):.1f}" y2="{base + 12:.1f}" stroke="{MUTED}"/>')
-    c.add(f'<line x1="{x(-4):.1f}" y1="{base + 6:.1f}" x2="{x(4):.1f}" y2="{base + 6:.1f}" stroke="{GRID}" stroke-width="2"/>')
+    c.add(f'<line x1="{x(-4.5):.1f}" y1="{base + 6:.1f}" x2="{x(4.5):.1f}" y2="{base + 6:.1f}" stroke="{GRID}" stroke-width="2"/>')
     c.add(f'<line x1="{x(0):.1f}" y1="86" x2="{x(0):.1f}" y2="{base + 12:.1f}" stroke="{INK}" stroke-dasharray="2 4"/>')
     for d, label in ((-3, "1,000×"), (-2, "100×"), (-1, "10×"), (0, "level"), (1, "10×"), (2, "100×"), (3, "1,000×")):
         c.text(x(d), base + 34, label, size=16, anchor="middle")
-    c.text(x(-4), base + 66, "← the other was faster", size=18, fill=INK)
-    c.text(x(4), base + 66, "laicai was faster →", size=18, fill=INK, anchor="end", weight=600)
+    c.text(x(-4.5), base + 66, "← the other was faster", size=18, fill=INK)
+    c.text(x(4.5), base + 66, "laicai was faster →", size=18, fill=INK, anchor="end", weight=600)
 
     colours = {"faster": COPPER, "slower": TEAL, "tie": STONE}
     for place, dots in bins.items():
         for i, (ratio, verdict, what) in enumerate(dots):
             c.add(
-                f'<circle cx="{x(place / per_decade) + step / 2:.1f}" cy="{base - i * step:.1f}" r="3.8" fill="{colours[verdict]}">'
+                f'<circle cx="{x(place / per_decade) + step / 2:.1f}" cy="{base - i * step:.1f}" r="3.4" fill="{colours[verdict]}">'
                 f"<title>{what}. laicai: {'level' if verdict == 'tie' else spoken(ratio)}</title></circle>"
             )
 
-    lost = [what for _, verdict, what in found if verdict == "slower"]
-    restarts = sum(MEASURES["restart"] in what and "SQLite" in what for what in lost)
-    c.text(x(-1.5), base - 74, f"{count['slower']} lost: {restarts} are restarts,", fill=INK, anchor="middle", weight=600)
-    c.text(x(-1.5), base - 52, "every one to SQLite", anchor="middle")
-    c.text(x(4), 128, "The middle dot:", anchor="end")
-    c.text(x(4), 150, spoken(middle), fill=INK, anchor="end", weight=600)
-    c.text(x(4), 186, f"{count['tie']} in grey are level", anchor="end")
+    c.text(x(-2.2), base - 96, f"{count['slower']} lost, {'all' if restarts == len(lost) else restarts} to SQLite", fill=INK, anchor="middle", weight=600)
+    c.text(x(-2.2), base - 74, "at the first balance after a kill", anchor="middle")
+    c.text(x(4.5), 128, "The middle dot:", anchor="end")
+    c.text(x(4.5), 150, spoken(middle), fill=INK, anchor="end", weight=600)
+    c.text(x(4.5), 186, f"{count['tie']} in grey {'is' if count['tie'] == 1 else 'are'} level", anchor="end")
     c.save("race-real-all.svg")
 
 

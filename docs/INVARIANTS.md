@@ -600,6 +600,23 @@ that changes the format of history does read it, and stops at such damage.
 `a_journal_cut_short_does_not_start_for_having_a_history` · `laicai`:
 `history_is_kept_beside_a_journal_and_not_without_one` · `sim`
 
+**D12. An early answer is the final one.** While a book comes back it can
+be asked for one account. It then says what the whole book will say, or
+that it cannot tell yet. It rests on the checkpoint, on pages that the
+checkpoint's digests cover and on the whole of the journal after it, and
+all of that is checked first. It cannot tell if a reservation, a linked
+chain, a limit on the other account, an identifier used twice or an enormous
+amount could have a say, or if the journal does not end cleanly. Damage that
+the answer does not depend on is found when the rest is read, and then the
+book does not open. `laicai serve` does not answer early.
+`book`: `an_early_answer_is_the_one_the_whole_book_gives`,
+`an_identifier_that_comes_back_much_later_is_noticed`,
+`an_open_reservation_is_not_forgotten`,
+`the_remains_of_a_batch_are_not_passed_over`,
+`a_damaged_journal_is_not_answered_from`,
+`a_damaged_page_is_not_answered_from`,
+`a_long_journal_with_one_flipped_bit_does_not_open`
+
 ## Look-through
 
 **L1. Flattening is exact:** every instrument's weights sum to one

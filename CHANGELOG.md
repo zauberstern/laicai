@@ -4,6 +4,18 @@ Notable changes, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [semantic versioning](https://semver.org) once we reach 1.0.
 
+## Unreleased
+
+- `laicai balance` says what one account holds from the last checkpoint and
+  the end of the journal, 0.9 ms after ten million payments, and changes
+  nothing. In the library, `Starting` does the same while the rest of the
+  book comes back. The checkpoint in a `--history` directory has a new
+  format, so the first start after this upgrade builds the directory again.
+- A new journal's name is made durable with the first bytes in it, no
+  longer when it is opened.
+- The race was run again. On real payments laicai is faster in 243 of 252
+  comparisons, where it was in 230.
+
 ## 0.1.0, 2026-12-24
 
 The first release: a gateway between AI agents and books of account, in
