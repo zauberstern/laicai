@@ -349,7 +349,27 @@ pub struct Venue {
     max_fills: usize,
     /// Whether every order is held before anything else is done.
     holds_first: bool,
+    spare: Spare,
 }
+
+/// Room kept from one order for the next: a plan, a chain of transfers
+/// and what the chain does to reservations. It is empty between orders
+/// and says nothing about the market, so two markets are the same market
+/// whatever room each has.
+#[derive(Clone, Debug, Default)]
+struct Spare {
+    plan: Plan,
+    transfers: Vec<Transfer>,
+    held: Vec<(u64, Option<TransferId>)>,
+}
+
+impl PartialEq for Spare {
+    fn eq(&self, _: &Spare) -> bool {
+        true
+    }
+}
+
+impl Eq for Spare {}
 
 impl Venue {
     /// A market with nobody waiting.
@@ -361,6 +381,7 @@ impl Venue {
             held: Numbered::default(),
             max_fills: MAX_FILLS,
             holds_first: false,
+            spare: Spare::default(),
         }
     }
 
@@ -485,30 +506,44 @@ impl Venue {
             price: ask.price,
             quantity: ask.quantity,
         };
-        let plan = match self.orders.plan(&order, ask.kind, self.max_fills) {
-            Ok(plan) => plan,
-            Err(refused) => return Ok(Err(Refusal::Order(refused))),
-        };
+        let mut plan = std::mem::take(&mut self.spare.plan);
+        let planned = self
+            .orders
+            .plan_into(&order, ask.kind, self.max_fills, &mut plan);
+        if let Err(refused) = planned {
+            self.spare.plan = plan;
+            return Ok(Err(Refusal::Order(refused)));
+        }
+        let room = (
+            std::mem::take(&mut self.spare.transfers),
+            std::mem::take(&mut self.spare.held),
+        );
         // An order that trades and is covered pays the orders it meets
         // straight away. Any other is put up first, and the book says no
         // if it must.
         let pays = !self.holds_first && !plan.fills.is_empty();
-        let (transfers, held) = if pays && self.covered(books.book(), &order) {
-            self.paid(key, effective, &order, &plan)
+        let (transfers, mut held) = if pays && self.covered(books.book(), &order) {
+            self.paid(key, effective, &order, &plan, room)
         } else {
-            self.chain(key, effective, &order, &plan)
+            self.chain(key, effective, &order, &plan, room)
         };
-        let reply = books.submit(&Command::CreateTransfers { now, transfers })?;
+        let command = Command::CreateTransfers { now, transfers };
+        let reply = books.submit(&command)?;
+        if let Command::CreateTransfers { transfers, .. } = command {
+            self.spare.transfers = transfers;
+        }
         if let Some(refusal) = refusal(&reply) {
+            (self.spare.plan, self.spare.held) = (plan, held);
             return Ok(Err(refusal));
         }
         self.orders.apply(&order, &plan);
-        for (number, reservation) in held {
+        for (number, reservation) in held.drain(..) {
             match reservation {
                 Some(id) => self.held.insert(number, id),
                 None => self.held.remove(&number),
             };
         }
+        self.spare.held = held;
         let trade = |fill: &crate::orders::Fill| {
             let (taker, maker) = (ask.trader, Trader(fill.maker.party));
             let (buyer, seller) = match ask.side {
@@ -524,13 +559,15 @@ impl Venue {
                 quantity: fill.quantity,
             }
         };
-        Ok(Ok(Accepted {
+        let accepted = Accepted {
             number: order.number,
             trades: plan.fills.iter().map(trade).collect(),
             resting: plan.rests,
             dropped: plan.dropped,
             stop: plan.stop,
-        }))
+        };
+        self.spare.plan = plan;
+        Ok(Ok(accepted))
     }
 
     /// Takes a waiting order out of the book and frees what it held.
@@ -602,12 +639,14 @@ impl Venue {
         effective: u32,
         order: &Order,
         plan: &Plan,
+        (transfers, mut held): Room,
     ) -> (Vec<Transfer>, Vec<(u64, Option<TransferId>)>) {
         let market = &self.market;
         // Three transfers for each order it meets, one that pays the
         // arriving trader, and one if some of the order waits.
-        let mut chain = Chain::new(order.number, effective, 2 + 3 * plan.fills.len());
-        let mut held = Vec::with_capacity(plan.fills.len() + 1);
+        let mut chain = Chain::over(order.number, effective, transfers);
+        chain.transfers.reserve(2 + 3 * plan.fills.len());
+        held.clear();
         let taker = Trader(order.party);
         let (side, other) = (order.side, plan.fills[0].maker.side);
         let mut gets: u128 = 0;
@@ -659,14 +698,15 @@ impl Venue {
         effective: u32,
         order: &Order,
         plan: &Plan,
+        (transfers, mut held): Room,
     ) -> (Vec<Transfer>, Vec<(u64, Option<TransferId>)>) {
         let market = &self.market;
         // At most: the order's reservation, three transfers for each
         // order it meets and one more to pay that order, then the
         // settling of its own reservation and what is reserved again.
-        let most = 3 + 4 * plan.fills.len();
-        let mut chain = Chain::new(order.number, effective, most);
-        let mut held = Vec::with_capacity(plan.fills.len() + 1);
+        let mut chain = Chain::over(order.number, effective, transfers);
+        chain.transfers.reserve(3 + 4 * plan.fills.len());
+        held.clear();
 
         // The whole order is put up first, at its own price. If the trader
         // cannot cover it, the chain ends here and nothing else is tried.
@@ -797,6 +837,9 @@ fn count(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
 }
 
+/// Room for a chain and for what it does to reservations.
+type Room = (Vec<Transfer>, Vec<(u64, Option<TransferId>)>);
+
 /// The transfers of one command, in order. The book stamps the transfer
 /// at place `i` with the command's time plus `i`, and the ids the market
 /// makes are made from that stamp.
@@ -807,6 +850,16 @@ struct Chain {
 }
 
 impl Chain {
+    /// A chain that uses the room of an earlier one.
+    fn over(now: u64, effective: u32, mut transfers: Vec<Transfer>) -> Chain {
+        transfers.clear();
+        Chain {
+            now,
+            effective,
+            transfers,
+        }
+    }
+
     fn new(now: u64, effective: u32, most: usize) -> Chain {
         Chain {
             now,

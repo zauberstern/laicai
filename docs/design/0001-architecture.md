@@ -393,12 +393,20 @@ place in the queue. A restart replays the journal and reads the order
 book off the open reservations
 ([0033](../decisions/0033-an-open-order-is-an-open-reservation.md)).
 
-An arriving order is one linked chain. It reserves the whole order at its
-own price first, so the book is the only judge of whether the trader can
-cover it, and the market never checks a balance itself. Then, for each
-waiting order it meets, the chain settles that order's reservation for
-what trades, reserves the rest of it again under the same number, and
-pays out of escrow. The book takes the chain whole or refuses it whole.
+An arriving order is one linked chain, and the book takes the chain whole
+or refuses it whole. An order that only waits is one reservation of the
+whole order at its own price, and the book is the judge of whether the
+trader can cover it. An order that trades asks the same question of the
+trader's account first, with the book's own arithmetic. If the answer is
+yes, the trader pays each waiting order it meets directly; each of those
+settles its reservation into escrow for what trades and reserves the rest
+again under the same number; escrow pays the arriving trader once; and
+only what is left of the arriving order is reserved. If the answer is no,
+the whole order is reserved first as if it were to wait, and the book
+refuses it. The book still checks every payment, so the market's question
+can only ever refuse an order the book would have settled, never settle
+one the book would refuse
+([0038](../decisions/0038-an-order-that-trades-pays-directly.md)).
 Matching is price then time, at the waiting order's price, the way
 Harris describes a continuous order-driven market in *Trading and
 Exchanges*. An order that would meet its own trader's order stops.

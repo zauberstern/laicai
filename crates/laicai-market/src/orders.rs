@@ -246,6 +246,23 @@ impl Orders {
     /// number first, for as long as the price suits both and it still wants
     /// units. It meets at most `max_fills` orders.
     pub fn plan(&self, order: &Order, kind: Kind, max_fills: usize) -> Result<Plan, Refused> {
+        let mut plan = Plan::default();
+        self.plan_into(order, kind, max_fills, &mut plan)?;
+        Ok(plan)
+    }
+
+    /// [`Orders::plan`], written over a plan the caller has already: what
+    /// was in it is gone and its room is used again. If the order is
+    /// refused, what `plan` then holds means nothing.
+    pub fn plan_into(
+        &self,
+        order: &Order,
+        kind: Kind,
+        max_fills: usize,
+        plan: &mut Plan,
+    ) -> Result<(), Refused> {
+        plan.fills.clear();
+        (plan.rests, plan.dropped, plan.stop) = (0, 0, None);
         if order.quantity == 0 {
             return Err(Refused::NoQuantity);
         }
@@ -255,7 +272,6 @@ impl Orders {
         if self.places.contains_key(&order.number) {
             return Err(Refused::NumberTaken);
         }
-        let mut plan = Plan::default();
         let mut left = order.quantity;
         for maker in self.waiting(order.side.opposite()) {
             if left == 0 || !order.accepts(maker.price) {
@@ -283,7 +299,7 @@ impl Orders {
             plan.rests = left;
         }
         plan.dropped = left - plan.rests;
-        Ok(plan)
+        Ok(())
     }
 
     /// Does what [`Orders::plan`] said `order` would do.
