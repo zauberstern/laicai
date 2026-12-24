@@ -451,6 +451,13 @@ move since.
 `when_two_rates_fit_neither_is_named`,
 `a_capital_call_is_paid_from_one_bank_and_carries_the_valuation_forward`
 
+**A9. A short answer leaves nothing out of the sum.** `nav` and `custody`
+list the largest positions and count the rest: `holdings` and `held` are
+of everything, a client with two thousand holdings is answered in under
+ten kilobytes, and paging with `skip` shows every holding exactly once.
+`sim`: `a_client_with_two_thousand_holdings_gets_a_short_answer_that_adds_up`,
+`paging_shows_every_holding_once_and_the_largest_first`
+
 ## Durability
 
 **D1. Replaying the journal rebuilds the book exactly.**\*

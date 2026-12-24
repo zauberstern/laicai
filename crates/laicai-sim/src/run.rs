@@ -402,7 +402,7 @@ impl Sim {
     fn banks(&mut self) {
         let (Some(nav), Some(custody)) = (
             self.call("nav", &json!({})),
-            self.call("custody", &json!({})),
+            self.call("custody", &json!({ "top": 200 })),
         ) else {
             self.violation("custody: a plain read was refused");
             return;

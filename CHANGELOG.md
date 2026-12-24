@@ -69,6 +69,12 @@ Since then:
   What is
   built next, and in what order, is in
   [`docs/design/0003-what-comes-next.md`](docs/design/0003-what-comes-next.md).
+- `nav` and `custody` answer briefly. They list the largest positions,
+  twenty-five for `nav` and five for each custodian, and give `holdings`
+  and `held` for everything; `top`, `skip` and, for `custody`,
+  `custodian` reach the rest. For a client with 2,000 holdings at twelve
+  banks the answers are 2 KB and 7 KB where they were 386 KB and 574 KB.
+  **A caller that read every position from one call now asks for pages.**
 - `exposure` rounds its total once. It could be a cent away from
   `breakdown` for a client holding a fraction of a fund's unit.
 - A damaged last record is no longer taken for a crash. One flipped bit

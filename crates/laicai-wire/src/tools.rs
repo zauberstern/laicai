@@ -23,8 +23,16 @@ pub fn definition(tool: Tool) -> Value {
     let date = json!({ "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" });
     let (description, schema) = match tool {
         Tool::Custody => (
-            "What the client has at each custodian: cash, holdings and their value in the reporting currency, and each custodian's share of the whole. The parts add up to `nav` exactly.",
-            json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+            "What the client has at each custodian: cash, holdings and their value in the reporting currency, and each custodian's share of the whole. The parts add up to `nav` exactly. `holdings` and `held` are the value and the number of everything kept there; `positions` lists the largest, five for each custodian unless `top` says otherwise. Name a `custodian` to see that one alone, twenty-five positions at a time, and `skip` to see the next ones.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "custodian": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                    "top": { "type": "integer", "minimum": 1, "maximum": 200 },
+                    "skip": { "type": "integer", "minimum": 0 }
+                },
+                "additionalProperties": false
+            }),
         ),
         Tool::PrivateAssets => (
             "The client's holdings that have no price: for each, what was promised, called and sent back, what can still be called, what the stake was last said to be worth and on which day, that figure carried forward by the money moved since, the multiples on paid-in capital, and the internal rate of return, which is named only when exactly one rate fits. Also the total still callable against the cash on hand.",
@@ -69,8 +77,15 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::Nav => (
-            "Net asset value of the client this session serves, with every position valued at the last price, in the client's reporting currency.",
-            json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+            "Net asset value of the client this session serves, in the client's reporting currency, with every position valued at the last price: `nav` is `cash` and `holdings`, and `held` is how many positions there are. `positions` lists the largest twenty-five; ask for more with `top`, and for the next ones with `skip`.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "top": { "type": "integer", "minimum": 1, "maximum": 200 },
+                    "skip": { "type": "integer", "minimum": 0 }
+                },
+                "additionalProperties": false
+            }),
         ),
         Tool::Exposure => (
             "Look-through exposure by issuer: funds are opened up to what they hold, all the way down. Returns the largest issuers and any above the concentration limit.",
@@ -277,6 +292,8 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "nav",
             "currency",
             "cash",
+            "holdings",
+            "held",
             "positions",
             "isin",
             "name",
@@ -359,6 +376,7 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "name",
             "cash",
             "holdings",
+            "held",
             "positions",
             "isin",
             "units",

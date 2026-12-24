@@ -753,7 +753,7 @@ impl Gateway {
         let question = canon::to_string(args)
             .map_err(|_| Refusal("arguments must be canonical JSON: no floats".into()))?;
         let mut data = match tool {
-            Tool::Nav => self.nav()?,
+            Tool::Nav => self.nav(args)?,
             Tool::Exposure => self.exposure(args)?,
             Tool::Transactions => self.transactions(args)?,
             Tool::ProposeBooking => self.propose(args)?,
@@ -764,7 +764,7 @@ impl Gateway {
             Tool::Calculate => self.calculate(args)?,
             Tool::ReadDocument => self.read_document(args)?,
             Tool::RunPlan => self.run_plan(args)?,
-            Tool::Custody => self.custody()?,
+            Tool::Custody => self.custody(args)?,
             Tool::Reconcile => self.reconcile(args)?,
             Tool::PrivateAssets => self.private_assets()?,
             Tool::Overview => self.overview()?,
@@ -866,7 +866,8 @@ impl Gateway {
         Ok(held)
     }
 
-    fn nav(&mut self) -> Result<Value, Refusal> {
+    fn nav(&mut self, args: &Value) -> Result<Value, Refusal> {
+        let (top, skip) = page(args, 25)?;
         let base = self.base();
         // Cash in every currency the client holds, not only the one they
         // report in.
@@ -885,11 +886,15 @@ impl Gateway {
             let held = Money::from_minor(account.credit_balance(), currency);
             cash += self.in_base(held, &format!("cash in {currency}"))?.minor();
         }
-        let mut total = cash;
+        // The largest first, so that a short answer is the part that
+        // matters, and in the same order every time it is asked.
+        let mut held = self.holdings()?;
+        held.sort_by_key(|(id, _, value)| (core::cmp::Reverse(value.minor().abs()), *id));
+        let holdings: i128 = held.iter().map(|(_, _, value)| value.minor()).sum();
+        let count = held.len();
         let mut positions = Vec::new();
-        for (id, units, value) in self.holdings()? {
+        for (id, units, value) in held.into_iter().skip(skip).take(top) {
             let inst = &self.world.instruments[&id];
-            total += value.minor();
             self.session
                 .facts
                 .extend([Fact::from(Units(units)), Fact::from(value)]);
@@ -898,16 +903,12 @@ impl Gateway {
                 "units": Units(units).to_string(), "value": amount(value),
             }));
         }
-        let (cash, total) = (
-            Money::from_minor(cash, base),
-            Money::from_minor(total, base),
-        );
-        self.session
-            .facts
-            .extend([Fact::from(cash), Fact::from(total)]);
+        let figures = [cash, holdings, cash + holdings].map(|m| Money::from_minor(m, base));
+        self.session.facts.extend(figures.map(Fact::from));
         Ok(json!({
-            "nav": amount(total), "cash": amount(cash), "currency": base.code(),
-            "positions": positions, "as_of": self.book().clock(),
+            "nav": amount(figures[2]), "cash": amount(figures[0]),
+            "holdings": amount(figures[1]), "currency": base.code(),
+            "held": count, "positions": positions, "as_of": self.book().clock(),
         }))
     }
 
@@ -1355,6 +1356,17 @@ fn action(tool: Tool) -> Option<Action> {
         Tool::ReadDocument => Action::ReadDocument,
         Tool::RunPlan | Tool::Overview => return None,
     })
+}
+
+/// How many rows of a list to show, and how many to pass over first:
+/// `top`, from 1 to 200 and `default` when it is not given, and `skip`.
+fn page(args: &Value, default: u64) -> Result<(usize, usize), Refusal> {
+    let top = arg_u64(args, "top")?.unwrap_or(default).clamp(1, 200);
+    let skip = arg_u64(args, "skip")?.unwrap_or(0);
+    Ok((
+        usize::try_from(top).unwrap_or(200),
+        usize::try_from(skip).unwrap_or(usize::MAX),
+    ))
 }
 
 fn arg_u64(args: &Value, key: &str) -> Result<Option<u64>, Refusal> {

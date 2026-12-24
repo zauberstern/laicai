@@ -15,7 +15,7 @@ need from the earlier ones.
 | | Stage | It is done when |
 |---|---|---|
 | 1 | **Purchases and sales** | A purchase goes from an agent's proposal to a person's approval, changes units, cost and cash together, and is the same after a restart. *Built: [0034](../decisions/0034-a-trade-is-a-booking-and-opens-what-it-needs.md).* |
-| 2 | **Short answers** from `nav` and `custody` | A client with 2,000 holdings gets an answer under 10 KB by default, and can page through the rest. `exposure` already has `top` |
+| 2 | **Short answers** from `nav` and `custody` | A client with 2,000 holdings gets an answer under 10 KB by default, and can page through the rest. `exposure` already has `top`. *Built: invariant A9.* |
 | 3 | **The bank's own files, without a restart** | A day's files from two made-up banks (MT535 holdings, MT536 movements, MT940 cash) load into a running server; loading them twice changes nothing; each difference from the book comes back as a proposal that says why |
 | 4 | **Capital-call notices, and a list of known bank details** | The reader takes a call notice as it takes a dividend notice, and a notice whose bank details differ from the ones on file waits for a second person |
 | 5 | **Dated prices and a daily value** | The office keeps a price for each day it was given one, and `performance` is worked out from laicai's own daily values and no longer from a series it is handed |

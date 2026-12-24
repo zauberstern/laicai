@@ -188,7 +188,7 @@ and still answers the older `initialize` handshake. The fifteen tools:
 | | |
 |---|---|
 | `overview` | the first screen of a client portal in one call, showing nothing its parts would not |
-| `nav`, `transactions` | what the client has and what moved |
+| `nav`, `transactions` | what the client has, largest first and a page at a time, and what moved |
 | `custody`, `reconcile` | what each bank keeps, adding up to the whole; a bank's statement against the book, line by line |
 | `private_assets` | holdings with no price: promised, called, sent back, still callable, last valued and when, and a rate of return given as bounds |
 | `exposure`, `breakdown` | look-through by issuer, country, sector or currency, net of hedges |
