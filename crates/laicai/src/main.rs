@@ -503,9 +503,7 @@ impl Disk {
     fn open(args: &[String], setup: &[Command], gateway: &mut Gateway) -> Result<Disk, String> {
         let adopt = args.iter().any(|a| a == "--adopt-journal");
         let (log, books) = (flag(args, "--archive"), flag(args, "--journal"));
-        if let (Some(log), Some(books)) = (log, books) {
-            agree::no_longer_a_replica(books, log)?;
-        }
+        agree::no_longer_a_replica(books, log)?;
         let archive = log.map(LogFile::open).transpose()?;
         let storage = books
             .map(|path| FileStorage::open(path.as_ref()).map_err(|e| format!("{path}: {e}")))

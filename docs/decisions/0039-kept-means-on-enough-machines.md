@@ -73,7 +73,12 @@ machine does not come back.
    <directory>` with no address says what a copy holds, and changes
    nothing: it can be asked of a replica that is being written to.
    Each line of the note carries a digest of itself, so one the power
-   went out over is not believed.
+   went out over is not believed. A replica syncs each piece before it
+   takes the next, and what it has beyond the note is gone on from
+   only if all of its last piece is what the server holds there: after
+   a power cut that is the only stretch the disk may have wrong.
+   A server is not started on one of a replica's two files without
+   the other.
 
 7. **Each replica has a worker of its own in the server.** One that is
    slow, far behind, hung or switched off is waited for only by its own

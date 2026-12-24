@@ -346,6 +346,9 @@ fn a_machine_with_another_history_is_not_written_to_and_does_not_count() {
     let replicas = format!("127.0.0.1:{b},127.0.0.1:{c}");
     let mut first = room.serve("a", &["--replicas", &replicas]);
     first.nav().expect("an answer: two of three agree");
+    // The answer did not wait for the third machine; what the server
+    // makes of it is said when it has been heard, which is soon.
+    std::thread::sleep(Duration::from_millis(1_000));
     let (well, said) = first.stop();
     assert!(well, "{said}");
     assert!(
@@ -407,6 +410,10 @@ fn the_settings_are_checked_before_anything_is_served() {
         (
             &["--replicas", "127.0.0.1:1,127.0.0.1:2,127.0.0.1:1"][..],
             "--replicas names `127.0.0.1:1` twice",
+        ),
+        (
+            &["--replicas", "127.0.0.1:1,localhost:2,127.0.0.1:2"][..],
+            "--replicas names `127.0.0.1:2` twice",
         ),
         // The replicas are in a group and this machine was given none:
         // it would be its own group, and enough alone.
@@ -609,6 +616,91 @@ fn a_replica_cut_off_while_it_catches_up_goes_on_from_where_it_was() {
     assert!(well, "{said}");
     room.caught_up("b", "a");
     drop(behind);
+}
+
+#[test]
+fn what_a_power_cut_may_have_damaged_is_not_gone_on_from() {
+    let room = Room::new("hole");
+    let (b, c) = (free_port(), free_port());
+    let behind = room.replica("b", b);
+    let _other = room.replica("c", c);
+    let replicas = format!("127.0.0.1:{b},127.0.0.1:{c}");
+    let mut server = room.serve("a", &["--replicas", &replicas]);
+    server.nav().expect("an answer");
+    room.caught_up("b", "a");
+    let was = room.files("b");
+    behind.kill();
+    // The server goes a long way on without it.
+    let much = 200 << 10;
+    while room.files("a")[1].len() < was[1].len() + much + 1_000 {
+        server.nav().expect("an answer two of three hold");
+    }
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    let now = room.files("a");
+
+    // It comes back and is sent a large piece, which the power goes out
+    // over: the end of it is on the disk as it was sent, and a stretch
+    // before the end is not.
+    let _behind = room.replica("b", b);
+    let (mut line, at, _) = knock(b);
+    line.write_all(&[2]).unwrap();
+    let mut next = now[1][was[1].len()..was[1].len() + much].to_vec();
+    next[1_000] ^= 1;
+    line.write_all(&piece(at, &[], &next, false)).unwrap();
+    log_is(&room, "b", was[1].len() + much);
+    drop(line);
+    // The server looks at all of that piece and not at its end alone,
+    // and sends it again.
+    let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
+    server.nav().expect("an answer all three hold");
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    room.caught_up("b", "a");
+}
+
+#[test]
+fn a_server_on_one_file_of_a_replicas_two_does_not_start() {
+    let room = Room::new("half");
+    let b = free_port();
+    let other = room.replica("b", b);
+    let replicas = format!("127.0.0.1:{b}");
+    let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
+    server.nav().expect("an answer");
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    other.kill();
+    let before = room.files("b");
+    // With the journal alone it would serve what the note does not
+    // count, and leave the note to cut it away later.
+    let token = Command::new(LAICAI)
+        .args(["token", "--cell", "1", "--demo-keys"])
+        .output()
+        .unwrap();
+    let token = String::from_utf8(token.stdout).unwrap();
+    for files in [
+        vec!["--journal".to_owned(), room.path("b/books.journal")],
+        vec!["--archive".to_owned(), room.path("b/answers.log")],
+        vec![
+            "--journal".to_owned(),
+            room.path("elsewhere.journal"),
+            "--archive".to_owned(),
+            room.path("b/answers.log"),
+        ],
+    ] {
+        let tried = Command::new(LAICAI)
+            .args(["serve", "--demo-keys", "--office", OFFICE])
+            .args(["--token", token.lines().next().unwrap()])
+            .args(&files)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&tried.stderr);
+        assert!(!tried.status.success(), "{said}");
+        assert!(said.contains("holds a replica's copies"), "{said}");
+    }
+    assert_eq!(room.files("b"), before);
+    assert!(room.0.join("b/replica.held").exists());
 }
 
 #[test]
