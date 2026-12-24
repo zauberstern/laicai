@@ -127,7 +127,7 @@ impl Gateway {
             .map(|h| h.reported)
             .unwrap_or_default()
             .into_iter()
-            .filter(|v| (from..=to).contains(&v.date))
+            .filter(|v| (from..=to).contains(&v.date) && v.date >= self.world.opened)
             .collect();
         let told: Vec<u32> = reported.iter().map(|v| v.date).collect();
         let (known, carried) = self.daily(cell, &told, from, to)?;
@@ -215,6 +215,18 @@ impl Gateway {
             .copied()
             .collect();
         let days = |all: &[Valuation]| -> Vec<Day> { all.iter().map(day).collect() };
+        // The first day of a period is where it starts: what came that
+        // day is part of what was valued, and is not held against what
+        // the client was told came.
+        let mut same_days = same_days;
+        if let (Some(told), Some(first)) = (reported.first(), same_days.first_mut())
+            && told.date == first.date
+            && known
+                .first()
+                .is_some_and(|opening| opening.date == first.date)
+        {
+            first.flow = told.flow;
+        }
         let restated = returns::restate(&days(reported), &days(&same_days), flows_at);
         if !restated.revised.is_empty() {
             let side = |all: &[Valuation], day: Option<Day>| {

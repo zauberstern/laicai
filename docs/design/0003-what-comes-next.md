@@ -69,7 +69,8 @@ own plan for them.
    way to change the accounts on file other than editing the office
    file.
 5. Exchange rates with a day, prices finer than a cent, a check of one
-   price against another or of a trade against the day's price, and
+   price against another, against the calendar or of a trade against
+   the day's price, a way to take a price back, and
    values from before the office file's first day. A day's value is
    worked out each time it is asked for; keeping it, and redoing only
    what a correction touches, is stage 6.

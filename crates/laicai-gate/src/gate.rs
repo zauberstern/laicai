@@ -752,23 +752,9 @@ impl Work<'_> {
         let outside = chart::account(self.cell, shares, code::EXTERNAL, 0);
         let mine = chart::position_at(self.cell, self.at, instrument);
         if whole > units {
-            self.leg(
-                outside,
-                mine,
-                whole - units,
-                shares,
-                code::POSITION,
-                effective,
-            );
+            self.leg(outside, mine, whole - units, shares, code::SPLIT, effective);
         } else {
-            self.leg(
-                mine,
-                outside,
-                units - whole,
-                shares,
-                code::POSITION,
-                effective,
-            );
+            self.leg(mine, outside, units - whole, shares, code::SPLIT, effective);
         }
         let money = Ledger::currency(sec.currency);
         let gains = chart::account(self.cell, money, code::GAINS, 0);

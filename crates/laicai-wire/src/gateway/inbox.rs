@@ -99,7 +99,17 @@ impl Gateway {
     pub fn receive_prices(&mut self, text: &str) -> Result<Priced, String> {
         let mut known = Vec::new();
         let mut unknown = 0;
-        for row in prices::read(text)? {
+        let rows = prices::read(text)?;
+        // A file of prices is what it says and not how it is written: the
+        // same lines in another order, or with other line ends, are the
+        // same file, and sent again they undo no correction.
+        let mut said: Vec<String> = rows
+            .iter()
+            .map(|row| format!("{};{};{}\n", row.isin, row.date, amount(row.price)))
+            .collect();
+        said.sort_unstable();
+        let digest = Domain::Receipt.hash_parts(&[b"prices", said.concat().as_bytes()]);
+        for row in rows {
             let Some((id, instrument)) = self.world.by_isin(&row.isin) else {
                 unknown += 1;
                 continue;
@@ -113,7 +123,6 @@ impl Gateway {
             }
             known.push((id, row));
         }
-        let digest = digest_of(text);
         let mut took = Priced {
             added: 0,
             corrected: 0,

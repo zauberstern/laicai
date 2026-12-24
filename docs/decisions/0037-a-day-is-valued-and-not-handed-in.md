@@ -71,8 +71,33 @@ person had made them agree. This is what was decided when that ended.
 
 8. **A file that was taken is not taken again.** The folder is read at
    every start, oldest name first, and a file that was corrected since
-   is still lying in it. It is known by its digest, from this run or
-   from the log, and changes nothing.
+   is still lying in it. A file is known by what it says, from this run
+   or from the log: the same prices in another order, with other line
+   ends or between commas are the same file, and change nothing.
+
+9. **No day before the books open is valued, and none is where a
+   return begins.** What was held then is not in these books. A booking
+   entered late for an earlier day still counts from the opening day
+   on, as the book has it.
+
+10. **After a split a holding is not valued until it has a price
+    again.** Twice the shares at the price from before would be worth
+    twice as much, and nobody has that money. A day on or after a split
+    with no price since is refused, by name. The gate marks the units a
+    split makes as such from now on; a split booked by an earlier
+    version is not known to be one.
+
+## What the review found
+
+Someone who had not written this read it and found nine things. Five
+gave wrong figures and are fixed, each with a test: the split of point
+10; a cent between `nav` and the last day when a client has foreign
+cash at two banks, since one summed and then converted and the other
+converted and then summed; a late booking for a day before the opening,
+which moved the start of every return and turned what the opening
+holdings had gained on paper into performance; days shown as restated
+whose figure had not changed; and a price file sent again with other
+line ends, which undid a correction. The rest are limits, below.
 
 ## What it does not do
 
@@ -88,9 +113,25 @@ person had made them agree. This is what was decided when that ended.
   can write to the folder can set a price, and with it what every
   client is worth. Nothing is booked by it, and every change is in the
   log with the old price.
-- **No price is checked against another.** A price a hundred times
-  yesterday's is taken. A purchase or a sale is not yet held against
-  the day's price either.
+- **No price is checked against another, or against the calendar.** A
+  price a hundred times yesterday's is taken, and so is a price of
+  nothing. A price dated years ahead by a slip of the hand becomes the
+  latest one, which `nav` uses, until a file gives that same day the
+  right price: there is no taking a price back. The log shows every one.
+  A purchase or a sale is not yet held against the day's price either.
+- **Money in an office file's `transactions` that is no dividend is the
+  client's capital,** as the file reader has always booked it, so
+  interest or a bank's fee entered there counts as money that came or
+  went and not as a result. Fees and dividends that agents propose are
+  results.
+- **The return the client was told is linked over the days they were
+  told of.** Where money moved on a day between two of those, it differs
+  from the return measured now even if no figure changed.
+- **The log holds what a file changed, against the prices of that
+  moment.** A price corrected by editing the office file is overwritten
+  at the next start by a logged file's price for the same day: correct
+  with a file. A line for a security the office did not have is not
+  kept for the day it is added.
 - **A history from an earlier system has nowhere to go.** Values from
   before the day the office file is as of cannot be given, so a return
   begins there at the earliest.

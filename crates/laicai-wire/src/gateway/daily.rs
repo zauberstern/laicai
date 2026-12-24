@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::code;
-use laicai_core::{CellId, Currency, InstrumentId, Money};
+use laicai_core::{AccountId, CellId, Currency, InstrumentId, Money, TransferId};
 use laicai_gate::chart;
 
 use super::{Gateway, Refusal, date};
@@ -31,7 +31,11 @@ type ByDay = BTreeMap<u32, i128>;
 #[derive(Debug, Default)]
 pub(super) struct Moves {
     units: BTreeMap<InstrumentId, ByDay>,
-    cash: BTreeMap<Currency, ByDay>,
+    /// Cash by account, so that each bank's is converted on its own, as
+    /// `nav` converts it.
+    cash: BTreeMap<(Currency, AccountId), ByDay>,
+    /// The days a split changed the units of a holding.
+    splits: BTreeMap<InstrumentId, BTreeSet<u32>>,
     /// Cash that came from the client or a private holding (positive) or
     /// went to one (negative).
     flows: BTreeMap<u32, BTreeMap<Currency, i128>>,
@@ -93,6 +97,9 @@ impl Gateway {
                 moves.first = Some(moves.first.map_or(day, |first| first.min(day)));
                 if kind == code::POSITION {
                     if let Some(instrument) = ledger.as_instrument() {
+                        if self.is_split(posting.transfer)? {
+                            moves.splits.entry(instrument).or_default().insert(day);
+                        }
                         *moves
                             .units
                             .entry(instrument)
@@ -107,7 +114,7 @@ impl Gateway {
                 };
                 *moves
                     .cash
-                    .entry(currency)
+                    .entry((currency, id))
                     .or_default()
                     .entry(day)
                     .or_default() += change;
@@ -127,16 +134,46 @@ impl Gateway {
         Ok(moves)
     }
 
+    /// Whether the settled movement `id` is of units a split made.
+    fn is_split(&self, id: TransferId) -> Result<bool, Refusal> {
+        let read = |id| {
+            self.world
+                .book
+                .transfer(id)
+                .map_err(|_| Refusal("the book's past could not be read".into()))
+        };
+        let Some(settled) = read(id)? else {
+            return Ok(false);
+        };
+        // What a person approved was reserved first, and says what it is.
+        let said = match settled.pending_id {
+            Some(reserved) => read(reserved)?.map_or(settled.code, |t| t.code),
+            None => settled.code,
+        };
+        Ok(said == code::SPLIT)
+    }
+
     /// What `moves` come to at the close of `day`, each holding at the
     /// last price given for that day or one before it.
+    ///
+    /// # Errors
+    ///
+    /// The day is before the books open, or something held that day
+    /// cannot be valued.
     pub(super) fn worth(&self, moves: &Moves, day: u32) -> Result<Worth, Refusal> {
+        if day < self.world.opened {
+            return Err(Refusal(format!(
+                "the books open on {}, and no day before it can be valued",
+                date(self.world.opened)
+            )));
+        }
         let mut worth = Worth {
             cash: 0,
             held: Vec::new(),
             oldest_price: None,
             carried: 0,
         };
-        for (currency, changes) in &moves.cash {
+        for ((currency, _), changes) in &moves.cash {
             let held = up_to(changes, day);
             // Nothing in a currency needs no rate to be worth nothing.
             if held != 0 {
@@ -159,6 +196,20 @@ impl Gateway {
                     date(day)
                 )));
             };
+            // Units a split made are not worth what a unit was before it.
+            let split = moves
+                .splits
+                .get(id)
+                .filter(|_| priced < day)
+                .and_then(|days| days.range(priced + 1..=day).next().copied());
+            if let Some(split) = split {
+                return Err(Refusal(format!(
+                    "{} was split on {} and has no price for that day or since, so {} cannot be valued",
+                    inst.name,
+                    date(split),
+                    date(day)
+                )));
+            }
             let price = Money::from_minor(price, inst.price.currency());
             worth
                 .held
@@ -176,7 +227,7 @@ impl Gateway {
         let Some(first) = moves.first else {
             return BTreeSet::new();
         };
-        let from = from.max(first);
+        let from = from.max(first).max(self.world.opened);
         let mut days: BTreeSet<u32> = told
             .iter()
             .chain(moves.flows.keys())

@@ -105,6 +105,7 @@ pub fn office() -> (World, Vec<Command>) {
     let (book, commands, annotations) = ledger();
     let mut world = World {
         unfunded: Vec::new(),
+        opened: OPENED,
         accounts: BTreeMap::from([(ACCOUNT.to_owned(), (ADLER, laicai_core::CustodianId(1)))]),
         clients: clients(),
         instruments: instruments(),
@@ -259,9 +260,9 @@ fn history() -> History {
     };
     History {
         reported: vec![
-            // The day the money came, and what it bought was worth more
-            // that evening than it had cost.
-            at(OPENED, "408700.00", "405200.00"),
+            // What the money bought was worth more that evening than it
+            // had cost.
+            at(OPENED, "408700.00", "0.00"),
             at(QUARTER_ENDS[0], "405370.00", "0.00"),
             at(QUARTER_ENDS[1], "411417.96", "0.00"),
             at(QUARTER_ENDS[2], "412432.96", "0.00"),

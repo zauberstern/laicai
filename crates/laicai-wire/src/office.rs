@@ -253,6 +253,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
 
     let mut world = World {
         unfunded: Vec::new(),
+        opened: as_of,
         clients: BTreeMap::new(),
         instruments,
         prices: Prices::new(),

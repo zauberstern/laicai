@@ -269,6 +269,12 @@ is asked. With `--archive`, the prices that came are in the log: the
 directory can be cleared, and a restart has them. Without it, the
 directory is read again at every start in the order of the names.
 
+After a split, give the security a price for the day of the split: until
+it has one, that day and those after it are refused and not valued at
+the old price. A price is not checked against the one before it or
+against the calendar, so a slip in a year stands until a file gives that
+same day the right price.
+
 The directory is trusted here too. Whoever can write a file there can
 say what a security is worth.
 

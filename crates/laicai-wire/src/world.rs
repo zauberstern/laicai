@@ -131,6 +131,9 @@ pub struct CurrencyHedge {
 /// Everything the gateway serves from.
 #[derive(Debug)]
 pub struct World {
+    /// The day the office's books open, as `yyyymmdd`. No day before it
+    /// is valued: what was held then is not in these books.
+    pub opened: u32,
     /// Clients by cell.
     pub clients: BTreeMap<CellId, Client>,
     /// Securities by id.

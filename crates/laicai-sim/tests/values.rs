@@ -67,8 +67,11 @@ fn prices(lines: &[&str]) -> String {
 #[test]
 fn a_days_value_is_the_book_of_that_day_at_the_prices_of_that_day() {
     let mut g = gateway(&small());
-    // Before anything was there, nothing was.
-    assert_eq!(nav_on(&mut g, "2025-01-01")["nav"], "0.00");
+    // What was held before the books open is not in them.
+    assert_eq!(
+        refused(&mut g, Tool::Nav, &json!({ "on": "2025-01-01" })),
+        "the books open on 2025-01-02, and no day before it can be valued"
+    );
     let opened = nav_on(&mut g, "2025-01-02");
     assert_eq!(
         (&opened["nav"], &opened["cash"], &opened["holdings"]),
@@ -508,4 +511,161 @@ fn the_office_file_gives_one_price_a_day_and_hands_in_no_values() {
     let (place, why) = at(&handed);
     assert_eq!(place, "office.clients[0].valuations.known");
     assert!(why.starts_with("values are no longer handed in"), "{why}");
+}
+
+fn fixture_gateway() -> Gateway {
+    let (world, setup) = fixture::office();
+    let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, 1);
+    let mut g = Gateway::new(world, grant, Policy::shipped(), &KEYS);
+    g.resume_book(&setup, &[]).unwrap();
+    g
+}
+
+#[test]
+fn units_a_split_made_are_not_valued_at_the_price_from_before() {
+    let mut g = fixture_gateway();
+    // Two for one on the second of February: 150 shares become 300.
+    let reading = json!({
+        "kind": "split", "currency": "EUR", "isin": "DE000RHW0017", "from": 1, "to": 2,
+        "price": "60.00", "cash_in_lieu": "0.00", "effective": "2026-02-02",
+    });
+    let proposal = json!({ "id": 1, "reading": reading, "second_reading": reading });
+    assert_eq!(
+        ask(&mut g, Tool::ProposeBooking, &proposal)["status"],
+        "reserved"
+    );
+    g.decide(1, &ben(), true, true)
+        .expect("an adviser may post it");
+
+    // The day before is what it was, and from the split on nothing is
+    // said until the share has a price again: 300 at 120.00 would be
+    // 18,000.00 that nobody has.
+    assert_eq!(nav_on(&mut g, "2026-02-01")["nav"], "408952.96");
+    let why = "Rheinwerk AG was split on 2026-02-02 and has no price for that day or since, so 2026-02-10 cannot be valued";
+    assert_eq!(
+        refused(&mut g, Tool::Nav, &json!({ "on": "2026-02-10" })),
+        why
+    );
+    g.receive_prices(&prices(&["2026-02-05;DE000ALP0012;EUR;45.50"]))
+        .unwrap();
+    let year = refused(&mut g, Tool::Performance, &json!({}));
+    assert!(
+        year.starts_with("Rheinwerk AG was split on 2026-02-02"),
+        "{year}"
+    );
+
+    g.receive_prices(&prices(&["2026-02-03;DE000RHW0017;EUR;60.00"]))
+        .unwrap();
+    assert_eq!(
+        refused(&mut g, Tool::Nav, &json!({ "on": "2026-02-02" })),
+        why.replace("2026-02-10", "2026-02-02")
+    );
+    assert_eq!(nav_on(&mut g, "2026-02-10")["nav"], "408952.96");
+    assert_eq!(
+        ask(&mut g, Tool::Performance, &json!({ "from": "2026-02-03" }))["return_percent"],
+        "0.00"
+    );
+}
+
+#[test]
+fn cash_at_two_banks_is_worth_on_the_last_day_what_it_is_worth_now() {
+    // 100.01 dollars at each of two banks, at half a euro to the dollar:
+    // each is 50.00 on its own, half to even, and both at once would be
+    // 100.01.
+    let file = json!({
+        "laicai_office": 1, "as_of": "2025-01-02",
+        "custodians": [{ "id": 1, "name": "Nordsee Privatbank" }, { "id": 2, "name": "Limmat Bank" }],
+        "fx": [{ "from": "USD", "to": "EUR", "rate": "0.50" }],
+        "clients": [{
+            "cell": 1, "name": "Familie Sommerfeld", "base": "EUR",
+            "custody": [
+                { "at": 1, "cash": { "USD": "100.01" } },
+                { "at": 2, "cash": { "USD": "100.01" } },
+            ],
+        }],
+    })
+    .to_string();
+    let mut g = gateway(&file);
+    let now = ask(&mut g, Tool::Nav, &json!({}));
+    assert_eq!(now["nav"], "100.00");
+    assert_eq!(bare(nav_on(&mut g, "2030-01-01")), now);
+    assert_eq!(ask(&mut g, Tool::Custody, &json!({}))["total"], now["nav"]);
+}
+
+#[test]
+fn a_booking_dated_before_the_books_open_does_not_move_where_a_return_begins() {
+    let mut g = fixture_gateway();
+    let before = [
+        ask(&mut g, Tool::Performance, &json!({ "values": true })),
+        ask(
+            &mut g,
+            Tool::Performance,
+            &json!({ "method": "modified_dietz" }),
+        ),
+    ];
+    // A call the fund made the summer before, entered late.
+    let call = json!({
+        "kind": "capital_call", "fund": 40, "currency": "EUR",
+        "amount": "2500.00", "effective": "2024-06-03",
+    });
+    let proposal = json!({ "id": 1, "reading": call, "second_reading": call });
+    assert_eq!(
+        ask(&mut g, Tool::ProposeBooking, &proposal)["status"],
+        "reserved"
+    );
+    g.decide(1, &ben(), true, true)
+        .expect("an adviser may post it");
+
+    let after = ask(&mut g, Tool::Performance, &json!({ "values": true }));
+    assert_eq!(after["from"], "2025-01-02");
+    assert_eq!(after["valuations"], 5);
+    // Every day is 2,500.00 lower, the first too, so nothing was lost.
+    assert_eq!(after["values"][0]["value"], "406200.00");
+    assert_eq!(after["values"][4]["value"], "406452.96");
+    let dietz = ask(
+        &mut g,
+        Tool::Performance,
+        &json!({ "method": "modified_dietz" }),
+    );
+    assert_eq!(dietz["return_percent"], before[1]["return_percent"]);
+    assert_eq!(after["return_percent"], before[0]["return_percent"]);
+}
+
+#[test]
+fn only_a_figure_that_changed_is_shown_as_restated() {
+    // The client was told three figures: one for a day before the books
+    // open, the opening day's without the money that came that day, and
+    // one that is right.
+    let told = r#""base":"EUR","valuations":{"flows_at":"close","reported":[
+        {"date":"2024-12-31","value":"1950.00"},
+        {"date":"2025-01-02","value":"2000.00"},
+        {"date":"2025-01-10","value":"2100.00"}]}"#;
+    let file = small().replace(r#""base":"EUR""#, told);
+    let mut g = gateway(&file);
+    let year = ask(&mut g, Tool::Performance, &json!({}));
+    assert!(year.get("restated").is_none(), "{year}");
+    // Told of a period that starts on a day money came, the money counts.
+    let later = ask(&mut g, Tool::Performance, &json!({ "from": "2025-01-10" }));
+    assert!(later.get("restated").is_none(), "{later}");
+    let wrong = file.replace(r#""value":"2100.00""#, r#""value":"2100.00","flow":"5.00""#);
+    let year = ask(&mut gateway(&wrong), Tool::Performance, &json!({}));
+    assert_eq!(year["restated"][0]["date"], "2025-01-10", "{year}");
+}
+
+#[test]
+fn the_same_prices_written_another_way_are_the_same_file() {
+    let mut g = gateway(&small());
+    let first = "date;isin;currency;price\n2025-02-03;DE000RHW0017;EUR;130.00\n2025-02-03;US00ATLAS005;USD;55.00\n";
+    g.receive_prices(first).unwrap();
+    g.receive_prices(&prices(&["2025-02-03;DE000RHW0017;EUR;131.00"]))
+        .unwrap();
+    // The vendor sends the first day again: other line ends, another
+    // order, commas, a decimal written out further.
+    let resent = "Date,ISIN,Currency,Price\r\n2025-02-03,us00atlas005,USD,55.0\r\n2025-02-03,DE000RHW0017,EUR,130.000\r\n";
+    let again = g.receive_prices(resent).unwrap();
+    assert_eq!((again.added, again.corrected, again.new), (0, 0, false));
+    assert_eq!(
+        nav_on(&mut g, "2025-02-03")["positions"][0]["value"],
+        "1310.00"
+    );
 }
