@@ -281,6 +281,18 @@ in the file, its last entry included, stops the restart.
 `a_torn_tail_is_cut_back_to_the_last_promise`,
 `no_flipped_bit_in_an_archive_is_taken_for_a_crash`
 
+**E6a. A signature need not be checked twice, a byte is always checked.**
+The log records its own digest now and then. A restart that finds the
+bytes up to there unchanged does not go over their signatures again; it
+still hashes every one of them, and audits what follows in full. When
+anything does not add up, everything is audited. `verify-log`, a witness
+and `follow` take nobody's word and check every signature.
+`seal`: `a_vouched_archive_gives_the_log_a_full_audit_gives`,
+`no_flipped_bit_in_a_vouched_archive_is_missed`,
+`what_counts_is_that_the_bytes_are_the_ones_vouched_for`,
+`an_auditor_does_not_take_the_notarys_word` · `sim`:
+`a_long_log_records_its_own_digest_and_still_shows_any_damage`
+
 **E7. Refusals are on the record.** A refused call is logged and signed
 like an answer, under a key no other refusal shares.
 `wire`: `a_refusal_is_on_the_record_and_a_restart_keeps_it`
@@ -425,9 +437,11 @@ lost end from a crash; D9 can.
 `book`: `no_flipped_bit_anywhere_is_taken_for_a_crash` (every bit of three
 journals), `a_crash_at_any_byte_keeps_what_was_whole_and_opens`,
 `blocks_reserved_and_never_written_are_a_crash`,
-`any_sectors_of_a_write_into_zeroed_space_may_be_missing`,
-`no_group_holds_a_sector_of_zeros` (every
-combination), `a_record_that_could_pass_for_a_crash_is_not_written`, `damage_in_front_of_zeroed_space_is_no_crash`,
+`any_sectors_of_a_write_into_zeroed_space_may_be_missing` (every
+combination),
+`packed_rows_that_are_nearly_all_zeros_do_not_pass_for_a_crash`,
+`a_record_that_could_pass_for_a_crash_is_not_written`,
+`damage_in_front_of_zeroed_space_is_no_crash`,
 `a_sector_lost_behind_a_later_batch_is_no_crash`,
 `what_is_left_of_a_later_batch_is_not_taken_for_the_rest_of_a_torn_one`,
 `a_journal_file_is_zeroed_ahead_and_reads_back`,
@@ -480,10 +494,18 @@ in all three formats and archives in both are kept in the repository.
 The journals must replay to the same book digest and stand at the same
 position, and the archives must audit to the same signed heads. Today's
 writer must still produce the newest of each byte for byte, and a file
-begun in an older format goes on in the newest.
+begun in an older format goes on in the newest. A digest of a command that
+the log keeps comes out the same in every version. History on disk is the
+exception: it can be made from the journal, so what an earlier format has
+is not read but built again. The old files stay until the new ones count, and
+if the journal does not read, nothing of them has been touched.
 `book`: `a_journal_from_the_first_release_opens_to_the_same_book`,
 `all_formats_of_one_history_are_at_one_position`,
 `todays_writer_still_writes_the_same_bytes`,
+`packed_batches_are_written_as_ever_and_read_back_as_given`,
+`a_journal_is_carried_on_from_where_an_earlier_version_left_it`,
+`a_digest_of_a_command_is_the_same_in_every_version`,
+`history_from_an_earlier_release_is_built_again`,
 `a_journal_of_an_earlier_release_is_carried_on_in_todays_format` · `seal`:
 `an_archive_from_the_first_release_still_audits`,
 `todays_writer_still_writes_the_second_formats_bytes`,
@@ -521,7 +543,9 @@ and the copy left as it was. Copies of both files open together.
 `a_standby_copy_of_both_files_can_be_served_from`
 
 **D8. An account's totals are the sum of its recorded movements.** The
-book's self-check walks each account's history and compares.
+book's self-check walks each account's history and compares, and holds
+every movement to the one it names as the account's last before it, which is
+the way a statement goes.
 `book`: `invariants_hold_and_replay_is_exact`,
 `every_history_of_four_commands_agrees_with_the_rules_told_plainly` · `sim`: every tick
 
@@ -551,7 +575,8 @@ not to how often they changed.
 `no_flipped_bit_is_answered_from`,
 `a_restart_reads_the_accounts_and_not_their_history`,
 `however_many_read_the_accounts_they_read_the_same`,
-`rows_come_back_as_they_were`,
+`plain_rows_come_back`, `threaded_rows_come_back`,
+`no_bytes_are_too_strange_to_look_at`,
 `history_being_cleared_when_the_machine_dies_still_opens` · `laicai`:
 `a_running_server_moves_its_history_to_the_disk` · `sim`
 
@@ -562,7 +587,8 @@ history again from the journal, and a journal cut short is refused whatever
 history lies beside it, also if zeros take the place of its end. An adopted
 journal starts afresh: what the log named before it counts no more. What the journal holds *before* the checkpoint is
 not read at a restart, so damage there does not stop one;
-`laicai check-journal` reads all of it.
+`laicai check-journal` reads all of it. The first start after an upgrade
+that changes the format of history does read it, and stops at such damage.
 `book`: `a_checkpoint_counts_from_when_it_is_published`,
 `zeros_where_the_journal_was_are_not_where_a_checkpoint_left_it` · `sim`:
 `what_the_log_named_before_a_journal_was_adopted_no_longer_counts`,

@@ -524,10 +524,9 @@ impl Disk {
             };
             format!("{}: {e}", path.unwrap_or_default())
         })?;
-        if resumed.rebuilt {
+        if let Some(why) = resumed.rebuilt {
             eprintln!(
-                "laicai: {}: the log does not name this history, so it was built again from \
-                 the journal",
+                "laicai: {}: {why}, so it was built again from the journal",
                 past.unwrap_or_default()
             );
         }

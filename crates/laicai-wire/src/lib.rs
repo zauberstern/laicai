@@ -28,6 +28,7 @@ pub mod proxy;
 pub mod restart;
 pub mod rpc;
 pub mod tools;
+pub mod wait;
 pub mod world;
 
 pub use gateway::{Gateway, Keys, Refusal, Session, verify_result};

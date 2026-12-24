@@ -11,7 +11,7 @@ use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_seal::archive::{self, Frame};
 use laicai_sim::fixture::{self, ADLER};
 use laicai_wire::past::statement;
-use laicai_wire::restart::{History, RestartError, Resumed, restart};
+use laicai_wire::restart::{History, Rebuilt, RestartError, Resumed, restart};
 use laicai_wire::{Gateway, Keys, World, office};
 use serde_json::{Value, json};
 
@@ -162,11 +162,64 @@ fn day(cents: u64) -> Office {
 fn a_restart_begins_at_the_last_checkpoint_the_log_names() {
     let office = day(1_000);
     let (again, up) = start(&office.log, office.journal(), office.files(), false).unwrap();
-    assert!(!up.rebuilt);
+    assert!(up.rebuilt.is_none());
     let all = office.journal.position().commands;
     assert!(up.begun.position.commands > all / 2, "{:?}", up.begun);
     assert_eq!(again.digest(), office.digest());
     assert_eq!(again.log, office.log, "nothing was amiss");
+}
+
+/// The log says of itself what it came to, so that a restart need not check
+/// every signature it ever made. It may not miss anything for that.
+#[test]
+fn a_long_log_records_its_own_digest_and_still_shows_any_damage() {
+    let mut office = day(1_000);
+    for _ in 0..1100 {
+        office.gateway.call(Tool::Nav, &json!({})).unwrap();
+        office.flush();
+    }
+    let sums = |log: &[u8]| {
+        archive::frames(log)
+            .filter_map(|frame| match frame.unwrap() {
+                (at, Frame::Entry { payload, .. }) => Some((at, payload)),
+                (_, Frame::Head { .. }) => None,
+            })
+            .filter_map(|(at, payload)| {
+                let event: Value = serde_json::from_slice(payload).ok()?;
+                let sum = event.get("log")?;
+                let digest = sum["digest"].as_str()?.to_owned();
+                Some((at, sum["bytes"].as_u64()?, digest))
+            })
+            .collect::<Vec<_>>()
+    };
+    let recorded = sums(&office.log);
+    assert_eq!(recorded.len(), 1);
+    let (at, bytes, digest) = &recorded[0];
+    assert_eq!(*bytes, *at as u64);
+    let mut written = archive::Written::default();
+    written.add(&office.log[..*at]);
+    assert_eq!(written.so_far().digest.to_hex(), *digest);
+
+    // The digest goes on over a restart where it left off.
+    let (mut again, _) = start(&office.log, office.journal(), office.files(), false).unwrap();
+    assert_eq!(again.log, office.log);
+    for _ in 0..1100 {
+        again.gateway.call(Tool::Nav, &json!({})).unwrap();
+        again.flush();
+    }
+    let recorded = sums(&again.log);
+    assert_eq!(recorded.len(), 2);
+    let (at, _, digest) = &recorded[1];
+    let mut written = archive::Written::default();
+    written.add(&again.log[..*at]);
+    assert_eq!(written.so_far().digest.to_hex(), *digest);
+
+    for at in (0..again.log.len()).step_by(again.log.len() / 40) {
+        let mut damaged = again.log.clone();
+        damaged[at] ^= 4;
+        let up = start(&damaged, again.journal(), again.files(), false);
+        assert!(matches!(up, Err(RestartError::Log(_))), "byte {at}");
+    }
 }
 
 #[test]
@@ -175,12 +228,12 @@ fn history_nobody_vouched_for_is_built_again_from_the_journal() {
     assert_ne!(office.digest(), other.digest());
     // Sound in itself, of the same office, and not what these books say.
     let (mut again, up) = start(&office.log, office.journal(), other.files(), false).unwrap();
-    assert!(up.rebuilt);
+    assert_eq!(up.rebuilt, Some(Rebuilt::Unnamed));
     assert_eq!(again.digest(), office.digest());
     // What was built instead is on the record, and good for the next time.
     again.book(50, 100);
     let (last, up) = start(&again.log, again.journal(), again.files(), false).unwrap();
-    assert!(!up.rebuilt);
+    assert!(up.rebuilt.is_none());
     assert_eq!(last.digest(), again.digest());
 }
 
@@ -190,7 +243,7 @@ fn history_that_is_gone_is_built_again_and_the_log_names_it() {
     // In other pieces than before, so it is not the one the log knows.
     let (again, up) =
         start_sized(3, &office.log, office.journal(), MemFiles::default(), false).unwrap();
-    assert!(!up.rebuilt, "there was none to do again");
+    assert!(up.rebuilt.is_none(), "there was none to do again");
     assert_eq!(again.digest(), office.digest());
     let checkpoint = again.gateway.books().published().unwrap();
     assert!(named(&again.log).ends_with(&[checkpoint.to_hex()]));
@@ -201,7 +254,7 @@ fn a_journal_taken_as_it_is_brings_its_own_history() {
     let (office, other) = (day(1_000), day(2_000));
     // Restored from a copy: other books, and the history of these.
     let (again, up) = start(&office.log, other.journal(), office.files(), true).unwrap();
-    assert!(up.rebuilt);
+    assert_eq!(up.rebuilt, Some(Rebuilt::Unnamed));
     assert_eq!(again.digest(), other.digest());
     let (last, _) = start(&again.log, again.journal(), again.files(), false).unwrap();
     assert_eq!(last.digest(), other.digest());
@@ -221,7 +274,7 @@ fn what_the_log_named_before_a_journal_was_adopted_no_longer_counts() {
     .unwrap();
     // The history of the books before is still lying there.
     let (again, up) = start(&adopted.log, adopted.journal(), office.files(), false).unwrap();
-    assert!(up.rebuilt);
+    assert_eq!(up.rebuilt, Some(Rebuilt::Unnamed));
     assert_eq!(again.digest(), other.digest());
 }
 

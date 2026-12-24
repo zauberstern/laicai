@@ -59,6 +59,14 @@ to exactly one, refuses a fund that holds itself and fingerprints the
 result. It was 1.86 s the first time this was run, and a third of that
 went on the day; there is more to find.
 
+Some of it has been found since ([decision
+0032](decisions/0032-where-laicai-still-lost.md)). laicai now goes through
+the graph a level at a time on every core, with the same result to the bit.
+The filings could not be fetched on the machine where that was measured, so
+the table below is still the old build's. On an invented market of the same
+size, on four shared cores, the old build took 3.4 s, DuckDB 3.1 s and the
+new one 0.55 s.
+
 | | laicai | DuckDB | SQLite | PostgreSQL |
 |---|---:|---:|---:|---:|
 | One client, median | 282 µs | 4.87 ms · ×17.30 (16.86 to 17.58) | 2.30 ms · ×8.17 (8.06 to 8.22) | 9.40 ms · ×33.40 (32.43 to 34.03) |
@@ -115,34 +123,34 @@ native client.
 
 | | laicai | TigerBeetle | TigerBeetle, 4 clients | SQLite | PostgreSQL |
 |---|---:|---:|---:|---:|---:|
-| A million accounts, full batches | 1,458,815 /s | 225,351 /s · ×6.47 (6.22 to 6.76) | 224,035 /s · ×6.51 (6.23 to 6.83) | 153,887 /s · ×9.48 (8.98 to 9.81) | 105,024 /s · ×13.89 (13.51 to 14.33) |
-| the same, history on disk | 917,329 /s | ×4.07 (3.7 to 4.31) | ×4.09 (3.7 to 4.35) | ×5.96 (5.36 to 6.28) | ×8.73 (7.98 to 9.19) |
-| Ten thousand accounts, full batches | 2,507,650 /s | 872,814 /s · ×2.87 (2.56 to 2.99) | 943,818 /s · ×2.66 (2.43 to 2.74) | 1,369,568 /s · ×1.83 (1.7 to 1.89) | 319,559 /s · ×7.85 (7.28 to 8.14) |
-| the same, history on disk | 1,445,611 /s | ×1.66 (1.51 to 1.75) | ×1.53 (1.45 to 1.6) | ×1.06 (1.03 to 1.11) | ×4.52 (4.39 to 4.78) |
-| Batches of a hundred | 1,077,394 /s | 158,649 /s · ×6.79 (6.23 to 7.24) | 175,314 /s · ×6.15 (5.75 to 6.45) | 303,895 /s · ×3.55 (3.27 to 3.7) | 117,648 /s · ×9.16 (8.57 to 9.75) |
-| the same, history on disk | 887,081 /s | ×5.59 (5.17 to 6.15) | ×5.06 (4.72 to 5.48) | ×2.92 (2.71 to 3.18) | ×7.54 (7.04 to 8.28) |
-| One transfer at a time | 25,356 /s | 4,300 /s · ×5.9 (5.64 to 6.4) | 4,386 /s · ×5.78 (5.51 to 6.48) | 14,984 /s · ×1.69 (1.6 to 1.82) | 6,161 /s · ×4.12 (3.88 to 4.57) |
-| the same, history on disk | 25,383 /s | ×5.9 (5.67 to 6.39) | ×5.79 (5.55 to 6.49) | ×1.69 (1.6 to 1.82) | ×4.12 (3.89 to 4.53) |
-| Slowest full batch in a hundred, a million accounts | 7.3 ms | 53 ms · ×7.21 (6.14 to 8.22) | 191 ms · ×26.12 (21.82 to 30.01) | 79 ms · ×10.78 (9.09 to 12.19) | 138 ms · ×18.95 (15.91 to 21.32) |
-| the same, history on disk | 21 ms | ×2.51 (2.29 to 2.74) | ×9.1 (8.33 to 9.97) | ×3.76 (3.39 to 4.06) | ×6.6 (6.03 to 7.06) |
-| Ten thousand accounts | 4.2 ms | 19 ms · ×4.6 (4.1 to 4.79) | 68 ms · ×16.23 (14.89 to 17.36) | 9.3 ms · ×2.23 (2.1 to 2.36) | 37 ms · ×8.93 (8.44 to 10.41) |
-| the same, history on disk | 17 ms | ×1.15 (0.91 to 1.33), tie | ×4.06 (3.32 to 4.71) | ×0.56 (0.45 to 0.65), **slower** | ×2.23 (1.79 to 2.68) |
-| Batches of a hundred | 210 µs | 11 ms · ×54.21 (52.27 to 67.09) | 16 ms · ×76.58 (73.19 to 94.99) | 840 µs · ×4 (3.69 to 4.99) | 1.5 ms · ×7.03 (6.89 to 8.79) |
-| the same, history on disk | 547 µs | ×20.85 (20.1 to 22.28) | ×29.45 (27.76 to 31.45) | ×1.54 (1.42 to 1.68) | ×2.7 (2.65 to 2.9) |
-| One at a time | 93 µs | 1.5 ms · ×15.91 (14.14 to 17.5) | 2.8 ms · ×30.08 (27.04 to 34.76) | 193 µs · ×2.06 (1.75 to 2.38) | 316 µs · ×3.38 (2.75 to 4.11) |
-| the same, history on disk | 92 µs | ×16.22 (14.68 to 17.87) | ×30.68 (27.59 to 35.12) | ×2.1 (1.79 to 2.43) | ×3.45 (2.73 to 4.19) |
-| Killed, and answering again | 1.5 s | 15 s · ×9.43 (7.54 to 12.24) | 14 s · ×8.81 (7.47 to 11.66) | 5.1 ms · ×0.0033 (0.0029 to 0.0035), **slower** | 6.1 s · ×3.92 (3.76 to 4.04) |
-| the same, history on disk | 431 ms | ×33.83 (25.47 to 44.21) | ×31.61 (24.23 to 43.66) | ×0.012 (0.0097 to 0.013), **slower** | ×14.08 (12.17 to 15.45) |
-| On the disk after two million transfers | 258 MB, or 1,403 MB with history on disk | 3,488 MB | 3,564 MB | 84 MB | 1,189 MB |
+| A million accounts, full batches | 1,607,550 /s | 231,949 /s · ×6.93 (6.82 to 7.09) | 227,411 /s · ×7.07 (6.94 to 7.23) | 161,342 /s · ×9.96 (9.37 to 10.2) | 105,120 /s · ×15.3 (15.2 to 15.5) |
+| the same, history on disk | 1,268,806 /s | ×5.47 (5.35 to 5.6) | ×5.58 (5.45 to 5.71) | ×7.86 (7.38 to 8.06) | ×12.1 (11.8 to 12.2) |
+| Ten thousand accounts, full batches | 2,961,265 /s | 946,326 /s · ×3.13 (3.02 to 3.23) | 997,612 /s · ×2.97 (2.83 to 3.07) | 1,387,607 /s · ×2.13 (2.07 to 2.18) | 324,614 /s · ×9.12 (8.86 to 9.32) |
+| the same, history on disk | 2,287,508 /s | ×2.42 (2.27 to 2.5) | ×2.29 (2.14 to 2.38) | ×1.65 (1.56 to 1.7) | ×7.05 (6.66 to 7.24) |
+| Batches of a hundred | 1,421,149 /s | 164,750 /s · ×8.63 (8.4 to 8.97) | 185,345 /s · ×7.67 (7.4 to 8.11) | 316,704 /s · ×4.49 (4.27 to 4.69) | 116,032 /s · ×12.2 (11.8 to 12.9) |
+| the same, history on disk | 1,281,644 /s | ×7.78 (7.5 to 7.98) | ×6.91 (6.61 to 7.26) | ×4.05 (3.83 to 4.2) | ×11.1 (10.5 to 11.6) |
+| One transfer at a time | 27,733 /s | 4,494 /s · ×6.17 (5.91 to 7.66) | 4,748 /s · ×5.84 (5.63 to 7.26) | 18,568 /s · ×1.49 (1.33 to 1.87) | 6,334 /s · ×4.38 (4.2 to 5.43) |
+| the same, history on disk | 27,423 /s | ×6.1 (5.84 to 7.15) | ×5.78 (5.54 to 6.73) | ×1.48 (1.31 to 1.73) | ×4.33 (4.13 to 5.04) |
+| Slowest full batch in a hundred, a million accounts | 6.0 ms | 52 ms · ×8.6 (8.15 to 8.98) | 189 ms · ×31.4 (29.7 to 32.1) | 62 ms · ×10.3 (9.78 to 11.2) | 142 ms · ×23.7 (22.4 to 24.1) |
+| the same, history on disk | 17 ms | ×3.04 (2.92 to 3.44) | ×11.1 (10.6 to 12.4) | ×3.65 (3.5 to 4.21) | ×8.37 (8.03 to 9.4) |
+| Ten thousand accounts | 3.5 ms | 18 ms · ×5.07 (4.49 to 5.4) | 64 ms · ×18.2 (16 to 19.6) | 8.9 ms · ×2.53 (2.24 to 2.69) | 35 ms · ×9.91 (8.72 to 10.9) |
+| the same, history on disk | 12 ms | ×1.53 (1.33 to 1.64) | ×5.47 (4.76 to 5.9) | ×0.76 (0.66 to 0.82), **slower** | ×2.99 (2.6 to 3.27) |
+| Batches of a hundred | 150 µs | 11 ms · ×76.3 (65.8 to 86.5) | 15 ms · ×103 (88.3 to 115) | 790 µs · ×5.26 (4.31 to 5.83) | 1.6 ms · ×10.5 (8.92 to 12.8) |
+| the same, history on disk | 186 µs | ×61.7 (54.5 to 70.6) | ×83.2 (72.1 to 94.1) | ×4.26 (3.57 to 4.77) | ×8.47 (7.31 to 10.4) |
+| One at a time | 70 µs | 1.4 ms · ×20.7 (19 to 22.4) | 2.6 ms · ×37.3 (34.2 to 40.8) | 139 µs · ×2 (1.77 to 2.21) | 251 µs · ×3.6 (3.3 to 3.95) |
+| the same, history on disk | 75 µs | ×19.2 (18.2 to 21.1) | ×34.8 (32.7 to 38.2) | ×1.86 (1.67 to 2.07) | ×3.35 (3.16 to 3.69) |
+| Killed, and answering again | 1.4 s | 13 s · ×9.16 (7.96 to 10.9) | 13 s · ×9.23 (8.71 to 10.7) | 4.9 ms · ×0.0035 (0.0034 to 0.0037), **slower** | 5.9 s · ×4.18 (4.11 to 4.43) |
+| the same, history on disk | 196 ms | ×66 (57.3 to 78.3) | ×66.6 (62.6 to 77.1) | ×0.025 (0.024 to 0.026), **slower** | ×30.2 (29.5 to 31.9) |
+| On the disk after two million transfers | 19 MB, or 143 MB with history on disk | 3,487 MB | 3,546 MB | 84 MB | 1,189 MB |
 
 Medians of ten rounds after one thrown away. A ratio is the other
 engine's time over laicai's with its 95% interval, so above one means
 laicai was faster. Each is an exact Mann-Whitney test of ten rounds
-against ten. There are 128 such comparisons in
+against ten. There are 144 such comparisons in
 [`race.json`](bench/race.json), so the p values are corrected for all of
 them (Holm), and "tie" means the corrected p is above 0.05. laicai posts
 more transfers a second than every other engine on every workload, both
-ways; the weakest of those 32 results has a corrected p of 0.0015. Batch
+ways; the weakest of those 32 results has a corrected p of 0.0016. Batch
 times with four clients include waiting behind the other three.
 
 **Read this before the ratios.** They do not say laicai is a better
@@ -166,18 +174,25 @@ database than TigerBeetle, because the two are not doing the same work.
 
 **Where laicai loses.**
 
-- *Restart, to SQLite.* SQLite answers in 5.1 ms, because it reads only
-  what it is asked for. laicai replays its history and takes 1.5 s, or with
-  history on disk reads every account and takes 0.43 s. The second follows
+- *Restart, to SQLite.* SQLite answers in 4.9 ms, because it reads only
+  what it is asked for. laicai replays its history and takes 1.4 s, or with
+  history on disk reads every account and takes 0.2 s. The second follows
   from keeping all accounts in memory, and tuning will not remove it.
 - *Pauses on a hot book, with history on disk.* The slowest batch in a
-  hundred takes 17 ms, against 9.3 ms for SQLite and a tie with
-  TigerBeetle. At full speed the threads that write history cannot keep up
-  on four cores, and now and then a batch waits for them.
-- *Disk space.* SQLite needs a third of the room, and a seventeenth of what
-  laicai needs with history on disk.
+  hundred takes 12 ms, against 8.9 ms for SQLite. At full speed the threads
+  that write history cannot keep up on four cores, and now and then a batch
+  waits for them.
+- *Disk space, with history on disk.* 143 MB against 84 for SQLite, which
+  has no index for statements here. Without that history laicai needs 19 MB.
+  Invented transfers are kind to it, because they pack well; real ones take
+  more, as the next section shows.
 
-**What changed.** An earlier run of this race had laicai level with SQLite
+**What changed.** The table is from the build of [decision
+0032](decisions/0032-where-laicai-still-lost.md). The same race the day
+before had laicai's history on disk at 917,000 transfers a second between a
+million accounts, 431 ms to restart and 1,403 MB.
+
+A run before that had laicai level with SQLite
 on hot accounts and single transfers, and slower than three of the four on
 pauses. [Decision 0030](decisions/0030-five-upgrades-chosen-by-measurement.md)
 says what was done about it and what each part was predicted to do. The old
@@ -252,51 +267,53 @@ of 8,189:
 
 | | Transfers a second | Slowest batch in a hundred | Killed, and answering again | A statement | On the disk |
 |---|---:|---:|---:|---:|---:|
-| laicai | 1,788,240 | 8.3 ms | 5.6 s | 1.2 µs | 205 MB |
-| laicai, history on disk | 1,608,642 | 15 ms | 388 ms | 21 µs | 998 MB |
-| laicai, behind a socket | 1,550,857 | 15 ms | 392 ms | 27 µs | 1,003 MB |
-| TigerBeetle | 368,779 | 41 ms | 22 s | 701 µs | 15,463 MB |
-| TigerBeetle, 4 clients | 355,729 | 161 ms | 22 s | 736 µs | 15,572 MB |
-| SQLite | 223,991 | 54 ms | 1.2 ms | no index | 322 MB |
-| SQLite, indexed | 63,842 | 177 ms | 5.7 ms | 20 µs | 698 MB |
-| PostgreSQL | 222,863 | 51 ms | 14 s | no index | 3,862 MB |
-| PostgreSQL, indexed | 116,259 | 91 ms | 27 s | 66 µs | 6,297 MB |
+| laicai | 1,719,999 | 7.7 ms | 6.1 s | 1.3 µs | 121 MB |
+| laicai, history on disk | 1,336,518 | 17 ms | 257 ms | 6.7 µs | 640 MB |
+| laicai, behind a socket | 1,292,622 | 18 ms | 267 ms | 12 µs | 642 MB |
+| TigerBeetle | 325,906 | 46 ms | 22 s | 724 µs | 15,468 MB |
+| TigerBeetle, 4 clients | 316,704 | 185 ms | 24 s | 769 µs | 15,529 MB |
+| SQLite | 200,999 | 61 ms | 1.7 ms | no index | 322 MB |
+| SQLite, indexed | 57,737 | 209 ms | 6.3 ms | 21 µs | 698 MB |
+| PostgreSQL | 207,774 | 61 ms | 14 s | no index | 3,862 MB |
+| PostgreSQL, indexed | 105,454 | 119 ms | 27 s | 77 µs | 6,297 MB |
 
 How many times as fast **laicai behind a socket** is, with 95% intervals:
 
 | | Transfers a second | Slowest batch in a hundred | Killed, and answering again | A statement |
 |---|---:|---:|---:|---:|
-| TigerBeetle | ×4.2 (3.9 to 4.6) | ×2.7 (2.5 to 3.1) | ×57 (50 to 63) | ×26 (21 to 28) |
-| TigerBeetle, 4 clients | ×4.4 (4.0 to 4.7) | ×11 (10.0 to 12) | ×57 (51 to 63) | ×28 (22 to 30) |
-| SQLite | ×6.9 (6.2 to 7.4) | ×3.6 (3.3 to 4.2) | ×0.0032 (0.0029 to 0.0036), **slower** | no index |
-| SQLite, indexed | ×24 (22 to 26) | ×12 (11 to 13) | ×0.015 (0.013 to 0.017), **slower** | ×0.74 (0.6 to 0.8), **slower** |
-| PostgreSQL | ×7.0 (6.3 to 7.4) | ×3.4 (3.2 to 4.0) | ×35 (32 to 38) | no index |
-| PostgreSQL, indexed | ×13 (12 to 14) | ×6.1 (5.6 to 8.2) | ×68 (63 to 71) | ×2.5 (1.9 to 2.7) |
+| TigerBeetle | ×4.0 (3.7 to 4.4) | ×2.6 (2.5 to 2.9) | ×82 (74 to 89) | ×59 (30 to 66) |
+| TigerBeetle, 4 clients | ×4.1 (3.7 to 4.5) | ×11 (9.6 to 11) | ×88 (77 to 99) | ×63 (32 to 69) |
+| SQLite | ×6.4 (5.8 to 7.1) | ×3.5 (3.3 to 3.8) | ×0.0063 (0.0053 to 0.01), **slower** | no index |
+| SQLite, indexed | ×22 (21 to 25) | ×12 (11 to 12) | ×0.024 (0.021 to 0.026), **slower** | ×1.7 (0.87 to 1.8), tie |
+| PostgreSQL | ×6.2 (5.9 to 7.0) | ×3.5 (3.2 to 3.8) | ×53 (48 to 60) | no index |
+| PostgreSQL, indexed | ×12 (11 to 13) | ×6.8 (6.3 to 7.1) | ×102 (92 to 111) | ×6.2 (3.0 to 6.8) |
 
 Small batches, in transfers a second, against the same laicai:
 
 | | Batches of a hundred | One at a time |
 |---|---:|---:|
-| laicai | 1,402,928 | 24,227 |
-| laicai, history on disk | 1,239,215 | 24,983 |
-| laicai, behind a socket | 890,120 | 13,881 |
-| TigerBeetle | 87,434 · ×10 (9.8 to 11) | 4,173 · ×3.3 (3.1 to 3.7) |
-| TigerBeetle, 4 clients | 91,640 · ×9.7 (9.4 to 10) | 4,366 · ×3.2 (3.0 to 3.5) |
-| SQLite | 283,413 · ×3.1 (3.0 to 3.3) | 16,039 · ×0.87 (0.8 to 0.96), **slower** |
-| SQLite, indexed | 73,628 · ×12 (11 to 12) | 14,322 · ×0.97 (0.91 to 1.1), tie |
-| PostgreSQL | 138,615 · ×6.4 (6.1 to 6.7) | 6,217 · ×2.2 (2.1 to 2.5) |
-| PostgreSQL, indexed | 96,938 · ×9.2 (8.7 to 9.6) | 6,098 · ×2.3 (2.1 to 2.5) |
+| laicai | 1,249,605 | 24,598 |
+| laicai, history on disk | 1,127,554 | 23,807 |
+| laicai, behind a socket | 889,123 | 15,732 |
+| TigerBeetle | 80,738 · ×11 (10 to 11) | 3,769 · ×4.2 (4.0 to 4.6) |
+| TigerBeetle, 4 clients | 85,814 · ×10 (9.8 to 11) | 3,905 · ×4.0 (3.8 to 4.5) |
+| SQLite | 264,645 · ×3.4 (3.2 to 3.6) | 14,564 · ×1.1 (1.0 to 1.2) |
+| SQLite, indexed | 67,947 · ×13 (12 to 14) | 12,676 · ×1.2 (1.2 to 1.4) |
+| PostgreSQL | 128,849 · ×6.9 (6.3 to 7.2) | 5,485 · ×2.9 (2.8 to 3.5) |
+| PostgreSQL, indexed | 88,782 · ×10 (9.4 to 11) | 5,547 · ×2.8 (2.6 to 3.2) |
 
 Medians of ten rounds after one thrown away, with the same tests as above.
 There are 252 comparisons in [`race-real.json`](bench/race-real.json),
 which holds laicai's three ways to run against six setups, and the p values
-are corrected for all of them. laicai is faster in 225, slower in 24 and
-tied in 3. After every round all nine agreed on every balance, and on the
+are corrected for all of them. laicai is faster in 230, slower in 20 and
+tied in 2. After every round all nine agreed on every balance, and on the
 statements, except that TigerBeetle's four clients post in no fixed order,
 so its statements were not compared then.
 
 **Twice as many.** The first 20 million payments, between 3.7 million
-accounts, seven rounds. The indexed databases and the second TigerBeetle
+accounts, seven rounds, measured before [decision
+0032](decisions/0032-where-laicai-still-lost.md) and not again since. The
+indexed databases and the second TigerBeetle
 were left out to keep it near an hour:
 
 | | Transfers a second | Slowest batch in a hundred | Killed, and answering again | A statement | On the disk |
@@ -327,18 +344,18 @@ With history on disk laicai is back in 0.83 s.
 
 **Where laicai loses.**
 
-- *Restart, to SQLite, always.* That is 18 of the 24. It answers in 1 to
-  6 ms because it reads only what it is asked for. At 20 million payments
-  laicai with everything in memory loses to TigerBeetle too.
-- *Statements, to SQLite with its index.* With both in the client's process
-  and 10 million payments on disk, 21 µs against 20: a small loss, but a
-  real one. Behind a socket laicai takes 27 µs, and nearly all of that is
-  the socket. It loses there at every size.
-- *One transfer at a time behind a socket, to SQLite in the client's
-  process:* 13,900 a second against 16,000. Without the socket laicai does
-  25,000.
-- *Disk space, to SQLite with history on disk.* 998 MB against 322, or 698
-  with its index. With history in memory laicai needs 205.
+- *Restart, to SQLite, always.* That is 18 of the 20. It answers in 1 to
+  6 ms because it reads only what it is asked for. laicai reads every account
+  first, which takes it 0.26 s here. With everything in memory it does all
+  the payments again, and at 20 million loses to TigerBeetle too.
+- *Statements of a small book, behind a socket, to SQLite in the client's
+  process.* That is the other two. The books of the small batches fit in
+  SQLite's cache, and the socket alone costs more than its answer. At 10
+  million payments the two are level this way, and without the socket laicai
+  takes a third of the time.
+- *Disk space, to SQLite without its index, with history on disk.* 640 MB
+  against 322, and such an SQLite has no quick way to a statement. With the
+  index it needs 698. With history in memory laicai needs 121.
 
 **Read this with it.** The server behind that socket is a small one written
 for the race (`scripts/race/src/served.rs`). It passes batches to the book
@@ -348,13 +365,31 @@ about the race above holds here too: one shared virtual machine whose syncs
 stop at the virtual disk, no replication anywhere, and a book of accounts beside databases that can do
 much else.
 
-**An earlier run is not hidden.** The first ten rounds, before runs of
-movements had a [filter](decisions/0031-rows-are-packed-by-column.md#what-was-built),
-had laicai at 127 µs a statement from disk, slower than PostgreSQL's 64 and
-SQLite's 19. The filter was added because of that and everything raced
-again. A second attempt stopped in its third round, because the script
-restarted PostgreSQL before its shared memory was free. The script was
-mended and all ten rounds run anew. The figures here are the last run's.
+**What changed since the last run.** This table was first published a day
+earlier, for the build before [decision
+0032](decisions/0032-where-laicai-still-lost.md). laicai then lost 24 of the
+252 comparisons: statements from disk took 21 µs against 20 for SQLite,
+single transfers behind a socket were slower than SQLite without one, and
+history on disk took 998 MB. Rates are lower this time for every engine, by
+7 to 12% for the others and by 4 to 17% for laicai with full batches: the
+machine is a shared one. That is why engines are compared within a run and
+never between two.
+
+The two builds of laicai were therefore also raced against each other,
+taking turns, with history on disk and these 10 million payments:
+
+| | Before | After |
+|---|---:|---:|
+| Transfers a second, 7 rounds | 1,693,000 | 1,628,000 |
+| Slowest batch in a hundred, 7 rounds | 13.5 ms | 14.9 ms |
+| Killed, and answering again, 5 rounds with the build of the race | 367 ms | 237 ms |
+| A statement, in the same 5 rounds | 20 µs | 6.4 µs |
+
+So the new one loads 4% slower. That is the price of packing the journal and
+the history more tightly and of writing down each movement's predecessor. It
+was 7% in the build that ran the race above; packing a batch has become
+quicker since. With history in memory nothing was lost: 1,883,000 before and
+1,941,000 after, in three rounds.
 
 ## Ten times the history
 
@@ -392,11 +427,12 @@ before rows were [packed by column](decisions/0031-rows-are-packed-by-column.md)
 which takes less space and merges faster. They have not been measured again.
 
 **This is the book alone, and so is every restart figure above.** A server
-also audits its signed log at a restart, all of it, and that still grows
-with every answer given. On a four-core cloud machine, with 528,299 commands
-in the journal and 1.18 million entries in the log, the journal alone was
-back in 0.58 s, or 0.09 s with `--history`. With the log `laicai serve` took
-about 16 s either way, and 1.6 GB of memory with `--history` against 1.9.
+also audits its signed log at a restart. It used to check every signature in
+it, which took about 16 s for 1.18 million entries. Now the log records its
+own digest as it grows, and a restart that finds the file unchanged up to
+there checks only what follows. For a log of 200,000 answers, on the
+four-core machine of the race, that took 0.12 to 0.17 s where the full audit
+took 4.2 to 5.4. A file that differs by one byte gets the full audit.
 
 ## What an agent waits for
 
