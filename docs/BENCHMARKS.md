@@ -195,7 +195,7 @@ database than TigerBeetle, because the two are not doing the same work.
   more, as the next section shows.
 
 **What changed.** The table is from the build of [decision
-0034](decisions/0034-one-account-before-the-rest.md), which answers for one
+0035](decisions/0035-one-account-before-the-rest.md), which answers for one
 account before it has all of them back. Before that the first balance took
 1.4 s, or 196 ms with history on disk. A day earlier the same race had laicai's history on disk at 917,000 transfers a second between a
 million accounts, 431 ms to restart and 1,403 MB.
@@ -295,7 +295,7 @@ of 8,189:
 "Every account back" is until 2,197 balances from all over the book are out.
 It is a separate column because laicai answers for one account before it has
 brought back the rest ([decision
-0034](decisions/0034-one-account-before-the-rest.md)), and the first
+0035](decisions/0035-one-account-before-the-rest.md)), and the first
 payment has to wait for that rest. Until then laicai behind a socket is 93
 times as fast as TigerBeetle, and not the thousands of the next table.
 
@@ -403,7 +403,7 @@ much else.
 behind in 24 of the 252 comparisons and the second in 22: eighteen first
 balances after a kill, and four over the socket. [Decision
 0032](decisions/0032-where-laicai-still-lost.md) and [decision
-0034](decisions/0034-one-account-before-the-rest.md) say what was done. The
+0035](decisions/0035-one-account-before-the-rest.md) say what was done. The
 server of the race now listens on a Unix socket, as PostgreSQL's always did,
 which took a statement from 17 µs to 3 or 4. Rates are higher this time for
 every engine, by 7 to 17% for the others with full batches: the machine is a

@@ -37,4 +37,4 @@ superseded by a new page, never edited into agreeing with the present.
 | [0030](0030-five-upgrades-chosen-by-measurement.md) | Five upgrades to the book, chosen by measurement |
 | [0031](0031-rows-are-packed-by-column.md) | Rows are packed by column |
 | [0032](0032-where-laicai-still-lost.md) | What to do where laicai still lost |
-| [0034](0034-one-account-before-the-rest.md) | One account can be asked for before the rest is back |
+| [0035](0035-one-account-before-the-rest.md) | One account can be asked for before the rest is back |
