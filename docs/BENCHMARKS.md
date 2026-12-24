@@ -674,7 +674,9 @@ seven, and in each the two engines' runs do not overlap at all: p is
 0.0006, and 0.007 after Holm's correction for twelve. So ten of these
 are laicai ahead beyond doubt and two are laicai behind beyond doubt.
 `scripts/race-market/report.py` writes these tables from
-[`bench/race-market.jsonl`](bench/race-market.jsonl).
+[`bench/race-market.jsonl`](bench/race-market.jsonl). The rounds were
+run one commit before the book's packed rows were merged in; three
+rounds afterwards fell inside the same intervals.
 
 **Where laicai is behind.** With one writer the settled market does
 under half of what `exchange-core` does. `exchange-core` is a pipeline
