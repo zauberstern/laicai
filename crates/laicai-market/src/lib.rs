@@ -25,7 +25,7 @@
 pub mod orders;
 pub mod venue;
 
-pub use orders::{Fill, Kind, Order, Orders, Plan, Refused, Side, Stop};
+pub use orders::{ByNumber, Fill, Kind, Numbered, Order, Orders, Plan, Refused, Side, Stop};
 pub use venue::{
     Accepted, Books, Broken, MAX_FILLS, Market, Opening, Place, Refusal, Trade, Trader, Venue, code,
 };

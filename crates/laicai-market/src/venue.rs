@@ -23,7 +23,6 @@
 
 use core::convert::Infallible;
 use core::fmt;
-use std::collections::BTreeMap;
 
 use laicai_book::{
     Account, Book, Command, DurableBook, JournalError, Ledger, Reply, Storage, Transfer,
@@ -31,7 +30,7 @@ use laicai_book::{
 };
 use laicai_core::{AccountId, CellId, Currency, InstrumentId, TransferId};
 
-use crate::orders::{Kind, Order, Orders, Plan, Refused, Side, Stop};
+use crate::orders::{Kind, Numbered, Order, Orders, Plan, Refused, Side, Stop};
 
 /// How many waiting orders one arriving order may meet. It bounds the
 /// chain one order can ask the book to take: four transfers for each
@@ -346,7 +345,7 @@ pub struct Venue {
     market: Market,
     orders: Orders,
     /// The open reservation that each waiting order is.
-    held: BTreeMap<u64, TransferId>,
+    held: Numbered<TransferId>,
     max_fills: usize,
 }
 
@@ -357,7 +356,7 @@ impl Venue {
         Venue {
             market,
             orders: Orders::new(),
-            held: BTreeMap::new(),
+            held: Numbered::default(),
             max_fills: MAX_FILLS,
         }
     }
@@ -387,6 +386,7 @@ impl Venue {
     /// it needs nothing but the book.
     pub fn rebuild(market: Market, book: &Book) -> Result<Venue, Broken> {
         let mut venue = Venue::new(market);
+        let mut found = Vec::new();
         for t in book.open_reservations() {
             let side = if t.credit == market.escrow(Side::Buy) {
                 Side::Buy
@@ -396,11 +396,17 @@ impl Venue {
                 continue;
             };
             let order = read(&market, side, t).ok_or(Broken::Reservation(t.id))?;
+            found.push((order, t.id));
+        }
+        // Oldest first: each then joins the back of its price, which is
+        // where the book puts it without looking.
+        found.sort_unstable_by_key(|(order, _)| order.number);
+        for (order, id) in found {
             venue
                 .orders
                 .rest(order)
-                .map_err(|_| Broken::Reservation(t.id))?;
-            venue.held.insert(order.number, t.id);
+                .map_err(|_| Broken::Reservation(id))?;
+            venue.held.insert(order.number, id);
         }
         if venue.orders.crossed() {
             return Err(Broken::Crossed);

@@ -342,3 +342,102 @@ proptest! {
         }
     }
 }
+
+/// A second plain list, for orders whose numbers do not rise with time.
+#[derive(Default)]
+struct Listed(Vec<Order>);
+
+impl Listed {
+    fn sorted(&self, side: Side) -> Vec<Order> {
+        let mut side: Vec<Order> = self.0.iter().filter(|o| o.side == side).copied().collect();
+        side.sort_by_key(|o| match o.side {
+            Side::Buy => (u64::MAX - o.price, o.number),
+            Side::Sell => (o.price, o.number),
+        });
+        side
+    }
+
+    /// The trades an arriving order makes, as (maker, quantity), and the
+    /// rest of it waits.
+    fn take(&mut self, mut order: Order) -> Vec<(u64, u64)> {
+        let other = match order.side {
+            Side::Buy => Side::Sell,
+            Side::Sell => Side::Buy,
+        };
+        let mut trades = Vec::new();
+        for maker in self.sorted(other) {
+            let meets = match order.side {
+                Side::Buy => maker.price <= order.price,
+                Side::Sell => maker.price >= order.price,
+            };
+            if order.quantity == 0 || !meets {
+                break;
+            }
+            let size = maker.quantity.min(order.quantity);
+            trades.push((maker.number, size));
+            order.quantity -= size;
+            let at = self
+                .0
+                .iter()
+                .position(|o| o.number == maker.number)
+                .unwrap();
+            if maker.quantity == size {
+                self.0.remove(at);
+            } else {
+                self.0[at].quantity -= size;
+            }
+        }
+        if order.quantity > 0 {
+            self.0.push(order);
+        }
+        trades
+    }
+
+    fn cancel(&mut self, number: u64) -> Option<Order> {
+        let at = self.0.iter().position(|o| o.number == number)?;
+        Some(self.0.remove(at))
+    }
+}
+
+proptest! {
+    /// Through any run of orders and cancels, at few prices so that the
+    /// queues grow long and are cut in the middle, the book trades and
+    /// keeps what the plain list does. Numbers are dealt out of order, as
+    /// a book read back from its reservations meets them.
+    #[test]
+    fn long_queues_cut_in_the_middle_and_numbers_out_of_order_keep_their_order(
+        steps in prop::collection::vec((0u8..10, any::<bool>(), 95u64..106, 1u64..40, any::<u16>()), 1..400),
+    ) {
+        let mut orders = Orders::new();
+        let mut plain = Listed::default();
+        let mut dealt: Vec<u64> = Vec::new();
+        for (step, (what, buy, price, quantity, pick)) in steps.into_iter().enumerate() {
+            if what < 3 && !dealt.is_empty() {
+                let number = dealt[usize::from(pick) % dealt.len()];
+                prop_assert_eq!(orders.cancel(number), plain.cancel(number));
+            } else {
+                // Every order its own trader, so none meets itself; and
+                // numbers that do not rise with time.
+                let number = (step as u64 + 1) * 1000 + u64::from(pick) % 1000;
+                let number = if pick % 5 == 0 { number - 4000.min(number - 1) } else { number };
+                if dealt.contains(&number) {
+                    continue;
+                }
+                dealt.push(number);
+                let side = if buy { Side::Buy } else { Side::Sell };
+                let arriving = order(number, number, side, price, quantity);
+                let plan = orders.take(&arriving, Kind::Limit, NO_LIMIT).unwrap();
+                let trades: Vec<(u64, u64)> =
+                    plan.fills.iter().map(|f| (f.maker.number, f.quantity)).collect();
+                prop_assert_eq!(trades, plain.take(arriving));
+            }
+            for side in [Side::Buy, Side::Sell] {
+                let waiting: Vec<Order> = orders.waiting(side).copied().collect();
+                prop_assert_eq!(&waiting, &plain.sorted(side));
+                prop_assert_eq!(orders.best(side), waiting.first());
+            }
+            prop_assert_eq!(orders.len(), plain.0.len());
+            prop_assert!(!orders.crossed());
+        }
+    }
+}

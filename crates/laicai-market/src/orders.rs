@@ -10,8 +10,8 @@
 //! order would do; [`Orders::apply`] does it. In between, the caller can
 //! put the plan to whoever keeps the money, and drop it if they say no.
 
-use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{BuildHasherDefault, Hasher};
 
 /// Which way an order trades.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -133,15 +133,104 @@ pub enum Refused {
     WouldTrade,
 }
 
+/// Where a waiting order is kept: an index into [`Orders::slab`].
+type At = u32;
+const NONE: At = At::MAX;
+
+/// A waiting order and its neighbours at the same price.
+#[derive(Clone, Debug)]
+struct Node {
+    order: Order,
+    /// The order ahead of it at this price, which trades before it.
+    ahead: At,
+    /// The order behind it.
+    behind: At,
+}
+
+/// The orders waiting at one price: the first to trade and the last.
+#[derive(Clone, Copy, Debug)]
+struct Level {
+    first: At,
+    last: At,
+}
+
+/// Hashes an order number by multiplying it. The map it serves is only
+/// ever looked into, never walked, so its order shows nowhere, and the
+/// numbers are given out by whoever keeps the book, not chosen by traders
+/// to collide.
+#[derive(Default)]
+pub struct ByNumber(u64);
+
+impl Hasher for ByNumber {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.write_u64(u64::from(*byte));
+        }
+    }
+
+    fn write_u64(&mut self, number: u64) {
+        let mixed = (self.0 ^ number).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        self.0 = mixed ^ (mixed >> 32);
+    }
+}
+
+/// A map from order numbers that is looked into and never walked.
+pub type Numbered<T> = HashMap<u64, T, BuildHasherDefault<ByNumber>>;
+
 /// The waiting orders of one market.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+///
+/// Orders at one price are a chain, first to trade at the front, kept in
+/// one slab; the prices of a side are an ordered map of such chains. An
+/// order is found by its number, taken out of its chain and trimmed in
+/// place, each without moving another order.
+#[derive(Clone, Debug, Default)]
 pub struct Orders {
-    /// Highest price first, then lowest number.
-    bids: BTreeMap<(Reverse<u64>, u64), Order>,
-    /// Lowest price first, then lowest number.
-    asks: BTreeMap<(u64, u64), Order>,
+    slab: Vec<Node>,
+    /// Places in the slab that hold no order now.
+    free: Vec<At>,
+    /// By price. The best bid is the last.
+    bids: BTreeMap<u64, Level>,
+    /// By price. The best offer is the first.
+    asks: BTreeMap<u64, Level>,
     /// Where each waiting order is.
-    places: BTreeMap<u64, (Side, u64)>,
+    places: Numbered<At>,
+}
+
+/// Two books are the same when the same orders wait in the same sequence.
+/// Where in memory they wait is nobody's business.
+impl PartialEq for Orders {
+    fn eq(&self, other: &Orders) -> bool {
+        self.len() == other.len()
+            && [Side::Buy, Side::Sell]
+                .iter()
+                .all(|side| self.waiting(*side).eq(other.waiting(*side)))
+    }
+}
+
+impl Eq for Orders {}
+
+/// One side's orders, the next to trade first.
+struct Waiting<'a, P: Iterator<Item = &'a Level>> {
+    slab: &'a [Node],
+    prices: P,
+    at: At,
+}
+
+impl<'a, P: Iterator<Item = &'a Level>> Iterator for Waiting<'a, P> {
+    type Item = &'a Order;
+
+    fn next(&mut self) -> Option<&'a Order> {
+        if self.at == NONE {
+            self.at = self.prices.next()?.first;
+        }
+        let node = &self.slab[self.at as usize];
+        self.at = node.behind;
+        Some(&node.order)
+    }
 }
 
 impl Orders {
@@ -243,34 +332,67 @@ impl Orders {
 
     /// Takes a waiting order out, and returns it.
     pub fn cancel(&mut self, number: u64) -> Option<Order> {
-        let (side, price) = self.places.remove(&number)?;
-        match side {
-            Side::Buy => self.bids.remove(&(Reverse(price), number)),
-            Side::Sell => self.asks.remove(&(price, number)),
+        let at = self.places.remove(&number)?;
+        let Node {
+            order,
+            ahead,
+            behind,
+        } = self.slab[at as usize].clone();
+        let side = match order.side {
+            Side::Buy => &mut self.bids,
+            Side::Sell => &mut self.asks,
+        };
+        if ahead == NONE && behind == NONE {
+            side.remove(&order.price);
+        } else {
+            if ahead == NONE || behind == NONE {
+                // An end of the chain: its price has to hear of it.
+                if let Some(level) = side.get_mut(&order.price) {
+                    if ahead == NONE {
+                        level.first = behind;
+                    } else {
+                        level.last = ahead;
+                    }
+                }
+            }
+            if ahead != NONE {
+                self.slab[ahead as usize].behind = behind;
+            }
+            if behind != NONE {
+                self.slab[behind as usize].ahead = ahead;
+            }
         }
+        self.free.push(at);
+        Some(order)
     }
 
     /// A waiting order, by its number.
     #[must_use]
     pub fn get(&self, number: u64) -> Option<&Order> {
-        let (side, price) = *self.places.get(&number)?;
-        match side {
-            Side::Buy => self.bids.get(&(Reverse(price), number)),
-            Side::Sell => self.asks.get(&(price, number)),
-        }
+        let at = *self.places.get(&number)?;
+        Some(&self.slab[at as usize].order)
     }
 
     /// One side's orders, the next to trade first.
     pub fn waiting(&self, side: Side) -> impl Iterator<Item = &Order> {
-        let bids = (side == Side::Buy).then(|| self.bids.values());
+        let bids = (side == Side::Buy).then(|| self.bids.values().rev());
         let asks = (side == Side::Sell).then(|| self.asks.values());
-        bids.into_iter().flatten().chain(asks.into_iter().flatten())
+        let prices = bids.into_iter().flatten().chain(asks.into_iter().flatten());
+        Waiting {
+            slab: &self.slab,
+            prices,
+            at: NONE,
+        }
     }
 
     /// The order on `side` that would trade next.
     #[must_use]
     pub fn best(&self, side: Side) -> Option<&Order> {
-        self.waiting(side).next()
+        let level = match side {
+            Side::Buy => self.bids.values().next_back(),
+            Side::Sell => self.asks.values().next(),
+        }?;
+        Some(&self.slab[level.first as usize].order)
     }
 
     /// Whether a buyer is waiting at a price a waiting seller accepts. A
@@ -296,21 +418,60 @@ impl Orders {
         self.places.is_empty()
     }
 
+    /// Puts an order into the chain at its price, behind every order there
+    /// with a lower number. A new order has the highest number yet, and is
+    /// simply last; only a book being rebuilt out of sequence looks further.
     fn insert(&mut self, order: Order) {
-        self.places.insert(order.number, (order.side, order.price));
-        match order.side {
-            Side::Buy => self
-                .bids
-                .insert((Reverse(order.price), order.number), order),
-            Side::Sell => self.asks.insert((order.price, order.number), order),
+        let node = Node {
+            order,
+            ahead: NONE,
+            behind: NONE,
         };
+        let at = if let Some(at) = self.free.pop() {
+            self.slab[at as usize] = node;
+            at
+        } else {
+            let at = At::try_from(self.slab.len()).unwrap_or(NONE);
+            assert!(at != NONE, "more orders waiting than a book can hold");
+            self.slab.push(node);
+            at
+        };
+        self.places.insert(order.number, at);
+        let side = match order.side {
+            Side::Buy => &mut self.bids,
+            Side::Sell => &mut self.asks,
+        };
+        let level = side.entry(order.price).or_insert(Level {
+            first: NONE,
+            last: NONE,
+        });
+        // The order it goes behind.
+        let mut ahead = level.last;
+        while ahead != NONE && self.slab[ahead as usize].order.number > order.number {
+            ahead = self.slab[ahead as usize].ahead;
+        }
+        let behind = if ahead == NONE {
+            level.first
+        } else {
+            self.slab[ahead as usize].behind
+        };
+        if ahead == NONE {
+            level.first = at;
+        } else {
+            self.slab[ahead as usize].behind = at;
+        }
+        if behind == NONE {
+            level.last = at;
+        } else {
+            self.slab[behind as usize].ahead = at;
+        }
+        let node = &mut self.slab[at as usize];
+        node.ahead = ahead;
+        node.behind = behind;
     }
 
     fn waiting_mut(&mut self, number: u64) -> Option<&mut Order> {
-        let (side, price) = *self.places.get(&number)?;
-        match side {
-            Side::Buy => self.bids.get_mut(&(Reverse(price), number)),
-            Side::Sell => self.asks.get_mut(&(price, number)),
-        }
+        let at = *self.places.get(&number)?;
+        Some(&mut self.slab[at as usize].order)
     }
 }

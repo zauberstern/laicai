@@ -27,6 +27,13 @@ Since then:
   order sent twice under its key happens once. A new crate,
   `laicai-market`, and a section of promises, K1 to K9
   ([0033](docs/decisions/0033-an-open-order-is-an-open-reservation.md)).
+- The market's order book keeps the orders at a price as a chain, and a
+  cancel no longer searches. `scripts/race-market` races it on two real
+  days of Polymarket orders against lobster, orderbook-rs and
+  exchange-core, with every engine held to the same trades: the order
+  book is three times lobster, the settled market with a writer for each
+  instrument is ahead of exchange-core, and with one writer it is behind
+  ([benchmarks](docs/BENCHMARKS.md#the-market-on-a-real-day-of-orders)).
 - A damaged last record is no longer taken for a crash. One flipped bit
   there used to drop an acknowledged booking and report that every
   invariant held; now nothing opens on it.
