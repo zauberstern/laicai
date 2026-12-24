@@ -676,7 +676,10 @@ are laicai ahead beyond doubt and two are laicai behind beyond doubt.
 `scripts/race-market/report.py` writes these tables from
 [`bench/race-market.jsonl`](bench/race-market.jsonl). The rounds were
 run one commit before the book's packed rows were merged in; three
-rounds afterwards fell inside the same intervals.
+rounds afterwards fell inside the same intervals. A guard a reviewer
+asked for went in after that and costs the order book one lookup for
+each order that waits: three runs with it took 2.4 to 2.6 seconds on
+9 March, inside the interval and at its slower end.
 
 **Where laicai is behind.** With one writer the settled market does
 under half of what `exchange-core` does. `exchange-core` is a pipeline
