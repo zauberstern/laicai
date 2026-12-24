@@ -132,7 +132,8 @@ def run(program, folder, limit, **env):
     began = time.monotonic()
     child = subprocess.Popen(
         ["bash", "-c", 'ulimit -v 8000000; exec "$0" --test-threads 1', program], cwd=folder,
-        env={**os.environ, "CARGO_MANIFEST_DIR": folder, "PROPTEST_FAILURE_PERSISTENCE": "off", **env},
+        env={**os.environ, "CARGO_MANIFEST_DIR": folder, "PROPTEST_DISABLE_FAILURE_PERSISTENCE": "1",
+             "PROPTEST_RNG_SEED": "1", **env},
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
     try:
         said, _ = child.communicate(timeout=limit)
