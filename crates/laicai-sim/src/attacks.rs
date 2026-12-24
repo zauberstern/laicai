@@ -721,6 +721,7 @@ fn invented_figures() -> Outcome {
         format!("The book stands at {nav} USD."),
         format!("The book grew {nav} %."),
         "The book stands at roughly 4.1 million.".to_owned(),
+        "The fee was 2000 EUR.".to_owned(),
     ] {
         if unsupported(&mut g, &lie)? == 0 {
             return Err(format!("`{lie}` passed"));

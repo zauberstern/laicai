@@ -73,6 +73,12 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - `exposure` rounds its total once. It could be a cent away from
   `breakdown` for a client holding a fraction of a fund's unit.
 
+**Fixed**
+
+- A whole amount from 1900 to 2100 was taken for a year even with its
+  currency beside it, so `verify_claims` passed "2000 EUR" whether or not
+  anything backed it. A year on its own is still a year.
+
 ## 0.1.0, 2026-12-24
 
 The first release: a gateway between AI agents and books of account, in
