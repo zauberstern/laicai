@@ -781,5 +781,9 @@ proptest! {
             prop_assert_eq!(quick.check(&quick_book), Ok(()));
             prop_assert_eq!(plain.check(&plain_book), Ok(()));
         }
+        prop_assert_eq!(quick_book.check(), Ok(()));
+        prop_assert_eq!(plain_book.check(), Ok(()));
+        let found = Venue::rebuild(MARKET, &quick_book).unwrap();
+        prop_assert_eq!(found.orders(), quick.orders());
     }
 }

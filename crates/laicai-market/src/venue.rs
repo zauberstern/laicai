@@ -9,17 +9,20 @@
 //!   book alone says who is waiting ([`Venue::rebuild`]).
 //! * **A trade settles reservations.** The waiting order's reservation is
 //!   posted for what trades, and reserved again for what is left of it,
-//!   with its old number and so its old place in the queue. The arriving
-//!   order is reserved in full at its own price, posted for what it pays at
-//!   the prices it meets, and reserved again for what waits. Escrow pays
-//!   each side what the other gave.
+//!   with its old number and so its old place in the queue. An arriving
+//!   order whose trader can cover all of it at its own price pays each
+//!   order it meets directly, is paid by escrow once, and is reserved only
+//!   for what waits. Any other arriving order is reserved in full first,
+//!   posted for what it pays, and reserved again for what waits.
 //! * **An order is one chain.** All of the above for one arriving order is
 //!   one linked chain of transfers, which the book takes whole or refuses
 //!   whole. The order book changes only after the book has said yes.
 //!
-//! The book is the only judge of who can pay. A trader short of cash is
-//! found out by the reservation at the head of the chain, by the same rule
-//! that guards every other account in laicai.
+//! The book is the only judge that refuses. The market asks whether a
+//! trader can cover an order only to choose between the two chains, and a
+//! trader short of cash is still found out by the reservation at the head
+//! of the chain, by the same rule that guards every other account in
+//! laicai.
 
 use core::convert::Infallible;
 use core::fmt;
@@ -353,9 +356,10 @@ pub struct Venue {
 }
 
 /// Room kept from one order for the next: a plan, a chain of transfers
-/// and what the chain does to reservations. It is empty between orders
-/// and says nothing about the market, so two markets are the same market
-/// whatever room each has.
+/// and what the chain does to reservations. Whoever uses it clears it
+/// first; what the last order left in it means nothing and says nothing
+/// about the market, so two markets are the same market whatever room
+/// each has.
 #[derive(Clone, Debug, Default)]
 struct Spare {
     plan: Plan,
@@ -396,8 +400,11 @@ impl Venue {
     /// The same market, holding every order whole at its own price before
     /// anything else is done with it, whether or not it trades. This is the
     /// plain way and the slower one: an order that trades costs two
-    /// transfers more. The answers, the balances and the orders left
-    /// waiting are the same either way, and a test holds the two together.
+    /// transfers more. What each trader has and holds and the orders left
+    /// waiting are the same either way, and so are the answers when both
+    /// are given the same clock; a test holds the two together. Escrow's
+    /// running totals differ, since less passes through it, and the book's
+    /// own count moves on by less, so with no clock the numbers differ.
     #[must_use]
     pub fn holding_first(mut self) -> Venue {
         self.holds_first = true;

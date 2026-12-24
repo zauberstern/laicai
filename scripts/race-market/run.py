@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Races matching engines on one day of real order flow.
 
-    scripts/race-market/run.py DAY.ops --out results.jsonl [--rounds 7] [--only a,b]
+    scripts/race-market/run.py DAY.ops [DAY.ops ...] --out results.jsonl [--rounds 7] [--only a,b]
 
 DAY.ops comes from extract.py and then the `flow` binary: see README.md.
 Every engine reads the same file and must end with the same digest of
@@ -85,7 +85,7 @@ def run(name, ops, extra):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("ops")
+    p.add_argument("ops", nargs="+", help="one day's file of asks, or several")
     p.add_argument("--out", required=True)
     p.add_argument("--rounds", type=int, default=7)
     p.add_argument("--from", dest="start", type=int, default=0)
@@ -94,24 +94,28 @@ def main():
     a = p.parse_args()
     names = a.only.split(",") if a.only else list(ENGINES)
     build(names)
-    ops = str(pathlib.Path(a.ops).resolve())
-    digest = None
+    days = [str(pathlib.Path(f).resolve()) for f in a.ops]
+    digests = {}
     with open(a.out, "a") as out:
         for r in range(a.start, a.rounds):
-            turn = names[r % len(names):] + names[: r % len(names)]
-            for name in turn:
-                got = run(name, ops, ["--times"] if a.times else [])
-                if digest is None:
-                    digest = (got["trades"], got["quantity"], got["digest"])
-                if (got["trades"], got["quantity"], got["digest"]) != digest:
-                    sys.exit(f"{name} traded differently: {got} against {digest}")
-                if got.get("refused"):
-                    sys.exit(f"{name} refused {got['refused']} orders")
-                got.update(engine=name, round=r, day=pathlib.Path(ops).stem, timed=a.times)
-                got["class"] = ENGINES[name][0]
-                out.write(json.dumps(got) + "\n")
-                out.flush()
-                print(f"round {r} {name:26} {got['nanos'] / 1e9:8.2f} s", flush=True)
+            for d, ops in enumerate(days):
+                day = pathlib.Path(ops).stem
+                first = (r + d) % len(names)
+                for name in names[first:] + names[:first]:
+                    got = run(name, ops, ["--times"] if a.times else [])
+                    said = (got["trades"], got["quantity"], got["digest"])
+                    if digests.setdefault(day, said) != said:
+                        sys.exit(f"{day}: {name} traded differently: {said} against {digests[day]}")
+                    if got.get("refused"):
+                        sys.exit(f"{day}: {name} refused {got['refused']} orders")
+                    got.update(engine=name, round=r, day=day, timed=a.times)
+                    got["class"] = ENGINES[name][0]
+                    out.write(json.dumps(got) + "\n")
+                    out.flush()
+                    if len(days) == 1:
+                        print(f"round {r} {name:26} {got['nanos'] / 1e9:8.2f} s", flush=True)
+            if len(days) > 1:
+                print(f"round {r} done", flush=True)
 
 
 if __name__ == "__main__":

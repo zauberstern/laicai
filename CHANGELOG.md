@@ -77,8 +77,16 @@ Since then:
   instrument is ahead of exchange-core, and with one writer it is behind
   ([benchmarks](docs/BENCHMARKS.md#the-market-on-a-real-day-of-orders)).
   On the chain's own record of trades, where every order trades, the
-  order book is eleven times lobster, four writers are level with
-  exchange-core and one writer does a quarter of it.
+  order book is ten times lobster.
+- An order that trades, and whose trader can cover all of it, pays the
+  orders it meets directly and is no longer held first: three transfers
+  for a fill where there were five
+  ([0038](docs/decisions/0038-an-order-that-trades-pays-directly.md)).
+  On the chain's record the settled market with four writers went from
+  level with exchange-core to 1.17 and 1.21 times it on two days raced
+  thirteen times, and 1.52 times it over the busiest day of every month
+  from 2022 to 2026, ahead on 69 days of 71. One writer went from a
+  quarter of exchange-core to a third and is still behind.
 - A damaged last record is no longer taken for a crash. One flipped bit
   there used to drop an acknowledged booking and report that every
   invariant held; now nothing opens on it.

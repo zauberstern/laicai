@@ -47,6 +47,12 @@ cancelled. The traders are the real wallets, as numbers.
     python3 run.py day.ops --out results.jsonl --rounds 8
     python3 report.py results.jsonl
 
+`run.py` takes many days at once and races each in every round, and
+`across.py` then asks whether one engine beats another day after day:
+
+    python3 run.py days/*.ops --out wide.jsonl --rounds 5
+    python3 across.py wide.jsonl
+
 `src/bin/race.rs` is the one client of the Rust engines: laicai's order
 book alone, laicai's market with every trade settled in a book, `lobster`
 0.7.0 and `orderbook-rs` 0.16.1. `exchange-core/Race.java` is the same

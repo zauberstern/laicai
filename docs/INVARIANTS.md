@@ -701,19 +701,25 @@ from the book alone.
 `market`: `an_order_that_waits_is_one_reservation_and_the_book_alone_says_so`,
 `whatever_is_asked_the_market_and_the_book_agree_and_nothing_is_made_or_lost`,
 `a_book_that_does_not_hold_a_market_is_seen_for_what_it_is`,
-`a_reservation_is_an_order_only_if_the_market_could_have_made_it`
+`a_reservation_is_an_order_only_if_the_market_could_have_made_it`,
+`what_is_left_of_an_order_that_trades_waits_as_one_reservation`
 
 **K2. A trade happens whole or not at all, and makes and loses nothing.**
 Cash goes one way and units the other in one chain that the book takes
 entire or refuses entire, and nothing of a trade stays in escrow. An order
 its trader cannot cover at its own price changes nothing, and what is held
-for one order covers no other.
+for one order covers no other. An order that trades at once and is
+covered pays the orders it meets without being held first; it comes to
+the same as holding it first, in every answer and every balance.
 `market`: `a_trade_moves_cash_one_way_and_units_the_other`,
 `an_order_the_trader_cannot_cover_changes_nothing`,
 `whatever_is_asked_the_market_and_the_book_agree_and_nothing_is_made_or_lost`,
 `a_market_that_has_lost_an_order_is_stopped_by_the_book`,
 `the_largest_order_there_can_be_is_refused_and_not_wrapped_round`,
-`a_market_opens_whole_or_not_at_all`
+`a_market_opens_whole_or_not_at_all`,
+`an_order_that_trades_and_is_covered_holds_nothing_of_its_own`,
+`a_buyer_must_cover_his_own_price_though_he_would_pay_less`,
+`paying_straight_away_and_holding_first_come_to_the_same`
 
 **K3. The best price trades first, at one price whoever came first, and
 at the price that was waiting.** An order filled in part keeps its place.

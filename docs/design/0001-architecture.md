@@ -403,9 +403,10 @@ settles its reservation into escrow for what trades and reserves the rest
 again under the same number; escrow pays the arriving trader once; and
 only what is left of the arriving order is reserved. If the answer is no,
 the whole order is reserved first as if it were to wait, and the book
-refuses it. The book still checks every payment, so the market's question
-can only ever refuse an order the book would have settled, never settle
-one the book would refuse
+judges that chain as it always did, so a refusal is still the book's.
+The market's question chooses between two chains and nothing else. The
+book checks every transfer of either, and a property test walks both
+ways through the same histories and holds them to the same answers
 ([0038](../decisions/0038-an-order-that-trades-pays-directly.md)).
 Matching is price then time, at the waiting order's price, the way
 Harris describes a continuous order-driven market in *Trading and

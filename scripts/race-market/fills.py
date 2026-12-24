@@ -13,7 +13,7 @@ order, for the sum and at the worst of the prices, takes them all. So
 every engine must report one trade for every row of the day.
 
 Prices are rounded to a thousandth of a dollar and sizes to a hundredth
-of a share. A wallet becomes a number and its address is not written.
+of a share. A row with one wallet on both sides is left out. A wallet becomes a number and its address is not written.
 """
 import sys
 
@@ -32,8 +32,14 @@ price = t["price"].to_numpy()
 block = t["block_timestamp"].to_numpy()
 mills = np.clip(np.rint(price * 1000), 1, 999).astype(np.int64)
 size = np.maximum(1, np.rint(t["usdc_amount"].to_numpy() / price * 100)).astype(np.int64)
+# A few early rows have one wallet on both sides. No market lets a trader
+# meet their own order, so those are left out and counted.
+own = maker == taker
+if own.any():
+    keep = ~own
+    inst, maker, taker, sells, block, mills, size = (a[keep] for a in (inst, maker, taker, sells, block, mills, size))
 n = len(mills)
-assert len(asset.dictionary) < 2**16 and len(wallets) < 2**32 and not (maker == taker).any()
+assert len(asset.dictionary) < 2**16 and len(wallets) < 2**32 and n > 0
 
 first = np.ones(n, bool)
 first[1:] = (taker[1:] != taker[:-1]) | (inst[1:] != inst[:-1]) | (sells[1:] != sells[:-1]) | (block[1:] != block[:-1])
@@ -56,4 +62,4 @@ k["kind"], k["buy"], k["inst"], k["price"], k["size"], k["trader"] = 1, ~sells[s
 ops[at_maker], ops[at_taker] = m, k
 ops["id"] = np.arange(1, len(ops) + 1)
 ops.tofile(out)
-print(f"{n} fills, {groups} taking orders, {len(ops)} asks, {len(asset.dictionary)} tokens, {len(wallets)} wallets, {int(size.sum())} hundredths traded")
+print(f"{n} fills, {int(own.sum())} left out, {groups} taking orders, {len(ops)} asks, {len(asset.dictionary)} tokens, {len(wallets)} wallets, {int(size.sum())} hundredths traded")
