@@ -32,9 +32,11 @@ use crate::world::World;
 
 mod analysis;
 mod custody;
+mod daily;
 mod evidence;
 mod inbox;
-pub use inbox::Received;
+pub use inbox::{Priced, Received, Taken};
+pub(crate) use inbox::{is_prices_entry, prices_logged};
 mod outside;
 mod overview;
 mod plan;
@@ -917,6 +919,20 @@ impl Gateway {
             .map_err(|_| Refusal(format!("{of} is too large to value")))
     }
 
+    /// What `units` of a security called `name` are worth at `price`, in
+    /// this session's reporting currency.
+    fn valued(&self, name: &str, units: i128, price: Money) -> Result<Money, Refusal> {
+        let value = units
+            .checked_mul(price.minor())
+            .map(|v| laicai_core::money::div_round(v, Units::ONE.0, Rounding::HalfEven))
+            .ok_or_else(|| Refusal(format!("{name} is too large to value")))?;
+        let value = self.in_base(Money::from_minor(value, price.currency()), name)?;
+        if value.minor().unsigned_abs() > laicai_lens::view::MAX_HOLDING.unsigned_abs() {
+            return Err(Refusal(format!("{name} is too large to value")));
+        }
+        Ok(value)
+    }
+
     fn holdings(&self) -> Result<Vec<(InstrumentId, i128, Money)>, Refusal> {
         self.holdings_of(self.session.grant.cell)
     }
@@ -943,25 +959,15 @@ impl Gateway {
             if units == 0 {
                 continue;
             }
-            let value = units
-                .checked_mul(inst.price.minor())
-                .map(|v| laicai_core::money::div_round(v, Units::ONE.0, Rounding::HalfEven))
-                .ok_or_else(|| Refusal(format!("{} is too large to value", inst.name)))?;
-            let value =
-                self.in_base(Money::from_minor(value, inst.price.currency()), &inst.name)?;
-            if value.minor().unsigned_abs() > laicai_lens::view::MAX_HOLDING.unsigned_abs() {
-                return Err(Refusal(format!("{} is too large to value", inst.name)));
-            }
+            let value = self.valued(&inst.name, units, inst.price)?;
             held.push((id, units, value));
         }
         Ok(held)
     }
 
-    fn nav(&mut self, args: &Value) -> Result<Value, Refusal> {
-        let (top, skip) = page(args, 25)?;
-        let base = self.base();
-        // Cash in every currency the client holds, not only the one they
-        // report in.
+    /// Cash in every currency the client holds, not only the one they
+    /// report in, as the book has it now.
+    fn cash_now(&self) -> Result<i128, Refusal> {
         let mut cash = 0;
         for account in self
             .book()
@@ -977,9 +983,32 @@ impl Gateway {
             let held = Money::from_minor(account.credit_balance(), currency);
             cash += self.in_base(held, &format!("cash in {currency}"))?.minor();
         }
+        Ok(cash)
+    }
+
+    fn nav(&mut self, args: &Value) -> Result<Value, Refusal> {
+        let (top, skip) = page(args, 25)?;
+        let base = self.base();
+        // Either what the book and the prices say now, or what they say
+        // of the close of one day.
+        let on = match args.get("on") {
+            None | Some(Value::Null) => None,
+            Some(day) => Some(
+                day.as_str()
+                    .and_then(parse_date)
+                    .ok_or_else(|| Refusal("`on` must be a date, yyyy-mm-dd".into()))?,
+            ),
+        };
+        let (cash, mut held, oldest_price) = match on {
+            None => (self.cash_now()?, self.holdings()?, None),
+            Some(day) => {
+                let moves = self.moves(self.session.grant.cell)?;
+                let worth = self.worth(&moves, day)?;
+                (worth.cash, worth.held, worth.oldest_price)
+            }
+        };
         // The largest first, so that a short answer is the part that
         // matters, and in the same order every time it is asked.
-        let mut held = self.holdings()?;
         held.sort_by_key(|(id, _, value)| (core::cmp::Reverse(value.minor().abs()), *id));
         let holdings: i128 = held.iter().map(|(_, _, value)| value.minor()).sum();
         let count = held.len();
@@ -999,11 +1028,20 @@ impl Gateway {
         self.session
             .facts
             .extend(i64::try_from(count).map(Fact::from));
-        Ok(json!({
+        let mut out = json!({
             "nav": amount(figures[2]), "cash": amount(figures[0]),
             "holdings": amount(figures[1]), "currency": base.code(),
             "held": count, "positions": positions, "as_of": self.book().clock(),
-        }))
+        });
+        if let Some(day) = on {
+            self.session.dates.insert(day);
+            out["on"] = json!(date(day));
+            if let Some(priced) = oldest_price {
+                self.session.dates.insert(priced);
+                out["oldest_price"] = json!(date(priced));
+            }
+        }
+        Ok(out)
     }
 
     fn exposure(&mut self, args: &Value) -> Result<Value, Refusal> {

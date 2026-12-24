@@ -582,7 +582,7 @@ impl Host for Disk {
             .map_or_else(Vec::new, inbox::Inbox::arrived)
     }
 
-    fn filed(&mut self, name: &str, outcome: &Result<laicai_wire::Received, String>) {
+    fn filed(&mut self, name: &str, outcome: &Result<laicai_wire::Taken, String>) {
         inbox::Inbox::filed(name, outcome);
     }
 

@@ -6,6 +6,18 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- A price has a day. An instrument's `prices` in the office file give
+  what it cost on other days than the file's, and a file of prices
+  dropped into `serve --inbox` (`date;isin;currency;price`) is taken
+  while the server runs, books nothing, and is in the signed log, so a
+  restart has it. `nav` takes `on` and says what the client was worth at
+  the close of that day, each holding at the last price given for that
+  day or one before it. `performance` is measured on those values and on
+  the money the book says came or went.
+- **Changed:** `valuations.known` in an office file is refused. Values
+  are worked out and no longer handed in; keep `reported` and
+  `flows_at`, and give dated `prices`. `performance` answers with
+  `carried_forward` and, on request, `values`.
 - `read_document` reads capital calls, and a call proposed from its
   notice is held to the bank details on file. A private holding's new
   `pay_to` in the office file lists the IBANs it is paid into; a notice

@@ -103,11 +103,12 @@ const DE_WITHHOLDING: i64 = 263_750_000;
 /// The fictional office, and the commands that built its book.
 pub fn office() -> (World, Vec<Command>) {
     let (book, commands, annotations) = ledger();
-    let world = World {
+    let mut world = World {
         unfunded: Vec::new(),
         accounts: BTreeMap::from([(ACCOUNT.to_owned(), (ADLER, laicai_core::CustodianId(1)))]),
         clients: clients(),
         instruments: instruments(),
+        prices: laicai_lens::prices::Prices::new(),
         issuers: (1..=6)
             .map(|i| (IssuerId(i), instruments()[&InstrumentId(i)].name.clone()))
             .collect(),
@@ -171,8 +172,36 @@ pub fn office() -> (World, Vec<Command>) {
         )]),
         book: book.into(),
     };
+    for (id, opening) in instruments() {
+        world.price_given(id, OPENED, opening.price.minor());
+    }
+    for (id, closes) in QUARTER_CLOSES {
+        for (day, price) in QUARTER_ENDS.into_iter().zip(closes) {
+            world.price_given(id, day, price);
+        }
+    }
     (world, commands)
 }
+
+/// The day the office's book opens, and the day its opening prices are of.
+pub const OPENED: u32 = 2025_01_02;
+
+/// The four quarter ends of the Adlers' first year.
+pub const QUARTER_ENDS: [u32; 4] = [2025_03_31, 2025_06_30, 2025_09_30, 2025_12_31];
+
+/// What each security cost at those four closes, in cents. The year ends
+/// where it began, so that what the office is worth today is what its
+/// opening prices say.
+const QUARTER_CLOSES: [(InstrumentId, [i128; 4]); 8] = [
+    (RHEINWERK, [116_00, 124_50, 122_00, 120_00]),
+    (ALPENBANK, [44_10, 46_80, 47_20, 45_50]),
+    (NORDLICHT, [17_90, 18_60, 18_40, 18_20]),
+    (HANSE, [62_50, 65_00, 66_10, 64_00]),
+    (ATLAS, [198_00, 221_00, 215_00, 210_00]),
+    (KONTOR, [78_00, 81_50, 82_00, 80_00]),
+    (EUROPA_FONDS, [98_40, 101_20, 101_90, 100_00]),
+    (WELT_ETF, [73_10, 76_40, 77_00, 75_00]),
+];
 
 /// Country, sector and currency of each issuer. Kontor has no sector on
 /// file, as happens.
@@ -219,26 +248,25 @@ fn labels() -> BTreeMap<String, BTreeMap<IssuerId, String>> {
     ])
 }
 
-/// The Adlers' year in five valuations. The June close was first reported
-/// before a dividend had been booked, and corrected afterwards.
+/// What the Adlers were told their portfolio was worth at five closes.
+/// The June figure went out before a dividend had been booked, and is
+/// 350.00 short of what the book says of that day now.
 fn history() -> History {
     let at = |date: u32, value: &str, flow: &str| Valuation {
         date,
         value: eur(value),
         flow: eur(flow),
     };
-    let known = vec![
-        at(2025_01_02, "405200.00", "0.00"),
-        at(2025_03_31, "398750.00", "0.00"),
-        at(2025_06_30, "421300.00", "10000.00"),
-        at(2025_09_30, "428100.00", "0.00"),
-        at(2025_12_31, "440512.37", "-5000.00"),
-    ];
-    let mut reported = known.clone();
-    reported[2] = at(2025_06_30, "420950.00", "10000.00");
     History {
-        known,
-        reported,
+        reported: vec![
+            // The day the money came, and what it bought was worth more
+            // that evening than it had cost.
+            at(OPENED, "408700.00", "405200.00"),
+            at(QUARTER_ENDS[0], "405370.00", "0.00"),
+            at(QUARTER_ENDS[1], "411417.96", "0.00"),
+            at(QUARTER_ENDS[2], "412432.96", "0.00"),
+            at(QUARTER_ENDS[3], "408952.96", "0.00"),
+        ],
         flows_at: Timing::Close,
     }
 }
@@ -475,13 +503,7 @@ impl Builder {
     fn fund(&mut self, cell: CellId, currency: Currency, minor: i128) {
         let money = Ledger::currency(currency);
         let capital = chart::account(cell, money, code::CAPITAL, 0);
-        self.transfer(
-            capital,
-            chart::cash(cell, currency),
-            minor,
-            money,
-            2025_01_02,
-        );
+        self.transfer(capital, chart::cash(cell, currency), minor, money, OPENED);
     }
 
     /// Promises `committed` euros to `fund`, which called some of it on a
@@ -547,7 +569,7 @@ impl Builder {
             chart::cost_basis(cell, currency, i),
             cost,
             money,
-            2025_01_06,
+            OPENED,
         );
         let shares = Ledger::instrument(i);
         let outside = chart::account(cell, shares, code::EXTERNAL, 0);
@@ -556,7 +578,7 @@ impl Builder {
             chart::position_at(cell, custodian, i),
             units * Units::ONE.0,
             shares,
-            2025_01_06,
+            OPENED,
         );
     }
 

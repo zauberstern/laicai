@@ -78,12 +78,13 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::Nav => (
-            "Net asset value of the client this session serves, in the client's reporting currency, with every position valued at the last price: `nav` is `cash` and `holdings`, and `held` is how many positions there are. `positions` lists the largest twenty-five; ask for more with `top`, and for the next ones with `skip`.",
+            "Net asset value of the client this session serves, in the client's reporting currency, with every position valued at the last price: `nav` is `cash` and `holdings`, and `held` is how many positions there are. `positions` lists the largest twenty-five; ask for more with `top`, and for the next ones with `skip`. With `on`, the value at the close of that day instead: what the book has for that day, each position at the last price given for that day or one before it, never a later one; `oldest_price` is the day of the oldest price used.",
             json!({
                 "type": "object",
                 "properties": {
                     "top": { "type": "integer", "minimum": 1, "maximum": 200 },
-                    "skip": { "type": "integer", "minimum": 0 }
+                    "skip": { "type": "integer", "minimum": 0 },
+                    "on": date
                 },
                 "additionalProperties": false
             }),
@@ -189,12 +190,14 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::Performance => (
-            "The client's return over a period: time-weighted (how the manager did, whatever the client paid in or took out) or modified Dietz (how the client's money did). If the books were corrected since the client was last told, the changed days and the return as first reported come back too.",
+            "The client's return over a period: time-weighted (how the manager did, whatever the client paid in or took out) or modified Dietz (how the client's money did). It is measured on the value of each day a price was given for something held or money came or went, worked out from the book and the prices of that day; `carried_forward` counts the times a holding was valued at an earlier day's price. `values` lists the days. If a day the client was told of is now valued otherwise, the changed days and the return as first reported come back too. `flows_at` is needed only for a client with no convention on file.",
             json!({
                 "type": "object",
                 "properties": {
                     "from": date, "to": date,
-                    "method": { "enum": ["time_weighted", "modified_dietz"] }
+                    "method": { "enum": ["time_weighted", "modified_dietz"] },
+                    "flows_at": { "enum": ["open", "close"] },
+                    "values": { "type": "boolean" }
                 },
                 "additionalProperties": false
             }),
@@ -304,6 +307,8 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "units",
             "value",
             "as_of",
+            "on",
+            "oldest_price",
         ],
         Tool::Exposure => &[
             "total",
@@ -348,6 +353,8 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "from",
             "to",
             "valuations",
+            "carried_forward",
+            "values",
             "return_percent",
             "exact_to_the_last_digit",
             "restated",

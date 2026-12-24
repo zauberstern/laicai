@@ -1,4 +1,4 @@
-//! The folder the banks' files are put in.
+//! The folder the banks' files and files of prices are put in.
 //!
 //! `serve --inbox <dir>` looks there before every request: one listing
 //! of the folder and one `stat` of each file in it, so it is a folder to
@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use laicai_wire::Received;
+use laicai_wire::Taken;
 
 /// A file changed less than this long ago may still be being written.
 const UNSETTLED: Duration = Duration::from_secs(2);
@@ -89,14 +89,20 @@ impl Inbox {
     }
 
     /// Says on standard error what became of a file.
-    pub(crate) fn filed(name: &str, outcome: &Result<Received, String>) {
+    pub(crate) fn filed(name: &str, outcome: &Result<Taken, String>) {
         match outcome {
-            Ok(received) if received.new => eprintln!(
+            Ok(Taken::Statement(received)) if received.new => eprintln!(
                 "laicai: inbox: {name}: {} of {} for client {} at custodian {}",
                 received.kind.name(),
                 received.date,
                 received.cell.0,
                 received.custodian.0
+            ),
+            Ok(Taken::Prices(priced)) if priced.new => eprintln!(
+                "laicai: inbox: {name}: prices taken: {}, of them in place of another: {}; lines for securities the office does not have: {}",
+                priced.added + priced.corrected,
+                priced.corrected,
+                priced.unknown
             ),
             Ok(_) => eprintln!("laicai: inbox: {name}: the same as a file already filed"),
             Err(why) => eprintln!("laicai: inbox: {name}: {why}"),

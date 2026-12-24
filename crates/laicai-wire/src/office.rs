@@ -27,6 +27,7 @@ use laicai_core::{
 use laicai_gate::chart;
 use laicai_lens::estate::Estate;
 use laicai_lens::mandate::Rule;
+use laicai_lens::prices::Prices;
 use laicai_lens::returns::Timing;
 use laicai_lens::{Graph, Node};
 use serde_json::{Map, Value};
@@ -235,7 +236,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
 
     let custodians = read_custodians(&root)?;
     let (issuers, labels) = read_issuers(&root)?;
-    let (instruments, graph) = read_instruments(&root, &issuers)?;
+    let (instruments, graph, dated) = read_instruments(&root, &issuers, as_of)?;
     let private = read_private(&root, &instruments)?;
     let mut fx = BTreeMap::new();
     for (at, value) in root.list("fx")? {
@@ -254,6 +255,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
         unfunded: Vec::new(),
         clients: BTreeMap::new(),
         instruments,
+        prices: Prices::new(),
         issuers,
         graph,
         fx,
@@ -270,6 +272,9 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
         accounts: BTreeMap::new(),
         book: Book::new().into(),
     };
+    for (id, day, price) in dated {
+        world.price_given(id, day, price);
+    }
     let mut opening = Opening {
         book: Book::new(),
         commands: Vec::new(),
@@ -395,15 +400,23 @@ fn read_private(
     Ok(private)
 }
 
+/// A security's price on a day, in minor units of its currency.
+type Priced = (InstrumentId, u32, i128);
+
+/// The securities, how funds among them are made up, and every price
+/// the file gives: `price` is for the day the file is as of, and
+/// `prices` are for the days they name.
 fn read_instruments(
     root: &Part<'_>,
     issuers: &BTreeMap<IssuerId, String>,
-) -> Read<(BTreeMap<InstrumentId, Instrument>, Graph)> {
-    const KEYS: [&str; 8] = [
+    as_of: u32,
+) -> Read<(BTreeMap<InstrumentId, Instrument>, Graph, Vec<Priced>)> {
+    const KEYS: [&str; 9] = [
         "id",
         "isin",
         "name",
         "price",
+        "prices",
         "currency",
         "withholding",
         "issuer",
@@ -412,6 +425,7 @@ fn read_instruments(
     let listed = root.list("instruments")?;
     let mut instruments = BTreeMap::new();
     let mut by_isin = BTreeMap::new();
+    let mut dated = Vec::new();
     for (at, value) in &listed {
         let part = Part::of(value, at.clone(), &KEYS)?;
         let id = InstrumentId(part.id("id")?);
@@ -420,6 +434,21 @@ fn read_instruments(
         if price.is_negative() {
             return wrong(&part.path("price"), "a price is not negative");
         }
+        let mut days = BTreeMap::from([(as_of, price.minor())]);
+        for (at, value) in part.list("prices")? {
+            let line = Part::of(value, at, &["date", "price"])?;
+            let then = line.money("price", price.currency())?;
+            if then.is_negative() {
+                return wrong(&line.path("price"), "a price is not negative");
+            }
+            if days.insert(line.date("date")?, then.minor()).is_some() {
+                return wrong(
+                    &line.path("date"),
+                    "this day has a price already; `price` is the one for the day the file is as of",
+                );
+            }
+        }
+        dated.extend(days.into_iter().map(|(day, price)| (id, day, price)));
         let instrument = Instrument {
             name: part.text("name")?.to_owned(),
             isin: isin.to_owned(),
@@ -466,7 +495,7 @@ fn read_instruments(
     }
     let graph =
         Graph::build(nodes).or_else(|e| wrong(&root.path("instruments"), format!("{e:?}")))?;
-    Ok((instruments, graph))
+    Ok((instruments, graph, dated))
 }
 
 fn read_client(
@@ -626,43 +655,39 @@ fn read_guideline(
 }
 
 fn read_history(value: &Value, at: String, base: Currency) -> Read<History> {
-    let part = Part::of(value, at, &["flows_at", "known", "reported"])?;
-    let series = |key: &str| -> Read<Vec<Valuation>> {
-        let mut out: Vec<Valuation> = Vec::new();
-        for (at, value) in part.list(key)? {
-            let close = Part::of(value, at, &["date", "value", "flow"])?;
-            let date = close.date("date")?;
-            if out.last().is_some_and(|before| before.date >= date) {
-                return wrong(
-                    &close.path("date"),
-                    "valuations run oldest first, one a day",
-                );
-            }
-            out.push(Valuation {
-                date,
-                value: close.money("value", base)?,
-                flow: Money::parse(close.text_or("flow", "0")?, base)
-                    .or_else(|e| wrong(&close.path("flow"), e))?,
-            });
+    // `known` was a series of values handed in. Each day is now valued
+    // from the book and the prices of that day, and a second figure for
+    // the same day would be one too many.
+    if value.get("known").is_some() {
+        return wrong(
+            &format!("{at}.known"),
+            "values are no longer handed in: each day is valued from the book and the prices given for it. Give dated `prices` with the instruments, and what the client was told as `reported`",
+        );
+    }
+    let part = Part::of(value, at, &["flows_at", "reported"])?;
+    let mut reported: Vec<Valuation> = Vec::new();
+    for (at, value) in part.list("reported")? {
+        let close = Part::of(value, at, &["date", "value", "flow"])?;
+        let date = close.date("date")?;
+        if reported.last().is_some_and(|before| before.date >= date) {
+            return wrong(
+                &close.path("date"),
+                "valuations run oldest first, one a day",
+            );
         }
-        Ok(out)
-    };
-    let known = series("known")?;
-    let reported = if part.has("reported") {
-        series("reported")?
-    } else {
-        known.clone()
-    };
+        reported.push(Valuation {
+            date,
+            value: close.money("value", base)?,
+            flow: Money::parse(close.text_or("flow", "0")?, base)
+                .or_else(|e| wrong(&close.path("flow"), e))?,
+        });
+    }
     let flows_at = match part.text("flows_at")? {
         "open" => Timing::Open,
         "close" => Timing::Close,
         _ => return wrong(&part.path("flows_at"), "expected `open` or `close`"),
     };
-    Ok(History {
-        known,
-        reported,
-        flows_at,
-    })
+    Ok(History { reported, flows_at })
 }
 
 /// The book as it is opened, and the commands that opened it.

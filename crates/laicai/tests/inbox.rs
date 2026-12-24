@@ -80,11 +80,43 @@ impl Office {
         run(&["verify-log", &self.path("answers.log"), "--notary", notary])
     }
 
-    /// How many entries of the log say a file was received.
+    /// How many entries of the log say a bank's file was received.
     fn received(&self, notary: &str) -> usize {
+        self.logged(notary, "received")
+    }
+
+    /// How many entries of the log record this kind of event.
+    fn logged(&self, notary: &str, event: &str) -> usize {
         let (read, said) = run(&["read-log", &self.path("answers.log"), "--notary", notary]);
         assert!(read, "{said}");
-        said.matches(r#""event":"received""#).count()
+        said.matches(&format!(r#""event":"{event}""#)).count()
+    }
+
+    /// Asks the books again what entry `entry` of the log answered.
+    fn reproduce(&self, notary: &str, entry: &str) -> (bool, String) {
+        run(&[
+            "reproduce",
+            &self.path("answers.log"),
+            "--entry",
+            entry,
+            "--notary",
+            notary,
+            "--journal",
+            &self.path("books.journal"),
+            "--office",
+            OFFICE,
+        ])
+    }
+
+    /// The log's numbers for the answers `tool` gave, in order.
+    fn entries(&self, notary: &str, tool: &str) -> Vec<String> {
+        let archive = self.path("answers.log");
+        let (read, said) = run(&["read-log", &archive, "--notary", notary, "--tool", tool]);
+        assert!(read, "{said}");
+        said.lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .map(|line| line["entry"].to_string())
+            .collect()
     }
 }
 
@@ -191,8 +223,11 @@ fn a_days_files_are_taken_from_the_folder_and_a_restart_changes_nothing() {
     let first = server.propose(1, &movements);
     assert_eq!(first["status"], "reserved", "{first}");
     let (said, notary) = server.stop();
-    assert_eq!(said.matches("laicai: inbox: ").count(), 5, "{said}");
+    assert_eq!(said.matches("laicai: inbox: ").count(), 6, "{said}");
     assert!(said.contains("holdings_statement of 20261223 for client 1 at custodian 2"));
+    assert!(said.contains(
+        "kurse-20261223.csv: prices taken: 4, of them in place of another: 0; lines for securities the office does not have: 1"
+    ));
     let (audits, why) = office.audit(&notary);
     assert!(audits, "{why}");
     assert_eq!(office.received(&notary), 5);
@@ -247,4 +282,74 @@ fn a_file_finished_later_under_the_same_name_is_read_then() {
     assert!(said.contains("holdings.fin: not a statement"), "{said}");
     assert!(said.contains("holdings.fin: holdings_statement"), "{said}");
     assert!(said.contains("cash.fin: cash_statement"), "{said}");
+}
+
+#[test]
+fn prices_from_the_folder_value_the_office_and_outlast_the_file() {
+    let office = Office::new("prices");
+    let mut server = office.serve();
+    let before = server.call("nav", &json!({}));
+    // 133,300.00 in cash, and 1,033.333 Rheinwerk, 900 Alpenbank, 150
+    // Atlas and 1,200 of the fund at the prices the office file opens
+    // with.
+    assert_eq!(before["nav"], "447229.96", "{before}");
+    let day = std::fs::read(format!("{DAY}/kurse-20261223.csv")).unwrap();
+    office.drop_in("kurse-20261223.csv", &day);
+    let after = server.call("nav", &json!({}));
+    assert_eq!(after["nav"], "465776.76", "{after}");
+    // The day before is worth what it was, and the day itself is worth
+    // what the office is worth now.
+    let eve = server.call("nav", &json!({ "on": "2026-12-22" }));
+    assert_eq!(
+        (&eve["nav"], &eve["oldest_price"]),
+        (&before["nav"], &json!("2025-01-02"))
+    );
+    assert_eq!(
+        server.call("nav", &json!({ "on": "2026-12-23" }))["nav"],
+        after["nav"]
+    );
+    // A correction comes as another file, and the first one is cleared
+    // away, as a folder is now and then.
+    office.drop_in(
+        "kurse-20261223-korrektur.csv",
+        b"date;isin;currency;price\n2026-12-23;DE000RHW0017;EUR;131,90\n",
+    );
+    let corrected = server.call("nav", &json!({}));
+    assert_eq!(corrected["nav"], "466293.42", "{corrected}");
+    let year = json!({ "flows_at": "close", "values": true });
+    let measured = server.call("performance", &year);
+    assert_eq!(measured["to"], "2026-12-23", "{measured}");
+    let (said, notary) = server.stop();
+    assert!(
+        said.contains(
+            "kurse-20261223-korrektur.csv: prices taken: 1, of them in place of another: 1"
+        ),
+        "{said}"
+    );
+    assert_eq!(office.logged(&notary, "prices"), 2);
+    std::fs::remove_file(office.path("inbox/kurse-20261223-korrektur.csv")).unwrap();
+
+    // The first file is read again at the start and undoes nothing.
+    let mut server = office.serve();
+    let again = server.call("nav", &json!({}));
+    assert_eq!(again["nav"], corrected["nav"]);
+    assert_eq!(server.call("performance", &year), measured);
+    let (said, notary) = server.stop();
+    assert!(
+        said.contains("kurse-20261223.csv: the same as a file already filed"),
+        "{said}"
+    );
+    assert_eq!(office.logged(&notary, "prices"), 2);
+    let (audits, why) = office.audit(&notary);
+    assert!(audits, "{why}");
+
+    // Each answer is the books' and the prices' of its moment: the one
+    // from before any file, the one after the first, and the one after
+    // the correction.
+    let navs = office.entries(&notary, "nav");
+    assert_eq!(navs.len(), 6, "{navs:?}");
+    for entry in &navs {
+        let (same, said) = office.reproduce(&notary, entry);
+        assert!(same && said.contains("reproduced"), "entry {entry}: {said}");
+    }
 }

@@ -26,6 +26,7 @@ pub mod iban;
 pub mod metrics;
 pub mod office;
 pub mod past;
+pub mod prices;
 pub mod proxy;
 pub mod restart;
 pub mod rpc;
@@ -33,7 +34,7 @@ pub mod tools;
 pub mod wait;
 pub mod world;
 
-pub use gateway::{Gateway, Keys, Received, Refusal, Session, verify_result};
+pub use gateway::{Gateway, Keys, Priced, Received, Refusal, Session, Taken, verify_result};
 pub use hub::Hub;
 pub use metrics::Metrics;
 pub use rpc::{Host, Logins, Standing};

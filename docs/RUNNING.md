@@ -225,6 +225,53 @@ not read yet: enter those by hand.
 banks of `three-banks.json`: the first bought twenty units that the book
 does not know of yet.
 
+## Prices
+
+An instrument's `price` in the office file is what it cost on the day the
+file is `as_of`. Give the days since as `prices`:
+
+```json
+{ "id": 1, "isin": "DE000RHW0017", "name": "Rheinwerk AG", "price": "120.00", "currency": "EUR",
+  "prices": [{ "date": "2025-03-31", "price": "116.00" }, { "date": "2025-06-30", "price": "124.50" }],
+  "issuer": 1 }
+```
+
+and from then on drop each day's prices into the directory the banks'
+files go in. A file of prices is text: a first line that names the four
+columns, and a line for each price.
+
+```text
+date;isin;currency;price
+2026-12-23;DE000RHW0017;EUR;131,40
+2026-12-23;US00ATLAS005;USD;226,10
+```
+
+Semicolons or commas part the columns, whichever the first line uses;
+between semicolons a price may have a decimal comma. A file is taken
+whole or not at all, and standard error says which line stood in the
+way. A line for a security the office file does not have is counted and
+left. A price finer than a cent is refused: laicai cannot keep one yet.
+
+`nav` values every holding at its latest price. `nav` with `on` says
+what the client was worth at the close of a day: what the book has for
+that day, each holding at the last price given for that day or one
+before it, and `oldest_price` is how far back it had to reach.
+`performance` is measured on these values, on every day a price was
+given for something held or money came or went; `carried_forward` counts
+the times a holding was valued at an earlier day's price, and `values`
+lists the days. A client with no `valuations` on file is measured when
+the question says how money is timed, `"flows_at": "close"` or `"open"`.
+
+To correct a price, drop a file with the right one for the same security
+and day. The log keeps both, and what the client was told for a day
+(`valuations.reported`) is set against the new value when `performance`
+is asked. With `--archive`, the prices that came are in the log: the
+directory can be cleared, and a restart has them. Without it, the
+directory is read again at every start in the order of the names.
+
+The directory is trusted here too. Whoever can write a file there can
+say what a security is worth.
+
 ## A long history
 
 A book of millions of transfers wants `--history <directory>` as well.

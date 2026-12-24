@@ -39,7 +39,7 @@ use laicai_wire::http::{self, Parsed, Request};
 use laicai_wire::hub::{self, Call, Caller, Denied, Hub, Review, Step, Unanswered};
 use laicai_wire::metrics::{self, Metrics, Outcome};
 use laicai_wire::wait::{Wait, Watchers};
-use laicai_wire::{Host, Logins, Received, Standing};
+use laicai_wire::{Host, Logins, Standing, Taken};
 
 use crate::servers::Lines;
 use crate::sso::Front;
@@ -272,7 +272,7 @@ impl<H: Host> Host for Held<H> {
         self.host.arrived()
     }
 
-    fn filed(&mut self, name: &str, outcome: &Result<Received, String>) {
+    fn filed(&mut self, name: &str, outcome: &Result<Taken, String>) {
         self.host.filed(name, outcome);
     }
 

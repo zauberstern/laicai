@@ -16,7 +16,10 @@
 //!
 //! Prices, rates and names are not in the journal. They come from the
 //! office, which the caller supplies as it was; an answer worked out from
-//! other prices does not reproduce, and that is the finding.
+//! other prices does not reproduce, and that is the finding. Prices that
+//! came as files while the server ran are in the log, each file's with
+//! the file, and [`prices_before`] gives the office those that had come
+//! by the time an answer was given.
 
 use laicai_book::store::StoreError;
 use laicai_book::{Command, Ledger, PagedBook, code};
@@ -166,6 +169,25 @@ pub fn archived(archive: &[u8], index: u64) -> Option<Archived<'_>> {
         }
     }
     None
+}
+
+/// Gives `office` the prices that files brought before entry `index` of
+/// `archive` was written, in the order they came. The archive has passed
+/// its audit.
+pub fn prices_before(archive: &[u8], index: u64, office: &mut World) {
+    let entries = frames(archive)
+        .flatten()
+        .filter_map(|(_, frame)| match frame {
+            Frame::Entry { key, payload } => Some((key, payload)),
+            Frame::Head { .. } => None,
+        });
+    for (at, (key, payload)) in (0..index).zip(entries) {
+        if crate::gateway::is_prices_entry(&key, at)
+            && let Ok(event) = serde_json::from_slice::<Value>(payload)
+        {
+            crate::gateway::prices_logged(office, &event);
+        }
+    }
 }
 
 /// What asking again came to.

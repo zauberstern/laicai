@@ -19,7 +19,7 @@ use laicai_book::{Command, Mark};
 use laicai_flow::{Grant, KeySet, Tool, Trust};
 use serde_json::{Value, json};
 
-use crate::gateway::{Gateway, Received};
+use crate::gateway::{Gateway, Taken};
 use crate::tools;
 
 /// The revision this server is written against.
@@ -279,7 +279,7 @@ pub trait Host {
     /// Any failure to store them; the session ends without replying.
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()>;
 
-    /// The banks' files that have come since this was last asked, each
+    /// The banks' files and files of prices that have come since this was last asked, each
     /// with a name to speak of it by. Asked before every request; see
     /// [`Gateway::take_in`].
     fn arrived(&mut self) -> Vec<(String, String)> {
@@ -287,7 +287,7 @@ pub trait Host {
     }
 
     /// Hears what became of a file [`Host::arrived`] handed over.
-    fn filed(&mut self, name: &str, outcome: &Result<Received, String>) {
+    fn filed(&mut self, name: &str, outcome: &Result<Taken, String>) {
         let _ = (name, outcome);
     }
 

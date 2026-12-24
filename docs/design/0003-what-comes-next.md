@@ -18,7 +18,7 @@ need from the earlier ones.
 | 2 | **Short answers** from `nav` and `custody` | A client with 2,000 holdings gets an answer under 10 KB by default, and can page through the rest. `exposure` already has `top`. *Built: invariant A9.* |
 | 3 | **The bank's own files, without a restart** | A day's files from two made-up banks (MT535 holdings, MT536 movements, MT940 cash) load into a running server; loading them twice changes nothing; each difference from the book comes back as a proposal that says why. *Built: invariants F1 to F5; the proposal is the agent's to make from the file's movements, see below.* |
 | 4 | **Capital-call notices, and a list of known bank details** | The reader takes a call notice as it takes a dividend notice, and a notice whose bank details differ from the ones on file waits for a second person. *Built: [0036](../decisions/0036-a-strange-account-takes-two-people.md), invariant P6a.* |
-| 5 | **Dated prices and a daily value** | The office keeps a price for each day it was given one, and `performance` is worked out from laicai's own daily values and no longer from a series it is handed |
+| 5 | **Dated prices and a daily value** | The office keeps a price for each day it was given one, and `performance` is worked out from laicai's own daily values and no longer from a series it is handed. *Built: [0037](../decisions/0037-a-day-is-valued-and-not-handed-in.md), invariants W1 to W6.* |
 | 6 | **One plan for prices, values and performance** | A corrected old price redoes the days and clients it touches and nothing else, and the planner that chooses between redoing and patching does so for the chain as a whole |
 | 7 | **A second and third machine that must agree** | A booking is acknowledged once two of three machines have it; what counts as agreement is one function, so that FlexiRaft's quorums are a setting |
 | 8 | **Records as tables** | A DuckDB extension reads the journal and history files where they lie |
@@ -49,7 +49,7 @@ own plan for them.
 ## What each stage leaves out
 
 1. Trades in a currency other than the security's, a check of the price
-   against the market (it needs stage 5), lots other than average cost,
+   against the market (stage 5 has the prices and not yet the check), lots other than average cost,
    and trade lines in the office file (a trade reaches the book as a proposal, from a bank's file since stage 3 or typed). Coupons,
    interest, currency exchange and transfers between banks follow as
    kinds of their own.
@@ -68,6 +68,11 @@ own plan for them.
 4. Bank details that are not IBANs, a check on distributions, and a
    way to change the accounts on file other than editing the office
    file.
+5. Exchange rates with a day, prices finer than a cent, a check of one
+   price against another or of a trade against the day's price, and
+   values from before the office file's first day. A day's value is
+   worked out each time it is asked for; keeping it, and redoing only
+   what a correction touches, is stage 6.
 7. Changing the members of the group while it runs.
 
 ## How it is built

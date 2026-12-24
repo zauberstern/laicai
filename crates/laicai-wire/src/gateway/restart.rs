@@ -79,6 +79,12 @@ impl Gateway {
             {
                 self.recall_file(&event);
             }
+            if memchr::memmem::find(payload, br#""event":"prices""#).is_some()
+                && let Ok(event) = serde_json::from_slice::<Value>(payload)
+                && ours(&event, super::inbox::PRICES).is_some()
+            {
+                self.recall_prices(&event);
+            }
             // Who approved first, where it takes two. A proposal made
             // later under the same number starts with nobody.
             if memchr::memmem::find(payload, br#""event":"decision""#).is_some()

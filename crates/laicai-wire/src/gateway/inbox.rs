@@ -10,6 +10,13 @@
 //! whole, at the bank whose account it names, and not one that was
 //! proposed before.
 //!
+//! A file of prices comes the same way and is another thing: it is about
+//! no one client, so it is filed with none, and what it says is taken
+//! into the office's prices at once. Nothing is booked for it either.
+//! Every price it changed is in the log with it, so that a server that
+//! starts again has the prices it had, whether or not the file is still
+//! where it was put.
+//!
 //! A file is known by its digest. The same bytes arriving again, under
 //! any name, change nothing.
 
@@ -18,9 +25,12 @@ use laicai_core::{CellId, Currency, CustodianId, Digest, Domain, Money, Transfer
 use laicai_flow::Handle;
 use serde_json::{Value, json};
 
-use super::{Gateway, Refusal, date, parse_date};
+use laicai_lens::prices::Given;
+
+use super::{Gateway, Refusal, amount, date, parse_date};
 use crate::bank::{self, File, Kind, Movement};
-use crate::world::Document;
+use crate::prices;
+use crate::world::{Document, World};
 
 /// How sure the reader is of a figure under its own tag.
 const TAGGED: u8 = 100;
@@ -40,7 +50,112 @@ pub struct Received {
     pub new: bool,
 }
 
+/// What became of a file of prices that was handed in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Priced {
+    /// Prices for a security and day that had none.
+    pub added: usize,
+    /// Prices that replaced another for the same security and day.
+    pub corrected: usize,
+    /// Lines for securities the office file does not have.
+    pub unknown: usize,
+    /// Whether these bytes had not been taken before, in this run or one
+    /// the log remembers.
+    pub new: bool,
+}
+
+/// What became of a file from the inbox.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Taken {
+    /// It was a bank's file.
+    Statement(Received),
+    /// It was a file of prices.
+    Prices(Priced),
+}
+
 impl Gateway {
+    /// Takes `text`, whatever kind of file it is: a bank's, or prices.
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::receive`] and [`Self::receive_prices`].
+    pub fn take(&mut self, text: &str) -> Result<Taken, String> {
+        if prices::begins(text) {
+            self.receive_prices(text).map(Taken::Prices)
+        } else {
+            self.receive(text).map(Taken::Statement)
+        }
+    }
+
+    /// Takes `text`, a file of prices, into the office's prices. The
+    /// same file handed in again is recognised and changes nothing, so
+    /// an old file read again cannot undo a correction that came after
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// It cannot be read, or it prices a security in a currency that is
+    /// not the security's. Nothing of it is taken then.
+    pub fn receive_prices(&mut self, text: &str) -> Result<Priced, String> {
+        let mut known = Vec::new();
+        let mut unknown = 0;
+        for row in prices::read(text)? {
+            let Some((id, instrument)) = self.world.by_isin(&row.isin) else {
+                unknown += 1;
+                continue;
+            };
+            let currency = instrument.price.currency();
+            if row.price.currency() != currency {
+                return Err(format!(
+                    "line {}: {} is priced in {currency}",
+                    row.line, row.isin
+                ));
+            }
+            known.push((id, row));
+        }
+        let digest = digest_of(text);
+        let mut took = Priced {
+            added: 0,
+            corrected: 0,
+            unknown,
+            new: !self.logged_files.contains(&digest) && self.received.insert(digest),
+        };
+        if !took.new {
+            return Ok(took);
+        }
+        let (mut changed, mut corrections) = (Vec::new(), Vec::new());
+        for (id, row) in known {
+            let given = self.world.price_given(id, row.date, row.price.minor());
+            match given {
+                Some(Given::New) => took.added += 1,
+                Some(Given::Corrected { was }) => {
+                    took.corrected += 1;
+                    let was = Money::from_minor(was, row.price.currency());
+                    corrections.push(json!({
+                        "isin": row.isin, "date": date(row.date),
+                        "was": amount(was), "now": amount(row.price),
+                    }));
+                }
+                Some(Given::Same) | None => continue,
+            }
+            changed.push(json!([row.isin, date(row.date), amount(row.price)]));
+        }
+        self.logged_files.insert(digest);
+        let event = json!({
+            "event": "prices", "cell": OFFICE.0, "file": digest.to_hex(), "at": self.now,
+            "prices": changed, "corrected": corrections, "unknown": unknown,
+        });
+        self.record(OFFICE, PRICES, &event);
+        Ok(took)
+    }
+
+    /// Takes back into the prices what a file an earlier run logged had
+    /// changed, and notes the file, so that it is not taken again.
+    pub(super) fn recall_prices(&mut self, event: &Value) {
+        self.recall_file(event);
+        prices_logged(&mut self.world, event);
+    }
+
     /// Files `text`, a bank's file, with the client whose account it names.
     /// The same file handed in again is recognised and changes nothing.
     ///
@@ -89,7 +204,7 @@ impl Gateway {
     /// what became of each.
     pub fn take_in(&mut self, host: &mut impl crate::Host) {
         for (name, text) in host.arrived() {
-            let outcome = self.receive(&text);
+            let outcome = self.take(&text);
             host.filed(&name, &outcome);
         }
     }
@@ -286,6 +401,39 @@ impl Gateway {
 
 /// The kind of log entry a file leaves.
 pub(super) const RECEIVED: &[u8] = b"received";
+
+/// Gives `world` the prices a logged file of prices changed. A line about
+/// a security the office no longer has is passed over.
+pub(crate) fn prices_logged(world: &mut World, event: &Value) {
+    for line in event["prices"].as_array().into_iter().flatten() {
+        let text = |n: usize| line[n].as_str();
+        let (Some(isin), Some(day), Some(price)) = (text(0), text(1), text(2)) else {
+            continue;
+        };
+        let Some((id, instrument)) = world.by_isin(isin) else {
+            continue;
+        };
+        let (Some(day), Ok(price)) = (
+            parse_date(day),
+            Money::parse(price, instrument.price.currency()),
+        ) else {
+            continue;
+        };
+        world.price_given(id, day, price.minor());
+    }
+}
+
+/// Whether `key` is the key of a file of prices logged as entry `index`.
+pub(crate) fn is_prices_entry(key: &Digest, index: u64) -> bool {
+    *key == Domain::Receipt.hash_parts(&[&OFFICE.0.to_le_bytes(), PRICES, &index.to_le_bytes()])
+}
+
+/// What kind of log entry a file of prices leaves.
+pub(super) const PRICES: &[u8] = b"prices";
+
+/// Whose log entry a file of prices is: no client's. The kind of an entry
+/// is part of its key, so a client with this number loses nothing by it.
+const OFFICE: CellId = CellId(0);
 
 fn digest_of(text: &str) -> Digest {
     Domain::Receipt.hash_parts(&[b"bank file", text.as_bytes()])

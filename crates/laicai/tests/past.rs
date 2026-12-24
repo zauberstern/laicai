@@ -161,8 +161,13 @@ fn an_archived_answer_is_reproduced_or_the_difference_is_shown() {
     let (found, said) = left.reproduce("99", &[]);
     assert!(!found && said.contains("numbered from 0"), "{said}");
 
-    // Another price in the office file, and the answer is another answer.
-    let priced = OFFICE.replacen(r#""price": ""#, r#""price": "1"#, 1);
+    // Another latest price in the office file, and the answer is another
+    // answer.
+    let priced = OFFICE.replacen(
+        r#""date": "2025-12-31", "price": ""#,
+        r#""date": "2025-12-31", "price": "1"#,
+        1,
+    );
     assert_ne!(priced, OFFICE);
     std::fs::write(left.path("office.json"), priced).unwrap();
     let (same, said) = left.reproduce(&nav, &[]);

@@ -445,6 +445,77 @@ day are one movement to laicai; the second is entered by hand.
 `a_days_files_are_taken_from_the_folder_and_a_restart_changes_nothing` ·
 `sim`
 
+## Prices, and what a day was worth
+
+What a security cost on each day a price was given for, from the office
+file and from files of prices dropped into `serve --inbox`.
+
+**W1. A day is valued with what was held that day, at prices of that day
+or before.**\* `nav` with `on` reads the book for that day and values
+each holding at the last price given for that day or an earlier one. A
+price given for a later day changes no earlier day. Other currencies are
+converted at the one rate on file, whatever the day.
+`lens`: `a_day_without_a_price_takes_the_last_one_before_it`,
+`a_later_price_never_stands_in_for_an_earlier_day` · `sim`:
+`a_days_value_is_the_book_of_that_day_at_the_prices_of_that_day`,
+`a_later_price_never_reaches_back` · `sim`
+
+**W2. A holding with no price yet is not valued at nothing.** If a
+security held on the day asked about has no price for that day or any
+before it, the answer is a refusal that names it, and a return over a
+period with such a day is not measured on the other days.
+`sim`: `a_holding_with_no_price_yet_is_not_valued_at_nothing_or_at_a_later_one`
+
+**W3. The last of all days is worth what the office is worth now.**\*
+`nav` for a day after every movement and every price is `nav`, position
+for position, and `custody` adds up to it.
+`sim`: `the_value_of_the_last_day_is_what_nav_says_now` · `sim`
+
+**W4. A file of prices books nothing, and is taken whole, once, or not at
+all.**\* The book's clock does not move. One line that cannot be read,
+a date that never was, two prices for one security and day, a price
+finer than the currency's smallest unit or in a currency that is not the
+security's: nothing of the file is taken. Lines for securities the
+office does not have are counted and left. The same file again, under
+any name, in the same run or after a restart, changes nothing, so a file
+read again cannot undo a correction that came after it.
+`wire`: `one_bad_line_and_nothing_of_the_file_is_read`,
+`a_price_finer_than_a_cent_is_refused_and_not_rounded`,
+`two_prices_for_one_security_and_day_are_one_too_many`,
+`only_a_file_that_begins_as_one_is_one` · `sim`:
+`a_file_of_prices_books_nothing_and_is_taken_whole_or_not_at_all`,
+`the_same_file_twice_changes_nothing_and_an_old_file_cannot_undo_a_correction`
+· `sim`
+
+**W5. A price that came is in the signed log, and outlasts its file.**\*
+Each file's changes are logged with it, a correction with the price it
+replaced, and the log is signed at once. A server that starts again has
+the prices it had, whether or not the files are still in the folder. An
+archived answer reproduces at the prices of its moment: the office
+file's, and those that had come by its place in the log (D5a).
+`sim`: `prices_that_came_while_it_ran_are_there_after_a_restart`,
+`a_correction_is_in_the_log_with_what_the_price_was` · `laicai`:
+`prices_from_the_folder_value_the_office_and_outlast_the_file` · `sim`
+
+**W6. A return is measured on values laicai worked out, and on money the
+book says came or went.**\* The days are those a price was given for
+something held, those money came or went, and those the client was told
+a figure for. Money that came or went is what the book has between the
+client's cash and their capital or their private holdings, so a capital
+call is money that went and not a loss; a dividend, a fee and a trade
+are results. Where a day the client was told of is now valued otherwise,
+`performance` lists it as it was told and as it is. An office file that
+hands in values is refused. How a client's flows are timed is on file
+for them or said with the question, and the question cannot contradict
+the file.
+`sim`: `a_return_is_measured_on_the_days_the_book_and_the_prices_give`,
+`a_capital_call_is_money_that_went_and_not_a_loss`,
+`a_corrected_price_restates_the_days_the_client_was_told_of`,
+`how_a_clients_returns_are_measured_is_not_chosen_with_the_question`,
+`the_office_file_gives_one_price_a_day_and_hands_in_no_values`,
+`it_answers_as_the_fixture_does` · `wire`:
+`performance_is_measured_and_a_restatement_is_explained` · `sim`
+
 ## Rechecking
 
 These hold for anyone's figure, laicai's or not, and are kept by a crate
@@ -624,7 +695,8 @@ session (`verify_claims`, `calculate`, documents, plans, proposals, a
 reproduced; which documents had come by then is not held against
 `transactions`. Prices, rates and names are not in the
 journal: they are taken from the office file, and if one the answer rests
-on has changed it does not reproduce. An answer whose book was already
+on has changed it does not reproduce. A price that came as a file is
+taken from the log, if it had come by the answer's place in it (W5). An answer whose book was already
 past the moment it was signed at, because the machine's clock was set
 back, reproduces too; if it carries no `as_of`, `reproduce` says that the
 two times disagree.
