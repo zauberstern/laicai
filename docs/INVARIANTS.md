@@ -875,24 +875,36 @@ than half of all, more than half of the server's own group, or all. One
 machine away is not in the way where the rest are enough. Where they are
 not, the server stops and nobody is told. A machine that comes back is
 sent what it missed. One whose copies are not the beginning of the
-server's files is not written to and does not count. A server starts
-from a replica's files as from its own.
+server's files is not written to and does not count. A copy counts as
+the last whole state its machine said it holds, whatever a broken line
+left after it, and a server starts from it as from its own files. A
+replica takes the server that comes, also when the one before went
+without a word. A slow or silent machine is waited for by nobody where
+the rest are enough. A server serves nobody before enough machines
+hold what it holds, and a setting under which it alone is enough is
+refused.
 `laicai`: `what_is_answered_is_on_the_other_machines_and_a_server_starts_from_any`,
 `one_machine_away_is_not_in_the_way_and_is_sent_what_it_missed`,
 `with_too_few_machines_nothing_is_answered`,
 `where_all_must_hold_it_one_machine_away_is_too_few`,
 `within_a_group_the_machine_in_the_other_city_is_not_waited_for`,
 `a_machine_with_another_history_is_not_written_to_and_does_not_count`,
+`a_machine_that_lost_its_disk_counts_for_what_it_holds_now`,
+`a_copy_cut_off_in_the_middle_counts_as_what_it_last_said`,
+`a_replica_whose_server_went_without_a_word_takes_the_next_one`,
+`a_machine_that_takes_connections_and_says_nothing_is_not_in_the_way`,
+`a_server_whose_records_the_others_do_not_hold_serves_nobody`,
 `the_settings_are_checked_before_anything_is_served`
 
 **D13. Whoever may take over has all that was acknowledged.** What is
 enough to acknowledge is one function, and the test for which machines a
 takeover may start from is made from it: every set that is enough has a
-member among them, so the longest copy among them holds every
-acknowledged record. Checked for every set of five machines in two
-groups, under each agreement.
+member among them. A copy is a state the server was in, journal and log
+together, so of two one holds all the other does, and the longest
+among them holds every acknowledged record. Checked for every set of
+five machines in two groups, under each agreement.
 `wire`: `whoever_may_take_over_has_all_that_was_acknowledged`,
-`what_is_agreed_is_the_most_that_enough_machines_hold`,
+`what_is_agreed_is_the_longest_copy_that_enough_machines_hold`,
 `enough_is_what_the_setting_says`
 
 ## Look-through

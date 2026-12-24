@@ -2,7 +2,7 @@
 //! and real files, one machine's worth of each in its own directory.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -395,9 +395,172 @@ fn the_settings_are_checked_before_anything_is_served() {
             &["--replicas", "127.0.0.1:1", "--agree", "most"][..],
             "--agree wants majority, group or all, got `most`",
         ),
+        (
+            &["--replicas", "127.0.0.1:1", "--agree-within", "0"][..],
+            "--agree-within wants a second at least",
+        ),
+        // The replicas are in a group and this machine was given none:
+        // it would be its own group, and enough alone.
+        (
+            &[
+                "--replicas",
+                "127.0.0.1:1@fra,127.0.0.1:2@fra",
+                "--agree",
+                "group",
+            ][..],
+            "would count a record as kept with this machine alone holding it",
+        ),
     ] {
         let (well, said) = room.serve("a", more).stop();
         assert!(!well);
         assert!(said.contains(why), "{said}");
     }
+}
+
+/// What `laicai replica --to` says the copies of `machine` hold.
+fn holds(room: &Room, machine: &str) -> String {
+    let said = Command::new(LAICAI)
+        .args(["replica", "--to", &room.path(machine)])
+        .output()
+        .unwrap();
+    assert!(said.status.success(), "{said:?}");
+    String::from_utf8(said.stdout).unwrap()
+}
+
+#[test]
+fn a_replica_whose_server_went_without_a_word_takes_the_next_one() {
+    let room = Room::new("deaf");
+    let b = free_port();
+    let _other = room.replica("b", b);
+    // A server that took the replica up and then lost its power: the
+    // connection stays open and nothing comes over it, ever.
+    let mut gone = TcpStream::connect(("127.0.0.1", b)).unwrap();
+    let mut hello = [0; 60];
+    gone.read_exact(&mut hello).unwrap();
+    gone.write_all(&[1]).unwrap();
+    let replicas = format!("127.0.0.1:{b}");
+    let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
+    server.nav().expect("an answer the replica holds too");
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    room.caught_up("b", "a");
+}
+
+#[test]
+fn a_copy_cut_off_in_the_middle_counts_as_what_it_last_said() {
+    let room = Room::new("cut");
+    let b = free_port();
+    let other = room.replica("b", b);
+    let replicas = format!("127.0.0.1:{b}");
+    let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
+    let worth = server.nav().expect("an answer");
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    room.caught_up("b", "a");
+    let whole = room.files("b");
+    let held = holds(&room, "b");
+    assert_eq!(
+        held,
+        format!(
+            "{}: {} bytes of the journal and {} of the log\n",
+            room.path("b"),
+            whole[0].len(),
+            whole[1].len()
+        )
+    );
+
+    // A server sends the first piece of a large flush, the beginning of
+    // a record in each file, and is gone before the last.
+    let mut cut = TcpStream::connect(("127.0.0.1", b)).unwrap();
+    let mut hello = [0; 60];
+    cut.read_exact(&mut hello).unwrap();
+    cut.write_all(&[1]).unwrap();
+    let mut piece = hello[12..28].to_vec();
+    piece.extend_from_slice(&7u32.to_le_bytes());
+    piece.extend_from_slice(&5u32.to_le_bytes());
+    piece.push(0);
+    piece.extend_from_slice(b"half ofa rec");
+    cut.write_all(&piece).unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    while room.files("b")[1].len() == whole[1].len() {
+        assert!(Instant::now() < until, "the piece was not written");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(cut);
+    other.kill();
+
+    // The copy holds what it last said it held, and says so.
+    assert_eq!(holds(&room, "b"), held);
+    assert_eq!(room.files("b"), whole);
+    // A server takes it up again as it is,
+    let other = room.replica("b", b);
+    let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
+    assert_eq!(server.nav(), Some(worth.clone()));
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    room.caught_up("b", "a");
+    other.kill();
+    // and a server starts on it, after which it is a replica's no more.
+    let mut server = room.serve("b", &[]);
+    assert_eq!(server.nav(), Some(worth));
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    assert!(said.contains("held a replica's copies"), "{said}");
+    assert!(!room.0.join("b/replica.held").exists());
+}
+
+#[test]
+fn a_server_whose_records_the_others_do_not_hold_serves_nobody() {
+    let room = Room::new("alone");
+    let b = free_port();
+    let other = room.replica("b", b);
+    let replicas = format!("127.0.0.1:{b}");
+    let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
+    server.nav().expect("an answer");
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    other.kill();
+    // It has nothing new to say when it starts again, and the other
+    // machine is away: it does not start, where it would have served
+    // until its first answer was due.
+    let again = room.serve(
+        "a",
+        &[
+            "--replicas",
+            &replicas,
+            "--agree",
+            "all",
+            "--agree-within",
+            "1",
+        ],
+    );
+    let (well, said) = again.stop();
+    assert!(!well, "{said}");
+    assert!(
+        said.contains("which is not enough to count as kept"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_machine_that_takes_connections_and_says_nothing_is_not_in_the_way() {
+    let room = Room::new("mute");
+    let b = free_port();
+    let _other = room.replica("b", b);
+    // The third machine takes the connection and never says a word.
+    let mute = TcpListener::bind("127.0.0.1:0").unwrap();
+    let replicas = format!("127.0.0.1:{b},{}", mute.local_addr().unwrap());
+    let mut server = room.serve("a", &["--replicas", &replicas]);
+    let began = Instant::now();
+    for _ in 0..20 {
+        server.nav().expect("an answer two of three hold");
+    }
+    // Nobody waits for it: twenty answers take less than one wait.
+    assert!(
+        began.elapsed() < Duration::from_millis(400),
+        "{:?}",
+        began.elapsed()
+    );
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
 }

@@ -17,10 +17,13 @@ machine does not come back.
 1. **Nothing is answered until enough machines hold its record.** The
    server writes a flush to its journal and its log and syncs, as it
    always did. With `--replicas` it then sends the same bytes to each
-   machine named there, which appends them to its copies, syncs, and
-   says how much it holds. `persist` returns when the machines that
-   hold the flush are enough. No answer leaves before `persist`
-   returns: that was already so, and nothing else had to change.
+   machine named there, which appends them to its copies, syncs,
+   notes how much it now holds, and says so. `persist` returns when
+   the machines that hold the flush are enough. No answer leaves before
+   `persist` returns: that was already so, and nothing else had to
+   change. A server does the same once before it serves anyone, so one
+   that starts with records the others lack waits for them or does not
+   start.
 
 2. **What is enough is one function.** `Agreement` takes the machines
    there are and the machines that hold a record, and says yes or no.
@@ -55,8 +58,31 @@ machine does not come back.
    is on its disk and nobody was told of it. One machine of three away
    is not in the way under `majority`.
 
-6. **A machine that comes back says what it has and is sent the rest.**
-   It sends a digest of its copies with their lengths. Copies that are
+6. **A copy is a state the server was in, never a piece of one.** A
+   flush goes over in pieces, and a line can break between two of
+   them. A replica keeps a note, `replica.held`, of how much of both
+   files it last said it holds, written after the files are synced and
+   before it says so. What lies beyond the note does not count and is
+   cut away when a server comes again, or when a server is started on
+   the copy. So of two copies of one history one holds all the other
+   does, journal and log together, "the longest" means something, and
+   a server started from any copy drops nothing. `laicai replica --to
+   <directory>` with no address says what a copy holds.
+
+7. **Each replica has a worker of its own in the server.** One that is
+   slow, far behind, hung or switched off is waited for only by its own
+   worker. A flush waits for enough machines, not for every machine,
+   and not for a turn.
+
+8. **A replica serves one server at a time, and the one that comes
+   takes the place of the one before.** A server that lost its power
+   says nothing, and its connection can stay open for good; the
+   replica must not wait on it while the next server knocks.
+
+9. **A machine that comes back says what it has and is sent the rest.**
+   It sends the lengths of its copies and a digest of the end of each;
+   the end of the log is a signed head over all that came before.
+   Copies that are
    not the beginning of the server's files, or are longer than them,
    are not written to and do not count: that machine holds another
    history, and a person has to say which is the true one. This is what
@@ -64,7 +90,11 @@ machine does not come back.
    replica of the machine that took over, with a flush nobody was told
    of at the end of its files.
 
-7. **The ledger is not touched.** The server already has one place
+10. **A setting under which the server alone is enough is refused.**
+   `--agree group` with no replica in the server's group would answer
+   with every record on one disk, and look as if not.
+
+11. **The ledger is not touched.** The server already has one place
    where records become durable, and this stands behind it. The book,
    the journal's format and the gateway know nothing of other machines.
    What counts as agreement is arithmetic in `laicai-wire`; the sockets
@@ -81,9 +111,17 @@ machine does not come back.
   appends what follows what it has. It does not replay the journal or
   audit the log as it goes; a server started from its copies does both
   before it serves, and `check-journal` and `verify-log` do on request.
-- **A replica far behind is brought up inside the flush that finds
-  it,** so one answer waits while it is sent what it missed. A piece
-  is at most 4 MiB of each file; a long absence is many pieces.
+- **A replica that comes back empty counts for what it holds then.**
+  One that lost its disk, or was pointed at an empty directory, is
+  sent everything again, and until it has it, fewer machines hold the
+  records than the rule supposes. A replica whose files are shorter
+  than its own note says so and does not start.
+- **A replica without its note,** which is a server's own files or a
+  new directory, counts as far as the last whole record of its
+  journal, and reads all of the journal once to find it.
+- **Two processes on one directory.** Nothing stops a server from
+  being started on a directory whose replica is still running. Stop
+  the replica first.
 - **Who is at the other end of the line is not checked,** and the line
   is not encrypted. The machines are taken to share a private network,
   as the journal's directory is taken to be the operator's.

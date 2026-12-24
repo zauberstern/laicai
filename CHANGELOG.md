@@ -12,7 +12,9 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   `--agree` says what is enough: `majority` (the default), `group` for
   more than half of the server's own data centre, or `all`. A replica
   that was away is sent what it missed; a server that cannot reach
-  enough stops without answering.
+  enough stops without answering, and does not start. A copy counts as
+  the last whole state its machine acknowledged, and `laicai replica
+  --to <directory>` says how much that is.
 - `performance` keeps each client's daily values and the return linked
   from them, and brings them forward by what changed: a corrected price
   values its day and the days up to the security's next price, for the

@@ -171,20 +171,17 @@ impl Progress {
         enough(members, &have)
     }
 
-    /// The most of each file that enough machines hold.
+    /// The longest copy that enough machines hold. What a machine
+    /// says it holds is a state the first machine was in, its journal
+    /// and its log together, so of two copies one holds all the other
+    /// does and there is a longest.
     #[must_use]
     pub fn agreed(&self, members: &Members, enough: Agreement) -> Held {
-        let most = |pick: fn(&Held) -> u64, at: fn(u64) -> Held| {
-            let mut said: Vec<u64> = self.held.values().map(pick).collect();
-            said.sort_unstable_by(|a, b| b.cmp(a));
-            said.into_iter()
-                .find(|len| self.agreed_on(members, enough, at(*len)))
-                .unwrap_or(0)
-        };
-        (
-            most(|held| held.0, |len| (len, 0)),
-            most(|held| held.1, |len| (0, len)),
-        )
+        let mut said: Vec<Held> = self.held.values().copied().collect();
+        said.sort_unstable_by(|a, b| b.cmp(a));
+        said.into_iter()
+            .find(|held| self.agreed_on(members, enough, *held))
+            .unwrap_or_default()
     }
 }
 
@@ -233,25 +230,26 @@ mod tests {
     }
 
     #[test]
-    fn what_is_agreed_is_the_most_that_enough_machines_hold() {
+    fn what_is_agreed_is_the_longest_copy_that_enough_machines_hold() {
         let three = Members::new((0..3).map(|m| (m, String::new())));
         let mut progress = Progress::new();
         progress.note(0, (900, 500));
         assert_eq!(progress.agreed(&three, majority), (0, 0));
-        progress.note(1, (700, 500));
-        assert_eq!(progress.agreed(&three, majority), (700, 500));
+        progress.note(1, (700, 400));
+        assert_eq!(progress.agreed(&three, majority), (700, 400));
         assert_eq!(progress.agreed(&three, everyone), (0, 0));
-        progress.note(2, (800, 100));
-        assert_eq!(progress.agreed(&three, majority), (800, 500));
-        assert_eq!(progress.agreed(&three, everyone), (700, 100));
+        // A flush can add to the log alone.
+        progress.note(2, (700, 450));
+        assert_eq!(progress.agreed(&three, majority), (700, 450));
+        assert_eq!(progress.agreed(&three, everyone), (700, 400));
         // Old word does not take anything back.
         progress.note(2, (10, 10));
-        assert_eq!(progress.of(2), (800, 100));
+        assert_eq!(progress.of(2), (700, 450));
         // Both files have to be there for a record to be.
-        assert!(progress.agreed_on(&three, majority, (800, 100)));
-        assert!(!progress.agreed_on(&three, majority, (800, 500)));
+        assert!(progress.agreed_on(&three, majority, (700, 450)));
+        assert!(!progress.agreed_on(&three, majority, (900, 450)));
         progress.forget(2);
-        assert_eq!(progress.agreed(&three, majority), (700, 500));
+        assert_eq!(progress.agreed(&three, majority), (700, 400));
     }
 
     /// Every set of machines out of five.
@@ -276,26 +274,28 @@ mod tests {
                     .all(|have| !have.is_disjoint(&reached));
                 assert_eq!(may_take_over(&all, enough, &reached), meets_all);
             }
-            // Whatever the machines hold: what is agreed is on some
-            // machine of any set that may take over.
+            // Whatever the machines hold of one history: the longest
+            // copy among any set that may take over holds all that is
+            // agreed, in both files.
             let mut dice = 7u64;
             for _ in 0..500 {
                 let mut progress = Progress::new();
                 for member in 0..5 {
                     dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-                    progress.note(member, ((dice >> 40) % 9, (dice >> 50) % 9));
+                    // The state after so many flushes, some of which
+                    // added to the log alone.
+                    let flushes = (dice >> 40) % 9;
+                    progress.note(member, (flushes / 2 * 100, flushes * 30));
                 }
                 let agreed = progress.agreed(&all, enough);
+                assert!(progress.agreed_on(&all, enough, agreed));
                 for reached in sets().filter(|r| may_take_over(&all, enough, r)) {
-                    let longest = |pick: fn((u64, u64)) -> u64| {
-                        reached
-                            .iter()
-                            .map(|m| pick(progress.of(*m)))
-                            .max()
-                            .unwrap_or(0)
-                    };
-                    assert!(longest(|held| held.0) >= agreed.0);
-                    assert!(longest(|held| held.1) >= agreed.1);
+                    let longest = reached
+                        .iter()
+                        .map(|m| progress.of(*m))
+                        .max()
+                        .unwrap_or_default();
+                    assert!(longest.0 >= agreed.0 && longest.1 >= agreed.1);
                 }
             }
         }

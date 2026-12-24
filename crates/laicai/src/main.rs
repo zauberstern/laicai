@@ -95,7 +95,7 @@ usage:
   laicai check-office <file>
   laicai follow --to <directory> [--journal <path>] [--archive <path> --notary <hex public key>]
                 [--every <seconds>]
-  laicai replica --listen <address> --to <directory>
+  laicai replica --to <directory> [--listen <address>]   without an address: say what it holds
   laicai sign <document>
   laicai pack --claim <file> <signed document>...
   laicai recheck <pack> --trust <file>
@@ -503,6 +503,9 @@ impl Disk {
     fn open(args: &[String], setup: &[Command], gateway: &mut Gateway) -> Result<Disk, String> {
         let adopt = args.iter().any(|a| a == "--adopt-journal");
         let (log, books) = (flag(args, "--archive"), flag(args, "--journal"));
+        if let (Some(log), Some(books)) = (log, books) {
+            agree::no_longer_a_replica(books, log)?;
+        }
         let archive = log.map(LogFile::open).transpose()?;
         let storage = books
             .map(|path| FileStorage::open(path.as_ref()).map_err(|e| format!("{path}: {e}")))
@@ -559,6 +562,12 @@ impl Disk {
         gateway.take_in(&mut disk);
         disk.persist(&gateway.take_archive(), &[])
             .map_err(|e| format!("{}: {e}", log.unwrap_or_default()))?;
+        // Nobody is served by a machine whose records the others do not
+        // hold, also when it has nothing new to say.
+        if let Some(others) = &mut disk.agreeing {
+            let journal = disk.journal.as_ref().map_or(0, |j| j.mark().offset);
+            others.agree(journal).map_err(|e| e.to_string())?;
+        }
         Ok(disk)
     }
 }
@@ -646,9 +655,8 @@ fn agreeing(args: &[String]) -> Result<Option<agree::Agreeing>, String> {
 }
 
 fn replica(args: &[String]) -> Result<(), String> {
-    let listen = flag(args, "--listen").ok_or("replica where? give --listen <address>")?;
     let to = flag(args, "--to").ok_or("replica of what? give --to <directory>")?;
-    agree::replica(listen, to)
+    agree::replica(flag(args, "--listen"), to)
 }
 
 fn sim(args: &[String]) -> Result<(), String> {

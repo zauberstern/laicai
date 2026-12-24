@@ -389,17 +389,30 @@ laicai serve ... --group fra --agree group \
 If too few machines answer within `--agree-within` seconds (5 unless
 you say), the server stops and says which machines had the last
 records. Nobody was told of them. A replica that was away is sent what
-it missed when it is back.
+it missed when it is back, and nobody waits for a slow one where the
+rest are enough. A server also waits for enough machines before it
+serves anyone: one started alone, with the others away, does not start.
+
+A replica keeps the two files and a note, `replica.held`, of how much
+of both it last told the server it holds. Only that much counts; what
+a broken line left beyond it is cut away. To see what a copy holds:
+
+```sh
+laicai replica --to /var/lib/laicai
+```
 
 **Taking over is your decision, and laicai does not make it for you.**
-Stop the old server, or be sure it is gone. Then start `laicai serve`
-on a replica, with `--journal` and `--archive` naming the two files in
-its directory, and `--replicas` naming the others. Which replica:
-gather the copies of enough machines that every agreeing set has one
-among them, and take the longest. Under `majority` that is any two of
-three, and under `all` any one. Under `group` it is more than half of
-the old server's own place, however many machines elsewhere you can
-reach. `laicai check-journal` says how many commands a copy holds.
+Stop the old server, or be sure it is gone. Ask enough machines what
+they hold, with `laicai replica --to` as above, that every agreeing set
+has one among them: under `majority` any two of three, under `all` any
+one, under `group` more than half of the old server's own place,
+however many machines elsewhere you can reach. Take the one that holds
+the most; of two copies one always holds all the other does. Stop the
+replica process on that machine, then start `laicai serve` there with
+`--journal` and `--archive` naming `books.journal` and `answers.log` in
+its directory, and `--replicas` naming the others. The server takes the
+copy as the replica last said it was, removes the note, and serves once
+enough of the others have caught up with it.
 
 If the old server comes back, start it as a replica. Should it hold a
 last flush that nobody was told of, the new server will not write to
