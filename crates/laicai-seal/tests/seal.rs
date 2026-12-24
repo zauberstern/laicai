@@ -272,10 +272,10 @@ fn an_amount_that_looks_like_a_year_is_still_an_amount() {
         "€ 1950",
         "$2024",
         "2000 Euro",
-        "2000 euro",
-        "2000 US$",
-        "2000 Dollar",
         "2000 EUR.",
+        "'2000 EUR'",
+        "2000 EUR, net",
+        "2000 EUR,net",
     ] {
         assert_eq!(claims::unsupported(text, &[]).len(), 1, "{text}");
     }
@@ -300,9 +300,28 @@ fn a_year_before_an_amount_is_still_a_year() {
         "Im Jahr 2024 € 500",
         "2024/2025 EUR 500",
         "500 EUR 2024",
+        "2024 EUR: 500",
+        "Since 2022 EUR has weakened",
+        "Seit 2002 Euro als Bargeld",
     ] {
         assert_eq!(claims::unsupported(text, &paid), [], "{text}");
     }
+    let lost = [Fact {
+        value: Decimal::new(-500, 0),
+        kind: Kind::Money(Currency::EUR),
+    }];
+    for text in ["2024 EUR -500", "2024 EUR (500)"] {
+        assert_eq!(claims::unsupported(text, &lost), [], "{text}");
+    }
+    // The year is passed over and the amount is not.
+    let text = "In 2024 EUR 2000";
+    let missing = claims::unsupported(text, &paid);
+    assert_eq!(missing.len(), 1);
+    assert_eq!(&text[missing[0].clone()], "EUR 2000");
+    assert_eq!(
+        claims::unsupported("500 EUR and EUR 2000 USD 1", &paid).len(),
+        2
+    );
     // In a document either could be meant, and a guess would be booked.
     for text in ["gross 2024 USD", "gross USD 2024"] {
         assert_eq!(claims::amounts(text), [], "{text}");
@@ -311,6 +330,9 @@ fn a_year_before_an_amount_is_still_a_year() {
     let found = claims::amounts(text);
     assert_eq!(found.len(), 1);
     assert_eq!(&text[found[0].span.clone()], "EUR 330,00");
+    // An amount keeps the currency written before it.
+    let found = claims::amounts("Brutto: EUR 1.500,00 US$ 1.620,00");
+    assert_eq!(found[0].currency, Currency::EUR);
 }
 
 #[test]

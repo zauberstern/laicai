@@ -480,16 +480,12 @@ fn unit_after(text: &str, j: usize) -> Unit {
 const SPACES: [char; 3] = [' ', '\u{a0}', '\u{202f}'];
 
 /// How people write a currency next to an amount.
-const CURRENCY_WORDS: [(&str, Currency); 13] = [
+const CURRENCY_WORDS: [(&str, Currency); 9] = [
     ("€", Currency::EUR),
     ("Euro", Currency::EUR),
-    ("Euros", Currency::EUR),
-    ("euro", Currency::EUR),
     ("euros", Currency::EUR),
     ("$", Currency::USD),
-    ("US$", Currency::USD),
     ("US-Dollar", Currency::USD),
-    ("Dollar", Currency::USD),
     ("dollars", Currency::USD),
     ("£", Currency::GBP),
     ("Franken", Currency::CHF),
@@ -695,13 +691,30 @@ fn is_date(body: &str) -> bool {
 /// its own. In `2024 EUR 500` the currency goes with what follows it, and in
 /// `5 EUR 2024` with the number before, which ends at `taken`.
 fn has_currency(text: &str, start: usize, end: usize, taken: usize) -> bool {
-    if let Some((_, after)) = currency_after(text, end) {
-        let next = text[after..].trim_start_matches(SPACES);
-        let digits = next.find(|c: char| !c.is_ascii_digit() && !matches!(c, '.' | ',' | '\''));
-        let number = next[..digits.unwrap_or(next.len())].trim_end_matches(['.', ',']);
-        return number.is_empty() || is_year(number, 0, false);
+    const BEFORE_A_YEAR: [&str; 7] = ["in", "since", "during", "year", "seit", "Jahr", "Jahre"];
+    let word = text[..start].trim_end_matches(SPACES);
+    let word = word.rsplit(|c: char| !c.is_alphanumeric()).next();
+    let is_told = word.is_some_and(|w| BEFORE_A_YEAR.iter().any(|y| y.eq_ignore_ascii_case(w)));
+    if is_told {
+        return false;
     }
-    currency_before(text, start).is_some_and(|(_, from)| from >= taken)
+    currency_after(text, end).is_some_and(|(_, after)| !heads_an_amount(&text[after..]))
+        || currency_before(text, start).is_some_and(|(_, from)| from >= taken)
+}
+
+/// Whether what follows a currency is the amount it belongs to.
+fn heads_an_amount(rest: &str) -> bool {
+    let rest = rest.strip_prefix(':').unwrap_or(rest);
+    let rest = rest.trim_start_matches(SPACES);
+    let rest = rest.strip_prefix(['-', '\u{2212}', '(']).unwrap_or(rest);
+    if !rest.starts_with(|c: char| c.is_ascii_digit()) {
+        return false;
+    }
+    let end = rest.find(|c: char| !c.is_ascii_digit() && !matches!(c, '.' | ',' | '\''));
+    let number = &rest[..end.unwrap_or(rest.len())];
+    // One that has a currency after it needs none from before.
+    !is_year(number.trim_end_matches(['.', ',']), 0, false)
+        && currency_after(rest, number.len()).is_none()
 }
 
 /// A bare four-digit integer between 1900 and 2100 with no unit is a year,
