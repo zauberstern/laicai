@@ -182,8 +182,8 @@ impl Checkpoint {
         let mut bytes = vec![0; usize::try_from(len).map_err(|_| damaged())?];
         disk.read(NAME, 0, &mut bytes)?;
         if let Some((body, sum)) = bytes.split_last_chunk::<32>()
-            && Domain::Checkpoint.hash(body).0 == *sum
             && BEFORE.iter().any(|before| body.starts_with(before))
+            && Domain::Checkpoint.hash(body).0 == *sum
         {
             return Ok(Begin::Outdated);
         }

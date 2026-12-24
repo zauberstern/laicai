@@ -61,7 +61,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use laicai_core::{AccountId, CellId, Digest, Domain, TransferId};
 
@@ -214,18 +214,31 @@ pub struct FileStorage {
     end: u64,
     /// The file's length: zeros from `end` on.
     len: u64,
+    /// The directory that lists the file, until that is known to be durable.
+    listed: Option<PathBuf>,
 }
 
 impl FileStorage {
-    /// Opens or creates the journal file.
+    /// Opens or creates the journal file. Its name is made durable with the
+    /// first bytes that are: whoever only reads does not wait for that.
     pub fn open(path: &Path) -> io::Result<FileStorage> {
-        let file = open_named(OpenOptions::new().write(true), path)?;
+        let mut options = OpenOptions::new();
+        let file = options.read(true).write(true).create(true).open(path)?;
         let len = file.metadata()?.len();
         Ok(FileStorage {
             file,
             end: len,
             len,
+            listed: Some(parent(path).to_owned()),
         })
+    }
+
+    fn sync_name(&mut self) -> io::Result<()> {
+        if let Some(dir) = &self.listed {
+            sync_dir(dir)?;
+        }
+        self.listed = None;
+        Ok(())
     }
 }
 
@@ -235,21 +248,27 @@ impl FileStorage {
 /// directory was never synced can be gone, with everything acknowledged
 /// from it.
 pub fn open_appendable(path: &Path) -> io::Result<File> {
-    open_named(OpenOptions::new().append(true), path)
+    let mut options = OpenOptions::new();
+    let file = options.read(true).append(true).create(true).open(path)?;
+    sync_dir(parent(path))?;
+    Ok(file)
 }
 
-fn open_named(options: &mut OpenOptions, path: &Path) -> io::Result<File> {
-    let file = options.read(true).create(true).open(path)?;
-    // Only Unix lets a directory be opened and synced.
-    #[cfg(unix)]
-    {
-        let parent = match path.parent() {
-            Some(parent) if parent != Path::new("") => parent,
-            _ => Path::new("."),
-        };
-        File::open(parent)?.sync_all()?;
+/// The directory that lists a file.
+fn parent(path: &Path) -> &Path {
+    match path.parent() {
+        Some(parent) if parent != Path::new("") => parent,
+        _ => Path::new("."),
     }
-    Ok(file)
+}
+
+/// Only Unix lets a directory be opened and synced.
+pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    File::open(dir)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
 }
 
 impl Storage for FileStorage {
@@ -268,7 +287,8 @@ impl Storage for FileStorage {
     }
 
     fn sync(&mut self) -> io::Result<()> {
-        self.file.sync_data()
+        self.file.sync_data()?;
+        self.sync_name()
     }
 
     fn read_from(&mut self, offset: u64) -> io::Result<Vec<u8>> {
@@ -289,7 +309,8 @@ impl Storage for FileStorage {
     fn truncate(&mut self, len: u64) -> io::Result<()> {
         self.file.set_len(len)?;
         (self.end, self.len) = (len, len);
-        self.file.sync_all()
+        self.file.sync_all()?;
+        self.sync_name()
     }
 }
 
@@ -1418,4 +1439,27 @@ pub fn decode(bytes: &[u8]) -> Option<Command> {
         _ => return None,
     };
     r.0.is_empty().then_some(command)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_journals_name_is_durable_before_what_is_in_it_counts() {
+        let name = format!("laicai-journal-name-{}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        for cut in [false, true] {
+            let mut journal = FileStorage::open(&path).unwrap();
+            assert!(journal.listed.is_some());
+            journal.append(b"something").unwrap();
+            if cut {
+                journal.truncate(0).unwrap();
+            } else {
+                journal.sync().unwrap();
+            }
+            assert!(journal.listed.is_none());
+        }
+        std::fs::remove_file(path).unwrap();
+    }
 }

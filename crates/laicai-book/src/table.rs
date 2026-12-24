@@ -132,27 +132,16 @@ pub(crate) fn shared<T: Send, U: Send>(
     hands: usize,
     f: impl Fn(T) -> U + Sync,
 ) -> Vec<U> {
-    shared_with(items, hands, |(), item| f(item))
-}
-
-/// The same, where each thread has something of its own that it uses for one
-/// item after the other.
-pub(crate) fn shared_with<S: Default, T: Send, U: Send>(
-    items: Vec<T>,
-    hands: usize,
-    f: impl Fn(&mut S, T) -> U + Sync,
-) -> Vec<U> {
     if hands < 2 || items.len() < 2 {
-        let mut own = S::default();
-        return items.into_iter().map(|item| f(&mut own, item)).collect();
+        return items.into_iter().map(f).collect();
     }
     let count = items.len();
     let left = Mutex::new(items.into_iter().enumerate());
     let next = || left.lock().ok()?.next();
     let work = || {
-        let (mut own, mut done) = (S::default(), Vec::new());
+        let mut done = Vec::new();
         while let Some((n, item)) = next() {
-            done.push((n, f(&mut own, item)));
+            done.push((n, f(item)));
         }
         done
     };

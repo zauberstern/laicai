@@ -12,6 +12,7 @@
 
 use std::io;
 use std::ops::Range;
+use std::sync::Arc;
 
 use laicai_core::{AccountId, Digest, TransferId};
 
@@ -20,9 +21,9 @@ use super::{
     IDENTIFIER, MAGIC, Mark, PENDING, R, ROW, TAG_PACKED_ACCOUNTS, TAG_PACKED_TRANSFERS, TRANSFERS,
     claim_of, decode, length_at, packed_rows, read_account, read_transfer, used, without_ends,
 };
+use crate::hands::Hands;
 use crate::model::{Account, Transfer, TransferFlags};
 use crate::packed::{Layout, View};
-use crate::table::shared_with;
 
 /// How much one thread reads at a time. It fits in the cache nearest to it.
 const STRETCH: usize = 32 << 10;
@@ -80,18 +81,18 @@ struct Found<T> {
     used: Option<u64>,
 }
 
-/// Goes through the commands from `from` on with as many as `hands` threads.
+/// Goes through the commands from `from` on with as many `hands` as there are.
 /// Each stretch begins with a `T` of its own, which `keep` is given with every
 /// command in it, and they are returned in order.
 ///
 /// `None` if `keep` says so once, and unless there are whole batches in
 /// today's format, each frame written after the one before it, and then
 /// nothing.
-pub(crate) fn skim<T: Default + Send>(
-    journal: &dyn Peek,
+pub(crate) fn skim<T: Default + Send + 'static>(
+    journal: &Arc<dyn Peek>,
     from: Mark,
-    hands: usize,
-    keep: impl Fn(&mut T, Glimpse) -> Option<()> + Sync,
+    hands: &Hands,
+    keep: impl Fn(&mut T, Glimpse) -> Option<()> + Send + Sync + 'static,
 ) -> io::Result<Option<Vec<T>>> {
     let end = journal.len()?;
     let Some(before) = from.offset.checked_sub(1) else {
@@ -109,19 +110,21 @@ pub(crate) fn skim<T: Default + Send>(
     through(journal, from, end, hands, keep)
 }
 
-fn through<T: Default + Send>(
-    journal: &dyn Peek,
+fn through<T: Default + Send + 'static>(
+    journal: &Arc<dyn Peek>,
     from: Mark,
     end: u64,
-    hands: usize,
-    keep: impl Fn(&mut T, Glimpse) -> Option<()> + Sync,
+    hands: &Hands,
+    keep: impl Fn(&mut T, Glimpse) -> Option<()> + Send + Sync + 'static,
 ) -> io::Result<Option<Vec<T>>> {
     let begins = (from.offset..end).step_by(STRETCH);
     let stretches = begins.map(|at| at..end.min(at + STRETCH as u64)).collect();
-    let look = |bytes: &mut Vec<u8>, stretch| in_stretch(bytes, journal, stretch, end, &keep);
+    let journal = journal.clone();
+    let look =
+        move |bytes: &mut Vec<u8>, stretch| in_stretch(bytes, &*journal, stretch, end, &keep);
     let (mut at, mut chain, mut owed) = (from.offset, from.position.chain, 0);
     let mut all = Vec::new();
-    for found in shared_with(stretches, hands, look) {
+    for found in hands.share(stretches, look) {
         let Some(found) = found? else {
             return Ok(None);
         };
