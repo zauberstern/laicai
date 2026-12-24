@@ -58,3 +58,5 @@ this before. `finishing-a-change` is the list.
   request.
 - `.claude/skills/adding-an-invariant`: the full loop for a new rule.
 - `.claude/skills/bisecting-a-sim-seed`: from a failing seed to a test.
+- `.claude/skills/writing-tests-that-catch`: which defects no test catches,
+  and tests that do.
