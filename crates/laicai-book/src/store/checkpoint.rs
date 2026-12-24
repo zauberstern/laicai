@@ -8,11 +8,11 @@
 //! does not read is therefore damage and never a crash. Between the two
 //! steps its digest can be put on a record somewhere else.
 
-use laicai_core::{Digest, Domain, TransferId};
+use laicai_core::{Digest, Domain};
 
 use super::StoreError;
 use super::disk::Disk;
-use super::run::{Run, read_transfer, write_transfer};
+use super::run::{self, Run};
 use super::tree::Root;
 use crate::journal::{Mark, Position, R, W};
 use crate::model::Transfer;
@@ -20,7 +20,9 @@ use crate::model::Transfer;
 /// The file's name, and its name while it is being written.
 pub(crate) const NAME: &str = "checkpoint";
 pub(crate) const UNFINISHED: &str = "checkpoint.new";
-const MAGIC: u32 = u32::from_le_bytes(*b"LCK1");
+const MAGIC: u32 = u32::from_le_bytes(*b"LCK2");
+/// Its pages are packed in another way, and their movements not chained.
+const BEFORE: u32 = u32::from_le_bytes(*b"LCK1");
 
 /// See the module.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,6 +40,17 @@ pub(crate) struct Checkpoint {
     pub(crate) accounts: Vec<Run>,
 }
 
+/// What a directory says of where to begin.
+pub(crate) enum Begin {
+    /// There has been no checkpoint.
+    Nowhere,
+    /// There is one in the format before this. The journal has all it names,
+    /// and history is built again from there.
+    Outdated,
+    /// At this one, which has this digest.
+    At(Box<Checkpoint>, Digest),
+}
+
 impl Checkpoint {
     fn encode(&self) -> Vec<u8> {
         let mut w = W(Vec::new());
@@ -50,8 +63,9 @@ impl Checkpoint {
         w.u64(self.next);
         w.u64(self.open.len() as u64);
         for t in &self.open {
-            w.u128(t.id.0);
-            write_transfer(&mut w, t);
+            for number in run::transfer_row(t) {
+                w.u128(number);
+            }
         }
         for levels in &self.history {
             w.u64(levels.len() as u64);
@@ -67,8 +81,8 @@ impl Checkpoint {
                     w.u8(root.height);
                     w.u64(root.rows);
                 }
-                w.0.extend_from_slice(&run.least);
-                w.0.extend_from_slice(&run.greatest);
+                w.u128(run.least);
+                w.u128(run.greatest);
             }
         }
         let sum = Domain::Checkpoint.hash(&w.0);
@@ -101,8 +115,11 @@ impl Checkpoint {
             accounts: Vec::new(),
         };
         for _ in 0..r.u64()? {
-            let id = TransferId(r.u128()?);
-            checkpoint.open.push(read_transfer(id, &mut r)?);
+            let mut row = [0; 12];
+            for number in &mut row {
+                *number = r.u128()?;
+            }
+            checkpoint.open.push(run::transfer(&row)?);
         }
         let (transfers, movements) = (r.u64()?, r.u64()?);
         let levels = transfers.checked_add(movements)?;
@@ -125,8 +142,8 @@ impl Checkpoint {
                     filter: root()?,
                     movements: root()?,
                     accounts: root()?,
-                    least: r.take()?,
-                    greatest: r.take()?,
+                    least: r.u128()?,
+                    greatest: r.u128()?,
                 });
             }
             if at < levels {
@@ -147,19 +164,25 @@ impl Checkpoint {
         Ok(digest(&bytes))
     }
 
-    /// Reads the checkpoint, if there has been one, and its digest.
-    pub(crate) fn read(disk: &dyn Disk) -> Result<Option<(Checkpoint, Digest)>, StoreError> {
+    /// Reads the checkpoint, if there has been one.
+    pub(crate) fn read(disk: &dyn Disk) -> Result<Begin, StoreError> {
         let damaged = || StoreError::Damaged {
             file: NAME.to_owned(),
             page: 0,
         };
         let Some(len) = disk.len(NAME)? else {
-            return Ok(None);
+            return Ok(Begin::Nowhere);
         };
         let mut bytes = vec![0; usize::try_from(len).map_err(|_| damaged())?];
         disk.read(NAME, 0, &mut bytes)?;
+        if let Some((body, sum)) = bytes.split_last_chunk::<32>()
+            && Domain::Checkpoint.hash(body).0 == *sum
+            && body.starts_with(&BEFORE.to_le_bytes())
+        {
+            return Ok(Begin::Outdated);
+        }
         let checkpoint = Checkpoint::decode(&bytes).ok_or_else(damaged)?;
-        Ok(Some((checkpoint, digest(&bytes))))
+        Ok(Begin::At(Box::new(checkpoint), digest(&bytes)))
     }
 }
 

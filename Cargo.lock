@@ -1007,6 +1007,7 @@ dependencies = [
 name = "laicai-seal"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "criterion",
  "ed25519-dalek",
  "laicai-core",

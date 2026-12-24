@@ -23,6 +23,7 @@
 use laicai_core::{Digest, Domain};
 
 use crate::tree::{self, ProofError, Tree};
+use crate::{ALONE, hands, shared};
 
 /// Bits in a key.
 const BITS: u16 = 256;
@@ -97,6 +98,42 @@ impl FreshProof {
 }
 
 impl Freshness {
+    /// The map that bumping each of `keys` in turn would build, the first
+    /// being entry 0.
+    pub(crate) fn of(keys: &[Digest]) -> Freshness {
+        let mut entries: Vec<(Digest, u64)> = keys.iter().copied().zip(0..).collect();
+        let hands = hands(entries.len(), ALONE);
+        std::thread::scope(|scope| {
+            for part in entries.chunks_mut(keys.len().div_ceil(hands).max(1)) {
+                scope.spawn(|| part.sort_unstable());
+            }
+        });
+        // The stable sort finds the sorted stretches and merges them.
+        entries.sort();
+        entries.dedup_by(|later, kept| {
+            let same = later.0 == kept.0;
+            if same {
+                kept.1 = later.1;
+            }
+            same
+        });
+        let mut nodes = shared(&entries, |(key, index)| Node::Leaf {
+            key: *key,
+            index: *index,
+            hash: entry(key, *index),
+        });
+        let leaves = nodes.len();
+        let unmade = Node::Fork {
+            bit: 0,
+            sides: [0; 2],
+            hash: Digest::ZERO,
+        };
+        nodes.resize(leaves + leaves.saturating_sub(1), unmade);
+        let (done, forks) = nodes.split_at_mut(leaves);
+        let root = (leaves > 0).then(|| fork_over(done, forks, 0, leaves, hands).0);
+        Freshness { nodes, root }
+    }
+
     /// Records that `index` is now the latest entry for `key`. Returns how
     /// many nodes had to be hashed for it, which is the whole cost.
     pub fn bump(&mut self, key: Digest, index: u64) -> usize {
@@ -225,13 +262,64 @@ impl Freshness {
     }
 }
 
+/// Makes the forks over `leaves`, which are in key order, and returns where
+/// the uppermost is and its hash. `first` is the place of the first of them
+/// among all the map's leaves, of which there are `all`, and so also of
+/// their forks: a trie has a fork between any two neighbours, the one where
+/// they part.
+fn fork_over(
+    leaves: &[Node],
+    forks: &mut [Node],
+    first: usize,
+    all: usize,
+    hands: usize,
+) -> (usize, Digest) {
+    let key = |at: usize| match &leaves[at] {
+        Node::Leaf { key, .. } => key,
+        Node::Fork { .. } => unreachable!("only leaves are handed in"),
+    };
+    let Some(bit) = first_difference(key(0), key(leaves.len() - 1)) else {
+        return (first, leaves[0].hash());
+    };
+    let zeros = leaves.partition_point(|leaf| match leaf {
+        Node::Leaf { key, .. } => side(key, bit) == 0,
+        Node::Fork { .. } => false,
+    });
+    let (left, right) = leaves.split_at(zeros);
+    let (before, rest) = forks.split_at_mut(zeros - 1);
+    let (here, after) = rest.split_first_mut().expect("one fork fewer than leaves");
+    let half = hands / 2;
+    let mut one = || fork_over(right, after, first + zeros, all, hands - half);
+    let (zero, one) = if half == 0 {
+        (fork_over(left, before, first, all, 1), one())
+    } else {
+        std::thread::scope(|scope| {
+            let one = scope.spawn(one);
+            let zero = fork_over(left, before, first, all, half);
+            (zero, one.join().expect("hashing does not panic"))
+        })
+    };
+    let hash = fork(bit, &zero.1, &one.1);
+    *here = Node::Fork {
+        bit,
+        sides: [zero.0, one.0],
+        hash,
+    };
+    (all + first + zeros - 1, hash)
+}
+
 /// Which way `key` goes at `bit`, counting from its most significant.
 fn side(key: &Digest, bit: u8) -> usize {
     usize::from(key.0[usize::from(bit / 8)] >> (7 - bit % 8) & 1)
 }
 
 fn first_difference(a: &Digest, b: &Digest) -> Option<u8> {
-    (0..=u8::MAX).find(|bit| side(a, *bit) != side(b, *bit))
+    let (byte, differ) = (0u8..)
+        .zip(a.0.iter().zip(&b.0))
+        .map(|(at, (a, b))| (at, a ^ b))
+        .find(|(_, differ)| *differ != 0)?;
+    let within = u8::try_from(differ.leading_zeros()).expect("a byte has eight bits");
+    Some(byte * 8 + within)
 }
 
 /// The hash of a fork: which bit it parts on, and its two sides.

@@ -67,7 +67,8 @@ use laicai_core::{AccountId, CellId, Digest, Domain, TransferId};
 
 use crate::book::Command;
 use crate::model::{Account, AccountFlags, Ledger, Transfer, TransferFlags};
-use crate::planes::{self, GROUP};
+use crate::packed::{Field, Group, Layout, Per, View};
+use crate::planes;
 
 const MAGIC_V1: [u8; 4] = *b"LCJ1";
 const HEADER_V1: usize = 4 + 4 + 32;
@@ -567,9 +568,12 @@ fn write_frame(
     command: &Command,
 ) -> Result<Position, JournalError> {
     // Judged by its length unpacked, which is what a reader has to hold.
-    if let Command::CreateTransfers { transfers, .. } = command
-        && transfers.len() > MAX_FRAME / ROW
-    {
+    let most = match command {
+        Command::CreateTransfers { transfers, .. } => ROW * transfers.len(),
+        Command::CreateAccounts { accounts, .. } => ACCOUNT_ROW * accounts.len(),
+        Command::Expire { .. } => 0,
+    };
+    if most > MAX_FRAME {
         return Err(JournalError::TooLarge);
     }
     let start = out.0.len();
@@ -578,7 +582,7 @@ fn write_frame(
     let (header, payload) = out.0[start..].split_at_mut(HEADER);
     // An identifier is not zero, so rows never have this many in a row.
     // Packed ones see to it themselves.
-    if payload[0] != TAG_PACKED
+    if !matches!(payload[0], TAG_PACKED_ACCOUNTS | TAG_PACKED_TRANSFERS)
         && payload
             .as_chunks::<BLANK>()
             .0
@@ -934,21 +938,92 @@ impl R<'_> {
 const TAG_ACCOUNTS: u8 = 1;
 const TAG_TRANSFERS: u8 = 2;
 const TAG_EXPIRE: u8 = 3;
-/// As [`TAG_TRANSFERS`], with the rows packed by column in groups.
-const TAG_PACKED: u8 = 4;
-/// Bytes of a transfer in a command.
+/// As [`TAG_TRANSFERS`], with the rows packed by column of bytes. Still read
+/// and no longer written.
+const TAG_PLANES: u8 = 4;
+/// As [`TAG_TRANSFERS`] and [`TAG_ACCOUNTS`], with the rows packed to the bit.
+const TAG_PACKED_TRANSFERS: u8 = 5;
+const TAG_PACKED_ACCOUNTS: u8 = 6;
+/// Bytes of a transfer in a command, and of an account.
 const ROW: usize = 115;
-/// Transfers in a batch from which on packing them saves something.
+const ACCOUNT_ROW: usize = 27;
+/// Rows in a batch from which on packing them saves something.
 const PACKED_FROM: usize = 8;
+/// Rows packed together.
+const GROUP: usize = 256;
+/// Packed rows can be all zeros for as long as they like, and a sector of
+/// those is taken for one that never reached the disk. So a byte that is not
+/// zero follows every so many, few enough that there is never a [`BLANK`].
+const STRETCH: usize = BLANK - 1;
 
-/// Serialises a command.
+/// A transfer as a command names it.
+const TRANSFERS: Layout = Layout {
+    keys: 1,
+    fields: &[
+        Field::new(16, Per::Row), // identifier
+        Field::new(16, Per::Row), // debit
+        Field::new(16, Per::Row), // credit
+        Field::new(16, Per::Row), // amount
+        Field::new(16, Per::Row), // the reservation it is about
+        Field::new(4, Per::Row),  // ledger
+        Field::new(2, Per::Row),  // code
+        Field::new(1, Per::Row),  // flags
+        Field::new(8, Per::Row),  // timeout
+        Field::new(4, Per::Row),  // effective
+        Field::new(16, Per::Row), // the caller's own
+    ],
+};
+/// An account as a command names it.
+const ACCOUNTS: Layout = Layout {
+    keys: 1,
+    fields: &[
+        Field::new(16, Per::Row), // identifier
+        Field::new(4, Per::Row),  // cell
+        Field::new(4, Per::Row),  // ledger
+        Field::new(2, Per::Row),  // code
+        Field::new(1, Per::Row),  // flags
+    ],
+};
+
+/// Serialises a command as the journal keeps it. How it does may change from
+/// one version to the next.
 pub fn encode(command: &Command) -> Vec<u8> {
     let mut w = W(Vec::new());
     encode_to(&mut w, command);
     w.0
 }
 
+/// Serialises a command one row after the other, as every version has. This
+/// is the one to take a digest of if the digest is to be kept.
+pub fn encode_plainly(command: &Command) -> Vec<u8> {
+    let mut w = W(Vec::new());
+    plainly(&mut w, command);
+    w.0
+}
+
 fn encode_to(w: &mut W, command: &Command) {
+    let start = w.0.len();
+    let plain = match command {
+        Command::CreateAccounts { now, accounts } if accounts.len() >= PACKED_FROM => {
+            let rows = accounts.iter().map(account_row);
+            write_packed(w, TAG_PACKED_ACCOUNTS, *now, &ACCOUNTS, rows);
+            ACCOUNT_ROW * accounts.len()
+        }
+        Command::CreateTransfers { now, transfers } if transfers.len() >= PACKED_FROM => {
+            let rows = transfers.iter().map(transfer_row);
+            write_packed(w, TAG_PACKED_TRANSFERS, *now, &TRANSFERS, rows);
+            ROW * transfers.len()
+        }
+        _ => return plainly(w, command),
+    };
+    if w.0.len() - start > 1 + 8 + 4 + plain {
+        // They have nothing in common, and packing only added to them.
+        w.0.truncate(start);
+        plainly(w, command);
+    }
+}
+
+fn plainly(w: &mut W, command: &Command) {
     match command {
         Command::CreateAccounts { now, accounts } => {
             w.u8(TAG_ACCOUNTS);
@@ -959,20 +1034,10 @@ fn encode_to(w: &mut W, command: &Command) {
                 w.u32(a.cell.0);
                 w.u32(a.ledger.0);
                 w.u16(a.code);
-                w.u8(u8::from(a.flags.debits_must_not_exceed_credits)
-                    | u8::from(a.flags.credits_must_not_exceed_debits) << 1);
+                w.u8(account_flags(a));
             }
         }
         Command::CreateTransfers { now, transfers } => {
-            let start = w.0.len();
-            if transfers.len() >= PACKED_FROM {
-                write_packed(w, *now, transfers);
-                if w.0.len() - start <= 1 + 8 + 4 + ROW * transfers.len() {
-                    return;
-                }
-                // They have nothing in common, and packing only added to them.
-                w.0.truncate(start);
-            }
             w.u8(TAG_TRANSFERS);
             w.u64(*now);
             w.u32(u32::try_from(transfers.len()).expect("batch fits u32"));
@@ -987,18 +1052,140 @@ fn encode_to(w: &mut W, command: &Command) {
     }
 }
 
-fn write_packed(w: &mut W, now: u64, transfers: &[Transfer]) {
-    w.u8(TAG_PACKED);
+fn write_packed<const N: usize>(
+    w: &mut W,
+    tag: u8,
+    now: u64,
+    layout: &'static Layout,
+    mut rows: impl ExactSizeIterator<Item = [u128; N]>,
+) {
+    w.u8(tag);
     w.u64(now);
-    w.u32(u32::try_from(transfers.len()).expect("batch fits u32"));
-    let mut rows = W(Vec::with_capacity(ROW * GROUP));
-    for group in transfers.chunks(GROUP) {
-        rows.0.clear();
-        for t in group {
-            write_row(&mut rows, t);
-        }
-        planes::pack(&rows.0, ROW, &mut w.0);
+    w.u32(u32::try_from(rows.len()).expect("batch fits u32"));
+    let mut group = Group::new(layout);
+    let mut packed = Vec::new();
+    while rows.len() > 0 {
+        group.fill(rows.by_ref().take(GROUP));
+        group.write(&mut packed);
     }
+    for stretch in packed.chunks(STRETCH) {
+        w.0.extend_from_slice(stretch);
+        w.u8(END);
+    }
+}
+
+/// Reads `n` rows that [`write_packed`] has written, and nothing else.
+fn read_packed<T>(
+    r: &mut R<'_>,
+    n: usize,
+    layout: &'static Layout,
+    read: impl Fn(&[u128]) -> Option<T>,
+) -> Option<Vec<T>> {
+    let mut packed = Vec::with_capacity(r.0.len());
+    for stretch in std::mem::take(&mut r.0).chunks(STRETCH + 1) {
+        let (end, stretch) = stretch.split_last()?;
+        if *end != END {
+            return None;
+        }
+        packed.extend_from_slice(stretch);
+    }
+    let mut packed = &packed[..];
+    let mut found = Vec::with_capacity(n);
+    let mut rows = Vec::new();
+    while found.len() < n {
+        let group = View::of(packed, layout, GROUP.min(n - found.len()))?;
+        group.read_all(packed, &mut rows);
+        for row in rows.chunks_exact(layout.fields.len()) {
+            found.push(read(row)?);
+        }
+        packed = &packed[group.len()..];
+    }
+    packed.is_empty().then_some(found)
+}
+
+fn account_flags(a: &Account) -> u8 {
+    u8::from(a.flags.debits_must_not_exceed_credits)
+        | u8::from(a.flags.credits_must_not_exceed_debits) << 1
+}
+
+fn account_row(a: &Account) -> [u128; 5] {
+    [
+        a.id.0,
+        a.cell.0.into(),
+        a.ledger.0.into(),
+        a.code.into(),
+        account_flags(a).into(),
+    ]
+}
+
+fn read_account(row: &[u128]) -> Option<Account> {
+    let [id, cell, ledger, code, flags] = *row.first_chunk()?;
+    let (id, cell) = (AccountId(id), CellId(cell.try_into().ok()?));
+    let ledger = Ledger(ledger.try_into().ok()?);
+    let mut account = Account::new(id, cell, ledger, code.try_into().ok()?);
+    account.flags = AccountFlags {
+        debits_must_not_exceed_credits: flags & 1 != 0,
+        credits_must_not_exceed_debits: flags & 2 != 0,
+    };
+    Some(account)
+}
+
+fn transfer_flags(t: &Transfer) -> u8 {
+    u8::from(t.flags.linked)
+        | u8::from(t.flags.pending) << 1
+        | u8::from(t.flags.post_pending) << 2
+        | u8::from(t.flags.void_pending) << 3
+}
+
+fn transfer_row(t: &Transfer) -> [u128; 11] {
+    [
+        t.id.0,
+        t.debit.0,
+        t.credit.0,
+        t.amount,
+        t.pending_id.map_or(0, |p| p.0),
+        t.ledger.0.into(),
+        t.code.into(),
+        transfer_flags(t).into(),
+        t.timeout.into(),
+        t.effective.into(),
+        t.user_data,
+    ]
+}
+
+fn read_transfer(row: &[u128]) -> Option<Transfer> {
+    let [
+        id,
+        debit,
+        credit,
+        amount,
+        pending,
+        ledger,
+        code,
+        flags,
+        timeout,
+        effective,
+        user_data,
+    ] = *row.first_chunk()?;
+    Some(Transfer {
+        id: TransferId(id),
+        debit: AccountId(debit),
+        credit: AccountId(credit),
+        amount,
+        pending_id: (pending != 0).then_some(TransferId(pending)),
+        ledger: Ledger(ledger.try_into().ok()?),
+        code: code.try_into().ok()?,
+        flags: TransferFlags {
+            linked: flags & 1 != 0,
+            pending: flags & 2 != 0,
+            post_pending: flags & 4 != 0,
+            void_pending: flags & 8 != 0,
+        },
+        timeout: timeout.try_into().ok()?,
+        effective: effective.try_into().ok()?,
+        user_data,
+        timestamp: 0,
+    })
 }
 
 /// A transfer as a command names it, [`ROW`] bytes.
@@ -1010,46 +1197,32 @@ fn write_row(w: &mut W, t: &Transfer) {
     w.u128(t.pending_id.map_or(0, |p| p.0));
     w.u32(t.ledger.0);
     w.u16(t.code);
-    w.u8(u8::from(t.flags.linked)
-        | u8::from(t.flags.pending) << 1
-        | u8::from(t.flags.post_pending) << 2
-        | u8::from(t.flags.void_pending) << 3);
+    w.u8(transfer_flags(t));
     w.u64(t.timeout);
     w.u32(t.effective);
     w.u128(t.user_data);
 }
 
 fn read_row(r: &mut R<'_>) -> Option<Transfer> {
-    let id = TransferId(r.u128()?);
-    let debit = AccountId(r.u128()?);
-    let credit = AccountId(r.u128()?);
-    let amount = r.u128()?;
-    let pending = r.u128()?;
-    let ledger = Ledger(r.u32()?);
-    let code = r.u16()?;
-    let f = r.u8()?;
-    let timeout = r.u64()?;
-    let effective = r.u32()?;
-    let user_data = r.u128()?;
-    Some(Transfer {
-        id,
-        debit,
-        credit,
-        amount,
-        pending_id: (pending != 0).then_some(TransferId(pending)),
-        ledger,
-        code,
-        flags: TransferFlags {
-            linked: f & 1 != 0,
-            pending: f & 2 != 0,
-            post_pending: f & 4 != 0,
-            void_pending: f & 8 != 0,
-        },
-        timeout,
-        effective,
-        user_data,
-        timestamp: 0,
-    })
+    read_transfer(&[
+        r.u128()?,
+        r.u128()?,
+        r.u128()?,
+        r.u128()?,
+        r.u128()?,
+        r.u32()?.into(),
+        r.u16()?.into(),
+        r.u8()?.into(),
+        r.u64()?.into(),
+        r.u32()?.into(),
+        r.u128()?,
+    ])
+}
+
+/// Reads how many rows a packed batch has, of so many bytes unpacked.
+fn packed_rows(r: &mut R<'_>, width: usize) -> Option<usize> {
+    let n = usize::try_from(r.u32()?).ok()?;
+    (PACKED_FROM..=MAX_FRAME / width).contains(&n).then_some(n)
 }
 
 /// Deserialises a command; `None` if the bytes are not one.
@@ -1061,17 +1234,13 @@ pub fn decode(bytes: &[u8]) -> Option<Command> {
             let n = r.u32()?;
             let mut accounts = Vec::new();
             for _ in 0..n {
-                let id = AccountId(r.u128()?);
-                let cell = CellId(r.u32()?);
-                let ledger = Ledger(r.u32()?);
-                let code = r.u16()?;
-                let f = r.u8()?;
-                let mut a = Account::new(id, cell, ledger, code);
-                a.flags = AccountFlags {
-                    debits_must_not_exceed_credits: f & 1 != 0,
-                    credits_must_not_exceed_debits: f & 2 != 0,
-                };
-                accounts.push(a);
+                accounts.push(read_account(&[
+                    r.u128()?,
+                    r.u32()?.into(),
+                    r.u32()?.into(),
+                    r.u16()?.into(),
+                    r.u8()?.into(),
+                ])?);
             }
             Command::CreateAccounts { now, accounts }
         }
@@ -1084,17 +1253,26 @@ pub fn decode(bytes: &[u8]) -> Option<Command> {
             }
             Command::CreateTransfers { now, transfers }
         }
-        TAG_PACKED => {
+        tag @ (TAG_PACKED_ACCOUNTS | TAG_PACKED_TRANSFERS) => {
             let now = r.u64()?;
-            let n = usize::try_from(r.u32()?).ok()?;
-            if !(PACKED_FROM..=MAX_FRAME / ROW).contains(&n) {
-                return None;
+            let accounts = tag == TAG_PACKED_ACCOUNTS;
+            let n = packed_rows(&mut r, if accounts { ACCOUNT_ROW } else { ROW })?;
+            if accounts {
+                let accounts = read_packed(&mut r, n, &ACCOUNTS, read_account)?;
+                Command::CreateAccounts { now, accounts }
+            } else {
+                let transfers = read_packed(&mut r, n, &TRANSFERS, read_transfer)?;
+                Command::CreateTransfers { now, transfers }
             }
+        }
+        TAG_PLANES => {
+            let now = r.u64()?;
+            let n = packed_rows(&mut r, ROW)?;
             let mut transfers = Vec::with_capacity(n);
             let mut rows = Vec::new();
             while transfers.len() < n {
                 rows.clear();
-                let some = GROUP.min(n - transfers.len());
+                let some = planes::GROUP.min(n - transfers.len());
                 r.0 = planes::unpack(r.0, ROW, some, &mut rows)?;
                 let mut group = R(&rows);
                 for _ in 0..some {

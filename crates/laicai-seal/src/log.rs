@@ -3,7 +3,7 @@
 use ed25519_dalek::VerifyingKey;
 use laicai_core::{Digest, Domain};
 
-use crate::archive::{self, AuditError};
+use crate::archive::{self, AuditError, Stretch, Written};
 use crate::fresh::{FreshProof, Freshness};
 use crate::head::{Notary, SignedHead, TreeHead};
 use crate::tree::{self, ProofError, Tree};
@@ -86,11 +86,40 @@ impl Log {
     pub fn resume(&mut self, bytes: &[u8]) -> Result<u64, AuditError> {
         assert!(self.is_empty(), "only an empty log can resume an archive");
         let rebuilt = archive::rebuild(bytes, &self.public())?;
+        Ok(self.take_up(rebuilt))
+    }
+
+    /// [`Log::resume`], for a notary that has logged what its archive came
+    /// to at some point ([`archive::Stretch`]): the heads up to there are
+    /// not checked again when the bytes are the same ones. `vouched` is asked
+    /// about every entry in order and reads such a word off its key and
+    /// payload; it has to be sure from the key that nobody but the notary
+    /// could have put it there. Returns also the digest of the archive, to
+    /// go on with.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the audit found; the log is left as it was.
+    ///
+    /// # Panics
+    ///
+    /// If the log already has entries.
+    pub fn resume_vouched(
+        &mut self,
+        bytes: &[u8],
+        vouched: impl FnMut(&Digest, &[u8]) -> Option<Stretch>,
+    ) -> Result<(u64, Written), AuditError> {
+        assert!(self.is_empty(), "only an empty log can resume an archive");
+        let (rebuilt, written) = archive::rebuild_vouched(bytes, &self.public(), vouched)?;
+        Ok((self.take_up(rebuilt), written))
+    }
+
+    fn take_up(&mut self, rebuilt: archive::Rebuilt) -> u64 {
         self.tree = rebuilt.tree;
         self.fresh = rebuilt.fresh;
         self.keys = rebuilt.keys;
         self.head = rebuilt.audit.last;
-        Ok(self.len())
+        self.len()
     }
 
     /// Appends an entry and returns its index. The entry is not provable until

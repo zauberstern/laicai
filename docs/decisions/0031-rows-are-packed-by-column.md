@@ -1,6 +1,7 @@
 # 0031: Rows are packed by column
 
-Status: accepted (2026-12-23), and built.
+Status: accepted (2026-12-23), and built. How rows are packed, and how a
+statement finds them, has changed since: [0032](0032-where-laicai-still-lost.md).
 
 After [0030](0030-five-upgrades-chosen-by-measurement.md) laicai led the
 race on throughput with invented transfers, and lost on three things: the

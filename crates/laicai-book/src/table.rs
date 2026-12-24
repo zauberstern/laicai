@@ -12,6 +12,7 @@
 
 use std::hash::{BuildHasher, RandomState};
 use std::ops::{Index as At, IndexMut as AtMut};
+use std::sync::Mutex;
 
 /// Rows in a block.
 const BLOCK: usize = 1 << 12;
@@ -54,6 +55,35 @@ impl<T> Rows<T> {
         at
     }
 
+    /// The rows of all of `parts`, one part after the other, put in place by
+    /// as many as `hands` threads.
+    pub(crate) fn joined(parts: &[Vec<T>], hands: usize) -> Rows<T>
+    where
+        T: Clone + Send + Sync,
+    {
+        let mut starts = Vec::with_capacity(parts.len());
+        let mut count = 0;
+        for part in parts {
+            starts.push(count);
+            count += part.len();
+        }
+        let block = |n: usize| {
+            let (from, to) = (n * BLOCK, ((n + 1) * BLOCK).min(count));
+            let mut rows = Vec::with_capacity(BLOCK);
+            let mut part = starts.partition_point(|start| *start <= from) - 1;
+            while from + rows.len() < to {
+                let rest = &parts[part][from + rows.len() - starts[part]..];
+                rows.extend_from_slice(&rest[..rest.len().min(to - from - rows.len())]);
+                part += 1;
+            }
+            rows
+        };
+        let blocks: Vec<usize> = (0..count.div_ceil(BLOCK)).collect();
+        Rows {
+            blocks: shared(blocks, hands, block),
+        }
+    }
+
     /// Takes the last row off again.
     pub(crate) fn pop(&mut self) -> Option<T> {
         let last = self.blocks.last_mut()?;
@@ -84,6 +114,43 @@ impl<T> AtMut<usize> for Rows<T> {
     fn index_mut(&mut self, at: usize) -> &mut T {
         &mut self.blocks[at / BLOCK][at % BLOCK]
     }
+}
+
+/// `f` of every one of `items`, in order, worked out by as many as `hands`
+/// threads. Whoever is done takes the next, so that a slow one holds up
+/// nobody for long.
+pub(crate) fn shared<T: Send, U: Send>(
+    items: Vec<T>,
+    hands: usize,
+    f: impl Fn(T) -> U + Sync,
+) -> Vec<U> {
+    if hands < 2 || items.len() < 2 {
+        return items.into_iter().map(f).collect();
+    }
+    let count = items.len();
+    let left = Mutex::new(items.into_iter().enumerate());
+    let next = || left.lock().ok()?.next();
+    let work = || {
+        let mut done = Vec::new();
+        while let Some((n, item)) = next() {
+            done.push((n, f(item)));
+        }
+        done
+    };
+    let mut all: Vec<(usize, U)> = std::thread::scope(|scope| {
+        let others: Vec<_> = (1..hands.min(count)).map(|_| scope.spawn(work)).collect();
+        let mut all = work();
+        for other in others {
+            all.extend(
+                other
+                    .join()
+                    .expect("a thread stops only if the work is wrong"),
+            );
+        }
+        all
+    });
+    all.sort_unstable_by_key(|(n, _)| *n);
+    all.into_iter().map(|(_, done)| done).collect()
 }
 
 /// Finds a row's number by its identifier.
@@ -139,6 +206,42 @@ impl Index {
         }
     }
 
+    /// Entries for rows that are numbered from zero, sorted by the part they
+    /// belong to, for [`Index::filled`].
+    pub(crate) fn entries(&self, ids: impl ExactSizeIterator<Item = u128>) -> Entries {
+        let room = ids.len() / PARTS * 5 / 4;
+        let mut parts: Vec<_> = (0..PARTS).map(|_| Vec::with_capacity(room)).collect();
+        for (row, id) in ids.enumerate() {
+            let (part, tag) = split(self.hash(id));
+            parts[part].push(entry(tag, row));
+        }
+        Entries(parts)
+    }
+
+    /// An index under the same key as `self`, filled by as many as `hands`
+    /// threads. The rows of each of `some` are numbered on from the number
+    /// given with it, and no two are the same.
+    pub(crate) fn filled(&self, some: &[(usize, Entries)], hands: usize) -> Index {
+        let fill = |part: usize| {
+            let used = some.iter().map(|(_, all)| all.0[part].len()).sum::<usize>();
+            let mut filled = Part {
+                entries: vec![0; (used * 3 / 2 + 1).next_power_of_two().max(8)],
+                used,
+            };
+            for (base, all) in some {
+                for one in &all.0[part] {
+                    let (tag, row) = opened(*one);
+                    filled.place(entry(tag, base + row));
+                }
+            }
+            filled
+        };
+        Index {
+            keys: self.keys,
+            parts: shared((0..PARTS).collect(), hands, fill),
+        }
+    }
+
     pub(crate) fn hash(&self, id: u128) -> Hash {
         let [low, high] = halves(id);
         // Each multiplication spreads every bit over both halves of the
@@ -181,8 +284,7 @@ impl Index {
         if part.used >= room / 8 * 5 + room / 4 * at / PARTS {
             part.grow();
         }
-        let row = u32::try_from(row + 1).expect("memory ends long before");
-        part.place(((tag as u64) << 32) | u64::from(row));
+        part.place(entry(tag, row));
         part.used += 1;
     }
 
@@ -241,6 +343,14 @@ fn split(hash: Hash) -> (usize, usize) {
     let part = hash.0 % PARTS as u64;
     let fits = |n| usize::try_from(n).expect("it has 32 bits at the most");
     (fits(part), fits(hash.0 >> 32))
+}
+
+/// Rows on their way into an [`Index`].
+pub(crate) struct Entries(Vec<Vec<u64>>);
+
+fn entry(tag: usize, row: usize) -> u64 {
+    let row = u32::try_from(row + 1).expect("memory ends long before");
+    ((tag as u64) << 32) | u64::from(row)
 }
 
 /// The upper half of a hash, and the row.
@@ -344,6 +454,49 @@ mod tests {
         for i in (BLOCK - 1..9 * BLOCK).rev() {
             assert_eq!(rows.pop(), Some(i));
             assert_eq!(rows.len(), i);
+        }
+    }
+
+    #[test]
+    fn many_hands_build_what_one_does() {
+        for sizes in [
+            vec![],
+            vec![0],
+            vec![5],
+            vec![BLOCK],
+            vec![0, 3, 0, 2 * BLOCK + 1, BLOCK - 4, 0, 1],
+            vec![30_000, 1, 50_000],
+        ] {
+            let mut ids = 0..;
+            let mut part = |size: &usize| ids.by_ref().take(*size).collect::<Vec<u128>>();
+            let parts: Vec<Vec<u128>> = sizes.iter().map(&mut part).collect();
+            let all: Vec<u128> = parts.concat();
+            for hands in [1, 3] {
+                let rows = Rows::joined(&parts, hands);
+                assert!(rows.iter().eq(&all));
+                assert_eq!(rows.len(), all.len());
+                let empty = Index::default();
+                let mut base = 0;
+                let entries: Vec<_> = parts
+                    .iter()
+                    .map(|part| {
+                        let from = base;
+                        base += part.len();
+                        (from, empty.entries(part.iter().copied()))
+                    })
+                    .collect();
+                let mut index = empty.filled(&entries, hands);
+                for (row, id) in all.iter().enumerate() {
+                    assert_eq!(index.find(index.hash(*id), |at| rows[at] == *id), Some(row));
+                }
+                // It goes on like any other.
+                for id in (1 << 40)..(1 << 40) + 20_000 {
+                    index.insert(index.hash(id), all.len());
+                    assert!(index.find(index.hash(id), |at| at == all.len()).is_some());
+                    index.remove(index.hash(id), all.len());
+                    assert_eq!(index.find(index.hash(id), |_| true), None);
+                }
+            }
         }
     }
 

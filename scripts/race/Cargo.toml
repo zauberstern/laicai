@@ -11,6 +11,7 @@ publish = false
 [dependencies]
 laicai-book = { path = "../../crates/laicai-book" }
 laicai-core = { path = "../../crates/laicai-core" }
+laicai-wire = { path = "../../crates/laicai-wire" }
 postgres = "0.19"
 rusqlite = { version = "0.44", features = ["bundled"] }
 # The client must not be newer than the server: scripts/race/run.py fetches

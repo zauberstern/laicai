@@ -47,9 +47,27 @@ pub struct Resumed<S: Storage> {
     /// Where in the journal the history left off. What comes before was not
     /// read, and so not checked.
     pub begun: Mark,
-    /// Whether there was history that did not count, and which was built
+    /// Why there was history that did not count, if there was. It was built
     /// again from the journal.
-    pub rebuilt: bool,
+    pub rebuilt: Option<Rebuilt>,
+}
+
+/// Why history was built again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rebuilt {
+    /// The log does not name it, or the journal was adopted.
+    Unnamed,
+    /// An earlier laicai wrote it, in another format.
+    Outdated,
+}
+
+impl core::fmt::Display for Rebuilt {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Rebuilt::Unnamed => "the log does not name this history",
+            Rebuilt::Outdated => "an earlier version wrote this history in another format",
+        })
+    }
 }
 
 /// Why the books and the log cannot be carried on.
@@ -141,7 +159,7 @@ pub fn restart<S: Storage>(
         entries,
         dropped: 0,
         begun: Mark::START,
-        rebuilt: false,
+        rebuilt: None,
     };
     let Some(storage) = journal else {
         return vouched.map_or(Ok(resumed), |position| {
@@ -160,7 +178,9 @@ pub fn restart<S: Storage>(
             drop(opened);
             PagedBook::clear(&*disk)?;
             opened = PagedBook::open(disk, sizes)?;
-            resumed.rebuilt = true;
+            resumed.rebuilt = Some(Rebuilt::Unnamed);
+        } else if opened.outdated {
+            resumed.rebuilt = Some(Rebuilt::Outdated);
         }
         (books, from) = (opened.book, opened.mark);
         resumed.begun = from;
