@@ -195,7 +195,7 @@ impl Sim {
     }
 
     fn step(&mut self) {
-        match self.rng.below(21) {
+        match self.rng.below(23) {
             0 | 1 => self.read("nav", &json!({})),
             2 => {
                 let args = json!({ "top": 1 + self.rng.below(8), "limit_percent": 5 + self.rng.below(40) });
@@ -219,6 +219,7 @@ impl Sim {
             16 => self.banks(),
             17 => self.called(),
             18 | 19 => self.trade(),
+            20 | 21 => self.bank_file(),
             _ => self.damage_disk(),
         }
     }
@@ -658,6 +659,103 @@ impl Sim {
         }
         if status == "reserved" {
             self.answer(&data, false);
+        }
+    }
+
+    /// The bank sends a file while the server runs. One of holdings that
+    /// says what the book says is clean, and with one line changed it has
+    /// exactly that break; one of movements is proposed through a plan
+    /// and waits for a person; and the same file again changes nothing.
+    fn bank_file(&mut self) {
+        let Some(custody) = self.call("custody", &json!({ "custodian": 1, "top": 200 })) else {
+            self.violation("custody: a plain read was refused");
+            return;
+        };
+        let kept = custody["custodians"][0]["positions"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        // Every file has the tick as its reference, so that none is a
+        // file that came before, and one day, so that the newest filed
+        // are the newest listed.
+        let stamp = self.tick;
+        let off = self.rng.chance(40) && !kept.is_empty();
+        let which = self.within(0, kept.len().saturating_sub(1));
+        let holdings = holdings_file(&kept, stamp, off.then_some(which));
+        let buying = self.rng.chance(60);
+        let (units, cents) = (1 + self.rng.below(30), 1 + self.rng.below(900_000));
+        let movements = movements_file(stamp, units, cents, buying);
+
+        let before = self.gateway.book().clock();
+        for file in [&holdings, &movements] {
+            let first = self.gateway.receive(file);
+            if first.is_err() {
+                self.violation(format!("a bank's file was not taken: {first:?}"));
+                return;
+            }
+            let filed = self.gateway.documents_of(ADLER);
+            let again = self.gateway.receive(file);
+            if again.is_ok_and(|r| r.new) || self.gateway.documents_of(ADLER) != filed {
+                self.violation("the same file a second time was filed again");
+            }
+        }
+        if self.gateway.book().clock() != before {
+            self.violation("a file moved the book when it came");
+        }
+        let Some(listed) = self.call("transactions", &json!({ "limit": 2 })) else {
+            return;
+        };
+        // The two newest documents are these, the later one first.
+        let handle = |n: usize| listed["documents"][n]["document"].clone();
+        match self.call("reconcile", &json!({ "document": handle(1) })) {
+            Some(report)
+                if report["clean"] == json!(!off)
+                    && report["breaks"].as_array().map(Vec::len) == Some(usize::from(off)) => {}
+            other => self.violation(format!(
+                "reconcile: a bank's file, off by {}, was answered {other:?}",
+                u8::from(off)
+            )),
+        }
+        let read = json!({ "document": handle(0), "movement": 1 });
+        // The file is from the bank that keeps the fund; now and then the
+        // agent proposes it at the other one.
+        let elsewhere = self.rng.chance(15);
+        let id = self.next_proposal;
+        self.next_proposal += 1;
+        let plan = json!({
+            "steps": [
+                { "name": "file", "tool": "read_document", "arguments": read },
+                { "name": "booking", "tool": "propose_booking", "arguments": {
+                    "id": id, "custodian": u8::from(!elsewhere),
+                    "reading": { "$from": "file", "at": "/reading" },
+                    "evidence": { "$from": "file", "at": "/evidence" },
+                } },
+            ],
+            "return": ["booking"],
+        });
+        let Some(answer) = self.call("run_plan", &plan) else {
+            return;
+        };
+        if answer
+            .to_string()
+            .contains(&format!("{},{:02}", cents / 100, cents % 100))
+        {
+            self.violation("a plan returned a figure of the file it read");
+        }
+        let booking = &answer["results"][0]["data"];
+        match booking["status"].as_str() {
+            Some("reserved") if elsewhere => {
+                self.violation("a movement was reserved at a bank that did not report it");
+            }
+            Some("reserved") => {
+                self.out.reserved += 1;
+                if booking["route"] != "review" {
+                    self.violation("a booking read off a bank's file was routed as routine");
+                }
+                self.answer(&booking.clone(), true);
+            }
+            Some("refused") => self.out.refused += 1,
+            other => self.violation(format!("a plan's booking answered {other:?}")),
         }
     }
 
@@ -1225,6 +1323,44 @@ impl Sim {
             self.violation(format!("the book holds {open:?}, a restart shows {back:?}"));
         }
     }
+}
+
+/// How a bank's file begins: its kind, its day and the Adlers' account.
+fn file_opening(kind: &str, reference: u64, day: &str) -> String {
+    format!(
+        "{{1:F01SIMBDEFFAXXX0000000000}}{{2:O{kind}0700SIMBDEFFAXXX0000N}}{{4:\n\
+         :16R:GENL\n:20C::SEME//T{reference}\n{day}\n:97A::SAFE//{}\n:16S:GENL\n",
+        fixture::ACCOUNT
+    )
+}
+
+/// A statement of the holdings `kept`, as `custody` lists them, with the
+/// units of the one at `off` changed.
+fn holdings_file(kept: &[Value], reference: u64, off: Option<usize>) -> String {
+    let mut file = file_opening("535", reference, ":98A::STAT//20270104");
+    for (n, position) in kept.iter().enumerate() {
+        let units = if off == Some(n) {
+            "1,5".to_owned()
+        } else {
+            position["units"].as_str().unwrap_or("0").replace('.', ",")
+        };
+        let isin = position["isin"].as_str().unwrap_or_default();
+        file =
+            file + ":16R:FIN\n:35B:ISIN " + isin + "\n:93B::AGGR//UNIT/" + &units + "\n:16S:FIN\n";
+    }
+    file + "-}"
+}
+
+/// A statement of one movement in the fund the bank keeps.
+fn movements_file(reference: u64, units: u64, cents: u64, buying: bool) -> String {
+    file_opening("536", reference, ":69A::STAT//20270104/20270104")
+        + &format!(
+            ":16R:FIN\n:35B:ISIN IE00WQETF011\n:16R:TRAN\n:36B::PSTA//UNIT/{units},\n\
+             :19A::PSTA//EUR{},{:02}\n:22H::REDE//{}\n:98A::ESET//20270104\n:16S:TRAN\n:16S:FIN\n-}}",
+            cents / 100,
+            cents % 100,
+            if buying { "RECE" } else { "DELI" },
+        )
 }
 
 fn event(kind: &str, isin: &str, amounts: &[(&str, i128)]) -> Value {

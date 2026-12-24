@@ -65,6 +65,10 @@ pub const WELT_ETF: InstrumentId = InstrumentId(11);
 pub const NOTICE: &str = "Dividende Rheinwerk AG DE000RHW0017, 150 Stk x 2,20 EUR, brutto 330,00 EUR, \
     KapESt/Soli 87,04 EUR, Valuta 16.05.2025";
 
+/// The Adlers' account at the bank that keeps their fund, as its files
+/// name it.
+pub const ACCOUNT: &str = "0815-4711-00";
+
 /// A notice for the dividend after that one, which nobody has booked yet.
 pub const NEXT_NOTICE: &str = "Dividende Rheinwerk AG DE000RHW0017, 150 Stk x 2,40 EUR, brutto 360,00 EUR, \
     KapESt/Soli 94,95 EUR, Valuta 15.05.2026";
@@ -81,6 +85,7 @@ pub fn office() -> (World, Vec<Command>) {
     let (book, commands, annotations) = ledger();
     let world = World {
         unfunded: Vec::new(),
+        accounts: BTreeMap::from([(ACCOUNT.to_owned(), (ADLER, laicai_core::CustodianId(1)))]),
         clients: clients(),
         instruments: instruments(),
         issuers: (1..=6)

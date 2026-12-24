@@ -157,8 +157,43 @@ laicai serve --listen 127.0.0.1:7878 --office examples/office.json \
 
 A line added at the end of a client's `transactions` is booked at the next
 start; a notice under `documents` is not booked until an agent proposes
-it and a person agrees. Turning a custodian's export into that file is
-yours to write, for now.
+it and a person agrees.
+
+## A bank's files
+
+A custodian's own files need no restart. Give each custody entry in the
+office file the account number the bank uses, and the server a directory
+to watch:
+
+```json
+{ "custodian": 2, "account": "4400-118-07", "cash": { "EUR": "310000.00" }, "holdings": [] }
+```
+
+```sh
+laicai serve --listen 127.0.0.1:7878 --office examples/three-banks.json \
+    --archive answers.log --journal books.journal --inbox incoming/
+cp examples/inbox/*.fin incoming/
+```
+
+It reads SWIFT MT535 (statement of holdings), MT536 (statement of
+transactions) and MT940 (the closing balance of a cash account). Before
+each request it looks into the directory, takes every file that has lain
+unchanged for two seconds, and says on standard error what became of it:
+filed with a client, already known, or not understood. It never moves or
+deletes a file; clearing the directory is yours. A file is recognised by
+its content, so a second copy under another name changes nothing, and
+after a restart the files still in the directory are read again and
+logged once.
+
+A filed file books nothing. `transactions` lists it among `documents`
+with its bank, `reconcile` with `document` sets a statement against the
+book, and `read_document` with `movement` reads one movement of an MT536
+so that a plan can hand it to `propose_booking`. A purchase or a sale
+read this way waits for a person.
+
+[`examples/inbox`](../examples/inbox) is one day from two of the three
+banks of `three-banks.json`: the first bought twenty units that the book
+does not know of yet.
 
 ## A long history
 

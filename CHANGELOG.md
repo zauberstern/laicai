@@ -4,6 +4,30 @@ Notable changes, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [semantic versioning](https://semver.org) once we reach 1.0.
 
+## Unreleased
+
+- `serve --inbox <directory>` takes a custodian's files while the server
+  runs: SWIFT MT535 (holdings), MT536 (movements) and MT940 (cash). A file
+  is filed with the client whose account it names (the new `account` key
+  of a custody entry in the office file) and books nothing. `reconcile`
+  takes a filed statement as `document`, and `read_document` reads one
+  movement of an MT536 for `propose_booking`, where a person decides. The
+  same file a second time, under any name, changes nothing.
+- `propose_booking` takes a `purchase` and a `sale`. Units, cost and cash
+  move together once a person approves; cost is the client's average for
+  the security, and a first purchase opens the accounts it needs. One
+  booking of a security's units or cost waits at a time, splits included.
+  What is built next, and in what order, is in
+  [`docs/design/0003-what-comes-next.md`](docs/design/0003-what-comes-next.md).
+- `nav` and `custody` answer briefly. They list the largest positions,
+  twenty-five for `nav` and five for each custodian, and give `holdings`
+  and `held` for everything; `top`, `skip` and, for `custody`,
+  `custodian` reach the rest. For a client with 2,000 holdings at twelve
+  banks the answers are 2 KB and 7 KB where they were 386 KB and 574 KB.
+  **A caller that read every position from one call now asks for pages.**
+- `exposure` rounds its total once. It could be a cent away from
+  `breakdown` for a client holding a fraction of a fund's unit.
+
 ## 0.1.0, 2026-12-24
 
 The first release: a gateway between AI agents and books of account, in
@@ -62,21 +86,6 @@ The first cut. Everything is new:
 
 Since then:
 
-- `propose_booking` takes a `purchase` and a `sale`. Units, cost and cash
-  move together once a person approves; cost is the client's average for
-  the security, and a first purchase opens the accounts it needs. One
-  booking of a security's units or cost waits at a time, splits included.
-  What is
-  built next, and in what order, is in
-  [`docs/design/0003-what-comes-next.md`](docs/design/0003-what-comes-next.md).
-- `nav` and `custody` answer briefly. They list the largest positions,
-  twenty-five for `nav` and five for each custodian, and give `holdings`
-  and `held` for everything; `top`, `skip` and, for `custody`,
-  `custodian` reach the rest. For a client with 2,000 holdings at twelve
-  banks the answers are 2 KB and 7 KB where they were 386 KB and 574 KB.
-  **A caller that read every position from one call now asks for pages.**
-- `exposure` rounds its total once. It could be a cent away from
-  `breakdown` for a client holding a fraction of a fund's unit.
 - A damaged last record is no longer taken for a crash. One flipped bit
   there used to drop an acknowledged booking and report that every
   invariant held; now nothing opens on it.

@@ -153,7 +153,7 @@ fn an_archived_answer_is_reproduced_or_the_difference_is_shown() {
     assert!(same && said.contains("but for `refresh`"), "{said}");
     let (same, said) = left.reproduce(&left.entry("transactions"), &["--demo-keys"]);
     assert!(
-        same && said.contains("but for `memo` and `document`"),
+        same && said.contains("but for `memo` and `documents`"),
         "{said}"
     );
     let (same, said) = left.reproduce(&left.entry("verify_claims"), &[]);

@@ -43,6 +43,7 @@
         },
         {
           "at": 2,
+          "account": "4400-118-07",
           "cash": {"EUR": "12500.00"},
           "holdings": [
             {"isin": "DE000RHW0017", "units": "333.333", "cost": "36100.00"},
@@ -51,6 +52,7 @@
         },
         {
           "at": 3,
+          "account": "CH-0835-220417-USD",
           "cash": {"USD": "40000.00"},
           "holdings": [
             {"isin": "US00ATLAS005", "units": "150", "cost": "27000.00"}

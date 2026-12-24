@@ -39,7 +39,7 @@ use laicai_wire::http::{self, Parsed, Request};
 use laicai_wire::hub::{self, Call, Caller, Denied, Hub, Review, Step, Unanswered};
 use laicai_wire::metrics::{self, Metrics, Outcome};
 use laicai_wire::wait::{Wait, Watchers};
-use laicai_wire::{Host, Logins, Standing};
+use laicai_wire::{Host, Logins, Received, Standing};
 
 use crate::servers::Lines;
 use crate::sso::Front;
@@ -266,6 +266,14 @@ impl<H: Host> Host for Held<H> {
 
     fn logins(&mut self) -> Logins {
         self.host.logins()
+    }
+
+    fn arrived(&mut self) -> Vec<(String, String)> {
+        self.host.arrived()
+    }
+
+    fn filed(&mut self, name: &str, outcome: &Result<Received, String>) {
+        self.host.filed(name, outcome);
     }
 
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> std::io::Result<()> {

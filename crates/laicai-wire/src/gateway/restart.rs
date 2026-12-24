@@ -73,6 +73,12 @@ impl Gateway {
             {
                 self.told_outside.insert(agent.to_owned());
             }
+            if memchr::memmem::find(payload, br#""event":"received""#).is_some()
+                && let Ok(event) = serde_json::from_slice::<Value>(payload)
+                && ours(&event, super::inbox::RECEIVED).is_some()
+            {
+                self.recall_file(&event);
+            }
             // Cheaper than parsing every answer ever given.
             if memchr::memmem::find(payload, br#""event":"proposed""#).is_some()
                 && let Ok(event) = serde_json::from_slice::<Value>(payload)

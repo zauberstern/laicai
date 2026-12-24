@@ -210,8 +210,9 @@ fn beside_the_books(tool: Tool) -> Option<&'static [&'static str]> {
         | Tool::CheckTrade => Some(&[]),
         // Whether the view was updated or rebuilt to answer.
         Tool::Exposure => Some(&["refresh"]),
-        // Handles are numbered in the order texts were first shown.
-        Tool::Transactions => Some(&["memo", "document"]),
+        // Handles are numbered in the order texts were first shown, and
+        // which notices and files had come by then is not in the journal.
+        Tool::Transactions => Some(&["memo", "documents"]),
         Tool::ProposeBooking
         | Tool::VerifyClaims
         | Tool::Calculate
@@ -247,6 +248,10 @@ pub fn reproduce(
     let Some(except) = beside_the_books(question.tool) else {
         return Ok(Again::NotFromTheBooks);
     };
+    // A bank's file is not in the journal either.
+    if question.arguments.get("document").is_some() {
+        return Ok(Again::NotFromTheBooks);
+    }
     let grant = Grant::new("auditor", question.cell, &Tool::ALL, u64::MAX, 0);
     let mut world = office;
     world.book = PagedBook::default();

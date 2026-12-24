@@ -33,6 +33,8 @@ use crate::world::World;
 mod analysis;
 mod custody;
 mod evidence;
+mod inbox;
+pub use inbox::Received;
 mod outside;
 mod overview;
 mod plan;
@@ -120,6 +122,10 @@ pub struct Gateway {
     /// Proposals an earlier run logged, until the book is resumed and says
     /// which of them are still open.
     recalled: BTreeMap<(CellId, u64), Value>,
+    /// The banks' files this run has filed, and those the log says came,
+    /// by digest.
+    received: BTreeSet<Digest>,
+    logged_files: BTreeSet<Digest>,
     /// Every agent another vendor's server has ever told something, by
     /// name: neither a new token, another client nor a restart makes it
     /// forget.
@@ -262,6 +268,8 @@ impl Gateway {
             applied: BTreeMap::new(),
             reserved: BTreeMap::new(),
             recalled: BTreeMap::new(),
+            received: BTreeSet::new(),
+            logged_files: BTreeSet::new(),
             told_outside: BTreeSet::new(),
             now: 0,
             pin,
@@ -1122,7 +1130,7 @@ impl Gateway {
         }
         let mut doubts = Vec::new();
         if let Some(evidence) = args.get("evidence") {
-            let grounding = self.ground(&args["reading"], evidence)?;
+            let grounding = self.ground(&args["reading"], evidence, self.custodian(args)?)?;
             if !grounding.contradicted.is_empty() {
                 return Ok(json!({ "status": "refused", "findings": grounding.contradicted }));
             }

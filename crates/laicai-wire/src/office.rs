@@ -267,6 +267,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
         custodians,
         annotations: BTreeMap::new(),
         documents: BTreeMap::new(),
+        accounts: BTreeMap::new(),
         book: Book::new().into(),
     };
     let mut opening = Opening {
@@ -507,6 +508,28 @@ fn read_client(
     }
 
     open_book(&part, cell, world, opening)?;
+    for (at, value) in part.list("custody")? {
+        let entry = Part::of(value, at, &["at", "account", "cash", "holdings"])?;
+        match entry.fields.get("account") {
+            None => {}
+            Some(Value::String(account)) if !account.trim().is_empty() => {
+                let whose = (cell, CustodianId(entry.small_id("at")?));
+                if world
+                    .accounts
+                    .insert(account.trim().to_owned(), whose)
+                    .is_some()
+                {
+                    return wrong(&entry.path("account"), "this account is named twice");
+                }
+            }
+            Some(_) => {
+                return wrong(
+                    &entry.path("account"),
+                    "expected the account as the bank's files name it",
+                );
+            }
+        }
+    }
     for (at, value) in part.list("commitments")? {
         open_commitment(value, at, cell, world, opening)?;
     }
@@ -920,7 +943,7 @@ fn read_place(part: &Part<'_>, custodian: CustodianId, world: &World) -> Read<Pl
 fn open_book(part: &Part<'_>, cell: CellId, world: &World, opening: &mut Opening) -> Read<()> {
     let mut places = vec![read_place(part, CustodianId::HOUSE, world)?];
     for (at, value) in part.list("custody")? {
-        let entry = Part::of(value, at, &["at", "cash", "holdings"])?;
+        let entry = Part::of(value, at, &["at", "account", "cash", "holdings"])?;
         let custodian = CustodianId(entry.small_id("at")?);
         if !world.custodians.contains_key(&custodian) {
             return wrong(&entry.path("at"), "not the id of a custodian in this file");

@@ -16,12 +16,13 @@
 
 use core::ops::Range;
 
-use laicai_core::{Currency, Money};
+use laicai_core::{Currency, CustodianId, Money};
 use laicai_flow::Handle;
 use laicai_seal::claims;
 use serde_json::{Map, Value, json};
 
 use super::{Gateway, Refusal};
+use crate::bank::File;
 
 /// How sure the reader is of a field it found under its own label. It is
 /// never surer: a label can be wrong too.
@@ -68,6 +69,9 @@ impl Gateway {
     /// What kind of document `document` is and which of its fields were
     /// found: all the agent is shown.
     pub(super) fn read_document(&self, args: &Value) -> Result<Value, Refusal> {
+        if let Some((_, file, custodian)) = self.file(args)? {
+            return Gateway::read_file(args, &file, custodian);
+        }
         let (_, notice) = self.notice(args)?;
         let fields: Vec<Value> = notice
             .fields
@@ -81,6 +85,9 @@ impl Gateway {
     /// `reading`, and the `evidence` for it. For the plan interpreter
     /// only; this never leaves in an answer.
     pub(super) fn read_sealed(&self, args: &Value) -> Result<Value, Refusal> {
+        if let Some((handle, file, _)) = self.file(args)? {
+            return Gateway::sealed_movement(args, handle, &file);
+        }
         let (handle, notice) = self.notice(args)?;
         let mut reading = Map::new();
         let mut cited = Map::new();
@@ -97,6 +104,18 @@ impl Gateway {
             "reading": reading,
             "evidence": { "document": handle.to_string(), "fields": cited },
         }))
+    }
+
+    /// The bank's file `args` names, if the document is one.
+    fn file(&self, args: &Value) -> Result<Option<(Handle, File, CustodianId)>, Refusal> {
+        let handle = args
+            .get("document")
+            .and_then(Value::as_str)
+            .and_then(Handle::parse)
+            .ok_or_else(|| Refusal("`document` must be a source handle".into()))?;
+        Ok(self
+            .bank_file(handle)?
+            .map(|(file, custodian)| (handle, file, custodian)))
     }
 
     fn notice(&self, args: &Value) -> Result<(Handle, Notice), Refusal> {

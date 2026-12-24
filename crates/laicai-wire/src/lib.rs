@@ -17,6 +17,7 @@
 //! - [`http`]: the little of HTTP/1.1 that MCP needs, and no more.
 //! - [`metrics`]: counters and a latency histogram for whoever is on call.
 
+pub mod bank;
 pub mod gateway;
 pub mod guard;
 pub mod http;
@@ -31,7 +32,7 @@ pub mod tools;
 pub mod wait;
 pub mod world;
 
-pub use gateway::{Gateway, Keys, Refusal, Session, verify_result};
+pub use gateway::{Gateway, Keys, Received, Refusal, Session, verify_result};
 pub use hub::Hub;
 pub use metrics::Metrics;
 pub use rpc::{Host, Logins, Standing};

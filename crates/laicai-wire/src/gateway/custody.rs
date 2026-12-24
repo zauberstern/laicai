@@ -172,12 +172,37 @@ impl Gateway {
     /// explain, and the explanation, when it is a booking, goes through the
     /// gate like any other.
     pub(super) fn reconcile(&mut self, args: &Value) -> Result<Value, Refusal> {
+        if args.get("document").is_some() {
+            return self.reconcile_file(args);
+        }
         let keeper = self.custodian(args)?;
         let mut breaks = Vec::new();
         let agreed = self.positions_against(keeper, lines(args, "positions")?, &mut breaks)?
-            + self.cash_against(keeper, lines(args, "cash")?, &mut breaks)?;
+            + self.cash_against(keeper, lines(args, "cash")?, false, &mut breaks)?;
         Ok(json!({
             "custodian": keeper.0, "name": self.keeper(keeper),
+            "agreed": agreed, "clean": breaks.is_empty(), "breaks": breaks,
+            "as_of": self.book().clock(),
+        }))
+    }
+
+    /// A bank's own file against the book: its holdings, or its cash in
+    /// the currencies it states. A file says nothing about what it does
+    /// not cover, so cash is not a break for a statement of holdings, and
+    /// dollars are not one for a statement of the euro account.
+    fn reconcile_file(&mut self, args: &Value) -> Result<Value, Refusal> {
+        let (statement, file) = self.statement_from(args)?;
+        let keeper = self.custodian(&statement)?;
+        let mut breaks = Vec::new();
+        let agreed = if file.kind == crate::bank::Kind::Holdings {
+            self.positions_against(keeper, lines(&statement, "positions")?, &mut breaks)?
+        } else {
+            self.cash_against(keeper, lines(&statement, "cash")?, true, &mut breaks)?
+        };
+        self.session.dates.insert(file.date);
+        Ok(json!({
+            "custodian": keeper.0, "name": self.keeper(keeper),
+            "kind": file.kind.name(), "dated": super::date(file.date),
             "agreed": agreed, "clean": breaks.is_empty(), "breaks": breaks,
             "as_of": self.book().clock(),
         }))
@@ -265,6 +290,7 @@ impl Gateway {
         &mut self,
         keeper: CustodianId,
         statement: &[Value],
+        only_stated: bool,
         breaks: &mut Vec<Value>,
     ) -> Result<u64, Refusal> {
         let mut book: BTreeMap<Currency, i128> = self
@@ -287,6 +313,9 @@ impl Gateway {
         }
         let mut agreed = 0;
         for (currency, in_book) in book {
+            if only_stated && !stated.contains_key(&currency) {
+                continue;
+            }
             let on_statement = stated.get(&currency).copied().unwrap_or(0);
             if in_book == on_statement {
                 agreed += 1;

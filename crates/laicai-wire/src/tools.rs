@@ -43,11 +43,12 @@ pub fn definition(tool: Tool) -> Value {
             json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
         Tool::Reconcile => (
-            "Hold one custodian's statement against the book. Give the positions and cash balances the statement shows; every line that differs comes back with both figures and the difference, and a holding one side has and the other lacks is a difference too. Changes nothing.",
+            "Hold one custodian's statement against the book. Give a `document` that is the bank's own statement of holdings or of cash, and the gateway reads it; or give the positions and cash balances the statement shows; every line that differs comes back with both figures and the difference, and a holding one side has and the other lacks is a difference too. Changes nothing.",
             json!({
                 "type": "object",
                 "properties": {
                     "custodian": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                    "document": { "type": "string", "pattern": "^memo:[0-9]+:[0-9]+$" },
                     "positions": {
                         "type": "array", "maxItems": 5000,
                         "items": {
@@ -221,10 +222,13 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::ReadDocument => (
-            "Have a sealed document read for you. You are told what kind of document it is and which fields were found, with a confidence for each, and none of its words or figures. It reads dividend notices in German or English and refuses anything else. To book what it read, use it as a step of run_plan.",
+            "Have a sealed document read for you. You are told what kind of document it is and which fields were found, with a confidence for each, and none of its words or figures. It reads dividend notices in German or English, and a bank's own statements (SWIFT MT535, MT536 and MT940), and refuses anything else. Of a bank's statement you are told which it is, the custodian it is from and its day; hold one of holdings or of cash against the book with reconcile. One of movements also says how many it reports: name a `movement`, counted from 1, to learn whether it is a purchase or a sale. To book what it read, use it as a step of run_plan, and propose at the custodian it named.",
             json!({
                 "type": "object",
-                "properties": { "document": { "type": "string", "pattern": "^memo:[0-9]+:[0-9]+$" } },
+                "properties": {
+                    "document": { "type": "string", "pattern": "^memo:[0-9]+:[0-9]+$" },
+                    "movement": { "type": "integer", "minimum": 1 }
+                },
                 "required": ["document"],
                 "additionalProperties": false
             }),
@@ -366,7 +370,15 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "limit_percent",
         ],
         Tool::Calculate => &["op", "of", "result", "unit"],
-        Tool::ReadDocument => &["kind", "fields", "field", "confidence"],
+        Tool::ReadDocument => &[
+            "kind",
+            "fields",
+            "field",
+            "confidence",
+            "custodian",
+            "dated",
+            "movements",
+        ],
         Tool::RunPlan => &[],
         Tool::Custody => &[
             "total",
@@ -448,6 +460,7 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "book",
             "statement",
             "difference",
+            "dated",
             "as_of",
         ],
     };

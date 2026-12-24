@@ -12,7 +12,7 @@
 //! document. The document's words still never reach it.
 
 use super::{Gateway, Refusal, parse_date};
-use laicai_core::{Currency, Money, Units};
+use laicai_core::{Currency, CustodianId, Money, Units};
 use laicai_flow::Handle;
 use laicai_gate::Doubt;
 use laicai_seal::claims::{self, Fact};
@@ -42,7 +42,16 @@ pub(super) struct Grounding {
 
 impl Gateway {
     /// Checks every field of `reading` against the places `evidence` cites.
-    pub(super) fn ground(&self, reading: &Value, evidence: &Value) -> Result<Grounding, Refusal> {
+    ///
+    /// A bank's file is held to more than its places: the reading has to
+    /// be a movement the file reports, whole, and proposed `at` the bank
+    /// that sent it.
+    pub(super) fn ground(
+        &self,
+        reading: &Value,
+        evidence: &Value,
+        at: CustodianId,
+    ) -> Result<Grounding, Refusal> {
         let handle = evidence
             .get("document")
             .and_then(Value::as_str)
@@ -55,6 +64,14 @@ impl Gateway {
             .reveal(handle, self.session.grant.cell)
             .map_err(|_| Refusal(format!("unknown source {handle}")))?;
         let document: &str = sealed.value();
+        if let Some((file, custodian)) = self.bank_file(handle)? {
+            return Ok(Grounding {
+                contradicted: Gateway::against_file(reading, at, &file, custodian)
+                    .into_iter()
+                    .collect(),
+                doubts: Vec::new(),
+            });
+        }
         let Some(Value::Object(cited)) = evidence.get("fields") else {
             return Err(Refusal("`evidence.fields` must be an object".into()));
         };

@@ -160,6 +160,9 @@ pub struct World {
     pub annotations: BTreeMap<TransferId, Annotation>,
     /// Notices received, by the client they concern.
     pub documents: BTreeMap<CellId, Vec<Document>>,
+    /// The accounts banks keep for clients, as the banks' own files name
+    /// them: whose each is, and at which bank.
+    pub accounts: BTreeMap<String, (CellId, CustodianId)>,
     /// The ledger.
     pub book: PagedBook,
     /// Lines of the office file, by their place in it, that spend more than

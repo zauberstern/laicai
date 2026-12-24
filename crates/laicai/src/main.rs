@@ -49,6 +49,7 @@ use laicai_wire::{Gateway, Host, Hub, Keys, Logins, Standing, World, office};
 mod child;
 mod demo;
 mod follow;
+mod inbox;
 mod listen;
 mod load;
 mod past;
@@ -72,7 +73,7 @@ usage:
   laicai policy
   laicai check-policy <file>
   laicai serve --token <capability> [--office <file>] [--archive <path>] [--journal <path>]
-               [--policy <file>] [--revoked <file>]
+               [--policy <file>] [--revoked <file>] [--inbox <dir>]
   laicai serve --listen <address:port> [--behind-proxy] [--sso <file>] [--servers <file>]
                [and any of the above but --token]
   laicai serve ... --history <dir>   keep settled history on disk, to start fast and hold less in memory
@@ -483,6 +484,8 @@ struct Disk {
     revoked: Option<revoked::List>,
     /// Whose company tokens to take beside capabilities.
     company: Option<sso::Company>,
+    /// Where the banks' files are put.
+    inbox: Option<inbox::Inbox>,
 }
 
 impl Disk {
@@ -542,7 +545,10 @@ impl Disk {
             journal: resumed.journal,
             revoked: revoked_list(args)?,
             company: None,
+            inbox: flag(args, "--inbox").map(inbox::Inbox::open).transpose()?,
         };
+        // What lies in the inbox is filed before anyone is served.
+        gateway.take_in(&mut disk);
         disk.persist(&gateway.take_archive(), &[])
             .map_err(|e| format!("{}: {e}", log.unwrap_or_default()))?;
         Ok(disk)
@@ -568,6 +574,16 @@ impl Host for Disk {
         self.company
             .as_mut()
             .map_or(Logins::None, sso::Company::logins)
+    }
+
+    fn arrived(&mut self) -> Vec<(String, String)> {
+        self.inbox
+            .as_mut()
+            .map_or_else(Vec::new, inbox::Inbox::arrived)
+    }
+
+    fn filed(&mut self, name: &str, outcome: &Result<laicai_wire::Received, String>) {
+        inbox::Inbox::filed(name, outcome);
     }
 
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()> {
@@ -906,6 +922,7 @@ mod tests {
             journal: resumed.journal,
             revoked: None,
             company: None,
+            inbox: None,
         };
         let begun = gateway.books().published();
 

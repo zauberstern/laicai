@@ -338,6 +338,42 @@ the time, under the same signed head; a refusal names the same.
 `arbitrary_bytes_are_answered_or_ignored`,
 `arbitrary_requests_are_answered_in_protocol`
 
+## A bank's files
+
+What a custodian sends while the server runs: SWIFT MT535, MT536 and
+MT940, dropped into `serve --inbox`.
+
+**F1. A file is filed as it came, and books nothing.**\* It goes to the
+client whose account at that bank it names, as one more document that an
+agent sees as a handle; a file that names no account the office knows is
+left where it lay, and the server says so. The book's clock does not move
+when a file comes.
+`sim`: `a_days_files_are_filed_with_the_client_whose_account_they_name` ·
+`sim`
+
+**F2. The same file twice changes nothing.**\* Whatever it is called the
+second time, it is not filed again and the signed log does not note it
+again, in the same run or after a restart.
+`sim`: `the_same_file_twice_changes_nothing`,
+`a_restart_files_the_inbox_again_and_logs_nothing_twice` · `sim`
+
+**F3. A statement speaks for what it states and nothing else.**\*
+`reconcile` with a filed statement compares holdings with a statement of
+holdings and cash with a statement of cash, and a statement of the euro
+account says nothing of the dollars kept at the same bank. A file that
+says what the book says is clean; one line changed is one break.
+`sim`: `a_file_is_held_against_the_book_and_only_for_what_it_covers`,
+`a_statement_of_the_euro_account_says_nothing_of_the_dollars_kept_there` ·
+`sim`
+
+**F4. A booking from a bank's file is a movement that file reports, at
+the bank that sent it.**\* A proposal that cites a file is refused unless
+its reading is, whole, one of the file's movements, and it waits for a
+person like anything read off a document. The figures reach
+`propose_booking` inside a plan and are not in the plan's answer.
+`sim`: `what_a_file_reports_is_proposed_without_its_figures_and_closes_the_difference`,
+`a_reading_the_file_does_not_report_is_refused_whatever_it_cites` · `sim`
+
 ## Rechecking
 
 These hold for anyone's figure, laicai's or not, and are kept by a crate
@@ -512,8 +548,10 @@ at any reading the book's clock has reached, reads the same whatever was
 booked since, and `report` says so when a moment is still ahead of it. An
 archived answer that came from the books alone is what the journal,
 replayed to that moment, still gives. An answer that depended on its
-session (`verify_claims`, `calculate`, documents, plans, proposals) is
-said to be so and not reproduced. Prices, rates and names are not in the
+session (`verify_claims`, `calculate`, documents, plans, proposals, a
+`reconcile` against a filed statement) is said to be so and not
+reproduced; which documents had come by then is not held against
+`transactions`. Prices, rates and names are not in the
 journal: they are taken from the office file, and if one the answer rests
 on has changed it does not reproduce. An answer whose book was already
 past the moment it was signed at, because the machine's clock was set
@@ -524,7 +562,8 @@ two times disagree.
 `a_changed_answer_or_another_price_does_not_reproduce`,
 `a_statement_quoted_by_an_answers_own_clock_does_not_change_later`,
 `an_answer_given_after_the_machines_clock_was_set_back_still_reproduces`,
-`a_book_that_is_ahead_of_every_signed_head_still_reproduces_its_answers` ·
+`a_book_that_is_ahead_of_every_signed_head_still_reproduces_its_answers`,
+`an_answer_given_after_a_banks_file_came_reproduces_but_for_the_file` ·
 `laicai`:
 `an_archived_answer_is_reproduced_or_the_difference_is_shown`,
 `a_report_reads_the_journal_at_a_day_and_a_moment` · `sim`: a sample at
