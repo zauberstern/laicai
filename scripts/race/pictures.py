@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the race on real payments as two pictures a newcomer can read.
+"""Draws the race on real payments as three pictures a newcomer can read.
 
     scripts/race/pictures.py
 
@@ -8,9 +8,11 @@ Reads docs/bench/race-real.json and nothing else, and writes beside it
     race-real-all.svg   every comparison in the file as one dot, lost ones too
     race-real-lap.svg   the engines going round at the speed they were measured at
     race-real-lap-still.svg   the same, stopped when laicai has gone round once
+    race-real-kill.svg   the wait after a kill, in real time
+    race-real-kill-still.svg   the same, when the last engine is back
 
 They have to work as plain pictures in a README and on a telephone. The still
-one is for readers who have asked their browser for less motion. Standard
+ones are for readers who have asked their browser for less motion. Standard
 library only.
 """
 
@@ -181,8 +183,43 @@ def lap(report, moving):
     c.save("race-real-lap.svg" if moving else "race-real-lap-still.svg")
 
 
+def kill(report, moving):
+    """A bar for each engine that fills for as long as it kept everybody waiting."""
+    full = report["workloads"]["full"]
+    ours = "laicai, behind a socket"
+    field = [(name, full["restart"][name]["median_ns"], full["back"][name]["median_ns"]) for name in (ours, "SQLite", "PostgreSQL", "TigerBeetle")]
+    longest = max(back for _, _, back in field)
+    turn = longest * 1.2  # A pause at the end, before it starts again.
+    left, width = 28, W - 56
+    c = Picture(
+        400,
+        "Killed after ten million payments",
+        "The wait until each engine answers again" + (", in real time." if moving else "."),
+        "Killed after ten million payments. " + " ".join(f"{name}: one balance after {duration(one)}, all of them after {duration(back)}." for name, one, back in field),
+    )
+    rules = []
+    for i, (name, one, back) in enumerate(field):
+        y, long = 122 + i * 74, max(width * back / longest, 3)
+        colour = COPPER if name == ours else STONE
+        c.text(left, y, name, size=21, fill=INK, weight=600)
+        # An engine that is back all at once has one figure, not two.
+        waits = f"one balance {duration(one)}, all {duration(back)}" if back > one * 1.1 else f"any balance {duration(back)}"
+        c.text(W - left, y, waits, size=19, fill=INK if name == ours else MUTED, anchor="end", weight=600 if name == ours else 400)
+        c.add(f'<rect x="{left}" y="{y + 12}" width="{width}" height="16" rx="3" fill="{GRID}"/>')
+        c.add(f'<rect class="b{i}" x="{left}" y="{y + 12}" width="{long:.1f}" height="16" rx="{min(3, long / 2):.1f}" fill="{colour}"/>')
+        rules.append(
+            f"@keyframes w{i}{{from{{transform:scaleX(0)}}{100 * back / turn:.3f}%,to{{transform:scaleX(1)}}}}"
+            f".b{i}{{transform-origin:{left}px 0;animation:w{i} {turn / 1e9:.2f}s linear infinite}}"
+        )
+    if moving:
+        c.add(f"<style>{''.join(rules)}</style>")
+    c.save("race-real-kill.svg" if moving else "race-real-kill-still.svg")
+
+
 if __name__ == "__main__":
     report = json.loads((OUT / "race-real.json").read_text())
     everything(report)
     lap(report, moving=True)
     lap(report, moving=False)
+    kill(report, moving=True)
+    kill(report, moving=False)

@@ -25,8 +25,10 @@ can be asked again of the books as they stood that second. And a client's
 net asset value can be worked out again from what the banks signed, by a
 stranger, without laicai's server or its word.
 
-And it is quick. Being careful with money is supposed to cost speed, so
-we raced it, on other people's data, and kept every result:
+Being careful with money is supposed to cost speed. So we raced the
+ledger underneath against TigerBeetle, PostgreSQL and SQLite, on up to ten
+million real stablecoin payments. **It beat TigerBeetle and PostgreSQL in all 171
+comparisons**, and SQLite in 72 of 81.
 
 <p align="center">
   <a href="docs/BENCHMARKS.md#the-same-race-on-real-payments"><img src="docs/bench/race-real-all.svg" alt="252 comparisons with TigerBeetle, SQLite and PostgreSQL on real payments, one dot each. laicai was faster in 243, level in 1 and slower in 8. All nine are the first balance after a kill, against SQLite. In the middle comparison it was 10 times as fast." width="720"></a>
@@ -34,8 +36,8 @@ we raced it, on other people's data, and kept every result:
 
 | | |
 |---|---|
-| **4 times TigerBeetle's pace** | and 7 times SQLite's and PostgreSQL's, posting ten million real stablecoin payments, each batch on the disk before it counts |
-| **0.9 ms after a crash** | laicai says what an account holds, after those ten million payments and before the other three do |
+| **1.5 million payments a second** | 4 times TigerBeetle's pace and 7 times SQLite's and PostgreSQL's, over a socket, each batch on the disk before it counts |
+| **0.9 ms after a crash** | ten million payments in, laicai says what an account holds, running inside your own process with history on disk. SQLite needs 1.4 ms and PostgreSQL 14 seconds |
 | **8, 17 and 33 times sooner** | than SQLite, DuckDB and PostgreSQL to say what a client owns inside their funds, on a quarter of the SEC's real filings |
 | **58 µs** | from an agent's question to a signed receipt, at the median, with policy and log entry included |
 | **0 broken promises** | in a thousand simulated offices: 781,859 tool calls, 26,067 disk faults |
@@ -296,15 +298,29 @@ socket as a server is, with its history on disk.
 | Payments a second | **1,528,020** | 373,289 | 224,267 | 219,803 |
 | In batches of a hundred | **1,062,080** | 88,408 | 146,333 | 276,770 |
 | One at a time | **21,487** | 4,043 | 5,888 | 14,832 |
+| Slowest batch in a hundred | **16 ms** | 40 ms | 50 ms | 56 ms |
 | An account's ten latest payments | **9.9 µs** | 724 µs | 65 µs, indexed | 19 µs, indexed |
 | One balance after a kill | 2.3 ms | 22 s | 14 s | 1.4 ms (level) |
 | All balances after a kill | 0.24 s | 22 s | 14 s | **0.008 s** |
 
+**Getting up again.** Kill each engine after those ten million payments,
+start it, and ask. laicai looks up the account you want and fetches the rest
+behind it. Run inside your own process, as SQLite is, it has that one balance
+after 0.9 ms and SQLite after 1.4. TigerBeetle's wait varies: an earlier run
+with twenty million payments had it back after 3.2 seconds.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/bench/race-real-kill-still.svg">
+    <img src="docs/bench/race-real-kill.svg" alt="The wait after a kill, in real time. laicai behind a socket: one balance after 2.3 ms, all after 0.24 seconds. SQLite: 1.4 ms and 8 ms. PostgreSQL: 14 seconds. TigerBeetle: 22 seconds." width="720">
+  </picture>
+</p>
+
 They are not doing the same work. laicai is a book with one writer that
-keeps its accounts in memory, and its signed log was not in the race.
+keeps its accounts in memory. Behind the socket was a small server made for
+the race; `laicai serve` also signs and logs every answer, which was not timed.
 TigerBeetle is built to replicate and was run as a single copy. SQLite
-runs inside the client's own process and needs no socket. Run that way,
-laicai has the one balance after 0.9 ms.
+runs inside the client's own process and needs no socket.
 
 **Looking through funds, on real filings.** One quarter of the SEC's fund
 filings, 2.7 million holdings, and a thousand clients asking what they own
@@ -322,13 +338,12 @@ three runs that time every one of 200,000 calls. With a disk under it, no answer
 record would survive a power cut, and everyone waiting
 [shares one flush](docs/BENCHMARKS.md#many-agents-one-server).
 
-**Where it does not win.** After a crash laicai looks up the one account it
-is asked for and fetches the rest behind that. To have every account back
-takes it 0.23 seconds with `--history` and 5 without, where SQLite reads
-those it is asked for in 8 milliseconds. SQLite is mostly first with the one
+**Where it does not win.** To have every account back after a crash takes
+laicai 0.23 seconds with `--history` and 5 without, where SQLite reads those
+it is asked for in 8 milliseconds. SQLite is mostly first with the one
 balance, too, if laicai keeps everything in memory or has a server to start.
-**All of that is the book alone.** `laicai balance` answers that way, and
-`laicai serve` waits for every account. With an archive it also holds its
+Those are times for the book alone, which is how `laicai balance` answers.
+`laicai serve` waits for every account, and with an archive it also holds its
 signed log to the digest the log keeps of itself, 0.2 seconds for 200,000
 answers. SQLite without an index needs half the space that `--history` does,
 and has no quick way to a statement then. In the last measurement DuckDB
