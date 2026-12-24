@@ -41,12 +41,6 @@ pub(super) struct Grounding {
     /// The mark of the bank's movement the reading is, when the evidence
     /// is a bank's file.
     pub movement: Option<laicai_core::Digest>,
-    /// Why two people have to approve, when they do: a capital call
-    /// whose notice does not ask for payment where the office file says
-    /// the holding is paid.
-    pub second: Option<&'static str>,
-    /// The accounts the notice of a capital call asks to be paid into.
-    pub pay_to: Vec<String>,
 }
 
 impl Gateway {
@@ -98,9 +92,6 @@ impl Gateway {
 
         let mut grounding = Grounding::default();
         self.holding_named(reading, cited, document, &mut grounding)?;
-        if reading.get("kind").and_then(Value::as_str) == Some("capital_call") {
-            self.paid_where(reading, document, &mut grounding);
-        }
         for field in FIELDS {
             let Some(value) = reading.get(field).and_then(Value::as_str) else {
                 continue;
@@ -176,10 +167,17 @@ impl Gateway {
             .ok_or_else(|| {
                 Refusal("`evidence.fields.fund.at` is not a place in the document".into())
             })?;
+        // The name, and not the beginning of a longer one.
+        let alone = |at: Option<usize>| {
+            at.and_then(|at| document.as_bytes().get(at))
+                .is_none_or(|b| !b.is_ascii_alphanumeric())
+        };
+        let bounded =
+            span(citation).is_some_and(|(from, to)| alone(from.checked_sub(1)) && alone(Some(to)));
         let named = u32::try_from(fund)
             .ok()
             .and_then(|id| self.world.private.get(&laicai_core::InstrumentId(id)))
-            .is_some_and(|holding| holding.name == place.trim());
+            .is_some_and(|holding| bounded && holding.name == place);
         if !named {
             grounding
                 .contradicted
@@ -188,27 +186,87 @@ impl Gateway {
         Ok(())
     }
 
-    /// Compares where a capital call asks to be paid with where the
-    /// office file says the holding is paid. Anything but an account on
-    /// file, and only accounts on file, takes two people.
-    fn paid_where(&self, reading: &Value, document: &str, grounding: &mut Grounding) {
+    /// Where the documents behind a proposed capital call ask to be
+    /// paid, held against where the office file says the holding is
+    /// paid. `None` for any other proposal, and for a call that names no
+    /// document at all.
+    ///
+    /// One person may approve only a call that cites its notice for the
+    /// holding and the amount, whose documents name at least one account,
+    /// every one of them on file, and nowhere the word IBAN without an
+    /// account after it. Every document the proposal names is searched,
+    /// as evidence or as a source.
+    pub(super) fn where_paid(&self, args: &Value) -> Result<Option<Paid>, Refusal> {
+        let reading = &args["reading"];
+        if reading.get("kind").and_then(Value::as_str) != Some("capital_call") {
+            return Ok(None);
+        }
+        let cell = self.session.grant.cell;
+        let evidence = args.get("evidence");
+        let cited = evidence.and_then(|e| e.get("document"));
+        let named = cited.into_iter().chain(
+            args.get("sources")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten(),
+        );
+        let mut found = crate::iban::Found::default();
+        let mut any = false;
+        for handle in named.filter_map(Value::as_str).filter_map(Handle::parse) {
+            let sealed = self
+                .vault
+                .reveal(handle, cell)
+                .map_err(|_| Refusal(format!("unknown source {handle}")))?;
+            let here = crate::iban::found(sealed.value());
+            found.doubtful += here.doubtful;
+            for iban in here.valid {
+                if !found.valid.contains(&iban) {
+                    found.valid.push(iban);
+                }
+            }
+            any = true;
+        }
+        if !any {
+            return Ok(None);
+        }
         let on_file = reading
             .get("fund")
             .and_then(Value::as_u64)
             .and_then(|id| u32::try_from(id).ok())
             .and_then(|id| self.world.private.get(&laicai_core::InstrumentId(id)))
             .map_or(&[][..], |holding| &holding.pay_to);
-        let found = crate::iban::found(document);
+        let tied = evidence
+            .and_then(|e| e.get("fields"))
+            .is_some_and(|fields| fields.get("fund").is_some() && fields.get("amount").is_some());
         let strange = found.doubtful > 0 || found.valid.iter().any(|iban| !on_file.contains(iban));
-        if strange {
-            grounding.second = Some(
-                "the notice asks for payment to an account that is not on file for this holding",
-            );
+        let why = if strange {
+            Some("the notice asks for payment to an account that is not on file for this holding")
         } else if found.valid.is_empty() {
-            grounding.second = Some("the notice names no account that is on file for this holding");
-        }
-        grounding.pay_to = found.valid;
+            Some("the notice names no account that is on file for this holding")
+        } else if !tied {
+            Some("the holding and the amount are not tied to places in the notice")
+        } else {
+            None
+        };
+        Ok(Some(Paid {
+            why,
+            pay_to: found.valid,
+            unreadable: found.doubtful,
+            notice: cited.and_then(Value::as_str).map(str::to_owned),
+        }))
     }
+}
+
+/// What the documents behind a capital call say about where to pay.
+pub(super) struct Paid {
+    /// Why two people have to approve, when they do.
+    pub why: Option<&'static str>,
+    /// The accounts the documents name.
+    pub pay_to: Vec<String>,
+    /// How often they say IBAN with no account after it.
+    pub unreadable: usize,
+    /// The handle of the notice cited as evidence.
+    pub notice: Option<String>,
 }
 
 /// The byte range a citation names.

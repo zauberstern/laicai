@@ -156,23 +156,35 @@ a person.
 `wire`: `a_reading_is_held_against_the_document_it_came_from` · `gate`:
 `doubt_sends_a_proposal_to_a_person`
 
-**P6a. A capital call that asks for payment anywhere but where the
-holding is paid is booked by two people or not at all.**\* When a call is
-proposed from its notice, the gateway reads the accounts off the notice
-itself. Unless it names at least one, all of them on file for the
-holding, and nothing that starts like an account and is not one, the
-first approval books nothing, the second has to be another person's, and
-a restart remembers the first. Where a holding is paid is in the office
-file and nothing an agent calls can change it. The check reads IBANs; a
-holding paid any other way always takes two.
+**P6a. A capital call whose documents ask for payment anywhere but
+where the holding is paid is booked by two people or not at all.**\* When
+a call is proposed with a notice as its evidence, or with any document
+named as a source, the gateway searches every one of them for accounts,
+however they are spaced or cased. One person may approve only if the
+proposal ties the holding and the amount to places in its notice, the
+documents name at least one account, every account they name is on file
+for the holding, and the word IBAN never stands without an account after
+it. Otherwise the first approval books nothing, the second has to come
+under another login name (capitals and blanks aside), a restart remembers
+the first, and a deadline that has passed ends it for both. The reviewers
+are shown which notice was searched and what it asks for. Where a holding
+is paid is in the office file and nothing an agent calls can change it.
+The check reads IBANs; a holding paid any other way always takes two. A
+call typed in with no document named is not checked: there is nothing to
+search.
 `sim`: `a_call_to_an_account_that_is_not_on_file_waits_for_two_people`,
 `anything_but_the_account_on_file_and_only_it_takes_two`,
+`every_document_a_call_names_is_searched_for_where_to_pay`,
 `the_first_approval_of_two_is_remembered_across_a_restart`,
+`a_name_written_another_way_is_not_another_person`,
 `one_person_is_enough_to_say_no`,
 `a_call_whose_deadline_has_passed_takes_nobodys_approval`,
+`a_holding_is_not_named_by_the_beginning_of_anothers_name`,
 `the_office_file_keeps_where_a_holding_is_paid` · `wire`:
-`an_iban_is_known_by_its_check_digits`,
-`a_notice_is_searched_for_every_account_it_names` · `sim`
+`an_iban_is_known_by_its_country_its_length_and_its_check_digits`,
+`an_account_is_found_however_it_is_written`,
+`the_word_with_no_account_after_it_counts_against_the_notice` · `laicai`:
+`the_first_of_two_approvals_survives_the_server` · `sim`
 
 **P7. A page shows nothing its parts would not.** `overview`
 asks `nav`, `custody`, `exposure` and `private_assets` as the session

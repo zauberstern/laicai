@@ -3,7 +3,7 @@
 
 use laicai_book::Command;
 use laicai_flow::{Actor, Grant, Policy, Tool};
-use laicai_sim::fixture::{self, ADLER, PAY_TO};
+use laicai_sim::fixture::{self, ADLER, KIEFERNWEG, PAY_TO};
 use laicai_wire::world::Document;
 use laicai_wire::{Gateway, Keys, office};
 use serde_json::{Value, json};
@@ -50,6 +50,10 @@ impl Run {
             custodian: None,
             text: text.to_owned(),
         });
+        // A second holding whose name is the beginning of the first's.
+        let mut shorter = world.private[&KIEFERNWEG].clone();
+        shorter.name.truncate("Kiefernweg Buyout Fonds II".len());
+        world.private.insert(laicai_core::InstrumentId(41), shorter);
         let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, 1);
         let mut gateway = Gateway::new(world, grant, Policy::shipped(), &KEYS);
         gateway.resume_log(&archive).unwrap();
@@ -288,4 +292,127 @@ fn a_call_whose_deadline_has_passed_takes_nobodys_approval() {
         .unwrap_err();
     assert!(said.0.contains("lapsed"), "{}", said.0);
     assert!(!run.gateway.awaits_second(ADLER, 1));
+}
+
+/// A run with two notices on file: the newer asks for payment to
+/// `second`, the older to `first`. Their handles, newer first.
+fn two_notices(first: &str, second: &str) -> (Run, String, String) {
+    let (mut world, setup) = fixture::office();
+    for (date, pay_to) in [(20_990_101, first), (20_990_102, second)] {
+        world.documents.entry(ADLER).or_default().push(Document {
+            date,
+            custodian: None,
+            text: notice(&format!("IBAN {pay_to}")),
+        });
+    }
+    let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, 1);
+    let mut gateway = Gateway::new(world, grant, Policy::shipped(), &KEYS);
+    gateway.resume_log(&[]).unwrap();
+    let journal = gateway.resume_book(&setup, &[]).unwrap();
+    let mut run = Run {
+        gateway,
+        archive: Vec::new(),
+        journal,
+        text: String::new(),
+    };
+    let listed = run.ask(Tool::Transactions, &json!({ "limit": 2 }));
+    let handle = |n: usize| {
+        listed["documents"][n]["document"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    (run, handle(0), handle(1))
+}
+
+const READING: &str = r#"{ "kind": "capital_call", "fund": 40, "amount": "25000.00",
+    "currency": "EUR", "effective": "2026-06-15" }"#;
+
+#[test]
+fn every_document_a_call_names_is_searched_for_where_to_pay() {
+    let reading: Value = serde_json::from_str(READING).unwrap();
+    let two = |run: &mut Run, id: u64, args: &Value| {
+        let said = run.ask(Tool::ProposeBooking, args);
+        assert_eq!(said["status"], "reserved", "{said}");
+        run.gateway.decide(id, &human("ben"), true, true).unwrap();
+        run.gateway.awaits_second(ADLER, id)
+    };
+    // The strange notice named as a source and not as evidence.
+    let (mut run, strange, good) = two_notices(PAY_TO, ELSEWHERE);
+    let sourced = json!({ "id": 1, "reading": reading, "sources": [strange] });
+    assert!(two(&mut run, 1, &sourced));
+    // The good notice as evidence, cited for nothing.
+    let uncited = json!({ "id": 2, "reading": reading,
+        "evidence": { "document": good, "fields": {} } });
+    assert!(two(&mut run, 2, &uncited));
+    // The good notice read and cited, with the strange one beside it.
+    let mut plan = json!({
+        "steps": [
+            { "name": "notice", "tool": "read_document", "arguments": { "document": good } },
+            { "name": "booking", "tool": "propose_booking", "arguments": {
+                "id": 3, "sources": [strange],
+                "reading": { "$from": "notice", "at": "/reading" },
+                "evidence": { "$from": "notice", "at": "/evidence" },
+            } },
+        ],
+        "return": ["booking"],
+    });
+    run.ask(Tool::RunPlan, &plan);
+    run.gateway.decide(3, &human("ben"), true, true).unwrap();
+    assert!(run.gateway.awaits_second(ADLER, 3));
+    // And alone it is one person's, who is shown which notice it was and
+    // where that one asks to be paid.
+    plan["steps"][1]["arguments"]["id"] = json!(4);
+    plan["steps"][1]["arguments"]["sources"] = json!([]);
+    run.ask(Tool::RunPlan, &plan);
+    let brief = run
+        .gateway
+        .waiting(ADLER)
+        .into_iter()
+        .find(|w| w["reservation"] == 4)
+        .unwrap();
+    assert_eq!(brief["notice"], json!(good));
+    assert_eq!(brief["asks_payment_to"], json!([PAY_TO.replace(' ', "")]));
+    assert!(brief["second_person"].is_null(), "{brief}");
+}
+
+#[test]
+fn a_holding_is_not_named_by_the_beginning_of_anothers_name() {
+    let mut run = Run::with(&notice(&format!("IBAN {PAY_TO}")));
+    let notice = run.handle();
+    let at = run.text.find("Kiefernweg Buyout Fonds III").unwrap();
+    let mut reading: Value = serde_json::from_str(READING).unwrap();
+    reading["fund"] = json!(41);
+    let shorter = at + "Kiefernweg Buyout Fonds II".len();
+    let args = json!({ "id": 1, "reading": reading, "evidence": { "document": notice,
+        "fields": { "fund": { "at": [at, shorter], "confidence": 95 } } } });
+    let said = run.ask(Tool::ProposeBooking, &args);
+    assert_eq!(said["status"], "refused", "{said}");
+    assert!(
+        said["findings"]
+            .to_string()
+            .contains("does not name that holding"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_name_written_another_way_is_not_another_person() {
+    let mut run = Run::with(&notice(&format!("IBAN {ELSEWHERE}")));
+    run.propose(1);
+    run.gateway.decide(1, &human("ben"), true, true).unwrap();
+    // The queue says who was first.
+    assert_eq!(run.gateway.waiting(ADLER)[0]["first_approval_by"], "ben");
+    for again in ["Ben", " ben ", "BEN"] {
+        assert!(
+            run.gateway.decide(1, &human(again), true, true).is_err(),
+            "{again}"
+        );
+    }
+    assert!(run.gateway.awaits_second(ADLER, 1));
+    // Once its deadline has passed it waits for nobody.
+    let late = run.gateway.book().clock() + laicai_gate::Config::default().reservation_timeout + 1;
+    run.gateway.execute(Command::Expire { now: late }).unwrap();
+    assert!(!run.gateway.awaits_second(ADLER, 1));
+    assert!(run.gateway.decide(1, &human("clara"), true, true).is_err());
 }

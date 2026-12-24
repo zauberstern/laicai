@@ -168,9 +168,15 @@ impl Gateway {
             .iter()
             .map(|(id, holding)| (*id, holding.name.as_str()))
             .collect();
-        read(sealed.value(), known)
-            .or_else(|| read_call(sealed.value(), &private))
-            .map(|notice| (handle, notice))
+        // A text that is both is neither.
+        let read = match (
+            read(sealed.value(), known),
+            read_call(sealed.value(), &private),
+        ) {
+            (Some(notice), None) | (None, Some(notice)) => Some(notice),
+            _ => None,
+        };
+        read.map(|notice| (handle, notice))
             .ok_or_else(|| Refusal(format!("{handle} is not a notice this reader can read")))
     }
 }
@@ -343,9 +349,23 @@ fn named(text: &str, private: &[(InstrumentId, &str)]) -> Option<(InstrumentId, 
 fn labels_in<'a>(lower: &'a str, labels: &'a [&'a str]) -> impl Iterator<Item = usize> + 'a {
     let mut from = 0;
     core::iter::from_fn(move || {
+        // A label is a word: `called amount` is not in `uncalled amount`.
+        let word = |start: &usize| {
+            start
+                .checked_sub(1)
+                .and_then(|before| lower.as_bytes().get(before))
+                .is_none_or(|b| !b.is_ascii_alphabetic())
+        };
         let (start, label) = labels
             .iter()
-            .filter_map(|label| Some((from + lower.get(from..)?.find(label)?, label)))
+            .filter_map(|label| {
+                let found = lower
+                    .get(from..)?
+                    .match_indices(label)
+                    .map(|(at, _)| from + at)
+                    .find(word)?;
+                Some((found, label))
+            })
             .min_by_key(|(start, label)| (*start, core::cmp::Reverse(label.len())))?;
         from = start + label.len();
         Some(from)
@@ -514,6 +534,11 @@ mod tests {
             []
         );
         assert_eq!(call("Dividende brutto 330,00 EUR"), []);
+        // A label inside a longer word is another label.
+        let uncalled = "Capital call. Kiefernweg Buyout Fonds III. Uncalled amount: EUR 450,000.00";
+        assert_eq!(call(uncalled), []);
+        let total = "Kapitalabruf Kiefernweg Buyout Fonds III. Gesamtabrufbetrag 9,00 EUR";
+        assert_eq!(call(total), []);
         // Without a day it is read, and the day is missed where it counts.
         let undated = call("Capital call. Kiefernweg Buyout Fonds III. Amount called EUR 5.00");
         assert_eq!(undated.len(), 2);

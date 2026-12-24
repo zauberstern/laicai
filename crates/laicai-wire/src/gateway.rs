@@ -204,6 +204,12 @@ fn unreadable(_: StoreError) -> Refusal {
     Refusal("the books could not be read".into())
 }
 
+/// Whether two logins name one person: a name is a name whatever its
+/// capitals and the blanks around it.
+fn same_person(one: &str, other: &str) -> bool {
+    one.trim().to_lowercase() == other.trim().to_lowercase()
+}
+
 /// What became of a person's decision.
 enum Settled {
     Posted,
@@ -552,7 +558,17 @@ impl Gateway {
     pub fn waiting(&self, cell: CellId) -> Vec<Value> {
         self.reserved
             .get(&cell)
-            .map(|open| open.values().map(|w| w.brief.clone()).collect())
+            .map(|open| {
+                open.values()
+                    .map(|w| {
+                        let mut brief = w.brief.clone();
+                        if let Some(first) = &w.first {
+                            brief["first_approval_by"] = json!(first);
+                        }
+                        brief
+                    })
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -611,7 +627,7 @@ impl Gateway {
         self.reserved
             .get(&cell)
             .and_then(|open| open.get(&id))
-            .is_some_and(|w| w.first.is_some())
+            .is_some_and(|w| w.first.is_some() && w.held.is_open(self.book()))
     }
 
     fn resolve(
@@ -637,7 +653,7 @@ impl Gateway {
                 // and the second has to be someone else's.
                 if let Some(why) = waiting.brief["second_person"].as_str() {
                     match &waiting.first {
-                        Some(first) if first == by => {
+                        Some(first) if same_person(first, by) => {
                             return Err(Refusal(format!(
                                 "not allowed: {why}, so a second person has to approve, and you were the first"
                             )));
@@ -1183,7 +1199,6 @@ impl Gateway {
         steered |= self.sources(args)?;
         let mut doubts = Vec::new();
         let mut movement = None;
-        let mut second = None;
         if let Some(evidence) = args.get("evidence") {
             let grounding = self.ground(&args["reading"], evidence, self.custodian(args)?)?;
             if !grounding.contradicted.is_empty() {
@@ -1191,9 +1206,9 @@ impl Gateway {
             }
             doubts = grounding.doubts;
             movement = grounding.movement;
-            second = grounding.second.map(|why| (why, grounding.pay_to));
             steered = true;
         }
+        let paid = self.where_paid(args)?;
         let proposal = Proposal {
             id,
             cell: self.session.grant.cell,
@@ -1234,7 +1249,7 @@ impl Gateway {
                     "legs": legs, "reading": args["reading"],
                     "shaped_by_untrusted_text": steered,
                 });
-                self.for_the_reviewers(id, &mut brief, &mut findings, movement, second);
+                self.for_the_reviewers(id, &mut brief, &mut findings, movement, paid);
                 brief["findings"] = json!(findings);
                 self.log_proposal(id, &reserved, &brief);
                 let held = Held::Known(Box::new(reserved));
@@ -1265,12 +1280,20 @@ impl Gateway {
         brief: &mut Value,
         findings: &mut Vec<String>,
         movement: Option<Digest>,
-        second: Option<(&'static str, Vec<String>)>,
+        paid: Option<evidence::Paid>,
     ) {
-        if let Some((why, pay_to)) = second {
-            brief["second_person"] = json!(why);
-            brief["asks_payment_to"] = json!(pay_to);
-            findings.push(format!("{why}; two people have to approve"));
+        if let Some(paid) = paid {
+            // Which notice was held against the accounts on file, and
+            // what it asks for, whoever has to approve.
+            brief["asks_payment_to"] = json!(paid.pay_to);
+            brief["notice"] = json!(paid.notice);
+            if paid.unreadable > 0 {
+                brief["accounts_that_could_not_be_read"] = json!(paid.unreadable);
+            }
+            if let Some(why) = paid.why {
+                brief["second_person"] = json!(why);
+                findings.push(format!("{why}; two people have to approve"));
+            }
         }
         if let Some(mark) = movement {
             // A restart finds here that it was proposed.

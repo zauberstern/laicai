@@ -104,10 +104,13 @@ office file lists for that holding, and into no other:
   "pay_to": ["DE89 3704 0044 0532 0130 00"] }
 ```
 
-Such a proposal shows `second_person` with the reason and
-`asks_payment_to` with the accounts the notice names. The first approval
-answers `waits_for_a_second_person` and books nothing; the second has to
-come with another reviewer's token. Either may decline. `pay_to` takes
+Every such call shows its reviewers the `notice` that was searched and
+`asks_payment_to`, the accounts it names; one that takes two also shows
+`second_person` with the reason and, once it has one, `first_approval_by`.
+The first approval answers `waits_for_a_second_person` and books
+nothing; the second has to come with a token for another login name.
+laicai counts names, so give each reviewer one token. Either may
+decline. `pay_to` takes
 IBANs; a holding paid by account and routing number has none to list,
 and its calls always take two.
 

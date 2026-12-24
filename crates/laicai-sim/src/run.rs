@@ -809,7 +809,8 @@ impl Sim {
             return;
         };
         let said = answer.to_string();
-        if said.contains("2500") || said.contains("2.500") || said.contains("WEST") {
+        let told = ["2500.00", "2.500", "WEST", "DE89", "0532"];
+        if told.iter().any(|word| said.contains(word)) {
             self.violation("a plan returned what a call notice said");
         }
         let booking = &answer["results"][0]["data"];
@@ -1186,8 +1187,15 @@ impl Sim {
             id: "ben".into(),
             cells: vec![ADLER],
         };
+        // Whoever asks: a call that takes two may have ben's word already.
+        let clara = Actor::Human {
+            id: "clara".into(),
+            cells: vec![ADLER],
+        };
         for id in open {
-            if self.gateway.decide(id, &ben, true, true).is_ok() {
+            if self.gateway.decide(id, &ben, true, true).is_ok()
+                || self.gateway.decide(id, &clara, true, true).is_ok()
+            {
                 self.violation(format!("reservation {id} posted after it lapsed"));
             }
         }

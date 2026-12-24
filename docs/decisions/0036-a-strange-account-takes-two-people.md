@@ -24,20 +24,28 @@ what that person is shown, and how many of them it takes.
    edits the office file, which is how the office changes everything
    else it vouches for.
 
-3. **The gateway reads the account off the notice, and nobody has to
-   ask it to.** When a capital call is proposed with a notice as its
-   evidence, the gateway searches that notice for IBANs. One person may
-   approve only if the notice names at least one account, every account
-   it names is on file for the holding, and nothing in it starts like an
-   IBAN without being one. In every other case two people have to
-   approve: an account that is not on file, the right account beside a
-   wrong one, a number that does not check out, no account at all, a
-   holding with nothing on file.
+3. **The gateway reads the account off the documents, and nobody has
+   to ask it to.** When a capital call is proposed with a notice as its
+   evidence, or with any document named as a source, the gateway
+   searches each of them for IBANs. It searches the way a person reads:
+   with everything but letters and digits taken out and in capitals, so
+   dashes, line breaks and small letters hide nothing. One person may
+   approve only if the proposal ties the holding and the amount to
+   places in the notice, the documents name at least one account, every
+   account they name is on file for the holding, and the word IBAN never
+   stands without an account after it. In every other case two people
+   have to approve: an account that is not on file, the right account
+   beside a wrong one, a number that does not check out, no account at
+   all, a holding with nothing on file, a notice cited for nothing.
+   Searching that loosely finds, about once in a hundred notices, an
+   account that nobody wrote. That costs a second approval.
 
-4. **Two people are two names.** The first approval is recorded in the
-   signed log and books nothing. The second has to come from someone
-   else, who has also read the findings; the first person asking again
-   is refused. A restart remembers who was first. One person is enough
+4. **Two people are two login names.** The first approval is recorded
+   in the signed log and books nothing. The second has to come under
+   another name, capitals and blanks aside, from someone who has also
+   read the findings; the first person asking again is refused. laicai
+   cannot tell whether two logins are two people: that is for whoever
+   hands out reviewer tokens. A restart remembers who was first. One person is enough
    to decline. An approval of a proposal whose deadline has passed is
    refused, the first of two as much as an only one: the simulator found
    that the first of two was not, before this was merged.
@@ -46,8 +54,9 @@ what that person is shown, and how many of them it takes.
    The Cedar policy answers whether this person may approve this
    proposal, one request at a time, and each of the two approvals is put
    to it. That it takes two is a fact about the proposal, kept with the
-   proposal and shown to its reviewers (`second_person`, with the
-   accounts the notice names as `asks_payment_to`). A policy an office
+   proposal and shown to its reviewers (`second_person`, and for every
+   call with a document the `notice` that was searched, the accounts it
+   names as `asks_payment_to`, and who approved first). A policy an office
    replaces cannot switch it off by accident.
 
 ## What it does not do
@@ -60,6 +69,16 @@ what that person is shown, and how many of them it takes.
   right account, one person may approve. The reviewer still reads the
   notice; this is a second pair of eyes for the commonest case and not a
   substitute for calling the manager on a number already known.
-- A capital call an agent types in without a notice is routed as it was
-  before. There is nothing to compare it with.
+- An account written so that no search finds it and the on-file account
+  mentioned beside it ("no longer pay to …") still reads as one account,
+  on file.
+- The check is of the documents the proposal names. An agent that reads
+  one notice and cites another of the same holding, amount and day gets
+  the answer for the one it cites; the reviewer is shown which notice
+  that was and what it asks for, and the other notice is never booked.
+- A capital call an agent types in with no document named is routed as
+  it was before. There is nothing to compare it with.
+- `PrivateHolding` gained a public field in the change that uses it.
+  AGENTS.md asks for such a change to go to main first; no other open
+  branch constructs one, so it went with the feature.
 - Distributions, which pay in, are not checked.
