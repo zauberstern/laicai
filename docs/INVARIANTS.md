@@ -882,7 +882,9 @@ replica takes the server that comes, also when the one before went
 without a word. A slow or silent machine is waited for by nobody where
 the rest are enough. A server serves nobody before enough machines
 hold what it holds, and a setting under which it alone is enough is
-refused.
+refused. Asking a copy what it holds changes nothing. Whoever only
+knocks at a replica takes nobody's place, and a line that broke while
+nothing was sent is mended before the next record needs it.
 `laicai`: `what_is_answered_is_on_the_other_machines_and_a_server_starts_from_any`,
 `one_machine_away_is_not_in_the_way_and_is_sent_what_it_missed`,
 `with_too_few_machines_nothing_is_answered`,
@@ -891,6 +893,9 @@ refused.
 `a_machine_with_another_history_is_not_written_to_and_does_not_count`,
 `a_machine_that_lost_its_disk_counts_for_what_it_holds_now`,
 `a_copy_cut_off_in_the_middle_counts_as_what_it_last_said`,
+`a_replica_cut_off_while_it_catches_up_goes_on_from_where_it_was`,
+`whoever_only_knocks_takes_nobodys_place`,
+`a_line_that_broke_in_a_quiet_hour_is_mended_before_the_next_booking`,
 `a_replica_whose_server_went_without_a_word_takes_the_next_one`,
 `a_machine_that_takes_connections_and_says_nothing_is_not_in_the_way`,
 `a_server_whose_records_the_others_do_not_hold_serves_nobody`,
@@ -912,8 +917,9 @@ changes nothing.** `extensions/duckdb` replays the journal with the
 book's own code: the digest, the accounts, their totals and the
 postings are the book's. Every transfer of the journal is a row, a
 refused one with the reason. Settled history is read from its pages
-and gives the same rows as the journal alone; a damaged page gives an
-error and no rows. No byte of a file is changed, in the journal or in
+and gives the same rows as the journal alone; a damaged page that is
+read gives an error and no rows. Loading the extension saves nothing
+into the user's database. No byte of a file is changed, in the journal or in
 the history directory, and a torn tail is counted and left. This holds
 for files at rest: decision 0040 says what a server writing meanwhile
 can do. These tests are outside the workspace: `make tables` runs

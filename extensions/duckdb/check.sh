@@ -90,6 +90,29 @@ after = duckdb.connect(kept, read_only=True)
 left = after.sql("SELECT count(*) FROM duckdb_functions() WHERE function_name IN ('journal', 'accounts', 'transfers', 'postings') OR function_name LIKE 'laicai%'").fetchall()[0][0]
 assert left == 0, left
 
+# A database of the user's own called laicai is not written into: the
+# extension says so and does not load.
+mine = f"{dir}/laicai.duckdb"
+duckdb.connect(mine).sql("CREATE TABLE notes AS SELECT 1 AS n")
+own = duckdb.connect(mine, config=config)
+try:
+    own.sql(f"LOAD '{dir}/laicai.duckdb_extension'")
+    raise SystemExit("loaded into a database called laicai")
+except duckdb.Error as refusal:
+    assert "a database of yours has that name" in str(refusal), refusal
+own.close()
+again = duckdb.connect(mine, read_only=True)
+assert again.sql("SELECT count(*) FROM duckdb_functions() WHERE function_name IN ('journal', 'accounts', 'transfers', 'postings')").fetchall()[0][0] == 0
+again.close()
+# Every column can be asked for by its bare name.
+for table, columns in db.sql("SELECT 1").fetchall() and [
+    ("journal", "commands, accounts, postings, clock, torn_bytes, holds, state"),
+    ("accounts", "id, cell, ledger, unit, decimals, code, purpose, debits_pending, debits_posted, credits_pending, credits_posted, balance, opened"),
+    ("transfers", "command, asked_at, id, debit, credit, amount, ledger, unit, decimals, code, purpose, effective, pending_id, linked, pending, post_pending, void_pending, timeout, user_data, refused"),
+    ("postings", "transfer, debit, credit, amount, unit, decimals, effective, known"),
+]:
+    db.sql(f"SELECT {columns} FROM laicai.{table}('{journal}')").fetchall()
+
 print(f"{commands} commands, {accounts} accounts, {postings} postings; state {state[:16]}…: DuckDB and laicai agree")
 print(db.sql(f"""
     SELECT unit, purpose, count(*) AS accounts, sum(balance) AS balance

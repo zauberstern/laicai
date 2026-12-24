@@ -149,17 +149,28 @@ table!(
 /// the extension leaves nothing behind in the user's own.
 pub const HOME: &str = "ATTACH IF NOT EXISTS ':memory:' AS laicai (READ_WRITE);";
 
-/// Columns whose text may not be a value of their type.
-const LENIENT: [&str; 2] = ["effective", "amount"];
+/// How many databases of the user's own are called `laicai`: one that
+/// is in memory has no path.
+pub const TAKEN: &str =
+    "SELECT count(*) FROM duckdb_databases() WHERE database_name = 'laicai' AND path IS NOT NULL;";
+
+/// Columns whose text may not be a value of their type, by table: a day
+/// that is no day of the calendar, and the amount of a transfer that
+/// was refused for being too large. What settled always fits.
+const LENIENT: [(&str, &str); 3] = [
+    ("transfers", "effective"),
+    ("transfers", "amount"),
+    ("postings", "effective"),
+];
 
 /// The statement that makes `laicai_<name>`, which gives each column of
 /// `laicai_<name>_text` its type. The macro lives in a database of its
 /// own, in memory and called `laicai`: nothing is saved into the user's
 /// database, which may be one opened to be read only.
 ///
-/// A day that is no day of the calendar and an amount too large for its
-/// type are empty cells, so that one such row does not take the table
-/// with it; the book refuses the amount and never settles it.
+/// A day that is no day of the calendar, and the amount of a refused
+/// transfer too large for its type, are empty cells, so that one such
+/// row does not take the table with it.
 pub fn typed(table: &Table) -> String {
     let mut sql = format!("CREATE OR REPLACE MACRO laicai.main.{}(journal", table.name);
     if table.history {
@@ -168,7 +179,7 @@ pub fn typed(table: &Table) -> String {
     sql.push_str(") AS TABLE SELECT ");
     for (place, (name, kind)) in table.columns.iter().enumerate() {
         let comma = if place == 0 { "" } else { ", " };
-        let cast = if LENIENT.contains(name) {
+        let cast = if LENIENT.contains(&(table.name, name)) {
             "TRY_CAST"
         } else {
             "CAST"
@@ -191,7 +202,9 @@ mod entry {
 
     use duckdb::{Connection, duckdb_entrypoint_c_api};
 
-    use super::{AccountsTable, HOME, JournalTable, PostingsTable, TABLES, TransfersTable, typed};
+    use super::{
+        AccountsTable, HOME, JournalTable, PostingsTable, TABLES, TAKEN, TransfersTable, typed,
+    };
 
     /// What DuckDB calls when the extension is loaded.
     #[duckdb_entrypoint_c_api(ext_name = "laicai", min_duckdb_version = "v1.2.0")]
@@ -200,6 +213,17 @@ mod entry {
         con.register_table_function::<AccountsTable>("laicai_accounts_text")?;
         con.register_table_function::<TransfersTable>("laicai_transfers_text")?;
         con.register_table_function::<PostingsTable>("laicai_postings_text")?;
+        // A database of the user's own under that name is not ours to
+        // make anything in.
+        let taken: i64 = con.query_row(TAKEN, [], |row| row.get(0))?;
+        if taken != 0 {
+            return Err(
+                "laicai keeps its tables in a database in memory called `laicai`, and a \
+                 database of yours has that name: open it under another, as in \
+                 ATTACH 'laicai.duckdb' AS books"
+                    .into(),
+            );
+        }
         con.execute_batch(HOME)?;
         for table in TABLES {
             con.execute_batch(&typed(table))?;

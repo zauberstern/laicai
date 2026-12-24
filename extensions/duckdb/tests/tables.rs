@@ -82,7 +82,7 @@ fn the_tables_say_what_the_book_says() {
     );
     assert_eq!(get(&transfers[0], "amount").as_deref(), Some("500000000"));
     assert_eq!(get(&transfers[0], "command").as_deref(), Some("1"));
-    assert_eq!(get(&transfers[0], "at").as_deref(), Some("2000"));
+    assert_eq!(get(&transfers[0], "asked_at").as_deref(), Some("2000"));
     assert_eq!(
         get(&transfers[1], "refused").as_deref(),
         Some("ExceedsCredits")
@@ -214,11 +214,8 @@ fn every_column_gets_its_type() {
         for (name, kind) in table.columns {
             // A day or an amount that is none is an empty cell, and
             // anything else that does not fit its type is an error.
-            let cast = if ["effective", "amount"].contains(name) {
-                "TRY_CAST"
-            } else {
-                " CAST"
-            };
+            let lenient = *name == "effective" || (table.name, *name) == ("transfers", "amount");
+            let cast = if lenient { "TRY_CAST" } else { " CAST" };
             assert!(
                 sql.contains(&format!("{cast}(\"{name}\" AS {kind}) AS \"{name}\"")),
                 "{sql}"

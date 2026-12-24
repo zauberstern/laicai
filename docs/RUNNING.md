@@ -395,11 +395,22 @@ serves anyone: one started alone, with the others away, does not start.
 
 A replica keeps the two files and a note, `replica.held`, of how much
 of both it last told the server it holds. Only that much counts; what
-a broken line left beyond it is cut away. To see what a copy holds:
+a broken line left beyond it is the beginning of the next flush and
+no part of the copy yet. To see what a copy holds:
 
 ```sh
 laicai replica --to /var/lib/laicai
 ```
+
+That changes nothing and can be asked while the replica runs. A server
+with nothing to send asks each replica every second whether it is
+there, so a line that broke overnight is mended before it is needed.
+
+A replica that is far behind is brought up in the background. Where it
+is needed for enough machines to agree, as when a server is started
+with only that one reachable, the server waits `--agree-within`
+seconds and stops; start it again, or give more seconds for that
+start. What the replica was sent is kept between the two.
 
 **Taking over is your decision, and laicai does not make it for you.**
 Stop the old server, or be sure it is gone. Ask enough machines what

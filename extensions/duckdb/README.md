@@ -33,6 +33,12 @@ WHERE unit = 'EUR' AND effective BETWEEN DATE '2026-03-01' AND DATE '2026-03-31'
 GROUP BY ALL ORDER BY ALL;
 ```
 
+The tables live in a database in memory called `laicai`, so nothing is
+saved into yours. A file of your own called `laicai.duckdb` would take
+that name: open it as `ATTACH 'laicai.duckdb' AS books`. The commands
+above are for Linux on x86-64; elsewhere give `package.py` the
+platform's name as a third argument.
+
 `balance` is credits less debits, as the book counts. `amount` is a
 whole number: `decimals` says how many of its last digits follow the
 decimal point (2 for euros, 6 for units of an instrument). Divide in a

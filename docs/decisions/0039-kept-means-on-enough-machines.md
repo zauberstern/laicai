@@ -62,22 +62,35 @@ machine does not come back.
    flush goes over in pieces, and a line can break between two of
    them. A replica keeps a note, `replica.held`, of how much of both
    files it last said it holds, written after the files are synced and
-   before it says so. What lies beyond the note does not count and is
-   cut away when a server comes again, or when a server is started on
-   the copy. So of two copies of one history one holds all the other
-   does, journal and log together, "the longest" means something, and
-   a server started from any copy drops nothing. `laicai replica --to
-   <directory>` with no address says what a copy holds.
+   before it says so. What lies beyond the note does not count. It is
+   kept all the same, since it is the beginning of what comes next: a
+   replica that is a long way behind and is cut off goes on from
+   where it was. It is cut away when the server that comes holds
+   something else there, or when a server is started on the copy. So
+   of two copies of one history one holds all the other does, journal
+   and log together, "the longest" means something, and a server
+   started from any copy drops nothing. `laicai replica --to
+   <directory>` with no address says what a copy holds, and changes
+   nothing: it can be asked of a replica that is being written to.
+   Each line of the note carries a digest of itself, so one the power
+   went out over is not believed.
 
 7. **Each replica has a worker of its own in the server.** One that is
    slow, far behind, hung or switched off is waited for only by its own
    worker. A flush waits for enough machines, not for every machine,
    and not for a turn.
 
-8. **A replica serves one server at a time, and the one that comes
-   takes the place of the one before.** A server that lost its power
+   A worker with nothing to send asks its replica every second
+   whether it is there. A line that a firewall dropped in a quiet
+   night, or a replica that was restarted, is found and mended then,
+   and not by the first booking of the morning.
+
+8. **A replica writes for one server at a time, and one that is taken
+   up takes the place of the one before.** A server that lost its power
    says nothing, and its connection can stay open for good; the
-   replica must not wait on it while the next server knocks.
+   replica must not wait on it while the next server knocks. Whoever
+   only knocks, or is a server whose files these copies are not the
+   beginning of, takes nobody's place.
 
 9. **A machine that comes back says what it has and is sent the rest.**
    It sends the lengths of its copies and a digest of the end of each;
@@ -120,8 +133,20 @@ machine does not come back.
   new directory, counts as far as the last whole record of its
   journal, and reads all of the journal once to find it.
 - **Two processes on one directory.** Nothing stops a server from
-  being started on a directory whose replica is still running. Stop
-  the replica first.
+  being started on a directory whose replica is still running, or a
+  replica on a directory a server is writing. Stop the one first.
+- **Waiting longer than `--agree-within` for a machine to catch up.**
+  A server that needs a replica which is far behind, as after a
+  takeover with a third machine that was away, waits that long and
+  stops. What the replica was sent meanwhile is kept, so starting the
+  server again goes on from there; or give a longer `--agree-within`
+  for that start.
+- **A start that fails leaves the copy a server's.** A server started
+  on a replica's copy takes its note away and writes its own first
+  records before it waits for the others. If it then stops for want
+  of them, that directory is no longer a replica of the old server.
+- **A replica that fails to write,** as with a full disk, says why and
+  ends its line; it does not leave by itself.
 - **Who is at the other end of the line is not checked,** and the line
   is not encrypted. The machines are taken to share a private network,
   as the journal's directory is taken to be the operator's.

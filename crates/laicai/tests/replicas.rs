@@ -399,6 +399,15 @@ fn the_settings_are_checked_before_anything_is_served() {
             &["--replicas", "127.0.0.1:1", "--agree-within", "0"][..],
             "--agree-within wants a second at least",
         ),
+        (
+            &["--replicas", "127.0.0.1:1", "--agree-within", "99999999999"][..],
+            "--agree-within wants a second at least and a day at most",
+        ),
+        // One machine named twice would count as two.
+        (
+            &["--replicas", "127.0.0.1:1,127.0.0.1:2,127.0.0.1:1"][..],
+            "--replicas names `127.0.0.1:1` twice",
+        ),
         // The replicas are in a group and this machine was given none:
         // it would be its own group, and enough alone.
         (
@@ -427,6 +436,40 @@ fn holds(room: &Room, machine: &str) -> String {
     String::from_utf8(said.stdout).unwrap()
 }
 
+/// Knocks at the replica on `port` as a server does, and hears what it
+/// says first: the line, what it holds and what it has.
+fn knock(port: u16) -> (TcpStream, [u8; 16], [u8; 16]) {
+    let mut line = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut hello = [0; 108];
+    line.read_exact(&mut hello).unwrap();
+    assert_eq!(&hello[..12], b"laicai-rep-3");
+    let (mut holds, mut has) = ([0; 16], [0; 16]);
+    holds.copy_from_slice(&hello[12..28]);
+    has.copy_from_slice(&hello[60..76]);
+    (line, holds, has)
+}
+
+/// A piece as a server sends it: what follows `after`, and whether it
+/// is the last of a flush.
+fn piece(after: [u8; 16], journal: &[u8], log: &[u8], last: bool) -> Vec<u8> {
+    let mut piece = after.to_vec();
+    piece.extend_from_slice(&u32::try_from(journal.len()).unwrap().to_le_bytes());
+    piece.extend_from_slice(&u32::try_from(log.len()).unwrap().to_le_bytes());
+    piece.push(u8::from(last));
+    piece.extend_from_slice(journal);
+    piece.extend_from_slice(log);
+    piece
+}
+
+/// Waits until the log of `machine` is `len` bytes long.
+fn log_is(room: &Room, machine: &str, len: usize) {
+    let until = Instant::now() + Duration::from_secs(5);
+    while room.files(machine)[1].len() != len {
+        assert!(Instant::now() < until, "the piece was not written");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[test]
 fn a_replica_whose_server_went_without_a_word_takes_the_next_one() {
     let room = Room::new("deaf");
@@ -434,9 +477,7 @@ fn a_replica_whose_server_went_without_a_word_takes_the_next_one() {
     let _other = room.replica("b", b);
     // A server that took the replica up and then lost its power: the
     // connection stays open and nothing comes over it, ever.
-    let mut gone = TcpStream::connect(("127.0.0.1", b)).unwrap();
-    let mut hello = [0; 60];
-    gone.read_exact(&mut hello).unwrap();
+    let (mut gone, _, _) = knock(b);
     gone.write_all(&[1]).unwrap();
     let replicas = format!("127.0.0.1:{b}");
     let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
@@ -470,43 +511,157 @@ fn a_copy_cut_off_in_the_middle_counts_as_what_it_last_said() {
     );
 
     // A server sends the first piece of a large flush, the beginning of
-    // a record in each file, and is gone before the last.
-    let mut cut = TcpStream::connect(("127.0.0.1", b)).unwrap();
-    let mut hello = [0; 60];
-    cut.read_exact(&mut hello).unwrap();
+    // a record in each file, and has not sent the last.
+    let (mut cut, at, has) = knock(b);
+    assert_eq!(at, has);
     cut.write_all(&[1]).unwrap();
-    let mut piece = hello[12..28].to_vec();
-    piece.extend_from_slice(&7u32.to_le_bytes());
-    piece.extend_from_slice(&5u32.to_le_bytes());
-    piece.push(0);
-    piece.extend_from_slice(b"half ofa rec");
-    cut.write_all(&piece).unwrap();
-    let until = Instant::now() + Duration::from_secs(5);
-    while room.files("b")[1].len() == whole[1].len() {
-        assert!(Instant::now() < until, "the piece was not written");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    drop(cut);
-    other.kill();
-
-    // The copy holds what it last said it held, and says so.
+    cut.write_all(&piece(at, b"half of", b"a rec", false))
+        .unwrap();
+    log_is(&room, "b", whole[1].len() + 5);
+    // Asked now, the copy says what it last said it holds, and asking
+    // takes nothing away from under the replica that is writing.
     assert_eq!(holds(&room, "b"), held);
-    assert_eq!(room.files("b"), whole);
-    // A server takes it up again as it is,
-    let other = room.replica("b", b);
+    assert_eq!(room.files("b")[1].len(), whole[1].len() + 5);
+    // Nor does a second replica started on the same address by mistake.
+    let second = Command::new(LAICAI)
+        .args(["replica", "--listen", &format!("127.0.0.1:{b}")])
+        .args(["--to", &room.path("b")])
+        .output()
+        .unwrap();
+    assert!(!second.status.success());
+    assert_eq!(room.files("b")[1].len(), whole[1].len() + 5);
+    drop(cut);
+
+    // A server whose files do not go on like that has it cut away, and
+    // takes the copy up as what it last said.
     let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
     assert_eq!(server.nav(), Some(worth.clone()));
     let (well, said) = server.stop();
     assert!(well, "{said}");
     room.caught_up("b", "a");
+    let whole = room.files("b");
+
+    // Cut off again, and this time a server is started on the copy: it
+    // is what the replica last said, and a replica's no more.
+    let (mut cut, at, _) = knock(b);
+    cut.write_all(&[1]).unwrap();
+    cut.write_all(&piece(at, b"half of", b"a rec", false))
+        .unwrap();
+    log_is(&room, "b", whole[1].len() + 5);
+    drop(cut);
     other.kill();
-    // and a server starts on it, after which it is a replica's no more.
     let mut server = room.serve("b", &[]);
     assert_eq!(server.nav(), Some(worth));
     let (well, said) = server.stop();
     assert!(well, "{said}");
     assert!(said.contains("held a replica's copies"), "{said}");
+    assert!(!said.contains("dropped"), "{said}");
     assert!(!room.0.join("b/replica.held").exists());
+}
+
+#[test]
+fn a_replica_cut_off_while_it_catches_up_goes_on_from_where_it_was() {
+    let room = Room::new("resume");
+    let (b, c) = (free_port(), free_port());
+    let behind = room.replica("b", b);
+    let _other = room.replica("c", c);
+    let replicas = format!("127.0.0.1:{b},127.0.0.1:{c}");
+    let mut server = room.serve("a", &["--replicas", &replicas]);
+    server.nav().expect("an answer");
+    room.caught_up("b", "a");
+    let was = room.files("b");
+    behind.kill();
+    // The server goes on without it.
+    server.nav().expect("an answer two of three hold");
+    server.nav().expect("an answer two of three hold");
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    let now = room.files("a");
+    assert!(now[1].len() > was[1].len() + 20);
+
+    // It comes back and is sent the first piece of what it missed, and
+    // the line breaks before the last.
+    let behind = room.replica("b", b);
+    let (mut line, at, has) = knock(b);
+    assert_eq!(at, has);
+    line.write_all(&[2]).unwrap();
+    let next = &now[1][was[1].len()..was[1].len() + 20];
+    line.write_all(&piece(at, &[], next, false)).unwrap();
+    log_is(&room, "b", was[1].len() + 20);
+    drop(line);
+    // What it holds is what it held, and what it has is kept, to go on
+    // from: a long way behind is not begun again at each break.
+    let until = Instant::now() + Duration::from_secs(5);
+    loop {
+        let (_, holds, has) = knock(b);
+        if holds == at && has != at {
+            let more = u64::from_le_bytes(has[8..].try_into().unwrap())
+                - u64::from_le_bytes(at[8..].try_into().unwrap());
+            assert_eq!(more, 20);
+            break;
+        }
+        assert!(Instant::now() < until, "what it was sent is not kept");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
+    server.nav().expect("an answer all three hold");
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    room.caught_up("b", "a");
+    drop(behind);
+}
+
+#[test]
+fn whoever_only_knocks_takes_nobodys_place() {
+    let room = Room::new("knock");
+    let b = free_port();
+    let _other = room.replica("b", b);
+    let replicas = format!("127.0.0.1:{b}");
+    let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
+    server.nav().expect("an answer");
+    for _ in 0..5 {
+        // One that says nothing, and one that will not write there.
+        let (silent, _, _) = knock(b);
+        let (mut refusing, _, _) = knock(b);
+        refusing.write_all(&[0]).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        // The server's line is as it was: no answer waits for a new one.
+        let began = Instant::now();
+        server.nav().expect("an answer");
+        assert!(
+            began.elapsed() < Duration::from_millis(300),
+            "{:?}",
+            began.elapsed()
+        );
+        drop(silent);
+    }
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
+    assert!(!said.contains("hung up"), "{said}");
+}
+
+#[test]
+fn a_line_that_broke_in_a_quiet_hour_is_mended_before_the_next_booking() {
+    let room = Room::new("quiet");
+    let b = free_port();
+    let other = room.replica("b", b);
+    let replicas = format!("127.0.0.1:{b}");
+    let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
+    server.nav().expect("an answer");
+    // The replica is gone and back while nothing is asked.
+    other.kill();
+    let _other = room.replica("b", b);
+    std::thread::sleep(Duration::from_millis(3_000));
+    // The server asked after it meanwhile and has the line again.
+    let began = Instant::now();
+    server.nav().expect("an answer");
+    assert!(
+        began.elapsed() < Duration::from_millis(300),
+        "{:?}",
+        began.elapsed()
+    );
+    let (well, said) = server.stop();
+    assert!(well, "{said}");
 }
 
 #[test]

@@ -22,6 +22,8 @@ def main():
         sys.exit(__doc__)
     built, packaged = sys.argv[1], sys.argv[2]
     platform = sys.argv[3] if len(sys.argv) > 3 else "linux_amd64"
+    if len(platform.encode()) > 32:
+        sys.exit(f"{platform}: a platform's name is 32 bytes at most")
     shutil.copyfile(built, packaged)
     with open(packaged, "ab") as out:
         # A WebAssembly custom section named duckdb_signature, 512 bytes

@@ -10,6 +10,7 @@
 //! ones is a floating-point number. The book takes no amount and holds
 //! no total that does not fit.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use laicai_book::model::code;
@@ -74,12 +75,12 @@ pub const ACCOUNTS: Table = Table {
 /// Every transfer the journal holds, as it was asked for, taken or
 /// refused. `amount` is what the command said: a `post_pending` of zero
 /// means all that was reserved, and what then settled is in the
-/// postings. `at` is the time of the batch it came in.
+/// postings. `asked_at` is the time of the batch it came in.
 pub const TRANSFERS: Table = Table {
     name: "transfers",
     columns: &[
         ("command", "UBIGINT"),
-        ("at", "UBIGINT"),
+        ("asked_at", "UBIGINT"),
         ("id", "UHUGEINT"),
         ("debit", "UHUGEINT"),
         ("credit", "UHUGEINT"),
@@ -268,12 +269,13 @@ fn transfers(journal: &str, bytes: Vec<u8>) -> Result<Vec<Row>, String> {
         let Command::CreateTransfers { now, transfers } = command else {
             continue;
         };
+        let refusals: BTreeMap<usize, String> = reply
+            .transfer_errors
+            .iter()
+            .map(|(at, why)| (*at, format!("{why:?}")))
+            .collect();
         for (index, transfer) in transfers.iter().enumerate() {
-            let refused = reply
-                .transfer_errors
-                .iter()
-                .find(|(at, _)| *at == index)
-                .map(|(_, why)| format!("{why:?}"));
+            let refused = refusals.get(&index).cloned();
             rows.push(transfer_row(place, *now, transfer, refused));
         }
     }

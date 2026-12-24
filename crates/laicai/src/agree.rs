@@ -11,15 +11,18 @@
 //!
 //! Each replica has a worker of its own here, so one that is slow, far
 //! behind or gone is in nobody's way: the flush waits for enough of
-//! them, not for all.
+//! them, not for all. A worker with nothing to send asks its replica
+//! every second whether it is still there, so a line that died in a
+//! quiet hour is found and mended before the next booking needs it.
 //!
 //! A replica's copies are the two files under the names `laicai follow`
 //! gives them, and beside them a note of how much of both it last said
 //! it holds. Only that much counts. The server sends a flush in pieces
 //! and a replica can be cut off between two of them; what lies beyond
-//! the note is cut away when the server comes again, so what a replica
-//! holds is always a state the server was in, journal and log together,
-//! and a server can be started from it.
+//! the note is kept, since it is the beginning of what comes next, but
+//! it is no part of the copy until the flush is whole, and it is cut
+//! away when a server is started there. So what a replica holds is
+//! always a state the server was in, journal and log together.
 //!
 //! A replica that was away says what it has when it comes back and is
 //! sent the rest. One whose copies are not the beginning of this
@@ -35,6 +38,7 @@
 //! was told of it, and whether it stands is settled when the machines
 //! meet again.
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
@@ -48,7 +52,10 @@ use laicai_core::digest::Domain;
 use laicai_wire::quorum::{self, Agreement, FIRST, Held, Member, Members, Progress};
 
 /// What a replica says first, before its lengths.
-const HELLO: &[u8; 12] = b"laicai-rep-2";
+const HELLO: &[u8; 12] = b"laicai-rep-3";
+/// All a replica says first: the word, then what it holds and what it
+/// has, each with a digest.
+const GREETING: usize = 12 + 2 * (16 + 32);
 /// The most of each file that goes in one piece.
 const PIECE: u64 = 4 << 20;
 /// How long a machine that does not answer is left alone before it is
@@ -60,12 +67,23 @@ const KNOCK: Duration = Duration::from_millis(500);
 /// How long a machine may take over one piece before it is given up
 /// for now. Only its own worker waits that long.
 const SLOW: Duration = Duration::from_secs(30);
+/// How long a worker with nothing to send waits before it asks its
+/// replica whether it is there, and how long it waits for the answer.
+const BEAT: Duration = Duration::from_secs(1);
+const BEAT_HEARD: Duration = Duration::from_secs(3);
+/// How long a replica waits for a server that knocked to say whether it
+/// will write there.
+const WORD: Duration = Duration::from_secs(5);
+/// The longest `--agree-within`, a day.
+const LONGEST: u64 = 86_400;
 /// How much of the end of each file stands for all of it when two
 /// machines compare what they hold. The end of the log is a signed head
 /// over everything before it, in both files.
 const END: u64 = 64 << 10;
 /// The note a replica keeps of how much it last said it holds.
 const NOTE: &str = "replica.held";
+/// One line of the note: two lengths and a digest of them.
+const LINE: usize = 48;
 
 fn named(path: &Path) -> impl Fn(io::Error) -> String {
     let path = path.to_owned();
@@ -91,6 +109,10 @@ fn pair(held: Held) -> [u8; 16] {
     bytes[..8].copy_from_slice(&held.0.to_le_bytes());
     bytes[8..].copy_from_slice(&held.1.to_le_bytes());
     bytes
+}
+
+fn read_pair(bytes: &[u8]) -> Held {
+    (number(bytes), number(&bytes[8..]))
 }
 
 /// The `most` bytes of the file at `path` from `from` on.
@@ -158,17 +180,24 @@ impl Agreeing {
     ) -> Result<Agreeing, String> {
         let enough = quorum::named(agree)
             .ok_or_else(|| format!("--agree wants majority, group or all, got `{agree}`"))?;
-        if within == 0 {
-            return Err("--agree-within wants a second at least".into());
+        if within == 0 || within > LONGEST {
+            return Err(format!(
+                "--agree-within wants a second at least and a day at most, got {within}"
+            ));
         }
         let mut groups = vec![(FIRST, group.to_owned())];
         let mut addresses = Vec::new();
+        let mut seen = BTreeSet::new();
         for (place, named) in replicas.split(',').enumerate() {
             let (address, at) = named.split_once('@').unwrap_or((named, group));
             if address.is_empty() || !address.contains(':') {
                 return Err(format!(
                     "--replicas wants host:port[@group],..., got `{named}`"
                 ));
+            }
+            // One machine named twice would count as two.
+            if !seen.insert(address) {
+                return Err(format!("--replicas names `{address}` twice"));
             }
             let member = Member::try_from(place + 1).map_err(|_| "too many replicas")?;
             groups.push((member, at.to_owned()));
@@ -284,24 +313,33 @@ struct Worker {
     said: Option<String>,
 }
 
+/// A replica that was taken up: the line to it, what it holds, and
+/// what it has, which is where sending goes on.
+struct Taken {
+    stream: TcpStream,
+    held: Held,
+    has: Held,
+}
+
 impl Worker {
     fn run(mut self) {
         loop {
-            let target = self.target(None);
+            let target = self.target(None, None);
             match self.take_up(target) {
-                Ok((stream, has)) => {
+                Ok(taken) => {
                     self.say(format!(
                         "holds {} bytes of the journal and {} of the log",
-                        has.0, has.1
+                        taken.held.0, taken.held.1
                     ));
                     {
                         let mut shared = lock(&self.meeting);
                         shared.progress.forget(self.member);
-                        shared.progress.note(self.member, has);
+                        shared.progress.note(self.member, taken.held);
                         self.meeting.1.notify_all();
                     }
-                    let why = self.keep_up(&stream, has);
+                    let why = self.keep_up(&taken.stream, taken.has);
                     lock(&self.meeting).progress.forget(self.member);
+                    let _ = taken.stream.shutdown(Shutdown::Both);
                     self.say(why);
                     std::thread::sleep(LEFT_ALONE);
                 }
@@ -321,13 +359,26 @@ impl Worker {
         }
     }
 
-    /// What the server holds, once it has said so and it is not `but`.
-    fn target(&self, but: Option<Held>) -> Held {
+    /// What the server holds, once it has said so. While that is `but`,
+    /// waits for it to become something else: for good, or for `beat`
+    /// and then says `but` again.
+    fn target(&self, but: Option<Held>, beat: Option<Duration>) -> Held {
+        let until = beat.map(|beat| Instant::now() + beat);
         let mut shared = lock(&self.meeting);
         loop {
-            match shared.target {
-                Some(target) if Some(target) != but => return target,
-                _ => {
+            match (shared.target, until) {
+                (Some(target), _) if Some(target) != but => return target,
+                (Some(target), Some(until)) if Instant::now() >= until => return target,
+                (_, Some(until)) => {
+                    let left = until.saturating_duration_since(Instant::now());
+                    shared = self
+                        .meeting
+                        .1
+                        .wait_timeout(shared, left.max(Duration::from_millis(1)))
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0;
+                }
+                (_, None) => {
                     shared = self
                         .meeting
                         .1
@@ -339,8 +390,8 @@ impl Worker {
     }
 
     /// Knocks at the replica and hears what it holds, the server
-    /// holding `held`. Failing that: why, and how long to leave it.
-    fn take_up(&self, held: Held) -> Result<(TcpStream, Held), (String, Duration)> {
+    /// holding `target`. Failing that: why, and how long to leave it.
+    fn take_up(&self, target: Held) -> Result<Taken, (String, Duration)> {
         let soon = |e: io::Error| (e.to_string(), LEFT_ALONE);
         let to = self
             .address
@@ -352,44 +403,56 @@ impl Worker {
         stream.set_nodelay(true).map_err(soon)?;
         stream.set_read_timeout(Some(SLOW)).map_err(soon)?;
         stream.set_write_timeout(Some(SLOW)).map_err(soon)?;
-        let mut hello = [0; 60];
+        let mut hello = [0; GREETING];
         stream.read_exact(&mut hello).map_err(soon)?;
         if &hello[..12] != HELLO {
             return Err(("is not a laicai replica of this version".into(), REFUSED));
         }
-        let has = (number(&hello[12..]), number(&hello[20..]));
+        let (held, has) = (read_pair(&hello[12..]), read_pair(&hello[60..]));
+        let within = |it: Held| it.0 <= target.0 && it.1 <= target.1;
+        let ours = |it: Held, theirs: &[u8]| -> Result<bool, (String, Duration)> {
+            Ok(within(it) && digest(&self.journal, &self.log, it).map_err(soon)?.0[..] == *theirs)
+        };
         let refuse = |why: String| {
             let _ = (&stream).write_all(&[0]);
             Err((why, REFUSED))
         };
-        if has.0 > held.0 || has.1 > held.1 {
+        if !within(held) {
             return refuse(format!(
                 "holds more than this machine ({} and {} bytes, here {} and {}): it has \
                  records this one never had, and is left as it is",
-                has.0, has.1, held.0, held.1
+                held.0, held.1, target.0, target.1
             ));
         }
-        let same = digest(&self.journal, &self.log, has).map_err(soon)?;
-        if same.0[..] != hello[28..] {
+        if !ours(held, &hello[28..60])? {
             return refuse(
                 "holds another history: its copies are not the beginning of this machine's \
                  files, and it is left as it is"
                     .into(),
             );
         }
-        stream.write_all(&[1]).map_err(soon)?;
-        Ok((stream, has))
+        // What it was sent beyond that and never said it holds is gone
+        // on with if it is ours, and otherwise cut away.
+        let has = if ours(has, &hello[76..])? { has } else { held };
+        stream
+            .write_all(&[if has == held { 2 } else { 1 }])
+            .map_err(soon)?;
+        Ok(Taken { stream, held, has })
     }
 
-    /// Sends the replica, which holds `sent`, whatever the server comes
-    /// to hold, for as long as it takes it. Then: why it no longer does.
+    /// Sends the replica, which has `sent`, whatever the server comes
+    /// to hold, for as long as it takes it, and asks after it when
+    /// there is nothing to send. Then: why it no longer does.
     fn keep_up(&self, mut stream: &TcpStream, mut sent: Held) -> String {
+        // What the replica last said it holds, over this line.
+        let mut said: Option<Held> = None;
         loop {
-            let target = self.target(Some(sent));
+            let target = self.target(said, Some(BEAT));
             if target.0 < sent.0 || target.1 < sent.1 {
                 return "this machine's files are shorter than they were".into();
             }
-            while sent != target {
+            let news = sent != target;
+            loop {
                 let sizes = (
                     (target.0 - sent.0).min(PIECE),
                     (target.1 - sent.1).min(PIECE),
@@ -405,8 +468,9 @@ impl Worker {
                 for bytes in [&of_journal, &of_log] {
                     piece.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(0).to_le_bytes());
                 }
-                // With the last piece the replica holds what the server
-                // held at a flush, and says so.
+                // With the last piece the replica has what the server
+                // held at a flush, and says so. A piece with nothing in
+                // it asks whether it is still there.
                 piece.push(u8::from(next == target));
                 piece.extend_from_slice(&of_journal);
                 piece.extend_from_slice(&of_log);
@@ -414,18 +478,26 @@ impl Worker {
                     return e.to_string();
                 }
                 sent = next;
+                if sent == target {
+                    break;
+                }
             }
-            let mut said = [0; 16];
-            if let Err(e) = stream.read_exact(&mut said) {
-                return if e.kind() == io::ErrorKind::UnexpectedEof {
-                    "hung up".into()
-                } else {
-                    e.to_string()
+            let patience = if news { SLOW } else { BEAT_HEARD };
+            if let Err(e) = stream.set_read_timeout(Some(patience)) {
+                return e.to_string();
+            }
+            let mut word = [0; 16];
+            if let Err(e) = stream.read_exact(&mut word) {
+                return match e.kind() {
+                    io::ErrorKind::UnexpectedEof => "hung up".into(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => "does not answer".into(),
+                    _ => e.to_string(),
                 };
             }
-            if (number(&said), number(&said[8..])) != sent {
+            if read_pair(&word) != sent {
                 return "says it holds something other than it was sent".into();
             }
+            said = Some(sent);
             lock(&self.meeting).progress.note(self.member, sent);
             self.meeting.1.notify_all();
         }
@@ -437,14 +509,29 @@ fn kept(to: &Path) -> [PathBuf; 3] {
     ["books.journal", "answers.log", NOTE].map(|name| to.join(name))
 }
 
-/// How much the note at `note` says is held, if it says.
+/// One line of the note.
+fn line(held: Held) -> [u8; LINE] {
+    let mut line = [0; LINE];
+    line[..16].copy_from_slice(&pair(held));
+    line[16..].copy_from_slice(
+        &Domain::Archive
+            .hash_parts(&[NOTE.as_bytes(), &pair(held)])
+            .0,
+    );
+    line
+}
+
+/// How much the note at `note` says is held, if it says: its last line
+/// that is whole. A line the power went out over is none.
 fn noted(note: &Path) -> Result<Option<Held>, String> {
     match std::fs::read(note) {
         Ok(bytes) => Ok(bytes
-            .as_chunks::<16>()
+            .as_chunks::<LINE>()
             .0
-            .last()
-            .map(|last| (number(last), number(&last[8..])))),
+            .iter()
+            .rev()
+            .find(|found| **found == line(read_pair(&found[..])))
+            .map(|found| read_pair(&found[..]))),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(named(note)(e)),
     }
@@ -455,35 +542,23 @@ fn noted(note: &Path) -> Result<Option<Held>, String> {
 fn note_down(note: &mut File, at: &Path, held: Held, anew: bool) -> io::Result<()> {
     if anew || note.metadata()?.len() >= 64 << 10 {
         let fresh = at.with_extension("new");
-        std::fs::write(&fresh, pair(held))?;
+        std::fs::write(&fresh, line(held))?;
         File::open(&fresh)?.sync_all()?;
         std::fs::rename(&fresh, at)?;
         *note = open_appendable(at)?;
         return Ok(());
     }
-    note.write_all(&pair(held))?;
+    note.write_all(&line(held))?;
     note.sync_data()
 }
 
-/// Makes the copies in `to` what they were last said to be, and says how
-/// much that is: what lies beyond was cut off in the middle of being
-/// sent. Copies without a note are a server's own files, or new: they
-/// count as far as their journal's last whole record, and the room a
-/// server leaves at the end of its journal is cut away.
-fn settle(to: &Path) -> Result<Held, String> {
+/// What the copies in `to` hold, and what they have: the first is what
+/// was last said and counts, the second is all that lies there.
+/// Nothing is changed. Copies without a note are a server's own files,
+/// or new: they count as far as their journal's last whole record, and
+/// have no more than that.
+fn look(to: &Path) -> Result<(Held, Held), String> {
     let [journal, log, note] = kept(to);
-    let cut = |path: &Path, len: u64| -> Result<(), String> {
-        if self::len(path).map_err(named(path))? == len {
-            return Ok(());
-        }
-        let file = File::options()
-            .write(true)
-            .open(path)
-            .map_err(named(path))?;
-        file.set_len(len)
-            .and_then(|()| file.sync_all())
-            .map_err(named(path))
-    };
     let has = (
         len(&journal).map_err(named(&journal))?,
         len(&log).map_err(named(&log))?,
@@ -500,9 +575,7 @@ fn settle(to: &Path) -> Result<Held, String> {
                 held.1
             ));
         }
-        cut(&journal, held.0)?;
-        cut(&log, held.1)?;
-        return Ok(held);
+        return Ok((held, has));
     }
     let bytes = if has.0 == 0 {
         Vec::new()
@@ -511,8 +584,26 @@ fn settle(to: &Path) -> Result<Held, String> {
     };
     // What cannot be read as a journal is left for the server to refuse.
     let whole = whole_len(&bytes, None).map_or(has.0, |whole| whole as u64);
-    cut(&journal, whole)?;
-    Ok((whole, has.1))
+    Ok(((whole, has.1), (whole, has.1)))
+}
+
+/// Makes the two files in `to` as long as `this` says, which is never
+/// longer than they are.
+fn cut(to: &Path, this: Held) -> Result<(), String> {
+    let [journal, log, _] = kept(to);
+    for (path, len) in [(&journal, this.0), (&log, this.1)] {
+        if self::len(path).map_err(named(path))? == len {
+            continue;
+        }
+        let file = File::options()
+            .write(true)
+            .open(path)
+            .map_err(named(path))?;
+        file.set_len(len)
+            .and_then(|()| file.sync_all())
+            .map_err(named(path))?;
+    }
+    Ok(())
 }
 
 /// A server is being started on files that may be a replica's copies:
@@ -535,7 +626,8 @@ pub(crate) fn no_longer_a_replica(journal: &str, log: &str) -> Result<(), String
             to.display()
         ));
     }
-    let held = settle(to)?;
+    let (held, _) = look(to)?;
+    cut(to, held)?;
     std::fs::remove_file(&note).map_err(named(&note))?;
     eprintln!(
         "laicai: {} held a replica's copies: {} bytes of the journal and {} of the log, as it \
@@ -547,71 +639,111 @@ pub(crate) fn no_longer_a_replica(journal: &str, log: &str) -> Result<(), String
     Ok(())
 }
 
+/// Who a replica is writing for.
+#[derive(Default)]
+struct Place {
+    /// The line to the server that is written for, and which one it is.
+    served: Mutex<(u64, Option<TcpStream>)>,
+    /// Held by whoever writes to the files.
+    files: Mutex<()>,
+}
+
 /// `laicai replica`: holds copies of a server's journal and log in `to`,
 /// and takes what the server at the other end of `listen` sends. With
-/// no address, says what the copies hold and ends.
+/// no address, says what the copies hold, changes nothing, and ends.
 pub(crate) fn replica(listen: Option<&str>, to: &str) -> Result<(), String> {
-    std::fs::create_dir_all(to).map_err(|e| format!("{to}: {e}"))?;
-    let held = settle(Path::new(to))?;
     let Some(listen) = listen else {
+        let (held, _) = look(Path::new(to))?;
         println!(
             "{to}: {} bytes of the journal and {} of the log",
             held.0, held.1
         );
         return Ok(());
     };
+    // The address first: a second replica started on the same one by
+    // mistake ends here, having touched nothing.
     let door = TcpListener::bind(listen).map_err(|e| format!("{listen}: {e}"))?;
+    std::fs::create_dir_all(to).map_err(|e| format!("{to}: {e}"))?;
+    let (held, _) = look(Path::new(to))?;
     let at = door.local_addr().map_err(|e| e.to_string())?;
     eprintln!(
         "laicai: replica at {at}, keeping {to}: {} bytes of the journal and {} of the log",
         held.0, held.1
     );
-    // One server at a time. A server that comes takes the place of the
-    // one before it, which may be gone without having said so.
-    let mut serving: Option<(TcpStream, std::thread::JoinHandle<()>)> = None;
+    let place = Arc::new(Place::default());
     for stream in door.incoming() {
-        let Ok(stream) = stream else { continue };
-        if let Some((before, done)) = serving.take() {
-            let _ = before.shutdown(Shutdown::Both);
-            let _ = done.join();
-        }
-        let Ok(theirs) = stream.try_clone() else {
+        let Ok(stream) = stream else {
+            std::thread::sleep(Duration::from_millis(50));
             continue;
         };
-        let to = PathBuf::from(to);
-        let work = std::thread::spawn(move || {
-            if let Err(why) = keep(&theirs, &to) {
+        let (to, place) = (PathBuf::from(to), Arc::clone(&place));
+        std::thread::spawn(move || {
+            if let Err(why) = keep(&stream, &to, &place) {
                 eprintln!("laicai: replica: {why}; waiting for the server to come again");
             }
+            // Whoever is at the other end learns that nothing more
+            // comes of this line.
+            let _ = stream.shutdown(Shutdown::Both);
         });
-        serving = Some((stream, work));
     }
     Ok(())
 }
 
-/// Takes what one server sends, for as long as it sends.
-fn keep(mut stream: &TcpStream, to: &Path) -> Result<(), String> {
+/// Says what is held to whoever knocked, and if that is a server that
+/// will write here, takes what it sends for as long as it sends. One
+/// server is written for at a time: one that is taken up takes the
+/// place of the one before, which may be gone without having said so.
+/// Whoever only knocks, or is refused, takes nobody's place.
+fn keep(mut stream: &TcpStream, to: &Path, place: &Place) -> Result<(), String> {
     let wire = |e: io::Error| e.to_string();
     let [journal, log, note] = kept(to);
     stream.set_nodelay(true).map_err(wire)?;
-    let mut held = settle(to)?;
+    stream.set_read_timeout(Some(WORD)).map_err(wire)?;
+    let seen = look(to)?;
+    let (held, has) = seen;
     let mut hello = HELLO.to_vec();
-    hello.extend_from_slice(&pair(held));
-    hello.extend_from_slice(&digest(&journal, &log, held).map_err(wire)?.0);
+    for state in [held, has] {
+        hello.extend_from_slice(&pair(state));
+        hello.extend_from_slice(&digest(&journal, &log, state).map_err(wire)?.0);
+    }
     stream.write_all(&hello).map_err(wire)?;
     let mut taken = [0; 1];
-    match stream.read_exact(&mut taken) {
-        Ok(()) if taken[0] == 1 => {}
+    let from = match stream.read_exact(&mut taken) {
+        Ok(()) if taken[0] == 1 => has,
+        Ok(()) if taken[0] == 2 => held,
         Ok(()) => {
             return Err(
-                "the server will not write here: these copies are not the beginning of its \
-                 files"
+                "a server came that will not write here: these copies are not the beginning \
+                 of its files"
                     .into(),
             );
         }
-        // Another server came, or this one went.
+        // Nobody who had anything to say.
         Err(_) => return Ok(()),
+    };
+    let mine = {
+        let mut served = place.served.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(before) = served.1.take() {
+            let _ = before.shutdown(Shutdown::Both);
+        }
+        served.0 += 1;
+        served.1 = Some(stream.try_clone().map_err(wire)?);
+        served.0
+    };
+    // The one before leaves the files before this one touches them.
+    let _files = place.files.lock().unwrap_or_else(PoisonError::into_inner);
+    let still = place
+        .served
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .0
+        == mine;
+    // What was said to the server was true when it was said. If the one
+    // before wrote more since, the server comes again and hears anew.
+    if !still || look(to)? != seen {
+        return Ok(());
     }
+    cut(to, from)?;
     let mut files = [
         open_appendable(&journal).map_err(named(&journal))?,
         open_appendable(&log).map_err(named(&log))?,
@@ -620,17 +752,18 @@ fn keep(mut stream: &TcpStream, to: &Path) -> Result<(), String> {
     // Anew, since a note that was being added to when the power went
     // may end in half a line.
     note_down(&mut noting, &note, held, true).map_err(named(&note))?;
-    let mut has = held;
+    stream.set_read_timeout(None).map_err(wire)?;
+    let (mut held, mut has) = (held, from);
     loop {
         let mut front = [0; 25];
         if stream.read_exact(&mut front).is_err() {
             return Ok(());
         }
-        let from = (number(&front), number(&front[8..]));
-        if from != has {
+        let after = read_pair(&front);
+        if after != has {
             return Err(format!(
-                "the server sent what follows {} and {} bytes, and {} and {} are held",
-                from.0, from.1, has.0, has.1
+                "the server sent what follows {} and {} bytes, and {} and {} are here",
+                after.0, after.1, has.0, has.1
             ));
         }
         let size = |bytes: &[u8]| {
@@ -653,12 +786,14 @@ fn keep(mut stream: &TcpStream, to: &Path) -> Result<(), String> {
         if front[24] != 1 {
             continue;
         }
-        // Both files first, then the note that they count, then word.
-        for (file, path) in files.iter().zip([&journal, &log]) {
-            file.sync_data().map_err(named(path))?;
+        if has != held {
+            // Both files first, then the note that they count, then word.
+            for (file, path) in files.iter().zip([&journal, &log]) {
+                file.sync_data().map_err(named(path))?;
+            }
+            held = has;
+            note_down(&mut noting, &note, held, false).map_err(named(&note))?;
         }
-        held = has;
-        note_down(&mut noting, &note, held, false).map_err(named(&note))?;
         if stream.write_all(&pair(held)).is_err() {
             return Ok(());
         }

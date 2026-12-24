@@ -28,7 +28,9 @@ write Rust. Auditors and controllers write SQL.
    (`laicai_journal_text` and so on). They live in a database of their
    own, in memory and called `laicai`, so that loading the extension
    saves nothing into the user's database and works in one opened to
-   be read only.
+   be read only. Where a database of the user's own already has that
+   name, as a file called `laicai.duckdb` does, the extension says so
+   and does not load: open that file under another name.
 
 2. **The book's own code does the reading.** The journal is opened on a
    copy in memory and replayed, exactly as `check-journal` does it.
@@ -44,8 +46,9 @@ write Rust. Auditors and controllers write SQL.
 
 4. **With `history`, settled pages are read from the disk** and what the
    journal holds beyond their checkpoint is replayed onto them. The
-   rows are the same as without it, which is the test, and a run with
-   one byte changed gives an error and no rows. History whose
+   rows are the same as without it, which is the test, and runs with
+   a byte changed give an error and no rows where a changed page is
+   read. History whose
    checkpoint the journal does not reach, or does not continue, is
    refused.
 
@@ -64,7 +67,7 @@ write Rust. Auditors and controllers write SQL.
    of `transfers` is a transfer as the journal holds it, with the
    refusal if there was one: its `amount` is the command's, so the
    posting of a reservation "in full" says zero there and the amount
-   in `postings`; `at` is the time of its batch; a reservation's row
+   in `postings`; `asked_at` is the time of its batch; a reservation's row
    does not say what became of it.
 
 7. **The crate is outside the workspace,** in `extensions/duckdb`, with
@@ -101,8 +104,17 @@ write Rust. Auditors and controllers write SQL.
 - **A journal that ends exactly where another's checkpoint stands** is
   not told from the right one: the two are tied by what follows the
   checkpoint.
-- **A database of the user's own called `laicai`.** The typed tables
-  would then be made in it.
+- **Files nobody should trust.** The files are the operator's own. A
+  journal larger than memory, or a history directory made to claim
+  billions of rows, ends DuckDB's process and not just the query.
+- **DuckDB's own file access.** The files are read by laicai's code,
+  not through DuckDB: paths are local ones, and DuckDB's settings that
+  fence file access in do not apply.
+- **Prepared statements.** The rows are made when a query is planned,
+  so a statement prepared once shows the files as they were then.
+- **Other platforms.** `package.py` and `check.sh` are written for
+  Linux on x86-64; elsewhere give `package.py` the platform's name
+  and the library its own file name.
 - **Names.** The book knows accounts by number, cell, unit and purpose.
   Which client a cell is, which security an instrument, is in the
   office file, which DuckDB reads itself (`read_json`), and joining
