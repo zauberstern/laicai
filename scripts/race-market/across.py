@@ -24,6 +24,7 @@ Needs numpy and scipy.
 import argparse
 import collections
 import json
+import math
 
 import numpy as np
 from scipy.stats import wilcoxon
@@ -42,10 +43,64 @@ def holm(ps):
     return out
 
 
+INK, MUTED, PAPER, RULE, OURS, THEIRS = "#2B2724", "#6F6A63", "#F6F3EC", "#E2DCCF", "#B8693F", "#8D8A84"
+ROWS = [
+    ("Matching only", None, None),
+    ("laicai, order book alone", "laicai-orders", None),
+    ("lobster", "lobster", "laicai-orders"),
+    ("orderbook-rs", "orderbook-rs", "laicai-orders"),
+    ("Matching and settling every trade", None, None),
+    ("laicai market, four writers", "laicai-venue x4", None),
+    ("exchange-core, default", "exchange-core base", "laicai-venue x4"),
+    ("exchange-core, for latency", "exchange-core latency", "laicai-venue x4"),
+    ("laicai market, one writer", "laicai-venue", "exchange-core base"),
+]
+
+
+def chart(path, rate, days, orders):
+    """Orders a second over all the days, one dot an engine, on a log scale."""
+    left, right, top, step = 250.0, 560.0, 70.0, 30.0
+    low, high = math.log10(300_000), math.log10(30_000_000)
+    x = lambda v: left + (math.log10(v) - low) / (high - low) * (right - left)
+    height = top + step * len(ROWS) + 48
+    title = "Orders a second, on the trades a real exchange settled"
+    sub = f"{orders / 1e6:.1f} million orders from {days} days, 2022 to 2026. Every engine reported the same trades."
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 {height:.0f}" font-family="\'Source Serif 4\', \'Iowan Old Style\', Georgia, serif" role="img" aria-label="{title}. {sub}">',
+        f'<rect width="720" height="{height:.0f}" rx="6" fill="{PAPER}"/>',
+        f'<text x="24" y="30" font-size="17" font-weight="600" fill="{INK}">{title}</text>',
+        f'<text x="24" y="49" font-size="12.5" fill="{MUTED}">{sub}</text>',
+    ]
+    bottom = top + step * len(ROWS)
+    for tick, name in ((1e6, "1M"), (3e6, "3M"), (1e7, "10M")):
+        out.append(f'<line x1="{x(tick):.1f}" y1="{top:.1f}" x2="{x(tick):.1f}" y2="{bottom:.1f}" stroke="{RULE}" stroke-width="1"/>')
+        out.append(f'<text x="{x(tick):.1f}" y="{bottom + 18:.1f}" font-size="12" fill="{MUTED}" text-anchor="middle">{name}</text>')
+    out.append(f'<text x="{(left + right) / 2:.1f}" y="{bottom + 38:.1f}" font-size="11" fill="{MUTED}" text-anchor="middle">orders a second (log scale)</text>')
+    for i, (label, engine, against) in enumerate(ROWS):
+        y = top + step * i + step / 2
+        if engine is None:
+            out.append(f'<text x="24" y="{y + 4:.1f}" font-size="11" fill="{MUTED}" letter-spacing="0.6">{label.upper()}</text>')
+            continue
+        ours = engine.startswith("laicai")
+        v = rate[engine]
+        said = f"{v / 1e6:.1f}M /s" if v >= 1e6 else f"{v / 1e3:.0f}K /s"
+        if against:
+            behind = " than exchange-core" if ours else ""
+            said += f"  ·  {rate[against] / v:.1f}× slower{behind}"
+        out.append(f'<text x="{left - 14:.1f}" y="{y + 4:.1f}" font-size="12" fill="{INK}" text-anchor="end" font-weight="{600 if ours else 400}">{label}</text>')
+        out.append(f'<line x1="{left:.1f}" y1="{y:.1f}" x2="{x(v):.1f}" y2="{y:.1f}" stroke="{OURS if ours else THEIRS}" stroke-width="2"/>')
+        out.append(f'<circle cx="{x(v):.1f}" cy="{y:.1f}" r="6" fill="{OURS if ours else THEIRS}" stroke="{PAPER}" stroke-width="2"/>')
+        out.append(f'<text x="{x(v) + 12:.1f}" y="{y + 4:.1f}" font-size="12" fill="{INK}" font-weight="600">{said}</text>')
+    out.append("</svg>")
+    with open(path, "w") as f:
+        f.write("\n".join(out) + "\n")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("results", nargs="+")
     p.add_argument("--least", type=int, default=100_000)
+    p.add_argument("--chart", help="also draw orders a second into this SVG")
     a = p.parse_args()
 
     times = collections.defaultdict(lambda: collections.defaultdict(list))
@@ -70,6 +125,9 @@ def main():
     for e in sorted(engines, key=lambda e: median[e].sum()):
         total = median[e].sum() / 1e9
         print(f"| {e} | {total:.1f} | {size.sum() / total:,.0f} |")
+
+    if a.chart:
+        chart(a.chart, {e: size.sum() / (median[e].sum() / 1e9) for e in engines}, len(days), size.sum())
 
     rng = np.random.default_rng(1)
     for label, keep in (

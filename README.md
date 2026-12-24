@@ -36,6 +36,7 @@ we raced it, on other people's data, and kept every result:
 |---|---|
 | **4 times TigerBeetle's pace** | and 6 times SQLite's and PostgreSQL's, posting ten million real stablecoin payments, each batch on the disk before it counts |
 | **8, 17 and 33 times sooner** | than SQLite, DuckDB and PostgreSQL to say what a client owns inside their funds, on a quarter of the SEC's real filings |
+| **1.5 times exchange-core** | settling every trade of 71 real days of Polymarket, 55.6 million orders, with a writer for each of four cores; the order book alone is 15 times lobster and 27 times orderbook-rs |
 | **58 µs** | from an agent's question to a signed receipt, at the median, with policy and log entry included |
 | **0 broken promises** | in a thousand simulated offices: 781,859 tool calls, 26,067 disk faults |
 | **24 of 24 attacks stopped** | from a poisoned memo to a notary keeping two histories; `laicai attacks` mounts them all |
@@ -86,6 +87,10 @@ to help without being trusted.
   double-entry engine with two-phase transfers and a journal that
   survives the power going out, as a Rust crate
   ([`laicai-book`](crates/laicai-book)) that needs only our own core.
+- **Anyone running a venue** can take the market: a continuous order
+  book whose waiting orders are reservations in the ledger, so a restart
+  reads the market back from the journal alone
+  ([`laicai-market`](crates/laicai-market)).
 - **Teams building a client portal or a white-label dashboard** get a
   backend whose every figure is an integer and arrives with a receipt.
 - **Compliance and audit** can take the log alone: a record of what
@@ -315,6 +320,32 @@ the median client in 0.28 ms, and all four engines agree to the cent.
   <img src="docs/bench/real-ask.svg" alt="Time for one client's ten largest issuers, looked through every fund: laicai 0.28 ms, SQLite 2.3 ms, DuckDB 4.9 ms, PostgreSQL 9.4 ms" width="720">
 </p>
 
+**The market, on the trades a real exchange settled.** `laicai market`
+is an exchange in which an order that waits is a reservation in the book
+and nothing else, so there is no second record to reconcile after a
+crash. That ought to be slow. The record is every fill Polymarket's
+first exchange settled on its chain; we took the busiest day of every
+month from November 2022 to April 2026, 71 days, 33 million fills, and
+made every engine report exactly those trades, wallet for wallet.
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md#every-month-the-dataset-has"><img src="docs/bench/race-market-v1.svg" alt="Orders a second over 55.6 million orders from 71 days. Matching only: laicai's order book 13.6 million, lobster 922 thousand, orderbook-rs 495 thousand. Matching and settling every trade: laicai with four writers 2.1 million, exchange-core 1.4 million, exchange-core configured for latency 1.2 million, laicai with one writer 569 thousand." width="720"></a>
+</p>
+
+| Over all 71 days | times as fast | 95% interval | days won |
+|---|---:|---:|---:|
+| The order book alone, against lobster | **14.8** | 13.2 to 18.3 | 71 of 71 |
+| The order book alone, against orderbook-rs | **27.5** | 24.6 to 29.1 | 71 of 71 |
+| Settled, four writers, against exchange-core | **1.52** | 1.33 to 2.02 | 69 of 71 |
+| Settled, one writer, against exchange-core | 0.41 | 0.35 to 0.59 | 57 of 71 |
+
+The first three hold at p = 1.5e-12 after correction. They are not doing
+the same work either: lobster and orderbook-rs only match, and
+`exchange-core` keeps balances and no history, where laicai writes every
+transfer of every trade into a double-entry book and keeps it. It was
+level with `exchange-core` on this flow until an order that trades
+[stopped being held before it pays](docs/decisions/0038-an-order-that-trades-pays-directly.md).
+
 **What an agent waits for.** Asking what a client is worth, from JSON in
 to signed receipt out, takes 58 µs at the median and 114 µs on the worst
 call in a thousand, on a shared four-core cloud machine: the middle of
@@ -322,7 +353,12 @@ three runs that time every one of 200,000 calls. With a disk under it, no answer
 record would survive a power cut, and everyone waiting
 [shares one flush](docs/BENCHMARKS.md#many-agents-one-server).
 
-**Where it does not win.** After those ten million payments SQLite is back
+**Where it does not win.** With one writer on one core, the settled
+market does two fifths of what `exchange-core` does over those 71 days,
+and a third on the biggest of them. It wins most of the small days only
+because a Java engine starts cold. And the four writers' lead narrows as
+the days grow: 1.5 times overall, 1.2 on the two largest days, raced
+thirteen times each. After those ten million payments SQLite is back
 from a crash in 2 milliseconds. laicai takes 6 seconds, because it replays
 its whole history, or 0.26 with `--history`, which keeps that on disk.
 **Both are the book alone.** `laicai serve` with an archive also holds its
