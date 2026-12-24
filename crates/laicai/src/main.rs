@@ -51,6 +51,7 @@ mod demo;
 mod follow;
 mod listen;
 mod load;
+mod market;
 mod past;
 mod proxy;
 mod read;
@@ -96,6 +97,8 @@ usage:
   laicai recheck <pack> --trust <file>
   laicai proxy --pin -- <server command>
   laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] [--agent <name>] -- <server command>
+  laicai market --venue <file> --journal <path> [--orders <file>] [--date <yyyy-mm-dd>] [--book]
+               orders are read one JSON object to a line, from the file or from standard input
 
 capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
 serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
@@ -134,6 +137,7 @@ fn main() -> ExitCode {
         Some("pack") => recheck::pack(&args[1..]),
         Some("recheck") => recheck::run(&args[1..]),
         Some("proxy") => proxy::run(&args[1..]),
+        Some("market") => market::run(&args[1..]),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");
             Ok(())
