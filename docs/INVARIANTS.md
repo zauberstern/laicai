@@ -907,6 +907,19 @@ five machines in two groups, under each agreement.
 `what_is_agreed_is_the_longest_copy_that_enough_machines_hold`,
 `enough_is_what_the_setting_says`
 
+**D14. The tables in DuckDB say what the book says, and reading them
+changes nothing.** `extensions/duckdb` replays the journal with the
+book's own code: the digest, the accounts, their totals and the
+postings are the book's. Every transfer of the journal is a row, a
+refused one with the reason. Settled history is read from its pages
+and gives the same rows as the journal alone. No file is written, in
+the journal or in the history directory, and a torn tail is counted
+and left. These tests are outside the workspace: `make tables` runs
+them, `make verify` does not.
+`extensions/duckdb`: `the_tables_say_what_the_book_says`,
+`settled_history_is_read_where_it_lies_and_says_the_same`,
+`a_torn_tail_is_counted_and_left_alone`, `every_column_gets_its_type`
+
 ## Look-through
 
 **L1. Flattening is exact:** every instrument's weights sum to one

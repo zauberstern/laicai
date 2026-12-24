@@ -21,7 +21,7 @@ need from the earlier ones.
 | 5 | **Dated prices and a daily value** | The office keeps a price for each day it was given one, and `performance` is worked out from laicai's own daily values and no longer from a series it is handed. *Built: [0037](../decisions/0037-a-day-is-valued-and-not-handed-in.md), invariants W1 to W6.* |
 | 6 | **One plan for prices, values and performance** | A corrected old price redoes the days and clients it touches and nothing else, and the planner that chooses between redoing and patching does so for the chain as a whole. *Built: [0038](../decisions/0038-what-is-kept-is-a-copy.md), invariant W7.* |
 | 7 | **A second and third machine that must agree** | A booking is acknowledged once two of three machines have it; what counts as agreement is one function, so that FlexiRaft's quorums are a setting. *Built: [0039](../decisions/0039-kept-means-on-enough-machines.md), invariants D12 and D13.* |
-| 8 | **Records as tables** | A DuckDB extension reads the journal and history files where they lie |
+| 8 | **Records as tables** | A DuckDB extension reads the journal and history files where they lie. *Built: [0040](../decisions/0040-records-as-tables.md), invariant D14.* |
 
 ## Why this order
 

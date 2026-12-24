@@ -6,6 +6,12 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- `extensions/duckdb` is a DuckDB extension that reads a journal, and
+  the settled history beside it, where they lie: `laicai_journal`,
+  `laicai_accounts`, `laicai_transfers` and `laicai_postings` are
+  tables to ask in SQL, worked out by the book's own code and changing
+  nothing. It is a crate outside the workspace; `make tables` checks
+  it.
 - `serve --replicas <address,...>` answers only once enough machines
   hold the record, and `laicai replica` is such a machine: it keeps
   copies of the journal and the log that a server can be started from.
