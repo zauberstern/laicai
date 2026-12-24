@@ -95,6 +95,22 @@ curl -H "Authorization: Bearer $BEN" localhost:7878/review \
      -d '{"reservation": 7, "decision": "approve", "reviewed": true}'
 ```
 
+Some proposals take two people. A capital call proposed from its notice
+is one of them unless the notice asks for payment into an account the
+office file lists for that holding, and into no other:
+
+```json
+{ "id": 40, "name": "Kiefernweg Buyout Fonds III", "currency": "EUR",
+  "pay_to": ["DE89 3704 0044 0532 0130 00"] }
+```
+
+Such a proposal shows `second_person` with the reason and
+`asks_payment_to` with the accounts the notice names. The first approval
+answers `waits_for_a_second_person` and books nothing; the second has to
+come with another reviewer's token. Either may decline. `pay_to` takes
+IBANs; a holding paid by account and routing number has none to list,
+and its calls always take two.
+
 ## Other vendors' servers
 
 Other servers your agent uses can sit behind the same log:

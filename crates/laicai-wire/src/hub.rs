@@ -248,6 +248,9 @@ impl Hub {
                     .gateway
                     .decide_in(grant.cell, reservation, &person, reviewed, post)
                 {
+                    Ok(()) if self.gateway.awaits_second(grant.cell, reservation) => {
+                        json!({ "status": "waits_for_a_second_person" })
+                    }
                     Ok(()) => json!({ "status": if post { "posted" } else { "declined" } }),
                     Err(refusal) => json!({ "status": "refused", "reason": refusal.0 }),
                 }

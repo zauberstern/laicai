@@ -38,3 +38,4 @@ superseded by a new page, never edited into agreeing with the present.
 | [0031](0031-rows-are-packed-by-column.md) | Rows are packed by column |
 | [0032](0032-where-laicai-still-lost.md) | What to do where laicai still lost |
 | [0034](0034-a-trade-is-a-booking-and-opens-what-it-needs.md) | A trade is a booking like any other, and opens the accounts it needs |
+| [0036](0036-a-strange-account-takes-two-people.md) | A call to an account that is not on file takes two people |

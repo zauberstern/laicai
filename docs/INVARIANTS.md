@@ -156,6 +156,24 @@ a person.
 `wire`: `a_reading_is_held_against_the_document_it_came_from` · `gate`:
 `doubt_sends_a_proposal_to_a_person`
 
+**P6a. A capital call that asks for payment anywhere but where the
+holding is paid is booked by two people or not at all.**\* When a call is
+proposed from its notice, the gateway reads the accounts off the notice
+itself. Unless it names at least one, all of them on file for the
+holding, and nothing that starts like an account and is not one, the
+first approval books nothing, the second has to be another person's, and
+a restart remembers the first. Where a holding is paid is in the office
+file and nothing an agent calls can change it. The check reads IBANs; a
+holding paid any other way always takes two.
+`sim`: `a_call_to_an_account_that_is_not_on_file_waits_for_two_people`,
+`anything_but_the_account_on_file_and_only_it_takes_two`,
+`the_first_approval_of_two_is_remembered_across_a_restart`,
+`one_person_is_enough_to_say_no`,
+`a_call_whose_deadline_has_passed_takes_nobodys_approval`,
+`the_office_file_keeps_where_a_holding_is_paid` · `wire`:
+`an_iban_is_known_by_its_check_digits`,
+`a_notice_is_searched_for_every_account_it_names` · `sim`
+
 **P7. A page shows nothing its parts would not.** `overview`
 asks `nav`, `custody`, `exposure` and `private_assets` as the session
 would, each with the grant and the policy deciding; refused one, it is
@@ -242,9 +260,14 @@ there is one. Of a bank's file the agent also learns the bank whose
 account it names, the day it is of, how many movements it reports and,
 from `reconcile`, on which of the book's own lines it differs: never a
 figure of the file, nor the name of a security the office does not know.
+Of a capital call it learns whether it will take two people, in a fixed
+sentence, and never the account the notice names.
 `wire`: `a_document_is_read_for_the_agent_and_not_to_it`,
 `a_plan_books_a_notice_the_model_never_saw`,
-`what_cannot_be_read_one_way_is_not_read` · `sim`:
+`what_cannot_be_read_one_way_is_not_read`,
+`a_call_that_can_be_read_two_ways_is_not_read` · `sim`:
+`a_capital_call_is_booked_from_its_notice_and_not_from_the_agents_reading_of_it`,
+`a_call_is_held_to_the_holding_its_notice_names`,
 `a_refused_step_does_not_say_what_the_file_said`,
 `a_file_is_held_against_the_book_and_only_for_what_it_covers` · `sim`
 

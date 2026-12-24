@@ -122,6 +122,8 @@ pub struct Gateway {
     /// Proposals an earlier run logged, until the book is resumed and says
     /// which of them are still open.
     recalled: BTreeMap<(CellId, u64), Value>,
+    /// Who the log says approved a proposal first, where it takes two.
+    firsts: BTreeMap<(CellId, u64), String>,
     /// The banks' files this run has filed, and those the log says came,
     /// by digest.
     received: BTreeSet<Digest>,
@@ -202,10 +204,25 @@ fn unreadable(_: StoreError) -> Refusal {
     Refusal("the books could not be read".into())
 }
 
+/// What became of a person's decision.
+enum Settled {
+    Posted,
+    Declined,
+    /// It takes two people, and this was the first.
+    FirstOfTwo,
+}
+
+/// The kind of log entry a decision leaves, and how it names a first
+/// approval of two.
+const DECISION: &[u8] = b"decision";
+const FIRST_OF_TWO: &str = "first_of_two";
+
 /// A reservation, and what its reviewer is shown.
 struct Waiting {
     held: Held,
     brief: Value,
+    /// Who approved it first, where it takes two.
+    first: Option<String>,
 }
 
 enum Held {
@@ -272,6 +289,7 @@ impl Gateway {
             reserved: BTreeMap::new(),
             recalled: BTreeMap::new(),
             received: BTreeSet::new(),
+            firsts: BTreeMap::new(),
             proposed_from: BTreeMap::new(),
             logged_files: BTreeSet::new(),
             told_outside: BTreeSet::new(),
@@ -573,17 +591,27 @@ impl Gateway {
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
         let mut event = json!({
             "event": "decision", "cell": cell.0, "reservation": id, "by": by, "reviewed": reviewed, "at": self.now,
-            "decision": match (&outcome, post) {
-                (Err(_), _) => "denied",
-                (Ok(()), true) => "posted",
-                (Ok(()), false) => "declined",
+            "decision": match &outcome {
+                Err(_) => "denied",
+                Ok(Settled::Posted) => "posted",
+                Ok(Settled::Declined) => "declined",
+                Ok(Settled::FirstOfTwo) => FIRST_OF_TWO,
             },
         });
         if let Err(refusal) = &outcome {
             event["reason"] = json!(refusal.0.chars().take(MAX_REASON).collect::<String>());
         }
-        self.record(cell, b"decision", &event);
-        outcome
+        self.record(cell, DECISION, &event);
+        outcome.map(|_| ())
+    }
+
+    /// Whether reservation `id` of `cell` has one person's approval and
+    /// waits for another's.
+    pub fn awaits_second(&self, cell: CellId, id: u64) -> bool {
+        self.reserved
+            .get(&cell)
+            .and_then(|open| open.get(&id))
+            .is_some_and(|w| w.first.is_some())
     }
 
     fn resolve(
@@ -593,18 +621,49 @@ impl Gateway {
         approver: &Actor,
         reviewed: bool,
         post: bool,
-    ) -> Result<(), Refusal> {
-        let held = self
+    ) -> Result<Settled, Refusal> {
+        let waiting = self
             .reserved
             .get(&cell)
             .and_then(|open| open.get(&id))
-            .map(|w| &w.held)
             .ok_or_else(|| Refusal(format!("no reservation {id}")))?;
         let now = self.book().clock();
-        let command = match (held, post) {
+        let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
+        let command = match (&waiting.held, post) {
             (Held::Known(reserved), true) => {
-                gate::approve(&self.policy, reserved, approver, reviewed, now)
-                    .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?
+                let command = gate::approve(&self.policy, reserved, approver, reviewed, now)
+                    .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?;
+                // Where it takes two, the first approval books nothing
+                // and the second has to be someone else's.
+                if let Some(why) = waiting.brief["second_person"].as_str() {
+                    match &waiting.first {
+                        Some(first) if first == by => {
+                            return Err(Refusal(format!(
+                                "not allowed: {why}, so a second person has to approve, and you were the first"
+                            )));
+                        }
+                        Some(_) => {}
+                        // An approval of what the book no longer
+                        // holds would be an approval of nothing.
+                        None if !reserved.is_open(self.book()) => {
+                            return Err(Refusal(format!(
+                                "reservation {id} has lapsed; it can only be declined"
+                            )));
+                        }
+                        None => {
+                            let by = by.clone();
+                            if let Some(waiting) = self
+                                .reserved
+                                .get_mut(&cell)
+                                .and_then(|open| open.get_mut(&id))
+                            {
+                                waiting.first = Some(by);
+                            }
+                            return Ok(Settled::FirstOfTwo);
+                        }
+                    }
+                }
+                command
             }
             (Held::Known(reserved), false) => reserved.decline(now),
             (Held::Unexplained(_), true) => {
@@ -622,7 +681,11 @@ impl Gateway {
             )));
         }
         self.reserved.entry(cell).or_default().remove(&id);
-        Ok(())
+        Ok(if post {
+            Settled::Posted
+        } else {
+            Settled::Declined
+        })
     }
 
     /// Every command the gateway applied to the book since the last call, in
@@ -1120,6 +1183,7 @@ impl Gateway {
         steered |= self.sources(args)?;
         let mut doubts = Vec::new();
         let mut movement = None;
+        let mut second = None;
         if let Some(evidence) = args.get("evidence") {
             let grounding = self.ground(&args["reading"], evidence, self.custodian(args)?)?;
             if !grounding.contradicted.is_empty() {
@@ -1127,6 +1191,7 @@ impl Gateway {
             }
             doubts = grounding.doubts;
             movement = grounding.movement;
+            second = grounding.second.map(|why| (why, grounding.pay_to));
             steered = true;
         }
         let proposal = Proposal {
@@ -1163,27 +1228,54 @@ impl Gateway {
                         .collect();
                     return Ok(json!({ "status": "refused", "findings": why }));
                 }
+                let mut findings = findings;
                 let mut brief = json!({
                     "reservation": id, "proposed_by": self.session.grant.agent, "route": route,
-                    "findings": findings, "legs": legs, "reading": args["reading"],
+                    "legs": legs, "reading": args["reading"],
                     "shaped_by_untrusted_text": steered,
                 });
-                if let Some(mark) = movement {
-                    // The reviewer sees that the bank reported it, and a
-                    // restart finds here that it was proposed.
-                    brief["bank_movement"] = json!(mark.to_hex());
-                    self.proposed_of(mark, id);
-                }
+                self.for_the_reviewers(id, &mut brief, &mut findings, movement, second);
+                brief["findings"] = json!(findings);
                 self.log_proposal(id, &reserved, &brief);
                 let held = Held::Known(Box::new(reserved));
                 self.reserved
                     .entry(self.session.grant.cell)
                     .or_default()
-                    .insert(id, Waiting { held, brief });
+                    .insert(
+                        id,
+                        Waiting {
+                            held,
+                            brief,
+                            first: None,
+                        },
+                    );
                 Ok(
                     json!({ "status": "reserved", "route": route, "findings": findings, "legs": legs, "reservation": id }),
                 )
             }
+        }
+    }
+
+    /// Adds to `brief` what the evidence showed that a reviewer has to
+    /// know: that a bank reported the movement, or why it takes two of
+    /// them and where the notice wants the money sent.
+    fn for_the_reviewers(
+        &mut self,
+        id: u64,
+        brief: &mut Value,
+        findings: &mut Vec<String>,
+        movement: Option<Digest>,
+        second: Option<(&'static str, Vec<String>)>,
+    ) {
+        if let Some((why, pay_to)) = second {
+            brief["second_person"] = json!(why);
+            brief["asks_payment_to"] = json!(pay_to);
+            findings.push(format!("{why}; two people have to approve"));
+        }
+        if let Some(mark) = movement {
+            // A restart finds here that it was proposed.
+            brief["bank_movement"] = json!(mark.to_hex());
+            self.proposed_of(mark, id);
         }
     }
 

@@ -373,11 +373,20 @@ fn read_private(
 ) -> Read<BTreeMap<InstrumentId, PrivateHolding>> {
     let mut private = BTreeMap::new();
     for (at, value) in root.list("private_holdings")? {
-        let holding = Part::of(value, at, &["id", "name", "currency"])?;
+        let holding = Part::of(value, at, &["id", "name", "currency", "pay_to"])?;
         let id = InstrumentId(holding.id("id")?);
+        let mut pay_to = Vec::new();
+        for (at, account) in holding.list("pay_to")? {
+            let iban = account.as_str().and_then(crate::iban::normal);
+            let Some(iban) = iban else {
+                return wrong(&at, "expected an IBAN, check digits and all");
+            };
+            pay_to.push(iban);
+        }
         let described = PrivateHolding {
             name: holding.text("name")?.to_owned(),
             currency: holding.currency("currency")?,
+            pay_to,
         };
         if instruments.contains_key(&id) || private.insert(id, described).is_some() {
             return wrong(&holding.path("id"), "this id is used twice");

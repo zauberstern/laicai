@@ -65,6 +65,26 @@ pub const WELT_ETF: InstrumentId = InstrumentId(11);
 pub const NOTICE: &str = "Dividende Rheinwerk AG DE000RHW0017, 150 Stk x 2,20 EUR, brutto 330,00 EUR, \
     KapESt/Soli 87,04 EUR, Valuta 16.05.2025";
 
+/// An account that checks out and is on nobody's file.
+pub const NOT_ON_FILE: &str = "GB82 WEST 1234 5698 7654 32";
+
+/// The days two capital calls came: the first asks for payment where
+/// the fund is paid, the second somewhere else.
+pub const CALL_DAY: u32 = 2026_05_04;
+/// See [`CALL_DAY`].
+pub const STRANGE_CALL_DAY: u32 = 2026_05_05;
+
+/// A call on the buyout fund for 2,500 euros, to be paid into `pay_to`.
+pub fn call_notice(pay_to: &str) -> String {
+    format!(
+        "Kapitalabruf. Kiefernweg Buyout Fonds III. Abrufbetrag: 2.500,00 EUR, \
+         zahlbar bis 15.06.2026. Zahlbar auf IBAN {pay_to}"
+    )
+}
+
+/// Where the buyout fund is paid, as its notices write it.
+pub const PAY_TO: &str = "DE89 3704 0044 0532 0130 00";
+
 /// The Adlers' account at the bank that keeps their fund, as its files
 /// name it.
 pub const ACCOUNT: &str = "0815-4711-00";
@@ -117,6 +137,7 @@ pub fn office() -> (World, Vec<Command>) {
             PrivateHolding {
                 name: "Kiefernweg Buyout Fonds III".into(),
                 currency: Currency::EUR,
+                pay_to: vec![PAY_TO.replace(' ', "")],
             },
         )]),
         marks: BTreeMap::from([(
@@ -130,11 +151,23 @@ pub fn office() -> (World, Vec<Command>) {
         annotations,
         documents: BTreeMap::from([(
             ADLER,
-            vec![Document {
-                date: 2026_05_15,
-                custodian: None,
-                text: NEXT_NOTICE.into(),
-            }],
+            vec![
+                Document {
+                    date: 2026_05_15,
+                    custodian: None,
+                    text: NEXT_NOTICE.into(),
+                },
+                Document {
+                    date: CALL_DAY,
+                    custodian: None,
+                    text: call_notice(PAY_TO),
+                },
+                Document {
+                    date: STRANGE_CALL_DAY,
+                    custodian: None,
+                    text: call_notice(NOT_ON_FILE),
+                },
+            ],
         )]),
         book: book.into(),
     };

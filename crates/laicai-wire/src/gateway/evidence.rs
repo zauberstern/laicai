@@ -41,6 +41,12 @@ pub(super) struct Grounding {
     /// The mark of the bank's movement the reading is, when the evidence
     /// is a bank's file.
     pub movement: Option<laicai_core::Digest>,
+    /// Why two people have to approve, when they do: a capital call
+    /// whose notice does not ask for payment where the office file says
+    /// the holding is paid.
+    pub second: Option<&'static str>,
+    /// The accounts the notice of a capital call asks to be paid into.
+    pub pay_to: Vec<String>,
 }
 
 impl Gateway {
@@ -72,16 +78,15 @@ impl Gateway {
             return Ok(Grounding {
                 movement: held.as_ref().ok().copied(),
                 contradicted: held.err().into_iter().collect(),
-                doubts: Vec::new(),
+                ..Grounding::default()
             });
         }
         let Some(Value::Object(cited)) = evidence.get("fields") else {
             return Err(Refusal("`evidence.fields` must be an object".into()));
         };
-        if let Some(stray) = cited
-            .keys()
-            .find(|k| !FIELDS.contains(&k.as_str()) || reading.get(k.as_str()).is_none())
-        {
+        if let Some(stray) = cited.keys().find(|k| {
+            !(FIELDS.contains(&k.as_str()) || *k == "fund") || reading.get(k.as_str()).is_none()
+        }) {
             return Err(Refusal(format!(
                 "evidence was given for `{stray}`, which the reading does not have"
             )));
@@ -92,6 +97,10 @@ impl Gateway {
             .and_then(Currency::from_code);
 
         let mut grounding = Grounding::default();
+        self.holding_named(reading, cited, document, &mut grounding)?;
+        if reading.get("kind").and_then(Value::as_str) == Some("capital_call") {
+            self.paid_where(reading, document, &mut grounding);
+        }
         for field in FIELDS {
             let Some(value) = reading.get(field).and_then(Value::as_str) else {
                 continue;
@@ -142,6 +151,63 @@ impl Gateway {
             }
         }
         Ok(grounding)
+    }
+}
+
+impl Gateway {
+    /// Holds the private holding a reading is about against the place
+    /// the evidence cites for it: the holding's name has to stand there.
+    fn holding_named(
+        &self,
+        reading: &Value,
+        cited: &serde_json::Map<String, Value>,
+        document: &str,
+        grounding: &mut Grounding,
+    ) -> Result<(), Refusal> {
+        let Some(fund) = reading.get("fund").and_then(Value::as_u64) else {
+            return Ok(());
+        };
+        let Some(citation) = cited.get("fund") else {
+            grounding.doubts.push(Doubt::Uncited("fund"));
+            return Ok(());
+        };
+        let place = span(citation)
+            .and_then(|(from, to)| document.get(from..to))
+            .ok_or_else(|| {
+                Refusal("`evidence.fields.fund.at` is not a place in the document".into())
+            })?;
+        let named = u32::try_from(fund)
+            .ok()
+            .and_then(|id| self.world.private.get(&laicai_core::InstrumentId(id)))
+            .is_some_and(|holding| holding.name == place.trim());
+        if !named {
+            grounding
+                .contradicted
+                .push("the document does not name that holding at the place cited".into());
+        }
+        Ok(())
+    }
+
+    /// Compares where a capital call asks to be paid with where the
+    /// office file says the holding is paid. Anything but an account on
+    /// file, and only accounts on file, takes two people.
+    fn paid_where(&self, reading: &Value, document: &str, grounding: &mut Grounding) {
+        let on_file = reading
+            .get("fund")
+            .and_then(Value::as_u64)
+            .and_then(|id| u32::try_from(id).ok())
+            .and_then(|id| self.world.private.get(&laicai_core::InstrumentId(id)))
+            .map_or(&[][..], |holding| &holding.pay_to);
+        let found = crate::iban::found(document);
+        let strange = found.doubtful > 0 || found.valid.iter().any(|iban| !on_file.contains(iban));
+        if strange {
+            grounding.second = Some(
+                "the notice asks for payment to an account that is not on file for this holding",
+            );
+        } else if found.valid.is_empty() {
+            grounding.second = Some("the notice names no account that is on file for this holding");
+        }
+        grounding.pay_to = found.valid;
     }
 }
 

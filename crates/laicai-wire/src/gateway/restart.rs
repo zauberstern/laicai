@@ -79,6 +79,23 @@ impl Gateway {
             {
                 self.recall_file(&event);
             }
+            // Who approved first, where it takes two. A proposal made
+            // later under the same number starts with nobody.
+            if memchr::memmem::find(payload, br#""event":"decision""#).is_some()
+                && let Ok(event) = serde_json::from_slice::<Value>(payload)
+                && let Some(cell) = ours(&event, super::DECISION)
+                && let Some(id) = event["reservation"].as_u64()
+            {
+                match (event["decision"].as_str(), event["by"].as_str()) {
+                    (Some(super::FIRST_OF_TWO), Some(by)) => {
+                        self.firsts.insert((cell, id), by.to_owned());
+                    }
+                    (Some("posted" | "declined"), _) => {
+                        self.firsts.remove(&(cell, id));
+                    }
+                    _ => {}
+                }
+            }
             // Cheaper than parsing every answer ever given.
             if memchr::memmem::find(payload, br#""event":"proposed""#).is_some()
                 && let Ok(event) = serde_json::from_slice::<Value>(payload)
@@ -91,6 +108,7 @@ impl Gateway {
                 {
                     self.proposed_of(mark, id);
                 }
+                self.firsts.remove(&(cell, id));
                 self.recalled.insert((cell, id), event);
             }
         }
@@ -151,6 +169,7 @@ impl Gateway {
                 Some(Waiting {
                     held: Held::Known(Box::new(reserved)),
                     brief: event["brief"].clone(),
+                    first: self.firsts.remove(&(cell, id)),
                 })
             });
             let waiting = explained.unwrap_or_else(|| Waiting {
@@ -159,6 +178,7 @@ impl Gateway {
                     "findings": ["the log does not say who proposed this or why; it can only be declined"],
                 }),
                 held: Held::Unexplained(legs),
+                first: None,
             });
             self.reserved.entry(cell).or_default().insert(id, waiting);
         }

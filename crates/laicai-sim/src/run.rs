@@ -195,7 +195,7 @@ impl Sim {
     }
 
     fn step(&mut self) {
-        match self.rng.below(23) {
+        match self.rng.below(25) {
             0 | 1 => self.read("nav", &json!({})),
             2 => {
                 let args = json!({ "top": 1 + self.rng.below(8), "limit_percent": 5 + self.rng.below(40) });
@@ -220,6 +220,7 @@ impl Sim {
             17 => self.called(),
             18 | 19 => self.trade(),
             20 | 21 => self.bank_file(),
+            22 | 23 => self.call_notice(),
             _ => self.damage_disk(),
         }
     }
@@ -702,11 +703,12 @@ impl Sim {
         if self.gateway.book().clock() != before {
             self.violation("a file moved the book when it came");
         }
-        let Some(listed) = self.call("transactions", &json!({ "limit": 2 })) else {
+        let Some(listed) = self.call("transactions", &json!({ "limit": 5 })) else {
             return;
         };
-        // The two newest documents are these, the later one first.
-        let handle = |n: usize| listed["documents"][n]["document"].clone();
+        // After the office's three notices, which are dated later, the
+        // two newest documents are these, the later one first.
+        let handle = |n: usize| listed["documents"][n + 3]["document"].clone();
         match self.call("reconcile", &json!({ "document": handle(1) })) {
             Some(report)
                 if report["clean"] == json!(!off)
@@ -760,6 +762,105 @@ impl Sim {
             }
             Some("refused") => self.out.refused += 1,
             other => self.violation(format!("a plan's booking answered {other:?}")),
+        }
+    }
+
+    /// A capital call is proposed from its notice. One that asks for
+    /// payment where the fund is paid is one person's to approve; one
+    /// that asks for payment anywhere else books nothing until a second
+    /// person has approved it too.
+    fn call_notice(&mut self) {
+        let strange = self.rng.chance(50);
+        let day = if strange {
+            fixture::STRANGE_CALL_DAY
+        } else {
+            fixture::CALL_DAY
+        };
+        let Some(listed) = self.call("transactions", &json!({ "limit": 50 })) else {
+            return;
+        };
+        let wanted = format!(
+            "{:04}-{:02}-{:02}",
+            day / 10_000,
+            day / 100 % 100,
+            day % 100
+        );
+        let found = listed["documents"]
+            .as_array()
+            .and_then(|all| all.iter().find(|d| d["date"] == wanted.as_str()));
+        let Some(notice) = found.map(|d| d["document"].clone()) else {
+            self.violation("a notice on file was not listed");
+            return;
+        };
+        let id = self.next_proposal;
+        self.next_proposal += 1;
+        let plan = json!({
+            "steps": [
+                { "name": "notice", "tool": "read_document", "arguments": { "document": notice } },
+                { "name": "booking", "tool": "propose_booking", "arguments": {
+                    "id": id,
+                    "reading": { "$from": "notice", "at": "/reading" },
+                    "evidence": { "$from": "notice", "at": "/evidence" },
+                } },
+            ],
+            "return": ["booking"],
+        });
+        let Some(answer) = self.call("run_plan", &plan) else {
+            return;
+        };
+        let said = answer.to_string();
+        if said.contains("2500") || said.contains("2.500") || said.contains("WEST") {
+            self.violation("a plan returned what a call notice said");
+        }
+        let booking = &answer["results"][0]["data"];
+        match booking["status"].as_str() {
+            Some("reserved") => {
+                self.out.reserved += 1;
+                self.two_for_a_strange_account(id, strange);
+            }
+            Some("refused") => self.out.refused += 1,
+            other => self.violation(format!("a call's booking answered {other:?}")),
+        }
+    }
+
+    /// The approvals of a call that was just reserved as `id`.
+    fn two_for_a_strange_account(&mut self, id: u64, strange: bool) {
+        let person = |id: &str| Actor::Human {
+            id: id.into(),
+            cells: vec![ADLER],
+        };
+        let before = self.gateway.book().digest();
+        if self.rng.chance(30) {
+            return; // left to the queue, a restart or its deadline
+        }
+        if self.gateway.decide(id, &person("ben"), true, true).is_err() {
+            self.violation("a person who had read a call could not approve it");
+            return;
+        }
+        let waits = self.gateway.reserved().contains(&id);
+        if !strange {
+            if waits || self.gateway.awaits_second(ADLER, id) {
+                self.violation("a call to the account on file waited for a second person");
+            }
+            self.out.posted += 1;
+            return;
+        }
+        if !waits || self.gateway.book().digest() != before {
+            self.violation("a call to an account that is not on file was booked by one person");
+        }
+        if self.gateway.decide(id, &person("ben"), true, true).is_ok() {
+            self.violation("one person approved a call to a strange account twice");
+        }
+        if self.rng.chance(50) {
+            if self
+                .gateway
+                .decide(id, &person("clara"), true, true)
+                .is_err()
+                || self.gateway.reserved().contains(&id)
+            {
+                self.violation("a second person could not approve a call");
+            }
+            self.out.posted += 1;
         }
     }
 
@@ -1353,7 +1454,7 @@ fn file_opening(kind: &str, reference: u64, day: &str) -> String {
 /// A statement of the holdings `kept`, as `custody` lists them, with the
 /// units of the one at `off` changed.
 fn holdings_file(kept: &[Value], reference: u64, off: Option<usize>) -> String {
-    let mut file = file_opening("535", reference, ":98A::STAT//20270104");
+    let mut file = file_opening("535", reference, ":98A::STAT//20260104");
     for (n, position) in kept.iter().enumerate() {
         let units = if off == Some(n) {
             "1,5".to_owned()
@@ -1369,7 +1470,7 @@ fn holdings_file(kept: &[Value], reference: u64, off: Option<usize>) -> String {
 
 /// A statement of one movement in the fund the bank keeps.
 fn movements_file(reference: u64, units: u64, cents: u64, buying: bool) -> String {
-    file_opening("536", reference, ":69A::STAT//20270104/20270104")
+    file_opening("536", reference, ":69A::STAT//20260104/20260104")
         + &format!(
             ":16R:FIN\n:35B:ISIN IE00WQETF011\n:16R:TRAN\n:36B::PSTA//UNIT/{units},\n\
              :19A::PSTA//EUR{},{:02}\n:22H::REDE//{}\n:98A::ESET//20270104\n:16S:TRAN\n:16S:FIN\n-}}",

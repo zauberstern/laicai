@@ -22,6 +22,7 @@ pub mod gateway;
 pub mod guard;
 pub mod http;
 pub mod hub;
+pub mod iban;
 pub mod metrics;
 pub mod office;
 pub mod past;

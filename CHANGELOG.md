@@ -6,6 +6,12 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- `read_document` reads capital calls, and a call proposed from its
+  notice is held to the bank details on file. A private holding's new
+  `pay_to` in the office file lists the IBANs it is paid into; a notice
+  that asks for payment anywhere else, or names no account, is booked
+  only when two different people have approved it. `/review` answers
+  `waits_for_a_second_person` after the first.
 - `serve --inbox <directory>` takes a custodian's files while the server
   runs: SWIFT MT535 (holdings), MT536 (movements) and MT940 (cash). A file
   is filed with the client whose account it names (the new `account` key

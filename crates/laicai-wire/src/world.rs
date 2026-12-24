@@ -34,6 +34,9 @@ pub struct PrivateHolding {
     pub name: String,
     /// The currency it calls and pays in.
     pub currency: Currency,
+    /// The accounts it is paid into, as IBANs without spaces. A call
+    /// that asks for payment anywhere else waits for two people.
+    pub pay_to: Vec<String>,
 }
 
 /// What a client's stake in a private holding was said to be worth.

@@ -196,7 +196,7 @@ and still answers the older `initialize` handshake. The fifteen tools:
 | `check_trade` | a trade against the mandate, before it exists |
 | `propose_booking` | a purchase, sale, dividend, split, return of capital, fee, capital call or distribution, for a person to approve |
 | `calculate`, `verify_claims` | exact arithmetic, and a check of every figure in a draft |
-| `read_document`, `run_plan` | a notice read by the gateway and booked without its figures passing through the model |
+| `read_document`, `run_plan` | a dividend notice, a capital call or a bank's file read by the gateway and booked without its figures passing through the model; a call that asks for payment to an account not on file takes two people |
 
 ## Checking up on it
 

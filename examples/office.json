@@ -2,7 +2,9 @@
   "laicai_office": 1,
   "as_of": "2025-01-02",
   "custodians": [{"id": 1, "name": "Nordsee Privatbank"}],
-  "private_holdings": [{"id": 40, "name": "Kiefernweg Buyout Fonds III", "currency": "EUR"}],
+  "private_holdings": [
+    {"id": 40, "name": "Kiefernweg Buyout Fonds III", "currency": "EUR", "pay_to": ["DE89 3704 0044 0532 0130 00"]}
+  ],
   "issuers": [
     {"id": 1, "name": "Rheinwerk AG", "country": "DE", "sector": "Industrials", "currency": "EUR"},
     {"id": 2, "name": "Alpenbank AG", "country": "DE", "sector": "Financials", "currency": "EUR"},
@@ -73,6 +75,14 @@
         {
           "date": "2026-05-15",
           "text": "Dividende Rheinwerk AG DE000RHW0017, 150 Stk x 2,40 EUR, brutto 360,00 EUR, KapESt/Soli 94,95 EUR, Valuta 15.05.2026"
+        },
+        {
+          "date": "2026-05-04",
+          "text": "Kapitalabruf. Kiefernweg Buyout Fonds III. Abrufbetrag: 2.500,00 EUR, zahlbar bis 15.06.2026. Zahlbar auf IBAN DE89 3704 0044 0532 0130 00"
+        },
+        {
+          "date": "2026-05-05",
+          "text": "Kapitalabruf. Kiefernweg Buyout Fonds III. Abrufbetrag: 2.500,00 EUR, zahlbar bis 15.06.2026. Zahlbar auf IBAN GB82 WEST 1234 5698 7654 32"
         }
       ],
       "hedges": [{"sold": "USD", "bought": "EUR", "notional": "5000.00"}],
