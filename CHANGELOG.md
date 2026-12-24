@@ -37,9 +37,9 @@ one binary for Linux (x86-64 and Arm) and macOS (Apple silicon).
 - Until 1.0, commands, tool definitions and the office format may change
   between minor versions. Journals and archives written by this release
   will be read by every later one.
-- Its first commit is from 21 December 2026, and it was written with AI
-  models. Do not take it on trust: `docs/INVARIANTS.md` names the tests,
-  simulator checks and proofs that hold each promise.
+- It is new: the first commit is from 21 December 2026. Do not take it on
+  trust: `docs/INVARIANTS.md` names the tests, simulator checks and proofs
+  that hold each promise.
 
 `docs/RUNNING.md` is the manual, and `docs/BENCHMARKS.md` has every
 measurement with its method, including the races laicai loses.
