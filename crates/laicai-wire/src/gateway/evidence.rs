@@ -12,19 +12,21 @@
 //! document. The document's words still never reach it.
 
 use super::{Gateway, Refusal, parse_date};
-use laicai_core::{Currency, Money};
+use laicai_core::{Currency, Money, Units};
 use laicai_flow::Handle;
 use laicai_gate::Doubt;
 use laicai_seal::claims::{self, Fact};
 use serde_json::Value;
 
 /// The fields of a reading that a document can vouch for.
-const FIELDS: [&str; 7] = [
+const FIELDS: [&str; 9] = [
     "isin",
     "effective",
     "gross",
     "withheld",
     "amount",
+    "costs",
+    "units",
     "price",
     "cash_in_lieu",
 ];
@@ -87,6 +89,9 @@ impl Gateway {
                 })?;
             let stated = match field {
                 "isin" => place.trim() == value,
+                // A count is written with a comma as often as with a point.
+                "units" => Units::parse(value)
+                    .is_ok_and(|units| Units::parse(&place.trim().replace(',', ".")) == Ok(units)),
                 "effective" => {
                     let place = place.trim();
                     parse_date(value)

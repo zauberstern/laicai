@@ -23,26 +23,47 @@ and a `sale`. This is what had to be decided to make that true.
    bank's charges are part of the cost of a purchase and come off the
    proceeds of a sale.
 
-3. **A first purchase opens its accounts.** Until now only the office
+3. **One booking of a security waits at a time.** What a sale releases
+   and what a split makes are worked out when they are proposed. A
+   review of the first draft found what follows if two wait together: a
+   return of capital is reserved, the whole holding is sold, the return
+   is declined, and its cost is left with no units. So a purchase, a
+   sale or a split of a security is refused while another of them, or a
+   return of capital, still waits. Dividends and other securities are
+   not held up.
+
+4. **A first purchase opens its accounts.** Until now only the office
    file created accounts, and a restart relied on it: every account in
    the book had to be one the file opened. A security bought for the
    first time needs a position and a cost account that no file names.
-   They are created when the purchase is proposed, hold nothing until it
-   is approved, and are left out when a restart compares the book with
-   the office file. A cash account is never opened this way: a purchase
-   at a bank where the client has no cash is refused for want of it.
+   They are created when the purchase is proposed and hold nothing until
+   it is approved. A restart leaves them out when it compares the book
+   with the office file, and tells them from openings by the book alone:
+   an office opens a security with transfers numbered below every
+   proposal's. A file that later lists the bought holding as an opening
+   is refused, as any changed opening is. A cash account is never opened
+   this way: a purchase at a bank where the client has no cash is
+   refused for want of it.
 
-4. **The exposure total is rounded once.** The simulator, taught to
+5. **The exposure total is rounded once.** The simulator, taught to
    trade fractions of a fund, found `exposure` and `breakdown` a cent
    apart: one rounded each issuer and added, the other added and
    rounded. Both now add first.
 
+6. **The units of a trade can be cited.** `evidence` takes `units` and
+   `costs` as it takes an amount, and a trade read off a document
+   without them goes to its reviewer saying so.
+
 ## What it cost
 
-The restart's test of whether a journal belongs to this office is
-weaker by the accounts it no longer counts. It still has the client's
-cash accounts and every transfer that opened a holding, and a journal
-from another office differs in those.
+Two trades in one security cannot wait side by side. An office that
+buys the same share for a client twice in a morning has the first
+decided before the second is proposed.
+
+A security the office file lists for a client, whose accounts exist and
+through which nothing has ever moved, is taken for an opening that a
+crash cut short. If it was in truth a purchase that lapsed, the file may
+now open it; nothing is booked twice, since nothing was booked.
 
 Average cost is one method among several. An office that must report
 first-in-first-out lots cannot do so from this book, since the book

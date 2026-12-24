@@ -90,14 +90,23 @@ charges is part of what the units cost.
 `a_purchase_changes_nothing_until_a_person_approves_it` · `sim`
 
 **B7. A sale takes its share of the cost and no cost outlives its
-units.**\* No more is sold than that bank keeps, counting sales still
-waiting. The cost released is the average over everything the client
-holds of the security, the last unit takes the last cent, and what the
-sale fetched beyond that, less charges, is gain or loss to the cent.
+units.**\* No more is sold than that bank keeps. The cost released is
+the average over everything the client holds of the security, at every
+bank; the last unit takes the last cent, and what the sale fetched
+beyond that, less charges, is gain or loss to the cent.
 `gate`: `a_sale_takes_its_share_of_the_cost_and_books_the_rest_as_gain_or_loss`,
-`a_sale_of_more_than_is_kept_there_is_refused_across_reservations`,
+`a_sale_of_more_than_is_kept_there_is_refused`,
+`a_sale_at_one_bank_takes_the_average_over_what_every_bank_keeps`,
 `trades_never_leave_cost_without_units_or_lose_a_cent` · `sim`:
 `a_trade_is_the_same_after_a_restart_whether_decided_or_waiting` · `sim`
+
+**B8. A security has one booking of its units or cost waiting at a
+time.** A purchase, a sale and a split are worked out from the holding
+as it is when they are proposed. While one of them, or a return of
+capital, waits for a person, another is refused and says why; a
+dividend is not held up, and neither is another security.
+`gate`: `a_security_has_one_booking_of_its_units_or_cost_waiting_at_a_time`,
+`no_cost_is_left_behind_by_selling_out_while_a_return_of_capital_waits`
 
 ## People and agents
 
@@ -380,7 +389,7 @@ start of a line.
 **A1. A breakdown adds up.** By country, sector or currency, the parts
 and what could not be classified sum to the total; a hedge moves
 exposure between labels and changes no total. `exposure` gives the same
-total as every breakdown, to the cent.\*
+total as every breakdown of the client's own holdings, to the cent.\*
 `lens`: `slicing_and_hedging_conserve_the_total`, `a_hedge_moves_exposure_and_makes_none`
 · `wire`: `a_breakdown_adds_up_and_shows_what_is_unclassified` · `sim`:
 `every_tool_gives_the_same_total_after_a_fraction_of_a_fund_is_sold` · `sim`
@@ -540,9 +549,10 @@ as well when a restart begins at a checkpoint and never reads the openings
 in the journal. A new statement line may spend what a booking brought in,
 and a proposal that holds the money it needs gives way to it, the last one
 made first, on the record before the server answers anybody. The
-accounts a first purchase opened are bookings and not openings, and stop
-nothing.
+accounts a first purchase opened are bookings and not openings: they stop
+nothing, and a file that claims the holding as its own is refused.
 `sim`: `a_trade_is_the_same_after_a_restart_whether_decided_or_waiting`,
+`a_bought_holding_written_into_the_office_file_too_stops_the_restart`,
 `a_client_added_to_the_office_is_opened_in_the_journal_it_has`,
 `an_opening_a_crash_cut_short_is_finished`,
 `an_office_that_has_changed_is_held_to_the_openings_in_its_history`,

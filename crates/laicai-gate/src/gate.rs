@@ -171,6 +171,10 @@ pub enum Finding {
     },
     /// The bank's charges are not less than what the sale fetched.
     CostsExceedProceeds,
+    /// Another booking of this security's units or cost is still waiting
+    /// for a person. A sale, a purchase and a split are worked out from
+    /// the holding as it is, so they are proposed one at a time.
+    AnotherWaits(InstrumentId),
     /// The two readings disagree.
     ReadingsDisagree,
     /// Only one reading was made.
@@ -726,6 +730,9 @@ impl Work<'_> {
         stated: Money,
         effective: u32,
     ) {
+        if self.another_waits(sec.currency, instrument) {
+            return;
+        }
         let units = self.held(instrument);
         if price.minor() <= 0 {
             self.findings.push(Finding::NotPositive);
@@ -909,8 +916,25 @@ impl Work<'_> {
         true
     }
 
+    /// Whether a booking of `instrument`'s units, at any custodian, or of
+    /// its cost is still waiting. Says so in the findings if one is.
+    fn another_waits(&mut self, currency: Currency, instrument: InstrumentId) -> bool {
+        let shares = Ledger::instrument(instrument);
+        let basis = chart::cost_basis(self.cell, currency, instrument);
+        let waits = self
+            .book
+            .accounts_between(chart::of(self.cell))
+            .filter(|a| (a.code == code::POSITION && a.ledger == shares) || a.id == basis)
+            .any(|a| a.debits_pending > 0 || a.credits_pending > 0);
+        if waits {
+            self.findings.push(Finding::AnotherWaits(instrument));
+        }
+        waits
+    }
+
     /// Notes the accounts the cell lacks for holding `instrument` at this
-    /// custodian. Cash is never among them: a custodian the client has no
+    /// custodian: the security's own, and none that the cell's currency
+    /// needs. Cash is never among them: a custodian the client has no
     /// cash at cannot have sold them anything.
     fn open(&mut self, currency: Currency, instrument: InstrumentId) {
         let mut wanted = chart::open(self.cell, currency, &[instrument]);
@@ -918,7 +942,10 @@ impl Work<'_> {
             wanted.extend(chart::custody(self.cell, self.at, currency, &[instrument]));
         }
         for account in wanted {
-            if account.code != code::CASH
+            let its_own = account.ledger == Ledger::instrument(instrument)
+                || chart::sub_of(account.id) == instrument;
+            if its_own
+                && account.code != code::CASH
                 && self.book.account(account.id).is_none()
                 && self.accounts.iter().all(|a| a.id != account.id)
             {
@@ -938,7 +965,9 @@ impl Work<'_> {
         (amount, costs): (Money, Money),
         effective: u32,
     ) {
-        if !self.trade_figures(sec, units, amount, costs) {
+        if !self.trade_figures(sec, units, amount, costs)
+            || self.another_waits(sec.currency, instrument)
+        {
             return;
         }
         let Ok(total) = amount.checked_add(costs) else {
@@ -987,7 +1016,9 @@ impl Work<'_> {
         (amount, costs): (Money, Money),
         effective: u32,
     ) {
-        if !self.trade_figures(sec, units, amount, costs) {
+        if !self.trade_figures(sec, units, amount, costs)
+            || self.another_waits(sec.currency, instrument)
+        {
             return;
         }
         if costs.minor() >= amount.minor() {

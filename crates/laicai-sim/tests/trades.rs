@@ -2,9 +2,10 @@
 //! by a person, and the same after a restart.
 
 use laicai_book::Command;
+use laicai_core::CellId;
 use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_sim::fixture::{self, ADLER};
-use laicai_wire::{Gateway, Keys};
+use laicai_wire::{Gateway, Keys, office};
 use serde_json::{Value, json};
 
 const KEYS: Keys = Keys {
@@ -177,4 +178,95 @@ fn every_tool_gives_the_same_total_after_a_fraction_of_a_fund_is_sold() {
             "by {by}"
         );
     }
+}
+
+/// A holding that was bought is in the journal. Writing it into the
+/// office file as well would book it a second time, so the file is
+/// refused, as any changed opening is.
+#[test]
+fn a_bought_holding_written_into_the_office_file_too_stops_the_restart() {
+    let file = include_str!("../../../examples/office.json");
+    let holding = CellId(3);
+    let start = |file: &str, journal: &[Command]| {
+        let (world, setup) = office::load(file).unwrap();
+        let grant = Grant::new("copilot", holding, &Tool::ALL, u64::MAX, 1);
+        let mut gateway = Gateway::new(world, grant, Policy::shipped(), &KEYS);
+        gateway.resume_book(&setup, journal).map(|lacking| {
+            let mut journal = journal.to_vec();
+            journal.extend(lacking);
+            (gateway, journal)
+        })
+    };
+    let (mut gateway, mut journal) = start(file, &[]).unwrap();
+    let buy = trade(1, "purchase", "IE00WQETF011", "10", "750.00", "0");
+    let proposed = gateway.call(Tool::ProposeBooking, &buy).unwrap()["data"].clone();
+    let ben = Actor::Human {
+        id: "ben".into(),
+        cells: vec![holding],
+    };
+    let reservation = proposed["reservation"].as_u64().unwrap();
+    gateway.decide(reservation, &ben, true, true).unwrap();
+    journal.extend(gateway.drain_commands());
+
+    // The same file opens it again, with the holding there.
+    let (mut again, _) = start(file, &journal).unwrap();
+    let nav = again.call(Tool::Nav, &json!({})).unwrap()["data"].clone();
+    assert_eq!(nav["positions"][1]["units"], "10.000000");
+
+    let mut changed: Value = serde_json::from_str(file).unwrap();
+    let client = &mut changed["clients"][2];
+    assert_eq!(client["cell"], 3);
+    client["cash"]["EUR"] = json!("59250.00");
+    let bought = json!({ "isin": "IE00WQETF011", "units": "10", "cost": "750.00" });
+    client["holdings"].as_array_mut().unwrap().push(bought);
+    let refused = start(&changed.to_string(), &journal).err().unwrap();
+    assert!(refused.contains("opened differently"), "{refused}");
+}
+
+/// The units of a trade are a figure like its amount: a document can
+/// vouch for them, and when none does, the reviewer is told.
+#[test]
+fn a_document_can_vouch_for_the_units_of_a_trade_and_is_missed_when_it_does_not() {
+    let mut run = Run::start(Vec::new(), Vec::new());
+    let cite = |needle: &str| {
+        let from = fixture::NOTICE.find(needle).unwrap();
+        json!({ "at": [from, from + needle.len()], "confidence": 99 })
+    };
+    let reading = json!({
+        "kind": "sale", "isin": "DE000RHW0017", "units": "150", "amount": "330.00",
+        "currency": "EUR", "effective": "2025-05-16",
+    });
+    let mut fields = json!({
+        "isin": cite("DE000RHW0017"), "effective": cite("16.05.2025"),
+        "amount": cite("330,00 EUR"), "units": cite("150"),
+    });
+    let rows = run.ask(Tool::Transactions, &json!({ "limit": 50 }));
+    let memos: Vec<String> = rows["transactions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|row| row["memo"].as_str().map(str::to_owned))
+        .collect();
+    // The agent cannot tell the memos apart; one of them is the notice.
+    let propose = |run: &mut Run, id: u64, fields: &Value| {
+        memos
+            .iter()
+            .filter_map(|memo| {
+                let args = json!({ "id": id, "custodian": 0, "reading": reading,
+                    "evidence": { "document": memo, "fields": fields } });
+                run.gateway.call(Tool::ProposeBooking, &args).ok()
+            })
+            .map(|said| said["data"].clone())
+            .find(|data| data["status"] == "reserved")
+            .expect("the notice backs it")
+    };
+    let said = |data: &Value| data["findings"].to_string();
+    let vouched = propose(&mut run, 1, &fields);
+    assert!(!said(&vouched).contains("units"), "{vouched}");
+    let id = vouched["reservation"].as_u64().unwrap();
+    run.gateway.decide(id, &ben(), true, false).unwrap();
+
+    fields.as_object_mut().unwrap().remove("units");
+    let missed = propose(&mut run, 2, &fields);
+    assert!(said(&missed).contains("units"), "{missed}");
 }

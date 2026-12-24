@@ -22,7 +22,9 @@ Since then:
 
 - `propose_booking` takes a `purchase` and a `sale`. Units, cost and cash
   move together once a person approves; cost is the client's average for
-  the security, and a first purchase opens the accounts it needs. What is
+  the security, and a first purchase opens the accounts it needs. One
+  booking of a security's units or cost waits at a time, splits included.
+  What is
   built next, and in what order, is in
   [`docs/design/0003-what-comes-next.md`](docs/design/0003-what-comes-next.md).
 - `exposure` rounds its total once. It could be a cent away from

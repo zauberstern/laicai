@@ -928,7 +928,7 @@ fn a_purchase_for_more_than_the_cash_there_is_refused_across_reservations() {
     .unwrap();
     b.execute(&first.reserve(100).0);
     // The first purchase is only reserved, and its cash is spoken for.
-    let second = check(&b, &all, &config, proposal(3, purchase(SAP, 10, 60_000, 0)));
+    let second = check(&b, &all, &config, proposal(3, purchase(BMW, 10, 60_000, 0)));
     assert_eq!(
         second.unwrap_err().findings,
         [Finding::CashShort {
@@ -956,8 +956,8 @@ fn a_sale_takes_its_share_of_the_cost_and_books_the_rest_as_gain_or_loss() {
 }
 
 #[test]
-fn a_sale_of_more_than_is_kept_there_is_refused_across_reservations() {
-    let mut b = book();
+fn a_sale_of_more_than_is_kept_there_is_refused() {
+    let b = book();
     let config = Config::default();
     let all = two_securities();
     let over = check(&b, &all, &config, proposal(1, sale(SAP, 151, 100_000, 0)));
@@ -967,17 +967,128 @@ fn a_sale_of_more_than_is_kept_there_is_refused_across_reservations() {
             held: Units::whole(150)
         }]
     );
-    let first = check(&b, &all, &config, proposal(2, sale(SAP, 100, 100_000, 0))).unwrap();
-    b.execute(&first.reserve(100).0);
-    let second = check(&b, &all, &config, proposal(3, sale(SAP, 51, 100_000, 0)));
-    assert_eq!(
-        second.unwrap_err().findings,
-        [Finding::BeyondPosition {
-            held: Units::whole(50)
-        }]
-    );
     let none = check(&b, &all, &config, proposal(4, sale(BMW, 1, 100, 0)));
     assert_eq!(none.unwrap_err().findings, [Finding::NoPosition(BMW)]);
+}
+
+/// What a sale releases, and what a split makes, is worked out when it is
+/// proposed. Were another booking of the same security to be decided in
+/// between, the figures would be of a holding that is no longer there.
+#[test]
+fn a_security_has_one_booking_of_its_units_or_cost_waiting_at_a_time() {
+    let config = Config::default();
+    let all = two_securities();
+    let split = Event::Split {
+        instrument: SAP,
+        from: 1,
+        to: 2,
+        price: eur(12_000),
+        cash_in_lieu: eur(0),
+        effective: PAY_DATE,
+    };
+    let capital = Event::ReturnOfCapital {
+        instrument: SAP,
+        amount: eur(400_000),
+        effective: PAY_DATE,
+    };
+    let waits = [Finding::AnotherWaits(SAP)];
+    for first in [
+        purchase(SAP, 10, 10_000, 0),
+        sale(SAP, 10, 10_000, 0),
+        split.clone(),
+        capital,
+    ] {
+        let mut b = book();
+        let checked = check(&b, &all, &config, proposal(1, first.clone())).unwrap();
+        assert_eq!(b.execute(&checked.reserve(100).0).transfer_errors, []);
+        for second in [
+            purchase(SAP, 1, 100, 0),
+            sale(SAP, 150, 100, 0),
+            split.clone(),
+        ] {
+            let refused = check(&b, &all, &config, proposal(2, second.clone())).unwrap_err();
+            assert_eq!(refused.findings, waits, "{first:?} then {second:?}");
+        }
+        // Another security is not held up, and neither is a dividend.
+        check(&b, &all, &config, proposal(3, purchase(BMW, 1, 100, 0))).unwrap();
+        let dividend = Event::Dividend {
+            instrument: SAP,
+            gross: eur(1_000),
+            withheld: eur(264),
+            effective: PAY_DATE,
+        };
+        check(&b, &all, &config, proposal(4, dividend)).unwrap();
+    }
+}
+
+/// The case the rule above is for: capital to be returned is spoken for,
+/// the whole holding is sold, and the return is then declined.
+#[test]
+fn no_cost_is_left_behind_by_selling_out_while_a_return_of_capital_waits() {
+    let mut b = book();
+    let capital = Event::ReturnOfCapital {
+        instrument: SAP,
+        amount: eur(400_000),
+        effective: PAY_DATE,
+    };
+    let all = two_securities();
+    let waiting = check(&b, &all, &Config::default(), proposal(1, capital)).unwrap();
+    let (reserve, reserved) = waiting.reserve(b.clock());
+    assert_eq!(b.execute(&reserve).transfer_errors, []);
+    let sold = check(
+        &b,
+        &all,
+        &Config::default(),
+        proposal(2, sale(SAP, 150, 2_000_000, 0)),
+    );
+    assert_eq!(sold.unwrap_err().findings, [Finding::AnotherWaits(SAP)]);
+    // Once it is declined the sale goes through, and takes all the cost.
+    assert_eq!(b.execute(&reserved.decline(b.clock())).transfer_errors, []);
+    trade(&mut b, 3, sale(SAP, 150, 2_000_000, 0));
+    assert_eq!((units(&b, SAP), cost(&b, SAP)), (0, 0));
+}
+
+#[test]
+fn a_sale_at_one_bank_takes_the_average_over_what_every_bank_keeps() {
+    // 150 at the house for 18 000.00; 50 of them move to a bank.
+    let mut b = book();
+    let bank = CustodianId(2);
+    let now = b.clock();
+    b.execute(&Command::CreateAccounts {
+        now,
+        accounts: chart::custody(ADLER, bank, EUR, &[SAP]),
+    });
+    let mut moved = Transfer::new(
+        TransferId(77),
+        chart::position(ADLER, SAP),
+        chart::position_at(ADLER, bank, SAP),
+        50 * Units::ONE.0.unsigned_abs(),
+        Ledger::instrument(SAP),
+        PAY_DATE,
+    );
+    moved.code = code::POSITION;
+    let now = b.clock();
+    let reply = b.execute(&Command::CreateTransfers {
+        now,
+        transfers: vec![moved],
+    });
+    assert_eq!(reply.transfer_errors, []);
+    // All 50 kept there are sold: a third of the holding, a third of the cost.
+    let mut selling = proposal(1, sale(SAP, 50, 700_000, 0));
+    selling.at = bank;
+    let checked = check(&b, &two_securities(), &Config::default(), selling).unwrap();
+    let (reserve, reserved) = checked.reserve(b.clock());
+    assert_eq!(b.execute(&reserve).transfer_errors, []);
+    let approval = approve(
+        &Policy::shipped(),
+        &reserved,
+        &adviser("ben"),
+        true,
+        b.clock(),
+    );
+    assert_eq!(b.execute(&approval.unwrap()).transfer_errors, []);
+    assert_eq!(cost(&b, SAP), 1_200_000);
+    assert_eq!(units(&b, SAP), 100 * Units::ONE.0);
 }
 
 #[test]
@@ -1030,7 +1141,7 @@ proptest! {
             let approval = approve(&Policy::shipped(), &reserved, &adviser("ben"), true, b.clock()).unwrap();
             prop_assert_eq!(b.execute(&approval).transfer_errors, []);
             prop_assert!(cost(&b, SAP) >= 0);
-            prop_assert_eq!(units(&b, SAP) == 0, cost(&b, SAP) == 0);
+            prop_assert!(units(&b, SAP) != 0 || cost(&b, SAP) == 0);
             prop_assert_eq!(
                 cash(&b) - cash_before,
                 cost_before - cost(&b, SAP) + gains(&b)

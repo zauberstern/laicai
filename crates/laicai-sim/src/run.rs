@@ -694,7 +694,21 @@ impl Sim {
                 ("costs", i128::from(self.rng.below(900)).min(amount - 1)),
             ],
         );
-        reading["units"] = if mode == 1 && !buying {
+        // Now and then the whole holding goes, and all its cost with it.
+        // Not Rheinwerk: its dividend notice is read all through the run,
+        // and nothing is owed on what is no longer held.
+        let all = if mode == 0 && !buying && isin != "DE000RHW0017" && self.rng.chance(15) {
+            self.call("nav", &json!({})).and_then(|nav| {
+                let held = nav["positions"].as_array()?;
+                let position = held.iter().find(|p| p["isin"] == isin)?;
+                Some(position["units"].clone())
+            })
+        } else {
+            None
+        };
+        reading["units"] = if let Some(all) = all {
+            all
+        } else if mode == 1 && !buying {
             json!("1000000000")
         } else {
             json!(format!("{}.{}", 1 + self.rng.below(40), self.rng.below(10)))

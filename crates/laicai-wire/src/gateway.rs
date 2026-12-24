@@ -1428,6 +1428,7 @@ fn describe(findings: &[Finding]) -> Vec<String> {
             Finding::CashShort { available } => format!("this costs more than the {available} in cash kept there"),
             Finding::BeyondPosition { held } => format!("only {held} units of this are kept there"),
             Finding::CostsExceedProceeds => "the charges are not less than what the sale fetched".into(),
+            Finding::AnotherWaits(_) => "another booking of this security is still waiting for a person; it is decided first".into(),
             Finding::ReadingsDisagree => "the two readings disagree".into(),
             Finding::SingleReading => "only one reading was given".into(),
             Finding::SameReader => "both readings came from the agent that proposed this".into(),

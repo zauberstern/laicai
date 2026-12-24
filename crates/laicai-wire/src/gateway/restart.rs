@@ -16,10 +16,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use laicai_book::{Account, Book, Command, PagedBook, Transfer, code};
+use laicai_book::{Account, Book, Command, Ledger, PagedBook, Transfer, code};
 use laicai_core::{AccountId, CellId, CustodianId, Digest, Domain, TransferId};
 use laicai_flow::Actor;
-use laicai_gate::{self as gate, Proposal, Reserved, Route};
+use laicai_gate::{self as gate, Proposal, Reserved, Route, chart};
 use laicai_seal::archive::{self, Frame};
 use serde_json::{Value, json};
 
@@ -353,11 +353,18 @@ enum Next {
 
 impl Openings {
     /// Nothing an agent or a reviewer does creates a transfer with so low
-    /// an id, or a cash account. A first purchase of a security does open
-    /// the accounts that hold it, and those are not openings: an account
-    /// `setup` does not name and that is not cash is left out here. A
-    /// journal of another office is still found out, by its cash and by
-    /// the transfers that opened its holdings.
+    /// an id, or an account, but for one case: a first purchase of a
+    /// security opens the accounts that hold it. Those are bookings and
+    /// not openings, and are left out here.
+    ///
+    /// The book tells them apart. An office opens a security with
+    /// transfers of its cost and its units, and no purchase has so low an
+    /// id. An opening that a crash cut short has its accounts and not yet
+    /// a transfer; `setup` names those, and nothing has moved through them.
+    /// So accounts of a security without an opening transfer are left out
+    /// if anything has moved through them or `setup` does not name them,
+    /// and the office file cannot later claim a bought holding as an
+    /// opening of its own.
     fn of(book: &PagedBook, setup: &[Command]) -> Result<Openings, String> {
         let named: BTreeSet<AccountId> = setup
             .iter()
@@ -368,9 +375,44 @@ impl Openings {
             .flatten()
             .map(|a| a.id)
             .collect();
+        let mut openings = Openings {
+            accounts: BTreeMap::new(),
+            transfers: BTreeMap::new(),
+            highest: 0,
+        };
+        // The securities each client was opened with.
+        let mut opened: BTreeSet<(CellId, Ledger)> = BTreeSet::new();
+        let transfers = book.transfers_below(TransferId(PROPOSALS_FROM));
+        for transfer in transfers.map_err(|e| e.to_string())? {
+            openings.highest = transfer.id.0;
+            let cell = owner(transfer.debit);
+            for side in [transfer.debit, transfer.credit] {
+                if let Some(shares) = book.memory().account(side).and_then(bought) {
+                    opened.insert((cell, shares));
+                }
+            }
+            openings
+                .transfers
+                .entry(cell)
+                .or_default()
+                .push_back(transfer);
+        }
+        let used = |a: &Account| {
+            a.debits_pending + a.debits_posted + a.credits_pending + a.credits_posted > 0
+        };
+        let traded: BTreeSet<(CellId, Ledger)> = book
+            .memory()
+            .accounts()
+            .filter(|a| used(a))
+            .filter_map(|a| Some((a.cell, bought(a)?)))
+            .filter(|security| !opened.contains(security))
+            .collect();
         let mut accounts: BTreeMap<CellId, Vec<Account>> = BTreeMap::new();
         for account in book.memory().accounts() {
-            if account.code != code::CASH && !named.contains(&account.id) {
+            if let Some(shares) = bought(account)
+                && !opened.contains(&(account.cell, shares))
+                && (traded.contains(&(account.cell, shares)) || !named.contains(&account.id))
+            {
                 continue;
             }
             let of = accounts.entry(account.cell).or_default();
@@ -380,21 +422,7 @@ impl Openings {
             of.sort_unstable_by_key(|a| a.timestamp);
             (cell, of.into())
         };
-        let mut openings = Openings {
-            accounts: accounts.into_iter().map(in_order).collect(),
-            transfers: BTreeMap::new(),
-            highest: 0,
-        };
-        let transfers = book.transfers_below(TransferId(PROPOSALS_FROM));
-        for transfer in transfers.map_err(|e| e.to_string())? {
-            openings.highest = transfer.id.0;
-            let cell = owner(transfer.debit);
-            openings
-                .transfers
-                .entry(cell)
-                .or_default()
-                .push_back(transfer);
-        }
+        openings.accounts = accounts.into_iter().map(in_order).collect();
         Ok(openings)
     }
 
@@ -424,6 +452,20 @@ impl Openings {
         let transfers = self.transfers.iter().filter(|(_, left)| !left.is_empty());
         let cells = accounts.map(|(cell, _)| cell);
         cells.chain(transfers.map(|(cell, _)| cell)).min().copied()
+    }
+}
+
+/// The security an account is for, if it is one of those a first purchase
+/// opens: its units, where they came from, what they cost, and what they
+/// paid and had withheld.
+fn bought(account: &Account) -> Option<Ledger> {
+    let named = chart::sub_of(account.id);
+    match account.code {
+        code::POSITION | code::EXTERNAL => account.ledger.as_instrument().map(|_| account.ledger),
+        code::COST_BASIS | code::INCOME | code::TAX_WITHHELD if named.0 != 0 => {
+            Some(Ledger::instrument(named))
+        }
+        _ => None,
     }
 }
 
