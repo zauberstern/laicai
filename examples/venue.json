@@ -1,0 +1,12 @@
+{
+  "laicai_venue": 1,
+  "cell": 9,
+  "currency": "EUR",
+  "instrument": 7,
+  "opened": "2026-01-05",
+  "traders": [
+    {"id": 1, "name": "Kiefernweg Handel", "cash": "250000.00", "units": 500},
+    {"id": 2, "name": "Nordsee Makler", "cash": "250000.00", "units": 500},
+    {"id": 3, "name": "Alpenblick Depot", "cash": "40000.00", "units": 0}
+  ]
+}

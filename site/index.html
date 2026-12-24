@@ -92,6 +92,15 @@ nothing moved</pre>
     <p>The dots on the left are real too. SQLite gets up from a crash in two milliseconds, because it reads only what it is asked for, and laicai takes a quarter of a second or more. And the others do work that laicai does not: TigerBeetle is built to keep copies on several machines, and laicai's signed log was not in this race.</p>
     <p>Asked which companies a client owns inside their funds, over a quarter of the SEC's real filings, laicai answers 8 times sooner than SQLite, 17 than DuckDB and 33 than PostgreSQL. All four agree to the cent.</p>
   </div>
+  <div class="narrow">
+    <p>And then we let people trade on it. In laicai's market an order that waits is a reservation in the book and nothing else, so every trade is written down in double entry and kept. Over the busiest day of every month Polymarket's first exchange has had, 55.6 million orders, it settles them 1.5 times as fast as exchange-core, which keeps balances and no history, and is ahead on 69 days of 71. The order book on its own is 15 times lobster.</p>
+  </div>
+  <figure>
+    <img src="bench/race-market-v1.svg" width="720" height="388" alt="Orders a second over 55.6 million orders from 71 days. Matching only: laicai's order book 13.6 million; lobster 922 thousand; orderbook-rs 495 thousand. Matching and settling every trade: laicai with four writers 2.1 million; exchange-core 1.4 million; exchange-core configured for latency 1.2 million; laicai with one writer 569 thousand.">
+  </figure>
+  <div class="narrow">
+    <p>The last line of that chart is ours as well. On a single core the settled market is well behind exchange-core, and we would rather you saw it here.</p>
+  </div>
   <p class="narrow after"><a href="measured.html">Every figure, the method, and the rounds it loses</a></p>
 </section>
 

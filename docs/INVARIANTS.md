@@ -687,6 +687,94 @@ seeds.
 `what_a_wrapper_started_ends_with_it`,
 `a_server_that_cannot_be_ended_is_not_started_for_ever`
 
+## Markets
+
+`laicai market` runs a continuous market in one instrument. The simulator
+does not drive it yet, so none of these is starred; they are held by
+random histories, by every history of four orders against a second model,
+and by a journal cut at every byte.
+
+**K1. An order that waits is one open reservation in the book, and is
+written down nowhere else.** A buyer's cash or a seller's units, held and
+still theirs. The order book in memory can be thrown away and read back
+from the book alone.
+`market`: `an_order_that_waits_is_one_reservation_and_the_book_alone_says_so`,
+`whatever_is_asked_the_market_and_the_book_agree_and_nothing_is_made_or_lost`,
+`a_book_that_does_not_hold_a_market_is_seen_for_what_it_is`,
+`a_reservation_is_an_order_only_if_the_market_could_have_made_it`,
+`what_is_left_of_an_order_that_trades_waits_as_one_reservation`
+
+**K2. A trade happens whole or not at all, and makes and loses nothing.**
+Cash goes one way and units the other in one chain that the book takes
+entire or refuses entire, and nothing of a trade stays in escrow. An order
+its trader cannot cover at its own price changes nothing, and what is held
+for one order covers no other. An order that trades at once and is
+covered pays the orders it meets without being held first; it comes to
+the same as holding it first, in every answer and every balance.
+`market`: `a_trade_moves_cash_one_way_and_units_the_other`,
+`an_order_the_trader_cannot_cover_changes_nothing`,
+`whatever_is_asked_the_market_and_the_book_agree_and_nothing_is_made_or_lost`,
+`a_market_that_has_lost_an_order_is_stopped_by_the_book`,
+`the_largest_order_there_can_be_is_refused_and_not_wrapped_round`,
+`a_market_opens_whole_or_not_at_all`,
+`an_order_that_trades_and_is_covered_holds_nothing_of_its_own`,
+`a_buyer_must_cover_his_own_price_though_he_would_pay_less`,
+`paying_straight_away_and_holding_first_come_to_the_same`
+
+**K3. The best price trades first, at one price whoever came first, and
+at the price that was waiting.** An order filled in part keeps its place.
+A buyer and a seller who agree on a price are never both left waiting.
+`market`: `the_best_price_trades_first_and_at_one_price_whoever_came_first`,
+`a_trade_is_at_the_price_of_the_order_that_was_waiting`,
+`a_buyer_pays_the_price_that_was_waiting_and_keeps_the_difference`,
+`an_order_filled_in_part_keeps_its_place_in_the_queue`,
+`any_run_of_orders_ends_as_a_plain_list_says_it_should`,
+`every_history_of_four_asks_ends_as_the_plain_telling_says`
+
+**K4. Nobody trades with themselves.** An order that would meet its own
+trader's order stops there, and the rest of it is dropped: the newer
+order gives way.
+`market`: `nobody_trades_with_themselves`,
+`nobody_trades_with_themselves_and_the_newer_order_gives_way`
+
+**K5. A trader's key is taken once.** An order sent again under its key
+is answered with the number of the order that has it, and changes
+nothing, also after that order has traded or been cancelled and after a
+restart. An order that was refused took no key.
+`market`: `a_key_is_taken_once`,
+`an_order_that_does_nothing_leaves_nothing_held_and_still_takes_its_key`
+· `laicai`: `orders_sent_twice_happen_once`
+
+**K6. Only its owner cancels an order,** and gets back all that was still
+held for it. To anyone else the order is not there.
+`market`: `only_its_owner_cancels_an_order_and_gets_back_all_that_was_held`,
+`a_cancelled_order_is_gone_and_nothing_else_moves`
+
+**K7. After a restart or a crash, the orders waiting are those of the
+last whole command in the journal,** with their prices, quantities and
+places in the queue. An order torn by the crash was never answered and
+can be sent again under the same key.
+`market`: `a_market_starts_again_from_its_journal_alone`,
+`a_crash_at_any_byte_leaves_the_orders_of_the_last_whole_command` ·
+`laicai`: `orders_wait_through_a_restart_and_trade_after_it`,
+`a_journal_cut_short_loses_only_the_order_that_was_never_answered`,
+`a_journal_is_one_venues_and_stays_untouched_by_another`
+
+**K8. The same orders into the same venue write the same journal, byte
+for byte.** An order's number is the book's own count of what it has
+done, and no clock is read.
+`laicai`: `the_same_orders_write_the_same_journal_byte_for_byte`,
+`the_journal_passes_the_checker_and_holds_the_same_state`
+
+**K9. A file says one thing.** A venue file or a line of orders with a
+field laicai does not know, a field named twice, a price that is not an
+amount written as text, or a date before the venue opened is refused
+where it stands, and nothing after it runs.
+`laicai`: `a_venue_file_with_a_mistake_in_it_opens_nothing`,
+`a_line_that_cannot_be_read_stops_the_run_and_keeps_what_came_before`,
+`a_venue_where_nobody_brings_anything_is_not_opened`,
+`nothing_is_dated_before_the_venue_opened`
+
 ## Determinism
 
 **X1. A seed is a complete description of a run.**
