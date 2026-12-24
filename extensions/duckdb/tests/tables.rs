@@ -1,13 +1,10 @@
 //! The tables against what the book itself says, on real files.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
-use laicai_book::model::code;
-use laicai_book::store::Sizes;
-use laicai_book::store::disk::FileDisk;
-use laicai_book::{Account, Book, Command, DurablePages, FileStorage, Ledger, Transfer};
-use laicai_core::{AccountId, CellId, Currency, InstrumentId, TransferId};
+use laicai_book::Book;
+use laicai_core::AccountId;
+use laicai_duckdb::fixture::{commands, written};
 use laicai_duckdb::rows::{ACCOUNTS, JOURNAL, POSTINGS, Row, TABLES, TRANSFERS};
 use laicai_duckdb::typed;
 
@@ -17,105 +14,6 @@ fn room(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
-}
-
-const EUR: Ledger = Ledger::currency(Currency::EUR);
-
-/// One client: capital and two cash accounts in euros, one position, and `many`
-/// payments between the first two, with a refusal and a reservation.
-fn commands(many: u128) -> Vec<Command> {
-    let shares = Ledger::instrument(InstrumentId(7));
-    let accounts = vec![
-        Account::new(AccountId(1), CellId(1), EUR, code::CAPITAL),
-        Account::new(AccountId(2), CellId(1), EUR, code::CASH).non_negative(),
-        Account::new(AccountId(3), CellId(1), EUR, code::CASH).non_negative(),
-        Account::new(AccountId(4), CellId(1), shares, code::EXTERNAL),
-        Account::new(AccountId(5), CellId(1), shares, code::POSITION),
-    ];
-    let mut all = vec![
-        Command::CreateAccounts {
-            now: 1_000,
-            accounts,
-        },
-        Command::CreateTransfers {
-            now: 2_000,
-            transfers: vec![
-                Transfer::new(
-                    TransferId(1),
-                    AccountId(1),
-                    AccountId(2),
-                    500_000_000,
-                    EUR,
-                    20_260_102,
-                ),
-                // More than is there: refused, and in the journal all the same.
-                Transfer::new(
-                    TransferId(2),
-                    AccountId(3),
-                    AccountId(2),
-                    1,
-                    EUR,
-                    20_260_102,
-                ),
-                Transfer::new(
-                    TransferId(3),
-                    AccountId(4),
-                    AccountId(5),
-                    12_500_000,
-                    shares,
-                    20_260_105,
-                )
-                .with_code(code::POSITION),
-                Transfer::new(
-                    TransferId(4),
-                    AccountId(2),
-                    AccountId(3),
-                    700,
-                    EUR,
-                    20_260_106,
-                )
-                .pending(0),
-            ],
-        },
-    ];
-    let mut id = 10;
-    let mut now = 1_000_000;
-    while id < 10 + many {
-        let transfers = (id..(id + 500).min(10 + many))
-            .map(|id| {
-                let day = 20_260_101 + u32::try_from(id % 28).unwrap();
-                Transfer::new(
-                    TransferId(id),
-                    AccountId(2),
-                    AccountId(3),
-                    1 + id % 9,
-                    EUR,
-                    day,
-                )
-            })
-            .collect();
-        all.push(Command::CreateTransfers { now, transfers });
-        id += 500;
-        now += 1_000_000;
-    }
-    all
-}
-
-/// Writes a journal of `commands` as a server does, with settled
-/// history beside it. Says where the two are.
-fn written(dir: &std::path::Path, commands: &[Command]) -> (String, String) {
-    let (journal, history) = (dir.join("books.journal"), dir.join("history"));
-    let storage = FileStorage::open(&journal).unwrap();
-    let disk = Arc::new(FileDisk::open(&history).unwrap());
-    let mut pages = DurablePages::open(storage, disk, Sizes::default()).unwrap();
-    for command in commands {
-        pages.submit(command).unwrap();
-    }
-    drop(pages);
-    (
-        journal.to_str().unwrap().to_owned(),
-        history.to_str().unwrap().to_owned(),
-    )
 }
 
 fn column(table: &laicai_duckdb::rows::Table, name: &str) -> usize {
@@ -226,13 +124,14 @@ fn settled_history_is_read_where_it_lies_and_says_the_same() {
     // Enough for the book to have let go of most of it, twice over.
     let commands = commands(80_000);
     let (journal, history) = written(&dir, &commands);
+    // Every file of a directory, by name, with all that is in it.
     let lying = |dir: &str| {
-        let mut files: Vec<(String, u64)> = std::fs::read_dir(dir)
+        let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(dir)
             .unwrap()
             .map(|entry| {
                 let entry = entry.unwrap();
                 let name = entry.file_name().into_string().unwrap();
-                (name, entry.metadata().unwrap().len())
+                (name, std::fs::read(entry.path()).unwrap())
             })
             .collect();
         files.sort();
@@ -244,6 +143,7 @@ fn settled_history_is_read_where_it_lies_and_says_the_same() {
     let from_pages = POSTINGS.rows(&journal, Some(&history)).unwrap();
     let from_journal = POSTINGS.rows(&journal, None).unwrap();
     assert_eq!(from_pages.len(), 80_002);
+    assert_eq!(from_journal.len(), 80_002);
     let differs = from_pages
         .iter()
         .zip(&from_journal)
@@ -252,6 +152,24 @@ fn settled_history_is_read_where_it_lies_and_says_the_same() {
     // Nothing in the directory was added, renamed, removed or grown,
     // and the journal is as it was.
     assert_eq!((lying(&history), std::fs::read(&journal).unwrap()), before);
+
+    // The pages are what was read: with one byte of one run changed,
+    // in a copy of the directory, there are no rows.
+    let damaged = room("damaged");
+    for (name, bytes) in &before.0 {
+        let mut bytes = bytes.clone();
+        if name.starts_with("run") && bytes.len() > 100 {
+            let middle = bytes.len() / 2;
+            bytes[middle] ^= 1;
+        }
+        std::fs::write(damaged.join(name), bytes).unwrap();
+    }
+    assert!(before.0.iter().any(|(name, _)| name.starts_with("run")));
+    assert!(
+        POSTINGS
+            .rows(&journal, Some(damaged.to_str().unwrap()))
+            .is_err()
+    );
 
     // History that is not this journal's is refused, not read as if.
     let other = room("other");
@@ -290,12 +208,19 @@ fn every_column_gets_its_type() {
     for table in TABLES {
         let sql = typed(table);
         assert!(sql.starts_with(&format!(
-            "CREATE OR REPLACE MACRO laicai_{}(journal",
+            "CREATE OR REPLACE MACRO laicai.main.{}(journal",
             table.name
         )));
         for (name, kind) in table.columns {
+            // A day or an amount that is none is an empty cell, and
+            // anything else that does not fit its type is an error.
+            let cast = if ["effective", "amount"].contains(name) {
+                "TRY_CAST"
+            } else {
+                " CAST"
+            };
             assert!(
-                sql.contains(&format!("CAST(\"{name}\" AS {kind}) AS \"{name}\"")),
+                sql.contains(&format!("{cast}(\"{name}\" AS {kind}) AS \"{name}\"")),
                 "{sql}"
             );
         }
@@ -303,7 +228,7 @@ fn every_column_gets_its_type() {
     }
     assert_eq!(
         typed(&JOURNAL),
-        "CREATE OR REPLACE MACRO laicai_journal(journal) AS TABLE SELECT \
+        "CREATE OR REPLACE MACRO laicai.main.journal(journal) AS TABLE SELECT \
          CAST(\"commands\" AS UBIGINT) AS \"commands\", CAST(\"accounts\" AS UBIGINT) AS \"accounts\", \
          CAST(\"postings\" AS UBIGINT) AS \"postings\", CAST(\"clock\" AS UBIGINT) AS \"clock\", \
          CAST(\"torn_bytes\" AS UBIGINT) AS \"torn_bytes\", CAST(\"holds\" AS BOOLEAN) AS \"holds\", \

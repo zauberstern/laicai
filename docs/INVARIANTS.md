@@ -912,10 +912,13 @@ changes nothing.** `extensions/duckdb` replays the journal with the
 book's own code: the digest, the accounts, their totals and the
 postings are the book's. Every transfer of the journal is a row, a
 refused one with the reason. Settled history is read from its pages
-and gives the same rows as the journal alone. No file is written, in
-the journal or in the history directory, and a torn tail is counted
-and left. These tests are outside the workspace: `make tables` runs
-them, `make verify` does not.
+and gives the same rows as the journal alone; a damaged page gives an
+error and no rows. No byte of a file is changed, in the journal or in
+the history directory, and a torn tail is counted and left. This holds
+for files at rest: decision 0040 says what a server writing meanwhile
+can do. These tests are outside the workspace: `make tables` runs
+them, `make verify` does not, and `extensions/duckdb/check.sh` asks
+DuckDB itself.
 `extensions/duckdb`: `the_tables_say_what_the_book_says`,
 `settled_history_is_read_where_it_lies_and_says_the_same`,
 `a_torn_tail_is_counted_and_left_alone`, `every_column_gets_its_type`

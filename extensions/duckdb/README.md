@@ -14,21 +14,21 @@ duckdb -unsigned
 LOAD 'laicai.duckdb_extension';
 
 -- Is the journal whole, and which book does it replay to?
-SELECT * FROM laicai_journal('books.journal');
+SELECT * FROM laicai.journal('books.journal');
 
 -- What stands where, in whole numbers of each unit.
 SELECT cell, unit, purpose, sum(balance) AS balance
-FROM laicai_accounts('books.journal')
+FROM laicai.accounts('books.journal')
 GROUP BY ALL ORDER BY ALL;
 
 -- What was refused, and why.
 SELECT id, debit, credit, amount, unit, refused
-FROM laicai_transfers('books.journal')
+FROM laicai.transfers('books.journal')
 WHERE refused IS NOT NULL;
 
 -- What moved in March, in cents. `known` is when the book learned of it.
 SELECT effective, sum(amount) AS cents
-FROM laicai_postings('books.journal', history := 'history')
+FROM laicai.postings('books.journal', history := 'history')
 WHERE unit = 'EUR' AND effective BETWEEN DATE '2026-03-01' AND DATE '2026-03-31'
 GROUP BY ALL ORDER BY ALL;
 ```
@@ -37,6 +37,9 @@ GROUP BY ALL ORDER BY ALL;
 whole number: `decimals` says how many of its last digits follow the
 decimal point (2 for euros, 6 for units of an instrument). Divide in a
 `DECIMAL`, not with `/`, which gives a floating-point number.
+
+Ask of files at rest, or of a replica's copy, when totals have to
+meet: each table reads for itself, and a server may write in between.
 
 `./check.sh` builds the extension, loads it into DuckDB and holds what
 it says against `laicai check-journal` on the same files. It needs

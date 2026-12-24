@@ -15,17 +15,24 @@ write Rust. Auditors and controllers write SQL.
 
    | Function | A row is |
    |---|---|
-   | `laicai_journal(journal)` | the journal as a whole: how many commands, accounts and postings, whether every invariant holds, and the digest of the book it replays to |
-   | `laicai_accounts(journal)` | an account and what stands in it |
-   | `laicai_transfers(journal)` | a transfer the journal holds, taken or refused, and if refused, why |
-   | `laicai_postings(journal, history := dir)` | a settled movement, with the day it happened and the moment the book learned of it |
+   | `laicai.journal(journal)` | the journal as a whole: how many commands, accounts and postings, whether every invariant holds, and the digest of the book it replays to |
+   | `laicai.accounts(journal)` | an account and what stands in it |
+   | `laicai.transfers(journal)` | a transfer the journal holds, taken or refused, and if refused, why |
+   | `laicai.postings(journal, history := dir)` | a settled movement, with the day it happened and the moment the book learned of it |
 
-   Nothing is exported and nothing is copied: a query reads the files a
-   server is writing, as they are at that moment.
+   Nothing is exported: there is no second set of files to keep in
+   step. Each table in a query reads the files as they are when the
+   query is planned, into memory.
+
+   The typed tables are macros over four functions that give text
+   (`laicai_journal_text` and so on). They live in a database of their
+   own, in memory and called `laicai`, so that loading the extension
+   saves nothing into the user's database and works in one opened to
+   be read only.
 
 2. **The book's own code does the reading.** The journal is opened on a
    copy in memory and replayed, exactly as `check-journal` does it.
-   The digest `laicai_journal` shows is the one `check-journal`
+   The digest `laicai.journal` shows is the one `check-journal`
    prints, and `extensions/duckdb/check.sh` holds the two against each
    other. A table cannot come to a figure the server would not.
 
@@ -33,22 +40,34 @@ write Rust. Auditors and controllers write SQL.
    opened for writing: a torn tail is counted and left for the server.
    The store that reads settled history also writes it, so the
    extension gives it a directory whose every write goes to memory;
-   a test compares the directory before and after.
+   a test compares every byte of the directory before and after.
 
 4. **With `history`, settled pages are read from the disk** and what the
    journal holds beyond their checkpoint is replayed onto them. The
-   rows are the same as without it, which is the test. History that
-   belongs to another journal is refused.
+   rows are the same as without it, which is the test, and a run with
+   one byte changed gives an error and no rows. History whose
+   checkpoint the journal does not reach, or does not continue, is
+   refused.
 
 5. **Whole numbers, with their unit beside them.** An amount is the
    book's integer: cents for euros, millionths for units of an
    instrument. `unit` says which (`EUR`, `inst:7`) and `decimals` how
    many of the last digits follow the point. Amounts and totals are
    `HUGEINT`, which DuckDB adds up exactly; it sums the unsigned type
-   as a floating-point number, and the book takes nothing that does
-   not fit. Identifiers are `UHUGEINT`, days are `DATE`.
+   as a floating-point number, and the book settles nothing that does
+   not fit. Identifiers are `UHUGEINT`, days are `DATE`. A day that is
+   no day of the calendar, and the amount of a refused transfer too
+   large for the type, are empty cells: one odd row does not take the
+   table with it.
 
-6. **The crate is outside the workspace,** in `extensions/duckdb`, with
+6. **`transfers` is what was asked, `postings` what settled.** A row
+   of `transfers` is a transfer as the journal holds it, with the
+   refusal if there was one: its `amount` is the command's, so the
+   posting of a reservation "in full" says zero there and the amount
+   in `postings`; `at` is the time of its batch; a reservation's row
+   does not say what became of it.
+
+7. **The crate is outside the workspace,** in `extensions/duckdb`, with
    its own lock file. Two rules of the workspace cannot hold for it.
    DuckDB calls an extension through a C entry point, which is unsafe
    code, and the workspace forbids unsafe code everywhere. And DuckDB's
@@ -67,6 +86,23 @@ write Rust. Auditors and controllers write SQL.
 
 ## What this leaves out
 
+- **One moment for a whole query, and a server that never interferes.**
+  Each table reads for itself, so a query that joins two of them while
+  a server writes compares two moments; ask of files at rest, or of a
+  replica's copy, where totals have to meet. With `history` under a
+  running server, a query can fail when the server merges runs away
+  while they are read, and the error then speaks of damage that is not
+  there: ask again. Pages carry digests, so this gives errors and
+  never wrong rows. A journal read in the middle of a write shows the
+  half-written batch as a torn tail.
+- **What the log vouches for.** Like `check-journal` without
+  `--archive`, the tables show a last batch that nobody was told of
+  and a restart would drop.
+- **A journal that ends exactly where another's checkpoint stands** is
+  not told from the right one: the two are tied by what follows the
+  checkpoint.
+- **A database of the user's own called `laicai`.** The typed tables
+  would then be made in it.
 - **Names.** The book knows accounts by number, cell, unit and purpose.
   Which client a cell is, which security an instrument, is in the
   office file, which DuckDB reads itself (`read_json`), and joining
@@ -82,4 +118,7 @@ write Rust. Auditors and controllers write SQL.
   DuckDB reads, for Linux on x86-64 unless told otherwise.
 - **Continuous integration.** `make tables` runs the crate's tests and
   lints. It is not part of `make verify`, since the workflow files are
-  a gate and it downloads two hundred crates.
+  a gate and it downloads two hundred crates. What only DuckDB can
+  show (the types, more rows than it takes at a time, `history` handed
+  on, a database opened read-only) is in `check.sh`, which needs
+  DuckDB's Python package and is run by hand.

@@ -8,8 +8,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 laicai="$root/target/release/laicai"
-[ -x "$laicai" ] || (cd "$root" && cargo build --release -p laicai)
-(cd "$here" && cargo build --release)
+(cd "$root" && cargo build --release --quiet -p laicai)
+(cd "$here" && cargo build --release --quiet --examples && cargo build --release --quiet)
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 python3 "$here/package.py" "$here/target/release/liblaicai_duckdb.so" "$dir/laicai.duckdb_extension"
@@ -21,6 +21,10 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"n
         --archive "$dir/answers.log" --journal "$dir/books.journal" >/dev/null 2>&1
 "$laicai" check-journal "$dir/books.journal" >"$dir/said"
 before=$(sha256sum "$dir/books.journal")
+# And a made-up book large enough to have settled history on the disk.
+mkdir "$dir/large"
+"$here/target/release/examples/fixture" "$dir/large" 80000 >/dev/null
+large=$(cd "$dir/large" && find . -type f -exec sha256sum {} + | sort | sha256sum)
 
 python3 - "$dir" <<'PY'
 import re, sys
@@ -34,29 +38,65 @@ said = open(f"{dir}/said").read()
 commands, accounts, postings = map(int, re.search(r"(\d+) commands, (\d+) accounts, (\d+) postings", said).groups())
 state = re.search(r"state (\w+)", said).group(1)
 
-row = db.sql(f"SELECT commands, accounts, postings, holds, state FROM laicai_journal('{journal}')").fetchall()[0]
+row = db.sql(f"SELECT commands, accounts, postings, holds, state FROM laicai.journal('{journal}')").fetchall()[0]
 assert row == (commands, accounts, postings, True, state), (row, said)
 count = lambda table: db.sql(f"SELECT count(*) FROM {table}('{journal}')").fetchall()[0][0]
-assert count("laicai_accounts") == accounts
-assert count("laicai_postings") == postings
+assert count("laicai.accounts") == accounts
+assert count("laicai.postings") == postings
 # Double entry, in SQL: on every ledger what was debited was credited.
 uneven = db.sql(f"""
-    SELECT ledger FROM laicai_accounts('{journal}')
+    SELECT ledger FROM laicai.accounts('{journal}')
     GROUP BY ledger HAVING sum(debits_posted) <> sum(credits_posted)""").fetchall()
 assert uneven == [], uneven
 # And each account's total is the sum of its postings.
 off = db.sql(f"""
-    SELECT a.id FROM laicai_accounts('{journal}') a
-    LEFT JOIN laicai_postings('{journal}') p ON p.credit = a.id
+    SELECT a.id FROM laicai.accounts('{journal}') a
+    LEFT JOIN laicai.postings('{journal}') p ON p.credit = a.id
     GROUP BY a.id, a.credits_posted HAVING coalesce(sum(p.amount), 0) <> a.credits_posted""").fetchall()
 assert off == [], off
-types = {r[0]: r[1] for r in db.sql(f"DESCRIBE SELECT * FROM laicai_transfers('{journal}')").fetchall()}
+types = {r[0]: r[1] for r in db.sql(f"DESCRIBE SELECT * FROM laicai.transfers('{journal}')").fetchall()}
 assert types["amount"] == "HUGEINT" and types["id"] == "UHUGEINT" and types["effective"] == "DATE", types
+# One odd row does not take a table with it: nothing here fails to cast.
+db.sql(f"SELECT * FROM laicai.transfers('{journal}')").fetchall()
+
+# Settled history, read from its pages: the same rows as from the
+# journal alone, more of them than DuckDB takes at a time.
+big, history = f"{dir}/large/books.journal", f"{dir}/large/history"
+plain = f"laicai.postings('{big}')"
+paged = f"laicai.postings('{big}', history := '{history}')"
+one = lambda query: db.sql(query).fetchall()[0][0]
+assert one(f"SELECT count(*) FROM {paged}") == 80002
+assert one(f"SELECT count(*) FROM {plain}") == 80002
+assert one(f"SELECT count(*) FROM ((SELECT * FROM {plain} EXCEPT SELECT * FROM {paged}) UNION ALL (SELECT * FROM {paged} EXCEPT SELECT * FROM {plain}))") == 0
+assert one(f"SELECT count(DISTINCT transfer) FROM {paged}") == 80002
+total = one(f"SELECT sum(amount) FROM {paged} WHERE credit = 3")
+assert isinstance(total, int), type(total)
+assert total == one(f"SELECT credits_posted FROM laicai.accounts('{big}') WHERE id = 3")
+assert one(f"SELECT count(*) FROM laicai.transfers('{big}') WHERE refused IS NOT NULL") == 1
+
+# Loading leaves nothing behind in a database, and works in one that
+# is opened to be read only.
+kept = f"{dir}/kept.duckdb"
+duckdb.connect(kept).sql("CREATE TABLE notes AS SELECT 1 AS n")
+config = {"allow_unsigned_extensions": "true"}
+reading = duckdb.connect(kept, read_only=True, config=config)
+reading.sql(f"LOAD '{dir}/laicai.duckdb_extension'")
+assert reading.sql(f"SELECT commands FROM laicai.journal('{journal}')").fetchall()[0][0] == commands
+reading.close()
+writing = duckdb.connect(kept, config=config)
+writing.sql(f"LOAD '{dir}/laicai.duckdb_extension'")
+writing.close()
+after = duckdb.connect(kept, read_only=True)
+left = after.sql("SELECT count(*) FROM duckdb_functions() WHERE function_name IN ('journal', 'accounts', 'transfers', 'postings') OR function_name LIKE 'laicai%'").fetchall()[0][0]
+assert left == 0, left
+
 print(f"{commands} commands, {accounts} accounts, {postings} postings; state {state[:16]}…: DuckDB and laicai agree")
 print(db.sql(f"""
     SELECT unit, purpose, count(*) AS accounts, sum(balance) AS balance
-    FROM laicai_accounts('{journal}') WHERE balance <> 0
+    FROM laicai.accounts('{journal}') WHERE balance <> 0
     GROUP BY ALL ORDER BY ALL LIMIT 8"""))
 PY
 [ "$before" = "$(sha256sum "$dir/books.journal")" ] || { echo "the journal was changed" >&2; exit 1; }
-echo "the journal is as it was"
+[ "$large" = "$(cd "$dir/large" && find . -type f -exec sha256sum {} + | sort | sha256sum)" ] ||
+    { echo "the large book's files were changed" >&2; exit 1; }
+echo "the journal and the history directory are as they were"

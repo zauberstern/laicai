@@ -2,17 +2,18 @@
 //!
 //! ```sql
 //! LOAD 'laicai.duckdb_extension';
-//! SELECT * FROM laicai_journal('books.journal');
-//! SELECT * FROM laicai_accounts('books.journal');
-//! SELECT * FROM laicai_transfers('books.journal');
-//! SELECT * FROM laicai_postings('books.journal');
-//! SELECT * FROM laicai_postings('books.journal', history := 'history');
+//! SELECT * FROM laicai.journal('books.journal');
+//! SELECT * FROM laicai.accounts('books.journal');
+//! SELECT * FROM laicai.transfers('books.journal');
+//! SELECT * FROM laicai.postings('books.journal');
+//! SELECT * FROM laicai.postings('books.journal', history := 'history');
 //! ```
 //!
 //! The files are read where they lie and never written to. See
 //! `docs/decisions/0040-records-as-tables.md` for what the tables are
 //! and what they are not.
 
+pub mod fixture;
 pub mod overlay;
 pub mod rows;
 
@@ -25,7 +26,7 @@ use duckdb::vtab::{BindInfo, InitInfo, TableFunctionInfo, VTab};
 
 use rows::{Row, TABLES, Table};
 
-/// Rows DuckDB takes at a time.
+/// Rows handed to DuckDB at a time, where it has room for as many.
 const AT_A_TIME: usize = 2048;
 
 /// A table's rows, worked out when the query is planned.
@@ -46,7 +47,11 @@ fn bind(table: &Table, bind: &BindInfo) -> Result<Bound, Box<dyn Error>> {
     for (name, _) in table.columns {
         bind.add_result_column(name, varchar());
     }
-    let journal = bind.get_parameter(0).to_string();
+    let journal = bind.get_parameter(0);
+    if journal.is_null() {
+        return Err("which journal? give its path".into());
+    }
+    let journal = journal.to_string();
     let history = bind
         .get_named_parameter("history")
         .filter(|named| !named.is_null())
@@ -57,9 +62,16 @@ fn bind(table: &Table, bind: &BindInfo) -> Result<Bound, Box<dyn Error>> {
 }
 
 fn scan(bound: &Bound, scan: &Scan, output: &mut DataChunkHandle) {
-    let from = scan.next.fetch_add(AT_A_TIME, Ordering::Relaxed);
+    // Never more than the chunk has room for, whatever size DuckDB was
+    // built with.
+    let room = if output.num_columns() == 0 {
+        AT_A_TIME
+    } else {
+        output.flat_vector(0).capacity().min(AT_A_TIME)
+    };
+    let from = scan.next.fetch_add(room, Ordering::Relaxed);
     let rows = bound.rows.get(from..).unwrap_or_default();
-    let rows = &rows[..rows.len().min(AT_A_TIME)];
+    let rows = &rows[..rows.len().min(room)];
     for column in 0..output.num_columns() {
         let mut vector = output.flat_vector(column);
         for (place, row) in rows.iter().enumerate() {
@@ -133,17 +145,35 @@ table!(
     rows::POSTINGS
 );
 
+/// Where the typed tables live: a database in memory, so that loading
+/// the extension leaves nothing behind in the user's own.
+pub const HOME: &str = "ATTACH IF NOT EXISTS ':memory:' AS laicai (READ_WRITE);";
+
+/// Columns whose text may not be a value of their type.
+const LENIENT: [&str; 2] = ["effective", "amount"];
+
 /// The statement that makes `laicai_<name>`, which gives each column of
-/// `laicai_<name>_text` its type.
+/// `laicai_<name>_text` its type. The macro lives in a database of its
+/// own, in memory and called `laicai`: nothing is saved into the user's
+/// database, which may be one opened to be read only.
+///
+/// A day that is no day of the calendar and an amount too large for its
+/// type are empty cells, so that one such row does not take the table
+/// with it; the book refuses the amount and never settles it.
 pub fn typed(table: &Table) -> String {
-    let mut sql = format!("CREATE OR REPLACE MACRO laicai_{}(journal", table.name);
+    let mut sql = format!("CREATE OR REPLACE MACRO laicai.main.{}(journal", table.name);
     if table.history {
         sql.push_str(", history := NULL");
     }
     sql.push_str(") AS TABLE SELECT ");
     for (place, (name, kind)) in table.columns.iter().enumerate() {
         let comma = if place == 0 { "" } else { ", " };
-        let _ = write!(sql, "{comma}CAST(\"{name}\" AS {kind}) AS \"{name}\"");
+        let cast = if LENIENT.contains(name) {
+            "TRY_CAST"
+        } else {
+            "CAST"
+        };
+        let _ = write!(sql, "{comma}{cast}(\"{name}\" AS {kind}) AS \"{name}\"");
     }
     let _ = write!(sql, " FROM laicai_{}_text(journal", table.name);
     if table.history {
@@ -161,7 +191,7 @@ mod entry {
 
     use duckdb::{Connection, duckdb_entrypoint_c_api};
 
-    use super::{AccountsTable, JournalTable, PostingsTable, TABLES, TransfersTable, typed};
+    use super::{AccountsTable, HOME, JournalTable, PostingsTable, TABLES, TransfersTable, typed};
 
     /// What DuckDB calls when the extension is loaded.
     #[duckdb_entrypoint_c_api(ext_name = "laicai", min_duckdb_version = "v1.2.0")]
@@ -170,6 +200,7 @@ mod entry {
         con.register_table_function::<AccountsTable>("laicai_accounts_text")?;
         con.register_table_function::<TransfersTable>("laicai_transfers_text")?;
         con.register_table_function::<PostingsTable>("laicai_postings_text")?;
+        con.execute_batch(HOME)?;
         for table in TABLES {
             con.execute_batch(&typed(table))?;
         }

@@ -27,7 +27,7 @@ pub type Row = Vec<Option<String>>;
 /// A table function: its name, its columns with their DuckDB types, and
 /// whether it takes `history`.
 pub struct Table {
-    /// The name, after `laicai_`.
+    /// The name, after `laicai.`.
     pub name: &'static str,
     /// Each column and the type it is cast to.
     pub columns: &'static [(&'static str, &'static str)],
@@ -71,7 +71,10 @@ pub const ACCOUNTS: Table = Table {
     history: false,
 };
 
-/// Every transfer the journal holds, taken or refused.
+/// Every transfer the journal holds, as it was asked for, taken or
+/// refused. `amount` is what the command said: a `post_pending` of zero
+/// means all that was reserved, and what then settled is in the
+/// postings. `at` is the time of the batch it came in.
 pub const TRANSFERS: Table = Table {
     name: "transfers",
     columns: &[
@@ -218,6 +221,7 @@ fn purpose(of: u16) -> Option<String> {
         code::DISTRIBUTED => "distributed",
         code::COMMITTED => "committed",
         code::UNFUNDED => "unfunded",
+        code::DRAWN => "drawn",
         _ => return None,
     };
     Some(name.to_owned())
