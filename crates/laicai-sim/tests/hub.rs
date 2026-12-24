@@ -375,7 +375,7 @@ proptest! {
         let text = format!("{method} {path} HTTP/1.1\r\n{name}: {value}\r\ncontent-length: {length}\r\n\r\n{body}");
         if let Parsed::Whole(request, used) = http::parse(text.as_bytes()) {
             prop_assert!(used <= text.len());
-            prop_assert_eq!(request.body.len(), length.parse::<usize>().unwrap());
+            prop_assert_eq!(request.body.len(), length.trim().parse::<usize>().unwrap());
         }
     }
 }
