@@ -7,7 +7,7 @@ use laicai_book::store::disk::{Disk, FileDisk, MemDisk, MemFiles};
 use laicai_book::{
     Account, Book, Command, Journal, Ledger, Mark, MemStorage, Opened, PagedBook, Posting, Transfer,
 };
-use laicai_core::{AccountId, CellId, TransferId};
+use laicai_core::{AccountId, CellId, Domain, TransferId};
 use std::collections::BTreeSet;
 use std::io;
 use std::sync::Arc;
@@ -406,11 +406,15 @@ fn a_real_directory_does_as_well() {
 
 /// Opens what a crash left and brings it up to the end of the journal.
 fn restart(disk: MemFiles, journal: Vec<u8>) -> (PagedBook, u64) {
+    resume(MemDisk::from(disk), journal)
+}
+
+fn resume(disk: MemDisk, journal: Vec<u8>) -> (PagedBook, u64) {
     let Opened {
         book: mut paged,
         mark,
         ..
-    } = PagedBook::open(Arc::new(MemDisk::from(disk)), SMALL).unwrap();
+    } = PagedBook::open(Arc::new(disk), SMALL).unwrap();
     let storage = MemStorage { bytes: journal };
     let (_, found) = Journal::open_from(storage, mark, None).unwrap();
     // One command to a batch here.
@@ -524,6 +528,53 @@ fn a_checkpoint_counts_from_when_it_is_published() {
         assert_eq!(found.checkpoint, published);
     }
     assert!(published.is_some());
+}
+
+/// The journal has everything, so history in an earlier format is not read
+/// but built again.
+#[test]
+fn history_from_an_earlier_release_is_built_again() {
+    let commands = history(5, 120);
+    let disk = MemDisk::default();
+    let mut paged = PagedBook::open(Arc::new(disk.clone()), SMALL).unwrap().book;
+    let (mut journal, _) = Journal::open(MemStorage::default()).unwrap();
+    for command in &commands {
+        journal.append(command).unwrap();
+        paged.execute(command).unwrap();
+        paged.settle(journal.mark()).unwrap();
+        paged.publish().unwrap();
+    }
+    // A journal that does not read has to leave history as it was: whoever
+    // wrote it can still begin from it.
+    let runs = |files: &MemFiles| {
+        let names = files.files.keys().filter(|name| name.starts_with("run-"));
+        names.cloned().collect::<BTreeSet<_>>()
+    };
+    let mut files = disk.files().clone();
+    let mut older = 0;
+    for bytes in files.files.values_mut() {
+        if bytes.starts_with(b"LCK2") {
+            let end = bytes.len() - 32;
+            bytes[..4].copy_from_slice(b"LCK1");
+            let sum = Domain::Checkpoint.hash(&bytes[..end]);
+            bytes[end..].copy_from_slice(&sum.0);
+            older += 1;
+        }
+    }
+    assert!(older > 0);
+    let before = runs(&files);
+    let disk = MemDisk::from(files.clone());
+    let opened = PagedBook::open(Arc::new(disk.clone()), SMALL).unwrap();
+    assert!(opened.outdated && opened.checkpoint.is_none());
+    drop(opened);
+    assert_eq!(disk.files().files, files.files, "nothing is touched yet");
+
+    let (again, from) = resume(disk.clone(), journal.storage().bytes.clone());
+    assert_eq!(from, 0, "from the start of the journal");
+    assert_eq!(again.check().unwrap(), Ok(()));
+    let now = runs(&disk.files());
+    assert!(!now.is_empty() && now.is_disjoint(&before), "old ones go");
+    assert_eq!(again.digest().unwrap(), paged.digest().unwrap());
 }
 
 #[test]

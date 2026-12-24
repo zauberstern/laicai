@@ -290,8 +290,8 @@ fn a_sector_lost_behind_a_later_batch_is_no_crash() {
 #[test]
 fn what_is_left_of_a_later_batch_is_not_taken_for_the_rest_of_a_torn_one() {
     let mut tried = 0;
-    // The second batch ends a byte later each time.
-    for count in 8..250 {
+    // The second batch ends about a byte later each time.
+    for count in 8..1_500 {
         let mut journal = Journal::open(MemStorage::default()).unwrap().0;
         let mut ends = Vec::new();
         for batch in [
@@ -451,25 +451,48 @@ fn zeros_where_the_journal_was_are_not_where_a_checkpoint_left_it() {
 /// hold one. Rows without an identifier could, and the book refuses them.
 #[test]
 fn a_record_that_could_pass_for_a_crash_is_not_written() {
-    let zero = Ledger(0);
-    let account = Account::new(AccountId(0), CellId(0), zero, 0);
-    let mut transfer = Transfer::new(TransferId(0), AccountId(0), AccountId(0), 0, zero, 0);
+    let command = Command::CreateTransfers {
+        now: 1,
+        transfers: vec![nothing(); 7],
+    };
+    let mut journal = Journal::open(MemStorage::default()).unwrap().0;
+    assert!(matches!(journal.append(&command), Err(JournalError::Blank)));
+    // Nothing was written, and the journal goes on.
+    journal.append(&accounts()).unwrap();
+    assert_eq!(open(&journal.storage().bytes).unwrap(), [accounts()]);
+}
+
+fn nothing() -> Transfer {
+    let mut transfer = Transfer::new(TransferId(0), AccountId(0), AccountId(0), 0, Ledger(0), 0);
     transfer.code = 0;
-    for command in [
-        Command::CreateAccounts {
-            now: 1,
-            accounts: vec![account; 40],
-        },
-        Command::CreateTransfers {
-            now: 1,
-            transfers: vec![transfer; 7],
-        },
-    ] {
+    transfer
+}
+
+/// Packing takes each field down to how far it is from the least there is,
+/// so rows that are all alike but one are nearly all zeros. That may not
+/// look like sectors that were never written either.
+#[test]
+fn packed_rows_that_are_nearly_all_zeros_do_not_pass_for_a_crash() {
+    for (rows, odd) in [(300, 0), (300, 299), (600, 256), (2_000, 1_000)] {
+        let mut transfers = vec![nothing(); rows];
+        let last = &mut transfers[odd];
+        (last.id, last.debit) = (TransferId(u128::MAX), AccountId(u128::MAX));
+        (last.amount, last.user_data) = (u128::MAX, u128::MAX);
+        let mut opened = vec![Account::new(AccountId(0), CellId(0), Ledger(0), 0); rows];
+        opened[odd] = Account::new(AccountId(u128::MAX), CellId(u32::MAX), EUR, code::CASH);
+        let commands = [
+            Command::CreateTransfers { now: 1, transfers },
+            Command::CreateAccounts {
+                now: 1,
+                accounts: opened,
+            },
+        ];
         let mut journal = Journal::open(MemStorage::default()).unwrap().0;
-        assert!(matches!(journal.append(&command), Err(JournalError::Blank)));
-        // Nothing was written, and the journal goes on.
-        journal.append(&accounts()).unwrap();
-        assert_eq!(open(&journal.storage().bytes).unwrap(), [accounts()]);
+        journal.append_all(&commands).unwrap();
+        let bytes = &journal.storage().bytes;
+        let zeros = bytes.split(|b| *b != 0).map(<[u8]>::len).max();
+        assert!(zeros < Some(256), "{zeros:?} zeros in a row");
+        assert_eq!(open(bytes).unwrap(), commands);
     }
 }
 

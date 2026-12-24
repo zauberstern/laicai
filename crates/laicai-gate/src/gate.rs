@@ -19,7 +19,7 @@
 
 use std::collections::BTreeMap;
 
-use laicai_book::{Book, Command, Ledger, PendingState, Transfer, code, journal::encode};
+use laicai_book::{Book, Command, Ledger, PendingState, Transfer, code, journal::encode_plainly};
 use laicai_core::{
     AccountId, CellId, Currency, CustodianId, Digest, Domain, InstrumentId, Money, Ppb, Rounding,
     TransferId, Units, money::div_round,
@@ -485,7 +485,10 @@ fn sealed(legs: &[Transfer]) -> Digest {
     for leg in &mut transfers {
         leg.timestamp = 0;
     }
-    Domain::ReservedLegs.hash(&encode(&Command::CreateTransfers { now: 0, transfers }))
+    Domain::ReservedLegs.hash(&encode_plainly(&Command::CreateTransfers {
+        now: 0,
+        transfers,
+    }))
 }
 
 fn resolve(legs: &[Transfer], now: u64, post: bool) -> Command {

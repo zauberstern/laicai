@@ -10,13 +10,21 @@
 //! payload`. Head body: `size: u64 | root | fresh | issued_at: u64 | sig`.
 //! A head's tag says how its `fresh` root was computed: 4 for the trie in
 //! use now, 2 for the sorted list the first archives were written with.
+//!
+//! Most of what an audit costs is the signatures. A notary going over its
+//! own archive again, at every restart, need not check those it has checked
+//! or made itself, as long as it can tell that they are the same bytes. So
+//! it may log a [`Stretch`]: how long its archive was, and the digest of
+//! all of it. See [`crate::Log::resume_vouched`]. An auditor does not take
+//! the notary's word for anything, and [`audit`] checks every head.
 
 use ed25519_dalek::VerifyingKey;
-use laicai_core::Digest;
+use laicai_core::{Digest, Domain};
 
 use crate::fresh::Freshness;
 use crate::head::{SignedHead, TreeHead};
 use crate::log::leaf;
+use crate::shared;
 use crate::tree::Tree;
 
 // No tag is one flipped bit away from another. The two roots of a log with a
@@ -51,8 +59,47 @@ pub fn write_head(out: &mut Vec<u8>, head: &SignedHead) {
     out.extend_from_slice(&head.signature);
 }
 
-/// What a clean audit found.
+/// The beginning of an archive: how much of it, and the digest of that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stretch {
+    /// How many bytes, the last of them the last of a head.
+    pub bytes: u64,
+    /// What they hash to.
+    pub digest: Digest,
+}
+
+/// The digest of an archive as it is written.
+#[derive(Clone, Debug)]
+pub struct Written {
+    hasher: blake3::Hasher,
+}
+
+impl Default for Written {
+    fn default() -> Self {
+        Self {
+            hasher: Domain::Archive.hasher(),
+        }
+    }
+}
+
+impl Written {
+    /// Goes on with what was written next.
+    pub fn add(&mut self, bytes: &[u8]) {
+        self.hasher.update(bytes);
+    }
+
+    /// Everything so far.
+    #[must_use]
+    pub fn so_far(&self) -> Stretch {
+        Stretch {
+            bytes: self.hasher.count(),
+            digest: Digest(*self.hasher.finalize().as_bytes()),
+        }
+    }
+}
+
+/// What a clean audit found.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Audit {
     /// Entries replayed.
     pub entries: u64,
@@ -130,7 +177,14 @@ fn frame(bytes: &[u8], offset: usize) -> Result<(Frame<'_>, usize), AuditError> 
 /// The frames of an archive, in order, each with its byte offset. Stops
 /// after the first frame that cannot be read.
 pub fn frames(bytes: &[u8]) -> impl Iterator<Item = Result<(usize, Frame<'_>), AuditError>> {
-    let mut at = 0;
+    frames_from(bytes, 0)
+}
+
+fn frames_from(
+    bytes: &[u8],
+    start: usize,
+) -> impl Iterator<Item = Result<(usize, Frame<'_>), AuditError>> {
+    let mut at = start;
     let mut broken = false;
     std::iter::from_fn(move || {
         if broken || at >= bytes.len() {
@@ -226,6 +280,7 @@ pub fn replay(bytes: &[u8], notary: &VerifyingKey) -> Result<(Audit, Tree), Audi
 }
 
 /// Everything an audit works out on its way, for a log that carries on.
+#[derive(Default)]
 pub(crate) struct Rebuilt {
     pub(crate) audit: Audit,
     pub(crate) tree: Tree,
@@ -234,20 +289,107 @@ pub(crate) struct Rebuilt {
 }
 
 pub(crate) fn rebuild(bytes: &[u8], notary: &VerifyingKey) -> Result<Rebuilt, AuditError> {
-    let mut tree = Tree::new();
-    let mut fresh = Freshness::default();
-    let mut keys = Vec::new();
-    let mut audit = Audit {
-        entries: 0,
-        heads: 0,
-        last: None,
+    carry_on(Rebuilt::default(), bytes, 0, notary)
+}
+
+/// [`rebuild`], without looking again at the signatures and roots of a
+/// stretch the notary has vouched for since. `vouched` reads such a word
+/// off an entry.
+///
+/// Every byte is still accounted for. Those of the stretch are what the
+/// notary had when it vouched for them, or their digest differs. The word
+/// itself is in what comes after, and that is audited from its first byte.
+/// Whenever anything about this does not add up the whole archive is
+/// audited, so what is reported about a damaged one is what [`audit`] says.
+pub(crate) fn rebuild_vouched(
+    bytes: &[u8],
+    notary: &VerifyingKey,
+    mut vouched: impl FnMut(&Digest, &[u8]) -> Option<Stretch>,
+) -> Result<(Rebuilt, Written), AuditError> {
+    let whole = |mut written: Written, done: usize| {
+        let rebuilt = rebuild(bytes, notary)?;
+        written.add(&bytes[done..]);
+        Ok((rebuilt, written))
     };
+    let mut entries = Vec::new();
+    let mut heads = Vec::new();
+    let mut stretch = None;
+    for next in frames(bytes) {
+        match next {
+            Ok((offset, Frame::Entry { key, payload })) => {
+                if let Some(said) = vouched(&key, payload)
+                    && usize::try_from(said.bytes).is_ok_and(|end| end <= offset)
+                {
+                    stretch = Some(said);
+                }
+                entries.push((offset, key, payload));
+            }
+            Ok((offset, Frame::Head { .. })) => heads.push(offset),
+            // The audit says which byte.
+            Err(_) => return whole(Written::default(), 0),
+        }
+    }
+    let Some(stretch) = stretch else {
+        return whole(Written::default(), 0);
+    };
+    let end = usize::try_from(stretch.bytes).unwrap_or(bytes.len());
+    let covered = entries.partition_point(|(offset, ..)| *offset < end);
+    let checked = heads.partition_point(|offset| *offset < end);
+    let last = heads[..checked].last().map(|at| frame(bytes, *at));
+    let Some(Ok((Frame::Head { head, .. }, after))) = last else {
+        return whole(Written::default(), 0);
+    };
+    let (written, known) = std::thread::scope(|scope| {
+        let written = scope.spawn(|| {
+            let mut written = Written::default();
+            written.add(&bytes[..end]);
+            written
+        });
+        let entries = &entries[..covered];
+        let keys: Vec<Digest> = entries.iter().map(|(_, key, _)| *key).collect();
+        let known = Rebuilt {
+            audit: Audit {
+                entries: covered as u64,
+                heads: checked as u64,
+                last: Some(head),
+            },
+            tree: Tree::of(shared(entries, |(_, key, payload)| leaf(key, payload))),
+            fresh: Freshness::of(&keys),
+            keys,
+        };
+        (written.join().expect("hashing does not panic"), known)
+    });
+    if after != end || written.so_far() != stretch {
+        return whole(written, end);
+    }
+    let Ok(rebuilt) = carry_on(known, bytes, end, notary) else {
+        return whole(written, end);
+    };
+    let mut written = written;
+    written.add(&bytes[end..]);
+    Ok((rebuilt, written))
+}
+
+/// Audits what follows the first `done` bytes of an archive, `known` being
+/// what those come to.
+fn carry_on(
+    known: Rebuilt,
+    bytes: &[u8],
+    done: usize,
+    notary: &VerifyingKey,
+) -> Result<Rebuilt, AuditError> {
+    let Rebuilt {
+        mut audit,
+        mut tree,
+        mut fresh,
+        mut keys,
+    } = known;
     // Rebuilding the tree costs a hash or two an entry. Checking a
     // signature costs thirty times that, and no signature depends on
     // another, so heads are checked a window at a time on every core.
     let mut unchecked = Vec::new();
     let mut walk = || {
-        for next in frames(bytes) {
+        for next in frames_from(bytes, done) {
             match next? {
                 (_, Frame::Entry { key, payload }) => {
                     let index = tree.push(leaf(&key, payload));

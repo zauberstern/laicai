@@ -16,7 +16,7 @@ use laicai_core::{AccountId, Digest, Domain, TransferId};
 use crate::model::{
     Account, AccountError, Ledger, PendingState, Transfer, TransferError, TransferFlags, signed,
 };
-use crate::table::{Index, Rows};
+use crate::table::{Index, Rows, shared};
 
 /// A settled movement, kept in order for reads "as of" a point in time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,7 +99,7 @@ pub enum Violation {
     /// Pending totals disagree with the open reservations.
     PendingDrift(AccountId),
     /// An account's posted totals are not the sum of the movements
-    /// recorded for it.
+    /// recorded for it, or those do not lead from the latest to the first.
     HistoryDrift(AccountId),
 }
 
@@ -163,30 +163,45 @@ struct Accounts {
 }
 
 #[derive(Clone, Debug)]
-struct Held {
+pub(crate) struct Held {
     account: Account,
     /// The last stretch in which it changed.
     touched: u32,
 }
 
-impl Accounts {
-    /// All of these, which are given in id order.
-    fn ordered(accounts: Vec<Vec<Account>>) -> Accounts {
-        let count = accounts.iter().map(Vec::len).sum();
-        let mut all = Accounts {
-            index: Index::default().another(count),
-            ..Accounts::default()
-        };
-        for account in accounts.into_iter().flatten() {
-            all.index
-                .insert(all.index.hash(account.id.0), all.rows.len());
-            all.rows.push(Held {
-                account,
-                touched: 0,
-            });
+impl From<Account> for Held {
+    fn from(account: Account) -> Held {
+        Held {
+            account,
+            touched: 0,
         }
-        all.sorted = count;
-        all
+    }
+}
+
+impl Accounts {
+    /// All of these, which are given in id order, put in place by as many
+    /// as `hands` threads.
+    fn ordered(parts: &[Vec<Held>], hands: usize) -> Accounts {
+        let empty = Index::default();
+        let entries = shared(parts.iter().collect(), hands, |part| {
+            empty.entries(part.iter().map(|held| held.account.id.0))
+        });
+        let mut sorted = 0;
+        let entries: Vec<_> = parts
+            .iter()
+            .zip(entries)
+            .map(|(part, entries)| {
+                let base = sorted;
+                sorted += part.len();
+                (base, entries)
+            })
+            .collect();
+        Accounts {
+            rows: Rows::joined(parts, hands),
+            index: empty.filled(&entries, hands),
+            sorted,
+            ..Accounts::default()
+        }
     }
 
     fn place(&self, id: AccountId) -> Option<usize> {
@@ -864,16 +879,17 @@ impl Book {
 
     /// A book as it was when a stretch of history ended.
     pub(crate) fn restored(
-        accounts: Vec<Vec<Account>>,
+        accounts: &[Vec<Held>],
         open: Vec<Transfer>,
         clock: u64,
         recorded: u64,
+        hands: usize,
     ) -> Book {
         let mut book = Book {
             clock,
             ..Book::default()
         };
-        book.accounts = Accounts::ordered(accounts);
+        book.accounts = Accounts::ordered(accounts, hands);
         book.expiries = open.iter().filter_map(due).collect();
         book.recent.base = recorded;
         book.recent.hold(open);
@@ -1001,13 +1017,16 @@ impl Book {
 
     /// The settled movements into and out of one account, newest first.
     pub fn postings_of(&self, account: AccountId) -> impl Iterator<Item = &Posting> {
-        let newest = self.accounts.get(account).map_or(0, |a| a.latest);
-        let mut link = newest;
-        core::iter::from_fn(move || {
-            let Recorded { posting, before } = self.recorded_at(link.checked_sub(1)?)?;
-            link = before[usize::from(posting.credit == account)];
-            Some(posting)
-        })
+        self.chain(account)
+    }
+
+    /// The same, for whoever wants to go on where memory ends.
+    pub(crate) fn chain(&self, account: AccountId) -> Chain<'_> {
+        Chain {
+            book: self,
+            account,
+            link: self.accounts.get(account).map_or(0, |a| a.latest),
+        }
     }
 
     /// How many movements were ever recorded.
@@ -1117,15 +1136,35 @@ impl Segment {
         self.history.iter().map(|recorded| &recorded.posting)
     }
 
-    /// The movement that many after its first.
-    pub(crate) fn posting(&self, at: usize) -> &Posting {
-        &self.history[at].posting
+    /// The movement that many after its first, and one more than the place
+    /// of the one before it for `account`.
+    pub(crate) fn movement(&self, at: usize, account: AccountId) -> (&Posting, u64) {
+        let Recorded { posting, before } = &self.history[at];
+        (posting, before[usize::from(posting.credit == account)])
     }
 
     /// Its transfers, in the order they came.
     pub(crate) fn settled(&self) -> impl Iterator<Item = &Settled> {
         let moved_on = |s: &Settled| self.ended && s.state == Some(PendingState::Open);
         self.transfers.rows.iter().filter(move |s| !moved_on(s))
+    }
+}
+
+/// One account's movements, newest first, as far back as memory goes.
+pub(crate) struct Chain<'a> {
+    book: &'a Book,
+    account: AccountId,
+    /// One more than the place of the next; zero if there is none.
+    pub(crate) link: u64,
+}
+
+impl<'a> Iterator for Chain<'a> {
+    type Item = &'a Posting;
+
+    fn next(&mut self) -> Option<&'a Posting> {
+        let recorded = self.book.recorded_at(self.link.checked_sub(1)?)?;
+        self.link = recorded.before[usize::from(recorded.posting.credit == self.account)];
+        Some(&recorded.posting)
     }
 }
 

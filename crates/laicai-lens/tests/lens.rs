@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use laicai_core::money::allocate;
 use laicai_core::{CellId, Digest, InstrumentId, IssuerId, Ppb};
 use laicai_lens::Strategy as Refreshed;
 use laicai_lens::batch::{Block, MAX_VALUE, TooLarge};
@@ -241,6 +242,94 @@ fn arb_graph() -> impl Strategy<Value = BTreeMap<InstrumentId, Node>> {
     })
 }
 
+/// Thirty leaves and then funds, each of anything numbered below it, the
+/// same thing twice included.
+fn layered(funds: Vec<Vec<(u32, i64)>>, apart: u32, issuers: u32) -> BTreeMap<InstrumentId, Node> {
+    let leaf = |i| match i % issuers {
+        29 => IssuerId::UNMAPPED,
+        issuer => IssuerId(issuer * 7),
+    };
+    let leaves = (0..30).map(|i| (inst(i * apart), Node::Leaf(leaf(i))));
+    let funds = (30..).zip(funds).map(|(i, parts)| {
+        let parts = parts
+            .into_iter()
+            .map(|(child, w)| (inst(child % i * apart), Ppb(w)))
+            .collect();
+        (inst(i * apart), Node::Fund(parts))
+    });
+    leaves.chain(funds).collect()
+}
+
+/// Works every instrument's leaves out again, one after another, and holds
+/// the graph to them.
+fn check_flattening(
+    nodes: &BTreeMap<InstrumentId, Node>,
+    workers: usize,
+) -> Result<(), TestCaseError> {
+    let graph = Graph::build_on(nodes.clone(), workers).unwrap();
+    let mut done: BTreeMap<InstrumentId, BTreeMap<IssuerId, i64>> = BTreeMap::new();
+    for (id, node) in nodes {
+        let leaves = match node {
+            Node::Leaf(issuer) => BTreeMap::from([(*issuer, Ppb::ONE.0)]),
+            Node::Fund(parts) => {
+                let mut exact: BTreeMap<IssuerId, i64> = BTreeMap::new();
+                let mut left_out = Ppb::ONE.0;
+                for (child, w) in parts {
+                    left_out -= w.0;
+                    for (issuer, share) in &done[child] {
+                        *exact.entry(*issuer).or_default() += w.0 * share;
+                    }
+                }
+                *exact.entry(IssuerId::UNMAPPED).or_default() += left_out * Ppb::ONE.0;
+                let weights: Vec<i64> = exact.values().copied().collect();
+                let shares = allocate(Ppb::ONE.0.into(), &weights).unwrap();
+                let shares = shares.into_iter().map(|s| i64::try_from(s).unwrap());
+                let shares = exact.into_keys().zip(shares);
+                shares.filter(|(_, share)| *share != 0).collect()
+            }
+        };
+        let (issuers, weights) = graph.leaves(*id);
+        let found: Vec<_> = issuers
+            .iter()
+            .copied()
+            .zip(weights.iter().copied())
+            .collect();
+        let meant: Vec<_> = leaves.iter().map(|(i, w)| (*i, *w)).collect();
+        prop_assert_eq!(found, meant, "{:?} with {} workers", id, workers);
+        done.insert(*id, leaves);
+    }
+    let reached: std::collections::BTreeSet<_> = done
+        .values()
+        .flat_map(|leaves| leaves.keys().copied())
+        .collect();
+    prop_assert!(
+        graph.slots().iter().eq(&reached),
+        "a slot for each issuer reached"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_graph_large_enough_to_share_out_is_flattened_the_same() {
+    let mut n = 1u32;
+    let mut next = || {
+        n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        n >> 7
+    };
+    // Three hundred funds of forty lines, so that levels are worth sharing.
+    let funds: Vec<Vec<(u32, i64)>> = (0..300)
+        .map(|_| {
+            (0..40)
+                .map(|_| (next() % 34, i64::from(next() % 25_000_000)))
+                .collect()
+        })
+        .collect();
+    let nodes = layered(funds, 1, 30);
+    for workers in [1, 2, 3, 8] {
+        check_flattening(&nodes, workers).unwrap();
+    }
+}
+
 #[derive(Clone, Debug)]
 enum Step {
     Trade(Vec<(u32, u32, i64)>),
@@ -347,6 +436,19 @@ proptest! {
             prop_assert_eq!(sparse.len(), rows.len(), "an issuer was yielded twice");
             prop_assert_eq!(sparse, compute_cell(Some(&held), &graph));
         }
+    }
+
+    /// Flattening is arithmetic anyone can write down in a few lines, and
+    /// says what those lines say: whatever the graph, however its
+    /// instruments are numbered, and however many threads work on it.
+    #[test]
+    fn a_flattened_graph_is_what_the_definition_says(
+        funds in proptest::collection::vec(proptest::collection::vec((any::<u32>(), 0i64..90_000_000), 0..12), 1..60),
+        apart in prop_oneof![Just(1u32), Just(70_000)],
+        issuers in 1u32..30,
+        workers in 0usize..5,
+    ) {
+        check_flattening(&layered(funds, apart, issuers), workers)?;
     }
 
     /// However the work is split across threads, the bytes that come out

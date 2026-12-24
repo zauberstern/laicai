@@ -6,7 +6,7 @@ use std::sync::Arc;
 use laicai_core::{AccountId, Digest, TransferId};
 
 use crate::book::{Book, Command, Posting, Reply, Settled, Violation};
-use crate::journal::{Mark, W};
+use crate::journal::Mark;
 use crate::model::{Account, PendingState, Transfer};
 use crate::store::disk::Disk;
 use crate::store::run::{self, Table};
@@ -34,6 +34,9 @@ pub struct Opened {
     pub mark: Mark,
     /// The digest of the checkpoint it was read from, if there was one.
     pub checkpoint: Option<Digest>,
+    /// Whether there is history of an earlier format, which is not read. It
+    /// stays until a checkpoint of this one takes its place.
+    pub outdated: bool,
 }
 
 impl From<Book> for PagedBook {
@@ -53,7 +56,7 @@ impl PagedBook {
     ///
     /// If something there is not what was written. The directory can then be moved away and built again from the journal.
     pub fn open(disk: Arc<dyn Disk>, sizes: Sizes) -> Result<Opened, StoreError> {
-        let (store, found) = Store::open(disk, sizes)?;
+        let (store, found, outdated) = Store::open(disk, sizes)?;
         let checkpoint = found.as_ref().map(|f| f.digest);
         let (mut book, mark) =
             found.map_or_else(|| (Book::new(), Mark::START), |f| (f.book, f.mark));
@@ -66,6 +69,7 @@ impl PagedBook {
             },
             mark,
             checkpoint,
+            outdated,
         })
     }
 
@@ -185,8 +189,17 @@ impl PagedBook {
         &self,
         account: AccountId,
     ) -> impl Iterator<Item = Result<Posting, StoreError>> {
-        let recent = self.book.postings_of(account).copied().map(Ok);
-        recent.chain(self.store.iter().flat_map(move |s| s.past(account)))
+        let mut recent = self.book.chain(account);
+        let mut past = None;
+        std::iter::from_fn(move || {
+            if past.is_none() {
+                if let Some(posting) = recent.next() {
+                    return Some(Ok(*posting));
+                }
+                past = Some(self.store.as_ref()?.past(account, recent.link));
+            }
+            past.as_mut()?.next()
+        })
     }
 
     /// As [`Book::credit_balance_as_of`].
@@ -223,10 +236,9 @@ impl PagedBook {
         for stretch in self.stretches() {
             for (at, p) in stretch.postings().enumerate() {
                 for account in [p.debit, p.credit] {
-                    let key = run::movement_key(account, stretch.base + at as u64);
-                    let mut value = W(Vec::new());
-                    run::write_movement(&mut value, account, p);
-                    memory.push((key.to_vec(), value.0));
+                    let (_, before) = stretch.movement(at, account);
+                    let place = stretch.base + at as u64;
+                    memory.push(run::movement_row(account, place, p, before).to_vec());
                 }
             }
         }
@@ -244,16 +256,11 @@ impl PagedBook {
             .stretches()
             .flat_map(crate::book::Segment::settled)
             .filter(|s| wanted(s))
-            .map(|s| {
-                let key = s.transfer.id.0.to_be_bytes();
-                let mut value = W(Vec::new());
-                run::write_settled(&mut value, s);
-                (key.to_vec(), value.0)
-            })
+            .map(|s| run::settled_row(s).to_vec())
             .collect();
         memory.sort_unstable();
         let rows = self.all(Table::Transfers, memory)?;
-        Ok(rows.map(|row| row.map(|(key, value)| run::settled((&key, &value)))))
+        Ok(rows.map(|row| row.map(|row| run::settled(&row))))
     }
 
     /// The transfers whose ids come before `end`, in id order. Reads no
@@ -271,22 +278,42 @@ impl PagedBook {
         self.book.digest_of(
             self.settled(|_| true)?,
             self.movements()?
-                .map(|row| row.map(|(key, value)| run::movement((&key, &value)))),
+                .map(|row| row.map(|row| run::movement(&row)))
+                .map(|row| row.map(|(account, posting, _)| (account, posting))),
         )
     }
 
     /// As [`Book::check`]. Reads all of history.
     pub fn check(&self) -> Result<Result<(), Violation>, StoreError> {
         let mut moved: BTreeMap<AccountId, (u128, u128)> = BTreeMap::new();
+        // A statement goes from movement to movement and not through this
+        // table, so each has to name the one before it here.
+        let mut last = None;
+        let ends_at = |last: Option<(AccountId, u64)>| {
+            last.filter(|(id, end)| self.account(*id).is_none_or(|a| a.latest != *end))
+        };
         for row in self.movements()? {
-            let (key, value) = row?;
-            let (account, p) = run::movement((&key, &value));
+            let row = row?;
+            let (account, p, before) = run::movement(&row);
+            if last.is_none_or(|(id, _)| id != account) {
+                if let Some((broken, _)) = ends_at(last) {
+                    return Ok(Err(Violation::HistoryDrift(broken)));
+                }
+                last = Some((account, 0));
+            }
+            if last != Some((account, before)) {
+                return Ok(Err(Violation::HistoryDrift(account)));
+            }
+            last = Some((account, run::place(&row) + 1));
             let of = moved.entry(account).or_default();
             if p.credit == account {
                 of.1 += p.amount;
             } else {
                 of.0 += p.amount;
             }
+        }
+        if let Some((broken, _)) = ends_at(last) {
+            return Ok(Err(Violation::HistoryDrift(broken)));
         }
         Ok(self.book.check_given(&moved))
     }

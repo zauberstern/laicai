@@ -77,16 +77,29 @@ Since then:
   it (`LCJ4`). Journals in the earlier formats are read and carried on. Do not open a new
   journal with an older build: it would take the new frames for a torn
   tail and cut them off.
-- Large batches in the journal are packed by column, which takes about a
-  sixth of the space.
+- Batches of eight or more in the journal are packed to the bit, which takes
+  about a tenth of the space. A journal packed by column, as they were for a
+  while, is read and carried on. An older build refuses the new one.
+- History on disk is packed the same way and takes a third less, and a
+  statement of one account follows links from movement to movement: 7 µs
+  where it was 26. The first start with `--history` after this upgrade
+  builds the directory again from the journal and says so. It needs room
+  for both until it is done.
+- The signed log records its own digest every 2,048 entries. A restart that
+  finds the file unchanged up to there does not check its signatures
+  again, which for 200,000 answers takes 0.2 s in place of 5. Any change
+  to the file is found as before.
+- A restart puts the accounts in place on every core, and so does the
+  look-through with the graph of funds, which is six times as fast.
+- `laicai serve` answers one agent at a time a quarter faster: a thread
+  that was just busy looks for more work for a moment before it sleeps.
 - The race runs on real payments too, with laicai behind a socket and with
   account statements timed.
 - `serve --history <dir>` keeps settled history on disk: sorted files of
   checksummed pages, merged in the background, and a checkpoint the signed
   log names. The time and memory the book needs to come back then follow
-  the number of accounts and not the length of history. The signed log is
-  still audited whole at every restart. Without the flag nothing changes. The files
-  are derived from the journal and can be deleted.
+  the number of accounts and not the length of history. Without the flag nothing
+  changes. The files are derived from the journal and can be deleted.
 - The `state` digest that `check-journal` and `check-office` print is
   computed differently, so that it can be read from disk in one pass. Do
   not compare one with a digest printed by an older build.

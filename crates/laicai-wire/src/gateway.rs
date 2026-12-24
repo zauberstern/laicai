@@ -20,7 +20,7 @@ use laicai_gate::{
     self as gate, Doubt, Event, Finding, Proposal, Reserved, Route, Second, Security, chart,
 };
 use laicai_lens::{ChangeSet, CostModel, Exposures, Strategy};
-use laicai_seal::archive::{self, AuditError, Frame};
+use laicai_seal::archive::{self, AuditError, Frame, Stretch, Written};
 use laicai_seal::claims::{self, Fact};
 use laicai_seal::{Log, Notary, Receipt};
 use serde_json::{Value, json};
@@ -100,6 +100,12 @@ pub struct Gateway {
     config: gate::Config,
     log: Log,
     archive: Vec<u8>,
+    /// The digest of the archive from its beginning, up to `hashed` bytes
+    /// into what is in `archive`.
+    written: Written,
+    hashed: usize,
+    /// Entries in the log when it last recorded that digest.
+    summed: u64,
     vault: Vault,
     memos: BTreeMap<TransferId, Handle>,
     /// Handles of notices, by client and place in the client's file.
@@ -138,20 +144,35 @@ fn books_key() -> Digest {
     Domain::Receipt.hash_parts(&[&0u32.to_le_bytes(), b"books"])
 }
 
+/// How many entries the log takes before it records its own digest again. A
+/// restart checks the signatures of about this many; at some fifteen
+/// millionths of a second each, that is not noticed.
+const SUM_EVERY: u64 = 2048;
+
 /// The last journal position an archive records. Audit the archive first:
 /// this reads what it says and does not ask who said it.
 pub fn last_position(archive: &[u8]) -> Option<Position> {
-    position_of(&books_events(archive).last()?)
+    position_of(&serde_json::from_slice(books_events(archive).last()?).ok()?)
 }
 
-fn books_events(archive: &[u8]) -> impl Iterator<Item = Value> {
+fn books_events(archive: &[u8]) -> impl Iterator<Item = &[u8]> {
     let books = books_key();
     archive::frames(archive)
         .flatten()
         .filter_map(move |(_, frame)| match frame {
-            Frame::Entry { key, payload } if key == books => serde_json::from_slice(payload).ok(),
+            Frame::Entry { key, payload } if key == books => Some(payload),
             _ => None,
         })
+}
+
+/// The digest of the log so far, where one of its entries records it.
+fn stretch_of(payload: &[u8]) -> Option<Stretch> {
+    memchr::memmem::find(payload, br#""log":"#)?;
+    let event: Value = serde_json::from_slice(payload).ok()?;
+    Some(Stretch {
+        bytes: event["log"]["bytes"].as_u64()?,
+        digest: digest_of(event["log"]["digest"].as_str()?)?,
+    })
 }
 
 fn position_of(event: &Value) -> Option<Position> {
@@ -229,6 +250,9 @@ impl Gateway {
             config: gate::Config::default(),
             log: Log::new(Notary::from_seed(&keys.notary)),
             archive: Vec::new(),
+            written: Written::default(),
+            hashed: 0,
+            summed: 0,
             vault: Vault::default(),
             memos: BTreeMap::new(),
             filed: BTreeMap::new(),
@@ -307,6 +331,8 @@ impl Gateway {
     /// Hands over the archive bytes written since the last call, for a host
     /// that stores them as it goes.
     pub fn take_archive(&mut self) -> Vec<u8> {
+        self.sum_up();
+        self.hashed = 0;
         std::mem::take(&mut self.archive)
     }
 
@@ -316,13 +342,37 @@ impl Gateway {
     /// must check out in full. Do it before [`Gateway::resume_book`],
     /// which asks the log who proposed what is still waiting.
     ///
+    /// Signatures the log has vouched for since are not checked again, as
+    /// long as every byte is the one it was ([`Log::resume_vouched`]).
+    ///
     /// # Errors
     ///
     /// Whatever the audit of the archive found.
     pub fn resume_log(&mut self, archive: &[u8]) -> Result<u64, AuditError> {
-        let entries = self.log.resume(archive)?;
-        for event in books_events(archive) {
-            self.vouched = position_of(&event);
+        let books = books_key();
+        let (mut seen, mut summed) = (0, 0);
+        let (entries, written) = self.log.resume_vouched(archive, |key, payload| {
+            seen += 1;
+            let found = (*key == books).then(|| stretch_of(payload)).flatten();
+            if found.is_some() {
+                summed = seen;
+            }
+            found
+        })?;
+        (self.written, self.summed) = (written, summed);
+        let mut last = None;
+        for payload in books_events(archive) {
+            last = Some(payload);
+            let news = [&b"\"adopted\""[..], b"\"history\""];
+            if !news
+                .iter()
+                .any(|word| memchr::memmem::find(payload, word).is_some())
+            {
+                continue;
+            }
+            let Ok(event) = serde_json::from_slice::<Value>(payload) else {
+                continue;
+            };
             if event["adopted"] == true {
                 self.histories = [None; 2];
             }
@@ -330,6 +380,9 @@ impl Gateway {
                 self.histories = [Some(named), self.histories[0]];
             }
         }
+        self.vouched = last
+            .and_then(|payload| serde_json::from_slice(payload).ok())
+            .and_then(|event| position_of(&event));
         self.recall(archive);
         Ok(entries)
     }
@@ -347,20 +400,23 @@ impl Gateway {
         self.position = Some(position);
         let news = self.vouched != Some(position);
         let history = self.books().published();
-        if news || dropped > 0 || !self.names(history) {
+        if news || dropped > 0 || !self.names(history) || self.sum_due() {
             self.record_position(position, dropped, adopted && news);
         }
     }
 
     /// Puts the journal's position on the record, if commands were applied
-    /// since it last was. A host calls this last before it takes the archive
+    /// since it last was, and now and then the log's own digest. A host
+    /// calls this last before it takes the archive
     /// and the commands of one flush, and stores the commands first: the
     /// signed position then says that every one of them was on the disk.
     ///
     /// Does nothing for a deployment that does not keep both files.
     pub fn vouch(&mut self) {
         if let Some(position) = self.position
-            && (self.vouched != Some(position) || !self.names(self.books().unpublished()))
+            && (self.vouched != Some(position)
+                || !self.names(self.books().unpublished())
+                || self.sum_due())
         {
             self.record_position(position, 0, false);
         }
@@ -397,6 +453,18 @@ impl Gateway {
         Ok(())
     }
 
+    /// Whether the log has grown enough since it last recorded its digest.
+    fn sum_due(&self) -> bool {
+        self.log.len() - self.summed >= SUM_EVERY
+    }
+
+    /// The digest of the whole log up to here.
+    fn sum_up(&mut self) -> Stretch {
+        self.written.add(&self.archive[self.hashed..]);
+        self.hashed = self.archive.len();
+        self.written.so_far()
+    }
+
     fn record_position(&mut self, position: Position, dropped: usize, adopted: bool) {
         let mut event = json!({
             "event": "books", "commands": position.commands, "chain": position.chain.to_hex(),
@@ -415,6 +483,11 @@ impl Gateway {
         if let Some(checkpoint) = history.filter(|_| !self.names(history)) {
             event["history"] = json!(checkpoint.to_hex());
             self.histories = [history, self.histories[0]];
+        }
+        if self.sum_due() {
+            let so_far = self.sum_up();
+            event["log"] = json!({ "bytes": so_far.bytes, "digest": so_far.digest.to_hex() });
+            self.summed = self.log.len();
         }
         self.write_down(books_key(), &event);
         archive::write_head(&mut self.archive, &self.log.sign(self.now));
