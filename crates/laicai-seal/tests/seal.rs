@@ -265,6 +265,55 @@ fn claims_are_read_in_both_number_cultures() {
 }
 
 #[test]
+fn an_amount_that_looks_like_a_year_is_still_an_amount() {
+    for text in [
+        "2000 EUR",
+        "EUR 2000",
+        "€ 1950",
+        "$2024",
+        "2000 Euro",
+        "2000 euro",
+        "2000 US$",
+        "2000 Dollar",
+        "2000 EUR.",
+    ] {
+        assert_eq!(claims::unsupported(text, &[]).len(), 1, "{text}");
+    }
+    let paid = [Fact {
+        value: Decimal::new(2000, 0),
+        kind: Kind::Money(Currency::EUR),
+    }];
+    assert_eq!(claims::unsupported("2000 EUR in 2024", &paid), []);
+    assert_eq!(claims::unsupported("2000 USD", &paid).len(), 1);
+    // The currency belongs to the amount before it, and the year is a year.
+    assert_eq!(claims::unsupported("paid 2000 EUR 2024", &paid), []);
+}
+
+#[test]
+fn a_year_before_an_amount_is_still_a_year() {
+    let paid = [Fact {
+        value: Decimal::new(500, 0),
+        kind: Kind::Money(Currency::EUR),
+    }];
+    for text in [
+        "In 2024 EUR 500 were paid",
+        "Im Jahr 2024 € 500",
+        "2024/2025 EUR 500",
+        "500 EUR 2024",
+    ] {
+        assert_eq!(claims::unsupported(text, &paid), [], "{text}");
+    }
+    // In a document either could be meant, and a guess would be booked.
+    for text in ["gross 2024 USD", "gross USD 2024"] {
+        assert_eq!(claims::amounts(text), [], "{text}");
+    }
+    let text = "brutto 2024 EUR 330,00";
+    let found = claims::amounts(text);
+    assert_eq!(found.len(), 1);
+    assert_eq!(&text[found[0].span.clone()], "EUR 330,00");
+}
+
+#[test]
 fn identifiers_dates_and_years_are_not_quantities() {
     let text = "ISIN DE0005140008, Q3 2025, booked 2025-12-31 on 1.1.26, form W-8BEN.";
     assert_eq!(claims::check(text, &[]), vec![]);

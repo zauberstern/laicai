@@ -21,7 +21,8 @@
 //! back almost any number by coincidence.
 //!
 //! Identifiers and years are skipped on purpose: they are not quantities,
-//! and flagging them would teach operators to ignore the flags. Dates are
+//! and flagging them would teach operators to ignore the flags. A number
+//! beside a currency is an amount, whatever year it looks like. Dates are
 //! found separately by [`dates`], for a caller that knows which dates it
 //! served.
 
@@ -238,10 +239,12 @@ pub struct Amount {
 ///
 /// This is for reading a document, where a wrong guess becomes a booking.
 /// `1.234 EUR` is a thousand to a German and a little over one to an
-/// American, so it is left out, and whoever needed it finds it missing.
+/// American, so it is left out, and whoever needed it finds it missing. So
+/// is `2024 USD`, which a table may mean as a year and a heading.
 pub fn amounts(text: &str) -> Vec<Amount> {
     tokens(text)
         .into_iter()
+        .filter(|token| !token.like_a_year)
         .filter_map(|token| match (token.wants, token.readings.as_slice()) {
             (Wants::Money(currency), [only]) => Some(Amount {
                 span: token.span,
@@ -313,6 +316,8 @@ struct Token {
     span: Range<usize>,
     readings: Vec<Reading>,
     wants: Wants,
+    /// An amount, by its currency, that could be a year all the same.
+    like_a_year: bool,
 }
 
 fn tokens(text: &str) -> Vec<Token> {
@@ -356,7 +361,10 @@ fn tokens(text: &str) -> Vec<Token> {
         let unit = unit_after(text, j);
         let (scale, unit_end) = (unit.scale, unit.end);
         let glued = unit_end == j && b.get(j).is_some_and(|c| is_word(*c) || *c == b'-');
-        if glued || is_date(body) || is_year(body, scale, unit_end != j) {
+        let like_a_year = is_year(body, scale, unit_end != j);
+        let taken = out.last().map_or(0, |t: &Token| t.span.end);
+        let year = like_a_year && !has_currency(text, start, j, taken);
+        if glued || is_date(body) || year {
             i = j.max(i + 1);
             while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'-') {
                 i += 1;
@@ -396,6 +404,7 @@ fn tokens(text: &str) -> Vec<Token> {
                 span: start..end,
                 readings,
                 wants,
+                like_a_year,
             });
         }
         i = end.max(j);
@@ -471,12 +480,16 @@ fn unit_after(text: &str, j: usize) -> Unit {
 const SPACES: [char; 3] = [' ', '\u{a0}', '\u{202f}'];
 
 /// How people write a currency next to an amount.
-const CURRENCY_WORDS: [(&str, Currency); 9] = [
+const CURRENCY_WORDS: [(&str, Currency); 13] = [
     ("€", Currency::EUR),
     ("Euro", Currency::EUR),
+    ("Euros", Currency::EUR),
+    ("euro", Currency::EUR),
     ("euros", Currency::EUR),
     ("$", Currency::USD),
+    ("US$", Currency::USD),
     ("US-Dollar", Currency::USD),
+    ("Dollar", Currency::USD),
     ("dollars", Currency::USD),
     ("£", Currency::GBP),
     ("Franken", Currency::CHF),
@@ -678,7 +691,21 @@ fn is_date(body: &str) -> bool {
         && matches!(parts[2].len(), 2 | 4)
 }
 
-/// A bare four-digit integer between 1900 and 2100 with no unit is a year.
+/// Whether a number that could be a year, at `start..end`, has a currency of
+/// its own. In `2024 EUR 500` the currency goes with what follows it, and in
+/// `5 EUR 2024` with the number before, which ends at `taken`.
+fn has_currency(text: &str, start: usize, end: usize, taken: usize) -> bool {
+    if let Some((_, after)) = currency_after(text, end) {
+        let next = text[after..].trim_start_matches(SPACES);
+        let digits = next.find(|c: char| !c.is_ascii_digit() && !matches!(c, '.' | ',' | '\''));
+        let number = next[..digits.unwrap_or(next.len())].trim_end_matches(['.', ',']);
+        return number.is_empty() || is_year(number, 0, false);
+    }
+    currency_before(text, start).is_some_and(|(_, from)| from >= taken)
+}
+
+/// A bare four-digit integer between 1900 and 2100 with no unit is a year,
+/// unless it [has a currency](has_currency).
 fn is_year(body: &str, scale: i32, has_unit: bool) -> bool {
     !has_unit
         && scale == 0
