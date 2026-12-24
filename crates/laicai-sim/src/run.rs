@@ -1631,7 +1631,11 @@ fn worth(units: &Value, cents: i128) -> Option<String> {
     let micro: i128 = format!("{whole}{part}").parse().ok()?;
     let value =
         laicai_core::money::div_round(micro * cents, 1_000_000, laicai_core::Rounding::HalfEven);
-    Some(format!("{}.{:02}", value / 100, value % 100))
+    // A sale dated before the purchase it sells from leaves the days
+    // between with fewer than no units.
+    let sign = if value < 0 { "-" } else { "" };
+    let value = value.abs();
+    Some(format!("{sign}{}.{:02}", value / 100, value % 100))
 }
 
 /// How many entries a log holds.
@@ -1656,8 +1660,10 @@ fn file_opening(kind: &str, reference: u64, day: &str) -> String {
 fn holdings_file(kept: &[Value], reference: u64, off: Option<usize>) -> String {
     let mut file = file_opening("535", reference, ":98A::STAT//20260104");
     for (n, position) in kept.iter().enumerate() {
+        let held = position["units"].as_str().unwrap_or("0");
         let units = if off == Some(n) {
-            "1,5".to_owned()
+            // One and a half, unless that is what is held.
+            if held == "1.500000" { "2,5" } else { "1,5" }.to_owned()
         } else {
             position["units"].as_str().unwrap_or("0").replace('.', ",")
         };
