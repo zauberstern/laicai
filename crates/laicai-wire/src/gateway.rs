@@ -32,7 +32,11 @@ use crate::world::World;
 
 mod analysis;
 mod custody;
+mod daily;
 mod evidence;
+mod inbox;
+pub use inbox::{Priced, Received, Taken};
+pub(crate) use inbox::{is_prices_entry, prices_logged};
 mod outside;
 mod overview;
 mod plan;
@@ -113,6 +117,11 @@ pub struct Gateway {
     scrubber: Scrubber,
     pseudonyms: [u8; 32],
     exposures: Exposures,
+    /// Each client's days and the return linked from them, as far as
+    /// anyone has asked.
+    values: laicai_lens::chain::Chain,
+    /// What those days were made from, to tell what has changed since.
+    seen: BTreeMap<CellId, daily::Seen>,
     /// The holdings the exposure view has been told of, per cell.
     applied: BTreeMap<CellId, BTreeMap<InstrumentId, i128>>,
     /// Reservations waiting for a person, per cell.
@@ -120,6 +129,15 @@ pub struct Gateway {
     /// Proposals an earlier run logged, until the book is resumed and says
     /// which of them are still open.
     recalled: BTreeMap<(CellId, u64), Value>,
+    /// Who the log says approved a proposal first, where it takes two.
+    firsts: BTreeMap<(CellId, u64), String>,
+    /// The banks' files this run has filed, and those the log says came,
+    /// by digest.
+    received: BTreeSet<Digest>,
+    /// The banks' movements that were proposed, each with the proposal
+    /// that is of it.
+    proposed_from: BTreeMap<Digest, u64>,
+    logged_files: BTreeSet<Digest>,
     /// Every agent another vendor's server has ever told something, by
     /// name: neither a new token, another client nor a restart makes it
     /// forget.
@@ -193,10 +211,31 @@ fn unreadable(_: StoreError) -> Refusal {
     Refusal("the books could not be read".into())
 }
 
+/// Whether two logins name one person: a name is a name whatever its
+/// capitals and the blanks around it.
+fn same_person(one: &str, other: &str) -> bool {
+    one.trim().to_lowercase() == other.trim().to_lowercase()
+}
+
+/// What became of a person's decision.
+enum Settled {
+    Posted,
+    Declined,
+    /// It takes two people, and this was the first.
+    FirstOfTwo,
+}
+
+/// The kind of log entry a decision leaves, and how it names a first
+/// approval of two.
+const DECISION: &[u8] = b"decision";
+const FIRST_OF_TWO: &str = "first_of_two";
+
 /// A reservation, and what its reviewer is shown.
 struct Waiting {
     held: Held,
     brief: Value,
+    /// Who approved it first, where it takes two.
+    first: Option<String>,
 }
 
 enum Held {
@@ -259,9 +298,15 @@ impl Gateway {
             scrubber,
             pseudonyms: keys.pseudonyms,
             exposures: Exposures::new(),
+            values: laicai_lens::chain::Chain::new(),
+            seen: BTreeMap::new(),
             applied: BTreeMap::new(),
             reserved: BTreeMap::new(),
             recalled: BTreeMap::new(),
+            received: BTreeSet::new(),
+            firsts: BTreeMap::new(),
+            proposed_from: BTreeMap::new(),
+            logged_files: BTreeSet::new(),
             told_outside: BTreeSet::new(),
             now: 0,
             pin,
@@ -522,7 +567,17 @@ impl Gateway {
     pub fn waiting(&self, cell: CellId) -> Vec<Value> {
         self.reserved
             .get(&cell)
-            .map(|open| open.values().map(|w| w.brief.clone()).collect())
+            .map(|open| {
+                open.values()
+                    .map(|w| {
+                        let mut brief = w.brief.clone();
+                        if let Some(first) = &w.first {
+                            brief["first_approval_by"] = json!(first);
+                        }
+                        brief
+                    })
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -561,17 +616,27 @@ impl Gateway {
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
         let mut event = json!({
             "event": "decision", "cell": cell.0, "reservation": id, "by": by, "reviewed": reviewed, "at": self.now,
-            "decision": match (&outcome, post) {
-                (Err(_), _) => "denied",
-                (Ok(()), true) => "posted",
-                (Ok(()), false) => "declined",
+            "decision": match &outcome {
+                Err(_) => "denied",
+                Ok(Settled::Posted) => "posted",
+                Ok(Settled::Declined) => "declined",
+                Ok(Settled::FirstOfTwo) => FIRST_OF_TWO,
             },
         });
         if let Err(refusal) = &outcome {
             event["reason"] = json!(refusal.0.chars().take(MAX_REASON).collect::<String>());
         }
-        self.record(cell, b"decision", &event);
-        outcome
+        self.record(cell, DECISION, &event);
+        outcome.map(|_| ())
+    }
+
+    /// Whether reservation `id` of `cell` has one person's approval and
+    /// waits for another's.
+    pub fn awaits_second(&self, cell: CellId, id: u64) -> bool {
+        self.reserved
+            .get(&cell)
+            .and_then(|open| open.get(&id))
+            .is_some_and(|w| w.first.is_some() && w.held.is_open(self.book()))
     }
 
     fn resolve(
@@ -581,18 +646,49 @@ impl Gateway {
         approver: &Actor,
         reviewed: bool,
         post: bool,
-    ) -> Result<(), Refusal> {
-        let held = self
+    ) -> Result<Settled, Refusal> {
+        let waiting = self
             .reserved
             .get(&cell)
             .and_then(|open| open.get(&id))
-            .map(|w| &w.held)
             .ok_or_else(|| Refusal(format!("no reservation {id}")))?;
         let now = self.book().clock();
-        let command = match (held, post) {
+        let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
+        let command = match (&waiting.held, post) {
             (Held::Known(reserved), true) => {
-                gate::approve(&self.policy, reserved, approver, reviewed, now)
-                    .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?
+                let command = gate::approve(&self.policy, reserved, approver, reviewed, now)
+                    .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?;
+                // Where it takes two, the first approval books nothing
+                // and the second has to be someone else's.
+                if let Some(why) = waiting.brief["second_person"].as_str() {
+                    match &waiting.first {
+                        Some(first) if same_person(first, by) => {
+                            return Err(Refusal(format!(
+                                "not allowed: {why}, so a second person has to approve, and you were the first"
+                            )));
+                        }
+                        Some(_) => {}
+                        // An approval of what the book no longer
+                        // holds would be an approval of nothing.
+                        None if !reserved.is_open(self.book()) => {
+                            return Err(Refusal(format!(
+                                "reservation {id} has lapsed; it can only be declined"
+                            )));
+                        }
+                        None => {
+                            let by = by.clone();
+                            if let Some(waiting) = self
+                                .reserved
+                                .get_mut(&cell)
+                                .and_then(|open| open.get_mut(&id))
+                            {
+                                waiting.first = Some(by);
+                            }
+                            return Ok(Settled::FirstOfTwo);
+                        }
+                    }
+                }
+                command
             }
             (Held::Known(reserved), false) => reserved.decline(now),
             (Held::Unexplained(_), true) => {
@@ -610,7 +706,11 @@ impl Gateway {
             )));
         }
         self.reserved.entry(cell).or_default().remove(&id);
-        Ok(())
+        Ok(if post {
+            Settled::Posted
+        } else {
+            Settled::Declined
+        })
     }
 
     /// Every command the gateway applied to the book since the last call, in
@@ -753,7 +853,7 @@ impl Gateway {
         let question = canon::to_string(args)
             .map_err(|_| Refusal("arguments must be canonical JSON: no floats".into()))?;
         let mut data = match tool {
-            Tool::Nav => self.nav()?,
+            Tool::Nav => self.nav(args)?,
             Tool::Exposure => self.exposure(args)?,
             Tool::Transactions => self.transactions(args)?,
             Tool::ProposeBooking => self.propose(args)?,
@@ -764,7 +864,7 @@ impl Gateway {
             Tool::Calculate => self.calculate(args)?,
             Tool::ReadDocument => self.read_document(args)?,
             Tool::RunPlan => self.run_plan(args)?,
-            Tool::Custody => self.custody()?,
+            Tool::Custody => self.custody(args)?,
             Tool::Reconcile => self.reconcile(args)?,
             Tool::PrivateAssets => self.private_assets()?,
             Tool::Overview => self.overview()?,
@@ -826,6 +926,20 @@ impl Gateway {
             .map_err(|_| Refusal(format!("{of} is too large to value")))
     }
 
+    /// What `units` of a security called `name` are worth at `price`, in
+    /// this session's reporting currency.
+    fn valued(&self, name: &str, units: i128, price: Money) -> Result<Money, Refusal> {
+        let value = units
+            .checked_mul(price.minor())
+            .map(|v| laicai_core::money::div_round(v, Units::ONE.0, Rounding::HalfEven))
+            .ok_or_else(|| Refusal(format!("{name} is too large to value")))?;
+        let value = self.in_base(Money::from_minor(value, price.currency()), name)?;
+        if value.minor().unsigned_abs() > laicai_lens::view::MAX_HOLDING.unsigned_abs() {
+            return Err(Refusal(format!("{name} is too large to value")));
+        }
+        Ok(value)
+    }
+
     fn holdings(&self) -> Result<Vec<(InstrumentId, i128, Money)>, Refusal> {
         self.holdings_of(self.session.grant.cell)
     }
@@ -852,24 +966,15 @@ impl Gateway {
             if units == 0 {
                 continue;
             }
-            let value = units
-                .checked_mul(inst.price.minor())
-                .map(|v| laicai_core::money::div_round(v, Units::ONE.0, Rounding::HalfEven))
-                .ok_or_else(|| Refusal(format!("{} is too large to value", inst.name)))?;
-            let value =
-                self.in_base(Money::from_minor(value, inst.price.currency()), &inst.name)?;
-            if value.minor().unsigned_abs() > laicai_lens::view::MAX_HOLDING.unsigned_abs() {
-                return Err(Refusal(format!("{} is too large to value", inst.name)));
-            }
+            let value = self.valued(&inst.name, units, inst.price)?;
             held.push((id, units, value));
         }
         Ok(held)
     }
 
-    fn nav(&mut self) -> Result<Value, Refusal> {
-        let base = self.base();
-        // Cash in every currency the client holds, not only the one they
-        // report in.
+    /// Cash in every currency the client holds, not only the one they
+    /// report in, as the book has it now.
+    fn cash_now(&self) -> Result<i128, Refusal> {
         let mut cash = 0;
         for account in self
             .book()
@@ -885,11 +990,38 @@ impl Gateway {
             let held = Money::from_minor(account.credit_balance(), currency);
             cash += self.in_base(held, &format!("cash in {currency}"))?.minor();
         }
-        let mut total = cash;
+        Ok(cash)
+    }
+
+    fn nav(&mut self, args: &Value) -> Result<Value, Refusal> {
+        let (top, skip) = page(args, 25)?;
+        let base = self.base();
+        // Either what the book and the prices say now, or what they say
+        // of the close of one day.
+        let on = match args.get("on") {
+            None | Some(Value::Null) => None,
+            Some(day) => Some(
+                day.as_str()
+                    .and_then(parse_date)
+                    .ok_or_else(|| Refusal("`on` must be a date, yyyy-mm-dd".into()))?,
+            ),
+        };
+        let (cash, mut held, oldest_price) = match on {
+            None => (self.cash_now()?, self.holdings()?, None),
+            Some(day) => {
+                let moves = self.moves(self.session.grant.cell)?;
+                let worth = self.worth(&moves, day)?;
+                (worth.cash, worth.held, worth.oldest_price)
+            }
+        };
+        // The largest first, so that a short answer is the part that
+        // matters, and in the same order every time it is asked.
+        held.sort_by_key(|(id, _, value)| (core::cmp::Reverse(value.minor().abs()), *id));
+        let holdings: i128 = held.iter().map(|(_, _, value)| value.minor()).sum();
+        let count = held.len();
         let mut positions = Vec::new();
-        for (id, units, value) in self.holdings()? {
+        for (id, units, value) in held.into_iter().skip(skip).take(top) {
             let inst = &self.world.instruments[&id];
-            total += value.minor();
             self.session
                 .facts
                 .extend([Fact::from(Units(units)), Fact::from(value)]);
@@ -898,17 +1030,25 @@ impl Gateway {
                 "units": Units(units).to_string(), "value": amount(value),
             }));
         }
-        let (cash, total) = (
-            Money::from_minor(cash, base),
-            Money::from_minor(total, base),
-        );
+        let figures = [cash, holdings, cash + holdings].map(|m| Money::from_minor(m, base));
+        self.session.facts.extend(figures.map(Fact::from));
         self.session
             .facts
-            .extend([Fact::from(cash), Fact::from(total)]);
-        Ok(json!({
-            "nav": amount(total), "cash": amount(cash), "currency": base.code(),
-            "positions": positions, "as_of": self.book().clock(),
-        }))
+            .extend(i64::try_from(count).map(Fact::from));
+        let mut out = json!({
+            "nav": amount(figures[2]), "cash": amount(figures[0]),
+            "holdings": amount(figures[1]), "currency": base.code(),
+            "held": count, "positions": positions, "as_of": self.book().clock(),
+        });
+        if let Some(day) = on {
+            self.session.dates.insert(day);
+            out["on"] = json!(date(day));
+            if let Some(priced) = oldest_price {
+                self.session.dates.insert(priced);
+                out["oldest_price"] = json!(date(priced));
+            }
+        }
+        Ok(out)
     }
 
     fn exposure(&mut self, args: &Value) -> Result<Value, Refusal> {
@@ -940,9 +1080,13 @@ impl Gateway {
         self.applied.insert(cell, now);
         let base = self.base();
         let rows = self.exposures.top(cell, top + 1);
-        let total: i128 = self.exposures.cell(cell).map_or(0, |m| {
-            m.values().map(|v| laicai_lens::view::to_minor(*v)).sum()
-        });
+        // The whole is rounded once. Rounding each issuer and adding them
+        // up drifts from it by the cents a fund's look-through splits.
+        let total = laicai_lens::view::to_minor(
+            self.exposures
+                .cell(cell)
+                .map_or(0, |m| m.values().copied().sum()),
+        );
         let share = |v: i128| analysis::share(v, total);
         let unmapped = self
             .exposures
@@ -1097,6 +1241,115 @@ impl Gateway {
         // What another vendor's server said is a stranger's text, and
         // nobody can tell which of the agent's thoughts it is behind.
         let mut steered = self.told_outside.contains(&self.session.grant.agent);
+        steered |= self.sources(args)?;
+        let mut doubts = Vec::new();
+        let mut movement = None;
+        if let Some(evidence) = args.get("evidence") {
+            let grounding = self.ground(&args["reading"], evidence, self.custodian(args)?)?;
+            if !grounding.contradicted.is_empty() {
+                return Ok(json!({ "status": "refused", "findings": grounding.contradicted }));
+            }
+            doubts = grounding.doubts;
+            movement = grounding.movement;
+            steered = true;
+        }
+        let paid = self.where_paid(args)?;
+        let proposal = Proposal {
+            id,
+            cell: self.session.grant.cell,
+            at: self.custodian(args)?,
+            by: self.session.agent.clone(),
+            reading,
+            second_reading,
+            steered_by_untrusted: steered,
+            doubts,
+        };
+        match gate::check(self.book(), &self.securities(), &self.config, proposal) {
+            Err(refused) => {
+                Ok(json!({ "status": "refused", "findings": describe(&refused.findings) }))
+            }
+            Ok(checked) => {
+                let findings = describe(checked.findings());
+                let legs = checked.transfers().len();
+                let route = match checked.route() {
+                    Route::Routine => "routine",
+                    Route::Review => "review",
+                };
+                if let Some(refused) = self.open_for(&checked)? {
+                    return Ok(refused);
+                }
+                let (command, reserved) = checked.reserve(self.book().clock());
+                let reply = self.execute(command).map_err(unreadable)?;
+                if !reply.transfer_errors.is_empty() {
+                    let why: Vec<String> = reply
+                        .transfer_errors
+                        .iter()
+                        .map(|(_, e)| format!("the book refused a leg: {e:?}"))
+                        .collect();
+                    return Ok(json!({ "status": "refused", "findings": why }));
+                }
+                let mut findings = findings;
+                let mut brief = json!({
+                    "reservation": id, "proposed_by": self.session.grant.agent, "route": route,
+                    "legs": legs, "reading": args["reading"],
+                    "shaped_by_untrusted_text": steered,
+                });
+                self.for_the_reviewers(id, &mut brief, &mut findings, movement, paid);
+                brief["findings"] = json!(findings);
+                self.log_proposal(id, &reserved, &brief);
+                let held = Held::Known(Box::new(reserved));
+                self.reserved
+                    .entry(self.session.grant.cell)
+                    .or_default()
+                    .insert(
+                        id,
+                        Waiting {
+                            held,
+                            brief,
+                            first: None,
+                        },
+                    );
+                Ok(
+                    json!({ "status": "reserved", "route": route, "findings": findings, "legs": legs, "reservation": id }),
+                )
+            }
+        }
+    }
+
+    /// Adds to `brief` what the evidence showed that a reviewer has to
+    /// know: that a bank reported the movement, or why it takes two of
+    /// them and where the notice wants the money sent.
+    fn for_the_reviewers(
+        &mut self,
+        id: u64,
+        brief: &mut Value,
+        findings: &mut Vec<String>,
+        movement: Option<Digest>,
+        paid: Option<evidence::Paid>,
+    ) {
+        if let Some(paid) = paid {
+            // Which notice was held against the accounts on file, and
+            // what it asks for, whoever has to approve.
+            brief["asks_payment_to"] = json!(paid.pay_to);
+            brief["notice"] = json!(paid.notice);
+            if paid.unreadable > 0 {
+                brief["accounts_that_could_not_be_read"] = json!(paid.unreadable);
+            }
+            if let Some(why) = paid.why {
+                brief["second_person"] = json!(why);
+                findings.push(format!("{why}; two people have to approve"));
+            }
+        }
+        if let Some(mark) = movement {
+            // A restart finds here that it was proposed.
+            brief["bank_movement"] = json!(mark.to_hex());
+            self.proposed_of(mark, id);
+        }
+    }
+
+    /// Whether `args` names sources, each of which has to be a handle of
+    /// this client's.
+    fn sources(&self, args: &Value) -> Result<bool, Refusal> {
         let sources = match args.get("sources") {
             None | Some(Value::Null) => &[][..],
             Some(Value::Array(list)) => list,
@@ -1110,65 +1363,27 @@ impl Gateway {
             if !self.vault.owns(handle, self.session.grant.cell) {
                 return Err(Refusal(format!("unknown source {handle}")));
             }
-            steered = true;
         }
-        let mut doubts = Vec::new();
-        if let Some(evidence) = args.get("evidence") {
-            let grounding = self.ground(&args["reading"], evidence)?;
-            if !grounding.contradicted.is_empty() {
-                return Ok(json!({ "status": "refused", "findings": grounding.contradicted }));
-            }
-            doubts = grounding.doubts;
-            steered = true;
-        }
-        let proposal = Proposal {
-            id,
-            cell: self.session.grant.cell,
-            at: self.custodian(args)?,
-            by: self.session.agent.clone(),
-            reading,
-            second_reading,
-            steered_by_untrusted: steered,
-            doubts,
+        Ok(!sources.is_empty())
+    }
+
+    /// Opens the accounts for a security the client has not held before.
+    /// They hold nothing, whatever becomes of the proposal. Returns the
+    /// answer to give if the book would not have them.
+    fn open_for(&mut self, checked: &gate::Checked) -> Result<Option<Value>, Refusal> {
+        let Some(open) = checked.opens(self.book().clock()) else {
+            return Ok(None);
         };
-        let securities = self.securities();
-        match gate::check(self.book(), &securities, &self.config, proposal) {
-            Err(refused) => {
-                Ok(json!({ "status": "refused", "findings": describe(&refused.findings) }))
-            }
-            Ok(checked) => {
-                let findings = describe(checked.findings());
-                let legs = checked.transfers().len();
-                let route = match checked.route() {
-                    Route::Routine => "routine",
-                    Route::Review => "review",
-                };
-                let (command, reserved) = checked.reserve(self.book().clock());
-                let reply = self.execute(command).map_err(unreadable)?;
-                if !reply.transfer_errors.is_empty() {
-                    let why: Vec<String> = reply
-                        .transfer_errors
-                        .iter()
-                        .map(|(_, e)| format!("the book refused a leg: {e:?}"))
-                        .collect();
-                    return Ok(json!({ "status": "refused", "findings": why }));
-                }
-                let brief = json!({
-                    "reservation": id, "proposed_by": self.session.grant.agent, "route": route,
-                    "findings": findings, "legs": legs, "reading": args["reading"],
-                    "shaped_by_untrusted_text": steered,
-                });
-                self.log_proposal(id, &reserved, &brief);
-                let held = Held::Known(Box::new(reserved));
-                self.reserved
-                    .entry(self.session.grant.cell)
-                    .or_default()
-                    .insert(id, Waiting { held, brief });
-                Ok(
-                    json!({ "status": "reserved", "route": route, "findings": findings, "legs": legs, "reservation": id }),
-                )
-            }
+        let reply = self.execute(open).map_err(unreadable)?;
+        if reply.account_errors.is_empty() {
+            return Ok(None);
         }
+        let why: Vec<String> = reply
+            .account_errors
+            .iter()
+            .map(|(_, e)| format!("the book refused an account: {e:?}"))
+            .collect();
+        Ok(Some(json!({ "status": "refused", "findings": why })))
     }
 
     fn event(&self, e: &Value) -> Result<Event, Refusal> {
@@ -1246,9 +1461,17 @@ impl Gateway {
                 },
                 effective,
             },
+            Some(kind @ ("purchase" | "sale")) => {
+                let costs = match e.get("costs") {
+                    None | Some(Value::Null) => Money::zero(currency),
+                    Some(_) => money("costs")?,
+                };
+                let figures = (units_of(e)?, money("amount")?, costs);
+                trade(kind == "purchase", instrument()?, figures, effective)
+            }
             _ => {
                 return Err(Refusal(
-                    "`kind` must be dividend, return_of_capital, split, fee, capital_call or distribution".into(),
+                    "`kind` must be dividend, return_of_capital, split, fee, capital_call, distribution, purchase or sale".into(),
                 ));
             }
         })
@@ -1324,6 +1547,17 @@ fn action(tool: Tool) -> Option<Action> {
     })
 }
 
+/// How many rows of a list to show, and how many to pass over first:
+/// `top`, from 1 to 200 and `default` when it is not given, and `skip`.
+fn page(args: &Value, default: u64) -> Result<(usize, usize), Refusal> {
+    let top = arg_u64(args, "top")?.unwrap_or(default).clamp(1, 200);
+    let skip = arg_u64(args, "skip")?.unwrap_or(0);
+    Ok((
+        usize::try_from(top).unwrap_or(200),
+        usize::try_from(skip).unwrap_or(usize::MAX),
+    ))
+}
+
 fn arg_u64(args: &Value, key: &str) -> Result<Option<u64>, Refusal> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
@@ -1392,6 +1626,10 @@ fn describe(findings: &[Finding]) -> Vec<String> {
             Finding::NoCommitment(_) => "the client has no commitment to this holding in this currency".into(),
             Finding::BeyondCommitment { unfunded } => format!("the call exceeds the {unfunded} still uncalled"),
             Finding::RecallExceeds { most } => format!("at most {most} of this could be called again"),
+            Finding::CashShort { available } => format!("this costs more than the {available} in cash kept there"),
+            Finding::BeyondPosition { held } => format!("only {held} units of this are kept there"),
+            Finding::CostsExceedProceeds => "the charges are not less than what the sale fetched".into(),
+            Finding::AnotherWaits(_) => "another booking of this security is still waiting for a person; it is decided first".into(),
             Finding::ReadingsDisagree => "the two readings disagree".into(),
             Finding::SingleReading => "only one reading was given".into(),
             Finding::SameReader => "both readings came from the agent that proposed this".into(),
@@ -1470,4 +1708,38 @@ pub fn verify_result(result: &Value, notary: &VerifyingKey) -> bool {
         .get("receipt")
         .and_then(receipt_from)
         .is_some_and(|receipt| receipt.verify(payload.as_bytes(), notary).is_ok())
+}
+
+/// The `units` of a purchase or sale, to six decimal places.
+fn units_of(reading: &Value) -> Result<Units, Refusal> {
+    let text = reading
+        .get("units")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Refusal("`units` is required for this kind".into()))?;
+    Units::parse(text).map_err(|err| Refusal(format!("`units`: {err}")))
+}
+
+fn trade(
+    buying: bool,
+    instrument: InstrumentId,
+    (units, amount, costs): (Units, Money, Money),
+    effective: u32,
+) -> Event {
+    if buying {
+        Event::Purchase {
+            instrument,
+            units,
+            amount,
+            costs,
+            effective,
+        }
+    } else {
+        Event::Sale {
+            instrument,
+            units,
+            amount,
+            costs,
+            effective,
+        }
+    }
 }

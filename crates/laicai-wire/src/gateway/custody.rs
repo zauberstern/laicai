@@ -75,13 +75,23 @@ impl Gateway {
     /// `nav` says to the cent: a position's value is worked out once, for
     /// the whole holding, and shared among its keepers by units with the
     /// largest-remainder rule, so no rounding happens twice.
-    pub(super) fn custody(&mut self) -> Result<Value, Refusal> {
+    ///
+    /// Each custodian's largest positions are listed, five of them unless
+    /// `top` says otherwise; `custodian` asks for one bank alone, and then
+    /// for twenty-five. `holdings` and `held` are of everything kept
+    /// there, listed or not.
+    pub(super) fn custody(&mut self, args: &Value) -> Result<Value, Refusal> {
         #[derive(Default)]
         struct Kept {
             cash: i128,
             holdings: i128,
-            positions: Vec<Value>,
+            positions: Vec<(i128, InstrumentId, i128)>,
         }
+        let only = match args.get("custodian") {
+            None | Some(Value::Null) => None,
+            Some(_) => Some(self.custodian(args)?),
+        };
+        let (top, skip) = super::page(args, if only.is_some() { 25 } else { 5 })?;
         let base = self.base();
         let mut by_keeper: BTreeMap<CustodianId, Kept> = BTreeMap::new();
         for ((keeper, currency), balance) in self.cash_kept() {
@@ -101,28 +111,42 @@ impl Gateway {
                 .and_then(|weights| money::allocate(value.minor(), &weights))
                 .ok_or_else(|| Refusal(format!("{} is too large to share out", inst.name)))?;
             for ((keeper, units), share) in keepers.iter().zip(shares) {
-                let share = Money::from_minor(share, base);
-                self.session
-                    .facts
-                    .extend([Fact::from(Units(*units)), Fact::from(share)]);
                 let place = by_keeper.entry(*keeper).or_default();
-                place.holdings += share.minor();
-                place.positions.push(json!({
-                    "isin": inst.isin, "name": inst.name,
-                    "units": Units(*units).to_string(), "value": amount(share),
-                }));
+                place.holdings += share;
+                place.positions.push((share, instrument, *units));
             }
         }
         let total: i128 = by_keeper.values().map(|k| k.cash + k.holdings).sum();
         let mut custodians = Vec::new();
-        for (keeper, k) in by_keeper {
+        for (keeper, mut k) in by_keeper {
+            if only.is_some_and(|one| one != keeper) {
+                continue;
+            }
+            k.positions
+                .sort_by_key(|(value, id, _)| (core::cmp::Reverse(value.abs()), *id));
+            let held = k.positions.len();
+            self.session
+                .facts
+                .extend(i64::try_from(held).map(Fact::from));
+            let mut positions = Vec::new();
+            for (value, instrument, units) in k.positions.into_iter().skip(skip).take(top) {
+                let inst = &self.world.instruments[&instrument];
+                let value = Money::from_minor(value, base);
+                self.session
+                    .facts
+                    .extend([Fact::from(Units(units)), Fact::from(value)]);
+                positions.push(json!({
+                    "isin": inst.isin, "name": inst.name,
+                    "units": Units(units).to_string(), "value": amount(value),
+                }));
+            }
             let figures =
                 [k.cash, k.holdings, k.cash + k.holdings].map(|m| Money::from_minor(m, base));
             self.session.facts.extend(figures.map(Fact::from));
             let mut row = json!({
                 "custodian": keeper.0, "name": self.keeper(keeper),
                 "cash": amount(figures[0]), "holdings": amount(figures[1]),
-                "total": amount(figures[2]), "positions": k.positions,
+                "total": amount(figures[2]), "held": held, "positions": positions,
             });
             if total > 0
                 && let Some(share) = (k.cash + k.holdings)
@@ -148,12 +172,43 @@ impl Gateway {
     /// explain, and the explanation, when it is a booking, goes through the
     /// gate like any other.
     pub(super) fn reconcile(&mut self, args: &Value) -> Result<Value, Refusal> {
+        if args.get("document").is_some() {
+            return self.reconcile_file(args);
+        }
         let keeper = self.custodian(args)?;
         let mut breaks = Vec::new();
-        let agreed = self.positions_against(keeper, lines(args, "positions")?, &mut breaks)?
-            + self.cash_against(keeper, lines(args, "cash")?, &mut breaks)?;
+        let agreed =
+            self.positions_against(keeper, lines(args, "positions")?, false, &mut breaks)?
+                + self.cash_against(keeper, lines(args, "cash")?, false, &mut breaks)?;
         Ok(json!({
             "custodian": keeper.0, "name": self.keeper(keeper),
+            "agreed": agreed, "clean": breaks.is_empty(), "breaks": breaks,
+            "as_of": self.book().clock(),
+        }))
+    }
+
+    /// A bank's own file against the book: its holdings, or its cash in
+    /// the currencies it states. A file says nothing about what it does
+    /// not cover, so cash is not a break for a statement of holdings, and
+    /// dollars are not one for a statement of the euro account.
+    ///
+    /// The file is someone else's text. The answer says on which lines
+    /// the book differs and what the book has there, and none of the
+    /// file's own figures: those are for the person who opens it, and for
+    /// the gate when a movement is proposed.
+    fn reconcile_file(&mut self, args: &Value) -> Result<Value, Refusal> {
+        let (statement, file) = self.statement_from(args)?;
+        let keeper = self.custodian(&statement)?;
+        let mut breaks = Vec::new();
+        let agreed = if file.kind == crate::bank::Kind::Holdings {
+            self.positions_against(keeper, lines(&statement, "positions")?, true, &mut breaks)?
+        } else {
+            self.cash_against(keeper, lines(&statement, "cash")?, true, &mut breaks)?
+        };
+        self.session.dates.insert(file.date);
+        Ok(json!({
+            "custodian": keeper.0, "name": self.keeper(keeper),
+            "kind": file.kind.name(), "dated": super::date(file.date),
             "agreed": agreed, "clean": breaks.is_empty(), "breaks": breaks,
             "as_of": self.book().clock(),
         }))
@@ -166,6 +221,7 @@ impl Gateway {
         &mut self,
         keeper: CustodianId,
         statement: &[Value],
+        sealed: bool,
         breaks: &mut Vec<Value>,
     ) -> Result<u64, Refusal> {
         let kept = self.kept();
@@ -206,6 +262,10 @@ impl Gateway {
                 .copied()
                 .or_else(|| self.world.by_isin(isin).map(|(id, _)| id));
             let Some(instrument) = known else {
+                if sealed {
+                    breaks.push(json!({ "kind": "unknown_instrument" }));
+                    continue;
+                }
                 breaks.push(json!({
                     "kind": "unknown_instrument", "isin": isin, "statement": units.to_string(),
                 }));
@@ -226,6 +286,14 @@ impl Gateway {
             let inst = &self.world.instruments[&instrument];
             let apart = on_statement.checked_sub(in_book).ok_or_else(beyond)?;
             let figures = [in_book, on_statement, apart].map(Units);
+            if sealed {
+                self.session.facts.insert(Fact::from(figures[0]));
+                breaks.push(json!({
+                    "kind": "position", "isin": inst.isin, "name": inst.name,
+                    "book": figures[0].to_string(),
+                }));
+                continue;
+            }
             self.session.facts.extend(figures.map(Fact::from));
             breaks.push(json!({
                 "kind": "position", "isin": inst.isin, "name": inst.name,
@@ -241,6 +309,7 @@ impl Gateway {
         &mut self,
         keeper: CustodianId,
         statement: &[Value],
+        of_a_file: bool,
         breaks: &mut Vec<Value>,
     ) -> Result<u64, Refusal> {
         let mut book: BTreeMap<Currency, i128> = self
@@ -263,6 +332,9 @@ impl Gateway {
         }
         let mut agreed = 0;
         for (currency, in_book) in book {
+            if of_a_file && !stated.contains_key(&currency) {
+                continue;
+            }
             let on_statement = stated.get(&currency).copied().unwrap_or(0);
             if in_book == on_statement {
                 agreed += 1;
@@ -271,6 +343,14 @@ impl Gateway {
             let apart = on_statement.checked_sub(in_book).ok_or_else(beyond)?;
             let figures =
                 [in_book, on_statement, apart].map(|minor| Money::from_minor(minor, currency));
+            if of_a_file {
+                // A file's: see `reconcile_file`.
+                self.session.facts.insert(Fact::from(figures[0]));
+                breaks.push(json!({
+                    "kind": "cash", "currency": currency.code(), "book": amount(figures[0]),
+                }));
+                continue;
+            }
             self.session.facts.extend(figures.map(Fact::from));
             breaks.push(json!({
                 "kind": "cash", "currency": currency.code(),

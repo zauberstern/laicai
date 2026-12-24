@@ -1,0 +1,513 @@
+//! What the banks send, taken in while the server runs.
+//!
+//! A bank's file is filed as a document of the client whose account it
+//! names, exactly as it came, and nothing is booked for it. From there it
+//! is used as a notice is: `reconcile` holds a statement of holdings or
+//! of cash against the book, `read_document` says what movements a file
+//! reports, and a plan proposes the booking for one of them without its
+//! figures passing through the agent. The gate then holds the proposal
+//! against the file once more: it has to be a movement the file reports,
+//! whole, at the bank whose account it names, and not one that was
+//! proposed before.
+//!
+//! A file of prices comes the same way and is another thing: it is about
+//! no one client, so it is filed with none, and what it says is taken
+//! into the office's prices at once. Nothing is booked for it either.
+//! Every price it changed is in the log with it, so that a server that
+//! starts again has the prices it had, whether or not the file is still
+//! where it was put.
+//!
+//! A file is known by its digest. The same bytes arriving again, under
+//! any name, change nothing.
+
+use laicai_book::PendingState;
+use laicai_core::{CellId, Currency, CustodianId, Digest, Domain, Money, TransferId, Units};
+use laicai_flow::Handle;
+use serde_json::{Value, json};
+
+use laicai_lens::prices::Given;
+
+use super::{Gateway, Refusal, amount, date, parse_date};
+use crate::bank::{self, File, Kind, Movement};
+use crate::prices;
+use crate::world::{Document, World};
+
+/// How sure the reader is of a figure under its own tag.
+const TAGGED: u8 = 100;
+
+/// What became of a file that was handed in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Received {
+    /// The client whose account it names.
+    pub cell: CellId,
+    /// The bank that keeps the account.
+    pub custodian: CustodianId,
+    /// Which statement it is.
+    pub kind: Kind,
+    /// The day it is of, as `yyyymmdd`.
+    pub date: u32,
+    /// Whether this run had not seen these bytes before.
+    pub new: bool,
+}
+
+/// What became of a file of prices that was handed in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Priced {
+    /// Prices for a security and day that had none.
+    pub added: usize,
+    /// Prices that replaced another for the same security and day.
+    pub corrected: usize,
+    /// Lines for securities the office file does not have.
+    pub unknown: usize,
+    /// Whether these bytes had not been taken before, in this run or one
+    /// the log remembers.
+    pub new: bool,
+}
+
+/// What became of a file from the inbox.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Taken {
+    /// It was a bank's file.
+    Statement(Received),
+    /// It was a file of prices.
+    Prices(Priced),
+}
+
+impl Gateway {
+    /// Takes `text`, whatever kind of file it is: a bank's, or prices.
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::receive`] and [`Self::receive_prices`].
+    pub fn take(&mut self, text: &str) -> Result<Taken, String> {
+        if prices::begins(text) {
+            self.receive_prices(text).map(Taken::Prices)
+        } else {
+            self.receive(text).map(Taken::Statement)
+        }
+    }
+
+    /// Takes `text`, a file of prices, into the office's prices. The
+    /// same file handed in again is recognised and changes nothing, so
+    /// an old file read again cannot undo a correction that came after
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// It cannot be read, or it prices a security in a currency that is
+    /// not the security's. Nothing of it is taken then.
+    pub fn receive_prices(&mut self, text: &str) -> Result<Priced, String> {
+        let mut known = Vec::new();
+        let mut unknown = 0;
+        let rows = prices::read(text)?;
+        // A file of prices is what it says and not how it is written: the
+        // same lines in another order, or with other line ends, are the
+        // same file, and sent again they undo no correction.
+        let mut said: Vec<String> = rows
+            .iter()
+            .map(|row| format!("{};{};{}\n", row.isin, row.date, amount(row.price)))
+            .collect();
+        said.sort_unstable();
+        let digest = Domain::Receipt.hash_parts(&[b"prices", said.concat().as_bytes()]);
+        for row in rows {
+            let Some((id, instrument)) = self.world.by_isin(&row.isin) else {
+                unknown += 1;
+                continue;
+            };
+            let currency = instrument.price.currency();
+            if row.price.currency() != currency {
+                return Err(format!(
+                    "line {}: {} is priced in {currency}",
+                    row.line, row.isin
+                ));
+            }
+            known.push((id, row));
+        }
+        let mut took = Priced {
+            added: 0,
+            corrected: 0,
+            unknown,
+            new: !self.logged_files.contains(&digest) && self.received.insert(digest),
+        };
+        if !took.new {
+            return Ok(took);
+        }
+        let (mut changed, mut corrections) = (Vec::new(), Vec::new());
+        for (id, row) in known {
+            let given = self.world.price_given(id, row.date, row.price.minor());
+            match given {
+                Some(Given::New) => took.added += 1,
+                Some(Given::Corrected { was }) => {
+                    took.corrected += 1;
+                    let was = Money::from_minor(was, row.price.currency());
+                    corrections.push(json!({
+                        "isin": row.isin, "date": date(row.date),
+                        "was": amount(was), "now": amount(row.price),
+                    }));
+                }
+                Some(Given::Same) | None => continue,
+            }
+            changed.push(json!([row.isin, date(row.date), amount(row.price)]));
+        }
+        self.logged_files.insert(digest);
+        let event = json!({
+            "event": "prices", "cell": OFFICE.0, "file": digest.to_hex(), "at": self.now,
+            "prices": changed, "corrected": corrections, "unknown": unknown,
+        });
+        self.record(OFFICE, PRICES, &event);
+        Ok(took)
+    }
+
+    /// Takes back into the prices what a file an earlier run logged had
+    /// changed, and notes the file, so that it is not taken again.
+    pub(super) fn recall_prices(&mut self, event: &Value) {
+        self.recall_file(event);
+        prices_logged(&mut self.world, event);
+    }
+
+    /// Files `text`, a bank's file, with the client whose account it names.
+    /// The same file handed in again is recognised and changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// It is not a file this reads, or its account is not one on file.
+    pub fn receive(&mut self, text: &str) -> Result<Received, String> {
+        let file = bank::read(text)?;
+        let (cell, custodian) = *self
+            .world
+            .accounts
+            .get(&file.account)
+            .ok_or("the account it names is not one the office file has")?;
+        let digest = digest_of(text);
+        let new = self.received.insert(digest);
+        if new {
+            self.world
+                .documents
+                .entry(cell)
+                .or_default()
+                .push(Document {
+                    date: file.date,
+                    custodian: Some(custodian),
+                    text: text.to_owned(),
+                });
+        }
+        // The log says once that it came, however often the server starts.
+        if self.logged_files.insert(digest) {
+            let event = json!({
+                "event": "received", "cell": cell.0, "custodian": custodian.0,
+                "kind": file.kind.name(), "dated": date(file.date),
+                "file": digest.to_hex(), "at": self.now,
+            });
+            self.record(cell, RECEIVED, &event);
+        }
+        Ok(Received {
+            cell,
+            custodian,
+            kind: file.kind,
+            date: file.date,
+            new,
+        })
+    }
+
+    /// Files whatever the host says has come from the banks, and tells it
+    /// what became of each.
+    pub fn take_in(&mut self, host: &mut impl crate::Host) {
+        for (name, text) in host.arrived() {
+            let outcome = self.take(&text);
+            host.filed(&name, &outcome);
+        }
+    }
+
+    /// How many documents are filed for `cell`.
+    pub fn documents_of(&self, cell: CellId) -> usize {
+        self.world.documents.get(&cell).map_or(0, Vec::len)
+    }
+
+    /// Notes a file an earlier run logged, so that it is not logged again.
+    pub(super) fn recall_file(&mut self, event: &Value) {
+        if let Some(digest) = event["file"].as_str().and_then(Digest::from_hex) {
+            self.logged_files.insert(digest);
+        }
+    }
+
+    /// The bank's file behind `handle`, if it is one, and the bank it is
+    /// from. `None` for any other document: a file is one that came in as
+    /// a file, and a notice or a memo that is worded like one is not.
+    pub(super) fn bank_file(&self, handle: Handle) -> Result<Option<(File, CustodianId)>, Refusal> {
+        let cell = self.session.grant.cell;
+        let sealed = self
+            .vault
+            .reveal(handle, cell)
+            .map_err(|_| Refusal(format!("unknown source {handle}")))?;
+        if !self.received.contains(&digest_of(sealed.value())) {
+            return Ok(None);
+        }
+        let Ok(file) = bank::read(sealed.value()) else {
+            return Ok(None);
+        };
+        match self.world.accounts.get(&file.account) {
+            Some((whose, custodian)) if *whose == cell => Ok(Some((file, *custodian))),
+            _ => Err(Refusal(format!(
+                "{handle} is about an account that is not this client's"
+            ))),
+        }
+    }
+
+    /// `reconcile`, given a document in place of the statement's lines.
+    pub(super) fn statement_from(&self, args: &Value) -> Result<(Value, File), Refusal> {
+        if args.get("positions").is_some() || args.get("cash").is_some() {
+            return Err(Refusal(
+                "give the statement's lines or a `document`, not both".into(),
+            ));
+        }
+        let handle = handle_of(args)?;
+        let Some((file, custodian)) = self.bank_file(handle)? else {
+            return Err(Refusal(format!("{handle} is not a bank's statement")));
+        };
+        if args
+            .get("custodian")
+            .is_some_and(|named| *named != json!(custodian.0))
+        {
+            return Err(Refusal(format!(
+                "{handle} is from custodian {}, not the one named",
+                custodian.0
+            )));
+        }
+        let mut statement = json!({ "custodian": custodian.0 });
+        match file.kind {
+            Kind::Holdings => {
+                statement["positions"] = file
+                    .positions
+                    .iter()
+                    .map(|(isin, units)| json!({ "isin": isin, "units": units.to_string() }))
+                    .collect();
+            }
+            Kind::Cash => {
+                statement["cash"] = file
+                    .cash
+                    .iter()
+                    .map(
+                        |m| json!({ "currency": m.currency().code(), "amount": super::amount(*m) }),
+                    )
+                    .collect();
+            }
+            Kind::Movements => {
+                return Err(Refusal(format!(
+                    "{handle} reports movements, which are proposed and not held against \
+                     the book; read_document says how many it has"
+                )));
+            }
+        }
+        Ok((statement, file))
+    }
+
+    /// What `read_document` says of a bank's file: which statement it is,
+    /// and for one of movements how many, or what one of them is.
+    pub(super) fn read_file(
+        args: &Value,
+        file: &File,
+        custodian: CustodianId,
+    ) -> Result<Value, Refusal> {
+        if file.kind != Kind::Movements {
+            return Ok(json!({
+                "kind": file.kind.name(), "custodian": custodian.0, "dated": date(file.date),
+            }));
+        }
+        let Some(movement) = which(args, file)? else {
+            return Ok(json!({
+                "kind": file.kind.name(), "custodian": custodian.0, "dated": date(file.date),
+                "movements": file.movements.len(),
+            }));
+        };
+        let fields: Vec<Value> = ["isin", "units", "amount", "effective"]
+            .iter()
+            .map(|name| json!({ "field": name, "confidence": TAGGED }))
+            .collect();
+        let Some(movement) = movement else {
+            // Not a purchase or a sale: a person enters it.
+            return Ok(json!({ "kind": "other_movement", "custodian": custodian.0 }));
+        };
+        Ok(json!({
+            "kind": if movement.bought { "purchase" } else { "sale" },
+            "custodian": custodian.0, "fields": fields,
+        }))
+    }
+
+    /// One movement of a file as a proposal takes it; see
+    /// [`Gateway::read_sealed`].
+    pub(super) fn sealed_movement(
+        args: &Value,
+        handle: Handle,
+        file: &File,
+    ) -> Result<Value, Refusal> {
+        let Some(movement) = which(args, file)? else {
+            return Err(Refusal(
+                "say which `movement` of the file, counted from 1".into(),
+            ));
+        };
+        let Some(movement) = movement else {
+            return Err(Refusal(
+                "that movement is not a purchase or a sale against payment; \
+                 it is for a person to enter"
+                    .into(),
+            ));
+        };
+        let cite = |figure: &bank::Figure| json!({ "at": [figure.at.start, figure.at.end], "confidence": TAGGED });
+        Ok(json!({
+            "reading": reading_of(movement),
+            "evidence": { "document": handle.to_string(), "fields": {
+                "isin": cite(&movement.isin), "units": cite(&movement.units),
+                "amount": cite(&movement.amount), "effective": cite(&movement.effective),
+            }},
+        }))
+    }
+
+    /// Holds `reading`, proposed at `at`, against `file`: it has to be a
+    /// movement the file reports, whole, and one nobody has proposed
+    /// before unless that proposal came to nothing. Gives the movement's
+    /// mark, or what the agent is told.
+    pub(super) fn against_file(
+        &self,
+        reading: &Value,
+        at: CustodianId,
+        file: &File,
+        custodian: CustodianId,
+    ) -> Result<Digest, String> {
+        if at != custodian {
+            return Err(format!(
+                "the file is from custodian {}, and the booking is proposed at another",
+                custodian.0
+            ));
+        }
+        let Some(movement) = file.movements.iter().flatten().find(|m| same(reading, m)) else {
+            return Err("the bank's file reports no such movement".into());
+        };
+        let cell = self.session.grant.cell;
+        let mark = mark_of(cell, custodian, movement);
+        match self.proposed_from.get(&mark) {
+            Some(earlier) if self.still_proposed(cell, *earlier) => Err(format!(
+                "the bank reports this movement once, and proposal {earlier} is of it"
+            )),
+            _ => Ok(mark),
+        }
+    }
+
+    /// Whether proposal `id` of `cell` still waits or was booked: not
+    /// declined and not lapsed.
+    fn still_proposed(&self, cell: CellId, id: u64) -> bool {
+        let first = TransferId((u128::from(cell.0) << 80) | (u128::from(id) << 16) | 1);
+        matches!(
+            self.book().pending_state(first),
+            Some(PendingState::Open | PendingState::Posted)
+        )
+    }
+
+    /// Notes that proposal `id` is of the movement with `mark`.
+    pub(super) fn proposed_of(&mut self, mark: Digest, id: u64) {
+        self.proposed_from.insert(mark, id);
+    }
+}
+
+/// The kind of log entry a file leaves.
+pub(super) const RECEIVED: &[u8] = b"received";
+
+/// Gives `world` the prices a logged file of prices changed. A line about
+/// a security the office no longer has is passed over.
+pub(crate) fn prices_logged(world: &mut World, event: &Value) {
+    for line in event["prices"].as_array().into_iter().flatten() {
+        let text = |n: usize| line[n].as_str();
+        let (Some(isin), Some(day), Some(price)) = (text(0), text(1), text(2)) else {
+            continue;
+        };
+        let Some((id, instrument)) = world.by_isin(isin) else {
+            continue;
+        };
+        let (Some(day), Ok(price)) = (
+            parse_date(day),
+            Money::parse(price, instrument.price.currency()),
+        ) else {
+            continue;
+        };
+        world.price_given(id, day, price.minor());
+    }
+}
+
+/// Whether `key` is the key of a file of prices logged as entry `index`.
+pub(crate) fn is_prices_entry(key: &Digest, index: u64) -> bool {
+    *key == Domain::Receipt.hash_parts(&[&OFFICE.0.to_le_bytes(), PRICES, &index.to_le_bytes()])
+}
+
+/// What kind of log entry a file of prices leaves.
+pub(super) const PRICES: &[u8] = b"prices";
+
+/// Whose log entry a file of prices is: no client's. The kind of an entry
+/// is part of its key, so a client with this number loses nothing by it.
+const OFFICE: CellId = CellId(0);
+
+fn digest_of(text: &str) -> Digest {
+    Domain::Receipt.hash_parts(&[b"bank file", text.as_bytes()])
+}
+
+/// What makes a movement the one it is: whose, where, and every figure.
+/// Two files that report it, a day's and a week's, report one movement.
+fn mark_of(cell: CellId, custodian: CustodianId, movement: &Movement) -> Digest {
+    let money = |written: &str| Money::parse(written, movement.currency).map_or(0, |m| m.minor());
+    let units = Units::parse(&movement.units.value).map_or(0, |u| u.0);
+    Domain::Receipt.hash_parts(&[
+        b"bank movement",
+        &cell.0.to_le_bytes(),
+        &custodian.0.to_le_bytes(),
+        &[u8::from(movement.bought)],
+        movement.isin.value.as_bytes(),
+        &units.to_le_bytes(),
+        movement.currency.code().as_bytes(),
+        &money(&movement.amount.value).to_le_bytes(),
+        movement.effective.value.as_bytes(),
+    ])
+}
+
+fn handle_of(args: &Value) -> Result<Handle, Refusal> {
+    args.get("document")
+        .and_then(Value::as_str)
+        .and_then(Handle::parse)
+        .ok_or_else(|| Refusal("`document` must be a source handle".into()))
+}
+
+/// The movement `args` asks for, if it asks for one.
+fn which<'a>(args: &Value, file: &'a File) -> Result<Option<&'a Option<Movement>>, Refusal> {
+    let Some(number) = super::arg_u64(args, "movement")? else {
+        return Ok(None);
+    };
+    usize::try_from(number)
+        .ok()
+        .and_then(|n| n.checked_sub(1))
+        .and_then(|n| file.movements.get(n))
+        .map(Some)
+        .ok_or_else(|| Refusal(format!("the file has {} movements", file.movements.len())))
+}
+
+fn reading_of(movement: &Movement) -> Value {
+    json!({
+        "kind": if movement.bought { "purchase" } else { "sale" },
+        "isin": movement.isin.value, "units": movement.units.value,
+        "amount": movement.amount.value, "currency": movement.currency.code(),
+        "effective": movement.effective.value,
+    })
+}
+
+/// Whether `reading` says what `movement` says, figure for figure, and
+/// adds no charges of its own.
+fn same(reading: &Value, movement: &Movement) -> bool {
+    let text = |key: &str| reading.get(key).and_then(Value::as_str);
+    let currency = text("currency").and_then(Currency::from_code);
+    let money = |written: &str| currency.and_then(|c| Money::parse(written, c).ok());
+    let kind = if movement.bought { "purchase" } else { "sale" };
+    text("kind") == Some(kind)
+        && currency == Some(movement.currency)
+        && text("isin") == Some(movement.isin.value.as_str())
+        && text("units").and_then(|u| Units::parse(u).ok())
+            == Units::parse(&movement.units.value).ok()
+        && text("amount").and_then(money) == money(&movement.amount.value)
+        && text("effective").and_then(parse_date) == parse_date(&movement.effective.value)
+        && text("costs").is_none_or(|costs| money(costs).is_some_and(|c| c.is_zero()))
+}

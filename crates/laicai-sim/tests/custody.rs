@@ -315,3 +315,105 @@ proptest! {
         }
     }
 }
+
+/// The family of the example file, given `count` more shares spread over
+/// its three banks. The names are as long as real ones.
+fn large(count: u32) -> String {
+    let mut file: Value = serde_json::from_str(FILE).unwrap();
+    for n in 0..count {
+        let (id, isin) = (1_000 + n, format!("XS{:010}", 7_000_000 + n));
+        let name = format!("Gesellschaft für Beteiligungen Nummer {n} SE, Inhaberaktien");
+        file["instruments"].as_array_mut().unwrap().push(json!({
+            "id": id, "isin": isin, "name": name, "price": format!("{}.{:02}", 10 + n % 90, n % 100),
+            "currency": "EUR", "withholding": "0.26375", "issuer": 1,
+        }));
+        let bank = &mut file["clients"][0]["custody"][usize::try_from(n % 3).unwrap()];
+        bank["holdings"].as_array_mut().unwrap().push(json!({
+            "isin": isin, "units": (1 + n % 400).to_string(), "cost": "100.00",
+        }));
+    }
+    file.to_string()
+}
+
+#[test]
+fn a_client_with_two_thousand_holdings_gets_a_short_answer_that_adds_up() {
+    let mut g = gateway(&large(2_000));
+    let nav = ask(&mut g, Tool::Nav, &json!({}));
+    let custody = ask(&mut g, Tool::Custody, &json!({}));
+    for (tool, answer) in [("nav", &nav), ("custody", &custody)] {
+        let size = answer.to_string().len();
+        assert!(size < 10_000, "{tool} answered in {size} bytes");
+    }
+    // What is not listed is still counted.
+    assert_eq!(nav["held"], 2_004);
+    assert_eq!(nav["positions"].as_array().unwrap().len(), 25);
+    assert_eq!(
+        cents(&nav["cash"]) + cents(&nav["holdings"]),
+        cents(&nav["nav"])
+    );
+    assert_eq!(custody["total"], nav["nav"]);
+    let banks = custody["custodians"].as_array().unwrap();
+    let kept: u64 = banks.iter().map(|b| b["held"].as_u64().unwrap()).sum();
+    assert_eq!(kept, 2_005, "one share is kept at two banks");
+    for bank in banks {
+        assert_eq!(bank["positions"].as_array().unwrap().len(), 5);
+        assert_eq!(
+            cents(&bank["cash"]) + cents(&bank["holdings"]),
+            cents(&bank["total"])
+        );
+    }
+    let sum: i128 = banks.iter().map(|b| cents(&b["total"])).sum();
+    assert_eq!(sum, cents(&nav["nav"]));
+}
+
+#[test]
+fn paging_shows_every_holding_once_and_the_largest_first() {
+    let mut g = gateway(&large(430));
+    let whole = ask(&mut g, Tool::Nav, &json!({}));
+    let mut seen = std::collections::BTreeSet::new();
+    let (mut sum, mut last) = (0, i128::MAX);
+    for skip in (0..600).step_by(200) {
+        let page = ask(&mut g, Tool::Nav, &json!({ "top": 200, "skip": skip }));
+        for position in page["positions"].as_array().unwrap() {
+            assert!(seen.insert(position["isin"].as_str().unwrap().to_owned()));
+            let value = cents(&position["value"]);
+            assert!(value <= last, "the largest come first");
+            (sum, last) = (sum + value, value);
+        }
+    }
+    assert_eq!(seen.len(), 434);
+    // The count is a figure the agent may repeat.
+    let draft = json!({ "text": "Die Familie hält 434 Positionen." });
+    let checked = ask(&mut g, Tool::VerifyClaims, &draft);
+    assert_eq!(checked["unsupported"], json!([]), "{checked}");
+    assert_eq!(whole["held"], 434);
+    assert_eq!(sum, cents(&whole["holdings"]));
+
+    // One bank alone, the same way.
+    let first = ask(
+        &mut g,
+        Tool::Custody,
+        &json!({ "custodian": 2, "top": 200 }),
+    );
+    let rest = ask(
+        &mut g,
+        Tool::Custody,
+        &json!({ "custodian": 2, "top": 200, "skip": 200 }),
+    );
+    assert_eq!(first["total"], whole["nav"], "the whole is still the whole");
+    let rows = |answer: &Value| {
+        answer["custodians"][0]["positions"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(first["custodians"].as_array().unwrap().len(), 1);
+    let listed: Vec<Value> = rows(&first).into_iter().chain(rows(&rest)).collect();
+    assert_eq!(
+        listed.len() as u64,
+        first["custodians"][0]["held"].as_u64().unwrap()
+    );
+    let kept: i128 = listed.iter().map(|p| cents(&p["value"])).sum();
+    assert_eq!(kept, cents(&first["custodians"][0]["holdings"]));
+    assert!(g.call(Tool::Custody, &json!({ "custodian": 9 })).is_err());
+}

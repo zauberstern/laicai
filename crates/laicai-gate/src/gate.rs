@@ -19,7 +19,9 @@
 
 use std::collections::BTreeMap;
 
-use laicai_book::{Book, Command, Ledger, PendingState, Transfer, code, journal::encode_plainly};
+use laicai_book::{
+    Account, Book, Command, Ledger, PendingState, Transfer, code, journal::encode_plainly,
+};
 use laicai_core::{
     AccountId, CellId, Currency, CustodianId, Digest, Domain, InstrumentId, Money, Ppb, Rounding,
     TransferId, Units, money::div_round,
@@ -157,6 +159,22 @@ pub enum Finding {
         /// The most that could be called again.
         most: Money,
     },
+    /// A purchase for more than the cash kept at that custodian.
+    CashShort {
+        /// Cash there, after what open reservations already claim.
+        available: Money,
+    },
+    /// A sale of more units than the custodian keeps.
+    BeyondPosition {
+        /// Units there, after what open reservations already claim.
+        held: Units,
+    },
+    /// The bank's charges are not less than what the sale fetched.
+    CostsExceedProceeds,
+    /// Another booking of this security's units or cost is still waiting
+    /// for a person. A sale, a purchase and a split are worked out from
+    /// the holding as it is, so they are proposed one at a time.
+    AnotherWaits(InstrumentId),
     /// The two readings disagree.
     ReadingsDisagree,
     /// Only one reading was made.
@@ -203,6 +221,7 @@ pub struct Checked {
     proposal: Proposal,
     route: Route,
     findings: Vec<Finding>,
+    accounts: Vec<Account>,
     transfers: Vec<Transfer>,
 }
 
@@ -244,56 +263,14 @@ pub fn check(
         // their first proposal number one. [`still_open`] reads it back.
         seed: (u128::from(proposal.cell.0) << 80) | (u128::from(proposal.id) << 16),
         findings: Vec::new(),
+        accounts: Vec::new(),
         transfers: Vec::new(),
     };
     let event = &proposal.reading;
-    match *event {
-        Event::Dividend {
-            instrument,
-            gross,
-            withheld,
-            effective,
-        } => {
-            if let Some(sec) = work.security(securities, instrument, gross.currency()) {
-                work.dividend(sec, instrument, gross, withheld, effective);
-            }
-        }
-        Event::ReturnOfCapital {
-            instrument,
-            amount,
-            effective,
-        } => {
-            if let Some(sec) = work.security(securities, instrument, amount.currency()) {
-                work.return_of_capital(sec, instrument, amount, effective);
-            }
-        }
-        Event::Split {
-            instrument,
-            from,
-            to,
-            price,
-            cash_in_lieu,
-            effective,
-        } => {
-            if let Some(sec) = work.security(securities, instrument, price.currency()) {
-                work.split(sec, instrument, (from, to), price, cash_in_lieu, effective);
-            }
-        }
-        Event::Fee { amount, effective } => work.fee(amount, effective),
-        Event::CapitalCall {
-            fund,
-            amount,
-            effective,
-        } => work.capital_call(fund, amount, effective),
-        Event::Distribution {
-            fund,
-            amount,
-            recallable,
-            effective,
-        } => work.distribution(fund, amount, recallable, effective),
-    }
+    work.book_event(securities, event);
     let Work {
         mut findings,
+        accounts,
         mut transfers,
         ..
     } = work;
@@ -331,6 +308,7 @@ pub fn check(
         proposal,
         route,
         findings,
+        accounts,
         transfers,
     })
 }
@@ -349,6 +327,18 @@ impl Checked {
     /// The transfers, already pending and linked.
     pub fn transfers(&self) -> &[Transfer] {
         &self.transfers
+    }
+
+    /// The command that opens the accounts the booking needs and the cell
+    /// does not have yet: a first purchase of a security, or the first at
+    /// this custodian. `None` when there is nothing to open. It is run
+    /// before [`Checked::reserve`], and holds no value whether or not the
+    /// booking is ever approved.
+    pub fn opens(&self, now: u64) -> Option<Command> {
+        (!self.accounts.is_empty()).then(|| Command::CreateAccounts {
+            now,
+            accounts: self.accounts.clone(),
+        })
     }
 
     /// The command that reserves the booking, and the handle to approve it by.
@@ -526,6 +516,7 @@ struct Work<'a> {
     at: CustodianId,
     seed: u128,
     findings: Vec<Finding>,
+    accounts: Vec<Account>,
     transfers: Vec<Transfer>,
 }
 
@@ -567,6 +558,77 @@ impl Work<'_> {
             return None;
         }
         Some(sec)
+    }
+
+    /// Works out the legs of `event`, or the findings that stand in its way.
+    fn book_event(&mut self, securities: &BTreeMap<InstrumentId, Security>, event: &Event) {
+        match *event {
+            Event::Dividend {
+                instrument,
+                gross,
+                withheld,
+                effective,
+            } => {
+                if let Some(sec) = self.security(securities, instrument, gross.currency()) {
+                    self.dividend(sec, instrument, gross, withheld, effective);
+                }
+            }
+            Event::ReturnOfCapital {
+                instrument,
+                amount,
+                effective,
+            } => {
+                if let Some(sec) = self.security(securities, instrument, amount.currency()) {
+                    self.return_of_capital(sec, instrument, amount, effective);
+                }
+            }
+            Event::Split {
+                instrument,
+                from,
+                to,
+                price,
+                cash_in_lieu,
+                effective,
+            } => {
+                if let Some(sec) = self.security(securities, instrument, price.currency()) {
+                    self.split(sec, instrument, (from, to), price, cash_in_lieu, effective);
+                }
+            }
+            Event::Fee { amount, effective } => self.fee(amount, effective),
+            Event::CapitalCall {
+                fund,
+                amount,
+                effective,
+            } => self.capital_call(fund, amount, effective),
+            Event::Distribution {
+                fund,
+                amount,
+                recallable,
+                effective,
+            } => self.distribution(fund, amount, recallable, effective),
+            Event::Purchase {
+                instrument,
+                units,
+                amount,
+                costs,
+                effective,
+            } => {
+                if let Some(sec) = self.security(securities, instrument, amount.currency()) {
+                    self.purchase(sec, instrument, units, (amount, costs), effective);
+                }
+            }
+            Event::Sale {
+                instrument,
+                units,
+                amount,
+                costs,
+                effective,
+            } => {
+                if let Some(sec) = self.security(securities, instrument, amount.currency()) {
+                    self.sale(sec, instrument, units, (amount, costs), effective);
+                }
+            }
+        }
     }
 
     /// Units the custodian keeps for the cell, net of units already
@@ -668,6 +730,9 @@ impl Work<'_> {
         stated: Money,
         effective: u32,
     ) {
+        if self.another_waits(sec.currency, instrument) {
+            return;
+        }
         let units = self.held(instrument);
         if price.minor() <= 0 {
             self.findings.push(Finding::NotPositive);
@@ -687,23 +752,9 @@ impl Work<'_> {
         let outside = chart::account(self.cell, shares, code::EXTERNAL, 0);
         let mine = chart::position_at(self.cell, self.at, instrument);
         if whole > units {
-            self.leg(
-                outside,
-                mine,
-                whole - units,
-                shares,
-                code::POSITION,
-                effective,
-            );
+            self.leg(outside, mine, whole - units, shares, code::SPLIT, effective);
         } else {
-            self.leg(
-                mine,
-                outside,
-                units - whole,
-                shares,
-                code::POSITION,
-                effective,
-            );
+            self.leg(mine, outside, units - whole, shares, code::SPLIT, effective);
         }
         let money = Ledger::currency(sec.currency);
         let gains = chart::account(self.cell, money, code::GAINS, 0);
@@ -831,6 +882,186 @@ impl Work<'_> {
             code::UNFUNDED,
             effective,
         );
+    }
+}
+
+impl Work<'_> {
+    /// The checks a purchase and a sale share. `false` if the figures are
+    /// not ones a booking can be built from.
+    fn trade_figures(&mut self, sec: Security, units: Units, amount: Money, costs: Money) -> bool {
+        if costs.currency() != sec.currency {
+            self.findings.push(Finding::WrongCurrency {
+                expected: sec.currency,
+            });
+            return false;
+        }
+        if units.0 <= 0 || amount.minor() <= 0 || costs.minor() < 0 {
+            self.findings.push(Finding::NotPositive);
+            return false;
+        }
+        true
+    }
+
+    /// Whether a booking of `instrument`'s units, at any custodian, or of
+    /// its cost is still waiting. Says so in the findings if one is.
+    fn another_waits(&mut self, currency: Currency, instrument: InstrumentId) -> bool {
+        let shares = Ledger::instrument(instrument);
+        let basis = chart::cost_basis(self.cell, currency, instrument);
+        let waits = self
+            .book
+            .accounts_between(chart::of(self.cell))
+            .filter(|a| (a.code == code::POSITION && a.ledger == shares) || a.id == basis)
+            .any(|a| a.debits_pending > 0 || a.credits_pending > 0);
+        if waits {
+            self.findings.push(Finding::AnotherWaits(instrument));
+        }
+        waits
+    }
+
+    /// Notes the accounts the cell lacks for holding `instrument` at this
+    /// custodian: the security's own, and none that the cell's currency
+    /// needs. Cash is never among them: a custodian the client has no
+    /// cash at cannot have sold them anything.
+    fn open(&mut self, currency: Currency, instrument: InstrumentId) {
+        let mut wanted = chart::open(self.cell, currency, &[instrument]);
+        if self.at != CustodianId::HOUSE {
+            wanted.extend(chart::custody(self.cell, self.at, currency, &[instrument]));
+        }
+        for account in wanted {
+            let its_own = account.ledger == Ledger::instrument(instrument)
+                || chart::sub_of(account.id) == instrument;
+            if its_own
+                && account.code != code::CASH
+                && self.book.account(account.id).is_none()
+                && self.accounts.iter().all(|a| a.id != account.id)
+            {
+                self.accounts.push(account);
+            }
+        }
+    }
+
+    /// Units in, and cash out into what they cost. The bank's charges are
+    /// part of the cost: that is what the units cost the client, and what
+    /// a later sale is measured against.
+    fn purchase(
+        &mut self,
+        sec: Security,
+        instrument: InstrumentId,
+        units: Units,
+        (amount, costs): (Money, Money),
+        effective: u32,
+    ) {
+        if !self.trade_figures(sec, units, amount, costs)
+            || self.another_waits(sec.currency, instrument)
+        {
+            return;
+        }
+        let Ok(total) = amount.checked_add(costs) else {
+            self.findings.push(Finding::NotPositive);
+            return;
+        };
+        let cash = chart::cash_at(self.cell, self.at, sec.currency);
+        let there = available(self.book, cash).max(0);
+        if total.minor() > there {
+            self.findings.push(Finding::CashShort {
+                available: Money::from_minor(there, sec.currency),
+            });
+        }
+        self.open(sec.currency, instrument);
+        let shares = Ledger::instrument(instrument);
+        self.leg(
+            chart::account(self.cell, shares, code::EXTERNAL, 0),
+            chart::position_at(self.cell, self.at, instrument),
+            units.0,
+            shares,
+            code::POSITION,
+            effective,
+        );
+        self.leg(
+            cash,
+            chart::cost_basis(self.cell, sec.currency, instrument),
+            total.minor(),
+            Ledger::currency(sec.currency),
+            code::COST_BASIS,
+            effective,
+        );
+    }
+
+    /// Units out, their share of the cost out with them, and the
+    /// difference to what they fetched as a gain or a loss.
+    ///
+    /// Cost is kept per security and not per lot, so the units sold take
+    /// the average: `cost · sold / held`, rounded half-even, where `held`
+    /// counts every custodian, since the cost does too. Selling the last
+    /// unit takes the last cent, so no cost is left behind without units.
+    fn sale(
+        &mut self,
+        sec: Security,
+        instrument: InstrumentId,
+        units: Units,
+        (amount, costs): (Money, Money),
+        effective: u32,
+    ) {
+        if !self.trade_figures(sec, units, amount, costs)
+            || self.another_waits(sec.currency, instrument)
+        {
+            return;
+        }
+        if costs.minor() >= amount.minor() {
+            self.findings.push(Finding::CostsExceedProceeds);
+            return;
+        }
+        let here = self.held(instrument);
+        if here <= 0 {
+            return;
+        }
+        if units.0 > here {
+            self.findings
+                .push(Finding::BeyondPosition { held: Units(here) });
+            return;
+        }
+        let shares = Ledger::instrument(instrument);
+        let everywhere: i128 = self
+            .book
+            .accounts_between(chart::of(self.cell))
+            .filter(|a| a.code == code::POSITION && a.ledger == shares)
+            .map(|a| available(self.book, a.id).max(0))
+            .sum();
+        let basis = chart::cost_basis(self.cell, sec.currency, instrument);
+        let cost = available(self.book, basis).max(0);
+        let released = if units.0 >= everywhere {
+            cost
+        } else {
+            let Some(product) = cost.checked_mul(units.0) else {
+                self.findings.push(Finding::NotPositive);
+                return;
+            };
+            div_round(product, everywhere, Rounding::HalfEven)
+        };
+        let net = amount.minor() - costs.minor();
+        let money = Ledger::currency(sec.currency);
+        let cash = chart::cash_at(self.cell, self.at, sec.currency);
+        let gains = chart::account(self.cell, money, code::GAINS, 0);
+        self.leg(
+            chart::position_at(self.cell, self.at, instrument),
+            chart::account(self.cell, shares, code::EXTERNAL, 0),
+            units.0,
+            shares,
+            code::POSITION,
+            effective,
+        );
+        self.leg(
+            basis,
+            cash,
+            released.min(net),
+            money,
+            code::COST_BASIS,
+            effective,
+        );
+        // A gain comes in beside the cost; a loss is cost that came back
+        // as nothing.
+        self.leg(gains, cash, net - released, money, code::GAINS, effective);
+        self.leg(basis, gains, released - net, money, code::GAINS, effective);
     }
 }
 

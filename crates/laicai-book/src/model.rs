@@ -58,6 +58,10 @@ pub mod code {
     pub const POSITION: u16 = 2;
     /// What was paid for a position, net of capital already returned.
     pub const COST_BASIS: u16 = 3;
+    /// On a transfer only: units that a split added or took away. They
+    /// came with no money, and the price from before says nothing of
+    /// what a unit is worth after.
+    pub const SPLIT: u16 = 4;
     /// Dividend and interest income.
     pub const INCOME: u16 = 10;
     /// Realised gains.

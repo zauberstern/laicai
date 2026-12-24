@@ -23,8 +23,16 @@ pub fn definition(tool: Tool) -> Value {
     let date = json!({ "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" });
     let (description, schema) = match tool {
         Tool::Custody => (
-            "What the client has at each custodian: cash, holdings and their value in the reporting currency, and each custodian's share of the whole. The parts add up to `nav` exactly.",
-            json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+            "What the client has at each custodian: cash, holdings and their value in the reporting currency, and each custodian's share of the whole. The parts add up to `nav` exactly. `holdings` and `held` are the value and the number of everything kept there; `positions` lists the largest, five for each custodian unless `top` says otherwise. Name a `custodian` to see that one alone, twenty-five positions at a time, and `skip` to see the next ones.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "custodian": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                    "top": { "type": "integer", "minimum": 1, "maximum": 200 },
+                    "skip": { "type": "integer", "minimum": 0 }
+                },
+                "additionalProperties": false
+            }),
         ),
         Tool::PrivateAssets => (
             "The client's holdings that have no price: for each, what was promised, called and sent back, what can still be called, what the stake was last said to be worth and on which day, that figure carried forward by the money moved since, the multiples on paid-in capital, and the internal rate of return, which is named only when exactly one rate fits. Also the total still callable against the cash on hand.",
@@ -35,11 +43,12 @@ pub fn definition(tool: Tool) -> Value {
             json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
         Tool::Reconcile => (
-            "Hold one custodian's statement against the book. Give the positions and cash balances the statement shows; every line that differs comes back with both figures and the difference, and a holding one side has and the other lacks is a difference too. Changes nothing.",
+            "Hold one custodian's statement against the book. Give a `document` that is the bank's own statement of holdings or of cash, and the gateway reads it; or give the positions and cash balances the statement shows; every line that differs comes back with both figures and the difference, and a holding one side has and the other lacks is a difference too. For a `document` you are told which lines differ and the book's side of each, not the file's figures: those are for the person who opens it. Changes nothing.",
             json!({
                 "type": "object",
                 "properties": {
                     "custodian": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                    "document": { "type": "string", "pattern": "^memo:[0-9]+:[0-9]+$" },
                     "positions": {
                         "type": "array", "maxItems": 5000,
                         "items": {
@@ -69,8 +78,16 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::Nav => (
-            "Net asset value of the client this session serves, with every position valued at the last price, in the client's reporting currency.",
-            json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+            "Net asset value of the client this session serves, in the client's reporting currency, with every position valued at the last price: `nav` is `cash` and `holdings`, and `held` is how many positions there are. `positions` lists the largest twenty-five; ask for more with `top`, and for the next ones with `skip`. With `on`, the value at the close of that day instead: what the book has for that day, each position at the last price given for that day or one before it, never a later one; `oldest_price` is the day of the oldest price used.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "top": { "type": "integer", "minimum": 1, "maximum": 200 },
+                    "skip": { "type": "integer", "minimum": 0 },
+                    "on": date
+                },
+                "additionalProperties": false
+            }),
         ),
         Tool::Exposure => (
             "Look-through exposure by issuer: funds are opened up to what they hold, all the way down. Returns the largest issuers and any above the concentration limit.",
@@ -95,7 +112,7 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::ProposeBooking => (
-            "Propose a booking for a corporate action, a fee, or a private holding's capital call or distribution (name the holding by its `fund` number from private_assets). If the client's assets are kept at more than one custodian, say which one the event happened at with `custodian`. Nothing is posted: a valid proposal is reserved for a human to approve, an invalid one is refused with reasons. Read the source document twice if you can and give the second reading as well: a disagreement is shown to the reviewer. Both readings are yours, so their agreement vouches for nothing, and the reviewer is told so. If whoever read the document recorded where each figure stands, pass that as `evidence`: byte offsets into the document and a confidence per field. A figure the document does not state at the place cited is refused.",
+            "Propose a booking for a corporate action, a fee, a purchase or sale of a security, or a private holding's capital call or distribution (name the holding by its `fund` number from private_assets). A purchase or sale gives the `units`, the `amount` they cost or fetched before the bank's charges, and those charges as `costs`; what the units sold had cost, and the gain or loss, are worked out from the book. If the client's assets are kept at more than one custodian, say which one the event happened at with `custodian`. Nothing is posted: a valid proposal is reserved for a human to approve, an invalid one is refused with reasons. Read the source document twice if you can and give the second reading as well: a disagreement is shown to the reviewer. Both readings are yours, so their agreement vouches for nothing, and the reviewer is told so. If whoever read the document recorded where each figure stands, pass that as `evidence`: byte offsets into the document and a confidence per field. A figure the document does not state at the place cited is refused. A capital call that names a document, as `evidence` or among `sources`, is held to the bank details on file for the holding: unless it cites its notice for the holding and the amount and every account the documents name is on file, it is reserved for two people.",
             json!({
                 "type": "object",
                 "properties": {
@@ -131,7 +148,9 @@ pub fn definition(tool: Tool) -> Value {
                     "event": {
                         "type": "object",
                         "properties": {
-                            "kind": { "enum": ["dividend", "return_of_capital", "split", "fee", "capital_call", "distribution"] },
+                            "kind": { "enum": ["dividend", "return_of_capital", "split", "fee", "capital_call", "distribution", "purchase", "sale"] },
+                            "units": { "type": "string", "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})?$" },
+                            "costs": money,
                             "fund": { "type": "integer", "minimum": 0 },
                             "recallable": money,
                             "isin": { "type": "string" },
@@ -171,12 +190,14 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::Performance => (
-            "The client's return over a period: time-weighted (how the manager did, whatever the client paid in or took out) or modified Dietz (how the client's money did). If the books were corrected since the client was last told, the changed days and the return as first reported come back too.",
+            "The client's return over a period: time-weighted (how the manager did, whatever the client paid in or took out) or modified Dietz (how the client's money did). It is measured on the value of each day a price was given for something held or money came or went, worked out from the book and the prices of that day; `carried_forward` counts the times a holding was valued at an earlier day's price. `values` lists the days. If a day the client was told of is now valued otherwise, the changed days and the return as first reported come back too. `flows_at` is needed only for a client with no convention on file.",
             json!({
                 "type": "object",
                 "properties": {
                     "from": date, "to": date,
-                    "method": { "enum": ["time_weighted", "modified_dietz"] }
+                    "method": { "enum": ["time_weighted", "modified_dietz"] },
+                    "flows_at": { "enum": ["open", "close"] },
+                    "values": { "type": "boolean" }
                 },
                 "additionalProperties": false
             }),
@@ -204,10 +225,13 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::ReadDocument => (
-            "Have a sealed document read for you. You are told what kind of document it is and which fields were found, with a confidence for each, and none of its words or figures. It reads dividend notices in German or English and refuses anything else. To book what it read, use it as a step of run_plan.",
+            "Have a sealed document read for you. You are told what kind of document it is and which fields were found, with a confidence for each, and none of its words or figures. It reads dividend notices and capital calls in German or English, and a bank's own statements (SWIFT MT535, MT536 and MT940), and refuses anything else. Of a bank's statement you are told which it is, the custodian whose account it names, its day and, for one of movements, how many it reports; hold one of holdings or of cash against the book with reconcile. Name a `movement`, counted from 1, to learn whether it is a purchase, a sale or something else, which is for a person to enter. A movement is proposed once. To book what it read, use it as a step of run_plan, and propose at the custodian it named.",
             json!({
                 "type": "object",
-                "properties": { "document": { "type": "string", "pattern": "^memo:[0-9]+:[0-9]+$" } },
+                "properties": {
+                    "document": { "type": "string", "pattern": "^memo:[0-9]+:[0-9]+$" },
+                    "movement": { "type": "integer", "minimum": 1 }
+                },
                 "required": ["document"],
                 "additionalProperties": false
             }),
@@ -275,12 +299,16 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "nav",
             "currency",
             "cash",
+            "holdings",
+            "held",
             "positions",
             "isin",
             "name",
             "units",
             "value",
             "as_of",
+            "on",
+            "oldest_price",
         ],
         Tool::Exposure => &[
             "total",
@@ -321,10 +349,16 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "consolidated",
         ],
         Tool::Performance => &[
+            "refresh",
+            "way",
+            "days_valued",
+            "days_linked",
             "method",
             "from",
             "to",
             "valuations",
+            "carried_forward",
+            "values",
             "return_percent",
             "exact_to_the_last_digit",
             "restated",
@@ -347,7 +381,15 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "limit_percent",
         ],
         Tool::Calculate => &["op", "of", "result", "unit"],
-        Tool::ReadDocument => &["kind", "fields", "field", "confidence"],
+        Tool::ReadDocument => &[
+            "kind",
+            "fields",
+            "field",
+            "confidence",
+            "custodian",
+            "dated",
+            "movements",
+        ],
         Tool::RunPlan => &[],
         Tool::Custody => &[
             "total",
@@ -357,6 +399,7 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "name",
             "cash",
             "holdings",
+            "held",
             "positions",
             "isin",
             "units",
@@ -428,6 +471,7 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "book",
             "statement",
             "difference",
+            "dated",
             "as_of",
         ],
     };

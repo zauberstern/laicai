@@ -1,7 +1,7 @@
 # One name for each thing you might want to check. `make verify` is the
 # whole list; a change is done when it is green.
 
-.PHONY: verify quick fmt lint arch test hooks doc site sim gates audit bench demo reproduce
+.PHONY: verify quick fmt lint arch test hooks doc site sim gates audit bench demo reproduce tables
 
 verify: fmt lint arch hooks test doc site sim gates audit
 	@echo "verify: every gate green"
@@ -31,6 +31,12 @@ doc:    ## the API docs build without a warning
 site:   ## the browser's receipt checker, against the real server
 	cargo build --release --quiet -p laicai
 	node --test site/test/*.test.mjs
+
+tables: ## the DuckDB extension, a crate outside the workspace; not part of verify
+	cd extensions/duckdb && cargo fmt --check
+	@cd extensions/duckdb && out=$$(cargo clippy --all-targets --quiet 2>&1); \
+	  if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
+	cd extensions/duckdb && cargo test --quiet
 
 sim:    ## a thousand seeds of the deterministic simulator
 	scripts/sim.sh 1000
