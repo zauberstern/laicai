@@ -441,3 +441,16 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_plan_gone_stale_cannot_put_one_number_in_the_book_twice() {
+    let mut orders = Orders::new();
+    let seven = order(7, 1, Side::Buy, 100, 5);
+    let plan = orders.plan(&seven, Kind::Limit, NO_LIMIT).unwrap();
+    orders.rest(order(7, 1, Side::Buy, 100, 3)).unwrap();
+    orders.apply(&seven, &plan);
+    assert_eq!(numbers(&orders, Side::Buy), [7]);
+    orders.cancel(7);
+    assert!(orders.is_empty());
+    assert_eq!(orders.best(Side::Buy), None);
+}

@@ -400,7 +400,7 @@ impl Venue {
         }
         // Oldest first: each then joins the back of its price, which is
         // where the book puts it without looking.
-        found.sort_unstable_by_key(|(order, _)| order.number);
+        found.sort_unstable_by_key(|(order, id)| (order.number, id.0));
         for (order, id) in found {
             venue
                 .orders

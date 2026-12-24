@@ -299,7 +299,7 @@ impl Orders {
                 maker.quantity = left;
             }
         }
-        if plan.rests > 0 {
+        if plan.rests > 0 && !self.places.contains_key(&order.number) {
             self.insert(Order {
                 quantity: plan.rests,
                 ..*order
