@@ -401,6 +401,28 @@ fn a_damaged_journal_is_not_answered_from() {
     );
 }
 
+/// A frame can go missing anywhere, also just where one thread stops reading
+/// and the next begins.
+#[test]
+fn a_frame_that_cannot_be_found_is_missed() {
+    let (bytes, _) = written(&history(3, 200, Odd::default()));
+    let frames = (0..bytes.len()).filter(|at| bytes[*at..].starts_with(b"LCJ4"));
+    let mut tried = 0;
+    for at in frames {
+        let mut bytes = bytes.clone();
+        bytes[at] ^= 1;
+        let early = Starting::journal(MemStorage { bytes }).unwrap();
+        let answer = early.glance(AccountId(1)).unwrap();
+        assert_eq!(answer, Answer::NotYet, "without the frame at {at}");
+        tried += 1;
+    }
+    assert!(
+        tried > 100 && bytes.len() > 100_000,
+        "{tried} in {}",
+        bytes.len()
+    );
+}
+
 /// Transfers whose amounts do not pack.
 fn wide(now: u64, ids: u64, seed: u64, rows: u64) -> Command {
     let mut rng = Rng(seed);

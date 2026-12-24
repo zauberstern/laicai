@@ -614,6 +614,7 @@ book does not open. `laicai serve` does not answer early.
 `an_open_reservation_is_not_forgotten`,
 `the_remains_of_a_batch_are_not_passed_over`,
 `a_damaged_journal_is_not_answered_from`,
+`a_frame_that_cannot_be_found_is_missed`,
 `a_damaged_page_is_not_answered_from`,
 `a_long_journal_with_one_flipped_bit_does_not_open`
 
