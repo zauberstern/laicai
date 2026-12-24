@@ -932,8 +932,8 @@ address is written nowhere.
   known to have power-loss protection. The shape should carry over; the
   values will not.
 - **One process.** `laicai follow` keeps a checked copy after the fact,
-  which costs the server nothing; there is no synchronous replication,
-  so there is none of its cost in these figures.
+  which costs the server nothing. Nothing here was measured with
+  `--replicas`, where an answer also waits for other machines.
 - **Synthetic offices.** No real custodian's data was used. The fund
   filings in the first section are real, and so are the payments in one of
   the two races, but those are payments between wallets and not a

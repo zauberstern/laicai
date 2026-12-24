@@ -102,7 +102,7 @@ nothing moved</pre>
     <object type="image/svg+xml" data="bench/race-real-all.svg" width="720" height="382" aria-label="252 comparisons, one dot each. laicai was faster in 243, level in 1 and slower in 8. All nine are the first balance after a kill, against SQLite. In the middle comparison it was 10 times as fast."></object>
   </figure>
   <div class="narrow">
-    <p>The dots on the left are real too. SQLite is mostly first with one account after a crash if laicai runs as a server or keeps all its history in memory, and it is always first to have every account back: 8 milliseconds against a quarter of a second. And the others do work that laicai does not: TigerBeetle is built to keep copies on several machines, and laicai's signed log was not in this race.</p>
+    <p>The dots on the left are real too. SQLite is mostly first with one account after a crash if laicai runs as a server or keeps all its history in memory, and it is always first to have every account back: 8 milliseconds against a quarter of a second. And they were not doing the same work: TigerBeetle is built to keep copies on several machines and ran here with one, and laicai's signed log was not in the race.</p>
     <h3>Funds inside funds</h3>
     <p>Asked which companies a client owns inside their funds, over a quarter of the SEC's real filings, laicai answers 8 times sooner than SQLite, 17 than DuckDB and 33 than PostgreSQL. All four agree to the cent.</p>
     <h3>A market on the same book</h3>

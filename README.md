@@ -327,7 +327,8 @@ with twenty million payments had it back after 3.2 seconds.
 They are not doing the same work. laicai is a book with one writer that
 keeps its accounts in memory. Behind the socket was a small server made for
 the race; `laicai serve` also signs and logs every answer, which was not timed.
-TigerBeetle is built to replicate and was run as a single copy. SQLite
+Nobody kept copies on other machines, which is what TigerBeetle is built
+for. SQLite
 runs inside the client's own process and needs no socket.
 
 **Looking through funds, on real filings.** One quarter of the SEC's fund
@@ -397,7 +398,9 @@ how each engine was set up and what none of these numbers mean, is in
 
 ## What it does not do (yet)
 
-It is one process with one writer. It does not replicate, does not talk to
+It is one process with one writer. `serve --replicas` answers only once
+[enough other machines hold the record](docs/RUNNING.md#machines-that-must-agree), but when the server
+is lost a person has to start another from a copy. laicai does not talk to
 your custodian, does not terminate TLS and does not price anything;
 reference data is trusted on the way in. It does not know who your
 people are: a reviewer is whoever holds a reviewer's token. And the
