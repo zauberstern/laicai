@@ -670,3 +670,116 @@ proptest! {
         prop_assert_eq!(Venue::rebuild(MARKET, &book), Ok(venue.with_max_fills(1_000)));
     }
 }
+
+#[test]
+fn an_order_that_trades_and_is_covered_holds_nothing_of_its_own() {
+    let mut book = Book::new();
+    let mut venue = open(&mut book, 3, 10_000, 100);
+    place(&mut venue, &mut book, ask(ANNA, 1, Side::Sell, 90, 4)).unwrap();
+    place(&mut venue, &mut book, ask(CHIDI, 1, Side::Sell, 95, 6)).unwrap();
+
+    // The book's clock moves once for each transfer. Boris meets two
+    // orders: he pays each, each gives into escrow, and escrow pays him
+    // once. Five transfers, where holding his order first made eight.
+    let before = book.clock();
+    let buy = place(&mut venue, &mut book, ask(BORIS, 1, Side::Buy, 100, 10)).unwrap();
+    assert_eq!(book.clock() - before, 5);
+    assert_eq!(buy.trades.len(), 2);
+    assert_eq!(buy.resting, 0);
+    // Paid at the waiting prices, and nothing of his is held.
+    assert_eq!(holds(&book, BORIS), [10_000 - 360 - 570, 0, 110, 0]);
+    assert_eq!(holds(&book, ANNA), [10_360, 0, 96, 0]);
+    assert_eq!(holds(&book, CHIDI), [10_570, 0, 94, 0]);
+    assert_eq!(book.open_reservations().len(), 0);
+
+    // His key is taken all the same, by the first payment he made.
+    let again = place(&mut venue, &mut book, ask(BORIS, 1, Side::Buy, 100, 10));
+    assert_eq!(again, Err(Refusal::KeyTaken { number: buy.number }));
+    let first = book
+        .transfer(TransferId(u128::from(BORIS.0) << 64 | 1))
+        .unwrap();
+    assert_eq!(first.debit, MARKET.account(Side::Buy, BORIS));
+    assert_eq!(first.credit, MARKET.account(Side::Buy, ANNA));
+}
+
+#[test]
+fn what_is_left_of_an_order_that_trades_waits_as_one_reservation() {
+    let mut book = Book::new();
+    let mut venue = open(&mut book, 2, 10_000, 100);
+    place(&mut venue, &mut book, ask(ANNA, 1, Side::Sell, 90, 4)).unwrap();
+    let buy = place(&mut venue, &mut book, ask(BORIS, 1, Side::Buy, 100, 10)).unwrap();
+    assert_eq!((buy.trades.len(), buy.resting), (1, 6));
+    // He paid 360 for four, and 600 is held for the six that wait.
+    assert_eq!(holds(&book, BORIS), [10_000 - 360, 600, 104, 0]);
+    assert_eq!(book.open_reservations().len(), 1);
+    assert_eq!(Venue::rebuild(MARKET, &book).unwrap(), venue);
+}
+
+#[test]
+fn a_buyer_must_cover_his_own_price_though_he_would_pay_less() {
+    let mut book = Book::new();
+    let mut venue = open(&mut book, 2, 1_000, 10);
+    place(&mut venue, &mut book, ask(ANNA, 1, Side::Sell, 90, 10)).unwrap();
+    let before = (venue.clone(), holds(&book, ANNA), holds(&book, BORIS));
+
+    // Ten at 90 is 900 and Boris has 1,000. But he said 101, and ten at
+    // 101 is more than he has.
+    let dear = place(&mut venue, &mut book, ask(BORIS, 1, Side::Buy, 101, 10));
+    assert_eq!(dear, Err(Refusal::NotEnough));
+    assert_eq!(
+        before,
+        (venue.clone(), holds(&book, ANNA), holds(&book, BORIS))
+    );
+    // At 100 he is covered to the cent, and pays 900.
+    let fits = place(&mut venue, &mut book, ask(BORIS, 1, Side::Buy, 100, 10)).unwrap();
+    assert_eq!(fits.trades.len(), 1);
+    assert_eq!(holds(&book, BORIS), [100, 0, 20, 0]);
+}
+
+proptest! {
+    /// The market pays straight away for an order that trades and is
+    /// covered, and holds any other first. Held to a market that holds
+    /// every order first, through the same asks at the same times, it
+    /// gives the same answers, leaves everyone with the same and keeps the
+    /// same orders waiting.
+    #[test]
+    fn paying_straight_away_and_holding_first_come_to_the_same(
+        steps in prop::collection::vec(step(), 1..80),
+        max_fills in prop_oneof![Just(2usize), Just(1_000)],
+    ) {
+        const TRADERS: u64 = 4;
+        let (mut quick_book, mut plain_book) = (Book::new(), Book::new());
+        let mut quick = open(&mut quick_book, TRADERS, 2_000, 40).with_max_fills(max_fills);
+        let mut plain = open(&mut plain_book, TRADERS, 2_000, 40)
+            .with_max_fills(max_fills)
+            .holding_first();
+        let mut accepted: Vec<u64> = Vec::new();
+        for (i, step) in steps.into_iter().enumerate() {
+            // Far enough apart that both books give an order the same
+            // number, however many transfers each took to get there.
+            let now = (i as u64 + 1) * 1_000_000;
+            match step {
+                Step::Place(ask) => {
+                    let Ok(a) = quick.place(&mut quick_book, now, DAY, &ask);
+                    let Ok(b) = plain.place(&mut plain_book, now, DAY, &ask);
+                    prop_assert_eq!(&a, &b);
+                    if let Ok(taken) = a {
+                        accepted.push(taken.number);
+                    }
+                }
+                Step::Cancel { back, by } => {
+                    let number = accepted.iter().rev().nth(back).copied().unwrap_or(0);
+                    let Ok(a) = quick.cancel(&mut quick_book, now, DAY, by, number);
+                    let Ok(b) = plain.cancel(&mut plain_book, now, DAY, by, number);
+                    prop_assert_eq!(a, b);
+                }
+            }
+            prop_assert_eq!(quick.orders(), plain.orders());
+            for t in 1..=TRADERS {
+                prop_assert_eq!(holds(&quick_book, Trader(t)), holds(&plain_book, Trader(t)));
+            }
+            prop_assert_eq!(quick.check(&quick_book), Ok(()));
+            prop_assert_eq!(plain.check(&plain_book), Ok(()));
+        }
+    }
+}

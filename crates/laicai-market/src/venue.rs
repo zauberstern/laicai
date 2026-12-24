@@ -347,6 +347,8 @@ pub struct Venue {
     /// The open reservation that each waiting order is.
     held: Numbered<TransferId>,
     max_fills: usize,
+    /// Whether every order is held before anything else is done.
+    holds_first: bool,
 }
 
 impl Venue {
@@ -358,6 +360,7 @@ impl Venue {
             orders: Orders::new(),
             held: Numbered::default(),
             max_fills: MAX_FILLS,
+            holds_first: false,
         }
     }
 
@@ -366,6 +369,17 @@ impl Venue {
     #[must_use]
     pub fn with_max_fills(mut self, max_fills: usize) -> Venue {
         self.max_fills = max_fills.min(MAX_FILLS);
+        self
+    }
+
+    /// The same market, holding every order whole at its own price before
+    /// anything else is done with it, whether or not it trades. This is the
+    /// plain way and the slower one: an order that trades costs two
+    /// transfers more. The answers, the balances and the orders left
+    /// waiting are the same either way, and a test holds the two together.
+    #[must_use]
+    pub fn holding_first(mut self) -> Venue {
+        self.holds_first = true;
         self
     }
 
@@ -475,7 +489,15 @@ impl Venue {
             Ok(plan) => plan,
             Err(refused) => return Ok(Err(Refusal::Order(refused))),
         };
-        let (transfers, held) = self.chain(key, effective, &order, &plan);
+        // An order that trades and is covered pays the orders it meets
+        // straight away. Any other is put up first, and the book says no
+        // if it must.
+        let pays = !self.holds_first && !plan.fills.is_empty();
+        let (transfers, held) = if pays && self.covered(books.book(), &order) {
+            self.paid(key, effective, &order, &plan)
+        } else {
+            self.chain(key, effective, &order, &plan)
+        };
         let reply = books.submit(&Command::CreateTransfers { now, transfers })?;
         if let Some(refusal) = refusal(&reply) {
             return Ok(Err(refusal));
@@ -546,8 +568,91 @@ impl Venue {
         self.held.get(&number).copied().unwrap_or(TransferId(0))
     }
 
+    /// Whether the book would let `order` be put up whole at its own
+    /// price: the question a reservation asks, asked without making one.
+    /// The market is the only writer of its book, so the answer still
+    /// holds when the chain arrives.
+    fn covered(&self, book: &Book, order: &Order) -> bool {
+        let side = order.side;
+        let (Some(trader), Some(escrow)) = (
+            book.account(self.market.account(side, Trader(order.party))),
+            book.account(self.market.escrow(side)),
+        ) else {
+            return false;
+        };
+        let most = i128::MAX.unsigned_abs();
+        let wanted = amount(side, order.price, order.quantity);
+        let Some(held) = trader.debits_pending.checked_add(wanted) else {
+            return false;
+        };
+        let room = escrow
+            .credits_pending
+            .checked_add(wanted)
+            .is_some_and(|sum| sum <= most);
+        room && held <= most && held.saturating_add(trader.debits_posted) <= trader.credits_posted
+    }
+
+    /// The chain for an order that trades and that its trader can cover,
+    /// which [`Venue::covered`] has said. What it trades it pays for at
+    /// once, to each order it meets, and nothing of its own is held unless
+    /// some of it is left to wait. The first transfer carries the key.
+    fn paid(
+        &self,
+        key: TransferId,
+        effective: u32,
+        order: &Order,
+        plan: &Plan,
+    ) -> (Vec<Transfer>, Vec<(u64, Option<TransferId>)>) {
+        let market = &self.market;
+        // Three transfers for each order it meets, one that pays the
+        // arriving trader, and one if some of the order waits.
+        let mut chain = Chain::new(order.number, effective, 2 + 3 * plan.fills.len());
+        let mut held = Vec::with_capacity(plan.fills.len() + 1);
+        let taker = Trader(order.party);
+        let (side, other) = (order.side, plan.fills[0].maker.side);
+        let mut gets: u128 = 0;
+        for fill in &plan.fills {
+            let maker = &fill.maker;
+            // The arriving trader pays the waiting one, at the waiting price.
+            let owed = amount(side, maker.price, fill.quantity);
+            let id = if chain.transfers.is_empty() {
+                key
+            } else {
+                chain.next()
+            };
+            let (from, to) = (
+                market.account(side, taker),
+                market.account(side, Trader(maker.party)),
+            );
+            chain.pay_as(id, from, to, owed, market.ledger(side), code::TRADE);
+            // The waiting order gives what it trades into escrow, and
+            // keeps its place for the rest.
+            let traded = amount(other, maker.price, fill.quantity);
+            chain.post(self.reservation(maker.number), market, maker, traded);
+            if fill.left() > 0 {
+                let again = chain.next();
+                chain.reserve(again, market, maker, fill.left());
+                held.push((maker.number, Some(again)));
+            } else {
+                held.push((maker.number, None));
+            }
+            gets += traded;
+        }
+        // All of that leaves escrow for the arriving trader, at once.
+        let (from, to) = (market.escrow(other), market.account(other, taker));
+        chain.pay(from, to, gets, market.ledger(other), code::TRADE);
+        if plan.rests > 0 {
+            let again = chain.next();
+            chain.reserve(again, market, order, plan.rests);
+            held.push((order.number, Some(again)));
+        }
+        (chain.linked(), held)
+    }
+
     /// The chain of transfers that is `order` doing what `plan` says, and
-    /// what it does to the reservation of each order it touches.
+    /// what it does to the reservation of each order it touches. The whole
+    /// order is held first, so this is also how the book comes to refuse
+    /// an order that is not covered.
     fn chain(
         &self,
         key: TransferId,
@@ -766,7 +871,20 @@ impl Chain {
 
     /// Moves `amount` for good.
     fn pay(&mut self, from: AccountId, to: AccountId, amount: u128, ledger: Ledger, code: u16) {
-        let t = Transfer::new(self.next(), from, to, amount, ledger, self.effective);
+        self.pay_as(self.next(), from, to, amount, ledger, code);
+    }
+
+    /// Moves `amount` for good, as the transfer `id`.
+    fn pay_as(
+        &mut self,
+        id: TransferId,
+        from: AccountId,
+        to: AccountId,
+        amount: u128,
+        ledger: Ledger,
+        code: u16,
+    ) {
+        let t = Transfer::new(id, from, to, amount, ledger, self.effective);
         self.transfers.push(t.with_code(code));
     }
 

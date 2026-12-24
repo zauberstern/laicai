@@ -470,10 +470,15 @@ impl Book {
             .rposition(|t| !t.flags.linked)
             .map_or(0, |p| p + 1);
         let places = self.places(transfers);
+        // One list of steps to take back serves every chain of the batch,
+        // and is given its room once: a step is an account wide, and a
+        // list that grew as it went was copied over and over.
+        let linked = transfers.iter().filter(|t| t.flags.linked).count();
+        let mut undo = Vec::with_capacity(6 * linked);
         let mut i = 0;
         while i < open_tail {
             let start = i;
-            let mut undo = Vec::new();
+            undo.clear();
             let mut failed: Option<(usize, TransferError)> = None;
             loop {
                 let t = &transfers[i];
@@ -490,7 +495,7 @@ impl Book {
                 }
             }
             if let Some((at, err)) = failed {
-                self.rollback(undo);
+                self.rollback(&mut undo);
                 for j in start..i {
                     let e = if j == at {
                         err
@@ -755,8 +760,8 @@ impl Book {
         note(undo, || Undo::History);
     }
 
-    fn rollback(&mut self, undo: Vec<Undo>) {
-        for u in undo.into_iter().rev() {
+    fn rollback(&mut self, undo: &mut Vec<Undo>) {
+        for u in undo.drain(..).rev() {
             match u {
                 Undo::Account(at, a) => {
                     self.accounts.put(at, a);
