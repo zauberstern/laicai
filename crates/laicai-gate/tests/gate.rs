@@ -769,3 +769,91 @@ fn a_recallable_distribution_goes_back_onto_the_promise_and_no_further() {
     );
     assert_eq!(b.check(), Ok(()));
 }
+
+/// Why the gate turns `event` down.
+fn why(b: &Book, event: Event) -> Vec<Finding> {
+    match check(b, &securities(), &Config::default(), proposal(9, event)) {
+        Ok(_) => Vec::new(),
+        Err(refused) => refused.findings,
+    }
+}
+
+#[test]
+fn a_dividend_in_dollars_on_a_share_in_euros_is_refused() {
+    let usd = |minor| Money::from_minor(minor, Currency::USD);
+    let event = Event::Dividend {
+        instrument: SAP,
+        gross: usd(10_000),
+        withheld: usd(2_638),
+        effective: PAY_DATE,
+    };
+    let expected = Finding::WrongCurrency { expected: EUR };
+    assert_eq!(why(&book(), event), [expected]);
+}
+
+#[test]
+fn a_return_of_capital_returns_something() {
+    for amount in [0, -5] {
+        let event = Event::ReturnOfCapital {
+            instrument: SAP,
+            amount: eur(amount),
+            effective: PAY_DATE,
+        };
+        let why = why(&book(), event);
+        assert!(why.contains(&Finding::NotPositive), "{amount}: {why:?}");
+    }
+}
+
+#[test]
+fn a_split_needs_a_price_above_zero() {
+    let event = Event::Split {
+        instrument: SAP,
+        from: 2,
+        to: 3,
+        price: eur(0),
+        cash_in_lieu: eur(0),
+        effective: PAY_DATE,
+    };
+    assert!(why(&book(), event).contains(&Finding::NotPositive));
+}
+
+#[test]
+fn a_capital_call_calls_something() {
+    for amount in [0, -5] {
+        let why = why(&committed(), call(amount));
+        assert!(why.contains(&Finding::NotPositive), "{amount}: {why:?}");
+    }
+}
+
+fn distribution(amount: i128, recallable: Money) -> Event {
+    Event::Distribution {
+        fund: BUYOUT,
+        amount: eur(amount),
+        recallable,
+        effective: PAY_DATE,
+    }
+}
+
+#[test]
+fn a_fund_nothing_was_promised_to_distributes_nothing() {
+    let findings = why(&book(), distribution(100, eur(0)));
+    assert_eq!(findings, [Finding::NoCommitment(BUYOUT)]);
+}
+
+#[test]
+fn a_distribution_pays_something_and_recalls_no_less_than_nothing() {
+    for (amount, recallable) in [(0, 0), (-5, 0), (5, -1)] {
+        let why = why(&committed(), distribution(amount, eur(recallable)));
+        assert!(
+            why.contains(&Finding::NotPositive),
+            "{amount}, {recallable}: {why:?}"
+        );
+    }
+}
+
+#[test]
+fn what_can_be_recalled_is_in_the_currency_that_was_paid() {
+    let dollars = Money::from_minor(0, Currency::USD);
+    let expected = Finding::WrongCurrency { expected: EUR };
+    assert!(why(&committed(), distribution(100, dollars)).contains(&expected));
+}
