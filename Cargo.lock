@@ -936,6 +936,7 @@ dependencies = [
  "laicai-book",
  "laicai-core",
  "laicai-flow",
+ "laicai-market",
  "laicai-proof",
  "laicai-seal",
  "laicai-sim",
@@ -990,6 +991,15 @@ name = "laicai-lens"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "laicai-core",
+ "proptest",
+]
+
+[[package]]
+name = "laicai-market"
+version = "0.1.0"
+dependencies = [
+ "laicai-book",
  "laicai-core",
  "proptest",
 ]

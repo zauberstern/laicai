@@ -15,6 +15,7 @@ categories = ["finance", "command-line-utilities"]
 laicai-core.workspace = true
 laicai-book.workspace = true
 laicai-flow.workspace = true
+laicai-market.workspace = true
 laicai-seal.workspace = true
 laicai-proof.workspace = true
 laicai-sim.workspace = true

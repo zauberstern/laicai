@@ -20,10 +20,11 @@ ALLOWED = {
     "laicai-seal": {"laicai-core"},
     "laicai-proof": {"laicai-core"},
     "laicai-flow": {"laicai-core"},
+    "laicai-market": {"laicai-core", "laicai-book"},
     "laicai-gate": {"laicai-core", "laicai-book", "laicai-flow"},
     "laicai-wire": {"laicai-core", "laicai-book", "laicai-lens", "laicai-seal", "laicai-flow", "laicai-gate"},
     "laicai-sim": {"laicai-core", "laicai-book", "laicai-lens", "laicai-seal", "laicai-flow", "laicai-gate", "laicai-wire"},
-    "laicai": {"laicai-core", "laicai-book", "laicai-flow", "laicai-proof", "laicai-seal", "laicai-sim", "laicai-wire"},
+    "laicai": {"laicai-core", "laicai-book", "laicai-flow", "laicai-market", "laicai-proof", "laicai-seal", "laicai-sim", "laicai-wire"},
 }
 
 

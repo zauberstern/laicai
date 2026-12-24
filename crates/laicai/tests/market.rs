@@ -1,0 +1,263 @@
+//! `laicai market`: orders in from files, answers out, and a journal that
+//! is all there is between one run and the next.
+
+use std::path::PathBuf;
+use std::process::Command as Process;
+
+use serde_json::Value;
+
+const VENUE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/venue.json");
+const ORDERS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../examples/venue-orders.jsonl"
+);
+
+/// A directory of this test's own, emptied.
+fn room(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("laicai-market-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Runs the market on `orders` and returns whether it finished, its
+/// answers line by line, and what it said beside them.
+fn market(venue: &str, journal: &PathBuf, orders: &str) -> (bool, Vec<Value>, String) {
+    let file = journal.with_extension("orders");
+    std::fs::write(&file, orders).unwrap();
+    let ran = Process::new(env!("CARGO_BIN_EXE_laicai"))
+        .args(["market", "--venue", venue, "--book", "--journal"])
+        .arg(journal)
+        .arg("--orders")
+        .arg(&file)
+        .output()
+        .unwrap();
+    let answers = String::from_utf8(ran.stdout).unwrap();
+    let answers = answers.lines().map(|l| serde_json::from_str(l).unwrap());
+    let beside = String::from_utf8_lossy(&ran.stderr).into_owned();
+    (ran.status.success(), answers.collect(), beside)
+}
+
+fn example() -> String {
+    std::fs::read_to_string(ORDERS).unwrap()
+}
+
+#[test]
+fn the_example_trades_as_its_orders_say() {
+    let dir = room("example");
+    let (ok, answers, beside) = market(VENUE, &dir.join("journal"), &example());
+    assert!(ok, "{beside}");
+    let [.., crossing, uncovered, sweep, cancel, book] = answers.as_slice() else {
+        panic!("{answers:?}");
+    };
+    // Alpenblick bids 101.40 and pays the 101.25 that was waiting, first
+    // to the offer that came first.
+    let trades = crossing["trades"].as_array().unwrap();
+    assert_eq!(trades.len(), 2);
+    assert_eq!(trades[0]["price"], "101.25");
+    assert_eq!(trades[0]["quantity"], 100);
+    assert_eq!(trades[1]["quantity"], 20);
+    assert!(
+        uncovered["refused"]
+            .as_str()
+            .unwrap()
+            .contains("not enough")
+    );
+    assert_eq!(sweep["trades"][0]["price"], "100.50");
+    assert_eq!(cancel["quantity"], 30);
+    assert_eq!(book["asks"], serde_json::json!([]));
+    assert_eq!(book["bids"][0]["quantity"], 170);
+    // 120 units at 101.25 left Alpenblick's 40,000.00.
+    assert_eq!(book["traders"][2]["cash"], "27850.00");
+    assert_eq!(book["traders"][2]["units"], "120");
+}
+
+#[test]
+fn orders_wait_through_a_restart_and_trade_after_it() {
+    let dir = room("restart");
+    let (whole, split) = (dir.join("whole"), dir.join("split"));
+    let orders = example();
+    let (ok, at_once, beside) = market(VENUE, &whole, &orders);
+    assert!(ok, "{beside}");
+
+    // The same orders, with the process ending after every one of them.
+    let mut one_by_one = Vec::new();
+    for line in orders.lines() {
+        let (ok, mut answers, beside) = market(VENUE, &split, line);
+        assert!(ok, "{beside}");
+        assert_eq!(answers.len(), 2, "{answers:?}");
+        let book = answers.pop().unwrap();
+        one_by_one.extend(answers);
+        one_by_one.push(book);
+    }
+    // Every answer is the same, trades against orders from earlier runs
+    // among them, and so is the book at the end, to its digest.
+    let last = one_by_one.pop().unwrap();
+    let answers: Vec<Value> = one_by_one.into_iter().step_by(2).collect();
+    assert_eq!(answers[..], at_once[..at_once.len() - 1]);
+    assert_eq!(&last, at_once.last().unwrap());
+    assert_eq!(last["state"].as_str().unwrap().len(), 64);
+}
+
+#[test]
+fn the_same_orders_write_the_same_journal_byte_for_byte() {
+    let dir = room("same");
+    let (a, b) = (dir.join("a"), dir.join("b"));
+    assert!(market(VENUE, &a, &example()).0);
+    assert!(market(VENUE, &b, &example()).0);
+    let bytes = std::fs::read(&a).unwrap();
+    assert_ne!(bytes.len(), 0);
+    assert_eq!(bytes, std::fs::read(&b).unwrap());
+}
+
+#[test]
+fn orders_sent_twice_happen_once() {
+    let dir = room("twice");
+    let journal = dir.join("journal");
+    let (_, first, _) = market(VENUE, &journal, &example());
+    let (ok, second, beside) = market(VENUE, &journal, &example());
+    assert!(ok, "{beside}");
+    for (again, before) in second.iter().zip(&first) {
+        if before.get("order").is_some() {
+            assert!(again["refused"].as_str().unwrap().contains("used before"));
+            assert_eq!(again["order"], before["order"]);
+        }
+    }
+    // Nobody's cash or units moved, and the same orders wait.
+    let (was, is) = (first.last().unwrap(), second.last().unwrap());
+    for part in ["bids", "asks", "traders"] {
+        assert_eq!(is[part], was[part]);
+    }
+}
+
+#[test]
+fn the_journal_passes_the_checker_and_holds_the_same_state() {
+    let dir = room("checked");
+    let journal = dir.join("journal");
+    let (_, answers, _) = market(VENUE, &journal, &example());
+    let ran = Process::new(env!("CARGO_BIN_EXE_laicai"))
+        .arg("check-journal")
+        .arg(&journal)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&ran.stdout).into_owned();
+    assert!(ran.status.success(), "{said}");
+    assert!(said.contains("every invariant holds"), "{said}");
+    let state = answers.last().unwrap()["state"].as_str().unwrap();
+    assert!(said.contains(&format!("state {state}")), "{said}");
+}
+
+#[test]
+fn a_journal_cut_short_loses_only_the_order_that_was_never_answered() {
+    let dir = room("torn");
+    let journal = dir.join("journal");
+    let orders = example();
+    let lines: Vec<&str> = orders.lines().collect();
+    let (_, before, _) = market(VENUE, &journal, &lines[..2].join("\n"));
+    // Where the commands end. The file itself is longer: space is laid
+    // out ahead of them.
+    let end = |bytes: &[u8]| laicai_book::journal::whole_len(bytes, None).unwrap();
+    let kept = end(&std::fs::read(&journal).unwrap());
+    let (_, with_third, _) = market(VENUE, &journal, lines[2]);
+
+    // The machine dies part of the way through writing the third order.
+    let full = std::fs::read(&journal).unwrap();
+    let written = end(&full);
+    assert!(written > kept + 2);
+    for cut in [kept + 1, kept.midpoint(written), written - 1] {
+        std::fs::write(&journal, &full[..cut]).unwrap();
+        let (ok, after, beside) = market(VENUE, &journal, "");
+        assert!(ok, "{beside}");
+        assert!(beside.contains("torn tail"), "cut at {cut}: {beside}");
+        assert_eq!(after.last(), before.last(), "cut at {cut}");
+    }
+    // Sent again under its key, it is taken as if for the first time.
+    let (_, again, _) = market(VENUE, &journal, lines[2]);
+    assert_eq!(again, with_third);
+}
+
+#[test]
+fn a_journal_is_one_venues_and_stays_untouched_by_another() {
+    let dir = room("other");
+    let journal = dir.join("journal");
+    assert!(market(VENUE, &journal, &example()).0);
+    let before = std::fs::read(&journal).unwrap();
+
+    let venue = std::fs::read_to_string(VENUE).unwrap();
+    let richer = dir.join("venue.json");
+    std::fs::write(&richer, venue.replace("40000.00", "90000.00")).unwrap();
+    let (ok, answers, beside) = market(richer.to_str().unwrap(), &journal, &example());
+    assert!(!ok);
+    assert_eq!(answers.len(), 0);
+    assert!(
+        beside.contains("not opened with this venue file"),
+        "{beside}"
+    );
+    assert_eq!(std::fs::read(&journal).unwrap(), before);
+}
+
+#[test]
+fn a_line_that_cannot_be_read_stops_the_run_and_keeps_what_came_before() {
+    let dir = room("bad");
+    let journal = dir.join("journal");
+    let orders = example();
+    let mut lines: Vec<&str> = orders.lines().collect();
+    let good = lines[0];
+    for bad in [
+        r#"{"place": {"trader": 2, "key": 9, "side": "sell", "price": 101.25, "quantity": 5}}"#,
+        r#"{"place": {"trader": 2, "key": 9, "side": "sell", "price": "101.255", "quantity": 5}}"#,
+        r#"{"place": {"trader": 2, "key": 9, "side": "sell", "price": "101.25", "quantity": 2.5}}"#,
+        r#"{"place": {"trader": 2, "key": 9, "side": "sell", "price": "101.25", "quantity": 5, "note": "x"}}"#,
+        r#"{"place": {"trader": 2, "key": 9, "side": "hold", "price": "101.25", "quantity": 5}}"#,
+        r#"{"cancel": {"trader": 2}}"#,
+        r#"{"amend": {}}"#,
+        "sell 5",
+    ] {
+        let _ = std::fs::remove_file(&journal);
+        lines[1] = bad;
+        let (ok, answers, beside) = market(VENUE, &journal, &lines.join("\n"));
+        assert!(!ok, "{bad}");
+        assert!(beside.contains("line 2"), "{bad}: {beside}");
+        // The first line was answered, and nothing after the bad one ran.
+        assert_eq!(answers.len(), 1, "{bad}");
+        let (ok, answers, _) = market(VENUE, &journal, good);
+        assert!(ok);
+        assert!(
+            answers[0]["refused"]
+                .as_str()
+                .unwrap()
+                .contains("used before")
+        );
+        assert_eq!(answers[1]["asks"].as_array().unwrap().len(), 1, "{bad}");
+    }
+}
+
+#[test]
+fn a_venue_file_with_a_mistake_in_it_opens_nothing() {
+    let dir = room("venue");
+    let good = std::fs::read_to_string(VENUE).unwrap();
+    for (from, to, says) in [
+        ("\"laicai_venue\": 1", "\"laicai_venue\": 2", "laicai_venue"),
+        ("\"EUR\"", "\"EUX\"", "not a currency"),
+        ("\"2026-01-05\"", "\"2026-02-30\"", "yyyy-mm-dd"),
+        ("\"id\": 2", "\"id\": 1", "listed twice"),
+        ("\"id\": 2", "\"id\": 0", "ids run from 1"),
+        ("\"250000.00\"", "\"250000.001\"", "amount in EUR"),
+        ("\"250000.00\"", "\"-5.00\"", "amount in EUR"),
+        (
+            "\"units\": 500",
+            "\"units\": 500, \"credit\": 1",
+            "means nothing here",
+        ),
+        ("\"cell\": 9", "\"cell\": 0", "run from 1"),
+    ] {
+        assert!(good.contains(from), "{from}");
+        let venue = dir.join("venue.json");
+        std::fs::write(&venue, good.replacen(from, to, 1)).unwrap();
+        let journal = dir.join("journal");
+        let (ok, _, beside) = market(venue.to_str().unwrap(), &journal, &example());
+        assert!(!ok, "{to}");
+        assert!(beside.contains(says), "{to}: {beside}");
+        assert!(!journal.exists(), "{to}");
+    }
+}

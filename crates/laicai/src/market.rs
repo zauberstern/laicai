@@ -1,0 +1,402 @@
+//! `laicai market`: a continuous market in one instrument, kept in a book.
+//!
+//! The venue file says who trades and what they bring. Orders arrive one
+//! to a line and each is answered on one line. Everything that happens is
+//! in the journal before it is answered, and nothing else is kept: the
+//! next run reads the waiting orders back out of the journal. Time here is
+//! the book's own count of what it has done, not a clock's, so the same
+//! orders into the same venue write the same journal, byte for byte.
+
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, ErrorKind, Write};
+use std::path::Path;
+
+use laicai_book::{Book, DurableBook, FileStorage, Journal, MemStorage, Reply};
+use laicai_core::{CellId, Currency, InstrumentId, Money};
+use laicai_market::{
+    Accepted, Kind, Market, Opening, Order, Place, Refusal, Side, Stop, Trader, Venue,
+};
+use serde_json::{Map, Value, json};
+
+use crate::flag;
+use crate::past::day;
+
+/// A venue file, read.
+struct Floor {
+    market: Market,
+    opened: u32,
+    traders: Vec<Opening>,
+}
+
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
+    let venue = flag(args, "--venue").ok_or("which venue? give --venue <file>")?;
+    let journal = flag(args, "--journal").ok_or("which journal? give --journal <path>")?;
+    let text = std::fs::read_to_string(venue).map_err(|e| format!("{venue}: {e}"))?;
+    let floor = Floor::parse(&text).map_err(|e| format!("{venue}: {e}"))?;
+    let date = match flag(args, "--date") {
+        Some(text) => {
+            day(text).ok_or_else(|| format!("--date wants a yyyy-mm-dd date, got `{text}`"))?
+        }
+        None => floor.opened,
+    };
+
+    let (mut books, mut market) = open(&floor, journal)?;
+    let orders: Box<dyn BufRead> = match flag(args, "--orders") {
+        Some(path) => Box::new(BufReader::new(
+            File::open(path).map_err(|e| format!("{path}: {e}"))?,
+        )),
+        None => Box::new(io::stdin().lock()),
+    };
+    let mut out = io::stdout().lock();
+    let currency = floor.market.currency;
+    for (at, line) in orders.lines().enumerate() {
+        let line = line.map_err(|e| format!("reading orders: {e}"))?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        // Lines before this one have happened and are in the journal.
+        // Their keys are taken, so the file can be mended and run again.
+        let ask = Ask::parse(&line, currency).map_err(|e| format!("line {}: {e}", at + 1))?;
+        let failed = |e| format!("{journal}: {e}");
+        let answer = match ask {
+            Ask::Place(place) => {
+                let answer = market.place(&mut books, 0, date, &place);
+                placed(answer.map_err(failed)?, currency)
+            }
+            Ask::Cancel { trader, order } => {
+                let answer = market.cancel(&mut books, 0, date, trader, order);
+                cancelled(answer.map_err(failed)?)
+            }
+        };
+        writeln!(out, "{answer}")
+            .and_then(|()| out.flush())
+            .map_err(|e| format!("writing answers: {e}"))?;
+    }
+    if args.iter().any(|a| a == "--book") {
+        let shown = show(&floor, &market, books.book());
+        writeln!(out, "{shown}").map_err(|e| format!("writing answers: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Opens the journal as this venue's: a new one gets the venue's accounts
+/// and what its traders bring, and one that has them already is replayed
+/// and its waiting orders read back.
+fn open(floor: &Floor, journal: &str) -> Result<(DurableBook<FileStorage>, Venue), String> {
+    let failed = |e: &dyn std::fmt::Display| format!("{journal}: {e}");
+    let path = Path::new(journal);
+    // Looked at on a copy first: opening the file cuts a torn tail off,
+    // and a journal that is some other venue's should be left as it is.
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(failed(&e)),
+    };
+    let (_, found) = Journal::open(MemStorage { bytes }).map_err(|e| failed(&e))?;
+    let opening = floor.market.open(0, floor.opened, &floor.traders);
+    let begun = found.commands.len().min(opening.len());
+    if found.commands[..begun] != opening[..begun] {
+        return Err(failed(
+            &"this journal was not opened with this venue file. A venue's cell, currency, \
+              instrument, opening date and traders are fixed once its journal exists",
+        ));
+    }
+
+    let storage = FileStorage::open(path).map_err(|e| failed(&e))?;
+    let (mut books, torn) = DurableBook::open(storage).map_err(|e| failed(&e))?;
+    if torn > 0 {
+        eprintln!(
+            "{journal}: dropped a torn tail of {torn} bytes; it was never answered, \
+             and its order can be sent again under the same key"
+        );
+    }
+    // A journal that stopped between the two opening commands is finished
+    // here, like one that never started.
+    for command in &opening[begun..] {
+        let reply = books.submit(command).map_err(|e| failed(&e))?;
+        if reply != Reply::default() {
+            return Err(failed(&format!("the venue could not be opened: {reply:?}")));
+        }
+    }
+    let unsound = |broken| failed(&format!("does not hold a sound market: {broken:?}"));
+    let market = Venue::rebuild(floor.market, books.book()).map_err(unsound)?;
+    market.check(books.book()).map_err(unsound)?;
+    Ok((books, market))
+}
+
+type Read<T> = Result<T, String>;
+
+/// One JSON object being taken apart. Every field must be asked for:
+/// what is left over at the end is a mistake in the file.
+struct Fields<'a> {
+    what: &'a str,
+    left: Map<String, Value>,
+}
+
+impl<'a> Fields<'a> {
+    fn of(what: &'a str, value: Value) -> Read<Fields<'a>> {
+        match value {
+            Value::Object(left) => Ok(Fields { what, left }),
+            _ => Err(format!("{what} must be an object")),
+        }
+    }
+
+    fn take(&mut self, key: &str) -> Read<Value> {
+        self.left
+            .shift_remove(key)
+            .ok_or_else(|| format!("{} has no `{key}`", self.what))
+    }
+
+    fn number(&mut self, key: &str) -> Read<u64> {
+        let what = self.what;
+        let wrong = || format!("`{key}` of {what} must be a whole number, not negative");
+        self.take(key)?.as_u64().ok_or_else(wrong)
+    }
+
+    fn text(&mut self, key: &str) -> Read<String> {
+        match self.take(key)? {
+            Value::String(text) => Ok(text),
+            _ => Err(format!("`{key}` of {} must be text", self.what)),
+        }
+    }
+
+    /// An amount of money written as text, `"101.25"`, in minor units.
+    fn money(&mut self, key: &str, currency: Currency) -> Read<u128> {
+        let text = self.text(key)?;
+        let wrong = || {
+            format!(
+                "`{key}` of {} must be an amount in {currency} as text, such as \"101.25\", \
+                 got `{text}`",
+                self.what
+            )
+        };
+        let money = Money::parse(&text, currency).map_err(|_| wrong())?;
+        u128::try_from(money.minor()).map_err(|_| wrong())
+    }
+
+    fn done(self) -> Read<()> {
+        match self.left.keys().next() {
+            None => Ok(()),
+            Some(key) => Err(format!(
+                "{} has a field `{key}` that means nothing here",
+                self.what
+            )),
+        }
+    }
+}
+
+impl Floor {
+    fn parse(text: &str) -> Read<Floor> {
+        let value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
+        let mut file = Fields::of("the venue", value)?;
+        if file.number("laicai_venue")? != 1 {
+            return Err("`laicai_venue` must be 1, the only version there is".into());
+        }
+        let code = file.text("currency")?;
+        let currency = Currency::from_code(&code)
+            .ok_or_else(|| format!("`{code}` is not a currency laicai knows"))?;
+        let cell = file.number("cell")?;
+        let instrument = file.number("instrument")?;
+        let opened = file.text("opened")?;
+        let opened = day(&opened)
+            .ok_or_else(|| format!("`opened` must be a yyyy-mm-dd date, got `{opened}`"))?;
+        let Value::Array(listed) = file.take("traders")? else {
+            return Err("`traders` must be a list".into());
+        };
+        file.done()?;
+        let small = |n: u64| u32::try_from(n).ok().filter(|n| *n > 0);
+        let (Some(cell), Some(instrument)) = (small(cell), small(instrument)) else {
+            return Err(format!(
+                "`cell` and `instrument` run from 1 to {}",
+                u32::MAX
+            ));
+        };
+
+        let mut traders: Vec<Opening> = Vec::with_capacity(listed.len());
+        for entry in listed {
+            let mut entry = Fields::of("a trader", entry)?;
+            let id = entry.number("id")?;
+            // Who this is, for whoever reads the file. The book knows
+            // traders by number.
+            entry.text("name")?;
+            let cash = entry.money("cash", currency)?;
+            let units = u128::from(entry.number("units")?);
+            entry.done()?;
+            if id == 0 || id > u64::MAX >> 1 {
+                return Err(format!("trader {id}: ids run from 1 to {}", u64::MAX >> 1));
+            }
+            if traders.iter().any(|t| t.trader.0 == id) {
+                return Err(format!("trader {id} is listed twice"));
+            }
+            let trader = Trader(id);
+            traders.push(Opening {
+                trader,
+                cash,
+                units,
+            });
+        }
+        if traders.is_empty() {
+            return Err("a venue needs traders".into());
+        }
+        let market = Market {
+            cell: CellId(cell),
+            currency,
+            instrument: InstrumentId(instrument),
+        };
+        Ok(Floor {
+            market,
+            opened,
+            traders,
+        })
+    }
+}
+
+/// One line of orders.
+enum Ask {
+    Place(Place),
+    Cancel { trader: Trader, order: u64 },
+}
+
+impl Ask {
+    fn parse(line: &str, currency: Currency) -> Read<Ask> {
+        let value = serde_json::from_str(line).map_err(|e| format!("not JSON: {e}"))?;
+        let mut line = Fields::of("a line", value)?;
+        let ask = if line.left.contains_key("place") {
+            let mut order = Fields::of("an order", line.take("place")?)?;
+            let trader = Trader(order.number("trader")?);
+            let key = order.number("key")?;
+            let side = match order.text("side")?.as_str() {
+                "buy" => Side::Buy,
+                "sell" => Side::Sell,
+                other => return Err(format!("`side` is `buy` or `sell`, not `{other}`")),
+            };
+            let price = order.money("price", currency)?;
+            let price = u64::try_from(price).map_err(|_| "`price` is too large")?;
+            let quantity = order.number("quantity")?;
+            let kind = if order.left.contains_key("kind") {
+                match order.text("kind")?.as_str() {
+                    "limit" => Kind::Limit,
+                    "immediate-or-cancel" => Kind::ImmediateOrCancel,
+                    "post-only" => Kind::PostOnly,
+                    other => {
+                        return Err(format!(
+                            "`kind` is `limit`, `immediate-or-cancel` or `post-only`, \
+                             not `{other}`"
+                        ));
+                    }
+                }
+            } else {
+                Kind::Limit
+            };
+            order.done()?;
+            Ask::Place(Place {
+                trader,
+                key,
+                side,
+                price,
+                quantity,
+                kind,
+            })
+        } else if line.left.contains_key("cancel") {
+            let mut cancel = Fields::of("a cancellation", line.take("cancel")?)?;
+            let trader = Trader(cancel.number("trader")?);
+            let order = cancel.number("order")?;
+            cancel.done()?;
+            Ask::Cancel { trader, order }
+        } else {
+            return Err("a line is {\"place\": ...} or {\"cancel\": ...}".into());
+        };
+        line.done()?;
+        Ok(ask)
+    }
+}
+
+/// A price or an amount of cash as it is written in files: `101.25`.
+fn written(minor: u128, currency: Currency) -> String {
+    let minor = i128::try_from(minor).unwrap_or(i128::MAX);
+    let text = Money::from_minor(minor, currency).to_string();
+    text.split(' ').next().unwrap_or_default().to_owned()
+}
+
+fn refused(refusal: Refusal) -> Value {
+    let mut answer = json!({ "refused": refusal.to_string() });
+    if let Refusal::KeyTaken { number } = refusal {
+        answer["order"] = json!(number);
+    }
+    answer
+}
+
+fn placed(answer: Result<Accepted, Refusal>, currency: Currency) -> Value {
+    let done = match answer {
+        Ok(done) => done,
+        Err(refusal) => return refused(refusal),
+    };
+    let trade = |t: &laicai_market::Trade| {
+        json!({
+            "with": t.maker,
+            "price": written(u128::from(t.price), currency),
+            "quantity": t.quantity,
+        })
+    };
+    let mut answer = json!({
+        "order": done.number,
+        "trades": done.trades.iter().map(trade).collect::<Vec<_>>(),
+        "resting": done.resting,
+        "dropped": done.dropped,
+    });
+    match done.stop {
+        Some(Stop::OwnOrder) => answer["stopped"] = json!("it met the trader's own order"),
+        Some(Stop::TooManyFills) => answer["stopped"] = json!("it met as many orders as one may"),
+        None => {}
+    }
+    answer
+}
+
+fn cancelled(answer: Result<Order, Refusal>) -> Value {
+    match answer {
+        Ok(order) => json!({ "cancelled": order.number, "quantity": order.quantity }),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// The waiting orders, best first, what every trader has, and the state
+/// of the book they are read from.
+fn show(floor: &Floor, market: &Venue, book: &Book) -> Value {
+    let currency = floor.market.currency;
+    let waiting = |side| {
+        let order = |o: &Order| {
+            json!({
+                "order": o.number,
+                "trader": o.party,
+                "price": written(u128::from(o.price), currency),
+                "quantity": o.quantity,
+            })
+        };
+        market.orders().waiting(side).map(order).collect::<Vec<_>>()
+    };
+    let trader = |t: &Opening| {
+        let of = |side| {
+            let account = book.account(floor.market.account(side, t.trader));
+            account.map_or((0, 0), |a| {
+                (
+                    a.credits_posted.saturating_sub(a.debits_posted),
+                    a.debits_pending,
+                )
+            })
+        };
+        let ((cash, cash_held), (units, units_held)) = (of(Side::Buy), of(Side::Sell));
+        json!({
+            "id": t.trader.0,
+            "cash": written(cash, currency),
+            "cash_held": written(cash_held, currency),
+            "units": units.to_string(),
+            "units_held": units_held.to_string(),
+        })
+    };
+    json!({
+        "bids": waiting(Side::Buy),
+        "asks": waiting(Side::Sell),
+        "traders": floor.traders.iter().map(trader).collect::<Vec<_>>(),
+        "state": book.digest().to_hex(),
+    })
+}

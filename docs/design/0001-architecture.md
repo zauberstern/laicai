@@ -114,6 +114,9 @@ logs bytes. `wire` is the only crate that knows MCP exists, so when the
 protocol changes again (it changed shape twice in eighteen months) the
 blast radius is one directory.
 
+`market` came later too and sits beside `gate`: it depends on `core` and
+`book`, and only the binary depends on it.
+
 `proof` came later and stands apart from the picture: it depends on
 `core`, and only the `laicai` binary depends on it. It works a client's net asset value out
 again for somebody who does not trust the rest of this diagram, so it may
@@ -373,6 +376,46 @@ tools are shown only while their definitions match the ones a person
 approved
 ([0014](../decisions/0014-other-peoples-tools-are-pinned-before-they-are-shown.md)).
 
+### market: an order book that is nothing but reservations
+
+`laicai market` lets several traders buy and sell one instrument for one
+currency. A venue is one cell, and its traders are accounts in it, so the
+rule that value never crosses cells is untouched: an exchange is what
+happens inside a cell.
+
+The usual design keeps an order book in memory and a ledger beside it,
+and then has to keep the two in step through every crash. Here there is
+one store. An order that waits is an open reservation in the book: a
+buyer's cash or a seller's units, moved into escrow provisionally. Its
+price and its number ride on the reservation, and its number is the
+book's timestamp of the transfer that first reserved it, which is its
+place in the queue. A restart replays the journal and reads the order
+book off the open reservations
+([0033](../decisions/0033-an-open-order-is-an-open-reservation.md)).
+
+An arriving order is one linked chain. It reserves the whole order at its
+own price first, so the book is the only judge of whether the trader can
+cover it, and the market never checks a balance itself. Then, for each
+waiting order it meets, the chain settles that order's reservation for
+what trades, reserves the rest of it again under the same number, and
+pays out of escrow. The book takes the chain whole or refuses it whole.
+Matching is price then time, at the waiting order's price, the way
+Harris describes a continuous order-driven market in *Trading and
+Exchanges*. An order that would meet its own trader's order stops.
+
+The matching itself (`orders.rs`) imports nothing from the book and
+decides a trade before anything changes; the settlement (`venue.rs`) is
+the only part that knows what money is. `market` depends on `core` and
+`book` and nothing else, and only the binary depends on it. It is not in
+`gate` because `gate` is about what an agent may propose and a person
+approve, and nobody approves a match. It is not in `book` because the book
+should stay oblivious to what a reservation is *for*.
+
+Two limits are the book's own and are reported as such: no total of an
+account may pass the largest signed 128-bit number, and one order meets at
+most a thousand others, so that its chain stays far inside one journal
+frame.
+
 ### sim: the whole system as a function of a seed
 
 FoundationDB found its bugs by running the database inside a simulator
@@ -412,6 +455,13 @@ workload, as fast.
 
 ## Deliberately not yet
 
+- **The market behind the server, and in the simulator.** `laicai market`
+  reads orders from a file and answers on standard output. Traders who see
+  only their own accounts, a door for orders over the network, a public
+  feed of trades, and seeds that tear the market's journal are each their
+  own change. So are fees, orders that lapse at a time, more than one
+  instrument in a venue, and syncing many orders with one flush: today
+  every order is its own flush.
 - **Synchronous replication.** `laicai follow` keeps a standby copy of
   the journal and the archive, appending only what replays and audits
   and still begins with what it copied before. That is replication after

@@ -1,0 +1,7 @@
+{"place": {"trader": 1, "key": 1, "side": "sell", "price": "101.25", "quantity": 100}}
+{"place": {"trader": 2, "key": 1, "side": "sell", "price": "101.25", "quantity": 50}}
+{"place": {"trader": 2, "key": 2, "side": "buy", "price": "100.50", "quantity": 200}}
+{"place": {"trader": 3, "key": 1, "side": "buy", "price": "101.40", "quantity": 120}}
+{"place": {"trader": 3, "key": 2, "side": "buy", "price": "101.00", "quantity": 500}}
+{"place": {"trader": 1, "key": 2, "side": "sell", "price": "100.50", "quantity": 30, "kind": "immediate-or-cancel"}}
+{"cancel": {"trader": 2, "order": 17}}

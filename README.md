@@ -211,8 +211,11 @@ browser](https://zauberstern.github.io/laicai/#check).
   <img src="assets/art/architecture.drawio.svg" alt="An agent's question enters through the door (laicai-wire, speaking MCP), is checked by the guard (laicai-flow), and is answered from the book (laicai-book) through the lens (laicai-lens); a proposal goes to the rules (laicai-gate) and waits for a person; every answer is stamped by the notary (laicai-seal) and leaves with a receipt an auditor can check. laicai-core is the floor under all of them, and laicai-sim runs the whole of it from a seed with faults injected." width="100%">
 </p>
 
-Nine crates, each named for what it does in that picture, and a tenth,
-`laicai-proof`, that stands outside it to check the result. The file
+Nine crates, each named for what it does in that picture, a tenth,
+`laicai-proof`, that stands outside it to check the result, and an
+eleventh, `laicai-market`, that lets traders in one venue buy and sell
+against the same book (`laicai market --venue examples/venue.json
+--journal <path> --orders examples/venue-orders.jsonl --book`). The file
 opens in [draw.io](https://www.drawio.com) if you would like to move
 the furniture.
 

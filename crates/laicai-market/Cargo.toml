@@ -1,0 +1,19 @@
+[package]
+name = "laicai-market"
+description = "A deterministic limit order book whose open orders are reservations in a laicai book, and whose trades settle there in one chain."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+laicai-core.workspace = true
+laicai-book.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

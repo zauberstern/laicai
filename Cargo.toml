@@ -19,6 +19,7 @@ laicai-flow = { path = "crates/laicai-flow" }
 laicai-seal = { path = "crates/laicai-seal" }
 laicai-proof = { path = "crates/laicai-proof" }
 laicai-wire = { path = "crates/laicai-wire" }
+laicai-market = { path = "crates/laicai-market" }
 laicai-sim = { path = "crates/laicai-sim" }
 
 blake3 = "1.8"
