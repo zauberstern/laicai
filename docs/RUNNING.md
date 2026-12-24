@@ -269,6 +269,14 @@ is asked. With `--archive`, the prices that came are in the log: the
 directory can be cleared, and a restart has them. Without it, the
 directory is read again at every start in the order of the names.
 
+The first `performance` for a client after a start values every day
+once. After that the days are kept: a question asked again values
+nothing, a corrected price values its day and the days up to the
+security's next price, and a booking its day and those after. `refresh`
+in the answer says which it was (`kept`, `patched`, `swept`, `rebuilt`,
+or `first` after a start) and how many days were valued and linked
+again. The figures do not depend on it.
+
 After a split, give the security a price for the day of the split: until
 it has one, that day and those after it are refused and not valued at
 the old price. A price is not checked against the one before it or

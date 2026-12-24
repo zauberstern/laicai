@@ -33,10 +33,24 @@ pub enum Given {
 
 /// Prices in minor units of each security's own currency, by security and
 /// day (`yyyymmdd`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default)]
 pub struct Prices {
     by_day: BTreeMap<(InstrumentId, u32), i128>,
+    /// Every security and day whose price was set or replaced, in the
+    /// order it happened. Whoever keeps figures made from these prices
+    /// remembers how far down this list they have read.
+    changed: Vec<(InstrumentId, u32)>,
 }
+
+/// Two tables are the same when they hold the same prices, however each
+/// came by them.
+impl PartialEq for Prices {
+    fn eq(&self, other: &Prices) -> bool {
+        self.by_day == other.by_day
+    }
+}
+
+impl Eq for Prices {}
 
 impl Prices {
     /// A table with no price in it.
@@ -47,11 +61,29 @@ impl Prices {
 
     /// Notes that `instrument` cost `price` at the close of `day`.
     pub fn give(&mut self, instrument: InstrumentId, day: u32, price: i128) -> Given {
-        match self.by_day.insert((instrument, day), price) {
+        let given = match self.by_day.insert((instrument, day), price) {
             None => Given::New,
             Some(was) if was == price => Given::Same,
             Some(was) => Given::Corrected { was },
+        };
+        if given != Given::Same {
+            self.changed.push((instrument, day));
         }
+        given
+    }
+
+    /// The securities and days whose price was set or replaced since
+    /// `mark`, a number [`Prices::mark`] gave earlier; all of them from
+    /// zero.
+    #[must_use]
+    pub fn changed_since(&self, mark: usize) -> &[(InstrumentId, u32)] {
+        self.changed.get(mark..).unwrap_or_default()
+    }
+
+    /// Where the list of changes ends now.
+    #[must_use]
+    pub fn mark(&self) -> usize {
+        self.changed.len()
     }
 
     /// The price given for exactly `day`, if one was.

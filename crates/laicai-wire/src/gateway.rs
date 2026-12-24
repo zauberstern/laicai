@@ -117,6 +117,11 @@ pub struct Gateway {
     scrubber: Scrubber,
     pseudonyms: [u8; 32],
     exposures: Exposures,
+    /// Each client's days and the return linked from them, as far as
+    /// anyone has asked.
+    values: laicai_lens::chain::Chain,
+    /// What those days were made from, to tell what has changed since.
+    seen: BTreeMap<CellId, daily::Seen>,
     /// The holdings the exposure view has been told of, per cell.
     applied: BTreeMap<CellId, BTreeMap<InstrumentId, i128>>,
     /// Reservations waiting for a person, per cell.
@@ -293,6 +298,8 @@ impl Gateway {
             scrubber,
             pseudonyms: keys.pseudonyms,
             exposures: Exposures::new(),
+            values: laicai_lens::chain::Chain::new(),
+            seen: BTreeMap::new(),
             applied: BTreeMap::new(),
             reserved: BTreeMap::new(),
             recalled: BTreeMap::new(),

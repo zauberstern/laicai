@@ -527,6 +527,32 @@ the file.
 `it_answers_as_the_fixture_does` · `wire`:
 `performance_is_measured_and_a_restatement_is_explained` · `sim`
 
+**W7. What is kept of a client's days is what working them out afresh
+gives.**\* The value of each day a return is measured on, and the return
+linked up to it, are kept between questions and brought forward when
+somebody asks. A price reaches its day and the days up to the security's
+next price, for the clients who hold it; a booking reaches its day and
+those after; nothing else is valued again, and changes that piled up are
+taken together. Whichever way is cheapest (the days one at a time, one
+sweep compared with what was kept, or everything anew), and after a
+restart, which keeps nothing, the answer is the same to the last digit.
+`refresh` says what was done, and is the one part of an answer that
+depends on what was kept.
+`lens`: `whichever_way_is_chosen_what_is_kept_is_what_working_it_out_afresh_gives`,
+`what_must_be_done_again_comes_before_what_is_cheap`,
+`the_way_is_chosen_by_what_values_and_return_cost_together`,
+`an_estimate_is_corrected_by_how_estimates_turned_out` · `sim`:
+`a_question_asked_again_values_nothing`,
+`a_corrected_old_price_values_the_days_it_touches_and_no_others`,
+`a_price_for_a_day_that_had_none_makes_one_more_day`,
+`a_price_of_something_the_client_does_not_hold_values_nothing`,
+`corrections_that_pile_up_are_taken_together`,
+`a_correction_that_changes_no_figure_links_nothing_again`,
+`a_booking_values_its_day_and_the_days_after_it`,
+`counting_money_from_the_open_links_again_and_values_nothing`,
+`a_kept_return_that_cannot_be_measured_says_which_day_is_in_the_way` ·
+`sim`
+
 ## Rechecking
 
 These hold for anyone's figure, laicai's or not, and are kept by a crate

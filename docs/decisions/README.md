@@ -40,3 +40,4 @@ superseded by a new page, never edited into agreeing with the present.
 | [0034](0034-a-trade-is-a-booking-and-opens-what-it-needs.md) | A trade is a booking like any other, and opens the accounts it needs |
 | [0036](0036-a-strange-account-takes-two-people.md) | A call to an account that is not on file takes two people |
 | [0037](0037-a-day-is-valued-and-not-handed-in.md) | A day's value is worked out, and not handed in |
+| [0038](0038-what-is-kept-is-a-copy.md) | What is kept of a client's days is a copy, brought forward by what a change touches |

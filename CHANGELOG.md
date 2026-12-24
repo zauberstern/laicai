@@ -6,6 +6,13 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- `performance` keeps each client's daily values and the return linked
+  from them, and brings them forward by what changed: a corrected price
+  values its day and the days up to the security's next price, for the
+  clients who hold it, and a booking its day and those after. A
+  question asked again values nothing. The answer's new `refresh` says
+  which way was taken and how many days were valued and linked again.
+  The figures are the same as before, to the last digit.
 - A price has a day. An instrument's `prices` in the office file give
   what it cost on other days than the file's, and a file of prices
   dropped into `serve --inbox` (`date;isin;currency;price`) is taken

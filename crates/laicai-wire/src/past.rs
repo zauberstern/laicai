@@ -228,10 +228,10 @@ fn beside_the_books(tool: Tool) -> Option<&'static [&'static str]> {
         | Tool::PrivateAssets
         | Tool::Overview
         | Tool::Breakdown
-        | Tool::Performance
         | Tool::CheckTrade => Some(&[]),
-        // Whether the view was updated or rebuilt to answer.
-        Tool::Exposure => Some(&["refresh"]),
+        // Whether the view was updated or rebuilt to answer, and how
+        // much of what was kept had to be done again.
+        Tool::Exposure | Tool::Performance => Some(&["refresh"]),
         // Handles are numbered in the order texts were first shown, and
         // which notices and files had come by then is not in the journal.
         Tool::Transactions => Some(&["memo", "documents"]),

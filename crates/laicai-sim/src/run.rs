@@ -186,6 +186,11 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
         sim.step();
         sim.journal_commands();
         sim.check();
+        // Not at every step, so that changes also pile up between two
+        // looks and are taken together.
+        if tick % 3 == 2 {
+            sim.kept_is_afresh();
+        }
     }
     sim.look_back();
     sim.out
@@ -194,6 +199,14 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
 impl Sim {
     fn violation(&mut self, what: impl Into<String>) {
         self.out.violations.push((self.tick, what.into()));
+    }
+
+    /// What the gateway keeps of the Adlers' days and their return is
+    /// what the book and the prices give when nothing is kept.
+    fn kept_is_afresh(&mut self) {
+        if let Err(differs) = self.gateway.kept_values_hold() {
+            self.violation(format!("kept values: {differs}"));
+        }
     }
 
     fn step(&mut self) {
@@ -1599,7 +1612,16 @@ impl Sim {
             (Tool::Nav, json!({ "top": 200 })),
             (Tool::Performance, json!({ "values": true })),
         ] {
-            let said = |g: &mut Gateway| g.call(tool, &args).map(|answer| answer["data"].clone());
+            // How much was kept is the one thing a restart may change.
+            let said = |g: &mut Gateway| {
+                g.call(tool, &args).map(|answer| {
+                    let mut data = answer["data"].clone();
+                    if let Some(fields) = data.as_object_mut() {
+                        fields.remove("refresh");
+                    }
+                    data
+                })
+            };
             if said(&mut other) != said(&mut self.gateway) {
                 self.violation(format!("a restart answers {} differently", tool.name()));
             }

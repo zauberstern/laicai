@@ -349,6 +349,10 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "consolidated",
         ],
         Tool::Performance => &[
+            "refresh",
+            "way",
+            "days_valued",
+            "days_linked",
             "method",
             "from",
             "to",

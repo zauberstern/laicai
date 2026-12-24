@@ -192,7 +192,7 @@ and still answers the older `initialize` handshake. The fifteen tools:
 | `custody`, `reconcile` | what each bank keeps, adding up to the whole; a bank's statement, typed in or as the file the bank sent (MT535, MT940), against the book, line by line |
 | `private_assets` | holdings with no price: promised, called, sent back, still callable, last valued and when, and a rate of return given as bounds |
 | `exposure`, `breakdown` | look-through by issuer, country, sector or currency, net of hedges |
-| `performance` | time-weighted and money-weighted returns, measured on each day's value as the book and that day's prices give it, restatements explained |
+| `performance` | time-weighted and money-weighted returns, measured on each day's value as the book and that day's prices give it, restatements explained; the days are kept, and a correction values only what it touches |
 | `check_trade` | a trade against the mandate, before it exists |
 | `propose_booking` | a purchase, sale, dividend, split, return of capital, fee, capital call or distribution, for a person to approve |
 | `calculate`, `verify_claims` | exact arithmetic, and a check of every figure in a draft |

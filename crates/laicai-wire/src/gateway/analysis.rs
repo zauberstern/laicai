@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use laicai_core::{CellId, InstrumentId, IssuerId, Money, Ppb, Rounding, money::div_round};
+use laicai_lens::chain::Link;
 use laicai_lens::mandate::{self, Breach};
 use laicai_lens::returns::{self, Day, Growth, Timing, Unmeasured};
 use laicai_lens::slice::{self, Hedge};
@@ -12,6 +13,7 @@ use laicai_lens::view::{Scaled, compute_cell, to_minor};
 use laicai_seal::claims::{self, Decimal, Fact, Kind};
 use serde_json::{Value, json};
 
+use super::daily::way_name;
 use super::{Gateway, Refusal, amount, arg_u64, date, parse_date, percent};
 use crate::world::Valuation;
 
@@ -104,6 +106,24 @@ impl Gateway {
         }))
     }
 
+    /// What `known` grew by. A period from the first day kept has its
+    /// return kept too, up to `kept`, its last day.
+    fn growth(
+        &self,
+        cell: CellId,
+        kept: Option<u32>,
+        known: &[Valuation],
+        flows_at: Timing,
+    ) -> Result<Growth, Refusal> {
+        let days: Vec<Day> = known.iter().map(day).collect();
+        match kept.and_then(|to| self.values.link(cell, to, flows_at)) {
+            Some(Link::Grown(growth)) => Ok(growth),
+            Some(Link::Unmeasured(why)) => Err(numbered(why)),
+            _ => returns::time_weighted(&days, flows_at),
+        }
+        .map_err(|e| unmeasured(e, known))
+    }
+
     pub(super) fn performance(&mut self, args: &Value) -> Result<Value, Refusal> {
         let cell = self.session.grant.cell;
         let history = self.world.history.get(&cell).cloned();
@@ -129,8 +149,8 @@ impl Gateway {
             .into_iter()
             .filter(|v| (from..=to).contains(&v.date) && v.date >= self.world.opened)
             .collect();
-        let told: Vec<u32> = reported.iter().map(|v| v.date).collect();
-        let (known, carried) = self.daily(cell, &told, from, to)?;
+        let daily = self.daily(from, to, flows_at)?;
+        let (known, carried) = (daily.days, daily.carried);
         let days = |all: &[Valuation]| -> Vec<Day> { all.iter().map(day).collect() };
         let (Some(first), Some(last)) = (known.first(), known.last()) else {
             return Err(Refusal("no valuations fall in that period".into()));
@@ -142,17 +162,27 @@ impl Gateway {
         let mut out = json!({
             "method": method, "from": date(first.date), "to": date(last.date),
             "valuations": known.len(), "carried_forward": carried,
+            "refresh": {
+                "way": way_name(daily.refreshed.way),
+                "days_valued": daily.refreshed.valued,
+                "days_linked": daily.refreshed.relinked,
+            },
         });
         self.session.facts.extend(
-            [known.len(), carried]
-                .map(i64::try_from)
-                .into_iter()
-                .flatten()
-                .map(Fact::from),
+            [
+                known.len(),
+                carried,
+                daily.refreshed.valued,
+                daily.refreshed.relinked,
+            ]
+            .map(i64::try_from)
+            .into_iter()
+            .flatten()
+            .map(Fact::from),
         );
         let rate = if method == "time_weighted" {
-            let growth = returns::time_weighted(&days(&known), flows_at)
-                .map_err(|e| unmeasured(e, &known))?;
+            let kept = daily.from_the_first.then_some(last.date);
+            let growth = self.growth(cell, kept, &known, flows_at)?;
             let (rate, exact) = growth.rate();
             out["exact_to_the_last_digit"] = json!(exact);
             rate
@@ -491,6 +521,20 @@ pub(super) fn day_number(yyyymmdd: u32) -> u32 {
         (y, m.saturating_sub(3))
     };
     y * 365 + y / 4 - y / 100 + y / 400 + (m * 153 + 2) / 5 + d
+}
+
+/// A reason kept with its day as a date, with the day as a number, as
+/// [`unmeasured`] reads it.
+fn numbered(why: Unmeasured) -> Unmeasured {
+    match why {
+        Unmeasured::NoCapital { day } => Unmeasured::NoCapital {
+            day: day_number(day),
+        },
+        Unmeasured::Underwater { day } => Unmeasured::Underwater {
+            day: day_number(day),
+        },
+        other => other,
+    }
 }
 
 fn unmeasured(why: Unmeasured, known: &[Valuation]) -> Refusal {
