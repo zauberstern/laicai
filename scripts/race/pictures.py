@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Draws the race on real payments as two pictures a newcomer can read.
+
+    scripts/race/pictures.py
+
+Reads docs/bench/race-real.json and nothing else, and writes beside it
+
+    race-real-all.svg   every comparison in the file as one dot, lost ones too
+    race-real-lap.svg   the engines going round at the speed they were measured at
+    race-real-lap-still.svg   the same, stopped when laicai has gone round once
+
+They have to work as plain pictures in a README and on a telephone. The still
+one is for readers who have asked their browser for less motion. Standard
+library only.
+"""
+
+import json
+import math
+import pathlib
+import statistics
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from bench_report import COPPER, GRID, INK, MUTED, OUT, SERIF, SURFACE, TEAL, W, duration  # noqa: E402
+
+STONE = "#8D8A84"
+WAYS = {
+    None: "laicai with history in memory",
+    "against_disk": "laicai with history on disk",
+    "against_served": "laicai behind a socket",
+}
+SHAPES = {"full": "full batches", "hundred": "batches of a hundred", "single": "one payment at a time"}
+MEASURES = {
+    "post": "payments a second",
+    "batch_median": "the median batch",
+    "batch_p99": "the slowest batch in a hundred",
+    "restart": "back from a kill",
+    "statement": "an account's ten latest",
+}
+
+
+class Picture:
+    def __init__(self, height, title, subtitle, says):
+        self.height = height
+        self.parts = [
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {height}" font-family="{SERIF}" role="img" aria-label="{says}">',
+            f'<rect width="{W}" height="{height}" rx="6" fill="{SURFACE}"/>',
+        ]
+        self.text(28, 40, title, size=25, fill=INK, weight=600)
+        self.text(28, 67, subtitle, size=17.5)
+
+    def add(self, part):
+        self.parts.append(part)
+
+    def text(self, x, y, s, size=17, fill=MUTED, anchor="start", weight=400):
+        self.add(
+            f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" font-weight="{weight}">{s}</text>'
+        )
+
+    def save(self, name):
+        (OUT / name).write_text("\n".join(self.parts + ["</svg>"]) + "\n")
+
+
+def comparisons(report):
+    """(ratio, verdict, what was compared) for every comparison the race made."""
+    for shape, workload in report["workloads"].items():
+        for measure, told in MEASURES.items():
+            for engine, row in workload.get(measure, {}).items():
+                for way, ours in WAYS.items():
+                    against = row if way is None else row.get(way)
+                    if against and "laicai_is" in against:
+                        what = f"{told}, {SHAPES[shape]}: {ours} against {engine}"
+                        yield against["times_laicai"], against["laicai_is"], what
+
+
+def spoken(ratio):
+    if ratio >= 1:
+        return f"{ratio:,.0f} times as fast" if ratio >= 10 else f"{ratio:.1f} times as fast"
+    return f"{1 / ratio:,.0f} times slower" if ratio <= 0.1 else f"{1 / ratio:.1f} times slower"
+
+
+def everything(report):
+    found = sorted(comparisons(report))
+    if len(found) != report["comparisons"]:
+        sys.exit(f"found {len(found)} comparisons and the race made {report['comparisons']}")
+    count = {verdict: sum(v == verdict for _, v, _ in found) for verdict in ("faster", "slower", "tie")}
+    middle = statistics.median(ratio for ratio, _, _ in found)
+
+    per_decade, step = 10, 8.4
+    bins = {}
+    for ratio, verdict, what in found:
+        bins.setdefault(math.floor(math.log10(ratio) * per_decade), []).append((ratio, verdict, what))
+    base = 118 + max(map(len, bins.values())) * step
+    height = round(base + 92)
+
+    title = f"{count['faster']} of {len(found)} comparisons won"
+    c = Picture(
+        height,
+        title,
+        "Each dot is laicai against another ledger, at one thing, on real payments.",
+        f"{title} on real payments, {count['slower']} lost and {count['tie']} level. "
+        f"The middle one has laicai {spoken(middle)}. The lost ones are nearly all restarts, against SQLite.",
+    )
+
+    def x(decades):
+        return W / 2 + decades * per_decade * step
+
+    for d in range(-4, 5):
+        c.add(f'<line x1="{x(d):.1f}" y1="{base + 6:.1f}" x2="{x(d):.1f}" y2="{base + 12:.1f}" stroke="{MUTED}"/>')
+    c.add(f'<line x1="{x(-4):.1f}" y1="{base + 6:.1f}" x2="{x(4):.1f}" y2="{base + 6:.1f}" stroke="{GRID}" stroke-width="2"/>')
+    c.add(f'<line x1="{x(0):.1f}" y1="86" x2="{x(0):.1f}" y2="{base + 12:.1f}" stroke="{INK}" stroke-dasharray="2 4"/>')
+    for d, label in ((-3, "1,000×"), (-2, "100×"), (-1, "10×"), (0, "level"), (1, "10×"), (2, "100×"), (3, "1,000×")):
+        c.text(x(d), base + 34, label, size=16, anchor="middle")
+    c.text(x(-4), base + 66, "← the other was faster", size=18, fill=INK)
+    c.text(x(4), base + 66, "laicai was faster →", size=18, fill=INK, anchor="end", weight=600)
+
+    colours = {"faster": COPPER, "slower": TEAL, "tie": STONE}
+    for place, dots in bins.items():
+        for i, (ratio, verdict, what) in enumerate(dots):
+            c.add(
+                f'<circle cx="{x(place / per_decade) + step / 2:.1f}" cy="{base - i * step:.1f}" r="3.8" fill="{colours[verdict]}">'
+                f"<title>{what}. laicai: {'level' if verdict == 'tie' else spoken(ratio)}</title></circle>"
+            )
+
+    lost = [what for _, verdict, what in found if verdict == "slower"]
+    restarts = sum(MEASURES["restart"] in what and "SQLite" in what for what in lost)
+    c.text(x(-1.5), base - 74, f"{count['slower']} lost: {restarts} are restarts,", fill=INK, anchor="middle", weight=600)
+    c.text(x(-1.5), base - 52, "every one to SQLite", anchor="middle")
+    c.text(x(4), 128, "The middle dot:", anchor="end")
+    c.text(x(4), 150, spoken(middle), fill=INK, anchor="end", weight=600)
+    c.text(x(4), 186, f"{count['tie']} in grey are level", anchor="end")
+    c.save("race-real-all.svg")
+
+
+def lap(report, moving):
+    """Rings with a coin on each. One turn is so many payments, and takes as long as they took."""
+    laps_of = 2_000_000
+    rates = {name: row["per_second"] for name, row in report["workloads"]["full"]["post"].items()}
+    ours = "laicai, behind a socket"
+    field = [(ours, None, COPPER)] + sorted(
+        (("TigerBeetle", "TB", STONE), ("SQLite", "SQ", STONE), ("PostgreSQL", "PG", STONE)), key=lambda e: -rates[e[0]]
+    )
+    cx, cy, outer, gap = 190, 262, 148, 35
+    c = Picture(
+        460,
+        "The race, at its real speed" if moving else "Where each is when laicai has gone round once",
+        "Once round is two million payments, every batch on the disk before it counts.",
+        "Payments a second: " + ", ".join(f"{name} {rates[name]:,}" for name, _, _ in field) + ".",
+    )
+    first = laps_of / rates[ours]
+    rules = [
+        "@keyframes round{from{transform:rotate(0)}to{transform:rotate(360deg)}}",
+        "@keyframes upright{from{transform:rotate(0)}to{transform:rotate(-360deg)}}",
+    ]
+    rings, coins, table = [], [], []
+    for i, (name, short, colour) in enumerate(field):
+        r, seconds = outer - i * gap, laps_of / rates[name]
+        angle = 360 * first / seconds
+        for group, about, turn, name_of in ((f".r{i}", cy, angle, "round"), (f".u{i}", cy - r, -angle, "upright")):
+            does = f"animation:{name_of} {seconds:.2f}s linear infinite" if moving else f"transform:rotate({turn:.1f}deg)"
+            rules.append(f"{group}{{transform-origin:{cx}px {about}px;{does}}}")
+        rings.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{GRID}" stroke-width="3"/>')
+
+        def coin(x, y, group=""):
+            face = f'<text x="{x}" y="{y + 5}" font-size="13" font-weight="600" fill="#FFFFFF" text-anchor="middle">{short}</text>'
+            if short is None:  # The arch.
+                face = f'<path d="M{x - 6},{y + 7} v-7 a6,6 0 0 1 12,0 v7" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>'
+            return f'<g{group}><circle cx="{x}" cy="{y}" r="15" fill="{colour}" stroke="{SURFACE}" stroke-width="2"/>{face}</g>'
+
+        coins.append(f'<g class="r{i}">{coin(cx, cy - r, f" class={chr(34)}u{i}{chr(34)}")}</g>')
+        y = 146 + i * 76
+        table.append(coin(400, y + 2))
+        table.append(f'<text x="428" y="{y}" font-size="20" fill="{INK}" font-weight="600">{name}</text>')
+        table.append(
+            f'<text x="428" y="{y + 23}" font-size="17" fill="{MUTED}">{rates[name]:,} a second · {duration(seconds * 1e9)} a lap</text>'
+        )
+    c.add(f"<style>{''.join(rules)}</style>")
+    c.parts += rings
+    c.add(f'<line x1="{cx}" y1="{cy - outer - 14}" x2="{cx}" y2="{cy - outer + (len(field) - 1) * gap + 14}" stroke="{INK}" stroke-dasharray="2 4"/>')
+    c.parts += coins + table
+    c.save("race-real-lap.svg" if moving else "race-real-lap-still.svg")
+
+
+if __name__ == "__main__":
+    report = json.loads((OUT / "race-real.json").read_text())
+    everything(report)
+    lap(report, moving=True)
+    lap(report, moving=False)

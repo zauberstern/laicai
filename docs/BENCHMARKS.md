@@ -262,6 +262,13 @@ Three things were made harder for laicai than in the race above.
 
 ![Real payments a second, each batch on the disk](bench/race-real-post.svg)
 
+All 252 comparisons at once, from every workload and every way laicai runs.
+Opened by itself, [the picture](bench/race-real-all.svg) says what each dot
+is. `scripts/race/pictures.py` draws it from
+[`bench/race-real.json`](bench/race-real.json).
+
+![Every comparison, one dot each: 230 won, 2 level, 20 lost, 18 of them restarts against SQLite](bench/race-real-all.svg)
+
 The first 10 million payments, between 2.2 million accounts, in full batches
 of 8,189:
 
@@ -454,6 +461,17 @@ ran once at this length, so trust the medians more than the tails. The
 laptop has not been measured again. Its figures, in the rest of this
 section, in the next and in the paper, are for the code without the
 second entry.
+
+The build that became 0.1.0 was timed three times more on a machine of the
+same kind (`cargo run --release -p laicai-sim --example latency -- 200000`).
+The medians agree to within 3%, the tails do not, so the middle run of three
+stands here with the range beside it:
+
+| Tool | median | 99.9th |
+|---|---|---|
+| `nav` | 58 µs (57 to 58) | 114 µs (89 to 145) |
+| `exposure` | 67 µs (67 to 68) | 130 µs (114 to 150) |
+| `verify_claims` | 50 µs (49 to 50) | 86 µs (79 to 125) |
 
 ![Latency of a whole call](bench/latency.svg)
 
