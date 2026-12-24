@@ -33,6 +33,7 @@
     <p class="motto">Exact books for the age of agents</p>
     <p class="lede">A gateway between AI agents and the books that hold other people's money. Agents can read and propose. People post. Every answer comes with a receipt that anyone can check.</p>
     <nav class="ways" aria-label="Where to start">
+      <a href="#begin">Try it in ninety seconds</a>
       <a href="#check-heading">Check a receipt</a>
       <a href="https://github.com/zauberstern/laicai">Source on GitHub</a>
       <a href="https://github.com/zauberstern/laicai/blob/main/docs/design/0001-architecture.md">Design</a>
@@ -42,6 +43,13 @@
 </header>
 
 <main>
+
+<dl class="figures score">
+  <div><dt>TigerBeetle's pace, on real payments</dt><dd>4×</dd></div>
+  <div><dt>from question to signed receipt</dt><dd>58&nbsp;µs</dd></div>
+  <div><dt>attacks stopped, of 24 mounted</dt><dd>24</dd></div>
+  <div><dt>promises broken in 781,859 simulated calls</dt><dd>0</dd></div>
+</dl>
 
 <section class="tuesday">
   <div class="narrow">
@@ -61,6 +69,30 @@ not allowed: untrusted text never posts on its own
 <span class="who">Ben reads it, and declines</span>
 nothing moved</pre>
   <p class="narrow after">Run it yourself: <code>cargo run --release -p laicai -- demo</code></p>
+</section>
+
+<section class="measured" aria-labelledby="measured-heading">
+  <div class="narrow">
+    <h2 id="measured-heading">Careful, and still first</h2>
+    <p>Being careful with money is supposed to cost speed. So we raced the book that holds it, on ten million real stablecoin payments, against TigerBeetle, PostgreSQL and SQLite. Nobody may say "done" until the payments are on the disk. The coins below move as fast as the engines did.</p>
+  </div>
+  <figure>
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="bench/race-real-lap-still.svg">
+      <img src="bench/race-real-lap.svg" width="720" height="460" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,292,622; TigerBeetle 325,906; PostgreSQL 207,774; SQLite 200,999.">
+    </picture>
+  </figure>
+  <div class="narrow">
+    <p>That was one race. We held laicai to the others at batches large and small, at pauses, at account statements and at getting up after being killed, 252 comparisons in all. Here is every one of them. Point at a dot to see what it was.</p>
+  </div>
+  <figure>
+    <object type="image/svg+xml" data="bench/race-real-all.svg" width="720" height="412" aria-label="252 comparisons, one dot each. laicai was faster in 230, level in 2 and slower in 20, of which 18 are restarts against SQLite. In the middle comparison it was 8.2 times as fast."></object>
+  </figure>
+  <div class="narrow">
+    <p>The dots on the left are real too. SQLite gets up from a crash in two milliseconds, because it reads only what it is asked for, and laicai takes a quarter of a second or more. And the others do work that laicai does not: TigerBeetle is built to keep copies on several machines, and laicai's signed log was not in this race.</p>
+    <p>Asked which companies a client owns inside their funds, over a quarter of the SEC's real filings, laicai answers 8 times sooner than SQLite, 17 than DuckDB and 33 than PostgreSQL. All four agree to the cent.</p>
+  </div>
+  <p class="narrow after"><a href="measured.html">Every figure, the method, and the rounds it loses</a></p>
 </section>
 
 <img class="rule" src="assets/art/rule.svg" alt="">
@@ -89,8 +121,8 @@ nothing moved</pre>
   <p>The whole system is a function of a seed. A simulator drives it through honest questions, invented figures, misread dividends, poisoned memos, careless reviewers, clocks that leap past every deadline, and a disk that tears and flips bits, and checks every promise after every step.</p>
   <dl class="figures">
     <div><dt>seeds</dt><dd>1,000</dd></div>
-    <div><dt>tool calls</dt><dd>781,895</dd></div>
-    <div><dt>disk faults</dt><dd>26,289</dd></div>
+    <div><dt>tool calls</dt><dd>781,859</dd></div>
+    <div><dt>disk faults</dt><dd>26,067</dd></div>
     <div><dt>violations</dt><dd>0</dd></div>
   </dl>
   <p>Remove one accounting rule and the first seed fails. A failing seed replays exactly. Twenty-four attacks, from a poisoned memo to a notary keeping two histories, are mounted against a fresh gateway by one command, which prints what stopped each.</p>
@@ -119,20 +151,6 @@ nothing moved</pre>
       <tr><td>You wire agents to other people's tools</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/RUNNING.md#other-vendors-servers">The proxy</a>, which hides a tool the day its description changes</td></tr>
     </tbody>
   </table>
-</section>
-
-<section class="measured" aria-labelledby="measured-heading">
-  <div class="narrow">
-    <h2 id="measured-heading">What it costs</h2>
-    <p>One quarter of real fund filings, 2.7&nbsp;million holdings, and a thousand clients asking what they own once every fund is looked through. laicai answers 8 times sooner than SQLite, 17 than DuckDB and 33 than PostgreSQL, and all four agree to the cent.</p>
-  </div>
-  <figure>
-    <img src="bench/real-ask.svg" width="720" height="322" alt="Time for one client's ten largest issuers, looked through every fund, on an Apple M2: laicai 0.28 ms, SQLite 2.3 ms, DuckDB 4.9 ms, PostgreSQL 9.4 ms.">
-  </figure>
-  <div class="narrow">
-    <p>The policy, the log entry and the signature are cheap too. Asking what a client is worth takes 57&nbsp;µs from question to receipt, and 122&nbsp;µs on the worst call in a thousand, on a shared four-core cloud machine. With a disk under it, no answer leaves before its record would survive a power cut.</p>
-  </div>
-  <p class="narrow after">It does not win everything, and <a href="measured.html">the rounds it loses</a> are published beside the rest. The method is in the <a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md">benchmark notes</a>.</p>
 </section>
 
 <section class="check narrow" aria-labelledby="check-heading">
@@ -204,8 +222,9 @@ nothing moved</pre>
   <p class="after">The checking is <a href="verify.js">one file of JavaScript</a> with no dependencies: BLAKE3, a Merkle path, a freshness path and one Ed25519 signature. It is tested against the Rust that issues the receipts.</p>
 </section>
 
-<section class="begin narrow">
+<section class="begin narrow" id="begin">
   <h2>Begin</h2>
+  <p>You need Rust and nothing else: no keys, no database, no account anywhere. The demo walks through a fictional office with one client, one agent and one memo that means harm.</p>
 <pre><code>git clone https://github.com/zauberstern/laicai
 cd laicai
 cargo run --release -p laicai -- demo
