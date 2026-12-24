@@ -142,7 +142,7 @@ is one question against one engine, the first balance against SQLite:
 - Two ways to work out a balance after a restart have to agree for ever.
   Tests hold every early answer to the whole book's, over histories with
   everything in them and with bits flipped, ends cut off and pages damaged
-  (D12). Each of fifteen conditions was taken out in turn, and each time a
+  (D15). Each of fifteen conditions was taken out in turn, and each time a
   test failed.
 
 ## What would change our minds

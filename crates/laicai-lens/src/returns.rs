@@ -139,24 +139,35 @@ pub fn time_weighted(days: &[Day], timing: Timing) -> Result<Growth, Unmeasured>
     }
     let mut growth = Growth::NONE;
     for pair in days.windows(2) {
-        let (before, after) = (pair[0], pair[1]);
-        if after.day <= before.day {
-            return Err(Unmeasured::NoPeriod);
-        }
-        let (base, result) = match timing {
-            Timing::Open => (before.value.checked_add(after.flow), Some(after.value)),
-            Timing::Close => (Some(before.value), after.value.checked_sub(after.flow)),
-        };
-        let (base, result) = base.zip(result).ok_or(Unmeasured::OutOfRange)?;
-        if base <= 0 {
-            return Err(Unmeasured::NoCapital { day: after.day });
-        }
-        if result < 0 {
-            return Err(Unmeasured::Underwater { day: after.day });
-        }
-        growth = growth.then(result, base).ok_or(Unmeasured::OutOfRange)?;
+        growth = link(growth, pair[0], pair[1], timing)?;
     }
     Ok(growth)
+}
+
+/// Growth `so_far`, carried from the valuation `before` to the next one,
+/// `after`. [`time_weighted`] is this, one pair of days after another, so
+/// a return that is kept can be carried on from any day and need not be
+/// begun again.
+///
+/// # Errors
+///
+/// See [`Unmeasured`].
+pub fn link(so_far: Growth, before: Day, after: Day, timing: Timing) -> Result<Growth, Unmeasured> {
+    if after.day <= before.day {
+        return Err(Unmeasured::NoPeriod);
+    }
+    let (base, result) = match timing {
+        Timing::Open => (before.value.checked_add(after.flow), Some(after.value)),
+        Timing::Close => (Some(before.value), after.value.checked_sub(after.flow)),
+    };
+    let (base, result) = base.zip(result).ok_or(Unmeasured::OutOfRange)?;
+    if base <= 0 {
+        return Err(Unmeasured::NoCapital { day: after.day });
+    }
+    if result < 0 {
+        return Err(Unmeasured::Underwater { day: after.day });
+    }
+    so_far.then(result, base).ok_or(Unmeasured::OutOfRange)
 }
 
 /// Modified Dietz return from `opening` (the valuation at the close of day

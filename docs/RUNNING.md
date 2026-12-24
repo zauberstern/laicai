@@ -95,6 +95,25 @@ curl -H "Authorization: Bearer $BEN" localhost:7878/review \
      -d '{"reservation": 7, "decision": "approve", "reviewed": true}'
 ```
 
+Some proposals take two people. A capital call proposed from its notice
+is one of them unless the notice asks for payment into an account the
+office file lists for that holding, and into no other:
+
+```json
+{ "id": 40, "name": "Kiefernweg Buyout Fonds III", "currency": "EUR",
+  "pay_to": ["DE89 3704 0044 0532 0130 00"] }
+```
+
+Every such call shows its reviewers the `notice` that was searched and
+`asks_payment_to`, the accounts it names; one that takes two also shows
+`second_person` with the reason and, once it has one, `first_approval_by`.
+The first approval answers `waits_for_a_second_person` and books
+nothing; the second has to come with a token for another login name.
+laicai counts names, so give each reviewer one token. Either may
+decline. `pay_to` takes
+IBANs; a holding paid by account and routing number has none to list,
+and its calls always take two.
+
 ## Other vendors' servers
 
 Other servers your agent uses can sit behind the same log:
@@ -157,8 +176,116 @@ laicai serve --listen 127.0.0.1:7878 --office examples/office.json \
 
 A line added at the end of a client's `transactions` is booked at the next
 start; a notice under `documents` is not booked until an agent proposes
-it and a person agrees. Turning a custodian's export into that file is
-yours to write, for now.
+it and a person agrees.
+
+## A bank's files
+
+A custodian's own files need no restart. Give each custody entry in the
+office file the account number the bank uses, and the server a directory
+to watch:
+
+```json
+{ "at": 2, "account": "4400-118-07", "cash": { "EUR": "12500.00" }, "holdings": [] }
+```
+
+```sh
+laicai serve --listen 127.0.0.1:7878 --office examples/three-banks.json \
+    --archive answers.log --journal books.journal --inbox incoming/
+cp examples/inbox/*.fin incoming/
+```
+
+It reads SWIFT MT535 (statement of holdings), MT536 (statement of
+transactions) and MT940 (the closing balance of a cash account), one
+message a file and one account a file. Before each request it lists the
+directory, takes every file that has lain unchanged for two seconds or
+has changed since it was last taken, and says on standard error what
+became of it: filed with a client, already known, or not read and why.
+It never moves or deletes a file; clearing the directory is yours, and
+every file left in it costs a look per request. A file is recognised by
+its content, so a second copy under another name changes nothing, and
+after a restart the files still in the directory are read again and
+logged once. A file taken out of the directory is gone from the next
+start on; what was proposed from it stays.
+
+The directory is trusted as the office file is: laicai goes by the
+account a file names and does not check who sent it. Let only the
+banks' transfer write there.
+
+A filed file books nothing. `transactions` lists it among `documents`
+with its bank. `reconcile` with `document` sets a statement against the
+book and says which lines differ and what the book has there; the
+file's own figures are for the person who opens it. `read_document`
+with `movement` reads one movement of an MT536 so that a plan can hand
+it to `propose_booking`. A purchase or a sale read this way waits for a
+person, and each movement can be proposed once. A reversal, a corporate
+action, a transfer free of payment or a bond counted by face amount is
+not read yet: enter those by hand.
+
+[`examples/inbox`](../examples/inbox) is one day from two of the three
+banks of `three-banks.json`: the first bought twenty units that the book
+does not know of yet.
+
+## Prices
+
+An instrument's `price` in the office file is what it cost on the day the
+file is `as_of`. Give the days since as `prices`:
+
+```json
+{ "id": 1, "isin": "DE000RHW0017", "name": "Rheinwerk AG", "price": "120.00", "currency": "EUR",
+  "prices": [{ "date": "2025-03-31", "price": "116.00" }, { "date": "2025-06-30", "price": "124.50" }],
+  "issuer": 1 }
+```
+
+and from then on drop each day's prices into the directory the banks'
+files go in. A file of prices is text: a first line that names the four
+columns, and a line for each price.
+
+```text
+date;isin;currency;price
+2026-12-23;DE000RHW0017;EUR;131,40
+2026-12-23;US00ATLAS005;USD;226,10
+```
+
+Semicolons or commas part the columns, whichever the first line uses;
+between semicolons a price may have a decimal comma. A file is taken
+whole or not at all, and standard error says which line stood in the
+way. A line for a security the office file does not have is counted and
+left. A price finer than a cent is refused: laicai cannot keep one yet.
+
+`nav` values every holding at its latest price. `nav` with `on` says
+what the client was worth at the close of a day: what the book has for
+that day, each holding at the last price given for that day or one
+before it, and `oldest_price` is how far back it had to reach.
+`performance` is measured on these values, on every day a price was
+given for something held or money came or went; `carried_forward` counts
+the times a holding was valued at an earlier day's price, and `values`
+lists the days. A client with no `valuations` on file is measured when
+the question says how money is timed, `"flows_at": "close"` or `"open"`.
+
+To correct a price, drop a file with the right one for the same security
+and day. The log keeps both, and what the client was told for a day
+(`valuations.reported`) is set against the new value when `performance`
+is asked. With `--archive`, the prices that came are in the log: the
+directory can be cleared, and a restart has them. Without it, the
+directory is read again at every start in the order of the names.
+
+The first `performance` for a client after a start values every day
+once. After that the days are kept: a question asked again values
+nothing, a corrected price values its day and the days up to the
+security's next price, and a booking its day and those after. `refresh`
+in the answer says which it was (`kept`, `patched`, `swept` or
+`rebuilt` where valuing every day in one go was cheaper, `first` after a
+start, `definition` if what a value means has changed) and how many days were valued and linked
+again. The figures do not depend on it.
+
+After a split, give the security a price for the day of the split: until
+it has one, that day and those after it are refused and not valued at
+the old price. A price is not checked against the one before it or
+against the calendar, so a slip in a year stands until a file gives that
+same day the right price.
+
+The directory is trusted here too. Whoever can write a file there can
+say what a security is worth.
 
 ## A long history
 
@@ -241,6 +368,81 @@ must still begin with what was copied before.
 laicai follow --journal books.journal --archive answers.log \
     --notary <public key> --to /var/lib/laicai-standby --every 5
 ```
+
+## Machines that must agree
+
+A standby copy is made after the fact. For a record to be on more than
+one machine *before* anyone is told of it, start a replica on each of
+the others:
+
+```sh
+laicai replica --listen 10.0.0.2:7800 --to /var/lib/laicai
+```
+
+and name them to the server, which needs both `--journal` and
+`--archive`:
+
+```sh
+laicai serve ... --journal books.journal --archive answers.log \
+    --replicas 10.0.0.2:7800,10.0.0.3:7800
+```
+
+It answers once more than half of the three machines hold the record,
+itself included, so one replica may be away. `--agree all` waits for
+every machine. With machines in two places, name each one's with `@`
+and the server's own with `--group`, and `--agree group` waits only for
+more than half of the server's own place:
+
+```sh
+laicai serve ... --group fra --agree group \
+    --replicas 10.0.0.2:7800@fra,10.0.0.3:7800@fra,10.1.0.2:7800@muc
+```
+
+If too few machines answer within `--agree-within` seconds (5 unless
+you say), the server stops and says which machines had the last
+records. Nobody was told of them. A replica that was away is sent what
+it missed when it is back, and nobody waits for a slow one where the
+rest are enough. A server also waits for enough machines before it
+serves anyone: one started alone, with the others away, does not start.
+
+A replica keeps the two files and a note, `replica.held`, of how much
+of both it last told the server it holds. Only that much counts; what
+a broken line left beyond it is the beginning of the next flush and
+no part of the copy yet. To see what a copy holds:
+
+```sh
+laicai replica --to /var/lib/laicai
+```
+
+That changes nothing and can be asked while the replica runs. A server
+with nothing to send asks each replica every second whether it is
+there, so a line that broke overnight is mended before it is needed.
+
+A replica that is far behind is brought up in the background. Where it
+is needed for enough machines to agree, as when a server is started
+with only that one reachable, the server waits `--agree-within`
+seconds and stops; start it again, or give more seconds for that
+start. What the replica was sent is kept between the two.
+
+**Taking over is your decision, and laicai does not make it for you.**
+Stop the old server, or be sure it is gone. Ask enough machines what
+they hold, with `laicai replica --to` as above, that every agreeing set
+has one among them: under `majority` any two of three, under `all` any
+one, under `group` more than half of the old server's own place,
+however many machines elsewhere you can reach. Take the one that holds
+the most; of two copies one always holds all the other does. Stop the
+replica process on that machine, then start `laicai serve` there with
+`--journal` and `--archive` naming `books.journal` and `answers.log` in
+its directory, and `--replicas` naming the others. The server takes the
+copy as the replica last said it was, removes the note, and serves once
+enough of the others have caught up with it.
+
+If the old server comes back, start it as a replica. Should it hold a
+last flush that nobody was told of, the new server will not write to
+it, and says that it holds more or another history: its two files have
+to be replaced by a copy of a current replica's before it counts
+again. The line between the machines is neither encrypted nor checked
+for who is at the other end; keep it on a network of your own.
 
 ## Working a figure out again
 

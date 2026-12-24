@@ -80,6 +80,34 @@ drawn.
 `a_recallable_distribution_goes_back_onto_the_promise_and_no_further` ·
 `sim`: `a_call_is_refused_beyond_the_promise_or_from_a_stranger` · `sim`
 
+**B6. A purchase moves units, cost and cash together, or nothing
+moves.**\* It is refused for more than the cash kept at that bank,
+counting purchases still waiting for a person, and what it pays in
+charges is part of what the units cost.
+`gate`: `a_purchase_moves_units_cost_and_cash_together_and_only_once_approved`,
+`a_purchase_for_more_than_the_cash_there_is_refused_across_reservations`,
+`a_first_purchase_opens_the_accounts_it_needs_and_no_cash` · `sim`:
+`a_purchase_changes_nothing_until_a_person_approves_it` · `sim`
+
+**B7. A sale takes its share of the cost and no cost outlives its
+units.**\* No more is sold than that bank keeps. The cost released is
+the average over everything the client holds of the security, at every
+bank; the last unit takes the last cent, and what the sale fetched
+beyond that, less charges, is gain or loss to the cent.
+`gate`: `a_sale_takes_its_share_of_the_cost_and_books_the_rest_as_gain_or_loss`,
+`a_sale_of_more_than_is_kept_there_is_refused`,
+`a_sale_at_one_bank_takes_the_average_over_what_every_bank_keeps`,
+`trades_never_leave_cost_without_units_or_lose_a_cent` · `sim`:
+`a_trade_is_the_same_after_a_restart_whether_decided_or_waiting` · `sim`
+
+**B8. A security has one booking of its units or cost waiting at a
+time.** A purchase, a sale and a split are worked out from the holding
+as it is when they are proposed. While one of them, or a return of
+capital, waits for a person, another is refused and says why; a
+dividend is not held up, and neither is another security.
+`gate`: `a_security_has_one_booking_of_its_units_or_cost_waiting_at_a_time`,
+`no_cost_is_left_behind_by_selling_out_while_a_return_of_capital_waits`
+
 ## People and agents
 
 **P1. Agents propose; only people post.**\* An agent's capability is
@@ -127,6 +155,36 @@ figure exactly; a field left uncited, or read without confidence, goes to
 a person.
 `wire`: `a_reading_is_held_against_the_document_it_came_from` · `gate`:
 `doubt_sends_a_proposal_to_a_person`
+
+**P6a. A capital call whose documents ask for payment anywhere but
+where the holding is paid is booked by two people or not at all.**\* When
+a call is proposed with a notice as its evidence, or with any document
+named as a source, the gateway searches every one of them for accounts,
+however they are spaced or cased. One person may approve only if the
+proposal ties the holding and the amount to places in its notice, the
+documents name at least one account, every account they name is on file
+for the holding, and the word IBAN never stands without an account after
+it. Otherwise the first approval books nothing, the second has to come
+under another login name (capitals and blanks aside), a restart remembers
+the first, and a deadline that has passed ends it for both. The reviewers
+are shown which notice was searched and what it asks for. Where a holding
+is paid is in the office file and nothing an agent calls can change it.
+The check reads IBANs; a holding paid any other way always takes two. A
+call typed in with no document named is not checked: there is nothing to
+search.
+`sim`: `a_call_to_an_account_that_is_not_on_file_waits_for_two_people`,
+`anything_but_the_account_on_file_and_only_it_takes_two`,
+`every_document_a_call_names_is_searched_for_where_to_pay`,
+`the_first_approval_of_two_is_remembered_across_a_restart`,
+`a_name_written_another_way_is_not_another_person`,
+`one_person_is_enough_to_say_no`,
+`a_call_whose_deadline_has_passed_takes_nobodys_approval`,
+`a_holding_is_not_named_by_the_beginning_of_anothers_name`,
+`the_office_file_keeps_where_a_holding_is_paid` · `wire`:
+`an_iban_is_known_by_its_country_its_length_and_its_check_digits`,
+`an_account_is_found_however_it_is_written`,
+`the_word_with_no_account_after_it_counts_against_the_notice` · `laicai`:
+`the_first_of_two_approvals_survives_the_server` · `sim`
 
 **P7. A page shows nothing its parts would not.** `overview`
 asks `nav`, `custody`, `exposure` and `private_assets` as the session
@@ -208,10 +266,22 @@ calls itself withholds nobody's answer.
 **I4. What the gateway reads from a sealed document stays in the
 gateway.**\* The agent learns what kind of document it was. The figures
 go to the accounting gate by reference, inside a plan, and to no tool
-whose answer the agent sees.
+whose answer the agent sees. When a step that was given such figures is
+refused, the reason goes to the log and the agent is told only that
+there is one. Of a bank's file the agent also learns the bank whose
+account it names, the day it is of, how many movements it reports and,
+from `reconcile`, on which of the book's own lines it differs: never a
+figure of the file, nor the name of a security the office does not know.
+Of a capital call it learns whether it will take two people, in a fixed
+sentence, and never the account the notice names.
 `wire`: `a_document_is_read_for_the_agent_and_not_to_it`,
 `a_plan_books_a_notice_the_model_never_saw`,
-`what_cannot_be_read_one_way_is_not_read` · `sim`
+`what_cannot_be_read_one_way_is_not_read`,
+`a_call_that_can_be_read_two_ways_is_not_read` · `sim`:
+`a_capital_call_is_booked_from_its_notice_and_not_from_the_agents_reading_of_it`,
+`a_call_is_held_to_the_holding_its_notice_names`,
+`a_refused_step_does_not_say_what_the_file_said`,
+`a_file_is_held_against_the_book_and_only_for_what_it_covers` · `sim`
 
 **I5. A plan is refused whole or runs whole,** and each of its steps is
 granted, permitted and logged as if it had been called alone.
@@ -310,6 +380,183 @@ the time, under the same signed head; a refusal names the same.
 `arbitrary_bytes_are_answered_or_ignored`,
 `arbitrary_requests_are_answered_in_protocol`
 
+## A bank's files
+
+What a custodian sends while the server runs: SWIFT MT535, MT536 and
+MT940, dropped into `serve --inbox`.
+
+**F1. A file is filed as it came, and books nothing.**\* It goes to the
+client whose account it names, as one more document that an agent sees as
+a handle, and the bank is the one that keeps that account; who sent the
+file is not checked, so the folder is for the banks' files and nobody
+else's. A file that names no account the office knows, or more than one,
+is filed with nobody, and the server says so. What cannot be read whole
+is not read in part: several messages in one file, a statement in several
+pages, a security or a currency twice, a holding counted by face amount.
+The book's clock does not move when a file comes.
+`sim`: `a_days_files_are_filed_with_the_client_whose_account_they_name`,
+`a_file_about_two_accounts_is_filed_with_neither` · `wire`:
+`a_file_that_cannot_be_read_whole_is_refused_with_the_reason`,
+`a_day_that_does_not_exist_is_not_a_day` · `laicai`:
+`a_days_files_are_taken_from_the_folder_and_a_restart_changes_nothing`,
+`a_file_finished_later_under_the_same_name_is_read_then` · `sim`
+
+**F2. The same file twice changes nothing.**\* Whatever it is called the
+second time, it is not filed again and the signed log does not note it
+again, in the same run or after a restart. The log audits at any moment,
+also when a file was the last thing that happened.
+`sim`: `the_same_file_twice_changes_nothing`,
+`a_restart_files_the_inbox_again_and_logs_nothing_twice` · `laicai`:
+`a_log_that_ends_with_a_file_coming_in_still_audits` · `sim`
+
+**F3. A statement speaks for what it states and nothing else.**\*
+`reconcile` with a filed statement compares holdings with a statement of
+holdings and cash with a statement of cash, and a statement of the euro
+account says nothing of the dollars kept at the same bank. A file that
+says what the book says is clean; one line changed is one break. A break
+names the line and the book's side of it, and none of the file's own
+figures (I4).
+`sim`: `a_file_is_held_against_the_book_and_only_for_what_it_covers`,
+`a_statement_of_the_euro_account_says_nothing_of_the_dollars_kept_there` ·
+`sim`
+
+**F4. A booking that cites a bank's file as its evidence is a movement
+that file reports, at the bank whose account it names.**\* It is refused
+unless its reading is, whole, one of the file's movements, and it waits
+for a person like anything read off a document. Only a receipt or a
+delivery against payment is such a movement: a reversal, a corporate
+action or a transfer free of payment is counted, said to be something
+else, and left to a person. A file is one that came in as a file; a
+notice or a memo worded like one is not.
+`sim`: `what_a_file_reports_is_proposed_without_its_figures_and_closes_the_difference`,
+`a_reading_the_file_does_not_report_is_refused_whatever_it_cites`,
+`a_movement_that_is_no_plain_trade_is_counted_and_left_to_a_person`,
+`a_file_is_one_that_came_as_a_file` · `wire`:
+`only_a_plain_trade_against_payment_is_read_as_one` · `sim`
+
+**F5. A movement the bank reports once is booked once.**\* While a
+proposal of it waits, and once it is booked, a second proposal of the
+same movement is refused, from the same file or from another that
+reports it again, before a restart or after. If the first was declined or
+lapsed, it may be proposed again. Two trades alike in every figure on one
+day are one movement to laicai; the second is entered by hand.
+`sim`: `a_movement_the_bank_reports_once_is_booked_once`,
+`a_movement_whose_proposal_was_declined_can_be_proposed_again` · `laicai`:
+`a_days_files_are_taken_from_the_folder_and_a_restart_changes_nothing` ·
+`sim`
+
+## Prices, and what a day was worth
+
+What a security cost on each day a price was given for, from the office
+file and from files of prices dropped into `serve --inbox`.
+
+**W1. A day is valued with what was held that day, at prices of that day
+or before.**\* `nav` with `on` reads the book for that day and values
+each holding at the last price given for that day or an earlier one. A
+price given for a later day changes no earlier day. Other currencies are
+converted at the one rate on file, whatever the day. No day before the
+books open is valued.
+`lens`: `a_day_without_a_price_takes_the_last_one_before_it`,
+`a_later_price_never_stands_in_for_an_earlier_day` · `sim`:
+`a_days_value_is_the_book_of_that_day_at_the_prices_of_that_day`,
+`a_later_price_never_reaches_back` · `sim`
+
+**W2. A holding with no price yet is not valued at nothing.** If a
+security held on the day asked about has no price for that day or any
+before it, the answer is a refusal that names it, and a return over a
+period with such a day is not measured on the other days. The same
+holds from the day of a split until the security has a price again: the
+units a split made are not valued at the price from before it.
+`sim`: `a_holding_with_no_price_yet_is_not_valued_at_nothing_or_at_a_later_one`,
+`units_a_split_made_are_not_valued_at_the_price_from_before`
+
+**W3. The last of all days is worth what the office is worth now.**\*
+`nav` for a day after every movement and every price is `nav`, position
+for position, and `custody` adds up to it, to the cent, also where cash
+in another currency lies at several banks.
+`sim`: `the_value_of_the_last_day_is_what_nav_says_now`,
+`cash_at_two_banks_is_worth_on_the_last_day_what_it_is_worth_now` · `sim`
+
+**W4. A file of prices books nothing, and is taken whole, once, or not at
+all.**\* The book's clock does not move. One line that cannot be read,
+a date that never was, two prices for one security and day, a price
+finer than the currency's smallest unit or in a currency that is not the
+security's: nothing of the file is taken. Lines for securities the
+office does not have are counted and left. The same prices again, under
+any name, in any order and however written, in the same run or after a
+restart, change nothing, so a file read or sent again cannot undo a
+correction that came after it.
+`wire`: `one_bad_line_and_nothing_of_the_file_is_read`,
+`a_price_finer_than_a_cent_is_refused_and_not_rounded`,
+`two_prices_for_one_security_and_day_are_one_too_many`,
+`only_a_file_that_begins_as_one_is_one` · `sim`:
+`a_file_of_prices_books_nothing_and_is_taken_whole_or_not_at_all`,
+`the_same_file_twice_changes_nothing_and_an_old_file_cannot_undo_a_correction`,
+`the_same_prices_written_another_way_are_the_same_file` · `sim`
+
+**W5. A price that came is in the signed log, and outlasts its file.**\*
+Each file's changes are logged with it, a correction with the price it
+replaced, and the log is signed at once. A server that starts again has
+the prices it had, whether or not the files are still in the folder. An
+archived answer reproduces at the prices of its moment: the office
+file's, and those that had come by its place in the log (D5a).
+`sim`: `prices_that_came_while_it_ran_are_there_after_a_restart`,
+`a_correction_is_in_the_log_with_what_the_price_was` · `laicai`:
+`prices_from_the_folder_value_the_office_and_outlast_the_file` · `sim`
+
+**W6. A return is measured on values laicai worked out, and on money the
+book says came or went.**\* The days are those a price was given for
+something held, those money came or went, and those the client was told
+a figure for. Money that came or went is what the book has between the
+client's cash and their capital or their private holdings, so a capital
+call is money that went and not a loss; a dividend, a fee and a trade
+are results. A return begins no earlier than the day the books open,
+whatever was booked late for a day before. Where a day the client was
+told of is now valued otherwise, `performance` lists it as it was told
+and as it is, and lists no day whose figure did not change. An office file that
+hands in values is refused. How a client's flows are timed is on file
+for them or said with the question, and the question cannot contradict
+the file.
+`sim`: `a_return_is_measured_on_the_days_the_book_and_the_prices_give`,
+`a_capital_call_is_money_that_went_and_not_a_loss`,
+`a_corrected_price_restates_the_days_the_client_was_told_of`,
+`only_a_figure_that_changed_is_shown_as_restated`,
+`a_booking_dated_before_the_books_open_does_not_move_where_a_return_begins`,
+`how_a_clients_returns_are_measured_is_not_chosen_with_the_question`,
+`the_office_file_gives_one_price_a_day_and_hands_in_no_values`,
+`it_answers_as_the_fixture_does` · `wire`:
+`performance_is_measured_and_a_restatement_is_explained` · `sim`
+
+**W7. What is kept of a client's days is what working them out afresh
+gives.**\* The value of each day a return is measured on, and the return
+linked up to it, are kept between questions and brought forward when
+somebody asks. A price reaches its day and the days up to the security's
+next price, for the clients who ever held it; a booking reaches its day
+and those after; a client it does not reach is not valued again, and
+changes that piled up are taken together. Whichever way is cheapest (the days one at a time, one
+sweep compared with what was kept, or everything anew), and after a
+restart, which keeps nothing, the answer is the same to the last digit.
+`refresh` says what was done, and is the one part of an answer that
+depends on what was kept.
+`lens`: `whichever_way_is_chosen_what_is_kept_is_what_working_it_out_afresh_gives`,
+`what_must_be_done_again_comes_before_what_is_cheap`,
+`the_way_is_chosen_by_what_values_and_return_cost_together`,
+`an_estimate_is_corrected_by_how_estimates_turned_out`,
+`valuing_that_read_next_to_nothing_does_not_make_valuing_free` · `wire`:
+`two_bookings_that_cancel_in_cash_still_change_what_came_from_outside`,
+`an_answer_from_before_the_days_were_kept_is_held_against_what_it_said` ·
+`sim`:
+`a_question_asked_again_values_nothing`,
+`a_corrected_old_price_values_the_days_it_touches_and_no_others`,
+`a_price_for_a_day_that_had_none_makes_one_more_day`,
+`a_price_of_something_the_client_does_not_hold_values_nothing`,
+`corrections_that_pile_up_are_taken_together`,
+`a_correction_that_changes_no_figure_links_nothing_again`,
+`a_booking_values_its_day_and_the_days_after_it`,
+`counting_money_from_the_open_links_again_and_values_nothing`,
+`a_kept_return_that_cannot_be_measured_says_which_day_is_in_the_way` ·
+`sim`
+
 ## Rechecking
 
 These hold for anyone's figure, laicai's or not, and are kept by a crate
@@ -360,9 +607,11 @@ start of a line.
 
 **A1. A breakdown adds up.** By country, sector or currency, the parts
 and what could not be classified sum to the total; a hedge moves
-exposure between labels and changes no total.
+exposure between labels and changes no total. `exposure` gives the same
+total as every breakdown of the client's own holdings, to the cent.\*
 `lens`: `slicing_and_hedging_conserve_the_total`, `a_hedge_moves_exposure_and_makes_none`
-· `wire`: `a_breakdown_adds_up_and_shows_what_is_unclassified`
+· `wire`: `a_breakdown_adds_up_and_shows_what_is_unclassified` · `sim`:
+`every_tool_gives_the_same_total_after_a_fraction_of_a_fund_is_sold` · `sim`
 
 **A2. A return comes with its rounding.** Time-weighted and modified
 Dietz returns are exact rationals bounded above and below; the figure
@@ -421,6 +670,17 @@ move since.
 `when_two_rates_fit_neither_is_named`,
 `a_capital_call_is_paid_from_one_bank_and_carries_the_valuation_forward`
 
+**A9. A short answer leaves nothing out of the sum.** `nav` lists the
+largest twenty-five positions and `custody` the largest five at each
+custodian, and both count the rest: `holdings` and `held` are of
+everything, and paging with `skip` shows every holding exactly once. A
+client with two thousand holdings at three banks is answered in under
+ten kilobytes. An answer in the log from before, which listed
+everything, still reproduces.
+`sim`: `a_client_with_two_thousand_holdings_gets_a_short_answer_that_adds_up`,
+`paging_shows_every_holding_once_and_the_largest_first`,
+`an_answer_from_before_the_short_ones_still_reproduces`
+
 ## Durability
 
 **D1. Replaying the journal rebuilds the book exactly.**\*
@@ -471,10 +731,13 @@ at any reading the book's clock has reached, reads the same whatever was
 booked since, and `report` says so when a moment is still ahead of it. An
 archived answer that came from the books alone is what the journal,
 replayed to that moment, still gives. An answer that depended on its
-session (`verify_claims`, `calculate`, documents, plans, proposals) is
-said to be so and not reproduced. Prices, rates and names are not in the
+session (`verify_claims`, `calculate`, documents, plans, proposals, a
+`reconcile` against a filed statement) is said to be so and not
+reproduced; which documents had come by then is not held against
+`transactions`. Prices, rates and names are not in the
 journal: they are taken from the office file, and if one the answer rests
-on has changed it does not reproduce. An answer whose book was already
+on has changed it does not reproduce. A price that came as a file is
+taken from the log, if it had come by the answer's place in it (W5). An answer whose book was already
 past the moment it was signed at, because the machine's clock was set
 back, reproduces too; if it carries no `as_of`, `reproduce` says that the
 two times disagree.
@@ -483,7 +746,8 @@ two times disagree.
 `a_changed_answer_or_another_price_does_not_reproduce`,
 `a_statement_quoted_by_an_answers_own_clock_does_not_change_later`,
 `an_answer_given_after_the_machines_clock_was_set_back_still_reproduces`,
-`a_book_that_is_ahead_of_every_signed_head_still_reproduces_its_answers` ·
+`a_book_that_is_ahead_of_every_signed_head_still_reproduces_its_answers`,
+`an_answer_given_after_a_banks_file_came_reproduces_but_for_the_file` ·
 `laicai`:
 `an_archived_answer_is_reproduced_or_the_difference_is_shown`,
 `a_report_reads_the_journal_at_a_day_and_a_moment` · `sim`: a sample at
@@ -518,8 +782,12 @@ gone from the file, stops the server from opening the journal. That holds
 as well when a restart begins at a checkpoint and never reads the openings
 in the journal. A new statement line may spend what a booking brought in,
 and a proposal that holds the money it needs gives way to it, the last one
-made first, on the record before the server answers anybody.
-`sim`: `a_client_added_to_the_office_is_opened_in_the_journal_it_has`,
+made first, on the record before the server answers anybody. The
+accounts a first purchase opened are bookings and not openings: they stop
+nothing, and a file that claims the holding as its own is refused.
+`sim`: `a_trade_is_the_same_after_a_restart_whether_decided_or_waiting`,
+`a_bought_holding_written_into_the_office_file_too_stops_the_restart`,
+`a_client_added_to_the_office_is_opened_in_the_journal_it_has`,
 `an_opening_a_crash_cut_short_is_finished`,
 `an_office_that_has_changed_is_held_to_the_openings_in_its_history`,
 `a_proposal_gives_way_to_a_line_that_needs_its_money`,
@@ -600,7 +868,72 @@ that changes the format of history does read it, and stops at such damage.
 `a_journal_cut_short_does_not_start_for_having_a_history` · `laicai`:
 `history_is_kept_beside_a_journal_and_not_without_one` · `sim`
 
-**D12. An early answer is the final one.** While a book comes back it can
+**D12. With `--replicas`, nothing is answered that too few machines
+hold.** A flush is on the server's disk, then sent to the machines named;
+the answer leaves when those that hold it are enough by `--agree`: more
+than half of all, more than half of the server's own group, or all. One
+machine away is not in the way where the rest are enough. Where they are
+not, the server stops and nobody is told. A machine that comes back is
+sent what it missed. One whose copies are not the beginning of the
+server's files is not written to and does not count. A copy counts as
+the last whole state its machine said it holds, whatever a broken line
+left after it, and a server starts from it as from its own files. A
+replica takes the server that comes, also when the one before went
+without a word. A slow or silent machine is waited for by nobody where
+the rest are enough. A server serves nobody before enough machines
+hold what it holds, and a setting under which it alone is enough is
+refused. Asking a copy what it holds changes nothing. Whoever only
+knocks at a replica takes nobody's place, and a line that broke while
+nothing was sent is mended before the next record needs it.
+`laicai`: `what_is_answered_is_on_the_other_machines_and_a_server_starts_from_any`,
+`one_machine_away_is_not_in_the_way_and_is_sent_what_it_missed`,
+`with_too_few_machines_nothing_is_answered`,
+`where_all_must_hold_it_one_machine_away_is_too_few`,
+`within_a_group_the_machine_in_the_other_city_is_not_waited_for`,
+`a_machine_with_another_history_is_not_written_to_and_does_not_count`,
+`a_machine_that_lost_its_disk_counts_for_what_it_holds_now`,
+`a_copy_cut_off_in_the_middle_counts_as_what_it_last_said`,
+`a_replica_cut_off_while_it_catches_up_goes_on_from_where_it_was`,
+`what_a_power_cut_may_have_damaged_is_not_gone_on_from`,
+`a_server_on_one_file_of_a_replicas_two_does_not_start`,
+`a_replicas_file_under_another_name_is_still_a_replicas`,
+`copies_put_there_by_hand_are_noted_before_any_server_hears_of_them`,
+`whoever_only_knocks_takes_nobodys_place`,
+`a_line_that_broke_in_a_quiet_hour_is_mended_before_the_next_booking`,
+`a_replica_whose_server_went_without_a_word_takes_the_next_one`,
+`a_machine_that_takes_connections_and_says_nothing_is_not_in_the_way`,
+`a_server_whose_records_the_others_do_not_hold_serves_nobody`,
+`the_settings_are_checked_before_anything_is_served`
+
+**D13. Whoever may take over has all that was acknowledged.** What is
+enough to acknowledge is one function, and the test for which machines a
+takeover may start from is made from it: every set that is enough has a
+member among them. A copy is a state the server was in, journal and log
+together, so of two one holds all the other does, and the longest
+among them holds every acknowledged record. Checked for every set of
+five machines in two groups, under each agreement.
+`wire`: `whoever_may_take_over_has_all_that_was_acknowledged`,
+`what_is_agreed_is_the_longest_copy_that_enough_machines_hold`,
+`enough_is_what_the_setting_says`
+
+**D14. The tables in DuckDB say what the book says, and reading them
+changes nothing.** `extensions/duckdb` replays the journal with the
+book's own code: the digest, the accounts, their totals and the
+postings are the book's. Every transfer of the journal is a row, a
+refused one with the reason. Settled history is read from its pages
+and gives the same rows as the journal alone; a damaged page that is
+read gives an error and no rows. Loading the extension saves nothing
+into the user's database. No byte of a file is changed, in the journal or in
+the history directory, and a torn tail is counted and left. This holds
+for files at rest: decision 0040 says what a server writing meanwhile
+can do. These tests are outside the workspace: `make tables` runs
+them, `make verify` does not, and `extensions/duckdb/check.sh` asks
+DuckDB itself.
+`extensions/duckdb`: `the_tables_say_what_the_book_says`,
+`settled_history_is_read_where_it_lies_and_says_the_same`,
+`a_torn_tail_is_counted_and_left_alone`, `every_column_gets_its_type`
+
+**D15. An early answer is the final one.** While a book comes back it can
 be asked for one account. It then says what the whole book will say, or
 that it cannot tell yet. It rests on the checkpoint, on pages that the
 checkpoint's digests cover and on the whole of the journal after it, and

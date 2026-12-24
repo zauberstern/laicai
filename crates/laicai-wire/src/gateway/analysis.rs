@@ -5,13 +5,15 @@
 use std::collections::BTreeMap;
 
 use laicai_core::{CellId, InstrumentId, IssuerId, Money, Ppb, Rounding, money::div_round};
+use laicai_lens::chain::Link;
 use laicai_lens::mandate::{self, Breach};
-use laicai_lens::returns::{self, Day, Growth, Unmeasured};
+use laicai_lens::returns::{self, Day, Growth, Timing, Unmeasured};
 use laicai_lens::slice::{self, Hedge};
 use laicai_lens::view::{Scaled, compute_cell, to_minor};
 use laicai_seal::claims::{self, Decimal, Fact, Kind};
 use serde_json::{Value, json};
 
+use super::daily::way_name;
 use super::{Gateway, Refusal, amount, arg_u64, date, parse_date, percent};
 use crate::world::Valuation;
 
@@ -104,71 +106,158 @@ impl Gateway {
         }))
     }
 
+    /// What `known` grew by. A period from the first day kept has its
+    /// return kept too, up to `kept`, its last day.
+    fn growth(
+        &self,
+        cell: CellId,
+        kept: Option<u32>,
+        known: &[Valuation],
+        flows_at: Timing,
+    ) -> Result<Growth, Refusal> {
+        let days: Vec<Day> = known.iter().map(day).collect();
+        match kept.and_then(|to| self.values.link(cell, to, flows_at)) {
+            Some(Link::Grown(growth)) => Ok(growth),
+            Some(Link::Unmeasured(why)) => Err(numbered(why)),
+            _ => returns::time_weighted(&days, flows_at),
+        }
+        .map_err(|e| unmeasured(e, known))
+    }
+
     pub(super) fn performance(&mut self, args: &Value) -> Result<Value, Refusal> {
-        let Some(history) = self.world.history.get(&self.session.grant.cell).cloned() else {
-            return Err(Refusal(
-                "there is no valuation history for this client".into(),
-            ));
-        };
+        let cell = self.session.grant.cell;
+        let history = self.world.history.get(&cell).cloned();
+        let flows_at = timing(history.as_ref().map(|h| h.flows_at), args)?;
         let bound = |key: &str, default: u32| match args.get(key).and_then(Value::as_str) {
             None => Ok(default),
             Some(text) => parse_date(text)
                 .ok_or_else(|| Refusal(format!("`{key}` must be a date, yyyy-mm-dd"))),
         };
         let (from, to) = (bound("from", 0)?, bound("to", u32::MAX)?);
-        let within = |all: &[Valuation]| -> Vec<Valuation> {
-            all.iter()
-                .filter(|v| (from..=to).contains(&v.date))
-                .copied()
-                .collect()
-        };
-        let (known, reported) = (within(&history.known), within(&history.reported));
+        let method = args
+            .get("method")
+            .and_then(Value::as_str)
+            .unwrap_or("time_weighted");
+        if !["time_weighted", "modified_dietz"].contains(&method) {
+            return Err(Refusal(
+                "`method` must be time_weighted or modified_dietz".into(),
+            ));
+        }
+        let reported: Vec<Valuation> = history
+            .map(|h| h.reported)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|v| (from..=to).contains(&v.date) && v.date >= self.world.opened)
+            .collect();
+        let daily = self.daily(from, to, flows_at)?;
+        let (known, carried) = (daily.days, daily.carried);
         let days = |all: &[Valuation]| -> Vec<Day> { all.iter().map(day).collect() };
         let (Some(first), Some(last)) = (known.first(), known.last()) else {
             return Err(Refusal("no valuations fall in that period".into()));
         };
 
-        let method = args
-            .get("method")
-            .and_then(Value::as_str)
-            .unwrap_or("time_weighted");
         self.session
             .dates
             .extend(known.iter().chain(&reported).map(|v| v.date));
         let mut out = json!({
             "method": method, "from": date(first.date), "to": date(last.date),
-            "valuations": known.len(),
+            "valuations": known.len(), "carried_forward": carried,
+            "refresh": {
+                "way": way_name(daily.refreshed.way),
+                "days_valued": daily.refreshed.valued,
+                "days_linked": daily.refreshed.relinked,
+            },
         });
-        let rate = match method {
-            "time_weighted" => {
-                let growth = returns::time_weighted(&days(&known), history.flows_at)
-                    .map_err(|e| unmeasured(e, &known))?;
-                let (rate, exact) = growth.rate();
-                out["exact_to_the_last_digit"] = json!(exact);
-                rate
-            }
-            "modified_dietz" => {
-                let series = days(&known);
-                let flows: Vec<(u32, i128)> = series[1..]
-                    .iter()
-                    .filter(|d| d.flow != 0)
-                    .map(|d| (d.day, d.flow))
-                    .collect();
-                let (open, close) = (series[0], series[series.len() - 1]);
-                returns::modified_dietz(open.value, close.value, &flows, open.day, close.day)
-                    .map_err(|e| unmeasured(e, &known))?
-            }
-            _ => {
-                return Err(Refusal(
-                    "`method` must be time_weighted or modified_dietz".into(),
-                ));
-            }
+        self.session.facts.extend(
+            [
+                known.len(),
+                carried,
+                daily.refreshed.valued,
+                daily.refreshed.relinked,
+            ]
+            .map(i64::try_from)
+            .into_iter()
+            .flatten()
+            .map(Fact::from),
+        );
+        let rate = if method == "time_weighted" {
+            let kept = daily.from_the_first.then_some(last.date);
+            let growth = self.growth(cell, kept, &known, flows_at)?;
+            let (rate, exact) = growth.rate();
+            out["exact_to_the_last_digit"] = json!(exact);
+            rate
+        } else {
+            let series = days(&known);
+            let flows: Vec<(u32, i128)> = series[1..]
+                .iter()
+                .filter(|d| d.flow != 0)
+                .map(|d| (d.day, d.flow))
+                .collect();
+            let (open, close) = (series[0], series[series.len() - 1]);
+            returns::modified_dietz(open.value, close.value, &flows, open.day, close.day)
+                .map_err(|e| unmeasured(e, &known))?
         };
         self.session.facts.insert(Fact::from(rate));
         out["return_percent"] = json!(percent(rate));
+        if args.get("values").and_then(Value::as_bool) == Some(true) {
+            if known.len() > MOST_VALUES {
+                return Err(Refusal(format!(
+                    "the period has {} valuations and at most {MOST_VALUES} are listed; ask for a shorter one",
+                    known.len()
+                )));
+            }
+            let mut rows = Vec::new();
+            for v in &known {
+                self.session
+                    .facts
+                    .extend([Fact::from(v.value), Fact::from(v.flow)]);
+                rows.push(json!({
+                    "date": date(v.date), "value": amount(v.value), "flow": amount(v.flow),
+                }));
+            }
+            out["values"] = json!(rows);
+        }
 
-        // What changed since the client was last told, if anything did.
-        let restated = returns::restate(&days(&reported), &days(&known), history.flows_at);
+        self.restated(
+            &mut out,
+            &reported,
+            &known,
+            flows_at,
+            method == "time_weighted",
+        );
+        Ok(out)
+    }
+
+    /// Adds to `out` what changed since the client was last told, if
+    /// anything did: the days they were told of, as they were told and as
+    /// they are, and for a linked return what it was told to be.
+    fn restated(
+        &mut self,
+        out: &mut Value,
+        reported: &[Valuation],
+        known: &[Valuation],
+        flows_at: Timing,
+        linked: bool,
+    ) {
+        let same_days: Vec<Valuation> = known
+            .iter()
+            .filter(|v| reported.iter().any(|told| told.date == v.date))
+            .copied()
+            .collect();
+        let days = |all: &[Valuation]| -> Vec<Day> { all.iter().map(day).collect() };
+        // The first day of a period is where it starts: what came that
+        // day is part of what was valued, and is not held against what
+        // the client was told came.
+        let mut same_days = same_days;
+        if let (Some(told), Some(first)) = (reported.first(), same_days.first_mut())
+            && told.date == first.date
+            && known
+                .first()
+                .is_some_and(|opening| opening.date == first.date)
+        {
+            first.flow = told.flow;
+        }
+        let restated = returns::restate(&days(reported), &days(&same_days), flows_at);
         if !restated.revised.is_empty() {
             let side = |all: &[Valuation], day: Option<Day>| {
                 day.and_then(|d| all.iter().find(|v| self::day(v).day == d.day))
@@ -179,26 +268,26 @@ impl Gateway {
             };
             let mut rows = Vec::new();
             for r in &restated.revised {
-                let at = known.iter().chain(&reported).find(|v| day(v).day == r.day);
+                let at = same_days
+                    .iter()
+                    .chain(reported)
+                    .find(|v| day(v).day == r.day);
                 rows.push(json!({
                     "date": at.map(|v| date(v.date)),
-                    "was": side(&reported, r.was), "now": side(&known, r.now),
+                    "was": side(reported, r.was), "now": side(&same_days, r.now),
                 }));
             }
-            for v in known.iter().chain(&reported) {
+            for v in same_days.iter().chain(reported) {
                 self.session
                     .facts
                     .extend([Fact::from(v.value), Fact::from(v.flow)]);
             }
             out["restated"] = json!(rows);
-            if method == "time_weighted"
-                && let Ok(was) = restated.reported.as_ref().map(Growth::rate)
-            {
+            if linked && let Ok(was) = restated.reported.as_ref().map(Growth::rate) {
                 self.session.facts.insert(Fact::from(was.0));
                 out["reported_return_percent"] = json!(percent(was.0));
             }
         }
-        Ok(out)
     }
 
     pub(super) fn check_trade(&mut self, args: &Value) -> Result<Value, Refusal> {
@@ -388,6 +477,31 @@ pub(super) fn share(part: Scaled, total: Scaled) -> Ppb {
     Ppb(i64::try_from(s).unwrap_or(beyond))
 }
 
+/// How money that came or went is timed for this client: as on file for
+/// them, if it is anywhere, and otherwise as the question says. How a
+/// client's returns are measured is not chosen anew with each question.
+fn timing(on_file: Option<Timing>, args: &Value) -> Result<Timing, Refusal> {
+    let asked = match args.get("flows_at").and_then(Value::as_str) {
+        None => None,
+        Some("open") => Some(Timing::Open),
+        Some("close") => Some(Timing::Close),
+        Some(_) => return Err(Refusal("`flows_at` must be open or close".into())),
+    };
+    match (on_file, asked) {
+        (Some(on_file), Some(asked)) if on_file != asked => Err(Refusal(format!(
+            "this client's returns are measured with money counted from the {} of its day",
+            if on_file == Timing::Open { "open" } else { "close" }
+        ))),
+        (Some(timing), _) | (None, Some(timing)) => Ok(timing),
+        (None, None) => Err(Refusal(
+            "say whether money that came or went counts from the open or the close of its day: `flows_at`".into(),
+        )),
+    }
+}
+
+/// The most days `performance` lists the values of in one answer.
+const MOST_VALUES: usize = 400;
+
 fn day(v: &Valuation) -> Day {
     Day {
         day: day_number(v.date),
@@ -407,6 +521,20 @@ pub(super) fn day_number(yyyymmdd: u32) -> u32 {
         (y, m.saturating_sub(3))
     };
     y * 365 + y / 4 - y / 100 + y / 400 + (m * 153 + 2) / 5 + d
+}
+
+/// A reason kept with its day as a date, with the day as a number, as
+/// [`unmeasured`] reads it.
+fn numbered(why: Unmeasured) -> Unmeasured {
+    match why {
+        Unmeasured::NoCapital { day } => Unmeasured::NoCapital {
+            day: day_number(day),
+        },
+        Unmeasured::Underwater { day } => Unmeasured::Underwater {
+            day: day_number(day),
+        },
+        other => other,
+    }
 }
 
 fn unmeasured(why: Unmeasured, known: &[Valuation]) -> Refusal {
