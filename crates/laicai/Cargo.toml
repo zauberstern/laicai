@@ -21,6 +21,7 @@ laicai-proof.workspace = true
 laicai-sim.workspace = true
 laicai-wire.workspace = true
 ed25519-dalek.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [lints]

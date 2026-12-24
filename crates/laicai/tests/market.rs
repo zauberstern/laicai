@@ -211,6 +211,8 @@ fn a_line_that_cannot_be_read_stops_the_run_and_keeps_what_came_before() {
         r#"{"place": {"trader": 2, "key": 9, "side": "hold", "price": "101.25", "quantity": 5}}"#,
         r#"{"cancel": {"trader": 2}}"#,
         r#"{"amend": {}}"#,
+        r#"{"place": {"trader": 2, "key": 9, "side": "sell", "price": "101.25", "quantity": 5, "quantity": 500}}"#,
+        r#"{"cancel": {"trader": 2, "order": 16}, "cancel": {"trader": 1, "order": 16}}"#,
         "sell 5",
     ] {
         let _ = std::fs::remove_file(&journal);
@@ -250,6 +252,13 @@ fn a_venue_file_with_a_mistake_in_it_opens_nothing() {
             "means nothing here",
         ),
         ("\"cell\": 9", "\"cell\": 0", "run from 1"),
+        ("\"units\": 500", "\"units\": 500, \"units\": 5", "twice"),
+        ("\"cell\": 9", "\"cell\": 9, \"cell\": 8", "twice"),
+        (
+            "\"250000.00\"",
+            "\"1701411834604692317316873037158841057.00\"",
+            "more than the books can count",
+        ),
     ] {
         assert!(good.contains(from), "{from}");
         let venue = dir.join("venue.json");
@@ -260,4 +269,44 @@ fn a_venue_file_with_a_mistake_in_it_opens_nothing() {
         assert!(beside.contains(says), "{to}: {beside}");
         assert!(!journal.exists(), "{to}");
     }
+}
+
+#[test]
+fn a_venue_where_nobody_brings_anything_is_not_opened() {
+    let dir = room("empty");
+    let venue = std::fs::read_to_string(VENUE).unwrap();
+    let venue = venue
+        .replace("\"250000.00\"", "\"0.00\"")
+        .replace("\"40000.00\"", "\"0.00\"")
+        .replace("\"units\": 500", "\"units\": 0");
+    let file = dir.join("venue.json");
+    std::fs::write(&file, venue).unwrap();
+    let journal = dir.join("journal");
+    let (ok, _, beside) = market(file.to_str().unwrap(), &journal, "");
+    assert!(!ok);
+    assert!(beside.contains("nobody brings anything"), "{beside}");
+    assert!(!journal.exists());
+}
+
+#[test]
+fn nothing_is_dated_before_the_venue_opened() {
+    let dir = room("dated");
+    let journal = dir.join("journal");
+    let orders = journal.with_extension("orders");
+    std::fs::write(&orders, example()).unwrap();
+    let run = |date: &str| {
+        Process::new(env!("CARGO_BIN_EXE_laicai"))
+            .args(["market", "--venue", VENUE, "--date", date, "--journal"])
+            .arg(&journal)
+            .arg("--orders")
+            .arg(&orders)
+            .output()
+            .unwrap()
+    };
+    let early = run("2026-01-04");
+    assert!(!early.status.success());
+    let said = String::from_utf8_lossy(&early.stderr).into_owned();
+    assert!(said.contains("before the venue opened"), "{said}");
+    assert!(!journal.exists());
+    assert!(run("2026-01-05").status.success());
 }

@@ -25,7 +25,7 @@ Since then:
   else, so a restart reads the order book back from the journal. Price
   then time, at the waiting price; nobody trades with themselves; an
   order sent twice under its key happens once. A new crate,
-  `laicai-market`, and a section of promises, K1 to K8
+  `laicai-market`, and a section of promises, K1 to K9
   ([0033](docs/decisions/0033-an-open-order-is-an-open-reservation.md)).
 - A damaged last record is no longer taken for a crash. One flipped bit
   there used to drop an acknowledged booking and report that every

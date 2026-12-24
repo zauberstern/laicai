@@ -7,6 +7,7 @@
 //! the book's own count of what it has done, not a clock's, so the same
 //! orders into the same venue write the same journal, byte for byte.
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, ErrorKind, Write};
 use std::path::Path;
@@ -16,6 +17,7 @@ use laicai_core::{CellId, Currency, InstrumentId, Money};
 use laicai_market::{
     Accepted, Kind, Market, Opening, Order, Place, Refusal, Side, Stop, Trader, Venue,
 };
+use serde::de::{Deserialize, Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value, json};
 
 use crate::flag;
@@ -39,6 +41,12 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         }
         None => floor.opened,
     };
+    if date < floor.opened {
+        return Err(format!(
+            "--date {} is before the venue opened",
+            flag(args, "--date").unwrap_or_default()
+        ));
+    }
 
     let (mut books, mut market) = open(&floor, journal)?;
     let orders: Box<dyn BufRead> = match flag(args, "--orders") {
@@ -94,6 +102,16 @@ fn open(floor: &Floor, journal: &str) -> Result<(DurableBook<FileStorage>, Venue
     };
     let (_, found) = Journal::open(MemStorage { bytes }).map_err(|e| failed(&e))?;
     let opening = floor.market.open(0, floor.opened, &floor.traders);
+    // Tried on a book of its own before anything is written. The journal
+    // takes a command before the book judges it, and a refused opening in
+    // a journal would look, to the next run, like a venue that was opened.
+    let mut trial = Book::new();
+    for command in &opening {
+        if trial.execute(command) != Reply::default() {
+            let why = "its traders bring more than the books can count";
+            return Err(format!("this venue cannot be opened: {why}"));
+        }
+    }
     let begun = found.commands.len().min(opening.len());
     if found.commands[..begun] != opening[..begun] {
         return Err(failed(
@@ -125,6 +143,75 @@ fn open(floor: &Floor, journal: &str) -> Result<(DurableBook<FileStorage>, Venue
 }
 
 type Read<T> = Result<T, String>;
+
+/// JSON in which no object names a field twice. A parser that keeps the
+/// last of two is a parser that lets a file say one thing to its reader
+/// and another to the market.
+fn json(text: &str) -> Read<Value> {
+    let not_json = |e: serde_json::Error| format!("not JSON: {e}");
+    serde_json::from_str::<NoRepeats>(text).map_err(not_json)?;
+    serde_json::from_str(text).map_err(not_json)
+}
+
+/// Reads any JSON, keeps none of it, and fails on a repeated field.
+struct NoRepeats;
+
+impl<'de> Deserialize<'de> for NoRepeats {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<NoRepeats, D::Error> {
+        from.deserialize_any(NoRepeats)
+    }
+}
+
+impl<'de> Visitor<'de> for NoRepeats {
+    type Value = NoRepeats;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("JSON")
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<NoRepeats, E> {
+        Ok(NoRepeats)
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<NoRepeats, E> {
+        Ok(NoRepeats)
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<NoRepeats, E> {
+        Ok(NoRepeats)
+    }
+
+    // Passed over here so that it is refused where it stands, by the
+    // field that wanted a whole number or an amount as text.
+    fn visit_f64<E>(self, _: f64) -> Result<NoRepeats, E> {
+        Ok(NoRepeats)
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<NoRepeats, E> {
+        Ok(NoRepeats)
+    }
+
+    fn visit_unit<E>(self) -> Result<NoRepeats, E> {
+        Ok(NoRepeats)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<NoRepeats, A::Error> {
+        while seq.next_element::<NoRepeats>()?.is_some() {}
+        Ok(NoRepeats)
+    }
+
+    // A number arrives here too, as a map of one field.
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<NoRepeats, A::Error> {
+        let mut seen = BTreeSet::new();
+        while let Some(key) = map.next_key::<String>()? {
+            map.next_value::<NoRepeats>()?;
+            if let Some(twice) = seen.replace(key) {
+                return Err(A::Error::custom(format!("`{twice}` is there twice")));
+            }
+        }
+        Ok(NoRepeats)
+    }
+}
 
 /// One JSON object being taken apart. Every field must be asked for:
 /// what is left over at the end is a mistake in the file.
@@ -187,8 +274,7 @@ impl<'a> Fields<'a> {
 
 impl Floor {
     fn parse(text: &str) -> Read<Floor> {
-        let value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
-        let mut file = Fields::of("the venue", value)?;
+        let mut file = Fields::of("the venue", json(text)?)?;
         if file.number("laicai_venue")? != 1 {
             return Err("`laicai_venue` must be 1, the only version there is".into());
         }
@@ -238,6 +324,10 @@ impl Floor {
         if traders.is_empty() {
             return Err("a venue needs traders".into());
         }
+        // The deposits are what date the venue in its journal.
+        if traders.iter().all(|t| t.cash == 0 && t.units == 0) {
+            return Err("nobody brings anything to this venue, so it has nothing to trade".into());
+        }
         let market = Market {
             cell: CellId(cell),
             currency,
@@ -259,8 +349,7 @@ enum Ask {
 
 impl Ask {
     fn parse(line: &str, currency: Currency) -> Read<Ask> {
-        let value = serde_json::from_str(line).map_err(|e| format!("not JSON: {e}"))?;
-        let mut line = Fields::of("a line", value)?;
+        let mut line = Fields::of("a line", json(line)?)?;
         let ask = if line.left.contains_key("place") {
             let mut order = Fields::of("an order", line.take("place")?)?;
             let trader = Trader(order.number("trader")?);

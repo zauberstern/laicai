@@ -152,7 +152,9 @@ impl Market {
                 }
             }
         }
-        let transfers = chain.transfers;
+        // Linked: a market in which some were paid in and some were not is
+        // not one anybody asked for.
+        let transfers = chain.linked();
         [
             Command::CreateAccounts { now, accounts },
             Command::CreateTransfers {
@@ -285,8 +287,9 @@ impl fmt::Display for Refusal {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Broken {
     /// A reservation into escrow that is not an order: wrong account,
-    /// no price, an amount that is not price times a whole quantity, or a
-    /// number another order has.
+    /// no price, an amount that is not price times a whole quantity, a
+    /// number another order has or that is later than the reservation
+    /// itself, or a time at which it lapses.
     Reservation(TransferId),
     /// A buyer waits at a price a waiting seller accepts.
     Crossed,
@@ -637,6 +640,13 @@ fn read(market: &Market, side: Side, t: &Transfer) -> Option<Order> {
     let number = u64::try_from(t.user_data >> 64).ok()?;
     let price = u64::try_from(t.user_data & u128::from(u64::MAX)).ok()?;
     if t.code != code::ORDER || t.ledger != market.ledger(side) || price == 0 {
+        return None;
+    }
+    // An order's number is the moment it was first reserved, so it is
+    // never later than the reservation that stands for it now. And the
+    // market's reservations do not lapse: one that did would leave the
+    // order book holding an order the book had let go.
+    if number == 0 || number > t.timestamp || t.timeout != 0 {
         return None;
     }
     let quantity = match side {

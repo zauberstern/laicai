@@ -674,7 +674,8 @@ still theirs. The order book in memory can be thrown away and read back
 from the book alone.
 `market`: `an_order_that_waits_is_one_reservation_and_the_book_alone_says_so`,
 `whatever_is_asked_the_market_and_the_book_agree_and_nothing_is_made_or_lost`,
-`a_book_that_does_not_hold_a_market_is_seen_for_what_it_is`
+`a_book_that_does_not_hold_a_market_is_seen_for_what_it_is`,
+`a_reservation_is_an_order_only_if_the_market_could_have_made_it`
 
 **K2. A trade happens whole or not at all, and makes and loses nothing.**
 Cash goes one way and units the other in one chain that the book takes
@@ -685,7 +686,8 @@ for one order covers no other.
 `an_order_the_trader_cannot_cover_changes_nothing`,
 `whatever_is_asked_the_market_and_the_book_agree_and_nothing_is_made_or_lost`,
 `a_market_that_has_lost_an_order_is_stopped_by_the_book`,
-`the_largest_order_there_can_be_is_refused_and_not_wrapped_round`
+`the_largest_order_there_can_be_is_refused_and_not_wrapped_round`,
+`a_market_opens_whole_or_not_at_all`
 
 **K3. The best price trades first, at one price whoever came first, and
 at the price that was waiting.** An order filled in part keeps its place.
@@ -731,6 +733,15 @@ for byte.** An order's number is the book's own count of what it has
 done, and no clock is read.
 `laicai`: `the_same_orders_write_the_same_journal_byte_for_byte`,
 `the_journal_passes_the_checker_and_holds_the_same_state`
+
+**K9. A file says one thing.** A venue file or a line of orders with a
+field laicai does not know, a field named twice, a price that is not an
+amount written as text, or a date before the venue opened is refused
+where it stands, and nothing after it runs.
+`laicai`: `a_venue_file_with_a_mistake_in_it_opens_nothing`,
+`a_line_that_cannot_be_read_stops_the_run_and_keeps_what_came_before`,
+`a_venue_where_nobody_brings_anything_is_not_opened`,
+`nothing_is_dated_before_the_venue_opened`
 
 ## Determinism
 

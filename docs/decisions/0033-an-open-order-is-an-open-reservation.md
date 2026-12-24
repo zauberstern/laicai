@@ -61,6 +61,13 @@ paid at the taker's price; a part-filled order not reserved again, on
 either side; anyone cancelling; a key not looked up; and a chain left
 unlinked.
 
+A reviewer who had not written it then found five things at the edges,
+none in the matching: an opening that could be refused in part and taken
+for whole by the next run; a reservation that lapses, or is numbered for
+a moment that has not come, read back as an order; a field named twice
+in a file; a venue with no deposits, which has no date; and a trade dated
+before the venue opened. Each has a test that failed first.
+
 How fast it is was not measured in this change. One order is one flush
 today, which bounds it at whatever the disk does; sharing a flush between
 orders is the server's job and comes with the server.

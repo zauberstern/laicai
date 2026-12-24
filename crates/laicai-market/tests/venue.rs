@@ -5,7 +5,7 @@ use laicai_book::{Book, Command, DurableBook, MemStorage, Reply, Transfer, Trans
 use laicai_core::{CellId, Currency, InstrumentId, TransferId};
 use laicai_market::{
     Accepted, Books, Broken, Kind, Market, Opening, Order, Place, Refusal, Refused, Side, Stop,
-    Trade, Trader, Venue,
+    Trade, Trader, Venue, code,
 };
 use proptest::prelude::*;
 
@@ -212,7 +212,17 @@ fn a_key_is_taken_once() {
     }
     assert_eq!(book.digest(), state);
 
-    // It stays taken when the order is gone, and it is one trader's key:
+    // It stays taken when the order is cancelled.
+    let wait = place(&mut venue, &mut book, ask(BORIS, 8, Side::Buy, 1, 1)).unwrap();
+    let Ok(gone) = venue.cancel(&mut book, 0, DAY, BORIS, wait.number);
+    assert!(gone.is_ok());
+    let number = wait.number;
+    assert_eq!(
+        place(&mut venue, &mut book, ask(BORIS, 8, Side::Buy, 1, 1)),
+        Err(Refusal::KeyTaken { number })
+    );
+
+    // It stays taken when the order has traded, and it is one trader's key:
     // Boris has his own.
     place(&mut venue, &mut book, ask(BORIS, 5, Side::Buy, 200, 10)).unwrap();
     assert!(venue.orders().is_empty());
@@ -364,6 +374,68 @@ fn a_book_that_does_not_hold_a_market_is_seen_for_what_it_is() {
     );
     assert_eq!(venue.check(&book), Err(Broken::Reservation(TransferId(77))));
     let _ = sell;
+}
+
+/// A reservation of one unit of Boris's into escrow, made by someone
+/// other than the market, marked as an order with this number and price.
+fn foreign(book: &mut Book, number: u64, price: u64, timeout: u64) -> TransferId {
+    let (from, to) = (MARKET.account(Side::Sell, BORIS), MARKET.escrow(Side::Sell));
+    let id = TransferId(1 << 100 | u128::from(book.clock()));
+    let held = Transfer::new(id, from, to, 1, MARKET.ledger(Side::Sell), DAY)
+        .with_code(code::ORDER)
+        .with_user_data(u128::from(number) << 64 | u128::from(price))
+        .pending(timeout);
+    let reply = book.execute(&Command::CreateTransfers {
+        now: book.clock(),
+        transfers: vec![held],
+    });
+    assert_eq!(reply, Reply::default());
+    id
+}
+
+#[test]
+fn a_reservation_is_an_order_only_if_the_market_could_have_made_it() {
+    let mut book = Book::new();
+    let _ = open(&mut book, 2, 10_000, 100);
+    let clock = book.clock();
+
+    // As the market makes them: taken for an order.
+    let mut as_made = book.clone();
+    foreign(&mut as_made, clock, 100, 0);
+    let found = Venue::rebuild(MARKET, &as_made).unwrap();
+    assert_eq!(found.orders().len(), 1);
+
+    // One that lapses by itself would leave the order book with an order
+    // the book has let go. One numbered for a moment that has not come
+    // would be in the way of the order that is given that number. One with
+    // no number never was an order.
+    for (number, timeout) in [(clock, 3), (clock + 1, 0), (clock + 50, 0), (0, 0)] {
+        let mut odd = book.clone();
+        let id = foreign(&mut odd, number, 100, timeout);
+        let found = Venue::rebuild(MARKET, &odd);
+        assert_eq!(found, Err(Broken::Reservation(id)), "{number} {timeout}");
+    }
+}
+
+#[test]
+fn a_market_opens_whole_or_not_at_all() {
+    // More cash than the books can count. Had the deposits before the one
+    // too many gone through, a journal would hold a market in which some
+    // traders were never paid in.
+    let big = i128::MAX.unsigned_abs() / 2 + 1;
+    let openings = [ANNA, BORIS, CHIDI].map(|trader| Opening {
+        trader,
+        cash: big,
+        units: 5,
+    });
+    let mut book = Book::new();
+    let [accounts, deposits] = MARKET.open(1, DAY, &openings);
+    assert_eq!(book.execute(&accounts), Reply::default());
+    let reply = book.execute(&deposits);
+    assert_ne!(reply, Reply::default());
+    for trader in [ANNA, BORIS, CHIDI] {
+        assert_eq!(holds(&book, trader), [0, 0, 0, 0]);
+    }
 }
 
 #[test]
