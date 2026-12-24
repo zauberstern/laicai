@@ -168,13 +168,18 @@ struct Seen {
 }
 
 impl Seen {
-    /// `estimate`, corrected by how estimates have turned out.
+    /// `estimate`, corrected by how estimates have turned out, and by
+    /// no more than four times either way. The history is every
+    /// client's: one whose days are refused at the first balance reads
+    /// next to nothing, and must not make valuing look free for all.
     fn scale(self, estimate: u64) -> u64 {
         if self.estimated == 0 {
             return estimate;
         }
         let scaled = u128::from(estimate) * u128::from(self.counted) / u128::from(self.estimated);
-        u64::try_from(scaled).unwrap_or(u64::MAX)
+        u64::try_from(scaled)
+            .unwrap_or(u64::MAX)
+            .clamp(estimate / 4, estimate.saturating_mul(4))
     }
 
     fn note(&mut self, estimated: u64, counted: u64) {
@@ -365,7 +370,9 @@ impl Chain {
         match plan.way {
             Way::Kept => {}
             Way::Patched => {
-                self.each.note(plan.valuing, work);
+                if !asked.is_empty() {
+                    self.each.note(plan.valuing, work);
+                }
                 let gone: Vec<u32> = kept
                     .days
                     .keys()
@@ -385,7 +392,9 @@ impl Chain {
                 }
             }
             Way::Swept => {
-                self.sweep.note(plan.valuing, work);
+                if !asked.is_empty() {
+                    self.sweep.note(plan.valuing, work);
+                }
                 let fresh: BTreeMap<u32, Valued> = fresh.collect();
                 let differs = fresh
                     .iter()
@@ -399,7 +408,9 @@ impl Chain {
                 kept.days = fresh;
             }
             Way::Rebuilt(_) => {
-                self.sweep.note(plan.valuing, work);
+                if !asked.is_empty() {
+                    self.sweep.note(plan.valuing, work);
+                }
                 kept.days = fresh.collect();
                 kept.links.clear();
                 from = 0;
@@ -613,6 +624,29 @@ mod tests {
         }
         let after = chain.plan(CELL, &change(&days, &touched), Costs::default());
         assert_eq!(way(&after), Way::Swept);
+    }
+
+    #[test]
+    fn valuing_that_read_next_to_nothing_does_not_make_valuing_free() {
+        let days: BTreeSet<u32> = (1..=50).collect();
+        let mut chain = Chain::new();
+        // Every day of this client was refused at its first balance.
+        chain.refresh(CELL, &change(&days, &[]), Costs::default(), |_, asked| {
+            (asked.iter().map(|_| Err("no rate".into())).collect(), 1)
+        });
+        // And a client with movements and no day to value notes nothing.
+        chain.refresh(
+            CellId(2),
+            &change(&BTreeSet::new(), &[]),
+            Costs::default(),
+            |_, _| (Vec::new(), 0),
+        );
+        // A sweep is thought a quarter of what it was, and no less: five
+        // days are still cheaper valued one at a time.
+        let plan = chain.plan(CELL, &change(&days, &[(31, 35)]), Costs::default());
+        assert_eq!(way(&plan), Way::Patched);
+        let late = chain.plan(CELL, &change(&days, &[(31, u32::MAX)]), Costs::default());
+        assert_eq!(late.estimated, 64 + (50 * 8 + 40) / 4 + 50 + 20 * 4);
     }
 
     /// A small generator, so that the same test runs the same everywhere.

@@ -106,13 +106,22 @@ fn first_parted<K: Ord, V: PartialEq>(
 
 impl Moves {
     /// The earliest day from which `self` and `later` say something
-    /// different, if they do. Money that came or went and the days of
-    /// splits are read off the same movements as the balances, so where
-    /// those differ a balance does too.
+    /// different, if they do. Money that came or went, and the days of
+    /// splits, are looked at for themselves: two bookings of one day can
+    /// leave a balance where it was and still change what came from
+    /// outside.
     fn parts_from(&self, later: &Moves) -> Option<u32> {
+        let days = |splits: &BTreeMap<InstrumentId, BTreeSet<u32>>| -> BTreeMap<_, _> {
+            splits
+                .iter()
+                .map(|(id, days)| (*id, days.iter().map(|day| (*day, ())).collect()))
+                .collect()
+        };
         [
             first_parted(&self.units, &later.units),
             first_parted(&self.cash, &later.cash),
+            first_parted(&days(&self.splits), &days(&later.splits)),
+            parted(&self.flows, &later.flows),
         ]
         .into_iter()
         .flatten()
@@ -430,6 +439,8 @@ impl Gateway {
             let line = format!("{id:?}{:?}{}\n", inst.price.currency(), inst.name);
             hash.update(line.as_bytes());
         }
+        // The days the client was told of are days there is a value for.
+        hash.update(format!("{:?}", self.told(cell)).as_bytes());
         Digest(*hash.finalize().as_bytes())
     }
 
@@ -639,5 +650,58 @@ impl Gateway {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::inconsistent_digit_grouping,
+    reason = "days read best as year_month_day"
+)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use laicai_core::{AccountId, Currency, InstrumentId};
+
+    use super::Moves;
+
+    /// A client with cash and a share, something of each on one day.
+    fn moves() -> Moves {
+        let on = |amount: i128| BTreeMap::from([(2025_06_30, amount)]);
+        Moves {
+            units: BTreeMap::from([(InstrumentId(1), on(10))]),
+            cash: BTreeMap::from([((Currency::EUR, AccountId(7)), on(-250_000))]),
+            splits: BTreeMap::new(),
+            flows: BTreeMap::from([(2025_06_30, BTreeMap::from([(Currency::EUR, -250_000)]))]),
+            first: Some(2025_06_30),
+        }
+    }
+
+    #[test]
+    fn two_bookings_that_cancel_in_cash_still_change_what_came_from_outside() {
+        let before = moves();
+        assert_eq!(before.parts_from(&moves()), None);
+        // A dividend and a call of the same amount on that day: the cash
+        // is where it was, and 2,500.00 more went to the fund.
+        let mut after = moves();
+        after.flows = BTreeMap::from([(2025_06_30, BTreeMap::from([(Currency::EUR, -500_000)]))]);
+        assert_eq!(before.parts_from(&after), Some(2025_06_30));
+        // A split, and as many units out again the same day.
+        let mut split = moves();
+        split.splits = BTreeMap::from([(InstrumentId(1), BTreeSet::from([2025_06_30]))]);
+        assert_eq!(before.parts_from(&split), Some(2025_06_30));
+        // And the plain case: the earliest day anything differs.
+        let mut booked = moves();
+        booked
+            .units
+            .entry(InstrumentId(1))
+            .or_default()
+            .insert(2025_03_03, 5);
+        booked
+            .cash
+            .entry((Currency::EUR, AccountId(7)))
+            .or_default()
+            .insert(2025_02_01, 1);
+        assert_eq!(before.parts_from(&booked), Some(2025_02_01));
     }
 }

@@ -273,8 +273,9 @@ The first `performance` for a client after a start values every day
 once. After that the days are kept: a question asked again values
 nothing, a corrected price values its day and the days up to the
 security's next price, and a booking its day and those after. `refresh`
-in the answer says which it was (`kept`, `patched`, `swept`, `rebuilt`,
-or `first` after a start) and how many days were valued and linked
+in the answer says which it was (`kept`, `patched`, `swept` or
+`rebuilt` where valuing every day in one go was cheaper, `first` after a
+start, `definition` if what a value means has changed) and how many days were valued and linked
 again. The figures do not depend on it.
 
 After a split, give the security a price for the day of the split: until

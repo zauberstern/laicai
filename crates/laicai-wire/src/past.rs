@@ -310,6 +310,7 @@ pub fn reproduce(
         };
         if let Ok(data) = &instead {
             let mut data = data.clone();
+            as_it_was_said(question.tool, &given, &mut data);
             set_aside(&mut data, except);
             if data == given {
                 return Ok(Again::Same {
@@ -405,6 +406,19 @@ fn in_one_order(answer: &mut Value) {
     }
 }
 
+/// A `performance` answered before the days were kept does not say how
+/// they were brought forward. What is asked again to hold against it
+/// does, and that part is left out: it was about the run and not about
+/// the books then as well.
+fn as_it_was_said(tool: Tool, given: &Value, again: &mut Value) {
+    if tool == Tool::Performance
+        && given.get("refresh").is_none()
+        && let Some(fields) = again.as_object_mut()
+    {
+        fields.remove("refresh");
+    }
+}
+
 /// Blanks the fields `names` wherever they stand in `value`. They have to
 /// be there on both sides still: only what they say is set aside.
 fn set_aside(value: &mut Value, names: &[&str]) {
@@ -420,5 +434,35 @@ fn set_aside(value: &mut Value, names: &[&str]) {
         }
         Value::Array(items) => items.iter_mut().for_each(|item| set_aside(item, names)),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Tool, as_it_was_said, set_aside};
+    use serde_json::json;
+
+    #[test]
+    fn an_answer_from_before_the_days_were_kept_is_held_against_what_it_said() {
+        let again = json!({ "return_percent": "0.06", "refresh": { "way": "first" } });
+        // An older answer has no `refresh`, and is not asked for one.
+        let old = json!({ "return_percent": "0.06" });
+        let mut now = again.clone();
+        as_it_was_said(Tool::Performance, &old, &mut now);
+        set_aside(&mut now, &["refresh"]);
+        assert_eq!(now, old);
+        // A newer one has, and only what it says there is set aside.
+        let (mut new, mut now) = (
+            json!({ "return_percent": "0.06", "refresh": "kept" }),
+            again,
+        );
+        as_it_was_said(Tool::Performance, &new, &mut now);
+        set_aside(&mut now, &["refresh"]);
+        set_aside(&mut new, &["refresh"]);
+        assert_eq!(now, new);
+        // Another tool's missing field is a difference still.
+        let mut other = json!({ "total": "1.00", "refresh": "delta" });
+        as_it_was_said(Tool::Exposure, &json!({ "total": "1.00" }), &mut other);
+        assert!(other.get("refresh").is_some());
     }
 }

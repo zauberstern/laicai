@@ -531,9 +531,9 @@ the file.
 gives.**\* The value of each day a return is measured on, and the return
 linked up to it, are kept between questions and brought forward when
 somebody asks. A price reaches its day and the days up to the security's
-next price, for the clients who hold it; a booking reaches its day and
-those after; nothing else is valued again, and changes that piled up are
-taken together. Whichever way is cheapest (the days one at a time, one
+next price, for the clients who ever held it; a booking reaches its day
+and those after; a client it does not reach is not valued again, and
+changes that piled up are taken together. Whichever way is cheapest (the days one at a time, one
 sweep compared with what was kept, or everything anew), and after a
 restart, which keeps nothing, the answer is the same to the last digit.
 `refresh` says what was done, and is the one part of an answer that
@@ -541,7 +541,11 @@ depends on what was kept.
 `lens`: `whichever_way_is_chosen_what_is_kept_is_what_working_it_out_afresh_gives`,
 `what_must_be_done_again_comes_before_what_is_cheap`,
 `the_way_is_chosen_by_what_values_and_return_cost_together`,
-`an_estimate_is_corrected_by_how_estimates_turned_out` · `sim`:
+`an_estimate_is_corrected_by_how_estimates_turned_out`,
+`valuing_that_read_next_to_nothing_does_not_make_valuing_free` · `wire`:
+`two_bookings_that_cancel_in_cash_still_change_what_came_from_outside`,
+`an_answer_from_before_the_days_were_kept_is_held_against_what_it_said` ·
+`sim`:
 `a_question_asked_again_values_nothing`,
 `a_corrected_old_price_values_the_days_it_touches_and_no_others`,
 `a_price_for_a_day_that_had_none_makes_one_more_day`,

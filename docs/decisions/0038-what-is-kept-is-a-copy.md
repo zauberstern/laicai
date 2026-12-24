@@ -31,12 +31,15 @@ nothing is kept.
 
 3. **A change touches what it can reach and nothing else.** A price
    for a day reaches that day and the days after it up to the
-   security's next price, for the clients who hold the security. A
-   booking reaches its own day and every day after it. A client who
-   does not hold the security, and a day outside the stretch, are not
-   valued again. The return is linked again from the first day whose
-   figure really changed: a correction that is taken back before
-   anyone asks values its days and links nothing.
+   security's next price, for the clients who have ever had a movement
+   in the security. A booking reaches its own day and every day after
+   it. A client who never had the security is not valued again at all.
+   Where the days are valued one at a time, which is the cheapest way
+   for a few of them, a day outside the stretch is not valued either,
+   and the return is linked again from the first day whose figure
+   really changed: a correction that is taken back before anyone asks
+   values its days and links nothing. A sweep values every day, because
+   that was cheaper than the days it had to.
 
 4. **Changes wait until somebody asks, and are then taken together.**
    Ten corrections of one day value it once. A client nobody asks
@@ -62,7 +65,8 @@ nothing is kept.
 
 7. **The estimates learn, by counting and not by timing.** Each way's
    count of the balances and movements it really read is held against
-   what was estimated, and the next estimate is scaled by it: a book
+   what was estimated, and the next estimate is scaled by it, by no
+   more than four times either way: a book
    whose corrections all lie late, where a day valued by itself reads
    nearly everything, comes to prefer the sweep sooner. Nothing is
    timed. The same history gives the same choices on every machine, and
@@ -84,8 +88,18 @@ nothing is kept.
   asks.
 - **A change still reads the client's movements once,** to see from
   which day they differ. What it saves is the valuing, which is the
-  larger part; a question with nothing booked since the last reads
-  nothing.
+  larger part. A question with nothing booked since the last reads no
+  movement and values nothing; it does add up the client's accounts
+  and go once through the office's securities, to see that nothing
+  changed and that a value means what it did.
+- **The history the estimates learn from is one for all clients,** and
+  is kept in memory like the rest.
+- **Nothing in a running server changes what a value means** today:
+  rates, the opening day and the securities come from the office file
+  at the start. The rule of point 6 is there for the day one of them
+  can change while it runs.
+- **How the days were brought forward counts among the figures an
+  agent may cite** from an answer, though a restart would give others.
 - **What is kept is kept in memory.** A restart begins again, so the
   first question for each client after it costs what every question
   cost before.
