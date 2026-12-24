@@ -17,7 +17,7 @@ import java.nio.file.Paths;
 import java.util.concurrent.CountDownLatch;
 
 public class Race {
-    static final int OP = 32, MAKERS = 1000, TAKERS = 100, USD = 840;
+    static final int OP = 32, USD = 840;
     static long trades, quantity, refused, seen;
     static long[] per = new long[1 << 16];
     static volatile long last = Long.MAX_VALUE;
@@ -78,14 +78,26 @@ public class Race {
                     .baseCurrency(1000 + s).quoteCurrency(USD).baseScaleK(1).quoteScaleK(1).takerFee(0).makerFee(0).build());
         }
         api.submitBinaryDataAsync(new BatchAddSymbolsCommand(symbols)).get();
+        // Every trader gets dollars, and the token of each instrument they
+        // come to. This is before the clock starts.
         long tx = 1;
         java.util.concurrent.CompletableFuture<CommandResultCode> lastSetup = null;
-        for (long u = 1; u <= MAKERS + TAKERS; u++) {
-            api.submitCommandAsync(ApiAddUser.builder().uid(u).build());
-            lastSetup = api.submitCommandAsync(ApiAdjustUserBalance.builder().uid(u).currency(USD).amount(1_000_000_000_000_000_000L).transactionId(tx++).build());
-            for (int s = 0; s <= instruments; s++) {
-                lastSetup = api.submitCommandAsync(ApiAdjustUserBalance.builder().uid(u).currency(1000 + s).amount(1_000_000_000_000_000_000L).transactionId(tx++).build());
+        long[] pairs = new long[count];
+        for (int i = 0; i < count; i++) {
+            pairs[i] = ((long) ops.getInt(i * OP + 24) << 16) | (ops.getShort(i * OP + 2) & 0xffff);
+        }
+        java.util.Arrays.sort(pairs);
+        long before = -1, user = -1;
+        for (long pair : pairs) {
+            if (pair == before) continue;
+            before = pair;
+            long u = pair >>> 16;
+            if (u != user) {
+                user = u;
+                api.submitCommandAsync(ApiAddUser.builder().uid(u).build());
+                api.submitCommandAsync(ApiAdjustUserBalance.builder().uid(u).currency(USD).amount(1_000_000_000_000_000_000L).transactionId(tx++).build());
             }
+            lastSetup = api.submitCommandAsync(ApiAdjustUserBalance.builder().uid(u).currency(1000 + (int) (pair & 0xffff)).amount(1_000_000_000_000_000_000L).transactionId(tx++).build());
         }
         if (lastSetup.get() != CommandResultCode.SUCCESS) throw new IllegalStateException("setup " + lastSetup.get());
 

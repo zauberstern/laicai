@@ -34,6 +34,9 @@ Since then:
   book is three times lobster, the settled market with a writer for each
   instrument is ahead of exchange-core, and with one writer it is behind
   ([benchmarks](docs/BENCHMARKS.md#the-market-on-a-real-day-of-orders)).
+  On the chain's own record of trades, where every order trades, the
+  order book is eleven times lobster, four writers are level with
+  exchange-core and one writer does a quarter of it.
 - A damaged last record is no longer taken for a crash. One flipped bit
   there used to drop an acknowledged booking and report that every
   invariant held; now nothing opens on it.

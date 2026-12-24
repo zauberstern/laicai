@@ -142,7 +142,7 @@ impl Market {
         }
         let now = now.max(1);
         let then = now.saturating_add(count(accounts.len()));
-        let mut chain = Chain::new(then, effective);
+        let mut chain = Chain::new(then, effective, 0);
         for t in traders {
             for (side, amount) in [(Side::Buy, t.cash), (Side::Sell, t.units)] {
                 if amount > 0 {
@@ -527,7 +527,7 @@ impl Venue {
             return Ok(Err(Refusal::NoSuchOrder));
         };
         let now = now.max(books.book().clock());
-        let mut chain = Chain::new(now, effective);
+        let mut chain = Chain::new(now, effective, 1);
         chain.void(self.reservation(number), &self.market, &order);
         let transfers = chain.transfers;
         let reply = books.submit(&Command::CreateTransfers { now, transfers })?;
@@ -556,7 +556,11 @@ impl Venue {
         plan: &Plan,
     ) -> (Vec<Transfer>, Vec<(u64, Option<TransferId>)>) {
         let market = &self.market;
-        let mut chain = Chain::new(order.number, effective);
+        // At most: the order's reservation, three transfers for each
+        // order it meets and one more to pay that order, then the
+        // settling of its own reservation and what is reserved again.
+        let most = 3 + 4 * plan.fills.len();
+        let mut chain = Chain::new(order.number, effective, most);
         let mut held = Vec::with_capacity(plan.fills.len() + 1);
 
         // The whole order is put up first, at its own price. If the trader
@@ -698,11 +702,11 @@ struct Chain {
 }
 
 impl Chain {
-    fn new(now: u64, effective: u32) -> Chain {
+    fn new(now: u64, effective: u32, most: usize) -> Chain {
         Chain {
             now,
             effective,
-            transfers: Vec::new(),
+            transfers: Vec::with_capacity(most),
         }
     }
 

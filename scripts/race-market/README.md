@@ -27,6 +27,21 @@ hundred who take, because the data names nobody.
 
 Nothing from the dataset is kept in this repository.
 
+## The orders, from the record of trades
+
+`TimeSeventeen/Polymarket-v1` on Hugging Face (CC BY-NC 4.0, for use that
+is not commercial; arXiv 2606.04217), at revision
+`d1e854bcba510064bd97aa758a825685d6eb7182`, has every fill of
+Polymarket's first exchange with its maker and its taker. Its layer
+`daily_aligned` is one file a day:
+
+    python3 fills.py daily_aligned/2026_03_09.parquet day.ops
+
+`fills.py` says at its head what it assumes. In short: every maker's
+order is placed as it was filled, then the taker's one order takes them
+all, so there is a trade for every row and nothing ever waits long or is
+cancelled. The traders are the real wallets, as numbers.
+
 ## The race
 
     python3 run.py day.ops --out results.jsonl --rounds 8
@@ -37,5 +52,6 @@ book alone, laicai's market with every trade settled in a book, `lobster`
 0.7.0 and `orderbook-rs` 0.16.1. `exchange-core/Race.java` is the same
 for `exchange-core` 0.5.3, which needs Java 11. Each engine folds its
 trades into a digest (`src/lib.rs`), and `run.py` stops if two digests
-differ. `--writers 4` gives each of four threads its share of the
+differ. A trader is given money in each instrument they come to before
+the clock starts. `--writers 4` gives each of four threads its share of the
 instruments, for the engines whose instruments share nothing.

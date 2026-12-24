@@ -729,6 +729,74 @@ and the traders rebuilt as said. And one market's flow, short-lived
 binary markets with prices between one and 999, says little about a
 deep equity book.
 
+### The same race on the chain's own record of trades
+
+The orders above are rebuilt from sizes at prices, and the traders are
+invented. The dataset `TimeSeventeen/Polymarket-v1` (arXiv 2606.04217) is
+the other half of the truth: every fill Polymarket's first exchange
+settled on the chain, with the wallet that made it and the wallet that
+took it. It has no orders and no cancels. So each maker's order is placed
+as it was filled, and then the taker's one order takes them all, and an
+engine must report exactly one trade for every row of the day
+(`scripts/race-market/fills.py`). Every order here trades. That is the
+hardest flow there is for an engine that settles, and the kindest to one
+that only matches.
+
+The same two days: 9 March 2026 is 5.76 million fills among 101,068
+wallets in 14,956 tokens, 9.2 million orders; 18 March is 6.55 million
+fills, 101,256 wallets, 19,505 tokens, 10.5 million orders. Same machine,
+same method, eight rounds with the first thrown away, and all five
+engines agreed on every trade of both days. Each trader is given money
+in each token they come to before the clock starts, in every engine.
+
+| 9 March, 9.2M orders | median seconds | 95% interval | orders a second |
+|---|---|---|---|
+| laicai, order book alone | 0.88 | 0.84 to 0.95 | 10,375,000 |
+| lobster | 10.58 | 9.61 to 10.97 | 865,000 |
+| orderbook-rs | 26.83 | 23.74 to 30.37 | 341,000 |
+| exchange-core, its default configuration | 6.72 | 6.61 to 7.26 | 1,363,000 |
+| laicai market, settled, four writers | 7.29 | 7.03 to 7.37 | 1,257,000 |
+| exchange-core, configured for latency | 7.43 | 6.82 to 8.02 | 1,233,000 |
+| laicai market, settled, one writer | 30.12 | 25.27 to 32.87 | 304,000 |
+
+| 18 March, 10.5M orders | median seconds | 95% interval | orders a second |
+|---|---|---|---|
+| laicai, order book alone | 1.02 | 0.99 to 1.22 | 10,367,000 |
+| lobster | 11.14 | 10.88 to 12.76 | 946,000 |
+| orderbook-rs | 32.68 | 30.85 to 39.83 | 322,000 |
+| laicai market, settled, four writers | 8.40 | 7.95 to 8.52 | 1,253,000 |
+| exchange-core, its default configuration | 8.60 | 7.81 to 8.62 | 1,224,000 |
+| exchange-core, configured for latency | 9.44 | 9.14 to 9.97 | 1,116,000 |
+| laicai market, settled, one writer | 33.00 | 30.86 to 38.68 | 319,000 |
+
+| times as fast as | 9 March | 18 March | after Holm |
+|---|---|---|---|
+| order book alone, against lobster | 12.0 (10.4 to 13.1) | 11.0 (9.0 to 12.8) | p = 0.007 both days |
+| order book alone, against orderbook-rs | 30.4 (25.7 to 36.2) | 32.2 (25.9 to 39.9) | p = 0.007 both days |
+| four writers, against exchange-core default | 0.92 (0.90 to 1.03) | 1.02 (0.93 to 1.08) | no difference shown: p = 0.38 and 1 |
+| four writers, against exchange-core for latency | 1.02 (0.93 to 1.14) | 1.12 (1.08 to 1.23) | no difference shown: p = 1 and 0.07 |
+| one writer, against exchange-core default | 0.22 (0.20 to 0.28) | 0.26 (0.21 to 0.28) | p = 0.007 both days |
+| one writer, against exchange-core for latency | 0.25 (0.21 to 0.30) | 0.29 (0.24 to 0.32) | p = 0.007 both days |
+
+Three things to read off. The order book is eleven times lobster here
+and was three times on the other flow: there are fifteen thousand books
+here and each is nearly empty, so what a book costs to keep probably
+counts for more than how it searches. lobster was not profiled to find
+out. On four cores the settled market and
+`exchange-core` cannot be told apart, where on the other flow laicai was
+ahead by a third; the lead was the orders that only wait or are
+cancelled, which cost laicai one transfer each, and this flow has none.
+And one writer does a quarter of what `exchange-core` does. An order
+that takes from one other is five transfers and the order it takes was a
+sixth, the ledger is seventy parts in a hundred of the time, and
+1.75 million pairs of trader and token, two accounts each with a handful
+of entries, is the shape it is slowest at. The measurements are in
+[`bench/race-market-v1.jsonl`](bench/race-market-v1.jsonl).
+
+The dataset is licensed for use that is not commercial (CC BY-NC 4.0).
+None of it is in this repository, and a wallet is a number here and its
+address is written nowhere.
+
 ## What these numbers are not
 
 - **Two small machines.** A laptop, and for the race a shared virtual

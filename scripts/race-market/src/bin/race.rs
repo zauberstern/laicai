@@ -3,6 +3,7 @@
 //!
 //! Usage: race ENGINE FILE.ops [--ops N] [--times] [--dir DIR]
 
+use std::sync::Barrier;
 use std::time::Instant;
 
 use laicai_book::{Book, DurableBook, FileStorage};
@@ -10,9 +11,14 @@ use laicai_core::{CellId, Currency, InstrumentId};
 use laicai_market::{
     Kind as OrderKind, Market, Numbered, Opening, Order, Orders, Place, Side, Trader, Venue,
 };
-use race_market::{Digest, Kind, MAKERS, Op, TAKERS, Times, load};
+use race_market::{Digest, Kind, Op, Times, load};
 
 trait Engine {
+    /// Gets an instrument ready for the traders who will come to it. This
+    /// is before the clock starts: the race is the orders, and an engine
+    /// that keeps money is not timed while it is being given some.
+    fn open(&mut self, _instrument: u16, _traders: &[u32]) {}
+
     fn run(&mut self, op: &Op, digest: &mut Digest);
 }
 
@@ -71,12 +77,13 @@ fn market() -> Market {
     }
 }
 
-fn openings() -> Vec<Opening> {
+fn openings(traders: &[u32]) -> Vec<Opening> {
     // More than a day of this market can move, and far inside what the
     // books can count.
-    (1..=MAKERS + TAKERS)
+    traders
+        .iter()
         .map(|t| Opening {
-            trader: Trader(t),
+            trader: Trader(u64::from(*t)),
             cash: 1 << 100,
             units: 1 << 100,
         })
@@ -116,20 +123,22 @@ macro_rules! venue_engine {
         }
 
         impl Engine for $name {
-            fn run(&mut self, op: &Op, digest: &mut Digest) {
-                let at = usize::from(op.instrument);
+            fn open(&mut self, instrument: u16, traders: &[u32]) {
+                let at = usize::from(instrument);
                 if self.venues.len() <= at {
                     self.venues.resize_with(at + 1, || None);
                 }
-                let dir = &self.dir;
-                let (books, venue, numbers) = self.venues[at].get_or_insert_with(|| {
-                    let mut books: $books = $open(dir, at);
-                    for command in market().open(1, DAY, &openings()) {
-                        let reply = laicai_market::Books::submit(&mut books, &command).unwrap();
-                        assert_eq!(reply, laicai_book::Reply::default());
-                    }
-                    (books, Venue::new(market()), Numbers::default())
-                });
+                let mut books: $books = $open(&self.dir, at);
+                for command in market().open(1, DAY, &openings(traders)) {
+                    let reply = laicai_market::Books::submit(&mut books, &command).unwrap();
+                    assert_eq!(reply, laicai_book::Reply::default());
+                }
+                self.venues[at] = Some((books, Venue::new(market()), Numbers::default()));
+            }
+
+            fn run(&mut self, op: &Op, digest: &mut Digest) {
+                let at = usize::from(op.instrument);
+                let (books, venue, numbers) = self.venues[at].as_mut().unwrap();
                 if op.kind == Kind::Cancel {
                     let number = numbers.of.remove(&op.id).unwrap();
                     let trader = Trader(u64::from(op.trader));
@@ -272,26 +281,48 @@ fn engine(name: &str, dir: &str) -> Box<dyn Engine> {
     }
 }
 
-/// Runs `ops` through one engine and returns what traded.
+/// Who comes to each instrument, lowest number first.
+fn roster(ops: &[Op]) -> Vec<Vec<u32>> {
+    let mut pairs: Vec<(u16, u32)> = ops.iter().map(|op| (op.instrument, op.trader)).collect();
+    pairs.sort_unstable();
+    pairs.dedup();
+    let mut roster = vec![Vec::new(); pairs.last().map_or(0, |p| usize::from(p.0) + 1)];
+    for (instrument, trader) in pairs {
+        roster[usize::from(instrument)].push(trader);
+    }
+    roster
+}
+
+/// Opens the instruments that are `mine`, waits at `gate` for everyone
+/// else to be as ready, then runs their orders and returns what traded.
 fn run(
     name: &str,
     dir: &str,
     ops: &[Op],
-    mine: impl Fn(&Op) -> bool,
+    roster: &[Vec<u32>],
+    mine: impl Fn(u16) -> bool,
+    gate: &Barrier,
     times: Option<&mut Times>,
 ) -> Digest {
     let mut engine = engine(name, dir);
+    for (instrument, traders) in roster.iter().enumerate() {
+        let instrument = instrument as u16;
+        if mine(instrument) && !traders.is_empty() {
+            engine.open(instrument, traders);
+        }
+    }
+    gate.wait();
     let mut digest = Digest::default();
     match times {
         Some(times) => {
-            for op in ops.iter().filter(|op| mine(op)) {
+            for op in ops.iter().filter(|op| mine(op.instrument)) {
                 let before = Instant::now();
                 engine.run(op, &mut digest);
                 times.add(before.elapsed().as_nanos() as u64);
             }
         }
         None => {
-            for op in ops.iter().filter(|op| mine(op)) {
+            for op in ops.iter().filter(|op| mine(op.instrument)) {
                 engine.run(op, &mut digest);
             }
         }
@@ -308,6 +339,7 @@ fn main() {
     };
     let most = flag("--ops").map_or(usize::MAX, |n| n.parse().unwrap());
     let ops = load(&args[2], most).unwrap();
+    let roster = roster(&ops);
     let dir = flag("--dir").cloned().unwrap_or_else(|| "/tmp".into());
     // Instruments share nothing, so each can have a writer of its own.
     // With --writers N, N threads each take the instruments that fall to
@@ -315,26 +347,27 @@ fn main() {
     let writers: u16 = flag("--writers").map_or(1, |n| n.parse().unwrap());
     let timed = args.iter().any(|a| a == "--times");
     let mut times = Times::default();
-    let started = Instant::now();
-    let digest = if writers == 1 {
-        run(&args[1], &dir, &ops, |_| true, timed.then_some(&mut times))
-    } else {
-        let (name, dir, ops) = (&args[1], &dir, &ops);
-        let mut all = Digest::default();
-        std::thread::scope(|scope| {
-            let workers: Vec<_> = (0..writers)
-                .map(|w| {
-                    scope
-                        .spawn(move || run(name, dir, ops, |op| op.instrument % writers == w, None))
-                })
-                .collect();
-            for worker in workers {
-                all.absorb(&worker.join().unwrap());
-            }
-        });
-        all
-    };
-    let nanos = started.elapsed().as_nanos() as u64;
+    // The clock starts when every writer has its instruments open.
+    let gate = Barrier::new(usize::from(writers) + 1);
+    let mut all = Digest::default();
+    let mut nanos = 0;
+    std::thread::scope(|scope| {
+        let (name, dir, ops, roster, gate) = (&args[1], &dir, &ops, &roster, &gate);
+        let mut times = timed.then_some(&mut times);
+        let workers: Vec<_> = (0..writers)
+            .map(|w| {
+                let times = if w == 0 { times.take() } else { None };
+                scope.spawn(move || run(name, dir, ops, roster, |i| i % writers == w, gate, times))
+            })
+            .collect();
+        gate.wait();
+        let started = Instant::now();
+        for worker in workers {
+            all.absorb(&worker.join().unwrap());
+        }
+        nanos = started.elapsed().as_nanos() as u64;
+    });
+    let digest = all;
     let name = if writers == 1 {
         args[1].clone()
     } else {
