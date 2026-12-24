@@ -46,6 +46,7 @@ use laicai_wire::gateway::last_position;
 use laicai_wire::restart::{History, RestartError, restart};
 use laicai_wire::{Gateway, Host, Hub, Keys, Logins, Standing, World, office};
 
+mod agree;
 mod child;
 mod demo;
 mod follow;
@@ -78,6 +79,8 @@ usage:
                [and any of the above but --token]
   laicai serve ... --history <dir>   keep settled history on disk, to start fast and hold less in memory
   laicai serve ... --adopt-journal   take a restored journal as it is, and say so in the log
+  laicai serve ... --replicas <address:port[@group],...> [--group <name>] [--agree majority|group|all]
+               [--agree-within <seconds>]   answer only once enough machines hold the record
   laicai sim [--seeds <n> | --seed <n>] [--ticks <n>]
   laicai attacks
   laicai load --target <address:port> --token <capability> [--connections <n>] [--seconds <n>] [--tool <name>]
@@ -92,6 +95,7 @@ usage:
   laicai check-office <file>
   laicai follow --to <directory> [--journal <path>] [--archive <path> --notary <hex public key>]
                 [--every <seconds>]
+  laicai replica --listen <address> --to <directory>
   laicai sign <document>
   laicai pack --claim <file> <signed document>...
   laicai recheck <pack> --trust <file>
@@ -131,6 +135,7 @@ fn main() -> ExitCode {
         Some("reproduce") => past::reproduce(&args[1..]),
         Some("check-office") => check_office(&args[1..]),
         Some("follow") => follow(&args[1..]),
+        Some("replica") => replica(&args[1..]),
         Some("sign") => recheck::sign(&args[1..]),
         Some("pack") => recheck::pack(&args[1..]),
         Some("recheck") => recheck::run(&args[1..]),
@@ -486,6 +491,8 @@ struct Disk {
     company: Option<sso::Company>,
     /// Where the banks' files are put.
     inbox: Option<inbox::Inbox>,
+    /// The other machines that have to hold a record before it counts.
+    agreeing: Option<agree::Agreeing>,
 }
 
 impl Disk {
@@ -546,6 +553,7 @@ impl Disk {
             revoked: revoked_list(args)?,
             company: None,
             inbox: flag(args, "--inbox").map(inbox::Inbox::open).transpose()?,
+            agreeing: agreeing(args)?,
         };
         // What lies in the inbox is filed before anyone is served.
         gateway.take_in(&mut disk);
@@ -598,8 +606,49 @@ impl Host for Disk {
             file.write_all(archive)?;
             file.sync_data()?;
         }
+        // On this machine's disk is not yet kept, where others have to
+        // hold it too.
+        if let Some(others) = &mut self.agreeing
+            && !(archive.is_empty() && commands.is_empty())
+        {
+            let journal = self.journal.as_ref().map_or(0, |j| j.mark().offset);
+            others.agree(journal)?;
+        }
         Ok(())
     }
+}
+
+/// The machines `--replicas` names, if any, and when they are enough.
+fn agreeing(args: &[String]) -> Result<Option<agree::Agreeing>, String> {
+    let Some(replicas) = flag(args, "--replicas") else {
+        for alone in ["--agree", "--agree-within", "--group"] {
+            if flag(args, alone).is_some() {
+                return Err(format!("{alone} is about --replicas, and there are none"));
+            }
+        }
+        return Ok(None);
+    };
+    let (Some(journal), Some(log)) = (flag(args, "--journal"), flag(args, "--archive")) else {
+        return Err(
+            "--replicas hold copies of the journal and the log: give --journal and --archive"
+                .into(),
+        );
+    };
+    agree::Agreeing::open(
+        replicas,
+        flag(args, "--group").unwrap_or_default(),
+        flag(args, "--agree").unwrap_or("majority"),
+        number(args, "--agree-within", 5)?,
+        journal,
+        log,
+    )
+    .map(Some)
+}
+
+fn replica(args: &[String]) -> Result<(), String> {
+    let listen = flag(args, "--listen").ok_or("replica where? give --listen <address>")?;
+    let to = flag(args, "--to").ok_or("replica of what? give --to <directory>")?;
+    agree::replica(listen, to)
 }
 
 fn sim(args: &[String]) -> Result<(), String> {
@@ -923,6 +972,7 @@ mod tests {
             revoked: None,
             company: None,
             inbox: None,
+            agreeing: None,
         };
         let begun = gateway.books().published();
 

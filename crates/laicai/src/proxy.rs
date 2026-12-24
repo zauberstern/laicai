@@ -55,6 +55,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         revoked: None,
         company: None,
         inbox: None,
+        agreeing: None,
     };
     eprintln!(
         "laicai: proxying `{}`; notary {}",

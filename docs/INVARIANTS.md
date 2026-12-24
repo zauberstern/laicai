@@ -868,6 +868,33 @@ that changes the format of history does read it, and stops at such damage.
 `a_journal_cut_short_does_not_start_for_having_a_history` · `laicai`:
 `history_is_kept_beside_a_journal_and_not_without_one` · `sim`
 
+**D12. With `--replicas`, nothing is answered that too few machines
+hold.** A flush is on the server's disk, then sent to the machines named;
+the answer leaves when those that hold it are enough by `--agree`: more
+than half of all, more than half of the server's own group, or all. One
+machine away is not in the way where the rest are enough. Where they are
+not, the server stops and nobody is told. A machine that comes back is
+sent what it missed. One whose copies are not the beginning of the
+server's files is not written to and does not count. A server starts
+from a replica's files as from its own.
+`laicai`: `what_is_answered_is_on_the_other_machines_and_a_server_starts_from_any`,
+`one_machine_away_is_not_in_the_way_and_is_sent_what_it_missed`,
+`with_too_few_machines_nothing_is_answered`,
+`where_all_must_hold_it_one_machine_away_is_too_few`,
+`within_a_group_the_machine_in_the_other_city_is_not_waited_for`,
+`a_machine_with_another_history_is_not_written_to_and_does_not_count`,
+`the_settings_are_checked_before_anything_is_served`
+
+**D13. Whoever may take over has all that was acknowledged.** What is
+enough to acknowledge is one function, and the test for which machines a
+takeover may start from is made from it: every set that is enough has a
+member among them, so the longest copy among them holds every
+acknowledged record. Checked for every set of five machines in two
+groups, under each agreement.
+`wire`: `whoever_may_take_over_has_all_that_was_acknowledged`,
+`what_is_agreed_is_the_most_that_enough_machines_hold`,
+`enough_is_what_the_setting_says`
+
 ## Look-through
 
 **L1. Flattening is exact:** every instrument's weights sum to one

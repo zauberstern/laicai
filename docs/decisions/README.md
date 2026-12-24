@@ -41,3 +41,4 @@ superseded by a new page, never edited into agreeing with the present.
 | [0036](0036-a-strange-account-takes-two-people.md) | A call to an account that is not on file takes two people |
 | [0037](0037-a-day-is-valued-and-not-handed-in.md) | A day's value is worked out, and not handed in |
 | [0038](0038-what-is-kept-is-a-copy.md) | What is kept of a client's days is a copy, brought forward by what a change touches |
+| [0039](0039-kept-means-on-enough-machines.md) | A record is kept once enough machines hold it, and what is enough is one function |

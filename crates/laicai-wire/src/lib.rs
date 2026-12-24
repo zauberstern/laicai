@@ -28,6 +28,7 @@ pub mod office;
 pub mod past;
 pub mod prices;
 pub mod proxy;
+pub mod quorum;
 pub mod restart;
 pub mod rpc;
 pub mod tools;

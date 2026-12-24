@@ -357,6 +357,57 @@ laicai follow --journal books.journal --archive answers.log \
     --notary <public key> --to /var/lib/laicai-standby --every 5
 ```
 
+## Machines that must agree
+
+A standby copy is made after the fact. For a record to be on more than
+one machine *before* anyone is told of it, start a replica on each of
+the others:
+
+```sh
+laicai replica --listen 10.0.0.2:7800 --to /var/lib/laicai
+```
+
+and name them to the server, which needs both `--journal` and
+`--archive`:
+
+```sh
+laicai serve ... --journal books.journal --archive answers.log \
+    --replicas 10.0.0.2:7800,10.0.0.3:7800
+```
+
+It answers once more than half of the three machines hold the record,
+itself included, so one replica may be away. `--agree all` waits for
+every machine. With machines in two places, name each one's with `@`
+and the server's own with `--group`, and `--agree group` waits only for
+more than half of the server's own place:
+
+```sh
+laicai serve ... --group fra --agree group \
+    --replicas 10.0.0.2:7800@fra,10.0.0.3:7800@fra,10.1.0.2:7800@muc
+```
+
+If too few machines answer within `--agree-within` seconds (5 unless
+you say), the server stops and says which machines had the last
+records. Nobody was told of them. A replica that was away is sent what
+it missed when it is back.
+
+**Taking over is your decision, and laicai does not make it for you.**
+Stop the old server, or be sure it is gone. Then start `laicai serve`
+on a replica, with `--journal` and `--archive` naming the two files in
+its directory, and `--replicas` naming the others. Which replica:
+gather the copies of enough machines that every agreeing set has one
+among them, and take the longest. Under `majority` that is any two of
+three, and under `all` any one. Under `group` it is more than half of
+the old server's own place, however many machines elsewhere you can
+reach. `laicai check-journal` says how many commands a copy holds.
+
+If the old server comes back, start it as a replica. Should it hold a
+last flush that nobody was told of, the new server will not write to
+it, and says that it holds more or another history: its two files have
+to be replaced by a copy of a current replica's before it counts
+again. The line between the machines is neither encrypted nor checked
+for who is at the other end; keep it on a network of your own.
+
 ## Working a figure out again
 
 A receipt proves what was said. To prove it was *right*, an auditor can

@@ -412,7 +412,13 @@ workload, as fast.
 
 ## Deliberately not yet
 
-- **Synchronous replication.** `laicai follow` keeps a standby copy of
+- **A vote on who takes the bookings.** Since
+  [0039](../decisions/0039-kept-means-on-enough-machines.md) a record
+  can be held by enough machines before it is answered, and what is
+  enough is one function, FlexiRaft's quorum within a data centre
+  among them. Who serves is still the operator's word. The rest of
+  this entry is as it was written before that:
+  `laicai follow` keeps a standby copy of
   the journal and the archive, appending only what replays and audits
   and still begins with what it copied before. That is replication after
   the fact: an answer given since the last pass is not in the copy. The

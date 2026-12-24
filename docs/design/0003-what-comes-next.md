@@ -20,7 +20,7 @@ need from the earlier ones.
 | 4 | **Capital-call notices, and a list of known bank details** | The reader takes a call notice as it takes a dividend notice, and a notice whose bank details differ from the ones on file waits for a second person. *Built: [0036](../decisions/0036-a-strange-account-takes-two-people.md), invariant P6a.* |
 | 5 | **Dated prices and a daily value** | The office keeps a price for each day it was given one, and `performance` is worked out from laicai's own daily values and no longer from a series it is handed. *Built: [0037](../decisions/0037-a-day-is-valued-and-not-handed-in.md), invariants W1 to W6.* |
 | 6 | **One plan for prices, values and performance** | A corrected old price redoes the days and clients it touches and nothing else, and the planner that chooses between redoing and patching does so for the chain as a whole. *Built: [0038](../decisions/0038-what-is-kept-is-a-copy.md), invariant W7.* |
-| 7 | **A second and third machine that must agree** | A booking is acknowledged once two of three machines have it; what counts as agreement is one function, so that FlexiRaft's quorums are a setting |
+| 7 | **A second and third machine that must agree** | A booking is acknowledged once two of three machines have it; what counts as agreement is one function, so that FlexiRaft's quorums are a setting. *Built: [0039](../decisions/0039-kept-means-on-enough-machines.md), invariants D12 and D13.* |
 | 8 | **Records as tables** | A DuckDB extension reads the journal and history files where they lie |
 
 ## Why this order
@@ -78,7 +78,10 @@ own plan for them.
    the exposure view, which plans for itself as before; keeping
    anything across a restart; and costs that know one currency from
    another.
-7. Changing the members of the group while it runs.
+7. Changing the members of the group while it runs, taking over
+   without a person, checking a replica's copies as they grow, and
+   a line between the machines that is encrypted or knows who is at
+   its other end.
 
 ## How it is built
 

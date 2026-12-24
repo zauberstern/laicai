@@ -6,6 +6,13 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- `serve --replicas <address,...>` answers only once enough machines
+  hold the record, and `laicai replica` is such a machine: it keeps
+  copies of the journal and the log that a server can be started from.
+  `--agree` says what is enough: `majority` (the default), `group` for
+  more than half of the server's own data centre, or `all`. A replica
+  that was away is sent what it missed; a server that cannot reach
+  enough stops without answering.
 - `performance` keeps each client's daily values and the return linked
   from them, and brings them forward by what changed: a corrected price
   values its day and the days up to the security's next price, for the
