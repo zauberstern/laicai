@@ -7,12 +7,14 @@
 //! reports, and a plan proposes the booking for one of them without its
 //! figures passing through the agent. The gate then holds the proposal
 //! against the file once more: it has to be a movement the file reports,
-//! whole, and at the bank that sent it.
+//! whole, at the bank whose account it names, and not one that was
+//! proposed before.
 //!
 //! A file is known by its digest. The same bytes arriving again, under
 //! any name, change nothing.
 
-use laicai_core::{CellId, Currency, CustodianId, Domain, Money, Units};
+use laicai_book::PendingState;
+use laicai_core::{CellId, Currency, CustodianId, Digest, Domain, Money, TransferId, Units};
 use laicai_flow::Handle;
 use serde_json::{Value, json};
 
@@ -46,14 +48,13 @@ impl Gateway {
     ///
     /// It is not a file this reads, or its account is not one on file.
     pub fn receive(&mut self, text: &str) -> Result<Received, String> {
-        let file = bank::read(text)
-            .ok_or("not a statement of holdings, movements or cash that can be read")?;
+        let file = bank::read(text)?;
         let (cell, custodian) = *self
             .world
             .accounts
             .get(&file.account)
             .ok_or("the account it names is not one the office file has")?;
-        let digest = Domain::Receipt.hash_parts(&[b"bank file", text.as_bytes()]);
+        let digest = digest_of(text);
         let new = self.received.insert(digest);
         if new {
             self.world
@@ -73,7 +74,7 @@ impl Gateway {
                 "kind": file.kind.name(), "dated": date(file.date),
                 "file": digest.to_hex(), "at": self.now,
             });
-            self.note(cell, RECEIVED, &event);
+            self.record(cell, RECEIVED, &event);
         }
         Ok(Received {
             cell,
@@ -100,23 +101,24 @@ impl Gateway {
 
     /// Notes a file an earlier run logged, so that it is not logged again.
     pub(super) fn recall_file(&mut self, event: &Value) {
-        if let Some(digest) = event["file"]
-            .as_str()
-            .and_then(laicai_core::Digest::from_hex)
-        {
+        if let Some(digest) = event["file"].as_str().and_then(Digest::from_hex) {
             self.logged_files.insert(digest);
         }
     }
 
     /// The bank's file behind `handle`, if it is one, and the bank it is
-    /// from. `None` for any other document.
+    /// from. `None` for any other document: a file is one that came in as
+    /// a file, and a notice or a memo that is worded like one is not.
     pub(super) fn bank_file(&self, handle: Handle) -> Result<Option<(File, CustodianId)>, Refusal> {
         let cell = self.session.grant.cell;
         let sealed = self
             .vault
             .reveal(handle, cell)
             .map_err(|_| Refusal(format!("unknown source {handle}")))?;
-        let Some(file) = bank::read(sealed.value()) else {
+        if !self.received.contains(&digest_of(sealed.value())) {
+            return Ok(None);
+        }
+        let Ok(file) = bank::read(sealed.value()) else {
             return Ok(None);
         };
         match self.world.accounts.get(&file.account) {
@@ -197,6 +199,10 @@ impl Gateway {
             .iter()
             .map(|name| json!({ "field": name, "confidence": TAGGED }))
             .collect();
+        let Some(movement) = movement else {
+            // Not a purchase or a sale: a person enters it.
+            return Ok(json!({ "kind": "other_movement", "custodian": custodian.0 }));
+        };
         Ok(json!({
             "kind": if movement.bought { "purchase" } else { "sale" },
             "custodian": custodian.0, "fields": fields,
@@ -215,6 +221,13 @@ impl Gateway {
                 "say which `movement` of the file, counted from 1".into(),
             ));
         };
+        let Some(movement) = movement else {
+            return Err(Refusal(
+                "that movement is not a purchase or a sale against payment; \
+                 it is for a person to enter"
+                    .into(),
+            ));
+        };
         let cite = |figure: &bank::Figure| json!({ "at": [figure.at.start, figure.at.end], "confidence": TAGGED });
         Ok(json!({
             "reading": reading_of(movement),
@@ -225,27 +238,76 @@ impl Gateway {
         }))
     }
 
-    /// Whether `reading`, proposed at `at`, is a movement `file` reports,
-    /// whole: said the way the agent will be told if it is not.
+    /// Holds `reading`, proposed at `at`, against `file`: it has to be a
+    /// movement the file reports, whole, and one nobody has proposed
+    /// before unless that proposal came to nothing. Gives the movement's
+    /// mark, or what the agent is told.
     pub(super) fn against_file(
+        &self,
         reading: &Value,
         at: CustodianId,
         file: &File,
         custodian: CustodianId,
-    ) -> Option<String> {
+    ) -> Result<Digest, String> {
         if at != custodian {
-            return Some(format!(
+            return Err(format!(
                 "the file is from custodian {}, and the booking is proposed at another",
                 custodian.0
             ));
         }
-        let reported = file.movements.iter().any(|m| same(reading, m));
-        (!reported).then(|| "the bank's file reports no such movement".into())
+        let Some(movement) = file.movements.iter().flatten().find(|m| same(reading, m)) else {
+            return Err("the bank's file reports no such movement".into());
+        };
+        let cell = self.session.grant.cell;
+        let mark = mark_of(cell, custodian, movement);
+        match self.proposed_from.get(&mark) {
+            Some(earlier) if self.still_proposed(cell, *earlier) => Err(format!(
+                "the bank reports this movement once, and proposal {earlier} is of it"
+            )),
+            _ => Ok(mark),
+        }
+    }
+
+    /// Whether proposal `id` of `cell` still waits or was booked: not
+    /// declined and not lapsed.
+    fn still_proposed(&self, cell: CellId, id: u64) -> bool {
+        let first = TransferId((u128::from(cell.0) << 80) | (u128::from(id) << 16) | 1);
+        matches!(
+            self.book().pending_state(first),
+            Some(PendingState::Open | PendingState::Posted)
+        )
+    }
+
+    /// Notes that proposal `id` is of the movement with `mark`.
+    pub(super) fn proposed_of(&mut self, mark: Digest, id: u64) {
+        self.proposed_from.insert(mark, id);
     }
 }
 
 /// The kind of log entry a file leaves.
 pub(super) const RECEIVED: &[u8] = b"received";
+
+fn digest_of(text: &str) -> Digest {
+    Domain::Receipt.hash_parts(&[b"bank file", text.as_bytes()])
+}
+
+/// What makes a movement the one it is: whose, where, and every figure.
+/// Two files that report it, a day's and a week's, report one movement.
+fn mark_of(cell: CellId, custodian: CustodianId, movement: &Movement) -> Digest {
+    let money = |written: &str| Money::parse(written, movement.currency).map_or(0, |m| m.minor());
+    let units = Units::parse(&movement.units.value).map_or(0, |u| u.0);
+    Domain::Receipt.hash_parts(&[
+        b"bank movement",
+        &cell.0.to_le_bytes(),
+        &custodian.0.to_le_bytes(),
+        &[u8::from(movement.bought)],
+        movement.isin.value.as_bytes(),
+        &units.to_le_bytes(),
+        movement.currency.code().as_bytes(),
+        &money(&movement.amount.value).to_le_bytes(),
+        movement.effective.value.as_bytes(),
+    ])
+}
 
 fn handle_of(args: &Value) -> Result<Handle, Refusal> {
     args.get("document")
@@ -255,7 +317,7 @@ fn handle_of(args: &Value) -> Result<Handle, Refusal> {
 }
 
 /// The movement `args` asks for, if it asks for one.
-fn which<'a>(args: &Value, file: &'a File) -> Result<Option<&'a Movement>, Refusal> {
+fn which<'a>(args: &Value, file: &'a File) -> Result<Option<&'a Option<Movement>>, Refusal> {
     let Some(number) = super::arg_u64(args, "movement")? else {
         return Ok(None);
     };

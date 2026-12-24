@@ -43,7 +43,7 @@ pub fn definition(tool: Tool) -> Value {
             json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
         Tool::Reconcile => (
-            "Hold one custodian's statement against the book. Give a `document` that is the bank's own statement of holdings or of cash, and the gateway reads it; or give the positions and cash balances the statement shows; every line that differs comes back with both figures and the difference, and a holding one side has and the other lacks is a difference too. Changes nothing.",
+            "Hold one custodian's statement against the book. Give a `document` that is the bank's own statement of holdings or of cash, and the gateway reads it; or give the positions and cash balances the statement shows; every line that differs comes back with both figures and the difference, and a holding one side has and the other lacks is a difference too. For a `document` you are told which lines differ and the book's side of each, not the file's figures: those are for the person who opens it. Changes nothing.",
             json!({
                 "type": "object",
                 "properties": {
@@ -222,7 +222,7 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::ReadDocument => (
-            "Have a sealed document read for you. You are told what kind of document it is and which fields were found, with a confidence for each, and none of its words or figures. It reads dividend notices in German or English, and a bank's own statements (SWIFT MT535, MT536 and MT940), and refuses anything else. Of a bank's statement you are told which it is, the custodian it is from and its day; hold one of holdings or of cash against the book with reconcile. One of movements also says how many it reports: name a `movement`, counted from 1, to learn whether it is a purchase or a sale. To book what it read, use it as a step of run_plan, and propose at the custodian it named.",
+            "Have a sealed document read for you. You are told what kind of document it is and which fields were found, with a confidence for each, and none of its words or figures. It reads dividend notices in German or English, and a bank's own statements (SWIFT MT535, MT536 and MT940), and refuses anything else. Of a bank's statement you are told which it is, the custodian whose account it names, its day and, for one of movements, how many it reports; hold one of holdings or of cash against the book with reconcile. Name a `movement`, counted from 1, to learn whether it is a purchase, a sale or something else, which is for a person to enter. A movement is proposed once. To book what it read, use it as a step of run_plan, and propose at the custodian it named.",
             json!({
                 "type": "object",
                 "properties": {

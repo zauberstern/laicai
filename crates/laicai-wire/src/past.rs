@@ -249,7 +249,7 @@ pub fn reproduce(
         return Ok(Again::NotFromTheBooks);
     };
     // A bank's file is not in the journal either.
-    if question.arguments.get("document").is_some() {
+    if question.tool == Tool::Reconcile && question.arguments.get("document").is_some() {
         return Ok(Again::NotFromTheBooks);
     }
     let grant = Grant::new("auditor", question.cell, &Tool::ALL, u64::MAX, 0);

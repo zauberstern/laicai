@@ -236,10 +236,17 @@ calls itself withholds nobody's answer.
 **I4. What the gateway reads from a sealed document stays in the
 gateway.**\* The agent learns what kind of document it was. The figures
 go to the accounting gate by reference, inside a plan, and to no tool
-whose answer the agent sees.
+whose answer the agent sees. When a step that was given such figures is
+refused, the reason goes to the log and the agent is told only that
+there is one. Of a bank's file the agent also learns the bank whose
+account it names, the day it is of, how many movements it reports and,
+from `reconcile`, on which of the book's own lines it differs: never a
+figure of the file, nor the name of a security the office does not know.
 `wire`: `a_document_is_read_for_the_agent_and_not_to_it`,
 `a_plan_books_a_notice_the_model_never_saw`,
-`what_cannot_be_read_one_way_is_not_read` · `sim`
+`what_cannot_be_read_one_way_is_not_read` · `sim`:
+`a_refused_step_does_not_say_what_the_file_said`,
+`a_file_is_held_against_the_book_and_only_for_what_it_covers` · `sim`
 
 **I5. A plan is refused whole or runs whole,** and each of its steps is
 granted, permitted and logged as if it had been called alone.
@@ -344,35 +351,64 @@ What a custodian sends while the server runs: SWIFT MT535, MT536 and
 MT940, dropped into `serve --inbox`.
 
 **F1. A file is filed as it came, and books nothing.**\* It goes to the
-client whose account at that bank it names, as one more document that an
-agent sees as a handle; a file that names no account the office knows is
-left where it lay, and the server says so. The book's clock does not move
-when a file comes.
-`sim`: `a_days_files_are_filed_with_the_client_whose_account_they_name` ·
-`sim`
+client whose account it names, as one more document that an agent sees as
+a handle, and the bank is the one that keeps that account; who sent the
+file is not checked, so the folder is for the banks' files and nobody
+else's. A file that names no account the office knows, or more than one,
+is filed with nobody, and the server says so. What cannot be read whole
+is not read in part: several messages in one file, a statement in several
+pages, a security or a currency twice, a holding counted by face amount.
+The book's clock does not move when a file comes.
+`sim`: `a_days_files_are_filed_with_the_client_whose_account_they_name`,
+`a_file_about_two_accounts_is_filed_with_neither` · `wire`:
+`a_file_that_cannot_be_read_whole_is_refused_with_the_reason`,
+`a_day_that_does_not_exist_is_not_a_day` · `laicai`:
+`a_days_files_are_taken_from_the_folder_and_a_restart_changes_nothing`,
+`a_file_finished_later_under_the_same_name_is_read_then` · `sim`
 
 **F2. The same file twice changes nothing.**\* Whatever it is called the
 second time, it is not filed again and the signed log does not note it
-again, in the same run or after a restart.
+again, in the same run or after a restart. The log audits at any moment,
+also when a file was the last thing that happened.
 `sim`: `the_same_file_twice_changes_nothing`,
-`a_restart_files_the_inbox_again_and_logs_nothing_twice` · `sim`
+`a_restart_files_the_inbox_again_and_logs_nothing_twice` · `laicai`:
+`a_log_that_ends_with_a_file_coming_in_still_audits` · `sim`
 
 **F3. A statement speaks for what it states and nothing else.**\*
 `reconcile` with a filed statement compares holdings with a statement of
 holdings and cash with a statement of cash, and a statement of the euro
 account says nothing of the dollars kept at the same bank. A file that
-says what the book says is clean; one line changed is one break.
+says what the book says is clean; one line changed is one break. A break
+names the line and the book's side of it, and none of the file's own
+figures (I4).
 `sim`: `a_file_is_held_against_the_book_and_only_for_what_it_covers`,
 `a_statement_of_the_euro_account_says_nothing_of_the_dollars_kept_there` ·
 `sim`
 
-**F4. A booking from a bank's file is a movement that file reports, at
-the bank that sent it.**\* A proposal that cites a file is refused unless
-its reading is, whole, one of the file's movements, and it waits for a
-person like anything read off a document. The figures reach
-`propose_booking` inside a plan and are not in the plan's answer.
+**F4. A booking that cites a bank's file as its evidence is a movement
+that file reports, at the bank whose account it names.**\* It is refused
+unless its reading is, whole, one of the file's movements, and it waits
+for a person like anything read off a document. Only a receipt or a
+delivery against payment is such a movement: a reversal, a corporate
+action or a transfer free of payment is counted, said to be something
+else, and left to a person. A file is one that came in as a file; a
+notice or a memo worded like one is not.
 `sim`: `what_a_file_reports_is_proposed_without_its_figures_and_closes_the_difference`,
-`a_reading_the_file_does_not_report_is_refused_whatever_it_cites` · `sim`
+`a_reading_the_file_does_not_report_is_refused_whatever_it_cites`,
+`a_movement_that_is_no_plain_trade_is_counted_and_left_to_a_person`,
+`a_file_is_one_that_came_as_a_file` · `wire`:
+`only_a_plain_trade_against_payment_is_read_as_one` · `sim`
+
+**F5. A movement the bank reports once is booked once.**\* While a
+proposal of it waits, and once it is booked, a second proposal of the
+same movement is refused, from the same file or from another that
+reports it again, before a restart or after. If the first was declined or
+lapsed, it may be proposed again. Two trades alike in every figure on one
+day are one movement to laicai; the second is entered by hand.
+`sim`: `a_movement_the_bank_reports_once_is_booked_once`,
+`a_movement_whose_proposal_was_declined_can_be_proposed_again` · `laicai`:
+`a_days_files_are_taken_from_the_folder_and_a_restart_changes_nothing` ·
+`sim`
 
 ## Rechecking
 

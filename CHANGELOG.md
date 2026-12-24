@@ -10,9 +10,14 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   runs: SWIFT MT535 (holdings), MT536 (movements) and MT940 (cash). A file
   is filed with the client whose account it names (the new `account` key
   of a custody entry in the office file) and books nothing. `reconcile`
-  takes a filed statement as `document`, and `read_document` reads one
-  movement of an MT536 for `propose_booking`, where a person decides. The
-  same file a second time, under any name, changes nothing.
+  takes a filed statement as `document` and says which lines differ, and
+  `read_document` reads one movement of an MT536 for `propose_booking`,
+  where a person decides. The same file a second time, under any name,
+  changes nothing, and a movement is booked once however many files
+  report it.
+- A refusal of a plan's step no longer says why when the step was given
+  figures read off a document; the reason is in the log. A reading that
+  does not match its evidence is told so without the figure repeated.
 - `propose_booking` takes a `purchase` and a `sale`. Units, cost and cash
   move together once a person approves; cost is the client's average for
   the security, and a first purchase opens the accounts it needs. One

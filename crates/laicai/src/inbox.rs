@@ -1,11 +1,12 @@
 //! The folder the banks' files are put in.
 //!
-//! `serve --inbox <dir>` looks there before every request. Looking costs
-//! one `stat` of the folder while nothing in it has changed. A file is
-//! handed to the gateway once it has lain still for a moment, since a file
-//! still being written is not yet what the bank sent; it stays where it
-//! is, as it came, and is handed over again at the next start, when the
-//! gateway knows it by its digest.
+//! `serve --inbox <dir>` looks there before every request: one listing
+//! of the folder and one `stat` of each file in it, so it is a folder to
+//! clear now and then. A file is handed to the gateway once it has lain
+//! still for a moment, since a file still being written is not yet what
+//! the bank sent, and again whenever it has changed since. It stays
+//! where it is, as it came, and is handed over again at the next start,
+//! when the gateway knows it by its digest.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -21,9 +22,6 @@ const LARGEST: u64 = 16 << 20;
 
 pub(crate) struct Inbox {
     dir: PathBuf,
-    /// What the folder looked like when it was last read through, if
-    /// everything in it had settled.
-    seen: Option<SystemTime>,
     /// The files handed over, as they looked then.
     taken: BTreeMap<String, (SystemTime, u64)>,
 }
@@ -37,7 +35,6 @@ impl Inbox {
         }
         Ok(Inbox {
             dir: dir.into(),
-            seen: None,
             taken: BTreeMap::new(),
         })
     }
@@ -45,10 +42,6 @@ impl Inbox {
     /// The files that are new or have changed, by name, in the order of
     /// their names.
     pub(crate) fn arrived(&mut self) -> Vec<(String, String)> {
-        let changed = std::fs::metadata(&self.dir).and_then(|found| found.modified());
-        if changed.is_ok() && changed.as_ref().ok() == self.seen.as_ref() {
-            return Vec::new();
-        }
         let Ok(listing) = std::fs::read_dir(&self.dir) else {
             eprintln!("laicai: {}: the inbox cannot be read", self.dir.display());
             return Vec::new();
@@ -59,7 +52,7 @@ impl Inbox {
             .filter(|(name, _)| !name.starts_with('.'))
             .collect();
         found.sort();
-        let (mut new, mut settled) = (Vec::new(), true);
+        let mut new = Vec::new();
         for (name, path) in found {
             let Ok(looks) = std::fs::metadata(&path) else {
                 continue;
@@ -68,30 +61,30 @@ impl Inbox {
             if !looks.is_file() || self.taken.get(&name) == Some(&(at, looks.len())) {
                 continue;
             }
+            // A time ahead of this machine's clock says nothing about
+            // whether the file is finished, and waiting would not either.
             if SystemTime::now()
                 .duration_since(at)
                 .is_ok_and(|age| age <= UNSETTLED)
             {
-                settled = false;
                 continue;
             }
-            self.taken.insert(name.clone(), (at, looks.len()));
             if looks.len() > LARGEST {
+                self.taken.insert(name.clone(), (at, looks.len()));
                 eprintln!("laicai: inbox: {name} is too large to be a statement");
                 continue;
             }
-            match std::fs::read_to_string(&path) {
-                Ok(text) => new.push((name, text)),
+            // What could not be read this time is tried again the next.
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    self.taken.insert(name.clone(), (at, looks.len()));
+                    // A statement's free text is often in an older
+                    // encoding; none of it is read, and the tags are ASCII.
+                    new.push((name, String::from_utf8_lossy(&bytes).into_owned()));
+                }
                 Err(e) => eprintln!("laicai: inbox: {name}: {e}"),
             }
         }
-        // A folder that changed a moment ago is looked through again.
-        let still = changed.as_ref().is_ok_and(|at| {
-            SystemTime::now()
-                .duration_since(*at)
-                .is_ok_and(|age| age > UNSETTLED)
-        });
-        self.seen = changed.ok().filter(|_| settled && still);
         new
     }
 

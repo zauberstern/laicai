@@ -177,8 +177,9 @@ impl Gateway {
         }
         let keeper = self.custodian(args)?;
         let mut breaks = Vec::new();
-        let agreed = self.positions_against(keeper, lines(args, "positions")?, &mut breaks)?
-            + self.cash_against(keeper, lines(args, "cash")?, false, &mut breaks)?;
+        let agreed =
+            self.positions_against(keeper, lines(args, "positions")?, false, &mut breaks)?
+                + self.cash_against(keeper, lines(args, "cash")?, false, &mut breaks)?;
         Ok(json!({
             "custodian": keeper.0, "name": self.keeper(keeper),
             "agreed": agreed, "clean": breaks.is_empty(), "breaks": breaks,
@@ -190,12 +191,17 @@ impl Gateway {
     /// the currencies it states. A file says nothing about what it does
     /// not cover, so cash is not a break for a statement of holdings, and
     /// dollars are not one for a statement of the euro account.
+    ///
+    /// The file is someone else's text. The answer says on which lines
+    /// the book differs and what the book has there, and none of the
+    /// file's own figures: those are for the person who opens it, and for
+    /// the gate when a movement is proposed.
     fn reconcile_file(&mut self, args: &Value) -> Result<Value, Refusal> {
         let (statement, file) = self.statement_from(args)?;
         let keeper = self.custodian(&statement)?;
         let mut breaks = Vec::new();
         let agreed = if file.kind == crate::bank::Kind::Holdings {
-            self.positions_against(keeper, lines(&statement, "positions")?, &mut breaks)?
+            self.positions_against(keeper, lines(&statement, "positions")?, true, &mut breaks)?
         } else {
             self.cash_against(keeper, lines(&statement, "cash")?, true, &mut breaks)?
         };
@@ -215,6 +221,7 @@ impl Gateway {
         &mut self,
         keeper: CustodianId,
         statement: &[Value],
+        sealed: bool,
         breaks: &mut Vec<Value>,
     ) -> Result<u64, Refusal> {
         let kept = self.kept();
@@ -255,6 +262,10 @@ impl Gateway {
                 .copied()
                 .or_else(|| self.world.by_isin(isin).map(|(id, _)| id));
             let Some(instrument) = known else {
+                if sealed {
+                    breaks.push(json!({ "kind": "unknown_instrument" }));
+                    continue;
+                }
                 breaks.push(json!({
                     "kind": "unknown_instrument", "isin": isin, "statement": units.to_string(),
                 }));
@@ -275,6 +286,14 @@ impl Gateway {
             let inst = &self.world.instruments[&instrument];
             let apart = on_statement.checked_sub(in_book).ok_or_else(beyond)?;
             let figures = [in_book, on_statement, apart].map(Units);
+            if sealed {
+                self.session.facts.insert(Fact::from(figures[0]));
+                breaks.push(json!({
+                    "kind": "position", "isin": inst.isin, "name": inst.name,
+                    "book": figures[0].to_string(),
+                }));
+                continue;
+            }
             self.session.facts.extend(figures.map(Fact::from));
             breaks.push(json!({
                 "kind": "position", "isin": inst.isin, "name": inst.name,
@@ -290,7 +309,7 @@ impl Gateway {
         &mut self,
         keeper: CustodianId,
         statement: &[Value],
-        only_stated: bool,
+        of_a_file: bool,
         breaks: &mut Vec<Value>,
     ) -> Result<u64, Refusal> {
         let mut book: BTreeMap<Currency, i128> = self
@@ -313,7 +332,7 @@ impl Gateway {
         }
         let mut agreed = 0;
         for (currency, in_book) in book {
-            if only_stated && !stated.contains_key(&currency) {
+            if of_a_file && !stated.contains_key(&currency) {
                 continue;
             }
             let on_statement = stated.get(&currency).copied().unwrap_or(0);
@@ -324,6 +343,14 @@ impl Gateway {
             let apart = on_statement.checked_sub(in_book).ok_or_else(beyond)?;
             let figures =
                 [in_book, on_statement, apart].map(|minor| Money::from_minor(minor, currency));
+            if of_a_file {
+                // A file's: see `reconcile_file`.
+                self.session.facts.insert(Fact::from(figures[0]));
+                breaks.push(json!({
+                    "kind": "cash", "currency": currency.code(), "book": amount(figures[0]),
+                }));
+                continue;
+            }
             self.session.facts.extend(figures.map(Fact::from));
             breaks.push(json!({
                 "kind": "cash", "currency": currency.code(),

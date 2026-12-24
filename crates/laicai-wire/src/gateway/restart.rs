@@ -85,6 +85,12 @@ impl Gateway {
                 && let Some(cell) = ours(&event, PROPOSED)
                 && let Some(id) = event["reservation"].as_u64()
             {
+                if let Some(mark) = event["brief"]["bank_movement"]
+                    .as_str()
+                    .and_then(Digest::from_hex)
+                {
+                    self.proposed_of(mark, id);
+                }
                 self.recalled.insert((cell, id), event);
             }
         }

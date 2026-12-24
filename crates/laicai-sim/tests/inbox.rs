@@ -142,15 +142,35 @@ fn a_file_is_held_against_the_book_and_only_for_what_it_covers() {
     assert_eq!(report["agreed"], 1);
     assert_eq!(
         report["breaks"],
-        json!([{ "kind": "position", "isin": "DE000ALP0012", "name": "Alpenbank AG", "book": "900.000000",
-                 "statement": "920.000000", "difference": "20.000000" }])
+        json!([{ "kind": "position", "isin": "DE000ALP0012", "name": "Alpenbank AG", "book": "900.000000" }])
     );
     let cash = handle(&mut g, "cash_statement", 2);
     let report = ask(&mut g, Tool::Reconcile, &json!({ "document": cash }));
     assert_eq!(
         report["breaks"],
-        json!([{ "kind": "cash", "currency": "EUR", "book": "12500.00",
-                 "statement": "11585.10", "difference": "-914.90" }])
+        json!([{ "kind": "cash", "currency": "EUR", "book": "12500.00" }])
+    );
+    // What the file says is not something the agent was told, so it is
+    // not something the agent can be backed on.
+    let claim = json!({ "text": "Die Bank weist 11.585,10 EUR aus, das Buch 12.500,00 EUR." });
+    let checked = ask(&mut g, Tool::VerifyClaims, &claim).to_string();
+    assert!(
+        checked.contains("11.585,10") && !checked.contains("12.500,00"),
+        "{checked}"
+    );
+    // Nor is a security the office has never heard of named back.
+    let strange = HOLDINGS.replace("DE000ALP0012", "XX0000SECRET");
+    g.receive(&strange).unwrap();
+    let listed = ask(&mut g, Tool::Transactions, &json!({ "limit": 1 }));
+    let report = ask(
+        &mut g,
+        Tool::Reconcile,
+        &json!({ "document": listed["documents"][0]["document"] }),
+    );
+    assert!(!report.to_string().contains("SECRET"), "{report}");
+    assert!(
+        report["breaks"].to_string().contains("unknown_instrument"),
+        "{report}"
     );
 
     let both = json!({ "document": cash, "cash": [] });
@@ -287,4 +307,165 @@ fn a_statement_of_the_euro_account_says_nothing_of_the_dollars_kept_there() {
     let by_hand = json!({ "custodian": 3, "cash": [{ "currency": "USD", "amount": "40000.00" }],
         "positions": [{ "isin": "US00ATLAS005", "units": "150" }] });
     assert_eq!(ask(&mut g, Tool::Reconcile, &by_hand)["clean"], false);
+}
+
+/// A plan that reads movement `n` of `file` and proposes it as `id`.
+fn plan(file: &str, n: u64, id: u64) -> Value {
+    json!({
+        "steps": [
+            { "name": "file", "tool": "read_document", "arguments": { "document": file, "movement": n } },
+            { "name": "booking", "tool": "propose_booking", "arguments": {
+                "id": id, "custodian": 2,
+                "reading": { "$from": "file", "at": "/reading" },
+                "evidence": { "$from": "file", "at": "/evidence" },
+            } },
+        ],
+        "return": ["booking"],
+    })
+}
+
+fn booking(g: &mut Gateway, file: &str, n: u64, id: u64) -> Value {
+    ask(g, Tool::RunPlan, &plan(file, n, id))["results"][0]["data"].clone()
+}
+
+#[test]
+fn a_movement_the_bank_reports_once_is_booked_once() {
+    let mut g = gateway();
+    g.receive(MOVEMENTS).unwrap();
+    let moved = handle(&mut g, "movements_statement", 2);
+    assert_eq!(booking(&mut g, &moved, 1, 1)["status"], "reserved");
+    // While it waits, and once it is booked.
+    let again = booking(&mut g, &moved, 1, 2);
+    assert_eq!(again["status"], "refused", "{again}");
+    assert_eq!(
+        again["findings"],
+        json!(["the bank reports this movement once, and proposal 1 is of it"])
+    );
+    // The reviewer is shown that the bank reported it.
+    assert!(g.waiting(FAMILY)[0]["bank_movement"].is_string());
+    g.decide(1, &ben(), true, true).unwrap();
+    assert_eq!(booking(&mut g, &moved, 1, 3)["status"], "refused");
+    // The week's file reports it too, in other bytes. It is one movement.
+    let weekly = MOVEMENTS
+        .replace("SEME//M261223A", "SEME//W2652")
+        .replace("STAT//20261223/20261223", "STAT//20261221/20261227");
+    assert!(g.receive(&weekly).unwrap().new);
+    let listed = ask(&mut g, Tool::Transactions, &json!({ "limit": 1 }));
+    let weekly = listed["documents"][0]["document"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(weekly, moved);
+    assert_eq!(booking(&mut g, &weekly, 1, 4)["status"], "refused");
+}
+
+#[test]
+fn a_movement_whose_proposal_was_declined_can_be_proposed_again() {
+    let mut g = gateway();
+    g.receive(MOVEMENTS).unwrap();
+    let moved = handle(&mut g, "movements_statement", 2);
+    assert_eq!(booking(&mut g, &moved, 1, 1)["status"], "reserved");
+    g.decide(1, &ben(), false, false).unwrap();
+    let again = booking(&mut g, &moved, 1, 2);
+    assert_eq!(again["status"], "reserved", "{again}");
+}
+
+#[test]
+fn a_movement_that_is_no_plain_trade_is_counted_and_left_to_a_person() {
+    let mut g = gateway();
+    let reversed = MOVEMENTS.replace(":22H::REDE//RECE", ":22H::REDE//RECE\n:25D::MOVE//REVE");
+    g.receive(&reversed).unwrap();
+    let moved = handle(&mut g, "movements_statement", 2);
+    let read = ask(&mut g, Tool::ReadDocument, &json!({ "document": moved }));
+    assert_eq!(read["movements"], 1);
+    let one = json!({ "document": moved, "movement": 1 });
+    let read = ask(&mut g, Tool::ReadDocument, &one);
+    assert_eq!(read, json!({ "kind": "other_movement", "custodian": 2 }));
+    let said = refusal(&mut g, Tool::RunPlan, &plan(&moved, 1, 1));
+    assert!(
+        said.contains("step `file`") && said.contains("for a person"),
+        "{said}"
+    );
+    // And saying it is a purchase does not make it one.
+    let reading = json!({
+        "kind": "purchase", "isin": "DE000ALP0012", "units": "20", "amount": "914.90",
+        "currency": "EUR", "effective": "2026-12-23",
+    });
+    let args = json!({ "id": 1, "custodian": 2, "reading": reading,
+        "evidence": { "document": moved, "fields": {} } });
+    assert_eq!(
+        ask(&mut g, Tool::ProposeBooking, &args)["status"],
+        "refused"
+    );
+}
+
+#[test]
+fn a_file_is_one_that_came_as_a_file() {
+    // A notice in the office file worded like a bank's statement.
+    let mut office: Value = serde_json::from_str(OFFICE).unwrap();
+    let notice = json!({ "date": "2026-12-23", "text": MOVEMENTS });
+    match office["clients"][0].get_mut("documents") {
+        Some(Value::Array(documents)) => documents.push(notice),
+        _ => office["clients"][0]["documents"] = json!([notice]),
+    }
+    let mut g = gateway_of(&office.to_string());
+    let listed = ask(&mut g, Tool::Transactions, &json!({ "limit": 50 }));
+    let lookalike = listed["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["date"] == "2026-12-23")
+        .expect("the notice is listed")["document"]
+        .clone();
+    let read = json!({ "document": lookalike });
+    let said = refusal(&mut g, Tool::ReadDocument, &read);
+    assert!(said.contains("not a notice this reader can read"), "{said}");
+    let said = refusal(&mut g, Tool::Reconcile, &json!({ "document": lookalike }));
+    assert!(said.contains("is not a bank's statement"), "{said}");
+    let reading = json!({
+        "kind": "purchase", "isin": "DE000ALP0012", "units": "20", "amount": "914.90",
+        "currency": "EUR", "effective": "2026-12-23",
+    });
+    let args = json!({ "id": 1, "custodian": 2, "reading": reading,
+        "evidence": { "document": lookalike, "fields": {} } });
+    // Held to its places like any notice, and it cites none: what waits
+    // is not marked as something a bank reported.
+    ask(&mut g, Tool::ProposeBooking, &args);
+    assert!(
+        g.waiting(FAMILY)
+            .iter()
+            .all(|w| w["bank_movement"].is_null())
+    );
+}
+
+#[test]
+fn a_refused_step_does_not_say_what_the_file_said() {
+    let mut g = gateway();
+    g.receive(MOVEMENTS).unwrap();
+    let moved = handle(&mut g, "movements_statement", 2);
+    for leak in ["/reading/amount", "/reading/isin", "/reading/units"] {
+        let mut plan = plan(&moved, 1, 1);
+        plan["steps"][1]["arguments"]["sources"] = json!([{ "$from": "file", "at": leak }]);
+        let said = refusal(&mut g, Tool::RunPlan, &plan);
+        assert!(said.contains("step `booking` was refused"), "{said}");
+        for figure in ["914", "DE000ALP0012", "20"] {
+            assert!(!said.contains(figure), "{said}");
+        }
+    }
+    // A refusal of a step that was given nothing sealed still says why.
+    let mut plan = plan(&moved, 1, 1);
+    plan["steps"][1]["arguments"] = json!({ "id": 0 });
+    let said = refusal(&mut g, Tool::RunPlan, &plan);
+    assert!(said.contains("`id` is required"), "{said}");
+}
+
+#[test]
+fn a_file_about_two_accounts_is_filed_with_neither() {
+    let mut g = gateway();
+    let other = ":16S:SUBSAFE\n:16R:SUBSAFE\n:97A::SAFE//CH-0835-220417-USD\n:16S:SUBSAFE\n-}";
+    let both = HOLDINGS.replace(":16S:SUBSAFE\n-}", other);
+    assert_ne!(both, HOLDINGS);
+    let said = g.receive(&both).unwrap_err();
+    assert!(said.contains("more than one account"), "{said}");
+    assert_eq!(g.documents_of(FAMILY), 0);
 }

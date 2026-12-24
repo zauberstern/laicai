@@ -809,7 +809,7 @@ fn a_reading_is_held_against_the_document_it_came_from() {
     assert_eq!(refused["status"], "refused");
     assert_eq!(
         refused["findings"],
-        json!(["the document does not say 87.40 for `withheld` at the place cited"])
+        json!(["the document does not say what the reading has for `withheld` at the place cited"])
     );
 
     // The right figure cited at the wrong place is no better.

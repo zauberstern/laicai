@@ -56,7 +56,26 @@ impl Gateway {
         for step in &steps {
             let within = |refusal: Refusal| Refusal(format!("step `{}`: {}", step.name, refusal.0));
             let arguments = resolve(step.arguments, &done).map_err(within)?;
-            let shown = self.answer(step.tool, &arguments).map_err(within)?["data"].take();
+            // A refusal may quote what it was given, and what this step
+            // was given may be what a document said. The log has the
+            // reason; the agent is told that there is one.
+            let mut from = Vec::new();
+            let sealed = references(step.arguments, &mut from).is_ok()
+                && steps
+                    .iter()
+                    .any(|s| s.tool == Tool::ReadDocument && from.contains(&s.name));
+            let unsaid = |refusal: Refusal| {
+                if sealed {
+                    Refusal(format!(
+                        "step `{}` was refused. Its arguments were read off a document, \
+                         so the reason is in the log and not given here",
+                        step.name
+                    ))
+                } else {
+                    within(refusal)
+                }
+            };
+            let shown = self.answer(step.tool, &arguments).map_err(unsaid)?["data"].take();
             let held = if step.tool == Tool::ReadDocument {
                 self.read_sealed(&arguments).map_err(within)?
             } else {

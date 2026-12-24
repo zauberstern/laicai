@@ -13,6 +13,15 @@
 //! their units, closing balances, and settled receipts and deliveries
 //! with their units, their money and their day. The rest of a message is
 //! passed over, and its sub-sequences are told apart by the tags alone.
+//!
+//! What cannot be read whole is not read in part. A file with more than
+//! one message, a statement in several pages, one that names two
+//! accounts, a security or a currency twice, or a holding counted by face
+//! amount is refused with the reason, because half a statement held
+//! against the book would report breaks that are not there. A movement
+//! that is not a plain receipt or delivery against payment (a reversal, a
+//! corporate action, a transfer free of payment) is counted and not read:
+//! it is for a person.
 
 use core::ops::Range;
 
@@ -79,8 +88,9 @@ pub struct File {
     pub positions: Vec<(String, Units)>,
     /// MT940: the closing balance in each currency.
     pub cash: Vec<Money>,
-    /// MT536: what settled.
-    pub movements: Vec<Movement>,
+    /// MT536: what settled, in the file's order. `None` stands for a
+    /// movement that is not a purchase or a sale laicai can book.
+    pub movements: Vec<Option<Movement>>,
 }
 
 /// One field of the text block: its tag, what follows, and where that is.
@@ -90,15 +100,33 @@ struct Field<'a> {
     at: usize,
 }
 
+/// Why a file was not read.
+pub type Unread = &'static str;
+
+const NOT_ONE: Unread = "not a statement of holdings, movements or cash that can be read";
+
 /// Reads `text` as one of the three statements, or not at all.
-pub fn read(text: &str) -> Option<File> {
-    let kind = match message_type(text)? {
+///
+/// # Errors
+///
+/// What about the file kept it from being read whole.
+pub fn read(text: &str) -> Result<File, Unread> {
+    let kind = match message_type(text).ok_or(NOT_ONE)? {
         "535" => Kind::Holdings,
         "536" => Kind::Movements,
         "940" => Kind::Cash,
-        _ => return None,
+        _ => return Err(NOT_ONE),
     };
-    let fields = fields(text)?;
+    if text.matches("{4:").count() != 1 {
+        return Err("more than one message in a file; laicai takes them one a file");
+    }
+    let fields = fields(text).ok_or(NOT_ONE)?;
+    if fields
+        .iter()
+        .any(|f| f.tag == "28E" && !f.value.trim().ends_with("/ONLY"))
+    {
+        return Err("a statement in several pages, which laicai does not put together yet");
+    }
     let mut file = File {
         kind,
         account: String::new(),
@@ -112,7 +140,20 @@ pub fn read(text: &str) -> Option<File> {
         Kind::Movements => movements(&fields, &mut file)?,
         Kind::Cash => cash(&fields, &mut file)?,
     }
-    (!file.account.is_empty() && file.date != 0).then_some(file)
+    if file.account.is_empty() || file.date == 0 {
+        return Err(NOT_ONE);
+    }
+    Ok(file)
+}
+
+/// Takes `account` as the one the file is about. A file is about one.
+fn account_is(file: &mut File, account: &str) -> Result<(), Unread> {
+    let account = account.trim();
+    if !file.account.is_empty() && file.account != account {
+        return Err("it names more than one account; laicai takes a file for each");
+    }
+    account.clone_into(&mut file.account);
+    Ok(())
 }
 
 /// The three digits of the application header, `{2:O535…}` or `{2:I535…}`.
@@ -160,8 +201,15 @@ fn after<'a>(field: &Field<'a>, qualifier: &str) -> Option<(&'a str, usize)> {
 fn day(digits: &str) -> Option<u32> {
     let all = digits.len() == 8 && digits.bytes().all(|b| b.is_ascii_digit());
     let date: u32 = all.then(|| digits.parse().ok()).flatten()?;
-    let (month, day) = (date / 100 % 100, date % 100);
-    ((1..=12).contains(&month) && (1..=31).contains(&day)).then_some(date)
+    let (year, month, day) = (date / 10_000, date / 100 % 100, date % 100);
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => 28 + u32::from(leap),
+        _ => return None,
+    };
+    (year >= 1900 && (1..=days).contains(&day)).then_some(date)
 }
 
 /// A SWIFT number, `1234,5` or `20,`, as laicai writes one, and how many
@@ -184,33 +232,42 @@ fn number(text: &str) -> Option<(String, usize)> {
     Some((written, len))
 }
 
-fn holdings(fields: &[Field<'_>], file: &mut File) -> Option<()> {
+fn holdings(fields: &[Field<'_>], file: &mut File) -> Result<(), Unread> {
     let mut isin: Option<&str> = None;
     for field in fields {
         match field.tag {
             "97A" => {
                 if let Some((account, _)) = after(field, ":SAFE//") {
-                    account.trim().clone_into(&mut file.account);
+                    account_is(file, account)?;
                 }
             }
             "98A" | "98C" => {
                 if let Some((stamp, _)) = after(field, ":STAT//") {
-                    file.date = day(stamp.get(..8)?)?;
+                    file.date = stamp.get(..8).and_then(day).ok_or(NOT_ONE)?;
                 }
             }
-            "35B" => isin = Some(isin_of(field)?.0),
+            "35B" => isin = Some(isin_of(field).ok_or(NOT_ONE)?.0),
             "93B" => {
                 // The aggregate balance; the other balances break it down.
-                if let Some((balance, _)) = after(field, ":AGGR//UNIT/") {
-                    let (units, _) = number(balance)?;
-                    let units = Units::parse(&units).ok()?;
-                    file.positions.push((isin.take()?.to_owned(), units));
+                let Some((balance, _)) = after(field, ":AGGR//") else {
+                    continue;
+                };
+                let units = balance
+                    .strip_prefix("UNIT/")
+                    .ok_or("a holding counted by face amount, which laicai does not read yet")?;
+                let units = number(units)
+                    .and_then(|(units, _)| Units::parse(&units).ok())
+                    .ok_or(NOT_ONE)?;
+                let isin = isin.take().ok_or(NOT_ONE)?;
+                if file.positions.iter().any(|(listed, _)| listed == isin) {
+                    return Err("a security is on the statement twice");
                 }
+                file.positions.push((isin.to_owned(), units));
             }
             _ => {}
         }
     }
-    Some(())
+    Ok(())
 }
 
 /// The ISIN a `35B` names, and where.
@@ -222,115 +279,164 @@ fn isin_of<'a>(field: &Field<'a>) -> Option<(&'a str, usize)> {
         .then_some((isin, at))
 }
 
-fn movements(fields: &[Field<'_>], file: &mut File) -> Option<()> {
+/// A transaction of an MT536 as it is being read.
+#[derive(Default)]
+struct Transaction {
+    units: Option<Figure>,
+    amount: Option<Figure>,
+    effective: Option<Figure>,
+    bought: Option<bool>,
+    currency: Option<Currency>,
+    /// The money is written as a debit.
+    debit: bool,
+    /// Something says it is not a plain trade against payment.
+    other: bool,
+}
+
+impl Transaction {
+    /// The purchase or sale this is, if it is one.
+    fn movement(self, isin: Option<&Figure>) -> Option<Movement> {
+        let bought = self.bought?;
+        // Money that leaves for units that leave is no sale.
+        if self.other || (self.debit && !bought) {
+            return None;
+        }
+        Some(Movement {
+            bought,
+            isin: isin?.clone(),
+            units: self.units?,
+            amount: self.amount?,
+            currency: self.currency?,
+            effective: self.effective?,
+        })
+    }
+}
+
+fn movements(fields: &[Field<'_>], file: &mut File) -> Result<(), Unread> {
     let figure = |value: String, at: usize, len: usize| Figure {
         value,
         at: at..at + len,
     };
     let mut isin: Option<Figure> = None;
-    // The transaction being read: direction, units, money, day.
-    let mut open: Option<[Option<Figure>; 3]> = None;
-    let (mut bought, mut currency) = (None, None);
+    let mut open: Option<Transaction> = None;
     for field in fields {
         match (field.tag, &mut open) {
             ("97A", None) => {
                 if let Some((account, _)) = after(field, ":SAFE//") {
-                    account.trim().clone_into(&mut file.account);
+                    account_is(file, account)?;
                 }
             }
             ("69A", None) => {
                 // The period, `from/to`; the statement is of its last day.
                 if let Some((period, _)) = after(field, ":STAT//") {
-                    file.date = day(period.get(9..17)?)?;
+                    file.date = period.get(9..17).and_then(day).ok_or(NOT_ONE)?;
                 }
             }
-            ("98A", None) => {
+            ("98A" | "98C", None) => {
                 if let Some((stamp, _)) = after(field, ":STAT//") {
-                    file.date = day(stamp.get(..8)?)?;
+                    file.date = stamp.get(..8).and_then(day).ok_or(NOT_ONE)?;
                 }
             }
             ("35B", None) => {
-                let (found, at) = isin_of(field)?;
+                let (found, at) = isin_of(field).ok_or(NOT_ONE)?;
                 isin = Some(figure(found.to_owned(), at, 12));
             }
-            ("16R", None) if field.value == "TRAN" => {
-                open = Some([None, None, None]);
-                (bought, currency) = (None, None);
-            }
+            ("16R", None) if field.value.trim() == "TRAN" => open = Some(Transaction::default()),
             ("36B", Some(read)) => {
                 if let Some((quantity, at)) = after(field, ":PSTA//UNIT/") {
-                    let (units, len) = number(quantity)?;
-                    read[0] = Some(figure(units, at, len));
+                    let (units, len) = number(quantity).ok_or(NOT_ONE)?;
+                    read.units = Some(figure(units, at, len));
                 }
             }
             ("19A", Some(read)) => {
                 if let Some((money, at)) = after(field, ":PSTA//") {
                     // A debit is written with an N before the currency.
                     let signed = usize::from(money.starts_with('N'));
-                    currency = Currency::from_code(money.get(signed..signed + 3)?);
-                    let (amount, len) = number(&money[signed + 3..])?;
-                    read[1] = Some(figure(amount, at + signed + 3, len));
+                    read.debit = signed == 1;
+                    read.currency = money.get(signed..signed + 3).and_then(Currency::from_code);
+                    let (amount, len) = money.get(signed + 3..).and_then(number).ok_or(NOT_ONE)?;
+                    read.amount = Some(figure(amount, at + signed + 3, len));
                 }
             }
-            ("22H", Some(_)) => match after(field, ":REDE//").map(|(way, _)| way.trim()) {
-                Some("RECE") => bought = Some(true),
-                Some("DELI") => bought = Some(false),
-                _ => {}
-            },
-            ("98A", Some(read)) => {
+            ("22H", Some(read)) => {
+                if let Some((way, _)) = after(field, ":REDE//") {
+                    match way.trim() {
+                        "RECE" => read.bought = Some(true),
+                        "DELI" => read.bought = Some(false),
+                        _ => read.other = true,
+                    }
+                } else if let Some((payment, _)) = after(field, ":PAYM//") {
+                    read.other |= payment.trim() != "APMT";
+                }
+            }
+            // What kind of transaction: only a settlement is a trade.
+            ("22F", Some(read)) => {
+                if let Some((kind, _)) = after(field, ":TRAN//") {
+                    read.other |= kind.trim() != "SETT";
+                }
+            }
+            // A reversal takes an earlier movement back.
+            ("25D", Some(read)) => {
+                if let Some((status, _)) = after(field, ":MOVE//") {
+                    read.other |= status.trim() == "REVE";
+                }
+            }
+            ("98A" | "98C", Some(read)) => {
                 if let Some((stamp, at)) = after(field, ":ESET//") {
-                    let date = day(stamp.get(..8)?)?;
+                    let date = stamp.get(..8).and_then(day).ok_or(NOT_ONE)?;
                     let written = format!(
                         "{:04}-{:02}-{:02}",
                         date / 10_000,
                         date / 100 % 100,
                         date % 100
                     );
-                    read[2] = Some(figure(written, at, 8));
+                    read.effective = Some(figure(written, at, 8));
                 }
             }
-            ("16S", Some(read)) if field.value == "TRAN" => {
-                let [units, amount, effective] = core::mem::take(read);
-                file.movements.push(Movement {
-                    bought: bought?,
-                    isin: isin.clone()?,
-                    units: units?,
-                    amount: amount?,
-                    currency: currency?,
-                    effective: effective?,
-                });
-                open = None;
+            ("16S", Some(_)) if field.value.trim() == "TRAN" => {
+                let read = open.take().unwrap_or_default();
+                file.movements.push(read.movement(isin.as_ref()));
             }
             _ => {}
         }
     }
     // A transaction left open is a file cut short.
-    open.is_none().then_some(())
+    if open.is_some() {
+        return Err(NOT_ONE);
+    }
+    Ok(())
 }
 
-fn cash(fields: &[Field<'_>], file: &mut File) -> Option<()> {
+fn cash(fields: &[Field<'_>], file: &mut File) -> Result<(), Unread> {
     for field in fields {
         match field.tag {
-            "25" => field.value.trim().clone_into(&mut file.account),
+            "25" => account_is(file, field.value)?,
             // The closing balance: `C261223EUR249625,10`.
             "62F" => {
-                let sign = match field.value.as_bytes().first()? {
-                    b'C' => 1,
-                    b'D' => -1,
-                    _ => return None,
+                let sign = match field.value.as_bytes().first() {
+                    Some(b'C') => 1,
+                    Some(b'D') => -1,
+                    _ => return Err(NOT_ONE),
                 };
-                let short = field.value.get(1..7)?;
-                file.date = day(&format!("20{short}"))?;
-                let currency = Currency::from_code(field.value.get(7..10)?)?;
-                let (amount, _) = number(field.value.get(10..)?)?;
-                let money = Money::parse(&amount, currency).ok()?;
+                let short = field.value.get(1..7).ok_or(NOT_ONE)?;
+                file.date = day(&format!("20{short}")).ok_or(NOT_ONE)?;
+                let money = field
+                    .value
+                    .get(7..10)
+                    .and_then(Currency::from_code)
+                    .zip(field.value.get(10..).and_then(number))
+                    .and_then(|(currency, (amount, _))| Money::parse(&amount, currency).ok())
+                    .ok_or(NOT_ONE)?;
+                if file.cash.iter().any(|m| m.currency() == money.currency()) {
+                    return Err("a currency is on the statement twice");
+                }
                 file.cash
-                    .push(Money::from_minor(sign * money.minor(), currency));
+                    .push(Money::from_minor(sign * money.minor(), money.currency()));
             }
             _ => {}
         }
     }
-    Some(())
+    Ok(())
 }
 
 #[cfg(test)]
@@ -373,7 +479,7 @@ mod tests {
     fn a_movement_is_read_with_the_place_of_every_figure() {
         let file = read(MOVEMENTS).unwrap();
         assert_eq!((file.kind, file.date), (Kind::Movements, 20_261_223));
-        let [bought] = &file.movements[..] else {
+        let [Some(bought)] = &file.movements[..] else {
             panic!("one movement");
         };
         assert!(bought.bought);
@@ -404,19 +510,72 @@ mod tests {
 
     #[test]
     fn what_is_not_one_of_the_three_or_is_cut_short_is_not_read() {
-        assert_eq!(read("Dividende Rheinwerk AG, brutto 330,00 EUR"), None);
-        assert_eq!(read(&HOLDINGS.replace("O535", "O548")), None);
-        assert_eq!(
-            read(&HOLDINGS.replace(":97A::SAFE//4400-118-07\n", "")),
-            None
+        assert!(read("Dividende Rheinwerk AG, brutto 330,00 EUR").is_err());
+        assert!(read(&HOLDINGS.replace("O535", "O548")).is_err());
+        assert!(read(&HOLDINGS.replace(":97A::SAFE//4400-118-07\n", "")).is_err());
+        assert!(read(&HOLDINGS.replace("UNIT/900,", "UNIT/900")).is_err());
+        assert!(read(&MOVEMENTS.replace(":16S:TRAN\n", "")).is_err());
+        assert!(
+            read(&MOVEMENTS.replace("20261223\n:16S:TRANSDET", "20261323\n:16S:TRANSDET")).is_err()
         );
-        assert_eq!(read(&HOLDINGS.replace("UNIT/900,", "UNIT/900")), None);
-        assert_eq!(read(&MOVEMENTS.replace(":16S:TRAN\n", "")), None);
-        assert_eq!(read(&MOVEMENTS.replace(":22H::REDE//RECE\n", "")), None);
-        assert_eq!(
-            read(&MOVEMENTS.replace("20261223\n:16S:TRANSDET", "20261323\n:16S:TRANSDET")),
-            None
-        );
-        assert_eq!(read(&CASH[..CASH.len() - 3]), None);
+        assert!(read(&CASH[..CASH.len() - 3]).is_err());
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_whole_is_refused_with_the_reason() {
+        let why = |text: &str| read(text).unwrap_err();
+        let other = ":16S:SUBSAFE\n:16R:SUBSAFE\n:97A::SAFE//4400-118-08\n:16S:SUBSAFE\n-}";
+        let two = HOLDINGS.replace(":16S:SUBSAFE\n-}", other);
+        assert!(why(&two).contains("more than one account"), "{}", why(&two));
+        let two = MOVEMENTS.replace(":16S:SUBSAFE\n-}", other);
+        assert!(why(&two).contains("more than one account"));
+        let pair = format!("{HOLDINGS}\n{CASH}");
+        assert!(why(&pair).contains("more than one message"));
+        let paged = HOLDINGS.replace(":28E:1/ONLY", ":28E:1/MORE");
+        assert!(why(&paged).contains("several pages"));
+        let bond = HOLDINGS.replace("AGGR//UNIT/900,", "AGGR//FAMT/900,");
+        assert!(why(&bond).contains("face amount"));
+        let twice = HOLDINGS.replace("DE000ALP0012", "DE000RHW0017");
+        assert!(why(&twice).contains("twice"));
+        let twice = CASH.replace(":62F:", ":62F:C261223EUR1,\n:62F:");
+        assert!(why(&twice).contains("twice"));
+        // The same account said again is one account.
+        let again = HOLDINGS.replace(":16R:SUBSAFE\n", ":16R:SUBSAFE\n:97A::SAFE//4400-118-07\n");
+        assert!(read(&again).is_ok());
+    }
+
+    #[test]
+    fn a_day_that_does_not_exist_is_not_a_day() {
+        assert!(read(&HOLDINGS.replace("STAT//20261223", "STAT//20260231")).is_err());
+        assert!(read(&HOLDINGS.replace("STAT//20261223", "STAT//00000101")).is_err());
+        assert!(read(&HOLDINGS.replace("STAT//20261223", "STAT//20280229")).is_ok());
+        assert!(read(&MOVEMENTS.replace("ESET//20261223", "ESET//20270229")).is_err());
+    }
+
+    #[test]
+    fn only_a_plain_trade_against_payment_is_read_as_one() {
+        let one = |text: &str| read(text).unwrap().movements;
+        for (plain, other) in [
+            (":22F::TRAN//SETT", ":22F::TRAN//CORP"),
+            (":22H::PAYM//APMT", ":22H::PAYM//FREE"),
+            (":22H::REDE//RECE", ":22H::REDE//RECE\n:25D::MOVE//REVE"),
+            (":19A::PSTA//NEUR914,90\n", ""),
+            (":36B::PSTA//UNIT/20,", ":36B::PSTA//FAMT/20,"),
+            // Units that leave while money leaves too.
+            (":22H::REDE//RECE", ":22H::REDE//DELI"),
+        ] {
+            assert!(MOVEMENTS.contains(plain));
+            assert_eq!(one(&MOVEMENTS.replace(plain, other)), [None], "{other}");
+        }
+        // It is still counted, and the trade beside it is still read.
+        let second = ":16S:TRAN\n:16R:TRAN\n:22F::TRAN//CORP\n:16S:TRAN\n";
+        let both = one(&MOVEMENTS.replace(":16S:TRAN\n", second));
+        assert!(matches!(&both[..], [Some(_), None]), "{both:?}");
+        // A sale brings money, with a time on its day.
+        let sale = MOVEMENTS
+            .replace("NEUR914,90", "EUR914,90")
+            .replace("RECE", "DELI")
+            .replace(":98A::ESET//20261223", ":98C::ESET//20261223101500");
+        assert!(matches!(&one(&sale)[..], [Some(m)] if !m.bought));
     }
 }

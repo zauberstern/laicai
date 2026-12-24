@@ -166,7 +166,7 @@ office file the account number the bank uses, and the server a directory
 to watch:
 
 ```json
-{ "custodian": 2, "account": "4400-118-07", "cash": { "EUR": "310000.00" }, "holdings": [] }
+{ "at": 2, "account": "4400-118-07", "cash": { "EUR": "12500.00" }, "holdings": [] }
 ```
 
 ```sh
@@ -176,20 +176,31 @@ cp examples/inbox/*.fin incoming/
 ```
 
 It reads SWIFT MT535 (statement of holdings), MT536 (statement of
-transactions) and MT940 (the closing balance of a cash account). Before
-each request it looks into the directory, takes every file that has lain
-unchanged for two seconds, and says on standard error what became of it:
-filed with a client, already known, or not understood. It never moves or
-deletes a file; clearing the directory is yours. A file is recognised by
+transactions) and MT940 (the closing balance of a cash account), one
+message a file and one account a file. Before each request it lists the
+directory, takes every file that has lain unchanged for two seconds or
+has changed since it was last taken, and says on standard error what
+became of it: filed with a client, already known, or not read and why.
+It never moves or deletes a file; clearing the directory is yours, and
+every file left in it costs a look per request. A file is recognised by
 its content, so a second copy under another name changes nothing, and
 after a restart the files still in the directory are read again and
-logged once.
+logged once. A file taken out of the directory is gone from the next
+start on; what was proposed from it stays.
+
+The directory is trusted as the office file is: laicai goes by the
+account a file names and does not check who sent it. Let only the
+banks' transfer write there.
 
 A filed file books nothing. `transactions` lists it among `documents`
-with its bank, `reconcile` with `document` sets a statement against the
-book, and `read_document` with `movement` reads one movement of an MT536
-so that a plan can hand it to `propose_booking`. A purchase or a sale
-read this way waits for a person.
+with its bank. `reconcile` with `document` sets a statement against the
+book and says which lines differ and what the book has there; the
+file's own figures are for the person who opens it. `read_document`
+with `movement` reads one movement of an MT536 so that a plan can hand
+it to `propose_booking`. A purchase or a sale read this way waits for a
+person, and each movement can be proposed once. A reversal, a corporate
+action, a transfer free of payment or a bond counted by face amount is
+not read yet: enter those by hand.
 
 [`examples/inbox`](../examples/inbox) is one day from two of the three
 banks of `three-banks.json`: the first bought twenty units that the book

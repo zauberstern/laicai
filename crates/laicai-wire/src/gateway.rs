@@ -125,6 +125,9 @@ pub struct Gateway {
     /// The banks' files this run has filed, and those the log says came,
     /// by digest.
     received: BTreeSet<Digest>,
+    /// The banks' movements that were proposed, each with the proposal
+    /// that is of it.
+    proposed_from: BTreeMap<Digest, u64>,
     logged_files: BTreeSet<Digest>,
     /// Every agent another vendor's server has ever told something, by
     /// name: neither a new token, another client nor a restart makes it
@@ -269,6 +272,7 @@ impl Gateway {
             reserved: BTreeMap::new(),
             recalled: BTreeMap::new(),
             received: BTreeSet::new(),
+            proposed_from: BTreeMap::new(),
             logged_files: BTreeSet::new(),
             told_outside: BTreeSet::new(),
             now: 0,
@@ -1113,28 +1117,16 @@ impl Gateway {
         // What another vendor's server said is a stranger's text, and
         // nobody can tell which of the agent's thoughts it is behind.
         let mut steered = self.told_outside.contains(&self.session.grant.agent);
-        let sources = match args.get("sources") {
-            None | Some(Value::Null) => &[][..],
-            Some(Value::Array(list)) => list,
-            Some(_) => return Err(Refusal("`sources` must be a list of handles".into())),
-        };
-        for s in sources {
-            let handle = s
-                .as_str()
-                .and_then(Handle::parse)
-                .ok_or_else(|| Refusal(format!("not a source handle: {s}")))?;
-            if !self.vault.owns(handle, self.session.grant.cell) {
-                return Err(Refusal(format!("unknown source {handle}")));
-            }
-            steered = true;
-        }
+        steered |= self.sources(args)?;
         let mut doubts = Vec::new();
+        let mut movement = None;
         if let Some(evidence) = args.get("evidence") {
             let grounding = self.ground(&args["reading"], evidence, self.custodian(args)?)?;
             if !grounding.contradicted.is_empty() {
                 return Ok(json!({ "status": "refused", "findings": grounding.contradicted }));
             }
             doubts = grounding.doubts;
+            movement = grounding.movement;
             steered = true;
         }
         let proposal = Proposal {
@@ -1171,11 +1163,17 @@ impl Gateway {
                         .collect();
                     return Ok(json!({ "status": "refused", "findings": why }));
                 }
-                let brief = json!({
+                let mut brief = json!({
                     "reservation": id, "proposed_by": self.session.grant.agent, "route": route,
                     "findings": findings, "legs": legs, "reading": args["reading"],
                     "shaped_by_untrusted_text": steered,
                 });
+                if let Some(mark) = movement {
+                    // The reviewer sees that the bank reported it, and a
+                    // restart finds here that it was proposed.
+                    brief["bank_movement"] = json!(mark.to_hex());
+                    self.proposed_of(mark, id);
+                }
                 self.log_proposal(id, &reserved, &brief);
                 let held = Held::Known(Box::new(reserved));
                 self.reserved
@@ -1187,6 +1185,26 @@ impl Gateway {
                 )
             }
         }
+    }
+
+    /// Whether `args` names sources, each of which has to be a handle of
+    /// this client's.
+    fn sources(&self, args: &Value) -> Result<bool, Refusal> {
+        let sources = match args.get("sources") {
+            None | Some(Value::Null) => &[][..],
+            Some(Value::Array(list)) => list,
+            Some(_) => return Err(Refusal("`sources` must be a list of handles".into())),
+        };
+        for s in sources {
+            let handle = s
+                .as_str()
+                .and_then(Handle::parse)
+                .ok_or_else(|| Refusal(format!("not a source handle: {s}")))?;
+            if !self.vault.owns(handle, self.session.grant.cell) {
+                return Err(Refusal(format!("unknown source {handle}")));
+            }
+        }
+        Ok(!sources.is_empty())
     }
 
     /// Opens the accounts for a security the client has not held before.

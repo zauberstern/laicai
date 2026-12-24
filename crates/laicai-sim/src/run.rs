@@ -736,10 +736,13 @@ impl Sim {
         let Some(answer) = self.call("run_plan", &plan) else {
             return;
         };
-        if answer
-            .to_string()
-            .contains(&format!("{},{:02}", cents / 100, cents % 100))
-        {
+        // The figure as the file writes it and as a reading does. Under
+        // ten euros it is too short to tell from an id or a count.
+        let said = answer.to_string();
+        let leaked = [',', '.']
+            .iter()
+            .any(|mark| said.contains(&format!("{}{mark}{:02}", cents / 100, cents % 100)));
+        if cents >= 1_000 && leaked {
             self.violation("a plan returned a figure of the file it read");
         }
         let booking = &answer["results"][0]["data"];
@@ -752,10 +755,23 @@ impl Sim {
                 if booking["route"] != "review" {
                     self.violation("a booking read off a bank's file was routed as routine");
                 }
+                self.twice(&plan);
                 self.answer(&booking.clone(), true);
             }
             Some("refused") => self.out.refused += 1,
             other => self.violation(format!("a plan's booking answered {other:?}")),
+        }
+    }
+
+    /// The bank reported it once, so it is proposed once: `plan`, which
+    /// was just reserved, is refused under a new id.
+    fn twice(&mut self, plan: &Value) {
+        let mut twice = plan.clone();
+        twice["steps"][1]["arguments"]["id"] = json!(self.next_proposal);
+        self.next_proposal += 1;
+        let again = self.call("run_plan", &twice);
+        if again.is_some_and(|a| a["results"][0]["data"]["status"] != "refused") {
+            self.violation("one movement of a bank's file was proposed twice");
         }
     }
 

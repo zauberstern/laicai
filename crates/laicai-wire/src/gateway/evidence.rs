@@ -38,6 +38,9 @@ pub(super) struct Grounding {
     pub contradicted: Vec<String>,
     /// Fields that hold as far as they go, but not far enough.
     pub doubts: Vec<Doubt>,
+    /// The mark of the bank's movement the reading is, when the evidence
+    /// is a bank's file.
+    pub movement: Option<laicai_core::Digest>,
 }
 
 impl Gateway {
@@ -65,10 +68,10 @@ impl Gateway {
             .map_err(|_| Refusal(format!("unknown source {handle}")))?;
         let document: &str = sealed.value();
         if let Some((file, custodian)) = self.bank_file(handle)? {
+            let held = self.against_file(reading, at, &file, custodian);
             return Ok(Grounding {
-                contradicted: Gateway::against_file(reading, at, &file, custodian)
-                    .into_iter()
-                    .collect(),
+                movement: held.as_ref().ok().copied(),
+                contradicted: held.err().into_iter().collect(),
                 doubts: Vec::new(),
             });
         }
@@ -120,7 +123,7 @@ impl Gateway {
             };
             if !stated {
                 grounding.contradicted.push(format!(
-                    "the document does not say {value} for `{field}` at the place cited"
+                    "the document does not say what the reading has for `{field}` at the place cited"
                 ));
                 continue;
             }
