@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>laicai: measured</title>
-<meta name="description" content="laicai beside DuckDB, SQLite and PostgreSQL on a quarter of real fund filings, and beside TigerBeetle on ten million real payments, with the method and the rounds it loses.">
+<meta name="description" content="laicai beside DuckDB, SQLite and PostgreSQL on a quarter of real fund filings, beside TigerBeetle on ten million real payments, and beside exchange-core on 71 days of real trades, with the method and the rounds it loses.">
 <meta property="og:title" content="laicai: measured">
 <meta property="og:description" content="Beside four other engines, with the method and the rounds it loses.">
 <meta property="og:image" content="https://zauberstern.github.io/laicai/assets/brand/social.png">
@@ -25,7 +25,7 @@
 
 <header class="slip">
   <h1>Weighed against four others</h1>
-  <p class="narrow">A benchmark you write yourself, on data you made up, against nobody, is a mirror. So this one uses the SEC's own filings, puts laicai beside DuckDB, SQLite and PostgreSQL, races its ledger against TigerBeetle's on real payments, and prints the rounds it loses beside the ones it wins.</p>
+  <p class="narrow">A benchmark you write yourself, on data you made up, against nobody, is a mirror. So this one uses the SEC's own filings, puts laicai beside DuckDB, SQLite and PostgreSQL, races its ledger against TigerBeetle's on real payments and its market against exchange-core on real trades, and prints the rounds it loses beside the ones it wins.</p>
   <p class="narrow">On real payments laicai beat TigerBeetle and PostgreSQL in all 171 comparisons and SQLite in 72 of 81. Here is every one. Point at a dot to see what it was. The time until <em>every</em> account is back after a kill is counted apart: laicai won 36 of those 54, and SQLite the other 18.</p>
   <figure>
     <object type="image/svg+xml" data="bench/race-real-all.svg" width="720" height="382" aria-label="252 comparisons, one dot each. laicai was faster in 243, level in 1 and slower in 8. All nine are the first balance after a kill, against SQLite. In the middle comparison it was 10 times as fast."></object>
@@ -75,6 +75,30 @@
   <figure>
     <img src="bench/real-ask.svg" width="720" height="320" alt="Time for one client's ten largest issuers, looked through every fund. laicai 0.28 milliseconds at the median; SQLite 2.3; DuckDB 4.9; PostgreSQL 9.4.">
   </figure>
+</section>
+
+<section>
+  <div class="narrow">
+    <h2>A market that keeps its books</h2>
+    <p>Most exchanges keep an order book in memory and a ledger beside it, and spend their crashes proving the two agree. In <code>laicai market</code> there is one record: an order that waits is a reservation in the book, and a trade is a chain of transfers the book takes whole or refuses whole. That should cost speed, so it was raced.</p>
+    <p>The orders come from <a href="https://huggingface.co/datasets/TimeSeventeen/Polymarket-v1">a public record</a> of every fill Polymarket's first exchange settled on its chain, with the wallet on each side. We took the busiest day of every month from November 2022 to April 2026, in both of its cleaned layers: 71 days, 33.2 million fills, 55.6 million orders. Each maker's order is placed as it was filled and the taker's one order takes them, so every order trades, and an engine owes exactly one trade for every row. All five engines reported the same trades on all 71 days.</p>
+  </div>
+  <figure>
+    <img src="bench/race-market-v1.svg" width="720" height="388" alt="Orders a second over 55.6 million orders from 71 days. Matching only: laicai's order book 13.6 million; lobster 922 thousand; orderbook-rs 495 thousand. Matching and settling every trade: laicai with four writers 2.1 million; exchange-core 1.4 million; exchange-core configured for latency 1.2 million; laicai with one writer 569 thousand.">
+  </figure>
+  <div class="narrow">
+    <p>The order book alone is 14.8 times lobster and 27.5 times orderbook-rs, and ahead on every one of the 71 days. Settling every trade, with a writer for each of four cores, laicai is 1.52 times exchange-core (1.33 to 2.02) and ahead on 69 days. Those hold at p&nbsp;=&nbsp;1.5e-12, by Wilcoxon's test over the days, corrected for the number of comparisons.</p>
+    <p>It was not always so. The first time this race was run, laicai and exchange-core could not be told apart. A trade cost five transfers in the book, and the first of them held the order's money only to let it go again. Now an order that trades, and whose trader can cover all of it, pays what it meets directly, in three. The old way is kept in the code, and a test walks both through the same histories and holds them to the same answers.</p>
+  </div>
+</section>
+
+<section class="lost">
+  <div class="narrow">
+    <h2>Where the market loses</h2>
+    <p>Give laicai one writer on one core and it does two fifths of what exchange-core does over those 71 days, and a third on the largest. The book writes down every transfer and keeps it, nine gigabytes for one busy day. exchange-core keeps balances.</p>
+    <p>Two things flatter laicai in the figures above. A Java engine starts cold, so on a day of a few thousand orders exchange-core loses by five times or fifty for that reason alone; that is why one writer "wins" 57 days and still takes twice the time. And the lead of four writers narrows as days grow: 3.5 times in 2024, 2.8 in 2025, and 1.1 over the eight days of 2026 that hold most of the orders. On the two largest, raced thirteen times each, it is 1.17 and 1.21, still clear of chance.</p>
+    <p>Four writers are four books, so a trader's cash in one instrument is not their cash in another. exchange-core holds one balance across all of them.</p>
+  </div>
 </section>
 
 <section class="lost">
@@ -141,12 +165,14 @@
     <li>They are not laicai against wealth platforms. Those are closed, and nobody publishes a number that can be rerun. These are the open engines such platforms are built on.</li>
     <li>The databases are general and laicai is not. A database that did only this would do it as fast. What laicai adds is that the arithmetic is exact and the checks are not optional.</li>
     <li>The clients are invented. The funds and the payments are not. Only totals of the payments are kept, no address and no transfer.</li>
+    <li>The trades are real and are not ours to hand out. The record is licensed for use that is not commercial; only timings and a digest of each day's trades are kept here, no row and no wallet. The orders are rebuilt from fills, so nothing here waits long or is cancelled; a flow with cancels was raced too, and is in the notes.</li>
   </ul>
   <h2>Run it</h2>
 <pre><code>git clone https://github.com/zauberstern/laicai &amp;&amp; cd laicai
 scripts/real/bench.sh
 scripts/race/stablecoins.py target/race-data
-scripts/race/run.py --small --file target/race-data/stablecoins.moves --transfers 10000000</code></pre>
+scripts/race/run.py --small --file target/race-data/stablecoins.moves --transfers 10000000
+scripts/race-market/run.py days/*.ops --out wide.jsonl &amp;&amp; scripts/race-market/across.py wide.jsonl</code></pre>
   <p>The race needs Linux. The first takes under an hour and 720&nbsp;MB of downloads. If your numbers disagree with these, or you think one of the others was set up badly, <a href="https://github.com/zauberstern/laicai/issues/new/choose">say so</a> and the page gets corrected. The rest of laicai's own measurements, from a single call to a server under load, are in <a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md">the benchmark notes</a>.</p>
 </section>
 
@@ -154,7 +180,7 @@ scripts/race/run.py --small --file target/race-data/stablecoins.moves --transfer
 
 <footer>
   <img src="assets/brand/mark-256.png" width="40" height="40" alt="">
-  <p>© 2026 Kartik (<a href="https://github.com/zauberstern">zauberstern</a>). Licensed under the <a href="https://github.com/zauberstern/laicai/blob/main/LICENSE">Apache License 2.0</a>. Data: SEC Form N-PORT (public domain).</p>
+  <p>© 2026 Kartik (<a href="https://github.com/zauberstern">zauberstern</a>). Licensed under the <a href="https://github.com/zauberstern/laicai/blob/main/LICENSE">Apache License 2.0</a>. Data: SEC Form N-PORT (public domain); trades from Polymarket-v1 by TimeSeventeen (CC BY-NC 4.0), none of them reproduced here.</p>
 </footer>
 
 </body>

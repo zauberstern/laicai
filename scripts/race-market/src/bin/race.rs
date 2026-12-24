@@ -1,0 +1,389 @@
+//! Runs one engine through a file of asks and says how long it took and
+//! what traded.
+//!
+//! Usage: race ENGINE FILE.ops [--ops N] [--times] [--dir DIR]
+
+use std::sync::Barrier;
+use std::time::Instant;
+
+use laicai_book::{Book, DurableBook, FileStorage};
+use laicai_core::{CellId, Currency, InstrumentId};
+use laicai_market::{
+    Kind as OrderKind, Market, Numbered, Opening, Order, Orders, Place, Side, Trader, Venue,
+};
+use race_market::{Digest, Kind, Op, Times, load};
+
+trait Engine {
+    /// Gets an instrument ready for the traders who will come to it. This
+    /// is before the clock starts: the race is the orders, and an engine
+    /// that keeps money is not timed while it is being given some.
+    fn open(&mut self, _instrument: u16, _traders: &[u32]) {}
+
+    fn run(&mut self, op: &Op, digest: &mut Digest);
+}
+
+fn side(buy: bool) -> Side {
+    if buy { Side::Buy } else { Side::Sell }
+}
+
+/// laicai's order book alone: who meets whom. No money.
+#[derive(Default)]
+struct LaicaiOrders {
+    books: Vec<Orders>,
+}
+
+impl Engine for LaicaiOrders {
+    fn run(&mut self, op: &Op, digest: &mut Digest) {
+        let at = usize::from(op.instrument);
+        if self.books.len() <= at {
+            self.books.resize_with(at + 1, Orders::new);
+        }
+        let book = &mut self.books[at];
+        let kind = match op.kind {
+            Kind::Cancel => {
+                book.cancel(op.id);
+                return;
+            }
+            Kind::Limit => OrderKind::Limit,
+            Kind::Take => OrderKind::ImmediateOrCancel,
+        };
+        let order = Order {
+            number: op.id,
+            party: u64::from(op.trader),
+            side: side(op.buy),
+            price: u64::from(op.price),
+            quantity: op.quantity,
+        };
+        let plan = book.take(&order, kind, usize::MAX).unwrap();
+        for fill in &plan.fills {
+            digest.trade(
+                op.instrument,
+                fill.maker.number,
+                op.id,
+                fill.maker.price,
+                fill.quantity,
+            );
+        }
+    }
+}
+
+const DAY: u32 = 20_260_309;
+
+fn market() -> Market {
+    Market {
+        cell: CellId(1),
+        currency: Currency::USD,
+        instrument: InstrumentId(1),
+    }
+}
+
+fn openings(traders: &[u32]) -> Vec<Opening> {
+    // More than a day of this market can move, and far inside what the
+    // books can count.
+    traders
+        .iter()
+        .map(|t| Opening {
+            trader: Trader(u64::from(*t)),
+            cash: 1 << 100,
+            units: 1 << 100,
+        })
+        .collect()
+}
+
+/// What laicai's order numbers are in the file's.
+/// laicai numbers an order itself, by its book's clock. A client that
+/// has its own numbers keeps both, as this does: one table a venue.
+#[derive(Default)]
+struct Numbers {
+    /// The laicai number of each of the file's orders that waits.
+    of: Numbered<u64>,
+    /// And back.
+    back: Numbered<u64>,
+}
+
+fn place(op: &Op) -> Place {
+    Place {
+        trader: Trader(u64::from(op.trader)),
+        key: op.id,
+        side: side(op.buy),
+        price: u64::from(op.price),
+        quantity: op.quantity,
+        kind: match op.kind {
+            Kind::Take => OrderKind::ImmediateOrCancel,
+            _ => OrderKind::Limit,
+        },
+    }
+}
+
+macro_rules! venue_engine {
+    ($name:ident, $books:ty, $open:expr) => {
+        struct $name {
+            venues: Vec<Option<($books, Venue, Numbers)>>,
+            dir: String,
+        }
+
+        impl Engine for $name {
+            fn open(&mut self, instrument: u16, traders: &[u32]) {
+                let at = usize::from(instrument);
+                if self.venues.len() <= at {
+                    self.venues.resize_with(at + 1, || None);
+                }
+                let mut books: $books = $open(&self.dir, at);
+                for command in market().open(1, DAY, &openings(traders)) {
+                    let reply = laicai_market::Books::submit(&mut books, &command).unwrap();
+                    assert_eq!(reply, laicai_book::Reply::default());
+                }
+                self.venues[at] = Some((books, Venue::new(market()), Numbers::default()));
+            }
+
+            fn run(&mut self, op: &Op, digest: &mut Digest) {
+                let at = usize::from(op.instrument);
+                let (books, venue, numbers) = self.venues[at].as_mut().unwrap();
+                if op.kind == Kind::Cancel {
+                    let number = numbers.of.remove(&op.id).unwrap();
+                    let trader = Trader(u64::from(op.trader));
+                    venue
+                        .cancel(books, 0, DAY, trader, number)
+                        .unwrap()
+                        .unwrap();
+                    numbers.back.remove(&number);
+                    return;
+                }
+                let done = venue.place(books, 0, DAY, &place(op)).unwrap().unwrap();
+                assert!(done.stop.is_none(), "{op:?} {done:?}");
+                for t in &done.trades {
+                    let maker = numbers.back[&t.maker];
+                    digest.trade(op.instrument, maker, op.id, t.price, t.quantity);
+                }
+                for t in &done.trades {
+                    // A maker that is used up is forgotten.
+                    if venue.orders().get(t.maker).is_none() {
+                        if let Some(id) = numbers.back.remove(&t.maker) {
+                            numbers.of.remove(&id);
+                        }
+                    }
+                }
+                if done.resting > 0 {
+                    numbers.of.insert(op.id, done.number);
+                    numbers.back.insert(done.number, op.id);
+                }
+            }
+        }
+    };
+}
+
+venue_engine!(LaicaiVenue, Book, |_: &String, _| Book::new());
+venue_engine!(
+    LaicaiDurable,
+    DurableBook<FileStorage>,
+    |dir: &String, at: usize| {
+        let path = std::path::PathBuf::from(dir).join(format!("venue-{at}.journal"));
+        let _ = std::fs::remove_file(&path);
+        DurableBook::open(FileStorage::open(&path).unwrap())
+            .unwrap()
+            .0
+    }
+);
+
+/// lobster 0.7: a BTreeMap of prices over an arena of orders.
+#[derive(Default)]
+struct Lobster {
+    books: Vec<lobster::OrderBook>,
+}
+
+impl Engine for Lobster {
+    fn run(&mut self, op: &Op, digest: &mut Digest) {
+        use lobster::{OrderEvent, OrderType, Side as S};
+        let at = usize::from(op.instrument);
+        if self.books.len() <= at {
+            self.books.resize_with(at + 1, lobster::OrderBook::default);
+        }
+        let id = u128::from(op.id);
+        let event = match op.kind {
+            Kind::Cancel => OrderType::Cancel { id },
+            _ => OrderType::Limit {
+                id,
+                side: if op.buy { S::Bid } else { S::Ask },
+                qty: op.quantity,
+                price: u64::from(op.price),
+            },
+        };
+        match self.books[at].execute(event) {
+            OrderEvent::Filled { fills, .. } | OrderEvent::PartiallyFilled { fills, .. } => {
+                for f in &fills {
+                    digest.trade(op.instrument, f.order_2 as u64, op.id, f.price, f.qty);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// orderbook-rs 0.16: concurrent maps of price levels.
+#[derive(Default)]
+struct OrderbookRs {
+    books: Vec<orderbook_rs::OrderBook<()>>,
+}
+
+impl Engine for OrderbookRs {
+    fn run(&mut self, op: &Op, digest: &mut Digest) {
+        use orderbook_rs::prelude::{Id, Side as S, TimeInForce};
+        let at = usize::from(op.instrument);
+        while self.books.len() <= at {
+            self.books.push(orderbook_rs::OrderBook::new("UP"));
+        }
+        let book = &self.books[at];
+        let id = Id::sequential(op.id);
+        if op.kind == Kind::Cancel {
+            book.cancel_order(id).unwrap();
+            return;
+        }
+        let side = if op.buy { S::Buy } else { S::Sell };
+        let (_, result) = book
+            .add_limit_order_with_result(
+                id,
+                u128::from(op.price),
+                op.quantity,
+                side,
+                TimeInForce::Gtc,
+                None,
+            )
+            .unwrap();
+        if let Some(result) = result {
+            for t in result.match_result.trades().as_vec() {
+                let maker = t.maker_order_id().as_u64().unwrap();
+                digest.trade(
+                    op.instrument,
+                    maker,
+                    op.id,
+                    t.price().as_u128() as u64,
+                    t.quantity().as_u64(),
+                );
+            }
+        }
+    }
+}
+
+fn engine(name: &str, dir: &str) -> Box<dyn Engine> {
+    match name {
+        "laicai-orders" => Box::new(LaicaiOrders::default()),
+        "laicai-venue" => Box::new(LaicaiVenue {
+            venues: Vec::new(),
+            dir: dir.into(),
+        }),
+        "laicai-durable" => Box::new(LaicaiDurable {
+            venues: Vec::new(),
+            dir: dir.into(),
+        }),
+        "lobster" => Box::new(Lobster::default()),
+        "orderbook-rs" => Box::new(OrderbookRs::default()),
+        other => panic!("no engine called {other}"),
+    }
+}
+
+/// Who comes to each instrument, lowest number first.
+fn roster(ops: &[Op]) -> Vec<Vec<u32>> {
+    let mut pairs: Vec<(u16, u32)> = ops.iter().map(|op| (op.instrument, op.trader)).collect();
+    pairs.sort_unstable();
+    pairs.dedup();
+    let mut roster = vec![Vec::new(); pairs.last().map_or(0, |p| usize::from(p.0) + 1)];
+    for (instrument, trader) in pairs {
+        roster[usize::from(instrument)].push(trader);
+    }
+    roster
+}
+
+/// Opens the instruments that are `mine`, waits at `gate` for everyone
+/// else to be as ready, then runs their orders and returns what traded.
+fn run(
+    name: &str,
+    dir: &str,
+    ops: &[Op],
+    roster: &[Vec<u32>],
+    mine: impl Fn(u16) -> bool,
+    gate: &Barrier,
+    times: Option<&mut Times>,
+) -> Digest {
+    let mut engine = engine(name, dir);
+    for (instrument, traders) in roster.iter().enumerate() {
+        let instrument = instrument as u16;
+        if mine(instrument) && !traders.is_empty() {
+            engine.open(instrument, traders);
+        }
+    }
+    gate.wait();
+    let mut digest = Digest::default();
+    match times {
+        Some(times) => {
+            for op in ops.iter().filter(|op| mine(op.instrument)) {
+                let before = Instant::now();
+                engine.run(op, &mut digest);
+                times.add(before.elapsed().as_nanos() as u64);
+            }
+        }
+        None => {
+            for op in ops.iter().filter(|op| mine(op.instrument)) {
+                engine.run(op, &mut digest);
+            }
+        }
+    }
+    digest
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let flag = |name: &str| {
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+    };
+    let most = flag("--ops").map_or(usize::MAX, |n| n.parse().unwrap());
+    let ops = load(&args[2], most).unwrap();
+    let roster = roster(&ops);
+    let dir = flag("--dir").cloned().unwrap_or_else(|| "/tmp".into());
+    // Instruments share nothing, so each can have a writer of its own.
+    // With --writers N, N threads each take the instruments that fall to
+    // them and read past the rest.
+    let writers: u16 = flag("--writers").map_or(1, |n| n.parse().unwrap());
+    let timed = args.iter().any(|a| a == "--times");
+    let mut times = Times::default();
+    // The clock starts when every writer has its instruments open.
+    let gate = Barrier::new(usize::from(writers) + 1);
+    let mut all = Digest::default();
+    let mut nanos = 0;
+    std::thread::scope(|scope| {
+        let (name, dir, ops, roster, gate) = (&args[1], &dir, &ops, &roster, &gate);
+        let mut times = timed.then_some(&mut times);
+        let workers: Vec<_> = (0..writers)
+            .map(|w| {
+                let times = if w == 0 { times.take() } else { None };
+                scope.spawn(move || run(name, dir, ops, roster, |i| i % writers == w, gate, times))
+            })
+            .collect();
+        gate.wait();
+        let started = Instant::now();
+        for worker in workers {
+            all.absorb(&worker.join().unwrap());
+        }
+        nanos = started.elapsed().as_nanos() as u64;
+    });
+    let digest = all;
+    let name = if writers == 1 {
+        args[1].clone()
+    } else {
+        format!("{}x{writers}", args[1])
+    };
+    println!(
+        "{{\"engine\":\"{name}\",\"ops\":{},\"nanos\":{nanos},\"trades\":{},\"quantity\":{},\"digest\":\"{:016x}\",\
+         \"p50\":{},\"p99\":{},\"p999\":{},\"p9999\":{},\"max\":{}}}",
+        ops.len(),
+        digest.trades,
+        digest.quantity,
+        digest.hash(),
+        times.at(500, 1000),
+        times.at(990, 1000),
+        times.at(999, 1000),
+        times.at(9999, 10000),
+        times.max,
+    );
+}

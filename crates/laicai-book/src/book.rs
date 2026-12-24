@@ -103,7 +103,12 @@ pub enum Violation {
     HistoryDrift(AccountId),
 }
 
+/// How many transfers a batch may have and still keep its accounts' places
+/// on the stack. A trade in a market is this many or fewer.
+const FEW: usize = 8;
+
 /// Remembers how to put things back if a linked chain fails halfway.
+#[derive(Clone, Debug)]
 enum Undo {
     Account(usize, Account),
     /// The last transfer entered.
@@ -142,6 +147,10 @@ pub struct Book {
     found: BTreeMap<TransferId, Settled>,
     expiries: BTreeSet<(u64, TransferId)>,
     clock: u64,
+    /// The list of steps to take back, kept between batches for its room.
+    /// It is empty whenever nothing is being executed, and says nothing
+    /// about the book.
+    steps: Vec<Undo>,
 }
 
 /// Every account. A row is never removed, so its number is good for as long
@@ -469,11 +478,26 @@ impl Book {
             .iter()
             .rposition(|t| !t.flags.linked)
             .map_or(0, |p| p + 1);
-        let places = self.places(transfers);
+        // A few transfers have their places on the stack.
+        let mut few = [[None; 2]; FEW];
+        let many;
+        let places: &[[Option<usize>; 2]] = if transfers.len() <= FEW {
+            for (place, t) in few.iter_mut().zip(transfers) {
+                *place = [t.debit, t.credit].map(|id| self.accounts.place(id));
+            }
+            &few[..transfers.len()]
+        } else {
+            many = self.places(transfers);
+            &many
+        };
+        // One list of steps to take back serves every chain of every
+        // batch. A step is an account wide, and a list that grew as it
+        // went was copied over and over.
+        let mut undo = std::mem::take(&mut self.steps);
         let mut i = 0;
         while i < open_tail {
             let start = i;
-            let mut undo = Vec::new();
+            undo.clear();
             let mut failed: Option<(usize, TransferError)> = None;
             loop {
                 let t = &transfers[i];
@@ -490,7 +514,7 @@ impl Book {
                 }
             }
             if let Some((at, err)) = failed {
-                self.rollback(undo);
+                self.rollback(&mut undo);
                 for j in start..i {
                     let e = if j == at {
                         err
@@ -509,6 +533,8 @@ impl Book {
             };
             reply.transfer_errors.push((j, e));
         }
+        undo.clear();
+        self.steps = undo;
         self.clock = end;
         reply
     }
@@ -755,8 +781,8 @@ impl Book {
         note(undo, || Undo::History);
     }
 
-    fn rollback(&mut self, undo: Vec<Undo>) {
-        for u in undo.into_iter().rev() {
+    fn rollback(&mut self, undo: &mut Vec<Undo>) {
+        for u in undo.drain(..).rev() {
             match u {
                 Undo::Account(at, a) => {
                     self.accounts.put(at, a);
