@@ -122,6 +122,13 @@ pub struct Account {
 }
 
 impl Account {
+    /// The greatest of its four totals.
+    pub(crate) fn greatest(&self) -> u128 {
+        (self.debits_pending.max(self.debits_posted))
+            .max(self.credits_pending)
+            .max(self.credits_posted)
+    }
+
     /// A fresh account with zero balances, ready to be created.
     pub fn new(id: AccountId, cell: CellId, ledger: Ledger, code: u16) -> Account {
         Account {

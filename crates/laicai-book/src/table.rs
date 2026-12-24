@@ -11,8 +11,9 @@
 //! row has a number, so whoever has found it once need not look again.
 
 use std::hash::{BuildHasher, RandomState};
+use std::num::NonZero;
 use std::ops::{Index as At, IndexMut as AtMut};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 /// Rows in a block.
 const BLOCK: usize = 1 << 12;
@@ -116,6 +117,13 @@ impl<T> AtMut<usize> for Rows<T> {
     }
 }
 
+/// How many threads can run at a time. Asking takes a while, and the answer
+/// stays the same.
+pub(crate) fn cores() -> usize {
+    static CORES: OnceLock<usize> = OnceLock::new();
+    *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, NonZero::get))
+}
+
 /// `f` of every one of `items`, in order, worked out by as many as `hands`
 /// threads. Whoever is done takes the next, so that a slow one holds up
 /// nobody for long.
@@ -124,16 +132,27 @@ pub(crate) fn shared<T: Send, U: Send>(
     hands: usize,
     f: impl Fn(T) -> U + Sync,
 ) -> Vec<U> {
+    shared_with(items, hands, |(), item| f(item))
+}
+
+/// The same, where each thread has something of its own that it uses for one
+/// item after the other.
+pub(crate) fn shared_with<S: Default, T: Send, U: Send>(
+    items: Vec<T>,
+    hands: usize,
+    f: impl Fn(&mut S, T) -> U + Sync,
+) -> Vec<U> {
     if hands < 2 || items.len() < 2 {
-        return items.into_iter().map(f).collect();
+        let mut own = S::default();
+        return items.into_iter().map(|item| f(&mut own, item)).collect();
     }
     let count = items.len();
     let left = Mutex::new(items.into_iter().enumerate());
     let next = || left.lock().ok()?.next();
     let work = || {
-        let mut done = Vec::new();
+        let (mut own, mut done) = (S::default(), Vec::new());
         while let Some((n, item)) = next() {
-            done.push((n, f(item)));
+            done.push((n, f(&mut own, item)));
         }
         done
     };

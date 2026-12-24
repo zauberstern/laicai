@@ -20,9 +20,10 @@ use crate::model::Transfer;
 /// The file's name, and its name while it is being written.
 pub(crate) const NAME: &str = "checkpoint";
 pub(crate) const UNFINISHED: &str = "checkpoint.new";
-const MAGIC: u32 = u32::from_le_bytes(*b"LCK2");
-/// Its pages are packed in another way, and their movements not chained.
-const BEFORE: u32 = u32::from_le_bytes(*b"LCK1");
+const MAGIC: u32 = u32::from_le_bytes(*b"LCK3");
+/// The pages of the first are packed in another way, and their movements not
+/// chained. The second did not say what the greatest total was.
+const BEFORE: [[u8; 4]; 2] = [*b"LCK1", *b"LCK2"];
 
 /// See the module.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +31,9 @@ pub(crate) struct Checkpoint {
     pub(crate) mark: Mark,
     pub(crate) clock: u64,
     pub(crate) recorded: u64,
+    /// No total of any account was greater. Whoever has seen only some of
+    /// the accounts knows by it that none of the others will overflow.
+    pub(crate) most: u128,
     /// The number the next run gets.
     pub(crate) next: u64,
     pub(crate) open: Vec<Transfer>,
@@ -60,6 +64,7 @@ impl Checkpoint {
         w.u64(self.mark.offset);
         w.u64(self.clock);
         w.u64(self.recorded);
+        w.u128(self.most);
         w.u64(self.next);
         w.u64(self.open.len() as u64);
         for t in &self.open {
@@ -109,6 +114,7 @@ impl Checkpoint {
             },
             clock: r.u64()?,
             recorded: r.u64()?,
+            most: r.u128()?,
             next: r.u64()?,
             open: Vec::new(),
             history: [const { Vec::new() }; 2],
@@ -177,7 +183,7 @@ impl Checkpoint {
         disk.read(NAME, 0, &mut bytes)?;
         if let Some((body, sum)) = bytes.split_last_chunk::<32>()
             && Domain::Checkpoint.hash(body).0 == *sum
-            && body.starts_with(&BEFORE.to_le_bytes())
+            && BEFORE.iter().any(|before| body.starts_with(before))
         {
             return Ok(Begin::Outdated);
         }
