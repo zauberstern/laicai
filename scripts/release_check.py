@@ -40,11 +40,13 @@ def main():
 
     citation = (ROOT / "CITATION.cff").read_text()
     cited = re.search(r"^version: (\S+)", citation, re.M).group(1)
-    dated = re.search(r'^date-released: "([^"]+)"', citation, re.M).group(1)
+    dated = re.search(r'^date-released: "?([^"\n]+)"?', citation, re.M)
     if cited != version:
         problems.append(f"CITATION.cff says version {cited}")
-    if section and dated != section.group(1):
-        problems.append(f"CITATION.cff is dated {dated} and the changelog {section.group(1)}")
+    if not dated:
+        problems.append('CITATION.cff has no line `date-released: "yyyy-mm-dd"`')
+    elif section and dated.group(1) != section.group(1):
+        problems.append(f"CITATION.cff is dated {dated.group(1)} and the changelog {section.group(1)}")
 
     if problems:
         sys.exit("not ready to release:\n  " + "\n  ".join(problems))
