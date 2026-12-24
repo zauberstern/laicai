@@ -25,32 +25,24 @@
 
 <header class="slip">
   <h1>Weighed against four others</h1>
-  <p class="narrow">A benchmark you write yourself, on data you made up, against nobody, is a mirror. So this one uses the SEC's own filings, puts laicai beside DuckDB, SQLite and PostgreSQL, races its ledger against TigerBeetle's on real payments, and prints the rounds it loses in the same ink as the ones it wins.</p>
+  <p class="narrow">A benchmark you write yourself, on data you made up, against nobody, is a mirror. So this one uses the SEC's own filings, puts laicai beside DuckDB, SQLite and PostgreSQL, races its ledger against TigerBeetle's on real payments, and prints the rounds it loses beside the ones it wins.</p>
+  <p class="narrow">Here are all 252 comparisons with the other ledgers at once. Point at a dot to see what it was.</p>
   <figure>
-    <img src="bench/real-ask.svg" width="720" height="320" alt="Time for one client's ten largest issuers, looked through every fund. laicai 0.28 milliseconds at the median; SQLite 2.3; DuckDB 4.9; PostgreSQL 9.4.">
+    <object type="image/svg+xml" data="bench/race-real-all.svg" width="720" height="412" aria-label="252 comparisons, one dot each. laicai was faster in 230, level in 2 and slower in 20, of which 18 are restarts against SQLite. In the middle comparison it was 8.2 times as fast."></object>
   </figure>
 </header>
 
 <main>
 
-<section class="narrow">
+<section>
+  <div class="narrow">
   <h2>The question a client asks</h2>
   <p>In the second quarter of 2025, American funds told the SEC what they held: 12,921 funds, 2.69 million holdings, 654,440 issuers, and 18,055 places where one fund holds another. A thousand invented clients each hold between five and forty of those real funds. Each asks: which ten companies do I own most of, once you look through all of it?</p>
   <p>laicai answers the median client in 0.28&nbsp;ms. SQLite takes 8 times as long, DuckDB 17 times and PostgreSQL 33 times. The slowest client in a hundred waits 1.0&nbsp;ms for laicai and between 7 and 36&nbsp;ms for the others. All four give the same ten issuers and the same amounts, to the cent, for every client.</p>
-</section>
-
-<section class="lost">
-  <div class="narrow">
-    <h2>A round it loses</h2>
-    <p>Before anyone can be answered, each engine turns "fund holds fund holds company" into "fund holds company". DuckDB does that for the whole quarter in 0.80 seconds. laicai takes 1.30.</p>
   </div>
   <figure>
-    <img src="bench/real-flatten.svg" width="720" height="250" alt="Time to flatten the quarter. DuckDB 0.80 seconds; laicai 1.30; SQLite 9.8; PostgreSQL 14.8.">
+    <img src="bench/real-ask.svg" width="720" height="320" alt="Time for one client's ten largest issuers, looked through every fund. laicai 0.28 milliseconds at the median; SQLite 2.3; DuckDB 4.9; PostgreSQL 9.4.">
   </figure>
-  <div class="narrow">
-    <p>DuckDB used eight cores and floating point. laicai used one core, kept every weight an integer, shared out the rounding so that each fund's lines add up to exactly one, checked that no fund holds itself and fingerprinted the result. That is an explanation and not an excuse: it was 1.86 seconds until this page existed.</p>
-    <p>Since then laicai does it on every core, six times as fast on an invented market of the same size: 0.55 seconds, where the old code took 3.4 and DuckDB 3.1 on the same four-core machine. The real filings have not been run again, so the chart stands.</p>
-  </div>
 </section>
 
 <section>
@@ -64,6 +56,20 @@
   <div class="narrow">
     <p>This does not make laicai the better database. It keeps one book, with one writer, and every account in memory. TigerBeetle writes a log made for replication; run as a single copy, it pays for that and gets little of it back. And the server that <code>laicai serve</code> starts also signs and logs every answer, which was not timed here.</p>
     <p>An earlier version of this page drove the databases from Python and laicai from Rust, and left TigerBeetle out. Its ledger figures are withdrawn.</p>
+  </div>
+</section>
+
+<section class="lost">
+  <div class="narrow">
+    <h2>A round it loses</h2>
+    <p>Before anyone can be answered, each engine turns "fund holds fund holds company" into "fund holds company". DuckDB does that for the whole quarter in 0.80 seconds. laicai takes 1.30.</p>
+  </div>
+  <figure>
+    <img src="bench/real-flatten.svg" width="720" height="250" alt="Time to flatten the quarter. DuckDB 0.80 seconds; laicai 1.30; SQLite 9.8; PostgreSQL 14.8.">
+  </figure>
+  <div class="narrow">
+    <p>DuckDB used eight cores and floating point. laicai used one core, kept every weight an integer, shared out the rounding so that each fund's lines add up to exactly one, checked that no fund holds itself and fingerprinted the result. That is an explanation and not an excuse: it was 1.86 seconds until this page existed.</p>
+    <p>Since then laicai does it on every core, six times as fast on an invented market of the same size: 0.55 seconds, where the old code took 3.4 and DuckDB 3.1 on the same four-core machine. The real filings have not been run again, so the chart stands.</p>
   </div>
 </section>
 
