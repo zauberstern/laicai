@@ -140,6 +140,10 @@ impl Span {
         } else {
             return self;
         };
+        Span::of(least, greatest)
+    }
+
+    fn of(least: u128, greatest: u128) -> Span {
         let bits = u128::BITS - (greatest - least).leading_zeros();
         let more = u128::MAX.checked_shr(u128::BITS - bits).unwrap_or(0);
         Span {
@@ -243,6 +247,43 @@ impl Group {
         self.rows.extend_from_slice(row);
         self.count += 1;
         true
+    }
+
+    /// Makes this the group of `rows` and no others, which is the one that
+    /// adding them one after another would make. All rows being known, each
+    /// field is gone through once.
+    pub(crate) fn fill<const N: usize>(&mut self, rows: impl Iterator<Item = [u128; N]>) {
+        assert_eq!(self.layout.fields.len(), N);
+        assert!(self.layout.fields.iter().all(|f| f.per == Per::Row));
+        self.clear();
+        for row in rows {
+            self.rows.extend_from_slice(&row);
+        }
+        let rows = self.rows.as_chunks::<N>().0;
+        self.count = rows.len();
+        assert!(self.count <= MOST);
+        let Some(first) = rows.first() else {
+            return;
+        };
+        // Most fields of a batch are the same in every row, and that is
+        // quicker to see than where they lie.
+        let mut varies = [0; N];
+        for row in rows {
+            for ((varies, value), first) in varies.iter_mut().zip(row).zip(first) {
+                *varies |= value ^ first;
+            }
+        }
+        for (n, varies) in varies.into_iter().enumerate() {
+            let (mut least, mut greatest) = (first[n], first[n]);
+            if varies != 0 {
+                for row in rows {
+                    least = least.min(row[n]);
+                    greatest = greatest.max(row[n]);
+                }
+            }
+            self.spans[n] = Span::of(least, greatest);
+        }
+        self.cost = self.cost_of(&self.spans, &self.placed);
     }
 
     /// Whether no field needs more bits for `row`. That is so for nearly
@@ -759,6 +800,25 @@ mod tests {
             rows.sort();
             rows.dedup_by_key(|row| row[0]);
             there_and_back(&PLAIN, &rows, room);
+        }
+
+        #[test]
+        fn filling_a_group_is_adding_to_it(
+            rows in proptest::collection::vec(proptest::collection::vec(some_number(), 6), 0..80),
+        ) {
+            let rows: Vec<_> = rows.iter().map(|row| cut(&PLAIN, row)).collect();
+            let (mut added, mut filled) = (Group::new(&PLAIN), Group::new(&PLAIN));
+            for row in &rows {
+                assert!(added.add(row, usize::MAX));
+            }
+            // Nothing is left of what was in it before.
+            filled.fill([[u128::MAX; 6], [0; 6]].into_iter());
+            filled.fill(rows.iter().map(|row| *row.first_chunk::<6>().unwrap()));
+            let (mut one, mut other) = (Vec::new(), Vec::new());
+            added.write(&mut one);
+            filled.write(&mut other);
+            assert_eq!(filled.len(), rows.len());
+            assert_eq!(one, other);
         }
 
         /// Chains that hold, chains that skip rows and chains that lead out.

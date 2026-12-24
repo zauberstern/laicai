@@ -1057,21 +1057,17 @@ fn write_packed<const N: usize>(
     tag: u8,
     now: u64,
     layout: &'static Layout,
-    rows: impl ExactSizeIterator<Item = [u128; N]>,
+    mut rows: impl ExactSizeIterator<Item = [u128; N]>,
 ) {
     w.u8(tag);
     w.u64(now);
     w.u32(u32::try_from(rows.len()).expect("batch fits u32"));
     let mut group = Group::new(layout);
     let mut packed = Vec::new();
-    for row in rows {
-        group.add(&row, usize::MAX);
-        if group.len() == GROUP {
-            group.write(&mut packed);
-            group.clear();
-        }
+    while rows.len() > 0 {
+        group.fill(rows.by_ref().take(GROUP));
+        group.write(&mut packed);
     }
-    group.write(&mut packed);
     for stretch in packed.chunks(STRETCH) {
         w.0.extend_from_slice(stretch);
         w.u8(END);
