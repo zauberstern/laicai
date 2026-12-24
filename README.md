@@ -41,7 +41,7 @@ comparisons**, and SQLite in 72 of 81.
 | **8, 17 and 33 times sooner** | than SQLite, DuckDB and PostgreSQL to say what a client owns inside their funds, on a quarter of the SEC's real filings |
 | **1.5 times exchange-core** | settling every trade of 71 real days of Polymarket, 55.6 million orders, with a writer for each of four cores; the order book alone is 15 times lobster and 27 times orderbook-rs |
 | **58 µs** | from an agent's question to a signed receipt, at the median, with policy and log entry included |
-| **0 broken promises** | in a thousand simulated offices: 781,859 tool calls, 26,067 disk faults |
+| **0 broken promises** | in a thousand simulated offices: 1,212,646 tool calls, 18,475 disk faults |
 | **24 of 24 attacks stopped** | from a poisoned memo to a notary keeping two histories; `laicai attacks` mounts them all |
 
 What was raced, what was not, and the rounds it lost are under
