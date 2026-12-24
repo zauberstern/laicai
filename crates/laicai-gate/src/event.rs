@@ -1,7 +1,7 @@
 //! What an agent can propose: the corporate actions and charges that make up
 //! most of a wealth manager's manual booking queue.
 
-use laicai_core::{InstrumentId, Money};
+use laicai_core::{InstrumentId, Money, Units};
 
 /// One economic event, as read from a custodian statement or notice.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,6 +73,34 @@ pub enum Event {
         /// Pay date, `yyyymmdd`.
         effective: u32,
     },
+    /// Units bought for cash at the custodian that keeps them. What the
+    /// bank charged for the trade is part of what the units cost.
+    Purchase {
+        /// The security bought.
+        instrument: InstrumentId,
+        /// How many units.
+        units: Units,
+        /// What the units themselves cost, before the bank's charges.
+        amount: Money,
+        /// The bank's charges for the trade; may be zero.
+        costs: Money,
+        /// Settlement date, `yyyymmdd`.
+        effective: u32,
+    },
+    /// Units sold for cash. The cost of the units sold leaves with them,
+    /// at the average; what the bank charged comes off the proceeds.
+    Sale {
+        /// The security sold.
+        instrument: InstrumentId,
+        /// How many units.
+        units: Units,
+        /// What the units fetched, before the bank's charges.
+        amount: Money,
+        /// The bank's charges for the trade; may be zero.
+        costs: Money,
+        /// Settlement date, `yyyymmdd`.
+        effective: u32,
+    },
 }
 
 impl Event {
@@ -83,7 +111,9 @@ impl Event {
             Event::ReturnOfCapital { amount, .. }
             | Event::Fee { amount, .. }
             | Event::CapitalCall { amount, .. }
-            | Event::Distribution { amount, .. } => *amount,
+            | Event::Distribution { amount, .. }
+            | Event::Purchase { amount, .. }
+            | Event::Sale { amount, .. } => *amount,
             Event::Split { cash_in_lieu, .. } => *cash_in_lieu,
         }
     }

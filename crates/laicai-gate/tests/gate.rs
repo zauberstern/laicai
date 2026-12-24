@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use laicai_book::{Book, Command, Ledger, Transfer, code};
+use laicai_book::{Account, Book, Command, Ledger, Transfer, code};
 use laicai_core::{CellId, Currency, CustodianId, InstrumentId, Money, Ppb, TransferId, Units};
 use laicai_flow::{Actor, Policy};
 use laicai_gate::{
@@ -768,4 +768,274 @@ fn a_recallable_distribution_goes_back_onto_the_promise_and_no_further() {
         -balance(&b, code::COMMITTED)
     );
     assert_eq!(b.check(), Ok(()));
+}
+
+const BMW: InstrumentId = InstrumentId(8);
+
+/// SAP as [`securities`] has it, and a second share the Adlers do not hold.
+fn two_securities() -> BTreeMap<InstrumentId, Security> {
+    let mut all = securities();
+    all.insert(BMW, all[&SAP]);
+    all
+}
+
+fn purchase(instrument: InstrumentId, units: i64, amount: i128, costs: i128) -> Event {
+    Event::Purchase {
+        instrument,
+        units: Units::whole(units),
+        amount: eur(amount),
+        costs: eur(costs),
+        effective: PAY_DATE,
+    }
+}
+
+fn sale(instrument: InstrumentId, units: i64, amount: i128, costs: i128) -> Event {
+    Event::Sale {
+        instrument,
+        units: Units::whole(units),
+        amount: eur(amount),
+        costs: eur(costs),
+        effective: PAY_DATE,
+    }
+}
+
+/// Checks, opens what is needed, reserves and approves.
+fn trade(b: &mut Book, id: u64, event: Event) {
+    let checked = check(
+        b,
+        &two_securities(),
+        &Config::default(),
+        proposal(id, event),
+    )
+    .unwrap();
+    if let Some(open) = checked.opens(b.clock()) {
+        assert_eq!(b.execute(&open).account_errors, []);
+    }
+    let (reserve, reserved) = checked.reserve(b.clock());
+    assert_eq!(b.execute(&reserve).transfer_errors, []);
+    let approval = approve(
+        &Policy::shipped(),
+        &reserved,
+        &adviser("ben"),
+        true,
+        b.clock(),
+    )
+    .unwrap();
+    assert_eq!(b.execute(&approval).transfer_errors, []);
+    assert_eq!(b.check(), Ok(()));
+}
+
+fn units(b: &Book, instrument: InstrumentId) -> i128 {
+    b.account(chart::position(ADLER, instrument))
+        .map_or(0, Account::credit_balance)
+}
+
+fn cost(b: &Book, instrument: InstrumentId) -> i128 {
+    b.account(chart::cost_basis(ADLER, EUR, instrument))
+        .map_or(0, Account::credit_balance)
+}
+
+fn cash(b: &Book) -> i128 {
+    b.account(chart::cash(ADLER, EUR)).unwrap().credit_balance()
+}
+
+fn gains(b: &Book) -> i128 {
+    let account = chart::account(ADLER, Ledger::currency(EUR), code::GAINS, 0);
+    // Income accounts run the other way: what they paid out is a debit.
+    -b.account(account).unwrap().credit_balance()
+}
+
+#[test]
+fn a_purchase_moves_units_cost_and_cash_together_and_only_once_approved() {
+    let mut b = book();
+    // 10 shares for 1 250.00 EUR and 9.90 EUR in charges.
+    let checked = check(
+        &b,
+        &two_securities(),
+        &Config::default(),
+        proposal(1, purchase(SAP, 10, 125_000, 990)),
+    )
+    .unwrap();
+    assert_eq!(checked.route(), Route::Routine);
+    assert!(checked.opens(100).is_none(), "the Adlers hold SAP already");
+    let (reserve, reserved) = checked.reserve(100);
+    assert_eq!(links(&reserve), [true, false], "one chain");
+    assert_eq!(b.execute(&reserve).transfer_errors, []);
+    assert_eq!(
+        (units(&b, SAP), cost(&b, SAP), cash(&b)),
+        (150 * Units::ONE.0, 1_800_000, 200_000),
+        "reserved is not posted"
+    );
+    let approval = approve(&Policy::shipped(), &reserved, &adviser("ben"), true, 200).unwrap();
+    assert_eq!(b.execute(&approval).transfer_errors, []);
+    assert_eq!(
+        (units(&b, SAP), cost(&b, SAP), cash(&b)),
+        (160 * Units::ONE.0, 1_925_990, 74_010)
+    );
+    assert_eq!(b.check(), Ok(()));
+}
+
+#[test]
+fn a_first_purchase_opens_the_accounts_it_needs_and_no_cash() {
+    let mut b = book();
+    let checked = check(
+        &b,
+        &two_securities(),
+        &Config::default(),
+        proposal(1, purchase(BMW, 5, 40_000, 0)),
+    )
+    .unwrap();
+    let Some(Command::CreateAccounts { accounts, .. }) = checked.opens(100) else {
+        panic!("BMW is new to the Adlers");
+    };
+    assert!(accounts.iter().all(|a| a.code != code::CASH));
+    assert!(accounts.iter().any(|a| a.id == chart::position(ADLER, BMW)));
+    trade(&mut b, 2, purchase(BMW, 5, 40_000, 0));
+    assert_eq!((units(&b, BMW), cost(&b, BMW)), (5 * Units::ONE.0, 40_000));
+    // And a dividend on it can be booked afterwards.
+    let later = Event::Dividend {
+        instrument: BMW,
+        gross: eur(1_000),
+        withheld: eur(264),
+        effective: PAY_DATE,
+    };
+    trade(&mut b, 3, later);
+}
+
+#[test]
+fn a_purchase_for_more_than_the_cash_there_is_refused_across_reservations() {
+    let mut b = book();
+    let config = Config::default();
+    let all = two_securities();
+    let too_much = check(
+        &b,
+        &all,
+        &config,
+        proposal(1, purchase(SAP, 20, 200_000, 1)),
+    );
+    assert_eq!(
+        too_much.unwrap_err().findings,
+        [Finding::CashShort {
+            available: eur(200_000)
+        }]
+    );
+    let first = check(
+        &b,
+        &all,
+        &config,
+        proposal(2, purchase(SAP, 10, 150_000, 0)),
+    )
+    .unwrap();
+    b.execute(&first.reserve(100).0);
+    // The first purchase is only reserved, and its cash is spoken for.
+    let second = check(&b, &all, &config, proposal(3, purchase(SAP, 10, 60_000, 0)));
+    assert_eq!(
+        second.unwrap_err().findings,
+        [Finding::CashShort {
+            available: eur(50_000)
+        }]
+    );
+}
+
+#[test]
+fn a_sale_takes_its_share_of_the_cost_and_books_the_rest_as_gain_or_loss() {
+    // 150 shares cost 18 000.00 EUR: 120.00 EUR each.
+    let mut b = book();
+    // 50 sold for 7 000.00 EUR less 10.00 EUR: cost 6 000.00, gain 990.00.
+    trade(&mut b, 1, sale(SAP, 50, 700_000, 1_000));
+    assert_eq!(
+        (units(&b, SAP), cost(&b, SAP), cash(&b), gains(&b)),
+        (100 * Units::ONE.0, 1_200_000, 899_000, 99_000)
+    );
+    // 40 sold for 4 000.00 EUR: cost 4 800.00, loss 800.00.
+    trade(&mut b, 2, sale(SAP, 40, 400_000, 0));
+    assert_eq!(
+        (units(&b, SAP), cost(&b, SAP), cash(&b), gains(&b)),
+        (60 * Units::ONE.0, 720_000, 1_299_000, 19_000)
+    );
+}
+
+#[test]
+fn a_sale_of_more_than_is_kept_there_is_refused_across_reservations() {
+    let mut b = book();
+    let config = Config::default();
+    let all = two_securities();
+    let over = check(&b, &all, &config, proposal(1, sale(SAP, 151, 100_000, 0)));
+    assert_eq!(
+        over.unwrap_err().findings,
+        [Finding::BeyondPosition {
+            held: Units::whole(150)
+        }]
+    );
+    let first = check(&b, &all, &config, proposal(2, sale(SAP, 100, 100_000, 0))).unwrap();
+    b.execute(&first.reserve(100).0);
+    let second = check(&b, &all, &config, proposal(3, sale(SAP, 51, 100_000, 0)));
+    assert_eq!(
+        second.unwrap_err().findings,
+        [Finding::BeyondPosition {
+            held: Units::whole(50)
+        }]
+    );
+    let none = check(&b, &all, &config, proposal(4, sale(BMW, 1, 100, 0)));
+    assert_eq!(none.unwrap_err().findings, [Finding::NoPosition(BMW)]);
+}
+
+#[test]
+fn a_trade_with_figures_that_are_not_a_trade_is_refused() {
+    for event in [
+        purchase(SAP, 0, 100, 0),
+        purchase(SAP, 1, 0, 0),
+        purchase(SAP, 1, 100, -1),
+        sale(SAP, -1, 100, 0),
+    ] {
+        assert_eq!(refused(proposal(1, event)), [Finding::NotPositive]);
+    }
+    assert_eq!(
+        refused(proposal(1, sale(SAP, 1, 100, 100))),
+        [Finding::CostsExceedProceeds]
+    );
+    let dollars = Event::Purchase {
+        instrument: SAP,
+        units: Units::whole(1),
+        amount: Money::from_minor(100, Currency::USD),
+        costs: Money::from_minor(0, Currency::USD),
+        effective: PAY_DATE,
+    };
+    assert_eq!(
+        refused(proposal(1, dollars)),
+        [Finding::WrongCurrency { expected: EUR }]
+    );
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Whatever is bought and sold, in whatever order: cost is never
+    /// negative, never outlives the units it paid for, and every cent of
+    /// cash that came or went is cost or gain.
+    #[test]
+    fn trades_never_leave_cost_without_units_or_lose_a_cent(
+        trades in prop::collection::vec((any::<bool>(), 1i64..400, 1i128..3_000_000, 0i128..2_000), 1..24)
+    ) {
+        let mut b = book();
+        let (cash_before, cost_before) = (cash(&b), cost(&b, SAP));
+        let all = two_securities();
+        for (n, (buy, count, amount, costs)) in trades.into_iter().enumerate() {
+            let event = if buy { purchase(SAP, count, amount, costs) } else { sale(SAP, count, amount, costs) };
+            let Ok(checked) = check(&b, &all, &Config::default(), proposal(n as u64 + 1, event)) else {
+                continue;
+            };
+            let (reserve, reserved) = checked.reserve(b.clock());
+            prop_assert_eq!(b.execute(&reserve).transfer_errors, []);
+            let approval = approve(&Policy::shipped(), &reserved, &adviser("ben"), true, b.clock()).unwrap();
+            prop_assert_eq!(b.execute(&approval).transfer_errors, []);
+            prop_assert!(cost(&b, SAP) >= 0);
+            prop_assert_eq!(units(&b, SAP) == 0, cost(&b, SAP) == 0);
+            prop_assert_eq!(
+                cash(&b) - cash_before,
+                cost_before - cost(&b, SAP) + gains(&b)
+            );
+            prop_assert_eq!(b.check(), Ok(()));
+        }
+    }
 }

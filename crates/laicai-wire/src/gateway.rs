@@ -940,9 +940,13 @@ impl Gateway {
         self.applied.insert(cell, now);
         let base = self.base();
         let rows = self.exposures.top(cell, top + 1);
-        let total: i128 = self.exposures.cell(cell).map_or(0, |m| {
-            m.values().map(|v| laicai_lens::view::to_minor(*v)).sum()
-        });
+        // The whole is rounded once. Rounding each issuer and adding them
+        // up drifts from it by the cents a fund's look-through splits.
+        let total = laicai_lens::view::to_minor(
+            self.exposures
+                .cell(cell)
+                .map_or(0, |m| m.values().copied().sum()),
+        );
         let share = |v: i128| analysis::share(v, total);
         let unmapped = self
             .exposures
@@ -1131,8 +1135,7 @@ impl Gateway {
             steered_by_untrusted: steered,
             doubts,
         };
-        let securities = self.securities();
-        match gate::check(self.book(), &securities, &self.config, proposal) {
+        match gate::check(self.book(), &self.securities(), &self.config, proposal) {
             Err(refused) => {
                 Ok(json!({ "status": "refused", "findings": describe(&refused.findings) }))
             }
@@ -1143,6 +1146,9 @@ impl Gateway {
                     Route::Routine => "routine",
                     Route::Review => "review",
                 };
+                if let Some(refused) = self.open_for(&checked)? {
+                    return Ok(refused);
+                }
                 let (command, reserved) = checked.reserve(self.book().clock());
                 let reply = self.execute(command).map_err(unreadable)?;
                 if !reply.transfer_errors.is_empty() {
@@ -1169,6 +1175,25 @@ impl Gateway {
                 )
             }
         }
+    }
+
+    /// Opens the accounts for a security the client has not held before.
+    /// They hold nothing, whatever becomes of the proposal. Returns the
+    /// answer to give if the book would not have them.
+    fn open_for(&mut self, checked: &gate::Checked) -> Result<Option<Value>, Refusal> {
+        let Some(open) = checked.opens(self.book().clock()) else {
+            return Ok(None);
+        };
+        let reply = self.execute(open).map_err(unreadable)?;
+        if reply.account_errors.is_empty() {
+            return Ok(None);
+        }
+        let why: Vec<String> = reply
+            .account_errors
+            .iter()
+            .map(|(_, e)| format!("the book refused an account: {e:?}"))
+            .collect();
+        Ok(Some(json!({ "status": "refused", "findings": why })))
     }
 
     fn event(&self, e: &Value) -> Result<Event, Refusal> {
@@ -1246,9 +1271,17 @@ impl Gateway {
                 },
                 effective,
             },
+            Some(kind @ ("purchase" | "sale")) => {
+                let costs = match e.get("costs") {
+                    None | Some(Value::Null) => Money::zero(currency),
+                    Some(_) => money("costs")?,
+                };
+                let figures = (units_of(e)?, money("amount")?, costs);
+                trade(kind == "purchase", instrument()?, figures, effective)
+            }
             _ => {
                 return Err(Refusal(
-                    "`kind` must be dividend, return_of_capital, split, fee, capital_call or distribution".into(),
+                    "`kind` must be dividend, return_of_capital, split, fee, capital_call, distribution, purchase or sale".into(),
                 ));
             }
         })
@@ -1392,6 +1425,9 @@ fn describe(findings: &[Finding]) -> Vec<String> {
             Finding::NoCommitment(_) => "the client has no commitment to this holding in this currency".into(),
             Finding::BeyondCommitment { unfunded } => format!("the call exceeds the {unfunded} still uncalled"),
             Finding::RecallExceeds { most } => format!("at most {most} of this could be called again"),
+            Finding::CashShort { available } => format!("this costs more than the {available} in cash kept there"),
+            Finding::BeyondPosition { held } => format!("only {held} units of this are kept there"),
+            Finding::CostsExceedProceeds => "the charges are not less than what the sale fetched".into(),
             Finding::ReadingsDisagree => "the two readings disagree".into(),
             Finding::SingleReading => "only one reading was given".into(),
             Finding::SameReader => "both readings came from the agent that proposed this".into(),
@@ -1470,4 +1506,38 @@ pub fn verify_result(result: &Value, notary: &VerifyingKey) -> bool {
         .get("receipt")
         .and_then(receipt_from)
         .is_some_and(|receipt| receipt.verify(payload.as_bytes(), notary).is_ok())
+}
+
+/// The `units` of a purchase or sale, to six decimal places.
+fn units_of(reading: &Value) -> Result<Units, Refusal> {
+    let text = reading
+        .get("units")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Refusal("`units` is required for this kind".into()))?;
+    Units::parse(text).map_err(|err| Refusal(format!("`units`: {err}")))
+}
+
+fn trade(
+    buying: bool,
+    instrument: InstrumentId,
+    (units, amount, costs): (Units, Money, Money),
+    effective: u32,
+) -> Event {
+    if buying {
+        Event::Purchase {
+            instrument,
+            units,
+            amount,
+            costs,
+            effective,
+        }
+    } else {
+        Event::Sale {
+            instrument,
+            units,
+            amount,
+            costs,
+            effective,
+        }
+    }
 }

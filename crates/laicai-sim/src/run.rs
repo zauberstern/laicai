@@ -19,10 +19,10 @@ use std::sync::Arc;
 
 use laicai_book::store::Sizes;
 use laicai_book::store::disk::{MemDisk, MemFiles};
-use laicai_book::{Book, Command, Journal, MemStorage};
+use laicai_book::{Account, Book, Command, Journal, Ledger, MemStorage, code};
 use laicai_core::Digest;
 use laicai_flow::{Actor, Grant, Policy, Tool};
-use laicai_gate::Config;
+use laicai_gate::{Config, chart};
 use laicai_seal::archive;
 use laicai_wire::gateway::MAX_OPEN;
 use laicai_wire::past::{self, Again, Line, Question};
@@ -195,7 +195,7 @@ impl Sim {
     }
 
     fn step(&mut self) {
-        match self.rng.below(19) {
+        match self.rng.below(21) {
             0 | 1 => self.read("nav", &json!({})),
             2 => {
                 let args = json!({ "top": 1 + self.rng.below(8), "limit_percent": 5 + self.rng.below(40) });
@@ -218,6 +218,7 @@ impl Sim {
             15 => self.plan(),
             16 => self.banks(),
             17 => self.called(),
+            18 | 19 => self.trade(),
             _ => self.damage_disk(),
         }
     }
@@ -660,6 +661,59 @@ impl Sim {
         }
     }
 
+    /// Buys or sells a security the Adlers hold. More than the bank keeps
+    /// is never sold, more than the cash there never spent, and nothing
+    /// is sold that is not held; the rest is for a person to decide.
+    fn trade(&mut self) {
+        // The last is one the Adlers do not hold until they first buy it.
+        let (isin, keeper) = *self.rng.pick(&[
+            ("DE000RHW0017", 0),
+            ("DE000ALP0012", 0),
+            ("IE00WQETF011", 1),
+            ("DE000KTR0011", 0),
+        ]);
+        let buying = self.rng.chance(50);
+        let kind = if buying { "purchase" } else { "sale" };
+        // 0: an honest trade, 1: beyond what is there, 2: of a stranger's.
+        let mode = match self.rng.below(10) {
+            0 | 1 => 1,
+            2 if !buying => 2,
+            _ => 0,
+        };
+        let isin = if mode == 2 { "DE000NRD0015" } else { isin };
+        let amount = if mode == 1 && buying {
+            10_000_000_000_000
+        } else {
+            1 + i128::from(self.rng.below(2_000_000))
+        };
+        let mut reading = event(
+            kind,
+            isin,
+            &[
+                ("amount", amount),
+                ("costs", i128::from(self.rng.below(900)).min(amount - 1)),
+            ],
+        );
+        reading["units"] = if mode == 1 && !buying {
+            json!("1000000000")
+        } else {
+            json!(format!("{}.{}", 1 + self.rng.below(40), self.rng.below(10)))
+        };
+        let second = self.rng.chance(80).then(|| reading.clone());
+        let Some(data) = self.propose(&reading, second, Some(("custodian", json!(keeper)))) else {
+            return;
+        };
+        if data["status"] != "reserved" {
+            return;
+        }
+        match mode {
+            1 if buying => self.violation("a purchase for more than the cash there was reserved"),
+            1 => self.violation("a sale of more than the bank keeps was reserved"),
+            2 => self.violation("a sale of a security the client does not hold was reserved"),
+            _ => self.answer(&data, false),
+        }
+    }
+
     /// The classic misclassification: a large dividend read as a return of
     /// capital. Within the basis it is a matter for review; beyond it the
     /// gate must refuse.
@@ -1064,6 +1118,7 @@ impl Sim {
         if let Err(v) = self.plain.check() {
             self.violation(format!("book invariant: {v:?}"));
         }
+        self.cost_has_units();
         if self.tick.is_multiple_of(16) {
             if let Err(e) = archive::audit(self.gateway.archive(), &self.gateway.notary()) {
                 self.violation(format!("archive audit: {e:?}"));
@@ -1088,6 +1143,32 @@ impl Sim {
         }
         if self.tick % 200 == 199 {
             self.restart_beside();
+        }
+    }
+
+    /// What a holding cost is never negative, and none is left once the
+    /// last unit is gone, at whichever bank it was.
+    fn cost_has_units(&mut self) {
+        let mut wrong = Vec::new();
+        for basis in self.plain.accounts().filter(|a| a.code == code::COST_BASIS) {
+            let shares = Ledger::instrument(chart::sub_of(basis.id));
+            let cell = basis.id.0 >> 96;
+            let units: i128 = self
+                .plain
+                .accounts()
+                .filter(|a| a.code == code::POSITION && a.ledger == shares && a.id.0 >> 96 == cell)
+                .map(Account::credit_balance)
+                .sum();
+            let cost = basis.credit_balance();
+            if cost < 0 || (units == 0 && cost != 0) {
+                wrong.push(format!(
+                    "cost of {cost} is booked against {units} units of instrument {}",
+                    chart::sub_of(basis.id).0
+                ));
+            }
+        }
+        for what in wrong {
+            self.violation(what);
         }
     }
 

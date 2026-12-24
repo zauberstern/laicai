@@ -1,0 +1,66 @@
+# 0003 · What is built next, and in what order
+
+*Status: a plan. Each stage is struck off here by the change that builds it.*
+
+laicai answers questions about a book and books six kinds of event. An
+office that tried to run on it would stop on its first morning: it could
+not record a purchase, could not take in what its banks sent overnight
+without a restart, and would get back half a megabyte when it asked what
+a large client holds. This is the order in which that is put right, and
+what each stage has to show before the next one starts.
+
+The order is by what an office meets first, and by what the later stages
+need from the earlier ones.
+
+| | Stage | It is done when |
+|---|---|---|
+| 1 | **Purchases and sales** | A purchase goes from an agent's proposal to a person's approval, changes units, cost and cash together, and is the same after a restart. *Built: [0034](../decisions/0034-a-trade-is-a-booking-and-opens-what-it-needs.md).* |
+| 2 | **Short answers** from `nav` and `custody` | A client with 2,000 holdings gets an answer under 10 KB by default, and can page through the rest. `exposure` already has `top` |
+| 3 | **The bank's own files, without a restart** | A day's files from two made-up banks (MT535 holdings, MT536 movements, MT940 cash) load into a running server; loading them twice changes nothing; each difference from the book comes back as a proposal that says why |
+| 4 | **Capital-call notices, and a list of known bank details** | The reader takes a call notice as it takes a dividend notice, and a notice whose bank details differ from the ones on file waits for a second person |
+| 5 | **Dated prices and a daily value** | The office keeps a price for each day it was given one, and `performance` is worked out from laicai's own daily values and no longer from a series it is handed |
+| 6 | **One plan for prices, values and performance** | A corrected old price redoes the days and clients it touches and nothing else, and the planner that chooses between redoing and patching does so for the chain as a whole |
+| 7 | **A second and third machine that must agree** | A booking is acknowledged once two of three machines have it; what counts as agreement is one function, so that FlexiRaft's quorums are a setting |
+| 8 | **Records as tables** | A DuckDB extension reads the journal and history files where they lie |
+
+## Why this order
+
+**Trades first**, because everything after assumes holdings that change.
+The reconciliation of stage 3 can only propose what stage 1 can book.
+
+**Short answers second**, because it is small and every later stage is
+tried against a large office, where the long answers are in the way.
+
+**Bank files before notices**, because the file reader of stage 3 is
+where a line from outside first enters a running server, and stage 4
+uses the same door for a different kind of paper.
+
+**Prices before the planner.** The planner of stage 6 is Enzyme's joint
+planning: it has something to plan only when a price feeds a value and a
+value feeds a return. Today's planner chooses for one view, and measured
+on 223 cases it was within a tenth of the best choice in 174; batching
+changes across views and a cost model fed by its own history come with
+the chain, since a single view gains about 2.5% from them.
+
+**Machines and tables last.** They change how laicai is run and not what
+it can say, and they share ground with the exchange work, which has its
+own plan for them.
+
+## What each stage leaves out
+
+1. Trades in a currency other than the security's, a check of the price
+   against the market (it needs stage 5), lots other than average cost,
+   and trade lines in the office file (they arrive with stage 3). Coupons,
+   interest, currency exchange and transfers between banks follow as
+   kinds of their own.
+3. camt.053, OpenWealth and Interactive Brokers Flex, each a reader of
+   its own once the first three have shown the shape.
+7. Changing the members of the group while it runs.
+
+## How it is built
+
+One stage, one pull request, in this order. Each follows
+`finishing-a-change`: used through the binary on a file, restarted, and
+only then called done. A stage that changes what laicai promises changes
+`docs/INVARIANTS.md` in the same pull request and teaches the simulator
+the new rule.

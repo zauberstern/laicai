@@ -20,6 +20,13 @@ The first cut. Everything is new:
 
 Since then:
 
+- `propose_booking` takes a `purchase` and a `sale`. Units, cost and cash
+  move together once a person approves; cost is the client's average for
+  the security, and a first purchase opens the accounts it needs. What is
+  built next, and in what order, is in
+  [`docs/design/0003-what-comes-next.md`](docs/design/0003-what-comes-next.md).
+- `exposure` rounds its total once. It could be a cent away from
+  `breakdown` for a client holding a fraction of a fund's unit.
 - A damaged last record is no longer taken for a crash. One flipped bit
   there used to drop an acknowledged booking and report that every
   invariant held; now nothing opens on it.

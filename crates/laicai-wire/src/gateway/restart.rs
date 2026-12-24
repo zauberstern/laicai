@@ -16,7 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use laicai_book::{Account, Book, Command, PagedBook, Transfer};
+use laicai_book::{Account, Book, Command, PagedBook, Transfer, code};
 use laicai_core::{AccountId, CellId, CustodianId, Digest, Domain, TransferId};
 use laicai_flow::Actor;
 use laicai_gate::{self as gate, Proposal, Reserved, Route};
@@ -224,7 +224,7 @@ impl World {
     ///
     /// The book and `setup` tell different stories about a client.
     pub fn open_office(&mut self, setup: &[Command], now: u64) -> Result<Opened, String> {
-        let mut before = Openings::of(&self.book)?;
+        let mut before = Openings::of(&self.book, setup)?;
         let mut renamed = BTreeMap::new();
         let mut next = before.highest;
         let mut lacking = Vec::new();
@@ -352,11 +352,27 @@ enum Next {
 }
 
 impl Openings {
-    /// Nothing an agent or a reviewer does creates an account, or a transfer
-    /// with so low an id.
-    fn of(book: &PagedBook) -> Result<Openings, String> {
+    /// Nothing an agent or a reviewer does creates a transfer with so low
+    /// an id, or a cash account. A first purchase of a security does open
+    /// the accounts that hold it, and those are not openings: an account
+    /// `setup` does not name and that is not cash is left out here. A
+    /// journal of another office is still found out, by its cash and by
+    /// the transfers that opened its holdings.
+    fn of(book: &PagedBook, setup: &[Command]) -> Result<Openings, String> {
+        let named: BTreeSet<AccountId> = setup
+            .iter()
+            .filter_map(|command| match command {
+                Command::CreateAccounts { accounts, .. } => Some(accounts),
+                _ => None,
+            })
+            .flatten()
+            .map(|a| a.id)
+            .collect();
         let mut accounts: BTreeMap<CellId, Vec<Account>> = BTreeMap::new();
         for account in book.memory().accounts() {
+            if account.code != code::CASH && !named.contains(&account.id) {
+                continue;
+            }
             let of = accounts.entry(account.cell).or_default();
             of.push(account.clone());
         }

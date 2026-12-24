@@ -80,6 +80,25 @@ drawn.
 `a_recallable_distribution_goes_back_onto_the_promise_and_no_further` ·
 `sim`: `a_call_is_refused_beyond_the_promise_or_from_a_stranger` · `sim`
 
+**B6. A purchase moves units, cost and cash together, or nothing
+moves.**\* It is refused for more than the cash kept at that bank,
+counting purchases still waiting for a person, and what it pays in
+charges is part of what the units cost.
+`gate`: `a_purchase_moves_units_cost_and_cash_together_and_only_once_approved`,
+`a_purchase_for_more_than_the_cash_there_is_refused_across_reservations`,
+`a_first_purchase_opens_the_accounts_it_needs_and_no_cash` · `sim`:
+`a_purchase_changes_nothing_until_a_person_approves_it` · `sim`
+
+**B7. A sale takes its share of the cost and no cost outlives its
+units.**\* No more is sold than that bank keeps, counting sales still
+waiting. The cost released is the average over everything the client
+holds of the security, the last unit takes the last cent, and what the
+sale fetched beyond that, less charges, is gain or loss to the cent.
+`gate`: `a_sale_takes_its_share_of_the_cost_and_books_the_rest_as_gain_or_loss`,
+`a_sale_of_more_than_is_kept_there_is_refused_across_reservations`,
+`trades_never_leave_cost_without_units_or_lose_a_cent` · `sim`:
+`a_trade_is_the_same_after_a_restart_whether_decided_or_waiting` · `sim`
+
 ## People and agents
 
 **P1. Agents propose; only people post.**\* An agent's capability is
@@ -360,9 +379,11 @@ start of a line.
 
 **A1. A breakdown adds up.** By country, sector or currency, the parts
 and what could not be classified sum to the total; a hedge moves
-exposure between labels and changes no total.
+exposure between labels and changes no total. `exposure` gives the same
+total as every breakdown, to the cent.\*
 `lens`: `slicing_and_hedging_conserve_the_total`, `a_hedge_moves_exposure_and_makes_none`
-· `wire`: `a_breakdown_adds_up_and_shows_what_is_unclassified`
+· `wire`: `a_breakdown_adds_up_and_shows_what_is_unclassified` · `sim`:
+`every_tool_gives_the_same_total_after_a_fraction_of_a_fund_is_sold` · `sim`
 
 **A2. A return comes with its rounding.** Time-weighted and modified
 Dietz returns are exact rationals bounded above and below; the figure
@@ -518,8 +539,11 @@ gone from the file, stops the server from opening the journal. That holds
 as well when a restart begins at a checkpoint and never reads the openings
 in the journal. A new statement line may spend what a booking brought in,
 and a proposal that holds the money it needs gives way to it, the last one
-made first, on the record before the server answers anybody.
-`sim`: `a_client_added_to_the_office_is_opened_in_the_journal_it_has`,
+made first, on the record before the server answers anybody. The
+accounts a first purchase opened are bookings and not openings, and stop
+nothing.
+`sim`: `a_trade_is_the_same_after_a_restart_whether_decided_or_waiting`,
+`a_client_added_to_the_office_is_opened_in_the_journal_it_has`,
 `an_opening_a_crash_cut_short_is_finished`,
 `an_office_that_has_changed_is_held_to_the_openings_in_its_history`,
 `a_proposal_gives_way_to_a_line_that_needs_its_money`,

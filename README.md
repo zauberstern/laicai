@@ -180,7 +180,7 @@ and still answers the older `initialize` handshake. The fifteen tools:
 | `exposure`, `breakdown` | look-through by issuer, country, sector or currency, net of hedges |
 | `performance` | time-weighted and money-weighted returns, restatements explained |
 | `check_trade` | a trade against the mandate, before it exists |
-| `propose_booking` | a dividend, split, return of capital, fee, capital call or distribution, for a person to approve |
+| `propose_booking` | a purchase, sale, dividend, split, return of capital, fee, capital call or distribution, for a person to approve |
 | `calculate`, `verify_claims` | exact arithmetic, and a check of every figure in a draft |
 | `read_document`, `run_plan` | a notice read by the gateway and booked without its figures passing through the model |
 
