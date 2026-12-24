@@ -41,6 +41,12 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - The race was run again. On real payments laicai is faster in 243 of 252
   comparisons, where it was in 230.
 
+**Fixed**
+
+- A whole amount from 1900 to 2100 was taken for a year even with its
+  currency beside it, so `verify_claims` passed "2000 EUR" whether or not
+  anything backed it. A year on its own is still a year.
+
 ## 0.1.0, 2026-12-24
 
 The first release: a gateway between AI agents and books of account, in
