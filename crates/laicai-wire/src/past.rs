@@ -257,6 +257,10 @@ pub fn reproduce(
 
     let mut given = answer.clone();
     set_aside(&mut given, except);
+    let earlier = before_short_answers(question.tool, &given);
+    if earlier {
+        in_one_order(&mut given);
+    }
     let mut last = Again::TooEarly;
     let mut late = false;
     for (i, command) in commands.iter().enumerate() {
@@ -270,9 +274,13 @@ pub fn reproduce(
         if gateway.book().clock() < reading {
             continue;
         }
-        let instead = gateway
-            .call(question.tool, &question.arguments)
-            .map(|mut result| result["data"].take());
+        let instead = if earlier {
+            as_before(&mut gateway, question.tool)
+        } else {
+            gateway
+                .call(question.tool, &question.arguments)
+                .map(|mut result| result["data"].take())
+        };
         if let Ok(data) = &instead {
             let mut data = data.clone();
             set_aside(&mut data, except);
@@ -289,6 +297,85 @@ pub fn reproduce(
         }
     }
     Ok(last)
+}
+
+/// Whether `answer` is a `nav` or a `custody` from before they answered
+/// briefly: it lists every position and counts none.
+fn before_short_answers(tool: Tool, answer: &Value) -> bool {
+    match tool {
+        Tool::Nav => answer.get("held").is_none(),
+        Tool::Custody => answer["custodians"]
+            .as_array()
+            .is_some_and(|banks| banks.iter().any(|bank| bank.get("held").is_none())),
+        _ => false,
+    }
+}
+
+/// What `tool` says now, put the way it was said before the short
+/// answers: every position, a page at a time until all are in, and
+/// without the count or `nav`'s `holdings`. The order then was the office
+/// file's, which an answer does not carry, so both sides are sorted.
+fn as_before(gateway: &mut Gateway, tool: Tool) -> Result<Value, crate::gateway::Refusal> {
+    let mut page = |skip: usize| {
+        gateway
+            .call(tool, &serde_json::json!({ "top": 200, "skip": skip }))
+            .map(|mut result| result["data"].take())
+    };
+    let mut whole = page(0)?;
+    for skip in (200..).step_by(200) {
+        let mut next = page(skip)?;
+        let mut more = false;
+        for (list, rest) in lists(&mut whole).into_iter().zip(lists(&mut next)) {
+            more |= !rest.is_empty();
+            list.append(rest);
+        }
+        if !more {
+            break;
+        }
+    }
+    let strip = |row: &mut Value, names: &[&str]| {
+        if let Some(fields) = row.as_object_mut() {
+            fields.retain(|key, _| !names.contains(&key.as_str()));
+        }
+    };
+    strip(&mut whole, &["held", "holdings"]);
+    let banks = whole.get_mut("custodians").and_then(Value::as_array_mut);
+    for bank in banks.into_iter().flatten() {
+        strip(bank, &["held"]);
+    }
+    in_one_order(&mut whole);
+    Ok(whole)
+}
+
+/// The lists of positions in a `nav` or a `custody`.
+fn lists(answer: &mut Value) -> Vec<&mut Vec<Value>> {
+    let Some(fields) = answer.as_object_mut() else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for (key, value) in fields {
+        match (key.as_str(), value) {
+            ("positions", Value::Array(list)) => found.push(list),
+            ("custodians", Value::Array(banks)) => {
+                found.extend(
+                    banks
+                        .iter_mut()
+                        .filter_map(|bank| match &mut bank["positions"] {
+                            Value::Array(list) => Some(list),
+                            _ => None,
+                        }),
+                );
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+fn in_one_order(answer: &mut Value) {
+    for list in lists(answer) {
+        list.sort_by(|a, b| a["isin"].as_str().cmp(&b["isin"].as_str()));
+    }
 }
 
 /// Blanks the fields `names` wherever they stand in `value`. They have to

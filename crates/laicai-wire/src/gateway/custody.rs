@@ -125,6 +125,9 @@ impl Gateway {
             k.positions
                 .sort_by_key(|(value, id, _)| (core::cmp::Reverse(value.abs()), *id));
             let held = k.positions.len();
+            self.session
+                .facts
+                .extend(i64::try_from(held).map(Fact::from));
             let mut positions = Vec::new();
             for (value, instrument, units) in k.positions.into_iter().skip(skip).take(top) {
                 let inst = &self.world.instruments[&instrument];

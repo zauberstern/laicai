@@ -348,3 +348,41 @@ fn a_book_that_is_ahead_of_every_signed_head_still_reproduces_its_answers() {
         "{again:?}"
     );
 }
+
+/// Before `nav` and `custody` answered briefly they listed every position,
+/// in the order of the office file, and counted none. An answer in the
+/// log from then is still what the journal gives.
+#[test]
+fn an_answer_from_before_the_short_ones_still_reproduces() {
+    let mut office = Office::open();
+    let whole = json!({ "top": 200 });
+    // As the release before would have given them.
+    let mut nav = office.ask(1_000, Tool::Nav, &whole);
+    let fields = nav.as_object_mut().unwrap();
+    fields.remove("holdings");
+    fields.remove("held");
+    let listed = fields["positions"].as_array_mut().unwrap();
+    listed.sort_by_key(|p| p["isin"] != "DE000RHW0017");
+    let mut custody = office.ask(1_000, Tool::Custody, &whole);
+    for bank in custody["custodians"].as_array_mut().unwrap() {
+        bank.as_object_mut().unwrap().remove("held");
+    }
+    office.fee(2_000, 1);
+
+    for (tool, answer) in [(Tool::Nav, &nav), (Tool::Custody, &custody)] {
+        let again = office.again(1_000, tool, &json!({}), answer);
+        assert!(matches!(again, Again::Same { .. }), "{tool:?}: {again:?}");
+        // And it is still held to its figures.
+        let mut forged = answer.clone();
+        let position = match tool {
+            Tool::Nav => &mut forged["positions"][0],
+            _ => &mut forged["custodians"][0]["positions"][0],
+        };
+        position["value"] = json!("1.00");
+        let again = office.again(1_000, tool, &json!({}), &forged);
+        assert!(
+            matches!(again, Again::Different { .. }),
+            "{tool:?}: {again:?}"
+        );
+    }
+}

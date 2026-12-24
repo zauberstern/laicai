@@ -382,6 +382,10 @@ fn paging_shows_every_holding_once_and_the_largest_first() {
         }
     }
     assert_eq!(seen.len(), 434);
+    // The count is a figure the agent may repeat.
+    let draft = json!({ "text": "Die Familie hält 434 Positionen." });
+    let checked = ask(&mut g, Tool::VerifyClaims, &draft);
+    assert_eq!(checked["unsupported"], json!([]), "{checked}");
     assert_eq!(whole["held"], 434);
     assert_eq!(sum, cents(&whole["holdings"]));
 

@@ -905,6 +905,9 @@ impl Gateway {
         }
         let figures = [cash, holdings, cash + holdings].map(|m| Money::from_minor(m, base));
         self.session.facts.extend(figures.map(Fact::from));
+        self.session
+            .facts
+            .extend(i64::try_from(count).map(Fact::from));
         Ok(json!({
             "nav": amount(figures[2]), "cash": amount(figures[0]),
             "holdings": amount(figures[1]), "currency": base.code(),
