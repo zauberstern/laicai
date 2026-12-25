@@ -1,4 +1,4 @@
-# NNNN: A ring of funds is solved
+# 0045: A ring of funds is solved
 
 Status: accepted (2026-12-25), and built.
 
@@ -65,7 +65,20 @@ does it without giving up an exact answer.
    start and says which funds, since any choice between the two would be
    an exposure nobody filed.
 
-RESULTS
+## What it was held against
+
+The rules were written down before the code, and 27 of the 28 quarters
+were opened after it was reviewed. A second program that shares no code,
+in Python with fractions, worked out all 199,120,186 lines of the public
+fund filings from 2019 Q4 to 2026 Q3, and six graphs with rings of up to
+three hundred funds planted among real ones. No line differs. The times,
+and where laicai loses, are in [Benchmarks](../BENCHMARKS.md#funds-that-hold-each-other).
+
+SciPy came within a third of the first version that worked, so the whole
+flattening was gone over: weights in half the memory, totals read back
+through a bitmap and not a sort, funds that hold no fund copied and not
+added up, and the constituents looked up on every core. Graphs without
+rings gain the same.
 
 ## What it does not do
 
@@ -77,7 +90,7 @@ RESULTS
   0.15 s for a hundred, 15 s and 300 MB for three hundred, and the memory
   grows with the cube. No size is refused, so an office with thousands
   of funds that hold each other alike would run out.
-  RINGSIZES
+  The longest ring in seven years of filings has four funds.
 - **Each fund is rounded before the funds that hold it see it,** as
   before, so a line at the end of a chain can be a part per billion or
   so from the one with no rounding on the way. That is the price of

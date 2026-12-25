@@ -218,7 +218,7 @@ swapping the semiring.
 Funds may hold each other, and then there is no such order. A ring of
 them is taken as one step: what its funds hold in the end is the solution
 of a small linear system, found exactly and rounded once ([decision
-NNNN](../decisions/NNNN-a-ring-of-funds-is-solved.md)).
+0045](../decisions/0045-a-ring-of-funds-is-solved.md)).
 
 Exactness takes care. A fund's weights may sum to less than one (cash,
 derivatives, unknowns); the remainder goes to an explicit `UNMAPPED`

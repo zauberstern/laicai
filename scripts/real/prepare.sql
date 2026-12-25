@@ -49,7 +49,7 @@ create temp table edge as
   left join issuer i on i.key = h.key;
 
 -- Funds that hold each other. laicai looks through them
--- (docs/decisions, "A ring of funds is solved"), and scripts/real/rings.py
+-- (docs/decisions/0045), and scripts/real/rings.py
 -- races it on the filings as they are. The race in run.py asks engines that
 -- follow a path to its end, so for it the smaller stake of two funds that
 -- hold each other is left out, and reported.

@@ -7,6 +7,7 @@
     rings.py harm    <old nport> <prepared> <rounds> <out.json>
     rings.py error   <prepared> ...              how far each engine is off
     rings.py correct <prepared> <funds> <seed>   one filing corrected
+    rings.py report  <race.json> ...             docs/bench/rings.json
 
 `<prepared>` is a directory prepare.sql wrote; `edges-as-filed.tsv` in it
 still has the rings. Run with duckdb, psycopg, numpy and scipy:
@@ -398,6 +399,39 @@ def race(out, rounds, directories):
         pathlib.Path(out).write_text(json.dumps(report))
 
 
+def report(files):
+    """Each race's medians, ratios with their 95% bootstrap intervals, and
+    exact Mann-Whitney p-values corrected by Holm over every comparison
+    there would be if no engine had been left out."""
+    sys.path.insert(0, str(ROOT / "scripts" / "real"))
+    from report import OUT, machine, mann_whitney, ratio
+
+    draw = random.Random(1)
+    races = {}
+    for file in files:
+        races |= json.loads(pathlib.Path(file).read_text())
+    out, tests = {}, []
+    for where, entry in races.items():
+        ours = entry["ns"]["laicai"]
+        rows = out[where] = {"laicai": {"median_ns": round(statistics.median(ours))}}
+        for rival in RIVALS:
+            theirs = entry["ns"].get(rival.name)
+            if not theirs:
+                rows[rival.name] = {"over_s": LIMIT}
+                continue
+            row = {"median_ns": round(statistics.median(theirs)), "way": entry["way"][rival.name]}
+            row["times"], row["times_low"], row["times_high"] = (round(x, 2) for x in ratio(theirs, ours, draw))
+            rows[rival.name] = row
+            tests.append((mann_whitney(theirs, ours), len(tests), row))
+    corrected = 0
+    for at, (p, _, row) in enumerate(sorted(tests, key=lambda test: test[:2])):
+        corrected = max(corrected, min(1, p * (len(races) * len(RIVALS) - at)))
+        row["p_holm"] = corrected
+    versions = next(iter(races.values()))["versions"]
+    whole = {"machine": machine(), "versions": versions, "races": out}
+    (OUT / "rings.json").write_text(json.dumps(whole, indent=1, sort_keys=True) + "\n")
+
+
 def harm(old, directory, rounds, out):
     """Old and new by turns on the quarter with its ring cut, by the example
     both have. It asks for the clients too, so clients.py has to have run."""
@@ -488,11 +522,13 @@ def error(directories):
 
 
 def main(what, *args):
-    if what != "plant":
+    if what not in ("plant", "report"):
         subprocess.run(["cargo", "build", "--quiet", "--release", "-p", "laicai-lens", "--examples"], cwd=ROOT, check=True)
     path = lambda arg: pathlib.Path(arg).resolve()
     if what == "plant":
         plant(path(args[0]), path(args[1]), int(args[2]))
+    elif what == "report":
+        report(args)
     elif what == "exact":
         exact([path(arg) for arg in args])
     elif what == "race":
