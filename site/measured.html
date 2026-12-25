@@ -101,6 +101,21 @@
   </div>
 </section>
 
+<section id="gym">
+  <div class="narrow">
+    <h2>A place for agents to practise</h2>
+    <p><code>laicai gym</code> puts agents among the orders of a recorded day. Their orders wait their turn in the same order book, they pay the venue's fee, and their score is the money in their accounts once everything is closed. On four cores and no graphics card, one market maker trains at 21,821 steps a second. On JaxMARL-HFT, with the same markets, inputs, network and settings, it trains at 1,063. That makes laicai 20.7 times as fast (19.7 to 21.6, over ten rounds). JaxMARL-HFT is built for graphics cards. We have not raced it on one, and expect to lose there.</p>
+    <p>Then twenty days that no agent had seen, opened once. Agents trained to buy or sell 1,000 shares in two minutes did it $7.96 a game cheaper than leaving it all to the last second (5.18 to 11.13), averaged over ten networks and with fees paid.</p>
+  </div>
+</section>
+
+<section class="lost">
+  <div class="narrow">
+    <h2>What the agents did not learn</h2>
+    <p>A plain schedule, a tenth every twelve seconds, is still $3.70 a game better than the trained agents (1.70 to 6.06). And nobody made money by making a market: seven networks of ten learned not to quote at all, and the three that did quote lost about $20 a game. The recorded orders do not react to an agent, so even a good score here would not promise one on a live market.</p>
+  </div>
+</section>
+
 <section class="lost">
   <div class="narrow">
     <h2>A round it loses</h2>
@@ -180,7 +195,7 @@ scripts/race-market/run.py days/*.ops --out wide.jsonl &amp;&amp; scripts/race-m
 
 <footer>
   <img src="assets/brand/mark-256.png" width="40" height="40" alt="">
-  <p>© 2026 Kartik (<a href="https://github.com/zauberstern">zauberstern</a>). Licensed under the <a href="https://github.com/zauberstern/laicai/blob/main/LICENSE">Apache License 2.0</a>. Data: SEC Form N-PORT (public domain); trades from Polymarket-v1 by TimeSeventeen (CC BY-NC 4.0), none of them reproduced here.</p>
+  <p>© 2026 Kartik (<a href="https://github.com/zauberstern">zauberstern</a>). Licensed under the <a href="https://github.com/zauberstern/laicai/blob/main/LICENSE">Apache License 2.0</a>. Data: SEC Form N-PORT (public domain); trades from Polymarket-v1 by TimeSeventeen (CC BY-NC 4.0); order book changes from openmarket-btc-polymarket by gregyoung14 (Apache 2.0); none of them reproduced here.</p>
 </footer>
 
 </body>
