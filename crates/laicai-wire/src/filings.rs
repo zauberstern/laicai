@@ -20,6 +20,8 @@
 //!
 //! A file is read whole or not at all, and the reason names the line.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use laicai_core::Ppb;
 
 use crate::prices::{NO_ISIN, day, isin_of, lines, parted_by, pointed};
@@ -62,6 +64,10 @@ pub fn read(text: &str) -> Result<Vec<Filing>, String> {
         .and_then(|(_, first)| parted_by(first, &COLUMNS))
         .ok_or("a file of what funds hold begins with the line `date;fund;isin;weight`")?;
     let mut filings: Vec<Filing> = Vec::new();
+    // Where each fund's filing is, and what it has lines for. A fund may
+    // have tens of thousands.
+    let mut places: BTreeMap<String, usize> = BTreeMap::new();
+    let mut held: Vec<(BTreeSet<String>, i64)> = Vec::new();
     for (line, written) in lines {
         let wrong = |what: &str| format!("line {line}: {what}");
         let fields: Vec<&str> = written.split(by).map(str::trim).collect();
@@ -77,26 +83,26 @@ pub fn read(text: &str) -> Result<Vec<Filing>, String> {
             .ok_or_else(|| {
                 wrong("a weight is a share of the fund from 0 to 1, with at most nine decimals")
             })?;
-        let at = filings.iter().position(|filing| filing.fund == fund);
-        let filing = if let Some(at) = at {
-            &mut filings[at]
-        } else {
+        let at = *places.entry(fund.clone()).or_insert(filings.len());
+        if at == filings.len() {
             filings.push(Filing {
                 line,
                 date,
                 fund,
                 holds: Vec::new(),
             });
-            filings.last_mut().expect("just put there")
-        };
+            held.push((BTreeSet::new(), 0));
+        }
+        let (filing, (securities, total)) = (&mut filings[at], &mut held[at]);
         if filing.date != date {
             return Err(wrong("the fund has a line for another day"));
         }
-        if filing.holds.iter().any(|(held, _)| *held == isin) {
+        if !securities.insert(isin.clone()) {
             return Err(wrong("the fund has another line for the same security"));
         }
         filing.holds.push((isin, weight));
-        if filing.holds.iter().map(|(_, w)| w.0).sum::<i64>() > Ppb::ONE.0 {
+        *total += weight.0;
+        if *total > Ppb::ONE.0 {
             return Err(wrong("the fund's weights come to more than all of it"));
         }
     }

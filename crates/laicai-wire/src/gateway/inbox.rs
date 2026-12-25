@@ -193,8 +193,8 @@ impl Gateway {
     }
 
     /// Takes `text`, a file of what funds hold, in place of what those
-    /// funds held, except where that is of a later day. The same file handed in again is recognised and changes
-    /// nothing.
+    /// funds held, except where that is of a later day. The same file handed
+    /// in again is recognised and changes nothing.
     ///
     /// # Errors
     ///
@@ -629,8 +629,9 @@ pub(super) const PRICES: &[u8] = b"prices";
 /// What kind of log entry a file of what funds hold leaves.
 pub(super) const FILINGS: &[u8] = b"filings";
 
-/// Whose log entry a file of prices is, or of what funds hold: no client's. The kind of an entry
-/// is part of its key, so a client with this number loses nothing by it.
+/// Whose log entry a file of prices is, or of what funds hold: no client's.
+/// The kind of an entry is part of its key, so a client with this number
+/// loses nothing by it.
 const OFFICE: CellId = CellId(0);
 
 fn digest_of(text: &str) -> Digest {
