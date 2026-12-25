@@ -37,6 +37,7 @@ we raced it, on other people's data, and kept every result:
 | **4 times TigerBeetle's pace** | and 6 times SQLite's and PostgreSQL's, posting ten million real stablecoin payments, each batch on the disk before it counts |
 | **8, 17 and 33 times sooner** | than SQLite, DuckDB and PostgreSQL to say what a client owns inside their funds, on a quarter of the SEC's real filings |
 | **1.5 times exchange-core** | settling every trade of 71 real days of Polymarket, 55.6 million orders, with a writer for each of four cores; the order book alone is 15 times lobster and 27 times orderbook-rs |
+| **21 times JaxMARL-HFT's pace** | training a trading agent on recorded markets, on a processor with no graphics card; JaxMARL-HFT is built for graphics cards, and there we have not raced it |
 | **58 µs** | from an agent's question to a signed receipt, at the median, with policy and log entry included |
 | **0 broken promises** | in a thousand simulated offices: 781,859 tool calls, 26,067 disk faults |
 | **24 of 24 attacks stopped** | from a poisoned memo to a notary keeping two histories; `laicai attacks` mounts them all |
@@ -349,6 +350,15 @@ transfer of every trade into a double-entry book and keeps it. It was
 level with `exchange-core` on this flow until an order that trades
 [stopped being held before it pays](docs/decisions/0038-an-order-that-trades-pays-directly.md).
 
+**The training ground, on recorded markets.** [`laicai gym`](extensions/gym)
+lets agents trade among the orders of a recorded day, in the same order
+book, with every trade and fee booked. With the same markets, inputs,
+network and settings, an agent trains 20.7 times as fast as on
+JaxMARL-HFT (19.7 to 21.6), on four cores and no graphics card. Over
+twenty days they had never seen, agents trained to buy or sell 1,000
+shares did it $7.96 a game cheaper than leaving it all to the last
+second (5.18 to 11.13), fees paid.
+
 **What an agent waits for.** Asking what a client is worth, from JSON in
 to signed receipt out, takes 58 µs at the median and 114 µs on the worst
 call in a thousand, on a shared four-core cloud machine: the middle of
@@ -361,7 +371,10 @@ market does two fifths of what `exchange-core` does over those 71 days,
 and a third on the biggest of them. It wins most of the small days only
 because a Java engine starts cold. And the four writers' lead narrows as
 the days grow: 1.5 times overall, 1.2 on the two largest days, raced
-thirteen times each. After those ten million payments SQLite is back
+thirteen times each. The trained agents still pay $3.70 a game more than a
+plain schedule that trades a tenth every twelve seconds, and
+[no agent made money by making a market](docs/BENCHMARKS.md#a-training-ground-for-agents):
+most learned not to quote. After those ten million payments SQLite is back
 from a crash in 2 milliseconds. laicai takes 6 seconds, because it replays
 its whole history, or 0.26 with `--history`, which keeps that on disk.
 **Both are the book alone.** `laicai serve` with an archive also holds its
