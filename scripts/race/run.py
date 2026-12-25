@@ -92,17 +92,16 @@ class Embedded:
         return sum(f.stat().st_blocks * 512 for f in self.dir.rglob("*") if f.is_file())
 
 
-def await_port(place):
+def await_server(family, place):
     """Waits until a server listens. The TigerBeetle client backs off between
     attempts to connect; that is its patience, and not the server's time to
     come up."""
-    host, port = place.split(":")
     while True:
-        try:
-            socket.create_connection((host, int(port))).close()
-            break
-        except ConnectionRefusedError:
-            time.sleep(0.001)
+        with socket.socket(family) as attempt:
+            try:
+                return attempt.connect(place)
+            except (ConnectionRefusedError, FileNotFoundError):
+                time.sleep(0.0001)
 
 
 class Served(Embedded):
@@ -110,11 +109,11 @@ class Served(Embedded):
 
     def __init__(self, directory):
         super().__init__("served", directory)
-        self.place, self.server = "127.0.0.1:3918", None
+        self.place, self.server = str(self.dir / "socket"), None
 
     def start(self):
-        self.server = subprocess.Popen([RACE, "serve", self.dir / "data", self.place.split(":")[1]])
-        await_port(self.place)
+        self.server = subprocess.Popen([RACE, "serve", self.dir / "data", self.place])
+        await_server(socket.AF_UNIX, self.place)
 
     def kill(self):
         self.server.kill()
@@ -141,7 +140,8 @@ class TigerBeetle(Embedded):
             stdout=subprocess.DEVNULL,
             stderr=open(self.dir / "log", "a"),
         )
-        await_port(self.place)
+        host, port = self.place.split(":")
+        await_server(socket.AF_INET, (host, int(port)))
 
     def kill(self):
         self.server.kill()
@@ -229,6 +229,7 @@ def round_of(engine, shape):
     back = race("reopen", engine.kind, engine.place, shape["accounts"])
     engine.kill()
     out["restart_ns"] = started + back["first_answer_ns"]
+    out["back_ns"] = started + back["back_ns"]
     out["memory_after_restart"] = back["memory"]
     out["statement_ns"] = back["statement_ns"]
     # Nothing of one engine's is on the disk while another runs.
