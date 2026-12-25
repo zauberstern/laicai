@@ -6,6 +6,34 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- `laicai_gym.teach` trains an agent that starts as a simple rule: every
+  other choice is tried at moments of games the rule plays, in a replay
+  of the very game, networks learn what each choice is worth, and the
+  agent leaves the rule only for a choice worth over $2 more than the
+  rule's own, and is kept only if it then beats the rule on days it was
+  not fitted on. On the twenty test days it does not beat TWAP ($0.78 a
+  game behind, 2.20 behind to 0.63 ahead), where PPO from nothing lost to
+  it by $3.70
+  ([0048](docs/decisions/0048-an-agent-starts-as-a-rule.md),
+  [benchmarks](docs/BENCHMARKS.md#starting-from-the-schedule)).
+- The settled market is faster on days of thousands of instruments: 1.25
+  times with four writers and 1.55 with one, over five days, and it holds
+  under half the memory. Four writers are now ahead of `exchange-core` on
+  the two days of 2026 they used to lose, and level with it on one of them
+  when it is configured for latency. With orders taken in rounds of
+  16,384 they are 1.55 times its default configuration and 1.82 times that
+  one, and ahead of both on each of the five days
+  ([benchmarks](docs/BENCHMARKS.md#when-a-day-has-thousands-of-markets)).
+  Over the busiest day of every month from 2022 to 2026 four threads are
+  2.07 times `exchange-core` where they were 1.52, and ahead on all 71
+  days where it was 69. One thread is 0.86 times it, and was 0.41
+  ([benchmarks](docs/BENCHMARKS.md#all-71-days-again)).
+  A transfer is kept in 64 bytes and every one is still there
+  ([0046](docs/decisions/0046-a-transfer-is-one-cache-line.md)).
+- In `laicai-book`, `Book::transfer`, `open_reservations`, `postings` and
+  `postings_of` give values where they gave references, because the book
+  no longer keeps those structs. Reading the whole history of a book in
+  memory takes two to seven times as long as it did.
 - The settled market is about a fifth faster with one writer, on a day of
   orders that the search for the change never saw. What it answers and
   writes is the same to the byte. `scripts/faster.py` is the judge that
@@ -71,7 +99,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   finished by the next. All twenty real days now clear, in one to five
   chains, where five did; the largest, 382,310 debts, goes through `laicai
   net` in fourteen seconds
-  ([0048](docs/decisions/0048-a-large-clearing-is-several-fair-ones.md)).
+  ([0049](docs/decisions/0049-a-large-clearing-is-several-fair-ones.md)).
   Promise C3 says so.
 - `laicai net` cancels debts that run in loops among the parties of a
   circle, with nobody paying or with the cash some of them offer. It

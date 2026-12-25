@@ -161,7 +161,7 @@ impl Circle {
 
     /// The transfer a debt was put into the book with, if there was one.
     #[must_use]
-    pub fn known<'a>(&self, book: &'a Book, number: u64) -> Option<&'a Transfer> {
+    pub fn known(&self, book: &Book, number: u64) -> Option<Transfer> {
         book.transfer(self.debt_id(number))
     }
 
@@ -188,7 +188,7 @@ impl Circle {
             if t.code != code::DEBT || !chart::of(self.cell).contains(&t.debit) {
                 continue;
             }
-            let debt = self.read(t).ok_or(Broken::Reservation(t.id))?;
+            let debt = self.read(&t).ok_or(Broken::Reservation(t.id))?;
             if open.insert(debt.number, (debt, t.id)).is_some() {
                 return Err(Broken::Twice(debt.number));
             }

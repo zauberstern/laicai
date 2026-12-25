@@ -94,9 +94,9 @@ fn end(heard: &mut Heard) {
     book.check().expect("the book holds together");
     let all: Vec<Account> = book.accounts().cloned().collect();
     let some = AccountId(all.get(all.len() / 3).map_or(1, |a| a.id.0));
-    let thread: Vec<_> = book.postings_of(some).copied().collect();
+    let thread: Vec<_> = book.postings_of(some).collect();
     let past = book.credit_balance_as_of(some, DAY, book.clock() / 2);
-    let open: Vec<Transfer> = book.open_reservations().into_iter().cloned().collect();
+    let open: Vec<Transfer> = book.open_reservations();
     let digest = book.digest();
     let count = (book.clock(), book.recorded(), book.postings().len());
     heard.said.hear(&digest.0);

@@ -29,9 +29,10 @@ use std::thread::JoinHandle;
 
 use laicai_core::{Digest, TransferId};
 
-use crate::book::{Book, Held, Settled};
+use crate::book::{Book, Held};
 use crate::journal::Mark;
 use crate::model::{Account, Transfer};
+use crate::stretch::Settled;
 use crate::table::cores;
 use cache::Cache;
 use checkpoint::{Begin, Checkpoint};
@@ -430,7 +431,7 @@ impl Store {
 
     fn is_full(&self, book: &Book) -> bool {
         let recent = book.recent();
-        let settled = recent.transfers.len() - recent.held;
+        let settled = recent.len() - recent.held;
         settled.max(book.touched() / 2) >= self.sizes.stretch
     }
 
@@ -463,7 +464,7 @@ impl Store {
         let digest = Checkpoint {
             mark,
             clock: frozen.clock,
-            recorded: frozen.segment.base + frozen.segment.postings().len() as u64,
+            recorded: frozen.segment.recorded(),
             most: self.most,
             next: self.next,
             open: frozen.open.clone(),

@@ -1,4 +1,4 @@
-# 0048: A large clearing is several chains, each of whole loops
+# 0049: A large clearing is several chains, each of whole loops
 
 Status: accepted (2026-12-25), and built.
 

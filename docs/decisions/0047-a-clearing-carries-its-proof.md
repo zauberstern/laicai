@@ -1,7 +1,7 @@
 # 0047: A clearing carries its proof, and is one booking
 
 Status: accepted (2026-12-25), and built. The limit of one chain went
-with [0048](0048-a-large-clearing-is-several-fair-ones.md).
+with [0049](0049-a-large-clearing-is-several-fair-ones.md).
 
 Debts between companies, desks or funds of one family run in loops. What
 is on a loop can be cancelled with nobody paying anything. A person who

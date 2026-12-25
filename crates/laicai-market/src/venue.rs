@@ -437,7 +437,7 @@ impl Venue {
             } else {
                 continue;
             };
-            let order = read(&market, side, t).ok_or(Broken::Reservation(t.id))?;
+            let order = read(&market, side, &t).ok_or(Broken::Reservation(t.id))?;
             found.push((order, t.id));
         }
         // Oldest first: each then joins the back of its price, which is

@@ -454,9 +454,7 @@ pub fn still_open(book: &Book) -> BTreeMap<(CellId, u64), Vec<Transfer>> {
         let low = |bits: u128| u64::try_from(bits & u128::from(u64::MAX)).ok();
         let (cell, id) = (low(leg.id.0 >> 80), low(leg.id.0 >> 16));
         if let (Some(cell), Some(id)) = (cell.and_then(|c| u32::try_from(c).ok()), id) {
-            open.entry((CellId(cell), id))
-                .or_default()
-                .push(leg.clone());
+            open.entry((CellId(cell), id)).or_default().push(leg);
         }
     }
     open

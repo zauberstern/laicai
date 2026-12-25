@@ -264,7 +264,7 @@ impl Netting {
                 None => new.push(*debt),
                 // The book wrote on it when it was accepted, and no more.
                 Some(known)
-                    if *known
+                    if known
                         == Transfer {
                             timestamp: known.timestamp,
                             ..transfer
