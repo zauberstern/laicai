@@ -128,6 +128,19 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - `exposure` rounds its total once. It could be a cent away from
   `breakdown` for a client holding a fraction of a fund's unit.
 
+**Measured**
+
+- The market race on five more records: Hyperliquid's orders as they
+  were sent, Hyperliquid's fills, Kalshi's trades, a second record of
+  Polymarket and the record of its second exchange, 368 million orders
+  over 197 days and sessions.
+  The order book alone is never less than 12 times the other Rust
+  books on any of them. The settled market with four writers is 1.39 times
+  `exchange-core` on the real orders and 1.25 on Polymarket's second
+  exchange, level with it on the other fills, and behind it on the
+  largest days. `scripts/race-market` reads all five,
+  and `docs/BENCHMARKS.md` has every table.
+
 **Fixed**
 
 - A whole amount from 1900 to 2100 was taken for a year even with its

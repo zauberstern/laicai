@@ -40,7 +40,7 @@ comparisons**, and SQLite in 72 of 81.
 | **0.9 ms after a crash** | ten million payments in, laicai says what an account holds, running inside your own process with history on disk. SQLite needs 1.4 ms and PostgreSQL 14 seconds |
 | **8, 17 and 33 times sooner** | than SQLite, DuckDB and PostgreSQL to say what a client owns inside their funds, on a quarter of the SEC's real filings |
 | **1.3 times SciPy's pace** | and 2.8 times DuckDB's, looking through every American fund at once, funds that own each other included; 199 million lines checked by a second program, none different |
-| **1.5 times exchange-core** | settling every trade of 71 real days of Polymarket, 55.6 million orders, with a writer for each of four cores; the order book alone is 15 times lobster and 27 times orderbook-rs |
+| **12 times the next order book, or more** | over each of six real records of Polymarket, Kalshi and Hyperliquid, 424 million orders, and ahead of lobster and orderbook-rs on every one of 268 days and sessions; settling every trade as well, with a writer for each of four cores, it is 1.5 and 1.25 times exchange-core on Polymarket's two exchanges and 1.4 on Hyperliquid's real orders, and level with it or behind on three other records |
 | **21 times JaxMARL-HFT's pace** | training a trading agent on recorded markets, on a processor with no graphics card; JaxMARL-HFT is built for graphics cards, and there we have not raced it |
 | **58 µs** | from an agent's question to a signed receipt, at the median, with policy and log entry included |
 | **0 broken promises** | in a thousand simulated offices: 1,212,646 tool calls, 18,475 disk faults |
@@ -377,7 +377,33 @@ transfer of every trade into a double-entry book and keeps it. It was
 level with `exchange-core` on this flow until an order that trades
 [stopped being held before it pays](docs/decisions/0038-an-order-that-trades-pays-directly.md).
 
-It holds up when the trading crowds into a few contracts, too. On
+**Then five more records, none of them chosen for it.** Hyperliquid's
+orders as they were sent, Hyperliquid's fills, Kalshi's trades, a
+second party's record of Polymarket and the record of Polymarket's
+second exchange: 197 more days and sessions, 368 million orders, every
+engine held to the same trades. All five are reported, the ones that
+went against it too.
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md#the-orders-as-they-were-sent"><img src="docs/bench/race-market-l4.svg" alt="Orders a second over 66.0 million real orders and cancellations sent to Hyperliquid on two mornings of December 2025. Matching only: laicai's order book 15.9 million, lobster 1.3 million, orderbook-rs 783 thousand. Matching and settling: laicai with four writers 2.7 million, exchange-core 2.0 million, exchange-core configured for latency 1.9 million, laicai with one writer 1.4 million." width="720"></a>
+</p>
+
+| Times as fast | orders | order book, against lobster | against orderbook-rs | settled, four writers, against exchange-core |
+|---|---:|---:|---:|---:|
+| Hyperliquid, real orders and cancels | 66.0M | **12.4** | **20.3** | **1.39**, all 14 sessions |
+| Kalshi, every month since 2021 | 17.2M | **19.5** | **23.4** | 1.24, a tie on the large days |
+| Polymarket's second exchange, April to December 2026 | 52.9M | **18.8** | **22.6** | **1.25**, 17 of 18 days |
+| Polymarket in 2026, another party's record | 55.0M | lobster ran out of memory | **25.8** | 1.00, a tie |
+| Hyperliquid, fills of eleven venues | 177.0M | **233**, where it finished | **20.0** | 0.93, a tie; 0.71 on its own perpetuals |
+
+The order book alone was ahead of both other Rust books on every day
+either of them finished, 268 days and sessions over six records. The
+settled market leads on real order flow, where orders mostly rest and
+are cancelled, and on both of TimeSeventeen's records of Polymarket; on the other records of
+fills it is level, and on the largest days behind
+([all of it](docs/BENCHMARKS.md#five-more-records-none-of-them-chosen-for-laicai)).
+
+The loss on Hyperliquid's own perpetuals was then worked on. On
 Hyperliquid's perpetuals five contracts of about 185 are over half of a
 day. Threads now take whichever queue is longest, up to 65,536 orders at
 a time, and four real days, 26.9 million orders, settle **1.5 times** as
@@ -406,7 +432,12 @@ market does two fifths of what `exchange-core` does over those 71 days,
 and a third on the biggest of them. It wins most of the small days only
 because a Java engine starts cold. And the four writers' lead narrows as
 the days grow: 1.5 times overall, 1.2 on the two largest days, raced
-thirteen times each. The trained agents still pay $3.70 a game more than a
+thirteen times each. On other records of fills the lead is gone: four
+writers tie `exchange-core` on Kalshi's large days and on another
+party's fuller record of Polymarket in 2026, and did seven tenths of
+its work on Hyperliquid's own perpetuals, where a few contracts are
+most of a day, until threads took the longest queue; that is measured
+on four of those days so far and not on the other records. The trained agents still pay $3.70 a game more than a
 plain schedule that trades a tenth every twelve seconds, and
 [no agent made money by making a market](docs/BENCHMARKS.md#a-training-ground-for-agents):
 most learned not to quote.
