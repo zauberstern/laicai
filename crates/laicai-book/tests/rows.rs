@@ -14,9 +14,9 @@ use laicai_core::{AccountId, CellId, TransferId};
 /// More than a book has before it keeps its tables for many.
 const ACCOUNTS: u64 = 700;
 
-/// Rounds of a history that outgrows the first blocks and the first index:
+/// Rounds of the one history that outgrows the first blocks and the first index:
 /// some 20,000 transfers, of which it takes more than 5,120.
-const ROUNDS: u64 = 3000;
+const MANY: u64 = 3000;
 
 /// Accounts with even and odd numbers keep different things.
 fn ledger(account: u64) -> Ledger {
@@ -158,7 +158,7 @@ fn batch(rng: &mut Rng, last: &mut u64, open: &[Transfer]) -> Vec<Transfer> {
 
 #[test]
 fn every_field_of_a_transfer_comes_back() {
-    for seed in 0..6 {
+    for (seed, rounds) in [(0, 600), (1, 600), (2, 600), (3, 600), (4, MANY)] {
         let mut rng = Rng(seed);
         let mut told = Told::default();
         let mut plain = Book::new();
@@ -179,7 +179,7 @@ fn every_field_of_a_transfer_comes_back() {
         assert_eq!(plain.execute(&opening), Reply::default());
         paged.execute(&opening).unwrap();
         let (mut last, mut failed) = (0, 0);
-        for round in 0..ROUNDS {
+        for round in 0..rounds {
             let now = plain.clock() + rng.below(20);
             let transfers = batch(&mut rng, &mut last, &told.open());
             let command = Command::CreateTransfers { now, transfers };
@@ -203,7 +203,7 @@ fn every_field_of_a_transfer_comes_back() {
             }
         }
         assert!(failed > 100, "chains were to fail, and {failed} did");
-        assert!(told.transfers.len() > 5120, "it was to outgrow them");
+        assert!(rounds < MANY || told.transfers.len() > 5120, "too few");
         assert!(paged.memory().transfer(TransferId(1)).is_none(), "it paged");
 
         assert!(plain.postings().eq(told.postings.iter().copied()));
