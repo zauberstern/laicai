@@ -522,6 +522,41 @@ mod tests {
         }
     }
 
+    /// Two lines that part by less than the quick way can see, and the
+    /// later one is the larger: only by working both out is that known.
+    #[test]
+    fn a_doubt_too_fine_to_see_is_settled_by_working_it_out() {
+        let inside = vec![
+            0,
+            83_993_908,
+            39_414_002,
+            13_075_954,
+            138_098_702,
+            0,
+            94_611_097,
+            15_953_893,
+            130_225_127,
+            10_090_122,
+            0,
+            112_438_485,
+            18_252_353,
+            24_577_814,
+            109_061_981,
+            0,
+        ];
+        let halves = [
+            (431_758_067_599_624_360, 431_758_068_400_375_640),
+            (375_668_152_519_974_709, 375_668_155_480_025_291),
+            (373_623_133_653_294_388, 373_623_132_346_705_612),
+            (424_053_926_150_559_233, 424_053_925_849_440_767),
+        ];
+        let outside = halves.map(|(one, other)| vec![(0, one), (1, other)]);
+        let ring = Ring::new(inside, outside.into());
+        let meant = vec![(0, 499_999_999), (1, 500_000_001)];
+        assert_eq!(ring.to_the_end(0), meant);
+        assert_eq!(ring.solve(&mut Sums::new(2))[0], meant);
+    }
+
     #[test]
     fn a_ring_of_ordinary_funds_needs_the_exact_way_for_no_whole_fund() {
         let raw = vec![(vec![300_000_000; 9], vec![(1, 7), (2, 90_000_001)]); 5];

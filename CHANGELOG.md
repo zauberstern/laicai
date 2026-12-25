@@ -6,6 +6,15 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- Funds that hold each other are looked through. They used to be refused;
+  now what each of them holds in the end is solved for exactly, whatever
+  the length of the ring, and `exposure`, `breakdown`, `check_trade` and
+  `overview` name such funds under `funds_holding_each_other`. Only funds
+  that hold nothing but each other are still refused, by name.
+- What funds hold can be filed while the server runs: a file of
+  `date;fund;isin;weight` in `serve --inbox` replaces what those funds
+  held, works out again only what depends on them, and is in the signed
+  log, so a restart and `reproduce` have it.
 - `extensions/duckdb` is a DuckDB extension that reads a journal, and
   the settled history beside it, where they lie: `laicai.journal`,
   `laicai.accounts`, `laicai.transfers` and `laicai.postings` are
