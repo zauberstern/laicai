@@ -50,10 +50,12 @@ fn enter(book: &mut Book, transfers: Vec<Transfer>) -> Reply {
 fn book(parties: u32, debts: &[Owed]) -> Book {
     let mut book = Book::new();
     let all: Vec<u32> = (1..=parties).collect();
-    let admit = CIRCLE.admit(&book, 1, &all).unwrap();
-    assert_eq!(book.execute(&admit), Reply::default());
-    let debts = debts.iter().map(|d| CIRCLE.owe(d)).collect();
-    assert_eq!(enter(&mut book, debts), Reply::default());
+    for command in CIRCLE.admit(&book, 1, &all) {
+        assert_eq!(book.execute(&command), Reply::default());
+    }
+    for command in CIRCLE.enter(&book, 1, debts) {
+        assert_eq!(book.execute(&command), Reply::default());
+    }
     book
 }
 
@@ -330,6 +332,25 @@ fn the_longest_clearing_fits_the_journal_and_one_longer_is_not_proposed() {
     let longer = book(2 * most + 2, &pairs(most + 1));
     let refused = propose(&longer, &[]);
     assert_eq!(refused, Err(NotProposed::TooLong(MAX_CHAIN + 5)));
+}
+
+#[test]
+fn a_circle_larger_than_a_frame_of_the_journal_gets_in() {
+    let (mut books, _) = DurableBook::open(MemStorage::default()).unwrap();
+    let all: Vec<u32> = (1..=160_000).collect();
+    let debts: Vec<Owed> = (1..=80_000)
+        .map(|n| owed(n.into(), n, n + 1, u64::from(n)))
+        .collect();
+    let mut commands = CIRCLE.admit(books.book(), 1, &all);
+    for command in &commands {
+        assert_eq!(books.submit(command).unwrap(), Reply::default());
+    }
+    commands = CIRCLE.enter(books.book(), 1, &debts);
+    for command in &commands {
+        assert_eq!(books.submit(command).unwrap(), Reply::default());
+    }
+    assert_eq!(open(books.book()), debts);
+    assert_eq!(CIRCLE.admit(books.book(), 1, &all), []);
 }
 
 proptest! {

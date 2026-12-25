@@ -1,16 +1,19 @@
 //! laicai's side of the netting race: reads a graph, then clears it once
 //! for every line on standard input and says how long that took.
 //!
-//!     race-netting <graph> [--trimmed <out>]
+//!     race-netting <graph> [--trimmed <out> | --worth]
 //!
 //! A graph is `nodes`, `arcs` (u32), then debtor, creditor (u32) and amount
 //! (u64) for each arc, little-endian. `--trimmed` writes the part of it that
 //! is on loops, for the rivals to be given too, and stops.
+//! `--worth` says what a clearing comes to: how many transfers it would take
+//! in a book, and how much more is cancelled if everybody who owes more than
+//! they are owed brings a tenth of the difference in cash.
 
 use std::io::{BufRead, Write};
 use std::time::Instant;
 
-use laicai_gate::netting::{Debt, clear, verify};
+use laicai_gate::netting::{Debt, Purse, clear, verify};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -29,6 +32,9 @@ fn main() {
         .collect();
     if args.get(2).is_some_and(|a| a == "--trimmed") {
         return trimmed(nodes, &debts, &args[3]);
+    }
+    if args.get(2).is_some_and(|a| a == "--worth") {
+        return worth(nodes, &debts);
     }
     let out = std::io::stdout();
     for line in std::io::stdin().lock().lines() {
@@ -49,6 +55,38 @@ fn main() {
         .unwrap();
         out.lock().flush().unwrap();
     }
+}
+
+fn worth(nodes: u32, debts: &[Debt]) {
+    let clearing = clear(nodes, debts, &[]).expect("cleared");
+    let total = verify(nodes, debts, &[], &clearing).expect("proven");
+    let mut net = vec![0i64; nodes as usize];
+    let mut takes_part = vec![false; nodes as usize];
+    let mut transfers = 0;
+    for (d, cancelled) in debts.iter().zip(&clearing.cleared) {
+        net[d.from as usize] += i64::try_from(d.amount).unwrap();
+        net[d.to as usize] -= i64::try_from(d.amount).unwrap();
+        if *cancelled > 0 {
+            transfers += 1 + usize::from(*cancelled < d.amount);
+            takes_part[d.from as usize] = true;
+        }
+    }
+    // Whoever is let off lets somebody off, so the debtors are everybody.
+    transfers += takes_part.iter().filter(|t| **t).count();
+    let purses: Vec<Purse> = (0..)
+        .zip(&net)
+        .filter(|(_, net)| **net >= 10)
+        .map(|(party, net)| Purse {
+            party,
+            cash: net.unsigned_abs() / 10,
+        })
+        .collect();
+    let paid = clear(nodes, debts, &purses).expect("cleared");
+    let paid = verify(nodes, debts, &purses, &paid).expect("proven");
+    println!(
+        "{} {transfers} {} {}",
+        total.cleared, paid.cleared, paid.cash
+    );
 }
 
 fn trimmed(nodes: u32, debts: &[Debt], out: &str) {

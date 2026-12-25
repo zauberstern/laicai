@@ -366,6 +366,29 @@ fn a_file_of_debts_is_taken_whole_and_once() {
 }
 
 #[test]
+fn more_debts_than_one_command_holds_are_taken_and_cleared() {
+    let dir = room("many");
+    let file = dir.join("debts");
+    // Round and round the five, 21,000 debts of nearly the same amount.
+    let lines = (0..21_000).map(|n| {
+        let (from, to) = (n % 5 + 1, (n + 1) % 5 + 1);
+        let number = n + 1;
+        format!(
+            r#"{{"debt": {number}, "from": {from}, "to": {to}, "amount": "{from}.00", "since": "2026-12-01"}}"#
+        )
+    });
+    std::fs::write(&file, lines.collect::<Vec<_>>().join("\n")).unwrap();
+    let file = file.to_str().unwrap();
+    let lines = net(&dir, &["--debts", file, "--propose", "--token", &agent()]);
+    assert_eq!(lines[0]["new_debts"], 21_000);
+    // Party 1 owes the least: 4,200 times one.
+    assert_eq!(lines[1]["cancelled"], "21000.00");
+    approve(&dir);
+    assert_eq!(net(&dir, &["--debts", file])[0]["new_debts"], 0);
+    assert_eq!(net(&dir, &["--show"])[0]["owed"], "42000.00");
+}
+
+#[test]
 fn an_edited_archive_is_refused() {
     let dir = room("edited");
     net(&dir, &["--debts", DEBTS, "--propose", "--token", &agent()]);

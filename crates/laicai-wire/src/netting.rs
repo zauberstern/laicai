@@ -15,7 +15,7 @@
 use std::collections::BTreeMap;
 
 use ed25519_dalek::VerifyingKey;
-use laicai_book::{Book, Command, Reply, Transfer, journal};
+use laicai_book::{Book, Command, Reply, Transfer};
 use laicai_core::{CellId, Currency, Digest, Domain, Money, canon};
 use laicai_flow::{Actor, Policy};
 use laicai_gate::netting::circle::{self, Approved, Circle, NotApproved, Owed, Proposal, Side};
@@ -25,9 +25,6 @@ use laicai_seal::{Log, Notary};
 use serde_json::{Value, json};
 
 use crate::gateway::receipt_json;
-
-/// How many debts go into the journal in one command.
-const BATCH: usize = 10_000;
 
 /// Who is in a circle, and what they owe each other in.
 #[derive(Clone, Debug)]
@@ -210,9 +207,9 @@ impl Netting {
         circle.check(book).map_err(unsound)
     }
 
-    /// The command that lets in the parties `book` does not have, if any.
+    /// The commands that let in the parties `book` does not have, if any.
     #[must_use]
-    pub fn admit(&self, book: &Book, now: u64) -> Option<Command> {
+    pub fn admit(&self, book: &Book, now: u64) -> Vec<Command> {
         let parties: Vec<u32> = self.members.names.keys().copied().collect();
         self.members.circle.admit(book, now, &parties)
     }
@@ -255,7 +252,7 @@ impl Netting {
         for debt in pile.0.values() {
             let transfer = circle.owe(debt);
             match circle.known(book, debt.number) {
-                None => new.push(transfer),
+                None => new.push(*debt),
                 // The book wrote on it when it was accepted, and no more.
                 Some(known)
                     if *known
@@ -271,12 +268,7 @@ impl Netting {
                 }
             }
         }
-        let now = now.max(book.clock());
-        let batch = |some: &[Transfer]| Command::CreateTransfers {
-            now,
-            transfers: some.to_vec(),
-        };
-        let batches: Vec<Command> = new.chunks(BATCH).map(batch).collect();
+        let batches = circle.enter(book, now, &new);
         // On a copy first, so that they are all taken in or none is.
         let mut trial = book.clone();
         if batches.iter().any(|b| trial.execute(b) != Reply::default()) {
@@ -304,7 +296,7 @@ impl Netting {
         let proposal = circle.propose(policy, book, by, cash);
         let proposal = proposal.map_err(|e| format!("not proposed: {e}"))?;
         let number = self.proposals.len() + 1;
-        let c = &proposal.clearing;
+        let (c, mark) = (&proposal.clearing, proposal.digest());
         let (role, name) = named(&proposal.by);
         let debt = |d: &Owed| json!([d.number, d.from, d.to, d.amount, d.since]);
         let event = json!({
@@ -314,9 +306,9 @@ impl Netting {
             "cash": proposal.cash, "cancelled": c.cleared, "paid": c.paid,
             "received": c.received, "levels": c.certificate.levels,
             "raised": c.certificate.raised, "outside": c.certificate.outside,
-            "digest": proposal.digest().to_hex(),
+            "digest": mark.to_hex(),
         });
-        let bytes = self.record(&[(key(&proposal, "proposed"), event)], now);
+        let bytes = self.record(&[(key(&mark, "proposed"), event)], now);
         self.proposals.push(Recorded {
             proposal,
             fate: Fate::Waiting,
@@ -345,10 +337,11 @@ impl Netting {
             return Err(format!("proposal {number} has been decided"));
         }
         let proposal = recorded.proposal.clone();
+        let mark = proposal.digest();
         let (role, name) = named(by);
         let mut event = json!({
             "event": "netting_decided", "proposal": number, "at": now, role: name,
-            "cell": proposal.circle.cell.0, "digest": proposal.digest().to_hex(),
+            "cell": proposal.circle.cell.0, "digest": mark.to_hex(),
         });
         // Turning one down asks for the same standing as letting it through.
         let ready = match circle::approve(policy, book, proposal.clone(), by) {
@@ -358,7 +351,7 @@ impl Netting {
                 event["because"] = json!(because);
                 let why = NotApproved::Denied(because);
                 return Ok(Decided {
-                    archive: self.record(&[(key(&proposal, "denied"), event)], now),
+                    archive: self.record(&[(key(&mark, "denied"), event)], now),
                     outcome: Err(format!("not allowed: {why}")),
                 });
             }
@@ -369,7 +362,7 @@ impl Netting {
             event["decision"] = json!("declined");
             self.proposals[number - 1].fate = Fate::Declined;
             return Ok(Decided {
-                archive: self.record(&[(key(&proposal, "decided"), event)], now),
+                archive: self.record(&[(key(&mark, "decided"), event)], now),
                 outcome: Ok(None),
             });
         };
@@ -382,17 +375,14 @@ impl Netting {
             let first = reply.transfer_errors.first();
             return Err(format!("the book refuses it: {first:?}"));
         }
-        if journal::encode(&chain).len() > journal::MAX_FRAME {
-            return Err("it is too large to be booked at once".into());
-        }
         event["decision"] = json!("approved");
         event["effective"] = json!(date);
-        let mut events = vec![(key(&proposal, "decided"), event)];
+        let mut events = vec![(key(&mark, "decided"), event)];
         let first = self.log.len() + 1;
         let mut statements = BTreeMap::new();
         let all = statements_of(&proposal, number, &self.members);
         for (index, (party, statement)) in (first..).zip(all) {
-            events.push((statement_key(&proposal, party), statement.clone()));
+            events.push((statement_key(&mark, party), statement.clone()));
             statements.insert(party, (index, statement));
         }
         let recorded = &mut self.proposals[number - 1];
@@ -506,12 +496,12 @@ fn named(actor: &Actor) -> (&'static str, &str) {
     }
 }
 
-fn key(proposal: &Proposal, what: &str) -> Digest {
-    Domain::Netting.hash_parts(&[&proposal.digest().0, what.as_bytes()])
+fn key(mark: &Digest, what: &str) -> Digest {
+    Domain::Netting.hash_parts(&[&mark.0, what.as_bytes()])
 }
 
-fn statement_key(proposal: &Proposal, party: u32) -> Digest {
-    Domain::Netting.hash_parts(&[&proposal.digest().0, b"statement", &party.to_le_bytes()])
+fn statement_key(mark: &Digest, party: u32) -> Digest {
+    Domain::Netting.hash_parts(&[&mark.0, b"statement", &party.to_le_bytes()])
 }
 
 /// Takes one entry of the archive into account.

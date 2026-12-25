@@ -48,6 +48,9 @@ pub mod code {
 /// of the journal, or they could not be booked all or none.
 pub const MAX_CHAIN: usize = 70_000;
 
+/// How many accounts or debts go into the journal in one command.
+const BATCH: usize = 10_000;
+
 /// Who owes whom in one currency, in one cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Circle {
@@ -114,9 +117,10 @@ impl Circle {
         known && ledger && chart::of(self.cell).contains(&account.id)
     }
 
-    /// The accounts these parties need and `book` does not have, if any.
+    /// The commands that give these parties the accounts they need and
+    /// `book` does not have, if any.
     #[must_use]
-    pub fn admit(&self, book: &Book, now: u64, parties: &[u32]) -> Option<Command> {
+    pub fn admit(&self, book: &Book, now: u64, parties: &[u32]) -> Vec<Command> {
         let plain = |id, code| Account::new(id, self.cell, self.ledger(), code);
         let mut accounts = vec![plain(self.outside(), account::EXTERNAL)];
         for party in parties {
@@ -126,8 +130,19 @@ impl Circle {
             accounts.push(plain(self.owed(*party), code::OWED).non_negative());
         }
         accounts.retain(|a| book.account(a.id).is_none());
-        let now = now.max(book.clock());
-        (!accounts.is_empty()).then_some(Command::CreateAccounts { now, accounts })
+        batches(book, now, &accounts)
+            .map(|(now, accounts)| Command::CreateAccounts { now, accounts })
+            .collect()
+    }
+
+    /// The commands that put debts into the book, one after another; see
+    /// [`Circle::owe`].
+    #[must_use]
+    pub fn enter(&self, book: &Book, now: u64, debts: &[Owed]) -> Vec<Command> {
+        let transfers: Vec<Transfer> = debts.iter().map(|d| self.owe(d)).collect();
+        batches(book, now, &transfers)
+            .map(|(now, transfers)| Command::CreateTransfers { now, transfers })
+            .collect()
     }
 
     /// The transfer that puts a debt into the book. The book refuses a
@@ -588,6 +603,17 @@ impl Approved {
         let now = now.max(book.clock());
         Ok(Command::CreateTransfers { now, transfers })
     }
+}
+
+/// Rows in as many commands as the journal wants them in, and when each is.
+/// The book gives every row a tick of its own, so the next command is later
+/// by as many as the last one had.
+fn batches<T: Clone>(book: &Book, now: u64, rows: &[T]) -> impl Iterator<Item = (u64, Vec<T>)> {
+    let first = now.max(book.clock());
+    let later = (first..).step_by(BATCH);
+    later
+        .zip(rows.chunks(BATCH))
+        .map(|(now, some)| (now, some.to_vec()))
 }
 
 /// The id of one transfer of a clearing: nothing else has the digest.

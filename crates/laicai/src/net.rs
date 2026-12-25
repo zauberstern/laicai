@@ -231,8 +231,8 @@ fn open_books(netting: &Netting, path: &str) -> Read<DurableBook<FileStorage>> {
         submit(&mut books, clearing).map_err(|e| failed(&e))?;
         eprintln!("laicai: {path}: booked a clearing approved before the last run ended");
     }
-    if let Some(admit) = netting.admit(books.book(), now()) {
-        submit(&mut books, &admit).map_err(|e| failed(&e))?;
+    for admit in &netting.admit(books.book(), now()) {
+        submit(&mut books, admit).map_err(|e| failed(&e))?;
     }
     Ok(books)
 }

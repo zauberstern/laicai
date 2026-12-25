@@ -180,7 +180,24 @@ def report(root):
     print(f"\nclear of 1 in {wins} of {len(SIZES)} sizes")
 
 
+def worth(root):
+    """What a clearing comes to; not timed, so other work may go on beside it."""
+    build(root)
+    for size in SIZES:
+        rows = []
+        for day, _ in drawn():
+            gross = json.loads((root / day / "graphs.json").read_text())[size]["gross"]
+            ours = command(root, "laicai", root / day / f"{size}.graph")
+            said = subprocess.run([*ours, "--worth"], check=True, capture_output=True, text=True).stdout
+            cleared, transfers, with_cash, cash = map(int, said.split())
+            rows.append((transfers, 100 * cleared / gross, 100 * with_cash / gross, 100 * cash / gross))
+        transfers, alone, more, cash = map(list, zip(*rows))
+        middle = statistics.median
+        print(f"{size}: a clearing takes {middle(transfers):,.0f} transfers in the middle, {min(transfers):,} to {max(transfers):,}")
+        print(f"  cancelled {middle(alone):.1f}% with no cash, {middle(more):.1f}% with cash of {middle(cash):.1f}%")
+
+
 if __name__ == "__main__":
     what, root = sys.argv[1], pathlib.Path(sys.argv[2]).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    {"fetch": fetch, "race": race, "report": report}[what](root)
+    {"fetch": fetch, "race": race, "report": report, "worth": worth}[what](root)
