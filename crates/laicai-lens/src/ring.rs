@@ -26,7 +26,9 @@
 //!    digits in the mixed base those primes make (Garner).
 //!
 //! The work grows with the cube of the ring, which is of funds that hold
-//! each other and not of everything that holds one of them.
+//! each other and not of everything that holds one of them. Where a line is
+//! in doubt and the issuers are not held alike it grows with the fourth
+//! power: once through the ring for every two funds in it.
 
 use std::cmp::Reverse;
 
@@ -69,14 +71,14 @@ impl Ring {
     /// What each fund holds in the end. Something has to leave the ring.
     pub(crate) fn solve(&self, sums: &mut Sums<u128>) -> Vec<Leaves> {
         let visits = self.visits();
-        (0..self.size)
-            .map(|fund| {
-                visits
-                    .as_ref()
-                    .and_then(|v| self.lower_bounds(fund, &v[fund * self.size..], sums))
-                    .unwrap_or_else(|| self.to_the_end(fund))
-            })
-            .collect()
+        let found = (0..self.size).map(|fund| {
+            visits
+                .as_ref()
+                .and_then(|v| self.lower_bounds(&v[fund * self.size..], sums))
+                .unwrap_or_else(|| self.all_open())
+        });
+        let found = found.collect();
+        self.settle(found)
     }
 
     /// How often a euro put into each fund comes past each other one, a
@@ -109,7 +111,7 @@ impl Ring {
 
     /// One fund's lines from its visits, or `None` if those are too coarse
     /// to go by.
-    fn lower_bounds(&self, fund: usize, visits: &[u128], sums: &mut Sums<u128>) -> Option<Leaves> {
+    fn lower_bounds(&self, visits: &[u128], sums: &mut Sums<u128>) -> Option<Found> {
         for (held, times) in self.outside.iter().zip(visits) {
             let times = times >> (FINE - PLACES);
             for (slot, share) in held {
@@ -146,11 +148,18 @@ impl Ring {
             let least = turn[..left].iter().map(|at| lines[*at].rest).min()?;
             let sure = |at: &usize| lines[*at].rest > out + lacking;
             let doubtful = |at: &usize| !sure(at) && lines[*at].rest + lacking >= least;
-            let mut doubted: Vec<usize> = (0..lines.len()).filter(doubtful).collect();
+            let doubted: Vec<usize> = (0..lines.len()).filter(doubtful).collect();
             let certain: Vec<usize> = (0..lines.len()).filter(sure).collect();
             let places = left - certain.len();
-            if places < doubted.len() {
-                self.put_in_order(fund, &lines, &mut doubted);
+            if places < doubted.len() && !self.alike(&lines, &doubted) {
+                for at in &certain {
+                    lines[*at].share += 1;
+                }
+                return Some(Found {
+                    lines,
+                    doubted,
+                    places: Some(places),
+                });
             }
             for at in certain.iter().chain(&doubted[..places]) {
                 lines[*at].share += 1;
@@ -160,28 +169,20 @@ impl Ring {
                 line.share += 1;
             }
         }
-        Some(kept(lines.iter().map(|line| (line.slot, line.share))))
+        Some(Found {
+            lines,
+            doubted: Vec::new(),
+            places: Some(0),
+        })
     }
 
-    /// Puts `doubted` in the order their remainders truly have, the
-    /// largest first and equal ones by issuer.
-    fn put_in_order(&self, fund: usize, lines: &[Line], doubted: &mut Vec<usize>) {
-        let held: Vec<Vec<u64>> = doubted
-            .iter()
-            .map(|at| self.held(lines[*at].slot))
-            .collect();
-        // Mostly they are two lines of the same size in the same funds.
-        if held.windows(2).all(|two| two[0] == two[1]) {
-            return;
-        }
-        let exact = Exact::new(self, fund);
-        let mut keyed: Vec<_> = doubted
-            .iter()
-            .zip(&held)
-            .map(|(at, held)| (Reverse(exact.rest(held, lines[*at].share)), *at))
-            .collect();
-        keyed.sort_unstable();
-        *doubted = keyed.into_iter().map(|(_, at)| at).collect();
+    /// Whether the lines `doubted` are of issuers the ring holds alike:
+    /// the same share of each in every fund. Then they are equal, and go by
+    /// issuer. Mostly they are.
+    fn alike(&self, lines: &[Line], doubted: &[usize]) -> bool {
+        let mut held = doubted.iter().map(|at| self.held(lines[*at].slot));
+        let first = held.next();
+        held.all(|held| Some(held) == first)
     }
 
     /// What each fund of the ring holds of one issuer, outside the ring.
@@ -193,8 +194,8 @@ impl Ring {
         self.outside.iter().map(of).collect()
     }
 
-    /// One fund's lines with nothing approximate about any step.
-    fn to_the_end(&self, fund: usize) -> Leaves {
+    /// A fund's lines with nothing known of any but whose they are.
+    fn all_open(&self) -> Found {
         let mut slots: Vec<u32> = self
             .outside
             .iter()
@@ -203,23 +204,64 @@ impl Ring {
             .collect();
         slots.sort_unstable();
         slots.dedup();
-        let exact = Exact::new(self, fund);
-        let mut left = ONE;
-        let mut lines: Vec<(u32, u64)> = Vec::new();
-        let mut turn = Vec::new();
-        for (at, slot) in slots.into_iter().enumerate() {
-            let held = self.held(slot);
-            let share = exact.whole(&held);
-            left -= share;
-            turn.push((Reverse(exact.rest(&held, share)), at));
-            lines.push((slot, share));
+        let line = |slot| Line {
+            slot,
+            share: 0,
+            rest: 0,
+        };
+        Found {
+            doubted: (0..slots.len()).collect(),
+            lines: slots.into_iter().map(line).collect(),
+            places: None,
         }
-        turn.sort_unstable();
-        let left = usize::try_from(left).expect("less than one for each line");
-        for (_, at) in &turn[..left] {
-            lines[*at].1 += 1;
+    }
+
+    /// Settles what is in doubt, for all the ring's funds at once, by
+    /// working those lines out with nothing approximate about any step.
+    fn settle(&self, mut found: Vec<Found>) -> Vec<Leaves> {
+        let mut asked = Vec::new();
+        for (fund, found) in found.iter().enumerate() {
+            for at in &found.doubted {
+                asked.push((fund, self.held(found.lines[*at].slot)));
+            }
         }
-        kept(lines.into_iter())
+        if !asked.is_empty() {
+            let exact = Exact::new(self, &asked);
+            let mut worked_out = exact.lines.iter();
+            for found in &mut found {
+                let mut turn = Vec::with_capacity(found.doubted.len());
+                let mut left = ONE;
+                for (at, line) in found.doubted.iter().zip(&mut worked_out) {
+                    if found.places.is_none() {
+                        found.lines[*at].share = exact.whole_parts(line);
+                        left -= found.lines[*at].share;
+                    }
+                    turn.push((Reverse(exact.rest(line, found.lines[*at].share)), *at));
+                }
+                turn.sort_unstable();
+                let all = || usize::try_from(left).expect("less than one for each line");
+                for (_, at) in &turn[..found.places.unwrap_or_else(all)] {
+                    found.lines[*at].share += 1;
+                }
+            }
+        }
+        found.into_iter().map(Found::kept).collect()
+    }
+}
+
+/// One fund's lines, and which of them are not settled.
+struct Found {
+    lines: Vec<Line>,
+    /// Lines by place, in order, of which some are a part short.
+    doubted: Vec<usize>,
+    /// How many of those are. `None` if nothing is known of their shares.
+    places: Option<usize>,
+}
+
+impl Found {
+    fn kept(self) -> Leaves {
+        let lines = self.lines.into_iter().filter(|line| line.share != 0);
+        lines.map(|line| (line.slot, small(line.share))).collect()
     }
 }
 
@@ -230,13 +272,6 @@ struct Line {
     share: u64,
     /// What is left over, of [`PART`].
     rest: u128,
-}
-
-fn kept(lines: impl Iterator<Item = (u32, u64)>) -> Leaves {
-    lines
-        .filter(|(_, share)| *share != 0)
-        .map(|(slot, share)| (slot, small(share)))
-        .collect()
 }
 
 /// `1 + p + p² + …`, which is `1 / (1 - p)`, rounded down.
@@ -269,35 +304,36 @@ fn times(a: u128, b: u128) -> Option<u128> {
     Some(product).filter(|p| *p < MOST)
 }
 
-/// The solution for one fund, modulo several primes.
+/// Some of the ring's lines with nothing left out.
 ///
 /// With the ring written in whole numbers, `M = 10⁹ - W`, a line is
 /// `(y · b) / det M` for a row `y` of whole numbers, all positive. Both
-/// parts are below 10⁹ to the power of the ring's size and one, so primes
-/// whose product is larger hold all there is to know of them.
+/// parts are below 10⁹ to the power of the ring's size and one, so what
+/// they leave modulo primes whose product is larger is all there is to
+/// know of them. `M` is turned over once for each prime, whatever the
+/// number of funds and lines asked for.
 struct Exact {
-    primes: Vec<u64>,
-    /// What each prime's digit is multiplied by, in [`Exact::digits`].
-    lift: Vec<u64>,
-    /// `det M` by prime.
-    whole: Vec<u64>,
-    /// `y`, by prime.
-    row: Vec<Vec<u64>>,
+    primes: Vec<Prime>,
+    /// `det M`.
+    whole: Digits,
+    /// The numerators of the lines asked for.
+    lines: Vec<Digits>,
 }
 
-/// A whole number by its digits in the base the primes make, the largest
-/// first: such numbers compare as their digits do.
+/// A whole number by its digits in the base the primes make: the first is
+/// what it leaves over the first prime, the next counts that prime, and
+/// each one after counts the product of all before it.
 type Digits = Vec<u64>;
 
 impl Exact {
-    fn new(ring: &Ring, fund: usize) -> Exact {
+    /// `asked` is of funds, and what the ring's funds hold of an issuer.
+    fn new(ring: &Ring, asked: &[(usize, Vec<u64>)]) -> Exact {
         // 10⁹ < 2³⁰, and every prime used is above 2⁶¹.
         let enough = 30 * (ring.size + 1) / 61 + 1;
         let mut exact = Exact {
             primes: Vec::new(),
-            lift: Vec::new(),
             whole: Vec::new(),
-            row: Vec::new(),
+            lines: vec![Vec::with_capacity(enough); asked.len()],
         };
         let mut below = 1u64 << 62;
         while exact.primes.len() < enough {
@@ -305,49 +341,61 @@ impl Exact {
             if !is_prime(below) {
                 continue;
             }
+            let prime = Prime::new(below);
             // A prime that divides one of the pivots says nothing here.
             // There are few such, and the next one does as well.
-            let Some((whole, row)) = ring.modulo(fund, below) else {
+            let Some((whole, inverse)) = ring.modulo(&prime) else {
                 continue;
             };
-            let before = exact
-                .primes
-                .iter()
-                .fold(1, |all, p| mul(all, p % below, below));
-            exact.lift.push(inverse(before, below));
-            exact.primes.push(below);
-            exact.whole.push(whole);
-            exact.row.push(row);
+            // What each earlier digit counts, and what undoes the last.
+            let mut place = 1;
+            let mut places = Vec::with_capacity(exact.primes.len());
+            for earlier in &exact.primes {
+                places.push(prime.ready(place));
+                place = mul(place, earlier.p % below, below);
+            }
+            let lift = prime.ready(self::inverse(place, below));
+            let digit = |residue: u64, digits: &Digits| {
+                let earlier = digits.iter().zip(&places);
+                let so_far = earlier.fold(0, |sum, (digit, place)| {
+                    prime.add(sum, prime.mul(*digit, *place))
+                });
+                prime.mul(prime.add(residue, below - so_far), lift)
+            };
+            exact.whole.push(digit(whole, &exact.whole));
+            let row = |fund: usize| &inverse[fund * ring.size..(fund + 1) * ring.size];
+            let whole = prime.ready(whole);
+            for ((fund, held), digits) in asked.iter().zip(&mut exact.lines) {
+                let line = row(*fund)
+                    .iter()
+                    .zip(held)
+                    .filter(|(_, held)| **held != 0)
+                    .fold(0, |sum, (y, b)| prime.add(sum, prime.mul(*b, *y)));
+                digits.push(digit(prime.mul(line, whole), digits));
+            }
+            exact.primes.push(prime);
         }
         exact
     }
 
-    fn digits(&self, residue: impl Fn(usize) -> u64) -> Digits {
-        let mut digits: Digits = Vec::with_capacity(self.primes.len());
-        for (at, p) in self.primes.iter().enumerate() {
-            let (mut so_far, mut place) = (0, 1);
-            for (digit, prime) in digits.iter().zip(&self.primes) {
-                so_far = (so_far + mul(digit % p, place, *p)) % p;
-                place = mul(place, prime % p, *p);
-            }
-            digits.push(mul(residue(at) + p - so_far, self.lift[at], *p));
-        }
-        digits.reverse();
+    /// `share` times `det M`. The base has room for it.
+    fn times_whole(&self, share: u64) -> Digits {
+        let mut carry = 0;
+        let digits = self.whole.iter().zip(&self.primes);
+        let digits = digits.map(|(digit, prime)| {
+            let here = u128::from(*digit) * u128::from(share) + u128::from(carry);
+            let p = u128::from(prime.p);
+            carry = low(here / p);
+            low(here % p)
+        });
+        let digits = digits.collect();
+        debug_assert_eq!(carry, 0);
         digits
     }
 
-    /// The numerator of a line, modulo prime number `at`.
-    fn line(&self, held: &[u64], at: usize) -> u64 {
-        let p = self.primes[at];
-        let terms = held.iter().zip(&self.row[at]);
-        terms.fold(0, |sum, (b, y)| (sum + mul(b % p, *y, p)) % p)
-    }
-
     /// The whole parts per billion in a line.
-    fn whole(&self, held: &[u64]) -> u64 {
-        let line = self.digits(|at| self.line(held, at));
-        let reaches =
-            |share: u64| self.digits(|at| mul(share, self.whole[at], self.primes[at])) <= line;
+    fn whole_parts(&self, line: &Digits) -> u64 {
+        let reaches = |share| self.times_whole(share).iter().rev().le(line.iter().rev());
         let (mut low, mut high) = (0, ONE + 1);
         while high - low > 1 {
             let middle = low.midpoint(high);
@@ -360,63 +408,121 @@ impl Exact {
         low
     }
 
-    /// What a line has beyond `share` whole parts, which it does have.
-    fn rest(&self, held: &[u64], share: u64) -> Digits {
-        self.digits(|at| {
-            let p = self.primes[at];
-            (self.line(held, at) + p - mul(share, self.whole[at], p)) % p
-        })
+    /// What a line has beyond `share` whole parts, which it does have. The
+    /// largest digit is first, so that such numbers compare as their digits
+    /// do.
+    fn rest(&self, line: &Digits, share: u64) -> Digits {
+        let mut borrowed = 0;
+        let less = self.times_whole(share);
+        let digits = line.iter().zip(&less).zip(&self.primes);
+        let mut rest: Digits = digits
+            .map(|((digit, less), prime)| {
+                let less = less + borrowed;
+                borrowed = u64::from(*digit < less);
+                digit + borrowed * prime.p - less
+            })
+            .collect();
+        debug_assert_eq!(borrowed, 0);
+        rest.reverse();
+        rest
     }
 }
 
 impl Ring {
-    /// `det M` and `det M` times row `fund` of `M`'s inverse, modulo `p`.
-    /// `None` if `p` divides one of the pivots.
-    fn modulo(&self, fund: usize, p: u64) -> Option<(u64, Vec<u64>)> {
-        let n = self.size;
-        // Turned over, so that a row of the inverse is a column to solve for.
-        let mut m = vec![0; n * n];
-        for i in 0..n {
-            for j in 0..n {
-                let own = if i == j { ONE } else { 0 };
-                m[j * n + i] = (own + p - self.inside[i * n + j]) % p;
-            }
+    /// `det M` modulo a prime, and `M`'s inverse, [`Prime::ready`]. `None`
+    /// if the prime divides one of the pivots (Gauss and Jordan, in place).
+    fn modulo(&self, prime: &Prime) -> Option<(u64, Vec<u64>)> {
+        let (n, p) = (self.size, prime.p);
+        let mut m: Vec<u64> = self.inside.iter().map(|w| (p - w) % p).collect();
+        for k in 0..n {
+            m[k * n + k] = prime.add(m[k * n + k], ONE);
         }
-        let mut y = vec![0; n];
-        y[fund] = 1;
         let mut whole = 1;
+        let mut row = vec![0; n];
         for k in 0..n {
             let pivot = m[k * n + k];
             if pivot == 0 {
                 return None;
             }
             whole = mul(whole, pivot, p);
-            let by = inverse(pivot, p);
-            let (above, below) = m.split_at_mut((k + 1) * n);
-            let above = &mut above[k * n..];
-            above.iter_mut().skip(k).for_each(|x| *x = mul(*x, by, p));
-            y[k] = mul(y[k], by, p);
-            for (row, i) in below.chunks_mut(n).zip(k + 1..) {
-                let less = row[k];
+            let by = prime.ready(inverse(pivot, p));
+            row.copy_from_slice(&m[k * n..(k + 1) * n]);
+            row[k] = 1;
+            for x in &mut row {
+                *x = prime.mul(*x, by);
+            }
+            for (i, other) in m.chunks_mut(n).enumerate() {
+                if i == k {
+                    other.copy_from_slice(&row);
+                    continue;
+                }
+                let less = std::mem::replace(&mut other[k], 0);
                 if less == 0 {
                     continue;
                 }
-                for (x, from) in row.iter_mut().zip(&*above).skip(k) {
-                    *x = (*x + p - mul(less, *from, p)) % p;
+                let less = prime.ready(p - less);
+                for (x, from) in other.iter_mut().zip(&row) {
+                    *x = prime.add(*x, prime.mul(*from, less));
                 }
-                y[i] = (y[i] + p - mul(less, y[k], p)) % p;
             }
         }
-        for k in (0..n).rev() {
-            for i in 0..k {
-                y[i] = (y[i] + p - mul(m[i * n + k], y[k], p)) % p;
-            }
+        for x in &mut m {
+            *x = prime.ready(*x);
         }
-        for x in &mut y {
-            *x = mul(*x, whole, p);
-        }
-        Some((whole, y))
+        Some((whole, m))
     }
+}
+
+/// An odd prime below 2⁶², to multiply by the same numbers many times
+/// without dividing (Montgomery).
+struct Prime {
+    p: u64,
+    /// `-1 / p` modulo 2⁶⁴.
+    undo: u64,
+}
+
+impl Prime {
+    fn new(p: u64) -> Prime {
+        // Newton's iteration doubles the bits that are right, from three.
+        let one_over = (0..5).fold(p, |x, _| {
+            x.wrapping_mul(2u64.wrapping_sub(p.wrapping_mul(x)))
+        });
+        Prime {
+            p,
+            undo: one_over.wrapping_neg(),
+        }
+    }
+
+    /// `a` as [`Prime::mul`] wants the second of its two: times 2⁶⁴.
+    fn ready(&self, a: u64) -> u64 {
+        low((u128::from(a) << 64) % u128::from(self.p))
+    }
+
+    /// The product of `a`, below 2⁶², and what `ready` was made of.
+    #[inline]
+    fn mul(&self, a: u64, ready: u64) -> u64 {
+        const LOW: u128 = u64::MAX as u128;
+        let product = u128::from(a) * u128::from(ready);
+        let up = low(product & LOW).wrapping_mul(self.undo);
+        let sum = (product + u128::from(up) * u128::from(self.p)) >> 64;
+        self.once(low(sum))
+    }
+
+    #[inline]
+    fn add(&self, a: u64, b: u64) -> u64 {
+        self.once(a + b)
+    }
+
+    #[inline]
+    fn once(&self, a: u64) -> u64 {
+        if a >= self.p { a - self.p } else { a }
+    }
+}
+
+/// What is known to fit.
+#[inline]
+fn low(a: u128) -> u64 {
+    u64::try_from(a).expect("less than 2⁶⁴")
 }
 
 fn mul(a: u64, b: u64, p: u64) -> u64 {
@@ -467,8 +573,10 @@ fn is_prime(n: u64) -> bool {
 mod tests {
     use proptest::prelude::*;
 
+    use std::cmp::Reverse;
+
     use super::{ONE, Ring, is_prime};
-    use crate::graph::Sums;
+    use crate::graph::{Leaves, Sums};
 
     const SLOTS: u32 = 12;
 
@@ -502,6 +610,35 @@ mod tests {
         Ring::new(inside, outside)
     }
 
+    impl Ring {
+        /// Every line the exact way.
+        fn to_the_end(&self) -> Vec<Leaves> {
+            self.settle((0..self.size).map(|_| self.all_open()).collect())
+        }
+    }
+
+    /// Funds that hold each other alike and each something of its own: every
+    /// line but one is equal to every other and none is alike.
+    #[test]
+    fn a_ring_of_ties_is_settled_for_all_its_funds_at_once() {
+        let n: u32 = 60;
+        let inside = (0..n * n).map(|at| if at % (n + 1) == 0 { 0 } else { 10_000_000 });
+        let outside = (0..n).map(|i| vec![(i, (ONE - 590_000_000) * ONE)]);
+        let ring = Ring::new(inside.collect(), outside.collect());
+        for (fund, lines) in (0..).zip(ring.solve(&mut Sums::new(n as usize))) {
+            // 41 of 101 hundredths of itself first, and one more of each.
+            let of = |slot: u32| if slot == fund { 415_841_584 } else { 9_900_990 };
+            let meant: Vec<u32> = (0..n).map(of).collect();
+            let given: Vec<u32> = lines.iter().map(|(_, w)| *w).collect();
+            let more: Vec<u32> = given.iter().zip(&meant).map(|(g, m)| g - m).collect();
+            assert!(more.iter().all(|m| *m < 2), "{more:?}");
+            let own = fund as usize;
+            let first = more.iter().enumerate().filter(|(at, _)| *at != own);
+            assert!(first.map(|(_, m)| Reverse(*m)).is_sorted(), "{more:?}");
+            assert_eq!(given.iter().sum::<u32>(), 1_000_000_000);
+        }
+    }
+
     proptest! {
         /// The two ways have nothing in common but the question. Whatever
         /// the quick one is willing to answer, the exact one answers too.
@@ -515,8 +652,9 @@ mod tests {
             let ring = ring(&raw, close);
             prop_assume!(ring.outside.iter().any(|held| !held.is_empty()));
             let mut sums = Sums::new(SLOTS as usize);
+            let to_the_end = ring.to_the_end();
             for (fund, lines) in ring.solve(&mut sums).iter().enumerate() {
-                prop_assert_eq!(lines, &ring.to_the_end(fund));
+                prop_assert_eq!(lines, &to_the_end[fund]);
                 prop_assert_eq!(lines.iter().map(|(_, w)| u64::from(*w)).sum::<u64>(), ONE);
             }
         }
@@ -553,7 +691,7 @@ mod tests {
         let outside = halves.map(|(one, other)| vec![(0, one), (1, other)]);
         let ring = Ring::new(inside, outside.into());
         let meant = vec![(0, 499_999_999), (1, 500_000_001)];
-        assert_eq!(ring.to_the_end(0), meant);
+        assert_eq!(ring.to_the_end()[0], meant);
         assert_eq!(ring.solve(&mut Sums::new(2))[0], meant);
     }
 
@@ -564,10 +702,7 @@ mod tests {
         let visits = ring.visits().expect("it leaks plenty");
         let mut sums = Sums::new(SLOTS as usize);
         for fund in 0..5 {
-            assert!(
-                ring.lower_bounds(fund, &visits[fund * 5..], &mut sums)
-                    .is_some()
-            );
+            assert!(ring.lower_bounds(&visits[fund * 5..], &mut sums).is_some());
         }
     }
 

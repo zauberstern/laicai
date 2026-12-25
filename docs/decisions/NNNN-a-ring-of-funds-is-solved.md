@@ -56,14 +56,21 @@ does it without giving up an exact answer.
    fund, ISIN and weight. A later day replaces an earlier one, whichever
    file comes first, and a second file for a day corrects the first. A
    file is taken whole or not at all. What it says is written into the
-   signed log, so a restart and `reproduce` have it.
+   signed log, so a restart and `reproduce` have it. A file refused for
+   closing a ring is logged as refused and not tried again: at the next
+   start it might pass, and undo what corrected it.
 
 RESULTS
 
 ## What it does not do
 
-- **The work grows with the cube of the ring.** Real rings have been small.
-  RINGLIMIT
+- **A large ring takes time, and the server waits for it.** The work
+  grows with the cube of the ring: on one core 8 ms for a hundred funds that all hold
+  each other, under two seconds for eight hundred. Where lines tie
+  exactly though the issuers are held differently, as when every fund
+  holds every other in the same share, it grows with the fourth power:
+  0.15 s for a hundred, 15 s for three hundred. No size is refused.
+  RINGSIZES
 - **Each fund is rounded before the funds that hold it see it,** as
   before, so a line at the end of a chain can be a part per billion or
   so from the one with no rounding on the way. That is the price of

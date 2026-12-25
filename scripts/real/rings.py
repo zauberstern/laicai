@@ -96,6 +96,10 @@ class TooLong(Exception):
 class Engine:
     way = None
 
+    def forget(self):
+        """Lets go of the last answer, before the clock starts."""
+        self.result = None
+
     def flatten(self):
         getattr(self, self.way)()
 
@@ -105,8 +109,10 @@ class Databases(Engine):
 
     ways = ("paths", "funds")
 
-    def query(self, sql):
+    def forget(self):
         self.db.execute("drop table if exists leaf")
+
+    def query(self, sql):
         self.db.execute(sql)
 
     def paths(self):
@@ -303,9 +309,12 @@ class Scipy(Engine):
         self.result = spsolve(one - within.tocsc(), one).tocsr() @ outside
 
     def lines(self):
+        """The last column too, as issuer None."""
         last = self.size[1]
-        out = self.result.tocoo()
-        return (line for line in zip(out.row.tolist(), out.col.tolist(), out.data.tolist()) if line[1] != last)
+        out = self.result.tocsr().tocoo()
+        for fund, issuer, share in zip(out.row.tolist(), out.col.tolist(), out.data.tolist()):
+            if share:
+                yield fund, None if issuer == last else issuer, share
 
     def close(self):
         pass
@@ -320,10 +329,19 @@ def ours(directory, *what):
     return done.stdout
 
 
-def timed(work):
+def timed(engine):
+    """How long the engine takes."""
+    engine.forget()
     start = time.perf_counter_ns()
-    work()
+    engine.flatten()
     return time.perf_counter_ns() - start
+
+
+def raced(engine):
+    try:
+        return timed(engine)
+    except TooLong:
+        return LIMIT * 10**9
 
 
 def fastest(engine):
@@ -332,7 +350,7 @@ def fastest(engine):
     for way in engine.ways:
         engine.way = way
         try:
-            took[way] = min(timed(engine.flatten) for _ in range(2))
+            took[way] = min(timed(engine) for _ in range(2))
         except TooLong:
             continue
     engine.way = min(took, key=took.get) if took else None
@@ -364,7 +382,7 @@ def race(out, rounds, directories):
                 # The second of two in one process: the others are warm too.
                 return json.loads(ours(directory, "flatten", 2))["flatten_ns"][-1]
 
-            contestants = [("laicai", laicai)] + [(e.name, lambda e=e: timed(e.flatten)) for e in running]
+            contestants = [("laicai", laicai)] + [(e.name, lambda e=e: raced(e)) for e in running]
             for round_ in range(rounds + 1):
                 at = round_ % len(contestants)
                 for name, run in contestants[at:] + contestants[:at]:
@@ -446,10 +464,12 @@ def error(directories):
             engine = rival(directory)
             try:
                 fastest(engine)
+                engine.forget()
                 engine.flatten()
                 with tempfile.NamedTemporaryFile("w", suffix=".tsv") as to:
                     for fund, issuer, share in engine.lines():
-                        to.write(f"{fund}\ti\t{issuer}\t{share * 1e9!r}\n")
+                        kind = "i\t" + str(issuer) if issuer is not None else "u\t0"
+                        to.write(f"{fund}\t{kind}\t{float(share) * 1e9!r}\n")
                     to.flush()
                     print(directory, engine.name, json.dumps(check(edges, to.name, "truth")), flush=True)
             finally:

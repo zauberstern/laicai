@@ -200,6 +200,8 @@ impl Gateway {
     ///
     /// It cannot be read, it says of a share what it holds, or it leaves
     /// funds that hold nothing but each other. Nothing of it is taken then.
+    /// The last depends on what else was filed, so that refusal is logged
+    /// and the same file is not tried again.
     pub fn receive_filings(&mut self, text: &str) -> Result<Filed, String> {
         let read = filings::read(text)?;
         // As with prices, a file is what it says: every line, whether or
@@ -271,11 +273,23 @@ impl Gateway {
             .collect();
         if !corrected.is_empty() {
             let before = self.world.graph.clone();
-            let again = self
-                .world
-                .graph
-                .amend(corrected)
-                .map_err(|why| refused_graph(&why, |id| self.world.names(&[*id]).concat()))?;
+            let again = match self.world.graph.amend(corrected) {
+                Ok(again) => again,
+                Err(why) => {
+                    // The file may still lie in the folder at the next
+                    // start, when other filings stand and it would pass,
+                    // over the one that corrected it. Refused is refused.
+                    let why = refused_graph(&why, |id| self.world.names(&[*id]).concat());
+                    self.received.insert(digest);
+                    self.logged_files.insert(digest);
+                    let event = json!({
+                        "event": "filings", "cell": OFFICE.0, "file": digest.to_hex(),
+                        "at": self.now, "funds": [], "refused": why,
+                    });
+                    self.record(OFFICE, FILINGS, &event);
+                    return Err(why);
+                }
+            };
             filed.again = again.len();
             self.compositions_changed(&before);
         }
@@ -574,12 +588,14 @@ fn prices_logged(world: &mut World, event: &Value) {
 
 /// Gives `world` what a logged file says funds hold. A fund the office no
 /// longer has is passed over, and so are its lines for securities the
-/// office no longer has: that part of it is unmapped. If the office file
-/// was changed so that the funds now hold nothing but each other, the
-/// entry is passed over whole.
+/// office no longer has: that part of it is unmapped. So is a filing for a
+/// day before the one the office file is now as of: what that file says is
+/// newer. If the office file was changed so that the funds now hold nothing
+/// but each other, the entry is passed over whole.
 fn filings_logged(world: &mut World, event: &Value) {
     let ids = by_isin(world);
     let mut corrected = BTreeMap::new();
+    let mut days = BTreeMap::new();
     for filing in event["funds"].as_array().into_iter().flatten() {
         let Some(fund) = filing["fund"].as_str().and_then(|isin| ids.get(isin)) else {
             continue;
@@ -587,15 +603,21 @@ fn filings_logged(world: &mut World, event: &Value) {
         if !matches!(world.graph.node(*fund), Some(Node::Fund(_))) {
             continue;
         }
-        if let Some(day) = filing["date"].as_str().and_then(parse_date) {
-            world.filed.insert(*fund, day);
+        let Some(day) = filing["date"].as_str().and_then(parse_date) else {
+            continue;
+        };
+        if day < world.filed_on(*fund) {
+            continue;
         }
         let lines = filing["holds"].as_array().into_iter().flatten();
         let holds =
             lines.filter_map(|line| Some((*ids.get(line[0].as_str()?)?, Ppb(line[1].as_i64()?))));
         corrected.insert(*fund, holds.collect());
+        days.insert(*fund, day);
     }
-    let _ = world.graph.amend(corrected);
+    if !corrected.is_empty() && world.graph.amend(corrected).is_ok() {
+        world.filed.extend(days);
+    }
 }
 
 /// The office's securities by ISIN.

@@ -11,8 +11,12 @@ issuer. Funds that hold each other are solved together by Bareiss's
 elimination. Prints one line of JSON: how many lines were compared, how many
 differ, and the rings.
 
-With `truth`, no line is rounded at any level, and what is printed as well
-is the furthest any of laicai's lines is from that, in parts per billion.
+With `truth`, no line is rounded at any level, and the lines may be any
+engine's, in parts per billion with or without decimals. What is printed
+instead is how far the furthest of them is from that, how far a fund's
+lines together are from what those lines should come to, and how many funds
+with any issuer at all have no line. A file that never says what a fund
+leaves out (`u`) is not held to it.
 Standard library only.
 """
 
@@ -30,6 +34,8 @@ def read(path):
     with open(path, encoding="utf-8") as rows:
         for row in rows:
             fund, kind, child, ppb = row.split("\t")
+            if not int(ppb):
+                continue  # what a fund holds none of, it does not hold
             into = (funds if kind == "f" else issuers).setdefault(int(fund), {})
             into[int(child)] = into.get(int(child), 0) + int(ppb)
     return issuers, funds
@@ -68,10 +74,12 @@ def components(funds):
 
 
 def solve(matrix, right):
-    """`right` divided by `matrix`, as numerators over one determinant."""
+    """`right` divided by `matrix`, as numerators over one determinant.
+
+    The matrix is turned over once, beside the identity; `right` has many
+    more columns than the matrix, and most of what is in them is nothing."""
     n = len(matrix)
-    keys = sorted({k for row in right for k in row})
-    m = [list(row) + [r.get(k, 0) for k in keys] for row, r in zip(matrix, right)]
+    m = [list(row) + [int(i == j) for j in range(n)] for i, row in enumerate(matrix)]
     last = 1
     for k in range(n):
         assert m[k][k] != 0, "a ring that holds nothing else"
@@ -81,7 +89,14 @@ def solve(matrix, right):
             pivot, by = m[k][k], m[i][k]
             m[i] = [(pivot * a - by * b) // last for a, b in zip(m[i], m[k])]
         last = m[k][k]
-    return [dict(zip(keys, row[n:])) for row in m], last
+    out = []
+    for row in m:
+        line = {}
+        for times, held in zip(row[n:], right):
+            for k, v in held.items():
+                line[k] = line.get(k, 0) + times * v
+        out.append(line)
+    return out, last
 
 
 def rounded(line, whole):
@@ -131,37 +146,60 @@ def work_out(issuers, funds, truth):
     return lines, rings
 
 
-def main(edges, found, truth):
-    lines, rings = work_out(*read(edges), truth)
-    compared = differ = 0
-    furthest = Fraction(0)
-    seen, fund, here = set(), None, {}
-
-    def close():
-        nonlocal differ, furthest, compared
-        if fund is None:
-            return
-        meant = lines.get(fund, {NOBODY: ONE})
-        seen.add(fund)
-        compared += len(here)
-        if truth:
-            for k in meant.keys() | here.keys():
-                furthest = max(furthest, abs(Fraction(meant.get(k, 0)) - here.get(k, 0)))
-        elif meant != here:
-            differ += sum(meant.get(k) != here.get(k) for k in meant.keys() | here.keys())
-
+def given(found):
+    """Each fund of a file of lines, with every line it has."""
+    seen, fund, here = set(), None, []
     with open(found, encoding="utf-8") as rows:
         for row in rows:
             at, kind, issuer, ppb = row.split("\t")
             if int(at) != fund:
-                close()
-                fund, here = int(at), {}
-            here[NOBODY if kind == "u" else int(issuer)] = int(ppb)
-    close()
-    differ += len(lines.keys() - seen)
-    out = {"funds": len(seen), "lines": compared, "rings": sorted(rings, reverse=True)}
-    out |= {"furthest_ppb": float(furthest)} if truth else {"differ": differ}
-    print(json.dumps(out))
+                if fund is not None:
+                    yield fund, here
+                fund, here = int(at), []
+                assert fund not in seen, "a fund's lines stand together"
+                seen.add(fund)
+            here.append((NOBODY if kind == "u" else int(issuer), Fraction(ppb.strip()) if "." in ppb or "e" in ppb else int(ppb)))
+    if fund is not None:
+        yield fund, here
+
+
+def compare(lines, found):
+    compared = differ = 0
+    missing = set(lines)
+    for fund, here in given(found):
+        missing.discard(fund)
+        meant = lines.get(fund, {NOBODY: ONE})
+        compared += len(here)
+        differ += len(here) - len(dict(here))
+        here = dict(here)
+        if meant != here:
+            differ += sum(meant.get(k) != here.get(k) for k in meant.keys() | here.keys())
+    return {"lines": compared, "differ": differ + len(missing)}
+
+
+def distance(lines, found):
+    with open(found, encoding="utf-8") as rows:
+        says_left_out = any("\tu\t" in row for row in rows)
+    counts = lambda line: {k: v for k, v in line.items() if says_left_out or k != NOBODY}
+    furthest = apart = Fraction(0)
+    compared = 0
+    missing = {fund for fund, line in lines.items() if counts(line)}
+    for fund, here in given(found):
+        missing.discard(fund)
+        meant = counts(lines.get(fund, {NOBODY: ONE}))
+        compared += len(here)
+        assert len(here) == len(dict(here)), "one line for each issuer"
+        here = dict(here)
+        for k in meant.keys() | here.keys():
+            furthest = max(furthest, abs(Fraction(meant.get(k, 0)) - here.get(k, 0)))
+        apart = max(apart, abs(sum(map(Fraction, meant.values())) - sum(here.values())))
+    return {"lines": compared, "furthest_ppb": float(furthest), "together_ppb": float(apart), "missing": len(missing)}
+
+
+def main(edges, found, truth):
+    lines, rings = work_out(*read(edges), truth)
+    out = distance(lines, found) if truth else compare(lines, found)
+    print(json.dumps({"funds": len(lines), "rings": sorted(rings, reverse=True)} | out))
 
 
 if __name__ == "__main__":

@@ -60,12 +60,16 @@ impl Office {
     }
 
     fn serve(&self) -> Server {
+        self.start(self.1, &["--journal", &self.path("books.journal")])
+    }
+
+    fn start(&self, office: &str, more: &[&str]) -> Server {
         let (_, token) = run(&["token", "--cell", "1", "--demo-keys"]);
         let mut child = Command::new(LAICAI)
-            .args(["serve", "--demo-keys", "--office", self.1])
+            .args(["serve", "--demo-keys", "--office", office])
             .args(["--token", token.lines().next().unwrap()])
             .args(["--archive", &self.path("answers.log")])
-            .args(["--journal", &self.path("books.journal")])
+            .args(more)
             .args(["--inbox", &self.path("inbox")])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -436,7 +440,7 @@ fn a_fund_that_files_anew_is_looked_through_anew_and_after_a_restart() {
     ] {
         assert!(said.contains(line), "{line}\n{said}");
     }
-    assert_eq!(office.logged(&notary, "filings"), 2);
+    assert_eq!(office.logged(&notary, "filings"), 3);
 
     // Without the file the log still has what it said, and with it there
     // is nothing new.
@@ -453,7 +457,7 @@ fn a_fund_that_files_anew_is_looked_through_anew_and_after_a_restart() {
     let still = server.call("exposure", &json!({}));
     assert_eq!(still["issuers"], after["issuers"]);
     let (_, notary) = server.stop();
-    assert_eq!(office.logged(&notary, "filings"), 3);
+    assert_eq!(office.logged(&notary, "filings"), 4);
     let (audits, why) = office.audit(&notary);
     assert!(audits, "{why}");
     let asked = office.entries(&notary, "exposure");
@@ -462,4 +466,83 @@ fn a_fund_that_files_anew_is_looked_through_anew_and_after_a_restart() {
         let (same, said) = office.reproduce(&notary, entry);
         assert!(same && said.contains("reproduced"), "entry {entry}: {said}");
     }
+}
+
+const FIRST: &str = "date;fund;isin;weight\n";
+
+#[test]
+fn a_filing_that_was_refused_is_not_taken_at_the_next_start() {
+    const TWO_FUNDS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/office.json");
+    let office = Office::of("refused", TWO_FUNDS);
+    let mut server = office.serve();
+    // The second closes a ring, the third corrects it, and after the
+    // fourth the second would close nothing any more.
+    for (name, lines) in [
+        ("a.csv", "2025-06-30;IE00WQETF011;DE000EUF1003;1\n"),
+        ("b.csv", "2025-09-30;DE000EUF1003;IE00WQETF011;1\n"),
+        (
+            "c.csv",
+            "2025-09-30;DE000EUF1003;IE00WQETF011;0.5\n2025-09-30;DE000EUF1003;DE000ALP0012;0.5\n",
+        ),
+        ("d.csv", "2025-12-31;IE00WQETF011;US00ATLAS005;1\n"),
+    ] {
+        office.drop_in(name, format!("{FIRST}{lines}").as_bytes());
+        server.call("nav", &json!({}));
+    }
+    let before = server.call("exposure", &json!({}));
+    let (said, _) = server.stop();
+    assert!(said.contains("b.csv: these hold nothing but"), "{said}");
+    let mut server = office.serve();
+    let after = server.call("exposure", &json!({}));
+    let (said, notary) = server.stop();
+    assert_eq!(before["issuers"], after["issuers"], "{said}");
+    assert_eq!(office.logged(&notary, "filings"), 4);
+}
+
+/// `examples/office.json` as of `day`, with `fund` holding only `held`.
+fn office_file(at: &str, day: &str, fund: &str, held: &str) {
+    const TWO_FUNDS: &str = include_str!("../../../examples/office.json");
+    let mut file: Value = serde_json::from_str(TWO_FUNDS).unwrap();
+    file["as_of"] = json!(day);
+    let instruments = file["instruments"].as_array_mut().unwrap();
+    let of = instruments.iter_mut().find(|i| i["isin"] == fund).unwrap();
+    of["holds"] = json!([{ "isin": held, "weight": "1" }]);
+    std::fs::write(at, file.to_string()).unwrap();
+}
+
+#[test]
+fn a_logged_filing_gives_way_to_an_office_file_that_is_newer_or_does_not_fit_it() {
+    let (europa, welt, bank) = ("DE000EUF1003", "IE00WQETF011", "DE000ALP0012");
+    let filing = |day: &str, held: &str| format!("{FIRST}{day};{europa};{held};1\n");
+    let office = Office::of("newer", OFFICE);
+    let file = office.path("office.json");
+    let issuers = |server: &mut Server| server.call("exposure", &json!({}))["issuers"].clone();
+
+    office_file(&file, "2025-01-02", europa, bank);
+    let mut server = office.start(&file, &[]);
+    let first = issuers(&mut server);
+    office.drop_in("a.csv", filing("2025-01-15", "US00ATLAS005").as_bytes());
+    assert_ne!(issuers(&mut server), first);
+    server.stop();
+    // The office file is brought up to a later day than the filing's.
+    office_file(&file, "2025-02-03", europa, bank);
+    let mut server = office.start(&file, &[]);
+    assert_eq!(issuers(&mut server), first);
+
+    // Now it is filed that the one fund holds the other, and then the
+    // office file says that the other holds nothing but the one.
+    office.drop_in("b.csv", filing("2025-09-30", welt).as_bytes());
+    assert_ne!(issuers(&mut server), first);
+    server.stop();
+    office_file(&file, "2025-02-03", welt, europa);
+    let mut server = office.start(&file, &[]);
+    issuers(&mut server);
+    // That filing is passed over, and its day with it.
+    office.drop_in("c.csv", filing("2025-06-30", bank).as_bytes());
+    issuers(&mut server);
+    let (said, _) = server.stop();
+    assert!(
+        said.contains("c.csv: funds that hold something else now: 1,"),
+        "{said}"
+    );
 }

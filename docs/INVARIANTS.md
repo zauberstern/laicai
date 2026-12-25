@@ -974,9 +974,12 @@ is refused leaves the graph as it was, and exposures kept forward follow.
 
 **L6. What a fund files is what is looked through,**\* from then on and
 after a restart: the filing for the latest day, and of two for one day
-the one that came last. A file is taken whole or not at all. An answer
-that went through funds holding each other names them.
-`laicai`: `a_fund_that_files_anew_is_looked_through_anew_and_after_a_restart` ·
+the one that came last. A file is taken whole or not at all, and one
+refused for closing a ring stays refused. An answer that went through
+funds holding each other names them.
+`laicai`: `a_fund_that_files_anew_is_looked_through_anew_and_after_a_restart`,
+`a_filing_that_was_refused_is_not_taken_at_the_next_start`,
+`a_logged_filing_gives_way_to_an_office_file_that_is_newer_or_does_not_fit_it` ·
 `wire`: `one_bad_line_and_nothing_of_the_file_is_read`
 
 ## Other people's servers

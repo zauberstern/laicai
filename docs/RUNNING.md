@@ -309,7 +309,10 @@ Funds may hold each other. What each of them holds in the end is then
 solved for, and answers that went through them name them under
 `funds_holding_each_other`. What cannot be looked through is funds that
 hold nothing but each other: a file that would leave such a ring is
-refused, and so is an office file that has one, with their names.
+refused, and so is an office file that has one, with their names. A file
+refused for that is not tried again; if two funds' filings only make
+sense together, put them in one file. An office file that is `as_of` a
+later day than a logged filing is newer than it.
 
 The directory is trusted here too. Whoever can write a file there can
 say what a security is worth.
