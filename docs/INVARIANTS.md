@@ -1367,6 +1367,19 @@ a game add up to its score, are held by the Python tests, which
 `test_an_agents_score_does_not_depend_on_who_else_is_scored`,
 `test_the_rewards_of_a_game_add_up_to_its_worth`
 
+**T8. What another choice would have ended with is asked in the very
+game.** At a moment of a game a rule plays, each choice is tried from that
+moment with the rule playing on, and what is reported for it is the end of
+exactly that game less the end of the rule's own; for the rule's own
+choice that is zero. An agent taught from it plays as its rule wherever
+no choice is said to be worth the margin more, and is replaced by its rule
+if it was not surely better on the days it was judged on.
+`extensions/gym`: `test_what_a_choice_gains_is_asked_in_the_very_same_game`,
+`test_what_was_asked_is_what_playing_it_out_by_hand_ends_with`,
+`test_asking_starts_no_games_but_those_it_asks_about`,
+`test_the_agent_leaves_its_rule_only_for_a_choice_worth_the_margin`,
+`test_an_agent_that_did_not_surely_gain_gives_way_to_its_rule`
+
 ## Debts around loops
 
 `laicai net` keeps who owes whom among the parties of a circle and

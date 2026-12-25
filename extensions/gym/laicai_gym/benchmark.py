@@ -43,17 +43,20 @@ def files(directory, split):
     return [pathlib.Path(directory) / f"{day}.day" for day in SPLITS[split]]
 
 
-def games(task, days):
-    """The fixed games of these days, as starts of table 0, 1, 2, ..."""
+def games(task, days, afters=None):
+    """The fixed games of these days, as starts of table 0, 1, 2, ...
+    `afters` are other moments to start at than the benchmark's one, in
+    milliseconds after a market opens."""
     starts = []
     for d, day in enumerate(days):
         for m, market in enumerate(day["markets"]):
-            for goal in (task.goal, -task.goal) if task.goal else (0,):
-                starts.append((len(starts), d, m, market["opens"] + task.after, m, [goal]))
+            for after in afters or (task.after,):
+                for goal in (task.goal, -task.goal) if task.goal else (0,):
+                    starts.append((len(starts), d, m, market["opens"] + after, m, [goal]))
     return starts
 
 
-def play(task, file, agents, **flags):
+def play(task, file, agents, afters=None, **flags):
     """Has each agent play a day's games. An agent is called with what the
     server says, its columns' places and the features, and returns a row of
     choices for each game. Returns the scores in dollars, [agent, game]."""
@@ -61,7 +64,7 @@ def play(task, file, agents, **flags):
 
     task = TASKS[task] if isinstance(task, str) else task
     with Server([file]) as server:
-        starts = games(task, server.days)
+        starts = games(task, server.days, afters)
     count = len(starts)
     # Every agent has its own table for every game, so that they go side by
     # side and none meets another.

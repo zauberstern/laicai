@@ -58,6 +58,34 @@ columns and the features, and returns a row of choices a game. How PPO and
 the simple rules came out is in
 [`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md#a-training-ground-for-agents).
 
+## An agent that starts as a rule
+
+```sh
+python -m laicai_gym.teach ask days asked.npz --seed 1         # 27 minutes on four cores
+python -m laicai_gym.teach fit days asked.npz --seed 0 --out ahead-0.npz
+```
+
+A game replays to the byte, so a game can be asked what another choice
+would have ended with. `ask` replays 9,600 games that TWAP plays on the
+training days, and at four moments of each tries every choice once, TWAP
+playing on after it. `fit` has networks learn what each choice is worth
+and makes an agent that plays as TWAP, except where another choice is
+said to be worth $2 more. The agent is then judged against TWAP on the
+same games of the tuning days and kept only if it is surely better; if
+not, what `laicai_gym.teach.load` gives back plays as TWAP.
+
+```python
+from laicai_gym.teach import Paced, asked, load
+from laicai_gym.tasks import Twap
+
+shown, gained, played = asked(Paced(), ["days/2026-03-07.day"], Twap(), games=24)
+agent = load("ahead-0.npz", Twap())     # .kept, .gain, .surely; plays with benchmark.play(Paced(), ...)
+```
+
+`gained[game, moment, choice]` is in dollars, and for the rule's own
+choice it is exactly zero. Any rule and any task with one choice a step
+will do. Such an agent ties TWAP on the test days and does not beat it.
+
 ## With OpenEnv
 
 ```sh
