@@ -43,4 +43,5 @@ python learn.py train days nets && python learn.py test days nets learn.jsonl
 python learn.py table learn.jsonl
 ```
 
-`learn.py` holds the settings, which were chosen on the tuning days.
+The settings, which were chosen on the tuning days, are
+`laicai_gym.ppo.TUNED` and `laicai_gym.benchmark.RULES`.

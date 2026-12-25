@@ -51,7 +51,9 @@ def one(make, args, number, pipe):
     env, choices = make(*args)
     if hasattr(env, "seed"):
         env.seed(number)
-    env.reset()
+    # tradefloor builds each market of its pool the first time it draws it.
+    for _ in range(1 if make is abides else 100):
+        env.reset()
     pipe.send("ready")
     while pipe.recv() == "go":
         steps, began = 0, time.perf_counter()

@@ -25,6 +25,9 @@ SETTINGS = dict(
 # own moves on an open position is left in it, and `caution` what each 100
 # shares open cost a step; both are for learning only and change no score.
 
+# What came out best for each task on the tuning days.
+TUNED = {"maker": {"entropy": 0.001}, "execution": {"luck": 0.0, "entropy": 0.003, "rate": 1e-3}}
+
 
 def network(key, width, hidden, heads):
     """Two hidden layers each for the choices and for the value."""
@@ -189,10 +192,11 @@ def main():
     ask.add_argument("--out", required=True)
     ask.add_argument("--threads", type=int, default=1)
     for name, value in SETTINGS.items():
-        ask.add_argument("--" + name, type=type(value), default=value)
+        ask.add_argument("--" + name, type=type(value))
     args = vars(ask.parse_args())
-    settings = {name: args[name] for name in SETTINGS}
-    env = Games(args["task"], files(args["directory"], "train"), games=args["games"], seed=args["seed"], threads=args["threads"])
+    settings = {**SETTINGS, **TUNED.get(args["task"], {})}
+    settings |= {name: args[name] for name in SETTINGS if args[name] is not None}
+    env = Games(args["task"], files(args["directory"], "train"), games=settings["games"], seed=args["seed"], threads=args["threads"])
     report = lambda line: print(json.dumps({"task": args["task"], "seed": args["seed"], **line}), flush=True)
     params = train(env, env.task.heads, env.task.width, seed=args["seed"], report=report, **settings)
     env.close()

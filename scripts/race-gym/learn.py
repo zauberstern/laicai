@@ -5,7 +5,7 @@
     learn.py test DAYS NETS OUT  every agent on the test days, once
     learn.py table OUT           the comparisons, from OUT alone
 
-The settings were chosen on the tuning days and are frozen here. OUT has a
+The settings were chosen on the tuning days and are in `laicai_gym.ppo.TUNED`. OUT has a
 line for each task and day with the mean score of every agent, in dollars.
 """
 
@@ -20,7 +20,7 @@ import numpy as np
 
 SEEDS = range(10)
 CORES = 4
-PPO = {"maker": {}, "execution": {}}
+TASKS = ("maker", "execution")
 COMPARED = [("maker", "nothing"), ("maker", "lean"), ("execution", "nothing"), ("execution", "twap"), ("execution", "patient")]
 DRAWS = 10_000
 
@@ -31,26 +31,25 @@ def train(days, nets):
 
     def one(job):
         task, seed = job
-        flags = [word for name, value in PPO[task].items() for word in ("--" + name, str(value))]
         out = f"{nets}/{task}-{seed}.npz"
         with open(f"{nets}/{task}-{seed}.log", "w") as log:
-            subprocess.run([sys.executable, "-m", "laicai_gym.ppo", days, task, "--seed", str(seed), "--out", out, *flags], check=True, env=env, stdout=log)
+            subprocess.run([sys.executable, "-m", "laicai_gym.ppo", days, task, "--seed", str(seed), "--out", out], check=True, env=env, stdout=log)
         print(out, flush=True)
 
     with concurrent.futures.ThreadPoolExecutor(CORES) as pool:
-        list(pool.map(one, [(task, seed) for task in PPO for seed in SEEDS]))
+        list(pool.map(one, [(task, seed) for task in TASKS for seed in SEEDS]))
 
 
 def test(days, nets, out):
     from laicai_gym.benchmark import RULES, files, play
     from laicai_gym.ppo import load
-    from laicai_gym.tasks import TASKS
+    from laicai_gym.tasks import TASKS as KNOWN
 
-    rules = {task: ["nothing"] + [rule for t, rule in COMPARED if t == task and rule != "nothing"] for task in PPO}
+    rules = {task: ["nothing"] + [rule for t, rule in COMPARED if t == task and rule != "nothing"] for task in TASKS}
     with open(out, "x") as file:
-        for task in PPO:
+        for task in TASKS:
             agents = {name: RULES[name]() for name in rules[task]}
-            agents |= {f"ppo-{seed}": load(f"{nets}/{task}-{seed}.npz", TASKS[task].heads) for seed in SEEDS}
+            agents |= {f"ppo-{seed}": load(f"{nets}/{task}-{seed}.npz", KNOWN[task].heads) for seed in SEEDS}
             for day in files(days, "test"):
                 scores = play(task, day, list(agents.values()))
                 row = {"task": task, "day": day.stem, "games": scores.shape[1]}
@@ -62,7 +61,7 @@ def table(out):
     rows = [json.loads(line) for line in open(out)]
     dice = np.random.default_rng(0)
     found = []
-    for task in PPO:
+    for task in TASKS:
         own = [row["scores"] for row in rows if row["task"] == task]
         ppo = np.array([[day[f"ppo-{seed}"] for seed in SEEDS] for day in own])
         rules = {name: np.array([day[name] for day in own]) for name in own[0] if not name.startswith("ppo")}

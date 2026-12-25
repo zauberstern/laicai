@@ -33,9 +33,9 @@ SPLITS = {
 # How the simple rules came out on the tuning days.
 RULES = {
     "nothing": Nothing,
-    "lean": Lean,
+    "lean": lambda: Lean(behind=2, most=0),
     "twap": Twap,
-    "patient": Patient,
+    "patient": lambda: Patient(better=0, last=10),
 }
 
 
