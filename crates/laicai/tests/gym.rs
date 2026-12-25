@@ -1,0 +1,310 @@
+//! `laicai gym` through the binary: a day made from rows, games played over
+//! pipes, a record that outlives the server, and a check that needs only
+//! the record.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};
+
+use serde_json::Value;
+
+fn laicai(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_laicai"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("gym-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn text(path: &Path) -> &str {
+    path.to_str().unwrap()
+}
+
+/// A market of a minute: bids at 500, offers at 520, and every second
+/// somebody sells or buys 30.
+fn rows() -> Vec<u8> {
+    let mut out = b"laicai gym rows1".to_vec();
+    out.extend(1u32.to_le_bytes());
+    for word in [77u64, 1_000_000, 1_060_000] {
+        out.extend(word.to_le_bytes());
+    }
+    let mut row = |at: u64, price: u32, size: u32, says: u32| {
+        out.extend(at.to_le_bytes());
+        for word in [0, price, size, says] {
+            out.extend(word.to_le_bytes());
+        }
+    };
+    for (price, says) in [(500, 0), (490, 0), (520, 1), (530, 1)] {
+        row(999_000, price, 1000, says);
+    }
+    for second in 0u32..60 {
+        let at = 1_000_500 + 1000 * u64::from(second);
+        let (price, side) = if second % 2 == 0 { (500, 0) } else { (520, 1) };
+        row(at, price, 30, 4 - side);
+        row(at, price, 1000, side);
+    }
+    out
+}
+
+fn day(dir: &Path) -> PathBuf {
+    let (from, to) = (dir.join("rows"), dir.join("made.day"));
+    std::fs::write(&from, rows()).unwrap();
+    let done = laicai(&["gym", "build", "--rows", text(&from), "--out", text(&to)]);
+    assert!(done.status.success(), "{done:?}");
+    let said: Value = serde_json::from_slice(&done.stdout).unwrap();
+    assert_eq!(said["markets"], 1);
+    assert_eq!(said["traded"], 1800);
+    assert_eq!(said["traded_with_nobody"], 0);
+    to
+}
+
+struct Server {
+    child: Child,
+    asks: Option<ChildStdin>,
+    says: BufReader<ChildStdout>,
+    hello: Value,
+}
+
+impl Server {
+    fn start(day: &Path, more: &[&str]) -> Server {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_laicai"))
+            .args(["gym", "serve", "--day", text(day), "--games", "2"])
+            .args(["--steps", "20", "--taker-fee", "70000", "--fee-curved"])
+            .args(more)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut says = BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        says.read_line(&mut line).unwrap();
+        Server {
+            asks: child.stdin.take(),
+            hello: serde_json::from_str(&line).unwrap(),
+            child,
+            says,
+        }
+    }
+
+    fn ask(&mut self, words: &[i64]) -> Result<Vec<i64>, String> {
+        let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        self.raw(&bytes)
+    }
+
+    fn raw(&mut self, bytes: &[u8]) -> Result<Vec<i64>, String> {
+        let asks = self.asks.as_mut().unwrap();
+        let length = u32::try_from(bytes.len()).unwrap();
+        asks.write_all(&length.to_le_bytes()).unwrap();
+        asks.write_all(bytes).unwrap();
+        asks.flush().unwrap();
+        let mut length = [0; 4];
+        self.says.read_exact(&mut length).unwrap();
+        let mut reply = vec![0; u32::from_le_bytes(length) as usize];
+        self.says.read_exact(&mut reply).unwrap();
+        let (status, rest) = reply.split_at(8);
+        if status != [0; 8] {
+            return Err(String::from_utf8(rest.to_vec()).unwrap());
+        }
+        let words = rest.as_chunks().0.iter();
+        Ok(words.map(|w| i64::from_le_bytes(*w)).collect())
+    }
+
+    fn column(&self, name: &str) -> usize {
+        let names = self.hello["sees"].as_array().unwrap();
+        names.iter().position(|n| n == name).unwrap()
+    }
+
+    fn stop(mut self) {
+        drop(self.asks.take());
+        assert!(self.child.wait().unwrap().success());
+    }
+}
+
+/// Two games, from the fifth second, the second with a goal.
+const START: [i64; 14] = [1, 2, 0, 0, 0, 6000, 3, 0, 1, 0, 0, 6000, 4, 50];
+
+/// Both agents wait at the best prices; the second also takes now and then.
+fn moves(step: i64) -> Vec<i64> {
+    vec![2, 0, 20, 0, 20, 0, 0, 10, 2, 10, step % 2]
+}
+
+#[test]
+fn a_server_stopped_in_the_middle_goes_on_from_its_record() {
+    let dir = scratch("resume");
+    let day = day(&dir);
+    let (whole, cut) = (dir.join("whole"), dir.join("cut"));
+
+    let mut server = Server::start(&day, &["--record", text(&whole)]);
+    server.ask(&START).unwrap();
+    let mut last = Vec::new();
+    for step in 0..20 {
+        last = server.ask(&moves(step)).unwrap();
+    }
+    let digests = [0, 1].map(|t| server.ask(&[4, t]).unwrap());
+    assert_eq!(last[server.column("left")], 0);
+    server.stop();
+
+    let mut server = Server::start(&day, &["--record", text(&cut)]);
+    assert_eq!(server.hello["resumed"], 0);
+    server.ask(&START).unwrap();
+    let mut seen = Vec::new();
+    for step in 0..9 {
+        seen = server.ask(&moves(step)).unwrap();
+    }
+    // No goodbye.
+    server.child.kill().unwrap();
+    server.child.wait().unwrap();
+    // And a request that was only half written.
+    let mut bytes = std::fs::read(&cut).unwrap();
+    bytes.extend([88, 0, 0, 0, 2, 0, 0]);
+    std::fs::write(&cut, bytes).unwrap();
+
+    let mut server = Server::start(&day, &["--record", text(&cut), "--threads", "1"]);
+    assert_eq!(server.hello["resumed"], 10);
+    assert_eq!(server.ask(&[3]).unwrap(), seen);
+    for step in 9..20 {
+        seen = server.ask(&moves(step)).unwrap();
+    }
+    assert_eq!(seen, last);
+    assert_eq!([0, 1].map(|t| server.ask(&[4, t]).unwrap()), digests);
+    server.stop();
+    assert_eq!(std::fs::read(&cut).unwrap(), std::fs::read(&whole).unwrap());
+
+    // The record is all it takes to say how the games ended.
+    let done = laicai(&["gym", "check", "--record", text(&cut), "--day", text(&day)]);
+    assert!(done.status.success(), "{done:?}");
+    let lines: Vec<Value> = String::from_utf8(done.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[2]["ended"], 2);
+    let hello = Server::start(&day, &[]);
+    let (worth, wide) = (hello.column("worth"), last.len() / 2);
+    hello.stop();
+    for table in 0..2 {
+        assert_eq!(lines[table]["table"], table);
+        assert_eq!(lines[table]["twice_worth"][0], last[table * wide + worth]);
+        let state = lines[table]["state"].as_str().unwrap();
+        let pairs = state.as_bytes().as_chunks::<16>().0.iter();
+        let words = pairs.map(|hex| u64::from_str_radix(std::str::from_utf8(hex).unwrap(), 16));
+        let words: Vec<i64> = words
+            .map(|w| w.unwrap().swap_bytes().cast_signed())
+            .collect();
+        assert_eq!(words, digests[table]);
+    }
+}
+
+#[test]
+fn a_record_belongs_to_its_rules_and_its_days() {
+    let dir = scratch("other");
+    let day = day(&dir);
+    let record = dir.join("record");
+    let mut server = Server::start(&day, &["--record", text(&record)]);
+    server.ask(&START).unwrap();
+    server.ask(&moves(0)).unwrap();
+    server.stop();
+    let before = std::fs::read(&record).unwrap();
+
+    let others = [
+        "gym",
+        "serve",
+        "--day",
+        text(&day),
+        "--games",
+        "2",
+        "--steps",
+        "21",
+    ];
+    let mut others = others.to_vec();
+    others.extend(["--record", text(&record)]);
+    let done = laicai(&others);
+    assert!(!done.status.success());
+    assert!(String::from_utf8_lossy(&done.stderr).contains("other rules"));
+    assert_eq!(std::fs::read(&record).unwrap(), before);
+
+    // A changed move is not a whole request any more.
+    let mut bad = before.clone();
+    let near = bad.len() - 40;
+    bad[near] ^= 1;
+    std::fs::write(&record, bad).unwrap();
+    let check = [
+        "gym",
+        "check",
+        "--record",
+        text(&record),
+        "--day",
+        text(&day),
+    ];
+    assert!(!laicai(&check).status.success());
+    std::fs::write(&record, &before).unwrap();
+    assert!(laicai(&check).status.success());
+
+    let not = dir.join("not");
+    std::fs::write(&not, "somebody's notes").unwrap();
+    let mut args = others.clone();
+    *args.last_mut().unwrap() = text(&not);
+    assert!(!laicai(&args).status.success());
+    assert_eq!(std::fs::read(&not).unwrap(), b"somebody's notes");
+}
+
+#[test]
+fn a_request_that_makes_no_sense_is_answered_and_changes_nothing() {
+    let dir = scratch("sense");
+    let day = day(&dir);
+    let mut server = Server::start(&day, &[]);
+    let wide = server.hello["sees"].as_array().unwrap().len();
+    assert_eq!(server.ask(&[3]).unwrap(), vec![0; 2 * wide]);
+    server.ask(&START).unwrap();
+    let seen = server.ask(&[3]).unwrap();
+    assert!(server.raw(&[1, 2, 3]).is_err());
+    assert!(server.raw(&[]).is_err());
+    for bad in [
+        &[9][..],
+        &[3, 1],
+        &[4, 2],
+        &[4, -1],
+        &[1, 1, 0, 0, 0],
+        &[1, 1, 0, 9, 0, 0, 0, 0],
+        &[1, 1, 0, 0, 0, -1, 0, 0],
+        &[1, i64::MAX, 0],
+        &[1, 2, 0, 0, 0, 6000, 3, 0, 0, 0, 0, 6000, 4, 0],
+        &[2, 0, 0, 0, 0, 0],
+    ] {
+        assert!(server.ask(bad).is_err(), "{bad:?}");
+    }
+    assert_eq!(server.ask(&[3]).unwrap(), seen);
+    server.ask(&moves(0)).unwrap();
+    server.stop();
+}
+
+#[test]
+fn a_flag_or_a_file_that_makes_no_sense_starts_nothing() {
+    let dir = scratch("flags");
+    let day = day(&dir);
+    let refused = |more: &[&str]| {
+        let mut args = vec!["gym", "serve", "--day", text(&day)];
+        args.extend(more);
+        let done = laicai(&args);
+        assert!(!done.status.success(), "{more:?}");
+        assert!(done.stdout.is_empty(), "{more:?}");
+    };
+    refused(&["--taker-fees", "70000"]);
+    refused(&["--steps", "0"]);
+    refused(&["--games", "0"]);
+    refused(&["--steps", "-1"]);
+    refused(&["--step-ms", "10", "--step-acts", "10"]);
+    refused(&["--day", "/nowhere"]);
+    refused(&["--steps"]);
+    let rows = dir.join("rows");
+    refused(&["--day", text(&rows)]);
+    assert!(!laicai(&["gym", "serve"]).status.success());
+    assert!(!laicai(&["gym"]).status.success());
+}
