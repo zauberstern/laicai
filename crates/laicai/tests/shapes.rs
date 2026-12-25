@@ -78,3 +78,44 @@ fn a_line_that_cannot_be_read_is_named_and_nothing_after_it_is_answered() {
         assert!(said.contains(why), "{said}");
     }
 }
+
+#[test]
+fn a_line_in_another_encoding_is_named() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_laicai"))
+        .arg("shapes")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let file = b"time,from,to,currency,amount\n10,A,B,EUR,1\n11,M\xfcller,B,EUR,1\n";
+    let _ = child.stdin.take().unwrap().write_all(file);
+    let out = child.wait_with_output().unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("line 3: not UTF-8"));
+}
+
+#[test]
+fn rules_that_make_no_sense_are_refused() {
+    for args in [
+        &["--longest-loop", "1"][..],
+        &["--longest-loop", "9"],
+        &["--within", "10", "--spread-within", "11"],
+    ] {
+        let out = shapes(args, ROUND);
+        assert!(!out.status.success(), "{args:?}");
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(said.contains(args[args.len() - 2]), "{said}");
+    }
+    assert!(shapes(&["--longest-loop", "8"], ROUND).status.success());
+}
+
+#[test]
+fn only_as_many_payments_as_asked_are_timed() {
+    for (asked, lines) in [("0", 0), ("3", 3), ("9", 4)] {
+        let out = shapes(&["--timed", asked], ROUND);
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(text.lines().count(), lines);
+        assert!(text.lines().all(|l| l.parse::<u64>().is_ok()));
+    }
+}

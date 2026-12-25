@@ -7,10 +7,12 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 ## Unreleased
 
 - A capital call or a fee that would complete a shape among the client's
-  payments of the last thirty days says so to its reviewers: `completes`
+  payments of thirty days says so to its reviewers: `completes`
   names the loop, the spread or the gathering and lists the payments that
   make it. Such a proposal is approved with `"reviewed": true` or not at
-  all. The agent that proposed it is told nothing.
+  all. The agent that proposed it is told nothing. Entries on decisions
+  in the log have two new fields: `completes`, where there was something to
+  show, and a `salt`.
 - `laicai shapes --payments <file>` reads payments in order of time and
   prints the shapes each one completes among those before it. `--figures`
   prints whole numbers for every payment instead, to train a model on.

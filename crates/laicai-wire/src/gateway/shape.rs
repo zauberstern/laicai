@@ -13,24 +13,23 @@
 //! a sealed notice names an account the client has dealt with before is
 //! something the notice says.
 //!
-//! Nothing here is kept: the graph is made from the book for each question,
-//! so it is the same after a restart. What was found is logged with the
-//! proposal and is not worked out again, whatever is booked later.
+//! So nothing happens when the agent proposes. The graph is laid out when a
+//! person first looks at the proposal, from what the book had when it was
+//! reserved: the same whatever is booked later, and the same after a
+//! restart, with nothing to log where an agent's receipt could show it.
 
 use std::collections::BTreeMap;
 
 use laicai_book::{Ledger, Posting, code};
 use laicai_core::{CellId, Currency, CustodianId, InstrumentId, Money};
-use laicai_gate::{Event, chart};
+use laicai_gate::{self as gate, Event, chart};
 use laicai_lens::shapes::{Payment, Rules, Shape, Shapes};
 use serde_json::{Value, json};
 
-use super::evidence::Paid;
-use super::{Gateway, Refusal, amount, date, unreadable};
+use super::{Gateway, Held, Waiting, amount, date};
 
-/// How far back a payment is looked at, in days, from the latest one the
-/// client has. The day a proposal says it is for does not come into it:
-/// whoever proposes chooses that day, and could choose one out of reach.
+/// How far back a payment is looked at, in days: the day of the latest line
+/// a bank's statement had, and this many before it, each whole.
 const DAYS: u64 = 30;
 
 /// Payments on one day follow each other in the order they were booked. A
@@ -38,18 +37,24 @@ const DAYS: u64 = 30;
 const A_DAY: u64 = 1 << 20;
 
 /// The most movements read from each of the client's cash accounts, the
-/// latest booked first.
-const READ: usize = 5_000;
+/// latest booked first. Only those of the window are kept.
+const READ: usize = 50_000;
 
 /// The most accounts named in a notice that are looked at.
 const PAYEES: usize = 16;
 
+/// What the window lets through is all in reach, so the search has no
+/// window of its own.
 const RULES: Rules = Rules {
-    within: DAYS * A_DAY,
-    spread_within: DAYS * A_DAY,
+    within: u64::MAX,
+    spread_within: u64::MAX,
     longest_loop: 6,
     steps: 20_000,
 };
+
+/// Transfers from here on were proposed and approved; those below are the
+/// office file's.
+const PROPOSED: u128 = 1 << 80;
 
 /// Who is at one end of a payment, as the client's books can tell.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -61,13 +66,14 @@ enum End {
     /// An account number, as the statement or the notice has it, without
     /// its blanks and in capitals.
     Account(String),
-    /// Whoever the bank's charges and other fees go to.
-    Fees,
+    /// Whoever a fee goes to, which nothing says.
+    Unnamed,
 }
 
 /// A booked payment.
 struct Booked {
-    day: u32,
+    /// The day it counts as made on, since the year 0.
+    day: u64,
     posting: Posting,
     from: End,
     to: End,
@@ -80,39 +86,72 @@ struct Past {
     whole: bool,
 }
 
+/// What the reviewers are shown beside a brief.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Found {
+    /// The shapes, and whether everything was read. Nothing if there is
+    /// nothing to say.
+    pub completes: Option<Value>,
+    /// Why a loop or a spread could not be looked for.
+    pub unknown_payee: Option<&'static str>,
+}
+
+impl Found {
+    /// Whether there is a shape, which has to be looked at.
+    pub(super) fn any(&self) -> bool {
+        let shapes = self.completes.as_ref().and_then(|c| c["shapes"].as_array());
+        shapes.is_some_and(|shapes| !shapes.is_empty())
+    }
+}
+
 impl Gateway {
-    /// The shapes `event` would complete if it were paid from the bank `at`,
-    /// for the reviewers. `asked` is what its notice says of where to pay,
-    /// if it has one. `None` if it completes none, or sends no money out.
-    pub(super) fn completes(
-        &self,
-        event: &Event,
-        at: CustodianId,
-        asked: Option<&Paid>,
-    ) -> Result<Option<Value>, Refusal> {
-        let cell = self.session.grant.cell;
-        let (money, to) = match event {
+    /// The shapes `waiting` would complete if it were approved, among the
+    /// payments booked before it was reserved. Worked out once.
+    pub(super) fn found<'a>(&self, cell: CellId, waiting: &'a Waiting) -> &'a Found {
+        waiting.found.get_or_init(|| match &waiting.held {
+            Held::Known(reserved) => self.complete(cell, reserved.proposal(), &waiting.brief),
+            Held::Unexplained(_) => Found::default(),
+        })
+    }
+
+    fn complete(&self, cell: CellId, proposal: &gate::Proposal, brief: &Value) -> Found {
+        let (money, to, unknown_payee) = match &proposal.reading {
             Event::CapitalCall { fund, amount, .. } => {
-                let asked = asked.map(|paid| &paid.pay_to[..]).unwrap_or_default();
+                let asked = brief["asks_payment_to"].as_array().into_iter().flatten();
                 let mut to: Vec<End> = asked
-                    .iter()
+                    .filter_map(Value::as_str)
                     .map(|account| self.end(cell, account))
                     .collect();
+                let unreadable = brief["accounts_that_could_not_be_read"].is_u64();
+                let why = if unreadable {
+                    Some("the notice names an account that cannot be read")
+                } else if to.is_empty() {
+                    Some("no document says where this is to be paid")
+                } else {
+                    None
+                };
                 if to.is_empty() {
                     to.push(End::Holding(self.one_holding(*fund)));
                 }
                 to.sort();
                 to.dedup();
-                (*amount, to)
+                (*amount, to, why)
             }
-            Event::Fee { amount, .. } => (*amount, vec![End::Fees]),
-            _ => return Ok(None),
+            Event::Fee { amount, .. } => (*amount, vec![End::Unnamed], None),
+            _ => return Found::default(),
         };
-        let past = self.payments(cell)?;
-        let mut found = Vec::new();
+        // A reservation that is gone can only be declined.
+        let open = gate::still_open(self.book());
+        let legs = open.get(&(cell, proposal.id));
+        let Some(reserved) = legs.and_then(|legs| legs.iter().map(|l| l.timestamp).min()) else {
+            return Found::default();
+        };
+        let past = self.payments(cell, reserved);
         let mut whole = past.whole && to.len() <= PAYEES;
-        for payee in to.into_iter().take(PAYEES) {
-            let (shapes, all) = shapes_of(&past.payments, &End::Client(at), &payee, money);
+        let mut found = Vec::new();
+        let payees: Vec<End> = to.into_iter().take(PAYEES).collect();
+        let from = End::Client(proposal.at);
+        for (payee, shapes, all) in shapes_of(&past.payments, &from, &payees, money) {
             whole &= all;
             for shape in shapes {
                 // What a holding on file sent back and calls again has come
@@ -126,53 +165,77 @@ impl Gateway {
                 }
             }
         }
-        if found.is_empty() && whole {
-            return Ok(None);
+        let anything = !found.is_empty() || !whole;
+        Found {
+            completes: anything.then(|| json!({ "shapes": found, "all_payments_read": whole })),
+            unknown_payee,
         }
-        Ok(Some(json!({ "shapes": found, "all_payments_read": whole })))
     }
 
-    /// The client's payments of the last [`DAYS`] days that have somebody
-    /// at the other end: money brought or taken out where the statement
-    /// says who by or to, and what private holdings called or sent.
-    fn payments(&self, cell: CellId) -> Result<Past, Refusal> {
+    /// The client's payments of the window that were booked before `until`
+    /// and have somebody at the other end: money brought or taken out where
+    /// the statement says who by or to, and what private holdings called or
+    /// sent.
+    ///
+    /// A bank's statement says when a payment was made. What a proposal says
+    /// of that is the proposer's word, who could put a payment out of reach
+    /// with it; so what came through the queue counts as made on the day of
+    /// the latest statement line there was when it was booked.
+    fn payments(&self, cell: CellId, until: u64) -> Past {
         let accounts: Vec<_> = self
             .book()
             .accounts_between(chart::of(cell))
             .filter(|a| a.code == code::CASH)
             .filter_map(|a| Some((a.id, a.ledger.as_currency()?)))
             .collect();
-        let (mut payments, mut whole) = (Vec::new(), true);
+        let mut whole = true;
+        let mut movements = Vec::new();
         for (cash, currency) in accounts {
             for (read, posting) in self.world.book.postings_of(cash).enumerate() {
-                let posting = posting.map_err(unreadable)?;
-                if read == READ {
+                let Some(posting) = posting.ok().filter(|_| read < READ) else {
                     whole = false;
                     break;
-                }
-                let mine = End::Client(chart::custodian_of(cash));
-                let paid = posting.debit == cash;
-                let Some(other) = self.other_end(cell, &posting, paid, currency) else {
-                    continue;
                 };
-                // Between two of the client's own accounts both statements
-                // have a line, and it is one payment: the payer's counts.
-                if !paid && matches!(other, End::Client(_)) {
-                    continue;
+                if posting.timestamp < until {
+                    movements.push((posting, cash, currency));
                 }
-                let minor = i128::try_from(posting.amount).unwrap_or(i128::MAX);
-                let (from, to) = if paid { (mine, other) } else { (other, mine) };
-                payments.push(Booked {
-                    day: posting.effective,
-                    amount: Money::from_minor(minor, currency),
-                    posting,
-                    from,
-                    to,
-                });
             }
         }
-        payments.sort_by_key(|p| (p.day, p.posting.timestamp, p.posting.transfer));
-        Ok(Past { payments, whole })
+        movements.sort_by_key(|(posting, ..)| (posting.timestamp, posting.transfer));
+        let mut latest = 0;
+        let mut payments = Vec::new();
+        for (posting, cash, currency) in movements {
+            let stated = posting.transfer.0 < PROPOSED;
+            if stated {
+                latest = latest.max(days(posting.effective));
+            }
+            let mine = End::Client(chart::custodian_of(cash));
+            let paid = posting.debit == cash;
+            let Some(other) = self.other_end(cell, &posting, paid, currency) else {
+                continue;
+            };
+            // Between two of the client's own accounts both statements
+            // have a line, and it is one payment: the payer's counts.
+            if !paid && matches!(other, End::Client(_)) {
+                continue;
+            }
+            let minor = i128::try_from(posting.amount).unwrap_or(i128::MAX);
+            let (from, to) = if paid { (mine, other) } else { (other, mine) };
+            payments.push(Booked {
+                day: if stated {
+                    days(posting.effective)
+                } else {
+                    latest
+                },
+                amount: Money::from_minor(minor, currency),
+                posting,
+                from,
+                to,
+            });
+        }
+        payments.retain(|p| p.day + DAYS >= latest);
+        payments.sort_by_key(|p| p.day);
+        Past { payments, whole }
     }
 
     /// Who is at the other end of a movement of the client's cash, if the
@@ -204,11 +267,13 @@ impl Gateway {
 
     /// Whose account this is, as far as the office file says.
     fn end(&self, cell: CellId, account: &str) -> End {
-        let own = self.world.accounts.get(account.trim());
-        if let Some((_, custodian)) = own.filter(|(whose, _)| *whose == cell) {
-            return End::Client(*custodian);
-        }
         let plain = plain(account);
+        let mut own = self.world.accounts.iter();
+        if let Some((_, (_, at))) =
+            own.find(|(n, (whose, _))| *whose == cell && plain_is(n, &plain))
+        {
+            return End::Client(*at);
+        }
         match self.holding_paid_at(&plain) {
             Some(holding) => End::Holding(holding),
             None => End::Account(plain),
@@ -265,7 +330,7 @@ impl Gateway {
             .filter_map(|n| past.get(usize::try_from(n).ok()?))
             .map(|p| {
                 json!({
-                    "date": date(p.day), "amount": amount(p.amount),
+                    "date": date(p.posting.effective), "amount": amount(p.amount),
                     "currency": p.amount.currency().code(),
                     "from": self.named(cell, &p.from, p), "to": self.named(cell, &p.to, p),
                 })
@@ -294,7 +359,7 @@ impl Gateway {
                     .unwrap_or(number)
                     .clone()
             }
-            End::Fees => "fees".to_owned(),
+            End::Unnamed => "fees".to_owned(),
         }
     }
 }
@@ -308,14 +373,25 @@ fn plain(account: &str) -> String {
         .collect()
 }
 
-/// What a payment of `money` between two ends would complete after `past`,
-/// which is in order, and whether all of it could be looked at. The shapes
-/// number the payments by their place in `past`.
-fn shapes_of(past: &[Booked], from: &End, to: &End, money: Money) -> (Vec<Shape>, bool) {
-    let mut ends: BTreeMap<&End, u32> = BTreeMap::new();
-    let mut number = |end| {
+/// Whether `account` is written like that but for blanks and capitals.
+fn plain_is(account: &str, plain: &str) -> bool {
+    let written = account.chars().filter(|c| !c.is_whitespace());
+    written.flat_map(char::to_uppercase).eq(plain.chars())
+}
+
+/// What a payment of `money` from one end to each of `payees` would
+/// complete after `past`, which is in order, and whether all of it could be
+/// looked at. The shapes number the payments by their place in `past`.
+fn shapes_of<'a>(
+    past: &[Booked],
+    from: &End,
+    payees: &'a [End],
+    money: Money,
+) -> Vec<(&'a End, Vec<Shape>, bool)> {
+    let mut ends: BTreeMap<End, u32> = BTreeMap::new();
+    let mut number = |end: &End| {
         let next = u32::try_from(ends.len()).unwrap_or(u32::MAX);
-        *ends.entry(end).or_insert(next)
+        *ends.entry(end.clone()).or_insert(next)
     };
     let payment = |time, from, to, money: Money| Payment {
         time,
@@ -325,24 +401,29 @@ fn shapes_of(past: &[Booked], from: &End, to: &End, money: Money) -> (Vec<Shape>
         amount: money.minor().unsigned_abs(),
     };
     let mut shapes = Shapes::new(RULES);
-    let mut time = 0;
+    let (mut time, mut whole) = (0, true);
     for booked in past {
         // The first of a day stands at its beginning, and none before the
         // one booked earlier.
-        time = (time + 1).max(days(booked.day) * A_DAY);
+        time = (time + 1).max(booked.day * A_DAY);
         let (from, to) = (number(&booked.from), number(&booked.to));
-        let taken = shapes.pay(payment(time, from, to, booked.amount));
-        debug_assert!(taken.is_ok(), "time only goes on");
+        whole &= shapes.add(payment(time, from, to, booked.amount)).is_ok();
     }
-    let (from, to) = (number(from), number(to));
-    match shapes.look(payment(time + 1, from, to, money)) {
-        Ok(seen) => {
-            let whole =
-                seen.loops_to == RULES.longest_loop && seen.spreads_whole && seen.gathered_whole;
-            (seen.shapes, whole)
-        }
-        Err(_) => (Vec::new(), false),
+    let from = number(from);
+    let mut found = Vec::new();
+    for payee in payees {
+        let to = number(payee);
+        found.push(match shapes.look(payment(time + 1, from, to, money)) {
+            Ok(seen) => {
+                let all = seen.loops_to == RULES.longest_loop
+                    && seen.spreads_whole
+                    && seen.gathered_whole;
+                (payee, seen.shapes, whole && all)
+            }
+            Err(_) => (payee, Vec::new(), false),
+        });
     }
+    found
 }
 
 /// Days since the first of March of the year 0, for a day as `yyyymmdd`.

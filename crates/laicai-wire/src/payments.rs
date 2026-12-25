@@ -55,7 +55,7 @@ impl Names {
         let time = time
             .parse()
             .ok()
-            .filter(|_| digits(time))
+            .filter(|t| digits(time) && *t < u64::MAX)
             .ok_or("the time is not a whole number of seconds")?;
         let amount = amount
             .parse()
@@ -111,6 +111,7 @@ mod tests {
             ("60,,B,EUR,1", "no payer"),
             ("60,A,B,EUR,1,2", "more than"),
             ("+60,A,B,EUR,1", "the time"),
+            ("18446744073709551615,A,B,EUR,1", "the time"),
             ("60,A,B,EUR,-1", "the amount"),
             ("60,A,B,EUR,1.50", "the amount"),
         ] {

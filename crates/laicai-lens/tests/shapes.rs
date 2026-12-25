@@ -431,3 +431,67 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_spread_from_a_source_that_pays_thousands_is_shown_all_the_same() {
+    let rules = Rules {
+        within: 10_000,
+        spread_within: 10_000,
+        longest_loop: 4,
+        steps: 100,
+    };
+    let mut shapes = Shapes::new(rules);
+    let (source, target, ways) = (0, 1, [2, 3, 4]);
+    for (i, way) in ways.into_iter().enumerate() {
+        shapes.pay(paid(i as u64, source, way, 5)).unwrap();
+    }
+    for i in 0..3000 {
+        shapes
+            .add(paid(10 + u64::from(i), source, 100 + i, 5))
+            .unwrap();
+    }
+    for (i, way) in ways.into_iter().enumerate().take(2) {
+        shapes.pay(paid(4000 + i as u64, way, target, 5)).unwrap();
+    }
+    let seen = shapes.pay(paid(5000, 4, target, 5)).unwrap();
+    assert!(seen.spreads_whole);
+    let legs = vec![(0, Some(3003)), (1, Some(3004)), (2, None)];
+    assert_eq!(seen.shapes, [Shape::Spread { source, legs }]);
+}
+
+#[test]
+fn the_end_of_time_is_not_a_time() {
+    let mut shapes = Shapes::new(Rules {
+        within: 5,
+        spread_within: 5,
+        longest_loop: 4,
+        steps: 100,
+    });
+    shapes.pay(paid(u64::MAX - 2, 0, 1, 5)).unwrap();
+    assert!(shapes.pay(paid(u64::MAX, 1, 0, 5)).is_err());
+    let seen = shapes.pay(paid(u64::MAX - 1, 1, 0, 5)).unwrap();
+    assert_eq!(seen.loops[2], 1);
+}
+
+#[test]
+fn of_two_spreads_the_wider_is_shown_whichever_is_read_first() {
+    for (wide, narrow) in [(0, 1), (1, 0)] {
+        let mut past = Vec::new();
+        for source in [0, 1] {
+            let ways = if source == wide { 2..6 } else { 4..6 };
+            for way in ways {
+                past.push(paid(past.len() as u64, source, way, 5));
+            }
+        }
+        for way in 2..5 {
+            past.push(paid(past.len() as u64, way, 9, 5));
+        }
+        let p = paid(50, 5, 9, 5);
+        past.push(p);
+        let seen = last(RULES, &past);
+        assert_eq!(seen.spreads, [2, 4], "{narrow}");
+        assert!(
+            matches!(&seen.shapes[..], [Shape::Spread { source, legs }] if *source == wide && legs.len() == 4)
+        );
+    }
+}

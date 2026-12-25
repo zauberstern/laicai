@@ -46,7 +46,7 @@ pub const SPREAD_THROUGH: usize = 2;
 /// best without gaps: memory is kept for the highest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Payment {
-    /// When, in a unit of the caller's choosing.
+    /// When, in a unit of the caller's choosing. Less than `u64::MAX`.
     pub time: u64,
     /// The account that pays.
     pub from: u32,
@@ -130,7 +130,8 @@ pub struct Seen {
     pub shapes: Vec<Shape>,
 }
 
-/// A payment that is not taken: it is older than one that came before it.
+/// A payment that is not taken: it is older than one that came before it,
+/// or at `u64::MAX`, which is after everything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Late {
     /// The time of the latest payment.
@@ -391,8 +392,29 @@ impl Shapes {
     /// has changed.
     pub fn pay(&mut self, payment: Payment) -> Result<Seen, Late> {
         let seen = self.look(payment)?;
-        self.add(payment);
+        self.put(payment);
         Ok(seen)
+    }
+
+    /// Adds `payment` without asking what it completes.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Shapes::pay`].
+    pub fn add(&mut self, payment: Payment) -> Result<(), Late> {
+        self.on_time(payment)?;
+        self.room_for(payment.from.max(payment.to));
+        self.put(payment);
+        Ok(())
+    }
+
+    fn on_time(&self, payment: Payment) -> Result<(), Late> {
+        if payment.time < self.latest || payment.time == u64::MAX {
+            return Err(Late {
+                latest: self.latest,
+            });
+        }
+        Ok(())
     }
 
     /// What `payment` would complete if it were made now. It is not added,
@@ -402,11 +424,7 @@ impl Shapes {
     ///
     /// The payment is older than the last one added or asked about.
     pub fn look(&mut self, payment: Payment) -> Result<Seen, Late> {
-        if payment.time < self.latest {
-            return Err(Late {
-                latest: self.latest,
-            });
-        }
+        self.on_time(payment)?;
         self.latest = payment.time;
         self.room_for(payment.from.max(payment.to));
         let mut seen = Seen {
@@ -447,7 +465,7 @@ impl Shapes {
         self.pairs[part].get(&key)
     }
 
-    fn add(&mut self, payment: Payment) {
+    fn put(&mut self, payment: Payment) {
         let number = self.added;
         self.added += 1;
         self.latest = payment.time;
@@ -896,7 +914,8 @@ impl Shapes {
         self.desk = desk;
         seen.spreads.sort_unstable();
         if let Some((_, source)) = widest {
-            seen.shapes.push(self.legs(source, payment, oldest));
+            // The same payments are read once more as for the count.
+            seen.shapes.push(self.legs(source, payment, oldest, payers));
         }
     }
 
@@ -913,27 +932,41 @@ impl Shapes {
         Some(entry)
     }
 
-    /// The legs of the spread from `source` that `payment` completes.
-    fn legs(&self, source: u32, payment: Payment, oldest: u64) -> Shape {
-        let mut legs = Vec::new();
-        let mut last = None;
-        for first in self
-            .account(source)
-            .paid
-            .since(oldest)
-            .take_while(|e| e.time < payment.time)
-            .filter(|e| e.before <= oldest)
-        {
-            if first.peer == payment.from {
-                last = Some((first.number, None));
-            } else if let Some(on) = self
-                .pair(first.peer, payment.to)
-                .filter(|l| l.time > first.time)
-            {
-                legs.push((first.number, Some(on.number)));
-            }
-        }
-        legs.extend(last);
+    /// The legs of the spread from `source` that `payment` completes, the
+    /// earliest first, the payer's own at the end. `payers` is how many
+    /// payments the target received.
+    fn legs(&self, source: u32, payment: Payment, oldest: u64, payers: usize) -> Shape {
+        let (through, target) = (payment.from, payment.to);
+        let mut steps = self.rules.steps;
+        let paid = &self.account(source).paid;
+        let mut legs: Vec<(u64, Option<u64>)> = if paid.entries.len() <= payers {
+            paid.since(oldest)
+                .take_while(|e| e.time < payment.time)
+                .filter(|e| e.before <= oldest && e.peer != through)
+                .filter_map(|first| {
+                    let on = self.pair(first.peer, target)?;
+                    (on.time > first.time).then_some((first.number, Some(on.number)))
+                })
+                .collect()
+        } else {
+            // An account's latest payment to the target has none after it.
+            let latest = |e: &&Entry| {
+                let on = self.pair(e.peer, target);
+                e.peer != through && on.is_some_and(|on| on.number == e.number)
+            };
+            let received = &self.account(target).received;
+            let others = received.back(oldest, u64::MAX).filter(latest);
+            others
+                .filter_map(|on| {
+                    let first = self.first_between(source, on.peer, oldest, &mut steps)?;
+                    (first.time < on.time).then_some((first.number, Some(on.number)))
+                })
+                .collect()
+        };
+        legs.sort_unstable();
+        let mut steps = self.rules.steps;
+        let own = self.first_between(source, through, oldest, &mut steps);
+        legs.extend(own.map(|first| (first.number, None)));
         Shape::Spread { source, legs }
     }
 

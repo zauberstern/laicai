@@ -51,9 +51,10 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         )),
         None => Box::new(io::stdin().lock()),
     };
-    let mut lines = input.lines().enumerate().map(|(at, line)| {
-        line.map(|line| (at + 1, line))
-            .map_err(|e| format!("reading payments: {e}"))
+    let mut lines = input.split(b'\n').enumerate().map(|(at, line)| {
+        let line = line.map_err(|e| format!("reading payments: {e}"))?;
+        let line = String::from_utf8(line).map_err(|_| format!("line {}: not UTF-8", at + 1))?;
+        Ok::<_, String>((at + 1, line))
     });
     let first = lines.next().transpose()?.map(|(_, line)| line);
     let first = first.unwrap_or_default();

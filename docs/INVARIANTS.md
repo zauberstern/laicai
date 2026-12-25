@@ -193,19 +193,32 @@ refused.
 `sim`: `the_first_screen_is_its_parts_side_by_side_and_no_more_than_them`
 
 **P8. A reviewer is told which shapes a payment would complete, and an
-agent never is.**\* Before a capital call or a fee goes to its reviewers,
-the gateway lays out the client's own booked payments of the last thirty
-days and looks for three shapes that the new payment would be the last
-part of: money that comes back to where it started, one source that
-reaches the same account by several ways, and several smaller payments in
-that this one passes on. The reviewers are shown the payments that make
-the shape. Nothing is refused for it and nobody is accused of anything:
-the approval has to say that they looked. Neither the answer to a
-proposal nor a refusal tells the agent that there is a shape or that there
-is none. What was found is kept with the proposal. Later bookings and a
-restart do not change it. Only the client's own payments are looked at, so
-a loop through accounts of others that never touches the client's
-statements is not seen.
+agent never is.**\* When a person looks at a capital call or a fee that
+waits, the gateway lays out the client's own payments of the window, as the
+book had them when the proposal was reserved, and looks for three shapes
+the new payment would be the last part of: money that comes back to where
+it started, one source that reaches the same account by several ways, and
+several smaller payments in that this one passes on. The reviewers are
+shown the payments that make the shape. Nothing is refused for it and
+nobody is accused of anything: the approval has to say that they looked.
+What was shown is logged with the decision. What is found does not change
+with later bookings or a restart.
+
+The window is the day of the latest line on the client's statements and the
+thirty days before it. A payment that came through the queue counts as made
+on the day of the latest line there was when it was booked, because the day
+in a proposal is the proposer's word. Nothing is worked out when the agent
+proposes, and its answer, the receipt with it and all it can hash are the
+same whether there is a shape or not.
+
+Three things are not seen, and the first two are said. Where no document
+says where a call is to be paid, only the holding is looked at
+(`loops_not_looked_for`). Where more was booked or asked than is read,
+`all_payments_read` is false. And a loop back to a holding on file is left
+out, since calling again what was sent back is what such holdings do. Of a
+fee nobody says who is paid, so only what it gathers is looked for. Only
+the client's own payments are looked at: a loop through accounts of others
+that never touches the client's statements is not there to be seen.
 `sim`: `a_reviewer_sees_which_payments_a_shape_is_made_of`,
 `money_that_would_come_back_to_a_stranger_is_a_loop`,
 `a_holding_that_calls_again_what_it_sent_back_is_not_a_loop`,
@@ -214,7 +227,13 @@ statements is not seen.
 `payments_long_before_the_latest_make_no_shape`,
 `the_agent_is_told_nothing_of_a_shape`,
 `a_payment_that_completes_a_shape_is_approved_as_reviewed_or_not_at_all`,
-`what_was_found_stays_when_later_payments_are_booked` · `sim`
+`what_was_found_stays_when_later_payments_are_booked`,
+`the_window_is_thirty_whole_days_before_the_latest_statement_line`,
+`a_booked_call_dated_far_off_hides_nothing`,
+`a_call_with_no_document_says_that_no_loop_was_looked_for`,
+`the_clients_own_account_is_theirs_however_it_is_written`,
+`a_transfer_between_the_clients_banks_is_not_one_of_the_payers`,
+`what_was_not_read_is_said_and_asks_nobody_to_tick_a_box` · `sim`
 
 **P8a. Shapes are counted, not estimated, and only from what came
 before.** For every payment, loops of up to eight payments, spreads and
@@ -226,9 +245,12 @@ before the last one is refused.
 `a_short_answer_says_so_and_never_too_much`,
 `a_busy_account_costs_no_more_than_the_rules_allow_and_the_answer_says_so`,
 `what_is_too_much_to_forget_at_once_is_said_and_forgotten_in_time`,
-`a_payment_from_before_the_last_is_not_taken`, `asking_adds_nothing` ·
+`a_payment_from_before_the_last_is_not_taken`, `asking_adds_nothing`,
+`a_spread_from_a_source_that_pays_thousands_is_shown_all_the_same`,
+`the_end_of_time_is_not_a_time` ·
 `laicai`: `a_payment_that_closes_a_loop_is_printed_with_the_lines_that_make_it`,
-`a_line_that_cannot_be_read_is_named_and_nothing_after_it_is_answered`
+`a_line_that_cannot_be_read_is_named_and_nothing_after_it_is_answered`,
+`a_line_in_another_encoding_is_named`
 
 ## Isolation
 

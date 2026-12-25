@@ -8,6 +8,7 @@
 //! never reaches the log or the agent.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 use ed25519_dalek::VerifyingKey;
 use laicai_book::store::StoreError;
@@ -237,6 +238,8 @@ struct Waiting {
     brief: Value,
     /// Who approved it first, where it takes two.
     first: Option<String>,
+    /// What it would complete, once somebody has looked.
+    found: OnceLock<shape::Found>,
 }
 
 enum Held {
@@ -575,6 +578,13 @@ impl Gateway {
                         if let Some(first) = &w.first {
                             brief["first_approval_by"] = json!(first);
                         }
+                        let found = self.found(cell, w);
+                        if let Some(completes) = &found.completes {
+                            brief["completes"] = completes.clone();
+                        }
+                        if let Some(why) = found.unknown_payee {
+                            brief["loops_not_looked_for"] = json!(why);
+                        }
                         brief
                     })
                     .collect()
@@ -613,6 +623,8 @@ impl Gateway {
         reviewed: bool,
         post: bool,
     ) -> Result<(), Refusal> {
+        let waiting = self.reserved.get(&cell).and_then(|open| open.get(&id));
+        let shown = waiting.and_then(|w| self.found(cell, w).completes.clone());
         let outcome = self.resolve(cell, id, approver, reviewed, post);
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
         let mut event = json!({
@@ -627,6 +639,13 @@ impl Gateway {
         if let Err(refusal) = &outcome {
             event["reason"] = json!(refusal.0.chars().take(MAX_REASON).collect::<String>());
         }
+        // What the reviewer was shown is on the record. An agent holds the
+        // hashes of entries beside its own and could try what it guesses
+        // against them, so there is something in here nobody can guess.
+        if let Some(shown) = shown {
+            event["completes"] = shown;
+        }
+        event["salt"] = json!(guard::salt(&self.pseudonyms, cell, self.log.len()));
         self.record(cell, DECISION, &event);
         outcome.map(|_| ())
     }
@@ -659,7 +678,7 @@ impl Gateway {
             (Held::Known(reserved), true) => {
                 let command = gate::approve(&self.policy, reserved, approver, reviewed, now)
                     .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?;
-                if !reviewed && !waiting.brief["completes"].is_null() {
+                if !reviewed && self.found(cell, waiting).any() {
                     return Err(Refusal(
                         "not allowed: look at `completes`, which is what this payment would complete among the client's own, then approve it as reviewed".into(),
                     ));
@@ -1260,7 +1279,6 @@ impl Gateway {
             steered = true;
         }
         let paid = self.where_paid(args)?;
-        let completes = self.completes(&reading, self.custodian(args)?, paid.as_ref())?;
         let proposal = Proposal {
             id,
             cell: self.session.grant.cell,
@@ -1301,7 +1319,7 @@ impl Gateway {
                     "legs": legs, "reading": args["reading"],
                     "shaped_by_untrusted_text": steered,
                 });
-                self.for_the_reviewers(id, &mut brief, &mut findings, movement, paid, completes);
+                self.for_the_reviewers(id, &mut brief, &mut findings, movement, paid);
                 brief["findings"] = json!(findings);
                 self.log_proposal(id, &reserved, &brief);
                 let held = Held::Known(Box::new(reserved));
@@ -1314,6 +1332,7 @@ impl Gateway {
                             held,
                             brief,
                             first: None,
+                            found: OnceLock::new(),
                         },
                     );
                 Ok(
@@ -1325,8 +1344,7 @@ impl Gateway {
 
     /// Adds to `brief` what the evidence showed that a reviewer has to
     /// know: that a bank reported the movement, or why it takes two of
-    /// them and where the notice wants the money sent; and what the
-    /// payment would complete among the client's own.
+    /// them and where the notice wants the money sent.
     fn for_the_reviewers(
         &mut self,
         id: u64,
@@ -1334,12 +1352,7 @@ impl Gateway {
         findings: &mut Vec<String>,
         movement: Option<Digest>,
         paid: Option<evidence::Paid>,
-        completes: Option<Value>,
     ) {
-        // Shown here and not among the findings, which the agent is told.
-        if let Some(completes) = completes {
-            brief["completes"] = completes;
-        }
         if let Some(paid) = paid {
             // Which notice was held against the accounts on file, and
             // what it asks for, whoever has to approve.

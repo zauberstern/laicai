@@ -115,7 +115,8 @@ IBANs; a holding paid by account and routing number has none to list,
 and its calls always take two.
 
 Under `completes` a reviewer finds the shapes a call or a fee would be the
-last part of, among the client's payments of the last thirty days:
+last part of, among the client's payments of the thirty days before their latest
+statement line:
 
 ```json
 "completes": { "all_payments_read": true, "shapes": [ {
@@ -132,7 +133,8 @@ good reasons, so it is there to be read: the approval has to carry
 `"reviewed": true`, and nothing else changes. The agent is not told, and
 it is better not to tell it: it talks to the client.
 `"all_payments_read": false` means that there were too many payments to
-read them all, and there may be more.
+read them all, and there may be more. `loops_not_looked_for` says why, where
+nothing tells whom a call would pay.
 
 ## A bank's payments
 
