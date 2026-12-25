@@ -81,6 +81,10 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         log.write(&decided.archive)?;
         if let Some(clearing) = decided.outcome? {
             books.submit(&[clearing]).map_err(failed)?;
+            // A large clearing is several chains, each fair by itself.
+            while let Some(next) = netting.unfinished(&books.book, now()).map_err(failed)? {
+                books.submit(&[next]).map_err(failed)?;
+            }
         }
         say(netting.summary(number)?)?;
     }
@@ -244,6 +248,8 @@ fn open_books<'a>(netting: &Netting, path: &'a str) -> Read<Books<'a>> {
         trial.execute(command);
     }
     netting.owns(&trial).map_err(|e| failed(&e))?;
+    // Asked before the file is opened to write, so that a journal that is
+    // not this record's stays as it was.
     let unfinished = netting.unfinished(&trial, now()).map_err(|e| failed(&e))?;
 
     let storage = FileStorage::open(Path::new(path)).map_err(|e| failed(&e))?;
@@ -257,9 +263,16 @@ fn open_books<'a>(netting: &Netting, path: &'a str) -> Read<Books<'a>> {
         journal,
         book: trial,
     };
-    if let Some(clearing) = unfinished {
-        books.submit(&[clearing]).map_err(|e| failed(&e))?;
-        eprintln!("laicai: {path}: booked a clearing approved before the last run ended");
+    let mut next = unfinished;
+    let resumed = next.is_some();
+    while let Some(chain) = next {
+        books.submit(&[chain]).map_err(|e| failed(&e))?;
+        next = netting
+            .unfinished(&books.book, now())
+            .map_err(|e| failed(&e))?;
+    }
+    if resumed {
+        eprintln!("laicai: {path}: finished a clearing approved before the last run ended");
     }
     let admit = netting.admit(&books.book, now());
     books.submit(&admit).map_err(|e| failed(&e))?;

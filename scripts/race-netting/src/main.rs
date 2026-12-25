@@ -1,19 +1,23 @@
 //! laicai's side of the netting race: reads a graph, then clears it once
 //! for every line on standard input and says how long that took.
 //!
-//!     race-netting <graph> [--trimmed <out> | --worth]
+//!     race-netting <graph> [--trimmed <out> | --worth | --chains]
 //!
 //! A graph is `nodes`, `arcs` (u32), then debtor, creditor (u32) and amount
 //! (u64) for each arc, little-endian. `--trimmed` writes the part of it that
 //! is on loops, for the rivals to be given too, and stops.
 //! `--worth` says what a clearing comes to: how many transfers it would take
 //! in a book, and how much more is cancelled if everybody who owes more than
-//! they are owed brings a tenth of the difference in cash.
+//! they are owed brings a tenth of the difference in cash. `--chains` says
+//! how many chains of a book's transfers a clearing is split into, how many
+//! transfers those are together, the longest loop in it, and how long the
+//! splitting took.
 
 use std::io::{BufRead, Write};
 use std::time::Instant;
 
-use laicai_gate::netting::{Debt, Purse, clear, verify};
+use laicai_gate::netting::circle::MAX_CHAIN;
+use laicai_gate::netting::{Debt, Purse, clear, split, verify};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -35,6 +39,9 @@ fn main() {
     }
     if args.get(2).is_some_and(|a| a == "--worth") {
         return worth(nodes, &debts);
+    }
+    if args.get(2).is_some_and(|a| a == "--chains") {
+        return chains(nodes, &debts);
     }
     let out = std::io::stdout();
     for line in std::io::stdin().lock().lines() {
@@ -150,4 +157,36 @@ fn trimmed(nodes: u32, debts: &[Debt], out: &str) {
     file.write_all(&u32::try_from(kept.len()).unwrap().to_le_bytes())
         .unwrap();
     file.write_all(&bytes).unwrap();
+}
+
+fn chains(nodes: u32, debts: &[Debt]) {
+    let clearing = clear(nodes, debts, &[]).expect("cleared");
+    verify(nodes, debts, &[], &clearing).expect("proven");
+    let start = Instant::now();
+    let parts = split(nodes, debts, &[], &clearing, MAX_CHAIN).expect("split");
+    let took = start.elapsed();
+    let mut left: Vec<u64> = debts.iter().map(|d| d.amount).collect();
+    let (mut transfers, mut longest) = (0, 0);
+    for part in &parts {
+        let mut moved = std::collections::BTreeMap::<u32, i128>::new();
+        let mut length = 0;
+        for (at, cancelled) in &part.cleared {
+            let (at, cancelled) = (*at as usize, *cancelled);
+            length += 1 + usize::from(cancelled < left[at]);
+            left[at] -= cancelled;
+            *moved.entry(debts[at].from).or_default() += i128::from(cancelled);
+            *moved.entry(debts[at].to).or_default() -= i128::from(cancelled);
+        }
+        assert!(moved.values().all(|m| *m == 0), "a part moves somebody");
+        length += moved.len();
+        assert!(length <= MAX_CHAIN, "a part is too long");
+        transfers += length;
+        longest = longest.max(length);
+    }
+    let rest = debts.iter().zip(&clearing.cleared).zip(&left);
+    assert!(
+        rest.into_iter().all(|((d, c), l)| d.amount - c == *l),
+        "the parts are not the whole"
+    );
+    println!("{} {transfers} {longest} {}", parts.len(), took.as_nanos());
 }

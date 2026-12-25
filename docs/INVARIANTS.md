@@ -1293,15 +1293,23 @@ approved, and refuses a clearing whose proof does not hold.
 `an_answer_of_another_shape_or_to_no_question_is_refused`,
 `a_proposal_that_was_tampered_with_is_not_approved`
 
-**C3. A clearing is booked whole or not at all, and once.** It is one
-linked chain, and one too long for a frame of the journal is not
-proposed. The book itself refuses a chain that sets a party off for more
-than was settled. One that sets it off for less leaves an account uneven;
-that is looked for on a copy of the book before anything is written, and
-at every start.
+**C3. A clearing is booked in chains that are each whole or not at all
+and each fair, and once.** A clearing that fits one linked chain is one.
+A longer one is split into whole loops, and its chains are filled with
+those: after every chain nobody is worth more or less than before, and
+both sides of everybody are even. The chains together cancel and pay what
+was approved and nothing else, and a chain is built only on the debts the
+chains before it left. The book itself refuses a chain that sets a party
+off for more than was settled. One that sets it off for less leaves an
+account uneven; that is looked for on a copy of the book, after every
+chain, before anything is written, and at every start.
 `gate`: `a_set_off_too_large_is_refused_and_a_missing_one_is_seen`,
 `no_clearing_is_booked_twice`,
-`the_longest_clearing_fits_the_journal_and_one_longer_is_not_proposed`
+`the_longest_chain_fits_the_journal_and_a_longer_clearing_is_two`,
+`a_debt_on_two_loops_is_cancelled_a_chain_at_a_time`,
+`a_clearing_in_parts_is_the_clearing_and_every_part_is_fair`,
+`a_part_is_as_full_as_whole_loops_make_it`,
+`what_moves_somebody_is_not_split`
 
 **C4. An open debt is one open reservation in the book, and nothing else is
 asked what is owed.** A proposal in the archive says what was owed when it
@@ -1324,11 +1332,14 @@ since, it has to be proposed again.
 `an_outdated_or_decided_proposal_is_not_booked`
 
 **C6. An approval is on the signed log before its clearing is in the
-journal, and is carried out after a crash.** A journal with a clearing
-that the log has no approval of is refused.
+journal, and is carried out after a crash.** If the journal has none or
+only some of an approved clearing's chains, the next run books the others
+before it does anything else. A journal with a clearing that the log has
+no approval of is refused.
 `wire`: `a_record_is_of_one_circle_and_goes_with_one_book`,
 `a_book_with_more_in_it_than_a_circle_is_not_taken` ·
 `laicai`: `a_run_that_died_after_the_approval_is_finished_by_the_next`,
+`a_clearing_too_long_for_one_chain_is_booked_in_several_and_finished_after_a_crash`,
 `a_journal_and_an_archive_that_do_not_belong_together_are_refused`,
 `an_edited_archive_is_refused`
 

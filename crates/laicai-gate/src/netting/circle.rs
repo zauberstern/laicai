@@ -3,11 +3,13 @@
 //! * **A debt that is open is one open reservation,** from what its debtor
 //!   owes to what its creditor is owed. The reservation carries the debt's
 //!   number, so the book alone says what is owed ([`Circle::open_debts`]).
-//! * **A clearing is one linked chain.** It settles as much of each debt as
-//!   is cancelled and reserves the rest again under the same number. Then
-//!   every party's own two sides are set against each other: what it is let
-//!   off is paid with what it lets others off, and with cash for the
-//!   difference if it said it would bring some.
+//! * **A clearing is one linked chain, or several that are each fair.** A
+//!   chain settles as much of each debt as is cancelled and reserves the
+//!   rest again under the same number. Then every party's own two sides are
+//!   set against each other: what it is let off is paid with what it lets
+//!   others off, and with cash for the difference if it said it would bring
+//!   some. A clearing too long for one chain is split into whole loops
+//!   ([`split`]), so that the book is fair after every chain of it.
 //! * **The book holds a clearing to what was settled.** Neither side of a
 //!   party may be set off for more than was settled there, so a chain that
 //!   sets off too much is refused whole. One that sets off too little
@@ -26,7 +28,7 @@ use laicai_core::{AccountId, CellId, Currency, Digest, Domain, TransferId};
 use laicai_flow::{Action, Actor, Circumstances, Policy};
 
 use super::certificate::{Clearing, Fault, Total, verify};
-use super::{Debt, Purse, Unfit, clear};
+use super::{Debt, Part, Purse, Unfit, Unsplit, clear, split};
 use crate::chart;
 
 /// The codes a circle writes into the book.
@@ -49,6 +51,9 @@ pub mod code {
 /// The most transfers one clearing may take. They have to fit in one frame
 /// of the journal, or they could not be booked all or none.
 pub const MAX_CHAIN: usize = 70_000;
+
+/// The most chains one clearing may take.
+pub const MAX_PARTS: usize = 256;
 
 /// How many accounts or debts go into the journal in one command.
 const BATCH: usize = 10_000;
@@ -224,8 +229,8 @@ impl Circle {
     pub fn clearings(&self, book: &Book) -> Vec<TransferId> {
         let cell = chart::of(self.cell);
         let ours = book.postings().filter(|p| cell.contains(&p.debit));
-        // Nothing but a clearing moves anything here, and its first leg is
-        // number nought.
+        // Nothing but a clearing moves anything here, and the first leg of
+        // its first chain is number nought.
         let first = |id: &TransferId| id.0 << 108 == 0;
         ours.map(|p| p.transfer).filter(first).collect()
     }
@@ -273,8 +278,13 @@ impl Circle {
         if total.cleared == 0 {
             return Err(NotProposed::Nothing);
         }
-        if proposal.length() > MAX_CHAIN {
-            return Err(NotProposed::TooLong(proposal.length()));
+        let chains = match proposal.plan() {
+            Ok(parts) => parts.len(),
+            Err(Unsplit::Loop(length)) => return Err(NotProposed::TooLong(length)),
+            Err(Unsplit::Uneven) => return Err(NotProposed::Unproven(Fault::Shape)),
+        };
+        if chains > MAX_PARTS {
+            return Err(NotProposed::TooMany(chains));
         }
         Ok(proposal)
     }
@@ -389,29 +399,50 @@ impl Proposal {
         sides
     }
 
-    /// How many transfers it takes.
-    fn length(&self) -> usize {
-        let of = |(debt, cancelled): (&Owed, &u64)| match *cancelled {
-            0 => 0,
-            all if all == debt.amount => 1,
-            _ => 2,
-        };
-        let debts: usize = self.debts.iter().zip(&self.clearing.cleared).map(of).sum();
-        let legs = |s: Side| {
-            let set_off = s.set_off();
-            [set_off, s.pays, s.is_paid]
-                .iter()
-                .filter(|a| **a > 0)
-                .count()
-        };
-        debts + self.sides().into_values().map(legs).sum::<usize>()
+    /// The clearing as parts that each fit a chain.
+    fn plan(&self) -> Result<Vec<Part>, Unsplit> {
+        let question = self.question();
+        let (debts, purses) = (&question.debts, &question.purses);
+        split(question.parties(), debts, purses, &self.clearing, MAX_CHAIN)
+    }
+
+    /// How many chains it takes to book, or nought if it cannot be.
+    #[must_use]
+    pub fn chains(&self) -> usize {
+        self.plan().map_or(0, |parts| parts.len())
+    }
+
+    /// What one part does for each party, by party.
+    fn sides_of(&self, part: &Part) -> BTreeMap<u32, Side> {
+        let mut sides: BTreeMap<u32, Side> = BTreeMap::new();
+        for (at, cancelled) in &part.cleared {
+            let Some(debt) = self.debts.get(*at as usize) else {
+                continue;
+            };
+            sides.entry(debt.from).or_default().let_off += cancelled;
+            sides.entry(debt.to).or_default().lets_off += cancelled;
+        }
+        for (at, paid) in &part.paid {
+            let Some((party, _)) = self.cash.get(*at as usize) else {
+                continue;
+            };
+            sides.entry(*party).or_default().pays += paid;
+        }
+        let parties = self.parties();
+        for (at, received) in &part.received {
+            let Some(party) = parties.get(*at as usize) else {
+                continue;
+            };
+            sides.entry(*party).or_default().is_paid += received;
+        }
+        sides
     }
 
     /// What its clearing is known by in a book: the id of its first
     /// transfer.
     #[must_use]
     pub fn id(&self) -> TransferId {
-        leg_id(&self.digest(), 0)
+        leg_id(&self.digest(), 0, 0)
     }
 
     /// A digest of all of it, which its transfers carry.
@@ -477,8 +508,11 @@ pub enum NotProposed {
     Cash(u32),
     /// The debts add up to more than can be cleared at once.
     TooMuch,
-    /// It would take this many transfers, more than [`MAX_CHAIN`].
+    /// One loop of it alone would take this many transfers, more than
+    /// [`MAX_CHAIN`].
     TooLong(usize),
+    /// It would take this many chains, more than [`MAX_PARTS`].
+    TooMany(usize),
     /// No debt is on any loop.
     Nothing,
     /// The checker does not believe the solver, which is a defect here.
@@ -504,6 +538,8 @@ pub enum NotApproved {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Approved {
     proposal: Proposal,
+    /// The chains it is booked in. None, if it cannot be booked at all.
+    parts: Vec<Part>,
 }
 
 /// Approves a proposal, if `approver` may and it still stands.
@@ -522,8 +558,9 @@ pub fn approve(
     if !verdict.allowed {
         return Err(NotApproved::Denied(verdict.because));
     }
-    let ready = Approved { proposal };
-    ready.stands(book)?;
+    let ready = Approved::on_record(proposal);
+    // As nothing of it were booked: if something is, the debts say so.
+    ready.stands(book, 0)?;
     Ok(ready)
 }
 
@@ -532,43 +569,91 @@ impl Approved {
     /// the record and the book. The caller vouches for the record.
     #[must_use]
     pub fn on_record(proposal: Proposal) -> Approved {
-        Approved { proposal }
+        let parts = proposal.plan().unwrap_or_default();
+        Approved { proposal, parts }
     }
 
-    /// Whether the book has it already.
+    /// How many chains it takes.
+    #[must_use]
+    pub fn chains(&self) -> usize {
+        self.parts.len()
+    }
+
+    /// How many of its chains the book has.
+    #[must_use]
+    pub fn booked(&self, book: &Book) -> usize {
+        let mark = self.proposal.digest();
+        let there = |part: &usize| book.transfer(leg_id(&mark, *part, 0)).is_some();
+        (0..self.parts.len()).take_while(there).count()
+    }
+
+    /// Whether the book has all of it already.
     #[must_use]
     pub fn is_booked(&self, book: &Book) -> bool {
-        book.transfer(self.proposal.id()).is_some()
+        !self.parts.is_empty() && self.booked(book) == self.parts.len()
     }
 
-    /// Whether what is owed is still what was proposed about.
-    fn stands(&self, book: &Book) -> Result<BTreeMap<u64, (Owed, TransferId)>, NotApproved> {
+    /// Whether what is owed is what was proposed about, less what the first
+    /// `booked` chains cancelled. Returns what is open, and how much is left
+    /// of each debt of the proposal.
+    fn stands(&self, book: &Book, booked: usize) -> Result<Standing, NotApproved> {
         let proposal = &self.proposal;
         let open = proposal.circle.open_debts(book);
         let open = open.map_err(NotApproved::Broken)?;
-        if !open.values().map(|(debt, _)| debt).eq(&proposal.debts) {
+        let mut left: Vec<u64> = proposal.debts.iter().map(|d| d.amount).collect();
+        let gone = self
+            .parts
+            .iter()
+            .take(booked)
+            .flat_map(|part| &part.cleared);
+        for (at, cancelled) in gone {
+            let Some(left) = left.get_mut(*at as usize) else {
+                return Err(NotApproved::Unproven(Fault::Shape));
+            };
+            *left = left.saturating_sub(*cancelled);
+        }
+        let rest = proposal.debts.iter().zip(&left);
+        let rest = rest.filter(|(_, left)| **left > 0);
+        let rest = rest.map(|(debt, left)| Owed {
+            amount: *left,
+            ..*debt
+        });
+        if !open.values().map(|(debt, _)| *debt).eq(rest) {
             return Err(NotApproved::Outdated);
         }
         proposal.verify().map_err(NotApproved::Unproven)?;
-        Ok(open)
+        Ok((open, left))
     }
 
-    /// The clearing as one linked chain, dated `effective`. The book takes
-    /// all of it or none.
+    /// The next chain of the clearing that the book does not have, dated
+    /// `effective`. The book takes all of a chain or none, and is fair
+    /// after each. Ask again until [`Approved::is_booked`].
+    ///
+    /// # Errors
+    ///
+    /// All of it is booked, or what is owed is no longer what it was
+    /// worked out from.
     pub fn chain(&self, book: &Book, now: u64, effective: u32) -> Result<Command, NotApproved> {
-        let open = self.stands(book)?;
+        let booked = self.booked(book);
+        let Some(part) = self.parts.get(booked) else {
+            return Err(NotApproved::Outdated);
+        };
+        let (open, left) = self.stands(book, booked)?;
         let circle = &self.proposal.circle;
         let mark = self.proposal.digest();
-        let mut transfers: Vec<Transfer> = Vec::with_capacity(self.proposal.length());
+        let mut transfers: Vec<Transfer> = Vec::new();
         let mut add = |leg: Transfer| {
-            let id = leg_id(&mark, transfers.len());
+            let id = leg_id(&mark, booked, transfers.len());
             transfers.push(Transfer { id, ..leg }.linked());
         };
         let blank = TransferId(0);
-        for ((debt, held), cancelled) in open.values().zip(&self.proposal.clearing.cleared) {
-            if *cancelled == 0 {
-                continue;
-            }
+        for (at, cancelled) in &part.cleared {
+            let at = *at as usize;
+            let known = self.proposal.debts.get(at).zip(left.get(at));
+            let held = known.and_then(|(debt, left)| Some((debt, left, open.get(&debt.number)?)));
+            let Some((debt, left, (_, held))) = held else {
+                return Err(NotApproved::Outdated);
+            };
             let part = Owed {
                 amount: *cancelled,
                 since: effective,
@@ -579,9 +664,9 @@ impl Approved {
             settle.flags.post_pending = true;
             settle.pending_id = Some(*held);
             add(settle);
-            if *cancelled < debt.amount {
+            if cancelled < left {
                 let rest = Owed {
-                    amount: debt.amount - cancelled,
+                    amount: left - cancelled,
                     ..*debt
                 };
                 add(circle.reserve(blank, &rest));
@@ -594,7 +679,7 @@ impl Approved {
                 add(leg.with_code(code).with_user_data(low));
             }
         };
-        for (party, side) in self.proposal.sides() {
+        for (party, side) in self.proposal.sides_of(part) {
             let (debtor, creditor) = (circle.owes(party), circle.owed(party));
             pay(creditor, debtor, side.set_off(), code::SET_OFF);
             pay(circle.outside(), debtor, side.pays, code::CASH);
@@ -608,6 +693,9 @@ impl Approved {
     }
 }
 
+/// What is open by number, and what is left of each debt of a proposal.
+type Standing = (BTreeMap<u64, (Owed, TransferId)>, Vec<u64>);
+
 /// Rows in as many commands as the journal wants them in, and when each is.
 /// The book gives every row a tick of its own, so the next command is later
 /// by as many as the last one had.
@@ -620,10 +708,16 @@ fn batches<T: Clone>(book: &Book, now: u64, rows: &[T]) -> impl Iterator<Item = 
 }
 
 /// The id of one transfer of a clearing: nothing else has the digest.
-fn leg_id(mark: &Digest, leg: usize) -> TransferId {
+fn leg_id(mark: &Digest, part: usize, leg: usize) -> TransferId {
     let mark = u128::from_le_bytes(*mark.0.first_chunk().unwrap_or(&[0; 16]));
-    // A chain has fewer legs than `MAX_CHAIN`, which twenty bits count.
-    TransferId(0b10 << 126 | (mark >> 22) << 20 | leg as u128)
+    // A chain has no more legs than `MAX_CHAIN`, which twenty bits count.
+    // Only the first leg of the first chain is number nought: that is how
+    // a clearing is told from its later chains. Those count from one and
+    // have the digest plus their own number, which no other clearing has
+    // either. A clearing of one chain has the ids it always had.
+    let later = usize::from(part > 0);
+    let mark = (mark >> 22).wrapping_add(part as u128) << 22 >> 22;
+    TransferId(0b10 << 126 | mark << 20 | (leg + later) as u128)
 }
 
 impl fmt::Display for Broken {
@@ -648,7 +742,11 @@ impl fmt::Display for NotProposed {
             NotProposed::TooMuch => f.write_str("the debts add up to more than can be counted"),
             NotProposed::TooLong(n) => write!(
                 f,
-                "it would take {n} transfers, and one clearing may have {MAX_CHAIN}"
+                "one loop of it would take {n} transfers, and a chain may have {MAX_CHAIN}"
+            ),
+            NotProposed::TooMany(n) => write!(
+                f,
+                "it would take {n} chains of transfers, and one clearing may have {MAX_PARTS}"
             ),
             NotProposed::Nothing => {
                 f.write_str("no debt is on a loop, so nothing can be cancelled without cash")
