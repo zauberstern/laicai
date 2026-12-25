@@ -137,7 +137,7 @@ laicai net $CIRCLE --approve 1 --date 2026-12-25 --token $MARA
 
 `--decline 1` turns it down. If debts were added in between, it has to be
 proposed again. Afterwards `--look 1 --party 2` gives party 2 its
-statement with a receipt, and `--show` says what is still owed. Taking in
+statement with a receipt and nothing about the others, and `--show` says what is still owed. Taking in
 the same file of debts twice does nothing the second time. If a clearing
 needs cash, approve it when the cash is there: it is booked as paid.
 

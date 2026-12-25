@@ -124,7 +124,7 @@ fn no_clearing_is_booked_twice() {
 }
 
 #[test]
-fn every_leg_missing_or_changed_refuses_all_of_it() {
+fn a_set_off_too_large_is_refused_and_a_missing_one_is_seen() {
     let book = book(3, &loop_of_three());
     let proposal = propose(&book, &[]).unwrap();
     let chain = approved(&book, &proposal)

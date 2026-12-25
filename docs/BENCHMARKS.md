@@ -914,7 +914,9 @@ a town's businesses may look different.
 **Method.** The rules were written before there was a solver of ours.
 Twenty days were drawn by a seeded generator from January 2024 to October
 2025 and fetched after our search and every rival's settings were frozen.
-From each day come three graphs: an hour, six hours and the day. Payments
+From each day come three graphs: the day, a stretch of a quarter of its
+payments in a row and one of a twenty-fourth, called six hours and an hour
+here although by the clock they are longer or shorter. Payments
 between the same two accounts in the same direction are added up first,
 for everybody. The rivals run with the pivot rules and methods that were
 fastest on three other days, asked both for the most cancelled and for
@@ -972,7 +974,7 @@ chain holds 70,000 transfers.** All forty of the shorter graphs fit, and
 only five of the twenty whole days. The others are refused with that
 reason, before anybody is asked to approve them.
 
-Six hours of 18 October 2025, 87,142 debts among 66,968 parties, went
+The quarter of 18 October 2025, 87,142 debts among 66,968 parties, went
 through the binary from files: 0.4 s to take in, 0.4 s to propose, 1.0 s
 to approve, sign 14,000 statements and book, each a run of its own that
 reads the journal again.

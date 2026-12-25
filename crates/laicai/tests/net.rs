@@ -113,10 +113,10 @@ fn debts_from_a_file_are_cleared_when_a_person_says_so() {
 
     // The person reads it first, in a run of its own.
     let looked = net(&dir, &["--look", "1", "--party", "2"]);
-    assert_eq!(looked[1]["draft"]["name"], "Papierhaus Sonntag");
-    assert_eq!(looked[1]["draft"]["let_off"], "5900.00");
-    assert_eq!(looked[1]["draft"]["net_before"], "1949.50");
-    assert_eq!(looked[1]["draft"]["net_after"], "1949.50");
+    assert_eq!(looked[0]["draft"]["name"], "Papierhaus Sonntag");
+    assert_eq!(looked[0]["draft"]["let_off"], "5900.00");
+    assert_eq!(looked[0]["draft"]["net_before"], "1949.50");
+    assert_eq!(looked[0]["draft"]["net_after"], "1949.50");
 
     let done = approve(&dir);
     assert_eq!(done[0]["state"], "booked");
@@ -146,7 +146,7 @@ fn a_statement_has_a_receipt_from_the_notary() {
     net(&dir, &["--debts", DEBTS, "--propose", "--token", &agent()]);
     approve(&dir);
     let looked = net(&dir, &["--look", "1", "--party", "4"]);
-    let (statement, receipt) = (&looked[1]["statement"], &looked[1]["receipt"]);
+    let (statement, receipt) = (&looked[0]["statement"], &looked[0]["receipt"]);
     let notary = receipt["notary"].as_str().unwrap();
     let log = dir.join("archive");
     let log = log.to_str().unwrap();
@@ -187,7 +187,7 @@ fn only_a_person_approves_and_only_with_a_good_token() {
     let other = token(&["--cell", "12", "--tools", "nav"]);
     assert!(refused(&dir, &["--propose", "--token", &other]).contains("propose_booking"));
     // Whoever was turned away by the policy is on the record.
-    let looked = net(&dir, &["--look", "1", "--party", "2"]);
+    let looked = net(&dir, &["--look", "1"]);
     assert_eq!(looked[0]["state"], "waiting for a person");
     let log = std::fs::read(dir.join("archive")).unwrap();
     let log = String::from_utf8_lossy(&log);
@@ -305,7 +305,7 @@ fn cash_is_taken_up_to_what_was_offered() {
     assert_eq!(lines[1]["cancelled"], "21150.50");
     approve(&dir);
     let paid = net(&dir, &["--look", "1", "--party", "5"]);
-    let paid = &paid[1]["statement"];
+    let paid = &paid[0]["statement"];
     assert_eq!(paid["is_paid"], "300.00");
     assert_eq!(paid["net_before"], "2100.00");
     assert_eq!(paid["net_after"], "1800.00");
@@ -365,9 +365,8 @@ fn a_file_of_debts_is_taken_whole_and_once() {
     assert!(said.contains("debt 1"), "{said}");
 }
 
-#[test]
-fn more_debts_than_one_command_holds_are_taken_and_cleared() {
-    let dir = room("many");
+/// Writes a file of more debts than go into the journal in one command.
+fn many_debts(dir: &Path) -> String {
     let file = dir.join("debts");
     // Round and round the five, 21,000 debts of nearly the same amount.
     let lines = (0..21_000).map(|n| {
@@ -378,7 +377,14 @@ fn more_debts_than_one_command_holds_are_taken_and_cleared() {
         )
     });
     std::fs::write(&file, lines.collect::<Vec<_>>().join("\n")).unwrap();
-    let file = file.to_str().unwrap();
+    file.to_str().unwrap().to_owned()
+}
+
+#[test]
+fn more_debts_than_one_command_holds_are_taken_and_cleared() {
+    let dir = room("many");
+    let file = many_debts(&dir);
+    let file = file.as_str();
     let lines = net(&dir, &["--debts", file, "--propose", "--token", &agent()]);
     assert_eq!(lines[0]["new_debts"], 21_000);
     // Party 1 owes the least: 4,200 times one.
@@ -386,6 +392,49 @@ fn more_debts_than_one_command_holds_are_taken_and_cleared() {
     approve(&dir);
     assert_eq!(net(&dir, &["--debts", file])[0]["new_debts"], 0);
     assert_eq!(net(&dir, &["--show"])[0]["owed"], "42000.00");
+}
+
+#[test]
+fn a_file_of_debts_cut_short_by_a_crash_is_not_taken() {
+    let dir = room("half");
+    net(&dir, &["--show"]);
+    let before = journal(&dir).len();
+    let file = many_debts(&dir);
+    net(&dir, &["--debts", &file]);
+    let whole = journal(&dir);
+    // In the first command, between two of them, and just short of the end.
+    let far = whole.len() - before;
+    for cut in [
+        before + 1,
+        before + far / 3,
+        before + far / 2,
+        whole.len() - 1,
+    ] {
+        std::fs::write(dir.join("journal"), &whole[..cut]).unwrap();
+        assert_eq!(net(&dir, &["--show"])[0]["open_debts"], 0, "cut at {cut}");
+    }
+    assert_eq!(net(&dir, &["--debts", &file])[0]["new_debts"], 21_000);
+}
+
+#[test]
+fn a_flag_without_its_value_is_not_passed_over() {
+    let dir = room("flags");
+    net(&dir, &["--debts", DEBTS, "--propose", "--token", &agent()]);
+    let mara = reviewer();
+    let approve = [&APPROVE[..], &["--token", &mara]].concat();
+    for (asked, lost) in [
+        (approve.as_slice(), "--revoked"),
+        (&["--show"], "--debts"),
+        (&["--look", "1"], "--party"),
+        (&["--propose", "--token", "x"], "--cash"),
+    ] {
+        let said = refused(&dir, &[asked, &[lost]].concat());
+        assert!(said.contains(&format!("{lost} wants a value")), "{said}");
+        let said = refused(&dir, &[&[lost][..], asked].concat());
+        assert!(said.contains(&format!("{lost} wants a value")), "{said}");
+    }
+    let early = ["--approve", "1", "--date", "2026-11-19", "--token", &mara];
+    assert!(refused(&dir, &early).contains("before one of the debts"));
 }
 
 #[test]

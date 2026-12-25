@@ -8,11 +8,13 @@
 //!   every party's own two sides are set against each other: what it is let
 //!   off is paid with what it lets others off, and with cash for the
 //!   difference if it said it would bring some.
-//! * **The book holds a clearing to being fair.** Neither side of a party
-//!   may be set off for more than was settled there, so a chain that lets
-//!   one party off more than it lets off, and has no cash for it, is
-//!   refused whole. After a clearing both sides of everybody stand at
-//!   nought, which [`Circle::check`] can see years later.
+//! * **The book holds a clearing to what was settled.** Neither side of a
+//!   party may be set off for more than was settled there, so a chain that
+//!   sets off too much is refused whole. One that sets off too little
+//!   leaves a side of somebody uneven, which [`Circle::check`] sees: it is
+//!   asked on a copy of the book before a clearing is written, and again
+//!   whenever the book is opened. After a clearing both sides of everybody
+//!   stand at nought.
 //!
 //! All of a circle is in one cell, because value never crosses cells.
 

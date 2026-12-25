@@ -366,15 +366,25 @@ impl Netting {
                 outcome: Ok(None),
             });
         };
+        let reduced = proposal.debts.iter().zip(&proposal.clearing.cleared);
+        let newest = reduced.filter(|(_, c)| **c > 0).map(|(d, _)| d.since).max();
+        if newest.is_some_and(|since| date < since) {
+            return Err("not approved: --date is before one of the debts it cancels".into());
+        }
         let refused = |e| format!("not approved: {e}");
         let chain = ready.chain(book, now, date).map_err(refused)?;
         // On a copy first: what is on the record as approved has to be
-        // something that can be carried out.
-        let reply = book.clone().execute(&chain);
+        // something that can be carried out, and that leaves the circle
+        // sound. The book refuses a set-off that is too large; one that is
+        // too small only shows afterwards.
+        let mut trial = book.clone();
+        let reply = trial.execute(&chain);
         if reply != Reply::default() {
             let first = reply.transfer_errors.first();
             return Err(format!("the book refuses it: {first:?}"));
         }
+        let unsound = |e| format!("not approved: {e}");
+        proposal.circle.check(&trial).map_err(unsound)?;
         event["decision"] = json!("approved");
         event["effective"] = json!(date);
         let mut events = vec![(key(&mark, "decided"), event)];

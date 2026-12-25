@@ -352,8 +352,8 @@ level with `exchange-core` on this flow until an order that trades
 cancelled among parties who owe each other, with nobody paying, and a
 proof of it that a small checker reads. On twenty days of real stablecoin
 payments, read as if they were debts, it was 2.2, 3.8 and 8.5 times as
-fast as the fastest of OR-tools and LEMON on graphs of an hour, six hours
-and a day, and lost none of the sixty. Netting pair by pair cancels 28% of
+fast as the fastest of OR-tools and LEMON on graphs of about an hour, six
+hours and a day, and lost none of the sixty. Netting pair by pair cancels 28% of
 such a day and loops cancel 62%. They were payments and not debts, so
 nobody would have saved that money
 ([how it was raced](docs/BENCHMARKS.md#debts-around-loops)).

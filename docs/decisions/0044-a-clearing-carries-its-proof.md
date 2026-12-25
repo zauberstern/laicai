@@ -25,15 +25,17 @@ The search returns a level for every party with its answer. A debt with
 something left open climbs at least one level from debtor to creditor;
 one with something cancelled climbs at most one. That is linear
 programming duality, and it is a proof: `verify` checks it in one pass
-over the debts and shares no code with the search. It is run when a
+over the debts, and shares with the search only the test that the
+question makes sense. It is run when a
 clearing is proposed and again when it is approved, and a clearing that
 fails it is never booked. So a mistake in the search can lose us a
 proposal and cannot move money.
 
 The booking is one linked chain on two accounts a party, *owes* and
-*owed*. The book's own guards on those accounts refuse a chain that lets
-somebody off more than they let others off, so fairness is checked twice
-by code that does not know about each other.
+*owed*. The book's own guards on those accounts refuse a chain that sets
+off more than was settled, and both accounts of everybody have to stand
+at nought afterwards, which is checked on a copy of the book before the
+clearing is written and at every start.
 
 It lives in `gate` and not in a crate of its own. An agent proposes it,
 the policy is asked and a person approves it, which is what `gate` is
@@ -49,6 +51,10 @@ next start; a journal with a clearing the log does not know is refused.
 - One clearing has to fit one frame of the journal, which is 70,000
   transfers. Of the twenty days raced, five fit whole; every graph of six
   hours did. A larger one is not proposed.
+- The search is fast on graphs like the ones it was raced on and not on
+  every graph. On a long chain made to hurt it, with a debt from every
+  link to one creditor, its time grows with the square of the debts:
+  120,000 of them took 20 seconds.
 - A debt changed between proposal and approval means proposing again. A
   smaller clearing might still be right for the new debts, but nobody
   would have proven it the most.

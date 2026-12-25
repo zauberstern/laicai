@@ -12,10 +12,10 @@
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, BufWriter, ErrorKind, Write};
+use std::io::{self, BufWriter, ErrorKind, Read as _, Seek, SeekFrom, Write};
 use std::path::Path;
 
-use laicai_book::{Book, Command, DurableBook, FileStorage, Journal, MemStorage, Reply};
+use laicai_book::{Book, Command, FileStorage, Journal, MemStorage, Reply};
 use laicai_core::{CellId, Currency};
 use laicai_flow::{Actor, Tool, capability};
 use laicai_seal::archive;
@@ -54,38 +54,57 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             .map_err(|e| format!("writing answers: {e}"))
     };
     if let Some(pile) = &pile {
-        let (batches, new) = netting.owe(books.book(), pile, now()).map_err(failed)?;
-        for batch in &batches {
-            submit(&mut books, batch).map_err(failed)?;
-        }
+        let (batches, new) = netting.owe(&books.book, pile, now()).map_err(failed)?;
+        books.submit(&batches).map_err(failed)?;
         say(json!({ "new_debts": new }))?;
     }
     if let (Some(cash), Some(by)) = (&asks.propose, &who) {
-        let (number, bytes) = netting.propose(&rules, books.book(), by, cash, now())?;
+        let (number, bytes) = netting.propose(&rules, &books.book, by, cash, now())?;
         log.write(&bytes)?;
         say(netting.summary(number)?)?;
     }
     if let Some((number, party)) = asks.look {
-        say(netting.summary(number)?)?;
+        // A line for one party is one that can be handed to it, so nothing
+        // about the whole circle goes with it.
+        if party.is_none() {
+            say(netting.summary(number)?)?;
+        }
         for statement in netting.statements(number, party)? {
             say(statement)?;
         }
     }
     if let (Some((number, ruling)), Some(by)) = (asks.decide, &who) {
-        let decided = netting.decide(&rules, books.book(), number, ruling, by, now())?;
+        let decided = netting.decide(&rules, &books.book, number, ruling, by, now())?;
+        books.untouched().map_err(failed)?;
         // The record first. If the journal does not get it any more, the
         // next run sees to that.
         log.write(&decided.archive)?;
         if let Some(clearing) = decided.outcome? {
-            submit(&mut books, &clearing).map_err(failed)?;
+            books.submit(&[clearing]).map_err(failed)?;
         }
         say(netting.summary(number)?)?;
     }
     if asks.show {
-        say(netting.show(books.book()).map_err(failed)?)?;
+        say(netting.show(&books.book).map_err(failed)?)?;
     }
     Ok(())
 }
+
+/// The flags that mean nothing without a value.
+const VALUED: [&str; 12] = [
+    "--circle",
+    "--journal",
+    "--archive",
+    "--debts",
+    "--token",
+    "--cash",
+    "--look",
+    "--party",
+    "--approve",
+    "--decline",
+    "--date",
+    "--revoked",
+];
 
 /// What the command line asks for.
 struct Asks<'a> {
@@ -100,12 +119,18 @@ struct Asks<'a> {
 impl<'a> Asks<'a> {
     fn parse(args: &'a [String], members: &Members) -> Read<Asks<'a>> {
         let given = |name: &str| args.iter().any(|a| a == name);
+        // A flag that lost its value would otherwise count as not given,
+        // and `--revoked` is one that must not.
+        for name in VALUED {
+            if given(name) && flag(args, name).is_none_or(|v| v.starts_with("--")) {
+                return Err(format!("{name} wants a value"));
+            }
+        }
         let count = |name: &str| {
             let wrong = || format!("{name} wants the number of a proposal, from 1");
             let read = |text: &str| text.parse().ok().filter(|n| *n > 0).ok_or_else(wrong);
             match flag(args, name) {
                 Some(text) => read(text).map(Some),
-                None if given(name) => Err(wrong()),
                 None => Ok(None),
             }
         };
@@ -126,7 +151,6 @@ impl<'a> Asks<'a> {
         let cash = match flag(args, "--cash") {
             Some(_) if !propose => return Err("--cash goes with --propose".into()),
             Some(list) => cash(list, members)?,
-            None if given("--cash") => return Err("--cash wants <party>=<amount>".into()),
             None => BTreeMap::new(),
         };
         let party = flag(args, "--party")
@@ -206,7 +230,7 @@ fn open_log<'a>(netting: &mut Netting, path: &'a str) -> Read<Archive<'a>> {
 /// Opens the journal as this circle's, books what was approved and did not
 /// get there, and lets in the parties it does not have. Nothing is written
 /// to a journal that is not this circle's or does not go with its archive.
-fn open_books(netting: &Netting, path: &str) -> Read<DurableBook<FileStorage>> {
+fn open_books<'a>(netting: &Netting, path: &'a str) -> Read<Books<'a>> {
     let failed = |e: &dyn std::fmt::Display| format!("{path}: {e}");
     // Looked at on a copy first: opening the file cuts a torn tail off.
     let bytes = match std::fs::read(path) {
@@ -223,28 +247,63 @@ fn open_books(netting: &Netting, path: &str) -> Read<DurableBook<FileStorage>> {
     let unfinished = netting.unfinished(&trial, now()).map_err(|e| failed(&e))?;
 
     let storage = FileStorage::open(Path::new(path)).map_err(|e| failed(&e))?;
-    let (mut books, torn) = DurableBook::open(storage).map_err(|e| failed(&e))?;
-    if torn > 0 {
-        eprintln!("laicai: {path}: dropped a torn tail of {torn} bytes");
+    let (journal, found) = Journal::open(storage).map_err(|e| failed(&e))?;
+    if found.torn_bytes > 0 {
+        let torn = found.torn_bytes;
+        eprintln!("laicai: {path}: dropped {torn} bytes that a crash left half written");
     }
-    if let Some(clearing) = &unfinished {
-        submit(&mut books, clearing).map_err(|e| failed(&e))?;
+    let mut books = Books {
+        path,
+        journal,
+        book: trial,
+    };
+    if let Some(clearing) = unfinished {
+        books.submit(&[clearing]).map_err(|e| failed(&e))?;
         eprintln!("laicai: {path}: booked a clearing approved before the last run ended");
     }
-    for admit in &netting.admit(books.book(), now()) {
-        submit(&mut books, admit).map_err(|e| failed(&e))?;
-    }
+    let admit = netting.admit(&books.book, now());
+    books.submit(&admit).map_err(|e| failed(&e))?;
     Ok(books)
 }
 
-/// Writes a command that is known to be one the book accepts.
-fn submit(books: &mut DurableBook<FileStorage>, command: &Command) -> Read<()> {
-    let reply = books.submit(command).map_err(|e| e.to_string())?;
-    if reply == Reply::default() {
+/// The journal, and the book it comes to.
+struct Books<'a> {
+    path: &'a str,
+    journal: Journal<FileStorage>,
+    book: Book,
+}
+
+impl Books<'_> {
+    /// Writes commands that the book is known to accept, all of them or,
+    /// after a crash, none.
+    fn submit(&mut self, commands: &[Command]) -> Read<()> {
+        self.untouched()?;
+        let kept = self.journal.append_all(commands);
+        kept.map_err(|e| e.to_string())?;
+        for command in commands {
+            let reply = self.book.execute(command);
+            if reply != Reply::default() {
+                let first = reply.transfer_errors.first();
+                return Err(format!("the book refused what it should not: {first:?}"));
+            }
+        }
         Ok(())
-    } else {
-        let first = reply.transfer_errors.first();
-        Err(format!("the book refused what it should not: {first:?}"))
+    }
+
+    /// Whether the journal still ends where this run believes it does. Two
+    /// runs at once would write over each other.
+    fn untouched(&self) -> Read<()> {
+        let mut file = File::open(self.path).map_err(|e| e.to_string())?;
+        let mut next = Vec::new();
+        file.seek(SeekFrom::Start(self.journal.mark().offset))
+            .and_then(|_| file.take(64).read_to_end(&mut next))
+            .map_err(|e| e.to_string())?;
+        // What nobody has written to is not there, or is zeros.
+        if next.iter().all(|b| *b == 0) {
+            Ok(())
+        } else {
+            Err("another run is writing it".into())
+        }
     }
 }
 

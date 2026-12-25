@@ -403,8 +403,9 @@ clearing settles as much of each reservation as is cancelled, reserves
 the rest again under the same number, and then sets off, for every party,
 what it is let off against what it lets others off. The accounts are
 flagged so that neither side can be set off for more than was settled
-there. So the book refuses an unfair clearing by itself, and after a fair
-one both sides of every party stand at nought.
+there, which the book refuses by itself. After a fair clearing both sides
+of every party stand at nought, and that is checked on a copy before the
+clearing is written.
 
 All of this is in `gate` and not in a crate of its own because it is a
 kind of booking: an agent proposes it, the policy is asked, a person

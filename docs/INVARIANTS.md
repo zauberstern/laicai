@@ -1125,8 +1125,8 @@ no cash is taken beyond what was offered.
 
 **C2. A clearing cancels the most there is to cancel, with the least cash
 that does it, and carries the proof.** The proof is a level for every
-party. A checker that shares no code with the search reads it in one pass
-over the debts, once when a clearing is proposed and again when it is
+party. A checker reads it in one pass over the debts, sharing with the
+search only the test that the question makes sense, once when a clearing is proposed and again when it is
 approved, and refuses a clearing whose proof does not hold.
 `gate`: `nothing_better_can_be_found_by_trying_everything`,
 `a_false_proof_is_not_believed`,
@@ -1134,19 +1134,24 @@ approved, and refuses a clearing whose proof does not hold.
 
 **C3. A clearing is booked whole or not at all, and once.** It is one
 linked chain, and one too long for a frame of the journal is not
-proposed. A chain that lets a party off more than it lets others off, with
-no cash for the difference, is refused by the book itself.
-`gate`: `every_leg_missing_or_changed_refuses_all_of_it`,
+proposed. The book itself refuses a chain that sets a party off for more
+than was settled. One that sets it off for less leaves an account uneven;
+that is looked for on a copy of the book before anything is written, and
+at every start.
+`gate`: `a_set_off_too_large_is_refused_and_a_missing_one_is_seen`,
 `no_clearing_is_booked_twice`,
 `the_longest_clearing_fits_the_journal_and_one_longer_is_not_proposed`
 
-**C4. An open debt is one open reservation in the book, and is written
-down nowhere else.** What a clearing leaves of a debt keeps its number and
+**C4. An open debt is one open reservation in the book, and nothing else is
+asked what is owed.** A proposal in the archive says what was owed when it
+was made. A file of debts is taken in whole or not at all, also if the
+machine dies halfway. What a clearing leaves of a debt keeps its number and
 its date. A debt's number is used once.
 `gate`: `a_clearing_is_booked_whole_and_the_rest_stays_owed`,
 `a_debt_has_one_number_and_one_story`,
 `a_reservation_that_is_no_debt_is_noticed` ·
-`laicai`: `a_file_of_debts_is_taken_whole_and_once`
+`laicai`: `a_file_of_debts_is_taken_whole_and_once`,
+`a_file_of_debts_cut_short_by_a_crash_is_not_taken`
 
 **C5. A person approves a clearing, and not one they proposed.** They
 approve it for the debts it was worked out from: if any debt has changed
