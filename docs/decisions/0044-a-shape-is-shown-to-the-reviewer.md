@@ -41,24 +41,30 @@ has approved it, so it can look before.
    that they looked is asked to, and that is no entry of its own: every
    receipt says how long the log is, and one entry more would tell. The
    entry on the decision says who had to be asked, unless the server was
-   restarted in between. It costs one pass over the client's cash movements
-   each time somebody looks, 200,000 an account at most, and two to four
-   graphs that most of the proposals in a queue share.
+   restarted in between. An approval counts for what the queue last listed:
+   the agent decides when to propose, and could otherwise add the other half
+   between the reviewer's look and their yes. It costs one pass over the
+   client's cash movements each time somebody looks, 200,000 an account at
+   most, and up to four graphs for a proposal. Proposals of about one size
+   share them, and no more than eight are held at a time.
 
    It looks twice. Once at what the book had when the proposal was
    reserved, which nothing booked later can change. And once at what it has
    now, with the client's other waiting calls as if they were paid: the
    agent decides when to propose, and could propose both halves of a spread
-   before either is approved. Each time it also looks among the larger
-   payments alone, since only the shortest loop and the widest spread are
-   shown and somebody could send a cent round to be them.
+   before either is approved. Each time it also looks among the payments
+   of some size in the same currency alone, since only the shortest loop
+   and the widest spread are shown and somebody could send a cent round to
+   be them. Whoever sends a tenth round can still be them, and is shown.
 
 5. **Only a bank's statement says when.** The window begins thirty
    days before the latest line the client's statements had when the
    proposal was reserved. A payment that came through the queue
    counts as made on the day of the latest line there was when it was
    booked, whatever day the proposal gave. Otherwise one small approved
-   call due in 2099 would put every other payment out of reach.
+   call due in 2099 would put every other payment out of reach. When the
+   statements go on after a gap the payment was made somewhere in it, and
+   stays in the window as long as the end of the gap does.
 
 6. **`laicai shapes` asks the same code about a file of payments.** A bank
    has both ends of its payments and sees loops that no one client's
@@ -88,8 +94,14 @@ has approved it, so it can look before.
 - Where statements stop coming, every payment through the queue falls on
   the last day they had. That shows too much rather than too little.
 - Loops are found where each payment is later than the one before.
-  Statements have days and no hours, so payments of one day are taken in
-  the order they were booked.
+  Statements have days and no hours, and list a day in any order. So of one
+  day what came in from others is taken first, then what went between the
+  client's accounts, then what went out. Money that left for a stranger and
+  came back from them on the same day is not followed through them.
+- A gathering is covered by one payment out. The same money sent on in two
+  halves is not one, and laicai does not add up what waits.
+- A line that names two accounts of others counts as from, or to, each of
+  them, and may be in a gathering twice.
 - Somebody who knows the window waits thirty-one days.
 - A client's agent sees that somebody decided and when, as before, and no
   more.

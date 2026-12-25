@@ -125,12 +125,12 @@ impl Run {
         assert_eq!(told["status"], "reserved", "{told}");
     }
 
-    fn completes(&self) -> Value {
+    fn completes(&mut self) -> Value {
         self.gateway.waiting(ADLER)[0]["completes"].clone()
     }
 
     /// The names of the shapes the reviewers are shown.
-    fn shapes(&self) -> Vec<String> {
+    fn shapes(&mut self) -> Vec<String> {
         let shapes = self.completes()["shapes"].clone();
         let shapes = shapes.as_array().cloned().unwrap_or_default();
         let name = |s: &Value| s["shape"].as_str().map(str::to_owned);
@@ -347,7 +347,7 @@ fn what_was_found_stays_when_later_payments_are_booked() {
     run.journal.extend(run.gateway.drain_commands());
     lines.push(received("2026-06-20", 1, "20000.00", "Kunde D"));
     let file = office_with(&json!(lines), ON_FILE);
-    let run = Run::start(file, run.archive, run.journal);
+    let mut run = Run::start(file, run.archive, run.journal);
     assert_eq!(run.completes(), before);
 }
 
@@ -740,4 +740,138 @@ fn iban(n: u32) -> String {
         .bytes()
         .fold(0, |rest, b| (rest * 10 + u32::from(b - b'0')) % 97);
     format!("DE{:02}{account}", 98 - rest)
+}
+
+/// Banks send statements late. What was booked in between was made on some
+/// day of the gap and is in the window that ends with it.
+#[test]
+fn what_was_booked_before_the_statements_went_on_is_still_seen() {
+    let mut lines = vec![paid("2026-03-01", 1, "1.00", "Kiosk")];
+    let mut run = Run::with(&json!(lines), STRANGER);
+    for (id, at) in [(1, 1), (2, 2)] {
+        let back = json!({ "id": id, "custodian": at, "reading": {
+            "kind": "distribution", "fund": 40, "amount": "9000.00", "recallable": "0.00", "currency": "EUR",
+            "effective": "2026-04-18" } });
+        let told = run.ask(Tool::ProposeBooking, &back);
+        assert_eq!(told["status"], "reserved", "{told}");
+        run.gateway.decide(id, &ben(), true, true).unwrap();
+    }
+    run.archive.extend(run.gateway.take_archive());
+    run.journal.extend(run.gateway.drain_commands());
+    lines.push(paid("2026-04-21", 1, "9000.00", STRANGER));
+    let file = office_with(&json!(lines), STRANGER);
+    let mut run = Run::start(file, run.archive, run.journal);
+    run.propose(3, 2);
+    assert_eq!(run.shapes(), ["spread"]);
+}
+
+#[test]
+fn a_smaller_loop_in_any_currency_does_not_hide_a_larger_one() {
+    let dollar = json!({ "date": "2026-04-22", "at": 2, "received": "0.01", "currency": "USD",
+                         "counterparty": STRANGER });
+    for decoy in [dollar, received("2026-04-22", 2, "499.99", STRANGER)] {
+        let lines = json!([
+            received("2026-04-20", 1, "9000.00", STRANGER),
+            paid("2026-04-21", 1, "9000.00", "IB-2"),
+            decoy,
+        ]);
+        let mut file: Value = serde_json::from_str(&office_with(&lines, STRANGER)).unwrap();
+        file["clients"][0]["custody"][1]["cash"]["USD"] = json!("100.00");
+        let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
+        run.propose(1, 2);
+        let shapes = run.completes()["shapes"].clone();
+        let long = |s: &&Value| s["payments"].as_array().unwrap().len();
+        let mut lengths: Vec<_> = shapes
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| long(&s))
+            .collect();
+        lengths.sort_unstable();
+        assert_eq!(lengths, [1, 2], "{shapes}");
+    }
+}
+
+/// The agent can propose another payment after a person looked and before
+/// they decide. They have not seen what the two make together.
+#[test]
+fn an_approval_counts_for_the_shape_that_was_listed_and_no_other() {
+    let lines = json!([
+        received("2026-04-20", 1, "9000.00", "Kunde A"),
+        received("2026-04-20", 2, "9000.00", "Kunde A"),
+    ]);
+    let mut run = Run::with(&lines, ON_FILE);
+    run.propose(1, 1);
+    assert_eq!(run.shapes(), [""; 0]);
+    run.propose(2, 2);
+    let refused = run.gateway.decide(1, &ben(), true, true).unwrap_err();
+    assert!(refused.0.contains("look at `completes`"), "{refused:?}");
+    assert_eq!(run.shapes(), ["spread"]);
+    run.gateway.decide(1, &ben(), true, true).unwrap();
+    // Whoever says no need not have looked.
+    run.gateway.decide(2, &ben(), false, false).unwrap();
+}
+
+#[test]
+fn money_passed_on_the_same_day_is_followed_in_whatever_order_the_file_has_it() {
+    let lines = [
+        received("2026-04-20", 1, "9000.00", STRANGER),
+        paid("2026-04-20", 1, "9000.00", "IB-2"),
+    ];
+    for (first, second) in [(0, 1), (1, 0)] {
+        let mut run = Run::with(&json!([lines[first], lines[second]]), STRANGER);
+        run.propose(1, 2);
+        assert_eq!(run.shapes(), ["loop"]);
+    }
+    // In from one by both banks, and out to another by one of them.
+    let lines = [
+        paid("2026-04-20", 2, "9000.00", STRANGER),
+        received("2026-04-20", 2, "9000.00", "Kunde A"),
+        received("2026-04-20", 1, "9000.00", "Kunde A"),
+    ];
+    let mut run = Run::with(&json!(lines), STRANGER);
+    run.propose(1, 1);
+    assert_eq!(run.shapes(), ["spread"]);
+}
+
+#[test]
+fn an_account_beside_others_in_a_line_is_found() {
+    let two = format!("Muster IBAN {STRANGER} fuer {}", iban(5));
+    for (from, own) in [
+        (two.as_str(), "IB-2"),
+        (STRANGER, "Familie Adler, Konto IB-2"),
+    ] {
+        let lines = json!([
+            received("2026-04-20", 1, "9000.00", from),
+            paid("2026-04-21", 1, "9000.00", own),
+        ]);
+        let mut run = Run::with(&lines, STRANGER);
+        run.propose(1, 2);
+        assert_eq!(run.shapes(), ["loop"], "{from}, {own}");
+    }
+}
+
+/// Whoever holds an entry's hash could try guesses at what is in it.
+#[test]
+fn no_two_decisions_have_a_salt_that_can_be_guessed() {
+    let mut run = Run::with(&json!([]), ON_FILE);
+    for id in [1, 2] {
+        run.propose_fee(id, 1, "10.00");
+        run.gateway.decide(id, &ben(), true, true).unwrap();
+    }
+    let mine = decisions(&run.gateway.take_archive());
+    let (world, setup) = office::load(&run.file).unwrap();
+    let other = Keys {
+        notary: [1; 32],
+        pseudonyms: [3; 32],
+    };
+    let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, 1);
+    run.gateway = Gateway::new(world, grant, Policy::shipped(), &other);
+    run.gateway.resume_book(&setup, &[]).unwrap();
+    run.propose_fee(1, 1, "10.00");
+    run.gateway.decide(1, &ben(), true, true).unwrap();
+    let theirs = decisions(&run.gateway.take_archive());
+    let salts = [&mine[0]["salt"], &mine[1]["salt"], &theirs[0]["salt"]];
+    assert!(salts.iter().all(|s| s.is_string()), "{salts:?}");
+    assert!(salts[0] != salts[1] && salts[0] != salts[2], "{salts:?}");
 }

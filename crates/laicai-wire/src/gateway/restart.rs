@@ -175,20 +175,16 @@ impl Gateway {
             let explained = recalled.remove(&(cell, id)).and_then(|event| {
                 let reserved = self.explain(cell, id, &event, legs.clone())?;
                 Some(Waiting {
-                    held: Held::Known(Box::new(reserved)),
-                    brief: event["brief"].clone(),
                     first: self.firsts.remove(&(cell, id)),
-                    unread: Vec::new(),
+                    ..Waiting::new(Held::Known(Box::new(reserved)), event["brief"].clone())
                 })
             });
-            let waiting = explained.unwrap_or_else(|| Waiting {
-                brief: json!({
+            let waiting = explained.unwrap_or_else(|| {
+                let brief = json!({
                     "reservation": id, "legs": legs.len(), "route": "review",
                     "findings": ["the log does not say who proposed this or why; it can only be declined"],
-                }),
-                held: Held::Unexplained(legs),
-                first: None,
-                unread: Vec::new(),
+                });
+                Waiting::new(Held::Unexplained(legs), brief)
             });
             self.reserved.entry(cell).or_default().insert(id, waiting);
         }

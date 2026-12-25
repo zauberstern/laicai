@@ -89,7 +89,7 @@ fn what_waited_for_a_person_waits_for_them_after_a_restart() {
 
     // What was decided does not come back, and what was not does.
     let (archive, journal) = second.stop();
-    let third = Run::start(archive, journal);
+    let mut third = Run::start(archive, journal);
     assert_eq!(third.gateway.waiting(ADLER), shown[1..]);
     assert_eq!(third.gateway.book().check(), Ok(()));
 }

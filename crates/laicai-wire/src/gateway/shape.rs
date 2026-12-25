@@ -65,6 +65,9 @@ const RULES: Rules = Rules {
 /// office file's.
 const PROPOSED: u128 = 1 << 80;
 
+/// How many graphs are kept for the next proposal to ask of.
+const GRAPHS: usize = 8;
+
 /// How many days the two statements of a transfer may be apart.
 const APART: u64 = 5;
 
@@ -122,7 +125,7 @@ struct Part {
     begin: u64,
     /// among the first so many that were booked, with so many lines known,
     first: (usize, usize),
-    /// and of those in this currency only the ones of so much or more.
+    /// and of those only the ones in this currency of so much or more.
     least: Option<(Currency, i128)>,
 }
 
@@ -144,8 +147,8 @@ struct Graph {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Found {
     /// The shapes, and whether everything was read. Nothing if there is
-    /// nothing to say.
-    completes: Option<Value>,
+    /// nothing to look at.
+    pub(super) completes: Option<Value>,
     /// Why a loop or a spread could not be looked for.
     unknown_payee: Option<&'static str>,
     /// How many payments of the window name nobody, and are in no shape.
@@ -153,12 +156,6 @@ pub(super) struct Found {
 }
 
 impl Found {
-    /// Whether there is something that has to be looked at: a shape, or
-    /// that not everything could be read, and there may be one.
-    pub(super) fn any(&self) -> bool {
-        self.completes.is_some()
-    }
-
     /// Adds what was found to what a reviewer is shown, or to the record of
     /// what they were.
     pub(super) fn add_to(&self, shown: &mut Value) {
@@ -208,8 +205,8 @@ impl Gateway {
         let booked = past.payments.partition_point(|p| p.known < then);
         let before = (booked, lines);
         let all = (past.payments.len(), past.lines.len());
-        // A cent that goes round hides nothing: one payment more or less
-        // is looked for among those of some size too.
+        // A cent that goes round hides nothing: it is looked for among
+        // those of some size, and of this currency, too.
         let least = Some((money.currency(), size(money)));
         let from = End::Client(proposal.at);
         let mut whole = past.whole;
@@ -409,7 +406,7 @@ impl Gateway {
                 None => Other::Nobody,
                 Some(line) => match &line.counterparty {
                     None => Other::Unsaid,
-                    Some(said) => Other::Is(vec![ends.end(said)], Some(said.clone())),
+                    Some(said) => Other::Is(ends.named_in(said), Some(said.clone())),
                 },
             },
             code::PAID_IN | code::DISTRIBUTED => {
@@ -545,7 +542,10 @@ impl Ends {
         Ends {
             cell,
             own: own
-                .map(|(account, (_, at))| (plain(account), *at))
+                .map(|(account, (_, at))| match &iban::found(account).valid[..] {
+                    [iban] => (iban.clone(), *at),
+                    _ => (plain(account), *at),
+                })
                 .collect(),
             paid_at,
             one,
@@ -582,17 +582,33 @@ impl Ends {
         }
     }
 
+    /// Whose accounts are named in what a statement says of the other end,
+    /// or that itself where none is. Of several the client's own say less:
+    /// that is where the money came in, or left.
+    fn named_in(&self, said: &str) -> Vec<End> {
+        let mut ends: BTreeSet<End> = iban::found(said)
+            .valid
+            .iter()
+            .map(|account| self.end(account))
+            .collect();
+        if ends.is_empty() {
+            let own = self.own.iter().find(|(own, _)| has_word(said, own));
+            ends.insert(own.map_or_else(|| self.end(said), |(_, at)| End::Client(*at)));
+        }
+        if ends.iter().any(|end| !matches!(end, End::Client(_))) {
+            ends.retain(|end| !matches!(end, End::Client(_)));
+        }
+        ends.into_iter().collect()
+    }
+
     fn one_holding(&self, fund: InstrumentId) -> InstrumentId {
         self.one.get(&fund).copied().unwrap_or(fund)
     }
 }
 
-/// The IBAN `account` has in it, if it has one; else its letters and
-/// digits, in capitals. Statements write one account in many ways.
+/// The letters and digits of `account`, in capitals. Statements write one
+/// account in many ways.
 fn plain(account: &str) -> String {
-    if let [iban] = &iban::found(account).valid[..] {
-        return iban.clone();
-    }
     let plain: String = account
         .chars()
         .filter(|c| c.is_alphanumeric())
@@ -603,6 +619,27 @@ fn plain(account: &str) -> String {
     } else {
         plain
     }
+}
+
+/// Whether `account`, as [`plain`] writes it, stands in `text` with neither a
+/// letter nor a digit against it. What is shorter than three is no account.
+fn has_word(text: &str, account: &str) -> bool {
+    let text: Vec<char> = text.chars().flat_map(char::to_uppercase).collect();
+    let starts = (0..text.len())
+        .filter(|at| text[*at].is_alphanumeric() && (*at == 0 || !text[at - 1].is_alphanumeric()));
+    account.chars().count() >= 3
+        && starts.into_iter().any(|start| {
+            let mut left = account.chars().peekable();
+            for c in &text[start..] {
+                match left.peek() {
+                    None => return !c.is_alphanumeric(),
+                    Some(next) if next == c => _ = left.next(),
+                    Some(_) if c.is_alphanumeric() => return false,
+                    Some(_) => {}
+                }
+            }
+            left.peek().is_none()
+        })
 }
 
 /// Up to `most` of `postings`, and whether that is all of them and none
@@ -618,13 +655,17 @@ fn read<T, E>(postings: impl Iterator<Item = Result<T, E>>, most: usize) -> (Vec
     (taken, true)
 }
 
-/// A round amount no more than a tenth of `money`, in its smallest unit.
+/// A round amount no more than a tenth of `money` and more than a
+/// twenty-sixth, in its smallest unit: 1, 2 or 5 with noughts. Proposals of
+/// about one size share it, and the graph it takes.
 fn size(money: Money) -> i128 {
-    let mut size = 1;
-    while size <= money.minor() / 100 {
-        size *= 10;
+    let tenth = money.minor() / 10;
+    let mut round = 1;
+    while round <= tenth / 10 {
+        round *= 10;
     }
-    size
+    let of = [5, 2, 1].map(|n| n * round);
+    of.into_iter().find(|size| *size <= tenth).unwrap_or(1)
 }
 
 impl Past {
@@ -634,27 +675,59 @@ impl Past {
     /// A bank's statement says when a payment was made. What a proposal says
     /// of that is the proposer's word, who could put a payment out of reach
     /// with it; so what came through the queue counts as made on the day of
-    /// the latest statement line there was when it was booked.
+    /// the latest statement line there was when it was booked. Where the
+    /// statements then skip some days it was somewhere among them, and is
+    /// not left out for having been at their beginning.
+    ///
+    /// Statements have no hours. Of one day, what came in from others is
+    /// taken first, then what went between the client's accounts, then what
+    /// went out, so that money passed on the same day is followed whichever
+    /// way the file lists it.
     fn window(&self, part: Part) -> Vec<(u64, usize)> {
         let (first, lines) = part.first;
-        let mut lines = self.lines[..lines].iter().peekable();
-        let mut latest = 0;
-        let mut payments = Vec::new();
-        for (at, p) in self.payments[..first].iter().enumerate() {
-            while let Some((day, _)) = lines.next_if(|(_, known)| *known <= p.known) {
-                latest = latest.max(*day);
-            }
-            let day = if p.stated { days(p.date) } else { latest };
-            let too_small = part.least.is_some_and(|(currency, least)| {
-                p.amount.currency() == currency && p.amount.minor() < least
-            });
-            if day >= part.begin && !too_small {
-                payments.push((day * A_DAY, at));
+        // Each new latest day of the statements, with when it was known.
+        let mut new_days: Vec<(u64, u64)> = Vec::new();
+        for (day, known) in &self.lines[..lines] {
+            if new_days.last().is_none_or(|(_, latest)| day > latest) {
+                new_days.push((*known, *day));
             }
         }
-        payments.sort_by_key(|(time, _)| *time);
-        // The first of a day stands at its beginning, and none before the
-        // one booked earlier.
+        let last = new_days.last().map_or(0, |(_, day)| *day);
+        // The payments through the queue are where they are among the lines:
+        // this counts the stretches of lines between them.
+        let mut stretch = 0;
+        let mut payments = Vec::new();
+        for (at, p) in self.payments[..first].iter().enumerate() {
+            let (day, until) = if p.stated {
+                (days(p.date), days(p.date))
+            } else {
+                stretch += 1;
+                let risen = new_days.partition_point(|(known, _)| *known <= p.known);
+                let latest = risen.checked_sub(1).map_or(0, |i| new_days[i].1);
+                let next = new_days.get(risen).map_or(latest, |(_, day)| *day);
+                (latest, next.max(days(p.date).min(last)))
+            };
+            let left_out = part.least.is_some_and(|(currency, least)| {
+                p.amount.currency() != currency || p.amount.minor() < least
+            });
+            if until >= part.begin && !left_out {
+                let turn = match (&p.from, &p.to) {
+                    (End::Client(_), End::Client(_)) => 1,
+                    (End::Client(_), _) => 2,
+                    _ => 0,
+                };
+                let day = day.max(part.begin);
+                payments.push((day, stretch, turn, at));
+            }
+            stretch += u64::from(!p.stated);
+        }
+        payments.sort_unstable();
+        let mut payments: Vec<_> = payments
+            .into_iter()
+            .map(|(day, .., at)| (day * A_DAY, at))
+            .collect();
+        // The first of a day stands at its beginning, and each of the others
+        // just after the one before it.
         let mut before = 0;
         for (time, _) in &mut payments {
             before = (before + 1).max(*time);
@@ -703,6 +776,9 @@ impl Past {
             .remove(&part)
             .unwrap_or_else(|| self.lay_out(part));
         let answer = graph.ask(id, from, payees, money);
+        if self.graphs.len() >= GRAPHS {
+            self.graphs.clear();
+        }
         self.graphs.insert(part, graph);
         answer
     }
@@ -827,34 +903,56 @@ mod tests {
     #[test]
     fn an_account_is_the_same_however_it_is_written() {
         assert_eq!(plain(" np-1 23.4 "), "NP1234");
-        let account = "GB82WEST12345698765432";
-        for written in [
-            "gb82 west 1234 5698 7654 32",
-            "Max Muster, IBAN GB82-WEST-12345698765432",
+        for (text, there) in [
+            ("np-1 23.4", true),
+            ("Familie Adler, Konto NP-1234", true),
+            ("NP-1234/Adler", true),
+            ("NP-12345", false),
+            ("XNP-1234", false),
+            ("NP-123", false),
         ] {
-            assert_eq!(plain(written), account, "{written}");
+            assert_eq!(has_word(text, "NP1234"), there, "{text}");
         }
+        assert!(!has_word("Haus 12", "12"));
         assert_eq!(plain("---"), "---");
     }
 
     #[test]
     fn what_a_book_had_more_of_is_not_called_whole() {
-        let line = |amount: &str| json!({ "date": "2026-04-20", "received": amount, "currency": "EUR", "counterparty": "Kunde" });
+        let line = |amount: &str| json!({ "date": "2026-04-20", "at": 1, "received": amount, "currency": "EUR", "counterparty": "Kunde" });
         let file = json!({
             "laicai_office": 1, "as_of": "2026-01-02",
             "custodians": [{ "id": 1, "name": "Nordsee Privatbank" }],
             "private_holdings": [], "issuers": [], "instruments": [],
-            "clients": [{ "cell": 1, "name": "Familie Adler", "base": "EUR", "cash": { "EUR": "0.00" },
+            "clients": [{ "cell": 1, "name": "Familie Adler", "base": "EUR", "custody": [{ "at": 1, "account": "NP-1", "cash": { "EUR": "0.00" } }],
                           "transactions": [line("1.00"), line("2.00"), line("3.00")] }],
         });
-        let (world, _) = crate::office::load(&file.to_string()).unwrap();
+        let (world, setup) = crate::office::load(&file.to_string()).unwrap();
         let cell = CellId(1);
-        let grant = laicai_flow::Grant::new("copilot", cell, &[], u64::MAX, 1);
+        let grant = laicai_flow::Grant::new("copilot", cell, &laicai_flow::Tool::ALL, u64::MAX, 1);
         let keys = crate::Keys {
             notary: [1; 32],
             pseudonyms: [2; 32],
         };
-        let gateway = Gateway::new(world, grant, laicai_flow::Policy::shipped(), &keys);
+        let mut gateway = Gateway::new(world, grant, laicai_flow::Policy::shipped(), &keys);
+        gateway.resume_book(&setup, &[]).unwrap();
+        let fee = json!({ "id": 1, "custodian": 1, "reading": {
+            "kind": "fee", "amount": "0.10", "currency": "EUR", "effective": "2026-05-15" } });
+        let told = gateway.call(laicai_flow::Tool::ProposeBooking, &fee);
+        assert_eq!(
+            told.as_ref().unwrap()["data"]["status"],
+            "reserved",
+            "{told:?}"
+        );
+        let waiting = &gateway.reserved[&cell][&1];
+        // And the reviewer is told, though there is no shape.
+        for (most, told) in [
+            (3, None),
+            (2, Some(json!({ "shapes": [], "all_payments_read": false }))),
+        ] {
+            let found = gateway.found(cell, waiting, &mut gateway.past(cell, most));
+            assert_eq!(found.completes, told);
+        }
         let all = gateway.past(cell, 3);
         assert_eq!((all.payments.len(), all.whole), (3, true));
         // The latest are read first.
@@ -864,11 +962,11 @@ mod tests {
     }
 
     #[test]
-    fn a_size_is_a_tenth_or_less_and_round() {
+    fn a_size_is_about_a_tenth_and_round() {
         let of = |minor| size(Money::from_minor(minor, Currency::EUR));
         assert_eq!(
             [0, 9, 99, 100, 900_000, 1_000_000].map(of),
-            [1, 1, 1, 10, 10_000, 100_000]
+            [1, 1, 5, 10, 50_000, 100_000]
         );
     }
 

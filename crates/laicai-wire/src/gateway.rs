@@ -237,7 +237,7 @@ const FIRST_OF_TWO: &str = "first_of_two";
 
 /// What a person hears who approves a payment that completes something, or
 /// may, and does not say that they looked.
-const LOOK_FIRST: &str = "not allowed: look at `completes`, which is what this payment would complete among the client's own, then approve it as reviewed";
+const LOOK_FIRST: &str = "not allowed: look at `completes` in the list of what waits, which is what this payment would complete among the client's own as they are now, then approve it as reviewed";
 
 /// A reservation, and what its reviewer is shown.
 struct Waiting {
@@ -248,6 +248,22 @@ struct Waiting {
     /// Who approved it without looking at what it completes, and was asked
     /// to look first.
     unread: Vec<String>,
+    /// What it completes, as last listed for a person. The agent can change
+    /// that with another proposal, after they looked and before they decide.
+    shown: Option<Value>,
+}
+
+impl Waiting {
+    /// Nobody has seen or decided anything yet.
+    fn new(held: Held, brief: Value) -> Waiting {
+        Waiting {
+            held,
+            brief,
+            first: None,
+            unread: Vec::new(),
+            shown: None,
+        }
+    }
 }
 
 enum Held {
@@ -577,23 +593,22 @@ impl Gateway {
 
     /// What waits for a person in `cell`, as a reviewer should see it:
     /// who proposed what, where the gate sent it and why.
-    pub fn waiting(&self, cell: CellId) -> Vec<Value> {
-        self.reserved
-            .get(&cell)
-            .map(|open| {
-                let mut past = self.past(cell, shape::READ);
-                open.values()
-                    .map(|w| {
-                        let mut brief = w.brief.clone();
-                        if let Some(first) = &w.first {
-                            brief["first_approval_by"] = json!(first);
-                        }
-                        self.found(cell, w, &mut past).add_to(&mut brief);
-                        brief
-                    })
-                    .collect()
+    pub fn waiting(&mut self, cell: CellId) -> Vec<Value> {
+        let mut past = self.past(cell, shape::READ);
+        let open = self.reserved.get(&cell).into_iter().flatten();
+        let found: Vec<_> = open.map(|(_, w)| self.found(cell, w, &mut past)).collect();
+        let open = self.reserved.get_mut(&cell).into_iter().flatten();
+        open.zip(found)
+            .map(|((_, w), found)| {
+                let mut brief = w.brief.clone();
+                if let Some(first) = &w.first {
+                    brief["first_approval_by"] = json!(first);
+                }
+                found.add_to(&mut brief);
+                w.shown = found.completes;
+                brief
             })
-            .unwrap_or_default()
+            .collect()
     }
 
     /// The tools this session's capability unlocks.
@@ -631,7 +646,9 @@ impl Gateway {
         let found = waiting.map(|w| self.found(cell, w, &mut self.past(cell, shape::READ)));
         let found = found.unwrap_or_default();
         let unread = waiting.map(|w| w.unread.clone()).unwrap_or_default();
-        let outcome = self.resolve(cell, id, approver, (reviewed, found.any()), post);
+        let seen = waiting.is_some_and(|w| w.shown == found.completes);
+        let look = found.completes.is_some() && !(reviewed && seen);
+        let outcome = self.resolve(cell, id, approver, (reviewed, look), post);
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
         // An entry of its own would tell the agent, who sees the log grow,
         // that there was something to look at. The next one has it.
@@ -682,7 +699,7 @@ impl Gateway {
         cell: CellId,
         id: u64,
         approver: &Actor,
-        (reviewed, to_look_at): (bool, bool),
+        (reviewed, look): (bool, bool),
         post: bool,
     ) -> Result<Settled, Refusal> {
         let waiting = self
@@ -696,7 +713,7 @@ impl Gateway {
             (Held::Known(reserved), true) => {
                 let command = gate::approve(&self.policy, reserved, approver, reviewed, now)
                     .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?;
-                if to_look_at && !reviewed {
+                if look {
                     return Ok(Settled::LookFirst);
                 }
                 // Where it takes two, the first approval books nothing
@@ -1342,15 +1359,7 @@ impl Gateway {
                 self.reserved
                     .entry(self.session.grant.cell)
                     .or_default()
-                    .insert(
-                        id,
-                        Waiting {
-                            held,
-                            brief,
-                            first: None,
-                            unread: Vec::new(),
-                        },
-                    );
+                    .insert(id, Waiting::new(held, brief));
                 Ok(
                     json!({ "status": "reserved", "route": route, "findings": findings, "legs": legs, "reservation": id }),
                 )

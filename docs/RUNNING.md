@@ -130,7 +130,9 @@ statement line:
 A `loop` is money that would come back to where it started, a `spread` one
 source that reaches the same account by several ways. Most of them have
 good reasons, so it is there to be read: the approval has to carry
-`"reviewed": true`, and nothing else changes. The agent is not told, and
+`"reviewed": true`, for the shapes as the list of what waits had them last. If they
+have changed since, or the server was started again, the approval is refused
+until the list has been asked for once more. The agent is not told, and
 it is better not to tell it: it talks to the client.
 A payment marked `"waits_too"` is another call that waits, and
 `and_earlier_ones` counts what a long list leaves out. `others_like_it` is

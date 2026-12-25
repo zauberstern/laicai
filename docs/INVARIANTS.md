@@ -200,20 +200,26 @@ that comes back to where it started, one source that reaches the same
 account by several ways, and several smaller payments in that this one
 passes on. The reviewers are shown the payments that make the shape.
 Nothing is refused for it and nobody is accused of anything: the approval
-has to say that they looked. What was shown is logged with the decision.
+has to say that they looked. It counts for what the queue last listed and
+nothing else, so a payment proposed after they looked and before they
+decide has them look again. What was shown is logged with the decision.
 
 It is looked for twice: among what the book had when the proposal was
 reserved, and among what it has now with the client's other waiting calls.
 So neither a later booking nor a restart takes back what was found, and two
-halves proposed together are seen together. A call counts as paid to every
-account its documents name, before it is booked and after. The shortest loop
-and the widest spread are shown, `others_like_it` says how many more there
-are, and all of it is done again without payments of less than about a
-tenth of this one, so that a cent sent round hides nothing. The window is the day of the
-latest line on the client's statements when the proposal was reserved, the
-thirty days before it, and all that came since. A payment that came through
-the queue counts as made on the day of the latest line there was when it
-was booked, because the day in a proposal is the proposer's word.
+halves of a spread proposed together are seen together. A call counts as
+paid to every account its documents name, before it is booked and after. The
+shortest loop and the widest spread are shown, `others_like_it` says how
+many more there are, and all of it is done again with only the payments in
+this one's currency that are at least about a tenth of it, so that a cent
+sent round hides nothing. The window is the day of the latest line on the
+client's statements when the proposal was reserved, the thirty days before
+it, and all that came since. A payment that came through the queue counts
+as made on the day of the latest line there was when it was booked, because
+the day in a proposal is the proposer's word; if the statements then skip
+some days, it is in the window as long as any of those days is. Statements
+have no hours: of one day, what came in is taken first, then what went
+between the client's own accounts, then what went out.
 
 Nothing is worked out when the agent proposes. Its answer, the receipt with
 it, what it can hash and how much the log grows are the same whether there
@@ -224,7 +230,11 @@ call is to be paid, `loops_not_looked_for` says so; where more was booked
 than is read, `all_payments_read` is false and the approval has to say that
 they looked; statement lines without a counterparty are counted in
 `payments_that_name_nobody`. Whoever a statement names in words and not by
-an account number is not matched with the account a notice names. A loop
+an account number is not matched with the account a notice names; a line
+that names two accounts of others counts as paid by, or to, each. Several
+payments are not added up: what came in and leaves again in two halves is
+no gathering, waiting together or not. Nor is a payment out and one back
+on the same day seen as a way round, unless the queue booked the first. A loop
 back to a holding on file is left out, since calling again what was sent
 back is what such holdings do. Of a fee nobody says who is paid, so only
 what it gathers is looked for. Who is who comes from the office file as it
@@ -239,6 +249,13 @@ to be seen.
 `two_calls_that_wait_together_show_the_shape_they_make_together`,
 `a_booked_call_counts_as_paid_to_where_its_notice_said`,
 `a_cent_that_goes_round_hides_nothing`,
+`a_smaller_loop_in_any_currency_does_not_hide_a_larger_one`,
+`an_approval_counts_for_the_shape_that_was_listed_and_no_other`,
+`what_was_booked_before_the_statements_went_on_is_still_seen`,
+`money_passed_on_the_same_day_is_followed_in_whatever_order_the_file_has_it`,
+`an_account_beside_others_in_a_line_is_found`,
+`transfers_of_one_amount_are_as_many_as_the_fuller_statement_has`,
+`no_two_decisions_have_a_salt_that_can_be_guessed`,
 `payments_long_before_the_latest_make_no_shape`,
 `the_window_is_thirty_whole_days_before_the_latest_statement_line`,
 `a_booked_call_dated_far_off_hides_nothing`,
