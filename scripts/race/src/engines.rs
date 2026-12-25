@@ -2,7 +2,6 @@
 //! against that engine's own client.
 
 use std::collections::BTreeMap;
-use std::net::TcpStream;
 use std::path::Path;
 use std::pin::pin;
 use std::sync::Arc;
@@ -12,7 +11,8 @@ use std::time::Duration;
 use laicai_book::store::Sizes;
 use laicai_book::store::disk::FileDisk;
 use laicai_book::{
-    Account, Book, Command, DurableBook, DurablePages, FileStorage, Ledger, Transfer, code,
+    Account, Answer, Book, Command, DurableBook, DurablePages, FileStorage, Ledger, PagesError,
+    Starting, Transfer, code,
 };
 use laicai_core::{AccountId, CellId, Currency, TransferId};
 use tigerbeetle as tb;
@@ -25,13 +25,49 @@ const DATE: u32 = 20_261_223;
 const OPENING: usize = 8_000;
 
 pub enum Engine {
-    Laicai(Box<DurableBook<FileStorage>>),
-    Pages(Box<DurablePages<FileStorage>>),
+    Laicai(Soon<DurableBook<FileStorage>>),
+    /// The same with its history on disk.
+    Pages(Soon<DurablePages<FileStorage>>),
     /// `Pages` in a process of its own, behind a socket: see `served`.
-    Served(TcpStream),
+    Served(served::Line),
     TigerBeetle(tb::Client),
     Sqlite(rusqlite::Connection),
     Postgres(postgres::Client),
+}
+
+/// A book that can say how much an account holds before all of it is back.
+pub enum Soon<B> {
+    Starting(Option<Starting<B>>),
+    Back(Box<B>),
+}
+
+impl<B: Send + 'static> Soon<B> {
+    fn new(book: Result<Starting<B>, PagesError>) -> Soon<B> {
+        Soon::Starting(Some(book.expect("the book opens")))
+    }
+
+    /// The whole book, once it is back.
+    fn back(&mut self) -> &mut B {
+        if let Soon::Starting(book) = self {
+            let book = book.take().expect("taken once");
+            *self = Soon::Back(Box::new(book.wait().expect("the book opens")));
+        }
+        match self {
+            Soon::Back(book) => book,
+            Soon::Starting(_) => unreachable!("just seen to"),
+        }
+    }
+
+    fn balances(&mut self, ids: &[u64], book: impl Fn(&B) -> &Book) -> Vec<i128> {
+        if let (Soon::Starting(Some(early)), [id]) = (&*self, ids)
+            && !early.is_back()
+            && let Answer::Account(account) =
+                early.account(AccountId((*id).into())).expect("it reads")
+        {
+            return vec![account.credit_balance()];
+        }
+        held(book(self.back()), ids)
+    }
 }
 
 /// Movements on an account statement.
@@ -45,20 +81,18 @@ impl Engine {
     pub fn connect(name: &str, place: &str) -> Engine {
         match name {
             "laicai" => {
-                let (book, torn) =
-                    DurableBook::open_file(Path::new(place)).expect("the journal opens");
-                assert_eq!(torn, 0);
-                Engine::Laicai(Box::new(book))
+                let journal = FileStorage::open(Path::new(place)).expect("a journal");
+                Engine::Laicai(Soon::new(Starting::journal(journal)))
             }
             "pages" => {
                 let place = Path::new(place);
                 std::fs::create_dir_all(place).expect("a directory");
                 let journal = FileStorage::open(&place.join("journal")).expect("a journal");
                 let disk = FileDisk::open(&place.join("history")).expect("a directory");
-                let book = DurablePages::open(journal, Arc::new(disk), Sizes::default());
-                Engine::Pages(Box::new(book.expect("the book opens")))
+                let book = Starting::pages(journal, Arc::new(disk), Sizes::default());
+                Engine::Pages(Soon::new(book))
             }
-            "served" => Engine::Served(served::connect(place)),
+            "served" => Engine::Served(served::Line::to(place)),
             "tigerbeetle" => Engine::TigerBeetle(tb::Client::new(0, place).expect("a client")),
             "sqlite" => Engine::Sqlite(sqlite(place).expect("the database opens")),
             "postgres" => Engine::Postgres(postgres(place)),
@@ -84,6 +118,7 @@ impl Engine {
     pub fn open_these(&mut self, ids: &[u64]) {
         match self {
             Engine::Laicai(book) => {
+                let book = book.back();
                 for some in ids.chunks(OPENING) {
                     let command = opening(book.book().clock(), some);
                     let reply = book.submit(&command).expect("the disk takes it");
@@ -91,6 +126,7 @@ impl Engine {
                 }
             }
             Engine::Pages(book) => {
+                let book = book.back();
                 for some in ids.chunks(OPENING) {
                     let command = opening(book.book().memory().clock(), some);
                     let reply = book.submit(&command).expect("the disk takes it");
@@ -99,7 +135,7 @@ impl Engine {
             }
             Engine::Served(server) => {
                 for some in ids.chunks(OPENING) {
-                    served::ask(server, served::OPEN, some);
+                    server.ask(served::OPEN, some);
                 }
             }
             Engine::TigerBeetle(client) => {
@@ -150,11 +186,13 @@ impl Engine {
     pub fn post(&mut self, batch: &[Move]) {
         match self {
             Engine::Laicai(book) => {
+                let book = book.back();
                 let command = posting(book.book().clock(), batch);
                 let reply = book.submit(&command).expect("the disk takes it");
                 assert!(reply.transfer_errors.is_empty());
             }
             Engine::Pages(book) => {
+                let book = book.back();
                 let command = posting(book.book().memory().clock(), batch);
                 let reply = book.submit(&command).expect("the disk takes it");
                 assert!(reply.transfer_errors.is_empty());
@@ -164,7 +202,7 @@ impl Engine {
                     .iter()
                     .flat_map(|m| [m.id, m.debit, m.credit, m.cents]);
                 let words: Vec<u64> = words.collect();
-                served::ask(server, served::POST, &words);
+                server.ask(served::POST, &words);
             }
             Engine::TigerBeetle(client) => {
                 let transfers: Vec<tb::Transfer> = batch
@@ -195,9 +233,10 @@ impl Engine {
     /// Credits less debits of each account.
     pub fn balances(&mut self, ids: &[u64]) -> Vec<i128> {
         match self {
-            Engine::Laicai(book) => held(book.book(), ids),
-            Engine::Pages(book) => held(book.book().memory(), ids),
-            Engine::Served(server) => served::ask(server, served::BALANCES, ids)
+            Engine::Laicai(book) => book.balances(ids, DurableBook::book),
+            Engine::Pages(book) => book.balances(ids, |book| book.book().memory()),
+            Engine::Served(server) => server
+                .ask(served::BALANCES, ids)
                 .iter()
                 .map(|cents| cents.cast_signed().into())
                 .collect(),
@@ -248,19 +287,22 @@ impl Engine {
         let signed = id.cast_signed();
         Some(match self {
             Engine::Laicai(book) => book
+                .back()
                 .book()
                 .postings_of(account)
                 .take(LINES)
                 .map(|p| (number(p.transfer.0), number(p.amount)))
                 .collect(),
             Engine::Pages(book) => book
+                .back()
                 .book()
                 .postings_of(account)
                 .take(LINES)
                 .map(|p| p.expect("the page reads"))
                 .map(|p| (number(p.transfer.0), number(p.amount)))
                 .collect(),
-            Engine::Served(server) => served::ask(server, served::STATEMENT, &[id])
+            Engine::Served(server) => server
+                .ask(served::STATEMENT, &[id])
                 .as_chunks()
                 .0
                 .iter()

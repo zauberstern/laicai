@@ -46,9 +46,9 @@
 
 <dl class="figures score">
   <div><dt>TigerBeetle's pace, on real payments</dt><dd>4×</dd></div>
+  <div><dt>to a balance after a crash, ten million payments in</dt><dd>0.9&nbsp;ms</dd></div>
   <div><dt>from question to signed receipt</dt><dd>58&nbsp;µs</dd></div>
-  <div><dt>attacks stopped, of 24 mounted</dt><dd>24</dd></div>
-  <div><dt>promises broken in 781,859 simulated calls</dt><dd>0</dd></div>
+  <div><dt>promises broken in 1.2 million simulated calls</dt><dd>0</dd></div>
 </dl>
 
 <section class="tuesday">
@@ -74,26 +74,39 @@ nothing moved</pre>
 <section class="measured" aria-labelledby="measured-heading">
   <div class="narrow">
     <h2 id="measured-heading">Careful, and still first</h2>
-    <p>Being careful with money is supposed to cost speed. So we raced the book that holds it, on ten million real stablecoin payments, against TigerBeetle, PostgreSQL and SQLite. Nobody may say "done" until the payments are on the disk. The coins below move as fast as the engines did.</p>
+    <p>Being careful with money is supposed to cost speed. So we raced the book that holds it, on up to ten million real stablecoin payments. It beat TigerBeetle and PostgreSQL in all 171 comparisons, and SQLite in 72 of 81.</p>
+    <p>The coins below move as fast as the engines did. Nobody may say "done" until the payments are on the disk.</p>
   </div>
   <figure>
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="bench/race-real-lap-still.svg">
-      <img src="bench/race-real-lap.svg" width="720" height="460" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,292,622; TigerBeetle 325,906; PostgreSQL 207,774; SQLite 200,999.">
+      <img src="bench/race-real-lap.svg" width="720" height="460" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,528,020; TigerBeetle 373,289; PostgreSQL 224,267; SQLite 219,803.">
     </picture>
   </figure>
   <div class="narrow">
-    <p>That was one race. We held laicai to the others at batches large and small, at pauses, at account statements and at getting up after being killed, 252 comparisons in all. Here is every one of them. Point at a dot to see what it was.</p>
+    <h3>Killed, and back before you notice</h3>
+    <p>Then we killed each engine, started it again and asked what an account holds. PostgreSQL and TigerBeetle finish recovering before they answer anyone. laicai looks up the account you want and fetches the rest behind it.</p>
   </div>
   <figure>
-    <object type="image/svg+xml" data="bench/race-real-all.svg" width="720" height="412" aria-label="252 comparisons, one dot each. laicai was faster in 230, level in 2 and slower in 20, of which 18 are restarts against SQLite. In the middle comparison it was 8.2 times as fast."></object>
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="bench/race-real-kill-still.svg">
+      <img src="bench/race-real-kill.svg" width="720" height="400" alt="The wait after a kill, in real time. laicai behind a socket: one balance after 2.3 milliseconds, all after 0.24 seconds. SQLite: 1.4 and 8 milliseconds. PostgreSQL: 14 seconds. TigerBeetle: 22 seconds.">
+    </picture>
   </figure>
   <div class="narrow">
-    <p>The dots on the left are real too. SQLite gets up from a crash in two milliseconds, because it reads only what it is asked for, and laicai takes a quarter of a second or more. And the others do work that laicai does not: TigerBeetle is built to keep copies on several machines, and laicai's signed log was not in this race.</p>
+    <p>Here laicai's book sits behind a small server made for the race. Inside your own program, as SQLite runs, it has the balance after 0.9 milliseconds and SQLite after 1.4. <code>laicai serve</code> waits for every account before it answers. TigerBeetle's wait varies: an earlier run with twenty million payments had it back after 3.2 seconds.</p>
+    <h3>All 252 comparisons</h3>
+    <p>Batches large and small, the longest pauses, account statements and the first balance after a kill. Point at a dot to see what it was.</p>
+  </div>
+  <figure>
+    <object type="image/svg+xml" data="bench/race-real-all.svg" width="720" height="382" aria-label="252 comparisons, one dot each. laicai was faster in 243, level in 1 and slower in 8. All nine are the first balance after a kill, against SQLite. In the middle comparison it was 10 times as fast."></object>
+  </figure>
+  <div class="narrow">
+    <p>The dots on the left are real too. SQLite is mostly first with one account after a crash if laicai runs as a server or keeps all its history in memory, and it is always first to have every account back: 8 milliseconds against a quarter of a second. And they were not doing the same work: TigerBeetle is built to keep copies on several machines and ran here with one, and laicai's signed log was not in the race.</p>
+    <h3>Funds inside funds</h3>
     <p>Asked which companies a client owns inside their funds, over a quarter of the SEC's real filings, laicai answers 8 times sooner than SQLite, 17 than DuckDB and 33 than PostgreSQL. All four agree to the cent.</p>
     <p>Some of those funds own each other, so a path through them never ends. laicai solves for what each one holds, exactly, and still looks through every fund in the quarter 1.3 times as fast as SciPy and 2.8 times as fast as DuckDB. A second program worked out all 199 million lines of 28 quarters again, and none was different.</p>
-  </div>
-  <div class="narrow">
+    <h3>A market on the same book</h3>
     <p>And then we let people trade on it. In laicai's market an order that waits is a reservation in the book and nothing else, so every trade is written down in double entry and kept. Over the busiest day of every month Polymarket's first exchange has had, 55.6 million orders, it settles them 1.5 times as fast as exchange-core, which keeps balances and no history, and is ahead on 69 days of 71. The order book on its own is 15 times lobster.</p>
   </div>
   <figure>
@@ -131,8 +144,8 @@ nothing moved</pre>
   <p>The whole system is a function of a seed. A simulator drives it through honest questions, invented figures, misread dividends, poisoned memos, careless reviewers, clocks that leap past every deadline, and a disk that tears and flips bits, and checks every promise after every step.</p>
   <dl class="figures">
     <div><dt>seeds</dt><dd>1,000</dd></div>
-    <div><dt>tool calls</dt><dd>781,859</dd></div>
-    <div><dt>disk faults</dt><dd>26,067</dd></div>
+    <div><dt>tool calls</dt><dd>1,212,646</dd></div>
+    <div><dt>disk faults</dt><dd>18,475</dd></div>
     <div><dt>violations</dt><dd>0</dd></div>
   </dl>
   <p>Remove one accounting rule and the first seed fails. A failing seed replays exactly. Twenty-four attacks, from a poisoned memo to a notary keeping two histories, are mounted against a fresh gateway by one command, which prints what stopped each.</p>
