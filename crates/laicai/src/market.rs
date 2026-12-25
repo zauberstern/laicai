@@ -1,4 +1,4 @@
-//! `laicai market`: a continuous market in one instrument, kept in a book.
+//! `laicai market`: a continuous market, kept in a book for each instrument.
 //!
 //! The venue file says who trades and what they bring. Orders arrive one
 //! to a line and each is answered on one line. Everything that happens is
@@ -6,6 +6,10 @@
 //! next run reads the waiting orders back out of the journal. Time here is
 //! the book's own count of what it has done, not a clock's, so the same
 //! orders into the same venue write the same journal, byte for byte.
+//!
+//! Given several venues it runs them all, each instrument with its own
+//! traders' money and its own journal, and shares the work between threads
+//! ([`floor`]). How many there are shows in nothing but the time it takes.
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -15,7 +19,7 @@ use std::path::Path;
 use laicai_book::{Book, DurableBook, FileStorage, Journal, MemStorage, Reply};
 use laicai_core::{CellId, Currency, InstrumentId, Money};
 use laicai_market::{
-    Accepted, Kind, Market, Opening, Order, Place, Refusal, Side, Stop, Trader, Venue,
+    Accepted, Kind, Market, Opening, Order, Place, Refusal, Side, Stop, Trader, Venue, floor,
 };
 use serde::de::{Deserialize, Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value, json};
@@ -30,61 +34,184 @@ struct Floor {
     traders: Vec<Opening>,
 }
 
+/// A venue that is open: what its file said, its books and its orders.
+struct Desk<'a> {
+    floor: Floor,
+    journal: &'a str,
+    books: DurableBook<FileStorage>,
+    market: Venue,
+    date: u32,
+    /// Whether the journal has failed. What came after is not tried.
+    stopped: bool,
+}
+
+/// The desk an ask is for, by its place, and the ask.
+type Asked = (usize, Ask);
+
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let venue = flag(args, "--venue").ok_or("which venue? give --venue <file>")?;
-    let journal = flag(args, "--journal").ok_or("which journal? give --journal <path>")?;
-    let text = std::fs::read_to_string(venue).map_err(|e| format!("{venue}: {e}"))?;
-    let floor = Floor::parse(&text).map_err(|e| format!("{venue}: {e}"))?;
-    let date = match flag(args, "--date") {
-        Some(text) => {
-            day(text).ok_or_else(|| format!("--date wants a yyyy-mm-dd date, got `{text}`"))?
-        }
-        None => floor.opened,
-    };
-    if date < floor.opened {
+    let venues = every(args, "--venue");
+    let journals = every(args, "--journal");
+    if venues.is_empty() {
+        return Err("which venue? give --venue <file>".into());
+    }
+    if journals.is_empty() {
+        return Err("which journal? give --journal <path>".into());
+    }
+    if venues.len() != journals.len() {
         return Err(format!(
-            "--date {} is before the venue opened",
-            flag(args, "--date").unwrap_or_default()
+            "{} venues and {} journals: each venue has a journal of its own, in the same sequence",
+            venues.len(),
+            journals.len()
         ));
     }
+    let writers = match flag(args, "--writers") {
+        Some(text) => (text.parse::<usize>().ok().filter(|n| *n > 0))
+            .ok_or_else(|| format!("--writers wants a whole number from 1, got `{text}`"))?,
+        None => std::thread::available_parallelism().map_or(1, usize::from),
+    };
+    let date = flag(args, "--date")
+        .map(|text| {
+            day(text).ok_or_else(|| format!("--date wants a yyyy-mm-dd date, got `{text}`"))
+        })
+        .transpose()?;
 
-    let (mut books, mut market) = open(&floor, journal)?;
-    let orders: Box<dyn BufRead> = match flag(args, "--orders") {
-        Some(path) => Box::new(BufReader::new(
-            File::open(path).map_err(|e| format!("{path}: {e}"))?,
-        )),
+    // Every file is read before any journal is touched.
+    let mut floors: Vec<(Floor, u32)> = Vec::with_capacity(venues.len());
+    for venue in &venues {
+        let text = std::fs::read_to_string(venue).map_err(|e| format!("{venue}: {e}"))?;
+        let floor = Floor::parse(&text).map_err(|e| format!("{venue}: {e}"))?;
+        let date = date.unwrap_or(floor.opened);
+        if date < floor.opened {
+            return Err(format!(
+                "--date {} is before the venue opened",
+                flag(args, "--date").unwrap_or_default()
+            ));
+        }
+        let instrument = floor.market.instrument;
+        if floors
+            .iter()
+            .any(|(f, _)| f.market.instrument == instrument)
+        {
+            return Err(format!(
+                "{venue}: instrument {} has a venue already, and an order could not say which",
+                instrument.0
+            ));
+        }
+        floors.push((floor, date));
+    }
+    let mut desks = Vec::with_capacity(floors.len());
+    for ((floor, date), journal) in floors.into_iter().zip(journals) {
+        let (books, market) = open(&floor, journal)?;
+        desks.push(Desk {
+            floor,
+            journal,
+            books,
+            market,
+            date,
+            stopped: false,
+        });
+    }
+
+    let orders: Box<dyn io::Read> = match flag(args, "--orders") {
+        Some(path) => Box::new(File::open(path).map_err(|e| format!("{path}: {e}"))?),
         None => Box::new(io::stdin().lock()),
     };
+    let mut orders = BufReader::with_capacity(1 << 17, orders);
+    // One venue is one thread's work, and gains nothing from company.
+    let most = if desks.len() == 1 { 1 } else { AT_ONCE };
     let mut out = io::stdout().lock();
-    let currency = floor.market.currency;
-    for (at, line) in orders.lines().enumerate() {
-        let line = line.map_err(|e| format!("reading orders: {e}"))?;
-        if line.trim().is_empty() {
-            continue;
+    let mut at = 0;
+    loop {
+        let (asks, end) = waiting(&mut orders, most, &mut at, &desks);
+        let (lines, asks): (Vec<usize>, Vec<Asked>) = asks.into_iter().unzip();
+        let answers = floor::round(&mut desks, &asks, writers, |(desk, _)| *desk, answer);
+        for (line, answer) in lines.into_iter().zip(answers) {
+            // The answers before this one have been given, and what other
+            // desks did after it is in their journals, unanswered, as it
+            // would be after a crash.
+            let answer = answer.map_err(|e| format!("line {line}: {e}"))?;
+            writeln!(out, "{answer}").map_err(|e| format!("writing answers: {e}"))?;
         }
-        // Lines before this one have happened and are in the journal.
-        // Their keys are taken, so the file can be mended and run again.
-        let ask = Ask::parse(&line, currency).map_err(|e| format!("line {}: {e}", at + 1))?;
-        let failed = |e| format!("{journal}: {e}");
-        let answer = match ask {
-            Ask::Place(place) => {
-                let answer = market.place(&mut books, 0, date, &place);
-                placed(answer.map_err(failed)?, currency)
-            }
-            Ask::Cancel { trader, order } => {
-                let answer = market.cancel(&mut books, 0, date, trader, order);
-                cancelled(answer.map_err(failed)?)
-            }
-        };
-        writeln!(out, "{answer}")
-            .and_then(|()| out.flush())
-            .map_err(|e| format!("writing answers: {e}"))?;
+        out.flush().map_err(|e| format!("writing answers: {e}"))?;
+        if let Some(end) = end {
+            // Lines before a bad one have happened and are in the journal.
+            // Their keys are taken, so the file can be mended and run again.
+            end?;
+            break;
+        }
     }
     if args.iter().any(|a| a == "--book") {
-        let shown = show(&floor, &market, books.book());
-        writeln!(out, "{shown}").map_err(|e| format!("writing answers: {e}"))?;
+        for desk in &desks {
+            let shown = show(&desk.floor, &desk.market, desk.books.book());
+            writeln!(out, "{shown}").map_err(|e| format!("writing answers: {e}"))?;
+        }
     }
     Ok(())
+}
+
+/// The value after each time a flag is given.
+fn every<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
+    let given = args.windows(2).filter(|pair| pair[0] == name);
+    given.map(|pair| pair[1].as_str()).collect()
+}
+
+/// The most orders taken in one round. Each is written to the disk before
+/// the round is answered, so a round is kept shorter here than in memory
+/// ([`floor::ROUND`]): the first of them waits for the last.
+const AT_ONCE: usize = 1 << 10;
+
+/// The asks that are there to be read, each with its line: at least one,
+/// waited for, and then as many whole lines as have already come, up to
+/// `most`. With them, if the orders are over, how they ended.
+#[expect(clippy::type_complexity, reason = "it is taken apart where it is used")]
+fn waiting(
+    orders: &mut BufReader<Box<dyn io::Read + '_>>,
+    most: usize,
+    at: &mut usize,
+    desks: &[Desk<'_>],
+) -> (Vec<(usize, Asked)>, Option<Result<(), String>>) {
+    let mut asks = Vec::new();
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match orders.read_line(&mut line) {
+            Ok(0) => return (asks, Some(Ok(()))),
+            Ok(_) => {}
+            Err(e) => return (asks, Some(Err(format!("reading orders: {e}")))),
+        }
+        *at += 1;
+        if !line.trim().is_empty() {
+            match Ask::parse(&line, desks) {
+                Ok(ask) => asks.push((*at, ask)),
+                Err(e) => return (asks, Some(Err(format!("line {at}: {e}")))),
+            }
+        }
+        // Whoever sent these may be waiting for an answer before they send
+        // more, so nothing here waits for more.
+        if asks.len() >= most || !orders.buffer().contains(&b'\n') {
+            return (asks, None);
+        }
+    }
+}
+
+/// Does one ask at its desk. An error is the journal's, and stops the desk.
+fn answer(desk: &mut Desk<'_>, (_, ask): &Asked) -> Result<Value, String> {
+    if desk.stopped {
+        return Err(format!("{}: stopped at an earlier order", desk.journal));
+    }
+    let (books, market, date) = (&mut desk.books, &mut desk.market, desk.date);
+    let answer = match ask {
+        Ask::Place(place) => market
+            .place(books, 0, date, place)
+            .map(|answer| placed(answer, desk.floor.market.currency)),
+        Ask::Cancel { trader, order } => market
+            .cancel(books, 0, date, *trader, *order)
+            .map(cancelled),
+    };
+    answer.map_err(|e| {
+        desk.stopped = true;
+        format!("{}: {e}", desk.journal)
+    })
 }
 
 /// Opens the journal as this venue's: a new one gets the venue's accounts
@@ -348,8 +475,20 @@ enum Ask {
 }
 
 impl Ask {
-    fn parse(line: &str, currency: Currency) -> Read<Ask> {
+    /// Reads a line, and says which desk it is for. With one venue open it
+    /// is for that one, and need not say so.
+    fn parse(line: &str, desks: &[Desk<'_>]) -> Read<Asked> {
         let mut line = Fields::of("a line", json(line)?)?;
+        let desk = if desks.len() == 1 && !line.left.contains_key("instrument") {
+            0
+        } else {
+            let wanted = line.number("instrument")?;
+            desks
+                .iter()
+                .position(|d| u64::from(d.floor.market.instrument.0) == wanted)
+                .ok_or_else(|| format!("no venue here trades instrument {wanted}"))?
+        };
+        let currency = desks[desk].floor.market.currency;
         let ask = if line.left.contains_key("place") {
             let mut order = Fields::of("an order", line.take("place")?)?;
             let trader = Trader(order.number("trader")?);
@@ -396,7 +535,7 @@ impl Ask {
             return Err("a line is {\"place\": ...} or {\"cancel\": ...}".into());
         };
         line.done()?;
-        Ok(ask)
+        Ok((desk, ask))
     }
 }
 

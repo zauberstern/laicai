@@ -103,7 +103,10 @@ usage:
   laicai proxy --pin -- <server command>
   laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] [--agent <name>] -- <server command>
   laicai market --venue <file> --journal <path> [--orders <file>] [--date <yyyy-mm-dd>] [--book]
-               orders are read one JSON object to a line, from the file or from standard input
+               [--writers <n>]
+               orders are read one JSON object to a line, from the file or from standard input.
+               For several instruments give --venue and --journal once for each, in the same
+               sequence, and `instrument` on every line
 
 capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
 serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
