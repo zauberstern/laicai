@@ -39,6 +39,9 @@ OURS = ("laicai", "laicai, history on disk", "laicai, behind a socket")
 # What the others are held to beside laicai with everything in memory.
 AGAINST = {"against_disk": OURS[1], "against_served": OURS[2]}
 MEASURES = ("post", "batch_median", "batch_p99", "restart", "statement")
+# Until every account can be asked for. The others answer the first question
+# no sooner than any other; laicai does, so it is held to this as well.
+WHOLE = ("back",)
 
 
 def standings(engines, measure, rng):
@@ -53,12 +56,12 @@ def standings(engines, measure, rng):
     return out
 
 
-def judge(workloads):
+def judge(workloads, measures):
     """Marks each comparison with another ledger faster, slower or tie, for laicai."""
     found = [
         row
         for workload in workloads.values()
-        for measure in MEASURES
+        for measure in measures
         for name, engine in workload.get(measure, {}).items()
         if name not in OURS
         for row in (engine, *map(engine.get, AGAINST))
@@ -94,13 +97,15 @@ def main(path, called="race"):
             "batch_median": standings(engines, lambda e: [statistics.median(r["batch_ns"]) for r in e], rng),
             "batch_p99": standings(engines, lambda e: [percentile(r["batch_ns"], 99) for r in e], rng),
             "restart": standings(engines, lambda e: [r["restart_ns"] for r in e], rng),
+            "back": standings(engines, lambda e: [r["back_ns"] for r in e], rng),
             "disk_bytes": {key: round(statistics.median(r["bytes"] for r in e)) for key, e in engines.items()},
         }
         speaking = {name: e for name, e in engines.items() if e[0].get("statement_ns")}
         if speaking:
             statement = standings(speaking, lambda e: [statistics.median(r["statement_ns"]) for r in e], rng)
             report["workloads"][name]["statement"] = statement
-    report["comparisons"] = judge(report["workloads"])
+    report["comparisons"] = judge(report["workloads"], MEASURES)
+    report["comparisons_until_all_is_back"] = judge(report["workloads"], WHOLE)
     (OUT / f"{called}.json").write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
     main_event = report["workloads"].get("spread") or next(iter(report["workloads"].values()))
     shape = main_event["shape"]
@@ -117,7 +122,7 @@ def main(path, called="race"):
     )
     bars(
         main_event["restart"],
-        "From killed to answering again",
+        "From killed to the first balance",
         f"After {what}.",
         f"{called}-restart.svg",
         lambda row: row["median_ns"],
@@ -132,7 +137,7 @@ def main(path, called="race"):
                 f"{engine:24} {w['post'][engine]['per_second']:>9,}/s",
                 f"{w['disk_bytes'][engine] / 1e6:>7,.0f} MB",
             ]
-            for measure in MEASURES:
+            for measure in MEASURES + WHOLE:
                 row = w.get(measure, {}).get(engine)
                 if row:
                     stands = "/".join(

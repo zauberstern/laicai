@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 460" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="Payments a second: laicai, behind a socket 1,292,622, TigerBeetle 325,906, PostgreSQL 207,774, SQLite 200,999.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 460" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="Payments a second: laicai, behind a socket 1,528,020, TigerBeetle 373,289, PostgreSQL 224,267, SQLite 219,803.">
 <rect width="720" height="460" rx="6" fill="#F6F3EC"/>
 <text x="28.0" y="40.0" font-size="25" fill="#2B2724" text-anchor="start" font-weight="600">Where each is when laicai has gone round once</text>
 <text x="28.0" y="67.0" font-size="17.5" fill="#6F6A63" text-anchor="start" font-weight="400">Once round is two million payments, every batch on the disk before it counts.</text>
-<style>@keyframes round{from{transform:rotate(0)}to{transform:rotate(360deg)}}@keyframes upright{from{transform:rotate(0)}to{transform:rotate(-360deg)}}.r0{transform-origin:190px 262px;transform:rotate(360.0deg)}.u0{transform-origin:190px 114px;transform:rotate(-360.0deg)}.r1{transform-origin:190px 262px;transform:rotate(90.8deg)}.u1{transform-origin:190px 149px;transform:rotate(-90.8deg)}.r2{transform-origin:190px 262px;transform:rotate(57.9deg)}.u2{transform-origin:190px 184px;transform:rotate(-57.9deg)}.r3{transform-origin:190px 262px;transform:rotate(56.0deg)}.u3{transform-origin:190px 219px;transform:rotate(-56.0deg)}</style>
+<style>@keyframes round{from{transform:rotate(0)}to{transform:rotate(360deg)}}@keyframes upright{from{transform:rotate(0)}to{transform:rotate(-360deg)}}.r0{transform-origin:190px 262px;transform:rotate(360.0deg)}.u0{transform-origin:190px 114px;transform:rotate(-360.0deg)}.r1{transform-origin:190px 262px;transform:rotate(87.9deg)}.u1{transform-origin:190px 149px;transform:rotate(-87.9deg)}.r2{transform-origin:190px 262px;transform:rotate(52.8deg)}.u2{transform-origin:190px 184px;transform:rotate(-52.8deg)}.r3{transform-origin:190px 262px;transform:rotate(51.8deg)}.u3{transform-origin:190px 219px;transform:rotate(-51.8deg)}</style>
 <circle cx="190" cy="262" r="148" fill="none" stroke="#E2DCCF" stroke-width="3"/>
 <circle cx="190" cy="262" r="113" fill="none" stroke="#E2DCCF" stroke-width="3"/>
 <circle cx="190" cy="262" r="78" fill="none" stroke="#E2DCCF" stroke-width="3"/>
@@ -14,14 +14,14 @@
 <g class="r3"><g class="u3"><circle cx="190" cy="219" r="15" fill="#8D8A84" stroke="#F6F3EC" stroke-width="2"/><text x="190" y="224" font-size="13" font-weight="600" fill="#FFFFFF" text-anchor="middle">SQ</text></g></g>
 <g><circle cx="400" cy="148" r="15" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/><path d="M394,155 v-7 a6,6 0 0 1 12,0 v7" fill="none" stroke="#FFFFFF" stroke-width="3.5"/></g>
 <text x="428" y="146" font-size="20" fill="#2B2724" font-weight="600">laicai, behind a socket</text>
-<text x="428" y="169" font-size="17" fill="#6F6A63">1,292,622 a second · 1.5 s a lap</text>
+<text x="428" y="169" font-size="17" fill="#6F6A63">1,528,020 a second · 1.3 s a lap</text>
 <g><circle cx="400" cy="224" r="15" fill="#8D8A84" stroke="#F6F3EC" stroke-width="2"/><text x="400" y="229" font-size="13" font-weight="600" fill="#FFFFFF" text-anchor="middle">TB</text></g>
 <text x="428" y="222" font-size="20" fill="#2B2724" font-weight="600">TigerBeetle</text>
-<text x="428" y="245" font-size="17" fill="#6F6A63">325,906 a second · 6.1 s a lap</text>
+<text x="428" y="245" font-size="17" fill="#6F6A63">373,289 a second · 5.4 s a lap</text>
 <g><circle cx="400" cy="300" r="15" fill="#8D8A84" stroke="#F6F3EC" stroke-width="2"/><text x="400" y="305" font-size="13" font-weight="600" fill="#FFFFFF" text-anchor="middle">PG</text></g>
 <text x="428" y="298" font-size="20" fill="#2B2724" font-weight="600">PostgreSQL</text>
-<text x="428" y="321" font-size="17" fill="#6F6A63">207,774 a second · 9.6 s a lap</text>
+<text x="428" y="321" font-size="17" fill="#6F6A63">224,267 a second · 8.9 s a lap</text>
 <g><circle cx="400" cy="376" r="15" fill="#8D8A84" stroke="#F6F3EC" stroke-width="2"/><text x="400" y="381" font-size="13" font-weight="600" fill="#FFFFFF" text-anchor="middle">SQ</text></g>
 <text x="428" y="374" font-size="20" fill="#2B2724" font-weight="600">SQLite</text>
-<text x="428" y="397" font-size="17" fill="#6F6A63">200,999 a second · 10.0 s a lap</text>
+<text x="428" y="397" font-size="17" fill="#6F6A63">219,803 a second · 9.1 s a lap</text>
 </svg>

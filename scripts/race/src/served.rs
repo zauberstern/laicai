@@ -3,13 +3,15 @@
 //! TigerBeetle and PostgreSQL are servers, and SQLite and laicai's book are
 //! libraries. So that nobody has to guess what the difference is worth, this
 //! puts the book, with its history on disk, into a process of its own that
-//! takes one request at a time over TCP, as large as the others' batches,
-//! and waits for the next one as laicai's real server does.
+//! takes one request at a time, as large as the others' batches. They come
+//! over a Unix socket, as PostgreSQL's do here, and both ends wait for the
+//! next message as laicai's real server does.
 //! It is a harness: laicai's real server also decides who may do what, and
 //! signs and logs what it answers.
 
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{ErrorKind, Read, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::LazyLock;
 
 use laicai_wire::wait::{Wait, Watchers};
 
@@ -21,65 +23,105 @@ pub const POST: u64 = 2;
 pub const BALANCES: u64 = 3;
 pub const STATEMENT: u64 = 4;
 
-pub fn connect(place: &str) -> TcpStream {
-    let server = TcpStream::connect(place).expect("the server is there");
-    server.set_nodelay(true).expect("a socket");
-    server
+static WATCHERS: LazyLock<Watchers> = LazyLock::new(Watchers::here);
+
+/// One end of a connection, on which the two take turns.
+pub struct Line {
+    socket: UnixStream,
+    /// Whether to read is to wait. Changing that takes a call to the kernel,
+    /// so it stays as it was last needed.
+    sleeps: bool,
+    /// What messages are read into.
+    bytes: Vec<u8>,
 }
 
-/// Sends a request and waits for the answer to it.
-pub fn ask(server: &mut TcpStream, what: u64, words: &[u64]) -> Vec<u64> {
-    send(server, what, words);
-    let (what, answer) = receive(server).expect("an answer");
-    assert_eq!(what, 0, "the server did as it was asked");
-    answer
-}
-
-fn send(to: &mut TcpStream, what: u64, words: &[u64]) {
-    let mut bytes = Vec::with_capacity(16 + 8 * words.len());
-    for word in [what, words.len() as u64].iter().chain(words) {
-        bytes.extend_from_slice(&word.to_le_bytes());
+impl Line {
+    pub fn to(place: &str) -> Line {
+        Line::over(UnixStream::connect(place).expect("the server is there"))
     }
-    to.write_all(&bytes).expect("a socket");
+
+    fn over(socket: UnixStream) -> Line {
+        Line {
+            socket,
+            sleeps: true,
+            bytes: vec![0; 4096],
+        }
+    }
+
+    /// Sends a request and waits for the answer to it.
+    pub fn ask(&mut self, what: u64, words: &[u64]) -> Vec<u64> {
+        self.send(what, words);
+        let answer = self.receive(&mut Wait::soon(&WATCHERS));
+        let (what, answer) = answer.expect("an answer");
+        assert_eq!(what, 0, "the server did as it was asked");
+        answer
+    }
+
+    fn send(&mut self, what: u64, words: &[u64]) {
+        let mut bytes = Vec::with_capacity(16 + 8 * words.len());
+        for word in [what, words.len() as u64].iter().chain(words) {
+            bytes.extend_from_slice(&word.to_le_bytes());
+        }
+        if bytes.len() > self.bytes.len() {
+            // It may not fit in at once.
+            self.sleep(true);
+        }
+        self.socket.write_all(&bytes).expect("a socket");
+    }
+
+    /// What the other side says next, unless it has hung up.
+    fn receive(&mut self, wait: &mut Wait) -> Option<(u64, Vec<u64>)> {
+        let watch = |line: &mut Line| {
+            line.sleep(false);
+            line.look()
+        };
+        let some = wait.until(self, watch, |line| {
+            line.sleep(true);
+            line.look().unwrap_or(0)
+        });
+        // The two take turns, so there is never more than one message.
+        let mut bytes = self.bytes[..some].to_vec();
+        let whole = |bytes: &[u8]| {
+            let count = bytes.as_chunks().0.get(1).map(|w| u64::from_le_bytes(*w));
+            let count = count.map(|n| usize::try_from(n).expect("it fits in memory"));
+            count.map_or(16, |n| 16 + 8 * n)
+        };
+        while bytes.len() < whole(&bytes) {
+            self.sleep(true);
+            let had = bytes.len();
+            bytes.resize(whole(&bytes), 0);
+            self.socket.read_exact(&mut bytes[had..]).ok()?;
+        }
+        let mut words = bytes.as_chunks().0.iter().map(|w| u64::from_le_bytes(*w));
+        Some((words.next()?, words.skip(1).collect()))
+    }
+
+    /// Reads what there is. Nothing is read once the other side has hung up.
+    fn look(&mut self) -> Option<usize> {
+        match self.socket.read(&mut self.bytes) {
+            Err(e) if e.kind() == ErrorKind::WouldBlock => None,
+            read => Some(read.unwrap_or(0)),
+        }
+    }
+
+    fn sleep(&mut self, sleeps: bool) {
+        if self.sleeps != sleeps {
+            self.socket.set_nonblocking(!sleeps).expect("a socket");
+            self.sleeps = sleeps;
+        }
+    }
 }
 
-/// What the other side says next, unless it has hung up.
-fn receive(from: &mut TcpStream) -> Option<(u64, Vec<u64>)> {
-    let mut head = [0; 16];
-    from.read_exact(&mut head).ok()?;
-    let [what, count] = [0, 1].map(|at| u64::from_le_bytes(head.as_chunks().0[at]));
-    let count = usize::try_from(count).expect("it fits in memory");
-    let mut bytes = vec![0; 8 * count];
-    from.read_exact(&mut bytes).ok()?;
-    let words = bytes.as_chunks().0.iter().map(|w| u64::from_le_bytes(*w));
-    Some((what, words.collect()))
-}
-
-/// Whether there is something to read, or never will be.
-fn arrived(client: &mut TcpStream) -> Option<()> {
-    client.set_nonblocking(true).expect("a socket");
-    let found = client.peek(&mut [0]);
-    client.set_nonblocking(false).expect("a socket");
-    let none = |e: std::io::Error| e.kind() == std::io::ErrorKind::WouldBlock;
-    (!found.is_err_and(none)).then_some(())
-}
-
-pub fn serve(place: &str, port: &str) {
+pub fn serve(place: &str, socket: &str) {
+    // One that was killed leaves its socket behind.
+    let _ = std::fs::remove_file(socket);
+    // Whoever connects before the book is there waits for it, and no longer.
+    let listener = UnixListener::bind(socket).expect("a socket");
     let mut engine = Engine::connect("pages", place);
-    let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("a port");
-    let watchers = Watchers::here();
     for client in listener.incoming() {
-        let mut client = client.expect("a client");
-        client.set_nodelay(true).expect("a socket");
-        let mut wait = Wait::new(&watchers);
-        loop {
-            wait.until(&mut client, arrived, |client| {
-                // Fails if the client is gone, and so does what comes next.
-                let _ = client.peek(&mut [0]);
-            });
-            let Some((what, words)) = receive(&mut client) else {
-                break;
-            };
+        let mut client = Line::over(client.expect("a client"));
+        let mut wait = Wait::new(&WATCHERS);
+        while let Some((what, words)) = client.receive(&mut wait) {
             let answer = match what {
                 // One request is one batch, and is durable once answered.
                 OPEN => {
@@ -107,7 +149,7 @@ pub fn serve(place: &str, port: &str) {
                 }
                 _ => panic!("nobody asks that"),
             };
-            send(&mut client, 0, &answer);
+            client.send(0, &answer);
         }
     }
 }

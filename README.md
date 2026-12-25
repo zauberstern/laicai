@@ -25,20 +25,23 @@ can be asked again of the books as they stood that second. And a client's
 net asset value can be worked out again from what the banks signed, by a
 stranger, without laicai's server or its word.
 
-And it is quick. Being careful with money is supposed to cost speed, so
-we raced it, on other people's data, and kept every result:
+Being careful with money is supposed to cost speed. So we raced the
+ledger underneath against TigerBeetle, PostgreSQL and SQLite, on up to ten
+million real stablecoin payments. **It beat TigerBeetle and PostgreSQL in all 171
+comparisons**, and SQLite in 72 of 81.
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#the-same-race-on-real-payments"><img src="docs/bench/race-real-all.svg" alt="252 comparisons with TigerBeetle, SQLite and PostgreSQL on real payments, one dot each. laicai was faster in 230, level in 2 and slower in 20, of which 18 are restarts against SQLite. In the middle comparison it was 8.2 times as fast." width="720"></a>
+  <a href="docs/BENCHMARKS.md#the-same-race-on-real-payments"><img src="docs/bench/race-real-all.svg" alt="252 comparisons with TigerBeetle, SQLite and PostgreSQL on real payments, one dot each. laicai was faster in 243, level in 1 and slower in 8. All nine are the first balance after a kill, against SQLite. In the middle comparison it was 10 times as fast." width="720"></a>
 </p>
 
 | | |
 |---|---|
-| **4 times TigerBeetle's pace** | and 6 times SQLite's and PostgreSQL's, posting ten million real stablecoin payments, each batch on the disk before it counts |
+| **1.5 million payments a second** | 4 times TigerBeetle's pace and 7 times SQLite's and PostgreSQL's, over a socket, each batch on the disk before it counts |
+| **0.9 ms after a crash** | ten million payments in, laicai says what an account holds, running inside your own process with history on disk. SQLite needs 1.4 ms and PostgreSQL 14 seconds |
 | **8, 17 and 33 times sooner** | than SQLite, DuckDB and PostgreSQL to say what a client owns inside their funds, on a quarter of the SEC's real filings |
 | **12 times the next order book, or more** | over each of six real records of Polymarket, Kalshi and Hyperliquid, 424 million orders, and ahead of lobster and orderbook-rs on every one of 268 days and sessions; settling every trade as well, with a writer for each of four cores, it is 1.5 and 1.25 times exchange-core on Polymarket's two exchanges and 1.4 on Hyperliquid's real orders, and level with it or behind on three other records |
 | **58 µs** | from an agent's question to a signed receipt, at the median, with policy and log entry included |
-| **0 broken promises** | in a thousand simulated offices: 781,859 tool calls, 26,067 disk faults |
+| **0 broken promises** | in a thousand simulated offices: 1,212,646 tool calls, 18,475 disk faults |
 | **24 of 24 attacks stopped** | from a poisoned memo to a notary keeping two histories; `laicai attacks` mounts them all |
 
 What was raced, what was not, and the rounds it lost are under
@@ -297,21 +300,38 @@ socket as a server is, with its history on disk.
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/bench/race-real-lap-still.svg">
-    <img src="docs/bench/race-real-lap.svg" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,292,622, TigerBeetle 325,906, PostgreSQL 207,774, SQLite 200,999." width="720">
+    <img src="docs/bench/race-real-lap.svg" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,528,020, TigerBeetle 373,289, PostgreSQL 224,267, SQLite 219,803." width="720">
   </picture>
 </p>
 
 | Behind a socket, history on disk | laicai | TigerBeetle | PostgreSQL | SQLite |
 |---|---:|---:|---:|---:|
-| Payments a second | **1,292,622** | 325,906 | 207,774 | 200,999 |
-| In batches of a hundred | **889,123** | 80,738 | 128,849 | 264,645 |
-| One at a time | **15,732** | 3,769 | 5,485 | 14,564 |
-| An account's ten latest payments | **12 µs** | 724 µs | 77 µs, indexed | 21 µs, indexed (level) |
-| Answering again after a kill | 0.27 s | 22 s | 14 s | **0.002 s** |
+| Payments a second | **1,528,020** | 373,289 | 224,267 | 219,803 |
+| In batches of a hundred | **1,062,080** | 88,408 | 146,333 | 276,770 |
+| One at a time | **21,487** | 4,043 | 5,888 | 14,832 |
+| Slowest batch in a hundred | **16 ms** | 40 ms | 50 ms | 56 ms |
+| An account's ten latest payments | **9.9 µs** | 724 µs | 65 µs, indexed | 19 µs, indexed |
+| One balance after a kill | 2.3 ms | 22 s | 14 s | 1.4 ms (level) |
+| All balances after a kill | 0.24 s | 22 s | 14 s | **0.008 s** |
+
+**Getting up again.** Kill each engine after those ten million payments,
+start it, and ask. laicai looks up the account you want and fetches the rest
+behind it. Run inside your own process, as SQLite is, it has that one balance
+after 0.9 ms and SQLite after 1.4. TigerBeetle's wait varies: an earlier run
+with twenty million payments had it back after 3.2 seconds.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/bench/race-real-kill-still.svg">
+    <img src="docs/bench/race-real-kill.svg" alt="The wait after a kill, in real time. laicai behind a socket: one balance after 2.3 ms, all after 0.24 seconds. SQLite: 1.4 ms and 8 ms. PostgreSQL: 14 seconds. TigerBeetle: 22 seconds." width="720">
+  </picture>
+</p>
 
 They are not doing the same work. laicai is a book with one writer that
-keeps its accounts in memory, and its signed log was not in the race.
-TigerBeetle is built to replicate and was run as a single copy. SQLite
+keeps its accounts in memory. Behind the socket was a small server made for
+the race; `laicai serve` also signs and logs every answer, which was not timed.
+Nobody kept copies on other machines, which is what TigerBeetle is built
+for. SQLite
 runs inside the client's own process and needs no socket.
 
 **Looking through funds, on real filings.** One quarter of the SEC's fund
@@ -389,13 +409,17 @@ because a Java engine starts cold. And the four writers' lead narrows as
 the days grow: 1.5 times overall, 1.2 on the two largest days, raced
 thirteen times each. On other records of fills the lead is gone: four
 writers tie `exchange-core` on Kalshi's large days and on another
-party's fuller record of Polymarket in 2026, and do seven tenths of its work on Hyperliquid's own
-perpetuals, where a few contracts are most of a day and four writers
-cannot share them. After those ten million payments SQLite is back
-from a crash in 2 milliseconds. laicai takes 6 seconds, because it replays
-its whole history, or 0.26 with `--history`, which keeps that on disk.
-**Both are the book alone.** `laicai serve` with an archive also holds its
-signed log to the digest it keeps of itself, 0.2 seconds for 200,000
+party's fuller record of Polymarket in 2026, and do seven tenths of
+its work on Hyperliquid's own perpetuals, where a few contracts are
+most of a day and four writers cannot share them.
+
+To have every account back after a crash takes laicai 0.23 seconds with
+`--history` and 5 without, where SQLite reads those it is asked for in 8
+milliseconds. SQLite is mostly first with the one
+balance, too, if laicai keeps everything in memory or has a server to start.
+Those are times for the book alone, which is how `laicai balance` answers.
+`laicai serve` waits for every account, and with an archive it also holds its
+signed log to the digest the log keeps of itself, 0.2 seconds for 200,000
 answers. SQLite without an index needs half the space that `--history` does,
 and has no quick way to a statement then. In the last measurement DuckDB
 flattened the whole fund market in 0.80 seconds and laicai in 1.30; laicai
@@ -407,7 +431,9 @@ how each engine was set up and what none of these numbers mean, is in
 
 ## What it does not do (yet)
 
-It is one process with one writer. It does not replicate, does not talk to
+It is one process with one writer. `serve --replicas` answers only once
+[enough other machines hold the record](docs/RUNNING.md#machines-that-must-agree), but when the server
+is lost a person has to start another from a copy. laicai does not talk to
 your custodian, does not terminate TLS and does not price anything;
 reference data is trusted on the way in. It does not know who your
 people are: a reviewer is whoever holds a reviewer's token. And the
