@@ -101,6 +101,9 @@ struct Booked {
     unsure: bool,
     /// Who the statement says is at the other end, in its own words.
     said: Option<String>,
+    /// The line or the call it comes from. One that names several others is
+    /// a payment with each of them here, and only one was made.
+    line: u64,
 }
 
 /// Every payment of a client, in the order they were booked, and after them
@@ -287,6 +290,8 @@ impl Gateway {
                 continue;
             };
             if reserved.is_open(self.book()) {
+                // Numbers from the other end than the statement lines.
+                let line = u64::MAX - proposal.id;
                 calls.extend(payees.into_iter().map(|to| Booked {
                     known: u64::MAX,
                     waits: Some(proposal.id),
@@ -297,6 +302,7 @@ impl Gateway {
                     amount,
                     unsure: false,
                     said: None,
+                    line,
                 }));
             }
         }
@@ -342,7 +348,7 @@ impl Gateway {
             movements.extend(read.into_iter().map(|posting| (posting, cash, currency)));
         }
         movements.sort_by_key(|(posting, ..)| (posting.timestamp, posting.transfer));
-        for (posting, cash, currency) in &movements {
+        for (line, (posting, cash, currency)) in (0u64..).zip(&movements) {
             let known = posting.timestamp;
             let stated = posting.transfer.0 < PROPOSED;
             let day = days(posting.effective);
@@ -386,6 +392,7 @@ impl Gateway {
                     to,
                     unsure,
                     said: said.clone(),
+                    line,
                 });
             }
         }
@@ -531,8 +538,8 @@ struct Ends {
     cell: CellId,
     /// The client's name, as [`plain`] writes it.
     client: String,
-    /// The words of it, as [`spelled`] writes them.
-    name: BTreeSet<String>,
+    /// The same, for [`names`].
+    name: [Vec<String>; 2],
     /// The client's own accounts, as [`plain`] writes them.
     own: BTreeMap<String, CustodianId>,
     /// The holding each account on file is paid for, and for each holding
@@ -646,9 +653,7 @@ impl Ends {
     /// in it, if only as a part of something longer, or every word of their
     /// name. Less than three characters are no account.
     fn mentions(&self, said: &str) -> bool {
-        let words = spelled(said);
-        let mut name = self.name.iter().peekable();
-        let named = name.peek().is_some() && name.all(|word| words.contains(word));
+        let named = names(said, &self.name);
         let said = plain(said);
         let mut own = self.own.keys().filter(|own| own.chars().count() >= 3);
         named || own.any(|own| said.contains(own.as_str()))
@@ -674,28 +679,76 @@ fn plain(account: &str) -> String {
     }
 }
 
-/// The words of `text` in capitals, with a letter that has two dots or a ring
-/// written as banks write it that have none.
-fn spelled(text: &str) -> BTreeSet<String> {
-    let mut words = BTreeSet::new();
-    let mut word = String::new();
-    for c in text.chars().flat_map(char::to_uppercase).chain([' ']) {
-        match c {
-            'Ä' | 'Æ' => word.push_str("AE"),
-            'Ö' | 'Ø' | 'Œ' => word.push_str("OE"),
-            'Ü' => word.push_str("UE"),
-            'Å' => word.push_str("AA"),
-            // Two dots that follow their letter, and any other such mark.
-            '\u{308}' => word.push('E'),
-            '\u{300}'..='\u{36f}' => {}
-            c if c.is_alphanumeric() => word.push(c),
-            _ if word.is_empty() => {}
-            _ => {
-                words.insert(std::mem::take(&mut word));
+/// The words of `text` in capitals and without accents, twice. Banks that
+/// have no ü write it UE or U, and whoever compares two texts compares the
+/// first with the first and the second with the second.
+fn spelled(text: &str) -> [Vec<String>; 2] {
+    [true, false].map(|two_letters| {
+        let mut words = vec![String::new()];
+        for c in text.chars().flat_map(char::to_uppercase) {
+            let last = words.last_mut().expect("there is one from the start");
+            let two = |two: &'static str| if two_letters { two } else { &two[..1] };
+            match c {
+                'Ä' | 'Æ' => last.push_str(two("AE")),
+                'Ö' | 'Ø' | 'Œ' => last.push_str(two("OE")),
+                'Ü' | 'Ű' => last.push_str(two("UE")),
+                'Å' => last.push_str(two("AA")),
+                // Two dots that follow their letter.
+                '\u{308}' if two_letters && last.ends_with(['A', 'O', 'U']) => last.push('E'),
+                '\u{300}'..='\u{36f}' => {}
+                c if c.is_alphanumeric() => last.push(without_accent(c)),
+                _ if last.is_empty() => {}
+                _ => words.push(String::new()),
             }
         }
+        words.retain(|word| !word.is_empty());
+        words
+    })
+}
+
+/// A capital of the Latin alphabet without what is written over, under or
+/// through it, and any other letter as it is.
+fn without_accent(c: char) -> char {
+    const LETTERS: [(char, &str); 19] = [
+        ('A', "ÀÁÂÃĀĂĄǍ"),
+        ('C', "ÇĆĈĊČ"),
+        ('D', "ÐĎĐ"),
+        ('E', "ÈÉÊËĒĔĖĘĚ"),
+        ('G', "ĜĞĠĢ"),
+        ('H', "ĤĦ"),
+        ('I', "ÌÍÎÏĨĪĬĮİ"),
+        ('J', "Ĵ"),
+        ('K', "Ķ"),
+        ('L', "ĹĻĽĿŁ"),
+        ('N', "ÑŃŅŇ"),
+        ('O', "ÒÓÔÕŌŎŐ"),
+        ('R', "ŔŖŘ"),
+        ('S', "ŚŜŞŠȘẞ"),
+        ('T', "ŢŤŦȚ"),
+        ('U', "ÙÚÛŨŪŬŮŲ"),
+        ('W', "Ŵ"),
+        ('Y', "ÝŶŸ"),
+        ('Z', "ŹŻŽ"),
+    ];
+    if c.is_ascii() {
+        return c;
     }
-    words
+    let plain = LETTERS.iter().find(|(_, with)| with.contains(c));
+    plain.map_or(c, |(plain, _)| *plain)
+}
+
+/// Whether every word of `name` is in `text`, both as [`spelled`] writes
+/// them, wherever a bank put its blanks or left them out. A name that is all
+/// initials has to stand there word by word: two letters are in anything.
+fn names(text: &str, name: &[Vec<String>; 2]) -> bool {
+    spelled(text).iter().zip(name).any(|(text, name)| {
+        let run = text.concat();
+        let long = name.iter().any(|word| word.chars().count() >= 3);
+        !name.is_empty()
+            && name
+                .iter()
+                .all(|word| text.contains(word) || long && run.contains(word))
+    })
 }
 
 /// Whether `account`, as [`plain`] writes it, stands in `text` by itself and
@@ -840,6 +893,7 @@ impl Past {
         let (mut sure, mut unsure) = (0i128, 0i128);
         let mut covered = None;
         let mut payers = BTreeSet::new();
+        let mut lines = BTreeSet::new();
         let mut numbers = Vec::new();
         for (time, at) in graph.payments.iter().rev() {
             let p = &self.payments[*at];
@@ -854,17 +908,22 @@ impl Past {
             if p.stated && sure >= money.minor() && Some(time / A_DAY) != covered {
                 continue;
             }
+            payers.insert(&p.from);
+            if !lines.insert(p.line) {
+                continue;
+            }
             if p.is_unsure() {
                 unsure = unsure.saturating_add(amount);
             } else {
                 covered = Some(time / A_DAY);
                 sure = sure.saturating_add(amount);
             }
-            payers.insert(&p.from);
             numbers.push(*at as u64);
         }
         let covers = sure.saturating_add(unsure) >= money.minor();
-        (covers && payers.len() >= GATHERED_FROM).then_some(Shape::Gathering(numbers))
+        // No more have paid than there are payments.
+        let payers = payers.len().min(lines.len());
+        (covers && payers >= GATHERED_FROM).then_some(Shape::Gathering(numbers))
     }
 
     fn lay_out(&self, part: Part) -> Graph {

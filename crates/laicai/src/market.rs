@@ -49,8 +49,8 @@ struct Desk<'a> {
 type Asked = (usize, Ask);
 
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let venues = every(args, "--venue")?;
-    let journals = every(args, "--journal")?;
+    let venues = every(args, "--venue");
+    let journals = every(args, "--journal");
     if venues.is_empty() {
         return Err("which venue? give --venue <file>".into());
     }
@@ -157,12 +157,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 }
 
 /// The value after each time a flag is given.
-fn every<'a>(args: &'a [String], name: &str) -> Result<Vec<&'a str>, String> {
-    if args.last().is_some_and(|last| last == name) {
-        return Err(format!("{name} is there with nothing after it"));
-    }
+fn every<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
     let given = args.windows(2).filter(|pair| pair[0] == name);
-    Ok(given.map(|pair| pair[1].as_str()).collect())
+    given.map(|pair| pair[1].as_str()).collect()
 }
 
 /// The most orders taken in one round. Each is written to the disk before
@@ -228,11 +225,16 @@ fn answer(desk: &mut Desk<'_>, (_, ask): &Asked) -> Result<Value, String> {
 /// journal takes a command before the book judges it, and a refused opening
 /// in a journal would look, to the next run, like a venue that was opened.
 fn try_opening(floor: &Floor) -> Result<(), String> {
-    let mut trial = Book::new();
+    let refused = |why: &str| format!("this venue cannot be opened: {why}");
+    // With a journal, which takes no command longer than one frame.
+    let (mut trial, _) =
+        DurableBook::open(MemStorage::default()).map_err(|e| refused(&e.to_string()))?;
     for command in floor.market.open(0, floor.opened, &floor.traders) {
-        if trial.execute(&command) != Reply::default() {
-            let why = "its traders bring more than the books can count";
-            return Err(format!("this venue cannot be opened: {why}"));
+        let reply = trial
+            .submit(&command)
+            .map_err(|e| refused(&format!("it has too many traders: {e}")))?;
+        if reply != Reply::default() {
+            return Err(refused("its traders bring more than the books can count"));
         }
     }
     Ok(())

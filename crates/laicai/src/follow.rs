@@ -106,8 +106,8 @@ fn check_journal(bytes: &[u8], vouched: Option<Position>) -> Checked {
 }
 
 fn check_archive(bytes: &[u8], notary: &VerifyingKey) -> Checked {
-    let promised = archive::recover(bytes, notary).map_err(|e| format!("{e:?}"))?;
-    let audit = archive::audit(&bytes[..promised], notary).map_err(|e| format!("{e:?}"))?;
+    let promised = archive::recover(bytes, notary).map_err(|e| e.to_string())?;
+    let audit = archive::audit(&bytes[..promised], notary).map_err(|e| e.to_string())?;
     Ok((
         promised,
         format!("{} entries under {} heads", audit.entries, audit.heads),

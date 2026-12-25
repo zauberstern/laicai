@@ -1125,3 +1125,133 @@ fn all_of_the_day_that_covers_it_counts() {
     run.propose_fee(1, 1, "9000.00");
     assert_eq!(run.shapes(), ["gathering"]);
 }
+
+/// Three payers and a line from the client's other bank that is as large and
+/// says `said`, before a payment that would pass on what the three paid.
+fn beside_a_transfer(client: &str, said: &str) -> Vec<String> {
+    let lines = json!([
+        received("2026-04-18", 1, "3000.00", "Kunde A"),
+        received("2026-04-18", 1, "3000.00", "Kunde B"),
+        received("2026-04-18", 1, "3000.00", "Kunde C"),
+        received("2026-04-20", 1, "4500.00", said),
+        received("2026-04-20", 1, "4500.00", said),
+    ]);
+    let file = office_with(&lines, ON_FILE).replace("Familie Adler", client);
+    let mut run = Run::start(file, Vec::new(), Vec::new());
+    run.propose_fee(1, 1, "9000.00");
+    run.shapes()
+}
+
+#[test]
+fn the_clients_name_is_known_however_a_bank_writes_it() {
+    for (client, said) in [
+        ("Familie Adler", "Umbuchung Familie Adler"),
+        ("Familie Adler", "UmbuchungFamilie Adler"),
+        ("Familie Adler", "FAMILIEADLER"),
+        ("Familie Adler", "Uebertrag Isarbank Familie Ad ler"),
+        ("Familie Adler", "Familie A\u{200b}dler"),
+        ("Familie Adler-Huber", "FAMILIE ADLERHUBER"),
+        ("Adler Stiftung e.V.", "ADLER STIFTUNG EV"),
+        ("Adler Holding S.A.", "ADLER HOLDING SA"),
+        ("Familie René", "FAMILIE RENE"),
+        ("Familie René", "Familie Rene\u{301}"),
+        ("Familie Nuñez", "FAMILIE NUNEZ"),
+        ("Familie Noël", "FAMILIE NOEL"),
+        ("Familie Müller", "FAMILIE MULLER"),
+        ("Familie Müller", "FAMILIE MUELLER"),
+        ("Familie Müller", "Familie Mu\u{308}ller"),
+    ] {
+        assert_eq!(
+            beside_a_transfer(client, said),
+            ["gathering"],
+            "{client}: {said}"
+        );
+    }
+    // Somebody else's money covers the payment, and nothing is gathered.
+    for (client, said) in [
+        ("Familie Adler", "Familie Nadler-Falk"),
+        ("Familie Adler", "Kunde D"),
+        ("Li", "Palisander GmbH"),
+    ] {
+        let there = said.contains("Nadler");
+        let shapes = beside_a_transfer(client, said);
+        assert_eq!(shapes.len(), usize::from(there), "{client}: {said}");
+    }
+}
+
+#[test]
+fn a_line_that_names_three_accounts_is_one_payment() {
+    let who = format!("Meier {}, {}, {}", iban(5), iban(6), iban(7));
+    let mut run = Run::with(
+        &json!([received("2026-04-20", 1, "3000.00", &who)]),
+        ON_FILE,
+    );
+    run.propose_fee(1, 1, "9000.00");
+    assert_eq!(run.completes(), Value::Null);
+
+    // Nor does it hide the others, or count its money more than once.
+    for (amount, shapes) in [("3000.00", &["gathering"][..]), ("2999.00", &[])] {
+        let mut run = Run::with(
+            &json!([
+                received("2026-04-20", 1, "3000.00", "Kunde A"),
+                received("2026-04-20", 1, "3000.00", "Kunde B"),
+                received("2026-04-20", 1, amount, &who),
+            ]),
+            ON_FILE,
+        );
+        run.propose_fee(1, 1, "9000.00");
+        assert_eq!(run.shapes(), shapes);
+    }
+}
+
+#[test]
+fn the_log_does_not_say_that_somebody_saw_what_they_never_listed() {
+    let lines = json!([
+        received("2026-04-20", 1, "4000.00", "Kunde A"),
+        received("2026-04-22", 1, "3000.00", "Kunde B"),
+        received("2026-04-23", 1, "2500.00", "Kunde C"),
+    ]);
+    let mut run = Run::with(&lines, ON_FILE);
+    run.propose_fee(1, 1, "9000.00");
+    run.gateway.decide(1, &ben(), false, false).unwrap();
+    let logged = decisions(&run.gateway.take_archive());
+    assert!(logged[0]["completes"].is_null(), "{logged:?}");
+    assert!(logged[0]["completes_not_shown"].is_object(), "{logged:?}");
+}
+
+/// The first of two approves a payment that completes nothing, and then the
+/// agent proposes the other half of a spread.
+#[test]
+fn a_first_approval_does_not_count_for_a_shape_that_came_later() {
+    let anna = Actor::Human {
+        id: "anna".into(),
+        cells: vec![ADLER],
+    };
+    let lines = json!([
+        received("2026-04-20", 1, "9000.00", "Kunde A"),
+        received("2026-04-20", 2, "9000.00", "Kunde A"),
+    ]);
+    for restarted in [false, true] {
+        let mut run = Run::with(&lines, STRANGER);
+        run.propose(1, 1);
+        assert_eq!(run.shapes(), [""; 0]);
+        run.gateway.decide(1, &ben(), true, true).unwrap();
+        run.propose(2, 2);
+        if restarted {
+            run = run.restart();
+        }
+        run.gateway.show(ADLER, "anna");
+        run.gateway.decide(1, &anna, true, true).unwrap();
+        assert!(run.gateway.awaits_second(ADLER, 1), "ben never saw it");
+        // Now hers is the first approval, and it is of the spread.
+        if restarted {
+            run = run.restart();
+        }
+        run.gateway.show(ADLER, "anna");
+        run.gateway.decide(1, &anna, true, true).unwrap_err();
+        assert_eq!(run.shapes(), ["spread"]);
+        run.gateway.decide(1, &ben(), true, true).unwrap();
+        assert!(!run.gateway.awaits_second(ADLER, 1));
+        assert_eq!(run.gateway.waiting(ADLER).len(), 1);
+    }
+}

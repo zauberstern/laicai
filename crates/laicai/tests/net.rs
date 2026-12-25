@@ -173,7 +173,7 @@ fn only_a_person_approves_and_only_with_a_good_token() {
     assert!(try_with(&elsewhere).contains("cell 13"));
     let late = token(&["--cell", "12", "--reviewer", "mara", "--ttl", "0"]);
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    assert!(try_with(&late).contains("Expired"));
+    assert!(try_with(&late).contains("its time is over"));
     assert!(try_with("lcap1.nonsense").contains("--token"));
     assert!(refused(&dir, &APPROVE).contains("in whose name"));
 

@@ -3,8 +3,9 @@
 //! The circle file says who the parties are. What they owe each other is in
 //! a journal, and who proposed and who approved a clearing is in a signed
 //! archive beside it, with a statement for every party. A clearing is
-//! proposed on one capability and approved on another, a person's, and is
-//! booked as one chain: all of it or none.
+//! proposed on one capability and approved on another, a person's. A small
+//! one is booked as one chain, all of it or none, and a large one as several
+//! that are each fair by themselves.
 //!
 //! An approval is in the archive before the clearing is in the journal. A
 //! run that dies in between leaves an approval the journal does not have,
@@ -94,22 +95,6 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// The flags that mean nothing without a value.
-const VALUED: [&str; 12] = [
-    "--circle",
-    "--journal",
-    "--archive",
-    "--debts",
-    "--token",
-    "--cash",
-    "--look",
-    "--party",
-    "--approve",
-    "--decline",
-    "--date",
-    "--revoked",
-];
-
 /// What the command line asks for.
 struct Asks<'a> {
     debts: Option<&'a str>,
@@ -123,13 +108,6 @@ struct Asks<'a> {
 impl<'a> Asks<'a> {
     fn parse(args: &'a [String], members: &Members) -> Read<Asks<'a>> {
         let given = |name: &str| args.iter().any(|a| a == name);
-        // A flag that lost its value would otherwise count as not given,
-        // and `--revoked` is one that must not.
-        for name in VALUED {
-            if given(name) && flag(args, name).is_none_or(|v| v.starts_with("--")) {
-                return Err(format!("{name} wants a value"));
-            }
-        }
         let count = |name: &str| {
             let wrong = || format!("{name} wants the number of a proposal, from 1");
             let read = |text: &str| text.parse().ok().filter(|n| *n > 0).ok_or_else(wrong);
@@ -177,7 +155,7 @@ impl<'a> Asks<'a> {
         }
         let token = flag(args, "--token").ok_or("in whose name? give --token <capability>")?;
         let grant = capability::verify(token, &issuer_public(args)?, now())
-            .map_err(|e| format!("--token: {e:?}"))?;
+            .map_err(|e| format!("--token: {e}"))?;
         if let Some(mut list) = revoked_list(args)?
             && list.standing(&grant) != Standing::Good
         {
@@ -222,7 +200,7 @@ impl Archive<'_> {
 /// Opens the archive, checks all of it, and gives `netting` its record.
 fn open_log<'a>(netting: &mut Netting, path: &'a str) -> Read<Archive<'a>> {
     let found = LogFile::open(path)?;
-    let refused = |e| format!("{path}: not a log this notary can continue: {e:?}");
+    let refused = |e| format!("{path}: not a log this notary can continue: {e}");
     let keep = archive::recover(&found.bytes, &netting.notary()).map_err(refused)?;
     let entries = netting.resume(&found.bytes[..keep]);
     let entries = entries.map_err(|e| format!("{path}: {e}"))?;
@@ -401,9 +379,10 @@ fn debts(path: &str, members: &Members) -> Read<Pile> {
 mod tests {
     use super::*;
 
-    /// Two runs that both read the files before either wrote to them.
+    /// The first of two runs has both files from before it reads either
+    /// until it ends, so the second cannot decide on what is about to change.
     #[test]
-    fn of_two_runs_at_once_the_second_to_write_is_stopped() {
+    fn of_two_runs_at_once_the_second_does_not_begin() {
         let dir = std::env::temp_dir().join(format!("laicai-net-two-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -414,18 +393,26 @@ mod tests {
             Members::new(CellId(1), Currency::EUR, names)
         };
         let netting = || Netting::new(members(), &[7; 32]);
-        drop(open_books(&netting(), books).unwrap());
 
-        let mut runs = [(); 2].map(|()| open_books(&netting(), books).unwrap());
+        let mut kept = open_log(&mut netting(), log).unwrap();
+        let held = open_log(&mut netting(), log).map(|_| ());
+        assert!(held.unwrap_err().contains("run one at a time"));
+        let mut first = open_books(&netting(), books).unwrap();
+        let held = open_books(&netting(), books).map(|_| ());
+        assert!(held.unwrap_err().contains("run one at a time"));
+
+        // Whoever does not ask is noticed when this run comes to write.
+        assert_eq!(kept.write(b"entries"), Ok(()));
+        std::fs::write(log, b"entries and more").unwrap();
+        assert!(kept.write(b"entries").is_err());
         let mut pile = Pile::default();
         pile.add(&members(), 1, (1, 2), 5, 20_261_201).unwrap();
-        let (debts, _) = netting().owe(&runs[0].book, &pile, 9).unwrap();
-        assert_eq!(runs[0].submit(&debts), Ok(()));
-        assert!(runs[1].submit(&debts).is_err());
-
-        let mut logs = [(); 2].map(|()| open_log(&mut netting(), log).unwrap());
-        assert_eq!(logs[0].write(b"entries"), Ok(()));
-        assert_eq!(logs[0].write(b"and more"), Ok(()));
-        assert!(logs[1].write(b"entries").is_err());
+        let (debts, _) = netting().owe(&first.book, &pile, 9).unwrap();
+        let mut bytes = std::fs::read(books).unwrap();
+        let end = usize::try_from(first.journal.mark().offset).unwrap();
+        bytes.truncate(end);
+        bytes.extend(b"a frame");
+        std::fs::write(books, bytes).unwrap();
+        assert!(first.submit(&debts).is_err());
     }
 }

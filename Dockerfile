@@ -7,8 +7,11 @@
 #
 # laicai.env holds LAICAI_ISSUER_PUBLIC (from `laicai issuer-key`),
 # LAICAI_NOTARY_SEED and LAICAI_PSEUDONYM_SEED. The seed that signs
-# capabilities stays out of it, and laicai will not start with it. The server speaks plain HTTP; TLS belongs to
-# whatever you put in front of it.
+# capabilities stays out of it, and laicai will not start with it. The
+# server speaks plain HTTP; TLS belongs to whatever you put in front of it.
+#
+# As it stands this serves the fictional demo office. For your own, mount
+# its file and repeat the command below with `--office <file>` added.
 
 FROM rust:1.100.1-bookworm AS build
 WORKDIR /src

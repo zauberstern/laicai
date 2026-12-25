@@ -20,7 +20,10 @@ claude mcp add laicai -- laicai serve --token "$TOKEN" --archive answers.log
 ```
 
 A server that is given the issuer's seed does not start: whoever broke
-into it could sign themselves a capability for anything. Any MCP client works;
+into it could sign themselves a capability for anything. To try things out
+in one window, leave all four variables unset and add `--demo-keys` to each
+command; those keys are public. `laicai <command> --help` says what a
+command takes, and a flag it does not know is refused. Any MCP client works;
 the [README](../README.md#plugging-in-an-agent) lists the tools.
 
 ## Many agents
@@ -33,7 +36,9 @@ laicai serve --listen 127.0.0.1:7878 --archive answers.log --journal books.journ
 ```
 
 It speaks plain HTTP on loopback and expects whatever fronts it to hold
-the certificate ([why](decisions/0011-one-writer-many-agents.md)).
+the certificate ([why](decisions/0011-one-writer-many-agents.md)). On any
+other address it wants `--behind-proxy`, your word that something in front
+does.
 `/metrics` is there for Prometheus and `laicai load` for curiosity.
 There is a [`Dockerfile`](../Dockerfile) and a hardened
 [systemd unit](../packaging/laicai.service) for keeping it running.
@@ -124,7 +129,7 @@ statement line:
   "says": "this is covered by several smaller payments that came in just before",
   "payments": [
     { "date": "2026-04-27", "amount": "900.00", "currency": "EUR",
-      "from": "Mieter Nord", "to": "Familie Adler" }, … ] } ] }
+      "from": "Mieter Nord", "to": "Familie Adler at Nordsee Privatbank" }, … ] } ] }
 ```
 
 A `loop` is money that would come back to where it started, a `spread` one
@@ -133,7 +138,9 @@ good reasons, so it is there to be read: the approval has to carry
 `"reviewed": true`, for the shapes as the list of what waits had them when this
 reviewer last asked for it, with their own token. If they have changed since, or
 the server was started again, the approval is refused until the same reviewer
-has asked for the list once more. The agent is not told, and
+has asked for the list once more. Where it takes two people and the shapes
+change after the first approval, that one no longer counts and the next is
+the first. The agent is not told, and
 it is better not to tell it: it talks to the client.
 A payment marked `"waits_too"` is another call that waits, and
 `and_earlier_ones` counts what a long list leaves out. `others_like_it` is
@@ -173,10 +180,14 @@ a row of counts for every payment, for whoever trains a model on them.
 A circle is a list of parties, and a file of what they owe each other:
 
 ```sh
-CIRCLE="--circle examples/circle.json --journal circle.journal --archive circle.archive"
-AGENT=$(laicai token --cell 12 --tools propose_booking)
+CIRCLE="--demo-keys --circle examples/circle.json --journal circle.journal --archive circle.archive"
+AGENT=$(laicai token --demo-keys --cell 12 --tools propose_booking)
 laicai net $CIRCLE --debts examples/circle-debts.jsonl --propose --token $AGENT
 ```
+
+In earnest there are no `--demo-keys`: the two tokens are made where the
+issuer's seed is, and `laicai net` runs where a server would, with
+`LAICAI_ISSUER_PUBLIC` and `LAICAI_NOTARY_SEED`.
 
 The answer says how much can be cancelled with nobody paying anything.
 Add `--cash 3=1000.00` if party 3 would bring up to that much: it is asked
@@ -185,7 +196,7 @@ is to decide reads what it means for each party, and decides:
 
 ```sh
 laicai net $CIRCLE --look 1
-MARA=$(laicai token --cell 12 --reviewer mara)
+MARA=$(laicai token --demo-keys --cell 12 --reviewer mara)
 laicai net $CIRCLE --approve 1 --date 2026-12-25 --token $MARA
 ```
 
@@ -203,8 +214,26 @@ error.
 
 The archive is a signed log like any other, for `laicai verify-log` and
 `laicai read-log`. Keep it and the journal together: once there has been a
-clearing, neither is taken without the other. Run one `laicai net` at a
-time on them, as with any journal.
+clearing, neither is taken without the other. A second `laicai net` on the
+same files does not start while the first runs.
+
+## A market
+
+`laicai market` trades one instrument between the traders a venue file
+lists, and keeps their cash and units in a journal like any other:
+
+```sh
+laicai market --venue examples/venue.json --journal market.journal \
+    --orders examples/venue-orders.jsonl --book
+```
+
+Each order is one JSON object on a line and gets one line back. It is on
+the disk before that line is printed, so the next run finds every order
+that was answered still waiting, and an order sent twice under one key is
+placed once. Without `--orders` they are read from standard input. For
+several instruments give a venue and a journal for each; the work is shared
+between as many threads as there are cores, or `--writers`, and how many
+there are changes no answer. `check-journal` reads these journals too.
 
 ## Other vendors' servers
 
@@ -214,6 +243,9 @@ Other servers your agent uses can sit behind the same log:
 laicai proxy --pin -- some-vendor-mcp > pins.json     # read it, keep what you approve
 laicai proxy --pins pins.json --archive vendor.log -- some-vendor-mcp
 ```
+
+`--sensitive <file>` names strings, one to a line, that no answer of the
+vendor's may bring back.
 
 The agent then sees a vendor's tool only while its definition is the one
 you approved, byte for byte. A description that grows a second sentence
@@ -442,7 +474,8 @@ count, so there has to be room for both.
 ## What an auditor runs
 
 With the notary's public key and copies of the two files, an auditor can
-run:
+run these. Whoever witnesses a log signs with a seed of their own,
+`LAICAI_WITNESS_SEED`:
 
 ```sh
 laicai verify-log answers.log --notary <public key>
@@ -456,13 +489,21 @@ told. `witness` is for an auditor who wants to be sure they are being
 shown the same history as everyone else. `check-journal` replays a
 journal without touching it and prints one digest for the whole book.
 Both files only ever grow, so a backup is a copy, and a copy is good when
-these commands say of it what they say of the original.
+these commands say of it what they say of the original. What `verify-log`
+alone cannot see is a log cut off just after a signed head: compare its last
+head with one you kept, which is what `witness` does.
+
+A journal put back from an older copy lacks commands the log vouches for,
+and `serve` refuses it. If that copy is all there is, `--adopt-journal`
+takes it as it is and writes in the log that it did.
 
 To know what one account holds, nobody has to wait for all the others:
 
 ```sh
-laicai balance books.journal --history history --account 11
+laicai balance books.journal --history books.history --account <number>
 ```
+
+`laicai report`, below, prints the numbers of a client's accounts.
 
 It takes the account from the last checkpoint and looks through what the
 journal has since, which takes a millisecond or so however long the history
@@ -481,8 +522,8 @@ laicai reproduce answers.log --entry 2 --notary <public key> --journal books.jou
 laicai report --journal books.journal --cell 1 --on 2026-03-31 --known-at 2026-04-01
 ```
 
-Prices are not in the journal, so give both the `--office` file that was
-being served. If a price the answer rests on has changed since,
+Prices and names are not in the journal, so add to both the `--office` file
+that was being served, unless it was the demo office. If a price the answer rests on has changed since,
 `reproduce` fails and shows both answers.
 
 ## A standby copy
@@ -557,18 +598,26 @@ they hold, with `laicai replica --to` as above, that every agreeing set
 has one among them: under `majority` any two of three, under `all` any
 one, under `group` more than half of the old server's own place,
 however many machines elsewhere you can reach. Take the one that holds
-the most; of two copies one always holds all the other does. Stop the
+the most: of two copies of one server's files one always holds all the other
+does. A machine that was itself the server before an earlier takeover is no
+such copy until it has been emptied and sent everything again (see below),
+and is not asked. Stop the
 replica process on that machine, then start `laicai serve` there with
 `--journal` and `--archive` naming `books.journal` and `answers.log` in
 its directory, and `--replicas` naming the others. The server takes the
 copy as the replica last said it was, removes the note, and serves once
 enough of the others have caught up with it.
 
-If the old server comes back, start it as a replica. Should it hold a
-last flush that nobody was told of, the new server will not write to
-it, and says that it holds more or another history: its two files have
-to be replaced by a copy of a current replica's before it counts
-again. The line between the machines is neither encrypted nor checked
+If the old server comes back, **empty its directory** (move the two files
+away) and start it as a replica: the new server sends it everything. Its
+old files may end in a last flush that nobody was told of, which can make
+them the longest and still not the right ones. If you start it with them,
+the new server says that it holds more or another history, does not write to
+it and does not count it.
+
+One replica counts once, by however many addresses it is reached, and one
+process keeps a directory: a server does not start on the files of a
+replica that still runs, nor a replica on a server's. The line between the machines is neither encrypted nor checked
 for who is at the other end; keep it on a network of your own.
 
 ## Working a figure out again

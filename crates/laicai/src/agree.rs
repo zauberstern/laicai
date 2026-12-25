@@ -38,24 +38,28 @@
 //! was told of it, and whether it stands is settled when the machines
 //! meet again.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use laicai_book::journal::{open_appendable, whole_len};
+use laicai_book::journal::{claim, open_appendable, whole_len};
 use laicai_core::Digest;
 use laicai_core::digest::Domain;
 use laicai_wire::quorum::{self, Agreement, FIRST, Held, Member, Members, Progress};
 
 /// What a replica says first, before its lengths.
-const HELLO: &[u8; 12] = b"laicai-rep-3";
+const HELLO: &[u8; 12] = b"laicai-rep-4";
 /// All a replica says first: the word, then what it holds and what it
-/// has, each with a digest.
-const GREETING: usize = 12 + 2 * (16 + 32);
+/// has, each with a digest, and which replica it is.
+const GREETING: usize = 12 + 2 * (16 + 32) + 16;
+/// A number a replica process draws when it starts. Whoever is reached
+/// under two addresses has the same one at both.
+type Who = [u8; 16];
 /// The most of each file that goes in one piece.
 const PIECE: u64 = 4 << 20;
 /// How long a machine that does not answer is left alone before it is
@@ -157,6 +161,8 @@ struct Shared {
     /// until it has said so once.
     target: Option<Held>,
     progress: Progress,
+    /// Which replica each member that was taken up is.
+    who: BTreeMap<Member, Who>,
 }
 
 type Meeting = Arc<(Mutex<Shared>, Condvar)>;
@@ -356,17 +362,39 @@ impl Worker {
                         self.meeting.1.notify_all();
                     }
                     let why = self.keep_up(&taken.stream, taken.has);
-                    lock(&self.meeting).progress.forget(self.member);
+                    self.part();
                     let _ = taken.stream.shutdown(Shutdown::Both);
                     self.say(why);
                     std::thread::sleep(LEFT_ALONE);
                 }
                 Err((why, pause)) => {
+                    self.part();
                     self.say(why);
                     std::thread::sleep(pause);
                 }
             }
         }
+    }
+
+    /// This replica counts for nothing from here on.
+    fn part(&self) {
+        let mut shared = lock(&self.meeting);
+        shared.progress.forget(self.member);
+        shared.who.remove(&self.member);
+    }
+
+    /// Whether another member is this same replica. If none is, it is this
+    /// one from here on.
+    fn known(&self, who: Who) -> bool {
+        let mut shared = lock(&self.meeting);
+        let known = shared
+            .who
+            .iter()
+            .any(|(member, it)| *member != self.member && *it == who);
+        if !known {
+            shared.who.insert(self.member, who);
+        }
+        known
     }
 
     /// Tells standard error something about this replica, once.
@@ -450,6 +478,14 @@ impl Worker {
             return refuse(
                 "holds another history: its copies are not the beginning of this machine's \
                  files, and it is left as it is"
+                    .into(),
+            );
+        }
+        let mut who = Who::default();
+        who.copy_from_slice(&hello[108..]);
+        if self.known(who) {
+            return refuse(
+                "is a replica that is already counted, under another address: it counts once"
                     .into(),
             );
         }
@@ -688,6 +724,8 @@ pub(crate) fn no_longer_a_replica(journal: Option<&str>, log: Option<&str>) -> R
             to.display()
         ));
     }
+    // Nothing is taken from under a replica that still runs.
+    let _claimed = claimed(to)?;
     let (held, _) = look(to)?;
     cut(to, held)?;
     std::fs::remove_file(&note)
@@ -703,9 +741,28 @@ pub(crate) fn no_longer_a_replica(journal: Option<&str>, log: Option<&str>) -> R
     Ok(())
 }
 
+/// Claims the directory `to` for one replica, as long as this is kept. A
+/// server claims it when it takes the copies over.
+fn claimed(to: &Path) -> Result<Option<File>, String> {
+    // Elsewhere a directory cannot be opened.
+    if !cfg!(unix) {
+        return Ok(None);
+    }
+    let dir = File::open(to).map_err(named(to))?;
+    match claim(&dir) {
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => Err(format!(
+            "{}: a replica is keeping its copies here; stop it first",
+            to.display()
+        )),
+        Err(e) => Err(named(to)(e)),
+        Ok(()) => Ok(Some(dir)),
+    }
+}
+
 /// Who a replica is writing for.
-#[derive(Default)]
 struct Place {
+    /// What tells this replica from every other.
+    who: Who,
     /// The line to the server that is written for, and which one it is.
     served: Mutex<(u64, Option<TcpStream>)>,
     /// Held by whoever writes to the files.
@@ -723,8 +780,9 @@ fn settle(to: &Path, held: Held) -> Result<(), String> {
         return Ok(());
     }
     for path in [&journal, &log] {
+        // A server that still writes them would not know them for copies.
         open_appendable(path)
-            .and_then(|file| file.sync_all())
+            .and_then(|file| claim(&file).and_then(|()| file.sync_all()))
             .map_err(named(path))?;
     }
     let mut noting = open_appendable(&note).map_err(named(&note))?;
@@ -736,6 +794,7 @@ fn settle(to: &Path, held: Held) -> Result<(), String> {
 /// no address, says what the copies hold, changes nothing, and ends.
 pub(crate) fn replica(listen: Option<&str>, to: &str) -> Result<(), String> {
     let Some(listen) = listen else {
+        std::fs::metadata(to).map_err(|e| format!("{to}: {e}"))?;
         let (held, _) = look(Path::new(to))?;
         println!(
             "{to}: {} bytes of the journal and {} of the log",
@@ -747,6 +806,7 @@ pub(crate) fn replica(listen: Option<&str>, to: &str) -> Result<(), String> {
     // mistake ends here, having touched nothing.
     let door = TcpListener::bind(listen).map_err(|e| format!("{listen}: {e}"))?;
     std::fs::create_dir_all(to).map_err(|e| format!("{to}: {e}"))?;
+    let _claimed = claimed(Path::new(to))?;
     let (held, _) = look(Path::new(to))?;
     settle(Path::new(to), held)?;
     let at = door.local_addr().map_err(|e| e.to_string())?;
@@ -754,7 +814,18 @@ pub(crate) fn replica(listen: Option<&str>, to: &str) -> Result<(), String> {
         "laicai: replica at {at}, keeping {to}: {} bytes of the journal and {} of the log",
         held.0, held.1
     );
-    let place = Arc::new(Place::default());
+    let mut who = Who::default();
+    for half in who.chunks_mut(8) {
+        // The standard library seeds each of these from the system's chance.
+        let drawn = RandomState::new().build_hasher().finish();
+        half.copy_from_slice(&drawn.to_le_bytes());
+    }
+    let place = Arc::new(Place {
+        who,
+        served: Mutex::default(),
+        files: Mutex::default(),
+        said: Mutex::default(),
+    });
     for stream in door.incoming() {
         let Ok(stream) = stream else {
             std::thread::sleep(Duration::from_millis(50));
@@ -784,7 +855,7 @@ type Greeted = ((Held, Held), Held);
 
 /// Says what is held to whoever knocked. If that is a server that will
 /// write here: what was said, and from where it goes on.
-fn greet(mut stream: &TcpStream, to: &Path) -> Result<Option<Greeted>, String> {
+fn greet(mut stream: &TcpStream, to: &Path, who: Who) -> Result<Option<Greeted>, String> {
     let wire = |e: io::Error| e.to_string();
     let [journal, log, _] = kept(to);
     stream.set_nodelay(true).map_err(wire)?;
@@ -796,6 +867,7 @@ fn greet(mut stream: &TcpStream, to: &Path) -> Result<Option<Greeted>, String> {
         hello.extend_from_slice(&pair(state));
         hello.extend_from_slice(&digest_since(&journal, &log, held, state).map_err(wire)?.0);
     }
+    hello.extend_from_slice(&who);
     stream.write_all(&hello).map_err(wire)?;
     let mut taken = [0; 1];
     match stream.read_exact(&mut taken) {
@@ -819,7 +891,7 @@ fn greet(mut stream: &TcpStream, to: &Path) -> Result<Option<Greeted>, String> {
 fn keep(mut stream: &TcpStream, to: &Path, place: &Place) -> Result<(), String> {
     let wire = |e: io::Error| e.to_string();
     let [journal, log, note] = kept(to);
-    let Some((seen, from)) = greet(stream, to)? else {
+    let Some((seen, from)) = greet(stream, to, place.who)? else {
         return Ok(());
     };
     let held = seen.0;
@@ -852,7 +924,9 @@ fn keep(mut stream: &TcpStream, to: &Path, place: &Place) -> Result<(), String> 
     ];
     // Copies that were put here by hand were synced by nobody.
     for (file, path) in files.iter().zip([&journal, &log]) {
-        file.sync_all().map_err(named(path))?;
+        claim(file)
+            .and_then(|()| file.sync_all())
+            .map_err(named(path))?;
     }
     let mut noting = open_appendable(&note).map_err(named(&note))?;
     // Anew, since a note that was being added to when the power went

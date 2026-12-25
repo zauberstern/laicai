@@ -64,6 +64,8 @@ what stopped each one; the test suite fails if any gets through, and
 **Persuasive wrong numbers.** `verify_claims` checks every figure in a
 draft against figures actually served, at the precision written. It does
 not check reasoning, and it skips dates, years and identifiers on purpose.
+A right figure in a wrong sentence passes, and so does one that was served
+about something else in the same currency.
 
 **Two proposals that are each fine.** Reservations count against
 balances and cost basis, so two returns of capital that each pass alone
@@ -128,6 +130,12 @@ an injection that failed is still on the record.
 **Replay of stale answers.** A receipt carries a freshness proof: it shows
 the answer was the latest for its question when the head was signed.
 
+**The wrong file, the second process, the misspelled flag.** Whoever runs
+laicai can be the one who breaks it. A journal, an archive and a replica's
+directory have one writer, and a second is refused before it touches
+anything. A file that is no archive is left as it is, and a flag that does
+not exist stops the command that was given it.
+
 **The operator's own figure.** A receipt proves what was said and not
 that it was right. `laicai recheck` works a net asset value out again
 from documents the client's banks and price sources signed, under keys
@@ -148,7 +156,10 @@ limits in front.
   account off their own list are all believed. Where the auditor accepts
   two sources for one thing, whoever makes the pack picks between them.
 
-- The archive is not itself replicated. Ship it somewhere append-only.
+- The archive is on other machines before an answer leaves only with
+  `serve --replicas`. Without it, `laicai follow` copies after the fact.
+  Either way the copies are the operator's own: for proof against the
+  operator, have a witness.
 - A witness checks that the log only grows. It does not check the
   freshness map; replaying the archive does.
 - Three keys come from the environment (`LAICAI_NOTARY_SEED`,
@@ -158,8 +169,8 @@ limits in front.
 - Evidence tells an agent whether its own figure matches a sealed
   document at a place it names. That is one bit per attempt out of a
   text the agent may not read, and attempts are logged. `read_document`
-  tells it which documents are dividend notices, and which of four
-  fields each one has.
+  tells it which documents are notices it can read, and which fields
+  each one has.
 - Nothing notices that a document has been booked before. A notice stays
   listed after its proposal is posted, and a statement line may be the
   same dividend. The reviewer has to know what was booked.
@@ -191,8 +202,9 @@ limits in front.
 - The scrubber looks for a sensitive string as it was registered, in any
   letter case. An account number written with other spacing is another
   string: register each spelling you use.
-- The built-in reader knows dividend notices as plain text. Everything
-  else needs a reader of your own, whose work is then checked.
+- The built-in readers know dividend notices and capital calls as plain
+  text, and the statement files of `--inbox`. Everything else needs a reader
+  of your own, whose work is then checked.
 - A revoked capability is refused by the server that reads the list.
   Two servers need the list in both places, and laicai does not carry it.
 - laicai does not authenticate people itself. A reviewer is whoever holds

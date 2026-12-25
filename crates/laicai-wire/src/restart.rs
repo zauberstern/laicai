@@ -93,7 +93,7 @@ pub enum RestartError {
 impl core::fmt::Display for RestartError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            RestartError::Log(e) => write!(f, "not a log this notary can continue: {e:?}"),
+            RestartError::Log(e) => write!(f, "not a log this notary can continue: {e}"),
             RestartError::Journal(e)
             | RestartError::Filings(e)
             | RestartError::History(e)

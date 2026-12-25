@@ -131,7 +131,7 @@ pub struct Gateway {
     /// which of them are still open.
     recalled: BTreeMap<(CellId, u64), Value>,
     /// Who the log says approved a proposal first, where it takes two.
-    firsts: BTreeMap<(CellId, u64), String>,
+    firsts: BTreeMap<(CellId, u64), First>,
     /// Which accounts the documents of a call asked to be paid.
     asked: BTreeMap<(CellId, u64), Vec<String>>,
     /// The banks' files this run has filed, and those the log says came,
@@ -250,7 +250,7 @@ struct Waiting {
     held: Held,
     brief: Value,
     /// Who approved it first, where it takes two.
-    first: Option<String>,
+    first: Option<First>,
     /// Who approved it without looking at what it completes, and was asked
     /// to look first.
     unread: Vec<String>,
@@ -258,6 +258,15 @@ struct Waiting {
     /// agent can change that with another proposal, after they looked and
     /// before they decide.
     shown: BTreeMap<String, Option<Value>>,
+}
+
+/// The first approval of a payment that takes two.
+#[derive(Clone, Debug)]
+struct First {
+    by: String,
+    /// What it completed when they approved it. Had they seen something
+    /// else, they might not have.
+    saw: Option<Value>,
 }
 
 impl Waiting {
@@ -629,7 +638,7 @@ impl Gateway {
             let found = self.found(cell, w, &mut past);
             let mut brief = w.brief.clone();
             if let Some(first) = &w.first {
-                brief["first_approval_by"] = json!(first);
+                brief["first_approval_by"] = json!(first.by);
             }
             found.add_to(&mut brief);
             (*id, brief, found.completes)
@@ -675,7 +684,14 @@ impl Gateway {
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
         let seen = waiting.is_some_and(|w| w.shown.get(by) == Some(&found.completes));
         let look = found.completes.is_some() && !(reviewed && seen);
-        let outcome = self.resolve(cell, id, approver, (reviewed, look), post);
+        let outcome = self.resolve(
+            cell,
+            id,
+            approver,
+            (reviewed, look),
+            found.completes.as_ref(),
+            post,
+        );
         // An entry of its own would tell the agent, who sees the log grow,
         // that there was something to look at. The next one has it.
         if matches!(outcome, Ok(Settled::LookFirst)) {
@@ -699,10 +715,15 @@ impl Gateway {
         if let Err(refusal) = &outcome {
             event["reason"] = json!(refusal.0.chars().take(MAX_REASON).collect::<String>());
         }
-        // What the reviewer was shown is on the record. An agent holds the
+        // What the reviewer was shown is on the record, and so is what they
+        // never listed, as that. An agent holds the
         // hashes of entries beside its own and could try what it guesses
         // against them, so there is something in here nobody can guess.
         found.add_to(&mut event);
+        if !seen && let Some(completes) = event.as_object_mut().and_then(|e| e.remove("completes"))
+        {
+            event["completes_not_shown"] = completes;
+        }
         if !unread.is_empty() {
             event["approved_unread_by"] = json!(unread);
         }
@@ -726,6 +747,7 @@ impl Gateway {
         id: u64,
         approver: &Actor,
         (reviewed, look): (bool, bool),
+        completes: Option<&Value>,
         post: bool,
     ) -> Result<Settled, Refusal> {
         let waiting = self
@@ -745,8 +767,13 @@ impl Gateway {
                 // Where it takes two, the first approval books nothing
                 // and the second has to be someone else's.
                 if let Some(why) = waiting.brief["second_person"].as_str() {
-                    match &waiting.first {
-                        Some(first) if same_person(first, by) => {
+                    // The first approval is of what they were shown. If the
+                    // payment has come to complete something else since,
+                    // whoever approves it now is the first to know.
+                    let still = (waiting.first.as_ref())
+                        .filter(|first| completes.is_none() || first.saw.as_ref() == completes);
+                    match still {
+                        Some(first) if same_person(&first.by, by) => {
                             return Err(Refusal(format!(
                                 "not allowed: {why}, so a second person has to approve, and you were the first"
                             )));
@@ -760,13 +787,16 @@ impl Gateway {
                             )));
                         }
                         None => {
-                            let by = by.clone();
+                            let first = First {
+                                by: by.clone(),
+                                saw: completes.cloned(),
+                            };
                             if let Some(waiting) = self
                                 .reserved
                                 .get_mut(&cell)
                                 .and_then(|open| open.get_mut(&id))
                             {
-                                waiting.first = Some(by);
+                                waiting.first = Some(first);
                             }
                             return Ok(Settled::FirstOfTwo);
                         }

@@ -134,6 +134,34 @@ pub enum AuditError {
     },
 }
 
+impl core::fmt::Display for AuditError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            AuditError::Malformed { offset } => write!(
+                f,
+                "what stands at byte {offset} is no part of an archive, or was cut or changed"
+            ),
+            AuditError::BadSignature { offset } => write!(
+                f,
+                "the signed head at byte {offset} does not carry this notary's signature: the \
+                 key is another notary's, or the head was changed"
+            ),
+            AuditError::Mismatch { offset } => write!(
+                f,
+                "the signed head at byte {offset} does not fit what stands before it: an entry \
+                 was changed, moved or taken out"
+            ),
+            AuditError::Unsigned { covered } => write!(
+                f,
+                "entries follow the last signed head, which covers {covered}: nothing vouches \
+                 for them"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for AuditError {}
+
 /// One frame of an archive.
 #[derive(Clone, Copy, Debug)]
 pub enum Frame<'a> {
@@ -202,6 +230,18 @@ fn frames_from(
             }
         })
     })
+}
+
+/// Whether `bytes` can be an archive: one with a signed head, or as much of
+/// a first entry as a crash left. Anything else is some other file. Ask
+/// before cutting back to [`signed_prefix`], which would leave none of it.
+#[must_use]
+pub fn begins(bytes: &[u8]) -> bool {
+    let len = bytes.get(1..5).and_then(|len| len.try_into().ok());
+    // Blocks that were never filled read as zeros, and hold nothing.
+    bytes.iter().all(|b| *b == 0)
+        || signed_prefix(bytes) > 0
+        || bytes[0] == ENTRY && len.is_none_or(|len| matches!(u32::from_le_bytes(len), 0 | 32..))
 }
 
 /// How many leading bytes of `bytes` end in a complete head frame.

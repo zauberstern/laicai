@@ -131,6 +131,21 @@ pub enum CapabilityError {
     NotGranted,
 }
 
+impl core::fmt::Display for CapabilityError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            CapabilityError::Malformed => "not a capability",
+            CapabilityError::BadSignature => {
+                "not signed by the issuer whose key is known here, or changed since"
+            }
+            CapabilityError::Expired => "its time is over",
+            CapabilityError::NotGranted => "it does not open this tool",
+        })
+    }
+}
+
+impl std::error::Error for CapabilityError {}
+
 /// The bit that marks a reviewer's grant. No [`Tool`] has it, so no list
 /// of tools can produce it.
 const REVIEWS: u32 = 1 << 31;

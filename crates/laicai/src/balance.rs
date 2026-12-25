@@ -24,7 +24,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         .map(AccountId)
         .map_err(|_| format!("--account wants a number, got `{id}`"))?;
     let history = flag(args, "--history");
-    // To open either would make it.
+    // To open the history would make it.
     for path in [Some(journal.as_str()), history].into_iter().flatten() {
         std::fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
     }
@@ -58,7 +58,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 }
 
 fn glance(journal: &str, history: Option<&str>, id: AccountId) -> Result<Answer, String> {
-    let storage = FileStorage::open(Path::new(journal)).map_err(|e| format!("{journal}: {e}"))?;
+    let storage = FileStorage::look(Path::new(journal)).map_err(|e| format!("{journal}: {e}"))?;
     let Some(dir) = history else {
         let early = Starting::journal(storage).map_err(|e| format!("{journal}: {e}"))?;
         return early.glance(id).map_err(|e| format!("{journal}: {e}"));

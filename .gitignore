@@ -6,3 +6,5 @@
 !/paper/laicai.pdf
 .DS_Store
 __pycache__/
+*.egg-info/
+/extensions/gym/build/

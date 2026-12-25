@@ -45,7 +45,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         tool: flag(args, "--tool"),
     };
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    archive::audit(&bytes, &notary).map_err(|e| format!("{path}: {e:?}"))?;
+    archive::audit(&bytes, &notary).map_err(|e| format!("{path}: {e}"))?;
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
     lines(&bytes, &wanted, |line| {
         writeln!(out, "{line}").map_err(|e| e.to_string())

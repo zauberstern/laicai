@@ -493,7 +493,7 @@ fn venues_that_could_be_taken_for_each_other_are_not_opened_together() {
     let beside = said(&mut floor(&dir, &venues, &["--writers", "0"]));
     assert!(beside.contains("--writers"), "{beside}");
     let beside = said(floor(&dir, &venues[..1], &[]).arg("--venue"));
-    assert!(beside.contains("nothing after it"), "{beside}");
+    assert!(beside.contains("--venue wants a value"), "{beside}");
     // One that cannot be opened, after one that can.
     let rich = std::fs::read_to_string(&venues[1]).unwrap();
     let rich = rich.replacen("250000.00", "1701411834604692317316873037158841057.00", 1);
@@ -588,4 +588,22 @@ fn a_journal_that_fails_ends_the_run_and_takes_no_answer_from_the_others() {
     std::fs::write(&orders, lines.join("\n")).unwrap();
     let (answers, _) = limited(&floor(&dir, &venues[..1], &[]));
     assert_eq!(answers.iter().position(unanswered), Some(answers.len() - 1));
+}
+
+/// Each of these opening commands would be taken by a book. The journal has a
+/// longest one, and half an opening in it would be a venue nobody can open.
+#[test]
+fn a_venue_with_too_many_traders_leaves_no_journal() {
+    let dir = room("crowd");
+    let crowd: Vec<String> = (1..=40_000)
+        .map(|id| format!(r#"{{"id":{id},"name":"T{id}","cash":"1.00","units":1}}"#))
+        .collect();
+    let mut venue: Value = serde_json::from_str(&std::fs::read_to_string(VENUE).unwrap()).unwrap();
+    venue["traders"] = serde_json::from_str(&format!("[{}]", crowd.join(","))).unwrap();
+    let file = dir.join("venue.json");
+    std::fs::write(&file, venue.to_string()).unwrap();
+    let journal = dir.join("journal");
+    let (ok, _, beside) = market(file.to_str().unwrap(), &journal, "");
+    assert!(!ok && beside.contains("too many traders"), "{beside}");
+    assert!(!journal.exists());
 }

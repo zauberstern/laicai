@@ -73,6 +73,7 @@ pub(crate) fn report(args: &[String]) -> Result<(), String> {
         if line.then != line.now {
             let _ = write!(out, "   {since}: {now}");
         }
+        let _ = write!(out, "   account {}", line.account.0);
         out.push('\n');
     }
     if lines.is_empty() {
@@ -92,7 +93,7 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
         .parse()
         .map_err(|_| format!("--entry wants a number, got `{wanted}`"))?;
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    let audit = archive::audit(&bytes, &notary).map_err(|e| format!("{path}: {e:?}"))?;
+    let audit = archive::audit(&bytes, &notary).map_err(|e| format!("{path}: {e}"))?;
     let Archived {
         key,
         payload,

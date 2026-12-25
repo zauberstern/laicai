@@ -604,13 +604,16 @@ in the workspace.
   transfers in sorted files and starts from a checkpoint. Without it the
   whole book is in memory and a restart replays the journal, which is
   simpler, and quick enough for a book of a few hundred thousand transfers.
-- **A log that need not be read whole.** A restart still audits the signed
-  log from its first entry, and that grows with every answer given.
+- **A log that need not be read whole.** A restart reads the signed log
+  from its first byte. It checks only the signatures since the log last
+  wrote down its own digest, so a log of 200,000 answers takes a fifth of
+  a second, but that still grows with every answer given.
 - **A custodian's own format.** `serve --office` reads an office from one
   strict JSON file: clients, opening cash and holdings, instruments,
   what the funds hold, and the statement lines and notices since. Turning
   a custodian's export into that file is the part most particular to each
-  bank and is not here; nor is taking in a line without a restart.
+  bank and is not here. What a bank sends afterwards as SWIFT MT535, MT536
+  or MT940 files is taken in while the server runs, with `--inbox`.
 - **Zero-knowledge statements.** Jolt-style proofs could let a family
   verify its NAV calculation without seeing other clients' data. The
   receipts already prove provenance. `laicai recheck` proves the

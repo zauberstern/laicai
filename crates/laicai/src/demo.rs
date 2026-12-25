@@ -286,7 +286,7 @@ fn audit(tour: &Tour) -> Result<(), String> {
     let mut tampered = tour.gateway.archive().to_vec();
     tampered[40] ^= 1;
     match archive::audit(&tampered, &notary) {
-        Err(e) => println!("flip one bit in the archive and the audit stops: {e:?}"),
+        Err(e) => println!("flip one bit in the archive and the audit stops: {e}"),
         Ok(_) => println!("a flipped bit went unnoticed, which must never happen"),
     }
     Ok(())
