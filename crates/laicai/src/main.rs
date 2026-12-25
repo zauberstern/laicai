@@ -108,7 +108,10 @@ usage:
   laicai proxy --pin -- <server command>
   laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] [--agent <name>] -- <server command>
   laicai market --venue <file> --journal <path> [--orders <file>] [--date <yyyy-mm-dd>] [--book]
-               orders are read one JSON object to a line, from the file or from standard input
+               [--writers <n>]
+               orders are read one JSON object to a line, from the file or from standard input.
+               For several instruments give --venue and --journal once for each, in the same
+               sequence, and `instrument` on every line
   laicai gym build --rows <file> --out <day> [--cap <price>] [--tick <price>]
   laicai gym serve --day <file> [--day <file> ...] [--games <n>] [--agents <n>] [--steps <n>]
                [--step-ms <n> | --step-acts <n>] [--depth <n>] [--hold <size>] [--taker-fee <millionths>]

@@ -1068,7 +1068,7 @@ seeds.
 
 ## Markets
 
-`laicai market` runs a continuous market in one instrument. The simulator
+`laicai market` runs a continuous market in each instrument it is given. The simulator
 does not drive it yet, so none of these is starred; they are held by
 random histories, by every history of four orders against a second model,
 and by a journal cut at every byte.
@@ -1153,6 +1153,25 @@ where it stands, and nothing after it runs.
 `a_line_that_cannot_be_read_stops_the_run_and_keeps_what_came_before`,
 `a_venue_where_nobody_brings_anything_is_not_opened`,
 `nothing_is_dated_before_the_venue_opened`
+
+**K10. Who does the work changes nothing.** Several instruments may be
+worked by any number of threads. Each instrument's orders are taken in
+the sequence they came, one at a time, and leave the answers, the journal
+and the book they would have left had it been open alone. Answers are
+given in the sequence of the lines. A line that cannot be read stops
+every instrument there. If a journal fails the run ends with that round:
+the other instruments' orders in it have happened and are answered, and
+the failed one's say they were not. Two venues for one instrument are not
+opened together.
+`market`: `every_desk_does_its_own_asks_in_their_sequence_whoever_works`,
+`a_market_on_a_floor_is_the_market_it_is_alone`,
+`a_desk_that_panics_is_not_passed_over` ·
+`laicai`:
+`several_instruments_on_any_number_of_threads_are_each_the_market_they_are_alone`,
+`an_order_is_answered_without_waiting_for_the_next`,
+`a_bad_line_stops_every_desk_there_and_nothing_after_it_runs`,
+`a_journal_that_fails_ends_the_run_and_takes_no_answer_from_the_others`,
+`venues_that_could_be_taken_for_each_other_are_not_opened_together`
 
 ## Training grounds
 

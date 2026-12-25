@@ -6,16 +6,19 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
-- Funds that hold each other are looked through. They used to be refused;
-  now what each of them holds in the end is solved for exactly, whatever
-  the length of the ring, and `exposure`, `breakdown`, `check_trade` and
-  `overview` name such funds under `funds_holding_each_other`. Only funds
-  that hold nothing but each other are still refused, by name. Flattening
-  a quarter of the fund market takes 107 ms where it took 381.
-- What funds hold can be filed while the server runs: a file of
-  `date;fund;isin;weight` in `serve --inbox` replaces what those funds
-  held, works out again only what depends on them, and is in the signed
-  log, so a restart and `reproduce` have it.
+- `laicai market` runs several instruments at once: `--venue` and
+  `--journal` once for each, and `instrument` on every line of orders.
+  `--writers` says how many threads, one for each core if it is not
+  given. Answers come in the sequence of the lines, and journals are the
+  same to the byte whatever the number.
+- Nobody has an instrument of their own on that floor: orders are taken a
+  round at a time and the longest pile goes to the first free thread
+  ([0043](docs/decisions/0043-the-longest-queue-goes-to-the-first-free-thread.md)).
+  On four days of Hyperliquid's own perpetuals, where a few contracts are
+  most of the day, four threads are 1.49 times what they were with the
+  instruments dealt out by number, and went from behind `exchange-core`
+  to 1.09 times its default configuration
+  ([benchmarks](docs/BENCHMARKS.md#when-a-few-instruments-are-most-of-the-day)).
 - `laicai market`: a continuous market in one instrument, settled in the
   book. An order that waits is one open reservation and is kept nowhere
   else, so a restart reads the order book back from the journal. Price
@@ -130,6 +133,16 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - A whole amount from 1900 to 2100 was taken for a year even with its
   currency beside it, so `verify_claims` passed "2000 EUR" whether or not
   anything backed it. A year on its own is still a year.
+- Funds that hold each other are looked through. They used to be refused;
+  now what each of them holds in the end is solved for exactly, whatever
+  the length of the ring, and `exposure`, `breakdown`, `check_trade` and
+  `overview` name such funds under `funds_holding_each_other`. Only funds
+  that hold nothing but each other are still refused, by name. Flattening
+  a quarter of the fund market takes 107 ms where it took 381.
+- What funds hold can be filed while the server runs: a file of
+  `date;fund;isin;weight` in `serve --inbox` replaces what those funds
+  held, works out again only what depends on them, and is in the signed
+  log, so a restart and `reproduce` have it.
 
 ## 0.1.0, 2026-12-24
 

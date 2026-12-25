@@ -1,7 +1,8 @@
 //! The market: people trading one instrument for one currency, settled in
 //! a laicai book.
 //!
-//! Two parts, and only the second knows what money is.
+//! Two parts, and only the second knows what money is. A third,
+//! [`floor`], runs many instruments at once on a few threads.
 //!
 //! * [`orders`]: who is waiting to trade, at what price, in what order, and
 //!   what an arriving order does to them. Best price first, and at one
@@ -26,6 +27,7 @@
 //! an argument, there is no randomness, and every collection that is walked
 //! is ordered.
 
+pub mod floor;
 pub mod gym;
 pub mod orders;
 pub mod venue;
