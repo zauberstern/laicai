@@ -1044,6 +1044,24 @@ DuckDB itself.
 `settled_history_is_read_where_it_lies_and_says_the_same`,
 `a_torn_tail_is_counted_and_left_alone`, `every_column_gets_its_type`
 
+**D15. An early answer is the final one.** While a book comes back it can
+be asked for one account. It then says what the whole book will say, or
+that it cannot tell yet. It rests on the checkpoint, on pages that the
+checkpoint's digests cover and on the whole of the journal after it, and
+all of that is checked first. It cannot tell if a reservation, a linked
+chain, a limit on the other account, an identifier used twice or an enormous
+amount could have a say, or if the journal does not end cleanly. Damage that
+the answer does not depend on is found when the rest is read, and then the
+book does not open. `laicai serve` does not answer early.
+`book`: `an_early_answer_is_the_one_the_whole_book_gives`,
+`an_identifier_that_comes_back_much_later_is_noticed`,
+`an_open_reservation_is_not_forgotten`,
+`the_remains_of_a_batch_are_not_passed_over`,
+`a_damaged_journal_is_not_answered_from`,
+`a_frame_that_cannot_be_found_is_missed`,
+`a_damaged_page_is_not_answered_from`,
+`a_long_journal_with_one_flipped_bit_does_not_open`
+
 ## Look-through
 
 **L1. Flattening is exact:** every instrument's weights sum to one
@@ -1054,16 +1072,44 @@ billion parts, the remainder in `UNMAPPED`.
 trades, rebalancings and redefinitions.
 `lens`: `incremental_equals_full_recompute`
 
-**L3. Bad graphs are refused by name:** cycles, overweight funds, missing
-constituents. A cycle names the funds in the ring and not the funds
-that merely hold one of them.
-`lens`: `cycles_are_named_not_looped`, `overweight_and_dangling_funds_are_refused`
+**L3. Bad graphs are refused by name:** funds that hold nothing but each
+other or themselves, overweight funds, missing constituents. Every fund
+of such a ring is named, and none that merely holds one of them. A ring
+any part of which is held elsewhere is not refused but solved (L4).
+`lens`: `cycles_are_named_not_looped`,
+`a_ring_that_holds_nothing_else_is_refused_and_only_it`,
+`overweight_and_dangling_funds_are_refused`
 
 **L3a. Reading less changes nothing.** The kernel that reads only the
 issuers a portfolio reaches yields what a from-scratch computation
 does, each issuer once, through any run of portfolios over one working
 space.
 `lens`: `reading_only_what_was_touched_reads_everything_that_matters`
+
+**L4. Funds that hold each other are solved exactly.** What each holds in
+the end is the solution of the ring's equations in whole numbers, given
+the finished lines of what the ring holds outside itself, rounded once
+to parts per billion by the largest remainder, ties to the lower issuer.
+It adds to one billion, and does not depend on the number of threads.
+`lens`: `every_line_solves_its_equation`,
+`a_ring_that_leaks_a_billionth_is_still_looked_through`,
+`two_funds_that_hold_each_other_are_looked_through`
+
+**L5. A corrected graph is the one built afresh,** line for line, after
+any run of corrections, whether they open rings or close them. One that
+is refused leaves the graph as it was, and exposures kept forward follow.
+`lens`: `a_corrected_graph_is_the_one_built_afresh`,
+`exposures_follow_a_correction_round_a_ring`
+
+**L6. What a fund files is what is looked through,**\* from then on and
+after a restart: the filing for the latest day, and of two for one day
+the one that came last. A file is taken whole or not at all, and one
+refused for closing a ring stays refused. An answer that went through
+funds holding each other names them.
+`laicai`: `a_fund_that_files_anew_is_looked_through_anew_and_after_a_restart`,
+`a_filing_that_was_refused_is_not_taken_at_the_next_start`,
+`a_logged_filing_gives_way_to_a_newer_office_file_and_not_to_one_it_does_not_fit` ·
+`wire`: `one_bad_line_and_nothing_of_the_file_is_read`
 
 ## Other people's servers
 
@@ -1133,7 +1179,7 @@ seeds.
 
 ## Markets
 
-`laicai market` runs a continuous market in one instrument. The simulator
+`laicai market` runs a continuous market in each instrument it is given. The simulator
 does not drive it yet, so none of these is starred; they are held by
 random histories, by every history of four orders against a second model,
 and by a journal cut at every byte.
@@ -1218,6 +1264,179 @@ where it stands, and nothing after it runs.
 `a_line_that_cannot_be_read_stops_the_run_and_keeps_what_came_before`,
 `a_venue_where_nobody_brings_anything_is_not_opened`,
 `nothing_is_dated_before_the_venue_opened`
+
+**K10. Who does the work changes nothing.** Several instruments may be
+worked by any number of threads. Each instrument's orders are taken in
+the sequence they came, one at a time, and leave the answers, the journal
+and the book they would have left had it been open alone. Answers are
+given in the sequence of the lines. A line that cannot be read stops
+every instrument there. If a journal fails the run ends with that round:
+the other instruments' orders in it have happened and are answered, and
+the failed one's say they were not. Two venues for one instrument are not
+opened together.
+`market`: `every_desk_does_its_own_asks_in_their_sequence_whoever_works`,
+`a_market_on_a_floor_is_the_market_it_is_alone`,
+`a_desk_that_panics_is_not_passed_over` ·
+`laicai`:
+`several_instruments_on_any_number_of_threads_are_each_the_market_they_are_alone`,
+`an_order_is_answered_without_waiting_for_the_next`,
+`a_bad_line_stops_every_desk_there_and_nothing_after_it_runs`,
+`a_journal_that_fails_ends_the_run_and_takes_no_answer_from_the_others`,
+`venues_that_could_be_taken_for_each_other_are_not_opened_together`
+
+## Training grounds
+
+`laicai gym` has agents trade among the orders of a recorded day. The
+order book is the market's own; the money is in a book of each game's.
+The simulator does not drive it. These are held by random days with
+random agents, by a server killed in the middle, and in Python by a
+made-up day.
+
+**T1. A game nobody plays in is the recording.** Every size at every price
+is what the source said it was at that moment, and size that went is a
+trade only where the source says somebody traded. A source can report a
+trade before it reports that better-priced orders have gone. In a game
+that trade meets those orders first, as any order would, at their better
+price; `gym build` says how much was traded that way.
+`market`: `a_game_nobody_plays_in_is_the_record`,
+`a_rebuilt_day_shows_the_sizes_its_source_showed`,
+`a_drop_is_a_trade_only_where_the_source_says_so`,
+`of_orders_alike_the_newest_is_the_one_that_went`,
+`a_recorded_order_meets_as_many_as_it_met`,
+`what_is_left_of_a_recorded_order_that_met_very_many_still_waits`,
+`rows_that_make_no_sense_are_refused_or_counted`
+
+**T2. An agent's order waits its turn.** What waited at its price before
+it trades first, its place is kept for as long as it is left where it is,
+and an order that moves goes to the back. What an agent is told waits
+ahead of it is what waits ahead of it.
+`market`: `an_agent_waits_its_turn_and_is_told_how_long`,
+`an_order_left_where_it_is_keeps_its_place_and_one_that_moves_loses_it`,
+`prices_are_counted_from_the_best_of_the_others`,
+`an_agent_that_moves_up_does_not_meet_its_own_order`,
+`an_agents_two_orders_give_way_to_each_other_alike`,
+`when_an_agent_was_met_first_the_order_it_stood_before_still_goes`
+
+**T3. A score is money in the book.** Every trade of an agent and every fee
+is a booking, nothing is made or lost over a game, and at its end what an
+agent holds is traded to its goal in the same order book, at what that
+costs. What could not be traded counts as the worst it could cost. How far
+an agent may go is for the rules to say, however much it has lost.
+`market`: `whatever_agents_do_the_books_add_up_and_it_can_be_played_again`,
+`a_taker_pays_the_price_and_the_fee_and_both_are_in_the_book`,
+`a_flat_fee_is_a_part_of_what_is_paid_and_a_maker_can_owe_one`,
+`at_the_end_everything_is_closed_in_the_book_and_the_score_is_cash`,
+`what_could_not_be_bought_costs_the_most_there_is`,
+`an_agent_holds_no_more_than_the_rules_let_it`,
+`an_agent_that_has_lost_money_may_still_go_as_far_as_the_rules_say`
+
+**T4. The same day, rules, seed and moves are the same game,** to the
+digest of its book, on any number of threads and next to any other games.
+`market`: `whatever_agents_do_the_books_add_up_and_it_can_be_played_again`,
+`threads_change_nothing`, `who_moves_first_is_decided_by_the_seed`
+
+**T5. A record brings a server back to where it was killed,** and is enough
+to say how its games ended. Only a last request that was cut short is
+dropped. A record of other rules or another day, one in which anything was
+changed, and a file that is no record are refused and left as they are. If
+two servers are given one record, the first that writes goes on and the
+other ends; if both write in the same instant both end, and the record is
+refused as damaged from then on.
+`laicai`: `a_server_stopped_in_the_middle_goes_on_from_its_record`,
+`a_record_belongs_to_its_rules_and_its_days`,
+`of_two_servers_with_one_record_only_one_goes_on`
+
+**T6. A step moves all games or none, and a start starts all or none.** A
+request that makes no sense is answered with the reason and changes
+nothing.
+`market`: `a_hall_moves_all_its_games_or_none`,
+`a_game_that_cannot_be_is_not_opened`,
+`a_day_that_makes_no_sense_is_none`,
+`a_days_file_is_the_day_and_a_damaged_one_is_none` · `laicai`:
+`a_request_that_makes_no_sense_is_answered_and_changes_nothing`,
+`a_flag_or_a_file_that_makes_no_sense_starts_nothing`
+
+**T7. Nothing an agent sees knows what comes later,** and an agent's score
+does not depend on who else is scored. These two, and that the rewards of
+a game add up to its score, are held by the Python tests, which
+`make gym` runs and `make verify` does not.
+`extensions/gym`: `test_nothing_that_is_seen_knows_what_comes_later`,
+`test_an_agents_score_does_not_depend_on_who_else_is_scored`,
+`test_the_rewards_of_a_game_add_up_to_its_worth`
+
+## Debts around loops
+
+`laicai net` keeps who owes whom among the parties of a circle and
+cancels debts that run in loops. The simulator does not drive it yet, so
+none of these is starred; they are held by random circles, by a search
+that tries every amount, and by a journal cut where a crash would cut it.
+
+**C1. A clearing is fair.** Nobody's net position moves, except by the
+cash they bring or are paid. No debt is cancelled beyond its amount, and
+no cash is taken beyond what was offered.
+`gate`: `clearing_any_circle_moves_nobody`,
+`an_answer_that_was_touched_is_not_believed`,
+`cash_goes_in_at_one_end_and_out_at_the_other` ·
+`laicai`: `cash_is_taken_up_to_what_was_offered`
+
+**C2. A clearing cancels the most there is to cancel, with the least cash
+that does it, and carries the proof.** The proof is a level for every
+party. A checker reads it in one pass over the debts, sharing with the
+search only the test that the question makes sense, once when a clearing is proposed and again when it is
+approved, and refuses a clearing whose proof does not hold.
+`gate`: `nothing_better_can_be_found_by_trying_everything`,
+`a_false_proof_is_not_believed`,
+`no_proof_at_all_makes_a_worse_answer_believed`,
+`an_answer_of_another_shape_or_to_no_question_is_refused`,
+`a_proposal_that_was_tampered_with_is_not_approved`
+
+**C3. A clearing is booked whole or not at all, and once.** It is one
+linked chain, and one too long for a frame of the journal is not
+proposed. The book itself refuses a chain that sets a party off for more
+than was settled. One that sets it off for less leaves an account uneven;
+that is looked for on a copy of the book before anything is written, and
+at every start.
+`gate`: `a_set_off_too_large_is_refused_and_a_missing_one_is_seen`,
+`no_clearing_is_booked_twice`,
+`the_longest_clearing_fits_the_journal_and_one_longer_is_not_proposed`
+
+**C4. An open debt is one open reservation in the book, and nothing else is
+asked what is owed.** A proposal in the archive says what was owed when it
+was made. A file of debts is taken in whole or not at all, also if the
+machine dies halfway. What a clearing leaves of a debt keeps its number and
+its date. A debt's number is used once.
+`gate`: `a_clearing_is_booked_whole_and_the_rest_stays_owed`,
+`a_debt_has_one_number_and_one_story`,
+`a_reservation_that_is_no_debt_is_noticed` ·
+`laicai`: `a_file_of_debts_is_taken_whole_and_once`,
+`a_file_of_debts_cut_short_by_a_crash_is_not_taken`
+
+**C5. A person approves a clearing, and not one they proposed.** They
+approve it for the debts it was worked out from: if any debt has changed
+since, it has to be proposed again.
+`gate`: `an_agent_proposes_and_a_person_approves`,
+`a_proposal_is_for_the_debts_it_was_made_of` ·
+`laicai`: `only_a_person_approves_and_only_with_a_good_token`,
+`a_person_does_not_approve_their_own_proposal`,
+`an_outdated_or_decided_proposal_is_not_booked`
+
+**C6. An approval is on the signed log before its clearing is in the
+journal, and is carried out after a crash.** A journal with a clearing
+that the log has no approval of is refused.
+`wire`: `a_record_is_of_one_circle_and_goes_with_one_book`,
+`a_book_with_more_in_it_than_a_circle_is_not_taken` ·
+`laicai`: `a_run_that_died_after_the_approval_is_finished_by_the_next`,
+`a_journal_and_an_archive_that_do_not_belong_together_are_refused`,
+`an_edited_archive_is_refused`
+
+**C7. Every party a clearing touches gets a statement of its own debts,
+with a receipt.** The statement says which debts got smaller and what the
+party is worth in the circle before and after. The notary's key is enough
+to check the receipt, and it shows nothing of what others owe but how many
+entries the log has.
+`wire`: `a_statement_has_the_receipt_of_its_own_entry_before_and_after_a_restart` ·
+`laicai`: `a_statement_has_a_receipt_from_the_notary`,
+`debts_from_a_file_are_cleared_when_a_person_says_so`
 
 ## Determinism
 

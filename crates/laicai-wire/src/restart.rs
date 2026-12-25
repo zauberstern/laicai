@@ -77,6 +77,8 @@ pub enum RestartError {
     Log(AuditError),
     /// The journal does not open, or is not the one the log vouches for.
     Journal(String),
+    /// What funds have filed does not fit the office file.
+    Filings(String),
     /// The history does not open.
     History(String),
     /// The journal and the office tell different stories about a client.
@@ -92,9 +94,10 @@ impl core::fmt::Display for RestartError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             RestartError::Log(e) => write!(f, "not a log this notary can continue: {e:?}"),
-            RestartError::Journal(e) | RestartError::History(e) | RestartError::OtherBooks(e) => {
-                f.write_str(e)
-            }
+            RestartError::Journal(e)
+            | RestartError::Filings(e)
+            | RestartError::History(e)
+            | RestartError::OtherBooks(e) => f.write_str(e),
             RestartError::JournalMissing { commands } => write!(
                 f,
                 "the log vouches for a journal of {commands} commands, and none was given"
@@ -152,6 +155,9 @@ pub fn restart<S: Storage>(
     let entries = gateway
         .resume_log(&bytes[..archive_len])
         .map_err(RestartError::Log)?;
+    if let Some(why) = gateway.unfit() {
+        return Err(RestartError::Filings(why.to_owned()));
+    }
     let vouched = gateway.vouched();
     let mut resumed = Resumed {
         journal: None,

@@ -1,0 +1,651 @@
+//! Netting debts around loops, with a signed record of who decided what.
+//!
+//! [`laicai_gate::netting`] finds a clearing, proves it and books it. This
+//! keeps the record: every proposal, every decision on one and a statement
+//! for every party are entries of a signed log. It touches no file. What it
+//! returns is to be written in the order it is given:
+//!
+//! 1. the bytes for the archive, which have to be on the disk before
+//! 2. the command for the journal is.
+//!
+//! So an approval is on the record before its clearing is booked. A process
+//! that dies in between leaves an approval the book does not have, and
+//! [`Netting::unfinished`] gives the command that carries it out.
+
+use std::collections::BTreeMap;
+
+use ed25519_dalek::VerifyingKey;
+use laicai_book::{Book, Command, Reply, Transfer};
+use laicai_core::{CellId, Currency, Digest, Domain, Money, canon};
+use laicai_flow::{Actor, Policy};
+use laicai_gate::netting::circle::{self, Approved, Circle, NotApproved, Owed, Proposal, Side};
+use laicai_gate::netting::{Certificate, Clearing};
+use laicai_seal::archive::{self, Frame};
+use laicai_seal::{Log, Notary};
+use serde_json::{Value, json};
+
+use crate::gateway::receipt_json;
+
+/// Who is in a circle, and what they owe each other in.
+#[derive(Clone, Debug)]
+pub struct Members {
+    circle: Circle,
+    names: BTreeMap<u32, String>,
+}
+
+/// Debts on their way into a circle.
+#[derive(Clone, Debug, Default)]
+pub struct Pile(BTreeMap<u64, Owed>);
+
+/// What a person says to a proposal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ruling {
+    /// Book it, to count from this day (`yyyymmdd`).
+    Approve(u32),
+    /// Do not.
+    Decline,
+}
+
+/// What comes of a ruling.
+#[derive(Clone, Debug)]
+pub struct Decided {
+    /// For the archive, whatever came of it.
+    pub archive: Vec<u8>,
+    /// For the journal, once that is on the disk; or why the policy turned
+    /// the person away, which is on the record too.
+    pub outcome: Result<Option<Command>, String>,
+}
+
+/// What became of a proposal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fate {
+    Waiting,
+    Declined,
+    Approved(u32),
+}
+
+#[derive(Debug)]
+struct Recorded {
+    proposal: Proposal,
+    fate: Fate,
+    /// Each party's statement, and where in the log it is.
+    statements: BTreeMap<u32, (u64, Value)>,
+}
+
+/// A circle and its record.
+#[derive(Debug)]
+pub struct Netting {
+    members: Members,
+    log: Log,
+    /// By number, from 1.
+    proposals: Vec<Recorded>,
+}
+
+impl Members {
+    /// A circle in `cell`, with its parties by number. Numbers run from 1.
+    #[must_use]
+    pub fn new(cell: CellId, currency: Currency, names: BTreeMap<u32, String>) -> Members {
+        let circle = Circle { cell, currency };
+        Members { circle, names }
+    }
+
+    /// The cell the circle is in.
+    #[must_use]
+    pub fn cell(&self) -> CellId {
+        self.circle.cell
+    }
+
+    /// What everything is owed in.
+    #[must_use]
+    pub fn currency(&self) -> Currency {
+        self.circle.currency
+    }
+
+    /// The party with this number.
+    ///
+    /// # Errors
+    ///
+    /// There is none.
+    pub fn party(&self, number: u64) -> Result<u32, String> {
+        let known = u32::try_from(number).ok();
+        known
+            .filter(|id| self.names.contains_key(id))
+            .ok_or_else(|| format!("there is no party {number} in the circle"))
+    }
+}
+
+impl Pile {
+    /// Adds a debt of `from` to `to`, open since a day (`yyyymmdd`).
+    ///
+    /// # Errors
+    ///
+    /// It is nothing anybody could owe, or its number is taken.
+    pub fn add(
+        &mut self,
+        members: &Members,
+        number: u64,
+        (from, to): (u64, u64),
+        amount: u128,
+        since: u32,
+    ) -> Result<(), String> {
+        let (from, to) = (members.party(from)?, members.party(to)?);
+        if from == to {
+            return Err(format!("party {from} cannot owe itself"));
+        }
+        let amount = u64::try_from(amount).ok().filter(|a| *a > 0);
+        let debt = Owed {
+            number,
+            from,
+            to,
+            amount: amount.ok_or("`amount` must be more than nothing, and countable")?,
+            since,
+        };
+        match self.0.insert(number, debt) {
+            None => Ok(()),
+            Some(_) => Err(format!("debt {number} is there twice")),
+        }
+    }
+}
+
+impl Netting {
+    /// A circle with nothing on its record yet, and the seed of the notary
+    /// that signs it.
+    #[must_use]
+    pub fn new(members: Members, notary: &[u8; 32]) -> Netting {
+        Netting {
+            members,
+            log: Log::new(Notary::from_seed(notary)),
+            proposals: Vec::new(),
+        }
+    }
+
+    /// The key the record verifies under.
+    #[must_use]
+    pub fn notary(&self) -> VerifyingKey {
+        self.log.public()
+    }
+
+    /// Takes up the record in `bytes`, all of which a head has to cover, and
+    /// returns how many entries it has.
+    ///
+    /// # Errors
+    ///
+    /// It is not one this notary signed, or not of this circle.
+    pub fn resume(&mut self, bytes: &[u8]) -> Result<u64, String> {
+        let refused = |e| format!("not a log this notary can continue: {e:?}");
+        let entries = self.log.resume(bytes).map_err(refused)?;
+        let mut index = 0;
+        for frame in archive::frames(bytes) {
+            let (_, frame) = frame.map_err(refused)?;
+            if let Frame::Entry { payload, .. } = frame {
+                recall(&mut self.proposals, self.members.circle, index, payload)
+                    .ok_or_else(|| format!("entry {index} is not of this circle"))?;
+                index += 1;
+            }
+        }
+        Ok(entries)
+    }
+
+    /// Whether `book`, read from a journal, is this circle's and sound. A
+    /// new book is.
+    ///
+    /// # Errors
+    ///
+    /// Says what is wrong with it.
+    pub fn owns(&self, book: &Book) -> Result<(), String> {
+        let circle = &self.members.circle;
+        let begun = book.account(circle.outside()).is_some();
+        let new = book.accounts().next().is_none();
+        if !(begun || new) || book.accounts().any(|a| !circle.has(a)) {
+            return Err(
+                "this journal is not this circle's. A circle's cell and currency are fixed \
+                 once its journal exists"
+                    .into(),
+            );
+        }
+        let unsound = |e| format!("does not hold a sound circle: {e}");
+        circle.check(book).map_err(unsound)
+    }
+
+    /// The commands that let in the parties `book` does not have, if any.
+    #[must_use]
+    pub fn admit(&self, book: &Book, now: u64) -> Vec<Command> {
+        let parties: Vec<u32> = self.members.names.keys().copied().collect();
+        self.members.circle.admit(book, now, &parties)
+    }
+
+    /// Holds `book` to the record, and returns the clearing that was
+    /// approved and is not in it, if there is one.
+    ///
+    /// # Errors
+    ///
+    /// The book has a clearing nobody approved, or lacks one that cannot be
+    /// carried out any more. They do not belong together.
+    pub fn unfinished(&self, book: &Book, now: u64) -> Result<Option<Command>, String> {
+        let approved = self.proposals.iter().filter_map(|r| match r.fate {
+            Fate::Approved(date) => Some((&r.proposal, date)),
+            Fate::Waiting | Fate::Declined => None,
+        });
+        let approved: Vec<(&Proposal, u32)> = approved.collect();
+        let had = self.members.circle.clearings(book);
+        let on_record: Vec<_> = approved.iter().map(|(p, _)| p.id()).collect();
+        if !on_record.starts_with(&had) || on_record.len() - had.len() > 1 {
+            return Err("its clearings are not those the archive has the approvals of".into());
+        }
+        let missing = approved.get(had.len()).map(|(proposal, date)| {
+            let chain = Approved::on_record((*proposal).clone()).chain(book, now, *date);
+            chain.map_err(|e| format!("an approved clearing cannot be booked: {e}"))
+        });
+        missing.transpose()
+    }
+
+    /// The commands that put `pile` into the book, and how many debts are in
+    /// them. Debts the book has are left out.
+    ///
+    /// # Errors
+    ///
+    /// The book has one of them, and it says something else there; or they
+    /// add up to more than can be counted.
+    pub fn owe(&self, book: &Book, pile: &Pile, now: u64) -> Result<(Vec<Command>, usize), String> {
+        let circle = &self.members.circle;
+        let mut new = Vec::new();
+        for debt in pile.0.values() {
+            let transfer = circle.owe(debt);
+            match circle.known(book, debt.number) {
+                None => new.push(*debt),
+                // The book wrote on it when it was accepted, and no more.
+                Some(known)
+                    if *known
+                        == Transfer {
+                            timestamp: known.timestamp,
+                            ..transfer
+                        } => {}
+                Some(_) => {
+                    let number = debt.number;
+                    return Err(format!(
+                        "debt {number} is in the journal already, and says something else"
+                    ));
+                }
+            }
+        }
+        let batches = circle.enter(book, now, &new);
+        // On a copy first, so that they are all taken in or none is.
+        let mut trial = book.clone();
+        if batches.iter().any(|b| trial.execute(b) != Reply::default()) {
+            return Err("the book does not take these debts".into());
+        }
+        Ok((batches, new.len()))
+    }
+
+    /// Proposes to cancel the most that can be cancelled of what `book` says
+    /// is owed, with cash from whoever offers some. Returns the number of
+    /// the proposal, and what to write to the archive.
+    ///
+    /// # Errors
+    ///
+    /// Says why there is nothing to propose.
+    pub fn propose(
+        &mut self,
+        policy: &Policy,
+        book: &Book,
+        by: &Actor,
+        cash: &BTreeMap<u32, u64>,
+        now: u64,
+    ) -> Result<(usize, Vec<u8>), String> {
+        let circle = &self.members.circle;
+        let proposal = circle.propose(policy, book, by, cash);
+        let proposal = proposal.map_err(|e| format!("not proposed: {e}"))?;
+        let number = self.proposals.len() + 1;
+        let (c, mark) = (&proposal.clearing, proposal.digest());
+        let (role, name) = named(&proposal.by);
+        let debt = |d: &Owed| json!([d.number, d.from, d.to, d.amount, d.since]);
+        let event = json!({
+            "event": "netting_proposed", "proposal": number, "at": now, role: name,
+            "cell": proposal.circle.cell.0, "currency": proposal.circle.currency.code(),
+            "debts": proposal.debts.iter().map(debt).collect::<Vec<_>>(),
+            "cash": proposal.cash, "cancelled": c.cleared, "paid": c.paid,
+            "received": c.received, "levels": c.certificate.levels,
+            "raised": c.certificate.raised, "outside": c.certificate.outside,
+            "digest": mark.to_hex(),
+        });
+        let bytes = self.record(&[(key(&mark, "proposed"), event)], now);
+        self.proposals.push(Recorded {
+            proposal,
+            fate: Fate::Waiting,
+            statements: BTreeMap::new(),
+        });
+        Ok((number, bytes))
+    }
+
+    /// Rules on a proposal.
+    ///
+    /// # Errors
+    ///
+    /// It has been ruled on, or cannot be booked as things are. Nothing is
+    /// to be written and it still waits.
+    pub fn decide(
+        &mut self,
+        policy: &Policy,
+        book: &Book,
+        number: usize,
+        ruling: Ruling,
+        by: &Actor,
+        now: u64,
+    ) -> Result<Decided, String> {
+        let recorded = self.get(number)?;
+        if recorded.fate != Fate::Waiting {
+            return Err(format!("proposal {number} has been decided"));
+        }
+        let proposal = recorded.proposal.clone();
+        let mark = proposal.digest();
+        let (role, name) = named(by);
+        let mut event = json!({
+            "event": "netting_decided", "proposal": number, "at": now, role: name,
+            "cell": proposal.circle.cell.0, "digest": mark.to_hex(),
+        });
+        // Turning one down asks for the same standing as letting it through.
+        let ready = match circle::approve(policy, book, proposal.clone(), by) {
+            Ok(ready) => Some(ready),
+            Err(NotApproved::Denied(because)) => {
+                event["decision"] = json!("denied");
+                event["because"] = json!(because);
+                let why = NotApproved::Denied(because);
+                return Ok(Decided {
+                    archive: self.record(&[(key(&mark, "denied"), event)], now),
+                    outcome: Err(format!("not allowed: {why}")),
+                });
+            }
+            Err(_) if ruling == Ruling::Decline => None,
+            Err(why) => return Err(format!("not approved: {why}")),
+        };
+        let (Ruling::Approve(date), Some(ready)) = (ruling, ready) else {
+            event["decision"] = json!("declined");
+            self.proposals[number - 1].fate = Fate::Declined;
+            return Ok(Decided {
+                archive: self.record(&[(key(&mark, "decided"), event)], now),
+                outcome: Ok(None),
+            });
+        };
+        let reduced = proposal.debts.iter().zip(&proposal.clearing.cleared);
+        let newest = reduced.filter(|(_, c)| **c > 0).map(|(d, _)| d.since).max();
+        if newest.is_some_and(|since| date < since) {
+            return Err("not approved: --date is before one of the debts it cancels".into());
+        }
+        let refused = |e| format!("not approved: {e}");
+        let chain = ready.chain(book, now, date).map_err(refused)?;
+        // On a copy first: what is on the record as approved has to be
+        // something that can be carried out, and that leaves the circle
+        // sound. The book refuses a set-off that is too large; one that is
+        // too small only shows afterwards.
+        let mut trial = book.clone();
+        let reply = trial.execute(&chain);
+        if reply != Reply::default() {
+            let first = reply.transfer_errors.first();
+            return Err(format!("the book refuses it: {first:?}"));
+        }
+        let unsound = |e| format!("not approved: {e}");
+        proposal.circle.check(&trial).map_err(unsound)?;
+        event["decision"] = json!("approved");
+        event["effective"] = json!(date);
+        let mut events = vec![(key(&mark, "decided"), event)];
+        let first = self.log.len() + 1;
+        let mut statements = BTreeMap::new();
+        let all = statements_of(&proposal, number, &self.members);
+        for (index, (party, statement)) in (first..).zip(all) {
+            events.push((statement_key(&mark, party), statement.clone()));
+            statements.insert(party, (index, statement));
+        }
+        let recorded = &mut self.proposals[number - 1];
+        recorded.fate = Fate::Approved(date);
+        recorded.statements = statements;
+        Ok(Decided {
+            archive: self.record(&events, now),
+            outcome: Ok(Some(chain)),
+        })
+    }
+
+    /// Logs entries, signs a head that covers them, and returns the bytes of
+    /// all that for the archive.
+    fn record(&mut self, events: &[(Digest, Value)], now: u64) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for (key, event) in events {
+            let payload = canon::to_string(event).expect("events hold whole numbers only");
+            self.log.append(*key, payload.as_bytes());
+            archive::write_entry(&mut bytes, key, payload.as_bytes());
+        }
+        archive::write_head(&mut bytes, &self.log.sign(now));
+        bytes
+    }
+
+    fn get(&self, number: usize) -> Result<&Recorded, String> {
+        let found = number.checked_sub(1).and_then(|at| self.proposals.get(at));
+        found.ok_or_else(|| format!("there is no proposal {number}"))
+    }
+
+    /// The statement of every party a proposal touches, or of one. Those of
+    /// a clearing that was approved come with a receipt, which the party can
+    /// check with the notary's key and without seeing what others owe.
+    ///
+    /// # Errors
+    ///
+    /// There is no such proposal.
+    pub fn statements(&self, number: usize, one: Option<u32>) -> Result<Vec<Value>, String> {
+        let recorded = self.get(number)?;
+        let wanted = |party: &u32| one.is_none_or(|one| one == *party);
+        if recorded.statements.is_empty() {
+            let drafts = statements_of(&recorded.proposal, number, &self.members);
+            let drafts = drafts.into_iter().filter(|(party, _)| wanted(party));
+            return Ok(drafts.map(|(_, s)| json!({ "draft": s })).collect());
+        }
+        let kept = recorded.statements.iter().filter(|(p, _)| wanted(p));
+        kept.map(|(_, (index, statement))| {
+            let receipt = self.log.receipt(*index).map_err(|e| format!("{e:?}"))?;
+            Ok(json!({
+                "statement": statement,
+                "receipt": receipt_json(&receipt, &self.log.public()),
+            }))
+        })
+        .collect()
+    }
+
+    /// A proposal in one line.
+    ///
+    /// # Errors
+    ///
+    /// There is no such proposal.
+    pub fn summary(&self, number: usize) -> Result<Value, String> {
+        let recorded = self.get(number)?;
+        let proposal = &recorded.proposal;
+        let money = |minor: i128| amount(minor, proposal.circle.currency);
+        let sum = |amounts: &[u64]| amounts.iter().map(|a| i128::from(*a)).sum::<i128>();
+        let open: i128 = proposal.debts.iter().map(|d| i128::from(d.amount)).sum();
+        let (_, by) = named(&proposal.by);
+        Ok(json!({
+            "proposal": number,
+            "state": match recorded.fate {
+                Fate::Waiting => "waiting for a person",
+                Fate::Declined => "declined",
+                Fate::Approved(_) => "booked",
+            },
+            "proposed_by": by,
+            "owed": money(open),
+            "cancelled": money(sum(&proposal.clearing.cleared)),
+            "cash_needed": money(sum(&proposal.clearing.paid)),
+            "debts_reduced": proposal.clearing.cleared.iter().filter(|c| **c > 0).count(),
+            "most_possible": proposal.verify().is_ok(),
+            "digest": proposal.digest().to_hex(),
+        }))
+    }
+
+    /// What is owed, and what waits for a person.
+    ///
+    /// # Errors
+    ///
+    /// The book does not hold a sound circle.
+    pub fn show(&self, book: &Book) -> Result<Value, String> {
+        let circle = &self.members.circle;
+        let open = circle.open_debts(book).map_err(|e| e.to_string())?;
+        let owed: i128 = open.values().map(|(d, _)| i128::from(d.amount)).sum();
+        let numbered = (1usize..).zip(&self.proposals);
+        let waiting = numbered.filter(|(_, r)| r.fate == Fate::Waiting);
+        Ok(json!({
+            "parties": self.members.names.len(),
+            "open_debts": open.len(),
+            "owed": amount(owed, circle.currency),
+            "clearings": circle.clearings(book).len(),
+            "waiting": waiting.map(|(number, _)| number).collect::<Vec<_>>(),
+            "state": book.digest().to_hex(),
+        }))
+    }
+}
+
+fn named(actor: &Actor) -> (&'static str, &str) {
+    match actor {
+        Actor::Agent { id, .. } => ("agent", id),
+        Actor::Human { id, .. } => ("by", id),
+    }
+}
+
+fn key(mark: &Digest, what: &str) -> Digest {
+    Domain::Netting.hash_parts(&[&mark.0, what.as_bytes()])
+}
+
+fn statement_key(mark: &Digest, party: u32) -> Digest {
+    Domain::Netting.hash_parts(&[&mark.0, b"statement", &party.to_le_bytes()])
+}
+
+/// Takes one entry of the archive into account.
+fn recall(proposals: &mut Vec<Recorded>, circle: Circle, index: u64, payload: &[u8]) -> Option<()> {
+    let event: Value = serde_json::from_slice(payload).ok()?;
+    let number = usize::try_from(event["proposal"].as_u64()?).ok()?;
+    if event["event"] == "netting_proposed" {
+        let proposal = proposed(&event, circle)?;
+        let same = event["digest"].as_str() == Some(&proposal.digest().to_hex());
+        proposals.push(Recorded {
+            proposal,
+            fate: Fate::Waiting,
+            statements: BTreeMap::new(),
+        });
+        return (same && number == proposals.len()).then_some(());
+    }
+    let recorded = proposals.get_mut(number.checked_sub(1)?)?;
+    match event["event"].as_str()? {
+        "netting_decided" => match event["decision"].as_str()? {
+            "approved" => {
+                let date = u32::try_from(event["effective"].as_u64()?).ok()?;
+                recorded.fate = Fate::Approved(date);
+            }
+            "declined" => recorded.fate = Fate::Declined,
+            "denied" => {}
+            _ => return None,
+        },
+        "netting_statement" => {
+            let party = u32::try_from(event["party"].as_u64()?).ok()?;
+            recorded.statements.insert(party, (index, event));
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+/// Reads a proposal back, as one of this circle's. Whether it is one, its
+/// digest tells.
+fn proposed(event: &Value, circle: Circle) -> Option<Proposal> {
+    let small = |v: &Value| u32::try_from(v.as_u64()?).ok();
+    let list = |key: &str| event[key].as_array().map(|v| v.iter());
+    let amounts = |key: &str| list(key)?.map(Value::as_u64).collect::<Option<Vec<u64>>>();
+    let id = |key: &str| event[key].as_str().map(str::to_owned);
+    let by = match (id("agent"), id("by")) {
+        (Some(id), None) => Actor::Agent {
+            id,
+            cell: circle.cell,
+        },
+        (None, Some(id)) => Actor::Human {
+            id,
+            cells: vec![circle.cell],
+        },
+        _ => return None,
+    };
+    let debt = |d: &Value| {
+        Some(Owed {
+            number: d[0].as_u64()?,
+            from: small(&d[1])?,
+            to: small(&d[2])?,
+            amount: d[3].as_u64()?,
+            since: small(&d[4])?,
+        })
+    };
+    let proposal = Proposal {
+        circle,
+        by,
+        debts: list("debts")?.map(debt).collect::<Option<_>>()?,
+        cash: list("cash")?
+            .map(|c| Some((small(&c[0])?, c[1].as_u64()?)))
+            .collect::<Option<_>>()?,
+        clearing: Clearing {
+            cleared: amounts("cancelled")?,
+            paid: amounts("paid")?,
+            received: amounts("received")?,
+            certificate: Certificate {
+                levels: list("levels")?.map(Value::as_i64).collect::<Option<_>>()?,
+                raised: list("raised")?.map(Value::as_bool).collect::<Option<_>>()?,
+                outside: event["outside"].as_i64()?,
+            },
+        },
+    };
+    Some(proposal)
+}
+
+/// What a clearing means for each party that has a part in it: which of its
+/// debts and claims get smaller, and that what it is worth in the circle
+/// does not change.
+fn statements_of(proposal: &Proposal, number: usize, members: &Members) -> Vec<(u32, Value)> {
+    let currency = proposal.circle.currency;
+    let money = |minor: i128| amount(minor, currency);
+    let mut lines: BTreeMap<u32, (Vec<Value>, Vec<Value>, i128)> = BTreeMap::new();
+    for (debt, cancelled) in proposal.debts.iter().zip(&proposal.clearing.cleared) {
+        let line = |other: &str, party: u32| {
+            json!({
+                "debt": debt.number, other: party, "was": money(debt.amount.into()),
+                "cancelled": money((*cancelled).into()),
+                "left": money(i128::from(debt.amount) - i128::from(*cancelled)),
+            })
+        };
+        let of = lines.entry(debt.from).or_default();
+        of.2 -= i128::from(debt.amount);
+        if *cancelled > 0 {
+            of.0.push(line("to", debt.to));
+        }
+        let of = lines.entry(debt.to).or_default();
+        of.2 += i128::from(debt.amount);
+        if *cancelled > 0 {
+            of.1.push(line("from", debt.from));
+        }
+    }
+    let sides = proposal.sides().into_iter();
+    let part = sides.filter(|(_, side)| *side != Side::default());
+    part.map(|(party, side)| {
+        let (debts, claims, net) = lines.remove(&party).unwrap_or_default();
+        let after = net + i128::from(side.let_off) - i128::from(side.lets_off);
+        let with_cash = after + i128::from(side.is_paid) - i128::from(side.pays);
+        let statement = json!({
+            "event": "netting_statement", "proposal": number, "party": party,
+            "name": members.names.get(&party), "currency": currency.code(),
+            "owes": debts, "is_owed": claims,
+            "let_off": money(side.let_off.into()), "lets_off": money(side.lets_off.into()),
+            "pays": money(side.pays.into()), "is_paid": money(side.is_paid.into()),
+            "net_before": money(net), "net_after": money(after),
+            "net_after_with_cash": money(with_cash),
+        });
+        (party, statement)
+    })
+    .collect()
+}
+
+/// `-101.25`: an amount as it is written in files, less than nothing too.
+fn amount(minor: i128, currency: Currency) -> String {
+    let sign = if minor < 0 { "-" } else { "" };
+    let whole = i128::try_from(minor.unsigned_abs()).unwrap_or(i128::MAX);
+    let text = Money::from_minor(whole, currency).to_string();
+    format!("{sign}{}", text.split(' ').next().unwrap_or_default())
+}

@@ -23,6 +23,7 @@ use laicai_gate::{self as gate, Proposal, Reserved, Route, chart};
 use laicai_seal::archive::{self, Frame};
 use serde_json::{Value, json};
 
+use super::inbox::Filings;
 use super::{Gateway, Held, Waiting};
 use crate::World;
 
@@ -56,6 +57,7 @@ impl Gateway {
                 Frame::Entry { key, payload } => Some((key, payload)),
                 Frame::Head { .. } => None,
             });
+        let mut filings = Filings::default();
         for (index, (key, payload)) in (0u64..).zip(entries) {
             // The entry's key says what kind of thing it is, so an answer
             // that merely looks like a proposal is not taken for one.
@@ -85,6 +87,12 @@ impl Gateway {
                 && ours(&event, super::inbox::PRICES).is_some()
             {
                 self.recall_prices(&event);
+            }
+            if memchr::memmem::find(payload, br#""event":"filings""#).is_some()
+                && let Ok(event) = serde_json::from_slice::<Value>(payload)
+                && ours(&event, super::inbox::FILINGS).is_some()
+            {
+                self.recall_filings(&event, &mut filings);
             }
             // Who approved first, where it takes two. A proposal made
             // later under the same number starts with nobody.
@@ -120,6 +128,7 @@ impl Gateway {
                 self.recalled.insert((cell, id), event);
             }
         }
+        self.filings_stand(filings);
     }
 
     /// Rebuilds the book from what a journal recorded, opens in it whatever

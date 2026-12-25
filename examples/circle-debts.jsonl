@@ -1,0 +1,7 @@
+{"debt": 1, "from": 1, "to": 2, "amount": "8200.00", "since": "2026-10-02"}
+{"debt": 2, "from": 2, "to": 3, "amount": "5000.00", "since": "2026-10-09"}
+{"debt": 3, "from": 3, "to": 1, "amount": "6400.00", "since": "2026-10-15"}
+{"debt": 4, "from": 2, "to": 4, "amount": "1250.50", "since": "2026-11-03"}
+{"debt": 5, "from": 4, "to": 1, "amount": "900.00", "since": "2026-11-11"}
+{"debt": 6, "from": 3, "to": 5, "amount": "2100.00", "since": "2026-11-20"}
+{"debt": 7, "from": 1, "to": 3, "amount": "700.00", "since": "2026-12-01"}

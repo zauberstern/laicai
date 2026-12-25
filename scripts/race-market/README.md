@@ -42,6 +42,52 @@ order is placed as it was filled, then the taker's one order takes them
 all, so there is a trade for every row and nothing ever waits long or is
 cancelled. The traders are the real wallets, as numbers.
 
+The same file reads four more records of fills, told apart by their
+columns, and for each of them the method is the one above:
+
+- `TimeSeventeen/Polymarket-v2` (CC BY-NC 4.0, gated), at revision
+  `726625334dbbb94410dda5bbae90195f8bee4659`: the same two layers for
+  Polymarket's second exchange, from April 2026.
+- `ieshuaganocry/polymarket-onchain-trades` (CC BY 4.0), at revision
+  `fe905c1dc9b62a4ac9a7e22929940beb2114a2b1`: all of Polymarket's fills
+  through October 2026, from another party's node.
+- `Hydromancer/hyperliquid-reservoir` (CC BY 4.0), at revision
+  `bd39d99988d8f8248898bb6bba36ea839bf63e36`: every fill on Hyperliquid's
+  own perpetuals, nine more venues built on it, and its spot pairs, with
+  the account on each side.
+- `TrevorJS/kalshi-trades` (CC BY 4.0), at revision
+  `5c622baffd0c8eeac8001ba05525803f544e4953`: every trade on Kalshi. It
+  names nobody, so the traders are invented, and it is one set of files
+  for all days, so the day is asked for: `fills.py DIR day.ops --day
+  2025-12-25`.
+
+`--most 10000000` keeps the first ten million asks of a day, cut between
+two orders: a day of settled trades much longer than that does not fit
+the memory of the machine these were raced on. A day with more than
+65,535 instruments keeps its busiest 65,535. A taker's order that met
+more than a thousand others goes in as two or more, to every engine,
+because laicai's market stops one order at a thousand.
+
+## The orders, as they were sent
+
+One record has the orders themselves. "An Open Book: Level 4 Order Book
+Data from the Hyperliquid Exchange" (Albers, Cucuringu, Howison and
+Shestopaloff; Zenodo 10.5281/zenodo.18184441, CC BY 4.0) holds every
+order Hyperliquid accepted for bitcoin, ether and solana in December
+2025, every cancellation, and the wallet behind each:
+
+    python3 orders.py DIR 20251201 day.rows
+    cargo run --release --bin replay -- day.rows session.ops 5000000
+
+`orders.py` merges the three contracts by time into rows, and `replay`
+sends the rows through a book of its own and writes asks that every
+engine can be given and must agree on. Both say at their heads what
+they assume. In short: nothing is invented and nothing is guessed, but
+the book starts empty where the exchange's did not, so the trades are
+this replay's and not that day's. The orders, the cancellations and the
+traders are that day's. A fifth argument passes over rows, so a day is
+cut into sessions.
+
 ## The race
 
     python3 run.py day.ops --out results.jsonl --rounds 8
@@ -61,3 +107,15 @@ trades into a digest (`src/lib.rs`), and `run.py` stops if two digests
 differ. A trader is given money in each instrument they come to before
 the clock starts. `--writers 4` gives each of four threads its share of the
 instruments, for the engines whose instruments share nothing.
+`laicai-floor` is laicai's settled market with no instrument tied to a
+thread: `--round N` orders are taken at a time, 65,536 if it is not said,
+and the longest pile goes to the first free thread.
+
+## Two versions of laicai
+
+    python3 ../faster.py compare day.ops main my-branch
+
+races two commits and says how much faster the second is. `../faster.py`
+also judges patches one by one, and `src/bin/same.rs` is how it knows that
+a patch still says what the code said before
+([0042](../../docs/decisions/0042-hot-code-is-rewritten-by-search.md)).

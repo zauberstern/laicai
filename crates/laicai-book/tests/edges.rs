@@ -281,3 +281,10 @@ fn opening_and_clearing_touch_only_what_history_wrote() {
     assert_eq!(disk.names().unwrap(), ["keep.txt"]);
     assert!(open_it().unwrap().book.account(AccountId(1)).is_none());
 }
+
+#[test]
+#[should_panic(expected = "a paged book is executed through its pages")]
+fn a_book_with_history_on_disk_is_not_executed_by_itself() {
+    let (_, paged) = history();
+    paged.memory().clone().execute(&Command::Expire { now: 9 });
+}

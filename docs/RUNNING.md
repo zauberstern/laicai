@@ -168,6 +168,38 @@ to 8 (6), `--steps` how many earlier payments may be read for each shape
 (20,000). `"whole":false` says that this was not enough. `--figures` prints
 a row of counts for every payment, for whoever trains a model on them.
 
+## Debts that run in loops
+
+A circle is a list of parties, and a file of what they owe each other:
+
+```sh
+CIRCLE="--circle examples/circle.json --journal circle.journal --archive circle.archive"
+AGENT=$(laicai token --cell 12 --tools propose_booking)
+laicai net $CIRCLE --debts examples/circle-debts.jsonl --propose --token $AGENT
+```
+
+The answer says how much can be cancelled with nobody paying anything.
+Add `--cash 3=1000.00` if party 3 would bring up to that much: it is asked
+for no more than makes the clearing larger. Nothing has moved yet. Whoever
+is to decide reads what it means for each party, and decides:
+
+```sh
+laicai net $CIRCLE --look 1
+MARA=$(laicai token --cell 12 --reviewer mara)
+laicai net $CIRCLE --approve 1 --date 2026-12-25 --token $MARA
+```
+
+`--decline 1` turns it down. If debts were added in between, it has to be
+proposed again. Afterwards `--look 1 --party 2` gives party 2 its
+statement with a receipt and nothing about the others, and `--show` says what is still owed. Taking in
+the same file of debts twice does nothing the second time. If a clearing
+needs cash, approve it when the cash is there: it is booked as paid.
+
+The archive is a signed log like any other, for `laicai verify-log` and
+`laicai read-log`. Keep it and the journal together: once there has been a
+clearing, neither is taken without the other. Run one `laicai net` at a
+time on them, as with any journal.
+
 ## Other vendors' servers
 
 Other servers your agent uses can sit behind the same log:
@@ -338,6 +370,41 @@ the old price. A price is not checked against the one before it or
 against the calendar, so a slip in a year stands until a file gives that
 same day the right price.
 
+## What funds hold
+
+A fund's `holds` in the office file is what it held on the day the file
+is `as_of`. When it files anew, drop the filing into the same directory:
+a first line that names the four columns, and a line for each thing a
+fund holds, with its share of the fund.
+
+```text
+date;fund;isin;weight
+2026-12-31;DE000EUF1003;IE00WQETF011;0,50
+2026-12-31;DE000EUF1003;DE000ALP0012;0,25
+```
+
+The lines for a fund are all it holds from then on, and what they leave
+out of the whole is reported as unmapped. The date is the day the fund
+held this. A filing for a later day replaces one for an earlier day,
+whichever file comes first; a second one for the same day corrects the
+first. A file is taken whole or not at all. Only the funds it changes,
+and the funds that hold those, are looked through again. As with prices,
+the filings are in the log, and a restart has them.
+
+Funds may hold each other. What each of them holds in the end is then
+solved for, and answers that went through them name them under
+`funds_holding_each_other`. What cannot be looked through is funds that
+hold nothing but each other: a file that would leave such a ring is
+refused, and so is an office file that has one, with their names. A file
+refused for that is not tried again; if two funds' filings only make
+sense together, put them in one file. An office file that is `as_of` a
+later day than a logged filing is newer than it. If you change
+the office file so that it and the logged filings together leave funds
+holding nothing but each other, the server does not start and names them.
+Take the change back, or, if a filing is what is wrong, start without one
+of those funds in the office file, file the correction, and put the fund
+back.
+
 The directory is trusted here too. Whoever can write a file there can
 say what a security is worth.
 
@@ -384,6 +451,18 @@ shown the same history as everyone else. `check-journal` replays a
 journal without touching it and prints one digest for the whole book.
 Both files only ever grow, so a backup is a copy, and a copy is good when
 these commands say of it what they say of the original.
+
+To know what one account holds, nobody has to wait for all the others:
+
+```sh
+laicai balance books.journal --history history --account 11
+```
+
+It takes the account from the last checkpoint and looks through what the
+journal has since, which takes a millisecond or so however long the history
+is. Where that is not enough to be sure, it reads the whole journal, and it
+says which of the two it did. It writes nothing and a server can be running.
+It does not look at the signed log; `check-journal` does.
 
 And when somebody asks about a figure from last spring, the books can be
 asked again as they stood. `reproduce` takes an archived answer, replays

@@ -6,8 +6,9 @@
 //! answer current as trades post and funds rebalance without recomputing
 //! the world each time.
 //!
-//! * [`graph`] validates the holdings graph, refuses cycles, and flattens
-//!   every instrument to its issuer leaves.
+//! * [`graph`] validates the holdings graph, flattens every instrument to
+//!   its issuer leaves, and brings that forward when a fund is corrected.
+//!   Funds may hold each other: `ring` solves for them, exactly.
 //! * [`batch`] is the vector kernel: the same holding of many portfolios
 //!   side by side, in a loop the compiler turns into NEON or AVX2.
 //! * [`many`] computes many portfolios at once across cores, with the same
@@ -38,6 +39,7 @@ pub mod many;
 pub mod prices;
 pub mod private;
 pub mod returns;
+mod ring;
 pub mod shapes;
 pub mod slice;
 pub mod view;

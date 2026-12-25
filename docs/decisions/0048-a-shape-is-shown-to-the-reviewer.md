@@ -1,4 +1,4 @@
-# 0044: The shape a payment completes is shown to its reviewer, and to nobody else
+# 0048: The shape a payment completes is shown to its reviewer, and to nobody else
 
 Status: accepted (2026-12-25), and built.
 

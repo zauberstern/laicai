@@ -1,0 +1,18 @@
+[package]
+name = "race-netting"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# A crate of its own: the workspace's gates are about laicai, and this is
+# about racing it.
+[workspace]
+
+[dependencies]
+laicai-gate = { path = "../../crates/laicai-gate" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+overflow-checks = true

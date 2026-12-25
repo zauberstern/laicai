@@ -14,13 +14,16 @@
 //! laicai verify-log <archive> --notary <hex>
 //! laicai read-log <archive> --notary <hex>  who asked what, and was told what
 //! laicai check-journal <journal>    replay a journal and digest its book
+//! laicai balance <journal>          one account, without reading the rest
 //! laicai report --journal <file>    a client's balances on a day, as known then
 //! laicai reproduce <archive>        ask an archived question again, and compare
 //! laicai check-office <file>        read an office file and say what is in it
 //! laicai follow --to <directory>    keep a checked copy of a journal and archive
 //! laicai recheck <pack> --trust <file>     work a net asset value out again
+//! laicai gym serve --day <file>    let agents train among a recorded day's orders
 //! laicai proxy --pins <file> -- <server>   stand in front of another MCP server
 //! laicai shapes --payments <file>   the loops, spreads and gatherings payments complete
+//! laicai net --circle <file>        cancel debts that run in loops
 //! ```
 //!
 //! Arguments are parsed by hand: a dozen subcommands do not need a framework,
@@ -48,13 +51,16 @@ use laicai_wire::restart::{History, RestartError, restart};
 use laicai_wire::{Gateway, Host, Hub, Keys, Logins, Standing, World, office};
 
 mod agree;
+mod balance;
 mod child;
 mod demo;
 mod follow;
+mod gym;
 mod inbox;
 mod listen;
 mod load;
 mod market;
+mod net;
 mod past;
 mod proxy;
 mod read;
@@ -91,6 +97,7 @@ usage:
   laicai read-log <archive> --notary <hex public key> [--agent <name>] [--cell <id>] [--tool <name>]
   laicai witness <archive> --notary <hex public key> --state <path>
   laicai check-journal <journal> [--archive <path> --notary <hex public key>]
+  laicai balance <journal> --account <id> [--history <dir>]
   laicai report --journal <path> --cell <id> [--office <file>] [--on <yyyy-mm-dd>]
                 [--known-at <yyyy-mm-dd | seconds>]
   laicai reproduce <archive> --entry <n> --notary <hex public key> --journal <path>
@@ -105,7 +112,20 @@ usage:
   laicai proxy --pin -- <server command>
   laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] [--agent <name>] -- <server command>
   laicai market --venue <file> --journal <path> [--orders <file>] [--date <yyyy-mm-dd>] [--book]
-               orders are read one JSON object to a line, from the file or from standard input
+               [--writers <n>]
+               orders are read one JSON object to a line, from the file or from standard input.
+               For several instruments give --venue and --journal once for each, in the same
+               sequence, and `instrument` on every line
+  laicai gym build --rows <file> --out <day> [--cap <price>] [--tick <price>]
+  laicai gym serve --day <file> [--day <file> ...] [--games <n>] [--agents <n>] [--steps <n>]
+               [--step-ms <n> | --step-acts <n>] [--depth <n>] [--hold <size>] [--taker-fee <millionths>]
+               [--maker-fee <millionths>] [--fee-curved] [--threads <n>] [--record <file>]
+  laicai gym check --record <file> --day <file> [--day <file> ...]
+  laicai net --circle <file> --journal <path> --archive <path> [--debts <file>] [--show]
+               [--propose --token <capability> [--cash <party>=<amount>,...]]
+               [--look <n> [--party <id>]]
+               [--approve <n> --date <yyyy-mm-dd> | --decline <n>, --token <reviewer's>] [--revoked <file>]
+               debts are read one JSON object to a line; a clearing is booked whole or not at all
   laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
                [--steps <n>] [--figures | --timed <n>]
                which loops, spreads and gatherings each payment completes among those before it
@@ -139,6 +159,7 @@ fn main() -> ExitCode {
         Some("read-log") => read::run(&args[1..]),
         Some("witness") => witness(&args[1..]),
         Some("check-journal") => check_journal(&args[1..]),
+        Some("balance") => balance::run(&args[1..]),
         Some("report") => past::report(&args[1..]),
         Some("reproduce") => past::reproduce(&args[1..]),
         Some("check-office") => check_office(&args[1..]),
@@ -148,8 +169,10 @@ fn main() -> ExitCode {
         Some("pack") => recheck::pack(&args[1..]),
         Some("recheck") => recheck::run(&args[1..]),
         Some("proxy") => proxy::run(&args[1..]),
+        Some("gym") => gym::run(&args[1..]),
         Some("market") => market::run(&args[1..]),
         Some("shapes") => shapes::run(&args[1..]),
+        Some("net") => net::run(&args[1..]),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");
             Ok(())
@@ -535,7 +558,9 @@ impl Disk {
         gateway.set_time(now());
         let resumed = restart(gateway, setup, bytes, storage, history, adopt).map_err(|e| {
             let path = match e {
-                RestartError::Log(_) | RestartError::JournalMissing { .. } => log,
+                RestartError::Log(_)
+                | RestartError::Filings(_)
+                | RestartError::JournalMissing { .. } => log,
                 RestartError::Journal(_) | RestartError::OtherBooks(_) => books,
                 RestartError::History(_) => past,
             };

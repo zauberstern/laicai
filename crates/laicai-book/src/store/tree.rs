@@ -496,17 +496,24 @@ impl Cursor {
         pick: impl Fn(&[u8]) -> Option<usize>,
         pick_row: impl Fn(&View, &[u8]) -> Option<usize>,
     ) -> Result<(), StoreError> {
-        self.path.clear();
+        // As far as it is the way of the last search, the pages are here.
+        let mut last = std::mem::take(&mut self.path).into_iter();
         self.leaf = None;
         if self.root.rows == 0 {
             return Ok(());
         }
         let (mut at, mut digest) = (self.root.page, self.root.digest);
         for _ in 0..self.root.height {
-            let page = pages.page(at, &digest)?;
+            let (page, was) = match last.next() {
+                Some((page, n)) => (page, Some(n)),
+                None => (pages.page(at, &digest)?, None),
+            };
             let Some(n) = pick(&page) else {
                 return Ok(());
             };
+            if was != Some(n) {
+                last = Vec::new().into_iter();
+            }
             (at, digest) = pointer(&page, self.layout.key_len(), n);
             self.path.push((page, n));
         }

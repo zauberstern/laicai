@@ -93,7 +93,61 @@ pub struct Digest {
 const FNV: u64 = 0xcbf2_9ce4_8422_2325;
 const PRIME: u64 = 0x0000_0100_0000_01b3;
 
+/// Something trades are told to.
+pub trait Tally {
+    fn trade(&mut self, instrument: u16, maker: u64, taker: u64, price: u64, quantity: u64);
+}
+
+/// The digest of one instrument.
+#[derive(Clone, Debug)]
+pub struct Line {
+    hash: u64,
+    trades: u64,
+    quantity: u64,
+}
+
+impl Default for Line {
+    fn default() -> Line {
+        Line {
+            hash: FNV,
+            trades: 0,
+            quantity: 0,
+        }
+    }
+}
+
+impl Tally for Line {
+    #[inline]
+    fn trade(&mut self, _: u16, maker: u64, taker: u64, price: u64, quantity: u64) {
+        for word in [maker, taker, price, quantity] {
+            self.hash = (self.hash ^ word).wrapping_mul(PRIME);
+        }
+        self.trades += 1;
+        self.quantity = self.quantity.wrapping_add(quantity);
+    }
+}
+
+impl Tally for Digest {
+    #[inline]
+    fn trade(&mut self, instrument: u16, maker: u64, taker: u64, price: u64, quantity: u64) {
+        Digest::trade(self, instrument, maker, taker, price, quantity);
+    }
+}
+
 impl Digest {
+    /// Takes in all that one instrument traded.
+    pub fn put(&mut self, at: usize, line: &Line) {
+        if line.trades == 0 {
+            return;
+        }
+        if self.per.len() <= at {
+            self.per.resize(at + 1, FNV);
+        }
+        self.per[at] = line.hash;
+        self.trades += line.trades;
+        self.quantity = self.quantity.wrapping_add(line.quantity);
+    }
+
     #[inline]
     pub fn trade(&mut self, instrument: u16, maker: u64, taker: u64, price: u64, quantity: u64) {
         let at = usize::from(instrument);
