@@ -23,8 +23,8 @@ pub struct Part {
 /// Why a clearing was not split.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unsplit {
-    /// One loop alone takes this many transfers, and half a loop is not
-    /// fair.
+    /// One loop booked alone takes this many transfers, and half a loop
+    /// is not fair.
     Loop(usize),
     /// It moves somebody, so it is no clearing. [`super::verify`] would
     /// have said so.
@@ -41,7 +41,8 @@ const NOWHERE: usize = usize::MAX;
 ///
 /// # Errors
 ///
-/// A single loop is longer than `limit`, or `clearing` is not one that
+/// It does not fit `limit` as it is, and a single loop of it is longer
+/// than `limit` if booked alone; or `clearing` is not one that
 /// [`super::verify`] passes.
 pub fn split(
     parties: u32,
@@ -77,6 +78,13 @@ pub fn split(
         .all(|(from, to)| *from <= outside && *to <= outside);
     if flow.len() != ends.len() || !fits {
         return Err(Unsplit::Uneven);
+    }
+
+    // Mostly it fits as it is, and then nobody has to walk anywhere.
+    if let Some(whole) = whole(parties, &ends, debts, purses.len(), &flow, limit)? {
+        // A clearing of nothing is no part at all.
+        let any = whole != Part::default();
+        return Ok(any.then_some(whole).into_iter().collect());
     }
 
     // What leaves each party, one after the other.
@@ -146,6 +154,44 @@ pub fn split(
         place[start as usize] = NOWHERE;
     }
     Ok(packer.finish())
+}
+
+/// All of a clearing as one part, if that is no more than `limit` transfers.
+fn whole(
+    parties: u32,
+    ends: &[(u32, u32)],
+    debts: &[Debt],
+    purses: usize,
+    flow: &[u64],
+    limit: usize,
+) -> Result<Option<Part>, Unsplit> {
+    let mut moved = vec![0i128; parties as usize + 1];
+    let mut let_off = vec![false; parties as usize + 1];
+    let (mut part, mut transfers) = (Part::default(), 0);
+    for (at, ((from, to), amount)) in ends.iter().zip(flow).enumerate() {
+        if *amount == 0 {
+            continue;
+        }
+        moved[*from as usize] -= i128::from(*amount);
+        moved[*to as usize] += i128::from(*amount);
+        let place = |from: usize| u32::try_from(at - from).unwrap_or(u32::MAX);
+        if let Some(debt) = debts.get(at) {
+            transfers += 1 + usize::from(*amount < debt.amount);
+            let_off[*from as usize] = true;
+            part.cleared.push((place(0), *amount));
+        } else if at < debts.len() + purses {
+            transfers += 1;
+            part.paid.push((place(debts.len()), *amount));
+        } else {
+            transfers += 1;
+            part.received.push((place(debts.len() + purses), *amount));
+        }
+    }
+    if moved.iter().any(|m| *m != 0) {
+        return Err(Unsplit::Uneven);
+    }
+    transfers += let_off.iter().filter(|l| **l).count();
+    Ok((transfers <= limit).then_some(part))
 }
 
 /// Puts loops into parts, and knows how long the part in hand has become.

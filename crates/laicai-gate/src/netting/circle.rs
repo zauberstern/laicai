@@ -52,8 +52,7 @@ pub mod code {
 /// of the journal, or they could not be booked all or none.
 pub const MAX_CHAIN: usize = 70_000;
 
-/// The most chains one clearing may take: their number is part of the id of
-/// every transfer in them, in eight bits.
+/// The most chains one clearing may take.
 pub const MAX_PARTS: usize = 256;
 
 /// How many accounts or debts go into the journal in one command.
@@ -232,7 +231,7 @@ impl Circle {
         let ours = book.postings().filter(|p| cell.contains(&p.debit));
         // Nothing but a clearing moves anything here, and the first leg of
         // its first chain is number nought.
-        let first = |id: &TransferId| id.0 << 100 == 0;
+        let first = |id: &TransferId| id.0 << 108 == 0;
         ours.map(|p| p.transfer).filter(first).collect()
     }
 
@@ -711,9 +710,14 @@ fn batches<T: Clone>(book: &Book, now: u64, rows: &[T]) -> impl Iterator<Item = 
 /// The id of one transfer of a clearing: nothing else has the digest.
 fn leg_id(mark: &Digest, part: usize, leg: usize) -> TransferId {
     let mark = u128::from_le_bytes(*mark.0.first_chunk().unwrap_or(&[0; 16]));
-    // A chain has fewer legs than `MAX_CHAIN`, which twenty bits count,
-    // and a clearing no more chains than `MAX_PARTS`, which eight do.
-    TransferId(0b10 << 126 | (mark >> 30) << 28 | (part as u128) << 20 | leg as u128)
+    // A chain has no more legs than `MAX_CHAIN`, which twenty bits count.
+    // Only the first leg of the first chain is number nought: that is how
+    // a clearing is told from its later chains. Those count from one and
+    // have the digest plus their own number, which no other clearing has
+    // either. A clearing of one chain has the ids it always had.
+    let later = usize::from(part > 0);
+    let mark = (mark >> 22).wrapping_add(part as u128) << 22 >> 22;
+    TransferId(0b10 << 126 | mark << 20 | (leg + later) as u128)
 }
 
 impl fmt::Display for Broken {

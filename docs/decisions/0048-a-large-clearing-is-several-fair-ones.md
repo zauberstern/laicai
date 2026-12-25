@@ -28,7 +28,8 @@ runs through the circle to whoever is paid; with the world outside as one
 more party that is a circulation too. A circulation is a sum of loops
 (Ahuja, Magnanti and Orlin, *Network Flows*, theorem 3.5), and
 `netting::split` takes them off one at a time along a walk, as the proof
-does. It puts them into parts of no more than 70,000 transfers, counting a
+does. A clearing that fits one chain as it is stays one, and nobody
+walks. Otherwise it puts the loops into parts of no more than 70,000 transfers, counting a
 transfer to settle what a part cancels of a debt, one more to reserve what
 is left, and one for every party to set its sides off.
 
@@ -48,11 +49,19 @@ not built on anything else. So a debt that changes after the first chain
 stops the clearing there, where it is fair, and it does not go on from
 debts it was never worked out for.
 
-The number of the chain is in the id of each of its transfers, in eight
-bits beside the twenty that number the transfer. A clearing is at most
-256 chains, 17.9 million transfers. One loop that is longer than a chain
-by itself cannot be booked and is not proposed: it would have to run
-through more than 23,000 parties.
+The first chain has the ids a clearing always had, so a journal written
+before this decision reads as it did. A later chain has the clearing's
+digest plus its own number in its ids, and counts its transfers from one:
+only a clearing's very first transfer is number nought, which is how the
+book counts clearings. A clearing is at most 256 chains, 17.9 million
+transfers.
+
+A loop is weighed as if it were booked alone, where what it leaves of a
+debt has to be reserved again. So in a clearing of several chains, one
+loop through more than 23,333 parties that cancels only a part of each
+debt is not booked, and such a clearing is not proposed, although other
+loops might have completed those debts in the same chain. None of the
+real days has a loop of a tenth of that.
 
 ## What it costs
 
@@ -66,6 +75,13 @@ through more than 23,000 parties.
   to solve one. The approval works the split out again for every chain,
   which is what makes a day of 382,310 debts take ten seconds to approve
   and book.
+- The walk is as long as all loops together, and that can be the number
+  of loops times the number of parties. A ring of 20,000 parties closed by
+  20,000 debts of one, made to hurt it, takes 2.1 seconds to split where
+  the real days take a twentieth of one. It ends, and it is slow, as the
+  search is on the graph made to hurt that
+  ([0047](0047-a-clearing-carries-its-proof.md)). A circle that takes
+  debts from strangers should bound what it takes.
 - Which loops go into which chain is decided by the walk, always the same
   way, and means nothing. A reader of the journal should not look for a
   reason in it.

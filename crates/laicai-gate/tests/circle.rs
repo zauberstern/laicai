@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::{Book, Command, DurableBook, MemStorage, Reply, Transfer};
-use laicai_core::{CellId, Currency};
+use laicai_core::{CellId, Currency, TransferId};
 use laicai_flow::{Actor, Policy};
 use laicai_gate::netting::circle::{
     Approved, Broken, Circle, MAX_CHAIN, NotApproved, NotProposed, Owed, Proposal, Side, approve,
@@ -104,6 +104,36 @@ fn a_clearing_is_booked_whole_and_the_rest_stays_owed() {
     assert_eq!(book.check(), Ok(()));
     assert!(ready.is_booked(&book));
     assert_eq!(CIRCLE.clearings(&book), [proposal.id()]);
+    // Journals have clearings in them under this id: it does not change.
+    let mark = u128::from_le_bytes(*proposal.digest().0.first_chunk().unwrap());
+    assert_eq!(proposal.id(), TransferId(0b10 << 126 | (mark >> 22) << 20));
+    let Command::CreateTransfers { transfers, .. } = &chain else {
+        panic!("not transfers");
+    };
+    assert_eq!(transfers[2].id, TransferId(proposal.id().0 + 2));
+}
+
+#[test]
+fn a_long_loop_that_another_completes_is_one_chain() {
+    // 30,000 debts of two in a ring, closed by two debts of one: either
+    // loop alone leaves half of every debt and is too long, and both
+    // together settle each debt once.
+    let links = 30_000;
+    let ring = (1..links).map(|party| owed(party.into(), party, party + 1, 2));
+    let closing = [
+        owed(links.into(), links, 1, 1),
+        owed(u64::from(links) + 1, links, 1, 1),
+    ];
+    let debts: Vec<Owed> = ring.chain(closing).collect();
+    let mut book = book(links, &debts);
+    let proposal = propose(&book, &[]).unwrap();
+    assert_eq!(proposal.chains(), 1);
+    let chain = approved(&book, &proposal)
+        .unwrap()
+        .chain(&book, 9, TODAY)
+        .unwrap();
+    assert_eq!(book.execute(&chain), Reply::default());
+    assert_eq!(open(&book), []);
 }
 
 #[test]
