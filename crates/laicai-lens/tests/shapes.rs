@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use laicai_lens::shapes::{LONGEST, Late, Payment, Rules, Seen, Shape, Shapes};
+use laicai_lens::shapes::{LONGEST, Late, Payment, Rules, Seen, Shape, Shapes, Traffic};
 use proptest::prelude::*;
 
 /// A payment in units of nothing in particular.
@@ -124,16 +124,30 @@ mod plainly {
         p: Payment,
         end: impl Fn(&Payment) -> (u32, u32),
         account: u32,
-    ) -> (usize, usize) {
+    ) -> Traffic {
         let since = p.time.saturating_sub(rules.within);
-        let there: Vec<u32> = past
+        let there: Vec<&Payment> = past
             .iter()
-            .filter(|q| q.time >= since && q.from != q.to)
-            .map(end)
-            .filter(|(mine, _)| *mine == account)
-            .map(|(_, other)| other)
+            .filter(|q| q.time >= since && q.from != q.to && end(q).0 == account)
             .collect();
-        (there.len(), there.iter().collect::<BTreeSet<_>>().len())
+        let amounts = there
+            .iter()
+            .filter(|q| q.currency == p.currency)
+            .map(|q| q.amount);
+        Traffic {
+            payments: there.len(),
+            parties: there
+                .iter()
+                .map(|q| end(q).1)
+                .collect::<BTreeSet<_>>()
+                .len(),
+            total: amounts.clone().sum(),
+            largest: amounts.max().unwrap_or(0),
+            times: there
+                .first()
+                .zip(there.last())
+                .map(|(a, b)| (a.time, b.time)),
+        }
     }
 }
 
@@ -164,8 +178,14 @@ fn agrees(rules: Rules, past: &[Payment], p: Payment, seen: &Seen) {
             }
         };
         let plain = plainly::traffic(rules, past, p, end, account);
-        assert_eq!((traffic.payments, traffic.parties), plain);
+        assert_eq!(traffic, plain);
     }
+    let again = past.iter().rfind(|q| (q.from, q.to) == (p.from, p.to));
+    let again = again.map(|q| q.time);
+    assert_eq!(
+        seen.last_paid,
+        again.filter(|t| *t >= p.time.saturating_sub(rules.within))
+    );
     shown(rules, past, p, seen);
 }
 
@@ -494,4 +514,18 @@ fn of_two_spreads_the_wider_is_shown_whichever_is_read_first() {
             matches!(&seen.shapes[..], [Shape::Spread { source, legs }] if *source == wide && legs.len() == 4)
         );
     }
+}
+
+#[test]
+fn more_money_than_a_number_holds_is_said_and_forgotten() {
+    let mut shapes = Shapes::new(RULES);
+    shapes.pay(paid(1, 0, 1, u128::MAX)).unwrap();
+    shapes.pay(paid(50, 0, 1, 7)).unwrap();
+    let both = shapes.look(paid(60, 0, 2, 1)).unwrap().payer.0;
+    assert_eq!((both.total, both.largest), (u128::MAX, u128::MAX));
+    let later = shapes.look(paid(120, 0, 2, 1)).unwrap().payer.0;
+    assert_eq!(
+        (later.total, later.largest, later.times),
+        (7, 7, Some((50, 50)))
+    );
 }

@@ -20,12 +20,31 @@ use crate::{flag, number};
 
 /// The columns `--figures` prints after the line: loops by their number of
 /// payments; spreads, the accounts the widest goes through and those of all
-/// of them; payers of the gathering; what payer and payee paid and received
-/// before, in payments and in parties; whether nothing was cut short.
+/// of them; payers of the gathering; how long ago the payer last paid this
+/// payee; then those of [`SIDE`] for each of [`SIDES`]; and whether nothing
+/// was cut short.
 const FIGURES: &str = "line,loops_2,loops_3,loops_4,loops_5,loops_6,loops_7,loops_8,\
-spreads,spread_widest,spread_through,gathered,\
-payer_paid,payer_paid_to,payer_received,payer_received_from,\
-payee_paid,payee_paid_to,payee_received,payee_received_from,whole";
+spreads,spread_widest,spread_through,gathered,last_paid_ago";
+
+/// What was paid and received before, by either.
+const SIDES: [&str; 4] = [
+    "payer_paid",
+    "payer_received",
+    "payee_paid",
+    "payee_received",
+];
+
+/// In how many payments and with how many parties; how much together and at
+/// most, in this payment's currency; and how long ago first and last, or
+/// nothing if never.
+const SIDE: [&str; 6] = [
+    "",
+    "_parties",
+    "_total",
+    "_largest",
+    "_first_ago",
+    "_last_ago",
+];
 
 /// The most bytes a line has.
 const LONGEST_LINE: u64 = 1 << 12;
@@ -162,7 +181,14 @@ fn figures(mut shapes: Shapes, payments: impl Iterator<Item = Read>) -> Result<(
     let mut out = BufWriter::new(io::stdout().lock());
     let failed = |e: io::Error| format!("writing figures: {e}");
     let longest = shapes.rules().longest_loop;
-    writeln!(out, "{FIGURES}").map_err(failed)?;
+    write!(out, "{FIGURES}").map_err(failed)?;
+    for (side, figure) in SIDES
+        .iter()
+        .flat_map(|side| SIDE.map(|figure| (side, figure)))
+    {
+        write!(out, ",{side}{figure}").map_err(failed)?;
+    }
+    writeln!(out, ",whole").map_err(failed)?;
     for payment in payments {
         let (at, payment) = payment?;
         let seen = answer(&mut shapes, at, payment)?;
@@ -176,10 +202,20 @@ fn figures(mut shapes: Shapes, payments: impl Iterator<Item = Read>) -> Result<(
             seen.spreads.iter().sum(),
             seen.gathered,
         ];
-        let sides = [seen.payer.0, seen.payer.1, seen.payee.0, seen.payee.1];
-        let sides = sides.iter().flat_map(|t| [t.payments, t.parties]);
-        for figure in spread.into_iter().chain(sides) {
+        for figure in spread {
             write!(out, ",{figure}").map_err(failed)?;
+        }
+        let ago = |time: Option<u64>| time.map(|time| (payment.time - time).to_string());
+        write!(out, ",{}", ago(seen.last_paid).unwrap_or_default()).map_err(failed)?;
+        for t in [seen.payer.0, seen.payer.1, seen.payee.0, seen.payee.1] {
+            let (first, last) = (ago(t.times.map(|t| t.0)), ago(t.times.map(|t| t.1)));
+            let (first, last) = (first.unwrap_or_default(), last.unwrap_or_default());
+            let (payments, parties, total, largest) = (t.payments, t.parties, t.total, t.largest);
+            write!(
+                out,
+                ",{payments},{parties},{total},{largest},{first},{last}"
+            )
+            .map_err(failed)?;
         }
         writeln!(out, ",{}", u8::from(whole(&seen, longest))).map_err(failed)?;
     }

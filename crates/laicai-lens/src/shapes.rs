@@ -99,6 +99,13 @@ pub struct Traffic {
     pub payments: usize,
     /// How many different accounts were at the other end.
     pub parties: usize,
+    /// How much together, in the currency of the payment asked about;
+    /// `u128::MAX` if it is more than that.
+    pub total: u128,
+    /// The largest of them in that currency, or 0.
+    pub largest: u128,
+    /// When the first and the latest were, in any currency.
+    pub times: Option<(u64, u64)>,
 }
 
 /// What was found for one payment.
@@ -122,6 +129,8 @@ pub struct Seen {
     pub payer: (Traffic, Traffic),
     /// The same for the payee.
     pub payee: (Traffic, Traffic),
+    /// When this payer last paid this payee.
+    pub last_paid: Option<u64>,
     /// Whether everything older than the window had been left out of the
     /// four [`Traffic`] figures.
     pub traffic_whole: bool,
@@ -162,6 +171,20 @@ struct Side {
     /// How many were taken off the front.
     gone: u64,
     parties: usize,
+    /// What they come to in each currency, in the currencies' order.
+    purses: Vec<Purse>,
+}
+
+/// The money of one currency on a [`Side`].
+#[derive(Clone, Debug, Default)]
+struct Purse {
+    currency: u32,
+    payments: usize,
+    /// Their sum, and how often it went past what a number holds.
+    total: u128,
+    over: u64,
+    /// By number, each payment that is larger than all after it.
+    largest: VecDeque<(u64, u128)>,
 }
 
 impl Side {
@@ -208,10 +231,78 @@ impl Side {
             .take_while(move |e| e.time >= from)
     }
 
-    fn traffic(&self) -> Traffic {
+    fn push(&mut self, entry: Entry) {
+        let at = self
+            .purses
+            .binary_search_by_key(&entry.currency, |p| p.currency);
+        let at = at.unwrap_or_else(|at| {
+            let currency = entry.currency;
+            self.purses.insert(
+                at,
+                Purse {
+                    currency,
+                    ..Purse::default()
+                },
+            );
+            at
+        });
+        let purse = &mut self.purses[at];
+        let (total, over) = purse.total.overflowing_add(entry.amount);
+        purse.total = total;
+        purse.over += u64::from(over);
+        purse.payments += 1;
+        while purse
+            .largest
+            .back()
+            .is_some_and(|(_, amount)| *amount <= entry.amount)
+        {
+            purse.largest.pop_back();
+        }
+        purse.largest.push_back((entry.number, entry.amount));
+        self.entries.push_back(entry);
+    }
+
+    /// Takes off the first if it is from before `oldest`.
+    fn pop_before(&mut self, oldest: u64) -> Option<Entry> {
+        let entry = *self.entries.front().filter(|e| e.time < oldest)?;
+        self.entries.pop_front();
+        self.gone += 1;
+        self.parties -= usize::from(!entry.followed);
+        let at = self
+            .purses
+            .binary_search_by_key(&entry.currency, |p| p.currency);
+        if let Ok(at) = at {
+            let purse = &mut self.purses[at];
+            let (total, under) = purse.total.overflowing_sub(entry.amount);
+            purse.total = total;
+            purse.over -= u64::from(under);
+            purse.payments -= 1;
+            if purse
+                .largest
+                .front()
+                .is_some_and(|(number, _)| *number == entry.number)
+            {
+                purse.largest.pop_front();
+            }
+            if purse.payments == 0 {
+                self.purses.remove(at);
+            }
+        }
+        Some(entry)
+    }
+
+    fn traffic(&self, currency: u32) -> Traffic {
+        let purse = self.purses.binary_search_by_key(&currency, |p| p.currency);
+        let purse = purse.ok().map(|at| &self.purses[at]);
+        let ends = self.entries.front().zip(self.entries.back());
         Traffic {
             payments: self.entries.len(),
             parties: self.parties,
+            total: purse.map_or(0, |p| if p.over > 0 { u128::MAX } else { p.total }),
+            largest: purse
+                .and_then(|p| p.largest.front())
+                .map_or(0, |(_, amount)| *amount),
+            times: ends.map(|(first, last)| (first.time, last.time)),
         }
     }
 }
@@ -223,8 +314,8 @@ struct Account {
 }
 
 impl Account {
-    fn traffic(&self) -> (Traffic, Traffic) {
-        (self.paid.traffic(), self.received.traffic())
+    fn traffic(&self, currency: u32) -> (Traffic, Traffic) {
+        (self.paid.traffic(currency), self.received.traffic(currency))
     }
 }
 
@@ -434,8 +525,13 @@ impl Shapes {
             ..Seen::default()
         };
         seen.traffic_whole = self.forget(payment);
-        seen.payer = self.account(payment.from).traffic();
-        seen.payee = self.account(payment.to).traffic();
+        seen.payer = self.account(payment.from).traffic(payment.currency);
+        seen.payee = self.account(payment.to).traffic(payment.currency);
+        let oldest = payment.time.saturating_sub(self.rules.within);
+        let last = self
+            .pair(payment.from, payment.to)
+            .map(|latest| latest.time);
+        seen.last_paid = last.filter(|time| *time >= oldest);
         if payment.from != payment.to {
             self.loops(payment, &mut seen);
             self.spreads(payment, &mut seen);
@@ -489,13 +585,13 @@ impl Shapes {
         let known = before.is_some_and(|b| paid.follow(b.paid_at));
         paid.parties += usize::from(!known);
         let paid_at = paid.next_at();
-        paid.entries.push_back(entry);
+        paid.push(entry);
         entry.peer = payment.from;
         let received = &mut self.account_mut(payment.to).received;
         let known = before.is_some_and(|b| received.follow(b.received_at));
         received.parties += usize::from(!known);
         let received_at = received.next_at();
-        received.entries.push_back(entry);
+        received.push(entry);
         self.pairs[part].insert(
             key,
             Latest {
@@ -539,14 +635,10 @@ impl Shapes {
 
     fn drop_paid(&mut self, account: u32, oldest: u64, most: usize) -> bool {
         for _ in 0..most {
-            let side = &mut self.account_mut(account).paid;
-            let Some(entry) = side.entries.front().copied().filter(|e| e.time < oldest) else {
+            let Some(entry) = self.account_mut(account).paid.pop_before(oldest) else {
                 return true;
             };
-            side.entries.pop_front();
-            side.gone += 1;
             if !entry.followed {
-                side.parties -= 1;
                 let (part, key) = pair(account, entry.peer);
                 self.pairs[part].remove(&key);
             }
@@ -558,12 +650,9 @@ impl Shapes {
     fn drop_received(&mut self, account: u32, oldest: u64, most: usize) -> bool {
         let side = &mut self.account_mut(account).received;
         for _ in 0..most {
-            let Some(entry) = side.entries.front().filter(|e| e.time < oldest) else {
+            if side.pop_before(oldest).is_none() {
                 return true;
-            };
-            side.parties -= usize::from(!entry.followed);
-            side.entries.pop_front();
-            side.gone += 1;
+            }
         }
         side.entries.front().is_none_or(|e| e.time >= oldest)
     }

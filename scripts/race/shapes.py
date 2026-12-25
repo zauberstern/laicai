@@ -46,7 +46,8 @@ WINDOWS = {"paper": (DAY, 6 * HOUR), "long": (4 * DAY, 4 * DAY)}
 
 
 def data(name):
-    return np.load(WORK / f"{name}.npz")
+    # All of it at once: numpy would read a column from the disk at every use.
+    return dict(np.load(WORK / f"{name}.npz"))
 
 
 def prepare(name, source):

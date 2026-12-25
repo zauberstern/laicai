@@ -60,6 +60,15 @@ fn figures_are_printed_for_every_payment() {
     };
     assert_eq!((of(3, "line"), of(3, "loops_3")), ("4", "1"));
     assert_eq!((of(4, "payee_received"), of(4, "payee_paid")), ("1", "1"));
+    assert_eq!(
+        (of(4, "payee_paid_total"), of(4, "payee_paid_last_ago")),
+        ("900", "30")
+    );
+    assert_eq!(
+        (of(4, "payer_paid"), of(4, "payer_paid_last_ago")),
+        ("0", "")
+    );
+    assert_eq!(of(4, "last_paid_ago"), "");
 }
 
 #[test]
