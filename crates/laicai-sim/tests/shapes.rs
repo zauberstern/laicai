@@ -751,6 +751,10 @@ fn what_was_booked_before_the_statements_went_on_is_still_seen() {
     let both = [kiosk, onwards];
     statements_and_the_queue(&both[..1], &both);
     statements_and_the_queue(&both, &both);
+    // Many banks list the newest first.
+    let [kiosk, onwards] = both;
+    let both = [onwards, kiosk];
+    statements_and_the_queue(&both, &both);
 }
 
 /// Two payments from the holding are booked while the statements are

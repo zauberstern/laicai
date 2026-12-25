@@ -914,8 +914,8 @@ uses one core for everything.
 
 **The data.** IBM's AMLworld, HI-Small and LI-Small: 5.1 and 6.9 million
 invented payments, of which one in 981 and one in 1,942 is labelled as
-laundering (CDLA-Sharing-1.0). And one day of real stablecoin payments on
-Ethereum, 961,710 of them, which have no labels and are here for speed. None
+laundering (CDLA-Sharing-1.0). And two days of real stablecoin payments on
+Ethereum, 2 and 3 June 2025, 961,710 of them, which have no labels and are here for speed. None
 of it is in the repository.
 
 **The answers.** A plain telling of the rules in Python, with nothing
