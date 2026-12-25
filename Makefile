@@ -1,7 +1,7 @@
 # One name for each thing you might want to check. `make verify` is the
 # whole list; a change is done when it is green.
 
-.PHONY: verify quick fmt lint arch test hooks doc site sim gates audit bench demo reproduce tables
+.PHONY: verify quick fmt lint arch test hooks doc site sim gates audit bench demo reproduce tables gym
 
 verify: fmt lint arch hooks test doc site sim gates audit
 	@echo "verify: every gate green"
@@ -37,6 +37,10 @@ tables: ## the DuckDB extension, a crate outside the workspace; not part of veri
 	@cd extensions/duckdb && out=$$(cargo clippy --all-targets --quiet 2>&1); \
 	  if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
 	cd extensions/duckdb && cargo test --quiet
+
+gym:    ## the Python side of `laicai gym`; not part of verify. PYTHON names an interpreter with pytest and numpy
+	cargo build --release --quiet -p laicai
+	cd extensions/gym && LAICAI=$(CURDIR)/target/release/laicai PYTHONPATH=. $(or $(PYTHON),python3) -m pytest -q tests
 
 sim:    ## a thousand seeds of the deterministic simulator
 	scripts/sim.sh 1000

@@ -13,6 +13,10 @@
 //!   and units the other, in one linked chain that the book takes whole or
 //!   not at all.
 //!
+//! A third part, [`gym`], is a place to train agents: recorded days of
+//! other people's orders played through a [`Venue`], with agents trading
+//! among them.
+//!
 //! There is no second store. Everything the order book needs is on the
 //! reservations themselves, so a book replayed from its journal gives the
 //! order book back ([`Venue::rebuild`]), and the two cannot disagree after
@@ -22,6 +26,7 @@
 //! an argument, there is no randomness, and every collection that is walked
 //! is ordered.
 
+pub mod gym;
 pub mod orders;
 pub mod venue;
 
