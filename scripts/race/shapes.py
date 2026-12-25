@@ -34,6 +34,7 @@ WORK = pathlib.Path(os.environ.get("LAICAI_SHAPES_DIR", ROOT / "target/race-shap
 LAICAI = ROOT / "target/release/laicai"
 HOUR, DAY = 3600, 86400
 STRETCH = 20_000
+CORES = len(os.sched_getaffinity(0))
 # Where the first round's stretch ends, how far the next is, and the windows in seconds.
 RACES = {
     "hi": (1_200_000, 250_000, DAY, 6 * HOUR),
@@ -290,7 +291,7 @@ class Detection:
         stop = lightgbm.Dataset(seen[self.stop], y[self.train : self.tune][self.stop], weight=self.stop_weight,
                                 reference=train)
         return lightgbm.train(
-            {"objective": "binary", "metric": "average_precision", "verbosity": -1, "num_threads": 4, "seed": seed,
+            {"objective": "binary", "metric": "average_precision", "verbosity": -1, "num_threads": CORES, "seed": seed,
              "bagging_fraction": 0.8, "bagging_freq": 1, **setting}, train, 1000, valid_sets=[stop],
             callbacks=[lightgbm.early_stopping(50, verbose=False)])
 
@@ -303,7 +304,7 @@ class Detection:
             seen = take(slice(self.train, self.tune))
             for setting in range(len(self.settings)):
                 model = self.fit(take, setting, 0, seen)
-                says = model.predict(seen, num_threads=4)
+                says = model.predict(seen, num_threads=CORES)
                 row = {"data": self.name, "arm": arm, "setting": setting, "ap": average_precision_score(y, says),
                        "f1": best_f1(says, y)[0], "trees": model.best_iteration}
                 with open(WORK / "tune.jsonl", "a") as out:
@@ -329,8 +330,8 @@ class Detection:
             last = take(slice(self.tune, None))
             for seed in range(5):
                 model = self.fit(take, best["setting"], seed, seen)
-                _, threshold = best_f1(model.predict(seen, num_threads=4), self.y[self.train : self.tune])
-                says = model.predict(last, num_threads=4)
+                _, threshold = best_f1(model.predict(seen, num_threads=CORES), self.y[self.train : self.tune])
+                says = model.predict(last, num_threads=CORES)
                 said.setdefault(side, []).append(says >= threshold)
                 rows.append({"data": self.name, "side": side, "arm": best["arm"], "setting": best["setting"],
                              "seed": seed, "ap": average_precision_score(y, says), "f1": f1(says >= threshold, y)})
