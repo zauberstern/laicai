@@ -235,8 +235,8 @@ impl PagedBook {
     fn movements(&self) -> Result<impl Iterator<Item = Result<Row, StoreError>>, StoreError> {
         let mut memory: Vec<Row> = Vec::new();
         for stretch in self.stretches() {
-            for (at, p) in stretch.postings(self.book.names()).enumerate() {
-                let before = stretch.before_movement(at);
+            for at in 0..stretch.moved() {
+                let (p, before) = stretch.movement(stretch.mover(at), self.book.names());
                 for (account, before) in [p.debit, p.credit].into_iter().zip(before) {
                     let place = stretch.base + at as u64;
                     memory.push(run::movement_row(account, place, &p, before).to_vec());

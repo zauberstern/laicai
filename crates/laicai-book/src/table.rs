@@ -15,7 +15,7 @@ use std::ops::{Index as At, IndexMut as AtMut};
 use std::sync::Mutex;
 
 /// Rows in a block, once there are that many.
-const BLOCK: usize = 1 << 10;
+const BLOCK: usize = 1 << 12;
 /// Rows in the first block. Those after it double until they are full size.
 const FIRST: usize = 1 << 4;
 /// Blocks smaller than [`BLOCK`].

@@ -890,14 +890,16 @@ impl Book {
         book.accounts = Accounts::ordered(accounts, hands);
         book.expiries = open.iter().filter_map(due).collect();
         book.recent.base = recorded;
-        book.hold(open);
         book.track();
+        book.hold(open);
         book
     }
 
-    /// Starts noting which accounts change.
+    /// Starts noting what will go to the disk: which accounts change, and
+    /// what those of each transfer are called. Nothing has happened yet.
     pub(crate) fn track(&mut self) {
         if self.accounts.touched.is_none() {
+            self.recent.spell();
             self.accounts.touched = Some(Vec::new());
             self.accounts.stretch += 1;
         }
@@ -917,7 +919,7 @@ impl Book {
         accounts.stretch += 1;
         self.recent.accounts = touched
             .into_iter()
-            .map(|at| (narrow(at), accounts.rows[at].account.clone()))
+            .map(|at| accounts.rows[at].account.clone())
             .collect();
         self.recent.ended = true;
         let next = self.recent.next();
@@ -1058,7 +1060,7 @@ impl Book {
             .flatten()
             .find_map(|s| {
                 let at = usize::try_from(place.checked_sub(s.base)?).ok()?;
-                (at < s.moved()).then(|| (s.movement(at, &self.accounts), s.before_movement(at)))
+                (at < s.moved()).then(|| s.movement(s.mover(at), &self.accounts))
             })
     }
 

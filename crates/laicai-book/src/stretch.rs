@@ -12,8 +12,6 @@
 //! whole beside them. Whoever asks is given the whole thing, put together
 //! again ([`Segment::settled_at`], [`Segment::movement`]).
 
-use std::collections::HashMap;
-
 use laicai_core::{AccountId, TransferId};
 
 use crate::book::Posting;
@@ -31,6 +29,23 @@ pub(crate) struct Settled {
 /// What an account is called, given the number of its row.
 pub(crate) trait Names {
     fn name(&self, row: u32) -> (AccountId, Ledger);
+}
+
+/// For a stretch that is to go to the disk and has its names itself.
+pub(crate) struct Spelled;
+
+impl Names for Spelled {
+    fn name(&self, _: u32) -> (AccountId, Ledger) {
+        unreachable!("the stretch has them spelled out")
+    }
+}
+
+/// Between whom a transfer is, and in what.
+#[derive(Clone, Copy, Debug)]
+struct Parties {
+    debit: AccountId,
+    credit: AccountId,
+    ledger: Ledger,
 }
 
 /// What a transfer did, and what became of it.
@@ -130,10 +145,12 @@ pub(crate) struct Segment {
     pub(crate) base: u64,
     /// The movements, in order, by the rows of their transfers.
     history: Rows<u32>,
+    /// The parties of every transfer spelled out, if it is to be written to
+    /// the disk, which is done without the book.
+    spelled: Option<Rows<Parties>>,
     /// Once nothing is added any more: the accounts that changed, in no
-    /// order, with their rows and what they had become. A stretch can then
-    /// be written without the book.
-    pub(crate) accounts: Vec<(u32, Account)>,
+    /// order, and what they had become.
+    pub(crate) accounts: Vec<Account>,
     /// Whether it has ended. What was open then has moved on to the next.
     pub(crate) ended: bool,
 }
@@ -164,8 +181,16 @@ impl Segment {
         Segment {
             index: self.index.another(self.rows.len()),
             base: self.recorded(),
+            spelled: self.spelled.as_ref().map(|_| Rows::default()),
             ..Segment::default()
         }
+    }
+
+    /// Spells out the parties of every transfer from here on. There are to
+    /// be none yet.
+    pub(crate) fn spell(&mut self) {
+        assert!(self.rows.len() == 0, "all of them are spelled or none");
+        self.spelled = Some(Rows::default());
     }
 
     /// How many transfers it has.
@@ -222,6 +247,13 @@ impl Segment {
         if kind.moves() {
             self.history.push(narrow(at));
         }
+        if let Some(spelled) = &mut self.spelled {
+            spelled.push(Parties {
+                debit: transfer.debit,
+                credit: transfer.credit,
+                ledger: transfer.ledger,
+            });
+        }
         let amount = u64::try_from(transfer.amount).ok();
         let fits = transfer.timeout == 0 && !(kind.moves() && transfer.user_data != 0);
         let mut row = Row {
@@ -275,6 +307,9 @@ impl Segment {
         if row.form == Form::Whole {
             self.whole.pop();
         }
+        if let Some(spelled) = &mut self.spelled {
+            spelled.pop();
+        }
         self.rows.pop();
         self.index.remove(self.hash(row.id), at);
         taken
@@ -315,6 +350,25 @@ impl Segment {
             .map_or(row.amount.into(), |whole| whole.transfer.amount)
     }
 
+    /// The accounts a transfer is between, in a stretch that is to go to the
+    /// disk.
+    pub(crate) fn between(&self, at: usize) -> [AccountId; 2] {
+        let Parties { debit, credit, .. } = self.spelled(at, &Spelled);
+        [debit, credit]
+    }
+
+    fn spelled(&self, at: usize, names: &impl Names) -> Parties {
+        if let Some(spelled) = &self.spelled {
+            return spelled[at];
+        }
+        let [(debit, ledger), (credit, _)] = self.parties_at(at).map(|row| names.name(row));
+        Parties {
+            debit,
+            credit,
+            ledger,
+        }
+    }
+
     pub(crate) fn parties_at(&self, at: usize) -> [u32; 2] {
         self.parties(&self.rows[at])
     }
@@ -335,7 +389,11 @@ impl Segment {
             let transfer = transfer.clone();
             return Settled { transfer, state };
         }
-        let [(debit, ledger), (credit, _)] = self.parties(row).map(|row| names.name(row));
+        let Parties {
+            debit,
+            credit,
+            ledger,
+        } = self.spelled(at, names);
         let user_data = if row.kind.moves() {
             0
         } else {
@@ -364,25 +422,27 @@ impl Segment {
         Settled { transfer, state }
     }
 
-    /// The movement that many after its first.
-    pub(crate) fn movement(&self, at: usize, names: &impl Names) -> Posting {
-        let at = wide(self.history[at]);
+    /// The row of the transfer that made the movement that many after its
+    /// first.
+    pub(crate) fn mover(&self, at: usize) -> usize {
+        wide(self.history[at])
+    }
+
+    /// The movement the transfer in this row made, and one more than the
+    /// place of the one before it for its debit account and its credit
+    /// account.
+    pub(crate) fn movement(&self, at: usize, names: &impl Names) -> (Posting, [u64; 2]) {
         let row = &self.rows[at];
-        let [debit, credit] = self.parties(row).map(|row| names.name(row).0);
-        Posting {
+        let Parties { debit, credit, .. } = self.spelled(at, names);
+        let posting = Posting {
             transfer: row.id,
             debit,
             credit,
             amount: self.amount(at),
             effective: row.effective,
             timestamp: row.timestamp,
-        }
-    }
-
-    /// One more than the place of the movement before that one, for its
-    /// debit account and its credit account.
-    pub(crate) fn before_movement(&self, at: usize) -> [u64; 2] {
-        self.before(&self.rows[wide(self.history[at])])
+        };
+        (posting, self.before(row))
     }
 
     /// Its movements, in order.
@@ -390,7 +450,7 @@ impl Segment {
         &'a self,
         names: &'a impl Names,
     ) -> impl ExactSizeIterator<Item = Posting> {
-        (0..self.moved()).map(|at| self.movement(at, names))
+        (0..self.moved()).map(|at| self.movement(self.mover(at), names).0)
     }
 
     /// Its transfers, in the order they came.
@@ -408,24 +468,6 @@ impl Segment {
     pub(crate) fn open<'a>(&'a self, names: &'a impl Names) -> impl Iterator<Item = Transfer> {
         let open = (0..self.len()).filter(|at| self.is_open(*at));
         open.map(|at| self.settled_at(at, names).transfer)
-    }
-
-    /// What the accounts that changed in it are called.
-    pub(crate) fn names(&self) -> Named {
-        let name = |(row, a): &(u32, Account)| (*row, (a.id, a.ledger));
-        Named(self.accounts.iter().map(name).collect())
-    }
-}
-
-/// What the accounts of an ended stretch are called. It is only looked into,
-/// never walked. Every account a transfer of the stretch names is in it,
-/// since every transfer changes both of its accounts, but for reservations
-/// that have moved on.
-pub(crate) struct Named(HashMap<u32, (AccountId, Ledger)>);
-
-impl Names for Named {
-    fn name(&self, row: u32) -> (AccountId, Ledger) {
-        self.0[&row]
     }
 }
 

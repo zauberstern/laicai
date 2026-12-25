@@ -23,7 +23,7 @@ use super::tree::{
 use crate::book::Posting;
 use crate::model::{Account, AccountFlags, Ledger, PendingState, Transfer, TransferFlags};
 use crate::packed::{Field, Layout, Per};
-use crate::stretch::{Named, Segment, Settled};
+use crate::stretch::{Segment, Settled, Spelled, narrow as row_number, wide};
 use crate::table::shared;
 
 /// Transfers by identifier.
@@ -446,7 +446,8 @@ enum Source {
 enum Order {
     Start(Table),
     Transfers(Vec<Settled>),
-    Movements(Vec<(AccountId, usize)>, Named),
+    /// With each its place in the stretch and the row of its transfer.
+    Movements(Vec<(AccountId, u32, u32)>),
     Accounts(Vec<Account>),
 }
 
@@ -518,24 +519,25 @@ impl Job {
 fn write_frozen(segment: &Segment, order: &mut Order, rows: &mut u64, writer: &mut Writer) -> bool {
     match order {
         Order::Start(Table::Transfers) => {
-            let mut all: Vec<Settled> = segment.settled(&segment.names()).collect();
+            let mut all: Vec<Settled> = segment.settled(&Spelled).collect();
             all.sort_unstable_by_key(|s| Reverse(s.transfer.id));
             *order = Order::Transfers(all);
             false
         }
         Order::Start(Table::Movements) => {
-            let names = segment.names();
-            let postings = segment.postings(&names).enumerate();
-            let mut threads: Vec<(AccountId, usize)> = postings
-                .flat_map(|(at, p)| [(p.debit, at), (p.credit, at)])
-                .collect();
+            let mut threads: Vec<(AccountId, u32, u32)> = Vec::with_capacity(2 * segment.moved());
+            for at in 0..segment.moved() {
+                let by = segment.mover(at);
+                let [debit, credit] = segment.between(by);
+                let (at, by) = (row_number(at), row_number(by));
+                threads.extend([(debit, at, by), (credit, at, by)]);
+            }
             threads.sort_unstable_by(|a, b| b.cmp(a));
-            *order = Order::Movements(threads, names);
+            *order = Order::Movements(threads);
             false
         }
         Order::Start(Table::Accounts) => {
-            let accounts = segment.accounts.iter();
-            let mut all: Vec<Account> = accounts.map(|(_, a)| a.clone()).collect();
+            let mut all = segment.accounts.clone();
             all.sort_unstable_by_key(|a| Reverse(a.id));
             *order = Order::Accounts(all);
             false
@@ -546,11 +548,12 @@ fn write_frozen(segment: &Segment, order: &mut Order, rows: &mut u64, writer: &m
             }
             all.is_empty()
         }
-        Order::Movements(all, names) => {
-            for (account, at) in taken(all, rows) {
-                let posting = segment.movement(at, names);
-                let before = segment.before_movement(at)[usize::from(posting.credit == account)];
-                let row = movement_row(account, segment.base + at as u64, &posting, before);
+        Order::Movements(all) => {
+            for (account, at, by) in taken(all, rows) {
+                let (posting, before) = segment.movement(wide(by), &Spelled);
+                let before = before[usize::from(posting.credit == account)];
+                let place = segment.base + u64::from(at);
+                let row = movement_row(account, place, &posting, before);
                 writer.push(Table::Movements, &row);
             }
             all.is_empty()
