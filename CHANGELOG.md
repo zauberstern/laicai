@@ -22,6 +22,19 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   orders that the search for the change never saw. What it answers and
   writes is the same to the byte. `scripts/faster.py` is the judge that
   decided what to keep.
+- `laicai market` runs several instruments at once: `--venue` and
+  `--journal` once for each, and `instrument` on every line of orders.
+  `--writers` says how many threads, one for each core if it is not
+  given. Answers come in the sequence of the lines, and journals are the
+  same to the byte whatever the number.
+- Nobody has an instrument of their own on that floor: orders are taken a
+  round at a time and the longest pile goes to the first free thread
+  ([0043](docs/decisions/0043-the-longest-queue-goes-to-the-first-free-thread.md)).
+  On four days of Hyperliquid's own perpetuals, where a few contracts are
+  most of the day, four threads are 1.49 times what they were with the
+  instruments dealt out by number, and went from behind `exchange-core`
+  to 1.09 times its default configuration
+  ([benchmarks](docs/BENCHMARKS.md#when-a-few-instruments-are-most-of-the-day)).
 - `laicai market`: a continuous market in one instrument, settled in the
   book. An order that waits is one open reservation and is kept nowhere
   else, so a restart reads the order book back from the journal. Price

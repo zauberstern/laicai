@@ -61,6 +61,9 @@ trades into a digest (`src/lib.rs`), and `run.py` stops if two digests
 differ. A trader is given money in each instrument they come to before
 the clock starts. `--writers 4` gives each of four threads its share of the
 instruments, for the engines whose instruments share nothing.
+`laicai-floor` is laicai's settled market with no instrument tied to a
+thread: `--round N` orders are taken at a time, 65,536 if it is not said,
+and the longest pile goes to the first free thread.
 
 ## Two versions of laicai
 
