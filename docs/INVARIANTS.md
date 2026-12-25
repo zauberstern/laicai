@@ -192,6 +192,119 @@ would, each with the grant and the policy deciding; refused one, it is
 refused.
 `sim`: `the_first_screen_is_its_parts_side_by_side_and_no_more_than_them`
 
+**P8. A reviewer is told which shapes a payment would complete, and an
+agent never is.**\* When a person looks at a capital call or a fee that
+waits, the gateway lays out the client's own payments of the window and
+looks for three shapes the new payment would be the last part of: money
+that comes back to where it started, one source that reaches the same
+account by several ways, and several smaller payments in that this one
+passes on. The reviewers are shown the payments that make the shape.
+Nothing is refused for it and nobody is accused of anything: the approval
+has to say that they looked. It counts for what the queue last listed to
+that person and nothing else, so a payment proposed after they looked and
+before they decide has them look again, whoever else has seen it. What they
+were shown is logged with the decision.
+
+It is looked for twice: among what the book had when the proposal was
+reserved, and among what it has now with the client's other waiting calls.
+So neither a later booking nor a restart takes back what was found, and two
+halves of a spread proposed together are seen together. A call counts as
+paid to every account its documents name, before it is booked and after.
+The shortest loop and the widest spread are shown, `others_like_it` says
+how many more there are, and all of it is done again with only the payments
+in this one's currency that are at least about a tenth of it, so that a
+cent sent round hides nothing. The window is the day of the latest line on
+the client's statements when the proposal was reserved, the thirty days
+before it, and all that came since. Of a payment that came through the
+queue the day is the proposer's word, who also chooses when to propose. So
+it is in the window if it was booked, or is dated, or the statements next
+went on, in it; and there what came in counts as first of all and what went
+out as last. Statements have no hours: of one day, what came in is taken
+first and what went out last. A gathering is the latest payments in that
+cover this one, so there it matters which are the latest: all of the day on
+which they cover it count. For loops and gatherings the client is one party
+whatever the bank; for spreads their banks are what the money goes through.
+A line that has the client's name or account in it, beside anything else,
+may be a transfer or somebody's payment, and of two others that a line
+names one has paid it. Such a line, and money that came through the queue,
+can make a gathering and never hides one: it is counted beside the others
+and covers nothing by itself.
+
+Nothing is worked out when the agent proposes. Its answer, the receipt with
+it, what it can hash and how much the log grows are the same whether there
+is a shape or not.
+
+What is not seen, and how a reviewer knows: where no document says where a
+call is to be paid, `loops_not_looked_for` says so; where more was booked
+than is read, `all_payments_read` is false and the approval has to say that
+they looked; statement lines without a counterparty are counted in
+`payments_that_name_nobody`. Whoever a statement names in words and not by
+an account number is not matched with the account a notice names; a line
+that names two accounts of others counts as paid by, or to, each. The source
+of a spread has to have paid each of the client's banks itself: money that
+came in at one and was moved to the other by the client is no spread. Several
+payments are not added up: what came in and leaves again in two halves is
+no gathering, waiting together or not. And an agent that keeps proposing
+can keep a reviewer looking again; whoever grants it can take that back. A loop
+back to a holding on file is left out, since calling again what was sent
+back is what such holdings do. Of a fee nobody says who is paid, so only
+what it gathers is looked for. Who is who comes from the office file as it
+is now. And only the client's own payments are looked at: a loop through
+accounts of others that never touches the client's statements is not there
+to be seen.
+`sim`: `a_reviewer_sees_which_payments_a_shape_is_made_of`,
+`money_that_would_come_back_to_a_stranger_is_a_loop`,
+`a_holding_that_calls_again_what_it_sent_back_is_not_a_loop`,
+`one_source_through_both_banks_to_one_account_is_a_spread`,
+`a_booked_call_is_one_of_the_payments_and_a_declined_one_is_not`,
+`two_calls_that_wait_together_show_the_shape_they_make_together`,
+`a_booked_call_counts_as_paid_to_where_its_notice_said`,
+`a_cent_that_goes_round_hides_nothing`,
+`a_smaller_loop_in_any_currency_does_not_hide_a_larger_one`,
+`an_approval_counts_for_the_shape_that_was_listed_and_no_other`,
+`what_was_booked_before_the_statements_went_on_is_still_seen`,
+`money_passed_on_the_same_day_is_followed_in_whatever_order_the_file_has_it`,
+`an_account_beside_others_in_a_line_is_found`,
+`a_payer_who_names_the_clients_account_is_still_the_payer`,
+`an_account_that_begins_as_another_does_is_not_that_one`,
+`no_two_decisions_have_a_salt_that_can_be_guessed`,
+`payments_long_before_the_latest_make_no_shape`,
+`the_window_is_thirty_whole_days_before_the_latest_statement_line`,
+`a_booked_call_dated_far_off_hides_nothing`,
+`the_agent_is_told_nothing_of_a_shape`,
+`a_payment_that_completes_a_shape_is_approved_as_reviewed_or_not_at_all`,
+`what_was_found_stays_when_later_payments_are_booked`,
+`a_call_with_no_document_says_that_no_loop_was_looked_for`,
+`what_was_not_read_is_said_and_has_to_be_looked_at`,
+`payments_that_name_nobody_are_counted_for_the_reviewer`,
+`the_clients_own_account_is_theirs_however_it_is_written`,
+`an_account_in_a_line_is_found_however_it_is_written`,
+`money_in_at_one_bank_and_out_at_another_is_followed`,
+`holdings_that_share_an_account_are_one`,
+`holdings_joined_by_a_third_are_one`,
+`a_long_shape_is_shown_by_its_latest_payments` · `wire`:
+`what_was_not_read_is_owned_up_to`,
+`what_a_book_had_more_of_is_not_called_whole`,
+`a_salt_takes_the_secret_the_client_and_the_place` · `sim`
+
+**P8a. Shapes are counted, not estimated, and only from what came
+before.** For every payment, loops of up to eight payments, spreads and
+gatherings are those an exhaustive search of the window finds. The work
+for one payment is bounded, and where the bound was met the answer says
+so: what it counts is there, and there may be more. A payment dated
+before the last one is refused.
+`lens`: `every_answer_is_the_one_the_rules_told_plainly_give`,
+`a_short_answer_says_so_and_never_too_much`,
+`a_busy_account_costs_no_more_than_the_rules_allow_and_the_answer_says_so`,
+`what_is_too_much_to_forget_at_once_is_said_and_forgotten_in_time`,
+`a_payment_from_before_the_last_is_not_taken`, `asking_adds_nothing`,
+`a_spread_from_a_source_that_pays_thousands_is_shown_all_the_same`,
+`the_end_of_time_is_not_a_time` ·
+`laicai`: `a_payment_that_closes_a_loop_is_printed_with_the_lines_that_make_it`,
+`a_line_that_cannot_be_read_is_named_and_nothing_after_it_is_answered`,
+`a_line_in_another_encoding_is_named`,
+`a_line_without_end_is_not_read_to_its_end`
+
 ## Isolation
 
 **I1. Value never crosses cells.**

@@ -27,6 +27,8 @@
 //!   no price, as two bounds the true rate lies between.
 //! * [`returns`] measures performance, time-weighted and money-weighted,
 //!   with its rounding error bounded, and accounts for restatements.
+//! * [`shapes`] keeps the payments of a sliding window and says which
+//!   loops, spreads and gatherings the next one completes.
 
 pub mod batch;
 pub mod chain;
@@ -38,6 +40,7 @@ pub mod prices;
 pub mod private;
 pub mod returns;
 mod ring;
+pub mod shapes;
 pub mod slice;
 pub mod view;
 

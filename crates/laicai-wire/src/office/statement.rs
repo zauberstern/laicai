@@ -78,9 +78,7 @@ pub(super) fn transactions(
             }
             _ => return wrong(&line.at, "a line is either `received` or `paid`"),
         };
-        if annotation.counterparty.is_some() || annotation.memo.is_some() {
-            world.annotations.insert(booked, annotation);
-        }
+        world.annotations.insert(booked, annotation);
     }
     Ok(())
 }

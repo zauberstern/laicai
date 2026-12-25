@@ -54,3 +54,4 @@ superseded by a new page, never edited into agreeing with the present.
 | [0047](0047-a-clearing-carries-its-proof.md) | A clearing carries its proof, and is one booking |
 | [0048](0048-an-agent-starts-as-a-rule.md) | An agent starts as a rule, and is kept only if it beats it on the same games |
 | [0049](0049-a-large-clearing-is-several-fair-ones.md) | A large clearing is several chains, each of whole loops |
+| [0050](0050-a-shape-is-shown-to-the-reviewer.md) | The shape a payment completes is shown to its reviewer, and to nobody else |

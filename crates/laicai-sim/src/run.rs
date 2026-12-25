@@ -20,8 +20,8 @@ use std::sync::Arc;
 
 use laicai_book::store::Sizes;
 use laicai_book::store::disk::{MemDisk, MemFiles};
-use laicai_book::{Account, Book, Command, Journal, Ledger, MemStorage, code};
-use laicai_core::{Currency, Digest, InstrumentId, IssuerId, Money, Ppb};
+use laicai_book::{Account, Book, Command, Journal, Ledger, MemStorage, Transfer, code};
+use laicai_core::{Currency, Digest, InstrumentId, IssuerId, Money, Ppb, TransferId};
 use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_gate::{Config, chart};
 use laicai_lens::view::{compute_cell, to_minor};
@@ -31,7 +31,7 @@ use laicai_wire::gateway::MAX_OPEN;
 use laicai_wire::past::{self, Again, Line, Question};
 use laicai_wire::restart::{History, restart};
 use laicai_wire::world::World;
-use laicai_wire::{Filed, Gateway, Keys, Session, Taken, verify_result};
+use laicai_wire::{Annotation, Filed, Gateway, Keys, Session, Taken, verify_result};
 use serde_json::{Value, json};
 
 use crate::camera::Camera;
@@ -139,7 +139,7 @@ struct Sim {
 
 /// Runs `ticks` ticks of seed `seed`.
 pub fn run(seed: u64, ticks: u64) -> Outcome {
-    let (world, setup) = fixture::office();
+    let (world, setup) = office();
     let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, seed);
     let mut gateway = Gateway::new(world, grant, Policy::shipped(), &KEYS);
     let history = Camera::new(seed);
@@ -207,6 +207,40 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
     }
     sim.look_back();
     sim.out
+}
+
+/// The fictional office, and three small payments to the Adlers that
+/// together cover what a call notice asks for, so that every such call
+/// completes a gathering.
+fn office() -> (World, Vec<Command>) {
+    let (mut world, mut setup) = fixture::office();
+    let used = setup.iter().flat_map(|command| match command {
+        Command::CreateTransfers { transfers, .. } => &transfers[..],
+        _ => &[],
+    });
+    let mut id = used.map(|t| t.id.0).max().unwrap_or(0);
+    let money = Ledger::currency(Currency::EUR);
+    let capital = chart::account(ADLER, money, code::CAPITAL, 0);
+    for payer in ["Mieter A", "Mieter B", "Mieter C"] {
+        id += 1;
+        let cash = chart::cash(ADLER, Currency::EUR);
+        let paid = Transfer::new(TransferId(id), capital, cash, 90_000, money, 20_260_601);
+        let command = Command::CreateTransfers {
+            now: world.book.memory().clock(),
+            transfers: vec![paid],
+        };
+        world
+            .book
+            .execute(&command)
+            .expect("all of it is in memory");
+        setup.push(command);
+        let said = Annotation {
+            counterparty: Some(payer.to_owned()),
+            memo: None,
+        };
+        world.annotations.insert(TransferId(id), said);
+    }
+    (world, setup)
 }
 
 impl Sim {
@@ -355,7 +389,7 @@ impl Sim {
                 statement,
             } = given;
             let tool = question.tool.name();
-            let (mut world, _) = fixture::office();
+            let (mut world, _) = office();
             // The office began with the fixture's prices; those that came
             // as files before the answer are in the log.
             past::files_before(self.gateway.archive(), logged, &mut world).expect("they stood");
@@ -1155,6 +1189,14 @@ impl Sim {
         match booking["status"].as_str() {
             Some("reserved") => {
                 self.out.reserved += 1;
+                let brief = self.gateway.show(ADLER, "ben");
+                let brief = brief.iter().find(|b| b["reservation"] == id);
+                if brief.is_none_or(|b| b["completes"]["shapes"][0]["shape"] != "gathering") {
+                    self.violation("a reviewer was not shown the gathering a call completes");
+                }
+                if said.contains("gathering") || said.contains("completes") {
+                    self.violation("an agent was told of a shape");
+                }
                 self.two_for_a_strange_account(id, strange);
             }
             Some("refused") => self.out.refused += 1,
@@ -1191,6 +1233,7 @@ impl Sim {
             self.violation("one person approved a call to a strange account twice");
         }
         if self.rng.chance(50) {
+            self.gateway.show(ADLER, "clara");
             if self
                 .gateway
                 .decide(id, &person("clara"), true, true)
@@ -1502,6 +1545,7 @@ impl Sim {
                 }
             }
             2 => {
+                self.gateway.show(ADLER, "ben");
                 if self.gateway.decide(id, &ben, true, true).is_ok() {
                     self.out.posted += 1;
                 }
@@ -1589,7 +1633,7 @@ impl Sim {
             file[at] ^= 1 << self.rng.below(8);
             in_journal = (!in_history && which != 1).then_some(at as u64);
         }
-        let (world, setup) = fixture::office();
+        let (world, setup) = office();
         let nobody = Grant::new("", ADLER, &[], 0, 0);
         let mut again = Gateway::new(world, nobody, Policy::shipped(), &KEYS);
         let storage = MemStorage { bytes: journal };
@@ -1751,7 +1795,7 @@ impl Sim {
     /// same book, and put before a person exactly what the book still
     /// reserves, as this one describes it.
     fn restart_beside(&mut self) {
-        let (world, setup) = fixture::office();
+        let (world, setup) = office();
         let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, self.out.seed);
         let mut other = Gateway::new(world, grant, Policy::shipped(), &KEYS);
         if other.resume_log(self.gateway.archive()).is_err() {

@@ -22,6 +22,7 @@
 //! laicai recheck <pack> --trust <file>     work a net asset value out again
 //! laicai gym serve --day <file>    let agents train among a recorded day's orders
 //! laicai proxy --pins <file> -- <server>   stand in front of another MCP server
+//! laicai shapes --payments <file>   the loops, spreads and gatherings payments complete
 //! laicai net --circle <file>        cancel debts that run in loops
 //! ```
 //!
@@ -66,6 +67,7 @@ mod read;
 mod recheck;
 mod revoked;
 mod servers;
+mod shapes;
 mod sso;
 mod watched;
 
@@ -124,6 +126,9 @@ usage:
                [--look <n> [--party <id>]]
                [--approve <n> --date <yyyy-mm-dd> | --decline <n>, --token <reviewer's>] [--revoked <file>]
                debts are read one JSON object to a line; a clearing is booked whole or not at all
+  laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
+               [--steps <n>] [--figures | --timed <n>]
+               which loops, spreads and gatherings each payment completes among those before it
 
 capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
 serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
@@ -166,6 +171,7 @@ fn main() -> ExitCode {
         Some("proxy") => proxy::run(&args[1..]),
         Some("gym") => gym::run(&args[1..]),
         Some("market") => market::run(&args[1..]),
+        Some("shapes") => shapes::run(&args[1..]),
         Some("net") => net::run(&args[1..]),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");

@@ -6,6 +6,15 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- A capital call or a fee that would complete a shape among the client's
+  payments of thirty days says so to its reviewers: `completes`
+  names the loop, the spread or the gathering and lists the payments that
+  make it. Such a proposal is approved with `"reviewed": true`, by somebody
+  who was shown what it completes now, or not at all. The agent that proposed it is told nothing. Entries on decisions
+  in the log have a `salt`, and what the reviewer was shown.
+- `laicai shapes --payments <file>` reads payments in order of time and
+  prints the shapes each one completes among those before it. `--figures`
+  prints whole numbers for every payment instead, to train a model on.
 - `laicai_gym.teach` trains an agent that starts as a simple rule: every
   other choice is tried at moments of games the rule plays, in a replay
   of the very game, networks learn what each choice is worth, and the

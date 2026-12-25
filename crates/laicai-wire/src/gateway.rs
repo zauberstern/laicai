@@ -43,6 +43,7 @@ mod plan;
 mod private;
 mod reader;
 mod restart;
+mod shape;
 
 pub use restart::Opened;
 
@@ -131,6 +132,8 @@ pub struct Gateway {
     recalled: BTreeMap<(CellId, u64), Value>,
     /// Who the log says approved a proposal first, where it takes two.
     firsts: BTreeMap<(CellId, u64), String>,
+    /// Which accounts the documents of a call asked to be paid.
+    asked: BTreeMap<(CellId, u64), Vec<String>>,
     /// The banks' files this run has filed, and those the log says came,
     /// by digest.
     received: BTreeSet<Digest>,
@@ -229,6 +232,8 @@ enum Settled {
     Declined,
     /// It takes two people, and this was the first.
     FirstOfTwo,
+    /// Nothing happened: there is something the approver did not look at.
+    LookFirst,
 }
 
 /// The kind of log entry a decision leaves, and how it names a first
@@ -236,12 +241,36 @@ enum Settled {
 const DECISION: &[u8] = b"decision";
 const FIRST_OF_TWO: &str = "first_of_two";
 
+/// What a person hears who approves a payment that completes something, or
+/// may, and does not say that they looked.
+const LOOK_FIRST: &str = "not allowed: look at `completes` in the list of what waits, which is what this payment would complete among the client's own as they are now, then approve it as reviewed";
+
 /// A reservation, and what its reviewer is shown.
 struct Waiting {
     held: Held,
     brief: Value,
     /// Who approved it first, where it takes two.
     first: Option<String>,
+    /// Who approved it without looking at what it completes, and was asked
+    /// to look first.
+    unread: Vec<String>,
+    /// What it completes, as last listed for each person, by their name. The
+    /// agent can change that with another proposal, after they looked and
+    /// before they decide.
+    shown: BTreeMap<String, Option<Value>>,
+}
+
+impl Waiting {
+    /// Nobody has seen or decided anything yet.
+    fn new(held: Held, brief: Value) -> Waiting {
+        Waiting {
+            held,
+            brief,
+            first: None,
+            unread: Vec::new(),
+            shown: BTreeMap::new(),
+        }
+    }
 }
 
 enum Held {
@@ -311,6 +340,7 @@ impl Gateway {
             recalled: BTreeMap::new(),
             received: BTreeSet::new(),
             firsts: BTreeMap::new(),
+            asked: BTreeMap::new(),
             proposed_from: BTreeMap::new(),
             logged_files: BTreeSet::new(),
             unfit: None,
@@ -570,22 +600,41 @@ impl Gateway {
     }
 
     /// What waits for a person in `cell`, as a reviewer should see it:
-    /// who proposed what, where the gate sent it and why.
+    /// who proposed what, where the gate sent it and why. Nobody has been
+    /// shown it by that; [`Gateway::show`] is for a person.
     pub fn waiting(&self, cell: CellId) -> Vec<Value> {
-        self.reserved
-            .get(&cell)
-            .map(|open| {
-                open.values()
-                    .map(|w| {
-                        let mut brief = w.brief.clone();
-                        if let Some(first) = &w.first {
-                            brief["first_approval_by"] = json!(first);
-                        }
-                        brief
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.briefs(cell).into_iter().map(|(_, b, _)| b).collect()
+    }
+
+    /// The same for the person named `to`, whose approval then counts for
+    /// what they were shown.
+    pub fn show(&mut self, cell: CellId, to: &str) -> Vec<Value> {
+        let briefs = self.briefs(cell);
+        let mut shown = Vec::with_capacity(briefs.len());
+        for (id, brief, completes) in briefs {
+            let open = self.reserved.get_mut(&cell);
+            if let Some(waiting) = open.and_then(|open| open.get_mut(&id)) {
+                waiting.shown.insert(to.to_owned(), completes);
+            }
+            shown.push(brief);
+        }
+        shown
+    }
+
+    /// Each reservation of `cell` with its brief and what it completes.
+    fn briefs(&self, cell: CellId) -> Vec<(u64, Value, Option<Value>)> {
+        let mut past = self.past(cell, shape::READ);
+        let open = self.reserved.get(&cell).into_iter().flatten();
+        open.map(|(id, w)| {
+            let found = self.found(cell, w, &mut past);
+            let mut brief = w.brief.clone();
+            if let Some(first) = &w.first {
+                brief["first_approval_by"] = json!(first);
+            }
+            found.add_to(&mut brief);
+            (*id, brief, found.completes)
+        })
+        .collect()
     }
 
     /// The tools this session's capability unlocks.
@@ -619,12 +668,29 @@ impl Gateway {
         reviewed: bool,
         post: bool,
     ) -> Result<(), Refusal> {
-        let outcome = self.resolve(cell, id, approver, reviewed, post);
+        let waiting = self.reserved.get(&cell).and_then(|open| open.get(&id));
+        let found = waiting.map(|w| self.found(cell, w, &mut self.past(cell, shape::READ)));
+        let found = found.unwrap_or_default();
+        let unread = waiting.map(|w| w.unread.clone()).unwrap_or_default();
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
+        let seen = waiting.is_some_and(|w| w.shown.get(by) == Some(&found.completes));
+        let look = found.completes.is_some() && !(reviewed && seen);
+        let outcome = self.resolve(cell, id, approver, (reviewed, look), post);
+        // An entry of its own would tell the agent, who sees the log grow,
+        // that there was something to look at. The next one has it.
+        if matches!(outcome, Ok(Settled::LookFirst)) {
+            let open = self.reserved.get_mut(&cell);
+            if let Some(waiting) = open.and_then(|open| open.get_mut(&id))
+                && !waiting.unread.contains(by)
+            {
+                waiting.unread.push(by.clone());
+            }
+            return Err(Refusal(LOOK_FIRST.into()));
+        }
         let mut event = json!({
             "event": "decision", "cell": cell.0, "reservation": id, "by": by, "reviewed": reviewed, "at": self.now,
             "decision": match &outcome {
-                Err(_) => "denied",
+                Err(_) | Ok(Settled::LookFirst) => "denied",
                 Ok(Settled::Posted) => "posted",
                 Ok(Settled::Declined) => "declined",
                 Ok(Settled::FirstOfTwo) => FIRST_OF_TWO,
@@ -633,6 +699,14 @@ impl Gateway {
         if let Err(refusal) = &outcome {
             event["reason"] = json!(refusal.0.chars().take(MAX_REASON).collect::<String>());
         }
+        // What the reviewer was shown is on the record. An agent holds the
+        // hashes of entries beside its own and could try what it guesses
+        // against them, so there is something in here nobody can guess.
+        found.add_to(&mut event);
+        if !unread.is_empty() {
+            event["approved_unread_by"] = json!(unread);
+        }
+        event["salt"] = json!(guard::salt(&self.pseudonyms, cell, self.log.len()));
         self.record(cell, DECISION, &event);
         outcome.map(|_| ())
     }
@@ -651,7 +725,7 @@ impl Gateway {
         cell: CellId,
         id: u64,
         approver: &Actor,
-        reviewed: bool,
+        (reviewed, look): (bool, bool),
         post: bool,
     ) -> Result<Settled, Refusal> {
         let waiting = self
@@ -665,6 +739,9 @@ impl Gateway {
             (Held::Known(reserved), true) => {
                 let command = gate::approve(&self.policy, reserved, approver, reviewed, now)
                     .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?;
+                if look {
+                    return Ok(Settled::LookFirst);
+                }
                 // Where it takes two, the first approval books nothing
                 // and the second has to be someone else's.
                 if let Some(why) = waiting.brief["second_person"].as_str() {
@@ -1340,14 +1417,7 @@ impl Gateway {
                 self.reserved
                     .entry(self.session.grant.cell)
                     .or_default()
-                    .insert(
-                        id,
-                        Waiting {
-                            held,
-                            brief,
-                            first: None,
-                        },
-                    );
+                    .insert(id, Waiting::new(held, brief));
                 Ok(
                     json!({ "status": "reserved", "route": route, "findings": findings, "legs": legs, "reservation": id }),
                 )

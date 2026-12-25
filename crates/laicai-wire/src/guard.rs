@@ -38,6 +38,13 @@ pub fn pseudonym(secret: &[u8; 32], cell: CellId, kind: &str, raw: &str) -> Stri
     format!("{kind}:{}", &Digest(*tag.as_bytes()).to_hex()[..16])
 }
 
+/// Something nobody without the secret can guess, for the log entry at
+/// `index`; the same whenever the log is written again.
+pub fn salt(secret: &[u8; 32], cell: CellId, index: u64) -> String {
+    let parts = [&secret[..], &cell.0.to_le_bytes(), &index.to_le_bytes()];
+    Digest(Domain::Pseudonym.derive_key(&parts.concat())).to_hex()[..32].to_owned()
+}
+
 /// Refuses bytes that contain any registered sensitive string.
 pub struct Scrubber {
     any: AhoCorasick,
@@ -72,5 +79,20 @@ impl Scrubber {
     /// Whether `text` is clean, ignoring letter case.
     pub fn clean(&self, text: &str) -> bool {
         !self.any.is_match(&text.to_lowercase())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_salt_takes_the_secret_the_client_and_the_place() {
+        let salt_of = |secret, cell, index| salt(&[secret; 32], CellId(cell), index);
+        let one = salt_of(1, 1, 1);
+        assert_eq!((one.len(), &one), (32, &salt_of(1, 1, 1)));
+        for other in [salt_of(2, 1, 1), salt_of(1, 2, 1), salt_of(1, 1, 2)] {
+            assert_ne!(one, other);
+        }
     }
 }

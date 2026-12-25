@@ -12,6 +12,7 @@
 //! - [`guard`]: minimisation, pseudonyms and the sensitive-string scrubber.
 //! - [`restart`]: the books and the log, held to each other after a crash.
 //! - [`past`]: an earlier statement read back, an earlier answer recomputed.
+//! - [`payments`]: a file of payments, and the shapes each one completes.
 //! - [`rpc`]: JSON-RPC framing, bounded.
 //! - [`proxy`]: the same log and scrubber in front of another vendor's server.
 //! - [`netting`]: debts cancelled around loops, and the record of who said so.
@@ -29,6 +30,7 @@ pub mod metrics;
 pub mod netting;
 pub mod office;
 pub mod past;
+pub mod payments;
 pub mod prices;
 pub mod proxy;
 pub mod quorum;

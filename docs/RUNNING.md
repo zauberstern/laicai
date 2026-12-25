@@ -114,6 +114,60 @@ decline. `pay_to` takes
 IBANs; a holding paid by account and routing number has none to list,
 and its calls always take two.
 
+Under `completes` a reviewer finds the shapes a call or a fee would be the
+last part of, among the client's payments since thirty days before their latest
+statement line:
+
+```json
+"completes": { "all_payments_read": true, "shapes": [ {
+  "shape": "gathering",
+  "says": "this is covered by several smaller payments that came in just before",
+  "payments": [
+    { "date": "2026-04-27", "amount": "900.00", "currency": "EUR",
+      "from": "Mieter Nord", "to": "Familie Adler" }, … ] } ] }
+```
+
+A `loop` is money that would come back to where it started, a `spread` one
+source that reaches the same account by several ways. Most of them have
+good reasons, so it is there to be read: the approval has to carry
+`"reviewed": true`, for the shapes as the list of what waits had them when this
+reviewer last asked for it, with their own token. If they have changed since, or
+the server was started again, the approval is refused until the same reviewer
+has asked for the list once more. The agent is not told, and
+it is better not to tell it: it talks to the client.
+A payment marked `"waits_too"` is another call that waits, and
+`and_earlier_ones` counts what a long list leaves out. `others_like_it` is
+how many more loops or spreads there are than the one shown.
+
+`"all_payments_read": false` means that there was more than could be read,
+too many payments or too many accounts in the notice, and there may be more
+shapes: that has to be approved as reviewed too. `loops_not_looked_for`
+says why, where nothing tells whom a call would pay, and
+`payments_that_name_nobody` how many statement lines of the window have no
+`counterparty`. A loop is found best where the counterparty is an IBAN.
+
+## A bank's payments
+
+Whoever has both ends of every payment can ask about all of them. The file
+is in order of time, in seconds or any other whole unit, with amounts in
+whole minor units:
+
+```sh
+$ cat payments.csv
+time,from,to,currency,amount
+1,A,B,EUR,900
+2,B,C,EUR,890
+3,C,A,EUR,880
+$ laicai shapes --payments payments.csv --within 604800
+{"line":4,"loops":{"3":1},"spreads":0,"shapes":[{"shape":"loop","lines":[2,3]}],"whole":true}
+```
+
+`--within` is how far back to look (a day of seconds unless told
+otherwise), `--spread-within` the same for spreads, `--longest-loop` from 2
+to 8 (6), `--steps` how many earlier payments may be read for each shape
+(20,000). `"whole":false` says that this was not enough. `--figures` prints
+a row of counts for every payment, for whoever trains a model on them.
+
 ## Debts that run in loops
 
 A circle is a list of parties, and a file of what they owe each other:
