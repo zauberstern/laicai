@@ -220,10 +220,16 @@ impl Gateway {
         let ids = by_isin(&self.world);
         let (mut unknown, mut outdated) = (0, 0);
         let mut corrected = BTreeMap::new();
-        let mut dated = BTreeMap::new();
+        let mut days = BTreeMap::new();
+        // What is logged is what the file says, also of what the office
+        // does not have: it may have it at a later start.
+        let mut said = Vec::new();
         for filing in read {
+            let holds: Vec<Value> = filing.holds.iter().map(|(i, w)| json!([i, w.0])).collect();
+            let logged = json!({ "fund": filing.fund, "date": date(filing.date), "holds": holds });
             let Some(fund) = ids.get(filing.fund.as_str()) else {
                 unknown += filing.holds.len();
+                said.push(logged);
                 continue;
             };
             let Some(Node::Fund(before)) = self.world.graph.node(*fund) else {
@@ -248,9 +254,10 @@ impl Gateway {
             let mut before = before.clone();
             before.sort_unstable();
             if holds != before {
-                corrected.insert(*fund, holds.clone());
+                corrected.insert(*fund, holds);
             }
-            dated.insert(*fund, (filing.date, holds));
+            days.insert(*fund, filing.date);
+            said.push(logged);
         }
         let mut filed = Filed {
             funds: corrected.len(),
@@ -262,15 +269,6 @@ impl Gateway {
         if !filed.new {
             return Ok(filed);
         }
-        let isin = |id: &InstrumentId| self.world.instruments[id].isin.clone();
-        let said: Vec<Value> = dated
-            .iter()
-            .map(|(fund, (day, holds))| {
-                let holds: Vec<Value> =
-                    holds.iter().map(|(id, w)| json!([isin(id), w.0])).collect();
-                json!({ "fund": isin(fund), "date": date(*day), "holds": holds })
-            })
-            .collect();
         if !corrected.is_empty() {
             let before = self.world.graph.clone();
             let again = match self.world.graph.amend(corrected) {
@@ -293,7 +291,6 @@ impl Gateway {
             filed.again = again.len();
             self.compositions_changed(&before);
         }
-        let days = dated.into_iter().map(|(fund, (day, _))| (fund, day));
         self.world.filed.extend(days);
         self.received.insert(digest);
         self.logged_files.insert(digest);
@@ -610,9 +607,11 @@ fn filings_logged(world: &mut World, event: &Value) {
             continue;
         }
         let lines = filing["holds"].as_array().into_iter().flatten();
-        let holds =
-            lines.filter_map(|line| Some((*ids.get(line[0].as_str()?)?, Ppb(line[1].as_i64()?))));
-        corrected.insert(*fund, holds.collect());
+        let mut holds: Vec<(InstrumentId, Ppb)> = lines
+            .filter_map(|line| Some((*ids.get(line[0].as_str()?)?, Ppb(line[1].as_i64()?))))
+            .collect();
+        holds.sort_unstable();
+        corrected.insert(*fund, holds);
         days.insert(*fund, day);
     }
     if !corrected.is_empty() && world.graph.amend(corrected).is_ok() {

@@ -109,6 +109,9 @@ impl Inbox {
                 "laicai: inbox: {name}: funds that hold something else now: {}, funds looked through again: {}; funds that have said something for a later day: {}; lines for funds or securities the office does not have: {}",
                 filed.funds, filed.again, filed.outdated, filed.unknown
             ),
+            Ok(Taken::Filings(_)) => eprintln!(
+                "laicai: inbox: {name}: the same as a file already filed, or refused before"
+            ),
             Ok(_) => eprintln!("laicai: inbox: {name}: the same as a file already filed"),
             Err(why) => eprintln!("laicai: inbox: {name}: {why}"),
         }

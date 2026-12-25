@@ -455,6 +455,7 @@ def exact(directories):
 
 
 def error(directories):
+    chosen = {}  # as in the race
     for directory in directories:
         edges = directory / "edges-as-filed.tsv"
         with tempfile.NamedTemporaryFile("w", suffix=".tsv") as to:
@@ -462,8 +463,16 @@ def error(directories):
             print(directory, "laicai", json.dumps(check(edges, to.name, "truth")), flush=True)
         for rival in RIVALS:
             engine = rival(directory)
+            planted = (directory / "planted").exists()
             try:
-                fastest(engine)
+                if planted or engine.name not in chosen:
+                    fastest(engine)
+                    if not planted:
+                        chosen[engine.name] = engine.way
+                engine.way = engine.way or chosen.get(engine.name)
+                if not engine.way:
+                    print(directory, engine.name, f"over {LIMIT} s", flush=True)
+                    continue
                 engine.forget()
                 engine.flatten()
                 with tempfile.NamedTemporaryFile("w", suffix=".tsv") as to:
@@ -471,7 +480,9 @@ def error(directories):
                         kind = "i\t" + str(issuer) if issuer is not None else "u\t0"
                         to.write(f"{fund}\t{kind}\t{float(share) * 1e9!r}\n")
                     to.flush()
-                    print(directory, engine.name, json.dumps(check(edges, to.name, "truth")), flush=True)
+                    print(directory, engine.name, engine.way, json.dumps(check(edges, to.name, "truth")), flush=True)
+            except TooLong:
+                print(directory, engine.name, f"over {LIMIT} s", flush=True)
             finally:
                 engine.close()
 

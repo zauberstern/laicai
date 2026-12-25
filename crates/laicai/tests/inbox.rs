@@ -546,3 +546,32 @@ fn a_logged_filing_gives_way_to_an_office_file_that_is_newer_or_does_not_fit_it(
         "{said}"
     );
 }
+
+#[test]
+fn a_line_for_a_security_the_office_gets_later_counts_from_then_on() {
+    const TWO_FUNDS: &str = include_str!("../../../examples/office.json");
+    let office = Office::of("later", OFFICE);
+    let file = office.path("office.json");
+    let mut without: Value = serde_json::from_str(TWO_FUNDS).unwrap();
+    std::fs::write(&file, without.to_string()).unwrap();
+    let mut server = office.start(&file, &[]);
+    let filing = format!("{FIRST}2025-09-30;DE000EUF1003;DE000NEW0001;1\n");
+    office.drop_in("a.csv", filing.as_bytes());
+    let before = server.call("exposure", &json!({}));
+    assert_ne!(before["unmapped"], "0.00", "{before}");
+    server.stop();
+    let instruments = without["instruments"].as_array_mut().unwrap();
+    let mut new = instruments
+        .iter()
+        .find(|i| i["isin"] == "DE000ALP0012")
+        .unwrap()
+        .clone();
+    new["id"] = json!(999);
+    new["isin"] = json!("DE000NEW0001");
+    instruments.push(new);
+    std::fs::write(&file, without.to_string()).unwrap();
+    let mut server = office.start(&file, &[]);
+    let after = server.call("exposure", &json!({}));
+    server.stop();
+    assert_eq!(after["unmapped"], "0.00", "{after}");
+}

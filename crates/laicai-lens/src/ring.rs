@@ -31,6 +31,7 @@
 //! power: once through the ring for every two funds in it.
 
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 
 use laicai_core::Ppb;
 
@@ -220,13 +221,16 @@ impl Ring {
     /// working those lines out with nothing approximate about any step.
     fn settle(&self, mut found: Vec<Found>) -> Vec<Leaves> {
         let mut asked = Vec::new();
+        let mut held = BTreeMap::new();
         for (fund, found) in found.iter().enumerate() {
             for at in &found.doubted {
-                asked.push((fund, self.held(found.lines[*at].slot)));
+                let slot = found.lines[*at].slot;
+                asked.push((fund, slot));
+                held.entry(slot).or_insert_with(|| self.held(slot));
             }
         }
         if !asked.is_empty() {
-            let exact = Exact::new(self, &asked);
+            let exact = Exact::new(self, &asked, &held);
             let mut worked_out = exact.lines.iter();
             for found in &mut found {
                 let mut turn = Vec::with_capacity(found.doubted.len());
@@ -326,8 +330,9 @@ struct Exact {
 type Digits = Vec<u64>;
 
 impl Exact {
-    /// `asked` is of funds, and what the ring's funds hold of an issuer.
-    fn new(ring: &Ring, asked: &[(usize, Vec<u64>)]) -> Exact {
+    /// `asked` is of funds and issuers, and `held` what the ring's funds
+    /// hold of each of those issuers.
+    fn new(ring: &Ring, asked: &[(usize, u32)], held: &BTreeMap<u32, Vec<u64>>) -> Exact {
         // 10⁹ < 2³⁰, and every prime used is above 2⁶¹.
         let enough = 30 * (ring.size + 1) / 61 + 1;
         let mut exact = Exact {
@@ -365,10 +370,10 @@ impl Exact {
             exact.whole.push(digit(whole, &exact.whole));
             let row = |fund: usize| &inverse[fund * ring.size..(fund + 1) * ring.size];
             let whole = prime.ready(whole);
-            for ((fund, held), digits) in asked.iter().zip(&mut exact.lines) {
+            for ((fund, slot), digits) in asked.iter().zip(&mut exact.lines) {
                 let line = row(*fund)
                     .iter()
-                    .zip(held)
+                    .zip(&held[slot])
                     .filter(|(_, held)| **held != 0)
                     .fold(0, |sum, (y, b)| prime.add(sum, prime.mul(*b, *y)));
                 digits.push(digit(prime.mul(line, whole), digits));

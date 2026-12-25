@@ -56,7 +56,8 @@ does it without giving up an exact answer.
    fund, ISIN and weight. A later day replaces an earlier one, whichever
    file comes first, and a second file for a day corrects the first. A
    file is taken whole or not at all. What it says is written into the
-   signed log, so a restart and `reproduce` have it. A file refused for
+   signed log, with the lines for securities the office does not have,
+   which count once it has them. So a restart and `reproduce` have it. A file refused for
    closing a ring is logged as refused and not tried again: at the next
    start it might pass, and undo what corrected it.
 
@@ -69,7 +70,9 @@ RESULTS
   each other, under two seconds for eight hundred. Where lines tie
   exactly though the issuers are held differently, as when every fund
   holds every other in the same share, it grows with the fourth power:
-  0.15 s for a hundred, 15 s for three hundred. No size is refused.
+  0.15 s for a hundred, 15 s and 300 MB for three hundred, and the memory
+  grows with the cube. No size is refused, so an office with thousands
+  of funds that hold each other alike would run out.
   RINGSIZES
 - **Each fund is rounded before the funds that hold it see it,** as
   before, so a line at the end of a chain can be a part per billion or
