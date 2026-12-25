@@ -19,6 +19,9 @@ const ACT: usize = 16;
 /// How far apart the points are from which a game can start without
 /// playing the market from its beginning.
 const APART: u32 = 60_000;
+/// The longest a market is open: a day. How many points there are depends on
+/// it, and a file must not be able to ask for more than there is room for.
+const LONGEST: u32 = 24 * 60 * 60 * 1000;
 
 /// Who the recorded orders belong to. They are three parties and not one,
 /// because nobody trades with themselves: those who wait to buy, those who
@@ -103,8 +106,9 @@ pub enum DayError {
     NotADay,
     /// Their digest is not the digest they end with.
     Damaged,
-    /// The market at this place in the table is not one: its acts go back
-    /// in time, name a price or a slot there cannot be, or ask for nothing.
+    /// The market at this place in the table is not one: it is open for
+    /// more than a day, has more slots than acts, or its acts go back in
+    /// time, name a price or a slot there cannot be, or ask for nothing.
     Listing(usize),
 }
 
@@ -184,7 +188,9 @@ impl Listing {
             Act::Gone { slot } => slot < self.slots,
         };
         self.opens <= self.closes
+            && self.closes - self.opens <= LONGEST
             && self.slots <= u32::MAX >> 3
+            && index(self.slots) <= self.acts.len()
             && self.acts.is_sorted_by_key(|m| m.at)
             && self.acts.iter().all(|m| act(&m.act))
     }

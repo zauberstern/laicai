@@ -113,9 +113,9 @@ def test_a_choice_that_does_not_exist_is_refused_and_nothing_is_played(day):
 
 
 def table(task, **columns):
-    names = ["position", "goal", "bid0_price", "ask0_price", "left"]
-    row = {"bid0_price": 480, "ask0_price": 510, "position": 0, "goal": 0, "left": 9, **columns}
-    return np.array([[row[n] for n in names]]), {n: i for i, n in enumerate(names)}
+    row = {"position": 0, "goal": 0, "left": 9, "bid_price": 0, "bid_left": 0, "ask_price": 0, "ask_left": 0}
+    row |= {"bid0_price": 480, "bid0_size": 700, "bid1_price": 450, "ask0_price": 510, "ask0_size": 700, "ask1_price": 530, **columns}
+    return np.array([list(row.values())]), {n: i for i, n in enumerate(row)}
 
 
 def test_a_makers_choices_only_wait():
@@ -140,6 +140,44 @@ def test_an_execution_agent_trades_only_towards_its_goal():
     # Never more than is left.
     assert moves(7, -99_000, -100_000) == [4, 0, 4, 1000, 1]
     assert moves(7, 500, 500)[1::2] == [0, 0]
+
+
+def test_the_way_across_is_measured_from_the_best_of_the_others():
+    def better(goal, **columns):
+        seen, at = table("execution", goal=goal, **columns)
+        return TASKS["execution"].moves(seen, at, np.array([[5]]))[0, 0, 0]
+
+    # Six cents from 450 to 510, two from 510 to 530: the best price is the
+    # agent's own order and nobody else's.
+    assert better(100_000, bid_price=480, bid_left=700) == 7
+    assert better(-100_000, ask_price=510, ask_left=700) == 6
+    # Somebody else is there too, or the agent is further back.
+    assert better(100_000, bid_price=480, bid_left=600) == 4
+    assert better(100_000, bid_price=450, bid_left=700) == 4
+    # Nobody else bids at all: the server counts from a cent below the offer.
+    assert better(100_000, bid_price=480, bid_left=700, bid1_price=0) == 2
+    assert better(-100_000, ask0_price=0, ask0_size=0) == 2
+
+
+def test_flags_given_to_an_environment_are_those_the_task_is_read_by(day):
+    env = Games("maker", [day], games=4, seed=1, steps=7, hold=2_000, depth=8)
+    seen, rewards, ended = run(env, lambda env, x: np.full((4, 2), 4))
+    assert len(rewards) == 7 and env.lasts == 7_000 and TASKS["maker"].flags["steps"] == 300
+    assert seen[0][0][:, 6].tolist() == [1.0] * 4
+    held = np.array([row[:, env.at["position"]] for _, row in seen])
+    np.testing.assert_allclose(np.array([x[:, 4] for x, _ in seen]), held / 2_000, atol=1e-6)
+    # The offers are the offers, however many prices of each side there are.
+    x, row = seen[0]
+    np.testing.assert_allclose(x[:, 21 + 5], np.abs(row[:, env.at["ask0_price"]] - row[:, env.at["middle"]] / 2) / 100, atol=1e-6)
+    env.close()
+
+    env = Games("maker", [day], games=2, steps=5, step_acts=10)
+    assert env.server.hello["step_in"] == "acts" and env.server.hello["step"] == 10
+    env.close()
+    env = Games("maker", [day], games=2, depth=3)
+    with pytest.raises(ValueError):
+        env.reset()
+    env.close()
 
 
 def test_a_seller_sees_the_mirror_image_of_what_a_buyer_sees():

@@ -14,6 +14,7 @@
 
 use core::convert::Infallible;
 use core::fmt;
+use core::ops::RangeInclusive;
 
 use laicai_book::{Account, Book, Command, Reply, Transfer, Violation, code as account};
 use laicai_core::{AccountId, CellId, Currency, Digest, InstrumentId, TransferId};
@@ -28,7 +29,10 @@ pub const ACTION: usize = 5;
 /// The first agent's number as a trader. The recorded orders have lower
 /// ones.
 const FIRST: u64 = 10;
-/// What each recorded party brings: more than a day of any market moves.
+/// What everybody brings: more than a day of any market moves. How far an
+/// agent may go is for [`Rules::hold`] to say and not for its purse: one that
+/// has lost money would otherwise be refused orders the rules allow it, and
+/// one that has made some could go further.
 const PLENTY: u128 = 1 << 80;
 /// The number under which the game itself writes fees. No trader has it.
 const CLERK: u128 = (u64::MAX >> 1) as u128;
@@ -296,8 +300,6 @@ struct Agent {
     bought: u64,
     sold: u64,
     refused: i64,
-    /// What it had in the two accounts at the start.
-    had: [u128; 2],
 }
 
 /// A game being played.
@@ -321,6 +323,12 @@ pub struct Game {
     last: u64,
     flow: [u64; 2],
     closed: bool,
+}
+
+/// The prices an agent can name: from one tick to the last one below the cap.
+fn tick_range(cap: u32, tick: u32) -> RangeInclusive<u64> {
+    let (cap, tick) = (u64::from(cap), u64::from(tick));
+    tick..=(cap - 1) / tick * tick
 }
 
 const fn at(side: Side) -> usize {
@@ -366,15 +374,10 @@ impl Game {
             .into();
         let mut agents = Vec::with_capacity(start.goals.len());
         for (trader, goal) in (FIRST..).map(Trader).zip(&start.goals) {
-            // Enough units to sell to the bottom of its range, and enough
-            // cash to buy to the top of it at the highest price there is.
-            let hold = u128::from(rules.hold);
-            let units = hold + u128::from(goal.min(&0).unsigned_abs());
-            let cash = (hold + u128::from(goal.max(&0).unsigned_abs())) * u128::from(day.cap());
             openings.push(Opening {
                 trader,
-                cash,
-                units,
+                cash: PLENTY,
+                units: PLENTY,
             });
             agents.push(Agent {
                 trader,
@@ -384,7 +387,6 @@ impl Game {
                 bought: 0,
                 sold: 0,
                 refused: 0,
-                had: [cash, units],
             });
         }
         let mut book = Book::new();
@@ -693,10 +695,15 @@ impl Game {
                 price,
                 quantity,
             } => {
-                let (price, quantity) = (u64::from(price), u64::from(quantity));
+                let (price, mut left) = (u64::from(price), u64::from(quantity));
                 let kind = Kind::ImmediateOrCancel;
-                self.send(Trader(TAKERS), side, price, quantity, kind)
-                    .map_err(wrong)?;
+                // One order meets only so many others. The recorded one may
+                // have met more.
+                while left > 0 {
+                    let done = self.send(Trader(TAKERS), side, price, left, kind);
+                    let done = done.map_err(wrong)?;
+                    left = done.stop.map_or(0, |_| done.dropped);
+                }
             }
             Act::Gone { slot } => {
                 let number = std::mem::take(&mut self.slots[index(slot)]);
@@ -719,11 +726,23 @@ impl Game {
         // Both sides give way before either comes in, so that an agent
         // which moves up does not meet the order it is moving.
         let mut comes = [None; 2];
-        for (side, quote) in [(Side::Buy, wants.bid), (Side::Sell, wants.ask)] {
+        let mut quotes = [(Side::Buy, wants.bid), (Side::Sell, wants.ask)].map(|(side, quote)| {
             let quantity = quote.quantity.min(self.room(who, side)).max(0);
-            let quantity = u64::try_from(quantity).unwrap_or(0);
+            let quantity = u64::try_from(quantity).ok().filter(|q| *q > 0);
             let price = self.price(who, side, quote.better, wants.takes);
-            let Some(price) = price.filter(|_| quantity > 0) else {
+            (side, price.zip(quantity))
+        });
+        // An agent whose own two orders would meet has asked for more of a
+        // narrow spread than there is: both give way alike until they fit.
+        if let ([(_, Some((bid, _))), (_, Some((ask, _)))], false) = (&mut quotes, wants.takes) {
+            let tick = u64::from(self.tick);
+            let back = (*bid + tick).saturating_sub(*ask).div_ceil(2 * tick) * tick;
+            (*bid, *ask) = (bid.saturating_sub(back), *ask + back);
+        }
+        for (side, quote) in quotes {
+            // Given way to a price there is none of: nothing is quoted.
+            let on = tick_range(self.cap, self.tick);
+            let Some((price, quantity)) = quote.filter(|(p, _)| on.contains(p)) else {
                 self.withdraw(who, side, 0)?;
                 continue;
             };
@@ -804,8 +823,10 @@ impl Game {
             };
         }
         // Held back to a price there is none of: nothing is quoted.
-        let price = (tick..=top).contains(&price).then_some(price)?;
-        u64::try_from(price).ok()
+        let price = u64::try_from(price).ok()?;
+        tick_range(self.cap, self.tick)
+            .contains(&price)
+            .then_some(price)
     }
 
     /// How much more an agent may buy, or sell, before it is as far from
@@ -883,6 +904,13 @@ impl Game {
             .map_or(0, |a| side(a.credits_posted) - side(a.debits_posted))
     }
 
+    /// What an agent has more of than at the start, in the account it buys
+    /// from (cash) or sells from (units).
+    fn gained(&self, side: Side, agent: &Agent) -> i128 {
+        let had = i128::try_from(PLENTY).unwrap_or(i128::MAX);
+        self.holds(MARKET.account(side, agent.trader)) - had
+    }
+
     /// The fees an agent has paid.
     fn paid(&self, agent: &Agent) -> i128 {
         -self.holds(owed(agent.trader))
@@ -890,20 +918,19 @@ impl Game {
 
     /// The cash an agent has gained, its fees taken off.
     fn cash(&self, agent: &Agent) -> i128 {
-        let had = i128::try_from(agent.had[at(Side::Buy)]).unwrap_or(i128::MAX);
-        self.holds(MARKET.account(Side::Buy, agent.trader)) - had - self.paid(agent)
+        self.gained(Side::Buy, agent) - self.paid(agent)
     }
 
     /// What an agent has bought, less what it has sold.
     fn position(&self, agent: &Agent) -> i64 {
-        let had = i128::try_from(agent.had[at(Side::Sell)]).unwrap_or(i128::MAX);
-        whole(self.holds(MARKET.account(Side::Sell, agent.trader)) - had)
+        whole(self.gained(Side::Sell, agent))
     }
 
     /// Twice what an agent is worth. While the game runs, what it holds
     /// beyond its goal is worth the middle price. Afterwards anything it
     /// still has too much is worth nothing and anything it still lacks
-    /// costs the most there is, because nobody was left to trade with.
+    /// costs the most there is, with the fee on it, because nobody was left
+    /// to trade with.
     fn worth(&self, agent: &Agent, middle: i64) -> i128 {
         let off = i128::from(self.position(agent) - agent.goal);
         let each = match (self.closed, off < 0) {
@@ -911,7 +938,11 @@ impl Game {
             (true, true) => 2 * i64::from(self.cap),
             (true, false) => 0,
         };
-        2 * self.cash(agent)
+        let lacks = if self.closed { off.min(0) } else { 0 };
+        let lacks = u64::try_from(-lacks).unwrap_or(u64::MAX);
+        let fee = &self.rules.fee;
+        let fee = fee.on(fee.taker, self.cap.into(), lacks, self.cap);
+        2 * (self.cash(agent) - i128::try_from(fee).unwrap_or(i128::MAX))
             + off * i128::from(each)
             + i128::from(agent.goal) * i128::from(self.first)
     }

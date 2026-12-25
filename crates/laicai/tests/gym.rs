@@ -126,6 +126,14 @@ impl Server {
     }
 }
 
+/// What a server calls the day it was given.
+fn hello_day(day: &Path) -> Value {
+    let server = Server::start(day, &[]);
+    let name = server.hello["days"][0]["digest"].clone();
+    server.stop();
+    name
+}
+
 /// Two games, from the fifth second, the second with a goal.
 const START: [i64; 14] = [1, 2, 0, 0, 0, 6000, 3, 0, 1, 0, 0, 6000, 4, 50];
 
@@ -164,7 +172,7 @@ fn a_server_stopped_in_the_middle_goes_on_from_its_record() {
     server.child.wait().unwrap();
     // And a request that was only half written.
     let mut bytes = std::fs::read(&cut).unwrap();
-    bytes.extend([88, 0, 0, 0, 2, 0, 0]);
+    bytes.extend([88, 0, 0, 0, 167, 255, 255, 255, 2, 0, 0]);
     std::fs::write(&cut, bytes).unwrap();
 
     let mut server = Server::start(&day, &["--record", text(&cut), "--threads", "1"]);
@@ -188,7 +196,11 @@ fn a_server_stopped_in_the_middle_goes_on_from_its_record() {
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
     assert_eq!(lines.len(), 3);
+    assert_eq!(lines[2]["started"], 2);
     assert_eq!(lines[2]["ended"], 2);
+    let name = hello_day(&day);
+    assert!(lines[..2].iter().all(|l| l["day"] == name));
+    assert_eq!([&lines[0]["seed"], &lines[1]["seed"]], [3, 4]);
     assert_eq!(lines[2]["refused"], 1);
     let hello = Server::start(&day, &[]);
     let (worth, wide) = (hello.column("worth"), last.len() / 2);
@@ -234,11 +246,6 @@ fn a_record_belongs_to_its_rules_and_its_days() {
     assert!(String::from_utf8_lossy(&done.stderr).contains("other rules"));
     assert_eq!(std::fs::read(&record).unwrap(), before);
 
-    // A changed move is not a whole request any more.
-    let mut bad = before.clone();
-    let near = bad.len() - 40;
-    bad[near] ^= 1;
-    std::fs::write(&record, bad).unwrap();
     let check = [
         "gym",
         "check",
@@ -247,7 +254,33 @@ fn a_record_belongs_to_its_rules_and_its_days() {
         "--day",
         text(&day),
     ];
-    assert!(!laicai(&check).status.success());
+    // One changed bit, wherever it is: no server goes on from that, no check
+    // passes, and the file is left as it was for somebody to look at. A
+    // changed length is not taken for a request that was cut short.
+    let line = before.iter().position(|b| *b == b'\n').unwrap() + 1;
+    let same = ["--steps", "20", "--taker-fee", "70000", "--fee-curved"];
+    let mut again = others[..6].to_vec();
+    again.extend(same);
+    again.extend(["--record", text(&record)]);
+    let request = 8 * START.len();
+    let second = line + 8 + request + 32;
+    for near in [
+        10,
+        line,
+        line + 3,
+        line + 6,
+        line + 20,
+        second - 1,
+        second + 1,
+        before.len() - 1,
+    ] {
+        let mut bad = before.clone();
+        bad[near] ^= 1;
+        std::fs::write(&record, &bad).unwrap();
+        assert!(!laicai(&check).status.success(), "byte {near}");
+        assert!(!laicai(&again).status.success(), "byte {near}");
+        assert_eq!(std::fs::read(&record).unwrap(), bad, "byte {near}");
+    }
     std::fs::write(&record, &before).unwrap();
     assert!(laicai(&check).status.success());
 
@@ -273,6 +306,34 @@ fn a_record_belongs_to_its_rules_and_its_days() {
 }
 
 #[test]
+fn of_two_servers_with_one_record_only_one_goes_on() {
+    let dir = scratch("two");
+    let day = day(&dir);
+    let record = dir.join("record");
+    let mut one = Server::start(&day, &["--record", text(&record)]);
+    one.ask(&START).unwrap();
+    let mut two = Server::start(&day, &["--record", text(&record)]);
+    assert_eq!(two.hello["resumed"], 1);
+    let seen = two.ask(&moves(0)).unwrap();
+    // The first no longer has the whole of it. It writes nothing, plays
+    // nothing and ends.
+    let before = std::fs::read(&record).unwrap();
+    let asks = one.asks.as_mut().unwrap();
+    asks.write_all(&8u32.to_le_bytes()).unwrap();
+    asks.write_all(&2i64.to_le_bytes()).unwrap();
+    asks.flush().unwrap();
+    assert_eq!(one.says.read(&mut [0; 1]).unwrap(), 0, "no answer");
+    assert!(!one.child.wait().unwrap().success());
+    assert_eq!(std::fs::read(&record).unwrap(), before);
+    assert_eq!(two.ask(&[3]).unwrap(), seen);
+    two.ask(&moves(1)).unwrap();
+    two.stop();
+    let three = Server::start(&day, &["--record", text(&record)]);
+    assert_eq!(three.hello["resumed"], 3);
+    three.stop();
+}
+
+#[test]
 fn a_request_that_makes_no_sense_is_answered_and_changes_nothing() {
     let dir = scratch("sense");
     let day = day(&dir);
@@ -295,6 +356,8 @@ fn a_request_that_makes_no_sense_is_answered_and_changes_nothing() {
         &[1, 1, 0, 0, 0, -1, 0, 0],
         &[1, i64::MAX, 0],
         &[1, 2, 0, 0, 0, 6000, 3, 0, 0, 0, 0, 6000, 4, 0],
+        // The first of these could start, the second is of no market.
+        &[1, 2, 0, 0, 0, 7000, 3, 0, 1, 0, 9, 6000, 4, 0],
         &[2, 0, 0, 0, 0, 0],
     ] {
         assert!(server.ask(bad).is_err(), "{bad:?}");
@@ -328,6 +391,11 @@ fn a_flag_or_a_file_that_makes_no_sense_starts_nothing() {
     refused(&["--step-ms", "10", "--step-acts", "10"]);
     refused(&["--day", "/nowhere"]);
     refused(&["--steps"]);
+    refused(&["--record"]);
+    refused(&["--record", "--fee-curved"]);
+    refused(&["--fee-curved", "70000"]);
+    refused(&["--steps", "5", "--steps", "6"]);
+    refused(&["20"]);
     let rows = dir.join("rows");
     refused(&["--day", text(&rows)]);
     assert!(!laicai(&["gym", "serve"]).status.success());

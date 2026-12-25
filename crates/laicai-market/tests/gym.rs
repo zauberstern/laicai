@@ -37,12 +37,16 @@ fn gone(at: u32, slot: u32) -> Moved {
 }
 
 fn day_of(acts: Vec<Moved>) -> Day {
+    let slots = acts.iter().map(|m| match m.act {
+        Act::Rest { slot, .. } | Act::Gone { slot } => slot + 1,
+        Act::Take { .. } => 0,
+    });
     let listing = Listing {
         name: 7,
         base: 1_000_000,
         opens: 100,
         closes: 100_000,
-        slots: 64,
+        slots: slots.max().unwrap_or(0),
         acts,
     };
     Day::new(1000, 10, vec![listing]).unwrap()
@@ -285,6 +289,20 @@ fn what_could_not_be_bought_costs_the_most_there_is() {
     );
     let cash = seen(&day, &game, 0, "cash");
     assert_eq!(game.scores(), vec![2 * cash - 20 * 2000 + 300 * 1020]);
+
+    // A flat fee is owed at the top price too: 7 in 100 of 1000 for 20.
+    let flat = Rules {
+        fee: Fee {
+            taker: 70_000,
+            maker: 0,
+            curved: false,
+        },
+        ..rules(1)
+    };
+    let mut game = Game::new(&day, flat, start(1000, vec![300])).unwrap();
+    game.step(&day, &NOTHING).unwrap();
+    let cash = seen(&day, &game, 0, "cash");
+    assert_eq!(game.scores(), vec![2 * cash - 20 * 2140 + 300 * 1020]);
 }
 
 #[test]
@@ -332,6 +350,87 @@ fn a_step_can_be_a_number_of_acts() {
     game.step(&day, &NOTHING).unwrap();
     assert_eq!(seen(&day, &game, 0, "all_sold"), 200);
     assert_eq!(seen(&day, &game, 0, "closes_in"), 100_000 - 2500);
+}
+
+#[test]
+fn an_agent_that_has_lost_money_may_still_go_as_far_as_the_rules_say() {
+    // It buys all it may at 950 and has to sell it at 50, again and again.
+    // Each round costs more than nine tenths of what its largest position
+    // is worth at the cap.
+    let acts = (0..4u32)
+        .flat_map(|i| {
+            let (at, slot) = (100 + 2000 * i, 2 * i);
+            [
+                rest(at, slot, Side::Sell, 950, 100),
+                gone(at + 500, slot),
+                rest(at + 1000, slot + 1, Side::Buy, 50, 200),
+                gone(at + 1500, slot + 1),
+            ]
+        })
+        .collect();
+    let day = day_of(acts);
+    let own = Rules {
+        hold: 100,
+        ..rules(8)
+    };
+    let mut game = Game::new(&day, own, start(200, vec![0])).unwrap();
+    let mut held = Vec::new();
+    for step in 0..8 {
+        // Offers wait at 200, 2200 and so on; bids a second later.
+        let to = if step % 2 == 0 {
+            [5, 100, 0, 0, 1]
+        } else {
+            [0, 0, 5, 200, 1]
+        };
+        game.step(&day, &to).unwrap();
+        held.push(seen(&day, &game, 0, "position"));
+    }
+    assert_eq!(held[0], 100);
+    assert!(held[1..7].iter().any(|p| *p == -100), "{held:?}");
+    assert!(seen(&day, &game, 0, "cash") < -100 * 1000, "{held:?}");
+    assert_eq!(seen(&day, &game, 0, "refused"), 0);
+}
+
+#[test]
+fn an_agents_two_orders_give_way_to_each_other_alike() {
+    let day = quiet_day();
+    let quotes = |game: &Game| ["bid_price", "ask_price"].map(|name| seen(&day, game, 0, name));
+    let mut game = Game::new(&day, rules(2), start(1000, vec![0])).unwrap();
+    // 500 and 520: one better each would be 510 twice, and neither is there.
+    game.step(&day, &[1, 10, 1, 10, 0]).unwrap();
+    assert_eq!(quotes(&game), [500, 520]);
+    assert_eq!(seen(&day, &game, 0, "refused"), 0);
+    // One side alone has nothing to give way to.
+    let mut game = Game::new(&day, rules(2), start(1000, vec![0])).unwrap();
+    game.step(&day, &[1, 10, 0, 10, 0]).unwrap();
+    assert_eq!(quotes(&game), [510, 520]);
+
+    // A wide spread, and two orders far past each other.
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 20, 100),
+        rest(0, 1, Side::Sell, 100, 100),
+    ]);
+    let mut game = Game::new(&day, rules(2), start(1000, vec![0])).unwrap();
+    game.step(&day, &[6, 10, 6, 10, 0]).unwrap();
+    // 80 and 40 are three steps of two too close: 60 and 60 would meet.
+    assert_eq!(quotes(&game), [50, 70]);
+}
+
+#[test]
+fn a_recorded_order_meets_as_many_as_it_met() {
+    // More orders than one order may meet, and one taker of them all.
+    let many = 1500u32;
+    let mut acts: Vec<Moved> = (0..many)
+        .map(|slot| rest(0, slot, Side::Buy, 500, 1))
+        .collect();
+    acts.push(take(2500, Side::Sell, 500, many));
+    let day = day_of(acts);
+    let mut game = Game::new(&day, rules(2), start(1000, vec![0])).unwrap();
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid0_size"), 1500);
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(seen(&day, &game, 0, "all_sold"), 1500);
+    assert_eq!(seen(&day, &game, 0, "bid0_size"), 0);
 }
 
 #[test]
@@ -406,17 +505,35 @@ fn a_day_that_makes_no_sense_is_none() {
         };
         Day::new(1000, 10, vec![listing]).map(|_| ())
     };
-    assert_eq!(bad(vec![rest(0, 1, Side::Buy, 999, 1)]), Ok(()));
+    // Two slots, so two acts.
+    let first = rest(0, 0, Side::Buy, 5, 1);
+    let bad_after = |act| bad(vec![first, act]);
+    assert_eq!(bad_after(rest(0, 1, Side::Buy, 999, 1)), Ok(()));
     let wrong = Err(DayError::Listing(0));
-    assert_eq!(bad(vec![rest(0, 2, Side::Buy, 999, 1)]), wrong);
-    assert_eq!(bad(vec![rest(0, 1, Side::Buy, 1000, 1)]), wrong);
-    assert_eq!(bad(vec![rest(0, 1, Side::Buy, 0, 1)]), wrong);
-    assert_eq!(bad(vec![rest(0, 1, Side::Buy, 5, 0)]), wrong);
-    assert_eq!(bad(vec![take(0, Side::Buy, 5, 0)]), wrong);
-    assert_eq!(bad(vec![take(0, Side::Buy, 1000, 1)]), wrong);
-    assert_eq!(bad(vec![gone(0, 2)]), wrong);
+    assert_eq!(bad(vec![first]), wrong, "more slots than acts");
+    assert_eq!(bad_after(rest(0, 2, Side::Buy, 999, 1)), wrong);
+    assert_eq!(bad_after(rest(0, 1, Side::Buy, 1000, 1)), wrong);
+    assert_eq!(bad_after(rest(0, 1, Side::Buy, 0, 1)), wrong);
+    assert_eq!(bad_after(rest(0, 1, Side::Buy, 5, 0)), wrong);
+    assert_eq!(bad_after(take(0, Side::Buy, 5, 0)), wrong);
+    assert_eq!(bad_after(take(0, Side::Buy, 1000, 1)), wrong);
+    assert_eq!(bad_after(gone(0, 2)), wrong);
     assert_eq!(bad(vec![gone(1, 1), gone(0, 1)]), wrong);
     assert_eq!(Day::new(10, 10, vec![]).map(|_| ()), Err(DayError::NotADay));
+    // How long it is open is bounded, wherever in the day that is.
+    let open = |opens, closes| {
+        let listing = Listing {
+            name: 1,
+            base: 0,
+            opens,
+            closes,
+            slots: 0,
+            acts: vec![],
+        };
+        Day::new(1000, 10, vec![listing]).map(|_| ())
+    };
+    assert_eq!(open(5, 86_400_005), Ok(()));
+    assert_eq!(open(5, 86_400_006), wrong);
 }
 
 fn says(at: u64, says: Says, price: u32, quantity: u32) -> Row {
@@ -524,6 +641,16 @@ fn rows_that_make_no_sense_are_refused_or_counted() {
         }
         bytes
     };
+    // A trade at 500 while the source still shows a bid of 510: the game
+    // sells to that one first, and that is counted.
+    let f = fit(vec![
+        says(1000, bid, 510, 5),
+        says(1000, bid, 500, 5),
+        says(1000, Says::Traded(Side::Sell), 500, 8),
+    ])
+    .unwrap();
+    assert_eq!((f.takes, f.unmet, f.better), (1, 0, 5));
+
     let row = says(1000, Says::Traded(Side::Sell), 500, 70);
     assert_eq!(read(&whole(0, 4)), Ok(source(vec![row])));
     assert_eq!(read(&whole(1, 4)), Err(RowsError::Row(0)));
@@ -724,6 +851,18 @@ fn a_hall_moves_all_its_games_or_none() {
     assert_eq!(hall.start(vec![begin(7)]), Err((7, GameError::Start)));
     let no_day = (0, 3, start(1000, vec![0]));
     assert_eq!(hall.start(vec![no_day]), Err((0, GameError::Start)));
+
+    // Starting is all or none too, and what was not started then does not
+    // come up with the next.
+    let before = [0, 1].map(|t| hall.look(t, Game::digest));
+    let late = (1, 0, start(100_001, vec![0]));
+    assert_eq!(hall.start(vec![begin(0), late]), Err((1, GameError::Start)));
+    let twice = vec![begin(1), begin(0), begin(1)];
+    assert_eq!(hall.start(twice), Err((1, GameError::Start)));
+    assert_eq!([0, 1].map(|t| hall.look(t, Game::digest)), before);
+    hall.start(vec![begin(1)]).unwrap();
+    assert_eq!(hall.look(0, Game::digest), before[0]);
+    assert_ne!(hall.look(1, Game::digest), before[1]);
 }
 
 #[test]

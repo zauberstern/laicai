@@ -111,8 +111,9 @@ def table(out):
             if other_mode == mode and side != "laicai":
                 ratios = [speeds[mode, "laicai"][r] / own[r] for r in sorted(own)]
                 means = sorted(statistics.mean(dice.choices(ratios, k=len(ratios))) for _ in range(10_000))
-                # How often a resample puts laicai behind, for both tails.
-                found.append(((1 + 2 * sum(m <= 1 for m in means)) / 10_001, side, statistics.mean(ratios), means))
+                # How often a resample puts the slower side ahead, for both tails.
+                rare = min(sum(m <= 1 for m in means), sum(m >= 1 for m in means))
+                found.append((min(1, (1 + 2 * rare) / 10_001), side, statistics.mean(ratios), means))
         worst = 0.0
         for place, (chance, side, mean, means) in enumerate(sorted(found, key=lambda f: f[0])):
             worst = max(worst, min(1, chance * (len(found) - place)))

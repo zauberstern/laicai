@@ -19,6 +19,8 @@ struct Table {
     game: Option<(usize, Game)>,
     /// What its agents see.
     sees: Vec<i64>,
+    /// The game that comes next, once all that were asked for are there.
+    next: Option<(usize, Game)>,
 }
 
 /// What the threads are asked to do.
@@ -90,16 +92,13 @@ impl Shared {
     fn start(&self, table: usize, day: usize, start: &Start) -> Result<(), GameError> {
         let mut table = lock(self.tables.get(table).ok_or(GameError::Start)?);
         let of = self.days.get(day).ok_or(GameError::Start)?;
-        let game = Game::new(of, self.rules, start.clone())?;
-        table.sees.clear();
-        game.see(of, &mut table.sees);
-        table.game = Some((day, game));
+        table.next = Some((day, Game::new(of, self.rules, start.clone())?));
         Ok(())
     }
 
     fn step(&self, at: usize, moves: &[i64]) -> Result<(), GameError> {
         let mut table = lock(&self.tables[at]);
-        let Table { game, sees } = &mut *table;
+        let Table { game, sees, .. } = &mut *table;
         let (day, game) = game.as_mut().ok_or(GameError::Over)?;
         let day = &self.days[*day];
         let each = ACTION * usize::try_from(self.rules.agents).unwrap_or(0);
@@ -187,10 +186,26 @@ impl Hall {
     }
 
     /// Starts games: at which table, of which day, and where. A table that
-    /// had a game has the new one instead. If one cannot start, the error
-    /// says which table's; the others have started.
+    /// had a game has the new one instead. If one cannot start, or a table
+    /// is named twice, none does and the error says which table's it is.
     pub fn start(&mut self, starts: Vec<(usize, usize, Start)>) -> Result<(), (usize, GameError)> {
-        self.run(Work::Start(starts))
+        let mut tables: Vec<usize> = starts.iter().map(|s| s.0).collect();
+        tables.sort_unstable();
+        if let Some(twice) = tables.windows(2).find(|w| w[0] == w[1]) {
+            return Err((twice[0], GameError::Start));
+        }
+        let done = self.run(Work::Start(starts));
+        for table in tables.iter().filter_map(|t| self.shared.tables.get(*t)) {
+            let mut table = lock(table);
+            let next = table.next.take();
+            let (Ok(()), Some((day, game))) = (&done, next) else {
+                continue;
+            };
+            table.sees.clear();
+            game.see(&self.shared.days[day], &mut table.sees);
+            table.game = Some((day, game));
+        }
+        done
     }
 
     /// Plays one step of every game. `moves` has [`ACTION`] numbers for
@@ -220,6 +235,13 @@ impl Hall {
                 out.extend_from_slice(&lock(table).sees);
             }
         }
+    }
+
+    /// The day the game at a table is of.
+    #[must_use]
+    pub fn day(&self, table: usize) -> Option<&Day> {
+        let table = lock(self.shared.tables.get(table)?);
+        self.shared.days.get(table.game.as_ref()?.0)
     }
 
     /// Looks at the game at a table.

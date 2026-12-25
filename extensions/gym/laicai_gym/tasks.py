@@ -7,7 +7,7 @@ features and choices, the same for every agent of the benchmark.
 import numpy as np
 
 CAP = 1000  # What a share pays if it pays: a dollar.
-TICK = 10  # Prices are in thousandths of a dollar, an agent's in cents.
+TICK = 10  # Prices are in thousandths of a dollar, an agent's in cents, from one to 99.
 SHARE = 100  # Sizes are in hundredths of a share.
 DOLLAR = 100_000  # Cash is in price units times size units.
 # Takers pay 0.07 x price x (1 - price) a share, makers nothing.
@@ -40,8 +40,10 @@ class Task:
         see = lambda name: table[:, at[name]]
         middle = see("middle") / 2
         half = np.maximum(see("ask0_price") - see("bid0_price"), TICK) / 2
-        first = at["bid0_price"]
-        levels = table[:, first : first + 4 * DEPTH]
+        if self.flags["depth"] < DEPTH:
+            raise ValueError(f"the features are made of {DEPTH} prices a side; depth is {self.flags['depth']}")
+        bid, ask = (at[side + "0_price"] for side in ("bid", "ask"))
+        levels = np.concatenate([table[:, bid : bid + 2 * DEPTH], table[:, ask : ask + 2 * DEPTH]], 1)
         price, size = levels[:, 0::2], levels[:, 1::2]
         away = np.where(price > 0, np.abs(price - middle[:, None]) / 100, 1.0)
         bids, asks = size[:, 0], size[:, DEPTH]
@@ -135,13 +137,26 @@ class Execution(Task):
         ones, others = ([at[pair[i]] for pair in pairs] for i in (0, 1))
         return (ones + others, others + ones),
 
+    @staticmethod
+    def others(seen, at, side, on):
+        """The best price of a side that is not the agent's own order alone;
+        if there is none, one tick from the other side, as the server has it."""
+        see = lambda name: seen[:, at[name]]
+        alone = (see(side + "_left") > 0) & (see(side + "_price") == see(side + "0_price")) & (see(side + "_left") == see(side + "0_size"))
+        price = np.where(alone, see(side + "1_price"), see(side + "0_price"))
+        return np.where(price > 0, price, see(("ask" if side == "bid" else "bid") + "0_price") - on * TICK)
+
     def moves(self, seen, at, choices):
         """Nothing; wait with all of it one cent behind the best, at the
         best, or one better; or take 50, 100, 200 or 400 shares now, at the
         best price across or one cent beyond it."""
         choice = choices[:, 0]
         left = seen[:, at["goal"]] - seen[:, at["position"]]
-        across = (seen[:, at["ask0_price"]] - seen[:, at["bid0_price"]] + TICK - 1) // TICK + 1
+        # The server counts from the best price of the others, so that is
+        # what the way across is measured from.
+        bid = np.where(left > 0, self.others(seen, at, "bid", 1), seen[:, at["bid0_price"]])
+        ask = np.where(left < 0, self.others(seen, at, "ask", -1), seen[:, at["ask0_price"]])
+        across = (ask - bid + TICK - 1) // TICK + 1
         take = choice >= 4
         better = np.where(take, np.maximum(across, 1), choice - 2)
         amount = np.where(take, np.minimum(self.takes[choice], np.abs(left)), np.abs(left)) * (choice > 0)

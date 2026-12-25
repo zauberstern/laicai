@@ -76,6 +76,9 @@ pub struct Fitted {
     pub traded: u64,
     /// How much of that found nobody waiting.
     pub unmet: u64,
+    /// How much of it met an order at a better price than the source's,
+    /// because the source had not yet said that order was gone.
+    pub better: u64,
     /// Rows of a price on no known side, which were left out.
     pub unplaced: u64,
     /// Orders cancelled because a newer one's price lay across them.
@@ -218,7 +221,8 @@ impl Rebuilt {
         match row.says {
             Says::Traded(side) => {
                 fitted.traded += u64::from(row.quantity);
-                let met = self.take(side, row.price, row.quantity);
+                let (met, better) = self.take(side, row.price, row.quantity);
+                fitted.better += u64::from(better);
                 fitted.takes += u64::from(met > 0);
                 fitted.unmet += u64::from(row.quantity - met);
             }
@@ -274,9 +278,9 @@ impl Rebuilt {
     }
 
     /// Trades up to `quantity` with whoever waits across from `side`, and
-    /// says how much there was.
-    fn take(&mut self, side: Side, price: u32, quantity: u32) -> u32 {
-        let (other, mut left) = (side.opposite(), quantity);
+    /// says how much there was, and how much of it at a better price.
+    fn take(&mut self, side: Side, price: u32, quantity: u32) -> (u32, u32) {
+        let (other, mut left, mut better) = (side.opposite(), quantity, 0);
         let mut emptied = Vec::new();
         while left > 0 {
             let Some(best) = self.meets(other, price) else {
@@ -285,7 +289,7 @@ impl Rebuilt {
             let Some(queue) = self.side_mut(other).get_mut(&best) else {
                 break;
             };
-            let mut done = 0;
+            let (mut done, before) = (0, left);
             for (slot, waits) in queue.iter_mut() {
                 let traded = left.min(*waits);
                 (left, *waits) = (left - traded, *waits - traded);
@@ -296,6 +300,7 @@ impl Rebuilt {
                 done += 1;
             }
             queue.drain(..done);
+            better += if best == price { 0 } else { before - left };
             if queue.is_empty() {
                 self.side_mut(other).remove(&best);
             }
@@ -313,7 +318,7 @@ impl Rebuilt {
         for slot in emptied {
             self.gone(slot);
         }
-        met
+        (met, better)
     }
 
     /// Makes what waits at `price` on `side` come to `target`.

@@ -52,14 +52,30 @@ class Maker(Task):
         return (np.stack(columns, 1) / 1000).astype(np.float32)
 
 
+def latest(file, acts):
+    """For each market of a day's file, the moment after which fewer than
+    `acts` of its acts are still to come."""
+    data = np.memmap(file, np.uint8, "r")
+    count = int(data[24:28].view("<u4")[0])
+    begins, found = 28 + 48 * count, []
+    for row in data[28:begins].reshape(count, 48):
+        own = int(row[40:48].copy().view("<u8")[0])
+        found.append(int(data[begins + 16 * (own - acts) :][:4].copy().view("<u4")[0]))
+        begins += 16 * own
+    return found
+
+
 class Near(Games):
     def anywhere(self):
         """Any moment of the first markets with 6,400 acts still to come."""
         starts = []
         for table, market in enumerate(self.dice.integers(markets, size=self.games)):
-            _, _, opens, closes = self.markets[market]
-            starts.append((table, 0, int(market), int(self.dice.integers(opens, closes - 120_000)), table, [0]))
+            opens = self.markets[market][2]
+            starts.append((table, 0, int(market), int(self.dice.integers(opens, LATEST[market])), table, [0]))
         return starts
+
+
+LATEST = latest(day, STEPS * 100)
 
 
 env = Near(Maker(), [day], games=games, threads=threads)

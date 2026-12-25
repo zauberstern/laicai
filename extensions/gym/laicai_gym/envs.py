@@ -1,6 +1,8 @@
 """Environments: many games at once for training, and one as a Gymnasium
 environment for everybody else."""
 
+import copy
+
 import numpy as np
 
 from .client import Server
@@ -9,11 +11,18 @@ from .tasks import DOLLAR, TASKS
 
 class Games:
     """`games` games of one task, all in step. A game starts at a random
-    moment of a random market unless `reset` is told where."""
+    moment of a random market unless `reset` is told where. `flags` go to
+    the server in place of the task's own; a step counted in acts
+    (`step_acts`) replaces one counted in milliseconds."""
 
     def __init__(self, task, days, games=64, seed=0, **flags):
-        self.task = TASKS[task] if isinstance(task, str) else task
-        self.server = Server(days, games=games, **{**self.task.flags, **flags})
+        # The task as it is played here: what it says of its steps, its
+        # range and its fees has to be what the server was told.
+        self.task = copy.copy(TASKS[task] if isinstance(task, str) else task)
+        self.task.flags = {**self.task.flags, **flags}
+        if flags.get("step_acts"):
+            self.task.flags.pop("step_ms", None)
+        self.server = Server(days, games=games, **self.task.flags)
         self.games, self.at = games, self.server.at
         self.dice = np.random.default_rng(seed)
         self.lasts = self.task.flags["steps"] * self.task.flags.get("step_ms", 0)
