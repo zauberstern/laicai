@@ -58,5 +58,6 @@ python teach.py table teach.jsonl
 wants `days/2026-04-10.day` as well (`python -m laicai_gym.data days
 2026-04-10`), the one day no agent had been scored on. The rules written
 before any score, and what was tried on the tuning days, are in
-[the decision](../../docs/decisions/0048-an-agent-starts-as-a-rule.md) and
-in `docs/BENCHMARKS.md`.
+[the decision](../../docs/decisions/0048-an-agent-starts-as-a-rule.md#what-was-tried-on-the-tuning-days).
+`table` takes the file of `learn.py test` as a second argument and then
+compares with its PPO networks too.

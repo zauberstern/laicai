@@ -1639,29 +1639,34 @@ looked at. Ten seeds, dollars a game:
 | from the schedule, every seed's agent | -20.51 | -0.78 (-2.20 to 0.63), p 0.29 |
 | from the schedule, what the gate let through | **-19.84** | **-0.11** (-0.67 to 0.26), p 0.73 |
 
-**It ties the schedule and does not beat it.** That was the one comparison
-written down as primary, and it is a tie. Nine of the ten agents were ahead
-of TWAP on the tuning days, by $0.77, and two passed the gate; on the
-twenty days one of those two was $0.16 ahead and the other $1.30 behind.
-The single better choices are real, $0.40 to $0.70 a moment on replays the
-networks were not fitted to, but many of them in one game do not add up,
-and what pays on some days costs on others.
+**It does not beat the schedule.** The row to read is every seed's agent:
+$0.78 a game behind TWAP, with an interval that holds zero. The last row
+is a tie largely by construction: nine of the ten agents were ahead of
+TWAP on the tuning days, by $0.77 over all ten, but only two passed the
+gate, so the other eight entries of that row are TWAP itself. Of the two
+that passed, one was $0.17 ahead on the twenty days and the other $1.29
+behind. The gate judged on the same three days the margin had been chosen
+on, ten agents each had their try at it, and it resamples markets where
+what pays differs from day to day; it let through more than it should
+have.
 
-What it is better than is the learner before it, on the same games: $3.59
-a game ahead of the PPO networks (1.46 to 5.94), on 18 of the 20 days, and
-$11.55 ahead of doing nothing where they were $7.96. Its seeds differ by
-$0.42 where theirs differed by $2.82, and its worst seed loses $21.02 a
-game where theirs lost $31.11. These three comparisons were not written
-down beforehand. On 10 April, the one day no agent had been scored on, the
-gated agents were $1.07 behind TWAP; one day decides nothing.
+Against the learner before it, on the same games, every seed's agent is
+$2.92 a game ahead of the PPO networks (0.43 to 5.47), on 15 of the 20
+days, and $10.88 ahead of doing nothing where they were $7.96. Its seeds
+differ by $0.75 where theirs differed by $2.82, and its worst seed loses
+$21.41 a game where theirs lost $31.11. The comparison with PPO was not
+written down beforehand; `scripts/race-gym/teach.py table` prints it. All
+ten were fitted to the same replays, so their seeds differ by less than
+seeds that each play their own games. On 10 April, the one day no agent
+had been scored on, the ten were $5.28 behind TWAP and the gated row
+$1.07; one day decides nothing.
 
-**Why the networks above waited.** Their training reward left out what the
-price does to shares not traded yet, as luck. For somebody who waits it is
-not luck: a waiting order is filled when the price comes to it and left
-open when the price goes away. On the tuning days that costs a waiting
-agent $9 to $11 a game, about what the taker's fee would have cost, and it
-is what the reward hid. PPO taught the schedule first and paid the whole
-score ties TWAP on the tuning days as well (-$0.39 to -$1.00).
+**On the tuning days, and so not a result:** PPO that was first taught
+the schedule tied or lost to it there (four tries, between +$4.5 with an
+interval far wider than that and -$1.00), and leaving the schedule for
+every choice worth $0.25 more lost $0.88 a game where a margin of $2 was
+$2.05 ahead. What was tried there is listed in
+[the decision](decisions/0048-an-agent-starts-as-a-rule.md#what-was-tried-on-the-tuning-days).
 
 ### What this does not show
 

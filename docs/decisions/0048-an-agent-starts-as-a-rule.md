@@ -39,23 +39,24 @@ than elsewhere.
 3. **Nothing is kept that did not beat the rule on other days.** Agent and
    rule play the same games of the tuning days, six a market, and the
    agent is kept if 95 of 100 resamplings of the markets have it ahead.
-   Otherwise the rule plays. An agent from here is therefore never much
-   worse than its rule, which could not be said of a network before.
+   Otherwise the rule plays.
 4. **It is Python, beside the benchmark.** No line of the server changed.
 
 ## What it costs
 
-- **It ties the schedule and does not beat it.** On the twenty test days,
-  opened a second time, what the gate let through is $0.11 a game behind
-  TWAP (0.67 behind to 0.26 ahead). It is $3.59 ahead of the PPO networks
-  (1.46 to 5.94). The numbers and what they do not show are in
+- **It does not beat the schedule.** On the twenty test days, opened a
+  second time, the ten agents are $0.78 a game behind TWAP (2.20 behind to
+  0.63 ahead), and $2.92 ahead of the PPO networks (0.43 to 5.47). What
+  the gate let through is $0.11 behind, but eight of those ten are TWAP
+  itself. The numbers and what they do not show are in
   [the benchmarks](../BENCHMARKS.md#starting-from-the-schedule).
 - The replays are slow: each game is played 33 times. 9,600 games take 27
   minutes on four cores.
-- The gate resamples markets and not days, and what pays differs from day
-  to day more than from market to market. It is surer of itself than it
-  should be: of the two agents it let through, one was behind the
-  schedule on the test days.
+- The gate lets through more than it should. It judges on the three days
+  the margin was chosen on, ten agents each have a try at it, and it
+  resamples markets where what pays differs from day to day. Of the two
+  agents it let through, one was $1.29 a game behind the schedule on the
+  test days, and both were over $5 behind on 10 April.
 - One step only. A second, asked of games the agent itself plays, would
   cover where the agent goes and the rule does not. It was not tried.
 
@@ -65,10 +66,36 @@ The training reward of 0044 left out what the price does to shares not
 yet traded, as luck. For an agent whose orders wait it is not luck: a
 waiting order is filled when the price comes to it and left open when the
 price goes away. That cost a waiting agent $9 to $11 a game on the tuning
-days and was exactly what the reward hid, which is one reason the networks
-of 0044 waited as much as they did. `laicai_gym.ppo` still has that
+days (the rule that waits at the best price, measured there) and was
+exactly what the reward hid, which is likely one reason the networks of
+0044 waited as much as they did. `laicai_gym.ppo` still has that
 setting, since the published networks were trained with it; whoever
 trains anew should set `luck` to 1.
+
+## What was tried on the tuning days
+
+Written down before any score: the task, games and score of 0044; ten
+seeds; one primary comparison, the gated agents against TWAP on the test
+days; at most eight settings, chosen on the three tuning days. Dollars a
+game against TWAP there, two seeds each for the first four:
+
+| | setting | against TWAP |
+|---|---|---:|
+| 1 | PPO taught TWAP first, the reward of 0044, likeliest choice | +3.88, a market's games differing by $43 |
+| 2 | the same, choices drawn as in training | +4.5, as wide |
+| 3 | PPO taught TWAP first, the whole score as reward, likeliest choice | -0.34 and -9.74 |
+| 4 | the same, choices drawn | -1.00 and -0.39 |
+| 5 | replays, leave for $0.25 more | -0.88 |
+| 6 | replays, leave for $1 more | +0.66 |
+| 7 | replays, leave for $2 more | +2.05, chosen |
+
+After the second, the judging went from one game a market to six, since
+nothing could have passed. An eighth was not used. The code for the first
+four is not kept; the replays' is. Networks fitted to one half of the
+replays and asked about the other found single choices worth $0.40 to
+$0.70 a moment more than TWAP's (`teach.found`), which is why the fifth
+was expected to win and why its loss says that many departures in one
+game do not add up.
 
 ## What would change our minds
 

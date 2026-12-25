@@ -43,6 +43,9 @@ def test_what_a_choice_gains_is_asked_in_the_very_same_game(day):
     # On its clock the schedule takes 100, and off it nothing.
     clock = shown[..., -1] == 1
     assert clock.any() and (played[clock] == 5).all() and (played[~clock] == 0).all()
+    # Six games that are not one another, at moments of their own.
+    assert len({saw.tobytes() for saw in shown[:, :, :8].reshape(6, -1)}) == 6
+    assert len({tuple(np.flatnonzero(gained[game].any(1)).tolist()) + (shown[game, :, -5].tobytes(),) for game in range(6)}) > 1
     # Asked again, the same; with another seed, other games.
     again = asked(task, [day], rule, games=6, rounds=3, moments=5, seed=4, threads=1)
     other = asked(task, [day], rule, games=6, rounds=3, moments=5, seed=5, threads=1)
@@ -105,6 +108,10 @@ def test_the_agent_leaves_its_rule_only_for_a_choice_worth_the_margin():
     # is the best; not by 1.5; and by 1.9 only if the margin is less.
     assert Ahead([first], rule, margin=2.0)(None, None, x)[:, 0].tolist() == [0, 1, 2, 1, 1, 1]
     assert Ahead([first], rule, margin=1.8)(None, None, x)[:, 0].tolist() == [0, 1, 2, 1, 1, 2]
+    # Worth exactly the margin more is not more than the margin.
+    half = np.arctanh(np.arctanh(np.array([[0.5, 0, 0]], np.float32)))
+    exact = float(worth([first], half)[0, 0])
+    assert Ahead([first], rule, margin=exact)(None, None, half)[0, 0] == 1 and Ahead([first], rule, margin=exact - 1e-3)(None, None, half)[0, 0] == 0
     # Two networks are their mean: one that says nothing halves the other.
     none = [{"w": np.zeros((3, 3), np.float32), "b": np.zeros(3, np.float32)}] * 3
     assert Ahead([first, none], rule, margin=2.0)(None, None, x)[:, 0].tolist() == [1, 1, 1, 1, 1, 1]
@@ -128,6 +135,9 @@ def test_what_is_surely_gained_is_below_the_mean_and_below_zero_for_noise():
     won = 1 + dice.normal(0, 1, 100)
     assert 0.7 < surely(won) < won.mean()
     assert surely(dice.normal(0, 1, 100)) < 0
+    # Of the numbers 0 to 99 the mean of a resampling is 49.5 give or take
+    # 2.89, and 95 of 100 are above 1.645 of those less.
+    assert surely(np.arange(100.0)) == pytest.approx(49.5 - 1.645 * 2.887, abs=0.15)
     # One market that went well is not enough.
     assert surely(np.array([30.0] + [-0.1] * 29)) < 0
 
@@ -195,10 +205,15 @@ def test_a_seeds_networks_are_fitted_to_resamplings_of_their_own(day, monkeypatc
 
     fits = []
     monkeypatch.setattr(teach, "fitted", lambda shown, gained, seed, **_: fits.append((seed, shown[:, 0, 0].tolist())) or "net")
-    monkeypatch.setattr(teach, "gains", lambda *_: np.zeros(3))
+    judged = []
+    monkeypatch.setattr(teach, "gains", lambda task, days, agent, than, afters: judged.append((days, afters)) or np.zeros(3))
     shown = np.arange(40, dtype=np.float32).reshape(40, 1, 1)
     for seed in (3, 4):
-        teach.fit(Paced(), [day], Twap(), shown, shown, seed=seed, nets=2)
+        teach.fit(Paced(), [day, "another"], Twap(), shown, shown, seed=seed, nets=2)
+    # Judged on all the days it was given, six games a market.
+    assert judged == [([day, "another"], JUDGED)] * 2
+    # Drawn from all the games, the last ones too.
+    assert max(max(games) for _, games in fits) > 35
     # No two start alike, and no two are shown the same games: each a
     # resampling, in which some games come twice and some not at all.
     assert len({seed for seed, _ in fits}) == 4
@@ -214,3 +229,8 @@ def test_asking_starts_no_games_but_those_it_asks_about(day, monkeypatch):
     # Two rounds, each started where it was told to; a game that started
     # itself would also move on the dice that the next round is drawn with.
     assert len(starts) == 2 and all(given and len(given) == 3 * 17 for given in starts)
+    # Three games a round, each played 17 times from one start, and no two
+    # of the six the same.
+    began = [[start[1:] for start in given] for given in starts]
+    assert all(len({str(start) for start in given}) == 3 and given[0] == given[16] != given[17] for given in began)
+    assert len({str(start) for given in began for start in given}) == 6

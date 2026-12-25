@@ -3,7 +3,7 @@
 
     teach.py fit DAYS ASKED NETS   ten agents from the replays in ASKED, judged on the tuning days
     teach.py test DAYS NETS OUT    every agent on the test days and on 10 April, once
-    teach.py table OUT             the comparisons, from OUT alone
+    teach.py table OUT [LEARN]     the comparisons; with LEARN, what `learn.py test` wrote, against its PPO too
 
 ASKED is what `python -m laicai_gym.teach ask DAYS ASKED --seed 1` wrote. OUT has a line
 for each day with the mean score of every agent, in dollars: `ahead-N` is seed N's agent
@@ -61,7 +61,7 @@ def test(days, nets, out):
             print(json.dumps(row), file=file, flush=True)
 
 
-def table(out):
+def table(out, learn=None):
     first, *rows = [json.loads(line) for line in open(out)]
     alone = [row for row in rows if row["day"] == ALONE]
     rows = [row for row in rows if row["day"] != ALONE]
@@ -84,6 +84,17 @@ def table(out):
             chance = min(1, 2 * min((draws <= 0).mean(), (draws >= 0).mean()) + 1 / DRAWS)
             ahead = (gap.mean(1) > 0).sum()
             print(f"    against {name:8} {gap.mean():6.2f}, 95% {np.quantile(draws, 0.025):.2f} to {np.quantile(draws, 0.975):.2f}, p {chance:.4f}, ahead on {ahead} of {len(rows)} days")
+    if learn:
+        old = {row["day"]: row["scores"] for row in map(json.loads, open(learn)) if row["task"] == "execution"}
+        ppo = np.array([[old[row["day"]][f"ppo-{seed}"] for seed in SEEDS] for row in rows])
+        print(f"\n  the PPO of before {ppo.mean():6.2f}   spread {ppo.mean(0).std(ddof=1):.2f}, worst seed {ppo.mean(0).min():.2f}")
+        for kind in ("kept", "ahead"):
+            own = np.array([[row["scores"][f"{kind}-{seed}"] for seed in SEEDS] for row in rows])
+            days = dice.integers(len(rows), size=(DRAWS, len(rows)))
+            ours, theirs = (dice.integers(len(SEEDS), size=(DRAWS, len(SEEDS))) for _ in range(2))
+            draws = own[days[:, :, None], ours[:, None, :]].mean((1, 2)) - ppo[days[:, :, None], theirs[:, None, :]].mean((1, 2))
+            ahead = (own.mean(1) > ppo.mean(1)).sum()
+            print(f"    {kind} against it {own.mean() - ppo.mean():6.2f}, 95% {np.quantile(draws, 0.025):.2f} to {np.quantile(draws, 0.975):.2f}, ahead on {ahead} of {len(rows)} days, worst seed {own.mean(0).min():.2f}")
     for row in alone:
         scores = row["scores"]
         kept = np.mean([scores[f"kept-{seed}"] for seed in SEEDS])
