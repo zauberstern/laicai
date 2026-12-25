@@ -6,13 +6,10 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
-**Changed**
-
 - The settled market is about a fifth faster with one writer, on a day of
   orders that the search for the change never saw. What it answers and
   writes is the same to the byte. `scripts/faster.py` is the judge that
   decided what to keep.
-
 - `extensions/duckdb` is a DuckDB extension that reads a journal, and
   the settled history beside it, where they lie: `laicai.journal`,
   `laicai.accounts`, `laicai.transfers` and `laicai.postings` are

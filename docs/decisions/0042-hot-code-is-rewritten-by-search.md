@@ -72,6 +72,8 @@ traders does without that part of the gain. A book of a million accounts
 now takes a batch about 5% faster than before and a failed chain 10%.
 Reading one account alone takes a nanosecond or two longer in a small
 book. These corrections were made by hand, after the search.
+With them the code is 21.0% faster on 10 April (at least 20.8%) and 22.1%
+on 9 March.
 
 ## What this does not say
 
