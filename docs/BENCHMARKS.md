@@ -896,6 +896,55 @@ The dataset is licensed for use that is not commercial (CC BY-NC 4.0).
 None of it is in this repository, and a wallet is a number here and its
 address is written nowhere.
 
+#### When a day has thousands of markets
+
+The two days of 2026 that four writers lose above have 12,376 and
+13,221 markets. A profile said why: an order there runs about as many instructions as
+on a small day and waits far longer for memory. Now a transfer in the book
+is one cache line and a book that has done little is small
+([0044](decisions/0044-a-transfer-is-one-cache-line.md)).
+
+Those two days, the two largest of the 71, and one small one. Seven rounds with the first
+thrown away, the engines in turn, nothing else running, and every engine
+agreed on every trade. "Before" is main without this change and without
+the search of [0042](decisions/0042-hot-code-is-rewritten-by-search.md),
+which this stands on.
+
+| median seconds | 22 March, 1.8M | 12 April, 2.1M | 28 February, 9.9M | 23 March, 10.7M | 27 Dec 2024, 1.0M | all five |
+|---|---|---|---|---|---|---|
+| laicai, four writers | 1.06 | 1.33 | 3.91 | 4.12 | 0.29 | 10.70 |
+| the same, with 0042 alone | 1.35 | 1.60 | 4.01 | 4.50 | 0.24 | 11.69 |
+| the same, before | 1.55 | 1.80 | 4.77 | 4.99 | 0.26 | 13.36 |
+| exchange-core, its default configuration | 1.44 | 1.58 | 5.68 | 5.72 | 1.08 | 15.50 |
+| exchange-core, configured for latency | 1.76 | 1.34 | 5.74 | 6.34 | 1.25 | 16.42 |
+| laicai, one writer | 3.56 | 4.17 | 12.26 | 12.62 | 0.57 | 33.19 |
+| the same, before | 5.90 | 6.67 | 18.52 | 19.52 | 0.74 | 51.35 |
+
+| times as fast as | 22 March | 12 April | 28 February | 23 March | all five |
+|---|---|---|---|---|---|
+| four writers, against exchange-core default | 1.36 (1.27 to 1.44) | 1.19 (1.06 to 1.34) | 1.45 (1.31 to 1.51) | 1.39 (1.29 to 1.57) | 1.45 (1.38 to 1.53) |
+| four writers, against exchange-core for latency | 1.67 (1.27 to 1.95) | **1.01 (0.94 to 1.14)** | 1.47 (1.38 to 1.65) | 1.54 (1.39 to 1.71) | 1.54 (1.45 to 1.63) |
+| the same before, against the default | 0.93 (0.88 to 1.00) | 0.88 (0.80 to 0.98) | 1.19 (1.06 to 1.25) | 1.15 (1.03 to 1.26) | 1.16 (1.09 to 1.22) |
+| one writer, against exchange-core default | 0.40 (0.35 to 0.46) | 0.38 (0.34 to 0.42) | 0.46 (0.41 to 0.49) | 0.45 (0.41 to 0.51) | 0.47 (0.44 to 0.49) |
+| four writers, against before | 1.46 (1.36 to 1.54) | 1.36 (1.25 to 1.44) | 1.22 (1.15 to 1.33) | 1.21 (1.17 to 1.36) | 1.25 (1.22 to 1.32) |
+| one writer, against before | 1.66 (1.37 to 1.92) | 1.60 (1.46 to 1.78) | 1.51 (1.31 to 1.73) | 1.55 (1.39 to 1.68) | 1.55 (1.44 to 1.65) |
+
+The intervals are from 4,000 resamples of the six kept runs of each engine
+and day, so they speak for these days and this machine. The days were
+chosen because laicai was slow on them, and the 71 days above have not been
+run again. On 12 April the two are level when `exchange-core` is configured
+for latency. The small day is left out of the second table: `exchange-core`
+is still warming up in it, and with four writers the change makes no
+difference there (0.27 seconds after, 0.28 before, 0.26 with 0042 alone, in
+thirty more rounds). One writer is still at under half.
+
+The most memory a process held, history and all, fell with it: 4.3 GiB
+instead of 10.2 on 23 March with four writers, and 1.1 instead of 2.6 on
+12 April. `exchange-core`, which keeps no history, held 2.1 and 0.6.
+
+The measurements are in
+[`bench/race-market-rows.jsonl`](bench/race-market-rows.jsonl).
+
 ## What these numbers are not
 
 - **Two small machines.** A laptop, and for the race a shared virtual

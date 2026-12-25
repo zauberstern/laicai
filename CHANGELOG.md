@@ -6,6 +6,18 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- The settled market is faster on days of thousands of instruments: 1.25
+  times with four writers and 1.55 with one, over five days, and it holds
+  under half the memory. Four writers are now ahead of `exchange-core` on
+  the two days of 2026 they used to lose, and level with it on one of them
+  when it is configured for latency
+  ([benchmarks](docs/BENCHMARKS.md#when-a-day-has-thousands-of-markets)).
+  A transfer is kept in 64 bytes and every one is still there
+  ([0044](docs/decisions/0044-a-transfer-is-one-cache-line.md)).
+- In `laicai-book`, `Book::transfer`, `open_reservations`, `postings` and
+  `postings_of` give values where they gave references, because the book
+  no longer keeps those structs. Reading the whole history of a book in
+  memory takes two to seven times as long as it did.
 - The settled market is about a fifth faster with one writer, on a day of
   orders that the search for the change never saw. What it answers and
   writes is the same to the byte. `scripts/faster.py` is the judge that
