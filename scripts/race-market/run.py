@@ -68,17 +68,22 @@ def clean():
     return env
 
 
-def run(name, ops, extra):
+def run(name, ops, extra, limit=None):
+    """What the engine printed, or why there is nothing: it ran out of the
+    time it was given, or it stopped (out of memory, most often)."""
     kind, *rest = ENGINES[name][1]
     if kind == "rust":
-        cmd = [str(RACE), rest[0], ops, *rest[1:], *extra]
-        out = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+        cmd, where, env = [str(RACE), rest[0], ops, *rest[1:], *extra], None, None
     else:
         cmd = [f"{JAVA11}/java", "-Xms6g", "-Xmx6g", "-cp", "classes:lib/*", "Race"]
         cmd += [ops, str(2**31 - 1), rest[0]]
-        out = subprocess.run(
-            cmd, check=True, capture_output=True, text=True, cwd=XC, env=clean()
-        ).stdout
+        where, env = XC, clean()
+    try:
+        out = subprocess.run(cmd, check=True, capture_output=True, text=True, cwd=where, env=env, timeout=limit).stdout
+    except subprocess.TimeoutExpired:
+        return {"failed": f"not done in {limit} seconds"}
+    except subprocess.CalledProcessError as e:
+        return {"failed": f"stopped with status {e.returncode}"}
     line = [l for l in out.splitlines() if l.startswith("{")][-1]
     return json.loads(line)
 
@@ -91,18 +96,41 @@ def main():
     p.add_argument("--from", dest="start", type=int, default=0)
     p.add_argument("--only")
     p.add_argument("--times", action="store_true", help="time every order, Rust engines only")
+    p.add_argument("--limit", type=int, help="seconds an engine may take over one day before it is stopped")
     a = p.parse_args()
     names = a.only.split(",") if a.only else list(ENGINES)
     build(names)
     days = [str(pathlib.Path(f).resolve()) for f in a.ops]
     digests = {}
+    # A race that was stopped goes on where it stopped: what the file
+    # already holds is not run again.
+    have, gave_up = set(), set()
+    if os.path.exists(a.out):
+        with open(a.out) as f:
+            for line in f:
+                row = json.loads(line)
+                have.add((row["round"], row["day"], row["engine"]))
+                if "failed" in row:
+                    gave_up.add((row["day"], row["engine"]))
+                else:
+                    digests.setdefault(row["day"], (row["trades"], row["quantity"], row["digest"]))
     with open(a.out, "a") as out:
         for r in range(a.start, a.rounds):
             for d, ops in enumerate(days):
                 day = pathlib.Path(ops).stem
                 first = (r + d) % len(names)
                 for name in names[first:] + names[:first]:
-                    got = run(name, ops, ["--times"] if a.times else [])
+                    # An engine that could not finish a day is not asked again.
+                    if (r, day, name) in have or (day, name) in gave_up:
+                        continue
+                    got = run(name, ops, ["--times"] if a.times else [], a.limit)
+                    if "failed" in got:
+                        gave_up.add((day, name))
+                        got.update(engine=name, round=r, day=day)
+                        out.write(json.dumps(got) + "\n")
+                        out.flush()
+                        print(f"round {r} {day} {name}: {got['failed']}", flush=True)
+                        continue
                     said = (got["trades"], got["quantity"], got["digest"])
                     if digests.setdefault(day, said) != said:
                         sys.exit(f"{day}: {name} traded differently: {said} against {digests[day]}")

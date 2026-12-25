@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 388" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="Orders a second, on the orders a real exchange was sent. 66.0 million orders from 14 sessions, two mornings of December 2025. Every engine reported the same trades.">
+<rect width="720" height="388" rx="6" fill="#F6F3EC"/>
+<text x="24" y="30" font-size="17" font-weight="600" fill="#2B2724">Orders a second, on the orders a real exchange was sent</text>
+<text x="24" y="49" font-size="12.5" fill="#6F6A63">66.0 million orders from 14 sessions, two mornings of December 2025. Every engine reported the same trades.</text>
+<line x1="331.0" y1="70.0" x2="331.0" y2="340.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="331.0" y="358.0" font-size="12" fill="#6F6A63" text-anchor="middle">1M</text>
+<line x1="405.0" y1="70.0" x2="405.0" y2="340.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="405.0" y="358.0" font-size="12" fill="#6F6A63" text-anchor="middle">3M</text>
+<line x1="486.0" y1="70.0" x2="486.0" y2="340.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="486.0" y="358.0" font-size="12" fill="#6F6A63" text-anchor="middle">10M</text>
+<text x="405.0" y="378.0" font-size="11" fill="#6F6A63" text-anchor="middle">orders a second (log scale)</text>
+<text x="24" y="89.0" font-size="11" fill="#6F6A63" letter-spacing="0.6">MATCHING ONLY</text>
+<text x="236.0" y="119.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="600">laicai, order book alone</text>
+<line x1="250.0" y1="115.0" x2="517.3" y2="115.0" stroke="#B8693F" stroke-width="2"/>
+<circle cx="517.3" cy="115.0" r="6" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="529.3" y="119.0" font-size="12" fill="#2B2724" font-weight="600">15.9M /s</text>
+<text x="236.0" y="149.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">lobster</text>
+<line x1="250.0" y1="145.0" x2="347.8" y2="145.0" stroke="#8D8A84" stroke-width="2"/>
+<circle cx="347.8" cy="145.0" r="6" fill="#8D8A84" stroke="#F6F3EC" stroke-width="2"/>
+<text x="359.8" y="149.0" font-size="12" fill="#2B2724" font-weight="600">1.3M /s  ·  12.4× slower</text>
+<text x="236.0" y="179.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">orderbook-rs</text>
+<line x1="250.0" y1="175.0" x2="314.6" y2="175.0" stroke="#8D8A84" stroke-width="2"/>
+<circle cx="314.6" cy="175.0" r="6" fill="#8D8A84" stroke="#F6F3EC" stroke-width="2"/>
+<text x="326.6" y="179.0" font-size="12" fill="#2B2724" font-weight="600">783K /s  ·  20.3× slower</text>
+<text x="24" y="209.0" font-size="11" fill="#6F6A63" letter-spacing="0.6">MATCHING AND SETTLING EVERY TRADE</text>
+<text x="236.0" y="239.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="600">laicai market, four writers</text>
+<line x1="250.0" y1="235.0" x2="399.1" y2="235.0" stroke="#B8693F" stroke-width="2"/>
+<circle cx="399.1" cy="235.0" r="6" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="411.1" y="239.0" font-size="12" fill="#2B2724" font-weight="600">2.7M /s</text>
+<text x="236.0" y="269.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">exchange-core, default</text>
+<line x1="250.0" y1="265.0" x2="377.1" y2="265.0" stroke="#8D8A84" stroke-width="2"/>
+<circle cx="377.1" cy="265.0" r="6" fill="#8D8A84" stroke="#F6F3EC" stroke-width="2"/>
+<text x="389.1" y="269.0" font-size="12" fill="#2B2724" font-weight="600">2.0M /s  ·  1.4× slower</text>
+<text x="236.0" y="299.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">exchange-core, for latency</text>
+<line x1="250.0" y1="295.0" x2="374.8" y2="295.0" stroke="#8D8A84" stroke-width="2"/>
+<circle cx="374.8" cy="295.0" r="6" fill="#8D8A84" stroke="#F6F3EC" stroke-width="2"/>
+<text x="386.8" y="299.0" font-size="12" fill="#2B2724" font-weight="600">1.9M /s  ·  1.4× slower</text>
+<text x="236.0" y="329.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="600">laicai market, one writer</text>
+<line x1="250.0" y1="325.0" x2="355.4" y2="325.0" stroke="#B8693F" stroke-width="2"/>
+<circle cx="355.4" cy="325.0" r="6" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="367.4" y="329.0" font-size="12" fill="#2B2724" font-weight="600">1.4M /s  ·  1.4× slower than exchange-core</text>
+</svg>
