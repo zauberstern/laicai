@@ -5,7 +5,7 @@
     scripts/race/shapes.py prepare sc <days>                  the .parquet days stablecoins.py keeps
     scripts/race/shapes.py race hi [--rounds 0,1,2,3,4,5,6,7,8,9]
     scripts/race/shapes.py report                             medians, ratios and their intervals
-    scripts/race/shapes.py features hi --side snap --windows paper     or --side laicai, or --windows long
+    scripts/race/shapes.py features hi --side snap --windows paper     or --side snap1 or laicai, or --windows long
     scripts/race/shapes.py tune hi raw laicai.paper laicai.long snap.paper snap.long
     scripts/race/shapes.py test hi                            the last fifth, once
 
@@ -221,18 +221,29 @@ def features(name, side, windows):
                             str(spread), "--longest-loop", "8", "--figures"], stdout=out, check=True)
         import pandas as pd
 
-        np.save(path, pd.read_csv(figures).iloc[:, 1:].to_numpy(np.float32))
+        read = pd.read_csv(figures).iloc[:, 1:].astype(np.float64)
+        # Trees do not divide. laicai gives whole numbers and leaves this to whoever trains.
+        for of in ("payer_paid", "payer_received", "payee_paid", "payee_received"):
+            read[of + "_each"] = read[of] / read[of + "_parties"]
+            read[of + "_average"] = read[of + "_total"] / read[of]
+            read[of + "_to_total"] = z["amt"] / read[of + "_total"]
+            read[of + "_to_largest"] = z["amt"] / read[of + "_largest"]
+        table = read.to_numpy()
+        table[~np.isfinite(table)] = np.nan
+        np.save(path, table.astype(np.float32))
         payments.unlink()
         figures.unlink()
         return
-    # Batches of 2,048, the setting with the better F1 in IBM's own paper; one by one would take days.
-    made = snap(snap_params(4, within, spread, statistics=True))
+    # Batches of 2,048, the setting with the better F1 in IBM's own paper. A payment is then told of
+    # up to 2,047 later ones; `snap1` asks one at a time, as somebody who has to decide would.
+    batch, threads = (1, 1) if side == "snap1" else (2048, 4)
+    made = snap(snap_params(threads, within, spread, statistics=True))
     out = None
-    for i in range(0, n, 2048):
-        part = made.transform(matrix(z, i, min(n, i + 2048)))[:, 5:]
+    for i in range(0, n, batch):
+        part = made.transform(matrix(z, i, min(n, i + batch)))[:, 5:]
         if out is None:
             out = np.lib.format.open_memmap(path, "w+", np.float32, (n, part.shape[1]))
-        out[i : i + 2048] = np.nan_to_num(part, posinf=3e38, neginf=-3e38)
+        out[i : i + batch] = np.nan_to_num(part, posinf=3e38, neginf=-3e38)
 
 
 class Detection:
@@ -300,14 +311,17 @@ class Detection:
                 print(row, flush=True)
 
     def test(self):
-        """Each side at the windows and the setting its tuning liked best, five seeds, on the last fifth."""
+        """Each side at the windows and the setting its tuning liked best, five seeds, on the last fifth.
+
+        `snap1` is not tuned by itself and takes what `snap` was tuned to."""
         from sklearn.metrics import average_precision_score
 
         tuned = [r for r in map(json.loads, open(WORK / "tune.jsonl")) if r["data"] == self.name]
         y, hours = self.y[self.tune :], self.hour[self.tune :]
         said, rows = {}, []
-        for side in ("raw", "laicai", "snap"):
-            best = max((r for r in tuned if r["arm"].split(".")[0] == side), key=lambda r: r["ap"])
+        for side in ("raw", "laicai", "snap", "snap1"):
+            best = max((r for r in tuned if r["arm"].split(".")[0] == side.strip("1")), key=lambda r: r["ap"])
+            best = {**best, "arm": best["arm"].replace("snap", side) if side == "snap1" else best["arm"]}
             take = self.arm(best["arm"])
             seen = take(slice(self.train, self.tune))
             last = take(slice(self.tune, None))
@@ -331,7 +345,7 @@ class Detection:
             hits, flagged = parts[side][:, 0] @ weights.T, parts[side][:, 1] @ weights.T
             return (2 * hits / (flagged + real @ weights.T)).mean(0)
 
-        for side, other in (("laicai", "snap"), ("laicai", "raw"), ("snap", "raw")):
+        for side, other in (("laicai", "snap"), ("laicai", "snap1"), ("laicai", "raw"), ("snap", "raw")):
             apart = scores(side, drawn) - scores(other, drawn)
             # 95% together for the two datasets.
             low, high = np.quantile(apart, [0.0125, 0.9875])
@@ -361,7 +375,7 @@ if __name__ == "__main__":
     parser.add_argument("name", nargs="?", choices=list(RACES))
     parser.add_argument("rest", nargs="*")
     parser.add_argument("--rounds", default="0,1,2,3,4,5,6,7,8,9")
-    parser.add_argument("--side", choices=["snap", "laicai"])
+    parser.add_argument("--side", choices=["snap", "snap1", "laicai"])
     parser.add_argument("--windows", choices=list(WINDOWS))
     asked = parser.parse_args()
     match asked.what:
