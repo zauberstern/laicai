@@ -7,7 +7,7 @@
     rings.py harm    <old nport> <prepared> <rounds> <out.json>
     rings.py error   <prepared> ...              how far each engine is off
     rings.py correct <prepared> <funds> <seed>   one filing corrected
-    rings.py report  <race.json> ...             docs/bench/rings.json
+    rings.py report  <race.json> ...             docs/bench/rings.json, its chart
 
 `<prepared>` is a directory prepare.sql wrote; `edges-as-filed.tsv` in it
 still has the rings. Run with duckdb, psycopg, numpy and scipy:
@@ -404,7 +404,7 @@ def report(files):
     exact Mann-Whitney p-values corrected by Holm over every comparison
     there would be if no engine had been left out."""
     sys.path.insert(0, str(ROOT / "scripts" / "real"))
-    from report import OUT, machine, mann_whitney, ratio
+    from report import OUT, bars, duration, machine, mann_whitney, ratio
 
     draw = random.Random(1)
     races = {}
@@ -430,6 +430,16 @@ def report(files):
     versions = next(iter(races.values()))["versions"]
     whole = {"machine": machine(), "versions": versions, "races": out}
     (OUT / "rings.json").write_text(json.dumps(whole, indent=1, sort_keys=True) + "\n")
+    drawn = out["2025q2"]
+    bars(
+        {name: row | ({"times_laicai": row["times"]} if "times" in row else {}) for name, row in drawn.items()},
+        "Looking through every American fund at once",
+        "SEC filings, 2025 Q2, with the two funds that own each other. Median of ten rounds, four cores.",
+        "rings.svg",
+        lambda row: row["median_ns"],
+        duration,
+        "time",
+    )
 
 
 def harm(old, directory, rounds, out):

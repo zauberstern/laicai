@@ -19,6 +19,7 @@
 //! laicai check-office <file>        read an office file and say what is in it
 //! laicai follow --to <directory>    keep a checked copy of a journal and archive
 //! laicai recheck <pack> --trust <file>     work a net asset value out again
+//! laicai gym serve --day <file>    let agents train among a recorded day's orders
 //! laicai proxy --pins <file> -- <server>   stand in front of another MCP server
 //! ```
 //!
@@ -50,6 +51,7 @@ mod agree;
 mod child;
 mod demo;
 mod follow;
+mod gym;
 mod inbox;
 mod listen;
 mod load;
@@ -104,6 +106,11 @@ usage:
   laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] [--agent <name>] -- <server command>
   laicai market --venue <file> --journal <path> [--orders <file>] [--date <yyyy-mm-dd>] [--book]
                orders are read one JSON object to a line, from the file or from standard input
+  laicai gym build --rows <file> --out <day> [--cap <price>] [--tick <price>]
+  laicai gym serve --day <file> [--day <file> ...] [--games <n>] [--agents <n>] [--steps <n>]
+               [--step-ms <n> | --step-acts <n>] [--depth <n>] [--hold <size>] [--taker-fee <millionths>]
+               [--maker-fee <millionths>] [--fee-curved] [--threads <n>] [--record <file>]
+  laicai gym check --record <file> --day <file> [--day <file> ...]
 
 capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
 serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
@@ -143,6 +150,7 @@ fn main() -> ExitCode {
         Some("pack") => recheck::pack(&args[1..]),
         Some("recheck") => recheck::run(&args[1..]),
         Some("proxy") => proxy::run(&args[1..]),
+        Some("gym") => gym::run(&args[1..]),
         Some("market") => market::run(&args[1..]),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");

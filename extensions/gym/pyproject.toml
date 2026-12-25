@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "laicai-gym"
+version = "0.1.0"
+description = "Trains agents among the orders of a recorded day, in a real order book"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+data = ["pyarrow>=14"]
+gym = ["gymnasium>=0.29"]
+ppo = ["jax>=0.4.30", "optax>=0.2"]
+openenv = ["openenv-core>=0.3,<0.4"]
+test = ["pytest>=7", "gymnasium>=0.29", "pyarrow>=14"]
+
+[tool.setuptools]
+packages = ["laicai_gym"]
