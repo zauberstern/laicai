@@ -401,6 +401,12 @@ levels in one pass over the debts and believes nobody. The search can be
 replaced by any other without anything here having to be trusted again
 ([0047](../decisions/0047-a-clearing-carries-its-proof.md)).
 
+A clearing too long for one chain of transfers is a sum of loops, like
+any circulation. `netting::split` takes the loops off one by one and
+fills chains with them, so the book is fair after every chain and a crash
+between two leaves nothing to mend but the rest to book
+([0048](../decisions/0048-a-large-clearing-is-several-fair-ones.md)).
+
 A debt that is open is an open reservation, from what its debtor owes to
 what its creditor is owed, as an order is in the market
 ([0033](../decisions/0033-an-open-order-is-an-open-reservation.md)). A

@@ -1559,15 +1559,34 @@ twenty days, and what it takes to book it (`run.py worth`):
 | Transfers in one clearing | 2,524 | 21,200 | 109,114 |
 
 The shares swing from day to day: loops cancel between 46% and 85% of a
-day, and between 4% and 60% of an hour. **A clearing is one chain, and one
-chain holds 70,000 transfers.** All forty of the shorter graphs fit, and
-only five of the twenty whole days. The others are refused with that
-reason, before anybody is asked to approve them.
+day, and between 4% and 60% of an hour.
+
+**A chain holds 70,000 transfers, and a clearing may be several.** All
+forty of the shorter graphs fit one chain, and five of the twenty whole
+days. Until [0048](decisions/0048-a-large-clearing-is-several-fair-ones.md)
+the other fifteen were refused. Now a clearing is split into whole loops,
+and every chain of it leaves the book fair (`run.py chains`):
+
+| The twenty days | |
+|---|---:|
+| Booked, as one chain only | 5 |
+| Booked, in chains of whole loops | **20** |
+| Chains a day | 2 in the middle, 1 to 5 |
+| More transfers than one chain would be, for the fifteen | 2% to 10% |
+| Splitting | 27 ms in the middle, 104 ms at most |
 
 The quarter of 18 October 2025, 87,142 debts among 66,968 parties, went
 through the binary from files: 0.4 s to take in, 0.5 s to propose, 1.1 s
 to approve, sign 14,000 statements and book, each a run of its own that
-reads the journal again.
+reads the journal again. The largest of the days, 8 October 2025 with
+382,310 debts among 260,997 parties, takes five chains: 1.7 s to take in,
+2.4 s to propose and 10.0 s to approve and book, which cancels 43.7 of
+56.5 billion dollars. Most of the ten seconds is working the split out
+again for each chain.
+
+The rivals in the race are solvers and book nothing, so there is nobody
+to compare the booking with. The Cycles protocol settles such loops on a
+blockchain; we have not run it.
 
 ### Two records of real debts
 

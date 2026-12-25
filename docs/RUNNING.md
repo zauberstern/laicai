@@ -141,6 +141,12 @@ statement with a receipt and nothing about the others, and `--show` says what is
 the same file of debts twice does nothing the second time. If a clearing
 needs cash, approve it when the cash is there: it is booked as paid.
 
+A clearing of more than 70,000 transfers is booked as several chains of
+them, and the answer to `--propose` says how many under `chains`. The
+book is fair after each. If the machine stops between two, the next
+`laicai net` of any kind books the others first and says so on standard
+error.
+
 The archive is a signed log like any other, for `laicai verify-log` and
 `laicai read-log`. Keep it and the journal together: once there has been a
 clearing, neither is taken without the other. Run one `laicai net` at a

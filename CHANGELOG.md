@@ -61,6 +61,14 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   check` plays a record again. `extensions/gym` is the Python side:
   two tasks and a benchmark of twenty unseen days, PPO, and
   environments for Gymnasium and OpenEnv; `make gym` checks it.
+- A clearing of any size is booked. One too long for a chain, which is
+  70,000 transfers, is split into whole loops and booked as several
+  chains. The book is fair after each, and a run that dies between two is
+  finished by the next. All twenty real days now clear, in one to five
+  chains, where five did; the largest, 382,310 debts, goes through `laicai
+  net` in fourteen seconds
+  ([0048](docs/decisions/0048-a-large-clearing-is-several-fair-ones.md)).
+  Promise C3 says so.
 - `laicai net` cancels debts that run in loops among the parties of a
   circle, with nobody paying or with the cash some of them offer. It
   finds the most there is to cancel and proves it, an agent proposes it, a

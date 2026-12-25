@@ -427,7 +427,9 @@ cancelled among parties who owe each other, with nobody paying, and a
 proof of it that a small checker reads. On twenty days of real stablecoin
 payments, read as if they were debts, it was 2.2, 3.8 and 8.5 times as
 fast as the fastest of OR-tools and LEMON on graphs of about an hour, six
-hours and a day, and lost none of the sixty. Netting pair by pair cancels 28% of
+hours and a day, and lost none of the sixty. A clearing of any size is
+booked, as chains of whole loops that each leave the book fair: the largest
+of those days, 382,310 debts, in five. Netting pair by pair cancels 28% of
 such a day and loops cancel 62%. They were payments and not debts, so
 nobody would have saved that money. On two records of real debts, loops
 cancel 57% of what banks in one country are owed by another, where pairs

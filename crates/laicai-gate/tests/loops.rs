@@ -1,7 +1,7 @@
 //! Clearing around loops, held to a search that tries everything.
 
 use laicai_gate::netting::{
-    Certificate, Clearing, Debt, Fault, Purse, Total, Unfit, clear, verify,
+    Certificate, Clearing, Debt, Fault, Part, Purse, Total, Unfit, Unsplit, clear, split, verify,
 };
 use proptest::prelude::*;
 
@@ -361,4 +361,131 @@ fn a_crowd_is_cleared_and_the_proof_holds() {
         let (_, some) = cleared(parties, &debts, &purses);
         assert!(some.cleared >= none.cleared);
     }
+}
+
+/// How many transfers a part takes in a book, counted the long way: one to
+/// settle what it cancels of a debt and one more to reserve what is left,
+/// one for a party to set its sides off, and one for cash each way. Takes
+/// what it cancels off `left`.
+fn transfers(part: &Part, debts: &[Debt], purses: &[Purse], left: &mut [u64]) -> usize {
+    let mut sides = std::collections::BTreeMap::<u32, [u64; 3]>::new();
+    let mut count = 0;
+    for (at, cancelled) in &part.cleared {
+        let at = *at as usize;
+        count += 1 + usize::from(*cancelled < left[at]);
+        left[at] -= cancelled;
+        sides.entry(debts[at].from).or_default()[0] += cancelled;
+    }
+    for (at, paid) in &part.paid {
+        sides.entry(purses[*at as usize].party).or_default()[1] += paid;
+    }
+    for (party, received) in &part.received {
+        sides.entry(*party).or_default()[2] += received;
+    }
+    let legs = |[let_off, pays, is_paid]: [u64; 3]| {
+        usize::from(let_off > pays) + usize::from(pays > 0) + usize::from(is_paid > 0)
+    };
+    count + sides.into_values().map(legs).sum::<usize>()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(2000))]
+
+    /// However small the chains have to be: the parts of a clearing cancel
+    /// and pay what it does and nothing else, each of them moves nobody,
+    /// and none is longer than was asked. Only a single loop that is too
+    /// long is turned down.
+    #[test]
+    fn a_clearing_in_parts_is_the_clearing_and_every_part_is_fair(
+        ends in proptest::collection::vec((0u32..7, 1u32..7, 1u64..30), 1..30),
+        cash in proptest::collection::btree_map(0u32..7, 1u64..40, 0..3),
+        limit in 2usize..40,
+    ) {
+        let debts: Vec<Debt> = ends.iter().map(|(a, on, n)| debt(*a, (a + on) % 7, *n)).collect();
+        let purses: Vec<Purse> = cash.into_iter().map(|(party, cash)| purse(party, cash)).collect();
+        let (clearing, _) = cleared(7, &debts, &purses);
+        let parts = match split(7, &debts, &purses, &clearing, limit) {
+            Ok(parts) => parts,
+            Err(Unsplit::Loop(length)) => {
+                prop_assert!(length > limit);
+                // Given room, it is split, and then some loop is that long.
+                let roomy = split(7, &debts, &purses, &clearing, 1000).unwrap();
+                prop_assert_eq!(roomy.len(), 1);
+                return Ok(());
+            }
+            Err(Unsplit::Uneven) => panic!("a proven clearing moves nobody"),
+        };
+        prop_assert_eq!(&parts, &split(7, &debts, &purses, &clearing, limit).unwrap());
+        let mut sum = Clearing {
+            cleared: vec![0; debts.len()],
+            paid: vec![0; purses.len()],
+            received: vec![0; clearing.received.len()],
+            ..Clearing::default()
+        };
+        let mut left: Vec<u64> = debts.iter().map(|d| d.amount).collect();
+        for part in &parts {
+            let mut moved = [0i128; 7];
+            for (at, cancelled) in &part.cleared {
+                let d = debts[*at as usize];
+                prop_assert!(*cancelled > 0);
+                sum.cleared[*at as usize] += cancelled;
+                moved[d.from as usize] += i128::from(*cancelled);
+                moved[d.to as usize] -= i128::from(*cancelled);
+            }
+            for (at, paid) in &part.paid {
+                sum.paid[*at as usize] += paid;
+                moved[purses[*at as usize].party as usize] -= i128::from(*paid);
+            }
+            for (party, received) in &part.received {
+                sum.received[*party as usize] += received;
+                moved[*party as usize] += i128::from(*received);
+            }
+            prop_assert_eq!(moved, [0; 7], "a part moves somebody: {:?}", part);
+            let length = transfers(part, &debts, &purses, &mut left);
+            prop_assert!(length <= limit, "{} transfers in {:?}", length, part);
+            prop_assert!(length > 0);
+        }
+        prop_assert_eq!(&sum.cleared, &clearing.cleared);
+        prop_assert_eq!(&sum.paid, &clearing.paid);
+        prop_assert_eq!(&sum.received, &clearing.received);
+    }
+}
+
+#[test]
+fn what_moves_somebody_is_not_split() {
+    let debts = [debt(0, 1, 10), debt(1, 2, 10), debt(2, 0, 10)];
+    let (mut clearing, _) = cleared(3, &debts, &[]);
+    assert_eq!(
+        split(3, &debts, &[], &clearing, 100).map(|p| p.len()),
+        Ok(1)
+    );
+    assert_eq!(split(3, &debts, &[], &clearing, 5), Err(Unsplit::Loop(6)));
+    clearing.cleared[1] = 9;
+    assert_eq!(split(3, &debts, &[], &clearing, 100), Err(Unsplit::Uneven));
+    clearing.cleared.pop();
+    assert_eq!(split(3, &debts, &[], &clearing, 100), Err(Unsplit::Uneven));
+}
+
+#[test]
+fn a_part_is_as_full_as_whole_loops_make_it() {
+    // Four pairs, four transfers each: two debts settled, two parties set
+    // off. Eight transfers hold two pairs.
+    let pairs: Vec<Debt> = (0..4)
+        .flat_map(|n| [debt(2 * n, 2 * n + 1, 5), debt(2 * n + 1, 2 * n, 5)])
+        .collect();
+    let (clearing, _) = cleared(8, &pairs, &[]);
+    let parts = split(8, &pairs, &[], &clearing, 8).unwrap();
+    assert_eq!(
+        parts.iter().map(|p| p.cleared.len()).collect::<Vec<_>>(),
+        [4, 4]
+    );
+
+    // Two loops through one debt. The first leaves half of it, which
+    // takes a transfer more; the second cancels that half, so together
+    // they are four debts settled and three parties set off.
+    let debts = [debt(0, 1, 2), debt(1, 0, 1), debt(1, 2, 1), debt(2, 0, 1)];
+    let (clearing, _) = cleared(3, &debts, &[]);
+    assert_eq!(clearing.cleared, [2, 1, 1, 1]);
+    assert_eq!(split(3, &debts, &[], &clearing, 7).unwrap().len(), 1);
+    assert_eq!(split(3, &debts, &[], &clearing, 6).unwrap().len(), 2);
 }

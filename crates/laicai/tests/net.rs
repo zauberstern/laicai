@@ -395,6 +395,45 @@ fn more_debts_than_one_command_holds_are_taken_and_cleared() {
 }
 
 #[test]
+fn a_clearing_too_long_for_one_chain_is_booked_in_several_and_finished_after_a_crash() {
+    let dir = room("chains");
+    // Round the five, 80,000 debts of one each and one of a hundred: a
+    // transfer to settle each, which is more than one chain holds.
+    let file = dir.join("debts").to_str().unwrap().to_owned();
+    let lines = (0..80_001).map(|n| {
+        let (from, to, amount) = (n % 5 + 1, (n + 1) % 5 + 1, 1 + n / 80_000 * 99);
+        let number = n + 1;
+        format!(
+            r#"{{"debt": {number}, "from": {from}, "to": {to}, "amount": "{amount}.00", "since": "2026-12-01"}}"#
+        )
+    });
+    std::fs::write(&file, lines.collect::<Vec<_>>().join("\n")).unwrap();
+    let lines = net(&dir, &["--debts", &file, "--propose", "--token", &agent()]);
+    assert_eq!(lines[1]["cancelled"], "80000.00");
+    assert_eq!(lines[1]["chains"], 2);
+    let before = journal(&dir);
+    assert_eq!(approve(&dir)[0]["state"], "booked");
+    let whole = journal(&dir);
+    let state = net(&dir, &["--show"])[0]["state"].clone();
+    // The run that approved it booked all of it, and left the next nothing.
+    assert_eq!(journal(&dir).len(), whole.len());
+    // The approval is on the record. The journal has nothing of the
+    // clearing, half of its first chain, or all but the end of its second:
+    // none of its chains or one. The next run books the others.
+    let half = before.len() + (whole.len() - before.len()) / 4;
+    for cut in [before.len(), half, whole.len() - 1] {
+        std::fs::write(dir.join("journal"), &whole[..cut]).unwrap();
+        let shown = net(&dir, &["--show"]);
+        assert_eq!(shown[0]["clearings"], 1);
+        assert_eq!(shown[0]["owed"], "100.00");
+        let again = net_in(CIRCLE, &dir, &["--propose", "--token", &agent()]);
+        assert!(again.unwrap_err().contains("no debt is on a loop"));
+    }
+    std::fs::write(dir.join("journal"), &whole).unwrap();
+    assert_eq!(net(&dir, &["--show"])[0]["state"], state);
+}
+
+#[test]
 fn a_file_of_debts_cut_short_by_a_crash_is_not_taken() {
     let dir = room("half");
     net(&dir, &["--show"]);

@@ -51,8 +51,9 @@ pub enum Ruling {
 pub struct Decided {
     /// For the archive, whatever came of it.
     pub archive: Vec<u8>,
-    /// For the journal, once that is on the disk; or why the policy turned
-    /// the person away, which is on the record too.
+    /// For the journal, once that is on the disk: the first chain of the
+    /// clearing, and [`Netting::unfinished`] has the others. Or why the
+    /// policy turned the person away, which is on the record too.
     pub outcome: Result<Option<Command>, String>,
 }
 
@@ -214,8 +215,9 @@ impl Netting {
         self.members.circle.admit(book, now, &parties)
     }
 
-    /// Holds `book` to the record, and returns the clearing that was
-    /// approved and is not in it, if there is one.
+    /// Holds `book` to the record, and returns the next chain of a clearing
+    /// that was approved and is not all in it, if there is one. A large
+    /// clearing is several chains: ask again after each.
     ///
     /// # Errors
     ///
@@ -232,11 +234,18 @@ impl Netting {
         if !on_record.starts_with(&had) || on_record.len() - had.len() > 1 {
             return Err("its clearings are not those the archive has the approvals of".into());
         }
-        let missing = approved.get(had.len()).map(|(proposal, date)| {
-            let chain = Approved::on_record((*proposal).clone()).chain(book, now, *date);
-            chain.map_err(|e| format!("an approved clearing cannot be booked: {e}"))
-        });
-        missing.transpose()
+        // The last one begun may lack its later chains, and the one after
+        // it all of them.
+        let begun = had.len().checked_sub(1).and_then(|at| approved.get(at));
+        for (proposal, date) in begun.into_iter().chain(approved.get(had.len())) {
+            let ready = Approved::on_record((*proposal).clone());
+            if !ready.is_booked(book) {
+                let chain = ready.chain(book, now, *date);
+                let stuck = |e| format!("an approved clearing cannot be booked: {e}");
+                return chain.map(Some).map_err(stuck);
+            }
+        }
+        Ok(None)
     }
 
     /// The commands that put `pile` into the book, and how many debts are in
@@ -372,19 +381,23 @@ impl Netting {
             return Err("not approved: --date is before one of the debts it cancels".into());
         }
         let refused = |e| format!("not approved: {e}");
-        let chain = ready.chain(book, now, date).map_err(refused)?;
         // On a copy first: what is on the record as approved has to be
         // something that can be carried out, and that leaves the circle
-        // sound. The book refuses a set-off that is too large; one that is
-        // too small only shows afterwards.
+        // sound after every chain of it. The book refuses a set-off that is
+        // too large; one that is too small only shows afterwards.
         let mut trial = book.clone();
-        let reply = trial.execute(&chain);
-        if reply != Reply::default() {
-            let first = reply.transfer_errors.first();
-            return Err(format!("the book refuses it: {first:?}"));
+        let mut chain = None;
+        while !ready.is_booked(&trial) {
+            let next = ready.chain(&trial, now, date).map_err(refused)?;
+            let reply = trial.execute(&next);
+            if reply != Reply::default() {
+                let first = reply.transfer_errors.first();
+                return Err(format!("the book refuses it: {first:?}"));
+            }
+            let unsound = |e| format!("not approved: {e}");
+            proposal.circle.check(&trial).map_err(unsound)?;
+            chain.get_or_insert(next);
         }
-        let unsound = |e| format!("not approved: {e}");
-        proposal.circle.check(&trial).map_err(unsound)?;
         event["decision"] = json!("approved");
         event["effective"] = json!(date);
         let mut events = vec![(key(&mark, "decided"), event)];
@@ -400,7 +413,7 @@ impl Netting {
         recorded.statements = statements;
         Ok(Decided {
             archive: self.record(&events, now),
-            outcome: Ok(Some(chain)),
+            outcome: Ok(chain),
         })
     }
 
@@ -472,6 +485,7 @@ impl Netting {
             "cancelled": money(sum(&proposal.clearing.cleared)),
             "cash_needed": money(sum(&proposal.clearing.paid)),
             "debts_reduced": proposal.clearing.cleared.iter().filter(|c| **c > 0).count(),
+            "chains": proposal.chains(),
             "most_possible": proposal.verify().is_ok(),
             "digest": proposal.digest().to_hex(),
         }))

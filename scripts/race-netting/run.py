@@ -5,6 +5,7 @@
     scripts/race-netting/run.py race <dir>      ten rounds a graph; carries on where it stopped
     scripts/race-netting/run.py report <dir>    the figures
     scripts/race-netting/run.py worth <dir>     what a clearing of each graph comes to
+    scripts/race-netting/run.py chains <dir>    how many chains each day's clearing takes
     scripts/race-netting/run.py real <dir>      the same on real debts (obligations.py)
 
     needs g++, LEMON (liblemon-dev), and the ortools, duckdb, pandas and
@@ -200,6 +201,24 @@ def worth(root):
         print(f"  cancelled {middle(alone):.1f}% with no cash, {middle(more):.1f}% with cash of {middle(cash):.1f}%")
 
 
+def chains(root):
+    """How many chains of a book's transfers each day's clearing takes."""
+    build(root)
+    rows = []
+    for day, _ in drawn():
+        ours = command(root, "laicai", root / day / "day.graph")
+        said = subprocess.run([*ours, "--worth"], check=True, capture_output=True, text=True).stdout
+        one = int(said.split()[1])
+        said = subprocess.run([*ours, "--chains"], check=True, capture_output=True, text=True).stdout
+        count, transfers, longest, nanos = map(int, said.split())
+        rows.append((count, one, transfers, nanos / 1e6))
+        print(f"{day}: {one:,} transfers as one chain; {count} chains of {transfers:,} together, the longest {longest:,}; split in {nanos / 1e6:.1f} ms", flush=True)
+    count, one, transfers, millis = map(list, zip(*rows))
+    middle = statistics.median
+    print(f"days that fit one chain: {sum(c == 1 for c in count)} of {len(rows)}; booked in chains: {len(rows)} of {len(rows)}")
+    print(f"chains: {middle(count)} in the middle, {min(count)} to {max(count)}; transfers {middle(transfers) / middle(one):.2f} times those of one chain; split in {middle(millis):.1f} ms, at most {max(millis):.1f}")
+
+
 def real(root):
     """The same on real debts, which obligations.py fetched into `root`. Read
     beside the race and no part of its test: these graphs were not drawn."""
@@ -229,4 +248,4 @@ def real(root):
 if __name__ == "__main__":
     what, root = sys.argv[1], pathlib.Path(sys.argv[2]).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    {"fetch": fetch, "race": race, "report": report, "worth": worth, "real": real}[what](root)
+    {"fetch": fetch, "race": race, "report": report, "worth": worth, "chains": chains, "real": real}[what](root)
