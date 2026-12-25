@@ -16,6 +16,7 @@ use laicai_core::{AccountId, Digest, Domain, TransferId};
 use crate::model::{
     Account, AccountError, Ledger, PendingState, Transfer, TransferError, TransferFlags, signed,
 };
+use crate::stretch::{Kind, Names, Segment, Settled, due, narrow, wide};
 use crate::table::{Hash, Index, Rows, shared};
 
 /// A settled movement, kept in order for reads "as of" a point in time.
@@ -114,6 +115,10 @@ const NEAR: u128 = 1 << 13;
 /// and nothing is noted any more.
 const MANY: usize = 1 << 14;
 
+/// With fewer than this, the index is as small, and a book in which little
+/// happens is spared a table of 32 KB.
+const SOME: usize = 1 << 8;
+
 /// The place for `id`. Ids of one kind numbered in turn have places of
 /// their own. Any that share one are found through the index.
 fn near(id: AccountId) -> usize {
@@ -161,7 +166,9 @@ struct Accounts {
     stretch: u32,
 }
 
+/// On two cache lines, side by side, and never on three.
 #[derive(Clone, Debug)]
+#[repr(align(128))]
 pub(crate) struct Held {
     account: Account,
     /// The last stretch in which it changed.
@@ -215,10 +222,15 @@ impl Accounts {
             self.near = Vec::new();
             return;
         }
-        if self.near.is_empty() {
+        if at == SOME {
             self.near = vec![0; usize::try_from(NEAR).expect("it is small")];
+            for at in 0..SOME {
+                self.near[near(self.rows[at].account.id)] = narrow(at + 1);
+            }
         }
-        self.near[near(id)] = u32::try_from(at + 1).expect("it is no more than MANY");
+        if let Some(place) = self.near.get_mut(near(id)) {
+            *place = narrow(at + 1);
+        }
     }
 
     fn place(&self, id: AccountId) -> Option<usize> {
@@ -293,97 +305,11 @@ impl Accounts {
     }
 }
 
-/// Lanes that identifiers are sorted into by their upper half. A prime, so
-/// that halves that differ only far up do not share one.
-const LANES: u128 = 1021;
-
-/// Transfers and how they stand, by identifier.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Transfers {
-    rows: Rows<Settled>,
-    index: Index,
-    /// No id entered in a lane is greater than this says, and there is no
-    /// lane before the first is entered. Ids handed out in turn are above it
-    /// while new, and need not be looked for.
-    tops: Vec<u128>,
-}
-
-fn lane(id: TransferId) -> usize {
-    usize::try_from((id.0 >> 64) % LANES).expect("it is below the count")
-}
-
-impl Transfers {
-    pub(crate) fn len(&self) -> usize {
-        self.rows.len()
+impl Names for Accounts {
+    fn name(&self, row: u32) -> (AccountId, Ledger) {
+        let account = &self.rows[wide(row)].account;
+        (account.id, account.ledger)
     }
-
-    fn place(&self, id: TransferId) -> Option<usize> {
-        self.find(self.index.hash(id.0), id)
-    }
-
-    fn find(&self, hash: Hash, id: TransferId) -> Option<usize> {
-        if self.tops.get(lane(id)).is_none_or(|top| id.0 > *top) {
-            return None;
-        }
-        self.index.find(hash, |at| self.rows[at].transfer.id == id)
-    }
-
-    fn get(&self, id: TransferId) -> Option<&Settled> {
-        self.place(id).map(|at| &self.rows[at])
-    }
-
-    /// Enters a transfer that is not in it.
-    fn insert(&mut self, transfer: Transfer, state: Option<PendingState>) {
-        let hash = self.index.hash(transfer.id.0);
-        self.insert_hashed(hash, transfer, state);
-    }
-
-    /// [`Transfers::insert`], for a caller who has the hash already.
-    fn insert_hashed(&mut self, hash: Hash, transfer: Transfer, state: Option<PendingState>) {
-        if self.tops.is_empty() {
-            self.tops = vec![0; usize::try_from(LANES).expect("it is small")];
-        }
-        let top = &mut self.tops[lane(transfer.id)];
-        *top = (*top).max(transfer.id.0);
-        let at = self.rows.push(Settled { transfer, state });
-        self.index.insert(hash, at);
-    }
-
-    /// Takes the last one out again.
-    fn pop(&mut self) -> Transfer {
-        let last = self.rows.pop().expect("one was entered");
-        let hash = self.index.hash(last.transfer.id.0);
-        self.index.remove(hash, self.rows.len());
-        last.transfer
-    }
-}
-
-/// A movement, and for its debit account and its credit account where the
-/// movement before it is (one more than the place; zero for none). With the
-/// head each account keeps, this reads one account's past without reading
-/// everyone's, and costs a write nothing it was not already touching.
-#[derive(Clone, Debug)]
-struct Recorded {
-    posting: Posting,
-    before: [u64; 2],
-}
-
-/// A stretch of history.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Segment {
-    pub(crate) transfers: Transfers,
-    /// How many of `transfers` were reservations left open by the stretch
-    /// before.
-    pub(crate) held: usize,
-    /// How many movements came before this stretch.
-    pub(crate) base: u64,
-    history: Rows<Recorded>,
-    /// Once nothing is added any more: the accounts that changed, in no
-    /// order, and what they had become. A stretch can then be written
-    /// without the book.
-    pub(crate) accounts: Vec<Account>,
-    /// Whether it has ended. What was open then has moved on to the next.
-    ended: bool,
 }
 
 /// A stretch of history that nothing is added to any more, and what the
@@ -394,14 +320,6 @@ pub(crate) struct Frozen {
     /// Reservations that were open, which the book holds on to.
     pub(crate) open: Vec<Transfer>,
     pub(crate) clock: u64,
-}
-
-/// A transfer nothing can change any more, and how it ended if it was a
-/// reservation.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Settled {
-    pub(crate) transfer: Transfer,
-    pub(crate) state: Option<PendingState>,
 }
 
 impl Book {
@@ -621,9 +539,9 @@ impl Book {
             return Err(TransferError::IdMustNotBeZero);
         }
         // Hashed once, to look for it here and to enter it if it is new.
-        let hash = self.recent.transfers.index.hash(t.id.0);
-        let recent = self.recent.transfers.find(hash, t.id);
-        let recent = recent.map(|at| &self.recent.transfers.rows[at].transfer);
+        let hash = self.recent.hash(t.id);
+        let recent = self.recent.find(hash, t.id);
+        let recent = recent.map(|at| self.recent.settled_at(at, &self.accounts).transfer);
         if let Some(existing) = recent.or_else(|| self.transfer_before(t.id)) {
             let mut probe = t.clone();
             probe.timestamp = existing.timestamp;
@@ -636,7 +554,7 @@ impl Book {
                     .and_then(|id| self.transfer(id))
                     .map_or(existing.amount, |reservation| reservation.amount);
             }
-            return Err(if probe == *existing {
+            return Err(if probe == existing {
                 TransferError::Exists
             } else {
                 TransferError::ExistsWithDifferentFields
@@ -650,10 +568,8 @@ impl Book {
     }
 
     /// A transfer the stretch in memory does not have.
-    fn transfer_before(&self, id: TransferId) -> Option<&Transfer> {
-        let frozen = || self.frozen.as_ref()?.segment.transfers.get(id);
-        let settled = frozen().or_else(|| self.found.get(&id));
-        settled.map(|s| &s.transfer)
+    fn transfer_before(&self, id: TransferId) -> Option<Transfer> {
+        self.standing_before(id).map(|s| s.transfer)
     }
 
     fn reserve_or_post(
@@ -694,15 +610,14 @@ impl Book {
         };
         *self.accounts.changing(debit) = dr;
         *self.accounts.changing(credit) = cr;
-        if t.flags.pending {
-            if t.timeout > 0 {
-                self.expiries.extend(due(&stored));
-            }
+        let kind = if t.flags.pending {
+            self.expiries.extend(due(&stored));
+            Kind::Hold(PendingState::Open)
         } else {
-            self.record(&stored, [t.debit, t.credit], before);
-        }
-        let state = t.flags.pending.then_some(PendingState::Open);
-        self.recent.transfers.insert_hashed(hash, stored, state);
+            Kind::Move
+        };
+        let parties = [debit, credit].map(narrow);
+        self.recent.enter(hash, stored, kind, parties, before);
         Ok(())
     }
 
@@ -716,48 +631,55 @@ impl Book {
         let pid = t.pending_id.ok_or(TransferError::PendingIdRequired)?;
         // An open reservation is handed on from stretch to stretch, so one
         // that can still end is here, and is looked up this once.
-        let held = self.recent.transfers.place(pid);
-        let settled = match held {
-            Some(at) => &self.recent.transfers.rows[at],
-            None => self
-                .standing(pid)
-                .ok_or(TransferError::PendingTransferNotFound)?,
+        let held = self.recent.place(pid);
+        let kind = if let Some(at) = held {
+            self.recent.kind(at)
+        } else {
+            let before = self.standing_before(pid);
+            let before = before.ok_or(TransferError::PendingTransferNotFound)?;
+            before.state.map_or(Kind::Move, Kind::Hold)
         };
-        let (p, state) = (&settled.transfer, settled.state);
-        if !p.flags.pending {
-            return Err(TransferError::PendingTransferNotPending);
+        match kind {
+            Kind::Move | Kind::Post | Kind::Void => {
+                return Err(TransferError::PendingTransferNotPending);
+            }
+            Kind::Hold(PendingState::Posted) => {
+                return Err(TransferError::PendingTransferAlreadyPosted);
+            }
+            Kind::Hold(PendingState::Voided) => {
+                return Err(TransferError::PendingTransferAlreadyVoided);
+            }
+            Kind::Hold(PendingState::Expired) => return Err(TransferError::PendingTransferExpired),
+            Kind::Hold(PendingState::Open) => {}
         }
-        match state {
-            Some(PendingState::Posted) => return Err(TransferError::PendingTransferAlreadyPosted),
-            Some(PendingState::Voided) => return Err(TransferError::PendingTransferAlreadyVoided),
-            Some(PendingState::Expired) => return Err(TransferError::PendingTransferExpired),
-            Some(PendingState::Open) | None => {}
-        }
+        let at = held.expect("it is open");
         // Deadlines are enforced at batch boundaries, when `expire` runs: a
         // reservation open at the start of a batch stays resolvable for the
         // whole batch. Every replica draws the line in the same place, which
         // is all that determinism needs.
-        if t.debit != p.debit || t.credit != p.credit {
+        let parties = self.recent.parties_at(at);
+        let [Some(debit), Some(credit)] = [debit, credit] else {
+            return Err(TransferError::PendingTransferHasDifferentAccounts);
+        };
+        if [debit, credit].map(narrow) != parties {
             return Err(TransferError::PendingTransferHasDifferentAccounts);
         }
-        if t.ledger != p.ledger {
+        if t.ledger != self.accounts.rows[debit].account.ledger {
             return Err(TransferError::LedgerMustMatch);
         }
+        let reserved = self.recent.amount(at);
         let amount = match (t.flags.post_pending, t.amount) {
-            (true, 0) => p.amount,
-            (true, a) if a > p.amount => return Err(TransferError::ExceedsPendingAmount),
+            (true, 0) => reserved,
+            (true, a) if a > reserved => return Err(TransferError::ExceedsPendingAmount),
             (true, a) => a,
-            (false, a) if a != 0 && a != p.amount => {
+            (false, a) if a != 0 && a != reserved => {
                 return Err(TransferError::ExceedsPendingAmount);
             }
-            (false, _) => p.amount,
+            (false, _) => reserved,
         };
-
-        let (reserved, parties, expiry) = (p.amount, [p.debit, p.credit], due(p));
 
         // The whole reservation ends here. Posting less than was held
         // frees the rest; it is not kept back for a second post.
-        let [debit, credit] = [debit, credit].map(|at| at.expect("the reservation has them"));
         let [mut dr, mut cr] = [debit, credit].map(|at| self.accounts.rows[at].account.clone());
         let settled = if t.flags.post_pending { amount } else { 0 };
         settle(&mut dr, &mut cr, reserved, settled)?;
@@ -772,20 +694,17 @@ impl Book {
         };
         *self.accounts.changing(debit) = dr;
         *self.accounts.changing(credit) = cr;
-        let state = if t.flags.post_pending {
-            PendingState::Posted
+        let (state, kind) = if t.flags.post_pending {
+            (PendingState::Posted, Kind::Post)
         } else {
-            PendingState::Voided
+            (PendingState::Voided, Kind::Void)
         };
-        let at = held.expect("it is open");
-        self.recent.transfers.rows[at].state = Some(state);
-        if let Some(key) = expiry {
+        self.recent.stands(at, state);
+        if let Some(key) = self.recent.due(at) {
             self.expiries.remove(&key);
         }
-        if t.flags.post_pending {
-            self.record(&stored, parties, before);
-        }
-        self.recent.transfers.insert_hashed(hash, stored, None);
+        self.recent
+            .enter(hash, stored, kind, [narrow(at); 2], before);
         Ok(())
     }
 
@@ -797,12 +716,10 @@ impl Book {
                 break;
             }
             self.expiries.pop_first();
-            let at = self.recent.transfers.place(id).expect("it is open");
-            let held = &mut self.recent.transfers.rows[at];
-            held.state = Some(PendingState::Expired);
-            let (p, amount) = (&held.transfer, held.transfer.amount);
-            let [debit, credit] = [p.debit, p.credit]
-                .map(|id| self.accounts.place(id).expect("the reservation has them"));
+            let at = self.recent.place(id).expect("it is open");
+            self.recent.stands(at, PendingState::Expired);
+            let amount = self.recent.amount(at);
+            let [debit, credit] = self.recent.parties_at(at).map(wide);
             let mut dr = self.accounts.rows[debit].account.clone();
             let mut cr = self.accounts.rows[credit].account.clone();
             release(&mut dr, &mut cr, amount);
@@ -823,44 +740,26 @@ impl Book {
         ]
     }
 
-    fn record(&mut self, t: &Transfer, [debit, credit]: [AccountId; 2], before: [u64; 2]) {
-        let posting = Posting {
-            transfer: t.id,
-            debit,
-            credit,
-            amount: t.amount,
-            effective: t.effective,
-            timestamp: t.timestamp,
-        };
-        self.recent.history.push(Recorded { posting, before });
-    }
-
     /// Takes back the last transfer entered, which was applied in this
     /// batch. Its row, and the movement if it made one, say all it changed.
     fn take_back(&mut self, places: [Option<usize>; 2]) {
-        let t = self.recent.transfers.pop();
+        let t = self.recent.take_back();
         // What the reservation it ended had held, if it ended one.
         let mut held = 0;
-        if let Some(pid) = t.pending_id {
-            let at = self.recent.transfers.place(pid).expect("it was open");
-            let row = &mut self.recent.transfers.rows[at];
-            row.state = Some(PendingState::Open);
-            held = row.transfer.amount;
-            self.expiries.extend(due(&row.transfer));
-        } else if t.flags.pending
-            && let Some(key) = due(&t)
-        {
+        if let Some(at) = t.ended {
+            self.recent.stands(at, PendingState::Open);
+            held = self.recent.amount(at);
+            self.expiries.extend(self.recent.due(at));
+        } else if let Some(key) = t.due {
             self.expiries.remove(&key);
         }
+        let pending = matches!(t.kind, Kind::Hold(_));
         // A reservation and a void record no movement.
-        let before = (!t.flags.pending && !t.flags.void_pending).then(|| {
-            let recorded = self.recent.history.pop();
-            recorded.expect("it was recorded").before
-        });
+        let before = matches!(t.kind, Kind::Move | Kind::Post).then_some(t.before);
         let [debit, credit] = places.map(|at| at.expect("it was found"));
         let dr = self.accounts.changing(debit);
         dr.debits_pending += held;
-        if t.flags.pending {
+        if pending {
             dr.debits_pending -= t.amount;
         }
         if let Some([latest, _]) = before {
@@ -869,7 +768,7 @@ impl Book {
         }
         let cr = self.accounts.changing(credit);
         cr.credits_pending += held;
-        if t.flags.pending {
+        if pending {
             cr.credits_pending -= t.amount;
         }
         if let Some([_, latest]) = before {
@@ -885,18 +784,15 @@ impl Book {
     /// digests, so two copies of a journal can be compared by replaying each
     /// and reading out one line.
     pub fn digest(&self) -> Digest {
-        let mut transfers: Vec<&Settled> = self.recent.settled().collect();
+        let mut transfers: Vec<Settled> = self.recent.settled(&self.accounts).collect();
         transfers.sort_unstable_by_key(|s| s.transfer.id);
-        let mut threads: Vec<(AccountId, &Posting)> = self
-            .recent
+        let mut threads: Vec<(AccountId, Posting)> = self
             .postings()
             .flat_map(|p| [(p.debit, p), (p.credit, p)])
             .collect();
         threads.sort_by_key(|(account, _)| *account);
-        let done: Result<Digest, core::convert::Infallible> = self.digest_of(
-            transfers.into_iter().cloned().map(Ok),
-            threads.into_iter().map(|(account, p)| Ok((account, *p))),
-        );
+        let done: Result<Digest, core::convert::Infallible> =
+            self.digest_of(transfers.into_iter().map(Ok), threads.into_iter().map(Ok));
         match done {
             Ok(digest) => digest,
         }
@@ -994,7 +890,7 @@ impl Book {
         book.accounts = Accounts::ordered(accounts, hands);
         book.expiries = open.iter().filter_map(due).collect();
         book.recent.base = recorded;
-        book.recent.hold(open);
+        book.hold(open);
         book.track();
         book
     }
@@ -1021,33 +917,31 @@ impl Book {
         accounts.stretch += 1;
         self.recent.accounts = touched
             .into_iter()
-            .map(|at| accounts.rows[at].account.clone())
+            .map(|at| (narrow(at), accounts.rows[at].account.clone()))
             .collect();
         self.recent.ended = true;
-        let next = Segment {
-            transfers: Transfers {
-                rows: Rows::default(),
-                tops: Vec::new(),
-                index: self
-                    .recent
-                    .transfers
-                    .index
-                    .another(self.recent.transfers.len()),
-            },
-            base: self.recorded(),
-            ..Segment::default()
-        };
+        let next = self.recent.next();
         let segment = core::mem::replace(&mut self.recent, next);
-        let is_open = |s: &&Settled| s.state == Some(PendingState::Open);
-        let open = segment.transfers.rows.iter().filter(is_open);
-        let mut open: Vec<Transfer> = open.map(|s| s.transfer.clone()).collect();
+        let mut open: Vec<Transfer> = segment.open(&self.accounts).collect();
         open.sort_unstable_by_key(|t| t.id);
-        self.recent.hold(open.clone());
+        self.hold(open.clone());
         self.frozen = Some(Frozen {
             segment: Arc::new(segment),
             open,
             clock: self.clock,
         });
+    }
+
+    /// Takes over reservations that are still open.
+    fn hold(&mut self, open: Vec<Transfer>) {
+        self.recent.held = open.len();
+        for t in open {
+            let party = |id| narrow(self.accounts.place(id).expect("the reservation has them"));
+            let parties = [t.debit, t.credit].map(party);
+            let hash = self.recent.hash(t.id);
+            let open = Kind::Hold(PendingState::Open);
+            self.recent.enter(hash, t, open, parties, [0; 2]);
+        }
     }
 
     /// The stretch of history on its way to the disk.
@@ -1058,6 +952,11 @@ impl Book {
     /// Lets go of it, now that it is there.
     pub(crate) fn thaw(&mut self) {
         self.frozen = None;
+    }
+
+    /// What the accounts are called that a stretch of this book names.
+    pub(crate) fn names(&self) -> &impl Names {
+        &self.accounts
     }
 
     /// The stretch being added to.
@@ -1071,8 +970,8 @@ impl Book {
     }
 
     /// Looks up a transfer.
-    pub fn transfer(&self, id: TransferId) -> Option<&Transfer> {
-        self.standing(id).map(|s| &s.transfer)
+    pub fn transfer(&self, id: TransferId) -> Option<Transfer> {
+        self.standing(id).map(|s| s.transfer)
     }
 
     /// Where a reservation stands, if `id` names one.
@@ -1080,19 +979,32 @@ impl Book {
         self.standing(id)?.state
     }
 
+    /// Whether a transfer is in memory.
+    pub(crate) fn has(&self, id: TransferId) -> bool {
+        let frozen = || self.frozen.as_ref()?.segment.place(id);
+        self.recent.place(id).or_else(frozen).is_some()
+    }
+
     /// A transfer and how it stands. The latest stretch to have it is right.
-    pub(crate) fn standing(&self, id: TransferId) -> Option<&Settled> {
-        let frozen = || self.frozen.as_ref()?.segment.transfers.get(id);
-        let recent = self.recent.transfers.get(id);
-        recent.or_else(frozen).or_else(|| self.found.get(&id))
+    pub(crate) fn standing(&self, id: TransferId) -> Option<Settled> {
+        let recent = self.recent.place(id);
+        let recent = recent.map(|at| self.recent.settled_at(at, &self.accounts));
+        recent.or_else(|| self.standing_before(id))
+    }
+
+    /// The same, for one the latest stretch does not have.
+    fn standing_before(&self, id: TransferId) -> Option<Settled> {
+        let frozen = || {
+            let segment = &self.frozen.as_ref()?.segment;
+            Some(segment.settled_at(segment.place(id)?, &self.accounts))
+        };
+        frozen().or_else(|| self.found.get(&id).cloned())
     }
 
     /// Every reservation still open, in id order.
-    pub fn open_reservations(&self) -> Vec<&Transfer> {
+    pub fn open_reservations(&self) -> Vec<Transfer> {
         // One still open moves on with every stretch, so the latest has all.
-        let is_open = |s: &&Settled| s.state == Some(PendingState::Open);
-        let open = self.recent.transfers.rows.iter().filter(is_open);
-        let mut open: Vec<&Transfer> = open.map(|s| &s.transfer).collect();
+        let mut open: Vec<Transfer> = self.recent.open(&self.accounts).collect();
         open.sort_unstable_by_key(|t| t.id);
         open
     }
@@ -1114,12 +1026,12 @@ impl Book {
     }
 
     /// Settled movements, in the order the book learned of them.
-    pub fn postings(&self) -> impl ExactSizeIterator<Item = &Posting> {
-        self.recent.postings()
+    pub fn postings(&self) -> impl ExactSizeIterator<Item = Posting> {
+        self.recent.postings(&self.accounts)
     }
 
     /// The settled movements into and out of one account, newest first.
-    pub fn postings_of(&self, account: AccountId) -> impl Iterator<Item = &Posting> {
+    pub fn postings_of(&self, account: AccountId) -> impl Iterator<Item = Posting> {
         self.chain(account)
     }
 
@@ -1134,17 +1046,19 @@ impl Book {
 
     /// How many movements were ever recorded.
     pub fn recorded(&self) -> u64 {
-        self.recent.base + self.recent.history.len() as u64
+        self.recent.recorded()
     }
 
-    fn recorded_at(&self, place: u64) -> Option<&Recorded> {
+    /// The movement at a place in history, and one more than the place of
+    /// the one before it for its debit account and its credit account.
+    fn recorded_at(&self, place: u64) -> Option<(Posting, [u64; 2])> {
         let older = self.frozen.as_ref().map(|f| &*f.segment);
         [Some(&self.recent), older]
             .into_iter()
             .flatten()
             .find_map(|s| {
                 let at = usize::try_from(place.checked_sub(s.base)?).ok()?;
-                s.history.get(at)
+                (at < s.moved()).then(|| (s.movement(at, &self.accounts), s.before_movement(at)))
             })
     }
 
@@ -1189,11 +1103,9 @@ impl Book {
     ) -> Result<(), Violation> {
         let mut by_ledger: BTreeMap<Ledger, [Sum; 4]> = BTreeMap::new();
         let mut reserved: BTreeMap<AccountId, (u128, u128)> = BTreeMap::new();
-        for Settled { transfer: t, state } in self.recent.settled() {
-            if *state == Some(PendingState::Open) {
-                reserved.entry(t.debit).or_default().0 += t.amount;
-                reserved.entry(t.credit).or_default().1 += t.amount;
-            }
+        for t in self.recent.open(&self.accounts) {
+            reserved.entry(t.debit).or_default().0 += t.amount;
+            reserved.entry(t.credit).or_default().1 += t.amount;
         }
         for a in self.accounts() {
             let s = by_ledger.entry(a.ledger).or_default();
@@ -1225,34 +1137,6 @@ impl Book {
     }
 }
 
-impl Segment {
-    /// Takes over reservations that are still open.
-    fn hold(&mut self, open: Vec<Transfer>) {
-        self.held = open.len();
-        for t in open {
-            self.transfers.insert(t, Some(PendingState::Open));
-        }
-    }
-
-    /// Its movements, in order.
-    pub(crate) fn postings(&self) -> impl ExactSizeIterator<Item = &Posting> {
-        self.history.iter().map(|recorded| &recorded.posting)
-    }
-
-    /// The movement that many after its first, and one more than the place
-    /// of the one before it for `account`.
-    pub(crate) fn movement(&self, at: usize, account: AccountId) -> (&Posting, u64) {
-        let Recorded { posting, before } = &self.history[at];
-        (posting, before[usize::from(posting.credit == account)])
-    }
-
-    /// Its transfers, in the order they came.
-    pub(crate) fn settled(&self) -> impl Iterator<Item = &Settled> {
-        let moved_on = |s: &Settled| self.ended && s.state == Some(PendingState::Open);
-        self.transfers.rows.iter().filter(move |s| !moved_on(s))
-    }
-}
-
 /// One account's movements, newest first, as far back as memory goes.
 pub(crate) struct Chain<'a> {
     book: &'a Book,
@@ -1261,19 +1145,14 @@ pub(crate) struct Chain<'a> {
     pub(crate) link: u64,
 }
 
-impl<'a> Iterator for Chain<'a> {
-    type Item = &'a Posting;
+impl Iterator for Chain<'_> {
+    type Item = Posting;
 
-    fn next(&mut self) -> Option<&'a Posting> {
-        let recorded = self.book.recorded_at(self.link.checked_sub(1)?)?;
-        self.link = recorded.before[usize::from(recorded.posting.credit == self.account)];
-        Some(&recorded.posting)
+    fn next(&mut self) -> Option<Posting> {
+        let (posting, before) = self.book.recorded_at(self.link.checked_sub(1)?)?;
+        self.link = before[usize::from(posting.credit == self.account)];
+        Some(posting)
     }
-}
-
-/// When a reservation lapses, if it does.
-fn due(t: &Transfer) -> Option<(u64, TransferId)> {
-    (t.timeout > 0).then(|| (t.timestamp.saturating_add(t.timeout), t.id))
 }
 
 /// A total over many accounts. One account's total fits in a `u128`; a

@@ -1,0 +1,440 @@
+//! A stretch of history in memory, one cache line a transfer.
+//!
+//! A [`Transfer`] is 160 bytes and the [`Posting`] it makes 80 more, and
+//! nearly all of that is said elsewhere already: an account's identifier and
+//! its ledger are on the account, a movement repeats its transfer, and what
+//! settles a reservation has the reservation's accounts. A busy market
+//! writes three transfers for every trade and reads next to none of them
+//! again, so what a trade costs is mostly how many cache lines it dirties.
+//!
+//! So a transfer is kept as a [`Row`] of 64 bytes that names its accounts by
+//! the numbers of their rows, and the few that do not fit in one are kept
+//! whole beside them. Whoever asks is given the whole thing, put together
+//! again ([`Segment::settled_at`], [`Segment::movement`]).
+
+use std::collections::HashMap;
+
+use laicai_core::{AccountId, TransferId};
+
+use crate::book::Posting;
+use crate::model::{Account, Ledger, PendingState, Transfer, TransferFlags};
+use crate::table::{Hash, Index, Rows};
+
+/// A transfer nothing can change any more, and how it ended if it was a
+/// reservation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Settled {
+    pub(crate) transfer: Transfer,
+    pub(crate) state: Option<PendingState>,
+}
+
+/// What an account is called, given the number of its row.
+pub(crate) trait Names {
+    fn name(&self, row: u32) -> (AccountId, Ledger);
+}
+
+/// What a transfer did, and what became of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// It moved its amount at once.
+    Move,
+    /// It is a reservation, and this is how it stands.
+    Hold(PendingState),
+    /// It settled a reservation.
+    Post,
+    /// It let a reservation go.
+    Void,
+}
+
+impl Kind {
+    /// Whether it is a movement in its accounts' history.
+    fn moves(self) -> bool {
+        matches!(self, Kind::Move | Kind::Post)
+    }
+
+    /// Whether it ended a reservation.
+    pub(crate) fn ends(self) -> bool {
+        matches!(self, Kind::Post | Kind::Void)
+    }
+}
+
+/// A transfer in one cache line.
+#[derive(Clone, Copy, Debug)]
+#[repr(align(64))]
+pub(crate) struct Row {
+    id: TransferId,
+    /// For a movement, for its debit account and its credit account, where
+    /// the movement before it is (one more than the place; zero for none).
+    /// With the head each account keeps, this reads one account's past
+    /// without reading everyone's. For any other transfer, the caller's
+    /// reference, lower half first. If it is kept whole, its
+    /// place among those.
+    more: [u64; 2],
+    amount: u64,
+    timestamp: u64,
+    /// The rows of the accounts debited and credited. What ended a
+    /// reservation has the reservation's, and has here the row of that
+    /// twice.
+    parties: [u32; 2],
+    effective: u32,
+    code: u16,
+    kind: Kind,
+    form: Form,
+}
+
+/// How a transfer is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Form {
+    /// All of it is in its row.
+    Row,
+    /// The same, and it was linked to the next in its batch.
+    Linked,
+    /// It did not fit, and is kept whole.
+    Whole,
+}
+
+const _: () = assert!(size_of::<Row>() == 64);
+
+/// A transfer that does not fit in a [`Row`], and what came before it.
+#[derive(Clone, Debug)]
+struct Whole {
+    transfer: Transfer,
+    before: [u64; 2],
+}
+
+/// What is needed of a transfer to put it back as it was before.
+pub(crate) struct Taken {
+    pub(crate) kind: Kind,
+    pub(crate) amount: u128,
+    pub(crate) before: [u64; 2],
+    /// The row of the reservation it ended.
+    pub(crate) ended: Option<usize>,
+    pub(crate) due: Option<(u64, TransferId)>,
+}
+
+/// A stretch of history.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Segment {
+    rows: Rows<Row>,
+    whole: Rows<Whole>,
+    index: Index,
+    /// No id entered in a lane is greater than this says. Ids handed out in
+    /// turn are above it while new, and need not be looked for. A stretch
+    /// has no lanes until it has [`FEW`] transfers: they are 16 KB, and an
+    /// index as small as that is no slower.
+    tops: Vec<u128>,
+    /// How many of the transfers were reservations left open by the stretch
+    /// before.
+    pub(crate) held: usize,
+    /// How many movements came before this stretch.
+    pub(crate) base: u64,
+    /// The movements, in order, by the rows of their transfers.
+    history: Rows<u32>,
+    /// Once nothing is added any more: the accounts that changed, in no
+    /// order, with their rows and what they had become. A stretch can then
+    /// be written without the book.
+    pub(crate) accounts: Vec<(u32, Account)>,
+    /// Whether it has ended. What was open then has moved on to the next.
+    pub(crate) ended: bool,
+}
+
+/// Lanes that identifiers are sorted into by their upper half. A prime, so
+/// that halves that differ only far up do not share one.
+const LANES: u128 = 1021;
+
+/// Transfers a stretch has before it has lanes.
+const FEW: usize = 1 << 10;
+
+fn lane(id: TransferId) -> usize {
+    usize::try_from((id.0 >> 64) % LANES).expect("it is below the count")
+}
+
+/// A row's number as it is written in other rows.
+pub(crate) fn narrow(row: usize) -> u32 {
+    u32::try_from(row).expect("memory ends long before")
+}
+
+pub(crate) fn wide(row: u32) -> usize {
+    usize::try_from(row).expect("it has 32 bits")
+}
+
+impl Segment {
+    /// What follows this one, with nothing in it yet.
+    pub(crate) fn next(&self) -> Segment {
+        Segment {
+            index: self.index.another(self.rows.len()),
+            base: self.recorded(),
+            ..Segment::default()
+        }
+    }
+
+    /// How many transfers it has.
+    pub(crate) fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    /// How many movements there were once it ended, or are by now.
+    pub(crate) fn recorded(&self) -> u64 {
+        self.base + self.moved() as u64
+    }
+
+    /// How many movements it has.
+    pub(crate) fn moved(&self) -> usize {
+        self.history.len()
+    }
+
+    pub(crate) fn hash(&self, id: TransferId) -> Hash {
+        self.index.hash(id.0)
+    }
+
+    pub(crate) fn place(&self, id: TransferId) -> Option<usize> {
+        self.find(self.hash(id), id)
+    }
+
+    /// The row of the transfer with this id, whose hash is this.
+    pub(crate) fn find(&self, hash: Hash, id: TransferId) -> Option<usize> {
+        if self.tops.get(lane(id)).is_some_and(|top| id.0 > *top) {
+            return None;
+        }
+        self.index.find(hash, |at| self.rows[at].id == id)
+    }
+
+    /// Enters a transfer that is not in it. `parties` are the rows of its
+    /// accounts, or twice that of the reservation it ends; `before` is what
+    /// [`Row::more`] says of a movement.
+    pub(crate) fn enter(
+        &mut self,
+        hash: Hash,
+        transfer: Transfer,
+        kind: Kind,
+        parties: [u32; 2],
+        before: [u64; 2],
+    ) {
+        let id = transfer.id;
+        let at = self.rows.len();
+        if at == FEW {
+            self.tops = vec![0; usize::try_from(LANES).expect("it is small")];
+            for row in 0..at {
+                self.top(self.rows[row].id);
+            }
+        }
+        self.top(id);
+        if kind.moves() {
+            self.history.push(narrow(at));
+        }
+        let amount = u64::try_from(transfer.amount).ok();
+        let fits = transfer.timeout == 0 && !(kind.moves() && transfer.user_data != 0);
+        let mut row = Row {
+            id,
+            more: if kind.moves() {
+                before
+            } else {
+                halves(transfer.user_data)
+            },
+            amount: amount.unwrap_or(0),
+            timestamp: transfer.timestamp,
+            parties,
+            effective: transfer.effective,
+            code: transfer.code,
+            kind,
+            form: if transfer.flags.linked {
+                Form::Linked
+            } else {
+                Form::Row
+            },
+        };
+        if amount.is_none() || !fits {
+            row.form = Form::Whole;
+            row.more = [self.whole.push(Whole { transfer, before }) as u64, 0];
+        }
+        self.rows.push(row);
+        self.index.insert(hash, at);
+    }
+
+    /// Notes that this id has been entered, if that is noted.
+    fn top(&mut self, id: TransferId) {
+        if let Some(top) = self.tops.get_mut(lane(id)) {
+            *top = (*top).max(id.0);
+        }
+    }
+
+    /// Takes the last one out again.
+    pub(crate) fn take_back(&mut self) -> Taken {
+        let at = self.rows.len() - 1;
+        let row = self.rows[at];
+        let taken = Taken {
+            kind: row.kind,
+            amount: self.amount(at),
+            before: self.before(&row),
+            ended: row.kind.ends().then(|| wide(row.parties[0])),
+            due: self.due(at),
+        };
+        if row.kind.moves() {
+            self.history.pop();
+        }
+        if row.form == Form::Whole {
+            self.whole.pop();
+        }
+        self.rows.pop();
+        self.index.remove(self.hash(row.id), at);
+        taken
+    }
+
+    fn kept(&self, row: &Row) -> Option<&Whole> {
+        (row.form == Form::Whole).then(|| {
+            let at = usize::try_from(row.more[0]).expect("it is a place in memory");
+            &self.whole[at]
+        })
+    }
+
+    fn before(&self, row: &Row) -> [u64; 2] {
+        self.kept(row).map_or(row.more, |whole| whole.before)
+    }
+
+    /// The rows of the accounts a transfer is between.
+    fn parties(&self, row: &Row) -> [u32; 2] {
+        if row.kind.ends() {
+            self.rows[wide(row.parties[0])].parties
+        } else {
+            row.parties
+        }
+    }
+
+    pub(crate) fn kind(&self, at: usize) -> Kind {
+        self.rows[at].kind
+    }
+
+    /// Says how a reservation stands from now on.
+    pub(crate) fn stands(&mut self, at: usize, state: PendingState) {
+        self.rows[at].kind = Kind::Hold(state);
+    }
+
+    pub(crate) fn amount(&self, at: usize) -> u128 {
+        let row = &self.rows[at];
+        self.kept(row)
+            .map_or(row.amount.into(), |whole| whole.transfer.amount)
+    }
+
+    pub(crate) fn parties_at(&self, at: usize) -> [u32; 2] {
+        self.parties(&self.rows[at])
+    }
+
+    /// When a reservation lapses, if it is one that does.
+    pub(crate) fn due(&self, at: usize) -> Option<(u64, TransferId)> {
+        due(&self.kept(&self.rows[at])?.transfer)
+    }
+
+    /// A transfer as it was entered, and how it stands.
+    pub(crate) fn settled_at(&self, at: usize, names: &impl Names) -> Settled {
+        let row = &self.rows[at];
+        let state = match row.kind {
+            Kind::Hold(state) => Some(state),
+            _ => None,
+        };
+        if let Some(Whole { transfer, .. }) = self.kept(row) {
+            let transfer = transfer.clone();
+            return Settled { transfer, state };
+        }
+        let [(debit, ledger), (credit, _)] = self.parties(row).map(|row| names.name(row));
+        let user_data = if row.kind.moves() {
+            0
+        } else {
+            u128::from(row.more[1]) << 64 | u128::from(row.more[0])
+        };
+        let ends = row.kind.ends().then(|| self.rows[wide(row.parties[0])].id);
+        let transfer = Transfer {
+            id: row.id,
+            debit,
+            credit,
+            amount: row.amount.into(),
+            pending_id: ends,
+            ledger,
+            code: row.code,
+            flags: TransferFlags {
+                linked: row.form == Form::Linked,
+                pending: state.is_some(),
+                post_pending: row.kind == Kind::Post,
+                void_pending: row.kind == Kind::Void,
+            },
+            timeout: 0,
+            effective: row.effective,
+            user_data,
+            timestamp: row.timestamp,
+        };
+        Settled { transfer, state }
+    }
+
+    /// The movement that many after its first.
+    pub(crate) fn movement(&self, at: usize, names: &impl Names) -> Posting {
+        let at = wide(self.history[at]);
+        let row = &self.rows[at];
+        let [debit, credit] = self.parties(row).map(|row| names.name(row).0);
+        Posting {
+            transfer: row.id,
+            debit,
+            credit,
+            amount: self.amount(at),
+            effective: row.effective,
+            timestamp: row.timestamp,
+        }
+    }
+
+    /// One more than the place of the movement before that one, for its
+    /// debit account and its credit account.
+    pub(crate) fn before_movement(&self, at: usize) -> [u64; 2] {
+        self.before(&self.rows[wide(self.history[at])])
+    }
+
+    /// Its movements, in order.
+    pub(crate) fn postings<'a>(
+        &'a self,
+        names: &'a impl Names,
+    ) -> impl ExactSizeIterator<Item = Posting> {
+        (0..self.moved()).map(|at| self.movement(at, names))
+    }
+
+    /// Its transfers, in the order they came.
+    pub(crate) fn settled<'a>(&'a self, names: &'a impl Names) -> impl Iterator<Item = Settled> {
+        let moved_on = |at: &usize| self.ended && self.is_open(*at);
+        let still = (0..self.len()).filter(move |at| !moved_on(at));
+        still.map(|at| self.settled_at(at, names))
+    }
+
+    fn is_open(&self, at: usize) -> bool {
+        self.kind(at) == Kind::Hold(PendingState::Open)
+    }
+
+    /// The reservations still open, in the order they came.
+    pub(crate) fn open<'a>(&'a self, names: &'a impl Names) -> impl Iterator<Item = Transfer> {
+        let open = (0..self.len()).filter(|at| self.is_open(*at));
+        open.map(|at| self.settled_at(at, names).transfer)
+    }
+
+    /// What the accounts that changed in it are called.
+    pub(crate) fn names(&self) -> Named {
+        let name = |(row, a): &(u32, Account)| (*row, (a.id, a.ledger));
+        Named(self.accounts.iter().map(name).collect())
+    }
+}
+
+/// What the accounts of an ended stretch are called. It is only looked into,
+/// never walked. Every account a transfer of the stretch names is in it,
+/// since every transfer changes both of its accounts, but for reservations
+/// that have moved on.
+pub(crate) struct Named(HashMap<u32, (AccountId, Ledger)>);
+
+impl Names for Named {
+    fn name(&self, row: u32) -> (AccountId, Ledger) {
+        self.0[&row]
+    }
+}
+
+/// When a reservation lapses, if it does.
+pub(crate) fn due(t: &Transfer) -> Option<(u64, TransferId)> {
+    (t.timeout > 0).then(|| (t.timestamp.saturating_add(t.timeout), t.id))
+}
+
+fn halves(wide: u128) -> [u64; 2] {
+    let half = |n| u64::try_from(n & u128::from(u64::MAX)).expect("it is one half");
+    [half(wide), half(wide >> 64)]
+}

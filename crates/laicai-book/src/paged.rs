@@ -5,12 +5,13 @@ use std::sync::Arc;
 
 use laicai_core::{AccountId, Digest, TransferId};
 
-use crate::book::{Book, Command, Posting, Reply, Settled, Violation};
+use crate::book::{Book, Command, Posting, Reply, Violation};
 use crate::journal::Mark;
 use crate::model::{Account, PendingState, Transfer};
 use crate::store::disk::Disk;
 use crate::store::run::{self, Table};
 use crate::store::{Row, Sizes, Store, StoreError, named};
+use crate::stretch::{Segment, Settled};
 
 /// A [`Book`] that keeps in memory what can still change, and the rest in
 /// sorted files. It answers as the plain one does, except that an answer
@@ -97,7 +98,7 @@ impl PagedBook {
         let Command::CreateTransfers { transfers, .. } = command else {
             return Ok(BTreeMap::new());
         };
-        let away = named(transfers).filter(|id| self.book.standing(*id).is_none());
+        let away = named(transfers).filter(|id| !self.book.has(*id));
         let found = self.find(away.collect())?;
         Ok(found.into_iter().map(|s| (s.transfer.id, s)).collect())
     }
@@ -168,7 +169,7 @@ impl PagedBook {
 
     fn standing(&self, id: TransferId) -> Result<Option<Settled>, StoreError> {
         if let Some(settled) = self.book.standing(id) {
-            return Ok(Some(settled.clone()));
+            return Ok(Some(settled));
         }
         Ok(self.find(vec![id])?.pop())
     }
@@ -194,7 +195,7 @@ impl PagedBook {
         std::iter::from_fn(move || {
             if past.is_none() {
                 if let Some(posting) = recent.next() {
-                    return Some(Ok(*posting));
+                    return Some(Ok(posting));
                 }
                 past = Some(self.store.as_ref()?.past(account, recent.link));
             }
@@ -215,7 +216,7 @@ impl PagedBook {
     }
 
     /// The stretches of history in memory, oldest first.
-    fn stretches(&self) -> impl Iterator<Item = &crate::book::Segment> {
+    fn stretches(&self) -> impl Iterator<Item = &Segment> {
         let frozen = self.book.frozen().map(|f| &*f.segment);
         frozen.into_iter().chain([self.book.recent()])
     }
@@ -234,11 +235,11 @@ impl PagedBook {
     fn movements(&self) -> Result<impl Iterator<Item = Result<Row, StoreError>>, StoreError> {
         let mut memory: Vec<Row> = Vec::new();
         for stretch in self.stretches() {
-            for (at, p) in stretch.postings().enumerate() {
-                for account in [p.debit, p.credit] {
-                    let (_, before) = stretch.movement(at, account);
+            for (at, p) in stretch.postings(self.book.names()).enumerate() {
+                let before = stretch.before_movement(at);
+                for (account, before) in [p.debit, p.credit].into_iter().zip(before) {
                     let place = stretch.base + at as u64;
-                    memory.push(run::movement_row(account, place, p, before).to_vec());
+                    memory.push(run::movement_row(account, place, &p, before).to_vec());
                 }
             }
         }
@@ -254,9 +255,9 @@ impl PagedBook {
     ) -> Result<impl Iterator<Item = Result<Settled, StoreError>>, StoreError> {
         let mut memory: Vec<Row> = self
             .stretches()
-            .flat_map(crate::book::Segment::settled)
+            .flat_map(|stretch| stretch.settled(self.book.names()))
             .filter(|s| wanted(s))
-            .map(|s| run::settled_row(s).to_vec())
+            .map(|s| run::settled_row(&s).to_vec())
             .collect();
         memory.sort_unstable();
         let rows = self.all(Table::Transfers, memory)?;
