@@ -10,6 +10,53 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   orders that the search for the change never saw. What it answers and
   writes is the same to the byte. `scripts/faster.py` is the judge that
   decided what to keep.
+- `laicai market` runs several instruments at once: `--venue` and
+  `--journal` once for each, and `instrument` on every line of orders.
+  `--writers` says how many threads, one for each core if it is not
+  given. Answers come in the sequence of the lines, and journals are the
+  same to the byte whatever the number.
+- Nobody has an instrument of their own on that floor: orders are taken a
+  round at a time and the longest pile goes to the first free thread
+  ([0043](docs/decisions/0043-the-longest-queue-goes-to-the-first-free-thread.md)).
+  On four days of Hyperliquid's own perpetuals, where a few contracts are
+  most of the day, four threads are 1.49 times what they were with the
+  instruments dealt out by number, and went from behind `exchange-core`
+  to 1.09 times its default configuration
+  ([benchmarks](docs/BENCHMARKS.md#when-a-few-instruments-are-most-of-the-day)).
+- `laicai market`: a continuous market in one instrument, settled in the
+  book. An order that waits is one open reservation and is kept nowhere
+  else, so a restart reads the order book back from the journal. Price
+  then time, at the waiting price; nobody trades with themselves; an
+  order sent twice under its key happens once. A new crate,
+  `laicai-market`, and a section of promises, K1 to K9
+  ([0033](docs/decisions/0033-an-open-order-is-an-open-reservation.md)).
+- The market's order book keeps the orders at a price as a chain, and a
+  cancel no longer searches. `scripts/race-market` races it on two real
+  days of Polymarket orders against lobster, orderbook-rs and
+  exchange-core, with every engine held to the same trades: the order
+  book is three times lobster, the settled market with a writer for each
+  instrument is ahead of exchange-core, and with one writer it is behind
+  ([benchmarks](docs/BENCHMARKS.md#the-market-on-a-real-day-of-orders)).
+  On the chain's own record of trades, where every order trades, the
+  order book is ten times lobster.
+- An order that trades, and whose trader can cover all of it, pays the
+  orders it meets directly and is no longer held first: three transfers
+  for a fill where there were five
+  ([0038](docs/decisions/0038-an-order-that-trades-pays-directly.md)).
+  On the chain's record the settled market with four writers went from
+  level with exchange-core to 1.17 and 1.21 times it on two days raced
+  thirteen times, and 1.52 times it over the busiest day of every month
+  from 2022 to 2026, ahead on 69 days of 71. One writer went from a
+  quarter of exchange-core to a third and is still behind.
+- `laicai balance` says what one account holds from the last checkpoint and
+  the end of the journal, 0.9 ms after ten million payments, and changes
+  nothing. In the library, `Starting` does the same while the rest of the
+  book comes back. The checkpoint in a `--history` directory has a new
+  format, so the first start after this upgrade builds the directory again.
+- A new journal's name is made durable with the first bytes in it, no
+  longer when it is opened.
+- The race was run again. On real payments laicai is faster in 243 of 252
+  comparisons, where it was in 230.
 - `laicai gym` is a training ground for trading agents: many games at
   once among the orders of a recorded day, in the market's own order
   book, with every trade and fee of an agent booked. `gym build` makes
@@ -85,11 +132,34 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - `exposure` rounds its total once. It could be a cent away from
   `breakdown` for a client holding a fraction of a fund's unit.
 
+**Measured**
+
+- The market race on five more records: Hyperliquid's orders as they
+  were sent, Hyperliquid's fills, Kalshi's trades, a second record of
+  Polymarket and the record of its second exchange, 368 million orders
+  over 197 days and sessions.
+  The order book alone is never less than 12 times the other Rust
+  books on any of them. The settled market with four writers is 1.39 times
+  `exchange-core` on the real orders and 1.25 on Polymarket's second
+  exchange, level with it on the other fills, and behind it on the
+  largest days. `scripts/race-market` reads all five,
+  and `docs/BENCHMARKS.md` has every table.
+
 **Fixed**
 
 - A whole amount from 1900 to 2100 was taken for a year even with its
   currency beside it, so `verify_claims` passed "2000 EUR" whether or not
   anything backed it. A year on its own is still a year.
+- Funds that hold each other are looked through. They used to be refused;
+  now what each of them holds in the end is solved for exactly, whatever
+  the length of the ring, and `exposure`, `breakdown`, `check_trade` and
+  `overview` name such funds under `funds_holding_each_other`. Only funds
+  that hold nothing but each other are still refused, by name. Flattening
+  a quarter of the fund market takes 107 ms where it took 381.
+- What funds hold can be filed while the server runs: a file of
+  `date;fund;isin;weight` in `serve --inbox` replaces what those funds
+  held, works out again only what depends on them, and is in the signed
+  log, so a restart and `reproduce` have it.
 
 ## 0.1.0, 2026-12-24
 
@@ -149,31 +219,6 @@ The first cut. Everything is new:
 
 Since then:
 
-- `laicai market`: a continuous market in one instrument, settled in the
-  book. An order that waits is one open reservation and is kept nowhere
-  else, so a restart reads the order book back from the journal. Price
-  then time, at the waiting price; nobody trades with themselves; an
-  order sent twice under its key happens once. A new crate,
-  `laicai-market`, and a section of promises, K1 to K9
-  ([0033](docs/decisions/0033-an-open-order-is-an-open-reservation.md)).
-- The market's order book keeps the orders at a price as a chain, and a
-  cancel no longer searches. `scripts/race-market` races it on two real
-  days of Polymarket orders against lobster, orderbook-rs and
-  exchange-core, with every engine held to the same trades: the order
-  book is three times lobster, the settled market with a writer for each
-  instrument is ahead of exchange-core, and with one writer it is behind
-  ([benchmarks](docs/BENCHMARKS.md#the-market-on-a-real-day-of-orders)).
-  On the chain's own record of trades, where every order trades, the
-  order book is ten times lobster.
-- An order that trades, and whose trader can cover all of it, pays the
-  orders it meets directly and is no longer held first: three transfers
-  for a fill where there were five
-  ([0038](docs/decisions/0038-an-order-that-trades-pays-directly.md)).
-  On the chain's record the settled market with four writers went from
-  level with exchange-core to 1.17 and 1.21 times it on two days raced
-  thirteen times, and 1.52 times it over the busiest day of every month
-  from 2022 to 2026, ahead on 69 days of 71. One writer went from a
-  quarter of exchange-core to a third and is still behind.
 - A damaged last record is no longer taken for a crash. One flipped bit
   there used to drop an acknowledged booking and report that every
   invariant held; now nothing opens on it.

@@ -26,13 +26,45 @@
 <header class="slip">
   <h1>Weighed against four others</h1>
   <p class="narrow">A benchmark you write yourself, on data you made up, against nobody, is a mirror. So this one uses the SEC's own filings, puts laicai beside DuckDB, SQLite and PostgreSQL, races its ledger against TigerBeetle's on real payments and its market against exchange-core on real trades, and prints the rounds it loses beside the ones it wins.</p>
-  <p class="narrow">Here are all 252 comparisons with the other ledgers at once. Point at a dot to see what it was.</p>
+  <p class="narrow">On real payments laicai beat TigerBeetle and PostgreSQL in all 171 comparisons and SQLite in 72 of 81. Here is every one. Point at a dot to see what it was. The time until <em>every</em> account is back after a kill is counted apart: laicai won 36 of those 54, and SQLite the other 18.</p>
   <figure>
-    <object type="image/svg+xml" data="bench/race-real-all.svg" width="720" height="412" aria-label="252 comparisons, one dot each. laicai was faster in 230, level in 2 and slower in 20, of which 18 are restarts against SQLite. In the middle comparison it was 8.2 times as fast."></object>
+    <object type="image/svg+xml" data="bench/race-real-all.svg" width="720" height="382" aria-label="252 comparisons, one dot each. laicai was faster in 243, level in 1 and slower in 8. All nine are the first balance after a kill, against SQLite. In the middle comparison it was 10 times as fast."></object>
   </figure>
 </header>
 
 <main>
+
+<section>
+  <div class="narrow">
+    <h2>Beside the ledger it copies</h2>
+    <p>laicai's ledger takes its shape from TigerBeetle, so that is the opponent that matters. The payments are real: ten million transfers of two dollar stablecoins on Ethereum in June 2025, between 2.2 million accounts, 8,189 at a time. Nobody may say "done" until the batch is on the disk. One Rust program drives every engine through its native client.</p>
+  </div>
+  <figure>
+    <img src="bench/race-real-post.svg" width="720" height="464" alt="Real payments a second, each batch on the disk. laicai 1,885 thousand; with history on disk 1,638 thousand; behind a socket 1,528 thousand; TigerBeetle 373 thousand; TigerBeetle with four clients 369 thousand; SQLite 220 thousand, with an index 62 thousand; PostgreSQL 224 thousand, with an index 119 thousand.">
+  </figure>
+  <div class="narrow">
+    <p>This does not make laicai the better database. It keeps one book, with one writer, and every account in memory. TigerBeetle writes a log made for replication; run as a single copy, it pays for that and gets little of it back. And the server that <code>laicai serve</code> starts also signs and logs every answer, which was not timed here.</p>
+    <p>An earlier version of this page drove the databases from Python and laicai from Rust, and left TigerBeetle out. Its ledger figures are withdrawn.</p>
+  </div>
+</section>
+
+<section>
+  <div class="narrow">
+    <h2>Getting up again</h2>
+    <p>Kill each engine after those ten million payments, start it again and ask what one account holds. PostgreSQL needs 14 seconds and TigerBeetle 22, because they finish recovering before they answer anyone. laicai looks up the one account, does again whatever was paid to or from it since the last checkpoint, and fetches the others behind that. With settled history on disk it answers in 0.9 milliseconds, and SQLite in 1.4.</p>
+  </div>
+  <figure>
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="bench/race-real-kill-still.svg">
+      <img src="bench/race-real-kill.svg" width="720" height="400" alt="The wait after a kill, in real time. laicai behind a socket: one balance after 2.3 milliseconds, all after 0.24 seconds. SQLite: 1.4 and 8 milliseconds. PostgreSQL: 14 seconds. TigerBeetle: 22 seconds.">
+    </picture>
+  </figure>
+  <div class="narrow">
+    <p>The picture has laicai's book behind a small server made for the race, which must start before it can answer and so needs 2.3 milliseconds. That is level with SQLite. With all of its history in memory laicai needs 58, and SQLite is ahead. TigerBeetle's wait varies: in an earlier run with twenty million payments it was back after 3.2 seconds, where laicai took 0.83 with history on disk and 12 without.</p>
+    <p>That is one account. SQLite is first to have them all: it reads those it is asked for in 8 milliseconds, where laicai takes 0.23 seconds, and 5.2 if it keeps nothing but its journal. SQLite without an index for an account's movements also needs half the disk space that laicai does when it keeps history there.</p>
+    <p>And this is the book alone. <code>laicai serve</code> waits for every account, and with an archive it also holds its signed log to the digest the log keeps of itself, which adds about 0.2 seconds for 200,000 answers.</p>
+  </div>
+</section>
 
 <section>
   <div class="narrow">
@@ -43,20 +75,6 @@
   <figure>
     <img src="bench/real-ask.svg" width="720" height="320" alt="Time for one client's ten largest issuers, looked through every fund. laicai 0.28 milliseconds at the median; SQLite 2.3; DuckDB 4.9; PostgreSQL 9.4.">
   </figure>
-</section>
-
-<section>
-  <div class="narrow">
-    <h2>Beside the ledger it copies</h2>
-    <p>laicai's ledger takes its shape from TigerBeetle, so that is the opponent that matters. The payments are real: ten million transfers of two dollar stablecoins on Ethereum in June 2025, between 2.2 million accounts, 8,189 at a time. Nobody may say "done" until the batch is on the disk. One Rust program drives every engine through its native client.</p>
-  </div>
-  <figure>
-    <img src="bench/race-real-post.svg" width="720" height="464" alt="Real payments a second, each batch on the disk. laicai 1,720 thousand; with history on disk 1,337 thousand; behind a socket 1,293 thousand; TigerBeetle 326 thousand; TigerBeetle with four clients 317 thousand; SQLite 201 thousand, with an index 58 thousand; PostgreSQL 208 thousand, with an index 105 thousand.">
-  </figure>
-  <div class="narrow">
-    <p>This does not make laicai the better database. It keeps one book, with one writer, and every account in memory. TigerBeetle writes a log made for replication; run as a single copy, it pays for that and gets little of it back. And the server that <code>laicai serve</code> starts also signs and logs every answer, which was not timed here.</p>
-    <p>An earlier version of this page drove the databases from Python and laicai from Rust, and left TigerBeetle out. Its ledger figures are withdrawn.</p>
-  </div>
 </section>
 
 <section>
@@ -74,40 +92,65 @@
   </div>
 </section>
 
+<section>
+  <div class="narrow">
+    <h2>Five more records</h2>
+    <p>One record is one exchange. So the race was run again on five more, four of them from other parties, picked before anything was run and all reported whatever they showed: every order and cancellation <a href="https://doi.org/10.5281/zenodo.18184441">sent to Hyperliquid</a> for bitcoin, ether and solana on two mornings of December 2025; <a href="https://huggingface.co/datasets/Hydromancer/hyperliquid-reservoir">Hyperliquid's fills</a> on eleven venues; <a href="https://huggingface.co/datasets/TrevorJS/kalshi-trades">Kalshi's trades</a> since 2021; and <a href="https://huggingface.co/datasets/ieshuaganocry/polymarket-onchain-trades">a second party's record</a> of Polymarket, six months further on; and <a href="https://huggingface.co/datasets/TimeSeventeen/Polymarket-v2">the record of Polymarket's second exchange</a>, from April to December 2026. 197 days and sessions, 368 million orders, and no two engines disagreed on a trade.</p>
+  </div>
+  <figure>
+    <img src="bench/race-market-l4.svg" width="720" height="388" alt="Orders a second over 66.0 million real orders and cancellations sent to Hyperliquid. Matching only: laicai's order book 15.9 million; lobster 1.3 million; orderbook-rs 783 thousand. Matching and settling: laicai with four writers 2.7 million; exchange-core 2.0 million; exchange-core configured for latency 1.9 million; laicai with one writer 1.4 million.">
+  </figure>
+  <div class="narrow">
+    <p>The order book alone is never less than 12 times either of the two other Rust books over a record, and ahead on every day either of them finished: 268 days and sessions over the six records. lobster ran out of memory on thirteen of the largest and did not finish eleven of Hyperliquid's in the three minutes it was given for each; laicai's order book took seven seconds for all eleven.</p>
+    <p>On the real orders, where one order in 250 trades and the rest wait and are cancelled, the settled market with four writers is 1.39 times exchange-core (1.33 to 1.45) and ahead in all fourteen sessions. That is the flow it was built for: an order that waits is one reservation, and a cancellation is its release. On Polymarket's second exchange, eighteen days of fills, it is 1.25 times (1.15 to 1.38) and ahead on seventeen.</p>
+  </div>
+</section>
+
+<section>
+  <div class="narrow">
+    <h2>When everyone wants the same five contracts</h2>
+    <p>Polymarket's trading is spread over thousands of markets. On <a href="https://huggingface.co/datasets/Hydromancer/hyperliquid-reservoir">Hyperliquid's perpetuals</a> five contracts of about 185 are over half of a day, and laicai used to lose there: contracts were dealt out to threads by number, and one thread could end up with two fifths of the work. Now whichever thread is free takes the longest queue, up to 65,536 orders at a time. Over four real days, 26.9 million orders, that settles them 1.5 times as fast as before and 1.09 times as fast as exchange-core (1.03 to 1.13), ahead on three days and level on the largest.</p>
+    <p>Who does the work leaves no trace. With one thread or many, each contract's journal is the same to the byte. <a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md#when-a-few-instruments-are-most-of-the-day">The tables</a>.</p>
+  </div>
+</section>
+
 <section class="lost">
   <div class="narrow">
     <h2>Where the market loses</h2>
     <p>Give laicai one writer on one core and it does two fifths of what exchange-core does over those 71 days, and a third on the largest. The book writes down every transfer and keeps it, nine gigabytes for one busy day. exchange-core keeps balances.</p>
     <p>Two things flatter laicai in the figures above. A Java engine starts cold, so on a day of a few thousand orders exchange-core loses by five times or fifty for that reason alone; that is why one writer "wins" 57 days and still takes twice the time. And the lead of four writers narrows as days grow: 3.5 times in 2024, 2.8 in 2025, and 1.1 over the eight days of 2026 that hold most of the orders. On the two largest, raced thirteen times each, it is 1.17 and 1.21, still clear of chance.</p>
+    <p>And the lead over exchange-core is a lead on that record and on real order flow, not everywhere. On fills from three of the other records four writers are level with it: 1.00 on another party's fuller record of Polymarket in 2026, 1.07 on Kalshi's large days, 0.93 on Hyperliquid's, each with an interval that holds a tie. On the largest days they are behind, and on Hyperliquid's own perpetuals they did seven tenths of its work, because a few contracts are most of a day there and four writers shared the work by contract. That one has since been worked on, and four of those days are raced again above.</p>
     <p>Four writers are four books, so a trader's cash in one instrument is not their cash in another. exchange-core holds one balance across all of them.</p>
   </div>
 </section>
 
-<section class="lost">
+<section id="gym">
   <div class="narrow">
-    <h2>A round it loses</h2>
-    <p>Before anyone can be answered, each engine turns "fund holds fund holds company" into "fund holds company". DuckDB does that for the whole quarter in 0.80 seconds. laicai takes 1.30.</p>
-  </div>
-  <figure>
-    <img src="bench/real-flatten.svg" width="720" height="250" alt="Time to flatten the quarter. DuckDB 0.80 seconds; laicai 1.30; SQLite 9.8; PostgreSQL 14.8.">
-  </figure>
-  <div class="narrow">
-    <p>DuckDB used eight cores and floating point. laicai used one core, kept every weight an integer, shared out the rounding so that each fund's lines add up to exactly one, checked that no fund holds itself and fingerprinted the result. That is an explanation and not an excuse: it was 1.86 seconds until this page existed.</p>
-    <p>Since then laicai does it on every core, six times as fast on an invented market of the same size: 0.55 seconds, where the old code took 3.4 and DuckDB 3.1 on the same four-core machine. The real filings have not been run again, so the chart stands.</p>
+    <h2>A place for agents to practise</h2>
+    <p><code>laicai gym</code> puts agents among the orders of a recorded day. Their orders wait their turn in the same order book, they pay the venue's fee, and their score is the money in their accounts once everything is closed. On four cores and no graphics card, one market maker trains at 21,821 steps a second. On JaxMARL-HFT, with the same markets, inputs, network and settings, it trains at 1,063. That makes laicai 20.7 times as fast (19.7 to 21.6, over ten rounds). JaxMARL-HFT is built for graphics cards. We have not raced it on one, and expect to lose there.</p>
+    <p>Then twenty days that no agent had seen, opened once. Agents trained to buy or sell 1,000 shares in two minutes did it $7.96 a game cheaper than leaving it all to the last second (5.18 to 11.13), averaged over ten networks and with fees paid.</p>
   </div>
 </section>
 
 <section class="lost">
   <div class="narrow">
-    <h2>More it loses</h2>
-    <p>Kill each engine after those ten million payments and start it again. SQLite answers in 2 milliseconds. laicai takes 6.1 seconds, because it replays everything that ever happened. With settled history on disk it takes 0.26, which grows with the number of accounts and no longer with the years, but is still over a hundred times as long as SQLite's.</p>
-    <p>And that is the book alone. <code>laicai serve</code> with an archive also holds its signed log to the digest the log keeps of itself, which adds about 0.2 seconds for 200,000 answers.</p>
+    <h2>What the agents did not learn</h2>
+    <p>A plain schedule, a tenth every twelve seconds, is still $3.70 a game better than the trained agents (1.70 to 6.06). And nobody made money by making a market: seven networks of ten learned not to quote at all, and the three that did quote lost about $20 a game. The recorded orders do not react to an agent, so even a good score here would not promise one on a live market.</p>
+  </div>
+</section>
+
+<section>
+  <div class="narrow">
+    <h2>Funds that own each other</h2>
+    <p>Before anyone can be answered, each engine turns "fund holds fund holds company" into "fund holds company". In 24 of the 28 quarters from the end of 2019 to the autumn of 2026, some funds own each other, two to four at a time, and a path through them goes round for ever. laicai used to refuse them. Now it solves for what each one holds in the end, exactly.</p>
+    <p>This was also a round it lost: DuckDB once did the whole quarter in 0.80 seconds and laicai in 1.30. Raced again on the real filings, on four shared cores and with SciPy invited, laicai is 1.28 times as fast as SciPy (1.21 to 1.43) and 2.75 times as fast as DuckDB (2.25 to 3.23). On a second quarter, kept closed until the code was finished, it is 1.41 and 2.93 times as fast.</p>
   </div>
   <figure>
-    <img src="bench/race-real-restart.svg" width="720" height="464" alt="From killed to answering again after ten million payments. SQLite 1.7 milliseconds, with an index 6.3; laicai 6.1 seconds; with history on disk 0.26; behind a socket 0.27; PostgreSQL 14, with an index 27; TigerBeetle 22; TigerBeetle with four clients 24.">
+    <img src="bench/rings.svg" width="720" height="304" alt="Time to look through every fund in 2025 Q2. laicai 125 milliseconds; SciPy 160; DuckDB 345; SQLite 3.7 seconds; PostgreSQL 7.0.">
   </figure>
   <div class="narrow">
-    <p>On a small book SQLite, inside the client's own process, also finds an account's latest movements sooner than laicai does from behind a socket. And without an index for that question it needs half the disk space that laicai does when it keeps history there.</p>
+    <p>A second program that shares no code with laicai, written with fractions, worked out every line of all 28 quarters: 199,120,186 of them. None was different.</p>
+    <p>Two things to hold against it. Given one core each, SciPy is about 6% faster; laicai wins by using all four. And the others, which do not round, come closer to the unrounded answer: within 0.2 parts per billion, against 1.2 for laicai, which rounds each fund so that its lines add up to exactly one.</p>
   </div>
 </section>
 
@@ -121,7 +164,7 @@
     <tbody>
       <tr><th scope="row">One client, median</th><td>282 µs<small>280 µs to 286 µs</small></td><td>4.87 ms<small>4.76 ms to 4.95 ms</small><small>×17.30 (16.86 to 17.58)</small></td><td>2.30 ms<small>2.30 ms to 2.31 ms</small><small>×8.17 (8.06 to 8.22)</small></td><td>9.40 ms<small>9.14 ms to 9.58 ms</small><small>×33.40 (32.43 to 34.03)</small></td></tr>
       <tr><th scope="row">One client, 99th percentile</th><td>1.05 ms<small>1.02 ms to 1.06 ms</small></td><td>7.17 ms<small>6.00 ms to 9.07 ms</small><small>×6.86 (5.72 to 8.69)</small></td><td>8.76 ms<small>8.67 ms to 8.82 ms</small><small>×8.37 (8.26 to 8.59)</small></td><td>36.1 ms<small>34.9 ms to 37.4 ms</small><small>×34.51 (33.66 to 35.80)</small></td></tr>
-      <tr><th scope="row">Flatten the quarter</th><td>1.30 s<small>1.30 s to 1.32 s</small></td><td>802 ms<small>777 ms to 940 ms</small><small>×0.62 (0.60 to 0.72)</small></td><td>9.83 s<small>9.56 s to 9.95 s</small><small>×7.55 (7.30 to 7.65)</small></td><td>14.8 s<small>14.5 s to 15.0 s</small><small>×11.34 (11.03 to 11.57)</small></td></tr>
+      <tr><th scope="row">Flatten the quarter<small>before the rerun above</small></th><td>1.30 s<small>1.30 s to 1.32 s</small></td><td>802 ms<small>777 ms to 940 ms</small><small>×0.62 (0.60 to 0.72)</small></td><td>9.83 s<small>9.56 s to 9.95 s</small><small>×7.55 (7.30 to 7.65)</small></td><td>14.8 s<small>14.5 s to 15.0 s</small><small>×11.34 (11.03 to 11.57)</small></td></tr>
     </tbody>
   </table>
   </div>
@@ -133,16 +176,17 @@
       <tr><th></th><th>laicai, behind a socket</th><th>TigerBeetle</th><th>SQLite</th><th>PostgreSQL</th></tr>
     </thead>
     <tbody>
-      <tr><th scope="row">Payments a second</th><td>1,292,622</td><td>325,906<small>×4.0 (3.7 to 4.4)</small></td><td>200,999<small>×6.4 (5.8 to 7.1)</small></td><td>207,774<small>×6.2 (5.9 to 7.0)</small></td></tr>
-      <tr><th scope="row">Batches of a hundred, a second</th><td>889,123</td><td>80,738<small>×11 (10 to 11)</small></td><td>264,645<small>×3.4 (3.2 to 3.6)</small></td><td>128,849<small>×6.9 (6.3 to 7.2)</small></td></tr>
-      <tr><th scope="row">One at a time, a second</th><td>15,732</td><td>3,769<small>×4.2 (4.0 to 4.6)</small></td><td>14,564<small>×1.1 (1.0 to 1.2)</small></td><td>5,485<small>×2.9 (2.8 to 3.5)</small></td></tr>
-      <tr><th scope="row">Slowest batch in a hundred</th><td>18 ms</td><td>46 ms<small>×2.6 (2.5 to 2.9)</small></td><td>61 ms<small>×3.5 (3.3 to 3.8)</small></td><td>61 ms<small>×3.5 (3.2 to 3.8)</small></td></tr>
-      <tr><th scope="row">An account’s ten latest</th><td>12 µs</td><td>724 µs<small>×59 (30 to 66)</small></td><td>21 µs<small>×1.7 (0.87 to 1.8), indexed, level</small></td><td>77 µs<small>×6.2 (3.0 to 6.8), indexed</small></td></tr>
-      <tr><th scope="row">Back from a kill, the book alone</th><td>0.27 s</td><td>22 s<small>×82 (74 to 89)</small></td><td>1.7 ms<small>×0.0063 (0.0053 to 0.010)</small></td><td>14 s<small>×53 (48 to 60)</small></td></tr>
+      <tr><th scope="row">Payments a second</th><td>1,528,020</td><td>373,289<small>×4.1 (3.9 to 4.3)</small></td><td>219,803<small>×7.0 (6.6 to 7.3)</small></td><td>224,267<small>×6.8 (6.5 to 7.0)</small></td></tr>
+      <tr><th scope="row">Batches of a hundred, a second</th><td>1,062,080</td><td>88,408<small>×12 (12 to 12)</small></td><td>276,770<small>×3.8 (3.6 to 4.0)</small></td><td>146,333<small>×7.3 (7.1 to 7.5)</small></td></tr>
+      <tr><th scope="row">One at a time, a second</th><td>21,487</td><td>4,043<small>×5.3 (5.1 to 5.5)</small></td><td>14,832<small>×1.4 (1.4 to 1.6)</small></td><td>5,888<small>×3.6 (3.5 to 3.8)</small></td></tr>
+      <tr><th scope="row">Slowest batch in a hundred</th><td>16 ms</td><td>40 ms<small>×2.5 (2.4 to 2.6)</small></td><td>56 ms<small>×3.5 (3.3 to 3.6)</small></td><td>50 ms<small>×3.1 (3.0 to 3.3)</small></td></tr>
+      <tr><th scope="row">An account’s ten latest</th><td>9.9 µs</td><td>724 µs<small>×73 (70 to 74)</small></td><td>19 µs<small>×2.0 (1.9 to 2.0), indexed</small></td><td>65 µs<small>×6.6 (6.3 to 6.7), indexed</small></td></tr>
+      <tr><th scope="row">Killed, then one balance</th><td>2.3 ms</td><td>22 s<small>×9,524 (8,035 to 10,782)</small></td><td>1.4 ms<small>×0.61 (0.54 to 1.1), level</small></td><td>14 s<small>×5,849 (5,618 to 6,172)</small></td></tr>
+      <tr><th scope="row">Killed, then all of them</th><td>0.24 s</td><td>22 s<small>×93 (78 to 105)</small></td><td>8.1 ms<small>×0.034 (0.032 to 0.037)</small></td><td>14 s<small>×58 (55 to 60)</small></td></tr>
     </tbody>
   </table>
   </div>
-  <p class="narrow after">Ten million real payments; medians of ten rounds, on another machine from the table above. laicai sits behind a socket here, with history on disk, which is the slowest of the three ways it was run. The two databases keep an index for the account lookup only in the row that says so; with it SQLite posts at under a third of its speed and PostgreSQL at half. Of 252 comparisons, corrected for their number, laicai is faster in 230, slower in 20 and level in 2.</p>
+  <p class="narrow after">Ten million real payments; medians of ten rounds, on another machine from the table above. laicai sits behind a socket here, with history on disk, which is the slowest of the three ways it was run. The two databases keep an index for the account lookup only in the row that says so; with it SQLite posts at under a third of its speed and PostgreSQL at half. Of 252 comparisons, corrected for their number, laicai is faster in 243, slower in 8 and level in 1. All nine are the first balance after a kill, against SQLite.</p>
 </section>
 
 <section class="narrow fair">
@@ -156,15 +200,16 @@
   </ul>
   <h2>What these numbers are not</h2>
   <ul>
-    <li>They are one laptop, an Apple M2, with its owner's other programs open, and for the race a shared virtual machine with four cores whose disk acknowledges a small write in 67&nbsp;µs. It does so because a sync there stops at the virtual disk and does not empty the cache behind it. That is the same for every engine and flatters them all. The intervals are honest about that; the levels would move on a server.</li>
+    <li>They are one laptop, an Apple M2, with its owner's other programs open, and for the race a shared virtual machine with four cores whose disk acknowledges a small write in 71&nbsp;µs. It does so because a sync there stops at the virtual disk and does not empty the cache behind it. That is the same for every engine and flatters them all. The intervals are honest about that; the levels would move on a server.</li>
     <li>They are not laicai against wealth platforms. Those are closed, and nobody publishes a number that can be rerun. These are the open engines such platforms are built on.</li>
     <li>The databases are general and laicai is not. A database that did only this would do it as fast. What laicai adds is that the arithmetic is exact and the checks are not optional.</li>
     <li>The clients are invented. The funds and the payments are not. Only totals of the payments are kept, no address and no transfer.</li>
-    <li>The trades are real and are not ours to hand out. The record is licensed for use that is not commercial; only timings and a digest of each day's trades are kept here, no row and no wallet. The orders are rebuilt from fills, so nothing here waits long or is cancelled; a flow with cancels was raced too, and is in the notes.</li>
+    <li>The records are real and are not ours to hand out. Two of the six are licensed for use that is not commercial; only timings and a digest of each day's trades are kept here, no row and no wallet. Where a record has only fills, the orders are rebuilt from them, so nothing waits long or is cancelled; the record of Hyperliquid's orders has real orders and real cancellations, replayed against a book that starts empty, so its trades are the replay's and not that morning's. Kalshi names no trader, so its traders are invented.</li>
   </ul>
   <h2>Run it</h2>
 <pre><code>git clone https://github.com/zauberstern/laicai &amp;&amp; cd laicai
 scripts/real/bench.sh
+scripts/real/rings.sh
 scripts/race/stablecoins.py target/race-data
 scripts/race/run.py --small --file target/race-data/stablecoins.moves --transfers 10000000
 scripts/race-market/run.py days/*.ops --out wide.jsonl &amp;&amp; scripts/race-market/across.py wide.jsonl</code></pre>
@@ -175,7 +220,7 @@ scripts/race-market/run.py days/*.ops --out wide.jsonl &amp;&amp; scripts/race-m
 
 <footer>
   <img src="assets/brand/mark-256.png" width="40" height="40" alt="">
-  <p>© 2026 Kartik (<a href="https://github.com/zauberstern">zauberstern</a>). Licensed under the <a href="https://github.com/zauberstern/laicai/blob/main/LICENSE">Apache License 2.0</a>. Data: SEC Form N-PORT (public domain); trades from Polymarket-v1 by TimeSeventeen (CC BY-NC 4.0), none of them reproduced here.</p>
+  <p>© 2026 Kartik (<a href="https://github.com/zauberstern">zauberstern</a>). Licensed under the <a href="https://github.com/zauberstern/laicai/blob/main/LICENSE">Apache License 2.0</a>. Data: SEC Form N-PORT (public domain); trades from Polymarket-v1 and Polymarket-v2 by TimeSeventeen (CC BY-NC 4.0); "An Open Book" by Albers, Cucuringu, Howison and Shestopaloff, hyperliquid-reservoir by Hydromancer, kalshi-trades by TrevorJS and polymarket-onchain-trades by ieshuaganocry (each CC BY 4.0); order book changes from openmarket-btc-polymarket by gregyoung14 (Apache 2.0). None of them reproduced here.</p>
 </footer>
 
 </body>

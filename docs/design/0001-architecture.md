@@ -215,6 +215,11 @@ algorithms as semiring operations gives the extension point: the same
 propagation computes reachability, maximum depth or minimum weight by
 swapping the semiring.
 
+Funds may hold each other, and then there is no such order. A ring of
+them is taken as one step: what its funds hold in the end is the solution
+of a small linear system, found exactly and rounded once ([decision
+0045](../decisions/0045-a-ring-of-funds-is-solved.md)).
+
 Exactness takes care. A fund's weights may sum to less than one (cash,
 derivatives, unknowns); the remainder goes to an explicit `UNMAPPED`
 issuer rather than vanishing, and each flattened instrument's weights are
@@ -420,6 +425,14 @@ the only part that knows what money is. `market` depends on `core` and
 approve, and nobody approves a match. It is not in `book` because the book
 should stay oblivious to what a reservation is *for*.
 
+Instruments share nothing: each has its own venue, book and journal, and
+a trader's cash in one is not their cash in another. So `laicai market`
+runs several at once. The orders waiting are taken as a round, sorted by
+instrument, and the longest pile goes to the first free thread
+(`floor.rs`,
+[0043](../decisions/0043-the-longest-queue-goes-to-the-first-free-thread.md)).
+How many threads there are shows in the time it takes and nowhere else.
+
 Two limits are the book's own and are reported as such: no total of an
 account may pass the largest signed 128-bit number, and one order meets at
 most a thousand others, so that its chain stays far inside one journal
@@ -495,8 +508,8 @@ in the workspace.
   reads orders from a file and answers on standard output. Traders who see
   only their own accounts, a door for orders over the network, a public
   feed of trades, and seeds that tear the market's journal are each their
-  own change. So are fees, orders that lapse at a time, more than one
-  instrument in a venue, and syncing many orders with one flush: today
+  own change. So are fees, orders that lapse at a time, one balance for
+  a trader across instruments, and syncing many orders with one flush: today
   every order is its own flush.
 - **A vote on who takes the bookings.** Since
   [0039](../decisions/0039-kept-means-on-enough-machines.md) a record

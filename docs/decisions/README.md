@@ -39,6 +39,7 @@ superseded by a new page, never edited into agreeing with the present.
 | [0032](0032-where-laicai-still-lost.md) | What to do where laicai still lost |
 | [0033](0033-an-open-order-is-an-open-reservation.md) | An open order is an open reservation |
 | [0034](0034-a-trade-is-a-booking-and-opens-what-it-needs.md) | A trade is a booking like any other, and opens the accounts it needs |
+| [0035](0035-one-account-before-the-rest.md) | One account can be asked for before the rest is back |
 | [0036](0036-a-strange-account-takes-two-people.md) | A call to an account that is not on file takes two people |
 | [0037](0037-a-day-is-valued-and-not-handed-in.md) | A day's value is worked out, and not handed in |
 | [0038](0038-an-order-that-trades-pays-directly.md) | An order that trades pays what it meets directly |
@@ -46,4 +47,6 @@ superseded by a new page, never edited into agreeing with the present.
 | [0040](0040-records-as-tables.md) | The records are tables in DuckDB, read where they lie, by a crate outside the workspace |
 | [0041](0041-what-is-kept-is-a-copy.md) | What is kept of a client's days is a copy, brought forward by what a change touches |
 | [0042](0042-hot-code-is-rewritten-by-search.md) | Hot code is rewritten by search, and a judge decides |
+| [0043](0043-the-longest-queue-goes-to-the-first-free-thread.md) | The longest queue goes to the first free thread |
 | [0044](0044-agents-train-in-the-real-book.md) | Agents train among the orders of a recorded day, in the market's own book |
+| [0045](0045-a-ring-of-funds-is-solved.md) | A ring of funds is solved, exactly, and only one that holds nothing else is refused |

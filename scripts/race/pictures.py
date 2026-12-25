@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the race on real payments as two pictures a newcomer can read.
+"""Draws the race on real payments as three pictures a newcomer can read.
 
     scripts/race/pictures.py
 
@@ -8,9 +8,11 @@ Reads docs/bench/race-real.json and nothing else, and writes beside it
     race-real-all.svg   every comparison in the file as one dot, lost ones too
     race-real-lap.svg   the engines going round at the speed they were measured at
     race-real-lap-still.svg   the same, stopped when laicai has gone round once
+    race-real-kill.svg   the wait after a kill, in real time
+    race-real-kill-still.svg   the same, when the last engine is back
 
 They have to work as plain pictures in a README and on a telephone. The still
-one is for readers who have asked their browser for less motion. Standard
+ones are for readers who have asked their browser for less motion. Standard
 library only.
 """
 
@@ -34,7 +36,7 @@ MEASURES = {
     "post": "payments a second",
     "batch_median": "the median batch",
     "batch_p99": "the slowest batch in a hundred",
-    "restart": "back from a kill",
+    "restart": "the first balance after a kill",
     "statement": "an account's ten latest",
 }
 
@@ -86,20 +88,22 @@ def everything(report):
     count = {verdict: sum(v == verdict for _, v, _ in found) for verdict in ("faster", "slower", "tie")}
     middle = statistics.median(ratio for ratio, _, _ in found)
 
-    per_decade, step = 10, 8.4
+    per_decade, step = 10, 7.5
     bins = {}
     for ratio, verdict, what in found:
         bins.setdefault(math.floor(math.log10(ratio) * per_decade), []).append((ratio, verdict, what))
     base = 118 + max(map(len, bins.values())) * step
     height = round(base + 92)
 
+    lost = [what for _, verdict, what in found if verdict == "slower"]
+    restarts = sum(MEASURES["restart"] in what and "SQLite" in what for what in lost)
     title = f"{count['faster']} of {len(found)} comparisons won"
     c = Picture(
         height,
         title,
         "Each dot is laicai against another ledger, at one thing, on real payments.",
         f"{title} on real payments, {count['slower']} lost and {count['tie']} level. "
-        f"The middle one has laicai {spoken(middle)}. The lost ones are nearly all restarts, against SQLite.",
+        f"The middle one has laicai {spoken(middle)}. Of the lost ones {restarts} are the first balance after a kill, against SQLite.",
     )
 
     def x(decades):
@@ -107,28 +111,26 @@ def everything(report):
 
     for d in range(-4, 5):
         c.add(f'<line x1="{x(d):.1f}" y1="{base + 6:.1f}" x2="{x(d):.1f}" y2="{base + 12:.1f}" stroke="{MUTED}"/>')
-    c.add(f'<line x1="{x(-4):.1f}" y1="{base + 6:.1f}" x2="{x(4):.1f}" y2="{base + 6:.1f}" stroke="{GRID}" stroke-width="2"/>')
+    c.add(f'<line x1="{x(-4.5):.1f}" y1="{base + 6:.1f}" x2="{x(4.5):.1f}" y2="{base + 6:.1f}" stroke="{GRID}" stroke-width="2"/>')
     c.add(f'<line x1="{x(0):.1f}" y1="86" x2="{x(0):.1f}" y2="{base + 12:.1f}" stroke="{INK}" stroke-dasharray="2 4"/>')
     for d, label in ((-3, "1,000×"), (-2, "100×"), (-1, "10×"), (0, "level"), (1, "10×"), (2, "100×"), (3, "1,000×")):
         c.text(x(d), base + 34, label, size=16, anchor="middle")
-    c.text(x(-4), base + 66, "← the other was faster", size=18, fill=INK)
-    c.text(x(4), base + 66, "laicai was faster →", size=18, fill=INK, anchor="end", weight=600)
+    c.text(x(-4.5), base + 66, "← the other was faster", size=18, fill=INK)
+    c.text(x(4.5), base + 66, "laicai was faster →", size=18, fill=INK, anchor="end", weight=600)
 
     colours = {"faster": COPPER, "slower": TEAL, "tie": STONE}
     for place, dots in bins.items():
         for i, (ratio, verdict, what) in enumerate(dots):
             c.add(
-                f'<circle cx="{x(place / per_decade) + step / 2:.1f}" cy="{base - i * step:.1f}" r="3.8" fill="{colours[verdict]}">'
+                f'<circle cx="{x(place / per_decade) + step / 2:.1f}" cy="{base - i * step:.1f}" r="3.4" fill="{colours[verdict]}">'
                 f"<title>{what}. laicai: {'level' if verdict == 'tie' else spoken(ratio)}</title></circle>"
             )
 
-    lost = [what for _, verdict, what in found if verdict == "slower"]
-    restarts = sum(MEASURES["restart"] in what and "SQLite" in what for what in lost)
-    c.text(x(-1.5), base - 74, f"{count['slower']} lost: {restarts} are restarts,", fill=INK, anchor="middle", weight=600)
-    c.text(x(-1.5), base - 52, "every one to SQLite", anchor="middle")
-    c.text(x(4), 128, "The middle dot:", anchor="end")
-    c.text(x(4), 150, spoken(middle), fill=INK, anchor="end", weight=600)
-    c.text(x(4), 186, f"{count['tie']} in grey are level", anchor="end")
+    c.text(x(-2.2), base - 96, f"{count['slower']} lost, {'all' if restarts == len(lost) else restarts} to SQLite", fill=INK, anchor="middle", weight=600)
+    c.text(x(-2.2), base - 74, "at the first balance after a kill", anchor="middle")
+    c.text(x(4.5), 128, "The middle dot:", anchor="end")
+    c.text(x(4.5), 150, spoken(middle), fill=INK, anchor="end", weight=600)
+    c.text(x(4.5), 186, f"{count['tie']} in grey {'is' if count['tie'] == 1 else 'are'} level", anchor="end")
     c.save("race-real-all.svg")
 
 
@@ -181,8 +183,43 @@ def lap(report, moving):
     c.save("race-real-lap.svg" if moving else "race-real-lap-still.svg")
 
 
+def kill(report, moving):
+    """A bar for each engine that fills for as long as it kept everybody waiting."""
+    full = report["workloads"]["full"]
+    ours = "laicai, behind a socket"
+    field = [(name, full["restart"][name]["median_ns"], full["back"][name]["median_ns"]) for name in (ours, "SQLite", "PostgreSQL", "TigerBeetle")]
+    longest = max(back for _, _, back in field)
+    turn = longest * 1.2  # A pause at the end, before it starts again.
+    left, width = 28, W - 56
+    c = Picture(
+        400,
+        "Killed after ten million payments",
+        "The wait until each engine answers again" + (", in real time." if moving else "."),
+        "Killed after ten million payments. " + " ".join(f"{name}: one balance after {duration(one)}, all of them after {duration(back)}." for name, one, back in field),
+    )
+    rules = []
+    for i, (name, one, back) in enumerate(field):
+        y, long = 122 + i * 74, max(width * back / longest, 3)
+        colour = COPPER if name == ours else STONE
+        c.text(left, y, name, size=21, fill=INK, weight=600)
+        # An engine that is back all at once has one figure, not two.
+        waits = f"one balance {duration(one)}, all {duration(back)}" if back > one * 1.1 else f"any balance {duration(back)}"
+        c.text(W - left, y, waits, size=19, fill=INK if name == ours else MUTED, anchor="end", weight=600 if name == ours else 400)
+        c.add(f'<rect x="{left}" y="{y + 12}" width="{width}" height="16" rx="3" fill="{GRID}"/>')
+        c.add(f'<rect class="b{i}" x="{left}" y="{y + 12}" width="{long:.1f}" height="16" rx="{min(3, long / 2):.1f}" fill="{colour}"/>')
+        rules.append(
+            f"@keyframes w{i}{{from{{transform:scaleX(0)}}{100 * back / turn:.3f}%,to{{transform:scaleX(1)}}}}"
+            f".b{i}{{transform-origin:{left}px 0;animation:w{i} {turn / 1e9:.2f}s linear infinite}}"
+        )
+    if moving:
+        c.add(f"<style>{''.join(rules)}</style>")
+    c.save("race-real-kill.svg" if moving else "race-real-kill-still.svg")
+
+
 if __name__ == "__main__":
     report = json.loads((OUT / "race-real.json").read_text())
     everything(report)
     lap(report, moving=True)
     lap(report, moving=False)
+    kill(report, moving=True)
+    kill(report, moving=False)

@@ -933,6 +933,24 @@ DuckDB itself.
 `settled_history_is_read_where_it_lies_and_says_the_same`,
 `a_torn_tail_is_counted_and_left_alone`, `every_column_gets_its_type`
 
+**D15. An early answer is the final one.** While a book comes back it can
+be asked for one account. It then says what the whole book will say, or
+that it cannot tell yet. It rests on the checkpoint, on pages that the
+checkpoint's digests cover and on the whole of the journal after it, and
+all of that is checked first. It cannot tell if a reservation, a linked
+chain, a limit on the other account, an identifier used twice or an enormous
+amount could have a say, or if the journal does not end cleanly. Damage that
+the answer does not depend on is found when the rest is read, and then the
+book does not open. `laicai serve` does not answer early.
+`book`: `an_early_answer_is_the_one_the_whole_book_gives`,
+`an_identifier_that_comes_back_much_later_is_noticed`,
+`an_open_reservation_is_not_forgotten`,
+`the_remains_of_a_batch_are_not_passed_over`,
+`a_damaged_journal_is_not_answered_from`,
+`a_frame_that_cannot_be_found_is_missed`,
+`a_damaged_page_is_not_answered_from`,
+`a_long_journal_with_one_flipped_bit_does_not_open`
+
 ## Look-through
 
 **L1. Flattening is exact:** every instrument's weights sum to one
@@ -943,16 +961,44 @@ billion parts, the remainder in `UNMAPPED`.
 trades, rebalancings and redefinitions.
 `lens`: `incremental_equals_full_recompute`
 
-**L3. Bad graphs are refused by name:** cycles, overweight funds, missing
-constituents. A cycle names the funds in the ring and not the funds
-that merely hold one of them.
-`lens`: `cycles_are_named_not_looped`, `overweight_and_dangling_funds_are_refused`
+**L3. Bad graphs are refused by name:** funds that hold nothing but each
+other or themselves, overweight funds, missing constituents. Every fund
+of such a ring is named, and none that merely holds one of them. A ring
+any part of which is held elsewhere is not refused but solved (L4).
+`lens`: `cycles_are_named_not_looped`,
+`a_ring_that_holds_nothing_else_is_refused_and_only_it`,
+`overweight_and_dangling_funds_are_refused`
 
 **L3a. Reading less changes nothing.** The kernel that reads only the
 issuers a portfolio reaches yields what a from-scratch computation
 does, each issuer once, through any run of portfolios over one working
 space.
 `lens`: `reading_only_what_was_touched_reads_everything_that_matters`
+
+**L4. Funds that hold each other are solved exactly.** What each holds in
+the end is the solution of the ring's equations in whole numbers, given
+the finished lines of what the ring holds outside itself, rounded once
+to parts per billion by the largest remainder, ties to the lower issuer.
+It adds to one billion, and does not depend on the number of threads.
+`lens`: `every_line_solves_its_equation`,
+`a_ring_that_leaks_a_billionth_is_still_looked_through`,
+`two_funds_that_hold_each_other_are_looked_through`
+
+**L5. A corrected graph is the one built afresh,** line for line, after
+any run of corrections, whether they open rings or close them. One that
+is refused leaves the graph as it was, and exposures kept forward follow.
+`lens`: `a_corrected_graph_is_the_one_built_afresh`,
+`exposures_follow_a_correction_round_a_ring`
+
+**L6. What a fund files is what is looked through,**\* from then on and
+after a restart: the filing for the latest day, and of two for one day
+the one that came last. A file is taken whole or not at all, and one
+refused for closing a ring stays refused. An answer that went through
+funds holding each other names them.
+`laicai`: `a_fund_that_files_anew_is_looked_through_anew_and_after_a_restart`,
+`a_filing_that_was_refused_is_not_taken_at_the_next_start`,
+`a_logged_filing_gives_way_to_a_newer_office_file_and_not_to_one_it_does_not_fit` ·
+`wire`: `one_bad_line_and_nothing_of_the_file_is_read`
 
 ## Other people's servers
 
@@ -1022,7 +1068,7 @@ seeds.
 
 ## Markets
 
-`laicai market` runs a continuous market in one instrument. The simulator
+`laicai market` runs a continuous market in each instrument it is given. The simulator
 does not drive it yet, so none of these is starred; they are held by
 random histories, by every history of four orders against a second model,
 and by a journal cut at every byte.
@@ -1107,6 +1153,25 @@ where it stands, and nothing after it runs.
 `a_line_that_cannot_be_read_stops_the_run_and_keeps_what_came_before`,
 `a_venue_where_nobody_brings_anything_is_not_opened`,
 `nothing_is_dated_before_the_venue_opened`
+
+**K10. Who does the work changes nothing.** Several instruments may be
+worked by any number of threads. Each instrument's orders are taken in
+the sequence they came, one at a time, and leave the answers, the journal
+and the book they would have left had it been open alone. Answers are
+given in the sequence of the lines. A line that cannot be read stops
+every instrument there. If a journal fails the run ends with that round:
+the other instruments' orders in it have happened and are answered, and
+the failed one's say they were not. Two venues for one instrument are not
+opened together.
+`market`: `every_desk_does_its_own_asks_in_their_sequence_whoever_works`,
+`a_market_on_a_floor_is_the_market_it_is_alone`,
+`a_desk_that_panics_is_not_passed_over` ·
+`laicai`:
+`several_instruments_on_any_number_of_threads_are_each_the_market_they_are_alone`,
+`an_order_is_answered_without_waiting_for_the_next`,
+`a_bad_line_stops_every_desk_there_and_nothing_after_it_runs`,
+`a_journal_that_fails_ends_the_run_and_takes_no_answer_from_the_others`,
+`venues_that_could_be_taken_for_each_other_are_not_opened_together`
 
 ## Training grounds
 

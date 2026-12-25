@@ -14,20 +14,24 @@
 //! seed, then try many seeds. A failing seed replays exactly, which turns a
 //! one-in-a-million bug into a test case.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 use laicai_book::store::Sizes;
 use laicai_book::store::disk::{MemDisk, MemFiles};
 use laicai_book::{Account, Book, Command, Journal, Ledger, MemStorage, code};
-use laicai_core::Digest;
+use laicai_core::{Currency, Digest, InstrumentId, IssuerId, Money, Ppb};
 use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_gate::{Config, chart};
+use laicai_lens::view::{compute_cell, to_minor};
+use laicai_lens::{Graph, Node};
 use laicai_seal::archive;
 use laicai_wire::gateway::MAX_OPEN;
 use laicai_wire::past::{self, Again, Line, Question};
 use laicai_wire::restart::{History, restart};
-use laicai_wire::{Gateway, Keys, Session, Taken, verify_result};
+use laicai_wire::world::World;
+use laicai_wire::{Filed, Gateway, Keys, Session, Taken, verify_result};
 use serde_json::{Value, json};
 
 use crate::camera::Camera;
@@ -77,6 +81,9 @@ struct Flushed {
     book: Digest,
 }
 
+/// What funds have said they hold, and for which day.
+type Said = BTreeMap<InstrumentId, (u32, Vec<(InstrumentId, Ppb)>)>;
+
 /// An answer to ask for again when the run is over, and the statement of
 /// the same moment.
 struct Given {
@@ -96,6 +103,8 @@ const BOOKED_FOR: u32 = 20_260_515;
 
 struct Sim {
     rng: Rng,
+    /// The office as it began, to look names up in.
+    fixture: Arc<World>,
     gateway: Gateway,
     journal: Journal<MemStorage>,
     /// The same commands applied to a book that keeps everything in memory.
@@ -118,6 +127,8 @@ struct Sim {
     notice: Option<String>,
     /// Every document a plan has once read. Each must stay readable.
     readable: BTreeSet<String>,
+    /// What each fund holds, and the day it last said so.
+    funds: Said,
     /// The other client's agent, while it is not the one being served.
     neighbour: Session,
     /// The first plain read of every hundred and twenty-eight ticks.
@@ -157,6 +168,7 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
     };
     let mut sim = Sim {
         rng: Rng::new(seed),
+        fixture: Arc::new(fixture::office().0),
         gateway,
         journal,
         plain,
@@ -172,6 +184,7 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
         memos: BTreeSet::new(),
         notice: None,
         readable: BTreeSet::new(),
+        funds: BTreeMap::new(),
         neighbour: Session::new(Grant::new("steward", BRANDT, &Tool::ALL, u64::MAX, seed)),
         given: Vec::new(),
         tick: 0,
@@ -210,7 +223,7 @@ impl Sim {
     }
 
     fn step(&mut self) {
-        match self.rng.below(27) {
+        match self.rng.below(29) {
             0 | 1 => self.read("nav", &json!({})),
             2 => {
                 let args = json!({ "top": 1 + self.rng.below(8), "limit_percent": 5 + self.rng.below(40) });
@@ -237,6 +250,7 @@ impl Sim {
             20 | 21 => self.bank_file(),
             22 | 23 => self.call_notice(),
             24 | 25 => self.price_file(),
+            26 | 27 => self.fund_file(),
             _ => self.damage_disk(),
         }
     }
@@ -344,7 +358,7 @@ impl Sim {
             let (mut world, _) = fixture::office();
             // The office began with the fixture's prices; those that came
             // as files before the answer are in the log.
-            past::prices_before(self.gateway.archive(), logged, &mut world);
+            past::files_before(self.gateway.archive(), logged, &mut world).expect("they stood");
             let again = past::reproduce(world, &commands, &question, at, &answer, &KEYS)
                 .expect("the book is in memory");
             if !matches!(again, Again::Same { late: false, .. }) {
@@ -411,6 +425,153 @@ impl Sim {
         if told != booked {
             self.violation(format!(
                 "a return counts {told} as come or gone, and the book has {booked} against capital and private holdings"
+            ));
+        }
+    }
+
+    /// Funds say what they hold, on one day of 2026: often of each other,
+    /// and now and then of nothing else, which is refused and changes
+    /// nothing. Whatever stands in the end is looked through as a graph
+    /// built from nothing looks through it.
+    fn fund_file(&mut self) {
+        const FUNDS: [InstrumentId; 2] = [fixture::EUROPA_FONDS, fixture::WELT_ETF];
+        let world = Arc::clone(&self.fixture);
+        let isin = |id: InstrumentId| world.instruments[&id].isin.clone();
+        let day =
+            20_260_101 + u32::try_from(self.rng.below(12) * 100 + self.rng.below(28)).unwrap_or(0);
+        let written = format!("{}-{:02}-{:02}", day / 10_000, day / 100 % 100, day % 100);
+        let closed = self.rng.chance(15);
+        let mut file = String::from("date;fund;isin;weight\n");
+        let mut said = Said::new();
+        for (at, fund) in FUNDS.into_iter().enumerate() {
+            if !closed && at > 0 && self.rng.chance(40) {
+                continue;
+            }
+            let mut room = Ppb::ONE.0;
+            let mut holds = Vec::new();
+            for held in FUNDS.into_iter().rev().chain((1..=6).map(InstrumentId)) {
+                let other = FUNDS.contains(&held) && held != fund;
+                if closed && !other || !closed && self.rng.chance(40) {
+                    continue;
+                }
+                let most = u64::try_from(room).unwrap_or(0);
+                let weight = if closed {
+                    room
+                } else {
+                    i64::try_from(self.rng.below(most + 1)).unwrap_or(0)
+                };
+                room -= weight;
+                holds.push((held, Ppb(weight)));
+                let (whole, parts) = (weight / Ppb::ONE.0, weight % Ppb::ONE.0);
+                let _ = writeln!(
+                    file,
+                    "{written};{};{};{whole}.{parts:09}",
+                    isin(fund),
+                    isin(held)
+                );
+            }
+            if !holds.is_empty() {
+                said.insert(fund, (day, holds));
+            }
+        }
+        let before = self.call("exposure", &json!({ "top": 50 }));
+        let stands = !said.is_empty() && Graph::build(self.nodes_with(&said)).is_ok();
+        match self.gateway.take(&file) {
+            Ok(Taken::Filings(filed)) if filed.new && stands => {
+                for (fund, (day, holds)) in said {
+                    if self.speaks_now(fund, day) {
+                        self.funds.insert(fund, (day, holds));
+                    }
+                }
+            }
+            // Refused as it had to be, or the same lines as before.
+            taken @ (Err(_) | Ok(Taken::Filings(Filed { new: false, .. })))
+                if taken.is_ok() || !stands =>
+            {
+                let after = self.call("exposure", &json!({ "top": 50 }));
+                if without_refresh(after) != without_refresh(before) {
+                    self.violation("a file of funds that was not taken changed an exposure");
+                }
+            }
+            other => {
+                self.violation(format!(
+                    "a file of funds that stands ({stands}) came to {other:?}"
+                ));
+            }
+        }
+        self.looked_through();
+    }
+
+    /// Whether `fund` has said nothing for a day after `day`.
+    fn speaks_now(&self, fund: InstrumentId, day: u32) -> bool {
+        self.funds.get(&fund).is_none_or(|(last, _)| day >= *last)
+    }
+
+    /// The office's graph as the files so far have it, with `more` on top.
+    fn nodes_with(&self, more: &Said) -> BTreeMap<InstrumentId, Node> {
+        let mut nodes = self.fixture.graph.nodes().clone();
+        for (fund, (_, holds)) in &self.funds {
+            nodes.insert(*fund, Node::Fund(holds.clone()));
+        }
+        for (fund, (day, holds)) in more {
+            if self.speaks_now(*fund, *day) {
+                nodes.insert(*fund, Node::Fund(holds.clone()));
+            }
+        }
+        nodes
+    }
+
+    /// The exposure served is what the holdings served come to through a
+    /// graph built from nothing.
+    fn looked_through(&mut self) {
+        let Ok(graph) = Graph::build(self.nodes_with(&BTreeMap::new())) else {
+            return self.violation("funds that hold nothing but each other are in force");
+        };
+        let (Some(nav), Some(answer)) = (
+            self.call("nav", &json!({ "top": 200 })),
+            self.call("exposure", &json!({ "top": 50 })),
+        ) else {
+            return self.violation("a plain read was refused after funds filed");
+        };
+        let world = Arc::clone(&self.fixture);
+        let mut held: BTreeMap<InstrumentId, i128> = BTreeMap::new();
+        for position in nav["positions"].as_array().into_iter().flatten() {
+            let known = world.by_isin(position["isin"].as_str().unwrap_or_default());
+            let value = position["value"]
+                .as_str()
+                .and_then(|v| Money::parse(v, Currency::EUR).ok());
+            if let (Some((id, _)), Some(value)) = (known, value) {
+                held.insert(id, value.minor());
+            }
+        }
+        let mut meant: BTreeMap<String, String> = compute_cell(Some(&held), &graph)
+            .into_iter()
+            .filter(|(issuer, _)| *issuer != IssuerId::UNMAPPED)
+            .map(|(issuer, v)| (world.issuers[&issuer].clone(), to_minor(v)))
+            .map(|(issuer, cents)| (issuer, Money::from_minor(cents, Currency::EUR).to_string()))
+            .collect();
+        for line in answer["issuers"].as_array().into_iter().flatten() {
+            let (issuer, value) = (line["issuer"].as_str(), line["value"].as_str());
+            let expected = issuer.and_then(|issuer| meant.remove(issuer));
+            let same = expected
+                .zip(value)
+                .is_some_and(|(meant, value)| meant.starts_with(value));
+            if !same {
+                self.violation(format!("{line} is not what a fresh graph says"));
+            }
+        }
+        if !meant.is_empty() {
+            self.violation(format!("the exposure leaves out {meant:?}"));
+        }
+        let held: Vec<InstrumentId> = held.into_keys().collect();
+        let named = answer["funds_holding_each_other"]
+            .as_array()
+            .map_or(0, Vec::len);
+        if named != graph.rings_behind(&held).len() {
+            self.violation(format!(
+                "the exposure names {} rings of funds, not {:?}",
+                answer["funds_holding_each_other"],
+                graph.rings_behind(&held)
             ));
         }
     }
@@ -1607,8 +1768,10 @@ impl Sim {
         if books[0] != books[1] {
             self.violation("a restart holds another book");
         }
-        // The prices that came as files are in the log and nowhere else.
+        // The prices that came as files are in the log and nowhere else,
+        // and so is what funds have said they hold.
         for (tool, args) in [
+            (Tool::Exposure, json!({ "top": 50 })),
             (Tool::Nav, json!({ "top": 200 })),
             (Tool::Performance, json!({ "values": true })),
         ] {
@@ -1739,4 +1902,12 @@ fn german(minor: i128) -> String {
         grouped.push(c);
     }
     format!("{grouped},{:02}", minor % 100)
+}
+
+/// An answer without how it was brought up to date.
+fn without_refresh(mut answer: Option<Value>) -> Option<Value> {
+    if let Some(Value::Object(fields)) = &mut answer {
+        fields.remove("refresh");
+    }
+    answer
 }

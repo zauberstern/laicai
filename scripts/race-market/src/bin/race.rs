@@ -1,17 +1,18 @@
 //! Runs one engine through a file of asks and says how long it took and
 //! what traded.
 //!
-//! Usage: race ENGINE FILE.ops [--ops N] [--times] [--dir DIR]
+//! Usage: race ENGINE FILE.ops [--ops N] [--times] [--dir DIR] [--writers N] [--round N]
 
 use std::sync::Barrier;
 use std::time::Instant;
 
 use laicai_book::{Book, DurableBook, FileStorage};
 use laicai_core::{CellId, Currency, InstrumentId};
+use laicai_market::floor;
 use laicai_market::{
     Kind as OrderKind, Market, Numbered, Opening, Order, Orders, Place, Side, Trader, Venue,
 };
-use race_market::{Digest, Kind, Op, Times, load};
+use race_market::{Digest, Kind, Line, Op, Tally, Times, load};
 
 trait Engine {
     /// Gets an instrument ready for the traders who will come to it. This
@@ -115,10 +116,71 @@ fn place(op: &Op) -> Place {
     }
 }
 
+/// One instrument of laicai's market: its book, its venue, its numbers.
+struct Desk<B> {
+    books: B,
+    venue: Venue,
+    numbers: Numbers,
+}
+
+impl<B: laicai_market::Books> Desk<B>
+where
+    B::Error: std::fmt::Debug,
+{
+    fn open(mut books: B, traders: &[u32]) -> Desk<B> {
+        for command in market().open(1, DAY, &openings(traders)) {
+            let reply = books.submit(&command).unwrap();
+            assert_eq!(reply, laicai_book::Reply::default());
+        }
+        Desk {
+            books,
+            venue: Venue::new(market()),
+            numbers: Numbers::default(),
+        }
+    }
+
+    #[inline]
+    fn run(&mut self, op: &Op, digest: &mut impl Tally) {
+        let Desk {
+            books,
+            venue,
+            numbers,
+        } = self;
+        if op.kind == Kind::Cancel {
+            let number = numbers.of.remove(&op.id).unwrap();
+            let trader = Trader(u64::from(op.trader));
+            venue
+                .cancel(books, 0, DAY, trader, number)
+                .unwrap()
+                .unwrap();
+            numbers.back.remove(&number);
+            return;
+        }
+        let done = venue.place(books, 0, DAY, &place(op)).unwrap().unwrap();
+        assert!(done.stop.is_none(), "{op:?} {done:?}");
+        for t in &done.trades {
+            let maker = numbers.back[&t.maker];
+            digest.trade(op.instrument, maker, op.id, t.price, t.quantity);
+        }
+        for t in &done.trades {
+            // A maker that is used up is forgotten.
+            if venue.orders().get(t.maker).is_none() {
+                if let Some(id) = numbers.back.remove(&t.maker) {
+                    numbers.of.remove(&id);
+                }
+            }
+        }
+        if done.resting > 0 {
+            numbers.of.insert(op.id, done.number);
+            numbers.back.insert(done.number, op.id);
+        }
+    }
+}
+
 macro_rules! venue_engine {
     ($name:ident, $books:ty, $open:expr) => {
         struct $name {
-            venues: Vec<Option<($books, Venue, Numbers)>>,
+            venues: Vec<Option<Desk<$books>>>,
             dir: String,
         }
 
@@ -128,45 +190,12 @@ macro_rules! venue_engine {
                 if self.venues.len() <= at {
                     self.venues.resize_with(at + 1, || None);
                 }
-                let mut books: $books = $open(&self.dir, at);
-                for command in market().open(1, DAY, &openings(traders)) {
-                    let reply = laicai_market::Books::submit(&mut books, &command).unwrap();
-                    assert_eq!(reply, laicai_book::Reply::default());
-                }
-                self.venues[at] = Some((books, Venue::new(market()), Numbers::default()));
+                self.venues[at] = Some(Desk::open($open(&self.dir, at), traders));
             }
 
             fn run(&mut self, op: &Op, digest: &mut Digest) {
                 let at = usize::from(op.instrument);
-                let (books, venue, numbers) = self.venues[at].as_mut().unwrap();
-                if op.kind == Kind::Cancel {
-                    let number = numbers.of.remove(&op.id).unwrap();
-                    let trader = Trader(u64::from(op.trader));
-                    venue
-                        .cancel(books, 0, DAY, trader, number)
-                        .unwrap()
-                        .unwrap();
-                    numbers.back.remove(&number);
-                    return;
-                }
-                let done = venue.place(books, 0, DAY, &place(op)).unwrap().unwrap();
-                assert!(done.stop.is_none(), "{op:?} {done:?}");
-                for t in &done.trades {
-                    let maker = numbers.back[&t.maker];
-                    digest.trade(op.instrument, maker, op.id, t.price, t.quantity);
-                }
-                for t in &done.trades {
-                    // A maker that is used up is forgotten.
-                    if venue.orders().get(t.maker).is_none() {
-                        if let Some(id) = numbers.back.remove(&t.maker) {
-                            numbers.of.remove(&id);
-                        }
-                    }
-                }
-                if done.resting > 0 {
-                    numbers.of.insert(op.id, done.number);
-                    numbers.back.insert(done.number, op.id);
-                }
+                self.venues[at].as_mut().unwrap().run(op, digest);
             }
         }
     };
@@ -294,7 +323,8 @@ fn roster(ops: &[Op]) -> Vec<Vec<u32>> {
 }
 
 /// Opens the instruments that are `mine`, waits at `gate` for everyone
-/// else to be as ready, then runs their orders and returns what traded.
+/// else to be as ready, runs their orders, waits there again for everyone
+/// to be done, and returns what traded.
 fn run(
     name: &str,
     dir: &str,
@@ -327,7 +357,67 @@ fn run(
             }
         }
     }
+    // The clock stops here. Giving gigabytes of books back to the machine
+    // is no part of the day, and no other engine is timed doing it.
+    gate.wait();
     digest
+}
+
+/// laicai's market with a desk for each instrument and no thread tied to
+/// one: the orders are taken a round at a time (`laicai_market::floor`).
+/// The clock takes in the sorting of them.
+fn on_a_floor(ops: &[Op], roster: &[Vec<u32>], writers: usize, size: usize) -> (Digest, u64) {
+    let mut desks: Vec<_> = roster
+        .iter()
+        .map(|traders| (Desk::open(Book::new(), traders), Line::default()))
+        .collect();
+    let started = Instant::now();
+    for ops in ops.chunks(size) {
+        let desk_of = |op: &Op| usize::from(op.instrument);
+        floor::round(&mut desks, ops, writers, desk_of, |(desk, line), op| {
+            desk.run(op, line);
+        });
+    }
+    let nanos = started.elapsed().as_nanos() as u64;
+    let mut digest = Digest::default();
+    for (at, (_, line)) in desks.iter().enumerate() {
+        digest.put(at, line);
+    }
+    (digest, nanos)
+}
+
+/// Gives each of `writers` threads the instruments that fall to it by
+/// number.
+fn with_shares(
+    name: &str,
+    dir: &str,
+    ops: &[Op],
+    roster: &[Vec<u32>],
+    writers: u16,
+    mut times: Option<&mut Times>,
+) -> (Digest, u64) {
+    // The clock starts when every writer has its instruments open, and
+    // stops when every one has run its orders.
+    let gate = Barrier::new(usize::from(writers) + 1);
+    let mut all = Digest::default();
+    let mut nanos = 0;
+    std::thread::scope(|scope| {
+        let (name, dir, ops, roster, gate) = (name, dir, ops, roster, &gate);
+        let workers: Vec<_> = (0..writers)
+            .map(|w| {
+                let times = if w == 0 { times.take() } else { None };
+                scope.spawn(move || run(name, dir, ops, roster, |i| i % writers == w, gate, times))
+            })
+            .collect();
+        gate.wait();
+        let started = Instant::now();
+        gate.wait();
+        nanos = started.elapsed().as_nanos() as u64;
+        for worker in workers {
+            all.absorb(&worker.join().unwrap());
+        }
+    });
+    (all, nanos)
 }
 
 fn main() {
@@ -347,27 +437,19 @@ fn main() {
     let writers: u16 = flag("--writers").map_or(1, |n| n.parse().unwrap());
     let timed = args.iter().any(|a| a == "--times");
     let mut times = Times::default();
-    // The clock starts when every writer has its instruments open.
-    let gate = Barrier::new(usize::from(writers) + 1);
-    let mut all = Digest::default();
-    let mut nanos = 0;
-    std::thread::scope(|scope| {
-        let (name, dir, ops, roster, gate) = (&args[1], &dir, &ops, &roster, &gate);
-        let mut times = timed.then_some(&mut times);
-        let workers: Vec<_> = (0..writers)
-            .map(|w| {
-                let times = if w == 0 { times.take() } else { None };
-                scope.spawn(move || run(name, dir, ops, roster, |i| i % writers == w, gate, times))
-            })
-            .collect();
-        gate.wait();
-        let started = Instant::now();
-        for worker in workers {
-            all.absorb(&worker.join().unwrap());
-        }
-        nanos = started.elapsed().as_nanos() as u64;
-    });
-    let digest = all;
+    let (digest, nanos) = if args[1] == "laicai-floor" {
+        let size = flag("--round").map_or(floor::ROUND, |n| n.parse().unwrap());
+        on_a_floor(&ops, &roster, usize::from(writers), size)
+    } else {
+        with_shares(
+            &args[1],
+            &dir,
+            &ops,
+            &roster,
+            writers,
+            timed.then_some(&mut times),
+        )
+    };
     let name = if writers == 1 {
         args[1].clone()
     } else {

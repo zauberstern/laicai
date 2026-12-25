@@ -2,7 +2,7 @@
 //! it do this": breakdowns, returns, guideline checks, and the arithmetic
 //! an agent would otherwise do in its head.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_core::{CellId, InstrumentId, IssuerId, Money, Ppb, Rounding, money::div_round};
 use laicai_lens::chain::Link;
@@ -23,12 +23,13 @@ const SCALED: i128 = Ppb::ONE.0 as i128;
 impl Gateway {
     /// Look-through exposure of `cell`, valued in this session's currency.
     fn exposure_of(&self, cell: CellId) -> Result<BTreeMap<IssuerId, Scaled>, Refusal> {
-        let held: BTreeMap<InstrumentId, i128> = self
-            .holdings_of(cell)?
-            .into_iter()
-            .map(|(id, _, value)| (id, value.minor()))
-            .collect();
-        Ok(compute_cell(Some(&held), &self.world.graph))
+        Ok(compute_cell(Some(&self.held_by(cell)?), &self.world.graph))
+    }
+
+    /// What `cell` holds, valued in this session's currency.
+    fn held_by(&self, cell: CellId) -> Result<BTreeMap<InstrumentId, i128>, Refusal> {
+        let held = self.holdings_of(cell)?.into_iter();
+        Ok(held.map(|(id, _, value)| (id, value.minor())).collect())
     }
 
     pub(super) fn breakdown(&mut self, args: &Value) -> Result<Value, Refusal> {
@@ -46,10 +47,16 @@ impl Gateway {
             return Err(Refusal("only a currency breakdown can be hedged".into()));
         }
         let cell = self.session.grant.cell;
+        // Whose holdings are behind the answer. Another client this one owns
+        // nothing of is not among them, and is not to be told by its funds.
+        let mut behind: BTreeSet<InstrumentId> = self.held_by(cell)?.into_keys().collect();
         let exposure = if consolidated {
             let mut own = BTreeMap::new();
             for entity in self.world.estate.entities().chain([cell]) {
                 own.insert(entity, self.exposure_of(entity)?);
+                if self.world.estate.effective(cell, entity) > Ppb::ZERO {
+                    behind.extend(self.held_by(entity)?.into_keys());
+                }
             }
             self.world
                 .estate
@@ -100,10 +107,12 @@ impl Gateway {
         self.session
             .facts
             .extend([Fact::from(total), Fact::from(unclassified)]);
-        Ok(json!({
+        let mut out = json!({
             "by": by, "currency": base.code(), "total": amount(total), "parts": parts,
             "unclassified": amount(unclassified), "hedged": hedged, "consolidated": consolidated,
-        }))
+        });
+        self.say_rings(&mut out, behind);
+        Ok(out)
     }
 
     /// What `known` grew by. A period from the first day kept has its
@@ -312,11 +321,7 @@ impl Gateway {
                 ))
             })?;
 
-        let before: BTreeMap<InstrumentId, i128> = self
-            .holdings_of(cell)?
-            .into_iter()
-            .map(|(id, _, value)| (id, value.minor()))
-            .collect();
+        let before = self.held_by(cell)?;
         let mut after = before.clone();
         let position = after.entry(instrument).or_default();
         *position = position
@@ -353,11 +358,13 @@ impl Gateway {
                 })
                 .collect()
         };
-        Ok(json!({
+        let mut out = json!({
             "clear": verdict.clear(),
             "caused": rows(&verdict.caused), "worsened": rows(&verdict.worsened),
             "standing": rows(&verdict.standing), "cured": rows(&verdict.cured),
-        }))
+        });
+        self.say_rings(&mut out, after.into_keys().collect());
+        Ok(out)
     }
 
     pub(super) fn calculate(&mut self, args: &Value) -> Result<Value, Refusal> {

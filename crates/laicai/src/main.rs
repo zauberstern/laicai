@@ -14,6 +14,7 @@
 //! laicai verify-log <archive> --notary <hex>
 //! laicai read-log <archive> --notary <hex>  who asked what, and was told what
 //! laicai check-journal <journal>    replay a journal and digest its book
+//! laicai balance <journal>          one account, without reading the rest
 //! laicai report --journal <file>    a client's balances on a day, as known then
 //! laicai reproduce <archive>        ask an archived question again, and compare
 //! laicai check-office <file>        read an office file and say what is in it
@@ -48,6 +49,7 @@ use laicai_wire::restart::{History, RestartError, restart};
 use laicai_wire::{Gateway, Host, Hub, Keys, Logins, Standing, World, office};
 
 mod agree;
+mod balance;
 mod child;
 mod demo;
 mod follow;
@@ -91,6 +93,7 @@ usage:
   laicai read-log <archive> --notary <hex public key> [--agent <name>] [--cell <id>] [--tool <name>]
   laicai witness <archive> --notary <hex public key> --state <path>
   laicai check-journal <journal> [--archive <path> --notary <hex public key>]
+  laicai balance <journal> --account <id> [--history <dir>]
   laicai report --journal <path> --cell <id> [--office <file>] [--on <yyyy-mm-dd>]
                 [--known-at <yyyy-mm-dd | seconds>]
   laicai reproduce <archive> --entry <n> --notary <hex public key> --journal <path>
@@ -105,7 +108,10 @@ usage:
   laicai proxy --pin -- <server command>
   laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] [--agent <name>] -- <server command>
   laicai market --venue <file> --journal <path> [--orders <file>] [--date <yyyy-mm-dd>] [--book]
-               orders are read one JSON object to a line, from the file or from standard input
+               [--writers <n>]
+               orders are read one JSON object to a line, from the file or from standard input.
+               For several instruments give --venue and --journal once for each, in the same
+               sequence, and `instrument` on every line
   laicai gym build --rows <file> --out <day> [--cap <price>] [--tick <price>]
   laicai gym serve --day <file> [--day <file> ...] [--games <n>] [--agents <n>] [--steps <n>]
                [--step-ms <n> | --step-acts <n>] [--depth <n>] [--hold <size>] [--taker-fee <millionths>]
@@ -141,6 +147,7 @@ fn main() -> ExitCode {
         Some("read-log") => read::run(&args[1..]),
         Some("witness") => witness(&args[1..]),
         Some("check-journal") => check_journal(&args[1..]),
+        Some("balance") => balance::run(&args[1..]),
         Some("report") => past::report(&args[1..]),
         Some("reproduce") => past::reproduce(&args[1..]),
         Some("check-office") => check_office(&args[1..]),
@@ -537,7 +544,9 @@ impl Disk {
         gateway.set_time(now());
         let resumed = restart(gateway, setup, bytes, storage, history, adopt).map_err(|e| {
             let path = match e {
-                RestartError::Log(_) | RestartError::JournalMissing { .. } => log,
+                RestartError::Log(_)
+                | RestartError::Filings(_)
+                | RestartError::JournalMissing { .. } => log,
                 RestartError::Journal(_) | RestartError::OtherBooks(_) => books,
                 RestartError::History(_) => past,
             };
