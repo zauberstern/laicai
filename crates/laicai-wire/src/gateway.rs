@@ -8,7 +8,6 @@
 //! never reaches the log or the agent.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
 
 use ed25519_dalek::VerifyingKey;
 use laicai_book::store::StoreError;
@@ -225,6 +224,8 @@ enum Settled {
     Declined,
     /// It takes two people, and this was the first.
     FirstOfTwo,
+    /// Nothing happened: there is something the approver did not look at.
+    LookFirst,
 }
 
 /// The kind of log entry a decision leaves, and how it names a first
@@ -232,14 +233,19 @@ enum Settled {
 const DECISION: &[u8] = b"decision";
 const FIRST_OF_TWO: &str = "first_of_two";
 
+/// What a person hears who approves a payment that completes something, or
+/// may, and does not say that they looked.
+const LOOK_FIRST: &str = "not allowed: look at `completes`, which is what this payment would complete among the client's own, then approve it as reviewed";
+
 /// A reservation, and what its reviewer is shown.
 struct Waiting {
     held: Held,
     brief: Value,
     /// Who approved it first, where it takes two.
     first: Option<String>,
-    /// What it would complete, once somebody has looked.
-    found: OnceLock<shape::Found>,
+    /// Who approved it without looking at what it completes, and was asked
+    /// to look first.
+    unread: Vec<String>,
 }
 
 enum Held {
@@ -572,19 +578,14 @@ impl Gateway {
         self.reserved
             .get(&cell)
             .map(|open| {
+                let past = self.past(cell);
                 open.values()
                     .map(|w| {
                         let mut brief = w.brief.clone();
                         if let Some(first) = &w.first {
                             brief["first_approval_by"] = json!(first);
                         }
-                        let found = self.found(cell, w);
-                        if let Some(completes) = &found.completes {
-                            brief["completes"] = completes.clone();
-                        }
-                        if let Some(why) = found.unknown_payee {
-                            brief["loops_not_looked_for"] = json!(why);
-                        }
+                        self.found(cell, w, &past).add_to(&mut brief);
                         brief
                     })
                     .collect()
@@ -624,13 +625,26 @@ impl Gateway {
         post: bool,
     ) -> Result<(), Refusal> {
         let waiting = self.reserved.get(&cell).and_then(|open| open.get(&id));
-        let shown = waiting.and_then(|w| self.found(cell, w).completes.clone());
-        let outcome = self.resolve(cell, id, approver, reviewed, post);
+        let found = waiting.map(|w| self.found(cell, w, &self.past(cell)));
+        let found = found.unwrap_or_default();
+        let unread = waiting.map(|w| w.unread.clone()).unwrap_or_default();
+        let outcome = self.resolve(cell, id, approver, (reviewed, found.any()), post);
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
+        // An entry of its own would tell the agent, who sees the log grow,
+        // that there was something to look at. The next one has it.
+        if matches!(outcome, Ok(Settled::LookFirst)) {
+            let open = self.reserved.get_mut(&cell);
+            if let Some(waiting) = open.and_then(|open| open.get_mut(&id))
+                && !waiting.unread.contains(by)
+            {
+                waiting.unread.push(by.clone());
+            }
+            return Err(Refusal(LOOK_FIRST.into()));
+        }
         let mut event = json!({
             "event": "decision", "cell": cell.0, "reservation": id, "by": by, "reviewed": reviewed, "at": self.now,
             "decision": match &outcome {
-                Err(_) => "denied",
+                Err(_) | Ok(Settled::LookFirst) => "denied",
                 Ok(Settled::Posted) => "posted",
                 Ok(Settled::Declined) => "declined",
                 Ok(Settled::FirstOfTwo) => FIRST_OF_TWO,
@@ -642,8 +656,9 @@ impl Gateway {
         // What the reviewer was shown is on the record. An agent holds the
         // hashes of entries beside its own and could try what it guesses
         // against them, so there is something in here nobody can guess.
-        if let Some(shown) = shown {
-            event["completes"] = shown;
+        found.add_to(&mut event);
+        if !unread.is_empty() {
+            event["approved_unread_by"] = json!(unread);
         }
         event["salt"] = json!(guard::salt(&self.pseudonyms, cell, self.log.len()));
         self.record(cell, DECISION, &event);
@@ -664,7 +679,7 @@ impl Gateway {
         cell: CellId,
         id: u64,
         approver: &Actor,
-        reviewed: bool,
+        (reviewed, to_look_at): (bool, bool),
         post: bool,
     ) -> Result<Settled, Refusal> {
         let waiting = self
@@ -678,10 +693,8 @@ impl Gateway {
             (Held::Known(reserved), true) => {
                 let command = gate::approve(&self.policy, reserved, approver, reviewed, now)
                     .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?;
-                if !reviewed && self.found(cell, waiting).any() {
-                    return Err(Refusal(
-                        "not allowed: look at `completes`, which is what this payment would complete among the client's own, then approve it as reviewed".into(),
-                    ));
+                if to_look_at && !reviewed {
+                    return Ok(Settled::LookFirst);
                 }
                 // Where it takes two, the first approval books nothing
                 // and the second has to be someone else's.
@@ -1332,7 +1345,7 @@ impl Gateway {
                             held,
                             brief,
                             first: None,
-                            found: OnceLock::new(),
+                            unread: Vec::new(),
                         },
                     );
                 Ok(

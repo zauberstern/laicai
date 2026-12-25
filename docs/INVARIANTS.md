@@ -194,46 +194,61 @@ refused.
 
 **P8. A reviewer is told which shapes a payment would complete, and an
 agent never is.**\* When a person looks at a capital call or a fee that
-waits, the gateway lays out the client's own payments of the window, as the
-book had them when the proposal was reserved, and looks for three shapes
-the new payment would be the last part of: money that comes back to where
-it started, one source that reaches the same account by several ways, and
-several smaller payments in that this one passes on. The reviewers are
-shown the payments that make the shape. Nothing is refused for it and
-nobody is accused of anything: the approval has to say that they looked.
-What was shown is logged with the decision. What is found does not change
-with later bookings or a restart.
+waits, the gateway lays out the client's own payments of the window and
+looks for three shapes the new payment would be the last part of: money
+that comes back to where it started, one source that reaches the same
+account by several ways, and several smaller payments in that this one
+passes on. The reviewers are shown the payments that make the shape.
+Nothing is refused for it and nobody is accused of anything: the approval
+has to say that they looked. What was shown is logged with the decision.
 
-The window is the day of the latest line on the client's statements and the
-thirty days before it. A payment that came through the queue counts as made
-on the day of the latest line there was when it was booked, because the day
-in a proposal is the proposer's word. Nothing is worked out when the agent
-proposes, and its answer, the receipt with it and all it can hash are the
-same whether there is a shape or not.
+It is looked for twice: among what the book had when the proposal was
+reserved, and among what it has now with the client's other waiting calls.
+So neither a later booking nor a restart takes back what was found, and two
+halves proposed together are seen together. The window is the day of the
+latest line on the client's statements when the proposal was reserved, the
+thirty days before it, and all that came since. A payment that came through
+the queue counts as made on the day of the latest line there was when it
+was booked, because the day in a proposal is the proposer's word.
 
-Three things are not seen, and the first two are said. Where no document
-says where a call is to be paid, only the holding is looked at
-(`loops_not_looked_for`). Where more was booked or asked than is read,
-`all_payments_read` is false. And a loop back to a holding on file is left
-out, since calling again what was sent back is what such holdings do. Of a
-fee nobody says who is paid, so only what it gathers is looked for. Only
-the client's own payments are looked at: a loop through accounts of others
-that never touches the client's statements is not there to be seen.
+Nothing is worked out when the agent proposes. Its answer, the receipt with
+it, what it can hash and how much the log grows are the same whether there
+is a shape or not.
+
+What is not seen, and how a reviewer knows: where no document says where a
+call is to be paid, `loops_not_looked_for` says so; where more was booked
+than is read, `all_payments_read` is false and the approval has to say that
+they looked; statement lines without a counterparty are counted in
+`payments_that_name_nobody`. Whoever a statement names in words and not by
+an account number is not matched with the account a notice names. A loop
+back to a holding on file is left out, since calling again what was sent
+back is what such holdings do. Of a fee nobody says who is paid, so only
+what it gathers is looked for. Who is who comes from the office file as it
+is now. And only the client's own payments are looked at: a loop through
+accounts of others that never touches the client's statements is not there
+to be seen.
 `sim`: `a_reviewer_sees_which_payments_a_shape_is_made_of`,
 `money_that_would_come_back_to_a_stranger_is_a_loop`,
 `a_holding_that_calls_again_what_it_sent_back_is_not_a_loop`,
 `one_source_through_both_banks_to_one_account_is_a_spread`,
 `a_booked_call_is_one_of_the_payments_and_a_declined_one_is_not`,
+`two_calls_that_wait_together_show_the_shape_they_make_together`,
 `payments_long_before_the_latest_make_no_shape`,
+`the_window_is_thirty_whole_days_before_the_latest_statement_line`,
+`a_booked_call_dated_far_off_hides_nothing`,
 `the_agent_is_told_nothing_of_a_shape`,
 `a_payment_that_completes_a_shape_is_approved_as_reviewed_or_not_at_all`,
 `what_was_found_stays_when_later_payments_are_booked`,
-`the_window_is_thirty_whole_days_before_the_latest_statement_line`,
-`a_booked_call_dated_far_off_hides_nothing`,
 `a_call_with_no_document_says_that_no_loop_was_looked_for`,
+`what_was_not_read_is_said_and_has_to_be_looked_at`,
+`payments_that_name_nobody_are_counted_for_the_reviewer`,
 `the_clients_own_account_is_theirs_however_it_is_written`,
-`a_transfer_between_the_clients_banks_is_not_one_of_the_payers`,
-`what_was_not_read_is_said_and_asks_nobody_to_tick_a_box` · `sim`
+`an_account_in_a_line_is_found_however_it_is_written`,
+`a_transfer_between_the_clients_banks_is_one_payment`,
+`a_transfer_between_the_clients_banks_is_known_from_either_statement`,
+`holdings_that_share_an_account_are_one`,
+`a_long_shape_is_shown_by_its_latest_payments` · `wire`:
+`what_was_not_read_is_owned_up_to` · `sim`
 
 **P8a. Shapes are counted, not estimated, and only from what came
 before.** For every payment, loops of up to eight payments, spreads and
@@ -250,7 +265,8 @@ before the last one is refused.
 `the_end_of_time_is_not_a_time` ·
 `laicai`: `a_payment_that_closes_a_loop_is_printed_with_the_lines_that_make_it`,
 `a_line_that_cannot_be_read_is_named_and_nothing_after_it_is_answered`,
-`a_line_in_another_encoding_is_named`
+`a_line_in_another_encoding_is_named`,
+`a_line_without_end_is_not_read_to_its_end`
 
 ## Isolation
 

@@ -115,7 +115,7 @@ IBANs; a holding paid by account and routing number has none to list,
 and its calls always take two.
 
 Under `completes` a reviewer finds the shapes a call or a fee would be the
-last part of, among the client's payments of the thirty days before their latest
+last part of, among the client's payments since thirty days before their latest
 statement line:
 
 ```json
@@ -132,9 +132,15 @@ source that reaches the same account by several ways. Most of them have
 good reasons, so it is there to be read: the approval has to carry
 `"reviewed": true`, and nothing else changes. The agent is not told, and
 it is better not to tell it: it talks to the client.
-`"all_payments_read": false` means that there were too many payments to
-read them all, and there may be more. `loops_not_looked_for` says why, where
-nothing tells whom a call would pay.
+A payment marked `"waits_too"` is another call that waits, and
+`and_earlier_ones` counts what a long list leaves out.
+
+`"all_payments_read": false` means that there was more than could be read,
+too many payments or too many accounts in the notice, and there may be more
+shapes: that has to be approved as reviewed too. `loops_not_looked_for`
+says why, where nothing tells whom a call would pay, and
+`payments_that_name_nobody` how many statement lines of the window have no
+`counterparty`. A loop is found best where the counterparty is an IBAN.
 
 ## A bank's payments
 

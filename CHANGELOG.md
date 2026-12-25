@@ -11,8 +11,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   names the loop, the spread or the gathering and lists the payments that
   make it. Such a proposal is approved with `"reviewed": true` or not at
   all. The agent that proposed it is told nothing. Entries on decisions
-  in the log have two new fields: `completes`, where there was something to
-  show, and a `salt`.
+  in the log have a `salt`, and what the reviewer was shown.
 - `laicai shapes --payments <file>` reads payments in order of time and
   prints the shapes each one completes among those before it. `--figures`
   prints whole numbers for every payment instead, to train a model on.

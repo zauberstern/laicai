@@ -15,7 +15,6 @@
 //! already said what they opened with and the book was built on it.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::OnceLock;
 
 use laicai_book::{Account, Book, Command, Ledger, PagedBook, Transfer, code};
 use laicai_core::{AccountId, CellId, CustodianId, Digest, Domain, TransferId};
@@ -177,7 +176,7 @@ impl Gateway {
                     held: Held::Known(Box::new(reserved)),
                     brief: event["brief"].clone(),
                     first: self.firsts.remove(&(cell, id)),
-                    found: OnceLock::new(),
+                    unread: Vec::new(),
                 })
             });
             let waiting = explained.unwrap_or_else(|| Waiting {
@@ -187,7 +186,7 @@ impl Gateway {
                 }),
                 held: Held::Unexplained(legs),
                 first: None,
-                found: OnceLock::new(),
+                unread: Vec::new(),
             });
             self.reserved.entry(cell).or_default().insert(id, waiting);
         }

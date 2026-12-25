@@ -10,7 +10,7 @@
 //! instead, for whoever trains a model on them.
 
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, BufWriter, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Read as _, Write};
 use std::time::Instant;
 
 use laicai_wire::payments::{COLUMNS, LONGEST, Names, Payment, Rules, Seen, Shape, Shapes};
@@ -26,6 +26,9 @@ const FIGURES: &str = "line,loops_2,loops_3,loops_4,loops_5,loops_6,loops_7,loop
 spreads,spread_widest,spread_through,gathered,\
 payer_paid,payer_paid_to,payer_received,payer_received_from,\
 payee_paid,payee_paid_to,payee_received,payee_received_from,whole";
+
+/// The most bytes a line has.
+const LONGEST_LINE: u64 = 1 << 12;
 
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let size = |name, default| {
@@ -45,17 +48,13 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if rules.spread_within > rules.within {
         return Err("--spread-within is no more than --within".into());
     }
-    let input: Box<dyn BufRead> = match flag(args, "--payments") {
+    let mut input: Box<dyn BufRead> = match flag(args, "--payments") {
         Some(path) => Box::new(BufReader::new(
             File::open(path).map_err(|e| format!("{path}: {e}"))?,
         )),
         None => Box::new(io::stdin().lock()),
     };
-    let mut lines = input.split(b'\n').enumerate().map(|(at, line)| {
-        let line = line.map_err(|e| format!("reading payments: {e}"))?;
-        let line = String::from_utf8(line).map_err(|_| format!("line {}: not UTF-8", at + 1))?;
-        Ok::<_, String>((at + 1, line))
-    });
+    let mut lines = (1..).map_while(|at| line(&mut input, at).transpose());
     let first = lines.next().transpose()?.map(|(_, line)| line);
     let first = first.unwrap_or_default();
     if first.trim_start_matches('\u{feff}').trim_end() != COLUMNS {
@@ -77,6 +76,22 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         None if args.iter().any(|a| a == "--figures") => figures(shapes, payments),
         None => print(shapes, payments),
     }
+}
+
+/// The line `at` of `input`, or nothing at its end.
+fn line(input: &mut dyn BufRead, at: usize) -> Result<Option<(usize, String)>, String> {
+    let mut line = Vec::new();
+    let mut some = input.take(LONGEST_LINE);
+    some.read_until(b'\n', &mut line)
+        .map_err(|e| format!("line {at}: {e}"))?;
+    if line.is_empty() {
+        return Ok(None);
+    }
+    if !line.ends_with(b"\n") && some.limit() == 0 {
+        return Err(format!("line {at}: too long for a payment"));
+    }
+    let line = String::from_utf8(line).map_err(|_| format!("line {at}: not UTF-8"))?;
+    Ok(Some((at, line)))
 }
 
 type Read = Result<(usize, Payment), String>;
@@ -172,7 +187,8 @@ fn figures(mut shapes: Shapes, payments: impl Iterator<Item = Read>) -> Result<(
 }
 
 /// Prints how many nanoseconds each of the last `n` payments took to
-/// answer, one to a line. Reading the file is not in it.
+/// answer, and 1 if the answer was whole or 0 if it was cut short, one
+/// payment to a line. Reading the file is not in it.
 fn timed(mut shapes: Shapes, payments: impl Iterator<Item = Read>, n: usize) -> Result<(), String> {
     let payments = payments.collect::<Result<Vec<_>, _>>()?;
     let begin = payments.len().saturating_sub(n);
@@ -181,14 +197,15 @@ fn timed(mut shapes: Shapes, payments: impl Iterator<Item = Read>, n: usize) -> 
         let start = Instant::now();
         let seen = answer(&mut shapes, at, payment)?;
         let nanos = start.elapsed().as_nanos();
+        let whole = whole(&seen, shapes.rules().longest_loop);
         std::hint::black_box(&seen);
         if i >= begin {
-            took.push(nanos);
+            took.push((nanos, u8::from(whole)));
         }
     }
     let mut out = BufWriter::new(io::stdout().lock());
-    for nanos in took {
-        writeln!(out, "{nanos}").map_err(|e| format!("writing times: {e}"))?;
+    for (nanos, whole) in took {
+        writeln!(out, "{nanos} {whole}").map_err(|e| format!("writing times: {e}"))?;
     }
     out.flush().map_err(|e| format!("writing times: {e}"))
 }

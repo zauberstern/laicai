@@ -96,6 +96,20 @@ fn a_line_in_another_encoding_is_named() {
 }
 
 #[test]
+fn a_line_without_end_is_not_read_to_its_end() {
+    let file = format!(
+        "time,from,to,currency,amount\n10,A,B,EUR,1\n{}",
+        "9".repeat(5_000)
+    );
+    let out = shapes(&[], &file);
+    assert!(!out.status.success());
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(said.contains("line 3: too long"), "{said}");
+    // The last line needs no end of its own.
+    assert_eq!(rows(&shapes(&[], ROUND.trim_end())).len(), 1);
+}
+
+#[test]
 fn rules_that_make_no_sense_are_refused() {
     for args in [
         &["--longest-loop", "1"][..],
@@ -116,6 +130,10 @@ fn only_as_many_payments_as_asked_are_timed() {
         let out = shapes(&["--timed", asked], ROUND);
         let text = String::from_utf8(out.stdout).unwrap();
         assert_eq!(text.lines().count(), lines);
-        assert!(text.lines().all(|l| l.parse::<u64>().is_ok()));
+        let row = |l: &str| {
+            l.strip_suffix(" 1")
+                .is_some_and(|n| n.parse::<u64>().is_ok())
+        };
+        assert!(text.lines().all(row), "{text}");
     }
 }

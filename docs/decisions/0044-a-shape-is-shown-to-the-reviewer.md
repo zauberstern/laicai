@@ -34,17 +34,26 @@ has approved it, so it can look before.
    with and without a shape and compare. And the time an answer took told
    how much there was to search.
 
-4. **So the search runs when a person looks**, and not before. It reads the
-   payments the book had when the proposal was reserved, which the book
-   knows, so the answer does not change with what is booked later or with a
-   restart, and nothing about it is stored. What the reviewer was shown is
-   logged with their decision, beside a salt made from the server's own
-   secret, so that no guess can be tried against its hash. It costs one
-   pass over the client's cash movements, 50,000 an account at most, the
-   first time somebody looks. An agent cannot make it run.
+4. **So the search runs when a person looks**, and not before. An agent
+   cannot make it run. What the reviewer was shown is logged with their
+   decision, beside a salt made from the server's own secret, so that no
+   guess can be tried against its hash. Whoever approves without saying
+   that they looked is asked to, and that is no entry of its own: every
+   receipt says how long the log is, and one entry more would tell. The
+   entry on the decision says who had to be asked, unless the server was
+   restarted in between. It costs one pass over the client's cash movements
+   each time somebody looks, 200,000 an account at most, and a small graph
+   for each proposal that waits.
 
-5. **Only a bank's statement says when.** The window ends at the latest
-   line on the client's statements. A payment that came through the queue
+   It looks twice. Once at what the book had when the proposal was
+   reserved, which nothing booked later can change. And once at what it has
+   now, with the client's other waiting calls as if they were paid: the
+   agent decides when to propose, and could propose both halves of a spread
+   before either is approved.
+
+5. **Only a bank's statement says when.** The window begins thirty
+   days before the latest line the client's statements had when the
+   proposal was reserved. A payment that came through the queue
    counts as made on the day of the latest line there was when it was
    booked, whatever day the proposal gave. Otherwise one small approved
    call due in 2099 would put every other payment out of reach.
@@ -62,6 +71,12 @@ has approved it, so it can look before.
   send money out. A loop back to a holding on file is left out, because
   calling again what was sent back is what such holdings do. Nobody says
   whom a fee pays, so for a fee only gatherings are looked for.
+- Statements often name people and notices name accounts. "Max Muster" on a
+  statement is not matched with Max Muster's IBAN in a notice, so a loop
+  through him is seen only where the statement has the IBAN too. Lines that
+  name nobody are in no shape, and the reviewers are told how many.
+- An office file that is changed changes who is who, for proposals that
+  wait as well. What the first of two reviewers was shown is in the log.
 - A call with no document behind it is taken as paid to the holding, and
   the reviewers are told that no loop was looked for. They decide whether a
   call nobody can show a letter for is one to approve.
@@ -73,6 +88,8 @@ has approved it, so it can look before.
   Statements have days and no hours, so payments of one day are taken in
   the order they were booked.
 - Somebody who knows the window waits thirty-one days.
+- A client's agent sees that somebody decided and when, as before, and no
+  more.
 
 ## What would change our minds
 

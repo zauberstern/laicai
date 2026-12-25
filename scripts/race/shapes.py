@@ -124,6 +124,9 @@ def race(name, rounds):
     z = data(name)
     first, step, within, spread = RACES[name]
 
+    # How many of laicai's answers of a stretch its bound on work cut short.
+    cut = []
+
     def laicai(warm, start, end):
         path = WORK / f"{name}.csv"
         write_csv(path, z, warm, end)
@@ -131,7 +134,8 @@ def race(name, rounds):
             [LAICAI, "shapes", "--payments", path, "--within", str(within), "--spread-within", str(spread),
              "--longest-loop", "8", "--timed", str(end - start)], capture_output=True, text=True, check=True)
         path.unlink()
-        took = np.array(done.stdout.split(), dtype=float)
+        took, whole = np.array(done.stdout.split(), dtype=float).reshape(-1, 2).T
+        cut.append(int((whole == 0).sum()))
         # A batch is so many answers one after another: it has no quicker way.
         return {b: took[: len(took) // b * b].reshape(-1, b).sum(1) for b in THREADS}
 
@@ -158,6 +162,8 @@ def race(name, rounds):
                 for batch, took in runs(warm, start, end).items():
                     row = {"side": side, "data": name, "round": i, "batch": batch, "p50": np.quantile(took, 0.5),
                            "p99": np.quantile(took, 0.99), "max": took.max(), "total": took.sum()}
+                    if side == "laicai":
+                        row["cut_short"] = cut[-1]
                     out.write(json.dumps(row) + "\n")
             print(name, "round", i, flush=True)
 
@@ -195,6 +201,8 @@ def report():
                 print(f"{name} batch {batch:>4} {figure}: Snap ML {np.median(snapml):9.1f} us, laicai "
                       f"{np.median(laicai):8.1f} us, {np.median(snapml) / np.median(laicai):5.0f} times "
                       f"[{low:.0f}, {high:.0f}], worst round {(snapml / laicai).min():.0f}")
+        cut = [r["cut_short"] for r in rows if r["side"] == "laicai" and r["data"] == name and r["batch"] == 1]
+        print(f"{name}: {sum(cut)} of laicai's {len(cut) * STRETCH} answers were cut short and say so")
     print("a call with next to nothing to do: Snap ML p50 %.1f us, p99 %.1f us" % tuple(empty_call()))
 
 
