@@ -19,8 +19,11 @@ import optax
 
 SETTINGS = dict(
     games=64, length=60, steps=2_000_000, hidden=64, rate=5e-4, epochs=4, batches=4, discount=0.99,
-    smooth=0.95, clip=0.2, entropy=0.01, value=0.5, norm=0.5, scale=0.1, caution=0.0,
+    smooth=0.95, clip=0.2, entropy=0.01, value=0.5, norm=0.5, scale=0.1, caution=0.0, luck=1.0,
 )
+# `scale` is what a dollar of reward counts. `luck` is how much of the price's
+# own moves on an open position is left in it, and `caution` what each 100
+# shares open cost a step; both are for learning only and change no score.
 
 
 def network(key, width, hidden, heads):
@@ -84,8 +87,9 @@ def advantages(rewards, values, last, over, discount, smooth):
     return out
 
 
-def learner(heads, tx, s):
-    """One update from one stretch of play, compiled."""
+def learner(heads, tx, s, shared=None):
+    """One update from one stretch of play, compiled. `shared` names the
+    axis of a `pmap` over which devices learn one network together."""
 
     def loss(params, x, choices, before, advantage, returns):
         logs, spread = chance(run(params["choice"], x), heads, choices)
@@ -98,6 +102,8 @@ def learner(heads, tx, s):
     def batch(state, part):
         params, opt = state
         grads = jax.grad(loss)(params, *part)
+        if shared:
+            grads = jax.lax.pmean(grads, shared)
         updates, opt = tx.update(grads, opt, params)
         return (optax.apply_updates(params, updates), opt), None
 
@@ -137,8 +143,11 @@ def train(env, heads, width, seed=0, report=None, **settings):
             after, reward, over = env.step(np.asarray(choices))
             if over:
                 ends.append(float(env.ended.mean()))
-            held = s["caution"] and s["caution"] * np.abs(env.seen[:, env.at["position"]] - env.seen[:, env.at["goal"]]) / 10_000
-            rows.append((x, choices, logs, values, ((reward - held) * s["scale"]).astype(np.float32), np.full(len(reward), over, np.float32)))
+            if s["caution"]:
+                reward = reward - s["caution"] * np.abs(env.seen[:, env.at["position"]] - env.seen[:, env.at["goal"]]) / 10_000
+            if s["luck"] != 1:
+                reward = reward - (1 - s["luck"]) * env.luck
+            rows.append((x, choices, logs, values, (reward * s["scale"]).astype(np.float32), np.full(len(reward), over, np.float32)))
             x = after
         key, now, late = jax.random.split(key, 3)
         last = act(state[0], x, heads, late)[2]

@@ -3,8 +3,10 @@
     python -m laicai_gym.benchmark DIRECTORY maker lean
 
 An agent plays the same fixed games as every other: in each market of a
-day one game of each task, from the same moment. Its score for a day is
-the mean over the day's games, in dollars, after fees, everything closed.
+day one game from the same moment, and in the execution task two, one
+buying and one selling, so that where the price goes favours nobody. Its
+score for a day is the mean over the day's games, in dollars, after fees,
+everything closed.
 """
 
 import json
@@ -46,8 +48,8 @@ def games(task, days):
     starts = []
     for d, day in enumerate(days):
         for m, market in enumerate(day["markets"]):
-            goal = task.goal * (-1) ** m
-            starts.append((len(starts), d, m, market["opens"] + task.after, m, [goal]))
+            for goal in (task.goal, -task.goal) if task.goal else (0,):
+                starts.append((len(starts), d, m, market["opens"] + task.after, m, [goal]))
     return starts
 
 
@@ -59,8 +61,8 @@ def play(task, file, agents, **flags):
 
     task = TASKS[task] if isinstance(task, str) else task
     with Server([file]) as server:
-        count = len(server.days[0]["markets"])
         starts = games(task, server.days)
+    count = len(starts)
     # Every agent has its own table for every game, so that they go side by
     # side and none meets another.
     both = [(a * count + t, d, m, at, seed, goals) for a in range(len(agents)) for t, d, m, at, seed, goals in starts]

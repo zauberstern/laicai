@@ -6,6 +6,7 @@ features and choices, the same for every agent of the benchmark.
 
 import numpy as np
 
+CAP = 1000  # What a share pays if it pays: a dollar.
 TICK = 10  # Prices are in thousandths of a dollar, an agent's in cents.
 SHARE = 100  # Sizes are in hundredths of a share.
 DOLLAR = 100_000  # Cash is in price units times size units.
@@ -108,6 +109,31 @@ class Execution(Task):
 
     def goals(self, dice, games):
         return dice.choice([-self.goal, self.goal], games)
+
+    def features(self, seen, at, past):
+        """A seller is shown the mirror image, so that there is one task to
+        learn and not two: selling UP at a price is buying DOWN at a dollar
+        less that price, and the bids for one are the offers of the other."""
+        sells = seen[:, at["goal"]] < 0
+        seen = seen.copy()
+        own = seen[sells]
+        for one, other in self.sides(at):
+            seen[np.ix_(sells, one)] = own[:, other]
+        for name in ("position", "goal"):
+            seen[sells, at[name]] *= -1
+        prices = [at[side + "_price"] for side in ("bid", "ask")] + [at[f"{side}{level}_price"] for side in ("bid", "ask") for level in range(DEPTH)]
+        price = seen[np.ix_(sells, prices)]
+        seen[np.ix_(sells, prices)] = np.where(price > 0, CAP - price, 0)
+        seen[sells, at["middle"]] = 2 * CAP - seen[sells, at["middle"]]
+        return super().features(seen, at, np.where(sells[:, None], CAP - past, past))
+
+    @staticmethod
+    def sides(at):
+        """The columns of one side, and the same columns of the other."""
+        pairs = [("bid" + rest, "ask" + rest) for rest in ("_price", "_left", "_ahead")] + [("bought", "sold"), ("all_bought", "all_sold")]
+        pairs += [(f"bid{level}_{what}", f"ask{level}_{what}") for level in range(DEPTH) for what in ("price", "size")]
+        ones, others = ([at[pair[i]] for pair in pairs] for i in (0, 1))
+        return (ones + others, others + ones),
 
     def moves(self, seen, at, choices):
         """Nothing; wait with all of it one cent behind the best, at the

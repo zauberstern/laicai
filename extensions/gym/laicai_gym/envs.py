@@ -56,13 +56,21 @@ class Games:
         return self.receive()
 
     def send(self, choices):
-        moves = self.task.moves(self.seen, self.at, np.asarray(choices))
+        choices, heads = np.asarray(choices), np.array(self.task.heads)
+        if choices.shape != (self.games, len(heads)) or ((choices < 0) | (choices >= heads)).any():
+            raise ValueError(f"choices are {self.games} rows of {len(heads)}, each from 0 to below {tuple(heads.tolist())}")
+        moves = self.task.moves(self.seen, self.at, choices)
         self.server.send(np.concatenate([[2], moves.ravel()]))
 
     def receive(self):
+        open_ = self.seen[:, self.at["position"]] - self.seen[:, self.at["goal"]]
+        middle = self.seen[:, self.at["middle"]]
         features = self._show(self.server._seen(self.games))
         worth = self.seen[:, self.at["worth"]] / 2 / DOLLAR
         reward, self.worth = worth - self.worth, worth
+        # The part of the reward that the price made and not the agent: the
+        # move of the middle price on what was open before the step.
+        self.luck = open_ * (self.seen[:, self.at["middle"]] - middle) / 2 / DOLLAR
         self.steps += 1
         over = self.steps == self.task.flags["steps"]
         self.ended = worth if over else None
