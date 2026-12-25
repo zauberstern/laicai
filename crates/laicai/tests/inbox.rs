@@ -226,7 +226,11 @@ fn a_days_files_are_taken_from_the_folder_and_a_restart_changes_nothing() {
     assert_eq!(report["clean"], false, "{report}");
     // Which line, and the book's side of it: none of the file's figures.
     assert_eq!(report["breaks"][0]["book"], "900.000000", "{report}");
-    assert!(!report.to_string().contains("920"), "{report}");
+    // The second it was asked in is no figure of the file's, and for ten
+    // seconds in every thousand it has these digits in it.
+    let mut figures = report.clone();
+    figures["as_of"].take();
+    assert!(!figures.to_string().contains("920"), "{report}");
     let movements = server.handle("movements_statement");
     let first = server.propose(1, &movements);
     assert_eq!(first["status"], "reserved", "{first}");
