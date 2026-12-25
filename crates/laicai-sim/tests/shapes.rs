@@ -748,8 +748,9 @@ fn what_was_booked_before_the_statements_went_on_is_still_seen() {
     let kiosk = paid("2026-03-01", 1, "1.00", "Kiosk");
     let onwards = paid("2026-04-21", 1, "9000.00", STRANGER);
     // Booked before the statement that has the next payment, or after it.
-    statements_and_the_queue(&[kiosk.clone()], &[kiosk.clone(), onwards.clone()]);
-    statements_and_the_queue(&[kiosk.clone(), onwards.clone()], &[kiosk, onwards]);
+    let both = [kiosk, onwards];
+    statements_and_the_queue(&both[..1], &both);
+    statements_and_the_queue(&both, &both);
 }
 
 /// Two payments from the holding are booked while the statements are

@@ -6,8 +6,8 @@
     scripts/race/shapes.py race hi [--rounds 0,1,2,3,4,5,6,7,8,9]
     scripts/race/shapes.py report                             medians, ratios and their intervals
     scripts/race/shapes.py features hi --side snap --windows paper     or --side snap1 or laicai, or --windows long
-    scripts/race/shapes.py tune hi raw laicai.paper laicai.long snap.paper snap.long
-    scripts/race/shapes.py test hi                            the last fifth, once
+    scripts/race/shapes.py tune hi raw laicai.paper laicai.long snap.paper snap.long helped.long
+    scripts/race/shapes.py test hi raw laicai snap helped snap1 helped1      the last fifth, once
 
     needs Python packages snapml, numpy, pandas, lightgbm and scikit-learn (duckdb for the
     stablecoins), and `cargo build --release -p laicai`. Everything it writes goes to
@@ -277,8 +277,17 @@ class Detection:
         self.stop_weight = np.where(laundering[self.stop], 1.0, 10.0)
 
     def arm(self, arm):
-        extra = [] if arm == "raw" else [np.load(WORK / f"{self.name}.{arm}.npy", mmap_mode="r")]
-        return lambda rows: np.hstack([np.asarray(p[rows]) for p in [self.own, *extra]])
+        side, _, windows = arm.partition(".")
+        of = self.own, self.z["t"].astype(np.float64), self.z["amt"].astype(np.float64)
+        if side == "raw":
+            return lambda rows: of[0][rows]
+        table = np.load(WORK / f"{self.name}.{side.replace('helped', 'snap')}.{windows}.npy", mmap_mode="r")
+
+        def take(rows):
+            own, theirs = of[0][rows], np.asarray(table[rows])
+            return np.hstack([own, theirs, *([help_snap(theirs, of[1][rows], of[2][rows])] if "helped" in side else [])])
+
+        return take
 
     def fit(self, take, setting, seed, seen):
         import lightgbm
@@ -311,31 +320,37 @@ class Detection:
                     out.write(json.dumps(row) + "\n")
                 print(row, flush=True)
 
-    def test(self):
+    def test(self, sides):
         """Each side at the windows and the setting its tuning liked best, five seeds, on the last fifth.
 
         `snap1` is not tuned by itself. It has the windows of IBM's paper, since over four days one
-        payment at a time takes it days, and the setting `snap` liked best with those."""
+        payment at a time takes it days, and the setting `snap` liked best with those. `helped1` is the
+        same with the setting `helped` liked best. What each side said is kept, to compare it with
+        those that were there before."""
         from sklearn.metrics import average_precision_score
 
         tuned = [r for r in map(json.loads, open(WORK / "tune.jsonl")) if r["data"] == self.name]
         y, hours = self.y[self.tune :], self.hour[self.tune :]
-        said, rows = {}, []
-        for side in ("raw", "laicai", "snap", "snap1"):
-            theirs = "snap.paper" if side == "snap1" else side
+        kept = WORK / f"{self.name}.said.npz"
+        said, rows = dict(np.load(kept)) if kept.exists() else {}, []
+        for side in sides:
+            theirs = {"snap1": "snap.paper", "helped1": "helped"}.get(side, side)
             best = dict(max((r for r in tuned if r["arm"].startswith(theirs)), key=lambda r: r["ap"]))
-            best["arm"] = best["arm"].replace("snap.", side + ".") if side == "snap1" else best["arm"]
+            best["arm"] = side + ".paper" if side.endswith("1") else best["arm"]
             take = self.arm(best["arm"])
             seen = take(slice(self.train, self.tune))
             last = take(slice(self.tune, None))
+            flags = []
             for seed in range(5):
                 model = self.fit(take, best["setting"], seed, seen)
                 _, threshold = best_f1(model.predict(seen, num_threads=CORES), self.y[self.train : self.tune])
                 says = model.predict(last, num_threads=CORES)
-                said.setdefault(side, []).append(says >= threshold)
+                flags.append(says >= threshold)
                 rows.append({"data": self.name, "side": side, "arm": best["arm"], "setting": best["setting"],
                              "seed": seed, "ap": average_precision_score(y, says), "f1": f1(says >= threshold, y)})
                 print(rows[-1], flush=True)
+            said[side] = np.stack(flags)
+            np.savez_compressed(kept, **said)
         # AMLworld ends its last days with a few hundred payments, most of them laundering, which no bank
         # has and which are easy. What decides is all of it; beside that, the same without those days.
         day = hours // 24
@@ -360,7 +375,10 @@ class Detection:
             return (2 * hits / (flagged + real @ weights.T)).mean(0)
 
         rows, whole = [], np.ones((1, count))
-        for side, other in (("laicai", "snap"), ("laicai", "snap1"), ("laicai", "raw"), ("snap", "raw")):
+        against = [("laicai", other) for other in ("helped", "helped1", "snap", "snap1", "raw")]
+        for side, other in [*against, ("helped", "raw"), ("snap", "raw")]:
+            if side not in said or other not in said:
+                continue
             apart = scores(side, drawn) - scores(other, drawn)
             # 95% together for the two datasets.
             low, high = np.quantile(apart, [0.0125, 0.9875])
@@ -370,6 +388,20 @@ class Detection:
                          "without_thin_days": without_thin_days})
             print(rows[-1], flush=True)
         return rows
+
+
+def help_snap(table, t, amount):
+    """What laicai's side gets, for Snap ML too: times as so long ago, and this amount over an account's.
+
+    Its eleven statistics are given for each of four sides from these columns on: 3, 5, 6 and 7 are the
+    average, first, last and median time, 11, 12, 14 and 15 the average, total, largest and median amount."""
+    table = table.astype(np.float64)
+    ages = [t - table[:, start + c] for start in (52, 71, 90, 109) for c in (3, 5, 6, 7)]
+    with np.errstate(all="ignore"):
+        shares = [amount / table[:, start + c] for start in (52, 71, 90, 109) for c in (11, 12, 14, 15)]
+        added = np.stack(ages + shares, 1).astype(np.float32)
+    added[~np.isfinite(added)] = np.nan
+    return added
 
 
 def f1(flagged, y):
@@ -404,4 +436,4 @@ if __name__ == "__main__":
         case "tune":
             Detection(asked.name).tune_arms(asked.rest)
         case "test":
-            Detection(asked.name).test()
+            Detection(asked.name).test(asked.rest)
