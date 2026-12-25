@@ -172,6 +172,7 @@ fn a_reviewer_sees_which_payments_a_shape_is_made_of() {
     );
     // Nothing is said of what is not there.
     assert!(shape["and_earlier_ones"].is_null());
+    assert!(shape["others_like_it"].is_null());
     assert!(run.gateway.waiting(ADLER)[0]["payments_that_name_nobody"].is_null());
 
     // Without the notice the call still goes to the holding.
@@ -457,6 +458,26 @@ fn a_transfer_between_the_clients_banks_is_one_payment() {
         let mut run = Run::with(&json!(lines), ON_FILE);
         run.propose(1, 2);
         assert_eq!(run.shapes(), ["gathering"]);
+    }
+}
+
+#[test]
+fn transfers_of_one_amount_are_as_many_as_the_fuller_statement_has() {
+    let out = || paid("2026-04-22", 1, "2500.00", "IB-2");
+    let into = || received("2026-04-22", 2, "2500.00", "NP-1");
+    // 9,000 are covered by two transfers with 4,000, by three with 2,000.
+    for (from_others, transfers, found) in [
+        ("2000.00", vec![out(), into()], false),
+        ("2000.00", vec![out(), into(), into()], true),
+        ("1000.00", vec![out(), out(), into(), into()], false),
+        ("1000.00", vec![out(), out(), into(), into(), into()], true),
+    ] {
+        let mut lines = transfers;
+        lines.push(received("2026-04-20", 2, from_others, "Kunde A"));
+        lines.push(received("2026-04-20", 2, from_others, "Kunde B"));
+        let mut run = Run::with(&json!(lines), ON_FILE);
+        run.propose(1, 2);
+        assert_eq!(run.shapes().len(), usize::from(found), "{lines:?}");
     }
 }
 

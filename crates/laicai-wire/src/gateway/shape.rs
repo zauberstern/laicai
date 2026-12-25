@@ -228,7 +228,7 @@ impl Gateway {
                 if matches!(shape, Shape::Loop(_)) && matches!(payee, End::Holding(_)) {
                     continue;
                 }
-                let shown = self.shown(cell, &shape, past);
+                let mut shown = self.shown(cell, &shape, past);
                 match shapes
                     .iter_mut()
                     .find(|s| s["payments"] == shown["payments"])
@@ -238,14 +238,14 @@ impl Gateway {
                     }
                     Some(_) => {}
                     None => {
-                        let mut shown = shown;
-                        if like_it > 0 {
-                            shown["others_like_it"] = json!(like_it);
-                        }
+                        shown["others_like_it"] = json!(like_it);
                         shapes.push(shown);
                     }
                 }
             }
+        }
+        for shape in shapes.iter_mut().filter_map(Value::as_object_mut) {
+            shape.retain(|key, value| key != "others_like_it" || *value != json!(0));
         }
         let anything = !shapes.is_empty() || !whole;
         Found {
