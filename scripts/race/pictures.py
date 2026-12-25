@@ -128,9 +128,9 @@ def everything(report):
 
     c.text(x(-2.2), base - 96, f"{count['slower']} lost, {'all' if restarts == len(lost) else restarts} to SQLite", fill=INK, anchor="middle", weight=600)
     c.text(x(-2.2), base - 74, "at the first balance after a kill", anchor="middle")
-    c.text(x(4.5), 128, "The middle dot:", anchor="end")
-    c.text(x(4.5), 150, spoken(middle), fill=INK, anchor="end", weight=600)
-    c.text(x(4.5), 186, f"{count['tie']} in grey {'is' if count['tie'] == 1 else 'are'} level", anchor="end")
+    c.text(x(4.5), 116, "The middle dot:", anchor="end")
+    c.text(x(4.5), 138, spoken(middle), fill=INK, anchor="end", weight=600)
+    c.text(x(4.5), 166, f"{count['tie']} in grey {'is' if count['tie'] == 1 else 'are'} level", anchor="end")
     c.save("race-real-all.svg")
 
 

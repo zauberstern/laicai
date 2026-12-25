@@ -1,22 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="Killed after ten million payments. laicai, behind a socket: one balance after 2.3 ms, all of them after 237 ms. SQLite: one balance after 1.4 ms, all of them after 8.1 ms. PostgreSQL: one balance after 14 s, all of them after 14 s. TigerBeetle: one balance after 22 s, all of them after 22 s.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="Killed after ten million payments. laicai, behind a socket: one balance after 2.6 ms, all of them after 285 ms. SQLite: one balance after 1.3 ms, all of them after 7.8 ms. PostgreSQL: one balance after 14 s, all of them after 15 s. TigerBeetle: one balance after 24 s, all of them after 24 s.">
 <rect width="720" height="400" rx="6" fill="#F6F3EC"/>
 <text x="28.0" y="40.0" font-size="25" fill="#2B2724" text-anchor="start" font-weight="600">Killed after ten million payments</text>
 <text x="28.0" y="67.0" font-size="17.5" fill="#6F6A63" text-anchor="start" font-weight="400">The wait until each engine answers again, in real time.</text>
 <text x="28.0" y="122.0" font-size="21" fill="#2B2724" text-anchor="start" font-weight="600">laicai, behind a socket</text>
-<text x="692.0" y="122.0" font-size="19" fill="#2B2724" text-anchor="end" font-weight="600">one balance 2.3 ms, all 237 ms</text>
+<text x="692.0" y="122.0" font-size="19" fill="#2B2724" text-anchor="end" font-weight="600">one balance 2.6 ms, all 285 ms</text>
 <rect x="28" y="134" width="664" height="16" rx="3" fill="#E2DCCF"/>
-<rect class="b0" x="28" y="134" width="7.1" height="16" rx="3.0" fill="#B8693F"/>
+<rect class="b0" x="28" y="134" width="7.9" height="16" rx="3.0" fill="#B8693F"/>
 <text x="28.0" y="196.0" font-size="21" fill="#2B2724" text-anchor="start" font-weight="600">SQLite</text>
-<text x="692.0" y="196.0" font-size="19" fill="#6F6A63" text-anchor="end" font-weight="400">one balance 1.4 ms, all 8.1 ms</text>
+<text x="692.0" y="196.0" font-size="19" fill="#6F6A63" text-anchor="end" font-weight="400">one balance 1.3 ms, all 7.8 ms</text>
 <rect x="28" y="208" width="664" height="16" rx="3" fill="#E2DCCF"/>
 <rect class="b1" x="28" y="208" width="3.0" height="16" rx="1.5" fill="#8D8A84"/>
 <text x="28.0" y="270.0" font-size="21" fill="#2B2724" text-anchor="start" font-weight="600">PostgreSQL</text>
-<text x="692.0" y="270.0" font-size="19" fill="#6F6A63" text-anchor="end" font-weight="400">any balance 14 s</text>
+<text x="692.0" y="270.0" font-size="19" fill="#6F6A63" text-anchor="end" font-weight="400">any balance 15 s</text>
 <rect x="28" y="282" width="664" height="16" rx="3" fill="#E2DCCF"/>
-<rect class="b2" x="28" y="282" width="411.6" height="16" rx="3.0" fill="#8D8A84"/>
+<rect class="b2" x="28" y="282" width="407.2" height="16" rx="3.0" fill="#8D8A84"/>
 <text x="28.0" y="344.0" font-size="21" fill="#2B2724" text-anchor="start" font-weight="600">TigerBeetle</text>
-<text x="692.0" y="344.0" font-size="19" fill="#6F6A63" text-anchor="end" font-weight="400">any balance 22 s</text>
+<text x="692.0" y="344.0" font-size="19" fill="#6F6A63" text-anchor="end" font-weight="400">any balance 24 s</text>
 <rect x="28" y="356" width="664" height="16" rx="3" fill="#E2DCCF"/>
 <rect class="b3" x="28" y="356" width="664.0" height="16" rx="3.0" fill="#8D8A84"/>
-<style>@keyframes w0{from{transform:scaleX(0)}0.893%,to{transform:scaleX(1)}}.b0{transform-origin:28px 0;animation:w0 26.54s linear infinite}@keyframes w1{from{transform:scaleX(0)}0.030%,to{transform:scaleX(1)}}.b1{transform-origin:28px 0;animation:w1 26.54s linear infinite}@keyframes w2{from{transform:scaleX(0)}51.660%,to{transform:scaleX(1)}}.b2{transform-origin:28px 0;animation:w2 26.54s linear infinite}@keyframes w3{from{transform:scaleX(0)}83.333%,to{transform:scaleX(1)}}.b3{transform-origin:28px 0;animation:w3 26.54s linear infinite}</style>
+<style>@keyframes w0{from{transform:scaleX(0)}0.992%,to{transform:scaleX(1)}}.b0{transform-origin:28px 0;animation:w0 28.69s linear infinite}@keyframes w1{from{transform:scaleX(0)}0.027%,to{transform:scaleX(1)}}.b1{transform-origin:28px 0;animation:w1 28.69s linear infinite}@keyframes w2{from{transform:scaleX(0)}51.100%,to{transform:scaleX(1)}}.b2{transform-origin:28px 0;animation:w2 28.69s linear infinite}@keyframes w3{from{transform:scaleX(0)}83.333%,to{transform:scaleX(1)}}.b3{transform-origin:28px 0;animation:w3 28.69s linear infinite}</style>
 </svg>
