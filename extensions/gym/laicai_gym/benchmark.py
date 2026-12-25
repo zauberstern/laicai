@@ -1,4 +1,20 @@
-"""The benchmark: which days, which episodes, which rules."""
+"""The benchmark: which days, which games, and how an agent is scored.
+
+    python -m laicai_gym.benchmark DIRECTORY maker lean
+
+An agent plays the same fixed games as every other: in each market of a
+day one game of each task, from the same moment. Its score for a day is
+the mean over the day's games, in dollars, after fees, everything closed.
+"""
+
+import json
+import pathlib
+import sys
+
+import numpy as np
+
+from .envs import Games
+from .tasks import TASKS, Lean, Nothing, Patient, Twap
 
 
 def _days(month, first, last):
@@ -12,3 +28,63 @@ SPLITS = {
     "tune": _days(3, 15, 17),
     "test": _days(3, 18, 22) + _days(4, 3, 9) + _days(4, 14, 21),
 }
+# How the simple rules came out on the tuning days.
+RULES = {
+    "nothing": Nothing,
+    "lean": Lean,
+    "twap": Twap,
+    "patient": Patient,
+}
+
+
+def files(directory, split):
+    return [pathlib.Path(directory) / f"{day}.day" for day in SPLITS[split]]
+
+
+def games(task, days):
+    """The fixed games of these days, as starts of table 0, 1, 2, ..."""
+    starts = []
+    for d, day in enumerate(days):
+        for m, market in enumerate(day["markets"]):
+            goal = task.goal * (-1) ** m
+            starts.append((len(starts), d, m, market["opens"] + task.after, m, [goal]))
+    return starts
+
+
+def play(task, file, agents, **flags):
+    """Has each agent play a day's games. An agent is called with what the
+    server says, its columns' places and the features, and returns a row of
+    choices for each game. Returns the scores in dollars, [agent, game]."""
+    from .client import Server
+
+    task = TASKS[task] if isinstance(task, str) else task
+    with Server([file]) as server:
+        count = len(server.days[0]["markets"])
+        starts = games(task, server.days)
+    # Every agent has its own table for every game, so that they go side by
+    # side and none meets another.
+    both = [(a * count + t, d, m, at, seed, goals) for a in range(len(agents)) for t, d, m, at, seed, goals in starts]
+    env = Games(task, [file], games=len(both), **flags)
+    features, over = env.reset(both), False
+    env.reset = lambda: None
+    while not over:
+        choices = []
+        for a, agent in enumerate(agents):
+            own = slice(a * count, (a + 1) * count)
+            choices.append(np.asarray(agent(env.seen[own], env.at, features[own]))[:, : len(task.heads)])
+        features, _, over = env.step(np.concatenate(choices))
+    env.close()
+    return env.ended.reshape(len(agents), count)
+
+
+def main():
+    if len(sys.argv) < 4:
+        sys.exit(__doc__)
+    directory, task, *rules = sys.argv[1:]
+    for file in files(directory, "test"):
+        scores = play(task, file, [RULES[rule]() for rule in rules])
+        print(json.dumps({"day": file.stem, **{r: round(float(s.mean()), 4) for r, s in zip(rules, scores)}}))
+
+
+if __name__ == "__main__":
+    main()
