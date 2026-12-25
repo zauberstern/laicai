@@ -900,7 +900,7 @@ address is written nowhere.
 ## Five more records, none of them chosen for laicai
 
 One dataset is one exchange. The race above was run again on five
-more records of real trading, each from another party, picked before
+more records of real trading, four of them from other parties, picked before
 anything was run on them and all reported here whatever they showed:
 Hyperliquid's orders as they were sent, Hyperliquid's fills, Kalshi's
 trades, a second party's record of Polymarket's chain, and the first
@@ -936,7 +936,8 @@ order marked post-only that would trade is refused, as the exchange
 refuses it; an order that would meet its trader's own order cancels
 that one first, as the exchange does; an order leaves when the record
 says it left. What the replay cannot have is the book as it stood at
-midnight, so 2.8 million cancellations are of orders this book never
+midnight, and each of the fourteen sessions below starts from an empty
+book again, so 2.8 million cancellations are of orders this book never
 held and are passed over, 2.7 million post-only orders are refused that
 the exchange took, and the 572,089 trades are this replay's trades and
 not that morning's. The orders, the cancellations, their sequence and
@@ -999,7 +1000,7 @@ one and a half in a hundred, all from the last two months.
 | laicai market, settled, one writer | 53.0 | 324,000 |
 
 lobster is not in that table because it did not finish: on the three
-largest days, each with 65,535 books, it asked for more memory than the
+largest days, of 53,339 books and twice 65,535, it asked for more memory than the
 machine's fifteen gigabytes and was stopped. On the 53 days it finished
 it took 11.4 seconds to the order book's 0.6.
 
@@ -1023,7 +1024,8 @@ days it loses are the four largest and the four latest: from October
 work, the last on a day of 5.1 million asks in 65,535 markets. The
 fair reading is that on Kalshi's trades four writers lead while a day
 is small, are behind once it has tens of thousands of markets, and
-that the order book alone is twenty times the other two throughout.
+that the order book alone is about twenty times the other two over
+the record, and eight times at the least on its smallest day.
 
 ### Polymarket again, from another party's node
 
@@ -1101,12 +1103,13 @@ lobster ran out of memory on two of the days; on the 16 it finished it
 took 58.2 seconds.
 
 Here four writers are ahead again, a quarter faster, with an interval
-clear of a tie, and behind on one day, the latest, 1 December. These
+clear of a tie, and behind on one day, 1 December, the latest of the
+two-outcome layer. These
 are the same months of the same exchange as the eight days just above,
 where the two were level, and 23 May and 17 June are in both. The
 difference is what a day holds. This dataset's two-outcome layer has
 18,000 to 34,000 markets in a day and is cut at nothing; the other
-party's record has every market, 29,000 to 54,000 of them. On the
+party's record has every market, 25,000 to 54,000 of them. On the
 smaller day four writers lead by a fifth, on the larger by nothing. So
 the two records do not disagree: they are two points on the one line
 this page keeps finding.
@@ -1119,9 +1122,10 @@ spot pairs, each fill with the account on both sides. The busiest day
 of each month was taken from each of the eleven, 101 days from 2025 and
 2026, 112 million fills, 177 million asks. A day much past ten million
 asks is cut there, as above; two were. Rows that do not come as a
-maker and a taker of one trade were left out, 21,246 of them. And 27
+maker and a taker of one trade were left out, 21,246 of them. And some
 orders here met more than a thousand others, where laicai's market
-stops one order: each goes in as two or more orders, to every engine,
+stops one order: each goes in as two or more orders, 27 more orders in
+all, to every engine,
 so no engine is spared the work and laicai's limit is not hidden by it.
 Four rounds with the first thrown away.
 
@@ -1174,7 +1178,8 @@ contracts: four writers share the work by instrument, and when
 bitcoin and ether are most of a day, one writer has most of the day
 and the other three wait. Kalshi's and Polymarket's thousands of
 markets spread; these do not. The order book alone is twenty times
-`orderbook-rs` on every venue and every day.
+`orderbook-rs` over the record, 17 to 21 times on each venue, and never
+less than 14 on a day.
 
 ### What the five records say together
 

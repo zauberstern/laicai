@@ -19,8 +19,8 @@ three contracts merged by time into one venue of three instruments:
 - an order leaving for any reason but being filled: cancelled by its
   trader or by the exchange.
 
-Orders that wait for a trigger are not in the book and are left out
-until the exchange opens them. Fills are not read: the engines make
+Orders that wait for a trigger are not in the book and are left
+out. Fills are not read: the engines make
 their own. Rejected orders never reached the book and are not in these
 files. A wallet becomes a number and its address is not written.
 """

@@ -36,7 +36,7 @@ we raced it, on other people's data, and kept every result:
 |---|---|
 | **4 times TigerBeetle's pace** | and 6 times SQLite's and PostgreSQL's, posting ten million real stablecoin payments, each batch on the disk before it counts |
 | **8, 17 and 33 times sooner** | than SQLite, DuckDB and PostgreSQL to say what a client owns inside their funds, on a quarter of the SEC's real filings |
-| **12 times the next order book, or more** | on every one of 268 real days of Polymarket, Kalshi and Hyperliquid, 424 million orders, against lobster and orderbook-rs; settling every trade as well, with a writer for each of four cores, it is 1.5 and 1.25 times exchange-core on Polymarket's two exchanges and 1.4 on Hyperliquid's real orders, and level with it or behind on three other records |
+| **12 times the next order book, or more** | over each of six real records of Polymarket, Kalshi and Hyperliquid, 424 million orders, and ahead of lobster and orderbook-rs on every one of 268 days and sessions; settling every trade as well, with a writer for each of four cores, it is 1.5 and 1.25 times exchange-core on Polymarket's two exchanges and 1.4 on Hyperliquid's real orders, and level with it or behind on three other records |
 | **58 µs** | from an agent's question to a signed receipt, at the median, with policy and log entry included |
 | **0 broken promises** | in a thousand simulated offices: 781,859 tool calls, 26,067 disk faults |
 | **24 of 24 attacks stopped** | from a poisoned memo to a notary keeping two histories; `laicai attacks` mounts them all |
@@ -368,7 +368,7 @@ went against it too.
 The order book alone was ahead of both other Rust books on every day
 either of them finished, 268 days and sessions over six records. The
 settled market leads on real order flow, where orders mostly rest and
-are cancelled, and on Polymarket's own days; on the other records of
+are cancelled, and on both of TimeSeventeen's records of Polymarket; on the other records of
 fills it is level, and on the largest days behind
 ([all of it](docs/BENCHMARKS.md#five-more-records-none-of-them-chosen-for-laicai)).
 
