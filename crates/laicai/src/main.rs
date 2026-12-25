@@ -156,10 +156,11 @@ fn run(args: &[String]) -> Result<(), String> {
     if let Some(command) = command {
         let rest = &args[1..];
         // What comes after `--` is another program's.
-        let ours = rest.iter().take_while(|a| *a != "--");
-        let about = flags::usage_of(USAGE, command);
-        if !about.is_empty() && ours.into_iter().any(|a| a == "--help" || a == "-h") {
-            print!("usage:\n{about}");
+        let mut ours = rest.iter().take_while(|a| *a != "--");
+        if ours.any(|a| a == "--help" || a == "-h")
+            && let Some(help) = flags::help(USAGE, command)
+        {
+            print!("{help}");
             return Ok(());
         }
         if let Some(takes) = flags::of(command) {

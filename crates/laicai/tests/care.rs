@@ -55,7 +55,13 @@ fn a_file_that_is_no_archive_is_left_as_it_is() {
     books.wait().unwrap();
     std::fs::write(dir.join("notes"), "what the client told us in March\n").unwrap();
     std::fs::write(dir.join("pins.json"), r#"{ "tools": {} }"#).unwrap();
-    for file in ["notes", "books.journal"] {
+    // As banks frame them: the first byte is an archive's, and no more.
+    std::fs::write(
+        dir.join("mt940.sta"),
+        "\x01{1:F01NORDDEHHAXXX0000000000}{4:\r\n-}\x03",
+    )
+    .unwrap();
+    for file in ["notes", "books.journal", "mt940.sta"] {
         let before = std::fs::read(dir.join(file)).unwrap();
         assert_ne!(before.len(), 0);
         for command in [
@@ -138,6 +144,35 @@ fn one_process_writes_a_file_and_any_number_read_it() {
     assert!(said(&ran).contains("run one at a time"), "{}", said(&ran));
     drop(open.stdin.take());
     assert!(open.wait().unwrap().success());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Two that keep one copy, and a server on a copy that is still kept.
+#[test]
+fn a_standby_copy_is_kept_by_one() {
+    let dir = room("standby");
+    let mut server = serving(&dir, &["--journal", "books.journal"]);
+    let follow = ["follow", "--journal", "books.journal", "--to", "copy"];
+    let mut first = Command::new(LAICAI)
+        .current_dir(&dir)
+        .args([&follow[..], &["--every", "1"]].concat())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(first.stdout.as_mut().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let ran = run(&dir, &follow);
+    assert!(!ran.status.success());
+    assert!(said(&ran).contains("stop it first"), "{}", said(&ran));
+    let mut second = serving(&dir, &["--journal", "copy/books.journal"]);
+    assert!(!first.wait().unwrap().success(), "it wrote beside a server");
+    for server in [&mut server, &mut second] {
+        server.kill().unwrap();
+        server.wait().unwrap();
+    }
     std::fs::remove_dir_all(dir).unwrap();
 }
 

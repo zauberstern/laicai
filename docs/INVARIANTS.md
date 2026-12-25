@@ -227,9 +227,11 @@ first and what went out last. A gathering is the latest payments in that
 cover this one, so there it matters which are the latest: all of the day on
 which they cover it count. For loops and gatherings the client is one party
 whatever the bank; for spreads their banks are what the money goes through.
-A line that has the client's name or account in it, beside anything else and
-however the bank spells it, may be a transfer or somebody's payment, and of two others that a line
-names one has paid it. Such a line, and money that came through the queue,
+A line that has the client's name or account in it, beside anything else, may be a transfer or somebody's payment, and of two others that a line
+names one has paid it. The name counts with or without its accents, umlauts
+and blanks, and in the middle of a longer word, so that somebody whose name
+begins with the client's is taken for them too; an abbreviation is not
+known. Such a line, and money that came through the queue,
 can make a gathering and never hides one: it is counted beside the others
 and covers nothing by itself.
 
@@ -1083,22 +1085,25 @@ book does not open. `laicai serve` does not answer early.
 `a_long_journal_with_one_flipped_bit_does_not_open`
 
 **D16. One process writes a file, and only a file of its own kind.** A
-journal, an archive and a replica's directory are one process's from when
+journal, an archive and the directory of a replica or a standby copy are one
+process's from when
 it opens them until it ends, however it ends, and a second is refused before
 it changes anything. `laicai net` takes the archive before it reads the
-journal, so no run decides on what another is changing. Whoever only reads
-is not held up. A file that is not an archive is not cut back to the last
+journal, so no run decides on what another is changing; every run of it
+finishes what the last one left, so each counts as a writer. The commands
+that only read are not held up. A file that is not an archive is not cut back to the last
 signed head it does not have: it is refused and left as it was. A file
-system that knows no locks is taken as it is.
+system that cannot lock is taken as it is.
 `laicai`: `one_process_writes_a_file_and_any_number_read_it`,
 `a_file_that_is_no_archive_is_left_as_it_is`,
 `a_first_write_that_was_cut_off_is_dropped_and_begun_again`,
 `a_directory_is_one_process_s_at_a_time`,
+`a_standby_copy_is_kept_by_one`,
 `of_two_runs_at_once_the_second_does_not_begin`
 
 **D17. A command does what it was told, or nothing.** A flag it does not
-know, one without its value, one given twice and a word too many are errors
-before any file is opened. `--polcy` would otherwise serve by the shipped
+know, one without its value, one given twice, one that says nothing beside
+the others and a word too many are errors before any file is opened. `--polcy` would otherwise serve by the shipped
 rules and never say so.
 `laicai`: `what_a_command_would_pass_over_is_refused`,
 `the_usage_and_what_is_taken_are_the_same`,

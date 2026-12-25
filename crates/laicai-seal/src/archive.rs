@@ -35,6 +35,9 @@ const HEAD: u8 = 4;
 const HEAD_LEN: u32 = 8 + 32 + 32 + 8 + 64;
 /// A head with its tag and length.
 const HEAD_FRAME: usize = 5 + HEAD_LEN as usize;
+/// The longest first entry [`begins`] believes in. A file of text has more
+/// in the place of the length.
+const FIRST: u32 = 1 << 26;
 /// More zeros than a signature ends in by itself.
 const UNFILLED: usize = 8;
 
@@ -237,11 +240,12 @@ fn frames_from(
 /// before cutting back to [`signed_prefix`], which would leave none of it.
 #[must_use]
 pub fn begins(bytes: &[u8]) -> bool {
-    let len = bytes.get(1..5).and_then(|len| len.try_into().ok());
     // Blocks that were never filled read as zeros, and hold nothing.
-    bytes.iter().all(|b| *b == 0)
-        || signed_prefix(bytes) > 0
-        || bytes[0] == ENTRY && len.is_none_or(|len| matches!(u32::from_le_bytes(len), 0 | 32..))
+    if bytes.iter().all(|b| *b == 0) || signed_prefix(bytes) > 0 {
+        return true;
+    }
+    let len = bytes.get(1..5).and_then(|len| len.try_into().ok());
+    bytes[0] == ENTRY && len.is_none_or(|len| matches!(u32::from_le_bytes(len), 0 | 32..FIRST))
 }
 
 /// How many leading bytes of `bytes` end in a complete head frame.

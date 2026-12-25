@@ -538,8 +538,8 @@ struct Ends {
     cell: CellId,
     /// The client's name, as [`plain`] writes it.
     client: String,
-    /// The same, for [`names`].
-    name: [Vec<String>; 2],
+    /// The words of it, as [`spelled`] writes them.
+    name: Vec<String>,
     /// The client's own accounts, as [`plain`] writes them.
     own: BTreeMap<String, CustodianId>,
     /// The holding each account on file is paid for, and for each holding
@@ -653,7 +653,7 @@ impl Ends {
     /// in it, if only as a part of something longer, or every word of their
     /// name. Less than three characters are no account.
     fn mentions(&self, said: &str) -> bool {
-        let named = names(said, &self.name);
+        let named = names(&spelled(said), &self.name);
         let said = plain(said);
         let mut own = self.own.keys().filter(|own| own.chars().count() >= 3);
         named || own.any(|own| said.contains(own.as_str()))
@@ -679,38 +679,30 @@ fn plain(account: &str) -> String {
     }
 }
 
-/// The words of `text` in capitals and without accents, twice. Banks that
-/// have no ü write it UE or U, and whoever compares two texts compares the
-/// first with the first and the second with the second.
-fn spelled(text: &str) -> [Vec<String>; 2] {
-    [true, false].map(|two_letters| {
-        let mut words = vec![String::new()];
-        for c in text.chars().flat_map(char::to_uppercase) {
-            let last = words.last_mut().expect("there is one from the start");
-            let two = |two: &'static str| if two_letters { two } else { &two[..1] };
-            match c {
-                'Ä' | 'Æ' => last.push_str(two("AE")),
-                'Ö' | 'Ø' | 'Œ' => last.push_str(two("OE")),
-                'Ü' | 'Ű' => last.push_str(two("UE")),
-                'Å' => last.push_str(two("AA")),
-                // Two dots that follow their letter.
-                '\u{308}' if two_letters && last.ends_with(['A', 'O', 'U']) => last.push('E'),
-                '\u{300}'..='\u{36f}' => {}
-                c if c.is_alphanumeric() => last.push(without_accent(c)),
-                _ if last.is_empty() => {}
-                _ => words.push(String::new()),
-            }
+/// The words of `text` in capitals and without accents.
+fn spelled(text: &str) -> Vec<String> {
+    let mut words = vec![String::new()];
+    for c in text.chars().flat_map(char::to_uppercase) {
+        let last = words.last_mut().expect("there is one from the start");
+        match c {
+            'Æ' => last.push_str("AE"),
+            'Œ' => last.push_str("OE"),
+            'ẞ' => last.push_str("SS"),
+            '\u{300}'..='\u{36f}' => {}
+            c if c.is_alphanumeric() => last.push(without_accent(c)),
+            _ if last.is_empty() => {}
+            _ => words.push(String::new()),
         }
-        words.retain(|word| !word.is_empty());
-        words
-    })
+    }
+    words.retain(|word| !word.is_empty());
+    words
 }
 
 /// A capital of the Latin alphabet without what is written over, under or
 /// through it, and any other letter as it is.
 fn without_accent(c: char) -> char {
     const LETTERS: [(char, &str); 19] = [
-        ('A', "ÀÁÂÃĀĂĄǍ"),
+        ('A', "ÀÁÂÃÄÅĀĂĄǍ"),
         ('C', "ÇĆĈĊČ"),
         ('D', "ÐĎĐ"),
         ('E', "ÈÉÊËĒĔĖĘĚ"),
@@ -721,34 +713,55 @@ fn without_accent(c: char) -> char {
         ('K', "Ķ"),
         ('L', "ĹĻĽĿŁ"),
         ('N', "ÑŃŅŇ"),
-        ('O', "ÒÓÔÕŌŎŐ"),
+        ('O', "ÒÓÔÕÖØŌŎŐƠ"),
         ('R', "ŔŖŘ"),
-        ('S', "ŚŜŞŠȘẞ"),
+        ('S', "ŚŜŞŠȘ"),
         ('T', "ŢŤŦȚ"),
-        ('U', "ÙÚÛŨŪŬŮŲ"),
+        ('U', "ÙÚÛÜŨŪŬŮŰŲƯ"),
         ('W', "Ŵ"),
         ('Y', "ÝŶŸ"),
         ('Z', "ŹŻŽ"),
     ];
-    if c.is_ascii() {
-        return c;
+    match c {
+        c if c.is_ascii() => c,
+        // Vietnamese has its own.
+        '\u{1ea0}'..='\u{1eb7}' => 'A',
+        '\u{1eb8}'..='\u{1ec7}' => 'E',
+        '\u{1ec8}'..='\u{1ecb}' => 'I',
+        '\u{1ecc}'..='\u{1ee3}' => 'O',
+        '\u{1ee4}'..='\u{1ef1}' => 'U',
+        '\u{1ef2}'..='\u{1ef9}' => 'Y',
+        c => {
+            let plain = LETTERS.iter().find(|(_, with)| with.contains(c));
+            plain.map_or(c, |(plain, _)| *plain)
+        }
     }
-    let plain = LETTERS.iter().find(|(_, with)| with.contains(c));
-    plain.map_or(c, |(plain, _)| *plain)
 }
 
-/// Whether every word of `name` is in `text`, both as [`spelled`] writes
-/// them, wherever a bank put its blanks or left them out. A name that is all
-/// initials has to stand there word by word: two letters are in anything.
-fn names(text: &str, name: &[Vec<String>; 2]) -> bool {
-    spelled(text).iter().zip(name).any(|(text, name)| {
-        let run = text.concat();
-        let long = name.iter().any(|word| word.chars().count() >= 3);
+/// `word` with a letter that some banks write as two written as one: Ä is A
+/// or AE and Å is A or AA, and a name can come in either way.
+fn as_one_letter(word: &str) -> String {
+    ["AE", "OE", "UE", "AA"]
+        .iter()
+        .fold(word.to_owned(), |word, two| word.replace(two, &two[..1]))
+}
+
+/// Whether `text` has every word of `name`, both as [`spelled`] writes them.
+/// Banks put blanks where there are none and leave out others. So the whole
+/// name may stand anywhere, and so may each of its words that is no shorter
+/// than four letters: a shorter one is in too much else.
+fn names(text: &[String], name: &[String]) -> bool {
+    let alike = |text: &[String], name: &[String]| {
+        let (run, whole) = (text.concat(), name.concat());
         !name.is_empty()
-            && name
-                .iter()
-                .all(|word| text.contains(word) || long && run.contains(word))
-    })
+            && (whole.chars().count() >= 4 && run.contains(&whole)
+                || name.iter().all(|word| {
+                    text.contains(word) || word.chars().count() >= 4 && run.contains(word)
+                }))
+    };
+    let one =
+        |words: &[String]| -> Vec<String> { words.iter().map(|w| as_one_letter(w)).collect() };
+    alike(text, name) || alike(&one(text), &one(name))
 }
 
 /// Whether `account`, as [`plain`] writes it, stands in `text` by itself and

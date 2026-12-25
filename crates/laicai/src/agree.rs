@@ -60,6 +60,8 @@ const GREETING: usize = 12 + 2 * (16 + 32) + 16;
 /// A number a replica process draws when it starts. Whoever is reached
 /// under two addresses has the same one at both.
 type Who = [u8; 16];
+/// What a server says that reached a replica it already counts.
+const COUNTED: u8 = 3;
 /// The most of each file that goes in one piece.
 const PIECE: u64 = 4 << 20;
 /// How long a machine that does not answer is left alone before it is
@@ -463,10 +465,11 @@ impl Worker {
                     .0[..]
                     == *theirs)
         };
-        let refuse = |why: String| {
-            let _ = (&stream).write_all(&[0]);
+        let refuse_with = |word: u8, why: String| {
+            let _ = (&stream).write_all(&[word]);
             Err((why, REFUSED))
         };
+        let refuse = |why| refuse_with(0, why);
         if !within(held) {
             return refuse(format!(
                 "holds more than this machine ({} and {} bytes, here {} and {}): it has \
@@ -484,7 +487,8 @@ impl Worker {
         let mut who = Who::default();
         who.copy_from_slice(&hello[108..]);
         if self.known(who) {
-            return refuse(
+            return refuse_with(
+                COUNTED,
                 "is a replica that is already counted, under another address: it counts once"
                     .into(),
             );
@@ -741,9 +745,9 @@ pub(crate) fn no_longer_a_replica(journal: Option<&str>, log: Option<&str>) -> R
     Ok(())
 }
 
-/// Claims the directory `to` for one replica, as long as this is kept. A
-/// server claims it when it takes the copies over.
-fn claimed(to: &Path) -> Result<Option<File>, String> {
+/// Claims the directory `to` for one that keeps copies there, as long as
+/// this is kept. A server claims it when it takes a replica's over.
+pub(crate) fn claimed(to: &Path) -> Result<Option<File>, String> {
     // Elsewhere a directory cannot be opened.
     if !cfg!(unix) {
         return Ok(None);
@@ -751,7 +755,7 @@ fn claimed(to: &Path) -> Result<Option<File>, String> {
     let dir = File::open(to).map_err(named(to))?;
     match claim(&dir) {
         Err(e) if e.kind() == io::ErrorKind::WouldBlock => Err(format!(
-            "{}: a replica is keeping its copies here; stop it first",
+            "{}: another process keeps its copies here; stop it first",
             to.display()
         )),
         Err(e) => Err(named(to)(e)),
@@ -873,6 +877,11 @@ fn greet(mut stream: &TcpStream, to: &Path, who: Who) -> Result<Option<Greeted>,
     match stream.read_exact(&mut taken) {
         Ok(()) if taken[0] == 1 => Ok(Some((seen, has))),
         Ok(()) if taken[0] == 2 => Ok(Some((seen, held))),
+        Ok(()) if taken[0] == COUNTED => Err(
+            "a server that is written for already came by another address too: it counts this \
+             replica once"
+                .into(),
+        ),
         Ok(()) => Err(
             "a server came that will not write here: these copies are not the beginning of \
              its files"

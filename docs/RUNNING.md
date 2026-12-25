@@ -612,8 +612,8 @@ If the old server comes back, **empty its directory** (move the two files
 away) and start it as a replica: the new server sends it everything. Its
 old files may end in a last flush that nobody was told of, which can make
 them the longest and still not the right ones. If you start it with them,
-the new server says that it holds more or another history, does not write to
-it and does not count it.
+and there is such a flush, the new server says that it holds more or another
+history, does not write to it and does not count it.
 
 One replica counts once, by however many addresses it is reached, and one
 process keeps a directory: a server does not start on the files of a

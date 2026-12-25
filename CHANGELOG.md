@@ -207,7 +207,8 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   `serve --polcy rules` served by the shipped rules. **A script that passed
   a flag laicai ignored now fails.** `laicai <command> --help` prints what
   that command takes, and `laicai --version` the version.
-- A second process on a journal, an archive or a replica's directory is
+- A second process on a journal, an archive, or the directory of a replica
+  or a standby copy is
   refused before it touches anything. Two at once wrote over each other
   ([0051](docs/decisions/0051-one-process-writes-a-file.md)). This needs
   Rust 1.89 to build.
@@ -218,7 +219,8 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   prints the number of each account.
 - `exposure` could overflow and end the server for a client worth more than
   about 10²⁰ in cents.
-- Errors about archives and capabilities are sentences.
+- Errors about archives and capabilities are sentences, and `verify-log`
+  on an archive without a signed head is an error.
 
 - A whole amount from 1900 to 2100 was taken for a year even with its
   currency beside it, so `verify_claims` passed "2000 EUR" whether or not

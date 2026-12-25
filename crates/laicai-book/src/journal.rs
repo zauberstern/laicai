@@ -274,7 +274,7 @@ pub fn claim(file: &File) -> io::Result<()> {
             io::ErrorKind::WouldBlock,
             "another process is writing it; run one at a time",
         )),
-        Err(TryLockError::Error(e)) if e.kind() != io::ErrorKind::Unsupported => Err(e),
+        // Network file systems say in several ways that they cannot.
         Ok(()) | Err(TryLockError::Error(_)) => Ok(()),
     }
 }

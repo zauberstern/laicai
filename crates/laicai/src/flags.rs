@@ -14,6 +14,10 @@ pub(crate) struct Takes {
     bare: &'static [&'static str],
     /// Those of `valued` that may be given more than once.
     repeated: &'static [&'static str],
+    /// Pairs of which the first would be passed over beside the second.
+    apart: &'static [(&'static str, &'static str)],
+    /// Pairs of which the first would be passed over without the second.
+    needs: &'static [(&'static str, &'static str)],
 }
 
 const fn takes(
@@ -26,6 +30,8 @@ const fn takes(
         valued,
         bare,
         repeated: &[],
+        apart: &[],
+        needs: &[],
     }
 }
 
@@ -37,36 +43,49 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
     const DEMO: &[&str] = &["--demo-keys"];
     Some(match command {
         "demo" | "policy" | "attacks" => takes(0, &[], &[]),
-        "token" => takes(
-            0,
-            &["--cell", "--tools", "--ttl", "--agent", "--reviewer"],
-            DEMO,
-        ),
+        "token" => Takes {
+            apart: &[("--tools", "--reviewer"), ("--agent", "--reviewer")],
+            ..takes(
+                0,
+                &["--cell", "--tools", "--ttl", "--agent", "--reviewer"],
+                DEMO,
+            )
+        },
         "issuer-key" => takes(0, &[], DEMO),
         "revoke" => takes(0, &["--revoked", "--token", "--holder"], &[]),
         "check-policy" | "check-office" => takes(1, &[], &[]),
-        "serve" => takes(
-            0,
-            &[
-                "--token",
-                "--listen",
-                "--office",
-                "--archive",
-                "--journal",
-                "--history",
-                "--policy",
-                "--revoked",
-                "--inbox",
-                "--sso",
-                "--servers",
-                "--replicas",
-                "--group",
-                "--agree",
-                "--agree-within",
+        "serve" => Takes {
+            apart: &[("--token", "--listen")],
+            needs: &[
+                ("--behind-proxy", "--listen"),
+                ("--adopt-journal", "--journal"),
             ],
-            &["--adopt-journal", "--behind-proxy", "--demo-keys"],
-        ),
-        "sim" => takes(0, &["--seeds", "--seed", "--ticks"], &[]),
+            ..takes(
+                0,
+                &[
+                    "--token",
+                    "--listen",
+                    "--office",
+                    "--archive",
+                    "--journal",
+                    "--history",
+                    "--policy",
+                    "--revoked",
+                    "--inbox",
+                    "--sso",
+                    "--servers",
+                    "--replicas",
+                    "--group",
+                    "--agree",
+                    "--agree-within",
+                ],
+                &["--adopt-journal", "--behind-proxy", "--demo-keys"],
+            )
+        },
+        "sim" => Takes {
+            apart: &[("--seeds", "--seed")],
+            ..takes(0, &["--seeds", "--seed", "--ticks"], &[])
+        },
         "load" => takes(
             0,
             &[
@@ -81,7 +100,10 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
         "verify-log" => takes(1, &["--notary"], &[]),
         "read-log" => takes(1, &["--notary", "--agent", "--cell", "--tool"], &[]),
         "witness" => takes(1, &["--notary", "--state"], DEMO),
-        "check-journal" => takes(1, &["--archive", "--notary"], &[]),
+        "check-journal" => Takes {
+            needs: &[("--notary", "--archive")],
+            ..takes(1, &["--archive", "--notary"], &[])
+        },
         "balance" => takes(1, &["--account", "--history"], &[]),
         "report" => takes(
             0,
@@ -101,11 +123,14 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
             ],
             DEMO,
         ),
-        "follow" => takes(
-            0,
-            &["--to", "--journal", "--archive", "--notary", "--every"],
-            &[],
-        ),
+        "follow" => Takes {
+            needs: &[("--notary", "--archive")],
+            ..takes(
+                0,
+                &["--to", "--journal", "--archive", "--notary", "--every"],
+                &[],
+            )
+        },
         "replica" => takes(0, &["--to", "--listen"], &[]),
         "proxy" => takes(
             0,
@@ -132,35 +157,40 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
             ],
             &["--figures"],
         ),
-        "net" => takes(
-            0,
-            &[
-                "--circle",
-                "--journal",
-                "--archive",
-                "--debts",
-                "--token",
-                "--cash",
-                "--look",
-                "--party",
-                "--approve",
-                "--decline",
-                "--date",
-                "--revoked",
-                "--policy",
-            ],
-            &["--propose", "--show", "--demo-keys"],
-        ),
+        "net" => Takes {
+            needs: &[("--party", "--look"), ("--date", "--approve")],
+            ..takes(
+                0,
+                &[
+                    "--circle",
+                    "--journal",
+                    "--archive",
+                    "--debts",
+                    "--token",
+                    "--cash",
+                    "--look",
+                    "--party",
+                    "--approve",
+                    "--decline",
+                    "--date",
+                    "--revoked",
+                    "--policy",
+                ],
+                &["--propose", "--show", "--demo-keys"],
+            )
+        },
         _ => return None,
     })
 }
 
 impl Takes {
     /// Refuses what the command would pass over: a flag it does not know,
-    /// one without its value, one given twice, and a word too many. What
-    /// comes after `--` is somebody else's.
+    /// one without its value, one given twice, one that says nothing beside
+    /// the others, and a word too many. After `--` comes the command line of
+    /// the server a proxy fronts, and nothing anywhere else.
     pub(crate) fn check(&self, args: &[String]) -> Result<(), String> {
-        let mut rest = args.iter().map(String::as_str).take_while(|a| *a != "--");
+        let ends = |a: &&str| *a == "--" && self.bare.contains(&"--pin");
+        let mut rest = args.iter().map(String::as_str).take_while(|a| !ends(a));
         let mut words = 0;
         let mut seen = Vec::new();
         while let Some(arg) = rest.next() {
@@ -191,12 +221,35 @@ impl Takes {
             }
             seen.push(arg);
         }
+        for (flag, other) in self.apart {
+            if seen.contains(flag) && seen.contains(other) {
+                return Err(format!(
+                    "{flag} says nothing beside {other}: give one of them"
+                ));
+            }
+        }
+        for (flag, with) in self.needs {
+            if seen.contains(flag) && !seen.contains(with) {
+                return Err(format!("{flag} says nothing without {with}"));
+            }
+        }
         Ok(())
     }
 }
 
+/// All that `usage` says about `command`.
+pub(crate) fn help(usage: &str, command: &str) -> Option<String> {
+    let mut about = usage_of(usage, command);
+    if of(command).is_some_and(|takes| takes.bare.contains(&"--demo-keys")) {
+        about.push_str(
+            "  --demo-keys   fixed, public test keys instead of your own; never in production\n",
+        );
+    }
+    (!about.is_empty()).then(|| format!("usage:\n{about}"))
+}
+
 /// The lines of `usage` about `command`.
-pub(crate) fn usage_of(usage: &str, command: &str) -> String {
+fn usage_of(usage: &str, command: &str) -> String {
     let mut about = false;
     let mut lines = String::new();
     for line in usage.lines() {
@@ -237,6 +290,12 @@ mod tests {
             ("attacks", "--seed 3"),
             ("market", "--venue a --venue b --book --book"),
             ("proxy", "--pins a --archve b -- server"),
+            ("serve", "--token lcap1 -- --policy rules"),
+            ("serve", "--token lcap1 --listen 127.0.0.1:0"),
+            ("token", "--cell 1 --reviewer ben --tools nav"),
+            ("check-journal", "a.journal --notary 00"),
+            ("sim", "--seed 1 --seeds 3"),
+            ("net", "--circle a --party 3"),
         ] {
             assert!(check(command, args).is_err(), "{command} {args}");
         }

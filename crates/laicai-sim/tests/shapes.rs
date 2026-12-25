@@ -1160,6 +1160,14 @@ fn the_clients_name_is_known_however_a_bank_writes_it() {
         ("Familie Müller", "FAMILIE MULLER"),
         ("Familie Müller", "FAMILIE MUELLER"),
         ("Familie Müller", "Familie Mu\u{308}ller"),
+        ("Familie Mueller", "FAMILIE MULLER"),
+        ("Familie Müller-Schröder", "FAMILIE MUELLER-SCHRODER"),
+        ("Familie Groß", "FAMILIE GROẞ"),
+        ("Familie Groß", "FAMILIE GROSS"),
+        ("Familie Aagaard", "Familie A\u{30a}gaard"),
+        ("Familie Nguyễn", "FAMILIE NGUYEN"),
+        ("Familie Őry", "FAMILIE OERY"),
+        ("Familie Au", "FAMILIEAU"),
     ] {
         assert_eq!(
             beside_a_transfer(client, said),
@@ -1172,6 +1180,9 @@ fn the_clients_name_is_known_however_a_bank_writes_it() {
         ("Familie Adler", "Familie Nadler-Falk"),
         ("Familie Adler", "Kunde D"),
         ("Li", "Palisander GmbH"),
+        ("Ernst Li", "Ernst Palisander"),
+        ("Familie Au", "Familie Braun"),
+        ("Max Au", "Maximilian Braun"),
     ] {
         let there = said.contains("Nadler");
         let shapes = beside_a_transfer(client, said);
@@ -1240,14 +1251,16 @@ fn a_first_approval_does_not_count_for_a_shape_that_came_later() {
         if restarted {
             run = run.restart();
         }
-        run.gateway.show(ADLER, "anna");
+        let shown = run.gateway.show(ADLER, "anna");
+        assert!(shown[0]["first_approval_by"].is_null(), "{shown:?}");
         run.gateway.decide(1, &anna, true, true).unwrap();
         assert!(run.gateway.awaits_second(ADLER, 1), "ben never saw it");
         // Now hers is the first approval, and it is of the spread.
         if restarted {
             run = run.restart();
         }
-        run.gateway.show(ADLER, "anna");
+        let shown = run.gateway.show(ADLER, "anna");
+        assert_eq!(shown[0]["first_approval_by"], "anna");
         run.gateway.decide(1, &anna, true, true).unwrap_err();
         assert_eq!(run.shapes(), ["spread"]);
         run.gateway.decide(1, &ben(), true, true).unwrap();

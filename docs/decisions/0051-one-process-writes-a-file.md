@@ -16,7 +16,7 @@ after the files were open.
 
 1. **The writer of a file holds a lock on it.** `journal::claim` takes the
    operating system's own lock, for `serve`, `net`, `market` and `proxy`,
-   and for a replica on its directory. It ends with the process, however
+   and for a replica and `follow` on their directories. It ends with the process, however
    that ends, so there is no stale lock file to delete after a power cut.
    This closes "two processes on one directory", which
    [0039](0039-kept-means-on-enough-machines.md) left out.
@@ -24,8 +24,8 @@ after the files were open.
    Two runs used to read both, and one could write down an approval of
    debts the other was adding to. The next run then found an approval that
    fits no debts, and refused the circle.
-3. **Readers take nothing.** An auditor, `follow`, `balance` and DuckDB
-   read beside a running server as before, and `balance` no longer needs
+3. **Readers take nothing.** An auditor, `follow` at its source, `balance`
+   and DuckDB read beside a running server as before, and `balance` no longer needs
    permission to write.
 4. **A file that is no archive is refused.** The beginning of a first
    write that a crash cut off is still dropped, since it can be told apart.
@@ -40,8 +40,8 @@ after the files were open.
 
 `std::fs::File::try_lock` came with Rust 1.89, so that is the oldest
 compiler now. A script that passed a flag laicai ignored has to stop
-doing so. On a file system that says it has no locks nothing is held, and
-nothing says so.
+doing so. On a file system that cannot lock nothing is held, and nothing
+says so.
 
 ## What would change it
 

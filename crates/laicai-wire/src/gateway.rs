@@ -280,6 +280,13 @@ impl Waiting {
             shown: BTreeMap::new(),
         }
     }
+
+    /// The first approval, if it still counts for a payment that by now
+    /// completes `completes`. It was of what that person was shown. If it is
+    /// something else since, whoever approves next is the first to know.
+    fn approved_first(&self, completes: Option<&Value>) -> Option<&First> {
+        (self.first.as_ref()).filter(|first| completes.is_none() || first.saw.as_ref() == completes)
+    }
 }
 
 enum Held {
@@ -637,7 +644,7 @@ impl Gateway {
         open.map(|(id, w)| {
             let found = self.found(cell, w, &mut past);
             let mut brief = w.brief.clone();
-            if let Some(first) = &w.first {
+            if let Some(first) = w.approved_first(found.completes.as_ref()) {
                 brief["first_approval_by"] = json!(first.by);
             }
             found.add_to(&mut brief);
@@ -767,12 +774,7 @@ impl Gateway {
                 // Where it takes two, the first approval books nothing
                 // and the second has to be someone else's.
                 if let Some(why) = waiting.brief["second_person"].as_str() {
-                    // The first approval is of what they were shown. If the
-                    // payment has come to complete something else since,
-                    // whoever approves it now is the first to know.
-                    let still = (waiting.first.as_ref())
-                        .filter(|first| completes.is_none() || first.saw.as_ref() == completes);
-                    match still {
+                    match waiting.approved_first(completes) {
                         Some(first) if same_person(&first.by, by) => {
                             return Err(Refusal(format!(
                                 "not allowed: {why}, so a second person has to approve, and you were the first"
