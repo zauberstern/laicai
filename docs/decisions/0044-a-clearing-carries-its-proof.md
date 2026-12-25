@@ -1,4 +1,4 @@
-# 00XX: A clearing carries its proof, and is one booking
+# 0044: A clearing carries its proof, and is one booking
 
 Status: accepted (2026-12-25), and built.
 
@@ -12,12 +12,12 @@ on the table, and that it will not be half done.
 
 | Idea | For | Against | |
 |---|---|---|---|
-| Net only between two parties | Simple; what most offices do | On twenty days of real payments, RESULT_PAIRS of the money against RESULT_LOOPS | No |
+| Net only between two parties | Simple; what most offices do | On twenty days of real payments it cancels 28% of a day, and loops cancel 62% | No |
 | Net everybody against one central party | Clears everything but the net positions | Changes who owes whom. The central party has to be good for all of it, and somebody has to be it | No. It is another product |
 | Take loops one at a time until none is left | Easy to explain | Depends on the order, and is not the most | No |
-| OR-tools or LEMON behind a checker | Written and tested by others | C++ in a binary that forbids unsafe code; slower on whole graphs | Was the way out if ours had not been faster |
+| OR-tools or LEMON behind a checker | Written and tested by others | C++ in a binary that forbids unsafe code; two to eight times slower on whole graphs, faster on small ones already cut down to their loops | Was the way out if ours had not been faster |
 | **Our own search, believed by nobody, and a small checker** | Exact, deterministic, safe Rust, and any later search can take its place | A search to look after | **Yes** |
-| An incremental search, that repairs the last answer | Less work when little has changed | A whole day of payments, RESULT_DEBTS debts, takes RESULT_DAY. A person then has to read it | Not now |
+| An incremental search, that repairs the last answer | Less work when little has changed | A whole day of payments, 180,000 debts, is solved in 56 ms from nothing. A person then has to read it | Not now |
 
 ## How it is held
 
@@ -47,7 +47,8 @@ next start; a journal with a clearing the log does not know is refused.
 ## What it costs
 
 - One clearing has to fit one frame of the journal, which is 70,000
-  transfers. RESULT_CHAIN A larger one is not proposed.
+  transfers. Of the twenty days raced, five fit whole; every graph of six
+  hours did. A larger one is not proposed.
 - A debt changed between proposal and approval means proposing again. A
   smaller clearing might still be right for the new debts, but nobody
   would have proven it the most.

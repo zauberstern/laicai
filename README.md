@@ -348,6 +348,16 @@ transfer of every trade into a double-entry book and keeps it. It was
 level with `exchange-core` on this flow until an order that trades
 [stopped being held before it pays](docs/decisions/0038-an-order-that-trades-pays-directly.md).
 
+**Debts that run in loops.** `laicai net` finds the most that can be
+cancelled among parties who owe each other, with nobody paying, and a
+proof of it that a small checker reads. On twenty days of real stablecoin
+payments, read as if they were debts, it was 2.2, 3.8 and 8.5 times as
+fast as the fastest of OR-tools and LEMON on graphs of an hour, six hours
+and a day, and lost none of the sixty. Netting pair by pair cancels 28% of
+such a day and loops cancel 62%. They were payments and not debts, so
+nobody would have saved that money
+([how it was raced](docs/BENCHMARKS.md#debts-around-loops)).
+
 **What an agent waits for.** Asking what a client is worth, from JSON in
 to signed receipt out, takes 58 µs at the median and 114 µs on the worst
 call in a thousand, on a shared four-core cloud machine: the middle of
@@ -369,7 +379,10 @@ answers. SQLite without an index needs half the space that `--history` does,
 and has no quick way to a statement then. In the last measurement DuckDB
 flattened the whole fund market in 0.80 seconds and laicai in 1.30; laicai
 has since become six times as fast at it on an invented market of that
-size, and the real one has not been run again. All of it, with intervals,
+size, and the real one has not been run again. Given a debt graph that
+somebody has already cut down to its loops, LEMON's network simplex beats
+`laicai net` on all twenty graphs of an hour and on 18 of twenty of six.
+All of it, with intervals,
 how each engine was set up and what none of these numbers mean, is in
 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md). `scripts/real/bench.sh` and
 `scripts/race/run.py` rerun the comparisons.

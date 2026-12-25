@@ -393,7 +393,8 @@ down to its strongly connected parts, because a debt on no loop is never
 cancelled. The answer comes with a level for every party, which is the
 dual solution of the linear programme, and `netting::verify` reads those
 levels in one pass over the debts and believes nobody. The search can be
-replaced by any other without anything here having to be trusted again.
+replaced by any other without anything here having to be trusted again
+([0044](../decisions/0044-a-clearing-carries-its-proof.md)).
 
 A debt that is open is an open reservation, from what its debtor owes to
 what its creditor is owed, as an order is in the market

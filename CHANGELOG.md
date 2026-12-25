@@ -6,6 +6,14 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- `laicai net` cancels debts that run in loops among the parties of a
+  circle, with nobody paying or with the cash some of them offer. It
+  finds the most there is to cancel and proves it, an agent proposes it, a
+  person approves it, and it is booked as one chain or not at all. Every
+  party gets a statement with a receipt. New promises C1 to C7
+  ([invariants](docs/INVARIANTS.md#debts-around-loops)), and
+  `scripts/race-netting` races it against OR-tools and LEMON on twenty
+  days of real payments ([benchmarks](docs/BENCHMARKS.md#debts-around-loops)).
 - `extensions/duckdb` is a DuckDB extension that reads a journal, and
   the settled history beside it, where they lie: `laicai.journal`,
   `laicai.accounts`, `laicai.transfers` and `laicai.postings` are
