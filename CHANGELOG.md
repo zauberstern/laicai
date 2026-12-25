@@ -6,6 +6,14 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- A capital call or a fee that would complete a shape among the client's
+  payments of the last thirty days says so to its reviewers: `completes`
+  names the loop, the spread or the gathering and lists the payments that
+  make it. Such a proposal is approved with `"reviewed": true` or not at
+  all. The agent that proposed it is told nothing.
+- `laicai shapes --payments <file>` reads payments in order of time and
+  prints the shapes each one completes among those before it. `--figures`
+  prints whole numbers for every payment instead, to train a model on.
 - `extensions/duckdb` is a DuckDB extension that reads a journal, and
   the settled history beside it, where they lie: `laicai.journal`,
   `laicai.accounts`, `laicai.transfers` and `laicai.postings` are

@@ -79,6 +79,14 @@ refuses an approval of untrusted-steered work unless the reviewer states
 they reviewed it. The signed log then records who posted, who declined,
 and whose approval the policy denied.
 
+**A payment that fits a pattern.** Each payment can be in order and the
+series of them not. The reviewers of a call or a fee are shown the loop,
+the spread or the gathering it would complete among the client's own
+payments of thirty days. It is an observation and not a finding, and it
+stays from the agent, who might tell the client. Whoever waits longer than
+that, or goes through accounts the client has nothing to do with, is not
+seen.
+
 **Rewriting history.** Every head commits to everything before it; any
 two heads have a consistency proof; `laicai verify-log` replays the
 archive and catches a single flipped bit.

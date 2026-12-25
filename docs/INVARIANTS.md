@@ -192,6 +192,44 @@ would, each with the grant and the policy deciding; refused one, it is
 refused.
 `sim`: `the_first_screen_is_its_parts_side_by_side_and_no_more_than_them`
 
+**P8. A reviewer is told which shapes a payment would complete, and an
+agent never is.**\* Before a capital call or a fee goes to its reviewers,
+the gateway lays out the client's own booked payments of the last thirty
+days and looks for three shapes that the new payment would be the last
+part of: money that comes back to where it started, one source that
+reaches the same account by several ways, and several smaller payments in
+that this one passes on. The reviewers are shown the payments that make
+the shape. Nothing is refused for it and nobody is accused of anything:
+the approval has to say that they looked. Neither the answer to a
+proposal nor a refusal tells the agent that there is a shape or that there
+is none. What was found is kept with the proposal. Later bookings and a
+restart do not change it. Only the client's own payments are looked at, so
+a loop through accounts of others that never touches the client's
+statements is not seen.
+`sim`: `a_reviewer_sees_which_payments_a_shape_is_made_of`,
+`money_that_would_come_back_to_a_stranger_is_a_loop`,
+`a_holding_that_calls_again_what_it_sent_back_is_not_a_loop`,
+`one_source_through_both_banks_to_one_account_is_a_spread`,
+`a_booked_call_is_one_of_the_payments_and_a_declined_one_is_not`,
+`payments_long_before_the_latest_make_no_shape`,
+`the_agent_is_told_nothing_of_a_shape`,
+`a_payment_that_completes_a_shape_is_approved_as_reviewed_or_not_at_all`,
+`what_was_found_stays_when_later_payments_are_booked` · `sim`
+
+**P8a. Shapes are counted, not estimated, and only from what came
+before.** For every payment, loops of up to eight payments, spreads and
+gatherings are those an exhaustive search of the window finds. The work
+for one payment is bounded, and where the bound was met the answer says
+so: what it counts is there, and there may be more. A payment dated
+before the last one is refused.
+`lens`: `every_answer_is_the_one_the_rules_told_plainly_give`,
+`a_short_answer_says_so_and_never_too_much`,
+`a_busy_account_costs_no_more_than_the_rules_allow_and_the_answer_says_so`,
+`what_is_too_much_to_forget_at_once_is_said_and_forgotten_in_time`,
+`a_payment_from_before_the_last_is_not_taken`, `asking_adds_nothing` ·
+`laicai`: `a_payment_that_closes_a_loop_is_printed_with_the_lines_that_make_it`,
+`a_line_that_cannot_be_read_is_named_and_nothing_after_it_is_answered`
+
 ## Isolation
 
 **I1. Value never crosses cells.**

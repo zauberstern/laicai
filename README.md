@@ -159,6 +159,10 @@ direction has its own file format.
 - **Returns nobody can look up.** An internal rate of return is given as
   two bounds a few billionths apart with the true rate between them.
   When two rates fit the cash flows, laicai names neither.
+- **Money that goes round.** Before a payment is approved, its reviewer
+  sees whether it would close a loop, reunite what one source spread out,
+  or pass on what several small payments brought in, with the payments
+  that make the shape. It accuses nobody and decides nothing.
 - **One page.** `overview` is the first screen of a client portal in one
   call: worth, where it is, what it is in, and what is about to be asked
   for. It shows nothing its parts would not.

@@ -114,6 +114,48 @@ decline. `pay_to` takes
 IBANs; a holding paid by account and routing number has none to list,
 and its calls always take two.
 
+Under `completes` a reviewer finds the shapes a call or a fee would be the
+last part of, among the client's payments of the last thirty days:
+
+```json
+"completes": { "all_payments_read": true, "shapes": [ {
+  "shape": "gathering",
+  "says": "this is covered by several smaller payments that came in just before",
+  "payments": [
+    { "date": "2026-04-27", "amount": "900.00", "currency": "EUR",
+      "from": "Mieter Nord", "to": "Familie Adler" }, … ] } ] }
+```
+
+A `loop` is money that would come back to where it started, a `spread` one
+source that reaches the same account by several ways. Most of them have
+good reasons, so it is there to be read: the approval has to carry
+`"reviewed": true`, and nothing else changes. The agent is not told, and
+it is better not to tell it: it talks to the client.
+`"all_payments_read": false` means that there were too many payments to
+read them all, and there may be more.
+
+## A bank's payments
+
+Whoever has both ends of every payment can ask about all of them. The file
+is in order of time, in seconds or any other whole unit, with amounts in
+whole minor units:
+
+```sh
+$ cat payments.csv
+time,from,to,currency,amount
+1,A,B,EUR,900
+2,B,C,EUR,890
+3,C,A,EUR,880
+$ laicai shapes --payments payments.csv --within 604800
+{"line":4,"loops":{"3":1},"spreads":0,"shapes":[{"shape":"loop","lines":[2,3]}],"whole":true}
+```
+
+`--within` is how far back to look (a day of seconds unless told
+otherwise), `--spread-within` the same for spreads, `--longest-loop` from 2
+to 8 (6), `--steps` how many earlier payments may be read for each shape
+(20,000). `"whole":false` says that this was not enough. `--figures` prints
+a row of counts for every payment, for whoever trains a model on them.
+
 ## Other vendors' servers
 
 Other servers your agent uses can sit behind the same log:
