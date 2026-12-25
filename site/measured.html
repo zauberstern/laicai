@@ -74,11 +74,26 @@
   </div>
 </section>
 
+<section>
+  <div class="narrow">
+    <h2>Five more records</h2>
+    <p>One record is one exchange. So the race was run again on five more, each from another party, picked before anything was run and all reported whatever they showed: every order and cancellation <a href="https://doi.org/10.5281/zenodo.18184441">sent to Hyperliquid</a> for bitcoin, ether and solana on two mornings of December 2025; <a href="https://huggingface.co/datasets/Hydromancer/hyperliquid-reservoir">Hyperliquid's fills</a> on eleven venues; <a href="https://huggingface.co/datasets/TrevorJS/kalshi-trades">Kalshi's trades</a> since 2021; and <a href="https://huggingface.co/datasets/ieshuaganocry/polymarket-onchain-trades">a second party's record</a> of Polymarket, six months further on; and <a href="https://huggingface.co/datasets/TimeSeventeen/Polymarket-v2">the record of Polymarket's second exchange</a>, from April to December 2026. 197 days and sessions, 368 million orders, and no two engines disagreed on a trade.</p>
+  </div>
+  <figure>
+    <img src="bench/race-market-l4.svg" width="720" height="388" alt="Orders a second over 66.0 million real orders and cancellations sent to Hyperliquid. Matching only: laicai's order book 15.9 million; lobster 1.3 million; orderbook-rs 783 thousand. Matching and settling: laicai with four writers 2.7 million; exchange-core 2.0 million; exchange-core configured for latency 1.9 million; laicai with one writer 1.4 million.">
+  </figure>
+  <div class="narrow">
+    <p>The order book alone is never less than 12 times either of the two other Rust books over a record, and ahead on every day either of them finished: 268 days and sessions over the six records. lobster ran out of memory on thirteen of the largest and did not finish eleven of Hyperliquid's in the three minutes it was given for each; laicai's order book took seven seconds for all eleven.</p>
+    <p>On the real orders, where one order in 250 trades and the rest wait and are cancelled, the settled market with four writers is 1.39 times exchange-core (1.33 to 1.45) and ahead in all fourteen sessions. That is the flow it was built for: an order that waits is one reservation, and a cancellation is its release. On Polymarket's second exchange, eighteen days of fills, it is 1.25 times (1.15 to 1.38) and ahead on seventeen.</p>
+  </div>
+</section>
+
 <section class="lost">
   <div class="narrow">
     <h2>Where the market loses</h2>
     <p>Give laicai one writer on one core and it does two fifths of what exchange-core does over those 71 days, and a third on the largest. The book writes down every transfer and keeps it, nine gigabytes for one busy day. exchange-core keeps balances.</p>
     <p>Two things flatter laicai in the figures above. A Java engine starts cold, so on a day of a few thousand orders exchange-core loses by five times or fifty for that reason alone; that is why one writer "wins" 57 days and still takes twice the time. And the lead of four writers narrows as days grow: 3.5 times in 2024, 2.8 in 2025, and 1.1 over the eight days of 2026 that hold most of the orders. On the two largest, raced thirteen times each, it is 1.17 and 1.21, still clear of chance.</p>
+    <p>And the lead over exchange-core is a lead on that record and on real order flow, not everywhere. On fills from three of the other records four writers are level with it: 1.00 on another party's fuller record of Polymarket in 2026, 1.07 on Kalshi's large days, 0.93 on Hyperliquid's, each with an interval that holds a tie. On the largest days they are behind, and on Hyperliquid's own perpetuals they do seven tenths of its work, because a few contracts are most of a day there and four writers share the work by contract.</p>
     <p>Four writers are four books, so a trader's cash in one instrument is not their cash in another. exchange-core holds one balance across all of them.</p>
   </div>
 </section>
@@ -160,7 +175,7 @@
     <li>They are not laicai against wealth platforms. Those are closed, and nobody publishes a number that can be rerun. These are the open engines such platforms are built on.</li>
     <li>The databases are general and laicai is not. A database that did only this would do it as fast. What laicai adds is that the arithmetic is exact and the checks are not optional.</li>
     <li>The clients are invented. The funds and the payments are not. Only totals of the payments are kept, no address and no transfer.</li>
-    <li>The trades are real and are not ours to hand out. The record is licensed for use that is not commercial; only timings and a digest of each day's trades are kept here, no row and no wallet. The orders are rebuilt from fills, so nothing here waits long or is cancelled; a flow with cancels was raced too, and is in the notes.</li>
+    <li>The trades are real and are not ours to hand out. The record is licensed for use that is not commercial; only timings and a digest of each day's trades are kept here, no row and no wallet. Where a record has only fills, the orders are rebuilt from them, so nothing waits long or is cancelled; the record of Hyperliquid's orders has real orders and real cancellations, replayed against a book that starts empty, so its trades are the replay's and not that morning's. Kalshi names no trader, so its traders are invented.</li>
   </ul>
   <h2>Run it</h2>
 <pre><code>git clone https://github.com/zauberstern/laicai &amp;&amp; cd laicai
@@ -175,7 +190,7 @@ scripts/race-market/run.py days/*.ops --out wide.jsonl &amp;&amp; scripts/race-m
 
 <footer>
   <img src="assets/brand/mark-256.png" width="40" height="40" alt="">
-  <p>© 2026 Kartik (<a href="https://github.com/zauberstern">zauberstern</a>). Licensed under the <a href="https://github.com/zauberstern/laicai/blob/main/LICENSE">Apache License 2.0</a>. Data: SEC Form N-PORT (public domain); trades from Polymarket-v1 by TimeSeventeen (CC BY-NC 4.0), none of them reproduced here.</p>
+  <p>© 2026 Kartik (<a href="https://github.com/zauberstern">zauberstern</a>). Licensed under the <a href="https://github.com/zauberstern/laicai/blob/main/LICENSE">Apache License 2.0</a>. Data: SEC Form N-PORT (public domain); trades from Polymarket-v1 and Polymarket-v2 by TimeSeventeen (CC BY-NC 4.0); "An Open Book" by Albers, Cucuringu, Howison and Shestopaloff, hyperliquid-reservoir by Hydromancer, kalshi-trades by TrevorJS and polymarket-onchain-trades by ieshuaganocry (each CC BY 4.0). None of them reproduced here.</p>
 </footer>
 
 </body>

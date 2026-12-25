@@ -42,9 +42,12 @@ order is placed as it was filled, then the taker's one order takes them
 all, so there is a trade for every row and nothing ever waits long or is
 cancelled. The traders are the real wallets, as numbers.
 
-The same file reads three more records of fills, told apart by their
+The same file reads four more records of fills, told apart by their
 columns, and for each of them the method is the one above:
 
+- `TimeSeventeen/Polymarket-v2` (CC BY-NC 4.0, gated), at revision
+  `726625334dbbb94410dda5bbae90195f8bee4659`: the same two layers for
+  Polymarket's second exchange, from April 2026.
 - `ieshuaganocry/polymarket-onchain-trades` (CC BY 4.0), at revision
   `fe905c1dc9b62a4ac9a7e22929940beb2114a2b1`: all of Polymarket's fills
   through October 2026, from another party's node.
