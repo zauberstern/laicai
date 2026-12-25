@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::journal::open_appendable;
+use crate::journal::{open_appendable, sync_dir};
 
 /// A directory of files that only grow.
 ///
@@ -40,6 +41,8 @@ pub trait Disk: Send + Sync {
 #[derive(Debug)]
 pub struct FileDisk {
     dir: PathBuf,
+    /// Whether the directory's own name would outlive a power cut.
+    listed: AtomicBool,
     open: Mutex<BTreeMap<String, Arc<File>>>,
 }
 
@@ -47,13 +50,9 @@ impl FileDisk {
     /// Opens a directory, creating it if need be.
     pub fn open(dir: &Path) -> io::Result<FileDisk> {
         std::fs::create_dir_all(dir)?;
-        // The directory's own name has to outlive a power cut too.
-        let within = dir.canonicalize()?;
-        if let Some(parent) = within.parent() {
-            sync_dir(parent)?;
-        }
         Ok(FileDisk {
-            dir: within,
+            dir: dir.canonicalize()?,
+            listed: AtomicBool::new(false),
             open: Mutex::default(),
         })
     }
@@ -113,6 +112,12 @@ impl Disk for FileDisk {
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        // Nothing here counts before it is renamed, so this is soon enough
+        // for the directory itself, and whoever only reads need not wait.
+        if !self.listed.load(Ordering::Acquire) {
+            self.dir.parent().map_or(Ok(()), sync_dir)?;
+            self.listed.store(true, Ordering::Release);
+        }
         self.held().retain(|name, _| name != from && name != to);
         std::fs::rename(self.dir.join(from), self.dir.join(to))?;
         sync_dir(&self.dir)
@@ -122,15 +127,6 @@ impl Disk for FileDisk {
         self.held().remove(name);
         std::fs::remove_file(self.dir.join(name))
     }
-}
-
-/// Only Unix lets a directory be opened and synced.
-fn sync_dir(dir: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    File::open(dir)?.sync_all()?;
-    #[cfg(not(unix))]
-    let _ = dir;
-    Ok(())
 }
 
 #[cfg(unix)]
@@ -278,5 +274,23 @@ impl Disk for MemDisk {
         disk.files.remove(name);
         disk.synced.remove(name);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_directorys_name_is_durable_before_what_is_in_it_counts() {
+        let name = format!("laicai-disk-name-{}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let disk = FileDisk::open(&path).unwrap();
+        disk.append("one", b"something").unwrap();
+        disk.sync("one").unwrap();
+        assert!(!disk.listed.load(Ordering::Acquire));
+        disk.rename("one", "other").unwrap();
+        assert!(disk.listed.load(Ordering::Acquire));
+        std::fs::remove_dir_all(path).unwrap();
     }
 }

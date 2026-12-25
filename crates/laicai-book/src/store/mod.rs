@@ -24,7 +24,6 @@
 //! moved away, and the next start builds another.
 
 use std::io;
-use std::num::NonZero;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
@@ -32,8 +31,9 @@ use laicai_core::{Digest, TransferId};
 
 use crate::book::{Book, Held};
 use crate::journal::Mark;
-use crate::model::Transfer;
+use crate::model::{Account, Transfer};
 use crate::stretch::Settled;
+use crate::table::cores;
 use cache::Cache;
 use checkpoint::{Begin, Checkpoint};
 use disk::Disk;
@@ -41,10 +41,10 @@ use run::{Direct, Job, Merged, Run, Table};
 use tree::{Cursor, Filter, Page, Pages, Sweep};
 
 mod cache;
-mod checkpoint;
+pub(crate) mod checkpoint;
 pub mod disk;
 pub(crate) mod run;
-mod tree;
+pub(crate) mod tree;
 
 /// Why history could not be read or written.
 #[derive(Debug)]
@@ -238,6 +238,8 @@ pub(crate) struct Store {
     unwanted: Vec<u64>,
     removing: Option<JoinHandle<io::Result<()>>>,
     poisoned: bool,
+    /// See [`Checkpoint::most`].
+    most: u128,
 }
 
 /// What a directory with a checkpoint in it holds.
@@ -283,7 +285,7 @@ impl Store {
         let begin = Checkpoint::read(&*disk)?;
         let outdated = matches!(begin, Begin::Outdated);
         let (mut history, mut changed) = ([const { Vec::new() }; 2], Vec::new());
-        let mut next = 0;
+        let (mut next, mut most) = (0, 0);
         let mut book = None;
         if let Begin::At(checkpoint, digest) = begin {
             for run in checkpoint
@@ -303,9 +305,8 @@ impl Store {
             }
             history = checkpoint.history;
             changed = checkpoint.accounts;
-            next = checkpoint.next;
-            let cores = std::thread::available_parallelism().map_or(1, NonZero::get);
-            let readers = if sizes.threads { cores } else { 1 };
+            (next, most) = (checkpoint.next, checkpoint.most);
+            let readers = if sizes.threads { cores() } else { 1 };
             let accounts = run::accounts(&changed, readers, &*disk, Held::from)?;
             let was = Book::restored(
                 &accounts,
@@ -358,6 +359,7 @@ impl Store {
             unwanted: Vec::new(),
             removing: None,
             poisoned: false,
+            most,
         };
         Ok((store, book, outdated))
     }
@@ -410,6 +412,8 @@ impl Store {
             self.advance_flush(book, u64::MAX)?;
             book.freeze();
             let stretch = book.frozen().expect("just now").segment.clone();
+            let greatest = stretch.accounts.iter().map(Account::greatest).max();
+            self.most = self.most.max(greatest.unwrap_or_default());
             let tables = [Table::Transfers, Table::Movements, Table::Accounts];
             let parts = tables.map(|part| {
                 let job = Job::frozen(self.number(), stretch.clone(), part);
@@ -461,6 +465,7 @@ impl Store {
             mark,
             clock: frozen.clock,
             recorded: frozen.segment.recorded(),
+            most: self.most,
             next: self.next,
             open: frozen.open.clone(),
             history: self.history.each_ref().map(|levels| levels.runs.clone()),
@@ -596,37 +601,9 @@ impl Store {
     }
 
     /// The settled transfers among `ids`.
-    pub(crate) fn find(&self, mut ids: Vec<TransferId>) -> Result<Vec<Settled>, StoreError> {
-        ids.sort_unstable();
-        ids.dedup();
-        let mut found = Vec::new();
-        let Some((least, greatest)) = ids.first().copied().zip(ids.last().copied()) else {
-            return Ok(found);
-        };
-        for run in self.history[0].newest_first() {
-            if greatest.0 < run.least || run.greatest < least.0 {
-                continue;
-            }
-            let pages = Cached {
-                store: self,
-                run: run.id,
-            };
-            let mut filter = Filter::new(run::ID, run.filter);
-            let mut cursor = Table::Transfers.cursor(run, Sweep::Some);
-            for id in &ids {
-                let within = run.least <= id.0 && id.0 <= run.greatest;
-                if !within || !filter.may_hold(&id.0.to_be_bytes(), &pages)? {
-                    continue;
-                }
-                cursor.at_most(&[id.0], &pages)?;
-                if let Some(row) = cursor.row()
-                    && row[0] == id.0
-                {
-                    found.push(run::settled(row));
-                }
-            }
-        }
-        Ok(found)
+    pub(crate) fn find(&self, ids: Vec<TransferId>) -> Result<Vec<Settled>, StoreError> {
+        let pages = |run| Cached { store: self, run };
+        find(self.history[0].newest_first(), ids, pages)
     }
 
     /// An account's movements that are on the disk, newest first. `link` is
@@ -672,6 +649,41 @@ impl Store {
     pub(crate) fn shape(&self) -> Vec<usize> {
         self.history[0].runs.iter().map(Vec::len).collect()
     }
+}
+
+/// The settled transfers among `ids` that are in `runs`.
+pub(crate) fn find<'a, P: Pages>(
+    runs: impl Iterator<Item = &'a Run>,
+    mut ids: Vec<TransferId>,
+    pages: impl Fn(u64) -> P,
+) -> Result<Vec<Settled>, StoreError> {
+    ids.sort_unstable();
+    ids.dedup();
+    let mut found = Vec::new();
+    let Some((least, greatest)) = ids.first().copied().zip(ids.last().copied()) else {
+        return Ok(found);
+    };
+    for run in runs {
+        if greatest.0 < run.least || run.greatest < least.0 {
+            continue;
+        }
+        let pages = pages(run.id);
+        let mut filter = Filter::new(run::ID, run.filter);
+        let mut cursor = Table::Transfers.cursor(run, Sweep::Some);
+        for id in &ids {
+            let within = run.least <= id.0 && id.0 <= run.greatest;
+            if !within || !filter.may_hold(&id.0.to_be_bytes(), &pages)? {
+                continue;
+            }
+            cursor.at_most(&[id.0], &pages)?;
+            if let Some(row) = cursor.row()
+                && row[0] == id.0
+            {
+                found.push(run::settled(row));
+            }
+        }
+    }
+    Ok(found)
 }
 
 impl Drop for Store {

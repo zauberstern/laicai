@@ -11,8 +11,9 @@
 //! row has a number, so whoever has found it once need not look again.
 
 use std::hash::{BuildHasher, RandomState};
+use std::num::NonZero;
 use std::ops::{Index as At, IndexMut as AtMut};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 /// Rows in a block, once there are that many.
 const BLOCK: usize = 1 << 12;
@@ -140,6 +141,13 @@ impl<T> AtMut<usize> for Rows<T> {
         let (block, place) = located(at);
         &mut self.blocks[block][place]
     }
+}
+
+/// How many threads can run at a time. Asking takes a while, and the answer
+/// stays the same.
+pub(crate) fn cores() -> usize {
+    static CORES: OnceLock<usize> = OnceLock::new();
+    *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, NonZero::get))
 }
 
 /// `f` of every one of `items`, in order, worked out by as many as `hands`

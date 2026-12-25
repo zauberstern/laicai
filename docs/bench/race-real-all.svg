@@ -1,282 +1,282 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 412" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="230 of 252 comparisons won on real payments, 20 lost and 2 level. The middle one has laicai 8.2 times as fast. The lost ones are nearly all restarts, against SQLite.">
-<rect width="720" height="412" rx="6" fill="#F6F3EC"/>
-<text x="28.0" y="40.0" font-size="25" fill="#2B2724" text-anchor="start" font-weight="600">230 of 252 comparisons won</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 382" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="243 of 252 comparisons won on real payments, 8 lost and 1 level. The middle one has laicai 10 times as fast. Of the lost ones 8 are the first balance after a kill, against SQLite.">
+<rect width="720" height="382" rx="6" fill="#F6F3EC"/>
+<text x="28.0" y="40.0" font-size="25" fill="#2B2724" text-anchor="start" font-weight="600">243 of 252 comparisons won</text>
 <text x="28.0" y="67.0" font-size="17.5" fill="#6F6A63" text-anchor="start" font-weight="400">Each dot is laicai against another ledger, at one thing, on real payments.</text>
-<line x1="24.0" y1="325.6" x2="24.0" y2="331.6" stroke="#6F6A63"/>
-<line x1="108.0" y1="325.6" x2="108.0" y2="331.6" stroke="#6F6A63"/>
-<line x1="192.0" y1="325.6" x2="192.0" y2="331.6" stroke="#6F6A63"/>
-<line x1="276.0" y1="325.6" x2="276.0" y2="331.6" stroke="#6F6A63"/>
-<line x1="360.0" y1="325.6" x2="360.0" y2="331.6" stroke="#6F6A63"/>
-<line x1="444.0" y1="325.6" x2="444.0" y2="331.6" stroke="#6F6A63"/>
-<line x1="528.0" y1="325.6" x2="528.0" y2="331.6" stroke="#6F6A63"/>
-<line x1="612.0" y1="325.6" x2="612.0" y2="331.6" stroke="#6F6A63"/>
-<line x1="696.0" y1="325.6" x2="696.0" y2="331.6" stroke="#6F6A63"/>
-<line x1="24.0" y1="325.6" x2="696.0" y2="325.6" stroke="#E2DCCF" stroke-width="2"/>
-<line x1="360.0" y1="86" x2="360.0" y2="331.6" stroke="#2B2724" stroke-dasharray="2 4"/>
-<text x="108.0" y="353.6" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">1,000×</text>
-<text x="192.0" y="353.6" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">100×</text>
-<text x="276.0" y="353.6" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">10×</text>
-<text x="360.0" y="353.6" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">level</text>
-<text x="444.0" y="353.6" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">10×</text>
-<text x="528.0" y="353.6" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">100×</text>
-<text x="612.0" y="353.6" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">1,000×</text>
-<text x="24.0" y="385.6" font-size="18" fill="#2B2724" text-anchor="start" font-weight="400">← the other was faster</text>
-<text x="696.0" y="385.6" font-size="18" fill="#2B2724" text-anchor="end" font-weight="600">laicai was faster →</text>
-<circle cx="61.8" cy="319.6" r="3.8" fill="#0A8AA0"><title>back from a kill, full batches: laicai with history in memory against SQLite. laicai: 3,704 times slower</title></circle>
-<circle cx="112.2" cy="319.6" r="3.8" fill="#0A8AA0"><title>back from a kill, full batches: laicai with history in memory against SQLite, indexed. laicai: 1,000 times slower</title></circle>
-<circle cx="171.0" cy="319.6" r="3.8" fill="#0A8AA0"><title>back from a kill, full batches: laicai behind a socket against SQLite. laicai: 159 times slower</title></circle>
-<circle cx="179.4" cy="319.6" r="3.8" fill="#0A8AA0"><title>back from a kill, full batches: laicai with history on disk against SQLite. laicai: 154 times slower</title></circle>
-<circle cx="213.0" cy="319.6" r="3.8" fill="#0A8AA0"><title>back from a kill, batches of a hundred: laicai with history in memory against SQLite, indexed. laicai: 62 times slower</title></circle>
-<circle cx="213.0" cy="311.2" r="3.8" fill="#0A8AA0"><title>back from a kill, batches of a hundred: laicai with history in memory against SQLite. laicai: 56 times slower</title></circle>
-<circle cx="221.4" cy="319.6" r="3.8" fill="#0A8AA0"><title>back from a kill, full batches: laicai behind a socket against SQLite, indexed. laicai: 42 times slower</title></circle>
-<circle cx="221.4" cy="311.2" r="3.8" fill="#0A8AA0"><title>back from a kill, full batches: laicai with history on disk against SQLite, indexed. laicai: 40 times slower</title></circle>
-<circle cx="246.6" cy="319.6" r="3.8" fill="#0A8AA0"><title>back from a kill, batches of a hundred: laicai behind a socket against SQLite, indexed. laicai: 24 times slower</title></circle>
-<circle cx="246.6" cy="311.2" r="3.8" fill="#0A8AA0"><title>back from a kill, batches of a hundred: laicai with history on disk against SQLite, indexed. laicai: 21 times slower</title></circle>
-<circle cx="246.6" cy="302.8" r="3.8" fill="#0A8AA0"><title>back from a kill, batches of a hundred: laicai behind a socket against SQLite. laicai: 21 times slower</title></circle>
-<circle cx="255.0" cy="319.6" r="3.8" fill="#0A8AA0"><title>back from a kill, batches of a hundred: laicai with history on disk against SQLite. laicai: 18 times slower</title></circle>
-<circle cx="255.0" cy="311.2" r="3.8" fill="#0A8AA0"><title>back from a kill, one payment at a time: laicai behind a socket against SQLite, indexed. laicai: 17 times slower</title></circle>
-<circle cx="263.4" cy="319.6" r="3.8" fill="#0A8AA0"><title>back from a kill, one payment at a time: laicai with history in memory against SQLite, indexed. laicai: 16 times slower</title></circle>
-<circle cx="263.4" cy="311.2" r="3.8" fill="#0A8AA0"><title>back from a kill, one payment at a time: laicai with history on disk against SQLite, indexed. laicai: 13 times slower</title></circle>
-<circle cx="280.2" cy="319.6" r="3.8" fill="#0A8AA0"><title>back from a kill, one payment at a time: laicai behind a socket against SQLite. laicai: 10 times slower</title></circle>
-<circle cx="280.2" cy="311.2" r="3.8" fill="#0A8AA0"><title>back from a kill, one payment at a time: laicai with history in memory against SQLite. laicai: 9.1 times slower</title></circle>
-<circle cx="280.2" cy="302.8" r="3.8" fill="#0A8AA0"><title>back from a kill, one payment at a time: laicai with history on disk against SQLite. laicai: 8.3 times slower</title></circle>
-<circle cx="339.0" cy="319.6" r="3.8" fill="#0A8AA0"><title>an account's ten latest, one payment at a time: laicai behind a socket against SQLite, indexed. laicai: 1.8 times slower</title></circle>
-<circle cx="347.4" cy="319.6" r="3.8" fill="#0A8AA0"><title>an account's ten latest, batches of a hundred: laicai behind a socket against SQLite, indexed. laicai: 1.5 times slower</title></circle>
-<circle cx="364.2" cy="319.6" r="3.8" fill="#8D8A84"><title>the median batch, one payment at a time: laicai behind a socket against SQLite. laicai: level</title></circle>
-<circle cx="364.2" cy="311.2" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai behind a socket against SQLite. laicai: 1.1 times as fast</title></circle>
-<circle cx="364.2" cy="302.8" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai behind a socket against SQLite, indexed. laicai: 1.1 times as fast</title></circle>
-<circle cx="364.2" cy="294.4" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai behind a socket against SQLite, indexed. laicai: 1.2 times as fast</title></circle>
-<circle cx="372.6" cy="319.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai behind a socket against SQLite. laicai: 1.4 times as fast</title></circle>
-<circle cx="372.6" cy="311.2" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history on disk against SQLite. laicai: 1.5 times as fast</title></circle>
-<circle cx="372.6" cy="302.8" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history in memory against SQLite. laicai: 1.5 times as fast</title></circle>
-<circle cx="381.0" cy="319.6" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history on disk against SQLite. laicai: 1.6 times as fast</title></circle>
-<circle cx="381.0" cy="311.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai behind a socket against SQLite, indexed. laicai: 1.6 times as fast</title></circle>
-<circle cx="381.0" cy="302.8" r="3.8" fill="#8D8A84"><title>an account's ten latest, full batches: laicai behind a socket against SQLite, indexed. laicai: level</title></circle>
-<circle cx="381.0" cy="294.4" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history in memory against SQLite. laicai: 1.7 times as fast</title></circle>
-<circle cx="381.0" cy="286.0" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history on disk against SQLite, indexed. laicai: 1.7 times as fast</title></circle>
-<circle cx="381.0" cy="277.6" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history in memory against SQLite, indexed. laicai: 1.8 times as fast</title></circle>
-<circle cx="381.0" cy="269.2" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history on disk against SQLite, indexed. laicai: 1.9 times as fast</title></circle>
-<circle cx="381.0" cy="260.8" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history in memory against SQLite, indexed. laicai: 1.9 times as fast</title></circle>
-<circle cx="381.0" cy="252.4" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history in memory against SQLite. laicai: 2.0 times as fast</title></circle>
-<circle cx="389.4" cy="319.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history on disk against SQLite. laicai: 2.1 times as fast</title></circle>
-<circle cx="389.4" cy="311.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history in memory against SQLite, indexed. laicai: 2.3 times as fast</title></circle>
-<circle cx="389.4" cy="302.8" r="3.8" fill="#B8693F"><title>back from a kill, full batches: laicai with history in memory against PostgreSQL. laicai: 2.3 times as fast</title></circle>
-<circle cx="389.4" cy="294.4" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history on disk against SQLite, indexed. laicai: 2.4 times as fast</title></circle>
-<circle cx="397.8" cy="319.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai behind a socket against TigerBeetle. laicai: 2.6 times as fast</title></circle>
-<circle cx="397.8" cy="311.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history on disk against TigerBeetle. laicai: 2.6 times as fast</title></circle>
-<circle cx="397.8" cy="302.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai behind a socket against PostgreSQL. laicai: 2.7 times as fast</title></circle>
-<circle cx="397.8" cy="294.4" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai behind a socket against PostgreSQL, indexed. laicai: 2.8 times as fast</title></circle>
-<circle cx="397.8" cy="286.0" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai behind a socket against PostgreSQL, indexed. laicai: 2.8 times as fast</title></circle>
-<circle cx="397.8" cy="277.6" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai behind a socket against PostgreSQL, indexed. laicai: 2.9 times as fast</title></circle>
-<circle cx="397.8" cy="269.2" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai behind a socket against PostgreSQL. laicai: 2.9 times as fast</title></circle>
-<circle cx="397.8" cy="260.8" r="3.8" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai behind a socket against PostgreSQL, indexed. laicai: 2.9 times as fast</title></circle>
-<circle cx="397.8" cy="252.4" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai behind a socket against PostgreSQL. laicai: 3.0 times as fast</title></circle>
-<circle cx="397.8" cy="244.0" r="3.8" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai behind a socket against PostgreSQL, indexed. laicai: 3.0 times as fast</title></circle>
-<circle cx="397.8" cy="235.6" r="3.8" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history on disk against SQLite, indexed. laicai: 3.1 times as fast</title></circle>
-<circle cx="397.8" cy="227.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai behind a socket against PostgreSQL. laicai: 3.1 times as fast</title></circle>
-<circle cx="406.2" cy="319.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history on disk against PostgreSQL. laicai: 3.3 times as fast</title></circle>
-<circle cx="406.2" cy="311.2" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai behind a socket against SQLite. laicai: 3.4 times as fast</title></circle>
-<circle cx="406.2" cy="302.8" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai behind a socket against SQLite. laicai: 3.4 times as fast</title></circle>
-<circle cx="406.2" cy="294.4" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai behind a socket against SQLite. laicai: 3.5 times as fast</title></circle>
-<circle cx="406.2" cy="286.0" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai behind a socket against TigerBeetle. laicai: 3.5 times as fast</title></circle>
-<circle cx="406.2" cy="277.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai behind a socket against PostgreSQL. laicai: 3.5 times as fast</title></circle>
-<circle cx="406.2" cy="269.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history on disk against SQLite. laicai: 3.5 times as fast</title></circle>
-<circle cx="406.2" cy="260.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history on disk against PostgreSQL. laicai: 3.5 times as fast</title></circle>
-<circle cx="406.2" cy="252.4" r="3.8" fill="#B8693F"><title>back from a kill, full batches: laicai with history in memory against TigerBeetle. laicai: 3.6 times as fast</title></circle>
-<circle cx="406.2" cy="244.0" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history in memory against PostgreSQL. laicai: 3.7 times as fast</title></circle>
-<circle cx="406.2" cy="235.6" r="3.8" fill="#B8693F"><title>back from a kill, full batches: laicai with history in memory against TigerBeetle, 4 clients. laicai: 3.9 times as fast</title></circle>
-<circle cx="406.2" cy="227.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history in memory against PostgreSQL, indexed. laicai: 3.9 times as fast</title></circle>
-<circle cx="406.2" cy="218.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history on disk against PostgreSQL. laicai: 4.0 times as fast</title></circle>
-<circle cx="406.2" cy="210.4" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai behind a socket against TigerBeetle. laicai: 4.0 times as fast</title></circle>
-<circle cx="414.6" cy="319.6" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai behind a socket against TigerBeetle, 4 clients. laicai: 4.0 times as fast</title></circle>
-<circle cx="414.6" cy="311.2" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai behind a socket against TigerBeetle. laicai: 4.0 times as fast</title></circle>
-<circle cx="414.6" cy="302.8" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai behind a socket against TigerBeetle, 4 clients. laicai: 4.1 times as fast</title></circle>
-<circle cx="414.6" cy="294.4" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai with history on disk against TigerBeetle. laicai: 4.1 times as fast</title></circle>
-<circle cx="414.6" cy="286.0" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history on disk against PostgreSQL, indexed. laicai: 4.2 times as fast</title></circle>
-<circle cx="414.6" cy="277.6" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai behind a socket against TigerBeetle. laicai: 4.2 times as fast</title></circle>
-<circle cx="414.6" cy="269.2" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history in memory against SQLite. laicai: 4.2 times as fast</title></circle>
-<circle cx="414.6" cy="260.8" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai with history on disk against TigerBeetle, 4 clients. laicai: 4.2 times as fast</title></circle>
-<circle cx="414.6" cy="252.4" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history on disk against SQLite. laicai: 4.3 times as fast</title></circle>
-<circle cx="414.6" cy="244.0" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history on disk against PostgreSQL, indexed. laicai: 4.3 times as fast</title></circle>
-<circle cx="414.6" cy="235.6" r="3.8" fill="#B8693F"><title>back from a kill, batches of a hundred: laicai with history in memory against PostgreSQL. laicai: 4.3 times as fast</title></circle>
-<circle cx="414.6" cy="227.2" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history on disk against PostgreSQL, indexed. laicai: 4.3 times as fast</title></circle>
-<circle cx="414.6" cy="218.8" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history on disk against PostgreSQL. laicai: 4.3 times as fast</title></circle>
-<circle cx="414.6" cy="210.4" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history in memory against PostgreSQL, indexed. laicai: 4.4 times as fast</title></circle>
-<circle cx="414.6" cy="202.0" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history on disk against SQLite. laicai: 4.4 times as fast</title></circle>
-<circle cx="414.6" cy="193.6" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history in memory against PostgreSQL, indexed. laicai: 4.4 times as fast</title></circle>
-<circle cx="414.6" cy="185.2" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history in memory against PostgreSQL. laicai: 4.5 times as fast</title></circle>
-<circle cx="414.6" cy="176.8" r="3.8" fill="#B8693F"><title>back from a kill, full batches: laicai with history in memory against PostgreSQL, indexed. laicai: 4.5 times as fast</title></circle>
-<circle cx="414.6" cy="168.4" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history on disk against PostgreSQL. laicai: 4.5 times as fast</title></circle>
-<circle cx="414.6" cy="160.0" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history in memory against PostgreSQL. laicai: 4.6 times as fast</title></circle>
-<circle cx="414.6" cy="151.6" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai behind a socket against TigerBeetle. laicai: 4.6 times as fast</title></circle>
-<circle cx="414.6" cy="143.2" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history in memory against SQLite. laicai: 4.7 times as fast</title></circle>
-<circle cx="414.6" cy="134.8" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai with history on disk against TigerBeetle. laicai: 4.8 times as fast</title></circle>
-<circle cx="423.0" cy="319.6" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history in memory against TigerBeetle. laicai: 5.0 times as fast</title></circle>
-<circle cx="423.0" cy="311.2" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai with history in memory against TigerBeetle. laicai: 5.1 times as fast</title></circle>
-<circle cx="423.0" cy="302.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai behind a socket against PostgreSQL, indexed. laicai: 5.2 times as fast</title></circle>
-<circle cx="423.0" cy="294.4" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai behind a socket against SQLite. laicai: 5.2 times as fast</title></circle>
-<circle cx="423.0" cy="286.0" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history on disk against TigerBeetle. laicai: 5.2 times as fast</title></circle>
-<circle cx="423.0" cy="277.6" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai with history in memory against TigerBeetle. laicai: 5.3 times as fast</title></circle>
-<circle cx="423.0" cy="269.2" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history on disk against TigerBeetle. laicai: 5.3 times as fast</title></circle>
-<circle cx="423.0" cy="260.8" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history in memory against TigerBeetle. laicai: 5.3 times as fast</title></circle>
-<circle cx="423.0" cy="252.4" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai with history in memory against TigerBeetle, 4 clients. laicai: 5.4 times as fast</title></circle>
-<circle cx="423.0" cy="244.0" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history on disk against PostgreSQL, indexed. laicai: 5.5 times as fast</title></circle>
-<circle cx="423.0" cy="235.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history on disk against SQLite. laicai: 5.5 times as fast</title></circle>
-<circle cx="423.0" cy="227.2" r="3.8" fill="#B8693F"><title>back from a kill, batches of a hundred: laicai with history in memory against PostgreSQL, indexed. laicai: 6.0 times as fast</title></circle>
-<circle cx="423.0" cy="218.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history in memory against TigerBeetle. laicai: 6.0 times as fast</title></circle>
-<circle cx="423.0" cy="210.4" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history on disk against TigerBeetle, 4 clients. laicai: 6.1 times as fast</title></circle>
-<circle cx="423.0" cy="202.0" r="3.8" fill="#B8693F"><title>back from a kill, one payment at a time: laicai behind a socket against PostgreSQL, indexed. laicai: 6.1 times as fast</title></circle>
-<circle cx="423.0" cy="193.6" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai behind a socket against PostgreSQL. laicai: 6.2 times as fast</title></circle>
-<circle cx="423.0" cy="185.2" r="3.8" fill="#B8693F"><title>an account's ten latest, full batches: laicai behind a socket against PostgreSQL, indexed. laicai: 6.2 times as fast</title></circle>
-<circle cx="423.0" cy="176.8" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history in memory against TigerBeetle, 4 clients. laicai: 6.3 times as fast</title></circle>
-<circle cx="431.4" cy="319.6" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history on disk against TigerBeetle. laicai: 6.3 times as fast</title></circle>
-<circle cx="431.4" cy="311.2" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai behind a socket against SQLite. laicai: 6.4 times as fast</title></circle>
-<circle cx="431.4" cy="302.8" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai with history on disk against PostgreSQL. laicai: 6.4 times as fast</title></circle>
-<circle cx="431.4" cy="294.4" r="3.8" fill="#B8693F"><title>back from a kill, one payment at a time: laicai behind a socket against PostgreSQL. laicai: 6.5 times as fast</title></circle>
-<circle cx="431.4" cy="286.0" r="3.8" fill="#B8693F"><title>back from a kill, one payment at a time: laicai with history in memory against PostgreSQL, indexed. laicai: 6.5 times as fast</title></circle>
-<circle cx="431.4" cy="277.6" r="3.8" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history in memory against TigerBeetle. laicai: 6.5 times as fast</title></circle>
-<circle cx="431.4" cy="269.2" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai with history on disk against SQLite. laicai: 6.7 times as fast</title></circle>
-<circle cx="431.4" cy="260.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai behind a socket against PostgreSQL, indexed. laicai: 6.8 times as fast</title></circle>
-<circle cx="431.4" cy="252.4" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history on disk against PostgreSQL, indexed. laicai: 6.8 times as fast</title></circle>
-<circle cx="431.4" cy="244.0" r="3.8" fill="#B8693F"><title>back from a kill, one payment at a time: laicai with history in memory against PostgreSQL. laicai: 6.9 times as fast</title></circle>
-<circle cx="431.4" cy="235.6" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai behind a socket against PostgreSQL. laicai: 6.9 times as fast</title></circle>
-<circle cx="431.4" cy="227.2" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai behind a socket against PostgreSQL. laicai: 7.6 times as fast</title></circle>
-<circle cx="431.4" cy="218.8" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai behind a socket against PostgreSQL. laicai: 7.6 times as fast</title></circle>
-<circle cx="431.4" cy="210.4" r="3.8" fill="#B8693F"><title>back from a kill, one payment at a time: laicai with history on disk against PostgreSQL, indexed. laicai: 7.6 times as fast</title></circle>
-<circle cx="431.4" cy="202.0" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai with history on disk against PostgreSQL. laicai: 7.9 times as fast</title></circle>
-<circle cx="431.4" cy="193.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history in memory against SQLite. laicai: 7.9 times as fast</title></circle>
-<circle cx="431.4" cy="185.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history in memory against PostgreSQL. laicai: 7.9 times as fast</title></circle>
-<circle cx="439.8" cy="319.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history in memory against PostgreSQL. laicai: 8.0 times as fast</title></circle>
-<circle cx="439.8" cy="311.2" r="3.8" fill="#B8693F"><title>back from a kill, one payment at a time: laicai with history on disk against PostgreSQL. laicai: 8.0 times as fast</title></circle>
-<circle cx="439.8" cy="302.8" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai with history in memory against PostgreSQL. laicai: 8.3 times as fast</title></circle>
-<circle cx="439.8" cy="294.4" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai with history in memory against PostgreSQL. laicai: 8.3 times as fast</title></circle>
-<circle cx="439.8" cy="286.0" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai behind a socket against SQLite. laicai: 8.5 times as fast</title></circle>
-<circle cx="439.8" cy="277.6" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai with history in memory against SQLite. laicai: 8.6 times as fast</title></circle>
-<circle cx="439.8" cy="269.2" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history on disk against PostgreSQL. laicai: 8.8 times as fast</title></circle>
-<circle cx="439.8" cy="260.8" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai with history on disk against SQLite. laicai: 8.8 times as fast</title></circle>
-<circle cx="439.8" cy="252.4" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai with history in memory against SQLite. laicai: 9.3 times as fast</title></circle>
-<circle cx="439.8" cy="244.0" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history in memory against PostgreSQL. laicai: 9.4 times as fast</title></circle>
-<circle cx="439.8" cy="235.6" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history in memory against PostgreSQL. laicai: 9.7 times as fast</title></circle>
-<circle cx="439.8" cy="227.2" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history on disk against PostgreSQL. laicai: 9.9 times as fast</title></circle>
-<circle cx="448.2" cy="319.6" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai behind a socket against PostgreSQL, indexed. laicai: 10 times as fast</title></circle>
-<circle cx="448.2" cy="311.2" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai behind a socket against TigerBeetle, 4 clients. laicai: 10 times as fast</title></circle>
-<circle cx="448.2" cy="302.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai behind a socket against TigerBeetle, 4 clients. laicai: 11 times as fast</title></circle>
-<circle cx="448.2" cy="294.4" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history on disk against TigerBeetle, 4 clients. laicai: 11 times as fast</title></circle>
-<circle cx="448.2" cy="286.0" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai behind a socket against SQLite, indexed. laicai: 11 times as fast</title></circle>
-<circle cx="448.2" cy="277.6" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai behind a socket against TigerBeetle. laicai: 11 times as fast</title></circle>
-<circle cx="448.2" cy="269.2" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai behind a socket against PostgreSQL, indexed. laicai: 11 times as fast</title></circle>
-<circle cx="448.2" cy="260.8" r="3.8" fill="#B8693F"><title>back from a kill, batches of a hundred: laicai behind a socket against PostgreSQL. laicai: 11 times as fast</title></circle>
-<circle cx="448.2" cy="252.4" r="3.8" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history on disk against PostgreSQL, indexed. laicai: 11 times as fast</title></circle>
-<circle cx="448.2" cy="244.0" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai behind a socket against TigerBeetle. laicai: 12 times as fast</title></circle>
-<circle cx="448.2" cy="235.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai behind a socket against SQLite, indexed. laicai: 12 times as fast</title></circle>
-<circle cx="448.2" cy="227.2" r="3.8" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history on disk against SQLite, indexed. laicai: 12 times as fast</title></circle>
-<circle cx="448.2" cy="218.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history on disk against SQLite, indexed. laicai: 12 times as fast</title></circle>
-<circle cx="448.2" cy="210.4" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai behind a socket against PostgreSQL, indexed. laicai: 12 times as fast</title></circle>
-<circle cx="456.6" cy="319.6" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai with history on disk against PostgreSQL, indexed. laicai: 13 times as fast</title></circle>
-<circle cx="456.6" cy="311.2" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history on disk against PostgreSQL, indexed. laicai: 13 times as fast</title></circle>
-<circle cx="456.6" cy="302.8" r="3.8" fill="#B8693F"><title>back from a kill, batches of a hundred: laicai with history on disk against PostgreSQL. laicai: 13 times as fast</title></circle>
-<circle cx="456.6" cy="294.4" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai behind a socket against TigerBeetle, 4 clients. laicai: 13 times as fast</title></circle>
-<circle cx="456.6" cy="286.0" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai behind a socket against SQLite, indexed. laicai: 13 times as fast</title></circle>
-<circle cx="456.6" cy="277.6" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history on disk against TigerBeetle, 4 clients. laicai: 13 times as fast</title></circle>
-<circle cx="456.6" cy="269.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history in memory against PostgreSQL, indexed. laicai: 13 times as fast</title></circle>
-<circle cx="456.6" cy="260.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history in memory against SQLite. laicai: 13 times as fast</title></circle>
-<circle cx="456.6" cy="252.4" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history in memory against SQLite, indexed. laicai: 14 times as fast</title></circle>
-<circle cx="456.6" cy="244.0" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history in memory against PostgreSQL, indexed. laicai: 14 times as fast</title></circle>
-<circle cx="456.6" cy="235.6" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history on disk against TigerBeetle. laicai: 14 times as fast</title></circle>
-<circle cx="456.6" cy="227.2" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history in memory against PostgreSQL, indexed. laicai: 14 times as fast</title></circle>
-<circle cx="456.6" cy="218.8" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai behind a socket against TigerBeetle, 4 clients. laicai: 14 times as fast</title></circle>
-<circle cx="456.6" cy="210.4" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history on disk against SQLite, indexed. laicai: 14 times as fast</title></circle>
-<circle cx="456.6" cy="202.0" r="3.8" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai behind a socket against TigerBeetle, 4 clients. laicai: 14 times as fast</title></circle>
-<circle cx="456.6" cy="193.6" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history in memory against TigerBeetle, 4 clients. laicai: 15 times as fast</title></circle>
-<circle cx="456.6" cy="185.2" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history on disk against PostgreSQL, indexed. laicai: 15 times as fast</title></circle>
-<circle cx="456.6" cy="176.8" r="3.8" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai behind a socket against TigerBeetle. laicai: 15 times as fast</title></circle>
-<circle cx="456.6" cy="168.4" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai behind a socket against PostgreSQL, indexed. laicai: 15 times as fast</title></circle>
-<circle cx="456.6" cy="160.0" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history in memory against PostgreSQL, indexed. laicai: 15 times as fast</title></circle>
-<circle cx="456.6" cy="151.6" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history in memory against TigerBeetle. laicai: 15 times as fast</title></circle>
-<circle cx="456.6" cy="143.2" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai with history on disk against PostgreSQL, indexed. laicai: 15 times as fast</title></circle>
-<circle cx="456.6" cy="134.8" r="3.8" fill="#B8693F"><title>back from a kill, batches of a hundred: laicai behind a socket against PostgreSQL, indexed. laicai: 16 times as fast</title></circle>
-<circle cx="456.6" cy="126.4" r="3.8" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history in memory against SQLite, indexed. laicai: 16 times as fast</title></circle>
-<circle cx="465.0" cy="319.6" r="3.8" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai behind a socket against TigerBeetle. laicai: 16 times as fast</title></circle>
-<circle cx="465.0" cy="311.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai behind a socket against SQLite, indexed. laicai: 16 times as fast</title></circle>
-<circle cx="465.0" cy="302.8" r="3.8" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai behind a socket against TigerBeetle, 4 clients. laicai: 16 times as fast</title></circle>
-<circle cx="465.0" cy="294.4" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai with history in memory against PostgreSQL, indexed. laicai: 16 times as fast</title></circle>
-<circle cx="465.0" cy="286.0" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai with history in memory against PostgreSQL, indexed. laicai: 16 times as fast</title></circle>
-<circle cx="465.0" cy="277.6" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history on disk against SQLite, indexed. laicai: 17 times as fast</title></circle>
-<circle cx="465.0" cy="269.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history in memory against TigerBeetle. laicai: 17 times as fast</title></circle>
-<circle cx="465.0" cy="260.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history on disk against SQLite, indexed. laicai: 17 times as fast</title></circle>
-<circle cx="465.0" cy="252.4" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history on disk against TigerBeetle. laicai: 18 times as fast</title></circle>
-<circle cx="465.0" cy="244.0" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history in memory against TigerBeetle, 4 clients. laicai: 18 times as fast</title></circle>
-<circle cx="465.0" cy="235.6" r="3.8" fill="#B8693F"><title>back from a kill, batches of a hundred: laicai with history on disk against PostgreSQL, indexed. laicai: 18 times as fast</title></circle>
-<circle cx="465.0" cy="227.2" r="3.8" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history in memory against SQLite, indexed. laicai: 18 times as fast</title></circle>
-<circle cx="465.0" cy="218.8" r="3.8" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history on disk against TigerBeetle, 4 clients. laicai: 19 times as fast</title></circle>
-<circle cx="465.0" cy="210.4" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai behind a socket against TigerBeetle, 4 clients. laicai: 19 times as fast</title></circle>
-<circle cx="465.0" cy="202.0" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history on disk against TigerBeetle, 4 clients. laicai: 20 times as fast</title></circle>
-<circle cx="465.0" cy="193.6" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai with history on disk against TigerBeetle, 4 clients. laicai: 20 times as fast</title></circle>
-<circle cx="465.0" cy="185.2" r="3.8" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history in memory against TigerBeetle, 4 clients. laicai: 20 times as fast</title></circle>
-<circle cx="473.4" cy="319.6" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai with history in memory against TigerBeetle, 4 clients. laicai: 21 times as fast</title></circle>
-<circle cx="473.4" cy="311.2" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai behind a socket against SQLite, indexed. laicai: 22 times as fast</title></circle>
-<circle cx="473.4" cy="302.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai behind a socket against TigerBeetle, 4 clients. laicai: 22 times as fast</title></circle>
-<circle cx="473.4" cy="294.4" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai with history on disk against SQLite, indexed. laicai: 23 times as fast</title></circle>
-<circle cx="473.4" cy="286.0" r="3.8" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history in memory against SQLite, indexed. laicai: 24 times as fast</title></circle>
-<circle cx="473.4" cy="277.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history in memory against TigerBeetle, 4 clients. laicai: 24 times as fast</title></circle>
-<circle cx="481.8" cy="319.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history in memory against SQLite, indexed. laicai: 27 times as fast</title></circle>
-<circle cx="481.8" cy="311.2" r="3.8" fill="#B8693F"><title>back from a kill, batches of a hundred: laicai with history in memory against TigerBeetle, 4 clients. laicai: 27 times as fast</title></circle>
-<circle cx="481.8" cy="302.8" r="3.8" fill="#B8693F"><title>back from a kill, batches of a hundred: laicai with history in memory against TigerBeetle. laicai: 28 times as fast</title></circle>
-<circle cx="481.8" cy="294.4" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai behind a socket against SQLite, indexed. laicai: 30 times as fast</title></circle>
-<circle cx="481.8" cy="286.0" r="3.8" fill="#B8693F"><title>payments a second, full batches: laicai with history in memory against SQLite, indexed. laicai: 30 times as fast</title></circle>
-<circle cx="481.8" cy="277.6" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai with history on disk against SQLite, indexed. laicai: 31 times as fast</title></circle>
-<circle cx="481.8" cy="269.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history in memory against TigerBeetle, 4 clients. laicai: 32 times as fast</title></circle>
-<circle cx="490.2" cy="319.6" r="3.8" fill="#B8693F"><title>the median batch, full batches: laicai with history in memory against SQLite, indexed. laicai: 32 times as fast</title></circle>
-<circle cx="490.2" cy="311.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history on disk against TigerBeetle, 4 clients. laicai: 33 times as fast</title></circle>
-<circle cx="498.6" cy="319.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history in memory against SQLite, indexed. laicai: 41 times as fast</title></circle>
-<circle cx="507.0" cy="319.6" r="3.8" fill="#B8693F"><title>back from a kill, full batches: laicai behind a socket against PostgreSQL. laicai: 53 times as fast</title></circle>
-<circle cx="507.0" cy="311.2" r="3.8" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history on disk against PostgreSQL, indexed. laicai: 55 times as fast</title></circle>
-<circle cx="507.0" cy="302.8" r="3.8" fill="#B8693F"><title>back from a kill, full batches: laicai with history on disk against PostgreSQL. laicai: 55 times as fast</title></circle>
-<circle cx="507.0" cy="294.4" r="3.8" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history in memory against PostgreSQL, indexed. laicai: 58 times as fast</title></circle>
-<circle cx="507.0" cy="286.0" r="3.8" fill="#B8693F"><title>an account's ten latest, full batches: laicai behind a socket against TigerBeetle. laicai: 59 times as fast</title></circle>
-<circle cx="507.0" cy="277.6" r="3.8" fill="#B8693F"><title>an account's ten latest, full batches: laicai behind a socket against TigerBeetle, 4 clients. laicai: 63 times as fast</title></circle>
-<circle cx="515.4" cy="319.6" r="3.8" fill="#B8693F"><title>back from a kill, batches of a hundred: laicai behind a socket against TigerBeetle, 4 clients. laicai: 71 times as fast</title></circle>
-<circle cx="515.4" cy="311.2" r="3.8" fill="#B8693F"><title>back from a kill, batches of a hundred: laicai behind a socket against TigerBeetle. laicai: 74 times as fast</title></circle>
-<circle cx="523.8" cy="319.6" r="3.8" fill="#B8693F"><title>back from a kill, batches of a hundred: laicai with history on disk against TigerBeetle, 4 clients. laicai: 81 times as fast</title></circle>
-<circle cx="523.8" cy="311.2" r="3.8" fill="#B8693F"><title>back from a kill, full batches: laicai behind a socket against TigerBeetle. laicai: 82 times as fast</title></circle>
-<circle cx="523.8" cy="302.8" r="3.8" fill="#B8693F"><title>back from a kill, batches of a hundred: laicai with history on disk against TigerBeetle. laicai: 84 times as fast</title></circle>
-<circle cx="523.8" cy="294.4" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai behind a socket against TigerBeetle. laicai: 85 times as fast</title></circle>
-<circle cx="523.8" cy="286.0" r="3.8" fill="#B8693F"><title>back from a kill, full batches: laicai with history on disk against TigerBeetle. laicai: 85 times as fast</title></circle>
-<circle cx="523.8" cy="277.6" r="3.8" fill="#B8693F"><title>back from a kill, full batches: laicai behind a socket against TigerBeetle, 4 clients. laicai: 88 times as fast</title></circle>
-<circle cx="523.8" cy="269.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history on disk against TigerBeetle. laicai: 89 times as fast</title></circle>
-<circle cx="523.8" cy="260.8" r="3.8" fill="#B8693F"><title>back from a kill, full batches: laicai with history on disk against TigerBeetle, 4 clients. laicai: 92 times as fast</title></circle>
-<circle cx="523.8" cy="252.4" r="3.8" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history on disk against SQLite, indexed. laicai: 94 times as fast</title></circle>
-<circle cx="532.2" cy="319.6" r="3.8" fill="#B8693F"><title>back from a kill, full batches: laicai behind a socket against PostgreSQL, indexed. laicai: 102 times as fast</title></circle>
-<circle cx="532.2" cy="311.2" r="3.8" fill="#B8693F"><title>back from a kill, full batches: laicai with history on disk against PostgreSQL, indexed. laicai: 107 times as fast</title></circle>
-<circle cx="532.2" cy="302.8" r="3.8" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history on disk against TigerBeetle. laicai: 109 times as fast</title></circle>
-<circle cx="532.2" cy="294.4" r="3.8" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history in memory against PostgreSQL, indexed. laicai: 109 times as fast</title></circle>
-<circle cx="532.2" cy="286.0" r="3.8" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history on disk against TigerBeetle, 4 clients. laicai: 115 times as fast</title></circle>
-<circle cx="532.2" cy="277.6" r="3.8" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history in memory against SQLite, indexed. laicai: 117 times as fast</title></circle>
-<circle cx="532.2" cy="269.2" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai behind a socket against TigerBeetle, 4 clients. laicai: 119 times as fast</title></circle>
-<circle cx="532.2" cy="260.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history on disk against TigerBeetle, 4 clients. laicai: 125 times as fast</title></circle>
-<circle cx="540.6" cy="319.6" r="3.8" fill="#B8693F"><title>back from a kill, one payment at a time: laicai behind a socket against TigerBeetle. laicai: 141 times as fast</title></circle>
-<circle cx="540.6" cy="311.2" r="3.8" fill="#B8693F"><title>back from a kill, one payment at a time: laicai behind a socket against TigerBeetle, 4 clients. laicai: 149 times as fast</title></circle>
-<circle cx="540.6" cy="302.8" r="3.8" fill="#B8693F"><title>back from a kill, one payment at a time: laicai with history in memory against TigerBeetle. laicai: 149 times as fast</title></circle>
-<circle cx="540.6" cy="294.4" r="3.8" fill="#B8693F"><title>back from a kill, one payment at a time: laicai with history in memory against TigerBeetle, 4 clients. laicai: 158 times as fast</title></circle>
-<circle cx="549.0" cy="319.6" r="3.8" fill="#B8693F"><title>back from a kill, one payment at a time: laicai with history on disk against TigerBeetle. laicai: 174 times as fast</title></circle>
-<circle cx="549.0" cy="311.2" r="3.8" fill="#B8693F"><title>back from a kill, one payment at a time: laicai with history on disk against TigerBeetle, 4 clients. laicai: 185 times as fast</title></circle>
-<circle cx="557.4" cy="319.6" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history in memory against TigerBeetle. laicai: 217 times as fast</title></circle>
-<circle cx="565.8" cy="319.6" r="3.8" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history on disk against TigerBeetle, 4 clients. laicai: 262 times as fast</title></circle>
-<circle cx="565.8" cy="311.2" r="3.8" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history on disk against TigerBeetle. laicai: 269 times as fast</title></circle>
-<circle cx="565.8" cy="302.8" r="3.8" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history in memory against TigerBeetle, 4 clients. laicai: 303 times as fast</title></circle>
-<circle cx="582.6" cy="319.6" r="3.8" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history on disk against PostgreSQL, indexed. laicai: 496 times as fast</title></circle>
-<circle cx="591.0" cy="319.6" r="3.8" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history in memory against TigerBeetle, 4 clients. laicai: 519 times as fast</title></circle>
-<circle cx="591.0" cy="311.2" r="3.8" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history in memory against TigerBeetle. laicai: 533 times as fast</title></circle>
-<circle cx="591.0" cy="302.8" r="3.8" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history in memory against TigerBeetle. laicai: 548 times as fast</title></circle>
-<circle cx="591.0" cy="294.4" r="3.8" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history in memory against TigerBeetle, 4 clients. laicai: 581 times as fast</title></circle>
-<circle cx="591.0" cy="286.0" r="3.8" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history in memory against PostgreSQL, indexed. laicai: 619 times as fast</title></circle>
-<circle cx="649.8" cy="319.6" r="3.8" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history on disk against TigerBeetle. laicai: 2,749 times as fast</title></circle>
-<circle cx="649.8" cy="311.2" r="3.8" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history on disk against TigerBeetle, 4 clients. laicai: 2,788 times as fast</title></circle>
-<circle cx="658.2" cy="319.6" r="3.8" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history in memory against TigerBeetle. laicai: 3,428 times as fast</title></circle>
-<circle cx="658.2" cy="311.2" r="3.8" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history in memory against TigerBeetle, 4 clients. laicai: 3,476 times as fast</title></circle>
-<text x="234.0" y="245.6" font-size="17" fill="#2B2724" text-anchor="middle" font-weight="600">20 lost: 18 are restarts,</text>
-<text x="234.0" y="267.6" font-size="17" fill="#6F6A63" text-anchor="middle" font-weight="400">every one to SQLite</text>
-<text x="696.0" y="128.0" font-size="17" fill="#6F6A63" text-anchor="end" font-weight="400">The middle dot:</text>
-<text x="696.0" y="150.0" font-size="17" fill="#2B2724" text-anchor="end" font-weight="600">8.2 times as fast</text>
-<text x="696.0" y="186.0" font-size="17" fill="#6F6A63" text-anchor="end" font-weight="400">2 in grey are level</text>
+<line x1="60.0" y1="296.5" x2="60.0" y2="302.5" stroke="#6F6A63"/>
+<line x1="135.0" y1="296.5" x2="135.0" y2="302.5" stroke="#6F6A63"/>
+<line x1="210.0" y1="296.5" x2="210.0" y2="302.5" stroke="#6F6A63"/>
+<line x1="285.0" y1="296.5" x2="285.0" y2="302.5" stroke="#6F6A63"/>
+<line x1="360.0" y1="296.5" x2="360.0" y2="302.5" stroke="#6F6A63"/>
+<line x1="435.0" y1="296.5" x2="435.0" y2="302.5" stroke="#6F6A63"/>
+<line x1="510.0" y1="296.5" x2="510.0" y2="302.5" stroke="#6F6A63"/>
+<line x1="585.0" y1="296.5" x2="585.0" y2="302.5" stroke="#6F6A63"/>
+<line x1="660.0" y1="296.5" x2="660.0" y2="302.5" stroke="#6F6A63"/>
+<line x1="22.5" y1="296.5" x2="697.5" y2="296.5" stroke="#E2DCCF" stroke-width="2"/>
+<line x1="360.0" y1="86" x2="360.0" y2="302.5" stroke="#2B2724" stroke-dasharray="2 4"/>
+<text x="135.0" y="324.5" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">1,000×</text>
+<text x="210.0" y="324.5" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">100×</text>
+<text x="285.0" y="324.5" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">10×</text>
+<text x="360.0" y="324.5" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">level</text>
+<text x="435.0" y="324.5" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">10×</text>
+<text x="510.0" y="324.5" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">100×</text>
+<text x="585.0" y="324.5" font-size="16" fill="#6F6A63" text-anchor="middle" font-weight="400">1,000×</text>
+<text x="22.5" y="356.5" font-size="18" fill="#2B2724" text-anchor="start" font-weight="400">← the other was faster</text>
+<text x="697.5" y="356.5" font-size="18" fill="#2B2724" text-anchor="end" font-weight="600">laicai was faster →</text>
+<circle cx="236.2" cy="290.5" r="3.4" fill="#0A8AA0"><title>the first balance after a kill, full batches: laicai with history in memory against SQLite. laicai: 42 times slower</title></circle>
+<circle cx="288.8" cy="290.5" r="3.4" fill="#0A8AA0"><title>the first balance after a kill, full batches: laicai with history in memory against SQLite, indexed. laicai: 10 times slower</title></circle>
+<circle cx="326.2" cy="290.5" r="3.4" fill="#0A8AA0"><title>the first balance after a kill, one payment at a time: laicai behind a socket against SQLite, indexed. laicai: 2.9 times slower</title></circle>
+<circle cx="341.2" cy="290.5" r="3.4" fill="#0A8AA0"><title>the first balance after a kill, batches of a hundred: laicai behind a socket against SQLite, indexed. laicai: 1.9 times slower</title></circle>
+<circle cx="341.2" cy="283.0" r="3.4" fill="#0A8AA0"><title>the first balance after a kill, one payment at a time: laicai behind a socket against SQLite. laicai: 1.9 times slower</title></circle>
+<circle cx="341.2" cy="275.5" r="3.4" fill="#8D8A84"><title>the first balance after a kill, full batches: laicai behind a socket against SQLite. laicai: level</title></circle>
+<circle cx="341.2" cy="268.0" r="3.4" fill="#0A8AA0"><title>the first balance after a kill, batches of a hundred: laicai behind a socket against SQLite. laicai: 1.6 times slower</title></circle>
+<circle cx="348.8" cy="290.5" r="3.4" fill="#0A8AA0"><title>the first balance after a kill, batches of a hundred: laicai with history in memory against SQLite, indexed. laicai: 1.4 times slower</title></circle>
+<circle cx="356.2" cy="290.5" r="3.4" fill="#0A8AA0"><title>the first balance after a kill, batches of a hundred: laicai with history in memory against SQLite. laicai: 1.2 times slower</title></circle>
+<circle cx="363.8" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai with history on disk against SQLite, indexed. laicai: 1.2 times as fast</title></circle>
+<circle cx="363.8" cy="283.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai with history in memory against SQLite, indexed. laicai: 1.2 times as fast</title></circle>
+<circle cx="371.2" cy="290.5" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai behind a socket against SQLite. laicai: 1.4 times as fast</title></circle>
+<circle cx="371.2" cy="283.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai with history on disk against SQLite, indexed. laicai: 1.4 times as fast</title></circle>
+<circle cx="371.2" cy="275.5" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history on disk against SQLite. laicai: 1.4 times as fast</title></circle>
+<circle cx="371.2" cy="268.0" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai behind a socket against SQLite. laicai: 1.4 times as fast</title></circle>
+<circle cx="371.2" cy="260.5" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history on disk against SQLite. laicai: 1.5 times as fast</title></circle>
+<circle cx="371.2" cy="253.0" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history in memory against SQLite. laicai: 1.5 times as fast</title></circle>
+<circle cx="378.8" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai with history on disk against SQLite. laicai: 1.6 times as fast</title></circle>
+<circle cx="378.8" cy="283.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai with history on disk against SQLite. laicai: 1.6 times as fast</title></circle>
+<circle cx="378.8" cy="275.5" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai behind a socket against SQLite, indexed. laicai: 1.6 times as fast</title></circle>
+<circle cx="378.8" cy="268.0" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history in memory against SQLite. laicai: 1.6 times as fast</title></circle>
+<circle cx="378.8" cy="260.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai behind a socket against SQLite. laicai: 1.6 times as fast</title></circle>
+<circle cx="378.8" cy="253.0" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history on disk against SQLite, indexed. laicai: 1.7 times as fast</title></circle>
+<circle cx="378.8" cy="245.5" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai behind a socket against SQLite, indexed. laicai: 1.7 times as fast</title></circle>
+<circle cx="378.8" cy="238.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history on disk against SQLite. laicai: 1.7 times as fast</title></circle>
+<circle cx="378.8" cy="230.5" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history on disk against SQLite, indexed. laicai: 1.7 times as fast</title></circle>
+<circle cx="378.8" cy="223.0" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history in memory against SQLite, indexed. laicai: 1.8 times as fast</title></circle>
+<circle cx="378.8" cy="215.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history in memory against SQLite. laicai: 1.8 times as fast</title></circle>
+<circle cx="378.8" cy="208.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai behind a socket against SQLite, indexed. laicai: 1.8 times as fast</title></circle>
+<circle cx="378.8" cy="200.5" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history in memory against SQLite, indexed. laicai: 1.9 times as fast</title></circle>
+<circle cx="378.8" cy="193.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai with history on disk against SQLite. laicai: 1.9 times as fast</title></circle>
+<circle cx="378.8" cy="185.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history on disk against SQLite, indexed. laicai: 1.9 times as fast</title></circle>
+<circle cx="378.8" cy="178.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai with history in memory against SQLite. laicai: 1.9 times as fast</title></circle>
+<circle cx="378.8" cy="170.5" r="3.4" fill="#B8693F"><title>an account's ten latest, full batches: laicai behind a socket against SQLite, indexed. laicai: 2.0 times as fast</title></circle>
+<circle cx="386.2" cy="290.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history in memory against SQLite, indexed. laicai: 2.0 times as fast</title></circle>
+<circle cx="393.8" cy="290.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai behind a socket against TigerBeetle. laicai: 2.5 times as fast</title></circle>
+<circle cx="393.8" cy="283.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai behind a socket against PostgreSQL. laicai: 2.5 times as fast</title></circle>
+<circle cx="393.8" cy="275.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history on disk against TigerBeetle. laicai: 2.6 times as fast</title></circle>
+<circle cx="393.8" cy="268.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai behind a socket against SQLite, indexed. laicai: 2.6 times as fast</title></circle>
+<circle cx="393.8" cy="260.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history on disk against PostgreSQL. laicai: 2.6 times as fast</title></circle>
+<circle cx="393.8" cy="253.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai behind a socket against PostgreSQL. laicai: 2.7 times as fast</title></circle>
+<circle cx="393.8" cy="245.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai behind a socket against PostgreSQL, indexed. laicai: 2.7 times as fast</title></circle>
+<circle cx="393.8" cy="238.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history in memory against PostgreSQL. laicai: 2.8 times as fast</title></circle>
+<circle cx="393.8" cy="230.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history on disk against PostgreSQL, indexed. laicai: 2.8 times as fast</title></circle>
+<circle cx="393.8" cy="223.0" r="3.4" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history on disk against SQLite, indexed. laicai: 2.8 times as fast</title></circle>
+<circle cx="393.8" cy="215.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history on disk against PostgreSQL. laicai: 2.9 times as fast</title></circle>
+<circle cx="393.8" cy="208.0" r="3.4" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai behind a socket against SQLite, indexed. laicai: 3.0 times as fast</title></circle>
+<circle cx="393.8" cy="200.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history in memory against PostgreSQL, indexed. laicai: 3.0 times as fast</title></circle>
+<circle cx="393.8" cy="193.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai behind a socket against PostgreSQL. laicai: 3.1 times as fast</title></circle>
+<circle cx="401.2" cy="290.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history on disk against PostgreSQL. laicai: 3.2 times as fast</title></circle>
+<circle cx="401.2" cy="283.0" r="3.4" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai behind a socket against SQLite, indexed. laicai: 3.5 times as fast</title></circle>
+<circle cx="401.2" cy="275.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai behind a socket against SQLite. laicai: 3.5 times as fast</title></circle>
+<circle cx="401.2" cy="268.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history on disk against SQLite. laicai: 3.6 times as fast</title></circle>
+<circle cx="401.2" cy="260.5" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai behind a socket against PostgreSQL. laicai: 3.6 times as fast</title></circle>
+<circle cx="401.2" cy="253.0" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history on disk against PostgreSQL. laicai: 3.7 times as fast</title></circle>
+<circle cx="401.2" cy="245.5" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai behind a socket against PostgreSQL, indexed. laicai: 3.8 times as fast</title></circle>
+<circle cx="401.2" cy="238.0" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai behind a socket against SQLite. laicai: 3.8 times as fast</title></circle>
+<circle cx="401.2" cy="230.5" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history on disk against PostgreSQL, indexed. laicai: 3.9 times as fast</title></circle>
+<circle cx="401.2" cy="223.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai behind a socket against PostgreSQL, indexed. laicai: 3.9 times as fast</title></circle>
+<circle cx="401.2" cy="215.5" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai behind a socket against PostgreSQL. laicai: 4.0 times as fast</title></circle>
+<circle cx="408.8" cy="290.5" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history on disk against SQLite. laicai: 4.0 times as fast</title></circle>
+<circle cx="408.8" cy="283.0" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai behind a socket against PostgreSQL, indexed. laicai: 4.1 times as fast</title></circle>
+<circle cx="408.8" cy="275.5" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history in memory against PostgreSQL. laicai: 4.1 times as fast</title></circle>
+<circle cx="408.8" cy="268.0" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai behind a socket against TigerBeetle. laicai: 4.1 times as fast</title></circle>
+<circle cx="408.8" cy="260.5" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history on disk against PostgreSQL. laicai: 4.1 times as fast</title></circle>
+<circle cx="408.8" cy="253.0" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai behind a socket against TigerBeetle, 4 clients. laicai: 4.1 times as fast</title></circle>
+<circle cx="408.8" cy="245.5" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai behind a socket against SQLite. laicai: 4.2 times as fast</title></circle>
+<circle cx="408.8" cy="238.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history on disk against PostgreSQL, indexed. laicai: 4.2 times as fast</title></circle>
+<circle cx="408.8" cy="230.5" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history in memory against SQLite. laicai: 4.2 times as fast</title></circle>
+<circle cx="408.8" cy="223.0" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history on disk against PostgreSQL, indexed. laicai: 4.2 times as fast</title></circle>
+<circle cx="408.8" cy="215.5" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history in memory against PostgreSQL, indexed. laicai: 4.2 times as fast</title></circle>
+<circle cx="408.8" cy="208.0" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history on disk against SQLite. laicai: 4.3 times as fast</title></circle>
+<circle cx="408.8" cy="200.5" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history in memory against PostgreSQL. laicai: 4.3 times as fast</title></circle>
+<circle cx="408.8" cy="193.0" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai with history on disk against TigerBeetle. laicai: 4.4 times as fast</title></circle>
+<circle cx="408.8" cy="185.5" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai with history on disk against TigerBeetle, 4 clients. laicai: 4.4 times as fast</title></circle>
+<circle cx="408.8" cy="178.0" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history in memory against PostgreSQL, indexed. laicai: 4.4 times as fast</title></circle>
+<circle cx="408.8" cy="170.5" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history in memory against SQLite. laicai: 4.5 times as fast</title></circle>
+<circle cx="408.8" cy="163.0" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai behind a socket against TigerBeetle. laicai: 4.7 times as fast</title></circle>
+<circle cx="408.8" cy="155.5" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai behind a socket against TigerBeetle. laicai: 4.7 times as fast</title></circle>
+<circle cx="408.8" cy="148.0" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history in memory against TigerBeetle. laicai: 4.7 times as fast</title></circle>
+<circle cx="408.8" cy="140.5" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history on disk against TigerBeetle. laicai: 4.8 times as fast</title></circle>
+<circle cx="408.8" cy="133.0" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai with history in memory against TigerBeetle. laicai: 4.8 times as fast</title></circle>
+<circle cx="408.8" cy="125.5" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history on disk against TigerBeetle. laicai: 4.8 times as fast</title></circle>
+<circle cx="416.2" cy="290.5" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai with history in memory against TigerBeetle. laicai: 5.0 times as fast</title></circle>
+<circle cx="416.2" cy="283.0" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history in memory against TigerBeetle. laicai: 5.1 times as fast</title></circle>
+<circle cx="416.2" cy="275.5" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai behind a socket against TigerBeetle. laicai: 5.1 times as fast</title></circle>
+<circle cx="416.2" cy="268.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai behind a socket against SQLite. laicai: 5.1 times as fast</title></circle>
+<circle cx="416.2" cy="260.5" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai with history in memory against TigerBeetle, 4 clients. laicai: 5.1 times as fast</title></circle>
+<circle cx="416.2" cy="253.0" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai with history on disk against TigerBeetle. laicai: 5.2 times as fast</title></circle>
+<circle cx="416.2" cy="245.5" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai behind a socket against TigerBeetle, 4 clients. laicai: 5.2 times as fast</title></circle>
+<circle cx="416.2" cy="238.0" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai behind a socket against TigerBeetle. laicai: 5.3 times as fast</title></circle>
+<circle cx="416.2" cy="230.5" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history on disk against TigerBeetle, 4 clients. laicai: 5.4 times as fast</title></circle>
+<circle cx="416.2" cy="223.0" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history on disk against TigerBeetle. laicai: 5.4 times as fast</title></circle>
+<circle cx="416.2" cy="215.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history on disk against SQLite. laicai: 5.5 times as fast</title></circle>
+<circle cx="416.2" cy="208.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai behind a socket against PostgreSQL, indexed. laicai: 5.5 times as fast</title></circle>
+<circle cx="416.2" cy="200.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history on disk against PostgreSQL, indexed. laicai: 5.5 times as fast</title></circle>
+<circle cx="416.2" cy="193.0" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history in memory against TigerBeetle, 4 clients. laicai: 5.9 times as fast</title></circle>
+<circle cx="416.2" cy="185.5" r="3.4" fill="#B8693F"><title>payments a second, one payment at a time: laicai with history in memory against TigerBeetle. laicai: 6.0 times as fast</title></circle>
+<circle cx="416.2" cy="178.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history in memory against TigerBeetle. laicai: 6.2 times as fast</title></circle>
+<circle cx="423.8" cy="290.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history in memory against PostgreSQL. laicai: 6.3 times as fast</title></circle>
+<circle cx="423.8" cy="283.0" r="3.4" fill="#B8693F"><title>an account's ten latest, full batches: laicai behind a socket against PostgreSQL, indexed. laicai: 6.6 times as fast</title></circle>
+<circle cx="423.8" cy="275.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai with history on disk against SQLite, indexed. laicai: 6.8 times as fast</title></circle>
+<circle cx="423.8" cy="268.0" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai behind a socket against PostgreSQL. laicai: 6.8 times as fast</title></circle>
+<circle cx="423.8" cy="260.5" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai behind a socket against SQLite. laicai: 7.0 times as fast</title></circle>
+<circle cx="423.8" cy="253.0" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai behind a socket against PostgreSQL. laicai: 7.3 times as fast</title></circle>
+<circle cx="423.8" cy="245.5" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai with history on disk against PostgreSQL. laicai: 7.3 times as fast</title></circle>
+<circle cx="423.8" cy="238.0" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai with history on disk against SQLite. laicai: 7.5 times as fast</title></circle>
+<circle cx="423.8" cy="230.5" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history on disk against PostgreSQL. laicai: 7.7 times as fast</title></circle>
+<circle cx="423.8" cy="223.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history in memory against PostgreSQL. laicai: 7.7 times as fast</title></circle>
+<circle cx="431.2" cy="290.5" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai with history in memory against PostgreSQL. laicai: 8.4 times as fast</title></circle>
+<circle cx="431.2" cy="283.0" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history in memory against PostgreSQL. laicai: 8.4 times as fast</title></circle>
+<circle cx="431.2" cy="275.5" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai with history in memory against PostgreSQL. laicai: 8.5 times as fast</title></circle>
+<circle cx="431.2" cy="268.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history in memory against SQLite. laicai: 8.6 times as fast</title></circle>
+<circle cx="431.2" cy="260.5" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai with history in memory against SQLite. laicai: 8.6 times as fast</title></circle>
+<circle cx="431.2" cy="253.0" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai behind a socket against PostgreSQL. laicai: 8.9 times as fast</title></circle>
+<circle cx="431.2" cy="245.5" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai behind a socket against PostgreSQL. laicai: 9.0 times as fast</title></circle>
+<circle cx="431.2" cy="238.0" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai with history on disk against PostgreSQL. laicai: 9.0 times as fast</title></circle>
+<circle cx="431.2" cy="230.5" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history in memory against PostgreSQL. laicai: 9.1 times as fast</title></circle>
+<circle cx="431.2" cy="223.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history in memory against PostgreSQL, indexed. laicai: 9.3 times as fast</title></circle>
+<circle cx="431.2" cy="215.5" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history on disk against PostgreSQL. laicai: 9.3 times as fast</title></circle>
+<circle cx="431.2" cy="208.0" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai with history in memory against SQLite. laicai: 9.3 times as fast</title></circle>
+<circle cx="431.2" cy="200.5" r="3.4" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history on disk against PostgreSQL, indexed. laicai: 9.5 times as fast</title></circle>
+<circle cx="431.2" cy="193.0" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai behind a socket against SQLite. laicai: 9.8 times as fast</title></circle>
+<circle cx="431.2" cy="185.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai behind a socket against TigerBeetle, 4 clients. laicai: 9.8 times as fast</title></circle>
+<circle cx="431.2" cy="178.0" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai with history on disk against SQLite. laicai: 10.0 times as fast</title></circle>
+<circle cx="431.2" cy="170.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history on disk against TigerBeetle, 4 clients. laicai: 10.0 times as fast</title></circle>
+<circle cx="438.8" cy="290.5" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai behind a socket against PostgreSQL, indexed. laicai: 10 times as fast</title></circle>
+<circle cx="438.8" cy="283.0" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history on disk against PostgreSQL, indexed. laicai: 11 times as fast</title></circle>
+<circle cx="438.8" cy="275.5" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai behind a socket against TigerBeetle, 4 clients. laicai: 11 times as fast</title></circle>
+<circle cx="438.8" cy="268.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai behind a socket against SQLite, indexed. laicai: 12 times as fast</title></circle>
+<circle cx="438.8" cy="260.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history on disk against SQLite, indexed. laicai: 12 times as fast</title></circle>
+<circle cx="438.8" cy="253.0" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history in memory against PostgreSQL, indexed. laicai: 12 times as fast</title></circle>
+<circle cx="438.8" cy="245.5" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history on disk against TigerBeetle, 4 clients. laicai: 12 times as fast</title></circle>
+<circle cx="438.8" cy="238.0" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai behind a socket against TigerBeetle. laicai: 12 times as fast</title></circle>
+<circle cx="438.8" cy="230.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history in memory against SQLite. laicai: 12 times as fast</title></circle>
+<circle cx="438.8" cy="223.0" r="3.4" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history on disk against SQLite, indexed. laicai: 12 times as fast</title></circle>
+<circle cx="438.8" cy="215.5" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai behind a socket against SQLite, indexed. laicai: 12 times as fast</title></circle>
+<circle cx="438.8" cy="208.0" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history in memory against SQLite, indexed. laicai: 12 times as fast</title></circle>
+<circle cx="446.2" cy="290.5" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history on disk against TigerBeetle. laicai: 13 times as fast</title></circle>
+<circle cx="446.2" cy="283.0" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai behind a socket against PostgreSQL, indexed. laicai: 13 times as fast</title></circle>
+<circle cx="446.2" cy="275.5" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history on disk against SQLite, indexed. laicai: 13 times as fast</title></circle>
+<circle cx="446.2" cy="268.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai behind a socket against TigerBeetle. laicai: 13 times as fast</title></circle>
+<circle cx="446.2" cy="260.5" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai behind a socket against PostgreSQL, indexed. laicai: 13 times as fast</title></circle>
+<circle cx="446.2" cy="253.0" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history in memory against PostgreSQL, indexed. laicai: 13 times as fast</title></circle>
+<circle cx="446.2" cy="245.5" r="3.4" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai behind a socket against PostgreSQL, indexed. laicai: 13 times as fast</title></circle>
+<circle cx="446.2" cy="238.0" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history on disk against PostgreSQL, indexed. laicai: 13 times as fast</title></circle>
+<circle cx="446.2" cy="230.5" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history in memory against TigerBeetle, 4 clients. laicai: 13 times as fast</title></circle>
+<circle cx="446.2" cy="223.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history on disk against TigerBeetle. laicai: 13 times as fast</title></circle>
+<circle cx="446.2" cy="215.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history in memory against PostgreSQL, indexed. laicai: 13 times as fast</title></circle>
+<circle cx="446.2" cy="208.0" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai with history on disk against PostgreSQL, indexed. laicai: 14 times as fast</title></circle>
+<circle cx="446.2" cy="200.5" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history in memory against TigerBeetle. laicai: 14 times as fast</title></circle>
+<circle cx="446.2" cy="193.0" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai behind a socket against SQLite, indexed. laicai: 14 times as fast</title></circle>
+<circle cx="446.2" cy="185.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history in memory against TigerBeetle. laicai: 14 times as fast</title></circle>
+<circle cx="446.2" cy="178.0" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history on disk against SQLite, indexed. laicai: 15 times as fast</title></circle>
+<circle cx="446.2" cy="170.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai behind a socket against SQLite, indexed. laicai: 15 times as fast</title></circle>
+<circle cx="453.8" cy="290.5" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai with history in memory against PostgreSQL, indexed. laicai: 16 times as fast</title></circle>
+<circle cx="453.8" cy="283.0" r="3.4" fill="#B8693F"><title>payments a second, batches of a hundred: laicai with history in memory against SQLite, indexed. laicai: 16 times as fast</title></circle>
+<circle cx="453.8" cy="275.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history on disk against SQLite, indexed. laicai: 16 times as fast</title></circle>
+<circle cx="453.8" cy="268.0" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai with history in memory against PostgreSQL, indexed. laicai: 16 times as fast</title></circle>
+<circle cx="453.8" cy="260.5" r="3.4" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history in memory against SQLite, indexed. laicai: 16 times as fast</title></circle>
+<circle cx="453.8" cy="253.0" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai behind a socket against TigerBeetle, 4 clients. laicai: 16 times as fast</title></circle>
+<circle cx="453.8" cy="245.5" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history in memory against TigerBeetle, 4 clients. laicai: 17 times as fast</title></circle>
+<circle cx="453.8" cy="238.0" r="3.4" fill="#B8693F"><title>the median batch, batches of a hundred: laicai with history on disk against TigerBeetle, 4 clients. laicai: 17 times as fast</title></circle>
+<circle cx="453.8" cy="230.5" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai behind a socket against PostgreSQL, indexed. laicai: 17 times as fast</title></circle>
+<circle cx="453.8" cy="223.0" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai with history on disk against PostgreSQL, indexed. laicai: 17 times as fast</title></circle>
+<circle cx="453.8" cy="215.5" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai behind a socket against TigerBeetle, 4 clients. laicai: 18 times as fast</title></circle>
+<circle cx="453.8" cy="208.0" r="3.4" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai behind a socket against PostgreSQL, indexed. laicai: 18 times as fast</title></circle>
+<circle cx="453.8" cy="200.5" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history on disk against TigerBeetle, 4 clients. laicai: 18 times as fast</title></circle>
+<circle cx="453.8" cy="193.0" r="3.4" fill="#B8693F"><title>the median batch, one payment at a time: laicai with history in memory against TigerBeetle, 4 clients. laicai: 19 times as fast</title></circle>
+<circle cx="453.8" cy="185.5" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai with history in memory against TigerBeetle, 4 clients. laicai: 20 times as fast</title></circle>
+<circle cx="461.2" cy="290.5" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai behind a socket against TigerBeetle, 4 clients. laicai: 21 times as fast</title></circle>
+<circle cx="461.2" cy="283.0" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai with history on disk against TigerBeetle, 4 clients. laicai: 21 times as fast</title></circle>
+<circle cx="461.2" cy="275.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai behind a socket against TigerBeetle, 4 clients. laicai: 23 times as fast</title></circle>
+<circle cx="461.2" cy="268.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history in memory against TigerBeetle, 4 clients. laicai: 24 times as fast</title></circle>
+<circle cx="461.2" cy="260.5" r="3.4" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history in memory against SQLite, indexed. laicai: 24 times as fast</title></circle>
+<circle cx="461.2" cy="253.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history on disk against TigerBeetle, 4 clients. laicai: 24 times as fast</title></circle>
+<circle cx="461.2" cy="245.5" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai behind a socket against SQLite, indexed. laicai: 25 times as fast</title></circle>
+<circle cx="468.8" cy="290.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, one payment at a time: laicai with history in memory against TigerBeetle, 4 clients. laicai: 26 times as fast</title></circle>
+<circle cx="468.8" cy="283.0" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai with history on disk against SQLite, indexed. laicai: 27 times as fast</title></circle>
+<circle cx="468.8" cy="275.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, full batches: laicai with history in memory against SQLite, indexed. laicai: 28 times as fast</title></circle>
+<circle cx="468.8" cy="268.0" r="3.4" fill="#B8693F"><title>payments a second, full batches: laicai with history in memory against SQLite, indexed. laicai: 31 times as fast</title></circle>
+<circle cx="476.2" cy="290.5" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai with history in memory against SQLite, indexed. laicai: 34 times as fast</title></circle>
+<circle cx="476.2" cy="283.0" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai behind a socket against SQLite, indexed. laicai: 35 times as fast</title></circle>
+<circle cx="476.2" cy="275.5" r="3.4" fill="#B8693F"><title>the median batch, full batches: laicai with history on disk against SQLite, indexed. laicai: 36 times as fast</title></circle>
+<circle cx="476.2" cy="268.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history in memory against SQLite, indexed. laicai: 36 times as fast</title></circle>
+<circle cx="476.2" cy="260.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai behind a socket against PostgreSQL. laicai: 38 times as fast</title></circle>
+<circle cx="476.2" cy="253.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai behind a socket against PostgreSQL, indexed. laicai: 38 times as fast</title></circle>
+<circle cx="491.2" cy="290.5" r="3.4" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history on disk against PostgreSQL, indexed. laicai: 52 times as fast</title></circle>
+<circle cx="491.2" cy="283.0" r="3.4" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history in memory against PostgreSQL, indexed. laicai: 55 times as fast</title></circle>
+<circle cx="491.2" cy="275.5" r="3.4" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai behind a socket against TigerBeetle, 4 clients. laicai: 58 times as fast</title></circle>
+<circle cx="498.8" cy="290.5" r="3.4" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai behind a socket against TigerBeetle. laicai: 63 times as fast</title></circle>
+<circle cx="498.8" cy="283.0" r="3.4" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history in memory against SQLite, indexed. laicai: 70 times as fast</title></circle>
+<circle cx="498.8" cy="275.5" r="3.4" fill="#B8693F"><title>an account's ten latest, full batches: laicai behind a socket against TigerBeetle. laicai: 73 times as fast</title></circle>
+<circle cx="498.8" cy="268.0" r="3.4" fill="#B8693F"><title>an account's ten latest, full batches: laicai behind a socket against TigerBeetle, 4 clients. laicai: 74 times as fast</title></circle>
+<circle cx="506.2" cy="290.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai behind a socket against TigerBeetle. laicai: 86 times as fast</title></circle>
+<circle cx="506.2" cy="283.0" r="3.4" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai behind a socket against TigerBeetle, 4 clients. laicai: 88 times as fast</title></circle>
+<circle cx="506.2" cy="275.5" r="3.4" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai behind a socket against TigerBeetle. laicai: 88 times as fast</title></circle>
+<circle cx="506.2" cy="268.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history on disk against TigerBeetle. laicai: 92 times as fast</title></circle>
+<circle cx="506.2" cy="260.5" r="3.4" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history on disk against SQLite, indexed. laicai: 94 times as fast</title></circle>
+<circle cx="513.8" cy="290.5" r="3.4" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history in memory against PostgreSQL, indexed. laicai: 103 times as fast</title></circle>
+<circle cx="513.8" cy="283.0" r="3.4" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history on disk against TigerBeetle. laicai: 105 times as fast</title></circle>
+<circle cx="513.8" cy="275.5" r="3.4" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history on disk against TigerBeetle, 4 clients. laicai: 107 times as fast</title></circle>
+<circle cx="513.8" cy="268.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai behind a socket against TigerBeetle, 4 clients. laicai: 120 times as fast</title></circle>
+<circle cx="521.2" cy="290.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history on disk against TigerBeetle, 4 clients. laicai: 128 times as fast</title></circle>
+<circle cx="521.2" cy="283.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai with history on disk against PostgreSQL. laicai: 133 times as fast</title></circle>
+<circle cx="521.2" cy="275.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai with history in memory against PostgreSQL. laicai: 134 times as fast</title></circle>
+<circle cx="521.2" cy="268.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai with history on disk against PostgreSQL, indexed. laicai: 136 times as fast</title></circle>
+<circle cx="521.2" cy="260.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai with history in memory against PostgreSQL, indexed. laicai: 137 times as fast</title></circle>
+<circle cx="528.8" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai behind a socket against PostgreSQL. laicai: 161 times as fast</title></circle>
+<circle cx="536.2" cy="290.5" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history in memory against TigerBeetle. laicai: 204 times as fast</title></circle>
+<circle cx="536.2" cy="283.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai with history in memory against PostgreSQL. laicai: 209 times as fast</title></circle>
+<circle cx="536.2" cy="275.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai behind a socket against PostgreSQL, indexed. laicai: 229 times as fast</title></circle>
+<circle cx="536.2" cy="268.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai with history in memory against PostgreSQL. laicai: 234 times as fast</title></circle>
+<circle cx="536.2" cy="260.5" r="3.4" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history on disk against TigerBeetle, 4 clients. laicai: 234 times as fast</title></circle>
+<circle cx="543.8" cy="290.5" r="3.4" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history on disk against TigerBeetle. laicai: 256 times as fast</title></circle>
+<circle cx="543.8" cy="283.0" r="3.4" fill="#B8693F"><title>the slowest batch in a hundred, batches of a hundred: laicai with history in memory against TigerBeetle, 4 clients. laicai: 284 times as fast</title></circle>
+<circle cx="543.8" cy="275.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai with history in memory against PostgreSQL, indexed. laicai: 297 times as fast</title></circle>
+<circle cx="551.2" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai with history in memory against TigerBeetle, 4 clients. laicai: 360 times as fast</title></circle>
+<circle cx="551.2" cy="283.0" r="3.4" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history in memory against PostgreSQL, indexed. laicai: 362 times as fast</title></circle>
+<circle cx="551.2" cy="275.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai with history in memory against TigerBeetle. laicai: 381 times as fast</title></circle>
+<circle cx="558.8" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai with history on disk against PostgreSQL. laicai: 421 times as fast</title></circle>
+<circle cx="558.8" cy="283.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai with history in memory against PostgreSQL, indexed. laicai: 430 times as fast</title></circle>
+<circle cx="558.8" cy="275.5" r="3.4" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history in memory against TigerBeetle, 4 clients. laicai: 466 times as fast</title></circle>
+<circle cx="558.8" cy="268.0" r="3.4" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history on disk against PostgreSQL, indexed. laicai: 486 times as fast</title></circle>
+<circle cx="566.2" cy="290.5" r="3.4" fill="#B8693F"><title>an account's ten latest, batches of a hundred: laicai with history in memory against TigerBeetle. laicai: 509 times as fast</title></circle>
+<circle cx="566.2" cy="283.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai with history on disk against PostgreSQL, indexed. laicai: 597 times as fast</title></circle>
+<circle cx="566.2" cy="275.5" r="3.4" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history in memory against TigerBeetle. laicai: 609 times as fast</title></circle>
+<circle cx="566.2" cy="268.0" r="3.4" fill="#B8693F"><title>an account's ten latest, full batches: laicai with history in memory against TigerBeetle, 4 clients. laicai: 620 times as fast</title></circle>
+<circle cx="581.2" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai behind a socket against TigerBeetle. laicai: 920 times as fast</title></circle>
+<circle cx="581.2" cy="283.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai behind a socket against TigerBeetle. laicai: 936 times as fast</title></circle>
+<circle cx="581.2" cy="275.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai behind a socket against TigerBeetle, 4 clients. laicai: 967 times as fast</title></circle>
+<circle cx="581.2" cy="268.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai behind a socket against TigerBeetle, 4 clients. laicai: 981 times as fast</title></circle>
+<circle cx="588.8" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai with history in memory against TigerBeetle. laicai: 1,191 times as fast</title></circle>
+<circle cx="588.8" cy="283.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai with history in memory against TigerBeetle, 4 clients. laicai: 1,251 times as fast</title></circle>
+<circle cx="603.8" cy="290.5" r="3.4" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history in memory against TigerBeetle, 4 clients. laicai: 1,760 times as fast</title></circle>
+<circle cx="603.8" cy="283.0" r="3.4" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history in memory against TigerBeetle. laicai: 1,768 times as fast</title></circle>
+<circle cx="611.2" cy="290.5" r="3.4" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history on disk against TigerBeetle, 4 clients. laicai: 2,365 times as fast</title></circle>
+<circle cx="611.2" cy="283.0" r="3.4" fill="#B8693F"><title>an account's ten latest, one payment at a time: laicai with history on disk against TigerBeetle. laicai: 2,375 times as fast</title></circle>
+<circle cx="611.2" cy="275.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai with history on disk against TigerBeetle. laicai: 2,399 times as fast</title></circle>
+<circle cx="618.8" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, batches of a hundred: laicai with history on disk against TigerBeetle, 4 clients. laicai: 2,520 times as fast</title></circle>
+<circle cx="626.2" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai with history on disk against TigerBeetle. laicai: 3,304 times as fast</title></circle>
+<circle cx="626.2" cy="283.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai with history in memory against TigerBeetle. laicai: 3,334 times as fast</title></circle>
+<circle cx="626.2" cy="275.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai with history on disk against TigerBeetle, 4 clients. laicai: 3,460 times as fast</title></circle>
+<circle cx="626.2" cy="268.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, one payment at a time: laicai with history in memory against TigerBeetle, 4 clients. laicai: 3,491 times as fast</title></circle>
+<circle cx="641.2" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai behind a socket against PostgreSQL. laicai: 5,849 times as fast</title></circle>
+<circle cx="656.2" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai behind a socket against TigerBeetle, 4 clients. laicai: 9,004 times as fast</title></circle>
+<circle cx="656.2" cy="283.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai behind a socket against TigerBeetle. laicai: 9,524 times as fast</title></circle>
+<circle cx="663.8" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai behind a socket against PostgreSQL, indexed. laicai: 10,744 times as fast</title></circle>
+<circle cx="671.2" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai with history on disk against PostgreSQL. laicai: 15,377 times as fast</title></circle>
+<circle cx="686.2" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai with history on disk against TigerBeetle, 4 clients. laicai: 23,673 times as fast</title></circle>
+<circle cx="686.2" cy="283.0" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai with history on disk against TigerBeetle. laicai: 25,041 times as fast</title></circle>
+<circle cx="693.8" cy="290.5" r="3.4" fill="#B8693F"><title>the first balance after a kill, full batches: laicai with history on disk against PostgreSQL, indexed. laicai: 28,248 times as fast</title></circle>
+<text x="195.0" y="194.5" font-size="17" fill="#2B2724" text-anchor="middle" font-weight="600">8 lost, all to SQLite</text>
+<text x="195.0" y="216.5" font-size="17" fill="#6F6A63" text-anchor="middle" font-weight="400">at the first balance after a kill</text>
+<text x="697.5" y="128.0" font-size="17" fill="#6F6A63" text-anchor="end" font-weight="400">The middle dot:</text>
+<text x="697.5" y="150.0" font-size="17" fill="#2B2724" text-anchor="end" font-weight="600">10 times as fast</text>
+<text x="697.5" y="186.0" font-size="17" fill="#6F6A63" text-anchor="end" font-weight="400">1 in grey is level</text>
 </svg>

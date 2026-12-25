@@ -71,6 +71,9 @@ was run again in full.
 nothing else. laicai reads every account first, because it then posts from
 memory, and that is where the lead in the race comes from.
 
+*Since then:* [0035](0035-one-account-before-the-rest.md) found a way after
+all. One account can be asked for before the rest is back.
+
 ## What it costs
 
 - **Loading with history on disk is 4% slower**, seven rounds against

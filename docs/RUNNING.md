@@ -331,6 +331,18 @@ journal without touching it and prints one digest for the whole book.
 Both files only ever grow, so a backup is a copy, and a copy is good when
 these commands say of it what they say of the original.
 
+To know what one account holds, nobody has to wait for all the others:
+
+```sh
+laicai balance books.journal --history history --account 11
+```
+
+It takes the account from the last checkpoint and looks through what the
+journal has since, which takes a millisecond or so however long the history
+is. Where that is not enough to be sure, it reads the whole journal, and it
+says which of the two it did. It writes nothing and a server can be running.
+It does not look at the signed log; `check-journal` does.
+
 And when somebody asks about a figure from last spring, the books can be
 asked again as they stood. `reproduce` takes an archived answer, replays
 the journal to the moment it was signed and puts the same question;
