@@ -113,7 +113,8 @@ has approved it, so it can look before.
 - Where a payment through the queue was, in truth, is not known. That shows
   too much rather than too little. A transfer whose line has neither the
   client's name nor their account counts as somebody's payment, and can be
-  the latest that covers another.
+  the latest that covers another. The name is known in capitals, in any
+  order and with ue for ü, and not where the bank cut it short.
 - A spread needs a source that paid each of the client's banks itself. If it
   paid one, and the client moved the money to the other, that is none.
 - In the queue a loop is a payment from whom the call would pay, since every

@@ -1077,3 +1077,51 @@ fn a_line_that_names_the_account_it_is_on_is_no_transfer() {
         assert_eq!(run.shapes(), ["gathering"], "{who}");
     }
 }
+
+#[test]
+fn a_client_is_known_however_a_bank_spells_them() {
+    for name in [
+        "Familie Müller",
+        "FAMILIE MUELLER",
+        "Müller, Familie",
+        "Übertrag Familie Mu\u{308}ller",
+    ] {
+        let lines = json!([
+            received("2026-04-18", 1, "3000.00", "Kunde A"),
+            received("2026-04-18", 1, "3000.00", "Kunde B"),
+            received("2026-04-18", 1, "3000.00", "Kunde C"),
+            received("2026-04-20", 1, "4500.00", name),
+            received("2026-04-20", 1, "4500.00", name),
+        ]);
+        let file = office_with(&lines, ON_FILE).replace("Familie Adler", "Familie Müller");
+        let mut run = Run::start(file, Vec::new(), Vec::new());
+        run.propose_fee(1, 1, "9000.00");
+        assert_eq!(run.shapes(), ["gathering"], "{name}");
+    }
+}
+
+#[test]
+fn a_line_with_two_accounts_covers_nothing_twice() {
+    let two = |amount: &str| {
+        let who = format!("Meier {ON_FILE}, Zahlstelle {STRANGER}");
+        received("2026-04-20", 1, amount, &who)
+    };
+    let of = |who: &str| received("2026-04-18", 1, "3000.00", who);
+    let lines = json!([of("Kunde A"), of("Kunde B"), of("Kunde C"), two("4500.00")]);
+    let mut run = Run::with(&lines, ON_FILE);
+    run.propose_fee(1, 1, "9000.00");
+    assert_eq!(run.shapes(), ["gathering"]);
+}
+
+#[test]
+fn all_of_the_day_that_covers_it_counts() {
+    let lines = json!([
+        received("2026-04-20", 1, "3000.00", "Kunde A"),
+        received("2026-04-20", 1, "3000.00", "Kunde B"),
+        received("2026-04-20", 1, "3100.00", "Kunde C"),
+        received("2026-04-21", 1, "3000.00", "Kunde A"),
+    ]);
+    let mut run = Run::with(&lines, ON_FILE);
+    run.propose_fee(1, 1, "9000.00");
+    assert_eq!(run.shapes(), ["gathering"]);
+}

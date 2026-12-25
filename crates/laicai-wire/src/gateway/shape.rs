@@ -22,7 +22,6 @@
 //! the client's other calls that wait. Two halves of a shape may have been
 //! proposed before either was approved.
 
-use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::{Ledger, Posting, code};
@@ -367,9 +366,11 @@ impl Gateway {
                 others.push(End::Account(plain(said)));
             }
             let minor = i128::try_from(posting.amount).unwrap_or(i128::MAX);
-            let mentioned = said.as_ref().is_some_and(|said| ends.mentions(said));
+            // Of two others only one has paid it, or been paid.
+            let several = others.len() > 1;
+            let unsure = several || said.as_ref().is_some_and(|said| ends.mentions(said));
             for other in others {
-                let unsure = mentioned && !matches!(other, End::Client(_));
+                let unsure = unsure && !matches!(other, End::Client(_));
                 let (from, to) = if paid {
                     (mine.clone(), other)
                 } else {
@@ -530,6 +531,8 @@ struct Ends {
     cell: CellId,
     /// The client's name, as [`plain`] writes it.
     client: String,
+    /// The words of it, as [`spelled`] writes them.
+    name: BTreeSet<String>,
     /// The client's own accounts, as [`plain`] writes them.
     own: BTreeMap<String, CustodianId>,
     /// The holding each account on file is paid for, and for each holding
@@ -562,6 +565,7 @@ impl Ends {
         Ends {
             cell,
             client: client.map(|c| plain(&c.name)).unwrap_or_default(),
+            name: client.map(|c| spelled(&c.name)).unwrap_or_default(),
             own: own
                 .map(|(account, (_, at))| match &iban::found(account).valid[..] {
                     [iban] => (iban.clone(), *at),
@@ -638,13 +642,16 @@ impl Ends {
         }
     }
 
-    /// Whether what a statement says has the client's name or an account of
-    /// theirs anywhere in it, if only as a part of something longer. Less
-    /// than three characters are none.
+    /// Whether what a statement says has an account of the client's anywhere
+    /// in it, if only as a part of something longer, or every word of their
+    /// name. Less than three characters are no account.
     fn mentions(&self, said: &str) -> bool {
+        let words = spelled(said);
+        let mut name = self.name.iter().peekable();
+        let named = name.peek().is_some() && name.all(|word| words.contains(word));
         let said = plain(said);
-        let mut names = self.own.keys().chain([&self.client]);
-        names.any(|name| name.chars().count() >= 3 && said.contains(name.as_str()))
+        let mut own = self.own.keys().filter(|own| own.chars().count() >= 3);
+        named || own.any(|own| said.contains(own.as_str()))
     }
 
     fn one_holding(&self, fund: InstrumentId) -> InstrumentId {
@@ -665,6 +672,30 @@ fn plain(account: &str) -> String {
     } else {
         plain
     }
+}
+
+/// The words of `text` in capitals, with a letter that has two dots or a ring
+/// written as banks write it that have none.
+fn spelled(text: &str) -> BTreeSet<String> {
+    let mut words = BTreeSet::new();
+    let mut word = String::new();
+    for c in text.chars().flat_map(char::to_uppercase).chain([' ']) {
+        match c {
+            'Ä' | 'Æ' => word.push_str("AE"),
+            'Ö' | 'Ø' | 'Œ' => word.push_str("OE"),
+            'Ü' => word.push_str("UE"),
+            'Å' => word.push_str("AA"),
+            // Two dots that follow their letter, and any other such mark.
+            '\u{308}' => word.push('E'),
+            '\u{300}'..='\u{36f}' => {}
+            c if c.is_alphanumeric() => word.push(c),
+            _ if word.is_empty() => {}
+            _ => {
+                words.insert(std::mem::take(&mut word));
+            }
+        }
+    }
+    words
 }
 
 /// Whether `account`, as [`plain`] writes it, stands in `text` by itself and
@@ -739,9 +770,7 @@ impl Past {
     /// Statements have no hours. Of one day, what came in from others is
     /// taken first, then what went between the client's accounts, then what
     /// went out, so that money passed on the same day is followed whichever
-    /// way the file lists it. And of what came in, each payer's smallest
-    /// payment is taken last, the smaller of two later, so that those who
-    /// gather are met before the payment is covered.
+    /// way the file lists it.
     fn window(&self, part: Part) -> Vec<(u64, usize)> {
         let (first, lines) = part.first;
         // Each new latest day of the statements, with when it was known.
@@ -778,30 +807,8 @@ impl Past {
                 payments.push((day.max(part.begin), turn, at));
             }
         }
-        // How many payments of the same payer on the same day are smaller.
-        let of = |at: usize| (&self.payments[at].from, self.payments[at].amount);
-        payments.sort_unstable_by_key(|&(day, turn, at)| {
-            let (from, amount) = of(at);
-            (day, turn, from, amount.currency(), amount.minor(), at)
-        });
-        let mut smaller = 0;
-        let mut ordered = Vec::with_capacity(payments.len());
-        for (n, &(day, turn, at)) in payments.iter().enumerate() {
-            let same = n.checked_sub(1).map(|n| payments[n]).is_some_and(|before| {
-                let (one, other) = (of(before.2), of(at));
-                (before.0, before.1, one.0) == (day, turn, other.0)
-                    && one.1.currency() == other.1.currency()
-            });
-            smaller = if same { smaller + 1 } else { 0 };
-            let rank = if turn == 0 {
-                (Reverse(smaller), Reverse(of(at).1.minor()))
-            } else {
-                (Reverse(0), Reverse(0))
-            };
-            ordered.push((day, turn, rank, at));
-        }
-        ordered.sort_unstable();
-        let mut payments: Vec<_> = ordered
+        payments.sort_unstable();
+        let mut payments: Vec<_> = payments
             .into_iter()
             .map(|(day, .., at)| (day * A_DAY, at))
             .collect();
@@ -842,18 +849,18 @@ impl Past {
                 continue;
             }
             let amount = p.amount.minor();
-            if p.is_unsure() {
-                // One of a day that was already covered is as late as those
-                // that cover it; one from the queue may be.
-                if sure >= money.minor() && p.stated && Some(time / A_DAY) != covered {
-                    continue;
-                }
-                unsure = unsure.saturating_add(amount);
-            } else if sure < money.minor() {
-                sure = sure.saturating_add(amount);
-                covered = Some(time / A_DAY);
-            } else {
+            // Of the day on which they cover it all count, since nothing says
+            // which was first; and money from the queue has no day.
+            if p.stated && sure >= money.minor() && Some(time / A_DAY) != covered {
                 continue;
+            }
+            if p.is_unsure() {
+                unsure = unsure.saturating_add(amount);
+            } else {
+                if sure < money.minor() {
+                    covered = Some(time / A_DAY);
+                }
+                sure = sure.saturating_add(amount);
             }
             payers.insert(&p.from);
             numbers.push(*at as u64);
