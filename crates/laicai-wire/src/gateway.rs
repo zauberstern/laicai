@@ -19,7 +19,7 @@ use laicai_flow::{Action, Actor, Grant, Handle, Policy, Tool, Vault};
 use laicai_gate::{
     self as gate, Doubt, Event, Finding, Proposal, Reserved, Route, Second, Security, chart,
 };
-use laicai_lens::{ChangeSet, CostModel, Exposures, Strategy};
+use laicai_lens::{ChangeSet, CostModel, Exposures, Graph, Strategy};
 use laicai_seal::archive::{self, AuditError, Frame, Stretch, Written};
 use laicai_seal::claims::{self, Fact};
 use laicai_seal::{Log, Notary, Receipt};
@@ -35,8 +35,8 @@ mod custody;
 mod daily;
 mod evidence;
 mod inbox;
-pub use inbox::{Priced, Received, Taken};
-pub(crate) use inbox::{is_prices_entry, prices_logged};
+pub(crate) use inbox::file_logged;
+pub use inbox::{Filed, Priced, Received, Taken};
 mod outside;
 mod overview;
 mod plan;
@@ -166,6 +166,10 @@ fn books_key() -> Digest {
 /// restart checks the signatures of about this many; at some fifteen
 /// millionths of a second each, that is not noticed.
 const SUM_EVERY: u64 = 2048;
+
+/// What an exposure means does not change while a server runs. What funds
+/// hold does, and is handed to the view as the change it is.
+const LOOK_THROUGH: Digest = Digest::ZERO;
 
 /// The last journal position an archive records. Audit the archive first:
 /// this reads what it says and does not ask who said it.
@@ -1051,6 +1055,35 @@ impl Gateway {
         Ok(out)
     }
 
+    /// Names in `out` the funds that hold each other behind `held`, ring by
+    /// ring, if there are any: what is said of them is a solution and not a
+    /// sum, and a person who adds the filings up will not arrive at it.
+    fn say_rings(&self, out: &mut Value, held: BTreeSet<InstrumentId>) {
+        let held: Vec<InstrumentId> = held.into_iter().collect();
+        let rings = self.world.graph.rings_behind(&held);
+        if !rings.is_empty() {
+            out["funds_holding_each_other"] = rings
+                .iter()
+                .map(|ring| json!(self.world.names(ring)))
+                .collect();
+        }
+    }
+
+    /// Brings every exposure kept forward to what funds hold now. `before`
+    /// is what they held.
+    fn compositions_changed(&mut self, before: &Graph) {
+        if self.applied.is_empty() {
+            return;
+        }
+        let change = ChangeSet {
+            holdings: Vec::new(),
+            graph: Some(self.world.graph.clone()),
+            definition: LOOK_THROUGH,
+        };
+        self.exposures
+            .refresh(before, &change, CostModel::default());
+    }
+
     fn exposure(&mut self, args: &Value) -> Result<Value, Refusal> {
         let top = usize::try_from(arg_u64(args, "top")?.unwrap_or(10).clamp(1, 50)).unwrap_or(10);
         let limit = i64::try_from(arg_u64(args, "limit_percent")?.unwrap_or(10).clamp(1, 100))
@@ -1072,11 +1105,12 @@ impl Gateway {
         let change = ChangeSet {
             holdings: deltas,
             graph: None,
-            definition: self.world.graph.digest(),
+            definition: LOOK_THROUGH,
         };
         let refresh = self
             .exposures
             .refresh(&self.world.graph, &change, CostModel::default());
+        let held = now.keys().copied().collect();
         self.applied.insert(cell, now);
         let base = self.base();
         let rows = self.exposures.top(cell, top + 1);
@@ -1121,11 +1155,13 @@ impl Gateway {
             .collect();
         let total_money = Money::from_minor(total, base);
         self.session.facts.insert(Fact::from(total_money));
-        Ok(json!({
+        let mut out = json!({
             "total": amount(total_money), "currency": base.code(), "issuers": issuers,
             "breaches": breaches, "limit_percent": limit, "unmapped": amount(Money::from_minor(unmapped, base)),
             "refresh": strategy_name(refresh.strategy),
-        }))
+        });
+        self.say_rings(&mut out, held);
+        Ok(out)
     }
 
     fn transactions(&mut self, args: &Value) -> Result<Value, Refusal> {

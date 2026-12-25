@@ -48,9 +48,15 @@ create temp table edge as
   left join fund c on c.lei = h.key
   left join issuer i on i.key = h.key;
 
--- Two funds that hold each other have no finite look-through. The filings
--- contain such a pair; the smaller of the two stakes is left out, and
--- reported, so that every engine is asked about the same acyclic graph.
+-- Funds that hold each other. laicai looks through them
+-- (docs/decisions, "A ring of funds is solved"), and scripts/real/rings.py
+-- races it on the filings as they are. The race in run.py asks engines that
+-- follow a path to its end, so for it the smaller stake of two funds that
+-- hold each other is left out, and reported.
+copy (select fund, case when child_fund is null then 'i' else 'f' end, coalesce(child_fund, child_issuer), ppb
+      from edge where ppb > 0 order by 1, 2, 3)
+  to 'prepared/edges-as-filed.tsv' (delimiter '\t', header false);
+
 create temp table ringed as
   select e.fund, e.child_fund, e.ppb from edge e join edge r
     on e.child_fund = r.fund and r.child_fund = e.fund

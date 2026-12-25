@@ -17,18 +17,29 @@
 //! starts again has the prices it had, whether or not the file is still
 //! where it was put.
 //!
+//! A file that says what funds hold is taken the same way, into what the
+//! office looks through. Only the funds it changes and the funds that hold
+//! those are worked out again, and only for clients who hold one of them.
+//!
 //! A file is known by its digest. The same bytes arriving again, under
 //! any name, change nothing.
 
+use std::collections::BTreeMap;
+
 use laicai_book::PendingState;
-use laicai_core::{CellId, Currency, CustodianId, Digest, Domain, Money, TransferId, Units};
+use laicai_core::{
+    CellId, Currency, CustodianId, Digest, Domain, InstrumentId, Money, Ppb, TransferId, Units,
+};
 use laicai_flow::Handle;
 use serde_json::{Value, json};
 
+use laicai_lens::Node;
 use laicai_lens::prices::Given;
 
 use super::{Gateway, Refusal, amount, date, parse_date};
 use crate::bank::{self, File, Kind, Movement};
+use crate::filings;
+use crate::office::refused_graph;
 use crate::prices;
 use crate::world::{Document, World};
 
@@ -64,6 +75,23 @@ pub struct Priced {
     pub new: bool,
 }
 
+/// What became of a file of what funds hold that was handed in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Filed {
+    /// Funds it says something new of.
+    pub funds: usize,
+    /// Funds it is about that have said something for a later day.
+    pub outdated: usize,
+    /// Funds looked through again for it: those, and all that hold one.
+    pub again: usize,
+    /// Lines for funds or securities the office file does not have. What a
+    /// known fund holds of an unknown security is unmapped.
+    pub unknown: usize,
+    /// Whether this had not been taken before, in this run or one the log
+    /// remembers.
+    pub new: bool,
+}
+
 /// What became of a file from the inbox.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Taken {
@@ -71,17 +99,23 @@ pub enum Taken {
     Statement(Received),
     /// It was a file of prices.
     Prices(Priced),
+    /// It was a file of what funds hold.
+    Filings(Filed),
 }
 
 impl Gateway {
-    /// Takes `text`, whatever kind of file it is: a bank's, or prices.
+    /// Takes `text`, whatever kind of file it is: a bank's, prices, or what
+    /// funds hold.
     ///
     /// # Errors
     ///
-    /// See [`Self::receive`] and [`Self::receive_prices`].
+    /// See [`Self::receive`], [`Self::receive_prices`] and
+    /// [`Self::receive_filings`].
     pub fn take(&mut self, text: &str) -> Result<Taken, String> {
         if prices::begins(text) {
             self.receive_prices(text).map(Taken::Prices)
+        } else if filings::begins(text) {
+            self.receive_filings(text).map(Taken::Filings)
         } else {
             self.receive(text).map(Taken::Statement)
         }
@@ -156,6 +190,112 @@ impl Gateway {
         });
         self.record(OFFICE, PRICES, &event);
         Ok(took)
+    }
+
+    /// Takes `text`, a file of what funds hold, in place of what those
+    /// funds held, except where that is of a later day. The same file handed in again is recognised and changes
+    /// nothing.
+    ///
+    /// # Errors
+    ///
+    /// It cannot be read, it says of a share what it holds, or it leaves
+    /// funds that hold nothing but each other. Nothing of it is taken then.
+    pub fn receive_filings(&mut self, text: &str) -> Result<Filed, String> {
+        let read = filings::read(text)?;
+        // As with prices, a file is what it says: every line, whether or
+        // not the office knows what it is about.
+        let mut said: Vec<String> = read
+            .iter()
+            .flat_map(|filing| {
+                let line = |(isin, w): &(String, Ppb)| {
+                    format!("{};{};{isin};{}\n", filing.date, filing.fund, w.0)
+                };
+                filing.holds.iter().map(line)
+            })
+            .collect();
+        said.sort_unstable();
+        let digest = Domain::Receipt.hash_parts(&[b"filings", said.concat().as_bytes()]);
+        let ids = by_isin(&self.world);
+        let (mut unknown, mut outdated) = (0, 0);
+        let mut corrected = BTreeMap::new();
+        let mut dated = BTreeMap::new();
+        for filing in read {
+            let Some(fund) = ids.get(filing.fund.as_str()) else {
+                unknown += filing.holds.len();
+                continue;
+            };
+            let Some(Node::Fund(before)) = self.world.graph.node(*fund) else {
+                return Err(format!(
+                    "line {}: {} is not a fund",
+                    filing.line, filing.fund
+                ));
+            };
+            let mut holds: Vec<(InstrumentId, Ppb)> = Vec::new();
+            for (isin, w) in &filing.holds {
+                match ids.get(isin.as_str()) {
+                    Some(id) => holds.push((*id, *w)),
+                    None => unknown += 1,
+                }
+            }
+            if filing.date < self.world.filed_on(*fund) {
+                outdated += 1;
+                continue;
+            }
+            // One order for what is the same, however a file is sorted.
+            holds.sort_unstable();
+            let mut before = before.clone();
+            before.sort_unstable();
+            if holds != before {
+                corrected.insert(*fund, holds.clone());
+            }
+            dated.insert(*fund, (filing.date, holds));
+        }
+        let mut filed = Filed {
+            funds: corrected.len(),
+            outdated,
+            again: 0,
+            unknown,
+            new: !self.logged_files.contains(&digest) && !self.received.contains(&digest),
+        };
+        if !filed.new {
+            return Ok(filed);
+        }
+        let isin = |id: &InstrumentId| self.world.instruments[id].isin.clone();
+        let said: Vec<Value> = dated
+            .iter()
+            .map(|(fund, (day, holds))| {
+                let holds: Vec<Value> =
+                    holds.iter().map(|(id, w)| json!([isin(id), w.0])).collect();
+                json!({ "fund": isin(fund), "date": date(*day), "holds": holds })
+            })
+            .collect();
+        if !corrected.is_empty() {
+            let before = self.world.graph.clone();
+            let again = self
+                .world
+                .graph
+                .amend(corrected)
+                .map_err(|why| refused_graph(&why, |id| self.world.names(&[*id]).concat()))?;
+            filed.again = again.len();
+            self.compositions_changed(&before);
+        }
+        let days = dated.into_iter().map(|(fund, (day, _))| (fund, day));
+        self.world.filed.extend(days);
+        self.received.insert(digest);
+        self.logged_files.insert(digest);
+        let event = json!({
+            "event": "filings", "cell": OFFICE.0, "file": digest.to_hex(), "at": self.now,
+            "funds": said, "looked_through_again": filed.again, "outdated": outdated, "unknown": unknown,
+        });
+        self.record(OFFICE, FILINGS, &event);
+        Ok(filed)
+    }
+
+    /// Takes back what a file of an earlier run said funds hold, and notes
+    /// the file, so that it is not taken again.
+    pub(super) fn recall_filings(&mut self, event: &Value) {
+        self.recall_file(event);
+        filings_logged(&mut self.world, event);
     }
 
     /// Takes back into the prices what a file an earlier run logged had
@@ -413,7 +553,7 @@ pub(super) const RECEIVED: &[u8] = b"received";
 
 /// Gives `world` the prices a logged file of prices changed. A line about
 /// a security the office no longer has is passed over.
-pub(crate) fn prices_logged(world: &mut World, event: &Value) {
+fn prices_logged(world: &mut World, event: &Value) {
     for line in event["prices"].as_array().into_iter().flatten() {
         let text = |n: usize| line[n].as_str();
         let (Some(isin), Some(day), Some(price)) = (text(0), text(1), text(2)) else {
@@ -432,15 +572,64 @@ pub(crate) fn prices_logged(world: &mut World, event: &Value) {
     }
 }
 
-/// Whether `key` is the key of a file of prices logged as entry `index`.
-pub(crate) fn is_prices_entry(key: &Digest, index: u64) -> bool {
-    *key == Domain::Receipt.hash_parts(&[&OFFICE.0.to_le_bytes(), PRICES, &index.to_le_bytes()])
+/// Gives `world` what a logged file says funds hold. A fund the office no
+/// longer has is passed over, and so are its lines for securities the
+/// office no longer has: that part of it is unmapped. If the office file
+/// was changed so that the funds now hold nothing but each other, the
+/// entry is passed over whole.
+fn filings_logged(world: &mut World, event: &Value) {
+    let ids = by_isin(world);
+    let mut corrected = BTreeMap::new();
+    for filing in event["funds"].as_array().into_iter().flatten() {
+        let Some(fund) = filing["fund"].as_str().and_then(|isin| ids.get(isin)) else {
+            continue;
+        };
+        if !matches!(world.graph.node(*fund), Some(Node::Fund(_))) {
+            continue;
+        }
+        if let Some(day) = filing["date"].as_str().and_then(parse_date) {
+            world.filed.insert(*fund, day);
+        }
+        let lines = filing["holds"].as_array().into_iter().flatten();
+        let holds =
+            lines.filter_map(|line| Some((*ids.get(line[0].as_str()?)?, Ppb(line[1].as_i64()?))));
+        corrected.insert(*fund, holds.collect());
+    }
+    let _ = world.graph.amend(corrected);
+}
+
+/// The office's securities by ISIN.
+fn by_isin(world: &World) -> BTreeMap<String, InstrumentId> {
+    let securities = world.instruments.iter();
+    securities.map(|(id, i)| (i.isin.clone(), *id)).collect()
+}
+
+/// Gives `world` what entry `index` of a log says a file brought the whole
+/// office, if it is such an entry.
+pub(crate) fn file_logged(world: &mut World, key: &Digest, index: u64, payload: &[u8]) {
+    let is = |kind: &[u8]| {
+        let parts = [&OFFICE.0.to_le_bytes()[..], kind, &index.to_le_bytes()];
+        *key == Domain::Receipt.hash_parts(&parts)
+    };
+    let take = if is(PRICES) {
+        prices_logged
+    } else if is(FILINGS) {
+        filings_logged
+    } else {
+        return;
+    };
+    if let Ok(event) = serde_json::from_slice(payload) {
+        take(world, &event);
+    }
 }
 
 /// What kind of log entry a file of prices leaves.
 pub(super) const PRICES: &[u8] = b"prices";
 
-/// Whose log entry a file of prices is: no client's. The kind of an entry
+/// What kind of log entry a file of what funds hold leaves.
+pub(super) const FILINGS: &[u8] = b"filings";
+
+/// Whose log entry a file of prices is, or of what funds hold: no client's. The kind of an entry
 /// is part of its key, so a client with this number loses nothing by it.
 const OFFICE: CellId = CellId(0);
 

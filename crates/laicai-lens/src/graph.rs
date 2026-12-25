@@ -18,12 +18,14 @@
 //! Storage is compressed sparse row in structure-of-arrays form, so the hot
 //! loop over a holding's leaves reads two flat, contiguous arrays.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use laicai_core::{Digest, Domain, InstrumentId, IssuerId, Ppb};
+
+use crate::ring::Ring;
 
 /// What an instrument is, as far as look-through cares.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,8 +40,9 @@ pub enum Node {
 /// Why a graph was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GraphError {
-    /// Funds that (directly or not) hold themselves. Real data does this when
-    /// a vendor file is wrong; we name the culprits instead of looping.
+    /// Funds that hold nothing but each other, or a fund that holds nothing
+    /// but itself: there is nothing at the bottom to look through to. All
+    /// such funds are named, and none that merely holds one of them.
     Cycle(Vec<InstrumentId>),
     /// A fund names an instrument the graph does not define.
     UnknownConstituent {
@@ -50,6 +53,8 @@ pub enum GraphError {
     },
     /// A fund's weights are negative or add up to more than 100%.
     BadWeights(InstrumentId),
+    /// What was corrected is not a fund of this graph.
+    NotAFund(InstrumentId),
 }
 
 /// A validated, flattened holdings graph.
@@ -68,11 +73,16 @@ pub struct Graph {
     flat_slots: Vec<u32>,
     /// Issuers by slot.
     slots: Vec<IssuerId>,
-    /// Instruments whose flattening reads instrument `i`: the reverse edges,
-    /// used to find what an edit to one fund invalidates.
-    parents: Vec<Vec<u32>>,
-    /// Every instrument, after all it holds.
+    /// Dense index of each fund, in order: funds are numbered by their
+    /// place in it wherever only funds matter.
+    funds: Vec<u32>,
+    /// The funds that hold each fund, by number: what an edit to one
+    /// invalidates.
+    holders: Vec<Vec<u32>>,
+    /// Every fund by number, after all it holds outside its own ring.
     order: Vec<u32>,
+    /// The rings, by number.
+    rings: Vec<Vec<u32>>,
     digest: Digest,
 }
 
@@ -114,24 +124,25 @@ impl Sparse {
 
 impl Graph {
     /// Validates and flattens a graph, on as many cores as there are.
+    ///
+    /// # Errors
+    ///
+    /// See [`GraphError`].
     pub fn build(nodes: BTreeMap<InstrumentId, Node>) -> Result<Graph, GraphError> {
         Graph::build_on(nodes, 0)
     }
 
     /// The same with `workers` threads; zero means one per available core.
     /// The graph does not depend on how many there are.
+    ///
+    /// # Errors
+    ///
+    /// See [`GraphError`].
     pub fn build_on(
         nodes: BTreeMap<InstrumentId, Node>,
         workers: usize,
     ) -> Result<Graph, GraphError> {
         let ids: Vec<InstrumentId> = nodes.keys().copied().collect();
-        let edges = Edges::resolve(&ids, &nodes)?;
-        let mut parents = edges.parents();
-        let levels = levels(&ids, &edges, &parents)?;
-        for held_by in &mut parents {
-            held_by.dedup();
-        }
-
         let leaves = nodes.values().filter_map(|node| match node {
             Node::Leaf(issuer) => Some(*issuer),
             Node::Fund(_) => None,
@@ -139,82 +150,244 @@ impl Graph {
         let mut slots: Vec<IssuerId> = leaves.chain([IssuerId::UNMAPPED]).collect();
         slots.sort_unstable();
         slots.dedup();
-        let slot = |issuer| dense(slots.binary_search(&issuer).expect("collected above"));
-        let flat: Vec<OnceLock<Leaves>> = nodes
+
+        let mut funds = Vec::new();
+        let code: Vec<Part> = nodes
             .values()
-            .map(|node| match node {
-                Node::Leaf(issuer) => vec![(slot(*issuer), Ppb::ONE.0)].into(),
-                Node::Fund(_) => OnceLock::new(),
+            .zip(0..)
+            .map(|(node, i)| match node {
+                Node::Leaf(issuer) => Part::issuer(slot_of(&slots, *issuer)),
+                Node::Fund(_) => {
+                    funds.push(i);
+                    Part::fund(dense(funds.len() - 1))
+                }
             })
             .collect();
+        let edges = Edges::resolve(&nodes, &ids, &code)?;
+        let order = Order::of(&edges).map_err(|closed| {
+            let id = |fund: u32| ids[funds[fund as usize] as usize];
+            GraphError::Cycle(closed.into_iter().map(id).collect())
+        })?;
+        let flat = vec![OnceLock::new(); funds.len()];
         let work = Flatten {
             edges: &edges,
             flat: &flat,
+            order: &order,
             slots: slots.len(),
-            unmapped: slot(IssuerId::UNMAPPED),
+            unmapped: slot_of(&slots, IssuerId::UNMAPPED),
         };
-        work.run(&levels, workers);
+        work.run(workers);
 
         let mut graph = Graph {
             index: ids.iter().copied().zip(0..).collect(),
             nodes,
+            flat_offsets: vec![0; ids.len() + 1],
             ids,
-            flat_offsets: Vec::new(),
             flat_issuers: Vec::new(),
             flat_weights: Vec::new(),
             flat_slots: Vec::new(),
             slots,
-            parents,
-            order: levels.concat(),
+            funds,
+            holders: order.holders,
+            order: order.levels.concat(),
+            rings: order.rings,
             digest: Digest::ZERO,
         };
-        graph.pack(flat);
+        graph.pack(&flat, &code);
         graph.digest = graph.compute_digest();
         Ok(graph)
     }
 
-    fn pack(&mut self, flat: Vec<OnceLock<Leaves>>) {
-        let done = |leaves: OnceLock<Leaves>| leaves.into_inner().expect("every level is done");
-        let flat: Vec<Leaves> = flat.into_iter().map(done).collect();
-        let count = flat.iter().map(Vec::len).sum();
-        self.flat_offsets = Vec::with_capacity(flat.len() + 1);
-        self.flat_issuers = Vec::with_capacity(count);
-        self.flat_weights = Vec::with_capacity(count);
-        self.flat_slots = Vec::with_capacity(count);
-        self.flat_offsets.push(0);
-        for leaves in &flat {
-            for (slot, w) in leaves {
-                self.flat_issuers.push(self.slots[*slot as usize]);
-                self.flat_weights.push(*w);
-                self.flat_slots.push(*slot);
+    /// Writes every instrument's leaves out: a fund's from `flat`, an
+    /// issuer's from its own slot.
+    fn pack(&mut self, flat: &[OnceLock<Leaves>], code: &[Part]) {
+        let done = |fund: u32| flat[fund as usize].get().expect("every level is done");
+        let in_funds: usize = (0..dense(flat.len())).map(|fund| done(fund).len()).sum();
+        let count = code.len() - flat.len() + in_funds;
+        self.flat_weights.reserve_exact(count);
+        self.flat_slots.reserve_exact(count);
+        for (part, end) in code.iter().zip(&mut self.flat_offsets[1..]) {
+            match part.place() {
+                Place::Issuer(slot) => {
+                    self.flat_slots.push(slot);
+                    self.flat_weights.push(Ppb::ONE.0);
+                }
+                Place::Fund(fund) => {
+                    let leaves = done(fund);
+                    self.flat_slots.extend(leaves.iter().map(|(slot, _)| slot));
+                    self.flat_weights.extend(leaves.iter().map(|(_, w)| w));
+                }
             }
-            self.flat_offsets.push(dense(self.flat_issuers.len()));
+            *end = dense(self.flat_slots.len());
         }
-        // It was given a slot, the last one, in case a fund needed it.
+        self.name_slots();
+    }
+
+    /// Names the issuer behind each leaf's slot. The last slot is there in
+    /// case a fund leaves something out, and goes if none does.
+    fn name_slots(&mut self) {
+        let issuers = self
+            .flat_slots
+            .iter()
+            .map(|slot| self.slots[*slot as usize]);
+        self.flat_issuers = issuers.collect();
         if !self.flat_issuers.contains(&IssuerId::UNMAPPED) {
             self.slots.pop();
         }
     }
 
+    /// Replaces what some funds hold, as a corrected filing does, and works
+    /// out again those funds and the ones that hold them, at any remove.
+    /// Every other fund's leaves are carried over as they are. The graph is
+    /// then the one [`Graph::build`] would give. Returns the funds that were
+    /// worked out again.
+    ///
+    /// # Errors
+    ///
+    /// See [`GraphError`]. The graph is then as it was.
+    pub fn amend(
+        &mut self,
+        corrected: BTreeMap<InstrumentId, Vec<(InstrumentId, Ppb)>>,
+    ) -> Result<Vec<InstrumentId>, GraphError> {
+        let mut touched = Vec::new();
+        for id in corrected.keys() {
+            touched.push(self.fund(*id).ok_or(GraphError::NotAFund(*id))?);
+        }
+        let touched = self.held_at_any_remove(touched);
+        let mut slots = self.slots.clone();
+        if slots.last() != Some(&IssuerId::UNMAPPED) {
+            slots.push(IssuerId::UNMAPPED);
+        }
+        // The funds to work out are numbered among themselves, and the
+        // others, whose leaves are known, come after them.
+        let ours = dense(touched.len());
+        let theirs = |fund: u32| match touched.get(fund as usize) {
+            Some(fund) => *fund,
+            None => fund - ours,
+        };
+        let place = |id: InstrumentId| {
+            let i = *self.index.get(&id)?;
+            let Some(fund) = self.fund(id) else {
+                return Some(Part::issuer(self.row_at(i).0[0]));
+            };
+            let again = touched.binary_search(&fund);
+            Some(Part::fund(again.map_or(ours + fund, dense)))
+        };
+        let mut edges = Edges::new();
+        for fund in &touched {
+            let id = self.ids[self.funds[*fund as usize] as usize];
+            let parts = corrected.get(&id).or(match &self.nodes[&id] {
+                Node::Fund(parts) => Some(parts),
+                Node::Leaf(_) => None,
+            });
+            edges.add(id, parts.into_iter().flatten(), place)?;
+        }
+        let named = |closed: Vec<u32>| {
+            let id = |fund: u32| self.ids[self.funds[theirs(fund) as usize] as usize];
+            GraphError::Cycle(closed.into_iter().map(id).collect())
+        };
+        let order = Order::of(&edges).map_err(named)?;
+        let flat = vec![OnceLock::new(); touched.len() + self.funds.len()];
+        for (_, child) in edges.between() {
+            if child >= ours {
+                flat[child as usize].get_or_init(|| {
+                    let (slots, weights) = self.row_at(self.funds[(child - ours) as usize]);
+                    slots.iter().copied().zip(weights.iter().copied()).collect()
+                });
+            }
+        }
+        let work = Flatten {
+            edges: &edges,
+            flat: &flat,
+            order: &order,
+            slots: slots.len(),
+            unmapped: slot_of(&slots, IssuerId::UNMAPPED),
+        };
+        work.run(1);
+
+        // Nothing can be refused any more.
+        self.slots = slots;
+        self.splice(&touched, &flat);
+        let again = |fund: &u32| touched.binary_search(fund).is_ok();
+        for held_by in &mut self.holders {
+            held_by.retain(|fund| !again(fund));
+        }
+        for (fund, child) in edges.between() {
+            self.holders[theirs(child) as usize].push(theirs(fund));
+        }
+        self.order.retain(|fund| !again(fund));
+        self.order
+            .extend(order.levels.iter().flatten().map(|f| theirs(*f)));
+        self.rings.retain(|ring| !again(&ring[0]));
+        for ring in &order.rings {
+            self.rings.push(ring.iter().map(|f| theirs(*f)).collect());
+        }
+        self.rings.sort_unstable();
+        for (id, parts) in corrected {
+            self.nodes.insert(id, Node::Fund(parts));
+        }
+        self.digest = self.compute_digest();
+        let id = |fund: &u32| self.ids[self.funds[*fund as usize] as usize];
+        Ok(touched.iter().map(id).collect())
+    }
+
+    /// Puts the leaves of the funds `again` in place of the ones they had,
+    /// and moves everything between them along.
+    fn splice(&mut self, again: &[u32], flat: &[OnceLock<Leaves>]) {
+        let offsets = std::mem::replace(&mut self.flat_offsets, vec![0]);
+        let slots = std::mem::take(&mut self.flat_slots);
+        let weights = std::mem::take(&mut self.flat_weights);
+        let mut done = 0;
+        let mut carry = |graph: &mut Graph, to: usize| {
+            let from = offsets[done] as usize..offsets[to] as usize;
+            let start = graph.flat_slots.len();
+            graph.flat_slots.extend_from_slice(&slots[from.clone()]);
+            graph.flat_weights.extend_from_slice(&weights[from.clone()]);
+            let moved = |end: &u32| dense(start + *end as usize - from.start);
+            graph
+                .flat_offsets
+                .extend(offsets[done + 1..=to].iter().map(moved));
+            done = to + 1;
+        };
+        for (fund, leaves) in again.iter().zip(flat) {
+            carry(self, self.funds[*fund as usize] as usize);
+            for (slot, w) in leaves.get().expect("every level is done") {
+                self.flat_slots.push(*slot);
+                self.flat_weights.push(*w);
+            }
+            self.flat_offsets.push(dense(self.flat_slots.len()));
+        }
+        carry(self, self.ids.len());
+        self.name_slots();
+    }
+
     fn compute_digest(&self) -> Digest {
+        // Handed over in pieces large enough to be worth hashing.
+        const PIECE: usize = 1 << 16;
         let mut h = Domain::Graph.hasher();
+        let mut said: Vec<u8> = Vec::with_capacity(2 * PIECE);
         for (id, node) in &self.nodes {
-            h.update(&id.0.to_le_bytes());
+            said.extend(id.0.to_le_bytes());
             match node {
                 Node::Leaf(issuer) => {
-                    h.update(&[0]);
-                    h.update(&issuer.0.to_le_bytes());
+                    said.push(0);
+                    said.extend(issuer.0.to_le_bytes());
                 }
                 Node::Fund(parts) => {
-                    h.update(&[1]);
-                    h.update(&(parts.len() as u64).to_le_bytes());
+                    said.push(1);
+                    said.extend((parts.len() as u64).to_le_bytes());
                     for (c, w) in parts {
-                        h.update(&c.0.to_le_bytes());
-                        h.update(&w.0.to_le_bytes());
+                        said.extend(c.0.to_le_bytes());
+                        said.extend(w.0.to_le_bytes());
                     }
                 }
             }
+            if said.len() >= PIECE {
+                h.update(&said);
+                said.clear();
+            }
         }
+        h.update(&said);
         Digest(*h.finalize().as_bytes())
     }
 
@@ -250,12 +423,16 @@ impl Graph {
     /// An instrument's leaves as the batch kernel wants them: issuer slots
     /// and weights. `None` if the graph does not know the instrument.
     pub(crate) fn row(&self, id: InstrumentId) -> Option<(&[u32], &[i64])> {
-        let i = *self.index.get(&id)? as usize;
+        self.index.get(&id).map(|i| self.row_at(*i))
+    }
+
+    fn row_at(&self, i: u32) -> (&[u32], &[i64]) {
+        let i = i as usize;
         let (lo, hi) = (
             self.flat_offsets[i] as usize,
             self.flat_offsets[i + 1] as usize,
         );
-        Some((&self.flat_slots[lo..hi], &self.flat_weights[lo..hi]))
+        (&self.flat_slots[lo..hi], &self.flat_weights[lo..hi])
     }
 
     /// Issuers in slot order; `accumulate` writes exposure to `slots()[k]`
@@ -355,23 +532,71 @@ impl Graph {
         self.flat_issuers.len()
     }
 
+    /// The number of a fund, if `id` is one.
+    fn fund(&self, id: InstrumentId) -> Option<u32> {
+        let i = self.index.get(&id)?;
+        self.funds.binary_search(i).ok().map(dense)
+    }
+
+    /// `funds` and every fund that holds one of them, at any remove, in
+    /// order.
+    fn held_at_any_remove(&self, funds: Vec<u32>) -> Vec<u32> {
+        let mut seen = vec![false; self.funds.len()];
+        let mut stack = funds;
+        while let Some(fund) = stack.pop() {
+            if !std::mem::replace(&mut seen[fund as usize], true) {
+                stack.extend(&self.holders[fund as usize]);
+            }
+        }
+        (0..dense(seen.len()))
+            .filter(|fund| seen[*fund as usize])
+            .collect()
+    }
+
     /// `changed` and every instrument whose flattening depends on it.
     pub fn dependents(&self, changed: &[InstrumentId]) -> Vec<InstrumentId> {
-        let mut seen = vec![false; self.ids.len()];
-        let mut stack: Vec<u32> = changed
-            .iter()
-            .filter_map(|c| self.index.get(c).copied())
-            .collect();
-        while let Some(i) = stack.pop() {
-            if std::mem::replace(&mut seen[i as usize], true) {
-                continue;
+        let mut funds: Vec<u32> = changed.iter().filter_map(|id| self.fund(*id)).collect();
+        let known = |id: &&InstrumentId| self.index.contains_key(id) && self.fund(**id).is_none();
+        let issuers: BTreeSet<InstrumentId> = changed.iter().filter(known).copied().collect();
+        // Who holds an issuer is not kept: there are many times more of
+        // those lines than of funds holding funds, and it is seldom asked.
+        if !issuers.is_empty() {
+            for (fund, i) in (0..).zip(&self.funds) {
+                if let Node::Fund(parts) = &self.nodes[&self.ids[*i as usize]]
+                    && parts.iter().any(|(child, _)| issuers.contains(child))
+                {
+                    funds.push(fund);
+                }
             }
-            stack.extend(self.parents[i as usize].iter().copied());
         }
-        seen.iter()
-            .enumerate()
-            .filter(|(_, s)| **s)
-            .map(|(i, _)| self.ids[i])
+        let id = |fund: u32| self.ids[self.funds[fund as usize] as usize];
+        let mut all: Vec<InstrumentId> =
+            self.held_at_any_remove(funds).into_iter().map(id).collect();
+        all.extend(issuers);
+        all.sort_unstable();
+        all
+    }
+
+    /// The funds that hold each other, ring by ring, each in order. A fund
+    /// that holds itself is a ring of one.
+    pub fn rings(&self) -> impl Iterator<Item = Vec<InstrumentId>> + '_ {
+        let id = |fund: &u32| self.ids[self.funds[*fund as usize] as usize];
+        self.rings
+            .iter()
+            .map(move |ring| ring.iter().map(id).collect())
+    }
+
+    /// The rings that looking through `held` goes round: those with one of
+    /// `held` in them, and those that one of `held` holds at any remove.
+    pub fn rings_behind(&self, held: &[InstrumentId]) -> Vec<Vec<InstrumentId>> {
+        let held: Vec<u32> = held.iter().filter_map(|id| self.fund(*id)).collect();
+        self.rings()
+            .zip(&self.rings)
+            .filter(|(_, ring)| {
+                let above = self.held_at_any_remove((*ring).clone());
+                held.iter().any(|fund| above.binary_search(fund).is_ok())
+            })
+            .map(|(named, _)| named)
             .collect()
     }
 
@@ -379,27 +604,75 @@ impl Graph {
     /// `leaf(issuer)`, and each fund the semiring sum over its constituents
     /// of `edge(weight) ⊗ child`. Exposure is the (+, ×) case, done by
     /// [`Graph::leaves`]; this is for the others, such as "does this fund
-    /// contain an excluded issuer at any depth?" (Boolean or, and).
+    /// contain an excluded issuer at any depth?" (Boolean or, and). In a
+    /// ring that is an equation, and [`Semiring::star`] solves it.
     pub fn propagate<S: Semiring>(
         &self,
         leaf: impl Fn(IssuerId) -> S::T,
     ) -> BTreeMap<InstrumentId, S::T> {
-        let mut values: Vec<Option<S::T>> = vec![None; self.ids.len()];
-        for i in &self.order {
-            let v = match &self.nodes[&self.ids[*i as usize]] {
-                Node::Leaf(issuer) => leaf(*issuer),
-                Node::Fund(parts) => parts.iter().fold(S::zero(), |acc, (c, w)| {
-                    let child = values[self.index[c] as usize].clone().expect("child first");
-                    S::add(acc, S::mul(S::edge(*w), child))
-                }),
-            };
-            values[*i as usize] = Some(v);
-        }
-        self.ids
+        let mut values: BTreeMap<InstrumentId, S::T> = self
+            .nodes
             .iter()
-            .copied()
-            .zip(values.into_iter().map(|v| v.expect("all visited")))
-            .collect()
+            .filter_map(|(id, node)| match node {
+                Node::Leaf(issuer) => Some((*id, leaf(*issuer))),
+                Node::Fund(_) => None,
+            })
+            .collect();
+        let id = |fund: u32| self.ids[self.funds[fund as usize] as usize];
+        for fund in &self.order {
+            if values.contains_key(&id(*fund)) {
+                continue;
+            }
+            let ring = self.rings.iter().find(|ring| ring.contains(fund));
+            let together = ring.map_or(std::slice::from_ref(fund), Vec::as_slice);
+            let together: Vec<InstrumentId> = together.iter().map(|f| id(*f)).collect();
+            let solved = self.solve::<S>(&together, &values);
+            values.extend(together.into_iter().zip(solved));
+        }
+        values
+    }
+
+    /// The values of funds that may hold each other, given those of all
+    /// else they hold (Gauss and Jordan's elimination, with `star` where
+    /// they divide).
+    fn solve<S: Semiring>(
+        &self,
+        funds: &[InstrumentId],
+        values: &BTreeMap<InstrumentId, S::T>,
+    ) -> Vec<S::T> {
+        let n = funds.len();
+        let mut inside = vec![S::zero(); n * n];
+        let mut value = vec![S::zero(); n];
+        for (i, fund) in funds.iter().enumerate() {
+            let Node::Fund(parts) = &self.nodes[fund] else {
+                unreachable!("only funds hold anything")
+            };
+            for (child, w) in parts.iter().filter(|(_, w)| w.0 != 0) {
+                if let Some(known) = values.get(child) {
+                    let through = S::mul(S::edge(*w), known.clone());
+                    value[i] = S::add(value[i].clone(), through);
+                } else {
+                    let j = funds.binary_search(child).expect("of the ring");
+                    inside[i * n + j] = S::add(inside[i * n + j].clone(), S::edge(*w));
+                }
+            }
+        }
+        for k in 0..n {
+            let round = S::star(std::mem::replace(&mut inside[k * n + k], S::zero()));
+            for cell in &mut inside[k * n..(k + 1) * n] {
+                *cell = S::mul(round.clone(), cell.clone());
+            }
+            value[k] = S::mul(round, value[k].clone());
+            for i in (0..n).filter(|i| *i != k) {
+                let to = std::mem::replace(&mut inside[i * n + k], S::zero());
+                for j in 0..n {
+                    let through = S::mul(to.clone(), inside[k * n + j].clone());
+                    inside[i * n + j] = S::add(inside[i * n + j].clone(), through);
+                }
+                value[i] = S::add(value[i].clone(), S::mul(to, value[k].clone()));
+            }
+        }
+        value
     }
 }
 
@@ -414,8 +687,12 @@ pub trait Semiring {
     fn add(a: Self::T, b: Self::T) -> Self::T;
     /// Combines an edge with the value below it.
     fn mul(edge: Self::T, child: Self::T) -> Self::T;
-    /// Lifts an edge weight into the algebra.
+    /// Lifts an edge weight into the algebra. An edge of no weight is no
+    /// edge, and is not asked about.
     fn edge(w: Ppb) -> Self::T;
+    /// `1 + a + a² + …`: going round a ring any number of times, and not
+    /// at all.
+    fn star(a: Self::T) -> Self::T;
 }
 
 /// The Boolean semiring (or, and): "is there a path to a marked leaf through
@@ -437,230 +714,430 @@ impl Semiring for Reaches {
     fn edge(w: Ppb) -> bool {
         w.0 > 0
     }
+    fn star(_: bool) -> bool {
+        true
+    }
 }
 
 /// An instrument's leaves while they are worked out: slots and weights.
-type Leaves = Vec<(u32, i64)>;
+pub(crate) type Leaves = Vec<(u32, i64)>;
 
 fn dense(i: usize) -> u32 {
     u32::try_from(i).expect("fewer than 4 billion instruments and leaves")
 }
 
-/// What each fund holds, by dense index, in one array.
+fn slot_of(slots: &[IssuerId], issuer: IssuerId) -> u32 {
+    dense(slots.binary_search(&issuer).expect("every issuer has one"))
+}
+
+/// Something a fund holds: an issuer by slot or a fund by number, told
+/// apart by the top bit.
+#[derive(Clone, Copy)]
+struct Part(u32);
+
+enum Place {
+    Issuer(u32),
+    Fund(u32),
+}
+
+impl Part {
+    const FUND: u32 = 1 << 31;
+
+    fn issuer(slot: u32) -> Part {
+        assert!(slot < Part::FUND, "fewer than 2 billion issuers");
+        Part(slot)
+    }
+
+    fn fund(number: u32) -> Part {
+        assert!(number < Part::FUND, "fewer than 2 billion funds");
+        Part(number | Part::FUND)
+    }
+
+    fn place(self) -> Place {
+        if self.0 & Part::FUND == 0 {
+            Place::Issuer(self.0)
+        } else {
+            Place::Fund(self.0 & !Part::FUND)
+        }
+    }
+}
+
+/// What each fund holds, by number, in one array.
 struct Edges {
     offsets: Vec<usize>,
-    to: Vec<(u32, i64)>,
+    to: Vec<(Part, u64)>,
 }
 
 impl Edges {
+    fn new() -> Edges {
+        Edges {
+            offsets: vec![0],
+            to: Vec::new(),
+        }
+    }
+
     /// Looks every constituent up once, and refuses what cannot be a fund.
+    /// `code` is what each of `ids` is.
     fn resolve(
-        ids: &[InstrumentId],
         nodes: &BTreeMap<InstrumentId, Node>,
+        ids: &[InstrumentId],
+        code: &[Part],
     ) -> Result<Edges, GraphError> {
         // Numbers given out in turn need no search, only a table.
         let most = ids.last().map_or(0, |id| id.0 as usize);
         let mut table = Vec::new();
         if most / 4 <= ids.len() {
             table.resize(most + 1, None);
-            for (i, id) in ids.iter().enumerate() {
-                table[id.0 as usize] = Some(dense(i));
+            for (id, code) in ids.iter().zip(code) {
+                table[id.0 as usize] = Some(*code);
             }
         }
         let place = |id: InstrumentId| {
             if table.is_empty() {
-                ids.binary_search(&id).ok().map(dense)
+                ids.binary_search(&id).ok().map(|i| code[i])
             } else {
                 *table.get(id.0 as usize)?
             }
         };
-        let mut edges = Edges {
-            offsets: vec![0],
-            to: Vec::new(),
-        };
+        let mut edges = Edges::new();
         for (fund, node) in nodes {
             if let Node::Fund(parts) = node {
-                let mut total: i64 = 0;
-                for (child, w) in parts {
-                    let Some(c) = place(*child) else {
-                        return Err(GraphError::UnknownConstituent {
-                            fund: *fund,
-                            missing: *child,
-                        });
-                    };
-                    if w.0 < 0 {
-                        return Err(GraphError::BadWeights(*fund));
-                    }
-                    total = total.saturating_add(w.0);
-                    edges.to.push((c, w.0));
-                }
-                if total > Ppb::ONE.0 {
-                    return Err(GraphError::BadWeights(*fund));
-                }
+                edges.add(*fund, parts, place)?;
             }
-            edges.offsets.push(edges.to.len());
         }
         Ok(edges)
     }
 
-    fn of(&self, i: usize) -> &[(u32, i64)] {
-        &self.to[self.offsets[i]..self.offsets[i + 1]]
+    /// Adds the next fund. What it holds none of, it does not hold.
+    fn add<'a>(
+        &mut self,
+        fund: InstrumentId,
+        parts: impl IntoIterator<Item = &'a (InstrumentId, Ppb)>,
+        place: impl Fn(InstrumentId) -> Option<Part>,
+    ) -> Result<(), GraphError> {
+        let mut total: u64 = 0;
+        for (child, w) in parts {
+            let part = place(*child).ok_or(GraphError::UnknownConstituent {
+                fund,
+                missing: *child,
+            })?;
+            let w = u64::try_from(w.0).map_err(|_| GraphError::BadWeights(fund))?;
+            total = total.saturating_add(w);
+            if w != 0 {
+                self.to.push((part, w));
+            }
+        }
+        if total > ONE {
+            return Err(GraphError::BadWeights(fund));
+        }
+        self.offsets.push(self.to.len());
+        Ok(())
+    }
+
+    fn of(&self, fund: u32) -> &[(Part, u64)] {
+        &self.to[self.offsets[fund as usize]..self.offsets[fund as usize + 1]]
     }
 
     fn len(&self) -> usize {
         self.offsets.len() - 1
     }
 
-    /// Who holds each instrument, in order, once for every time they do.
-    fn parents(&self) -> Vec<Vec<u32>> {
-        let mut parents = vec![Vec::new(); self.len()];
-        for i in 0..self.len() {
-            for (child, _) in self.of(i) {
-                parents[*child as usize].push(dense(i));
-            }
-        }
-        parents
+    /// The funds a fund holds, once for every time it does.
+    fn funds_in(&self, fund: u32) -> impl Iterator<Item = u32> + '_ {
+        self.of(fund)
+            .iter()
+            .filter_map(|(part, _)| match part.place() {
+                Place::Issuer(_) => None,
+                Place::Fund(child) => Some(child),
+            })
+    }
+
+    /// Every fund with each fund it holds.
+    fn between(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        (0..dense(self.len())).flat_map(|fund| self.funds_in(fund).map(move |child| (fund, child)))
     }
 }
 
-/// Kahn's algorithm, a level at a time: everything in a level holds only
-/// what is in the levels before it, so a level can be worked out in any
-/// order and by any number of threads.
-fn levels(
-    ids: &[InstrumentId],
-    edges: &Edges,
-    parents: &[Vec<u32>],
-) -> Result<Vec<Vec<u32>>, GraphError> {
-    let mut pending: Vec<usize> = (0..edges.len()).map(|i| edges.of(i).len()).collect();
-    let mut level: Vec<u32> = (0..pending.len())
-        .filter(|i| pending[*i] == 0)
-        .map(dense)
-        .collect();
-    let mut levels = Vec::new();
-    let mut ordered = 0;
-    while !level.is_empty() {
-        ordered += level.len();
-        let mut next = Vec::new();
-        for i in &level {
-            for p in &parents[*i as usize] {
-                pending[*p as usize] -= 1;
-                if pending[*p as usize] == 0 {
-                    next.push(*p);
-                }
-            }
-        }
-        levels.push(std::mem::replace(&mut level, next));
-    }
-    if ordered < ids.len() {
-        return Err(GraphError::Cycle(ring(ids, edges, &pending, parents)));
-    }
-    Ok(levels)
+/// The order funds are worked out in.
+struct Order {
+    /// Everything in a level holds, outside its own ring, only what is in
+    /// the levels before it, so a level can be worked out in any order and
+    /// by any number of threads. A ring is in one level, side by side.
+    levels: Vec<Vec<u32>>,
+    /// Funds that hold each other, each ring in order.
+    rings: Vec<Vec<u32>>,
+    /// Which ring each fund is in; empty if there are none.
+    ring_of: Vec<Option<usize>>,
+    /// The funds that hold each fund, once for every time they do.
+    holders: Vec<Vec<u32>>,
 }
 
-/// The funds to blame for a cycle. Everything that holds a ring, at any
-/// remove, is stuck behind it, and naming all of that sends whoever
-/// reads the refusal to a dozen funds that are fine. What is left once
-/// the stuck funds nobody stuck holds are taken away, and then the ones
-/// only they held, is the ring itself and anything strung between two
-/// rings.
-fn ring(
-    ids: &[InstrumentId],
-    edges: &Edges,
-    pending: &[usize],
-    parents: &[Vec<u32>],
-) -> Vec<InstrumentId> {
-    let mut stuck: Vec<bool> = pending.iter().map(|left| *left > 0).collect();
-    let mut holders: Vec<usize> = parents
-        .iter()
-        .map(|held_by| held_by.iter().filter(|p| stuck[**p as usize]).count())
-        .collect();
-    let mut outside: Vec<usize> = (0..ids.len())
-        .filter(|i| stuck[*i] && holders[*i] == 0)
-        .collect();
-    while let Some(i) = outside.pop() {
-        stuck[i] = false;
-        for (child, _) in edges.of(i) {
-            let c = *child as usize;
-            if stuck[c] {
-                holders[c] -= 1;
-                if holders[c] == 0 {
-                    outside.push(c);
+impl Order {
+    /// Kahn's algorithm, a level at a time. What it leaves behind is stuck
+    /// on a ring; then the rings are found and each is taken as one. Funds
+    /// `edges` names and does not have are known already.
+    ///
+    /// The error is every fund of a ring that holds nothing else.
+    fn of(edges: &Edges) -> Result<Order, Vec<u32>> {
+        let mut order = Order {
+            levels: Vec::new(),
+            rings: Vec::new(),
+            ring_of: Vec::new(),
+            holders: vec![Vec::new(); edges.len()],
+        };
+        // Funds held and not yet worked out; a ring keeps its count with
+        // its first fund.
+        let mut pending = vec![0usize; edges.len()];
+        for (fund, child) in edges.between() {
+            if let Some(held_by) = order.holders.get_mut(child as usize) {
+                held_by.push(fund);
+                pending[fund as usize] += 1;
+            }
+        }
+        let ready = |pending: &[usize]| -> Vec<u32> {
+            (0..dense(pending.len()))
+                .filter(|fund| pending[*fund as usize] == 0)
+                .collect()
+        };
+        order.go(ready(&pending), &mut pending);
+        let stuck: Vec<bool> = pending.iter().map(|left| *left > 0).collect();
+        if !stuck.contains(&true) {
+            return Ok(order);
+        }
+
+        order.rings = rings(edges, &stuck);
+        order.ring_of = vec![None; edges.len()];
+        for (at, ring) in order.rings.iter().enumerate() {
+            for fund in ring {
+                order.ring_of[*fund as usize] = Some(at);
+            }
+        }
+        let leaks = |ring: &Vec<u32>| {
+            ring.iter().any(|fund| {
+                let within = |(part, w): &(Part, u64)| match part.place() {
+                    Place::Fund(child) if ring.binary_search(&child).is_ok() => *w,
+                    _ => 0,
+                };
+                edges.of(*fund).iter().map(within).sum::<u64>() < ONE
+            })
+        };
+        let closed: Vec<&Vec<u32>> = order.rings.iter().filter(|ring| !leaks(ring)).collect();
+        if !closed.is_empty() {
+            let mut closed: Vec<u32> = closed.into_iter().flatten().copied().collect();
+            closed.sort_unstable();
+            return Err(closed);
+        }
+        let mut left = vec![0; edges.len()];
+        for (fund, child) in edges.between() {
+            if stuck.get(child as usize) == Some(&true) && !order.together(fund, child) {
+                left[order.first(fund) as usize] += 1;
+            }
+        }
+        let first = |fund: &u32| stuck[*fund as usize] && order.first(*fund) == *fund;
+        let level: Vec<u32> = ready(&left)
+            .into_iter()
+            .filter(first)
+            .flat_map(|fund| order.all_of(fund))
+            .collect();
+        order.go(level, &mut left);
+        Ok(order)
+    }
+
+    /// Goes on from `level` for as long as there is something to go on to.
+    fn go(&mut self, mut level: Vec<u32>, pending: &mut [usize]) {
+        while !level.is_empty() {
+            let mut next = Vec::new();
+            for child in &level {
+                for fund in &self.holders[*child as usize] {
+                    if self.together(*fund, *child) {
+                        continue;
+                    }
+                    let first = self.first(*fund);
+                    pending[first as usize] -= 1;
+                    if pending[first as usize] == 0 {
+                        next.extend(self.all_of(first));
+                    }
+                }
+            }
+            self.levels.push(std::mem::replace(&mut level, next));
+        }
+    }
+
+    /// The ring `fund` is in, if it is in one.
+    fn ring(&self, fund: u32) -> Option<&[u32]> {
+        let at = (*self.ring_of.get(fund as usize)?)?;
+        Some(&self.rings[at])
+    }
+
+    fn together(&self, a: u32, b: u32) -> bool {
+        self.ring(a)
+            .is_some_and(|ring| ring.binary_search(&b).is_ok())
+    }
+
+    fn first(&self, fund: u32) -> u32 {
+        self.ring(fund).map_or(fund, |ring| ring[0])
+    }
+
+    /// What is worked out together with `first`, itself included.
+    fn all_of(&self, first: u32) -> Vec<u32> {
+        self.ring(first)
+            .map_or_else(|| vec![first], <[u32]>::to_vec)
+    }
+}
+
+/// The strongly connected components among the funds in `stuck` that are
+/// rings: more than one fund, or one that holds itself (Tarjan, with the
+/// stack written out, since a chain of funds may be longer than ours).
+fn rings(edges: &Edges, stuck: &[bool]) -> Vec<Vec<u32>> {
+    const UNSEEN: usize = usize::MAX;
+    let mut seen_at = vec![UNSEEN; edges.len()];
+    // The earliest fund still open that each one reaches.
+    let mut reaches = vec![UNSEEN; edges.len()];
+    let mut open = Vec::new();
+    let mut is_open = vec![false; edges.len()];
+    let mut seen = 0;
+    let mut rings = Vec::new();
+    for start in (0..dense(edges.len())).filter(|fund| stuck[*fund as usize]) {
+        if seen_at[start as usize] != UNSEEN {
+            continue;
+        }
+        let mut path = vec![(start, edges.funds_in(start))];
+        while let Some((fund, children)) = path.last_mut() {
+            let at = *fund as usize;
+            if seen_at[at] == UNSEEN {
+                (seen_at[at], reaches[at]) = (seen, seen);
+                seen += 1;
+                open.push(*fund);
+                is_open[at] = true;
+            }
+            if let Some(child) = children.next() {
+                if stuck.get(child as usize) != Some(&true) {
+                    continue;
+                }
+                if seen_at[child as usize] == UNSEEN {
+                    path.push((child, edges.funds_in(child)));
+                } else if is_open[child as usize] {
+                    reaches[at] = reaches[at].min(seen_at[child as usize]);
+                }
+                continue;
+            }
+            path.pop();
+            if let Some((above, _)) = path.last() {
+                let above = *above as usize;
+                reaches[above] = reaches[above].min(reaches[at]);
+            }
+            if reaches[at] == seen_at[at] {
+                let fund = dense(at);
+                let from = open.iter().rposition(|f| *f == fund).expect("still open");
+                let mut ring = open.split_off(from);
+                for f in &ring {
+                    is_open[*f as usize] = false;
+                }
+                if ring.len() > 1 || edges.funds_in(fund).any(|child| child == fund) {
+                    ring.sort_unstable();
+                    rings.push(ring);
                 }
             }
         }
     }
-    (0..ids.len())
-        .filter(|i| stuck[*i])
-        .map(|i| ids[i])
-        .collect()
+    rings.sort_unstable();
+    rings
 }
 
 /// Constituents a level needs before a second thread is worth starting.
 const SHARED: usize = 4096;
 
+/// One, in parts per billion.
+const ONE: u64 = Ppb::ONE.0.unsigned_abs();
+
 /// The flattening of every fund.
 struct Flatten<'a> {
     edges: &'a Edges,
-    /// Each instrument's leaves, once its level is done.
+    /// Each fund's leaves, once its level is done.
     flat: &'a [OnceLock<Leaves>],
+    order: &'a Order,
     slots: usize,
     unmapped: u32,
 }
 
-/// What one thread adds up in: a total for every slot, zero unless the slot
-/// is among `touched`.
-struct Scratch {
-    totals: Vec<u64>,
+/// A total for every slot, zero unless the slot is among `touched`.
+pub(crate) struct Sums<T> {
+    totals: Vec<T>,
     touched: Vec<u32>,
+}
+
+impl<T: Copy + Default + PartialEq + std::ops::AddAssign> Sums<T> {
+    pub(crate) fn new(slots: usize) -> Sums<T> {
+        Sums {
+            totals: vec![T::default(); slots],
+            touched: Vec::new(),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn add(&mut self, slot: u32, by: T) {
+        let total = &mut self.totals[slot as usize];
+        if *total == T::default() && by != T::default() {
+            self.touched.push(slot);
+        }
+        *total += by;
+    }
+
+    /// Hands over every total that is not zero, by slot, and forgets it.
+    pub(crate) fn drain(&mut self, mut each: impl FnMut(u32, T)) {
+        self.touched.sort_unstable();
+        for slot in self.touched.drain(..) {
+            each(slot, std::mem::take(&mut self.totals[slot as usize]));
+        }
+    }
+}
+
+/// What one thread adds up in.
+struct Scratch {
+    sums: Sums<u64>,
     rest: Vec<(u64, usize)>,
 }
 
 impl Scratch {
     fn new(slots: usize) -> Scratch {
         Scratch {
-            totals: vec![0; slots],
-            touched: Vec::new(),
+            sums: Sums::new(slots),
             rest: Vec::new(),
         }
-    }
-
-    fn add(&mut self, slot: u32, by: u64) {
-        let total = &mut self.totals[slot as usize];
-        if *total == 0 && by != 0 {
-            self.touched.push(slot);
-        }
-        *total += by;
     }
 }
 
 impl Flatten<'_> {
-    fn run(&self, levels: &[Vec<u32>], workers: usize) {
+    /// Works every level out with `workers` threads; zero means one per
+    /// available core.
+    fn run(&self, workers: usize) {
         let workers = match workers {
             0 => thread::available_parallelism().map_or(1, usize::from),
             n => n,
         };
         let mut scratch = vec![Scratch::new(self.slots)];
-        for level in levels {
-            let is_fund = |i: &&u32| self.flat[**i as usize].get().is_none();
-            let mut funds: Vec<u32> = level.iter().filter(is_fund).copied().collect();
-            let size = |i: &u32| self.edges.of(*i as usize).len();
-            if workers == 1 || funds.iter().map(size).sum::<usize>() < SHARED {
-                for i in funds {
-                    self.one(i, &mut scratch[0]);
+        for level in &self.order.levels {
+            // The first fund of a ring stands for all of it.
+            let stands = |fund: &&u32| self.order.first(**fund) == **fund;
+            let mut funds: Vec<u32> = level.iter().filter(stands).copied().collect();
+            let size = |fund: &u32| self.edges.of(*fund).len();
+            if workers == 1 || level.iter().map(size).sum::<usize>() < SHARED {
+                for fund in funds {
+                    self.one(fund, &mut scratch[0]);
                 }
                 continue;
             }
             // The largest first, so that nobody begins one as the others
             // finish.
-            funds.sort_unstable_by_key(|i| std::cmp::Reverse(size(i)));
+            funds.sort_unstable_by_key(|fund| std::cmp::Reverse(size(fund)));
             scratch.resize_with(workers, || Scratch::new(self.slots));
             let next = AtomicUsize::new(0);
             thread::scope(|scope| {
                 for scratch in &mut scratch {
                     let (next, funds) = (&next, &funds);
                     scope.spawn(move || {
-                        while let Some(i) = funds.get(next.fetch_add(1, Ordering::Relaxed)) {
-                            self.one(*i, scratch);
+                        while let Some(fund) = funds.get(next.fetch_add(1, Ordering::Relaxed)) {
+                            self.one(*fund, scratch);
                         }
                     });
                 }
@@ -668,38 +1145,45 @@ impl Flatten<'_> {
         }
     }
 
-    /// Flattens one fund, whose constituents are flat.
-    fn one(&self, fund: u32, scratch: &mut Scratch) {
-        const ONE: u64 = Ppb::ONE.0.unsigned_abs();
-        // Exact contributions at scale 10^18, a weight times a child's
-        // weight. A child's come to 10^9 and so do the fund's own, with what
-        // it leaves out, so the contributions come to 10^18 exactly.
+    /// Adds up what `fund` holds outside the ring it is in, if it is in
+    /// one, at scale 10^18: a weight times a child's weight. A child's come
+    /// to 10^9 and so do the fund's own, with what it leaves out, so all of
+    /// it comes to 10^18 exactly. What it holds inside goes to `within`.
+    fn add_up(&self, fund: u32, sums: &mut Sums<u64>, mut within: impl FnMut(u32, u64)) {
         let mut left_out = ONE;
-        for (child, weight) in self.edges.of(fund as usize) {
-            let weight = weight.unsigned_abs();
+        for (part, weight) in self.edges.of(fund) {
             left_out -= weight;
-            let leaves = self.flat[*child as usize].get();
-            for (slot, share) in leaves.expect("a level below") {
-                scratch.add(*slot, weight * share.unsigned_abs());
+            match part.place() {
+                Place::Issuer(slot) => sums.add(slot, weight * ONE),
+                Place::Fund(child) if self.order.together(fund, child) => within(child, *weight),
+                Place::Fund(child) => {
+                    let leaves = self.flat[child as usize].get();
+                    for (slot, share) in leaves.expect("a level below") {
+                        sums.add(*slot, weight * share.unsigned_abs());
+                    }
+                }
             }
         }
-        scratch.add(self.unmapped, left_out * ONE);
-        let Scratch {
-            totals,
-            touched,
-            rest,
-        } = scratch;
-        touched.sort_unstable();
+        sums.add(self.unmapped, left_out * ONE);
+    }
+
+    /// Flattens one fund whose constituents are flat, or the ring it is the
+    /// first of.
+    fn one(&self, fund: u32, scratch: &mut Scratch) {
+        if let Some(ring) = self.order.ring(fund) {
+            return self.together(ring, scratch);
+        }
+        let Scratch { sums, rest } = scratch;
+        self.add_up(fund, sums, |_, _| ());
         // Back to 10^9 by the largest remainder, as `money::allocate` does.
         let mut left = ONE;
-        let mut leaves: Leaves = Vec::with_capacity(touched.len());
-        for (at, slot) in touched.drain(..).enumerate() {
-            let exact = std::mem::take(&mut totals[slot as usize]);
+        let mut leaves: Leaves = Vec::with_capacity(sums.touched.len());
+        sums.drain(|slot, exact| {
             let share = exact / ONE;
             left -= share;
-            rest.push((exact % ONE, at));
+            rest.push((exact % ONE, leaves.len()));
             leaves.push((slot, share.cast_signed()));
-        }
+        });
         let left = usize::try_from(left).expect("less than one for each leaf");
         if left > 0 {
             // Which have the largest matters, and not in what order.
@@ -712,5 +1196,23 @@ impl Flatten<'_> {
         rest.clear();
         leaves.retain(|(_, share)| *share != 0);
         self.flat[fund as usize].set(leaves).expect("once each");
+    }
+
+    /// Flattens funds that hold each other.
+    fn together(&self, funds: &[u32], scratch: &mut Scratch) {
+        let mut inside = vec![0; funds.len() * funds.len()];
+        let mut outside = Vec::with_capacity(funds.len());
+        for (fund, row) in funds.iter().zip(inside.chunks_mut(funds.len())) {
+            self.add_up(*fund, &mut scratch.sums, |child, weight| {
+                row[funds.binary_search(&child).expect("of the ring")] += weight;
+            });
+            let mut held = Vec::new();
+            scratch.sums.drain(|slot, exact| held.push((slot, exact)));
+            outside.push(held);
+        }
+        let solved = Ring::new(inside, outside).solve(&mut Sums::new(self.slots));
+        for (fund, leaves) in funds.iter().zip(solved) {
+            self.flat[*fund as usize].set(leaves).expect("once each");
+        }
     }
 }

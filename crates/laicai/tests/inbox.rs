@@ -23,14 +23,18 @@ fn run(args: &[&str]) -> (bool, String) {
 }
 
 /// A deployment: its two files and the folder the banks' files go in.
-struct Office(PathBuf);
+struct Office(PathBuf, &'static str);
 
 impl Office {
     fn new(name: &str) -> Office {
+        Office::of(name, OFFICE)
+    }
+
+    fn of(name: &str, file: &'static str) -> Office {
         let dir = std::env::temp_dir().join(format!("laicai-inbox-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("inbox")).unwrap();
-        Office(dir)
+        Office(dir, file)
     }
 
     fn path(&self, file: &str) -> String {
@@ -58,7 +62,7 @@ impl Office {
     fn serve(&self) -> Server {
         let (_, token) = run(&["token", "--cell", "1", "--demo-keys"]);
         let mut child = Command::new(LAICAI)
-            .args(["serve", "--demo-keys", "--office", OFFICE])
+            .args(["serve", "--demo-keys", "--office", self.1])
             .args(["--token", token.lines().next().unwrap()])
             .args(["--archive", &self.path("answers.log")])
             .args(["--journal", &self.path("books.journal")])
@@ -104,7 +108,7 @@ impl Office {
             "--journal",
             &self.path("books.journal"),
             "--office",
-            OFFICE,
+            self.1,
         ])
     }
 
@@ -349,6 +353,104 @@ fn prices_from_the_folder_value_the_office_and_outlast_the_file() {
     let navs = office.entries(&notary, "nav");
     assert_eq!(navs.len(), 6, "{navs:?}");
     for entry in &navs {
+        let (same, said) = office.reproduce(&notary, entry);
+        assert!(same && said.contains("reproduced"), "entry {entry}: {said}");
+    }
+}
+
+#[test]
+fn a_fund_that_files_anew_is_looked_through_anew_and_after_a_restart() {
+    const TWO_FUNDS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/office.json");
+    let office = Office::of("funds", TWO_FUNDS);
+    let mut server = office.serve();
+    let before = server.call("exposure", &json!({}));
+    assert!(before.get("funds_holding_each_other").is_none(), "{before}");
+    // The fund now holds half of the ETF, which holds a fifth of it.
+    let filing = b"date;fund;isin;weight\n\
+        2025-09-30;DE000EUF1003;IE00WQETF011;0,50\n\
+        2025-09-30;DE000EUF1003;DE000ALP0012;0,25\n\
+        2025-09-30;DE000EUF1003;LU0000000017;0,05\n";
+    office.drop_in("funds-2025-09-30.csv", filing);
+    let after = server.call("exposure", &json!({}));
+    assert_eq!(
+        after["funds_holding_each_other"],
+        json!([["Europa Substanz Fonds", "Welt Qualität ETF"]]),
+        "{after}"
+    );
+    assert_eq!(after["total"], before["total"]);
+    let value = |answer: &Value, issuer: &str| -> i64 {
+        let lines = answer["issuers"].as_array().unwrap();
+        let line = lines.iter().find(|line| line["issuer"] == issuer);
+        let value = line.map_or("0.00", |line| line["value"].as_str().unwrap());
+        value.replace('.', "").parse().unwrap()
+    };
+    // Europa = 0.5 Welt + 0.25 Alpenbank + 0.25 of nothing known, and
+    // Welt = 0.2 Europa + 0.4 Atlas + 0.2 Rheinwerk + 0.2 Kontor, so of
+    // each euro in Europa 2/9 is Atlas and 5/18 is Alpenbank.
+    let nav = server.call("nav", &json!({}));
+    let held = |isin: &str| -> i64 {
+        let lines = nav["positions"].as_array().unwrap();
+        let line = lines.iter().find(|line| line["isin"] == isin);
+        let value = line.map_or("0.00", |line| line["value"].as_str().unwrap());
+        value.replace('.', "").parse().unwrap()
+    };
+    let (europa, welt) = (held("DE000EUF1003"), held("IE00WQETF011"));
+    assert!(europa > 0 && welt > 0, "{nav}");
+    let atlas = held("US00ATLAS005") + (europa * 4 + welt * 8) / 18;
+    assert!(
+        (value(&after, "Atlas Robotics Inc.") - atlas).abs() <= 1,
+        "{after}"
+    );
+    let bank = held("DE000ALP0012") + (europa * 5 + welt) / 18;
+    assert!((value(&after, "Alpenbank AG") - bank).abs() <= 1, "{after}");
+    for (tool, args) in [
+        ("breakdown", json!({ "by": "country" })),
+        (
+            "check_trade",
+            json!({ "isin": "IE00WQETF011", "amount": "100.00" }),
+        ),
+    ] {
+        let answer = server.call(tool, &args);
+        assert_eq!(
+            answer["funds_holding_each_other"], after["funds_holding_each_other"],
+            "{answer}"
+        );
+    }
+    // An older filing changes nothing, and neither does one that leaves
+    // the two holding nothing but each other.
+    office.drop_in(
+        "funds-2025-06-30.csv",
+        b"date;fund;isin;weight\n2025-06-30;DE000EUF1003;DE000RHW0017;1\n",
+    );
+    office.drop_in(
+        "funds-2025-12-31.csv",
+        b"date;fund;isin;weight\n2025-12-31;DE000EUF1003;IE00WQETF011;1\n2025-12-31;IE00WQETF011;DE000EUF1003;1\n",
+    );
+    let still = server.call("exposure", &json!({}));
+    assert_eq!(still["issuers"], after["issuers"]);
+    let (said, notary) = server.stop();
+    for line in [
+        "funds-2025-09-30.csv: funds that hold something else now: 1, funds looked through again: 2; funds that have said something for a later day: 0; lines for funds or securities the office does not have: 1",
+        "funds-2025-06-30.csv: funds that hold something else now: 0, funds looked through again: 0; funds that have said something for a later day: 1;",
+        "funds-2025-12-31.csv: these hold nothing but each other or themselves, so there is nothing to look through to: Europa Substanz Fonds, Welt Qualität ETF",
+    ] {
+        assert!(said.contains(line), "{line}\n{said}");
+    }
+    assert_eq!(office.logged(&notary, "filings"), 2);
+
+    // Without the file the log still has what it said, and with it there
+    // is nothing new.
+    std::fs::remove_file(office.path("inbox/funds-2025-06-30.csv")).unwrap();
+    let mut server = office.serve();
+    let again = server.call("exposure", &json!({}));
+    assert_eq!(again["issuers"], after["issuers"]);
+    let (_, notary) = server.stop();
+    assert_eq!(office.logged(&notary, "filings"), 2);
+    let (audits, why) = office.audit(&notary);
+    assert!(audits, "{why}");
+    let asked = office.entries(&notary, "exposure");
+    assert_eq!(asked.len(), 4, "{asked:?}");
+    for entry in &asked {
         let (same, said) = office.reproduce(&notary, entry);
         assert!(same && said.contains("reproduced"), "entry {entry}: {said}");
     }
