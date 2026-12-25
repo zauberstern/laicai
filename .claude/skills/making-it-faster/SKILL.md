@@ -7,8 +7,9 @@ description: Use when asked to make laicai's market or book faster, or to optimi
 
 A guess about speed is wrong more often than not. In the first search, 95
 proposals were each believed to be faster by their writer, and a quarter
-were slower or no faster. Four were kept, and together they were 23%
-faster on a day of orders the search never saw.
+were slower or no faster. Four were kept, and on a day of orders the
+search never saw one of them turned out to do nothing. The other three
+made the market a fifth faster.
 
 1. **Get two days of orders** (`scripts/race-market/README.md`). Search on
    one. Put the other out of reach, and use it once at the end.

@@ -17,8 +17,9 @@ over source code. No model was trained.
 
 ## What a patch has to survive
 
-1. It stays in four files, and away from the journal, recovery, tests,
-   public signatures and the functions that check a book.
+1. It stays in four files, and away from tests, public signatures and the
+   functions that check a book or put one back together. The journal is
+   in none of the four.
 2. Every command to the book, every answer and the book at the end hash to
    the same value as before, over 3,000 made-up histories of a market,
    3,000 of a book by itself, and 300,000 real requests
@@ -67,12 +68,13 @@ let through.
 The small table of accounts made a book of a million of them 5% slower,
 because most lookups found another account there and went on to the
 index. A reviewer measured it; the judge had not. So the table is given
-up past 16,384 accounts, and a market of more than about four thousand
+up past 16,384 accounts, and a market of more than about eight thousand
 traders does without that part of the gain. A book of a million accounts
 now takes a batch about 5% faster than before and a failed chain 10%.
 Reading one account alone takes a nanosecond or two longer in a small
 book. These corrections were made by hand, after the search.
-With them the code is 21.0% faster on 10 April (at least 20.8%) and 22.1%
+The small tables also cost a book some 50 KB however little is in it.
+With the corrections the code is 21.0% faster on 10 April (at least 20.8%) and 22.1%
 on 9 March.
 
 ## What this does not say

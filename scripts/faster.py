@@ -12,12 +12,13 @@ Each patch is tried by itself on the last commit. It is kept only if it
   3. looks at least 0.7% faster in a short race,
   4. passes the tests of the two crates, clippy and rustfmt,
   5. is not more than 3% slower in a market nobody has seen yet, with a
-     hundred thousand prices, as many traders, and as many orders at one
-     price,
+     hundred thousand prices, as many traders, and fifty thousand orders in
+     one queue,
   6. is at least 1% faster in a long race, and that with room for having
      tried a hundred others, in two builds that are laid out differently.
 
-Nothing is applied. One line for each patch is added to
+Nothing is applied, and none of this stops a writer who means harm: read
+what is kept. One line for each patch is added to
 target/faster/results.jsonl. A patch takes about a minute if it fails and
 six if it does not; leave the machine alone meanwhile.
 `scripts/race-market/README.md` says where a day of orders comes from, and
@@ -51,12 +52,12 @@ MAY_CHANGE = {
     "crates/laicai-book/src/table.rs",
 }
 # What says whether the rest is right is not for the rest to change.
-GUARDED = {"check", "check_given", "digest", "digest_of", "moved", "rebuild"}
+GUARDED = {"check", "check_given", "digest", "digest_of", "hold", "moved", "rebuild", "restored", "thaw", "track"}
 # Ways to be fast that are not better code, or that hide a mistake.
 REFUSED = re.compile(
     r"\bcfg\b|\ballow\(|\bexpect\(clippy|\b(?:option_)?env\b|\b(?:Instant|SystemTime)\b"
     r"|\bstd::(?:\{[^}]*\b)?(?:time|fs|thread|process)\b"
-    r"|\bstatic\b|thread_local"
+    r"|\bstd as\b|\bstatic\b|thread_local"
     r"|\bdebug_assert|\btodo!|\bunimplemented!|\bunsafe\b")
 WRAPS = re.compile(r"\b(?:wrapping|unchecked|saturating|overflowing)_\w+|\bWrapping\b|\bSaturating\b")
 
@@ -142,7 +143,7 @@ def within_bounds(old, new):
         if public(was) != public(now):
             raise No(f"changes what {name} offers other crates")
         for ways in [REFUSED] + [WRAPS] * (not name.endswith("table.rs")):
-            before, after = (Counter(m[0] for m in ways.finditer(re.sub(r"//.*", "", text))) for text in (was, now))
+            before, after = (Counter(m[0] for m in ways.finditer(re.sub(r"(?m)^\s*//.*", "", text))) for text in (was, now))
             if more := after - before:
                 raise No(f"adds `{min(more)}` to {name}")
 
