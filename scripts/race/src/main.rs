@@ -197,13 +197,16 @@ fn main() {
             let mut engine = Engine::connect(engine, place);
             engine.balances(&[1]);
             let first = started.elapsed().as_nanos();
-            let memory = resident();
             let sample: Vec<u64> = (1..=number(accounts)).step_by(1_000).collect();
             let balances: Vec<String> = engine
                 .balances(&sample)
                 .iter()
                 .map(i128::to_string)
                 .collect();
+            // Whoever answered the first from a part of the book now has
+            // all of it.
+            let back = started.elapsed().as_nanos();
+            let memory = resident();
             // The first asks for whatever has to be prepared.
             engine.statement(1);
             let mut statements = String::new();
@@ -222,13 +225,13 @@ fn main() {
                 }
             }
             println!(
-                r#"{{"first_answer_ns":{first},"memory":{memory},"balances":[{}],"statement_ns":[{}],"statements":{seen}}}"#,
+                r#"{{"first_answer_ns":{first},"back_ns":{back},"memory":{memory},"balances":[{}],"statement_ns":[{}],"statements":{seen}}}"#,
                 balances.join(","),
                 statements.trim_end_matches(',')
             );
             std::process::exit(0);
         }
-        ["serve", place, port] => served::serve(place, port),
+        ["serve", place, socket] => served::serve(place, socket),
         _ => {
             eprintln!("see the top of scripts/race/src/main.rs");
             std::process::exit(2);

@@ -553,7 +553,7 @@ fn history_from_an_earlier_release_is_built_again() {
     let mut files = disk.files().clone();
     let mut older = 0;
     for bytes in files.files.values_mut() {
-        if bytes.starts_with(b"LCK2") {
+        if bytes.starts_with(b"LCK3") {
             let end = bytes.len() - 32;
             bytes[..4].copy_from_slice(b"LCK1");
             let sum = Domain::Checkpoint.hash(&bytes[..end]);
