@@ -148,6 +148,8 @@ fn a_server_stopped_in_the_middle_goes_on_from_its_record() {
     }
     let digests = [0, 1].map(|t| server.ask(&[4, t]).unwrap());
     assert_eq!(last[server.column("left")], 0);
+    // Nothing is left to play, and asking does not end the games twice.
+    server.ask(&moves(0)).unwrap_err();
     server.stop();
 
     let mut server = Server::start(&day, &["--record", text(&cut)]);
@@ -172,6 +174,7 @@ fn a_server_stopped_in_the_middle_goes_on_from_its_record() {
         seen = server.ask(&moves(step)).unwrap();
     }
     assert_eq!(seen, last);
+    server.ask(&moves(0)).unwrap_err();
     assert_eq!([0, 1].map(|t| server.ask(&[4, t]).unwrap()), digests);
     server.stop();
     assert_eq!(std::fs::read(&cut).unwrap(), std::fs::read(&whole).unwrap());
@@ -186,6 +189,7 @@ fn a_server_stopped_in_the_middle_goes_on_from_its_record() {
         .collect();
     assert_eq!(lines.len(), 3);
     assert_eq!(lines[2]["ended"], 2);
+    assert_eq!(lines[2]["refused"], 1);
     let hello = Server::start(&day, &[]);
     let (worth, wide) = (hello.column("worth"), last.len() / 2);
     hello.stop();

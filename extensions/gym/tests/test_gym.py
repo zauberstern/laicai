@@ -77,6 +77,30 @@ def test_an_agents_score_does_not_depend_on_who_else_is_scored(day):
         assert (play("execution", day, [rule])[0] == score).all()
 
 
+def test_a_network_is_shown_how_the_price_moved_in_one_step_and_in_ten(day):
+    env = Games("maker", [day], games=8, seed=4)
+    seen, _, _ = run(env, lambda env, x: np.zeros((8, 2), int))
+    middles = np.array([row[:, env.at["middle"]] / 2 for _, row in seen])
+    env.close()
+    assert np.ptp(middles, 0).min() > 0
+    for step, (features, _) in enumerate(seen):
+        for column, back, scale in ((11, 1, 20), (12, 10, 50)):
+            moved = (middles[step] - middles[max(0, step - back)]) / scale
+            np.testing.assert_allclose(features[:, column], moved, atol=1e-6)
+
+
+def test_training_games_start_anywhere_they_have_room_and_go_both_ways(day):
+    env = Games("execution", [day], games=2000, seed=0)
+    starts = env.anywhere()
+    markets = env.server.days[0]["markets"]
+    env.close()
+    assert {s[2] for s in starts} == {0, 1, 2} and {s[5][0] for s in starts} == {-100_000, 100_000}
+    after = [s[3] - markets[s[2]]["opens"] for s in starts]
+    # A game lasts two minutes and a market fifteen; half a minute is left at
+    # either end.
+    assert 30_000 <= min(after) < 60_000 and 720_000 < max(after) < 750_000
+
+
 def test_a_choice_that_does_not_exist_is_refused_and_nothing_is_played(day):
     env = Games("execution", [day], games=2)
     env.reset()
@@ -197,6 +221,10 @@ def test_a_fill_becomes_a_trade_where_the_size_fell():
     assert found((13_100, 500, 200, False, "a"), (13_100, 500, 100, False, "a"))[1] == {"whole": 300}
     # A buyer took a part of the drop from 800 to 100; the rest was cancelled.
     assert found((15_100, 510, 400, True, "a")) == ([(4, 12_000, 510, 400, 3)], {"part": 400})
+    # A drop is one trade's, however many fills would fit it: the second had
+    # none, and the size is put back after it.
+    rows, tally = found((13_100, 500, 300, False, "a"), (13_200, 500, 300, False, "b"))
+    assert tally == {"whole": 300, "unseen": 300} and len(rows) == 3
     # A buyer does not take from the bids, so the feed did not show this one:
     # the size is put back after it.
     rows, tally = found((13_100, 500, 300, True, "a"))

@@ -4,7 +4,7 @@ import pytest
 pytest.importorskip("jax")
 pytest.importorskip("optax")
 
-from laicai_gym.ppo import advantages, load, save, train  # noqa: E402
+from laicai_gym.ppo import advantages, load, run, save, train  # noqa: E402
 
 
 def test_advantages_by_hand():
@@ -36,6 +36,13 @@ class Signs:
             return self.reset(), reward, over
         self.x = self.dice.choice([-1.0, 1.0], (self.games, 2)).astype(np.float32)
         return self.x, reward, over
+
+
+def test_a_price_on_being_sure_keeps_it_unsure():
+    settings = dict(games=32, length=20, steps=25_600, rate=3e-3, scale=1.0)
+    x = np.ones((1, 2), np.float32)
+    sure, unsure = (np.abs(np.diff(np.asarray(run(train(Signs(32), (2, 2), 2, seed=1, entropy=e, **settings)["choice"], x))[0, :2]))[0] for e in (0.0, 5.0))
+    assert sure > 2 and unsure < 0.5
 
 
 def test_it_learns_and_a_saved_network_chooses_the_same(tmp_path):
