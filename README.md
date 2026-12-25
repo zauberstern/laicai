@@ -91,6 +91,9 @@ to help without being trusted.
   book whose waiting orders are reservations in the ledger, so a restart
   reads the market back from the journal alone
   ([`laicai-market`](crates/laicai-market)).
+- **Anyone training agents to trade** can take the market as a training
+  ground: recorded days, real queues, fees, and scores that are money in
+  a book, from Python ([`extensions/gym`](extensions/gym)).
 - **Teams building a client portal or a white-label dashboard** get a
   backend whose every figure is an integer and arrives with a receipt.
 - **Compliance and audit** can take the log alone: a record of what
