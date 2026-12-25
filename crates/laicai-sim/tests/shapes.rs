@@ -890,6 +890,10 @@ fn a_transfer_between_the_clients_banks_hides_no_gathering_however_it_is_worded(
         "Kto.IB-2",
         "Familie Adler",
         "Übertrag Familie Adler, Isarbank",
+        "Familie Adler, IBAN GB82WEST12345698765432",
+        "Familie Adler, Konto IB-2, IBAN GB82WEST12345698765432",
+        "Umbuchung-IB-2",
+        "IB-2-EUR",
     ] {
         let lines = json!([
             received("2026-04-18", 2, "3000.00", "Kunde A"),
@@ -961,4 +965,18 @@ fn an_approval_counts_for_what_that_person_was_shown() {
     assert!(refused.0.contains("completes"), "{refused:?}");
     run.gateway.show(ADLER, "anna");
     run.gateway.decide(1, &anna, true, true).unwrap();
+}
+
+#[test]
+fn a_payer_whose_number_ends_in_the_clients_is_still_the_payer() {
+    for apart in ["/", ".", " ", ""] {
+        let lines: Vec<Value> = ["100200", "100300", "100400"]
+            .iter()
+            .map(|bank| received("2026-04-20", 1, "3000.00", &format!("{bank}{apart}4711")))
+            .collect();
+        let file = office_with(&json!(lines), ON_FILE).replace("IB-2", "4711");
+        let mut run = Run::start(file, Vec::new(), Vec::new());
+        run.propose(1, 1);
+        assert_eq!(run.shapes(), ["gathering"], "{apart:?}");
+    }
 }

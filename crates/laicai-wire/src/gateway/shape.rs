@@ -96,8 +96,8 @@ struct Booked {
     from: End,
     to: End,
     amount: Money,
-    /// Whether the line names the client, or an account of theirs beside
-    /// other words, so that it may be no payment but a transfer between
+    /// Whether the line has the client's name or an account of theirs
+    /// anywhere in it, so that it may be no payment but a transfer between
     /// their banks.
     unsure: bool,
     /// Who the statement says is at the other end, in its own words.
@@ -367,12 +367,9 @@ impl Gateway {
                 Other::Is(ends, said) => (ends, said),
             };
             let minor = i128::try_from(posting.amount).unwrap_or(i128::MAX);
-            let own = others.iter().any(|end| matches!(end, End::Client(_)));
+            let mentioned = said.as_ref().is_some_and(|said| ends.mentions(said));
             for other in others {
-                let unsure = match &other {
-                    End::Account(words) => own || ends.names_the_client(words),
-                    _ => false,
-                };
+                let unsure = mentioned && !matches!(other, End::Client(_));
                 let (from, to) = if paid {
                     (mine.clone(), other)
                 } else {
@@ -634,16 +631,20 @@ impl Ends {
         for word in [&*self.client, "IBAN", "KONTO"] {
             rest = rest.replacen(word, "", 1);
         }
-        if rest.chars().any(char::is_alphabetic) {
+        if rest.chars().any(char::is_alphanumeric) {
             vec![at, End::Account(plain(said))]
         } else {
             vec![at]
         }
     }
 
-    /// Whether `words`, as [`plain`] writes them, have the client's name.
-    fn names_the_client(&self, words: &str) -> bool {
-        self.client.chars().count() >= 3 && words.contains(&self.client)
+    /// Whether what a statement says has the client's name or an account of
+    /// theirs anywhere in it, if only as a part of something longer. Less
+    /// than three characters are none.
+    fn mentions(&self, said: &str) -> bool {
+        let said = plain(said);
+        let mut names = self.own.keys().chain([&self.client]);
+        names.any(|name| name.chars().count() >= 3 && said.contains(name.as_str()))
     }
 
     fn one_holding(&self, fund: InstrumentId) -> InstrumentId {

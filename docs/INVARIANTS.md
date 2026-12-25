@@ -209,24 +209,26 @@ It is looked for twice: among what the book had when the proposal was
 reserved, and among what it has now with the client's other waiting calls.
 So neither a later booking nor a restart takes back what was found, and two
 halves of a spread proposed together are seen together. A call counts as
-paid to every account its documents name, before it is booked and after. The
-shortest loop and the widest spread are shown, `others_like_it` says how
-many more there are, and all of it is done again with only the payments in
-this one's currency that are at least about a tenth of it, so that a cent
-sent round hides nothing. The window is the day of the latest line on the
-client's statements when the proposal was reserved, the thirty days before
-it, and all that came since. Of a payment that came through the queue the
-day is the proposer's word, who also chooses when to propose. So it is in
-the window if it was booked, or is dated, or the statements next went on, in
-it; and there what came in counts as first of all and what went out as last.
-Statements have no hours: of one day, what came in is taken first and what
-went out last. A gathering is the latest payments in that cover this one, so
-there it matters which are the latest: of one day it is the smallest of each
-payer, and money that came in through the queue is tried as the first and as
-the last; a gathering that needs it between two others is not seen. For loops and gatherings the client is one party whatever the
-bank; for spreads their banks are what the money goes through. A line that
-names the client, or an account of theirs beside other words, may be a transfer
-or somebody's payment, and gatherings are looked for with it as either.
+paid to every account its documents name, before it is booked and after.
+The shortest loop and the widest spread are shown, `others_like_it` says
+how many more there are, and all of it is done again with only the payments
+in this one's currency that are at least about a tenth of it, so that a
+cent sent round hides nothing. The window is the day of the latest line on
+the client's statements when the proposal was reserved, the thirty days
+before it, and all that came since. Of a payment that came through the
+queue the day is the proposer's word, who also chooses when to propose. So
+it is in the window if it was booked, or is dated, or the statements next
+went on, in it; and there what came in counts as first of all and what went
+out as last. Statements have no hours: of one day, what came in is taken
+first and what went out last. A gathering is the latest payments in that
+cover this one, so there it matters which are the latest: of one day it is
+the smallest of each payer, and money that came in through the queue is
+tried as the first and as the last; a gathering that needs it between two
+others is not seen. For loops and gatherings the client is one party
+whatever the bank; for spreads their banks are what the money goes through.
+A line that has the client's name or account anywhere in it, beside
+anything else, may be a transfer or somebody's payment, and gatherings are
+looked for with it as either.
 
 Nothing is worked out when the agent proposes. Its answer, the receipt with
 it, what it can hash and how much the log grows are the same whether there
