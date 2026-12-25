@@ -45,3 +45,18 @@ python learn.py table learn.jsonl
 
 The settings, which were chosen on the tuning days, are
 `laicai_gym.ppo.TUNED` and `laicai_gym.benchmark.RULES`.
+
+## Whether an agent that starts as the schedule comes to beat it
+
+```sh
+python -m laicai_gym.teach ask days asked.npz --seed 1
+python teach.py fit days asked.npz nets && python teach.py test days nets teach.jsonl
+python teach.py table teach.jsonl
+```
+
+`fit` judges two agents at a time, and needs about 5 GB for each. `test`
+wants `days/2026-04-10.day` as well (`python -m laicai_gym.data days
+2026-04-10`), the one day no agent had been scored on. The rules written
+before any score, and what was tried on the tuning days, are in
+[the decision](../../docs/decisions/0048-an-agent-starts-as-a-rule.md) and
+in `docs/BENCHMARKS.md`.

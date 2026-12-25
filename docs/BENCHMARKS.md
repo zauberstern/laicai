@@ -1612,6 +1612,57 @@ network one happens to train matters more there than having trained one, so
 the maker task does not tell a good agent from a poor one except by how
 soon it stops.
 
+### Starting from the schedule
+
+The trained agents above lost to TWAP, so the next question was whether a
+learner that starts as TWAP comes to beat it. A game replays to the byte,
+which allows something PPO cannot do: at a moment of a game that TWAP
+plays, every other choice is tried from that very moment, TWAP playing on
+after it, and the endings are compared. 9,600 games of the training days
+were replayed that way, at four moments each. TWAP's own choice came out
+at exactly $0.00 more than itself at all 38,400 moments, which is the
+check that a replay is exact. Networks learn from what an agent sees what
+each choice is worth, and the agent is TWAP, except where they say another
+choice is worth $2 more. Last, agent and schedule play the same games of
+the tuning days, six a market, and the agent is kept only if it is surely
+better there; where it is not, the schedule plays.
+
+The rules were again written down first, and seven settings were tried on
+the tuning days. The same twenty days were then opened **a second time**,
+because the source has no others; that is weaker than days nobody had
+looked at. Ten seeds, dollars a game:
+
+| | execution | against TWAP |
+|---|---:|---|
+| TWAP | -19.72 | |
+| PPO from nothing, as above | -23.43 | -3.70 (-6.06 to -1.70) |
+| from the schedule, every seed's agent | -20.51 | -0.78 (-2.20 to 0.63), p 0.29 |
+| from the schedule, what the gate let through | **-19.84** | **-0.11** (-0.67 to 0.26), p 0.73 |
+
+**It ties the schedule and does not beat it.** That was the one comparison
+written down as primary, and it is a tie. Nine of the ten agents were ahead
+of TWAP on the tuning days, by $0.77, and two passed the gate; on the
+twenty days one of those two was $0.16 ahead and the other $1.30 behind.
+The single better choices are real, $0.40 to $0.70 a moment on replays the
+networks were not fitted to, but many of them in one game do not add up,
+and what pays on some days costs on others.
+
+What it is better than is the learner before it, on the same games: $3.59
+a game ahead of the PPO networks (1.46 to 5.94), on 18 of the 20 days, and
+$11.55 ahead of doing nothing where they were $7.96. Its seeds differ by
+$0.42 where theirs differed by $2.82, and its worst seed loses $21.02 a
+game where theirs lost $31.11. These three comparisons were not written
+down beforehand. On 10 April, the one day no agent had been scored on, the
+gated agents were $1.07 behind TWAP; one day decides nothing.
+
+**Why the networks above waited.** Their training reward left out what the
+price does to shares not traded yet, as luck. For somebody who waits it is
+not luck: a waiting order is filled when the price comes to it and left
+open when the price goes away. On the tuning days that costs a waiting
+agent $9 to $11 a game, about what the taker's fee would have cost, and it
+is what the reward hid. PPO taught the schedule first and paid the whole
+score ties TWAP on the tuning days as well (-$0.39 to -$1.00).
+
 ### What this does not show
 
 - **The recording does not react.** Whoever would have cancelled on seeing
@@ -1625,8 +1676,9 @@ soon it stops.
   12% meets an order at a better price that the source had not yet
   reported gone.
 
-The measurements are in [`bench/race-gym.jsonl`](bench/race-gym.jsonl) and
-[`bench/learn-gym.jsonl`](bench/learn-gym.jsonl), and how to repeat them is
+The measurements are in [`bench/race-gym.jsonl`](bench/race-gym.jsonl),
+[`bench/learn-gym.jsonl`](bench/learn-gym.jsonl) and
+[`bench/teach-gym.jsonl`](bench/teach-gym.jsonl), and how to repeat them is
 in [`scripts/race-gym`](../scripts/race-gym/README.md). None of the
 recorded days is in this repository.
 
