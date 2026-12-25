@@ -1051,6 +1051,11 @@ fn what_is_uncertain_makes_no_gathering_of_too_little() {
         ]),
         // Covered by later ones.
         json!([
+            received("2026-04-10", 1, "3000.00", "Kunde C"),
+            own("4500.00", "Kunde A"),
+            own("4500.00", "Kunde B"),
+        ]),
+        json!([
             received("2026-04-10", 1, "3000.00", "Umbuchung IB-2"),
             own("4500.00", "Kunde A"),
             own("4500.00", "Kunde B"),
