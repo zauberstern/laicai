@@ -69,7 +69,7 @@ impl Gateway {
                 })
             })
             .collect();
-        Ok(json!({
+        let mut out = json!({
             "currency": base.code(), "wealth": amount(wealth),
             "listed": nav["nav"], "private": private["carried_forward"],
             "cash": private["cash"], "unfunded": private["unfunded"],
@@ -77,6 +77,10 @@ impl Gateway {
             "custodians": banks, "issuers": exposure["issuers"],
             "breaches": exposure["breaches"], "holdings": holdings,
             "as_of": self.book().clock(),
-        }))
+        });
+        if let Some(rings) = exposure.get("funds_holding_each_other") {
+            out["funds_holding_each_other"] = rings.clone();
+        }
+        Ok(out)
     }
 }

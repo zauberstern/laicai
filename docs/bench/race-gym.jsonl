@@ -1,0 +1,92 @@
+{"what": "scout", "side": "laicai", "mode": "steps", "envs": 16, "steps": 131072, "seconds": 4.0052}
+{"what": "scout", "side": "laicai", "mode": "steps", "envs": 16, "steps": 123904, "seconds": 4.0337}
+{"what": "scout", "side": "laicai", "mode": "steps", "envs": 64, "steps": 147456, "seconds": 4.0885}
+{"what": "scout", "side": "laicai", "mode": "steps", "envs": 64, "steps": 155648, "seconds": 4.1006}
+{"what": "scout", "side": "laicai", "mode": "steps", "envs": 256, "steps": 131072, "seconds": 4.017}
+{"what": "scout", "side": "laicai", "mode": "steps", "envs": 256, "steps": 147456, "seconds": 4.2912}
+{"what": "scout", "side": "laicai", "mode": "steps", "envs": 1024, "steps": 131072, "seconds": 4.4662}
+{"what": "scout", "side": "laicai", "mode": "steps", "envs": 1024, "steps": 131072, "seconds": 4.6648}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "steps", "envs": 4, "steps": 6656, "seconds": 4.034}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "steps", "envs": 4, "steps": 7168, "seconds": 4.0754}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "steps", "envs": 16, "steps": 3072, "seconds": 4.5346}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "steps", "envs": 16, "steps": 3072, "seconds": 4.5559}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "steps", "envs": 64, "steps": 4096, "seconds": 12.4254}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "steps", "envs": 64, "steps": 4096, "seconds": 12.0005}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "steps", "envs": 256, "steps": 16384, "seconds": 74.3521}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "steps", "envs": 256, "steps": 16384, "seconds": 74.2626}
+{"what": "scout", "side": "laicai", "mode": "train", "envs": 16, "steps": 45056, "seconds": 4.0222}
+{"what": "scout", "side": "laicai", "mode": "train", "envs": 16, "steps": 47104, "seconds": 4.0253}
+{"what": "scout", "side": "laicai", "mode": "train", "envs": 64, "steps": 77824, "seconds": 4.033}
+{"what": "scout", "side": "laicai", "mode": "train", "envs": 64, "steps": 86016, "seconds": 4.1196}
+{"what": "scout", "side": "laicai", "mode": "train", "envs": 256, "steps": 98304, "seconds": 4.4749}
+{"what": "scout", "side": "laicai", "mode": "train", "envs": 256, "steps": 81920, "seconds": 4.1354}
+{"what": "scout", "side": "laicai", "mode": "train", "envs": 1024, "steps": 131072, "seconds": 5.5617}
+{"what": "scout", "side": "laicai", "mode": "train", "envs": 1024, "steps": 131072, "seconds": 5.7515}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "train", "envs": 4, "steps": 4352, "seconds": 4.03}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "train", "envs": 4, "steps": 4096, "seconds": 4.0567}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "train", "envs": 16, "steps": 3072, "seconds": 5.2758}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "train", "envs": 16, "steps": 3072, "seconds": 5.5474}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "train", "envs": 64, "steps": 4096, "seconds": 15.9456}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "train", "envs": 64, "steps": 4096, "seconds": 14.8607}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "train", "envs": 256, "steps": 16384, "seconds": 71.4136}
+{"what": "scout", "side": "JaxMARL-HFT", "mode": "train", "envs": 256, "steps": 16384, "seconds": 71.8488}
+{"what": "race", "round": 0, "side": "JaxMARL-HFT", "mode": "steps", "envs": 4, "steps": 4608, "seconds": 4.2582}
+{"what": "race", "round": 0, "side": "ABIDES", "mode": "steps", "envs": 4, "steps": 378, "seconds": 4.0348}
+{"what": "race", "round": 0, "side": "laicai", "mode": "steps", "envs": 64, "steps": 135168, "seconds": 4.0705}
+{"what": "race", "round": 0, "side": "tradefloor", "mode": "steps", "envs": 4, "steps": 18777, "seconds": 4.0027}
+{"what": "race", "round": 1, "side": "laicai", "mode": "steps", "envs": 64, "steps": 139264, "seconds": 4.0791}
+{"what": "race", "round": 1, "side": "JaxMARL-HFT", "mode": "steps", "envs": 4, "steps": 4352, "seconds": 4.1139}
+{"what": "race", "round": 1, "side": "ABIDES", "mode": "steps", "envs": 4, "steps": 273, "seconds": 4.0151}
+{"what": "race", "round": 1, "side": "tradefloor", "mode": "steps", "envs": 4, "steps": 21608, "seconds": 4.0044}
+{"what": "race", "round": 2, "side": "tradefloor", "mode": "steps", "envs": 4, "steps": 15490, "seconds": 4.0034}
+{"what": "race", "round": 2, "side": "laicai", "mode": "steps", "envs": 64, "steps": 122880, "seconds": 4.0063}
+{"what": "race", "round": 2, "side": "ABIDES", "mode": "steps", "envs": 4, "steps": 256, "seconds": 4.0322}
+{"what": "race", "round": 2, "side": "JaxMARL-HFT", "mode": "steps", "envs": 4, "steps": 4608, "seconds": 4.2049}
+{"what": "race", "round": 3, "side": "laicai", "mode": "steps", "envs": 64, "steps": 135168, "seconds": 4.1249}
+{"what": "race", "round": 3, "side": "JaxMARL-HFT", "mode": "steps", "envs": 4, "steps": 4352, "seconds": 4.1393}
+{"what": "race", "round": 3, "side": "ABIDES", "mode": "steps", "envs": 4, "steps": 262, "seconds": 4.0515}
+{"what": "race", "round": 3, "side": "tradefloor", "mode": "steps", "envs": 4, "steps": 16808, "seconds": 4.003}
+{"what": "race", "round": 4, "side": "tradefloor", "mode": "steps", "envs": 4, "steps": 17239, "seconds": 4.0021}
+{"what": "race", "round": 4, "side": "JaxMARL-HFT", "mode": "steps", "envs": 4, "steps": 4608, "seconds": 4.0903}
+{"what": "race", "round": 4, "side": "laicai", "mode": "steps", "envs": 64, "steps": 131072, "seconds": 4.0675}
+{"what": "race", "round": 4, "side": "ABIDES", "mode": "steps", "envs": 4, "steps": 231, "seconds": 4.0389}
+{"what": "race", "round": 5, "side": "ABIDES", "mode": "steps", "envs": 4, "steps": 247, "seconds": 4.0791}
+{"what": "race", "round": 5, "side": "laicai", "mode": "steps", "envs": 64, "steps": 126976, "seconds": 4.0317}
+{"what": "race", "round": 5, "side": "tradefloor", "mode": "steps", "envs": 4, "steps": 17716, "seconds": 4.0018}
+{"what": "race", "round": 5, "side": "JaxMARL-HFT", "mode": "steps", "envs": 4, "steps": 4608, "seconds": 4.1746}
+{"what": "race", "round": 6, "side": "laicai", "mode": "steps", "envs": 64, "steps": 131072, "seconds": 4.086}
+{"what": "race", "round": 6, "side": "JaxMARL-HFT", "mode": "steps", "envs": 4, "steps": 4608, "seconds": 4.2316}
+{"what": "race", "round": 6, "side": "tradefloor", "mode": "steps", "envs": 4, "steps": 19686, "seconds": 4.0017}
+{"what": "race", "round": 6, "side": "ABIDES", "mode": "steps", "envs": 4, "steps": 196, "seconds": 4.0476}
+{"what": "race", "round": 7, "side": "laicai", "mode": "steps", "envs": 64, "steps": 131072, "seconds": 4.0194}
+{"what": "race", "round": 7, "side": "ABIDES", "mode": "steps", "envs": 4, "steps": 251, "seconds": 4.0254}
+{"what": "race", "round": 7, "side": "tradefloor", "mode": "steps", "envs": 4, "steps": 20262, "seconds": 4.0023}
+{"what": "race", "round": 7, "side": "JaxMARL-HFT", "mode": "steps", "envs": 4, "steps": 4608, "seconds": 4.0637}
+{"what": "race", "round": 8, "side": "tradefloor", "mode": "steps", "envs": 4, "steps": 17143, "seconds": 4.0009}
+{"what": "race", "round": 8, "side": "ABIDES", "mode": "steps", "envs": 4, "steps": 207, "seconds": 4.2245}
+{"what": "race", "round": 8, "side": "laicai", "mode": "steps", "envs": 64, "steps": 126976, "seconds": 4.0135}
+{"what": "race", "round": 8, "side": "JaxMARL-HFT", "mode": "steps", "envs": 4, "steps": 4864, "seconds": 4.1227}
+{"what": "race", "round": 9, "side": "JaxMARL-HFT", "mode": "steps", "envs": 4, "steps": 5888, "seconds": 4.1179}
+{"what": "race", "round": 9, "side": "ABIDES", "mode": "steps", "envs": 4, "steps": 389, "seconds": 4.2823}
+{"what": "race", "round": 9, "side": "laicai", "mode": "steps", "envs": 64, "steps": 155648, "seconds": 4.0477}
+{"what": "race", "round": 9, "side": "tradefloor", "mode": "steps", "envs": 4, "steps": 21001, "seconds": 4.0027}
+{"what": "race", "round": 0, "side": "JaxMARL-HFT", "mode": "train", "envs": 4, "steps": 4096, "seconds": 4.2592}
+{"what": "race", "round": 0, "side": "laicai", "mode": "train", "envs": 1024, "steps": 131072, "seconds": 6.1853}
+{"what": "race", "round": 1, "side": "JaxMARL-HFT", "mode": "train", "envs": 4, "steps": 4096, "seconds": 4.1651}
+{"what": "race", "round": 1, "side": "laicai", "mode": "train", "envs": 1024, "steps": 131072, "seconds": 6.4256}
+{"what": "race", "round": 2, "side": "laicai", "mode": "train", "envs": 1024, "steps": 131072, "seconds": 5.9755}
+{"what": "race", "round": 2, "side": "JaxMARL-HFT", "mode": "train", "envs": 4, "steps": 4096, "seconds": 4.082}
+{"what": "race", "round": 3, "side": "laicai", "mode": "train", "envs": 1024, "steps": 131072, "seconds": 6.1863}
+{"what": "race", "round": 3, "side": "JaxMARL-HFT", "mode": "train", "envs": 4, "steps": 4352, "seconds": 4.2564}
+{"what": "race", "round": 4, "side": "JaxMARL-HFT", "mode": "train", "envs": 4, "steps": 4352, "seconds": 4.0799}
+{"what": "race", "round": 4, "side": "laicai", "mode": "train", "envs": 1024, "steps": 131072, "seconds": 6.1091}
+{"what": "race", "round": 5, "side": "JaxMARL-HFT", "mode": "train", "envs": 4, "steps": 4096, "seconds": 4.2143}
+{"what": "race", "round": 5, "side": "laicai", "mode": "train", "envs": 1024, "steps": 131072, "seconds": 5.7569}
+{"what": "race", "round": 6, "side": "JaxMARL-HFT", "mode": "train", "envs": 4, "steps": 4352, "seconds": 4.128}
+{"what": "race", "round": 6, "side": "laicai", "mode": "train", "envs": 1024, "steps": 131072, "seconds": 6.1171}
+{"what": "race", "round": 7, "side": "laicai", "mode": "train", "envs": 1024, "steps": 131072, "seconds": 5.8403}
+{"what": "race", "round": 7, "side": "JaxMARL-HFT", "mode": "train", "envs": 4, "steps": 4864, "seconds": 4.0407}
+{"what": "race", "round": 8, "side": "laicai", "mode": "train", "envs": 1024, "steps": 131072, "seconds": 5.6532}
+{"what": "race", "round": 8, "side": "JaxMARL-HFT", "mode": "train", "envs": 4, "steps": 5120, "seconds": 4.0213}
+{"what": "race", "round": 9, "side": "JaxMARL-HFT", "mode": "train", "envs": 4, "steps": 4608, "seconds": 4.2377}
+{"what": "race", "round": 9, "side": "laicai", "mode": "train", "envs": 1024, "steps": 131072, "seconds": 5.8989}

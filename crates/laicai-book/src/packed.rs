@@ -492,6 +492,27 @@ struct Column {
 }
 
 impl Column {
+    /// Calls `with` for every row and how much more than the least it has.
+    fn each(&self, bytes: &[u8], rows: usize, mut with: impl FnMut(usize, u128)) {
+        let end = (self.start + rows * self.bits) / 8;
+        if self.bits == 0 || self.bits > 57 || bytes.len() < end + 8 {
+            for at in 0..rows {
+                with(at, get(bytes, self.start + at * self.bits, self.bits));
+            }
+            return;
+        }
+        // As `get`, with everything decided that is the same for all rows.
+        let mask = (1 << self.bits) - 1;
+        let mut place = self.start;
+        for at in 0..rows {
+            let word = bytes[place / 8..]
+                .first_chunk()
+                .map_or(0, |w| u64::from_le_bytes(*w));
+            with(at, u128::from(word >> (place % 8) & mask));
+            place += self.bits;
+        }
+    }
+
     fn get(&self, bytes: &[u8], n: usize) -> u128 {
         self.least
             .wrapping_add(get(bytes, self.start + n * self.bits, self.bits))
@@ -574,6 +595,47 @@ impl View {
 
     pub(crate) fn rows(&self) -> usize {
         self.rows
+    }
+
+    /// No value of field `n` is less. This and what follows is only for
+    /// fields that are kept row by row, and as they are.
+    pub(crate) fn least(&self, n: usize) -> u128 {
+        self.columns[n].least
+    }
+
+    /// No value of field `n` is greater.
+    pub(crate) fn greatest(&self, n: usize) -> u128 {
+        let Column { least, bits, .. } = self.columns[n];
+        // Shifting all of it away is asked for where there are no bits.
+        let more = u32::try_from(bits).map_or(0, |bits| u128::BITS.saturating_sub(bits));
+        least.saturating_add(u128::MAX.checked_shr(more).unwrap_or(0))
+    }
+
+    /// Calls `with` for every row and its field `n`.
+    pub(crate) fn column(&self, bytes: &[u8], n: usize, mut with: impl FnMut(usize, u128)) {
+        let column = self.columns[n];
+        column.each(bytes, self.rows, |at, more| {
+            with(at, column.least.wrapping_add(more));
+        });
+    }
+
+    /// Which rows have `value` in one of some fields.
+    pub(crate) fn rows_with(&self, bytes: &[u8], fields: &[usize], value: u128) -> Vec<usize> {
+        let mut found = Vec::new();
+        for n in fields {
+            if self.least(*n) <= value && value <= self.greatest(*n) {
+                let column = self.columns[*n];
+                let wanted = value - column.least;
+                column.each(bytes, self.rows, |at, more| {
+                    if more == wanted {
+                        found.push(at);
+                    }
+                });
+            }
+        }
+        found.sort_unstable();
+        found.dedup();
+        found
     }
 
     /// Which row thread `n` begins at, or the end of the last.

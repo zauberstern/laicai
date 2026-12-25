@@ -29,7 +29,7 @@ use laicai_lens::estate::Estate;
 use laicai_lens::mandate::Rule;
 use laicai_lens::prices::Prices;
 use laicai_lens::returns::Timing;
-use laicai_lens::{Graph, Node};
+use laicai_lens::{Graph, GraphError, Node};
 use serde_json::{Map, Value};
 
 use crate::world::{
@@ -259,6 +259,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
         prices: Prices::new(),
         issuers,
         graph,
+        filed: BTreeMap::new(),
         fx,
         labels,
         hedges: BTreeMap::new(),
@@ -401,6 +402,29 @@ fn read_private(
     Ok(private)
 }
 
+/// Why what funds hold cannot be looked through, with the funds by `name`.
+pub(crate) fn refused_graph(why: &GraphError, name: impl Fn(&InstrumentId) -> String) -> String {
+    match why {
+        GraphError::Cycle(funds) => {
+            let funds: Vec<String> = funds.iter().map(name).collect();
+            format!(
+                "these hold nothing but each other or themselves, so there is nothing to look through to: {}",
+                funds.join(", ")
+            )
+        }
+        GraphError::BadWeights(fund) => {
+            format!(
+                "the weights of {} are negative or come to more than all of it",
+                name(fund)
+            )
+        }
+        GraphError::UnknownConstituent { fund, missing } => {
+            format!("{} holds {}, which is not here", name(fund), name(missing))
+        }
+        GraphError::NotAFund(id) => format!("{} is not a fund", name(id)),
+    }
+}
+
 /// A security's price on a day, in minor units of its currency.
 type Priced = (InstrumentId, u32, i128);
 
@@ -494,8 +518,13 @@ fn read_instruments(
         };
         nodes.insert(InstrumentId(part.id("id")?), node);
     }
-    let graph =
-        Graph::build(nodes).or_else(|e| wrong(&root.path("instruments"), format!("{e:?}")))?;
+    let graph = Graph::build(nodes).or_else(|e| {
+        let name = |id: &InstrumentId| {
+            let known = instruments.get(id);
+            known.map_or_else(|| id.to_string(), |i: &Instrument| i.name.clone())
+        };
+        wrong(&root.path("instruments"), refused_graph(&e, name))
+    })?;
     Ok((instruments, graph, dated))
 }
 
@@ -1206,11 +1235,17 @@ mod tests {
     }
 
     #[test]
-    fn a_fund_that_holds_itself_is_refused() {
+    fn a_fund_that_holds_nothing_but_itself_is_refused() {
         let looped = SMALL.replace(
             r#""holds": [{"isin": "GB00MOOR0001", "weight": "0.6"}]"#,
-            r#""holds": [{"isin": "GB00PUBS0002", "weight": "0.6"}]"#,
+            r#""holds": [{"isin": "GB00PUBS0002", "weight": "1"}]"#,
         );
-        assert!(refusal(&looped).why.contains("Cycle"));
+        let why = refusal(&looped).why;
+        assert!(
+            why.contains("nothing but each other or themselves"),
+            "{why}"
+        );
+        // Something of it is elsewhere, and that is what it is made of.
+        assert!(load(&looped.replace(r#""weight": "1""#, r#""weight": "0.6""#)).is_ok());
     }
 }

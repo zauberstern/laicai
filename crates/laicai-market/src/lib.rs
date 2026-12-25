@@ -1,7 +1,8 @@
 //! The market: people trading one instrument for one currency, settled in
 //! a laicai book.
 //!
-//! Two parts, and only the second knows what money is.
+//! Two parts, and only the second knows what money is. A third,
+//! [`floor`], runs many instruments at once on a few threads.
 //!
 //! * [`orders`]: who is waiting to trade, at what price, in what order, and
 //!   what an arriving order does to them. Best price first, and at one
@@ -13,6 +14,10 @@
 //!   and units the other, in one linked chain that the book takes whole or
 //!   not at all.
 //!
+//! A third part, [`gym`], is a place to train agents: recorded days of
+//! other people's orders played through a [`Venue`], with agents trading
+//! among them.
+//!
 //! There is no second store. Everything the order book needs is on the
 //! reservations themselves, so a book replayed from its journal gives the
 //! order book back ([`Venue::rebuild`]), and the two cannot disagree after
@@ -22,6 +27,8 @@
 //! an argument, there is no randomness, and every collection that is walked
 //! is ordered.
 
+pub mod floor;
+pub mod gym;
 pub mod orders;
 pub mod venue;
 

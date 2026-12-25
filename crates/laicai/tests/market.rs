@@ -1,8 +1,9 @@
 //! `laicai market`: orders in from files, answers out, and a journal that
 //! is all there is between one run and the next.
 
-use std::path::PathBuf;
-use std::process::Command as Process;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command as Process, Stdio};
 
 use serde_json::Value;
 
@@ -309,4 +310,282 @@ fn nothing_is_dated_before_the_venue_opened() {
     assert!(said.contains("before the venue opened"), "{said}");
     assert!(!journal.exists());
     assert!(run("2026-01-05").status.success());
+}
+
+/// Three venues of the example's traders, in instruments 7, 8 and 9.
+fn three(dir: &Path) -> Vec<PathBuf> {
+    let example = std::fs::read_to_string(VENUE).unwrap();
+    let venue = |instrument: u32| {
+        let file = dir.join(format!("venue-{instrument}.json"));
+        let said = format!("\"instrument\": {instrument}");
+        std::fs::write(&file, example.replace("\"instrument\": 7", &said)).unwrap();
+        file
+    };
+    [7, 8, 9].map(venue).to_vec()
+}
+
+/// The example's orders for an instrument, each line saying which.
+fn orders_for(instrument: u32) -> Vec<String> {
+    let said = format!("{{\"instrument\": {instrument}, ");
+    let lines = example();
+    lines.lines().map(|l| l.replacen('{', &said, 1)).collect()
+}
+
+/// `laicai market` over several venues, each with a journal in `dir`.
+fn floor(dir: &Path, venues: &[PathBuf], more: &[&str]) -> Process {
+    std::fs::create_dir_all(dir).unwrap();
+    let mut run = Process::new(env!("CARGO_BIN_EXE_laicai"));
+    run.arg("market").args(more);
+    for (at, venue) in venues.iter().enumerate() {
+        run.arg("--venue").arg(venue);
+        run.arg("--journal").arg(dir.join(format!("journal-{at}")));
+    }
+    run
+}
+
+fn journals(dir: &Path) -> Vec<Vec<u8>> {
+    let journal = |at| std::fs::read(dir.join(format!("journal-{at}"))).unwrap();
+    (0..3).map(journal).collect()
+}
+
+#[test]
+fn several_instruments_on_any_number_of_threads_are_each_the_market_they_are_alone() {
+    let dir = room("floor");
+    let venues = three(&dir);
+    // Eight is busy: its orders come three times, under keys it has seen.
+    let mut lines = Vec::new();
+    for ((seven, eight), nine) in orders_for(7).iter().zip(orders_for(8)).zip(orders_for(9)) {
+        lines.extend([eight.clone(), seven.clone(), eight.clone(), nine, eight]);
+    }
+    let orders = dir.join("orders");
+    std::fs::write(&orders, lines.join("\n")).unwrap();
+
+    let run = |room: &str, writers: &str| {
+        let ran = floor(&dir.join(room), &venues, &["--book", "--writers", writers])
+            .arg("--orders")
+            .arg(&orders)
+            .output()
+            .unwrap();
+        let beside = String::from_utf8_lossy(&ran.stderr).into_owned();
+        assert!(ran.status.success(), "{beside}");
+        String::from_utf8(ran.stdout).unwrap()
+    };
+    let answers = run("one", "1");
+    assert_eq!(answers, run("four", "4"));
+    assert_eq!(journals(&dir.join("one")), journals(&dir.join("four")));
+
+    // And each is what its own orders make of its venue by itself, down to
+    // the state of the book.
+    let answers: Vec<Value> = answers
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let (answers, books) = answers.split_at(lines.len());
+    for (at, venue) in venues.iter().enumerate() {
+        let wanted = format!("\"instrument\": {}", at + 7);
+        let is_its = |line: &&String| line.contains(&wanted);
+        let its: Vec<&str> = lines.iter().filter(is_its).map(String::as_str).collect();
+        let journal = dir.join(format!("alone-{at}"));
+        let (ok, alone, beside) = market(venue.to_str().unwrap(), &journal, &its.join("\n"));
+        assert!(ok, "{beside}");
+        let pairs = lines.iter().zip(answers);
+        let together = pairs.filter(|(line, _)| is_its(line)).map(|(_, a)| a);
+        assert!(together.chain([&books[at]]).eq(&alone), "{wanted}");
+        let journal = std::fs::read(&journal).unwrap();
+        assert_eq!(journal, journals(&dir.join("four"))[at]);
+    }
+
+    // Started again, every venue has its own orders waiting.
+    let again = floor(&dir.join("four"), &venues, &["--book"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let again = String::from_utf8(again.stdout).unwrap();
+    let again: Vec<Value> = again
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(again, books);
+}
+
+#[test]
+fn an_order_is_answered_without_waiting_for_the_next() {
+    let dir = room("asked");
+    let venues = three(&dir);
+    let mut child = floor(&dir, &venues, &["--writers", "4"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut to = child.stdin.take().unwrap();
+    let mut from = BufReader::new(child.stdout.take().unwrap()).lines();
+    for line in [&orders_for(9)[0], &orders_for(7)[0], &orders_for(9)[1]] {
+        writeln!(to, "{line}").unwrap();
+        let answer = from.next().unwrap().unwrap();
+        assert!(answer.contains("\"resting\""), "{answer}");
+    }
+    drop(to);
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
+fn a_bad_line_stops_every_desk_there_and_nothing_after_it_runs() {
+    let dir = room("floor-bad");
+    let venues = three(&dir);
+    let (seven, eight) = (orders_for(7), orders_for(8));
+    let unsaid = example().lines().next().unwrap().to_owned();
+    for (at, bad) in [unsaid, orders_for(6)[0].clone(), "sell 5".into()]
+        .iter()
+        .enumerate()
+    {
+        let dir = dir.join(at.to_string());
+        std::fs::create_dir_all(&dir).unwrap();
+        let orders = dir.join("orders");
+        let lines = [&seven[0], &eight[0], bad, &seven[1], &eight[1]];
+        std::fs::write(&orders, lines.map(String::as_str).join("\n")).unwrap();
+        let ran = floor(&dir, &venues, &[])
+            .arg("--orders")
+            .arg(&orders)
+            .output()
+            .unwrap();
+        assert!(!ran.status.success(), "{bad}");
+        let beside = String::from_utf8_lossy(&ran.stderr).into_owned();
+        assert!(beside.contains("line 3"), "{bad}: {beside}");
+        assert_eq!(String::from_utf8(ran.stdout).unwrap().lines().count(), 2);
+        // The second offers were never made.
+        let shown = floor(&dir, &venues, &["--book"])
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        for (line, waiting) in String::from_utf8(shown.stdout)
+            .unwrap()
+            .lines()
+            .zip([1, 1, 0])
+        {
+            let book: Value = serde_json::from_str(line).unwrap();
+            assert_eq!(book["asks"].as_array().unwrap().len(), waiting, "{bad}");
+        }
+    }
+}
+
+#[test]
+fn venues_that_could_be_taken_for_each_other_are_not_opened_together() {
+    let dir = room("floor-same");
+    let venues = three(&dir);
+    let said = |run: &mut Process| {
+        let ran = run.stdin(Stdio::null()).output().unwrap();
+        assert!(!ran.status.success());
+        String::from_utf8_lossy(&ran.stderr).into_owned()
+    };
+    // One instrument twice, before any journal is made.
+    let twice = [venues[0].clone(), venues[1].clone(), venues[0].clone()];
+    let beside = said(&mut floor(&dir, &twice, &[]));
+    assert!(beside.contains("has a venue already"), "{beside}");
+    assert!(!dir.join("journal-0").exists());
+    // A venue without a journal.
+    let beside = said(
+        floor(&dir, &venues[..1], &[])
+            .arg("--venue")
+            .arg(&venues[1]),
+    );
+    assert!(beside.contains("2 venues and 1 journals"), "{beside}");
+    assert!(!dir.join("journal-0").exists());
+    let beside = said(&mut floor(&dir, &venues, &["--writers", "0"]));
+    assert!(beside.contains("--writers"), "{beside}");
+    let beside = said(floor(&dir, &venues[..1], &[]).arg("--venue"));
+    assert!(beside.contains("nothing after it"), "{beside}");
+    // One that cannot be opened, after one that can.
+    let rich = std::fs::read_to_string(&venues[1]).unwrap();
+    let rich = rich.replacen("250000.00", "1701411834604692317316873037158841057.00", 1);
+    let too_rich = dir.join("rich.json");
+    std::fs::write(&too_rich, rich).unwrap();
+    let beside = said(&mut floor(&dir, &[venues[0].clone(), too_rich], &[]));
+    assert!(beside.contains("rich.json") && beside.contains("more than the books can count"));
+    assert!(!dir.join("journal-0").exists());
+    // One journal for two venues, under two names.
+    std::os::unix::fs::symlink(dir.join("journal-0"), dir.join("journal-1")).unwrap();
+    let beside = said(&mut floor(&dir, &venues[..2], &[]));
+    assert!(
+        beside.contains("not opened with this venue file"),
+        "{beside}"
+    );
+}
+
+#[test]
+fn a_journal_that_fails_ends_the_run_and_takes_no_answer_from_the_others() {
+    // Offers that all wait: nine of ten for venue 7, the rest for venue 8.
+    // No file may grow past where venue 7's journal soon has to.
+    let dir = room("full");
+    let venues = three(&dir);
+    let offer = |key: usize| {
+        let instrument = if key.is_multiple_of(10) { 8 } else { 7 };
+        format!(
+            r#"{{"instrument": {instrument}, "place": {{"trader": 1, "key": {key}, "side": "buy", "price": "0.01", "quantity": 1}}}}"#
+        )
+    };
+    let orders = dir.join("orders");
+    let lines: Vec<String> = (1..=40_000).map(offer).collect();
+    std::fs::write(&orders, lines.join("\n")).unwrap();
+    let limited = |run: &Process| {
+        let mut shell = Process::new("bash");
+        shell
+            .args(["-c", "trap '' XFSZ; ulimit -f 4100; exec \"$0\" \"$@\""])
+            .arg(run.get_program())
+            .args(run.get_args())
+            .arg("--orders")
+            .arg(&orders);
+        let ran = shell.output().unwrap();
+        assert!(!ran.status.success());
+        let beside = String::from_utf8_lossy(&ran.stderr).into_owned();
+        let answers = String::from_utf8(ran.stdout).unwrap();
+        let answers = answers.lines().map(|l| serde_json::from_str(l).unwrap());
+        (answers.collect::<Vec<Value>>(), beside)
+    };
+    let unanswered = |a: &Value| a.get("unanswered").is_some();
+    let (answers, beside) = limited(&floor(&dir, &venues[..2], &["--writers", "2"]));
+    let first = answers.iter().position(unanswered).unwrap();
+    assert!(
+        beside.contains(&format!("line {}: ", first + 1)),
+        "{beside}"
+    );
+    // Venue 7 did nothing after its journal failed, and venue 8 answered
+    // for every order in its book.
+    let (mut seven, mut eight) = (0, 0);
+    for (at, answer) in answers.iter().enumerate() {
+        let of_eight = (at + 1).is_multiple_of(10);
+        assert_eq!(unanswered(answer), at >= first && !of_eight, "{answer}");
+        if !unanswered(answer) {
+            *(if of_eight { &mut eight } else { &mut seven }) += 1;
+        }
+    }
+    assert!(answers[first..].iter().any(|a| !unanswered(a)));
+    let shown = floor(&dir, &venues[..2], &["--book"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let shown = String::from_utf8(shown.stdout).unwrap();
+    let waiting: Vec<usize> = shown
+        .lines()
+        .map(|l| {
+            serde_json::from_str::<Value>(l).unwrap()["bids"]
+                .as_array()
+                .unwrap()
+                .len()
+        })
+        .collect();
+    assert_eq!(waiting[1], eight);
+    // The order the journal failed on may have reached it or not.
+    assert!(
+        waiting[0] == seven || waiting[0] == seven + 1,
+        "{waiting:?}"
+    );
+
+    // One venue takes one order at a time, and stops at the first it
+    // cannot write.
+    let dir = room("full-one");
+    let of_seven = |line: &&String| line.contains(r#""instrument": 7"#);
+    let lines: Vec<&str> = lines.iter().filter(of_seven).map(String::as_str).collect();
+    std::fs::write(&orders, lines.join("\n")).unwrap();
+    let (answers, _) = limited(&floor(&dir, &venues[..1], &[]));
+    assert_eq!(answers.iter().position(unanswered), Some(answers.len() - 1));
 }

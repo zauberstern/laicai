@@ -45,21 +45,21 @@ pub struct Row {
     pub price: Money,
 }
 
-/// How the first line parts its columns, if it is the first line of a
-/// file of prices.
-fn parted_by(first: &str) -> Option<char> {
+/// How the first line parts `columns`, if it names them and nothing else.
+pub(crate) fn parted_by(first: &str, columns: &[&str]) -> Option<char> {
     [';', ','].into_iter().find(|by| {
         let mut names = first
             .split(*by)
             .map(|name| name.trim().to_ascii_lowercase());
-        COLUMNS
+        columns
             .iter()
             .all(|column| names.next().as_deref() == Some(column))
             && names.next().is_none()
     })
 }
 
-fn lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
+/// The lines of a file that say something, counted from one.
+pub(crate) fn lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
     text.trim_start_matches('\u{feff}')
         .lines()
         .enumerate()
@@ -73,11 +73,11 @@ fn lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
 pub fn begins(text: &str) -> bool {
     lines(text)
         .next()
-        .is_some_and(|(_, first)| parted_by(first).is_some())
+        .is_some_and(|(_, first)| parted_by(first, &COLUMNS).is_some())
 }
 
 /// A calendar date written `yyyy-mm-dd`, as `yyyymmdd`.
-fn day(written: &str) -> Option<u32> {
+pub(crate) fn day(written: &str) -> Option<u32> {
     let mut parts = written.split('-');
     let mut number = |len: usize| {
         let part = parts.next()?;
@@ -99,6 +99,24 @@ fn day(written: &str) -> Option<u32> {
     (y >= 1900 && (1..=longest).contains(&d)).then_some(y * 10_000 + m * 100 + d)
 }
 
+pub(crate) const NO_ISIN: &str = "an ISIN has twelve letters and digits";
+
+/// An ISIN as the office file writes it.
+pub(crate) fn isin_of(written: &str) -> Option<String> {
+    let looks = written.len() == 12 && written.bytes().all(|b| b.is_ascii_alphanumeric());
+    looks.then(|| written.to_ascii_uppercase())
+}
+
+/// A number with a decimal point. Between semicolons a comma can only be
+/// the decimal mark.
+pub(crate) fn pointed(number: &str, parted_by: char) -> String {
+    if parted_by == ';' && !number.contains('.') {
+        number.replacen(',', ".", 1)
+    } else {
+        number.to_owned()
+    }
+}
+
 /// Reads a file of prices.
 ///
 /// # Errors
@@ -109,7 +127,7 @@ pub fn read(text: &str) -> Result<Vec<Row>, String> {
     let mut lines = lines(text);
     let by = lines
         .next()
-        .and_then(|(_, first)| parted_by(first))
+        .and_then(|(_, first)| parted_by(first, &COLUMNS))
         .ok_or("a file of prices begins with the line `date;isin;currency;price`")?;
     let mut rows = Vec::new();
     let mut seen: BTreeMap<(String, u32), (usize, Money)> = BTreeMap::new();
@@ -120,18 +138,10 @@ pub fn read(text: &str) -> Result<Vec<Row>, String> {
             return Err(wrong("expected a date, an ISIN, a currency and a price"));
         };
         let date = day(date).ok_or_else(|| wrong("expected a date that exists, yyyy-mm-dd"))?;
-        if isin.len() != 12 || !isin.bytes().all(|b| b.is_ascii_alphanumeric()) {
-            return Err(wrong("an ISIN has twelve letters and digits"));
-        }
-        let isin = isin.to_ascii_uppercase();
+        let isin = isin_of(isin).ok_or_else(|| wrong(NO_ISIN))?;
         let currency = Currency::from_code(&currency.to_ascii_uppercase())
             .ok_or_else(|| wrong("not a currency this knows"))?;
-        // Between semicolons a comma can only be the decimal mark.
-        let price = if by == ';' && !price.contains('.') {
-            price.replacen(',', ".", 1)
-        } else {
-            price.to_owned()
-        };
+        let price = pointed(price, by);
         let price = Money::parse(&price, currency).map_err(|e| {
             wrong(&format!(
                 "the price cannot be kept ({e}); it is written like 121.40, no finer than the currency's smallest unit"

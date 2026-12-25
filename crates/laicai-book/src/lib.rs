@@ -21,6 +21,8 @@
 //! The shapes follow TigerBeetle's data model; see `model` for why.
 
 mod book;
+mod early;
+mod hands;
 pub mod journal;
 pub mod model;
 mod packed;
@@ -30,6 +32,7 @@ pub mod store;
 mod table;
 
 pub use book::{Book, Command, Posting, Reply, Violation};
+pub use early::{Answer, Starting};
 pub use journal::{FileStorage, Journal, JournalError, Mark, MemStorage, Position, Storage};
 pub use model::{
     Account, AccountError, AccountFlags, Ledger, PendingState, Transfer, TransferError,

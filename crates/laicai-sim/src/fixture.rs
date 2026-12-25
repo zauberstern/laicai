@@ -114,6 +114,7 @@ pub fn office() -> (World, Vec<Command>) {
             .map(|i| (IssuerId(i), instruments()[&InstrumentId(i)].name.clone()))
             .collect(),
         graph: graph(),
+        filed: BTreeMap::new(),
         fx: BTreeMap::from([(
             (Currency::USD, Currency::EUR),
             Rate::parse("0.92").expect("parses"),

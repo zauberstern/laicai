@@ -1,4 +1,4 @@
-# 0044: A clearing carries its proof, and is one booking
+# 0047: A clearing carries its proof, and is one booking
 
 Status: accepted (2026-12-25), and built.
 

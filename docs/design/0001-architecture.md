@@ -215,6 +215,11 @@ algorithms as semiring operations gives the extension point: the same
 propagation computes reachability, maximum depth or minimum weight by
 swapping the semiring.
 
+Funds may hold each other, and then there is no such order. A ring of
+them is taken as one step: what its funds hold in the end is the solution
+of a small linear system, found exactly and rounded once ([decision
+0045](../decisions/0045-a-ring-of-funds-is-solved.md)).
+
 Exactness takes care. A fund's weights may sum to less than one (cash,
 derivatives, unknowns); the remainder goes to an explicit `UNMAPPED`
 issuer rather than vanishing, and each flattened instrument's weights are
@@ -394,7 +399,7 @@ cancelled. The answer comes with a level for every party, which is the
 dual solution of the linear programme, and `netting::verify` reads those
 levels in one pass over the debts and believes nobody. The search can be
 replaced by any other without anything here having to be trusted again
-([0044](../decisions/0044-a-clearing-carries-its-proof.md)).
+([0047](../decisions/0047-a-clearing-carries-its-proof.md)).
 
 A debt that is open is an open reservation, from what its debtor owes to
 what its creditor is owed, as an order is in the market
@@ -457,10 +462,30 @@ the only part that knows what money is. `market` depends on `core` and
 approve, and nobody approves a match. It is not in `book` because the book
 should stay oblivious to what a reservation is *for*.
 
+Instruments share nothing: each has its own venue, book and journal, and
+a trader's cash in one is not their cash in another. So `laicai market`
+runs several at once. The orders waiting are taken as a round, sorted by
+instrument, and the longest pile goes to the first free thread
+(`floor.rs`,
+[0043](../decisions/0043-the-longest-queue-goes-to-the-first-free-thread.md)).
+How many threads there are shows in the time it takes and nowhere else.
+
 Two limits are the book's own and are reported as such: no total of an
 account may pass the largest signed 128-bit number, and one order meets at
 most a thousand others, so that its chain stays far inside one journal
 frame.
+
+`market::gym` is a training ground for agents. A recorded day is a table
+of markets and one run of sixteen-byte acts, named by its digest. A game
+is a venue with a book of its own. It starts with whoever was waiting at
+that moment, and from then on the recorded orders and the agents' go
+through `venue.rs` alike: one queue, one ledger.
+A hall is many games that step together over threads; a step moves all of
+them or none, and what comes out does not depend on how many threads there
+are. `laicai gym serve` puts a hall behind a pipe, `extensions/gym` is the
+Python at its other end, and
+[0044](../decisions/0044-agents-train-in-the-real-book.md) says why it is
+built this way.
 
 ### sim: the whole system as a function of a seed
 
@@ -509,14 +534,19 @@ hundred crates the binary must not carry. The check of the edges above
 does not see it; [0040](../decisions/0040-records-as-tables.md) says
 why that was chosen and what the other choice is.
 
+`extensions/gym` is a Python package: the two tasks, the benchmark, PPO,
+and the environments for Gymnasium and OpenEnv. It holds no rule of the
+market. Everything that has to be exact is on the other side of the pipe,
+in the workspace.
+
 ## Deliberately not yet
 
 - **The market behind the server, and in the simulator.** `laicai market`
   reads orders from a file and answers on standard output. Traders who see
   only their own accounts, a door for orders over the network, a public
   feed of trades, and seeds that tear the market's journal are each their
-  own change. So are fees, orders that lapse at a time, more than one
-  instrument in a venue, and syncing many orders with one flush: today
+  own change. So are fees, orders that lapse at a time, one balance for
+  a trader across instruments, and syncing many orders with one flush: today
   every order is its own flush.
 - **Debts paid some other way, netting behind the server, and netting in
   the simulator.** A debt in a circle gets smaller only by a clearing:
