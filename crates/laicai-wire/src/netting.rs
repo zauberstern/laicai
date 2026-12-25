@@ -272,7 +272,7 @@ impl Netting {
         // On a copy first, so that they are all taken in or none is.
         let mut trial = book.clone();
         if batches.iter().any(|b| trial.execute(b) != Reply::default()) {
-            return Err("the debts add up to more than the book can count".into());
+            return Err("the book does not take these debts".into());
         }
         Ok((batches, new.len()))
     }
@@ -548,13 +548,13 @@ fn recall(proposals: &mut Vec<Recorded>, circle: Circle, index: u64, payload: &[
     Some(())
 }
 
-/// Reads a proposal back.
+/// Reads a proposal back, as one of this circle's. Whether it is one, its
+/// digest tells.
 fn proposed(event: &Value, circle: Circle) -> Option<Proposal> {
     let small = |v: &Value| u32::try_from(v.as_u64()?).ok();
     let list = |key: &str| event[key].as_array().map(|v| v.iter());
     let amounts = |key: &str| list(key)?.map(Value::as_u64).collect::<Option<Vec<u64>>>();
     let id = |key: &str| event[key].as_str().map(str::to_owned);
-    let same = event["cell"] == circle.cell.0 && event["currency"] == circle.currency.code();
     let by = match (id("agent"), id("by")) {
         (Some(id), None) => Actor::Agent {
             id,
@@ -593,7 +593,7 @@ fn proposed(event: &Value, circle: Circle) -> Option<Proposal> {
             },
         },
     };
-    same.then_some(proposal)
+    Some(proposal)
 }
 
 /// What a clearing means for each party that has a part in it: which of its

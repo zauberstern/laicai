@@ -211,7 +211,7 @@ fn a_proposal_that_was_tampered_with_is_not_approved() {
     let refused = approved(&book, &empty);
     assert_eq!(refused, Err(NotApproved::Unproven(Fault::Shape)));
     // Nothing in it can change without its digest changing.
-    let mut other = vec![good.clone(); 9];
+    let mut other = vec![good.clone(); 10];
     other[0].by = person("mara");
     other[1].debts[0].since += 1;
     other[2].debts[0].number += 9;
@@ -222,8 +222,12 @@ fn a_proposal_that_was_tampered_with_is_not_approved() {
     other[7].circle.cell = CellId(8);
     let raised = &mut other[8].clearing.certificate.raised;
     raised.push(true);
+    let flipped = &mut other[9].clearing.certificate.raised;
+    flipped[0] = !flipped[0];
+    other.push(good.clone());
+    other[10].by = person("jonas");
     let digests: BTreeSet<_> = other.iter().map(Proposal::digest).collect();
-    assert_eq!(digests.len(), 9);
+    assert_eq!(digests.len(), 11);
     assert!(!digests.contains(&good.digest()));
 }
 
@@ -248,9 +252,23 @@ fn cash_goes_in_at_one_end_and_out_at_the_other() {
     assert_eq!((sides[&1], sides[&3]), (payer, paid));
     let ready = approved(&book, &proposal).unwrap();
     let chain = ready.chain(&book, 9, TODAY).unwrap();
+    // More cash in than is owed there, or out than was settled there, and
+    // the book takes none of it.
+    let Command::CreateTransfers { transfers, .. } = &chain else {
+        panic!("not transfers");
+    };
+    let outside = CIRCLE.outside();
+    for (at, leg) in transfers.iter().enumerate() {
+        if [leg.debit, leg.credit].contains(&outside) {
+            let mut worse = transfers.clone();
+            worse[at].amount += 1;
+            assert_ne!(enter(&mut book.clone(), worse), Reply::default());
+        }
+    }
     assert_eq!(book.execute(&chain), Reply::default());
     assert_eq!(open(&book), [owed(1, 1, 2, 50), owed(2, 2, 3, 20)]);
     assert_eq!(CIRCLE.check(&book), Ok(()));
+    assert!(book.postings().all(|p| p.effective == TODAY));
     let outside = book.account(CIRCLE.outside()).unwrap();
     assert_eq!((outside.debits_posted, outside.credits_posted), (30, 30));
 }
@@ -283,15 +301,22 @@ fn a_reservation_that_is_no_debt_is_noticed() {
         credit: CIRCLE.owed(1),
         ..good.clone()
     };
+    let away = Transfer {
+        credit: CIRCLE.outside(),
+        ..good.clone()
+    };
     let mut backwards = good;
     core::mem::swap(&mut backwards.debit, &mut backwards.credit);
-    for odd in [lapses, to_self, backwards] {
+    let mut taken = 0;
+    for odd in [lapses, to_self, away, backwards] {
         let mut book = book(3, &loop_of_three());
-        // The accounts refuse most of it by themselves.
+        // The accounts refuse the last by themselves.
         if enter(&mut book, vec![odd]) == Reply::default() {
             assert_eq!(CIRCLE.check(&book), Err(Broken::Reservation(id)));
+            taken += 1;
         }
     }
+    assert_eq!(taken, 3);
     // The same number a second time, under an id of its own.
     let mut twice = CIRCLE.owe(&owed(3, 3, 1, 5));
     twice.id = id;

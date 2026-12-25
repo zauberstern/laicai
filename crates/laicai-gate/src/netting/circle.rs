@@ -224,9 +224,10 @@ impl Circle {
     pub fn clearings(&self, book: &Book) -> Vec<TransferId> {
         let cell = chart::of(self.cell);
         let ours = book.postings().filter(|p| cell.contains(&p.debit));
-        let ids = ours.map(|p| p.transfer);
-        ids.filter(|id| id.0 >> 126 == 0b10 && id.0 << 108 == 0)
-            .collect()
+        // Nothing but a clearing moves anything here, and its first leg is
+        // number nought.
+        let first = |id: &TransferId| id.0 << 108 == 0;
+        ours.map(|p| p.transfer).filter(first).collect()
     }
 
     /// Works out the most that can be cancelled of what is open, with the

@@ -383,3 +383,36 @@ fn debts(path: &str, members: &Members) -> Read<Pile> {
     }
     Ok(pile)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two runs that both read the files before either wrote to them.
+    #[test]
+    fn of_two_runs_at_once_the_second_to_write_is_stopped() {
+        let dir = std::env::temp_dir().join(format!("laicai-net-two-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (log, books) = (dir.join("archive"), dir.join("journal"));
+        let (log, books) = (log.to_str().unwrap(), books.to_str().unwrap());
+        let members = || {
+            let names = BTreeMap::from([(1, "one".into()), (2, "two".into())]);
+            Members::new(CellId(1), Currency::EUR, names)
+        };
+        let netting = || Netting::new(members(), &[7; 32]);
+        drop(open_books(&netting(), books).unwrap());
+
+        let mut runs = [(); 2].map(|()| open_books(&netting(), books).unwrap());
+        let mut pile = Pile::default();
+        pile.add(&members(), 1, (1, 2), 5, 20_261_201).unwrap();
+        let (debts, _) = netting().owe(&runs[0].book, &pile, 9).unwrap();
+        assert_eq!(runs[0].submit(&debts), Ok(()));
+        assert!(runs[1].submit(&debts).is_err());
+
+        let mut logs = [(); 2].map(|()| open_log(&mut netting(), log).unwrap());
+        assert_eq!(logs[0].write(b"entries"), Ok(()));
+        assert_eq!(logs[0].write(b"and more"), Ok(()));
+        assert!(logs[1].write(b"entries").is_err());
+    }
+}

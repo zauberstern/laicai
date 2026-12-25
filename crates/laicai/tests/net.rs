@@ -435,6 +435,21 @@ fn a_flag_without_its_value_is_not_passed_over() {
     }
     let early = ["--approve", "1", "--date", "2026-11-19", "--token", &mara];
     assert!(refused(&dir, &early).contains("before one of the debts"));
+    // A later debt that the clearing leaves alone does not hold it up.
+    let more = dir.join("more");
+    let line = json!({
+        "debt": 8, "from": 1, "to": 5, "amount": "40.00", "since": "2026-12-30",
+    });
+    std::fs::write(&more, line.to_string()).unwrap();
+    let more = more.to_str().unwrap();
+    let agent = agent();
+    net(&dir, &["--debts", more, "--propose", "--token", &agent]);
+    let second = ["--approve", "2", "--date", "2026-12-25", "--token", &mara];
+    let both = [&["--propose"][..], &second].concat();
+    assert!(refused(&dir, &both).contains("run them apart"));
+    net(&dir, &second);
+    let twice = ["--propose", "--cash", "3=1.00,3=2.00", "--token", &mara];
+    assert!(refused(&dir, &twice).contains("party 3 twice"));
 }
 
 #[test]
