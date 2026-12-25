@@ -920,7 +920,8 @@ of fifteen orders to one of 10.7 million. A few early rows have one
 wallet on both sides; no market lets a trader meet their own order, so
 those 6,736 rows of 22.5 million were left out. Five rounds with the
 first thrown away, and a day's time for an engine is the median of the
-other four. All five engines agreed on every trade of every day.
+other four. All five engines agreed on every trade of every day. The market has been
+made faster since, and [all 71 days were raced again](#all-71-days-again).
 
 | all 71 days | seconds | orders a second |
 |---|---|---|
@@ -980,6 +981,149 @@ dataset.
 The dataset is licensed for use that is not commercial (CC BY-NC 4.0).
 None of it is in this repository, and a wallet is a number here and its
 address is written nowhere.
+
+#### When a day has thousands of markets
+
+The two days of 2026 that four writers lose above have 12,376 and
+13,221 markets. A profile said why: an order there runs about as many instructions as
+on a small day and waits far longer for memory. Now a transfer in the book
+is one cache line and a book that has done little is small
+([0046](decisions/0046-a-transfer-is-one-cache-line.md)).
+
+Those two days, the two largest of the 71, and one small one. Seven rounds with the first
+thrown away, the engines in turn, nothing else running, and every engine
+agreed on every trade. "Before" is main without this change and without
+the search of [0042](decisions/0042-hot-code-is-rewritten-by-search.md),
+which this stands on.
+
+| median seconds | 22 March, 1.8M | 12 April, 2.1M | 28 February, 9.9M | 23 March, 10.7M | 27 Dec 2024, 1.0M | all five |
+|---|---|---|---|---|---|---|
+| laicai, four writers | 1.06 | 1.33 | 3.91 | 4.12 | 0.29 | 10.70 |
+| the same, with 0042 alone | 1.35 | 1.60 | 4.01 | 4.50 | 0.24 | 11.69 |
+| the same, before | 1.55 | 1.80 | 4.77 | 4.99 | 0.26 | 13.36 |
+| exchange-core, its default configuration | 1.44 | 1.58 | 5.68 | 5.72 | 1.08 | 15.50 |
+| exchange-core, configured for latency | 1.76 | 1.34 | 5.74 | 6.34 | 1.25 | 16.42 |
+| laicai, one writer | 3.56 | 4.17 | 12.26 | 12.62 | 0.57 | 33.19 |
+| the same, before | 5.90 | 6.67 | 18.52 | 19.52 | 0.74 | 51.35 |
+
+| times as fast as | 22 March | 12 April | 28 February | 23 March | all five |
+|---|---|---|---|---|---|
+| four writers, against exchange-core default | 1.36 (1.27 to 1.44) | 1.19 (1.06 to 1.34) | 1.45 (1.31 to 1.51) | 1.39 (1.29 to 1.57) | 1.45 (1.38 to 1.53) |
+| four writers, against exchange-core for latency | 1.67 (1.27 to 1.95) | **1.01 (0.94 to 1.14)** | 1.47 (1.38 to 1.65) | 1.54 (1.39 to 1.71) | 1.54 (1.45 to 1.63) |
+| the same before, against the default | 0.93 (0.88 to 1.00) | 0.88 (0.80 to 0.98) | 1.19 (1.06 to 1.25) | 1.15 (1.03 to 1.26) | 1.16 (1.09 to 1.22) |
+| one writer, against exchange-core default | 0.40 (0.35 to 0.46) | 0.38 (0.34 to 0.42) | 0.46 (0.41 to 0.49) | 0.45 (0.41 to 0.51) | 0.47 (0.44 to 0.49) |
+| four writers, against before | 1.46 (1.36 to 1.54) | 1.36 (1.25 to 1.44) | 1.22 (1.15 to 1.33) | 1.21 (1.17 to 1.36) | 1.25 (1.22 to 1.32) |
+| one writer, against before | 1.66 (1.37 to 1.92) | 1.60 (1.46 to 1.78) | 1.51 (1.31 to 1.73) | 1.55 (1.39 to 1.68) | 1.55 (1.44 to 1.65) |
+
+The intervals are from 4,000 resamples of the six kept runs of each engine
+and day, so they speak for these days and this machine. The days were
+chosen because laicai was slow on them; all 71 are
+[raced again below](#all-71-days-again). On 12 April the two are level when `exchange-core` is configured
+for latency. The small day is left out of the second table: `exchange-core`
+is still warming up in it, and with four writers the change makes no
+difference that thirty more rounds can show (0.26 seconds after, 0.27
+before, 0.25 with 0042 alone). One writer is still at under half.
+
+The most memory a process held, history and all, fell with it. In the
+middle one of the six rounds that is 4.3 GiB instead of 10.2 on 23 March
+with four writers, and 1.1 instead of 2.6 on 12 April. `exchange-core`,
+which keeps no history, held 2.1 (1.8 to 4.3, as its collector pleased)
+and 0.6.
+
+A reviewer's change went in after the race. It touches transfers that a
+market does not make, and nine rounds on the two days of March and April
+found the two builds level.
+
+The measurements are in
+[`bench/race-market-rows.jsonl`](bench/race-market-rows.jsonl), and the
+thirty more rounds in
+[`bench/race-market-rows-small.jsonl`](bench/race-market-rows-small.jsonl).
+
+##### With the orders taken in rounds
+
+Those writers each had their own instruments. With the floor of
+[0043](decisions/0043-the-longest-queue-goes-to-the-first-free-thread.md),
+where a round of orders is sorted by instrument, the two changes add up.
+Same days and machine, six rounds with the first thrown away, and every
+engine agreed on every trade. "Main" is the floor without the search of
+0042 and without this change:
+
+| median seconds | 22 March | 12 April | 28 February | 23 March | 27 Dec 2024 | all five |
+|---|---|---|---|---|---|---|
+| laicai, four threads, 65,536 a round | 0.80 | 0.86 | 3.57 | 3.52 | 0.31 | 9.05 |
+| laicai, four threads, 16,384 a round | 0.89 | 0.96 | 3.81 | 4.07 | 0.56 | 10.29 |
+| the first, on main | 1.27 | 1.35 | 4.46 | 4.90 | 0.39 | 12.38 |
+| exchange-core, its default configuration | 1.57 | 1.58 | 5.47 | 6.26 | 1.11 | 16.00 |
+| exchange-core, configured for latency | 1.88 | 1.63 | 6.51 | 7.37 | 1.34 | 18.73 |
+| laicai, one thread, 65,536 a round | 2.11 | 2.48 | 9.33 | 10.32 | 0.74 | 24.98 |
+
+| times as fast as, all five days | 65,536 a round | 16,384 a round | one thread |
+|---|---|---|---|
+| exchange-core, its default configuration | 1.77 (1.65 to 1.99) | 1.55 (1.46 to 1.77) | 0.64 (0.57 to 0.75) |
+| exchange-core, configured for latency | 2.07 (1.78 to 2.27) | 1.82 (1.60 to 2.01) | 0.75 (0.64 to 0.85) |
+| the floor on main | 1.37 (1.27 to 1.46) | | |
+
+Four threads are ahead of both configurations on each of the five days, at
+both lengths of round; 12 April is no longer level. The fairer column is
+16,384 a round, which is what `exchange-core` keeps in flight by default.
+One thread is still behind. The measurements are in
+[`bench/race-market-rows-floor.jsonl`](bench/race-market-rows-floor.jsonl).
+
+##### All 71 days again
+
+Five chosen days are five chosen days, so the whole of
+[every month the dataset has](#every-month-the-dataset-has) was raced
+again with both changes in: the same 71 days, 55.6 million orders, five
+rounds with the first thrown away, the median of the other four, and
+nothing else running. The machine was slower than on the first occasion,
+for every engine that had not changed (`exchange-core` took 46.2 seconds
+where it had taken 40.5), so the ratios can be set beside that section and
+the seconds can not. All eight engines agreed on every trade of every
+day, with each other and with the first race.
+
+| all 71 days | seconds | orders a second |
+|---|---|---|
+| laicai, order book alone | 5.2 | 10,745,000 |
+| laicai market, settled, four threads, 65,536 a round | 19.5 | 2,854,000 |
+| laicai market, settled, four threads, 16,384 a round | 22.3 | 2,491,000 |
+| exchange-core, its default configuration | 46.2 | 1,205,000 |
+| exchange-core, configured for latency | 53.0 | 1,050,000 |
+| laicai market, settled, one thread, 65,536 a round | 53.9 | 1,031,000 |
+| lobster | 66.8 | 833,000 |
+| orderbook-rs | 133.8 | 416,000 |
+
+| times as fast as | all days together | 95% interval | days won | p, Holm |
+|---|---|---|---|---|
+| order book alone, against lobster | 12.9 | 11.4 to 16.3 | 71 of 71 | 1.9e-12 |
+| order book alone, against orderbook-rs | 25.8 | 24.0 to 27.4 | 71 of 71 | 1.9e-12 |
+| four threads, 16,384 a round, against exchange-core default | 2.07 | 1.82 to 2.68 | 71 of 71 | 1.9e-12 |
+| four threads, 16,384 a round, against exchange-core for latency | 2.37 | 2.06 to 3.17 | 71 of 71 | 1.9e-12 |
+| four threads, 65,536 a round, against exchange-core default | 2.37 | 2.08 to 3.10 | 71 of 71 | 1.9e-12 |
+| four threads, 65,536 a round, against exchange-core for latency | 2.72 | 2.35 to 3.64 | 71 of 71 | 1.9e-12 |
+| one thread, against exchange-core default | 0.86 | 0.73 to 1.22 | 61 of 71 | 1e-11 |
+| one thread, against exchange-core for latency | 0.98 | 0.83 to 1.42 | 63 of 71 | 1e-11 |
+
+It was 1.52 and 69 days. The closest day is the largest, 23 March 2026,
+at 1.42. The README and the site quote 16,384 a round, because that is as
+many as `exchange-core` keeps in flight by default.
+
+What flattered laicai then does now. A Java engine is timed cold on the
+small days, so the 39 days of 100,000 orders or more are the fairer
+table: four threads are 1.98 times `exchange-core`'s default (1.75 to
+2.51), ahead on all 39, and one thread is 0.82 (0.71 to 1.14). One thread
+wins 61 days and still takes a sixth longer over all of them, because the
+days it loses are the large ones. And the lead still narrows as the
+days grow:
+
+| year | days | orders | four threads, 16,384 a round, against exchange-core default | one thread against it |
+|---|---|---|---|---|
+| 2024 | 24 | 4.0 million | 2.95 | 2.07 |
+| 2025 | 24 | 11.2 million | 3.38 | 1.52 |
+| 2026 | 8 | 40.4 million | 1.57 | 0.61 |
+
+The five records below were raced before these two changes and have not
+been run again. The measurements are in
+[`bench/race-market-v1-floor.jsonl`](bench/race-market-v1-floor.jsonl).
 
 ## Five more records, none of them chosen for laicai
 

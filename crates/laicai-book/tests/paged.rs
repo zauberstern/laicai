@@ -147,7 +147,7 @@ fn agree(paged: &PagedBook, plain: &Book) {
     assert!(paged.memory().accounts().eq(plain.accounts()));
     for account in plain.accounts() {
         let past: Result<Vec<Posting>, _> = paged.postings_of(account.id).collect();
-        assert!(past.unwrap().iter().eq(plain.postings_of(account.id)));
+        assert!(past.unwrap().into_iter().eq(plain.postings_of(account.id)));
         for (on, by) in [(20_260_110, 900), (20_260_120, u64::MAX), (u32::MAX, 2_000)] {
             assert_eq!(
                 paged.credit_balance_as_of(account.id, on, by).unwrap(),
@@ -161,7 +161,7 @@ fn agree_on_transfers(paged: &PagedBook, plain: &Book, commands: &[Command]) {
     for command in commands {
         if let Command::CreateTransfers { transfers, .. } = command {
             for t in transfers {
-                assert_eq!(paged.transfer(t.id).unwrap().as_ref(), plain.transfer(t.id));
+                assert_eq!(paged.transfer(t.id).unwrap(), plain.transfer(t.id));
                 assert_eq!(
                     paged.pending_state(t.id).unwrap(),
                     plain.pending_state(t.id)
@@ -606,7 +606,6 @@ fn transfers_with_low_ids_are_listed_wherever_they_are_kept() {
     let below: Vec<_> = ids
         .range(..middle)
         .filter_map(|id| memory.transfer(*id))
-        .cloned()
         .collect();
     assert!(below.len() > 1);
     assert_eq!(paged.transfers_below(middle).unwrap(), below);

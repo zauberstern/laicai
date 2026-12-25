@@ -839,6 +839,7 @@ checkpoint's, so a damaged one is an error and never an answer. What a
 restart reads to have the accounts is in proportion to the accounts, and
 not to how often they changed.
 `book`: `it_answers_as_the_book_in_memory_does`,
+`every_field_of_a_transfer_comes_back`,
 `a_crash_at_any_step_leaves_the_same_book`,
 `no_flipped_bit_is_answered_from`,
 `a_restart_reads_the_accounts_and_not_their_history`,

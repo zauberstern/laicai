@@ -150,7 +150,7 @@ fn a_failed_chain_leaves_nothing_behind() {
     ];
     assert_eq!(run(&mut b, first), []);
     let (before, movements) = (all(&b), b.postings().len());
-    let open: Vec<Transfer> = b.open_reservations().into_iter().cloned().collect();
+    let open: Vec<Transfer> = b.open_reservations();
 
     let steps = [
         t(10, 2, 1, 5),
@@ -170,7 +170,7 @@ fn a_failed_chain_leaves_nothing_behind() {
         assert_eq!(refused[whole].1, TransferError::AccountsMustBeDifferent);
         assert_eq!(all(&b), before);
         assert_eq!(b.postings().len(), movements);
-        assert!(b.open_reservations().into_iter().eq(&open));
+        assert_eq!(b.open_reservations(), open);
         assert!((10..=16).all(|id| b.transfer(TransferId(id)).is_none()));
     }
 

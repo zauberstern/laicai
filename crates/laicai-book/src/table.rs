@@ -15,44 +15,73 @@ use std::num::NonZero;
 use std::ops::{Index as At, IndexMut as AtMut};
 use std::sync::{Mutex, OnceLock};
 
-/// Rows in a block.
+/// Rows in a block, once there are that many.
 const BLOCK: usize = 1 << 12;
-/// Parts of an index.
+/// Rows in the first block. Those after it double until they are full size.
+const FIRST: usize = 1 << 4;
+/// Blocks smaller than [`BLOCK`].
+const SMALL: usize = (BLOCK / FIRST).ilog2() as usize + 1;
+/// Parts of an index that has grown out of one.
 const PARTS: usize = 1 << 8;
+/// Places in an index of one part before it is divided.
+const WHOLE: usize = 1 << 13;
 
 /// An array that grows without moving what it holds.
 #[derive(Clone, Debug)]
 pub(crate) struct Rows<T> {
     /// All but the last are full.
     blocks: Vec<Vec<T>>,
+    len: usize,
+}
+
+/// The block a row is in and its place there. The first two blocks have
+/// [`FIRST`] rows each and every one after them twice as many as the one
+/// before, up to [`BLOCK`].
+fn located(at: usize) -> (usize, usize) {
+    if at >= BLOCK {
+        (at / BLOCK + SMALL - 1, at % BLOCK)
+    } else if at < FIRST {
+        (0, at)
+    } else {
+        let doubled = at.ilog2();
+        let block = doubled - FIRST.ilog2() + 1;
+        (block as usize, at - (1 << doubled))
+    }
+}
+
+/// The number of a block's first row.
+fn begins(block: usize) -> usize {
+    match block {
+        0 => 0,
+        small if small < SMALL => FIRST << (small - 1),
+        full => (full + 1 - SMALL) * BLOCK,
+    }
 }
 
 impl<T> Default for Rows<T> {
     fn default() -> Self {
-        Rows { blocks: Vec::new() }
+        Rows {
+            blocks: Vec::new(),
+            len: 0,
+        }
     }
 }
 
 impl<T> Rows<T> {
     pub(crate) fn len(&self) -> usize {
-        self.blocks
-            .last()
-            .map_or(0, |last| (self.blocks.len() - 1) * BLOCK + last.len())
+        self.len
     }
 
     /// Adds a row and returns its number.
     pub(crate) fn push(&mut self, row: T) -> usize {
-        let at = self.len();
-        match self.blocks.last_mut() {
-            Some(last) if last.len() < BLOCK => last.push(row),
-            // The first block starts small, because most books are.
-            None => self.blocks.push(vec![row]),
-            Some(_) => {
-                let mut block = Vec::with_capacity(BLOCK);
-                block.push(row);
-                self.blocks.push(block);
-            }
+        let at = self.len;
+        let (block, place) = located(at);
+        if place == 0 {
+            let room = begins(block + 1) - at;
+            self.blocks.push(Vec::with_capacity(room));
         }
+        self.blocks[block].push(row);
+        self.len += 1;
         at
     }
 
@@ -69,8 +98,8 @@ impl<T> Rows<T> {
             count += part.len();
         }
         let block = |n: usize| {
-            let (from, to) = (n * BLOCK, ((n + 1) * BLOCK).min(count));
-            let mut rows = Vec::with_capacity(BLOCK);
+            let (from, to) = (begins(n), begins(n + 1).min(count));
+            let mut rows = Vec::with_capacity(begins(n + 1) - from);
             let mut part = starts.partition_point(|start| *start <= from) - 1;
             while from + rows.len() < to {
                 let rest = &parts[part][from + rows.len() - starts[part]..];
@@ -79,9 +108,11 @@ impl<T> Rows<T> {
             }
             rows
         };
-        let blocks: Vec<usize> = (0..count.div_ceil(BLOCK)).collect();
+        let blocks = count.checked_sub(1).map_or(0, |last| located(last).0 + 1);
+        let blocks: Vec<usize> = (0..blocks).collect();
         Rows {
             blocks: shared(blocks, hands, block),
+            len: count,
         }
     }
 
@@ -92,28 +123,23 @@ impl<T> Rows<T> {
         if last.is_empty() {
             self.blocks.pop();
         }
+        self.len -= 1;
         row
-    }
-
-    pub(crate) fn get(&self, at: usize) -> Option<&T> {
-        self.blocks.get(at / BLOCK)?.get(at % BLOCK)
-    }
-
-    pub(crate) fn iter(&self) -> impl ExactSizeIterator<Item = &T> {
-        (0..self.len()).map(|at| &self[at])
     }
 }
 
 impl<T> At<usize> for Rows<T> {
     type Output = T;
     fn index(&self, at: usize) -> &T {
-        &self.blocks[at / BLOCK][at % BLOCK]
+        let (block, place) = located(at);
+        &self.blocks[block][place]
     }
 }
 
 impl<T> AtMut<usize> for Rows<T> {
     fn index_mut(&mut self, at: usize) -> &mut T {
-        &mut self.blocks[at / BLOCK][at % BLOCK]
+        let (block, place) = located(at);
+        &mut self.blocks[block][place]
     }
 }
 
@@ -175,6 +201,9 @@ pub(crate) fn shared<T: Send, U: Send>(
 #[derive(Clone, Debug)]
 pub(crate) struct Index {
     keys: [u64; 2],
+    /// All of the entries, while there are few of them.
+    whole: Part,
+    /// The [`PARTS`] they are divided between after that, or none.
     parts: Vec<Part>,
 }
 
@@ -194,7 +223,8 @@ impl Default for Index {
         let secret = RandomState::new();
         Index {
             keys: [secret.hash_one(0), secret.hash_one(1)],
-            parts: vec![Part::default(); PARTS],
+            whole: Part::default(),
+            parts: Vec::new(),
         }
     }
 }
@@ -203,14 +233,19 @@ impl Index {
     /// An empty index under the same key as `self`, with room for `rows`.
     pub(crate) fn another(&self, rows: usize) -> Index {
         // Parts are not filled evenly, and none is ever filled up.
-        let room = (rows / PARTS * 2).next_power_of_two();
-        let part = Part {
-            entries: vec![0; if rows < PARTS { 0 } else { room }],
+        let part = |rows: usize| Part {
+            entries: vec![0; (rows * 2).next_power_of_two().max(8)],
             used: 0,
+        };
+        let (whole, parts) = if rows < WHOLE / 2 {
+            (part(rows), Vec::new())
+        } else {
+            (Part::default(), vec![part(rows / PARTS); PARTS])
         };
         Index {
             keys: self.keys,
-            parts: vec![part; PARTS],
+            whole,
+            parts,
         }
     }
 
@@ -246,6 +281,7 @@ impl Index {
         };
         Index {
             keys: self.keys,
+            whole: Part::default(),
             parts: shared((0..PARTS).collect(), hands, fill),
         }
     }
@@ -265,7 +301,7 @@ impl Index {
     /// The number of the row with this hash for which `is_it` holds.
     pub(crate) fn find(&self, hash: Hash, is_it: impl Fn(usize) -> bool) -> Option<usize> {
         let (part, tag) = split(hash);
-        let entries = &self.parts[part].entries;
+        let entries = &self.parts.get(part).unwrap_or(&self.whole).entries;
         let mask = entries.len().wrapping_sub(1);
         let mut at = tag;
         loop {
@@ -285,21 +321,43 @@ impl Index {
     /// Enters a row that is not in it.
     pub(crate) fn insert(&mut self, hash: Hash, row: usize) {
         let (at, tag) = split(hash);
-        let part = &mut self.parts[at];
+        if self.parts.is_empty() && self.whole.is_full(0) && self.whole.entries.len() >= WHOLE {
+            self.divide();
+        }
+        let part = self.parts.get_mut(at).unwrap_or(&mut self.whole);
         // Each part grows at a fullness of its own, between five eighths and
         // seven. They fill alike, and would otherwise all grow at once.
-        let room = part.entries.len();
-        if part.used >= room / 8 * 5 + room / 4 * at / PARTS {
+        if part.is_full(at) {
             part.grow();
         }
         part.place(entry(tag, row));
         part.used += 1;
     }
 
+    /// Goes from one part to many, before one is so large that growing it
+    /// would hold a batch up.
+    fn divide(&mut self) {
+        let whole = std::mem::take(&mut self.whole);
+        let empty = Part {
+            entries: vec![0; whole.entries.len() / PARTS * 2],
+            used: 0,
+        };
+        self.parts = vec![empty; PARTS];
+        for entry in whole.entries.into_iter().filter(|entry| *entry != 0) {
+            let at = part_of(opened(entry).0);
+            let part = &mut self.parts[at];
+            if part.is_full(at) {
+                part.grow();
+            }
+            part.place(entry);
+            part.used += 1;
+        }
+    }
+
     /// Takes a row out again.
     pub(crate) fn remove(&mut self, hash: Hash, row: usize) {
         let (part, tag) = split(hash);
-        let part = &mut self.parts[part];
+        let part = self.parts.get_mut(part).unwrap_or(&mut self.whole);
         let mask = part.entries.len() - 1;
         let mut hole = tag & mask;
         while opened(part.entries[hole]) != (tag, row) {
@@ -327,6 +385,12 @@ impl Index {
 }
 
 impl Part {
+    /// Whether the part, which is number `at`, should grow first.
+    fn is_full(&self, at: usize) -> bool {
+        let room = self.entries.len();
+        self.used >= room / 8 * 5 + room / 4 * at / PARTS
+    }
+
     fn place(&mut self, entry: u64) {
         let mask = self.entries.len() - 1;
         let mut at = opened(entry).0 & mask;
@@ -348,9 +412,14 @@ impl Part {
 
 /// The part a hash belongs to, and its upper half.
 fn split(hash: Hash) -> (usize, usize) {
-    let part = hash.0 % PARTS as u64;
-    let fits = |n| usize::try_from(n).expect("it has 32 bits at the most");
-    (fits(part), fits(hash.0 >> 32))
+    let tag = usize::try_from(hash.0 >> 32).expect("it has 32 bits at the most");
+    (part_of(tag), tag)
+}
+
+/// The part an entry belongs to: its highest bits, since the lowest say
+/// where in the part it goes.
+fn part_of(tag: usize) -> usize {
+    tag >> (32 - PARTS.ilog2())
 }
 
 /// Rows on their way into an [`Index`].
@@ -402,7 +471,7 @@ mod tests {
         fn an_index_finds_what_a_map_finds(steps in crowded(), room in 0..2000_usize) {
             let mut index = Index::default().another(room);
             // One part for all of them.
-            let hash = |index: &Index, id| Hash(index.hash(id).0 & !0xFF);
+            let hash = |index: &Index, id| Hash(index.hash(id).0 & (u64::MAX >> 8));
             let mut rows = Rows::default();
             let mut model = HashMap::new();
             for step in steps {
@@ -457,8 +526,7 @@ mod tests {
             rows.push(i);
         }
         assert!(std::ptr::eq(first, &raw const rows[BLOCK]));
-        assert!(rows.iter().copied().eq(0..9 * BLOCK));
-        assert_eq!(rows.get(9 * BLOCK), None);
+        assert!((0..9 * BLOCK).all(|at| rows[at] == at));
         for i in (BLOCK - 1..9 * BLOCK).rev() {
             assert_eq!(rows.pop(), Some(i));
             assert_eq!(rows.len(), i);
@@ -481,7 +549,7 @@ mod tests {
             let all: Vec<u128> = parts.concat();
             for hands in [1, 3] {
                 let rows = Rows::joined(&parts, hands);
-                assert!(rows.iter().eq(&all));
+                assert!((0..rows.len()).all(|at| rows[at] == all[at]));
                 assert_eq!(rows.len(), all.len());
                 let empty = Index::default();
                 let mut base = 0;
@@ -502,7 +570,7 @@ mod tests {
                     index.insert(index.hash(id), all.len());
                     assert!(index.find(index.hash(id), |at| at == all.len()).is_some());
                     index.remove(index.hash(id), all.len());
-                    assert_eq!(index.find(index.hash(id), |_| true), None);
+                    assert_eq!(index.find(index.hash(id), |at| at == all.len()), None);
                 }
             }
         }
@@ -514,7 +582,8 @@ mod tests {
     fn an_index_grows_a_little_at_a_time() {
         let mut index = Index::default();
         let sizes = |index: &Index| -> Vec<usize> {
-            index.parts.iter().map(|part| part.entries.len()).collect()
+            let parts = index.parts.iter().chain([&index.whole]);
+            parts.map(|part| part.entries.len()).collect()
         };
         let (mut before, mut most) = (sizes(&index), 0);
         for (row, some) in (0..400_000).collect::<Vec<_>>().chunks(1000).enumerate() {

@@ -29,6 +29,7 @@ mod packed;
 mod paged;
 mod planes;
 pub mod store;
+mod stretch;
 mod table;
 
 pub use book::{Book, Command, Posting, Reply, Violation};
