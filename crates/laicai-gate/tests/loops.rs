@@ -1,6 +1,8 @@
 //! Clearing around loops, held to a search that tries everything.
 
-use laicai_gate::netting::{Clearing, Debt, Fault, Purse, Total, Unfit, clear, verify};
+use laicai_gate::netting::{
+    Certificate, Clearing, Debt, Fault, Purse, Total, Unfit, clear, verify,
+};
 use proptest::prelude::*;
 
 fn debt(from: u32, to: u32, amount: u64) -> Debt {
@@ -222,6 +224,104 @@ proptest! {
             prop_assert_eq!(total, tried(n, &debts, &purses));
         }
     }
+}
+
+/// Every way of counting up to and including each of `most`.
+fn counts(most: &[u64]) -> Vec<Vec<u64>> {
+    let mut all = vec![Vec::new()];
+    for most in most {
+        let longer = |c: &Vec<u64>| (0..=*most).map(|n| [&c[..], &[n]].concat()).collect();
+        all = all.iter().flat_map::<Vec<_>, _>(longer).collect();
+    }
+    all
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(1000))]
+
+    /// Every answer there is to a small question, those that cancel too much
+    /// or take too much cash among them, with every proof there is of it on
+    /// four levels: only the best answers have one that is believed.
+    #[test]
+    fn no_proof_at_all_makes_a_worse_answer_believed(
+        ends in proptest::collection::vec((0u32..3, 1u32..3, 1u64..3), 1..4),
+        payer in 0u32..3,
+        cash in 0u64..3,
+    ) {
+        let debts: Vec<Debt> = ends.iter().map(|(a, on, n)| debt(*a, (a + on) % 3, *n)).collect();
+        let purses: Vec<Purse> = [purse(payer, cash)].into_iter().filter(|p| p.cash > 0).collect();
+        let best = tried(3, &debts, &purses);
+        let proofs: Vec<Certificate> = counts(&[3, 3, 3, 7])
+            .into_iter()
+            .map(|c| Certificate {
+                levels: vec![1, i64::try_from(c[0]).unwrap(), i64::try_from(c[1]).unwrap()],
+                outside: i64::try_from(c[2]).unwrap(),
+                raised: (0..3).map(|bit| c[3] >> bit & 1 == 1).collect(),
+            })
+            .collect();
+        let most: Vec<u64> = debts.iter().map(|d| d.amount).chain(purses.iter().map(|p| p.cash)).collect();
+        let too_many: Vec<u64> = most.iter().map(|m| m + 1).collect();
+        for amounts in counts(&too_many) {
+            let (cancelled, paid) = amounts.split_at(debts.len());
+            // Whoever lets off more than it is let off is paid the rest.
+            let mut rest = [0i64; 3];
+            for (d, n) in debts.iter().zip(cancelled) {
+                rest[d.from as usize] -= i64::try_from(*n).unwrap();
+                rest[d.to as usize] += i64::try_from(*n).unwrap();
+            }
+            for (p, n) in purses.iter().zip(paid) {
+                rest[p.party as usize] += i64::try_from(*n).unwrap();
+            }
+            let Ok(received) = rest.iter().map(|r| u64::try_from(*r)).collect::<Result<Vec<_>, _>>() else {
+                continue;
+            };
+            let total = Total { cleared: cancelled.iter().sum(), cash: paid.iter().sum() };
+            if total == best && amounts.iter().zip(&most).all(|(n, most)| n <= most) {
+                continue;
+            }
+            let mut answer = Clearing {
+                cleared: cancelled.to_vec(),
+                paid: paid.to_vec(),
+                received: if purses.is_empty() { Vec::new() } else { received },
+                certificate: Certificate::default(),
+            };
+            for proof in &proofs {
+                answer.certificate.clone_from(proof);
+                let said = verify(3, &debts, &purses, &answer);
+                prop_assert!(said.is_err(), "{:?}", answer);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_answer_of_another_shape_or_to_no_question_is_refused() {
+    let debts = [debt(0, 1, 9), debt(1, 2, 6), debt(2, 0, 8)];
+    let purses = [purse(1, 2)];
+    let (good, _) = cleared(3, &debts, &purses);
+    let spoil: [fn(&mut Clearing); 5] = [
+        |c| c.cleared.push(0),
+        |c| c.paid.push(0),
+        |c| c.received.push(0),
+        |c| c.certificate.levels.push(0),
+        |c| c.certificate.raised.push(false),
+    ];
+    for spoil in spoil {
+        let mut bad = good.clone();
+        spoil(&mut bad);
+        assert_eq!(verify(3, &debts, &purses, &bad), Err(Fault::Shape));
+    }
+    // Cash that is paid out where nobody brings any.
+    let (mut bad, _) = cleared(3, &debts, &[]);
+    bad.received = vec![0; 3];
+    assert_eq!(verify(3, &debts, &[], &bad), Err(Fault::Shape));
+    // The checker asks for itself whether the question makes sense.
+    let twice = [purse(1, 2), purse(1, 2)];
+    let said = verify(3, &debts, &twice, &good);
+    assert_eq!(said, Err(Fault::Unfit(Unfit::Purse(1))));
+    let to_self = [debts[0], debts[1], debt(2, 2, 8)];
+    let said = verify(3, &to_self, &purses, &good);
+    assert_eq!(said, Err(Fault::Unfit(Unfit::Debt(2))));
 }
 
 /// A graph like real payments: a few parties deal with nearly everybody,

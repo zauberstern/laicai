@@ -1130,6 +1130,8 @@ search only the test that the question makes sense, once when a clearing is prop
 approved, and refuses a clearing whose proof does not hold.
 `gate`: `nothing_better_can_be_found_by_trying_everything`,
 `a_false_proof_is_not_believed`,
+`no_proof_at_all_makes_a_worse_answer_believed`,
+`an_answer_of_another_shape_or_to_no_question_is_refused`,
 `a_proposal_that_was_tampered_with_is_not_approved`
 
 **C3. A clearing is booked whole or not at all, and once.** It is one
@@ -1165,6 +1167,8 @@ since, it has to be proposed again.
 **C6. An approval is on the signed log before its clearing is in the
 journal, and is carried out after a crash.** A journal with a clearing
 that the log has no approval of is refused.
+`wire`: `a_record_is_of_one_circle_and_goes_with_one_book`,
+`a_book_with_more_in_it_than_a_circle_is_not_taken` ·
 `laicai`: `a_run_that_died_after_the_approval_is_finished_by_the_next`,
 `a_journal_and_an_archive_that_do_not_belong_together_are_refused`,
 `an_edited_archive_is_refused`
@@ -1174,6 +1178,7 @@ with a receipt.** The statement says which debts got smaller and what the
 party is worth in the circle before and after. The notary's key is enough
 to check the receipt, and it shows nothing of what others owe but how many
 entries the log has.
+`wire`: `a_statement_has_the_receipt_of_its_own_entry_before_and_after_a_restart` ·
 `laicai`: `a_statement_has_a_receipt_from_the_notary`,
 `debts_from_a_file_are_cleared_when_a_person_says_so`
 
