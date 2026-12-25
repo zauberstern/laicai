@@ -66,10 +66,7 @@ const RULES: Rules = Rules {
 const PROPOSED: u128 = 1 << 80;
 
 /// How many graphs are kept for the next proposal to ask of.
-const GRAPHS: usize = 8;
-
-/// How many days the two statements of a transfer may be apart.
-const APART: u64 = 5;
+const GRAPHS: usize = 16;
 
 /// Who is at one end of a payment, as the client's books can tell.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -125,8 +122,13 @@ struct Part {
     begin: u64,
     /// among the first so many that were booked, with so many lines known,
     first: (usize, usize),
-    /// and of those only the ones in this currency of so much or more.
+    /// and of those only the ones in this currency of so much or more,
     least: Option<(Currency, i128)>,
+    /// with the client one party whatever the bank. Money that came in at
+    /// one bank and leaves by another has come round and is passed on all
+    /// the same, and what went between the two is no matter. For a spread
+    /// the banks are what it goes through.
+    as_one: bool,
 }
 
 /// A graph to ask of, and which payment each of its numbers is.
@@ -211,15 +213,22 @@ impl Gateway {
         let from = End::Client(proposal.at);
         let mut whole = past.whole;
         let mut shapes: Vec<Value> = Vec::new();
-        for (first, least) in [(before, None), (all, None), (before, least), (all, least)] {
-            let among = Part {
+        let among = [(before, None), (all, None), (before, least), (all, least)];
+        let among = among.into_iter().flat_map(|(first, least)| {
+            [true, false].map(|as_one| Part {
                 begin,
                 first,
                 least,
-            };
+                as_one,
+            })
+        });
+        for among in among {
             let (found, read) = past.shapes_of(among, proposal.id, &from, &payees, money);
             whole &= read;
             for (payee, shape, like_it) in found {
+                if among.as_one == matches!(shape, Shape::Spread { .. }) {
+                    continue;
+                }
                 // What a holding on file sent back and calls again has come
                 // round a loop, and that is what such holdings do.
                 if matches!(shape, Shape::Loop(_)) && matches!(payee, End::Holding(_)) {
@@ -324,11 +333,6 @@ impl Gateway {
             movements.extend(read.into_iter().map(|posting| (posting, cash, currency)));
         }
         movements.sort_by_key(|(posting, ..)| (posting.timestamp, posting.transfer));
-        // A payment between two of the client's own accounts may be on both
-        // statements, a few days apart, and is one payment. It may be on
-        // one only: the other names nobody, or has not come yet. These are
-        // the lines of either side that have no match so far, by day.
-        let mut alone: BTreeMap<_, [BTreeMap<u64, u32>; 2]> = BTreeMap::new();
         for (posting, cash, currency) in &movements {
             let known = posting.timestamp;
             let stated = posting.transfer.0 < PROPOSED;
@@ -348,27 +352,11 @@ impl Gateway {
             };
             let minor = i128::try_from(posting.amount).unwrap_or(i128::MAX);
             for other in others {
-                let between = matches!(other, End::Client(_));
                 let (from, to) = if paid {
                     (mine.clone(), other)
                 } else {
                     (other, mine.clone())
                 };
-                if between {
-                    let key = (from.clone(), to.clone(), currency.code(), posting.amount);
-                    let sides = alone.entry(key).or_default();
-                    let near = day.saturating_sub(APART)..=day + APART;
-                    let match_of = sides[usize::from(!paid)].range_mut(near).next();
-                    if let Some((there, count)) = match_of {
-                        let there = *there;
-                        *count -= 1;
-                        if *count == 0 {
-                            sides[usize::from(!paid)].remove(&there);
-                        }
-                        continue;
-                    }
-                    *sides[usize::from(paid)].entry(day).or_default() += 1;
-                }
                 past.payments.push(Booked {
                     known,
                     waits: None,
@@ -511,6 +499,8 @@ enum Other {
 /// Who is who, as far as the office file says.
 struct Ends {
     cell: CellId,
+    /// The client's name, as [`plain`] writes it.
+    client: String,
     /// The client's own accounts, as [`plain`] writes them.
     own: BTreeMap<String, CustodianId>,
     /// The holding each account on file is paid for, and for each holding
@@ -539,8 +529,10 @@ impl Ends {
                 }
             }
         }
+        let client = world.clients.get(&cell);
         Ends {
             cell,
+            client: client.map(|c| plain(&c.name)).unwrap_or_default(),
             own: own
                 .map(|(account, (_, at))| match &iban::found(account).valid[..] {
                     [iban] => (iban.clone(), *at),
@@ -583,22 +575,38 @@ impl Ends {
     }
 
     /// Whose accounts are named in what a statement says of the other end,
-    /// or that itself where none is. Of several the client's own say less:
-    /// that is where the money came in, or left.
+    /// or that itself where none is.
     fn named_in(&self, said: &str) -> Vec<End> {
-        let mut ends: BTreeSet<End> = iban::found(said)
-            .valid
+        let ibans = iban::found(said).valid;
+        let (own, others): (Vec<End>, Vec<End>) = ibans
             .iter()
             .map(|account| self.end(account))
-            .collect();
-        if ends.is_empty() {
-            let own = self.own.iter().find(|(own, _)| has_word(said, own));
-            ends.insert(own.map_or_else(|| self.end(said), |(_, at)| End::Client(*at)));
+            .partition(|end| matches!(end, End::Client(_)));
+        if !others.is_empty() {
+            return others
+                .into_iter()
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect();
         }
-        if ends.iter().any(|end| !matches!(end, End::Client(_))) {
-            ends.retain(|end| !matches!(end, End::Client(_)));
+        // The longest, since one account may begin as another does.
+        let word = self.own.iter().filter(|(own, _)| has_word(said, own));
+        let word = word.max_by_key(|(own, _)| own.len());
+        let (account, at) = match (&own[..], word) {
+            ([own, ..], _) => (ibans[0].as_str(), own.clone()),
+            ([], Some((account, at))) => (account.as_str(), End::Client(*at)),
+            ([], None) => return vec![self.end(said)],
+        };
+        // "Kunde A, auf Konto NP-1" says where it went and who paid it.
+        let mut rest = plain(said).replacen(account, "", 1);
+        for word in [&*self.client, "IBAN", "KONTO"] {
+            rest = rest.replacen(word, "", 1);
         }
-        ends.into_iter().collect()
+        if rest.chars().any(char::is_alphabetic) {
+            vec![at, End::Account(plain(said))]
+        } else {
+            vec![at]
+        }
     }
 
     fn one_holding(&self, fund: InstrumentId) -> InstrumentId {
@@ -621,24 +629,26 @@ fn plain(account: &str) -> String {
     }
 }
 
-/// Whether `account`, as [`plain`] writes it, stands in `text` with neither a
-/// letter nor a digit against it. What is shorter than three is no account.
+/// Whether `account`, as [`plain`] writes it, stands in `text` by itself and
+/// not as a part of a longer number. Less than three characters are none.
 fn has_word(text: &str, account: &str) -> bool {
-    let text: Vec<char> = text.chars().flat_map(char::to_uppercase).collect();
-    let starts = (0..text.len())
-        .filter(|at| text[*at].is_alphanumeric() && (*at == 0 || !text[at - 1].is_alphanumeric()));
+    let apart = |c: char| c.is_whitespace() || ",;:()".contains(c);
+    let words: Vec<String> = text
+        .split(apart)
+        .map(|word| word.chars().filter(|c| c.is_alphanumeric()))
+        .map(|word| word.flat_map(char::to_uppercase).collect())
+        .collect();
     account.chars().count() >= 3
-        && starts.into_iter().any(|start| {
-            let mut left = account.chars().peekable();
-            for c in &text[start..] {
-                match left.peek() {
-                    None => return !c.is_alphanumeric(),
-                    Some(next) if next == c => _ = left.next(),
-                    Some(_) if c.is_alphanumeric() => return false,
-                    Some(_) => {}
+        && (0..words.len()).any(|first| {
+            let mut left = account;
+            for word in &words[first..] {
+                match left.strip_prefix(word.as_str()) {
+                    Some("") => return true,
+                    Some(rest) => left = rest,
+                    None => return false,
                 }
             }
-            left.peek().is_none()
+            false
         })
 }
 
@@ -673,11 +683,12 @@ impl Past {
     /// been made at, in order.
     ///
     /// A bank's statement says when a payment was made. What a proposal says
-    /// of that is the proposer's word, who could put a payment out of reach
-    /// with it; so what came through the queue counts as made on the day of
-    /// the latest statement line there was when it was booked. Where the
-    /// statements then skip some days it was somewhere among them, and is
-    /// not left out for having been at their beginning.
+    /// of that is the proposer's word, who also chooses when to propose. So
+    /// what came through the queue is in the window from the latest
+    /// statement line there was when it was booked, or from the next one if
+    /// the statements then skip some days, or from the day it gives. And in
+    /// the window it is where it can be part of most: what came in is taken
+    /// first of all, and what went out last.
     ///
     /// Statements have no hours. Of one day, what came in from others is
     /// taken first, then what went between the client's accounts, then what
@@ -693,33 +704,31 @@ impl Past {
             }
         }
         let last = new_days.last().map_or(0, |(_, day)| *day);
-        // The payments through the queue are where they are among the lines:
-        // this counts the stretches of lines between them.
-        let mut stretch = 0;
         let mut payments = Vec::new();
         for (at, p) in self.payments[..first].iter().enumerate() {
-            let (day, until) = if p.stated {
-                (days(p.date), days(p.date))
+            let said = days(p.date);
+            let until = if p.stated {
+                said
             } else {
-                stretch += 1;
-                let risen = new_days.partition_point(|(known, _)| *known <= p.known);
-                let latest = risen.checked_sub(1).map_or(0, |i| new_days[i].1);
-                let next = new_days.get(risen).map_or(latest, |(_, day)| *day);
-                (latest, next.max(days(p.date).min(last)))
+                let after = new_days.partition_point(|(known, _)| *known <= p.known);
+                let latest = after.checked_sub(1).map_or(0, |i| new_days[i].1);
+                let next = new_days.get(after).map_or(latest, |(_, day)| *day);
+                next.max(said.min(last))
             };
             let left_out = part.least.is_some_and(|(currency, least)| {
                 p.amount.currency() != currency || p.amount.minor() < least
             });
+            let (day, turn) = match (&p.from, &p.to) {
+                (End::Client(_), End::Client(_)) if part.as_one => continue,
+                (End::Client(_), End::Client(_)) => (said, 1),
+                (End::Client(_), _) if p.stated => (said, 2),
+                (End::Client(_), _) => (last.max(part.begin), 3),
+                _ if p.stated => (said, 0),
+                _ => (part.begin, 0),
+            };
             if until >= part.begin && !left_out {
-                let turn = match (&p.from, &p.to) {
-                    (End::Client(_), End::Client(_)) => 1,
-                    (End::Client(_), _) => 2,
-                    _ => 0,
-                };
-                let day = day.max(part.begin);
-                payments.push((day, stretch, turn, at));
+                payments.push((day.max(part.begin), turn, at));
             }
-            stretch += u64::from(!p.stated);
         }
         payments.sort_unstable();
         let mut payments: Vec<_> = payments
@@ -748,8 +757,8 @@ impl Past {
         for (time, at) in self.window(part) {
             let booked = &self.payments[at];
             let (from, to) = (
-                graph.number(&booked.from, None),
-                graph.number(&booked.to, booked.waits),
+                graph.number(&party(&booked.from, part.as_one), None),
+                graph.number(&party(&booked.to, part.as_one), booked.waits),
             );
             let payment = payment(time, from, to, booked.amount);
             graph.whole &= graph.shapes.add(payment).is_ok();
@@ -775,12 +784,20 @@ impl Past {
             .graphs
             .remove(&part)
             .unwrap_or_else(|| self.lay_out(part));
-        let answer = graph.ask(id, from, payees, money);
+        let answer = graph.ask(id, &party(from, part.as_one), payees, money);
         if self.graphs.len() >= GRAPHS {
             self.graphs.clear();
         }
         self.graphs.insert(part, graph);
         answer
+    }
+}
+
+/// `end`, or the client where all of their banks are one party.
+fn party(end: &End, as_one: bool) -> End {
+    match end {
+        End::Client(_) if as_one => End::Client(CustodianId(0)),
+        end => end.clone(),
     }
 }
 
@@ -906,7 +923,9 @@ mod tests {
         for (text, there) in [
             ("np-1 23.4", true),
             ("Familie Adler, Konto NP-1234", true),
-            ("NP-1234/Adler", true),
+            ("Konto NP 1234 (Adler)", true),
+            ("NP-1234-7", false),
+            ("7-NP-1234", false),
             ("NP-12345", false),
             ("XNP-1234", false),
             ("NP-123", false),

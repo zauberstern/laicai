@@ -214,12 +214,13 @@ many more there are, and all of it is done again with only the payments in
 this one's currency that are at least about a tenth of it, so that a cent
 sent round hides nothing. The window is the day of the latest line on the
 client's statements when the proposal was reserved, the thirty days before
-it, and all that came since. A payment that came through the queue counts
-as made on the day of the latest line there was when it was booked, because
-the day in a proposal is the proposer's word; if the statements then skip
-some days, it is in the window as long as any of those days is. Statements
-have no hours: of one day, what came in is taken first, then what went
-between the client's own accounts, then what went out.
+it, and all that came since. Of a payment that came through the queue the
+day is the proposer's word, who also chooses when to propose. So it is in
+the window if it was booked, or is dated, or the statements next went on, in
+it; and there what came in counts as first of all and what went out as last.
+Statements have no hours: of one day, what came in is taken first and what
+went out last. For loops and gatherings the client is one party whatever the
+bank; for spreads their banks are what the money goes through.
 
 Nothing is worked out when the agent proposes. Its answer, the receipt with
 it, what it can hash and how much the log grows are the same whether there
@@ -233,8 +234,8 @@ they looked; statement lines without a counterparty are counted in
 an account number is not matched with the account a notice names; a line
 that names two accounts of others counts as paid by, or to, each. Several
 payments are not added up: what came in and leaves again in two halves is
-no gathering, waiting together or not. Nor is a payment out and one back
-on the same day seen as a way round, unless the queue booked the first. A loop
+no gathering, waiting together or not. And an agent that keeps proposing
+can keep a reviewer looking again; whoever grants it can take that back. A loop
 back to a holding on file is left out, since calling again what was sent
 back is what such holdings do. Of a fee nobody says who is paid, so only
 what it gathers is looked for. Who is who comes from the office file as it
@@ -254,7 +255,8 @@ to be seen.
 `what_was_booked_before_the_statements_went_on_is_still_seen`,
 `money_passed_on_the_same_day_is_followed_in_whatever_order_the_file_has_it`,
 `an_account_beside_others_in_a_line_is_found`,
-`transfers_of_one_amount_are_as_many_as_the_fuller_statement_has`,
+`a_payer_who_names_the_clients_account_is_still_the_payer`,
+`an_account_that_begins_as_another_does_is_not_that_one`,
 `no_two_decisions_have_a_salt_that_can_be_guessed`,
 `payments_long_before_the_latest_make_no_shape`,
 `the_window_is_thirty_whole_days_before_the_latest_statement_line`,
@@ -267,9 +269,7 @@ to be seen.
 `payments_that_name_nobody_are_counted_for_the_reviewer`,
 `the_clients_own_account_is_theirs_however_it_is_written`,
 `an_account_in_a_line_is_found_however_it_is_written`,
-`a_transfer_between_the_clients_banks_is_one_payment`,
-`a_transfer_between_the_clients_banks_is_known_from_either_statement`,
-`a_transfer_is_not_the_other_half_of_one_months_before`,
+`money_in_at_one_bank_and_out_at_another_is_followed`,
 `holdings_that_share_an_account_are_one`,
 `holdings_joined_by_a_third_are_one`,
 `a_long_shape_is_shown_by_its_latest_payments` · `wire`:

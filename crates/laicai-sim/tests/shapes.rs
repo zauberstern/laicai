@@ -193,12 +193,11 @@ fn money_that_would_come_back_to_a_stranger_is_a_loop() {
     let mut run = Run::with(&lines, "GB82 WEST 1234 5698 7654 32");
     run.propose(1, 2);
     assert_eq!(run.shapes(), ["loop"]);
-    // The transfer between the client's own banks is on both statements
-    // and is one payment.
+    // What went between the client's own banks is no part of it.
     let payments = run.completes()["shapes"][0]["payments"].clone();
-    assert_eq!(payments.as_array().map(Vec::len), Some(2), "{payments}");
+    assert_eq!(payments.as_array().map(Vec::len), Some(1), "{payments}");
     assert_eq!(payments[0]["from"], STRANGER);
-    assert_eq!(payments[1]["to"], "Familie Adler at Isarbank");
+    assert_eq!(payments[0]["to"], "Familie Adler at Nordsee Privatbank");
 }
 
 #[test]
@@ -390,7 +389,7 @@ fn a_booked_call_dated_far_off_hides_nothing() {
         run.gateway.decide(2, &ben(), true, false).unwrap();
         // And it is itself one of the payments, on whatever day it was due.
         run.propose(3, 2);
-        assert_eq!(run.shapes(), ["spread"], "{due}");
+        assert_eq!(run.shapes(), ["gathering", "spread"], "{due}");
     }
 }
 
@@ -434,66 +433,81 @@ fn the_clients_own_account_is_theirs_however_it_is_written() {
     }
 }
 
-/// Two strangers and the client's own bank paid 6,500 together. It would
-/// be enough if the transfer that is on both statements were two.
+/// The client is one party. Which of their banks money came to and which it
+/// leaves by is the agent's choice, and so is what goes between them.
 #[test]
-fn a_transfer_between_the_clients_banks_is_one_payment() {
-    let both = [
-        paid("2026-04-22", 1, "2500.00", "IB-2"),
-        received("2026-04-23", 2, "2500.00", "NP-1"),
+fn money_in_at_one_bank_and_out_at_another_is_followed() {
+    let transfer = [
+        paid("2026-04-22", 1, "9000.00", "IB-2"),
+        received("2026-04-23", 2, "9000.00", "NP-1"),
     ];
-    for (first, second) in [(0, 1), (1, 0)] {
+    let gathered = [
+        ("Kunde A", "2500.00"),
+        ("Kunde B", "2000.00"),
+        ("Kunde C", "4500.00"),
+    ];
+    for on_statements in [
+        &transfer[..0],
+        &transfer[..1],
+        &transfer[1..],
+        &transfer[..],
+    ] {
+        for at in [1, 2] {
+            let mut lines = vec![received("2026-04-20", 1, "9000.00", STRANGER)];
+            lines.extend_from_slice(on_statements);
+            let mut run = Run::with(&json!(lines), STRANGER);
+            run.propose(1, at);
+            assert_eq!(run.shapes(), ["loop"], "{lines:?}");
+
+            let from = |(who, amount): &(&str, &str)| received("2026-04-20", 1, amount, who);
+            let mut lines: Vec<Value> = gathered.iter().map(from).collect();
+            lines.extend_from_slice(on_statements);
+            let mut run = Run::with(&json!(lines), ON_FILE);
+            run.propose(1, at);
+            assert_eq!(run.shapes(), ["gathering"], "{lines:?}");
+            // The transfer makes up for nobody who did not pay.
+            lines.remove(2);
+            let mut run = Run::with(&json!(lines), ON_FILE);
+            run.propose(1, at);
+            assert_eq!(run.shapes(), [""; 0], "{lines:?}");
+        }
+    }
+}
+
+/// Anybody can write the client's account beside their own name.
+#[test]
+fn a_payer_who_names_the_clients_account_is_still_the_payer() {
+    for (beside, shapes) in [
+        ("Kunde, auf Konto NP-1", vec!["gathering"]),
+        ("Kunde, auf Konto IB-2", vec!["gathering"]),
+        ("Familie Adler, Konto IB-2", vec![]),
+        ("Konto IB-2", vec![]),
+    ] {
+        let lines: Vec<Value> = ["A", "B", "C"]
+            .iter()
+            .map(|who| {
+                let named = beside.replace("Kunde", &format!("Kunde {who}"));
+                received("2026-04-20", 1, "3000.00", &named)
+            })
+            .collect();
+        let mut run = Run::with(&json!(lines), ON_FILE);
+        run.propose(1, 1);
+        assert_eq!(run.shapes(), shapes, "{beside}");
+    }
+}
+
+#[test]
+fn an_account_that_begins_as_another_does_is_not_that_one() {
+    for (who, shapes) in [("NP-1-2", vec![]), ("NP-1-7", vec!["gathering"])] {
         let lines = json!([
-            received("2026-04-20", 2, "2000.00", "Kunde A"),
-            received("2026-04-20", 2, "2000.00", "Kunde B"),
-            both[first],
-            both[second],
+            received("2026-04-20", 1, "3000.00", "Kunde A"),
+            received("2026-04-20", 1, "3000.00", "Kunde B"),
+            received("2026-04-20", 1, "3000.00", who),
         ]);
-        let mut run = Run::with(&lines, ON_FILE);
-        run.propose(1, 2);
-        assert_eq!(run.shapes(), [""; 0]);
-        // Three thousand more, and the transfer once is what it lacked.
-        let mut lines = lines.as_array().unwrap().clone();
-        lines.push(received("2026-04-23", 2, "2500.00", "Kunde A"));
-        let mut run = Run::with(&json!(lines), ON_FILE);
-        run.propose(1, 2);
-        assert_eq!(run.shapes(), ["gathering"]);
-    }
-}
-
-#[test]
-fn transfers_of_one_amount_are_as_many_as_the_fuller_statement_has() {
-    let out = || paid("2026-04-22", 1, "2500.00", "IB-2");
-    let into = || received("2026-04-22", 2, "2500.00", "NP-1");
-    // 9,000 are covered by two transfers with 4,000, by three with 2,000.
-    for (from_others, transfers, found) in [
-        ("2000.00", vec![out(), into()], false),
-        ("2000.00", vec![out(), into(), into()], true),
-        ("1000.00", vec![out(), out(), into(), into()], false),
-        ("1000.00", vec![out(), out(), into(), into(), into()], true),
-    ] {
-        let mut lines = transfers;
-        lines.push(received("2026-04-20", 2, from_others, "Kunde A"));
-        lines.push(received("2026-04-20", 2, from_others, "Kunde B"));
-        let mut run = Run::with(&json!(lines), ON_FILE);
-        run.propose(1, 2);
-        assert_eq!(run.shapes().len(), usize::from(found), "{lines:?}");
-    }
-}
-
-#[test]
-fn a_transfer_between_the_clients_banks_is_known_from_either_statement() {
-    let nameless = json!({ "date": "2026-04-21", "at": 1, "paid": "9000.00", "currency": "EUR" });
-    for lines in [
-        json!([paid("2026-04-21", 1, "9000.00", "IB-2")]),
-        json!([received("2026-04-21", 2, "9000.00", "NP-1")]),
-        json!([nameless, received("2026-04-21", 2, "9000.00", "NP-1")]),
-    ] {
-        let mut lines = lines.as_array().unwrap().clone();
-        lines.insert(0, received("2026-04-20", 1, "9000.00", STRANGER));
-        let mut run = Run::with(&json!(lines), STRANGER);
-        run.propose(1, 2);
-        assert_eq!(run.shapes(), ["loop"], "{lines:?}");
+        let file = office_with(&lines, ON_FILE).replace("IB-2", "NP-1-2");
+        let mut run = Run::start(file, Vec::new(), Vec::new());
+        run.propose(1, 1);
+        assert_eq!(run.shapes(), shapes, "{who}");
     }
 }
 
@@ -668,18 +682,18 @@ fn a_booked_call_counts_as_paid_to_where_its_notice_said() {
 
 #[test]
 fn a_cent_that_goes_round_hides_nothing() {
-    let lines = json!([
-        received("2026-04-20", 1, "9000.00", STRANGER),
-        paid("2026-04-21", 1, "9000.00", "IB-2"),
-        received("2026-04-22", 2, "0.01", STRANGER),
-    ]);
-    let mut run = Run::with(&lines, STRANGER);
-    run.propose(1, 2);
-    let shapes = run.completes()["shapes"].clone();
-    assert_eq!(run.shapes(), ["loop", "loop"]);
-    assert_eq!(shapes[0]["payments"][0]["amount"], "0.01");
-    assert_eq!(shapes[0]["others_like_it"], 1);
-    assert_eq!(shapes[1]["payments"][0]["amount"], "9000.00");
+    for cent_on in ["2026-04-19", "2026-04-21"] {
+        let lines = json!([
+            received("2026-04-20", 1, "9000.00", STRANGER),
+            received(cent_on, 2, "0.01", STRANGER),
+        ]);
+        let mut run = Run::with(&lines, STRANGER);
+        run.propose(1, 2);
+        let shapes = run.completes()["shapes"].clone();
+        let shapes = shapes.as_array().unwrap();
+        let large = |s: &Value| s["payments"][0]["amount"] == "9000.00";
+        assert!(shapes.iter().any(large), "{shapes:?}");
+    }
 
     let lines = json!([
         received("2026-04-20", 1, "9000.00", "Kunde A"),
@@ -698,21 +712,6 @@ fn a_cent_that_goes_round_hides_nothing() {
             .any(|s| s["payments"][0]["amount"] == "9000.00")
     );
     assert_eq!(shapes[0]["others_like_it"], 1);
-}
-
-#[test]
-fn a_transfer_is_not_the_other_half_of_one_months_before() {
-    let nameless =
-        json!({ "date": "2026-01-21", "at": 2, "received": "9000.00", "currency": "EUR" });
-    let lines = json!([
-        paid("2026-01-21", 1, "9000.00", "IB-2"),
-        nameless,
-        received("2026-04-20", 1, "9000.00", STRANGER),
-        received("2026-04-21", 2, "9000.00", "NP-1"),
-    ]);
-    let mut run = Run::with(&lines, STRANGER);
-    run.propose(1, 2);
-    assert_eq!(run.shapes(), ["loop"]);
 }
 
 #[test]
@@ -746,8 +745,17 @@ fn iban(n: u32) -> String {
 /// day of the gap and is in the window that ends with it.
 #[test]
 fn what_was_booked_before_the_statements_went_on_is_still_seen() {
-    let mut lines = vec![paid("2026-03-01", 1, "1.00", "Kiosk")];
-    let mut run = Run::with(&json!(lines), STRANGER);
+    let kiosk = paid("2026-03-01", 1, "1.00", "Kiosk");
+    let onwards = paid("2026-04-21", 1, "9000.00", STRANGER);
+    // Booked before the statement that has the next payment, or after it.
+    statements_and_the_queue(&[kiosk.clone()], &[kiosk.clone(), onwards.clone()]);
+    statements_and_the_queue(&[kiosk.clone(), onwards.clone()], &[kiosk, onwards]);
+}
+
+/// Two payments from the holding are booked while the statements are
+/// `before`, and a call is proposed when they are `after`.
+fn statements_and_the_queue(before: &[Value], after: &[Value]) {
+    let mut run = Run::with(&json!(before), STRANGER);
     for (id, at) in [(1, 1), (2, 2)] {
         let back = json!({ "id": id, "custodian": at, "reading": {
             "kind": "distribution", "fund": 40, "amount": "9000.00", "recallable": "0.00", "currency": "EUR",
@@ -758,8 +766,7 @@ fn what_was_booked_before_the_statements_went_on_is_still_seen() {
     }
     run.archive.extend(run.gateway.take_archive());
     run.journal.extend(run.gateway.drain_commands());
-    lines.push(paid("2026-04-21", 1, "9000.00", STRANGER));
-    let file = office_with(&json!(lines), STRANGER);
+    let file = office_with(&json!(after), STRANGER);
     let mut run = Run::start(file, run.archive, run.journal);
     run.propose(3, 2);
     assert_eq!(run.shapes(), ["spread"]);
@@ -767,28 +774,18 @@ fn what_was_booked_before_the_statements_went_on_is_still_seen() {
 
 #[test]
 fn a_smaller_loop_in_any_currency_does_not_hide_a_larger_one() {
-    let dollar = json!({ "date": "2026-04-22", "at": 2, "received": "0.01", "currency": "USD",
+    let dollar = json!({ "date": "2026-04-19", "at": 2, "received": "0.01", "currency": "USD",
                          "counterparty": STRANGER });
-    for decoy in [dollar, received("2026-04-22", 2, "499.99", STRANGER)] {
-        let lines = json!([
-            received("2026-04-20", 1, "9000.00", STRANGER),
-            paid("2026-04-21", 1, "9000.00", "IB-2"),
-            decoy,
-        ]);
+    for decoy in [dollar, received("2026-04-19", 2, "499.99", STRANGER)] {
+        let lines = json!([decoy, received("2026-04-20", 1, "9000.00", STRANGER)]);
         let mut file: Value = serde_json::from_str(&office_with(&lines, STRANGER)).unwrap();
         file["clients"][0]["custody"][1]["cash"]["USD"] = json!("100.00");
         let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
         run.propose(1, 2);
         let shapes = run.completes()["shapes"].clone();
-        let long = |s: &&Value| s["payments"].as_array().unwrap().len();
-        let mut lengths: Vec<_> = shapes
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|s| long(&s))
-            .collect();
-        lengths.sort_unstable();
-        assert_eq!(lengths, [1, 2], "{shapes}");
+        let shapes = shapes.as_array().unwrap();
+        let large = |s: &Value| s["payments"][0]["amount"] == "9000.00";
+        assert!(shapes.iter().any(large), "{shapes:?}");
     }
 }
 

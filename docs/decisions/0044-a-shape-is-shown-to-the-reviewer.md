@@ -45,8 +45,8 @@ has approved it, so it can look before.
    the agent decides when to propose, and could otherwise add the other half
    between the reviewer's look and their yes. It costs one pass over the
    client's cash movements each time somebody looks, 200,000 an account at
-   most, and up to four graphs for a proposal. Proposals of about one size
-   share them, and no more than eight are held at a time.
+   most, and up to eight graphs for a proposal. Proposals of about one size
+   share them, and no more than sixteen are held at a time.
 
    It looks twice. Once at what the book had when the proposal was
    reserved, which nothing booked later can change. And once at what it has
@@ -59,12 +59,19 @@ has approved it, so it can look before.
 
 5. **Only a bank's statement says when.** The window begins thirty
    days before the latest line the client's statements had when the
-   proposal was reserved. A payment that came through the queue
-   counts as made on the day of the latest line there was when it was
-   booked, whatever day the proposal gave. Otherwise one small approved
-   call due in 2099 would put every other payment out of reach. When the
-   statements go on after a gap the payment was made somewhere in it, and
-   stays in the window as long as the end of the gap does.
+   proposal was reserved. Of a payment that came through the queue the agent
+   chose the day and the moment it was proposed, so it is taken to be where
+   it can be part of most: in the window if it was booked in it, or is dated
+   in it, or the statements only went on in it; before everything else if it
+   came in and after everything if it went out. Otherwise one small approved
+   call due in 2099 would put every other payment out of reach, and money
+   booked a day late would no longer have paid for what it paid for.
+
+   **The client is one party.** The first versions had each of their banks as
+   one, and followed what went between them. A review then paid from the
+   other bank, and the loop was gone. So for loops and gatherings the banks
+   are one, and for spreads, where they are the way the money takes, they are
+   not.
 
 6. **`laicai shapes` asks the same code about a file of payments.** A bank
    has both ends of its payments and sees loops that no one client's
@@ -91,13 +98,11 @@ has approved it, so it can look before.
 - The book has a call as paid to the holding, wherever its notice wanted the
   money. The accounts are remembered from the proposal in the log; a server
   started without its archive takes the holding.
-- Where statements stop coming, every payment through the queue falls on
-  the last day they had. That shows too much rather than too little.
-- Loops are found where each payment is later than the one before.
-  Statements have days and no hours, and list a day in any order. So of one
-  day what came in from others is taken first, then what went between the
-  client's accounts, then what went out. Money that left for a stranger and
-  came back from them on the same day is not followed through them.
+- Where a payment through the queue was, in truth, is not known. That shows
+  too much rather than too little.
+- In the queue a loop is a payment from whom the call would pay, since every
+  payment on the client's statements has the client at one end. Longer ones
+  are for `laicai shapes`, over the payments of a bank.
 - A gathering is covered by one payment out. The same money sent on in two
   halves is not one, and laicai does not add up what waits.
 - A line that names two accounts of others counts as from, or to, each of
