@@ -1109,6 +1109,86 @@ where it stands, and nothing after it runs.
 `a_venue_where_nobody_brings_anything_is_not_opened`,
 `nothing_is_dated_before_the_venue_opened`
 
+## Training grounds
+
+`laicai gym` has agents trade among the orders of a recorded day. The
+order book is the market's own; the money is in a book of each game's.
+The simulator does not drive it. These are held by random days with
+random agents, by a server killed in the middle, and in Python by a
+made-up day.
+
+**T1. A game nobody plays in is the recording.** Every size at every price
+is what the source said it was at that moment, and size that went is a
+trade only where the source says somebody traded. A source can report a
+trade before it reports that better-priced orders have gone. In a game
+that trade meets those orders first, as any order would, at their better
+price; `gym build` says how much was traded that way.
+`market`: `a_game_nobody_plays_in_is_the_record`,
+`a_rebuilt_day_shows_the_sizes_its_source_showed`,
+`a_drop_is_a_trade_only_where_the_source_says_so`,
+`of_orders_alike_the_newest_is_the_one_that_went`,
+`a_recorded_order_meets_as_many_as_it_met`,
+`what_is_left_of_a_recorded_order_that_met_very_many_still_waits`,
+`rows_that_make_no_sense_are_refused_or_counted`
+
+**T2. An agent's order waits its turn.** What waited at its price before
+it trades first, its place is kept for as long as it is left where it is,
+and an order that moves goes to the back. What an agent is told waits
+ahead of it is what waits ahead of it.
+`market`: `an_agent_waits_its_turn_and_is_told_how_long`,
+`an_order_left_where_it_is_keeps_its_place_and_one_that_moves_loses_it`,
+`prices_are_counted_from_the_best_of_the_others`,
+`an_agent_that_moves_up_does_not_meet_its_own_order`,
+`an_agents_two_orders_give_way_to_each_other_alike`,
+`when_an_agent_was_met_first_the_order_it_stood_before_still_goes`
+
+**T3. A score is money in the book.** Every trade of an agent and every fee
+is a booking, nothing is made or lost over a game, and at its end what an
+agent holds is traded to its goal in the same order book, at what that
+costs. What could not be traded counts as the worst it could cost. How far
+an agent may go is for the rules to say, however much it has lost.
+`market`: `whatever_agents_do_the_books_add_up_and_it_can_be_played_again`,
+`a_taker_pays_the_price_and_the_fee_and_both_are_in_the_book`,
+`a_flat_fee_is_a_part_of_what_is_paid_and_a_maker_can_owe_one`,
+`at_the_end_everything_is_closed_in_the_book_and_the_score_is_cash`,
+`what_could_not_be_bought_costs_the_most_there_is`,
+`an_agent_holds_no_more_than_the_rules_let_it`,
+`an_agent_that_has_lost_money_may_still_go_as_far_as_the_rules_say`
+
+**T4. The same day, rules, seed and moves are the same game,** to the
+digest of its book, on any number of threads and next to any other games.
+`market`: `whatever_agents_do_the_books_add_up_and_it_can_be_played_again`,
+`threads_change_nothing`, `who_moves_first_is_decided_by_the_seed`
+
+**T5. A record brings a server back to where it was killed,** and is enough
+to say how its games ended. Only a last request that was cut short is
+dropped. A record of other rules or another day, one in which anything was
+changed, and a file that is no record are refused and left as they are. If
+two servers are given one record, the first that writes goes on and the
+other ends; if both write in the same instant both end, and the record is
+refused as damaged from then on.
+`laicai`: `a_server_stopped_in_the_middle_goes_on_from_its_record`,
+`a_record_belongs_to_its_rules_and_its_days`,
+`of_two_servers_with_one_record_only_one_goes_on`
+
+**T6. A step moves all games or none, and a start starts all or none.** A
+request that makes no sense is answered with the reason and changes
+nothing.
+`market`: `a_hall_moves_all_its_games_or_none`,
+`a_game_that_cannot_be_is_not_opened`,
+`a_day_that_makes_no_sense_is_none`,
+`a_days_file_is_the_day_and_a_damaged_one_is_none` · `laicai`:
+`a_request_that_makes_no_sense_is_answered_and_changes_nothing`,
+`a_flag_or_a_file_that_makes_no_sense_starts_nothing`
+
+**T7. Nothing an agent sees knows what comes later,** and an agent's score
+does not depend on who else is scored. These two, and that the rewards of
+a game add up to its score, are held by the Python tests, which
+`make gym` runs and `make verify` does not.
+`extensions/gym`: `test_nothing_that_is_seen_knows_what_comes_later`,
+`test_an_agents_score_does_not_depend_on_who_else_is_scored`,
+`test_the_rewards_of_a_game_add_up_to_its_worth`
+
 ## Determinism
 
 **X1. A seed is a complete description of a run.**

@@ -1,4 +1,4 @@
-# 0044: A transfer in memory is one cache line
+# 0046: A transfer in memory is one cache line
 
 Status: accepted (2026-12-25), and built.
 
@@ -78,4 +78,4 @@ On 300,000 orders of 12 April, callgrind with a last cache of 8 MB counts
 One rented machine, in memory, nothing flushed to a disk. The days raced
 were chosen because laicai was slow on them. One writer still does under
 half of what `exchange-core` does: it writes three transfers for a trade
-and keeps them. The number 0043 is taken by pull request 25.
+and keeps them. The numbers 0043 and 0045 are taken by open pull requests.

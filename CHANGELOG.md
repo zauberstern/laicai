@@ -13,7 +13,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   when it is configured for latency
   ([benchmarks](docs/BENCHMARKS.md#when-a-day-has-thousands-of-markets)).
   A transfer is kept in 64 bytes and every one is still there
-  ([0044](docs/decisions/0044-a-transfer-is-one-cache-line.md)).
+  ([0046](docs/decisions/0046-a-transfer-is-one-cache-line.md)).
 - In `laicai-book`, `Book::transfer`, `open_reservations`, `postings` and
   `postings_of` give values where they gave references, because the book
   no longer keeps those structs. Reading the whole history of a book in
@@ -22,6 +22,14 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   orders that the search for the change never saw. What it answers and
   writes is the same to the byte. `scripts/faster.py` is the judge that
   decided what to keep.
+- `laicai gym` is a training ground for trading agents: many games at
+  once among the orders of a recorded day, in the market's own order
+  book, with every trade and fee of an agent booked. `gym build` makes
+  a day from a file of rows, `gym serve` plays over standard input and
+  output, with `--record` so that it survives being killed, and `gym
+  check` plays a record again. `extensions/gym` is the Python side:
+  two tasks and a benchmark of twenty unseen days, PPO, and
+  environments for Gymnasium and OpenEnv; `make gym` checks it.
 - `extensions/duckdb` is a DuckDB extension that reads a journal, and
   the settled history beside it, where they lie: `laicai.journal`,
   `laicai.accounts`, `laicai.transfers` and `laicai.postings` are

@@ -902,7 +902,7 @@ The two days of 2026 that four writers lose above have 12,376 and
 13,221 markets. A profile said why: an order there runs about as many instructions as
 on a small day and waits far longer for memory. Now a transfer in the book
 is one cache line and a book that has done little is small
-([0044](decisions/0044-a-transfer-is-one-cache-line.md)).
+([0046](decisions/0046-a-transfer-is-one-cache-line.md)).
 
 Those two days, the two largest of the 71, and one small one. Seven rounds with the first
 thrown away, the engines in turn, nothing else running, and every engine
@@ -952,6 +952,123 @@ The measurements are in
 [`bench/race-market-rows.jsonl`](bench/race-market-rows.jsonl), and the
 thirty more rounds in
 [`bench/race-market-rows-small.jsonl`](bench/race-market-rows-small.jsonl).
+
+## A training ground for agents
+
+`laicai gym` lets agents trade among the recorded orders of a day, in the
+market's own order book, with every trade and fee booked. Two questions:
+how fast can an agent be trained on it, and does an agent learn anything
+there. What would count as winning was written down before either was
+measured, as were the days, the agents and the comparisons.
+
+**Machine.** A rented virtual machine without a graphics card, four cores
+of an Intel Xeon at 2.3 GHz, 16 GiB, Linux.
+
+### How fast
+
+JaxMARL-HFT is an open simulator built for just this, training agents on
+recorded orders at speed. **It is made for graphics cards, and this machine has none**, so
+this says who is faster on a processor and nothing more. We expect to lose
+on a graphics card, where one instruction moves thousands of its games,
+and have not measured it.
+
+Ten rounds, the sides taking turns in an order drawn by lot, each with the
+number of environments that had been found fastest for it (4 for
+JaxMARL-HFT; 64 for laicai's steps and 1,024 for its training):
+
+| steps a second | mean | lowest to highest | laicai is faster by |
+|---|---:|---:|---:|
+| **training**, laicai | 21,821 | 20,398 to 23,186 | |
+| **training**, JaxMARL-HFT | 1,063 | 962 to 1,273 | 20.7 (19.7 to 21.6) |
+| steps alone, laicai | 32,929 | 30,672 to 38,453 | |
+| steps alone, JaxMARL-HFT | 1,135 | 1,051 to 1,430 | 29.1 (27.9 to 30.4) |
+| steps alone, tradefloor | 4,640 | 3,869 to 5,396 | 7.1 (6.7 to 7.5) |
+| steps alone, ABIDES | 66 | 48 to 94 | 518 (453 to 583) |
+
+The intervals are 95% for all three comparisons of steps together, from
+resampling rounds; every one is at p < 0.001 after Holm's correction.
+
+Only the comparison with JaxMARL-HFT is on the same terms: the same eight
+markets of 7 March 2026, 100 recorded acts a step, one market maker with
+the same eight inputs and ten choices, the same network, update and
+settings. Of 436 best prices after a step, its book and the recording
+agree on 432. The others cannot replay these days. A step of ABIDES is 40
+seconds of its own simulated market, in which about 98 orders and cancels
+arrive; a step of tradefloor is its default one. Those two rows say how
+long one waits for a step and not who does the same work faster.
+
+What laicai does more of in a step: it keeps the whole book and not a
+hundred orders a side, in 64-bit numbers, and books every trade. Its
+opponent's work is shaped for another machine.
+
+### Whether agents learn
+
+Two tasks. The **maker** has five minutes to earn by waiting on both sides,
+holding at most 500 shares. The **execution** agent has two minutes to buy
+or sell 1,000 shares, scored against the middle price on arrival. Takers
+pay the venue's fee, and what is open at the end is closed in the book at
+what that costs. Ten networks for each task were trained by PPO on six
+days in March, two million steps each; settings and simple rules were
+chosen on three later days, and twenty days after those were opened once,
+at the end. Dollars a game, the mean of twenty days:
+
+| | maker | execution |
+|---|---:|---:|
+| does nothing | **0.00** | -31.39 (-34.09 to -29.17) |
+| simple rule: two cents behind the best | -17.30 (-18.49 to -16.06) | |
+| simple rule: wait at the best price, cross at the end | | -23.63 (-25.26 to -21.96) |
+| a tenth every twelve seconds (TWAP) | | **-19.72** (-20.18 to -19.28) |
+| PPO, mean of ten networks | -5.87 | -23.43 |
+| PPO, its best and its worst network | 0.00 and -19.86 | -20.84 and -31.11 |
+
+PPO against each, resampling days and networks, 95% intervals each on its
+own, p corrected for the five comparisons:
+
+| | dollars a game | p |
+|---|---|---:|
+| execution, against doing nothing | +7.96 (5.18 to 11.13) | 0.0005 |
+| execution, against waiting | +0.20 (-2.02 to 1.96) | 0.79 |
+| execution, against TWAP | **-3.70** (-6.06 to -1.70) | 0.002 |
+| maker, against the simple rule | +11.43 (4.77 to 16.85) | 0.007 |
+| maker, against doing nothing | **-5.87** (-12.63 to 0.00) | 0.03 |
+
+**Execution can be learned, and a schedule is still better.** The trained
+agent saves a quarter of what doing nothing costs, is no better than
+waiting at the best price, and loses to taking a tenth every twelve
+seconds. On the tuning days waiting had looked better than TWAP; on the
+twenty others it was not.
+
+**Nobody made money by making a market.** Every simple rule tried lost on
+the tuning days. Seven of the ten networks learned not to quote at all,
+which is the best score in the table, and the three that quoted lost about
+$20 a game. No sentence here says that learned trading earns anything.
+
+**By the rule written down before,** the training ground was to win if it
+trains faster and if in both tasks something beats doing nothing after
+fees. It trains faster, and only one of the two tasks passes. The spread
+between networks is 2.82 in execution, well below the distance of 7.96
+from doing nothing. In the maker task it is 9.46 against 5.87: which
+network one happens to train matters more there than having trained one, so
+the maker task does not tell a good agent from a poor one except by how
+soon it stops.
+
+### What this does not show
+
+- **The recording does not react.** Whoever would have cancelled on seeing
+  an agent's order does not. An agent that did well here has done well
+  against a recording.
+- **One kind of market.** Fifteen-minute bitcoin markets of one venue, in
+  two months. Most markets of a day were left out because the source had
+  holes in them of a minute or more, 15 to 40 of 45 to 100 a day remain.
+- **The orders are rebuilt.** The source says what size waits at a price,
+  not whose. 7% of what was traded finds nobody in the rebuilt book, and
+  12% meets an order at a better price that the source had not yet
+  reported gone.
+
+The measurements are in [`bench/race-gym.jsonl`](bench/race-gym.jsonl) and
+[`bench/learn-gym.jsonl`](bench/learn-gym.jsonl), and how to repeat them is
+in [`scripts/race-gym`](../scripts/race-gym/README.md). None of the
+recorded days is in this repository.
 
 ## What these numbers are not
 

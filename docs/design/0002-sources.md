@@ -147,7 +147,7 @@ waiting for a reason.
 - Took: where the time goes when the instructions do not change, and the
   cure of the first: put what is touched together into one cache block. A
   transfer in memory is one line and names its accounts by row number
-  ([0044](../decisions/0044-a-transfer-is-one-cache-line.md)).
+  ([0046](../decisions/0046-a-transfer-is-one-cache-line.md)).
 - Left: columns within a page, which is the second. It helps a scan of a
   few fields; a market writes whole transfers and reads next to none. The
   pages on disk are by column already.
