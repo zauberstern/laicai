@@ -222,13 +222,12 @@ went on, in it; and there what came in counts as first of all and what went
 out as last. Statements have no hours: of one day, what came in is taken
 first and what went out last. A gathering is the latest payments in that
 cover this one, so there it matters which are the latest: of one day it is
-the smallest of each payer, and money that came in through the queue is
-tried as the first and as the last; a gathering that needs it between two
-others is not seen. For loops and gatherings the client is one party
-whatever the bank; for spreads their banks are what the money goes through.
-A line that has the client's name or account anywhere in it, beside
-anything else, may be a transfer or somebody's payment, and gatherings are
-looked for with it as either.
+the smallest of each payer. For loops and gatherings the client is one
+party whatever the bank; for spreads their banks are what the money goes
+through. A line that has the client's name or account in it, beside
+anything else, may be a transfer or somebody's payment. That, and money
+that came through the queue, can make a gathering and never hides one: it
+is counted beside the others and covers nothing by itself.
 
 Nothing is worked out when the agent proposes. Its answer, the receipt with
 it, what it can hash and how much the log grows are the same whether there

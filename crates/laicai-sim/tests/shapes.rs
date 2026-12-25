@@ -481,6 +481,7 @@ fn a_payer_who_names_the_clients_account_is_still_the_payer() {
         ("Kunde, auf Konto NP-1", vec!["gathering"]),
         ("Kunde, auf Konto IB-2", vec!["gathering"]),
         ("Familie Adler, Konto IB-2", vec![]),
+        ("Konto NP-1", vec![]),
         ("Konto IB-2", vec![]),
     ] {
         let lines: Vec<Value> = ["A", "B", "C"]
@@ -924,7 +925,7 @@ fn money_gathered_on_one_day_is_seen_in_whatever_order_the_file_has_it() {
 }
 
 #[test]
-fn money_from_the_queue_is_gathered_as_the_first_and_as_the_last() {
+fn money_from_the_queue_is_gathered_wherever_it_was_in_the_window() {
     let sent_back = json!({ "id": 1, "custodian": 1, "reading": {
         "kind": "distribution", "fund": 40, "amount": "3000.00", "recallable": "0.00",
         "currency": "EUR", "effective": "2026-04-21" } });
@@ -978,5 +979,96 @@ fn a_payer_whose_number_ends_in_the_clients_is_still_the_payer() {
         let mut run = Run::start(file, Vec::new(), Vec::new());
         run.propose(1, 1);
         assert_eq!(run.shapes(), ["gathering"], "{apart:?}");
+    }
+}
+
+/// Lines that may be transfers or payments, and money from the queue, mixed.
+#[test]
+fn what_is_uncertain_hides_no_gathering_whatever_it_is_beside() {
+    let moved = || received("2026-04-20", 1, "4500.00", "Umbuchung IB-2");
+    let tenants = |after: &str| -> Vec<Value> {
+        [
+            ("5", "68210501700012345678"),
+            ("6", "GB82WEST12345698765432"),
+            ("7", "x"),
+        ]
+        .iter()
+        .map(|(who, account)| {
+            let from = format!("Mieter {who}, {account}{after}");
+            received("2026-04-18", 1, "3000.00", &from)
+        })
+        .collect()
+    };
+    for after in ["", ", fuer Familie Adler", ", auf Konto NP-1"] {
+        let mut lines = tenants(after);
+        lines.extend([moved(), moved()]);
+        let mut run = Run::with(&json!(lines), ON_FILE);
+        run.propose_fee(1, 1, "9000.00");
+        assert_eq!(run.shapes(), ["gathering"], "{after}");
+    }
+
+    let sent_back = |amount: &str| {
+        json!({ "id": 1, "custodian": 1, "reading": {
+            "kind": "distribution", "fund": 40, "amount": amount, "recallable": "0.00",
+            "currency": "EUR", "effective": "2026-04-19" } })
+    };
+    let [a, b] = ["Kunde A", "Kunde B"].map(|who| received("2026-04-18", 1, "4500.00", who));
+    let last = received("2026-04-21", 1, "4500.00", "Kunde A");
+    let little = received("2026-04-20", 1, "100.00", "Kunde B");
+    for (lines, back) in [
+        (json!([a, b, moved(), moved()]), "3000.00"),
+        (json!([a, little, last]), "4500.00"),
+    ] {
+        let mut run = Run::with(&lines, ON_FILE);
+        run.ask(Tool::ProposeBooking, &sent_back(back));
+        run.gateway.decide(1, &ben(), true, true).unwrap();
+        run.propose_fee(2, 1, "9000.00");
+        assert_eq!(run.shapes(), ["gathering"], "{lines}");
+    }
+}
+
+/// A gathering is of three payers, small payments, and as much as is paid.
+#[test]
+fn what_is_uncertain_makes_no_gathering_of_too_little() {
+    let own = |amount: &str, who: &str| received("2026-04-20", 1, amount, who);
+    for lines in [
+        // Two payers.
+        json!([
+            own("4500.00", "Kunde A"),
+            own("4500.00", "Kunde B, auf Konto NP-1")
+        ]),
+        // Too little.
+        json!([
+            own("3000.00", "Kunde A"),
+            own("3000.00", "Kunde B"),
+            own("2999.99", "Umbuchung IB-2")
+        ]),
+        // One too large to be a part.
+        json!([
+            own("4500.00", "Kunde A"),
+            own("4400.00", "Kunde B"),
+            own("4500.01", "Umbuchung IB-2")
+        ]),
+        // Covered by later ones.
+        json!([
+            received("2026-04-10", 1, "3000.00", "Umbuchung IB-2"),
+            own("4500.00", "Kunde A"),
+            own("4500.00", "Kunde B"),
+        ]),
+    ] {
+        let mut run = Run::with(&lines, ON_FILE);
+        run.propose_fee(1, 1, "9000.00");
+        assert!(run.completes().is_null(), "{lines}");
+    }
+}
+
+#[test]
+fn a_line_that_names_the_account_it_is_on_is_no_transfer() {
+    let own = |who: &str| received("2026-04-20", 1, "3000.00", who);
+    for who in ["Familie Adler, Konto NP-1", "NP-1"] {
+        let lines = json!([own("Kunde A"), own("Kunde B"), own(who)]);
+        let mut run = Run::with(&lines, ON_FILE);
+        run.propose(1, 1);
+        assert_eq!(run.shapes(), ["gathering"], "{who}");
     }
 }

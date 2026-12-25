@@ -45,8 +45,8 @@ has approved it, so it can look before.
    to that person: the agent decides when to propose, and could otherwise add the other half
    between the reviewer's look and their yes. It costs one pass over the
    client's cash movements each time somebody looks, 200,000 an account at
-   most, and up to twelve graphs for a proposal. Proposals of about one size
-   share them, and no more than 24 are held at a time.
+   most, and up to eight graphs for a proposal. Proposals of about one size
+   share them, and no more than sixteen are held at a time.
 
    It looks twice. Once at what the book had when the proposal was
    reserved, which nothing booked later can change. And once at what it has
@@ -73,12 +73,17 @@ has approved it, so it can look before.
    are one, and for spreads, where they are the way the money takes, they are
    not.
 
-   **What is not certain is taken both ways.** One payment more never hides a
-   loop or a spread. It can hide a gathering, which is the latest payments
-   that cover this one. "Umbuchung IB-2" is a transfer from the client's
-   other bank and "Kunde A, auf Konto IB-2" is A's money, "Familie Adler" may
-   be the client or a cousin, and no rule tells all such lines apart. So it is looked for with all of them as transfers and
-   all of them as payments, and with money from the queue as first and last.
+   **What is not certain can add and never hide.** One payment more never
+   hides a loop or a spread. It can hide a gathering, which is the latest
+   payments that cover this one. "Umbuchung IB-2" is a transfer from the
+   client's other bank and "Kunde A, auf Konto IB-2" is A's money, "Familie
+   Adler" may be the client or a cousin, and no rule tells all such lines
+   apart. Nor does anything say when money from the queue came in. The
+   first versions looked again with all of it taken the other way, and each
+   review found another mixture that hid something. So now only what others
+   are sure to have paid counts as covering the payment, and whatever is
+   uncertain is taken to have come in beside it. That shows a few
+   gatherings that were transfers; the reviewer sees the lines.
 
 6. **`laicai shapes` asks the same code about a file of payments.** A bank
    has both ends of its payments and sees loops that no one client's
@@ -105,11 +110,10 @@ has approved it, so it can look before.
 - The book has a call as paid to the holding, wherever its notice wanted the
   money. The accounts are remembered from the proposal in the log; a server
   started without its archive takes the holding.
-- Where a payment through the queue was, in truth, is not known. Loops and
-  spreads are shown rather too often for that. A gathering can be missed that
-  needs such a payment between two others, or one uncertain line as a
-  transfer and another as a payment. So can one behind a transfer whose line
-  has neither the client's name nor their account.
+- Where a payment through the queue was, in truth, is not known. That shows
+  too much rather than too little. A transfer whose line has neither the
+  client's name nor their account counts as somebody's payment, and can be
+  the latest that covers another.
 - A spread needs a source that paid each of the client's banks itself. If it
   paid one, and the client moved the money to the other, that is none.
 - In the queue a loop is a payment from whom the call would pay, since every

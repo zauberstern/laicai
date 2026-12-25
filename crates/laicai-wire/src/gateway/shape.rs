@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use laicai_book::{Ledger, Posting, code};
 use laicai_core::{CellId, Currency, CustodianId, InstrumentId, Money};
 use laicai_gate::{self as gate, Event, chart};
-use laicai_lens::shapes::{Payment, Rules, Shape, Shapes};
+use laicai_lens::shapes::{GATHERED_FROM, Payment, Rules, Shape, Shapes};
 use serde_json::{Value, json};
 
 use super::{Gateway, Held, Waiting, amount, date};
@@ -67,7 +67,7 @@ const RULES: Rules = Rules {
 const PROPOSED: u128 = 1 << 80;
 
 /// How many graphs are kept for the next proposal to ask of.
-const GRAPHS: usize = 24;
+const GRAPHS: usize = 16;
 
 /// Who is at one end of a payment, as the client's books can tell.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -134,19 +134,14 @@ struct Part {
     /// the same, and what went between the two is no matter. For a spread
     /// the banks are what it goes through.
     as_one: bool,
-    /// What is not certain, taken the other way: a line that names the
-    /// client, or an account of theirs beside other words, is from somebody
-    /// else and no transfer, and money that came in through the queue came last
-    /// and not first. A loop is there or is not, but the latest payments
-    /// that cover another are others then.
-    other_way: bool,
 }
 
 /// A graph to ask of, and which payment each of its numbers is.
 #[derive(Debug)]
 struct Graph {
     shapes: Shapes,
-    payments: Vec<usize>,
+    /// By number, with the time it is taken to have been made at.
+    payments: Vec<(u64, usize)>,
     ends: BTreeMap<End, u32>,
     /// By number: the call that waits, if an end is only there because that
     /// call would pay it.
@@ -225,22 +220,21 @@ impl Gateway {
         let mut whole = past.whole;
         let mut shapes: Vec<Value> = Vec::new();
         let among = [(before, None), (all, None), (before, least), (all, least)];
-        let ways = [(true, false), (true, true), (false, false)];
-        let unsure = past.payments.iter().any(Booked::is_unsure);
-        let ways = ways.iter().filter(|(_, other_way)| unsure || !other_way);
         let among = among.into_iter().flat_map(|(first, least)| {
-            ways.clone().map(move |&(as_one, other_way)| Part {
+            [true, false].map(|as_one| Part {
                 begin,
                 first,
                 least,
                 as_one,
-                other_way,
             })
         });
         for among in among {
             let (found, read) = past.shapes_of(among, proposal.id, &from, &payees, money);
             whole &= read;
-            for (payee, shape, like_it) in found {
+            let gathered = past.gathering(among, money);
+            let payee = payees.first().zip(gathered);
+            let gathered = payee.map(|(payee, gathered)| (payee, gathered, 0));
+            for (payee, shape, like_it) in found.into_iter().chain(gathered) {
                 if among.as_one == matches!(shape, Shape::Spread { .. }) {
                     continue;
                 }
@@ -358,7 +352,7 @@ impl Gateway {
             }
             let mine = End::Client(chart::custodian_of(*cash));
             let paid = posting.debit == *cash;
-            let (others, said) = match self.other_end(posting, paid, *currency, &ends) {
+            let (mut others, said) = match self.other_end(posting, paid, *currency, &ends) {
                 Other::Nobody => continue,
                 Other::Unsaid => {
                     past.unnamed.push((day, known));
@@ -366,6 +360,12 @@ impl Gateway {
                 }
                 Other::Is(ends, said) => (ends, said),
             };
+            // Nothing is moved from an account to itself: such a line says
+            // where the money went, and in its own words who paid.
+            others.retain(|other| *other != mine);
+            if let (true, Some(said)) = (others.is_empty(), &said) {
+                others.push(End::Account(plain(said)));
+            }
             let minor = i128::try_from(posting.amount).unwrap_or(i128::MAX);
             let mentioned = said.as_ref().is_some_and(|said| ends.mentions(said));
             for other in others {
@@ -717,9 +717,11 @@ fn size(money: Money) -> i128 {
 }
 
 impl Booked {
-    /// Whether it can be taken in two ways that gather other payments.
+    /// Whether it may not have been among the latest payments that came in:
+    /// it may be no payment, or it came through the queue and nothing but
+    /// the proposal says when.
     fn is_unsure(&self) -> bool {
-        self.unsure || !(self.stated || matches!(self.from, End::Client(_)))
+        self.unsure || !self.stated
     }
 }
 
@@ -732,8 +734,7 @@ impl Past {
     /// what came through the queue is in the window from the latest
     /// statement line there was when it was booked, or from the next one if
     /// the statements then skip some days, or from the day it gives. In the
-    /// window what went out is last of all. What came in is first of all, and
-    /// where payments are gathered it is tried as the last of them, too.
+    /// window what went out is last of all, and what came in first of all.
     ///
     /// Statements have no hours. Of one day, what came in from others is
     /// taken first, then what went between the client's accounts, then what
@@ -767,12 +768,10 @@ impl Past {
             });
             let (day, turn) = match (&p.from, &p.to) {
                 (End::Client(_), End::Client(_)) if part.as_one => continue,
-                _ if p.unsure && part.as_one && !part.other_way => continue,
                 (End::Client(_), End::Client(_)) => (said, 1),
                 (End::Client(_), _) if p.stated => (said, 2),
                 (End::Client(_), _) => (last.max(part.begin), 3),
                 _ if p.stated => (said, 0),
-                _ if part.other_way => (last, 0),
                 _ => (part.begin, 0),
             };
             if until >= part.begin && !left_out {
@@ -816,6 +815,53 @@ impl Past {
         payments
     }
 
+    /// The smaller payments in that a payment of `money` would pass on, if
+    /// at least three have paid them.
+    ///
+    /// Of what others are sure to have paid in, the latest count, back to
+    /// where they cover it. A gathering is not there any more once another
+    /// payment covers it, so whatever may be no payment, or have come at
+    /// another time, must not count as covering anything. It is taken to be
+    /// there beside them: it can make a gathering and never hide one.
+    ///
+    /// Asks the graph of `part`, which has to be laid out.
+    fn gathering(&self, part: Part, money: Money) -> Option<Shape> {
+        if !part.as_one || part.least.is_some() {
+            return None;
+        }
+        let graph = self.graphs.get(&part)?;
+        let (mut sure, mut unsure) = (0i128, 0i128);
+        let mut covered = None;
+        let mut payers = BTreeSet::new();
+        let mut numbers = Vec::new();
+        for (time, at) in graph.payments.iter().rev() {
+            let p = &self.payments[*at];
+            let small =
+                p.amount.currency() == money.currency() && p.amount.minor() <= money.minor() / 2;
+            if !small || matches!(p.from, End::Client(_)) {
+                continue;
+            }
+            let amount = p.amount.minor();
+            if p.is_unsure() {
+                // One of a day that was already covered is as late as those
+                // that cover it; one from the queue may be.
+                if sure >= money.minor() && p.stated && Some(time / A_DAY) != covered {
+                    continue;
+                }
+                unsure = unsure.saturating_add(amount);
+            } else if sure < money.minor() {
+                sure = sure.saturating_add(amount);
+                covered = Some(time / A_DAY);
+            } else {
+                continue;
+            }
+            payers.insert(&p.from);
+            numbers.push(*at as u64);
+        }
+        let covers = sure.saturating_add(unsure) >= money.minor();
+        (covers && payers.len() >= GATHERED_FROM).then_some(Shape::Gathering(numbers))
+    }
+
     fn lay_out(&self, part: Part) -> Graph {
         let mut graph = Graph {
             shapes: Shapes::new(RULES),
@@ -833,7 +879,7 @@ impl Past {
             );
             let payment = payment(time, from, to, booked.amount);
             graph.whole &= graph.shapes.add(payment).is_ok();
-            graph.payments.push(at);
+            graph.payments.push((time, at));
             graph.now = time + 1;
         }
         graph
@@ -926,13 +972,13 @@ impl Graph {
             let Ok(seen) = self.shapes.look(payment(self.now, from, to, money)) else {
                 return (found, false);
             };
-            whole &=
-                seen.loops_to == RULES.longest_loop && seen.spreads_whole && seen.gathered_whole;
+            whole &= seen.loops_to == RULES.longest_loop && seen.spreads_whole;
             for shape in seen.shapes {
                 let like_it = match &shape {
                     Shape::Loop(_) => seen.loops.iter().sum::<u64>(),
                     Shape::Spread { .. } => seen.spreads.len() as u64,
-                    Shape::Gathering(_) => 1,
+                    // [`Past::gathering`] looks for these.
+                    Shape::Gathering(_) => continue,
                 };
                 found.push((payee, self.renumbered(shape), like_it.saturating_sub(1)));
             }
@@ -944,7 +990,7 @@ impl Graph {
     fn renumbered(&self, shape: Shape) -> Shape {
         let of = |n: u64| {
             let at = usize::try_from(n).ok().and_then(|n| self.payments.get(n));
-            at.map_or(u64::MAX, |at| *at as u64)
+            at.map_or(u64::MAX, |(_, at)| *at as u64)
         };
         match shape {
             Shape::Loop(numbers) => Shape::Loop(numbers.into_iter().map(of).collect()),
