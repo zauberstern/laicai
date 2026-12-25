@@ -203,7 +203,7 @@ fn an_agent_that_moves_up_does_not_meet_its_own_order() {
 #[test]
 fn a_taker_pays_the_price_and_the_fee_and_both_are_in_the_book() {
     let day = quiet_day();
-    let mut game = Game::new(&day, rules(2), start(1000, vec![0])).unwrap();
+    let mut game = Game::new(&day, rules(3), start(1000, vec![0])).unwrap();
     // Up to 530: 200 at 520 and 50 at 530.
     game.step(&day, &[3, 250, 0, 0, 1]).unwrap();
     let paid = 200 * 520 + 50 * 530;
@@ -219,6 +219,11 @@ fn a_taker_pays_the_price_and_the_fee_and_both_are_in_the_book() {
         seen(&day, &game, 0, "worth"),
         2 * (-paid - fee) + 250 * 1030
     );
+    // Selling some of it again is told as sold and not as bought.
+    game.step(&day, &[0, 0, 3, 100, 1]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bought"), 0);
+    assert_eq!(seen(&day, &game, 0, "sold"), 100);
+    assert_eq!(seen(&day, &game, 0, "position"), 150);
     game.check().unwrap();
 }
 

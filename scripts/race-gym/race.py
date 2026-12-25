@@ -113,10 +113,11 @@ def table(out):
                 means = sorted(statistics.mean(dice.choices(ratios, k=len(ratios))) for _ in range(10_000))
                 # How often a resample puts laicai behind, for both tails.
                 found.append(((1 + 2 * sum(m <= 1 for m in means)) / 10_001, side, statistics.mean(ratios), means))
+        worst = 0.0
         for place, (chance, side, mean, means) in enumerate(sorted(found, key=lambda f: f[0])):
-            left = len(found) - place
+            worst = max(worst, min(1, chance * (len(found) - place)))
             low, high = (means[int(q * 9_999)] for q in (0.025 / len(found), 1 - 0.025 / len(found)))
-            print(f"{mode:6} laicai / {side:12} {mean:10.2f}, {low:.2f} to {high:.2f} (95% for all {len(found)} together), Holm p {min(1, chance * left):.4f}")
+            print(f"{mode:6} laicai / {side:12} {mean:10.2f}, {low:.2f} to {high:.2f} (95% for all {len(found)} together), Holm p {worst:.4f}")
 
 
 if __name__ == "__main__":

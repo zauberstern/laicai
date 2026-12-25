@@ -247,6 +247,19 @@ fn a_record_belongs_to_its_rules_and_its_days() {
     std::fs::write(&record, &before).unwrap();
     assert!(laicai(&check).status.success());
 
+    // The same market under another name is another day.
+    let (rows, other) = (dir.join("rows"), dir.join("other.day"));
+    let mut bytes = std::fs::read(&rows).unwrap();
+    bytes[20] ^= 1;
+    std::fs::write(&rows, bytes).unwrap();
+    let built = laicai(&["gym", "build", "--rows", text(&rows), "--out", text(&other)]);
+    assert!(built.status.success(), "{built:?}");
+    let mut elsewhere = check;
+    *elsewhere.last_mut().unwrap() = text(&other);
+    let done = laicai(&elsewhere);
+    assert!(!done.status.success());
+    assert!(String::from_utf8_lossy(&done.stderr).contains("not made with these days"));
+
     let not = dir.join("not");
     std::fs::write(&not, "somebody's notes").unwrap();
     let mut args = others.clone();
@@ -266,6 +279,8 @@ fn a_request_that_makes_no_sense_is_answered_and_changes_nothing() {
     let seen = server.ask(&[3]).unwrap();
     assert!(server.raw(&[1, 2, 3]).is_err());
     assert!(server.raw(&[]).is_err());
+    // Whole numbers and a byte more.
+    assert!(server.raw(&[3, 0, 0, 0, 0, 0, 0, 0, 1]).is_err());
     for bad in [
         &[9][..],
         &[3, 1],
@@ -282,7 +297,12 @@ fn a_request_that_makes_no_sense_is_answered_and_changes_nothing() {
     }
     assert_eq!(server.ask(&[3]).unwrap(), seen);
     server.ask(&moves(0)).unwrap();
-    server.stop();
+    // A length nobody means ends the server at once: it does not wait for
+    // four thousand million bytes, nor make room for them.
+    let asks = server.asks.as_mut().unwrap();
+    asks.write_all(&u32::MAX.to_le_bytes()).unwrap();
+    asks.flush().unwrap();
+    assert!(!server.child.wait().unwrap().success());
 }
 
 #[test]
@@ -299,6 +319,7 @@ fn a_flag_or_a_file_that_makes_no_sense_starts_nothing() {
     refused(&["--taker-fees", "70000"]);
     refused(&["--steps", "0"]);
     refused(&["--games", "0"]);
+    refused(&["--games", "65537"]);
     refused(&["--steps", "-1"]);
     refused(&["--step-ms", "10", "--step-acts", "10"]);
     refused(&["--day", "/nowhere"]);
