@@ -906,10 +906,10 @@ and LEMON 1.3.1 (network simplex and cost scaling).
 
 **Debts that were not debts.** USDT and USDC payments on Ethereum, each
 read as if the payer owed it to the payee. Nobody would have saved the
-money below. We looked for a real record of who owes whom that anyone may
-download and did not find one, so this measures the shape of a real
-payment graph and nothing else. The invoices of
-a town's businesses may look different.
+money below. This measures the shape of a real payment graph and nothing
+else; two records of real debts [come after it](#two-records-of-real-debts).
+Neither is the invoices of a town's businesses, which nobody publishes as
+far as we could find, and those may look different again.
 
 **Method.** The rules were written before there was a solver of ours.
 Twenty days were drawn by a seeded generator from January 2024 to October
@@ -978,6 +978,48 @@ The quarter of 18 October 2025, 87,142 debts among 66,968 parties, went
 through the binary from files: 0.4 s to take in, 0.5 s to propose, 1.1 s
 to approve, sign 14,000 statements and book, each a run of its own that
 reads the journal again.
+
+### Two records of real debts
+
+Fetched after the race and no part of its test (`obligations.py`, then
+`run.py real`; the rivals, their settings and the ten rounds are the same).
+
+**What banks in one country are owed by another**, from the Bank for
+International Settlements, second quarter of 2026: 211 countries, 2,988
+debts, 42.8 trillion dollars. These are totals between countries. No two
+banks could cancel them, so the shares say how the debts lie and not what
+anybody would save.
+
+**The XRP Ledger**: all 4.2 million open trust lines of one ledger of 25
+December 2026, where whoever issued a balance owes it to whoever holds it.
+The twelve currency codes with the most lines, 34,191 to 207,494 debts
+each. Two issuers' USD are added up as if they were one thing, which can
+only make more loops.
+
+| | banks, by country | XRP Ledger, each of twelve |
+|---|---:|---:|
+| Each pair by itself | 47.7% | under 0.01% |
+| Around loops | **56.7%** | **under 0.01%** |
+| Fastest rival over laicai, whole graph | 1.23 | 1.09 to 1.80 |
+| The same, given only what is on loops | **0.41** | **0.55, 0.84**, 1.03 |
+
+**On the XRP Ledger netting is worth nothing.** A few issuers owe
+everybody and hardly anybody owes them, so nine of the twelve have no loop
+at all, and the other three (BTC, CNY and USD) next to none. The same will
+be true wherever customers hold balances with one house. Netting needs
+parties who both owe and are owed. Among the banks most of the gain is
+already there pair by pair; loops add nine points.
+
+laicai was the fastest on all thirteen whole graphs, by less than on the
+payments, and slower on three of the four that have loops once somebody
+has cut them down. Those take a few thousandths of a millisecond on the
+XRP Ledger, and 0.13 against 0.05 ms for the banks.
+
+How the ledger was read was written down first, and changed once, after
+the graphs' sizes were seen and before anything was netted: some issuers
+hand out up to 10^29 of a thing, and scaling such totals into range
+rounded nearly every ordinary debt in four currencies to nothing. Lines
+above a trillion units are left out (322 in the twelve).
 
 ## What these numbers are not
 

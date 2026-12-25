@@ -10,6 +10,11 @@ pip install ortools duckdb pandas numpy && apt install liblemon-dev
 python3 scripts/race-netting/run.py fetch  <dir>   # twenty days
 python3 scripts/race-netting/run.py race   <dir>   # needs a machine with nothing else to do
 python3 scripts/race-netting/run.py report <dir>
+
+# Two records of real debts, each in a directory of its own
+python3 scripts/race-netting/obligations.py bis  <banks>   # a minute
+python3 scripts/race-netting/obligations.py xrpl <ledger>  # an hour or two; goes on where it stopped
+python3 scripts/race-netting/run.py real <banks or ledger>
 ```
 
 The debts are USDT and USDC payments on Ethereum, read as if the payer

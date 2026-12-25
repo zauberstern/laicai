@@ -355,8 +355,10 @@ payments, read as if they were debts, it was 2.2, 3.8 and 8.5 times as
 fast as the fastest of OR-tools and LEMON on graphs of about an hour, six
 hours and a day, and lost none of the sixty. Netting pair by pair cancels 28% of
 such a day and loops cancel 62%. They were payments and not debts, so
-nobody would have saved that money
-([how it was raced](docs/BENCHMARKS.md#debts-around-loops)).
+nobody would have saved that money. On two records of real debts, loops
+cancel 57% of what banks in one country are owed by another, where pairs
+cancel 48%, and next to nothing on the XRP Ledger, where a few issuers owe
+everybody ([how it was raced](docs/BENCHMARKS.md#debts-around-loops)).
 
 **What an agent waits for.** Asking what a client is worth, from JSON in
 to signed receipt out, takes 58 µs at the median and 114 µs on the worst

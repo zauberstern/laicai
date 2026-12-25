@@ -4,6 +4,8 @@
     scripts/race-netting/run.py fetch <dir>     20 days of payments, some 300 MB of download each
     scripts/race-netting/run.py race <dir>      ten rounds a graph; carries on where it stopped
     scripts/race-netting/run.py report <dir>    the figures
+    scripts/race-netting/run.py worth <dir>     what a clearing of each graph comes to
+    scripts/race-netting/run.py real <dir>      the same on real debts (obligations.py)
 
     needs g++, LEMON (liblemon-dev), and the ortools, duckdb, pandas and
     numpy packages for Python
@@ -20,6 +22,7 @@ import json
 import pathlib
 import random
 import statistics
+import struct
 import subprocess
 import sys
 
@@ -197,7 +200,33 @@ def worth(root):
         print(f"  cancelled {middle(alone):.1f}% with no cash, {middle(more):.1f}% with cash of {middle(cash):.1f}%")
 
 
+def real(root):
+    """The same on real debts, which obligations.py fetched into `root`. Read
+    beside the race and no part of its test: these graphs were not drawn."""
+    build(root)
+    rivals = sorted({name for names in RIVALS.values() for name in names})
+    for path in sorted(root.glob("*.graph")):
+        bytes_ = path.read_bytes()
+        parties, count = struct.unpack_from("<II", bytes_)
+        owed = {(a, b): n for a, b, n in struct.iter_unpack("<IIQ", bytes_[8:])}
+        gross = sum(owed.values())
+        pairs = sum(min(n, owed.get((b, a), 0)) for (a, b), n in owed.items())
+        said = subprocess.run([*command(root, "laicai", path), "--worth"], check=True, capture_output=True, text=True).stdout
+        cleared, transfers, with_cash, cash = map(int, said.split())
+        percent = lambda n: f"{100 * n / gross:.2f}%"
+        print(f"\n{path.stem}: {parties:,} parties, {count:,} debts")
+        print(f"  cancelled: pairs {percent(pairs)}, loops {percent(cleared)}, with cash {percent(with_cash)} for {percent(cash)}; {transfers:,} transfers")
+        trimmed = path.with_suffix(".trimmed")
+        subprocess.run([*command(root, "laicai", path), "--trimmed", trimmed], check=True)
+        for what, graph in (("whole graph", path), ("only what is on loops", trimmed)):
+            if not cleared and graph is trimmed:
+                continue  # nothing is on a loop
+            times = {who: statistics.median(t) for who, t in compete(root, ["laicai", *rivals], graph)["times"].items()}
+            best = min(rivals, key=times.get)
+            print(f"  {what}: laicai {times['laicai'] / 1e6:.3f} ms, {best} {times[best] / 1e6:.3f} ms, {times[best] / times['laicai']:.2f} times as fast", flush=True)
+
+
 if __name__ == "__main__":
     what, root = sys.argv[1], pathlib.Path(sys.argv[2]).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    {"fetch": fetch, "race": race, "report": report, "worth": worth}[what](root)
+    {"fetch": fetch, "race": race, "report": report, "worth": worth, "real": real}[what](root)
