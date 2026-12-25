@@ -214,3 +214,35 @@ fn every_field_of_a_transfer_comes_back() {
         assert_eq!(paged.digest().unwrap(), plain.digest());
     }
 }
+
+/// The tables for many are made once, and not again each time a chain that
+/// fails has taken the book back to where they were made.
+#[test]
+fn failing_where_the_tables_are_made_costs_no_more_than_elsewhere() {
+    let ledger = Ledger(7);
+    let one = |id: u64, amount| {
+        let (a, b) = (AccountId(1), AccountId(2));
+        Transfer::new(TransferId(id.into()), a, b, amount, ledger, 20_260_101)
+    };
+    let time = |filled: u64| {
+        let mut book = Book::new();
+        let accounts = (1..=2).map(|n| Account::new(AccountId(n), CellId(1), ledger, 1));
+        book.execute(&Command::CreateAccounts {
+            now: 1,
+            accounts: accounts.collect(),
+        });
+        let transfers = (1..=filled).map(|id| one(id, 1)).collect();
+        let now = book.clock();
+        book.execute(&Command::CreateTransfers { now, transfers });
+        let failing = |n: u64| [one(2 * n, 1).linked(), one(2 * n + 1, 0)];
+        let transfers = (5_000..25_000).flat_map(failing).collect();
+        let now = book.clock();
+        let command = Command::CreateTransfers { now, transfers };
+        let began = std::time::Instant::now();
+        assert_eq!(book.execute(&command).transfer_errors.len(), 40_000);
+        began.elapsed()
+    };
+    let least = |filled| (0..3).map(|_| time(filled)).min().unwrap();
+    let (there, elsewhere) = (least(1 << 10), least(900));
+    assert!(there < elsewhere * 5, "{there:?} and not {elsewhere:?}");
+}

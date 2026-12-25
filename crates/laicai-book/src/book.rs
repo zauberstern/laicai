@@ -151,8 +151,9 @@ pub struct Book {
 struct Accounts {
     rows: Rows<Held>,
     index: Index,
-    /// One more than the row of an account, at [`near`] its id;
-    /// zero for none. Looked at before the index, and empty in a book of [`MANY`].
+    /// One more than the row of an account, at [`near`] its id; zero for
+    /// none. Looked at before the index. Empty in a book of up to [`SOME`]
+    /// accounts, and in one of more than [`MANY`].
     near: Vec<u32>,
     /// How many of the first rows are in id order already, which is all of
     /// them after a restart and where numbers are given out in turn.
@@ -891,7 +892,11 @@ impl Book {
         book.expiries = open.iter().filter_map(due).collect();
         book.recent.base = recorded;
         book.track();
-        book.hold(open);
+        for t in open {
+            let party = |id| narrow(book.accounts.place(id).expect("the reservation has them"));
+            let parties = [t.debit, t.credit].map(party);
+            book.recent.hold(t, parties);
+        }
         book
     }
 
@@ -924,26 +929,17 @@ impl Book {
         self.recent.ended = true;
         let next = self.recent.next();
         let segment = core::mem::replace(&mut self.recent, next);
-        let mut open: Vec<Transfer> = segment.open(&self.accounts).collect();
-        open.sort_unstable_by_key(|t| t.id);
-        self.hold(open.clone());
+        let mut open: Vec<_> = segment.open(&self.accounts).collect();
+        open.sort_unstable_by_key(|(t, _)| t.id);
+        for (t, parties) in &open {
+            self.recent.hold(t.clone(), *parties);
+        }
+        let open = open.into_iter().map(|(t, _)| t).collect();
         self.frozen = Some(Frozen {
             segment: Arc::new(segment),
             open,
             clock: self.clock,
         });
-    }
-
-    /// Takes over reservations that are still open.
-    fn hold(&mut self, open: Vec<Transfer>) {
-        self.recent.held = open.len();
-        for t in open {
-            let party = |id| narrow(self.accounts.place(id).expect("the reservation has them"));
-            let parties = [t.debit, t.credit].map(party);
-            let hash = self.recent.hash(t.id);
-            let open = Kind::Hold(PendingState::Open);
-            self.recent.enter(hash, t, open, parties, [0; 2]);
-        }
     }
 
     /// The stretch of history on its way to the disk.
@@ -1006,7 +1002,8 @@ impl Book {
     /// Every reservation still open, in id order.
     pub fn open_reservations(&self) -> Vec<Transfer> {
         // One still open moves on with every stretch, so the latest has all.
-        let mut open: Vec<Transfer> = self.recent.open(&self.accounts).collect();
+        let open = self.recent.open(&self.accounts);
+        let mut open: Vec<Transfer> = open.map(|(t, _)| t).collect();
         open.sort_unstable_by_key(|t| t.id);
         open
     }
@@ -1105,7 +1102,7 @@ impl Book {
     ) -> Result<(), Violation> {
         let mut by_ledger: BTreeMap<Ledger, [Sum; 4]> = BTreeMap::new();
         let mut reserved: BTreeMap<AccountId, (u128, u128)> = BTreeMap::new();
-        for t in self.recent.open(&self.accounts) {
+        for (t, _) in self.recent.open(&self.accounts) {
             reserved.entry(t.debit).or_default().0 += t.amount;
             reserved.entry(t.credit).or_default().1 += t.amount;
         }

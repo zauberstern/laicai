@@ -1,6 +1,6 @@
 //! A stretch of history in memory, one cache line a transfer.
 //!
-//! A [`Transfer`] is 160 bytes and the [`Posting`] it makes 80 more, and
+//! A [`Transfer`] is 144 bytes and the [`Posting`] it makes 80 more, and
 //! nearly all of that is said elsewhere already: an account's identifier and
 //! its ledger are on the account, a movement repeats its transfer, and what
 //! settles a reservation has the reservation's accounts. A busy market
@@ -237,7 +237,7 @@ impl Segment {
     ) {
         let id = transfer.id;
         let at = self.rows.len();
-        if at == FEW {
+        if at == FEW && self.tops.is_empty() {
             self.tops = vec![0; usize::try_from(LANES).expect("it is small")];
             for row in 0..at {
                 self.top(self.rows[row].id);
@@ -281,6 +281,13 @@ impl Segment {
         }
         self.rows.push(row);
         self.index.insert(hash, at);
+    }
+
+    /// Takes over a reservation that is still open.
+    pub(crate) fn hold(&mut self, t: Transfer, parties: [u32; 2]) {
+        self.held += 1;
+        let open = Kind::Hold(PendingState::Open);
+        self.enter(self.hash(t.id), t, open, parties, [0; 2]);
     }
 
     /// Notes that this id has been entered, if that is noted.
@@ -464,10 +471,14 @@ impl Segment {
         self.kind(at) == Kind::Hold(PendingState::Open)
     }
 
-    /// The reservations still open, in the order they came.
-    pub(crate) fn open<'a>(&'a self, names: &'a impl Names) -> impl Iterator<Item = Transfer> {
+    /// The reservations still open, with the rows of their accounts, in the
+    /// order they came.
+    pub(crate) fn open<'a>(
+        &'a self,
+        names: &'a impl Names,
+    ) -> impl Iterator<Item = (Transfer, [u32; 2])> {
         let open = (0..self.len()).filter(|at| self.is_open(*at));
-        open.map(|at| self.settled_at(at, names).transfer)
+        open.map(|at| (self.settled_at(at, names).transfer, self.rows[at].parties))
     }
 }
 
