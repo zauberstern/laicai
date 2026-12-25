@@ -61,7 +61,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use laicai_core::{AccountId, CellId, Digest, Domain, TransferId};
 
@@ -69,6 +69,10 @@ use crate::book::Command;
 use crate::model::{Account, AccountFlags, Ledger, Transfer, TransferFlags};
 use crate::packed::{Field, Group, Layout, Per, View};
 use crate::planes;
+use crate::table::{cores, shared};
+
+pub(crate) mod skim;
+use skim::Peek;
 
 const MAGIC_V1: [u8; 4] = *b"LCJ1";
 const HEADER_V1: usize = 4 + 4 + 32;
@@ -88,7 +92,7 @@ const SECTOR: u64 = 512;
 /// A sector of zeros has one of these in it, wherever it begins.
 const BLANK: usize = 256;
 /// Zeros written ahead of small batches.
-const AHEAD: usize = 4 << 20;
+const AHEAD: usize = 1 << 20;
 /// A batch larger than this gains less from them than they cost.
 const SMALL: usize = 64 << 10;
 
@@ -193,6 +197,11 @@ pub trait Storage {
     /// Reads the contents after the first `offset` bytes. If there are not
     /// that many it fails with [`io::ErrorKind::UnexpectedEof`].
     fn read_from(&mut self, offset: u64) -> io::Result<Vec<u8>>;
+    /// Another way to look at the contents, for whoever cannot wait until
+    /// this one is free, if there is one.
+    fn peek(&self) -> io::Result<Option<Box<dyn Peek>>> {
+        Ok(None)
+    }
     /// Cuts the contents down to `len` bytes.
     fn truncate(&mut self, len: u64) -> io::Result<()>;
 }
@@ -205,18 +214,31 @@ pub struct FileStorage {
     end: u64,
     /// The file's length: zeros from `end` on.
     len: u64,
+    /// The directory that lists the file, until that is known to be durable.
+    listed: Option<PathBuf>,
 }
 
 impl FileStorage {
-    /// Opens or creates the journal file.
+    /// Opens or creates the journal file. Its name is made durable with the
+    /// first bytes that are: whoever only reads does not wait for that.
     pub fn open(path: &Path) -> io::Result<FileStorage> {
-        let file = open_named(OpenOptions::new().write(true), path)?;
+        let mut options = OpenOptions::new();
+        let file = options.read(true).write(true).create(true).open(path)?;
         let len = file.metadata()?.len();
         Ok(FileStorage {
             file,
             end: len,
             len,
+            listed: Some(parent(path).to_owned()),
         })
+    }
+
+    fn sync_name(&mut self) -> io::Result<()> {
+        if let Some(dir) = &self.listed {
+            sync_dir(dir)?;
+        }
+        self.listed = None;
+        Ok(())
     }
 }
 
@@ -226,21 +248,27 @@ impl FileStorage {
 /// directory was never synced can be gone, with everything acknowledged
 /// from it.
 pub fn open_appendable(path: &Path) -> io::Result<File> {
-    open_named(OpenOptions::new().append(true), path)
+    let mut options = OpenOptions::new();
+    let file = options.read(true).append(true).create(true).open(path)?;
+    sync_dir(parent(path))?;
+    Ok(file)
 }
 
-fn open_named(options: &mut OpenOptions, path: &Path) -> io::Result<File> {
-    let file = options.read(true).create(true).open(path)?;
-    // Only Unix lets a directory be opened and synced.
-    #[cfg(unix)]
-    {
-        let parent = match path.parent() {
-            Some(parent) if parent != Path::new("") => parent,
-            _ => Path::new("."),
-        };
-        File::open(parent)?.sync_all()?;
+/// The directory that lists a file.
+fn parent(path: &Path) -> &Path {
+    match path.parent() {
+        Some(parent) if parent != Path::new("") => parent,
+        _ => Path::new("."),
     }
-    Ok(file)
+}
+
+/// Only Unix lets a directory be opened and synced.
+pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    File::open(dir)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
 }
 
 impl Storage for FileStorage {
@@ -259,7 +287,8 @@ impl Storage for FileStorage {
     }
 
     fn sync(&mut self) -> io::Result<()> {
-        self.file.sync_data()
+        self.file.sync_data()?;
+        self.sync_name()
     }
 
     fn read_from(&mut self, offset: u64) -> io::Result<Vec<u8>> {
@@ -272,10 +301,16 @@ impl Storage for FileStorage {
         Ok(buf)
     }
 
+    #[cfg(unix)]
+    fn peek(&self) -> io::Result<Option<Box<dyn Peek>>> {
+        Ok(Some(Box::new(self.file.try_clone()?)))
+    }
+
     fn truncate(&mut self, len: u64) -> io::Result<()> {
         self.file.set_len(len)?;
         (self.end, self.len) = (len, len);
-        self.file.sync_all()
+        self.file.sync_all()?;
+        self.sync_name()
     }
 }
 
@@ -301,6 +336,10 @@ impl Storage for MemStorage {
         let rest = self.bytes.get(from..);
         rest.map(<[u8]>::to_vec)
             .ok_or_else(|| io::ErrorKind::UnexpectedEof.into())
+    }
+
+    fn peek(&self) -> io::Result<Option<Box<dyn Peek>>> {
+        Ok(Some(Box::new(self.bytes.clone())))
     }
 
     fn truncate(&mut self, len: u64) -> io::Result<()> {
@@ -617,6 +656,9 @@ struct Frame<'a> {
     nth: Option<u32>,
     /// The digest it was written after; the first format did not say.
     before: Option<Digest>,
+    /// The digest the next frame has to be written after, where this one
+    /// says what it was itself written after.
+    after: Option<Digest>,
     /// Where the next frame starts.
     end: usize,
 }
@@ -637,44 +679,25 @@ fn length_at(bytes: &[u8], at: usize) -> Option<usize> {
 /// Reads the frame at `at` as if its length were `len`, if that makes it
 /// intact.
 fn frame_of(bytes: &[u8], at: usize, len: usize) -> Option<Frame<'_>> {
-    let digest = |from: usize| Some(Digest(bytes.get(from..from + 32)?.try_into().ok()?));
     let magic = bytes.get(at..at + 4)?;
-    let len32 = u32::try_from(len).ok()?;
     let header = match magic {
         m if m == MAGIC => HEADER,
         m if m == MAGIC_V2 => HEADER_V2,
         _ => 0,
     };
     if header > 0 {
-        let word = |from: usize| {
-            Some(u32::from_le_bytes(
-                bytes.get(from..from + 4)?.try_into().ok()?,
-            ))
-        };
-        let (place, digests) = (at + 8, at + header - 64);
-        let (before, claimed) = (digest(digests)?, digest(digests + 32)?);
-        let payload = bytes.get(at + header..at + header + len)?;
-        let end = at + header + len + 1;
-        if bytes.get(end - 1) != Some(&END) {
-            return None;
-        }
-        let after = Domain::JournalChain.hash_parts(&[&before.0, payload]);
-        let nth = (header == HEADER).then(|| word(place + 4)).flatten();
-        (sum(len32, &bytes[place..digests], &before, &after) == claimed).then_some(Frame {
-            payload,
-            left: word(place)?,
-            nth,
-            before: Some(before),
-            end,
-        })
+        let claim = claim_of(bytes, at, len, header)?;
+        claim.holds().then_some(claim.frame)
     } else if magic == MAGIC_V1 {
         let payload = bytes.get(at + HEADER_V1..at + HEADER_V1 + len)?;
+        let len32 = u32::try_from(len).ok()?;
         let sum = Domain::Journal.hash_parts(&[&len32.to_le_bytes(), payload]);
-        (sum == digest(at + 8)?).then_some(Frame {
+        (sum.0 == bytes[at + 8..][..32]).then_some(Frame {
             payload,
             left: 0,
             nth: None,
             before: None,
+            after: None,
             end: at + HEADER_V1 + len,
         })
     } else {
@@ -682,9 +705,59 @@ fn frame_of(bytes: &[u8], at: usize, len: usize) -> Option<Frame<'_>> {
     }
 }
 
+/// What may be a frame that says what came before it.
+struct Claim<'a> {
+    frame: Frame<'a>,
+    /// Its length and its place among its batch.
+    says: (u32, &'a [u8]),
+    sum: Digest,
+}
+
+impl Claim<'_> {
+    /// Whether it is intact. If the next frame was written after this one,
+    /// that already says so of everything but its place.
+    fn holds(&self) -> bool {
+        let digests = self.frame.before.zip(self.frame.after);
+        let (len, place) = self.says;
+        digests.is_some_and(|(before, after)| sum(len, place, &before, &after) == self.sum)
+    }
+}
+
+fn claim_of(bytes: &[u8], at: usize, len: usize, header: usize) -> Option<Claim<'_>> {
+    let digest = |from: usize| Some(Digest(bytes.get(from..from + 32)?.try_into().ok()?));
+    let word = |from: usize| {
+        let word = bytes.get(from..from + 4)?.try_into().ok()?;
+        Some(u32::from_le_bytes(word))
+    };
+    let (place, digests) = (at + 8, at + header - 64);
+    let before = digest(digests)?;
+    let payload = bytes.get(at + header..at + header + len)?;
+    let end = at + header + len + 1;
+    if bytes.get(end - 1) != Some(&END) {
+        return None;
+    }
+    let after = Domain::JournalChain.hash_parts(&[&before.0, payload]);
+    Some(Claim {
+        frame: Frame {
+            payload,
+            left: word(place)?,
+            nth: (header == HEADER).then(|| word(place + 4)).flatten(),
+            before: Some(before),
+            after: Some(after),
+            end,
+        },
+        says: (u32::try_from(len).ok()?, &bytes[place..digests]),
+        sum: digest(digests + 32)?,
+    })
+}
+
 /// How many bytes there are up to the zeros at the end.
 fn used(bytes: &[u8]) -> usize {
-    let last = bytes.iter().rposition(|b| *b != 0);
+    // Megabytes of zeros go by a block at a time.
+    let blocks = bytes.rchunks_exact(256);
+    let is_blank = |block: &&[u8]| block.iter().fold(0, |any, b| any | b) == 0;
+    let blank = 256 * blocks.take_while(is_blank).count();
+    let last = bytes[..bytes.len() - blank].iter().rposition(|b| *b != 0);
     last.map_or(0, |last| last + 1)
 }
 
@@ -777,6 +850,7 @@ fn is_torn_v1(rest: &[u8]) -> bool {
 }
 
 /// Everything intact in a journal.
+#[derive(Debug)]
 struct Scan {
     commands: Vec<Command>,
     /// Where reading began, and the end of every whole batch.
@@ -831,8 +905,58 @@ impl Scan {
     }
 }
 
+/// What an intact frame holds; `None` if that is not a command.
+type Held = Option<Command>;
+
+/// Bytes of frames that one thread looks at before it takes some more, and
+/// that are not worth a second thread.
+const SHARE: usize = 64 << 10;
+
+/// Hardly a frame is smaller, so there is room for all of them at once.
+const SMALLEST: usize = 200;
+
+/// The frames from the start of `bytes` on, with where each begins and what
+/// it holds, up to the first that is not intact. Checking one takes nothing
+/// from the one before, so every core takes some. Whether they follow each
+/// other is still to be seen.
+fn intact(bytes: &[u8]) -> impl Iterator<Item = (usize, Frame<'_>, Held)> {
+    // Their lengths say where they begin. If one is wrong, so is its sum.
+    let mut shares = Vec::new();
+    let (mut from, mut at) = (0, 0);
+    while bytes.get(at..at + 4) == Some(&MAGIC[..])
+        && let Some(len) = length_at(bytes, at)
+        && at + HEADER + len < bytes.len()
+    {
+        at += HEADER + len + 1;
+        if at - from >= SHARE {
+            shares.push(from..at);
+            from = at;
+        }
+    }
+    shares.push(from..at);
+    let read = |share: std::ops::Range<usize>| {
+        let mut at = share.start;
+        let mut found = Vec::with_capacity(share.len() / SMALLEST);
+        while at < share.end {
+            let Some(frame) = frame_at(bytes, at) else {
+                return (found, false);
+            };
+            let (begins, command) = (at, decode(frame.payload));
+            at = frame.end;
+            found.push((begins, frame, command));
+        }
+        (found, true)
+    };
+    let hands = if shares.len() > 1 { cores() } else { 1 };
+    let mut all = shared(shares, hands, read);
+    let whole = all.iter().take_while(|(_, whole)| *whole).count();
+    all.truncate(whole + 1);
+    all.into_iter().flat_map(|(found, _)| found)
+}
+
 /// Reads `bytes`, which begin at `from` in the journal.
 fn scan(bytes: &[u8], from: Mark) -> Result<Scan, JournalError> {
+    let mut ready = intact(bytes).peekable();
     let mut found = Scan {
         commands: Vec::new(),
         ends: vec![from],
@@ -847,7 +971,16 @@ fn scan(bytes: &[u8], from: Mark) -> Result<Scan, JournalError> {
     while at < bytes.len() {
         let offset = from.offset + at as u64;
         let corrupt = JournalError::Corrupt { offset };
-        let Some(frame) = frame_at(bytes, at) else {
+        let next = ready
+            .next_if(|(begins, ..)| *begins == at)
+            .map(|(_, frame, command)| (frame, command))
+            .or_else(|| {
+                frame_at(bytes, at).map(|frame| {
+                    let command = decode(frame.payload);
+                    (frame, command)
+                })
+            });
+        let Some((frame, command)) = next else {
             let size = (owed > 0).then_some(size);
             if is_torn(bytes, at, from.offset, size) {
                 break;
@@ -866,9 +999,17 @@ fn scan(bytes: &[u8], from: Mark) -> Result<Scan, JournalError> {
         }
         chained = frame.before.is_some();
         owed = frame.left;
-        let command = decode(frame.payload).ok_or(JournalError::Undecodable { offset })?;
-        found.commands.push(command);
-        position = position.after(frame.payload);
+        found
+            .commands
+            .push(command.ok_or(JournalError::Undecodable { offset })?);
+        position = match frame.after {
+            // It was written after this position, as was just seen.
+            Some(chain) => Position {
+                commands: position.commands + 1,
+                chain,
+            },
+            None => position.after(frame.payload),
+        };
         at = frame.end;
         if owed == 0 {
             found.ends.push(Mark {
@@ -973,6 +1114,13 @@ const TRANSFERS: Layout = Layout {
         Field::new(16, Per::Row), // the caller's own
     ],
 };
+/// Which of those are which.
+const IDENTIFIER: usize = 0;
+const DEBIT: usize = 1;
+const CREDIT: usize = 2;
+const AMOUNT: usize = 3;
+const PENDING: usize = 4;
+const FLAGS: usize = 7;
 /// An account as a command names it.
 const ACCOUNTS: Layout = Layout {
     keys: 1,
@@ -1074,13 +1222,8 @@ fn write_packed<const N: usize>(
     }
 }
 
-/// Reads `n` rows that [`write_packed`] has written, and nothing else.
-fn read_packed<T>(
-    r: &mut R<'_>,
-    n: usize,
-    layout: &'static Layout,
-    read: impl Fn(&[u128]) -> Option<T>,
-) -> Option<Vec<T>> {
+/// What was packed, without the bytes that keep it from being all zeros.
+fn without_ends(r: &mut R<'_>) -> Option<Vec<u8>> {
     let mut packed = Vec::with_capacity(r.0.len());
     for stretch in std::mem::take(&mut r.0).chunks(STRETCH + 1) {
         let (end, stretch) = stretch.split_last()?;
@@ -1089,6 +1232,17 @@ fn read_packed<T>(
         }
         packed.extend_from_slice(stretch);
     }
+    Some(packed)
+}
+
+/// Reads `n` rows that [`write_packed`] has written, and nothing else.
+fn read_packed<T>(
+    r: &mut R<'_>,
+    n: usize,
+    layout: &'static Layout,
+    read: impl Fn(&[u128]) -> Option<T>,
+) -> Option<Vec<T>> {
+    let packed = without_ends(r)?;
     let mut packed = &packed[..];
     let mut found = Vec::with_capacity(n);
     let mut rows = Vec::new();
@@ -1285,4 +1439,27 @@ pub fn decode(bytes: &[u8]) -> Option<Command> {
         _ => return None,
     };
     r.0.is_empty().then_some(command)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_journals_name_is_durable_before_what_is_in_it_counts() {
+        let name = format!("laicai-journal-name-{}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        for cut in [false, true] {
+            let mut journal = FileStorage::open(&path).unwrap();
+            assert!(journal.listed.is_some());
+            journal.append(b"something").unwrap();
+            if cut {
+                journal.truncate(0).unwrap();
+            } else {
+                journal.sync().unwrap();
+            }
+            assert!(journal.listed.is_none());
+        }
+        std::fs::remove_file(path).unwrap();
+    }
 }

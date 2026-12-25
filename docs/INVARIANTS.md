@@ -933,6 +933,24 @@ DuckDB itself.
 `settled_history_is_read_where_it_lies_and_says_the_same`,
 `a_torn_tail_is_counted_and_left_alone`, `every_column_gets_its_type`
 
+**D15. An early answer is the final one.** While a book comes back it can
+be asked for one account. It then says what the whole book will say, or
+that it cannot tell yet. It rests on the checkpoint, on pages that the
+checkpoint's digests cover and on the whole of the journal after it, and
+all of that is checked first. It cannot tell if a reservation, a linked
+chain, a limit on the other account, an identifier used twice or an enormous
+amount could have a say, or if the journal does not end cleanly. Damage that
+the answer does not depend on is found when the rest is read, and then the
+book does not open. `laicai serve` does not answer early.
+`book`: `an_early_answer_is_the_one_the_whole_book_gives`,
+`an_identifier_that_comes_back_much_later_is_noticed`,
+`an_open_reservation_is_not_forgotten`,
+`the_remains_of_a_batch_are_not_passed_over`,
+`a_damaged_journal_is_not_answered_from`,
+`a_frame_that_cannot_be_found_is_missed`,
+`a_damaged_page_is_not_answered_from`,
+`a_long_journal_with_one_flipped_bit_does_not_open`
+
 ## Look-through
 
 **L1. Flattening is exact:** every instrument's weights sum to one
