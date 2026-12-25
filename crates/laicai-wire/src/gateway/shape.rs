@@ -215,12 +215,12 @@ impl Gateway {
         let mut whole = past.whole;
         let mut shapes: Vec<Value> = Vec::new();
         for (first, least) in [(before, None), (all, None), (before, least), (all, least)] {
-            let part = Part {
+            let among = Part {
                 begin,
                 first,
                 least,
             };
-            let (found, read) = past.shapes_of(part, proposal.id, &from, &payees, money);
+            let (found, read) = past.shapes_of(among, proposal.id, &from, &payees, money);
             whole &= read;
             for (payee, shape, like_it) in found {
                 // What a holding on file sent back and calls again has come

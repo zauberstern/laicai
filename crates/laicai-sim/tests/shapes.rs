@@ -170,6 +170,14 @@ fn a_reviewer_sees_which_payments_a_shape_is_made_of() {
             row("2026-04-23", "2500.00", "Kunde C"),
         ])
     );
+    // Nothing is said of what is not there.
+    assert!(shape["and_earlier_ones"].is_null());
+    assert!(run.gateway.waiting(ADLER)[0]["payments_that_name_nobody"].is_null());
+
+    // Without the notice the call still goes to the holding.
+    let mut run = Run::with(&lines, ON_FILE);
+    run.propose_on(1, 1, false);
+    assert_eq!(run.shapes(), ["gathering"]);
 }
 
 #[test]
@@ -210,6 +218,16 @@ fn one_source_through_both_banks_to_one_account_is_a_spread() {
     let mut run = Run::with(&lines, STRANGER);
     run.propose(1, 2);
     assert_eq!(run.shapes(), ["spread"]);
+
+    // What a stranger is paid says nothing of what the holding is paid.
+    let lines = json!([
+        received("2026-04-20", 1, "9000.00", "Kunde A"),
+        received("2026-04-20", 2, "9000.00", "Kunde A"),
+        paid("2026-04-22", 1, "9000.00", ON_FILE),
+    ]);
+    let mut run = Run::with(&lines, STRANGER);
+    run.propose(1, 2);
+    assert_eq!(run.completes(), Value::Null);
 }
 
 #[test]
