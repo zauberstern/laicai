@@ -313,15 +313,17 @@ class Detection:
     def test(self):
         """Each side at the windows and the setting its tuning liked best, five seeds, on the last fifth.
 
-        `snap1` is not tuned by itself and takes what `snap` was tuned to."""
+        `snap1` is not tuned by itself. It has the windows of IBM's paper, since over four days one
+        payment at a time takes it days, and the setting `snap` liked best with those."""
         from sklearn.metrics import average_precision_score
 
         tuned = [r for r in map(json.loads, open(WORK / "tune.jsonl")) if r["data"] == self.name]
         y, hours = self.y[self.tune :], self.hour[self.tune :]
         said, rows = {}, []
         for side in ("raw", "laicai", "snap", "snap1"):
-            best = max((r for r in tuned if r["arm"].split(".")[0] == side.strip("1")), key=lambda r: r["ap"])
-            best = {**best, "arm": best["arm"].replace("snap", side) if side == "snap1" else best["arm"]}
+            theirs = "snap.paper" if side == "snap1" else side
+            best = dict(max((r for r in tuned if r["arm"].startswith(theirs)), key=lambda r: r["ap"]))
+            best["arm"] = best["arm"].replace("snap.", side + ".") if side == "snap1" else best["arm"]
             take = self.arm(best["arm"])
             seen = take(slice(self.train, self.tune))
             last = take(slice(self.tune, None))
