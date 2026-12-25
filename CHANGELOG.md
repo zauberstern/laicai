@@ -6,6 +6,16 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- `laicai_gym.teach` trains an agent that starts as a simple rule: every
+  other choice is tried at moments of games the rule plays, in a replay
+  of the very game, networks learn what each choice is worth, and the
+  agent leaves the rule only for a choice worth over $2 more than the
+  rule's own, and is kept only if it then beats the rule on days it was
+  not fitted on. On the twenty test days it does not beat TWAP ($0.78 a
+  game behind, 2.20 behind to 0.63 ahead), where PPO from nothing lost to
+  it by $3.70
+  ([0048](docs/decisions/0048-an-agent-starts-as-a-rule.md),
+  [benchmarks](docs/BENCHMARKS.md#starting-from-the-schedule)).
 - The settled market is faster on days of thousands of instruments: 1.25
   times with four writers and 1.55 with one, over five days, and it holds
   under half the memory. Four writers are now ahead of `exchange-core` on

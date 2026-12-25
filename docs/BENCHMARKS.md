@@ -1612,6 +1612,62 @@ network one happens to train matters more there than having trained one, so
 the maker task does not tell a good agent from a poor one except by how
 soon it stops.
 
+### Starting from the schedule
+
+The trained agents above lost to TWAP, so the next question was whether a
+learner that starts as TWAP comes to beat it. A game replays to the byte,
+which allows something PPO cannot do: at a moment of a game that TWAP
+plays, every other choice is tried from that very moment, TWAP playing on
+after it, and the endings are compared. 9,600 games of the training days
+were replayed that way, at four moments each. TWAP's own choice came out
+at exactly $0.00 more than itself at all 38,400 moments, which is the
+check that a replay is exact. Networks learn from what an agent sees what
+each choice is worth, and the agent is TWAP, except where they say another
+choice is worth $2 more. Last, agent and schedule play the same games of
+the tuning days, six a market, and the agent is kept only if it is surely
+better there; where it is not, the schedule plays.
+
+The rules were again written down first, and seven settings were tried on
+the tuning days. The same twenty days were then opened **a second time**,
+because the source has no others; that is weaker than days nobody had
+looked at. Ten seeds, dollars a game:
+
+| | execution | against TWAP |
+|---|---:|---|
+| TWAP | -19.72 | |
+| PPO from nothing, as above | -23.43 | -3.70 (-6.06 to -1.70) |
+| from the schedule, every seed's agent | -20.51 | -0.78 (-2.20 to 0.63), p 0.29 |
+| from the schedule, what the gate let through | **-19.84** | **-0.11** (-0.67 to 0.26), p 0.73 |
+
+**It does not beat the schedule.** The row to read is every seed's agent:
+$0.78 a game behind TWAP, with an interval that holds zero. The last row
+is a tie largely by construction: nine of the ten agents were ahead of
+TWAP on the tuning days, by $0.77 over all ten, but only two passed the
+gate, so the other eight entries of that row are TWAP itself. Of the two
+that passed, one was $0.17 ahead on the twenty days and the other $1.29
+behind. The gate judged on the same three days the margin had been chosen
+on, ten agents each had their try at it, and it resamples markets where
+what pays differs from day to day; it let through more than it should
+have.
+
+Against the learner before it, on the same games, every seed's agent is
+$2.92 a game ahead of the PPO networks (0.43 to 5.47), on 15 of the 20
+days, and $10.88 ahead of doing nothing where they were $7.96. Its seeds
+differ by $0.75 where theirs differed by $2.82, and its worst seed loses
+$21.41 a game where theirs lost $31.11. The comparison with PPO was not
+written down beforehand; `scripts/race-gym/teach.py table` prints it. All
+ten were fitted to the same replays, so their seeds differ by less than
+seeds that each play their own games. On 10 April, the one day no agent
+had been scored on, the ten were $5.28 behind TWAP and the gated row
+$1.07; one day decides nothing.
+
+**On the tuning days, and so not a result:** PPO that was first taught
+the schedule tied or lost to it there (four tries, between +$4.5 with an
+interval far wider than that and -$1.00), and leaving the schedule for
+every choice worth $0.25 more lost $0.88 a game where a margin of $2 was
+$2.05 ahead. What was tried there is listed in
+[the decision](decisions/0048-an-agent-starts-as-a-rule.md#what-was-tried-on-the-tuning-days).
+
 ### What this does not show
 
 - **The recording does not react.** Whoever would have cancelled on seeing
@@ -1625,8 +1681,9 @@ soon it stops.
   12% meets an order at a better price that the source had not yet
   reported gone.
 
-The measurements are in [`bench/race-gym.jsonl`](bench/race-gym.jsonl) and
-[`bench/learn-gym.jsonl`](bench/learn-gym.jsonl), and how to repeat them is
+The measurements are in [`bench/race-gym.jsonl`](bench/race-gym.jsonl),
+[`bench/learn-gym.jsonl`](bench/learn-gym.jsonl) and
+[`bench/teach-gym.jsonl`](bench/teach-gym.jsonl), and how to repeat them is
 in [`scripts/race-gym`](../scripts/race-gym/README.md). None of the
 recorded days is in this repository.
 

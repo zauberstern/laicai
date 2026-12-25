@@ -427,7 +427,11 @@ network and settings, an agent trains 20.7 times as fast as on
 JaxMARL-HFT (19.7 to 21.6), on four cores and no graphics card. Over
 twenty days they had never seen, agents trained to buy or sell 1,000
 shares did it $7.96 a game cheaper than leaving it all to the last
-second (5.18 to 11.13), fees paid.
+second (5.18 to 11.13), fees paid. An agent that starts as a plain
+schedule, and leaves it only where a replay of the very game says that
+pays, does not beat the schedule either: $0.78 a game behind (2.20 behind
+to 0.63 ahead) on the same twenty days, opened a second time. It is $2.92
+ahead of those trained from nothing (0.43 to 5.47).
 
 **Debts that run in loops.** `laicai net` finds the most that can be
 cancelled among parties who owe each other, with nobody paying, and a
