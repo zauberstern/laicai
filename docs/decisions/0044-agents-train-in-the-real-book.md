@@ -53,9 +53,16 @@ those two can be the simulator.
   game about half a megabyte more.
 - Every game has a book of its own, which is what makes a step cost
   microseconds where a graphics card shares one instruction among
-  thousands of games. On a processor laicai trains many times as fast as
-  the best open simulator made for graphics cards; on a graphics card it
-  has not been compared, and we expect to lose there on steps a second.
+  thousands of games. On a processor laicai trains about twenty times as
+  fast as an open simulator made for graphics cards; on a graphics card
+  it has not been compared, and we expect to lose there on steps a second.
+- Of the two tasks only one is a good test so far. Agents learn to buy and
+  sell to a goal better than doing nothing, if worse than a plain
+  schedule. In the other, making a market, nothing we tried beat not
+  quoting, and most networks learn just that.
+- A record is not locked against a second server. A second one is noticed
+  when it writes and stops the first; two that write in the same instant
+  spoil the record, and both stop.
 - The recorded orders do not react. No simulator that replays a recording
   gets round that.
 
