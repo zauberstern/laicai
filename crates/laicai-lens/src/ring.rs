@@ -32,7 +32,7 @@ use std::cmp::Reverse;
 
 use laicai_core::Ppb;
 
-use crate::graph::{Leaves, Sums};
+use crate::graph::{Leaves, Sums, small};
 
 const ONE: u64 = Ppb::ONE.0.unsigned_abs();
 
@@ -235,7 +235,7 @@ struct Line {
 fn kept(lines: impl Iterator<Item = (u32, u64)>) -> Leaves {
     lines
         .filter(|(_, share)| *share != 0)
-        .map(|(slot, share)| (slot, share.cast_signed()))
+        .map(|(slot, share)| (slot, small(share)))
         .collect()
 }
 
@@ -517,7 +517,7 @@ mod tests {
             let mut sums = Sums::new(SLOTS as usize);
             for (fund, lines) in ring.solve(&mut sums).iter().enumerate() {
                 prop_assert_eq!(lines, &ring.to_the_end(fund));
-                prop_assert_eq!(lines.iter().map(|(_, w)| w).sum::<i64>(), ONE.cast_signed());
+                prop_assert_eq!(lines.iter().map(|(_, w)| u64::from(*w)).sum::<u64>(), ONE);
             }
         }
     }

@@ -151,19 +151,34 @@ impl Graph {
         slots.sort_unstable();
         slots.dedup();
 
+        let workers = match workers {
+            0 => thread::available_parallelism().map_or(1, usize::from),
+            n => n,
+        };
         let mut funds = Vec::new();
+        let mut parts = Vec::new();
+        // Issuers mostly come in order, and then the next slot is the next
+        // issuer's and need not be looked for.
+        let mut next = 0;
         let code: Vec<Part> = nodes
-            .values()
+            .iter()
             .zip(0..)
-            .map(|(node, i)| match node {
-                Node::Leaf(issuer) => Part::issuer(slot_of(&slots, *issuer)),
-                Node::Fund(_) => {
+            .map(|((id, node), i)| match node {
+                Node::Leaf(issuer) => {
+                    if slots.get(next) != Some(issuer) {
+                        next = slot_of(&slots, *issuer) as usize;
+                    }
+                    next += 1;
+                    Part::issuer(dense(next - 1))
+                }
+                Node::Fund(holds) => {
                     funds.push(i);
+                    parts.push((*id, holds));
                     Part::fund(dense(funds.len() - 1))
                 }
             })
             .collect();
-        let edges = Edges::resolve(&nodes, &ids, &code)?;
+        let edges = Edges::resolve(&ids, &code, &parts, workers)?;
         let order = Order::of(&edges).map_err(|closed| {
             let id = |fund: u32| ids[funds[fund as usize] as usize];
             GraphError::Cycle(closed.into_iter().map(id).collect())
@@ -176,7 +191,12 @@ impl Graph {
             slots: slots.len(),
             unmapped: slot_of(&slots, IssuerId::UNMAPPED),
         };
-        work.run(workers);
+        // The digest is of the nodes and waits for nothing.
+        let digest = beside(
+            workers != 1 && edges.to.len() >= SHARED,
+            || digest_of(&nodes),
+            || work.run(workers),
+        );
 
         let mut graph = Graph {
             index: ids.iter().copied().zip(0..).collect(),
@@ -191,35 +211,49 @@ impl Graph {
             holders: order.holders,
             order: order.levels.concat(),
             rings: order.rings,
-            digest: Digest::ZERO,
+            digest,
         };
-        graph.pack(&flat, &code);
-        graph.digest = graph.compute_digest();
+        graph.pack(&flat, &code, workers);
         Ok(graph)
     }
 
     /// Writes every instrument's leaves out: a fund's from `flat`, an
-    /// issuer's from its own slot.
-    fn pack(&mut self, flat: &[OnceLock<Leaves>], code: &[Part]) {
+    /// issuer's from its own slot. With more than one worker the two arrays
+    /// are written side by side.
+    fn pack(&mut self, flat: &[OnceLock<Leaves>], code: &[Part], workers: usize) {
         let done = |fund: u32| flat[fund as usize].get().expect("every level is done");
-        let in_funds: usize = (0..dense(flat.len())).map(|fund| done(fund).len()).sum();
-        let count = code.len() - flat.len() + in_funds;
-        self.flat_weights.reserve_exact(count);
-        self.flat_slots.reserve_exact(count);
+        let mut count = 0;
         for (part, end) in code.iter().zip(&mut self.flat_offsets[1..]) {
-            match part.place() {
-                Place::Issuer(slot) => {
-                    self.flat_slots.push(slot);
-                    self.flat_weights.push(Ppb::ONE.0);
-                }
-                Place::Fund(fund) => {
-                    let leaves = done(fund);
-                    self.flat_slots.extend(leaves.iter().map(|(slot, _)| slot));
-                    self.flat_weights.extend(leaves.iter().map(|(_, w)| w));
+            count += match part.place() {
+                Place::Issuer(_) => 1,
+                Place::Fund(fund) => done(fund).len(),
+            };
+            *end = dense(count);
+        }
+        let weights = || {
+            let mut weights = Vec::with_capacity(count);
+            for part in code {
+                match part.place() {
+                    Place::Issuer(_) => weights.push(Ppb::ONE.0),
+                    Place::Fund(fund) => {
+                        weights.extend(done(fund).iter().map(|(_, w)| i64::from(*w)));
+                    }
                 }
             }
-            *end = dense(self.flat_slots.len());
-        }
+            weights
+        };
+        let mut slots = Vec::with_capacity(count);
+        let write = || {
+            for part in code {
+                match part.place() {
+                    Place::Issuer(slot) => slots.push(slot),
+                    Place::Fund(fund) => slots.extend(done(fund).iter().map(|(slot, _)| slot)),
+                }
+            }
+        };
+        let apart = workers != 1 && count >= SHARED;
+        self.flat_weights = beside(apart, weights, write);
+        self.flat_slots = slots;
         self.name_slots();
     }
 
@@ -292,7 +326,8 @@ impl Graph {
             if child >= ours {
                 flat[child as usize].get_or_init(|| {
                     let (slots, weights) = self.row_at(self.funds[(child - ours) as usize]);
-                    slots.iter().copied().zip(weights.iter().copied()).collect()
+                    let small = weights.iter().map(|w| small(w.unsigned_abs()));
+                    slots.iter().copied().zip(small).collect()
                 });
             }
         }
@@ -326,7 +361,7 @@ impl Graph {
         for (id, parts) in corrected {
             self.nodes.insert(id, Node::Fund(parts));
         }
-        self.digest = self.compute_digest();
+        self.digest = digest_of(&self.nodes);
         let id = |fund: &u32| self.ids[self.funds[*fund as usize] as usize];
         Ok(touched.iter().map(id).collect())
     }
@@ -353,42 +388,12 @@ impl Graph {
             carry(self, self.funds[*fund as usize] as usize);
             for (slot, w) in leaves.get().expect("every level is done") {
                 self.flat_slots.push(*slot);
-                self.flat_weights.push(*w);
+                self.flat_weights.push(i64::from(*w));
             }
             self.flat_offsets.push(dense(self.flat_slots.len()));
         }
         carry(self, self.ids.len());
         self.name_slots();
-    }
-
-    fn compute_digest(&self) -> Digest {
-        // Handed over in pieces large enough to be worth hashing.
-        const PIECE: usize = 1 << 16;
-        let mut h = Domain::Graph.hasher();
-        let mut said: Vec<u8> = Vec::with_capacity(2 * PIECE);
-        for (id, node) in &self.nodes {
-            said.extend(id.0.to_le_bytes());
-            match node {
-                Node::Leaf(issuer) => {
-                    said.push(0);
-                    said.extend(issuer.0.to_le_bytes());
-                }
-                Node::Fund(parts) => {
-                    said.push(1);
-                    said.extend((parts.len() as u64).to_le_bytes());
-                    for (c, w) in parts {
-                        said.extend(c.0.to_le_bytes());
-                        said.extend(w.0.to_le_bytes());
-                    }
-                }
-            }
-            if said.len() >= PIECE {
-                h.update(&said);
-                said.clear();
-            }
-        }
-        h.update(&said);
-        Digest(*h.finalize().as_bytes())
     }
 
     /// A digest of the graph's definition. Two graphs with the same digest
@@ -720,7 +725,14 @@ impl Semiring for Reaches {
 }
 
 /// An instrument's leaves while they are worked out: slots and weights.
-pub(crate) type Leaves = Vec<(u32, i64)>;
+///
+/// A weight is at most one billion, and half the memory is half the wait.
+pub(crate) type Leaves = Vec<(u32, u32)>;
+
+/// A share of a fund as [`Leaves`] keeps it.
+pub(crate) fn small(share: u64) -> u32 {
+    u32::try_from(share).expect("no more than all of it")
+}
 
 fn dense(i: usize) -> u32 {
     u32::try_from(i).expect("fewer than 4 billion instruments and leaves")
@@ -766,6 +778,9 @@ impl Part {
 struct Edges {
     offsets: Vec<usize>,
     to: Vec<(Part, u64)>,
+    /// The funds each fund holds, once for every time it does, again.
+    inner_offsets: Vec<usize>,
+    inner: Vec<u32>,
 }
 
 impl Edges {
@@ -773,15 +788,29 @@ impl Edges {
         Edges {
             offsets: vec![0],
             to: Vec::new(),
+            inner_offsets: vec![0],
+            inner: Vec::new(),
         }
     }
 
+    /// Puts the funds of `more` after these.
+    fn append(&mut self, more: &Edges) {
+        let (from, inner_from) = (self.to.len(), self.inner.len());
+        self.to.extend(&more.to);
+        self.inner.extend(&more.inner);
+        let ends = more.offsets[1..].iter().map(|end| from + end);
+        self.offsets.extend(ends);
+        let ends = more.inner_offsets[1..].iter().map(|end| inner_from + end);
+        self.inner_offsets.extend(ends);
+    }
+
     /// Looks every constituent up once, and refuses what cannot be a fund.
-    /// `code` is what each of `ids` is.
+    /// `code` is what each of `ids` is, and `funds` which are funds.
     fn resolve(
-        nodes: &BTreeMap<InstrumentId, Node>,
         ids: &[InstrumentId],
         code: &[Part],
+        funds: &[(InstrumentId, &Vec<(InstrumentId, Ppb)>)],
+        workers: usize,
     ) -> Result<Edges, GraphError> {
         // Numbers given out in turn need no search, only a table.
         let most = ids.last().map_or(0, |id| id.0 as usize);
@@ -799,13 +828,39 @@ impl Edges {
                 *table.get(id.0 as usize)?
             }
         };
-        let mut edges = Edges::new();
-        for (fund, node) in nodes {
-            if let Node::Fund(parts) = node {
-                edges.add(*fund, parts, place)?;
+        let some = |funds: &[(InstrumentId, &Vec<(InstrumentId, Ppb)>)]| {
+            let mut edges = Edges::new();
+            for (fund, parts) in funds {
+                edges.add(*fund, *parts, place)?;
+            }
+            Ok(edges)
+        };
+        let all: usize = funds.iter().map(|(_, parts)| parts.len()).sum();
+        if workers == 1 || all < SHARED {
+            return some(funds);
+        }
+        // As many constituents to each worker as to the next. What is wrong
+        // with the first fund that is wrong is said, however many there are.
+        let mut shares = Vec::new();
+        let (mut from, mut size) = (0, 0);
+        for (at, (_, parts)) in funds.iter().enumerate() {
+            size += parts.len();
+            if size >= all.div_ceil(workers) || at + 1 == funds.len() {
+                shares.push(&funds[from..=at]);
+                (from, size) = (at + 1, 0);
             }
         }
-        Ok(edges)
+        let mut edges = Edges::new();
+        edges.to.reserve_exact(all);
+        thread::scope(|scope| {
+            let some = &some;
+            let work = |share| scope.spawn(move || some(share));
+            let work: Vec<_> = shares.into_iter().map(work).collect();
+            for share in work {
+                edges.append(&share.join().expect("it does not panic")?);
+            }
+            Ok(edges)
+        })
     }
 
     /// Adds the next fund. What it holds none of, it does not hold.
@@ -825,12 +880,16 @@ impl Edges {
             total = total.saturating_add(w);
             if w != 0 {
                 self.to.push((part, w));
+                if let Place::Fund(child) = part.place() {
+                    self.inner.push(child);
+                }
             }
         }
         if total > ONE {
             return Err(GraphError::BadWeights(fund));
         }
         self.offsets.push(self.to.len());
+        self.inner_offsets.push(self.inner.len());
         Ok(())
     }
 
@@ -844,12 +903,10 @@ impl Edges {
 
     /// The funds a fund holds, once for every time it does.
     fn funds_in(&self, fund: u32) -> impl Iterator<Item = u32> + '_ {
-        self.of(fund)
+        let at = fund as usize;
+        self.inner[self.inner_offsets[at]..self.inner_offsets[at + 1]]
             .iter()
-            .filter_map(|(part, _)| match part.place() {
-                Place::Issuer(_) => None,
-                Place::Fund(child) => Some(child),
-            })
+            .copied()
     }
 
     /// Every fund with each fund it holds.
@@ -1044,6 +1101,50 @@ fn rings(edges: &Edges, stuck: &[bool]) -> Vec<Vec<u32>> {
     rings
 }
 
+/// The digest of a graph's definition.
+fn digest_of(nodes: &BTreeMap<InstrumentId, Node>) -> Digest {
+    // Handed over in pieces large enough to be worth hashing.
+    const PIECE: usize = 1 << 16;
+    let mut h = Domain::Graph.hasher();
+    let mut said: Vec<u8> = Vec::with_capacity(2 * PIECE);
+    for (id, node) in nodes {
+        said.extend(id.0.to_le_bytes());
+        match node {
+            Node::Leaf(issuer) => {
+                said.push(0);
+                said.extend(issuer.0.to_le_bytes());
+            }
+            Node::Fund(parts) => {
+                said.push(1);
+                said.extend((parts.len() as u64).to_le_bytes());
+                for (c, w) in parts {
+                    said.extend(c.0.to_le_bytes());
+                    said.extend(w.0.to_le_bytes());
+                }
+            }
+        }
+        if said.len() >= PIECE {
+            h.update(&said);
+            said.clear();
+        }
+    }
+    h.update(&said);
+    Digest(*h.finalize().as_bytes())
+}
+
+/// Does `aside` and `work`, on a thread each if `apart`.
+fn beside<T: Send>(apart: bool, aside: impl FnOnce() -> T + Send, work: impl FnOnce()) -> T {
+    if !apart {
+        work();
+        return aside();
+    }
+    thread::scope(|scope| {
+        let aside = scope.spawn(aside);
+        work();
+        aside.join().expect("it does not panic")
+    })
+}
+
 /// Constituents a level needs before a second thread is worth starting.
 const SHARED: usize = 4096;
 
@@ -1060,36 +1161,63 @@ struct Flatten<'a> {
     unmapped: u32,
 }
 
-/// A total for every slot, zero unless the slot is among `touched`.
+/// A total for every slot, and which of them are not zero: a bit for each
+/// slot, and a bit for each word of those. Reading them back is in order
+/// without a sort, and passes over what was not touched.
 pub(crate) struct Sums<T> {
     totals: Vec<T>,
-    touched: Vec<u32>,
+    touched: Vec<u64>,
+    words: Vec<u64>,
+    count: usize,
 }
 
 impl<T: Copy + Default + PartialEq + std::ops::AddAssign> Sums<T> {
     pub(crate) fn new(slots: usize) -> Sums<T> {
+        let words = slots.div_ceil(64);
         Sums {
             totals: vec![T::default(); slots],
-            touched: Vec::new(),
+            touched: vec![0; words],
+            words: vec![0; words.div_ceil(64)],
+            count: 0,
         }
     }
 
     #[inline]
     pub(crate) fn add(&mut self, slot: u32, by: T) {
-        let total = &mut self.totals[slot as usize];
+        let slot = slot as usize;
+        let total = &mut self.totals[slot];
         if *total == T::default() && by != T::default() {
-            self.touched.push(slot);
+            self.touched[slot / 64] |= 1 << (slot % 64);
+            self.words[slot / 4096] |= 1 << (slot / 64 % 64);
+            self.count += 1;
         }
         *total += by;
     }
 
     /// Hands over every total that is not zero, by slot, and forgets it.
     pub(crate) fn drain(&mut self, mut each: impl FnMut(u32, T)) {
-        self.touched.sort_unstable();
-        for slot in self.touched.drain(..) {
-            each(slot, std::mem::take(&mut self.totals[slot as usize]));
+        for (at, words) in self.words.iter_mut().enumerate() {
+            for word in ones(std::mem::take(words)) {
+                let word = at * 64 + word;
+                for slot in ones(std::mem::take(&mut self.touched[word])) {
+                    let slot = word * 64 + slot;
+                    each(dense(slot), std::mem::take(&mut self.totals[slot]));
+                }
+            }
         }
+        self.count = 0;
     }
+}
+
+/// Where `bits` has ones, from the lowest.
+fn ones(mut bits: u64) -> impl Iterator<Item = usize> {
+    std::iter::from_fn(move || {
+        let at = bits.trailing_zeros() as usize;
+        (bits != 0).then(|| {
+            bits &= bits - 1;
+            at
+        })
+    })
 }
 
 /// What one thread adds up in.
@@ -1108,13 +1236,8 @@ impl Scratch {
 }
 
 impl Flatten<'_> {
-    /// Works every level out with `workers` threads; zero means one per
-    /// available core.
+    /// Works every level out with `workers` threads.
     fn run(&self, workers: usize) {
-        let workers = match workers {
-            0 => thread::available_parallelism().map_or(1, usize::from),
-            n => n,
-        };
         let mut scratch = vec![Scratch::new(self.slots)];
         for level in &self.order.levels {
             // The first fund of a ring stands for all of it.
@@ -1159,12 +1282,39 @@ impl Flatten<'_> {
                 Place::Fund(child) => {
                     let leaves = self.flat[child as usize].get();
                     for (slot, share) in leaves.expect("a level below") {
-                        sums.add(*slot, weight * share.unsigned_abs());
+                        sums.add(*slot, weight * u64::from(*share));
                     }
                 }
             }
         }
         sums.add(self.unmapped, left_out * ONE);
+    }
+
+    /// The leaves of a fund that holds no other fund and lists each issuer
+    /// once, in order: what it holds, and what it leaves out. Most do.
+    fn as_it_stands(&self, fund: u32) -> Option<Leaves> {
+        if self.edges.funds_in(fund).next().is_some() {
+            return None;
+        }
+        let parts = self.edges.of(fund);
+        let mut leaves: Leaves = Vec::with_capacity(parts.len() + 1);
+        let mut left_out = ONE;
+        let mut next = 0;
+        for (part, weight) in parts {
+            let Place::Issuer(slot) = part.place() else {
+                return None;
+            };
+            if slot < next || slot == self.unmapped {
+                return None;
+            }
+            next = slot + 1;
+            left_out -= weight;
+            leaves.push((slot, small(*weight)));
+        }
+        if left_out != 0 {
+            leaves.push((self.unmapped, small(left_out)));
+        }
+        Some(leaves)
     }
 
     /// Flattens one fund whose constituents are flat, or the ring it is the
@@ -1173,16 +1323,20 @@ impl Flatten<'_> {
         if let Some(ring) = self.order.ring(fund) {
             return self.together(ring, scratch);
         }
+        if let Some(leaves) = self.as_it_stands(fund) {
+            self.flat[fund as usize].set(leaves).expect("once each");
+            return;
+        }
         let Scratch { sums, rest } = scratch;
         self.add_up(fund, sums, |_, _| ());
         // Back to 10^9 by the largest remainder, as `money::allocate` does.
         let mut left = ONE;
-        let mut leaves: Leaves = Vec::with_capacity(sums.touched.len());
+        let mut leaves: Leaves = Vec::with_capacity(sums.count);
         sums.drain(|slot, exact| {
             let share = exact / ONE;
             left -= share;
             rest.push((exact % ONE, leaves.len()));
-            leaves.push((slot, share.cast_signed()));
+            leaves.push((slot, small(share)));
         });
         let left = usize::try_from(left).expect("less than one for each leaf");
         if left > 0 {
