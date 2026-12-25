@@ -132,6 +132,8 @@ pub struct Gateway {
     recalled: BTreeMap<(CellId, u64), Value>,
     /// Who the log says approved a proposal first, where it takes two.
     firsts: BTreeMap<(CellId, u64), String>,
+    /// Which accounts the documents of a call asked to be paid.
+    asked: BTreeMap<(CellId, u64), Vec<String>>,
     /// The banks' files this run has filed, and those the log says came,
     /// by digest.
     received: BTreeSet<Digest>,
@@ -315,6 +317,7 @@ impl Gateway {
             recalled: BTreeMap::new(),
             received: BTreeSet::new(),
             firsts: BTreeMap::new(),
+            asked: BTreeMap::new(),
             proposed_from: BTreeMap::new(),
             logged_files: BTreeSet::new(),
             told_outside: BTreeSet::new(),
@@ -578,14 +581,14 @@ impl Gateway {
         self.reserved
             .get(&cell)
             .map(|open| {
-                let past = self.past(cell);
+                let mut past = self.past(cell, shape::READ);
                 open.values()
                     .map(|w| {
                         let mut brief = w.brief.clone();
                         if let Some(first) = &w.first {
                             brief["first_approval_by"] = json!(first);
                         }
-                        self.found(cell, w, &past).add_to(&mut brief);
+                        self.found(cell, w, &mut past).add_to(&mut brief);
                         brief
                     })
                     .collect()
@@ -625,7 +628,7 @@ impl Gateway {
         post: bool,
     ) -> Result<(), Refusal> {
         let waiting = self.reserved.get(&cell).and_then(|open| open.get(&id));
-        let found = waiting.map(|w| self.found(cell, w, &self.past(cell)));
+        let found = waiting.map(|w| self.found(cell, w, &mut self.past(cell, shape::READ)));
         let found = found.unwrap_or_default();
         let unread = waiting.map(|w| w.unread.clone()).unwrap_or_default();
         let outcome = self.resolve(cell, id, approver, (reviewed, found.any()), post);

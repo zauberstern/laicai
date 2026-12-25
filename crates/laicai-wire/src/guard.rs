@@ -81,3 +81,18 @@ impl Scrubber {
         !self.any.is_match(&text.to_lowercase())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_salt_takes_the_secret_the_client_and_the_place() {
+        let salt_of = |secret, cell, index| salt(&[secret; 32], CellId(cell), index);
+        let one = salt_of(1, 1, 1);
+        assert_eq!((one.len(), &one), (32, &salt_of(1, 1, 1)));
+        for other in [salt_of(2, 1, 1), salt_of(1, 2, 1), salt_of(1, 1, 2)] {
+            assert_ne!(one, other);
+        }
+    }
+}

@@ -42,14 +42,16 @@ has approved it, so it can look before.
    receipt says how long the log is, and one entry more would tell. The
    entry on the decision says who had to be asked, unless the server was
    restarted in between. It costs one pass over the client's cash movements
-   each time somebody looks, 200,000 an account at most, and a small graph
-   for each proposal that waits.
+   each time somebody looks, 200,000 an account at most, and two to four
+   graphs that most of the proposals in a queue share.
 
    It looks twice. Once at what the book had when the proposal was
    reserved, which nothing booked later can change. And once at what it has
    now, with the client's other waiting calls as if they were paid: the
    agent decides when to propose, and could propose both halves of a spread
-   before either is approved.
+   before either is approved. Each time it also looks among the larger
+   payments alone, since only the shortest loop and the widest spread are
+   shown and somebody could send a cent round to be them.
 
 5. **Only a bank's statement says when.** The window begins thirty
    days before the latest line the client's statements had when the
@@ -80,8 +82,9 @@ has approved it, so it can look before.
 - A call with no document behind it is taken as paid to the holding, and
   the reviewers are told that no loop was looked for. They decide whether a
   call nobody can show a letter for is one to approve.
-- A call that two people approved to an account that is not on file is
-  booked as paid to the holding, and later shapes take it as that.
+- The book has a call as paid to the holding, wherever its notice wanted the
+  money. The accounts are remembered from the proposal in the log; a server
+  started without its archive takes the holding.
 - Where statements stop coming, every payment through the queue falls on
   the last day they had. That shows too much rather than too little.
 - Loops are found where each payment is later than the one before.

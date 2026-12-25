@@ -133,7 +133,8 @@ good reasons, so it is there to be read: the approval has to carry
 `"reviewed": true`, and nothing else changes. The agent is not told, and
 it is better not to tell it: it talks to the client.
 A payment marked `"waits_too"` is another call that waits, and
-`and_earlier_ones` counts what a long list leaves out.
+`and_earlier_ones` counts what a long list leaves out. `others_like_it` is
+how many more loops or spreads there are than the one shown.
 
 `"all_payments_read": false` means that there was more than could be read,
 too many payments or too many accounts in the notice, and there may be more

@@ -326,7 +326,7 @@ fn what_was_found_stays_when_later_payments_are_booked() {
     let before = run.completes();
     run.archive.extend(run.gateway.take_archive());
     run.journal.extend(run.gateway.drain_commands());
-    lines.push(received("2026-05-20", 1, "20000.00", "Kunde D"));
+    lines.push(received("2026-06-20", 1, "20000.00", "Kunde D"));
     let file = office_with(&json!(lines), ON_FILE);
     let run = Run::start(file, run.archive, run.journal);
     assert_eq!(run.completes(), before);
@@ -597,6 +597,101 @@ fn a_long_shape_is_shown_by_its_latest_payments() {
         (payments.len(), &payments[49]["from"]),
         (50, &json!("Kunde 59"))
     );
+}
+
+/// The book has a call as paid to the holding. Where its notice wanted the
+/// money is known from the proposal, also after a restart.
+#[test]
+fn a_booked_call_counts_as_paid_to_where_its_notice_said() {
+    let lines = json!([
+        received("2026-04-20", 1, "9000.00", "Kunde A"),
+        received("2026-04-20", 2, "9000.00", "Kunde A"),
+    ]);
+    for named in [STRANGER.to_owned(), format!("{STRANGER} IBAN {}", iban(1))] {
+        let mut run = Run::with(&lines, &named);
+        run.propose(1, 1);
+        run.propose(2, 2);
+        for waiting in run.gateway.waiting(ADLER) {
+            assert_eq!(waiting["completes"]["shapes"][0]["shape"], "spread");
+        }
+        run.gateway.decide(1, &ben(), true, true).unwrap();
+        let anna = Actor::Human {
+            id: "anna".into(),
+            cells: vec![ADLER],
+        };
+        run.gateway.decide(1, &anna, true, true).unwrap();
+        // One for each account it could have gone to.
+        let spreads = vec!["spread"; named.matches("IBAN").count() + 1];
+        assert_eq!(run.shapes(), spreads);
+        assert_eq!(run.restart().shapes(), spreads);
+    }
+}
+
+#[test]
+fn a_cent_that_goes_round_hides_nothing() {
+    let lines = json!([
+        received("2026-04-20", 1, "9000.00", STRANGER),
+        paid("2026-04-21", 1, "9000.00", "IB-2"),
+        received("2026-04-22", 2, "0.01", STRANGER),
+    ]);
+    let mut run = Run::with(&lines, STRANGER);
+    run.propose(1, 2);
+    let shapes = run.completes()["shapes"].clone();
+    assert_eq!(run.shapes(), ["loop", "loop"]);
+    assert_eq!(shapes[0]["payments"][0]["amount"], "0.01");
+    assert_eq!(shapes[0]["others_like_it"], 1);
+    assert_eq!(shapes[1]["payments"][0]["amount"], "9000.00");
+
+    let lines = json!([
+        received("2026-04-20", 1, "9000.00", "Kunde A"),
+        received("2026-04-20", 2, "9000.00", "Kunde A"),
+        received("2026-04-21", 1, "0.01", "Kunde B"),
+        received("2026-04-21", 2, "0.01", "Kunde B"),
+        paid("2026-04-22", 1, "9000.00", STRANGER),
+    ]);
+    let mut run = Run::with(&lines, STRANGER);
+    run.propose(1, 2);
+    let shapes = run.completes()["shapes"].clone();
+    let shapes = shapes.as_array().unwrap();
+    assert!(
+        shapes
+            .iter()
+            .any(|s| s["payments"][0]["amount"] == "9000.00")
+    );
+    assert_eq!(shapes[0]["others_like_it"], 1);
+}
+
+#[test]
+fn a_transfer_is_not_the_other_half_of_one_months_before() {
+    let nameless =
+        json!({ "date": "2026-01-21", "at": 2, "received": "9000.00", "currency": "EUR" });
+    let lines = json!([
+        paid("2026-01-21", 1, "9000.00", "IB-2"),
+        nameless,
+        received("2026-04-20", 1, "9000.00", STRANGER),
+        received("2026-04-21", 2, "9000.00", "NP-1"),
+    ]);
+    let mut run = Run::with(&lines, STRANGER);
+    run.propose(1, 2);
+    assert_eq!(run.shapes(), ["loop"]);
+}
+
+#[test]
+fn holdings_joined_by_a_third_are_one() {
+    let (a, b) = (iban(1), iban(2));
+    let holding = |id: u32, accounts: &[&String]| json!({ "id": id, "name": format!("Fonds {id}"), "currency": "EUR", "pay_to": accounts });
+    let lines = json!([
+        received("2026-04-20", 1, "9000.00", "Kunde A"),
+        received("2026-04-20", 2, "9000.00", "Kunde A"),
+        paid("2026-04-21", 1, "9000.00", &b),
+    ]);
+    let mut file: Value = serde_json::from_str(&office_with(&lines, &a)).unwrap();
+    let kiefernweg = json!({ "id": 40, "name": "Kiefernweg Buyout Fonds III",
+                             "currency": "EUR", "pay_to": [&a, &b] });
+    file["private_holdings"] = json!([holding(38, &[&a]), holding(39, &[&b]), kiefernweg]);
+    let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
+    run.propose(1, 2);
+    assert_eq!(run.shapes(), ["spread"]);
 }
 
 /// A German account number nobody has, with check digits that hold.

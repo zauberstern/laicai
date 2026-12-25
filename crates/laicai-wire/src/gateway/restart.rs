@@ -43,6 +43,7 @@ impl Gateway {
             "custodian": reserved.proposal().at.0, "brief": brief,
             "legs": reserved.sealed().to_hex(), "at": self.now,
         });
+        self.asked(self.session.grant.cell, id, brief);
         self.note(self.session.grant.cell, PROPOSED, &event);
     }
 
@@ -115,6 +116,7 @@ impl Gateway {
                     self.proposed_of(mark, id);
                 }
                 self.firsts.remove(&(cell, id));
+                self.asked(cell, id, &event["brief"]);
                 self.recalled.insert((cell, id), event);
             }
         }

@@ -205,7 +205,11 @@ has to say that they looked. What was shown is logged with the decision.
 It is looked for twice: among what the book had when the proposal was
 reserved, and among what it has now with the client's other waiting calls.
 So neither a later booking nor a restart takes back what was found, and two
-halves proposed together are seen together. The window is the day of the
+halves proposed together are seen together. A call counts as paid to every
+account its documents name, before it is booked and after. The shortest loop
+and the widest spread are shown, `others_like_it` says how many more there
+are, and all of it is done again without payments of less than about a
+tenth of this one, so that a cent sent round hides nothing. The window is the day of the
 latest line on the client's statements when the proposal was reserved, the
 thirty days before it, and all that came since. A payment that came through
 the queue counts as made on the day of the latest line there was when it
@@ -233,6 +237,8 @@ to be seen.
 `one_source_through_both_banks_to_one_account_is_a_spread`,
 `a_booked_call_is_one_of_the_payments_and_a_declined_one_is_not`,
 `two_calls_that_wait_together_show_the_shape_they_make_together`,
+`a_booked_call_counts_as_paid_to_where_its_notice_said`,
+`a_cent_that_goes_round_hides_nothing`,
 `payments_long_before_the_latest_make_no_shape`,
 `the_window_is_thirty_whole_days_before_the_latest_statement_line`,
 `a_booked_call_dated_far_off_hides_nothing`,
@@ -246,9 +252,13 @@ to be seen.
 `an_account_in_a_line_is_found_however_it_is_written`,
 `a_transfer_between_the_clients_banks_is_one_payment`,
 `a_transfer_between_the_clients_banks_is_known_from_either_statement`,
+`a_transfer_is_not_the_other_half_of_one_months_before`,
 `holdings_that_share_an_account_are_one`,
+`holdings_joined_by_a_third_are_one`,
 `a_long_shape_is_shown_by_its_latest_payments` · `wire`:
-`what_was_not_read_is_owned_up_to` · `sim`
+`what_was_not_read_is_owned_up_to`,
+`what_a_book_had_more_of_is_not_called_whole`,
+`a_salt_takes_the_secret_the_client_and_the_place` · `sim`
 
 **P8a. Shapes are counted, not estimated, and only from what came
 before.** For every payment, loops of up to eight payments, spreads and

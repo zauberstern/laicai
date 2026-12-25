@@ -43,7 +43,7 @@ const A_DAY: u64 = 1 << 20;
 
 /// The most movements read from each of the client's cash accounts, the
 /// latest booked first. Only those of the window are laid out.
-const READ: usize = 200_000;
+pub(super) const READ: usize = 200_000;
 
 /// The most accounts a notice names that are looked at, of those the client
 /// has had to do with.
@@ -65,6 +65,9 @@ const RULES: Rules = Rules {
 /// office file's.
 const PROPOSED: u128 = 1 << 80;
 
+/// How many days the two statements of a transfer may be apart.
+const APART: u64 = 5;
+
 /// Who is at one end of a payment, as the client's books can tell.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum End {
@@ -84,6 +87,8 @@ enum End {
 struct Booked {
     /// When the book learned of it, and `u64::MAX` for one that waits.
     known: u64,
+    /// The proposal it would be paid by, if it waits.
+    waits: Option<u64>,
     /// Whether a bank's statement has it. If not it came through the queue.
     stated: bool,
     date: u32,
@@ -94,7 +99,8 @@ struct Booked {
     said: Option<String>,
 }
 
-/// Every payment of a client, in the order they were booked.
+/// Every payment of a client, in the order they were booked, and after them
+/// the calls that wait.
 #[derive(Debug, Default)]
 pub(super) struct Past {
     payments: Vec<Booked>,
@@ -102,8 +108,35 @@ pub(super) struct Past {
     lines: Vec<(u64, u64)>,
     /// The same for the lines that name nobody.
     unnamed: Vec<(u64, u64)>,
-    /// The first legs of what waits, by its number: when it was reserved.
+    /// When each proposal that waits was reserved, by its number.
     reserved: BTreeMap<u64, u64>,
+    whole: bool,
+    /// The graphs laid out so far. Most proposals ask of the same few.
+    graphs: BTreeMap<Part, Graph>,
+}
+
+/// Which of the payments a graph has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Part {
+    /// Those made on this day or later,
+    begin: u64,
+    /// among the first so many that were booked, with so many lines known,
+    first: (usize, usize),
+    /// and of those in this currency only the ones of so much or more.
+    least: Option<(Currency, i128)>,
+}
+
+/// A graph to ask of, and which payment each of its numbers is.
+#[derive(Debug)]
+struct Graph {
+    shapes: Shapes,
+    payments: Vec<usize>,
+    ends: BTreeMap<End, u32>,
+    /// By number: the call that waits, if an end is only there because that
+    /// call would pay it.
+    only: Vec<Option<u64>>,
+    /// The time after the last of them.
+    now: u64,
     whole: bool,
 }
 
@@ -144,7 +177,7 @@ impl Found {
 impl Gateway {
     /// The shapes `waiting` would complete if it were approved, `past` being
     /// what [`Gateway::past`] has of its client.
-    pub(super) fn found(&self, cell: CellId, waiting: &Waiting, past: &Past) -> Found {
+    pub(super) fn found(&self, cell: CellId, waiting: &Waiting, past: &mut Past) -> Found {
         let Held::Known(reserved) = &waiting.held else {
             return Found::default();
         };
@@ -169,26 +202,48 @@ impl Gateway {
         let Some(&then) = past.reserved.get(&proposal.id) else {
             return Found::default();
         };
-        let line = |(day, known): &(u64, u64)| (*known < then).then_some(*day);
-        let latest = past.lines.iter().filter_map(line).max().unwrap_or(0);
-        let begin = latest.saturating_sub(DAYS);
+        let lines = past.lines.partition_point(|(_, known)| *known < then);
+        let latest = past.lines[..lines].iter().map(|(day, _)| *day).max();
+        let begin = latest.unwrap_or(0).saturating_sub(DAYS);
+        let booked = past.payments.partition_point(|p| p.known < then);
+        let before = (booked, lines);
+        let all = (past.payments.len(), past.lines.len());
+        // A cent that goes round hides nothing: one payment more or less
+        // is looked for among those of some size too.
+        let least = Some((money.currency(), size(money)));
         let from = End::Client(proposal.at);
         let mut whole = past.whole;
-        let mut shapes = Vec::new();
-        let others = self.others(cell, proposal.id, &ends);
-        for (until, others) in [(then, &[][..]), (u64::MAX, &others[..])] {
-            let payments = past.window(begin, until, others);
-            let (found, all) = shapes_of(&payments, &from, &payees, money);
-            whole &= all;
-            for (payee, shape) in found {
+        let mut shapes: Vec<Value> = Vec::new();
+        for (first, least) in [(before, None), (all, None), (before, least), (all, least)] {
+            let part = Part {
+                begin,
+                first,
+                least,
+            };
+            let (found, read) = past.shapes_of(part, proposal.id, &from, &payees, money);
+            whole &= read;
+            for (payee, shape, like_it) in found {
                 // What a holding on file sent back and calls again has come
                 // round a loop, and that is what such holdings do.
                 if matches!(shape, Shape::Loop(_)) && matches!(payee, End::Holding(_)) {
                     continue;
                 }
-                let shown = self.shown(cell, &shape, &payments);
-                if !shapes.contains(&shown) {
-                    shapes.push(shown);
+                let shown = self.shown(cell, &shape, past);
+                match shapes
+                    .iter_mut()
+                    .find(|s| s["payments"] == shown["payments"])
+                {
+                    Some(known) if known["others_like_it"].as_u64() < Some(like_it) => {
+                        known["others_like_it"] = json!(like_it);
+                    }
+                    Some(_) => {}
+                    None => {
+                        let mut shown = shown;
+                        if like_it > 0 {
+                            shown["others_like_it"] = json!(like_it);
+                        }
+                        shapes.push(shown);
+                    }
                 }
             }
         }
@@ -200,50 +255,60 @@ impl Gateway {
         }
     }
 
-    /// The client's other calls that wait for a person, as if they were paid.
-    fn others(&self, cell: CellId, but: u64, ends: &Ends<'_>) -> Vec<Booked> {
+    /// The client's calls that wait for a person, as if they were paid. A
+    /// call is not in a shape of its own by that: it would have to be paid
+    /// before itself.
+    fn waiting_calls(&self, cell: CellId, ends: &Ends) -> Vec<Booked> {
         let waiting = self.reserved.get(&cell).into_iter().flatten();
-        waiting
-            .filter(|(id, _)| **id != but)
-            .filter_map(|(_, w)| match &w.held {
-                Held::Known(reserved) if reserved.is_open(self.book()) => {
-                    Some((reserved.proposal(), &w.brief))
-                }
-                _ => None,
-            })
-            .filter_map(|(proposal, brief)| {
-                let Event::CapitalCall {
-                    fund,
-                    amount,
-                    effective,
-                } = &proposal.reading
-                else {
-                    return None;
-                };
-                let (_, mut payees) = ends.payees(&proposal.reading, brief)?;
-                // Which of several it would be paid to is not known.
-                let to = if payees.len() == 1 {
-                    payees.pop_first()?
-                } else {
-                    End::Holding(ends.one_holding(*fund))
-                };
-                Some(Booked {
+        let mut calls = Vec::new();
+        for (_, w) in waiting {
+            let Held::Known(reserved) = &w.held else {
+                continue;
+            };
+            let proposal = reserved.proposal();
+            let Event::CapitalCall { effective, .. } = &proposal.reading else {
+                continue;
+            };
+            let Some((amount, payees)) = ends.payees(&proposal.reading, &w.brief) else {
+                continue;
+            };
+            if reserved.is_open(self.book()) {
+                calls.extend(payees.into_iter().map(|to| Booked {
                     known: u64::MAX,
+                    waits: Some(proposal.id),
                     stated: false,
                     date: *effective,
                     from: End::Client(proposal.at),
                     to,
-                    amount: *amount,
+                    amount,
                     said: None,
-                })
-            })
-            .collect()
+                }));
+            }
+        }
+        calls
+    }
+
+    /// Remembers which accounts the documents of a call asked to be paid, so
+    /// that it counts as paid to them once it is booked. The book has the
+    /// holding, and nothing else.
+    pub(super) fn asked(&mut self, cell: CellId, id: u64, brief: &Value) {
+        let accounts = brief["asks_payment_to"].as_array().into_iter().flatten();
+        let accounts: Vec<String> = accounts
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        if accounts.is_empty() {
+            self.asked.remove(&(cell, id));
+        } else {
+            self.asked.insert((cell, id), accounts);
+        }
     }
 
     /// The client's payments that have somebody at the other end: money
     /// brought or taken out where the statement says who by or to, and what
-    /// private holdings called or sent.
-    pub(super) fn past(&self, cell: CellId) -> Past {
+    /// private holdings called or sent. `most` movements are read of each
+    /// cash account.
+    pub(super) fn past(&self, cell: CellId, most: usize) -> Past {
         let ends = Ends::of(&self.world, cell);
         let accounts: Vec<_> = self
             .book()
@@ -257,15 +322,16 @@ impl Gateway {
         };
         let mut movements = Vec::new();
         for (cash, currency) in accounts {
-            let (read, whole) = read(self.world.book.postings_of(cash), READ);
+            let (read, whole) = read(self.world.book.postings_of(cash), most);
             past.whole &= whole;
             movements.extend(read.into_iter().map(|posting| (posting, cash, currency)));
         }
         movements.sort_by_key(|(posting, ..)| (posting.timestamp, posting.transfer));
         // A payment between two of the client's own accounts may be on both
-        // statements, and is one payment. It is on neither for sure: one may
-        // name nobody, or not have come yet.
-        let mut on_the_payers = BTreeMap::new();
+        // statements, a few days apart, and is one payment. It may be on
+        // one only: the other names nobody, or has not come yet. These are
+        // the lines of either side that have no match so far, by day.
+        let mut alone: BTreeMap<_, [BTreeMap<u64, u32>; 2]> = BTreeMap::new();
         for (posting, cash, currency) in &movements {
             let known = posting.timestamp;
             let stated = posting.transfer.0 < PROPOSED;
@@ -275,42 +341,50 @@ impl Gateway {
             }
             let mine = End::Client(chart::custodian_of(*cash));
             let paid = posting.debit == *cash;
-            let (other, said) = match self.other_end(posting, paid, *currency, &ends) {
+            let (others, said) = match self.other_end(posting, paid, *currency, &ends) {
                 Other::Nobody => continue,
                 Other::Unsaid => {
                     past.unnamed.push((day, known));
                     continue;
                 }
-                Other::Is(end, said) => (end, said),
+                Other::Is(ends, said) => (ends, said),
             };
             let minor = i128::try_from(posting.amount).unwrap_or(i128::MAX);
-            let between = matches!(other, End::Client(_));
-            let (from, to) = if paid { (mine, other) } else { (other, mine) };
-            if between {
-                let key = (from.clone(), to.clone(), currency.code(), posting.amount);
-                let lines: &mut (u64, u64) = on_the_payers.entry(key).or_default();
-                // The first line of a pair is the payment, the second is not.
-                let (this, that) = if paid {
-                    (&mut lines.0, &mut lines.1)
+            for other in others {
+                let between = matches!(other, End::Client(_));
+                let (from, to) = if paid {
+                    (mine.clone(), other)
                 } else {
-                    (&mut lines.1, &mut lines.0)
+                    (other, mine.clone())
                 };
-                if *that > 0 {
-                    *that -= 1;
-                    continue;
+                if between {
+                    let key = (from.clone(), to.clone(), currency.code(), posting.amount);
+                    let sides = alone.entry(key).or_default();
+                    let near = day.saturating_sub(APART)..=day + APART;
+                    let match_of = sides[usize::from(!paid)].range_mut(near).next();
+                    if let Some((there, count)) = match_of {
+                        let there = *there;
+                        *count -= 1;
+                        if *count == 0 {
+                            sides[usize::from(!paid)].remove(&there);
+                        }
+                        continue;
+                    }
+                    *sides[usize::from(paid)].entry(day).or_default() += 1;
                 }
-                *this += 1;
+                past.payments.push(Booked {
+                    known,
+                    waits: None,
+                    stated,
+                    date: posting.effective,
+                    amount: Money::from_minor(minor, *currency),
+                    from,
+                    to,
+                    said: said.clone(),
+                });
             }
-            past.payments.push(Booked {
-                known,
-                stated,
-                date: posting.effective,
-                amount: Money::from_minor(minor, *currency),
-                from,
-                to,
-                said,
-            });
         }
+        past.payments.extend(self.waiting_calls(cell, &ends));
         for ((whose, id), legs) in gate::still_open(self.book()) {
             if let Some(first) = legs.iter().map(|leg| leg.timestamp).min()
                 && whose == cell
@@ -323,13 +397,7 @@ impl Gateway {
 
     /// Who is at the other end of a movement of the client's cash. Dividends
     /// and trades have nobody: their money comes from and goes to a market.
-    fn other_end(
-        &self,
-        posting: &Posting,
-        paid: bool,
-        currency: Currency,
-        ends: &Ends<'_>,
-    ) -> Other {
+    fn other_end(&self, posting: &Posting, paid: bool, currency: Currency, ends: &Ends) -> Other {
         let id = if paid { posting.credit } else { posting.debit };
         let account = self.book().account(id);
         let Some(account) = account.filter(|a| a.ledger == Ledger::currency(currency)) else {
@@ -341,18 +409,30 @@ impl Gateway {
                 None => Other::Nobody,
                 Some(line) => match &line.counterparty {
                     None => Other::Unsaid,
-                    Some(said) => Other::Is(ends.end(said), Some(said.clone())),
+                    Some(said) => Other::Is(vec![ends.end(said)], Some(said.clone())),
                 },
             },
             code::PAID_IN | code::DISTRIBUTED => {
-                Other::Is(End::Holding(ends.one_holding(chart::sub_of(id))), None)
+                // The proposal it came from, if it came from one.
+                let from = posting.transfer.0 & !(1 << 127);
+                let id_of = |bits: u128| u64::try_from(bits & u128::from(u64::MAX)).ok();
+                let asked = id_of(from >> 16).and_then(|id| self.asked.get(&(ends.cell, id)));
+                let asked = asked.filter(|_| from >= PROPOSED && paid);
+                let to = match asked {
+                    Some(accounts) => accounts
+                        .iter()
+                        .map(|a| ends.end(a))
+                        .collect::<BTreeSet<_>>(),
+                    None => BTreeSet::from([End::Holding(ends.one_holding(chart::sub_of(id)))]),
+                };
+                Other::Is(to.into_iter().collect(), None)
             }
             _ => Other::Nobody,
         }
     }
 
     /// A shape as a reviewer reads it.
-    fn shown(&self, cell: CellId, shape: &Shape, past: &[(u64, Booked)]) -> Value {
+    fn shown(&self, cell: CellId, shape: &Shape, past: &Past) -> Value {
         let (name, says, numbers) = match shape {
             Shape::Loop(numbers) => (
                 "loop",
@@ -380,14 +460,14 @@ impl Gateway {
         let payments: Vec<Value> = numbers
             .into_iter()
             .skip(more)
-            .filter_map(|n| past.get(usize::try_from(n).ok()?))
-            .map(|(_, p)| {
+            .filter_map(|n| past.payments.get(usize::try_from(n).ok()?))
+            .map(|p| {
                 let mut row = json!({
                     "date": date(p.date), "amount": amount(p.amount),
                     "currency": p.amount.currency().code(),
                     "from": self.named(cell, &p.from, p), "to": self.named(cell, &p.to, p),
                 });
-                if p.known == u64::MAX {
+                if p.waits.is_some() {
                     row["waits_too"] = json!(true);
                 }
                 row
@@ -426,28 +506,49 @@ enum Other {
     Nobody,
     /// It is one, and the statement does not say.
     Unsaid,
-    /// This end, in the statement's words if it has any.
-    Is(End, Option<String>),
+    /// This end, in the statement's words if it has any; or any of these,
+    /// where a notice named several.
+    Is(Vec<End>, Option<String>),
 }
 
 /// Who is who, as far as the office file says.
-struct Ends<'a> {
-    world: &'a World,
+struct Ends {
+    cell: CellId,
     /// The client's own accounts, as [`plain`] writes them.
     own: BTreeMap<String, CustodianId>,
+    /// The holding each account on file is paid for, and for each holding
+    /// the first of those it shares an account with, directly or through
+    /// others: money paid to one account is paid to one party.
+    paid_at: BTreeMap<String, InstrumentId>,
+    one: BTreeMap<InstrumentId, InstrumentId>,
 }
 
-impl Ends<'_> {
-    fn of(world: &World, cell: CellId) -> Ends<'_> {
+impl Ends {
+    fn of(world: &World, cell: CellId) -> Ends {
         let own = world
             .accounts
             .iter()
             .filter(|(_, (whose, _))| *whose == cell);
+        let mut paid_at: BTreeMap<String, InstrumentId> = BTreeMap::new();
+        let mut one: BTreeMap<InstrumentId, InstrumentId> = BTreeMap::new();
+        for (id, holding) in &world.private {
+            one.insert(*id, *id);
+            for account in &holding.pay_to {
+                let there = *paid_at.entry(account.clone()).or_insert(*id);
+                let (here, there) = (one[id], one[&there]);
+                let (first, other) = (here.min(there), here.max(there));
+                for joined in one.values_mut().filter(|j| **j == other) {
+                    *joined = first;
+                }
+            }
+        }
         Ends {
-            world,
+            cell,
             own: own
                 .map(|(account, (_, at))| (plain(account), *at))
                 .collect(),
+            paid_at,
+            one,
         }
     }
 
@@ -475,33 +576,14 @@ impl Ends<'_> {
         if let Some(at) = self.own.get(&plain) {
             return End::Client(*at);
         }
-        match self.holding_paid_at(&plain) {
-            Some(holding) => End::Holding(self.one_holding(holding)),
+        match self.paid_at.get(&plain) {
+            Some(holding) => End::Holding(self.one_holding(*holding)),
             None => End::Account(plain),
         }
     }
 
-    /// The first holding on file that is paid into `account`.
-    fn holding_paid_at(&self, account: &str) -> Option<InstrumentId> {
-        let mut holdings = self.world.private.iter();
-        holdings
-            .find(|(_, holding)| holding.pay_to.iter().any(|a| a == account))
-            .map(|(id, _)| *id)
-    }
-
-    /// `fund`, or the first holding that shares an account with it, or with
-    /// one that does: money paid to one account is paid to one party.
     fn one_holding(&self, fund: InstrumentId) -> InstrumentId {
-        let mut one = fund;
-        loop {
-            let accounts = self.world.private.get(&one).map(|h| &h.pay_to[..]);
-            let accounts = accounts.unwrap_or_default().iter();
-            let first = accounts.filter_map(|a| self.holding_paid_at(a)).min();
-            match first {
-                Some(first) if first < one => one = first,
-                _ => return one,
-            }
-        }
+        self.one.get(&fund).copied().unwrap_or(fund)
     }
 }
 
@@ -536,31 +618,38 @@ fn read<T, E>(postings: impl Iterator<Item = Result<T, E>>, most: usize) -> (Vec
     (taken, true)
 }
 
+/// A round amount no more than a tenth of `money`, in its smallest unit.
+fn size(money: Money) -> i128 {
+    let mut size = 1;
+    while size <= money.minor() / 100 {
+        size *= 10;
+    }
+    size
+}
+
 impl Past {
-    /// The payments made on the day `begin` or later that the book knew of
-    /// before `until`, and `others` after them, each with the time it is
-    /// taken to have been made at, in order.
+    /// Which payments `part` has, each with the time it is taken to have
+    /// been made at, in order.
     ///
     /// A bank's statement says when a payment was made. What a proposal says
     /// of that is the proposer's word, who could put a payment out of reach
     /// with it; so what came through the queue counts as made on the day of
     /// the latest statement line there was when it was booked.
-    fn window(&self, begin: u64, until: u64, others: &[Booked]) -> Vec<(u64, Booked)> {
-        let mut lines = self.lines.iter().peekable();
+    fn window(&self, part: Part) -> Vec<(u64, usize)> {
+        let (first, lines) = part.first;
+        let mut lines = self.lines[..lines].iter().peekable();
         let mut latest = 0;
         let mut payments = Vec::new();
-        for p in self
-            .payments
-            .iter()
-            .filter(|p| p.known < until)
-            .chain(others)
-        {
-            while let Some((day, _)) = lines.next_if(|(_, known)| *known <= p.known.min(until)) {
+        for (at, p) in self.payments[..first].iter().enumerate() {
+            while let Some((day, _)) = lines.next_if(|(_, known)| *known <= p.known) {
                 latest = latest.max(*day);
             }
             let day = if p.stated { days(p.date) } else { latest };
-            if day >= begin {
-                payments.push((day * A_DAY, p.clone()));
+            let too_small = part.least.is_some_and(|(currency, least)| {
+                p.amount.currency() == currency && p.amount.minor() < least
+            });
+            if day >= part.begin && !too_small {
+                payments.push((day * A_DAY, at));
             }
         }
         payments.sort_by_key(|(time, _)| *time);
@@ -573,55 +662,135 @@ impl Past {
         }
         payments
     }
+
+    fn lay_out(&self, part: Part) -> Graph {
+        let mut graph = Graph {
+            shapes: Shapes::new(RULES),
+            payments: Vec::new(),
+            ends: BTreeMap::new(),
+            only: Vec::new(),
+            now: 0,
+            whole: true,
+        };
+        for (time, at) in self.window(part) {
+            let booked = &self.payments[at];
+            let (from, to) = (
+                graph.number(&booked.from, None),
+                graph.number(&booked.to, booked.waits),
+            );
+            let payment = payment(time, from, to, booked.amount);
+            graph.whole &= graph.shapes.add(payment).is_ok();
+            graph.payments.push(at);
+            graph.now = time + 1;
+        }
+        graph
+    }
+
+    /// What a payment of `money` from one end to each of `payees` would
+    /// complete after those of `part`, with how many more of each shape
+    /// there are than the one shown, and whether all of it could be looked
+    /// at. The shapes number the payments by their place in `self`.
+    fn shapes_of<'a>(
+        &mut self,
+        part: Part,
+        id: u64,
+        from: &End,
+        payees: &'a BTreeSet<End>,
+        money: Money,
+    ) -> (Vec<(&'a End, Shape, u64)>, bool) {
+        let mut graph = self
+            .graphs
+            .remove(&part)
+            .unwrap_or_else(|| self.lay_out(part));
+        let answer = graph.ask(id, from, payees, money);
+        self.graphs.insert(part, graph);
+        answer
+    }
 }
 
-/// What a payment of `money` from one end to each of `payees` would
-/// complete after `past`, and whether all of it could be looked at. The
-/// shapes number the payments by their place in `past`.
-fn shapes_of<'a>(
-    past: &[(u64, Booked)],
-    from: &End,
-    payees: &'a BTreeSet<End>,
-    money: Money,
-) -> (Vec<(&'a End, Shape)>, bool) {
-    let mut ends: BTreeMap<&End, u32> = BTreeMap::new();
-    let mut number = |end| {
-        let next = u32::try_from(ends.len()).unwrap_or(u32::MAX);
-        *ends.entry(end).or_insert(next)
-    };
-    let payment = |time, from, to, money: Money| Payment {
+fn payment(time: u64, from: u32, to: u32, money: Money) -> Payment {
+    Payment {
         time,
         from,
         to,
         currency: Ledger::currency(money.currency()).0,
         amount: money.minor().unsigned_abs(),
-    };
-    let mut shapes = Shapes::new(RULES);
-    let (mut now, mut whole) = (0, true);
-    for (time, booked) in past {
-        let (from, to) = (number(&booked.from), number(&booked.to));
-        whole &= shapes.add(payment(*time, from, to, booked.amount)).is_ok();
-        now = time + 1;
     }
-    let from = number(from);
-    // Of those the client never had to do with one stands for all: no loop
-    // and no spread goes through them, and what is gathered is the same.
-    let known = u32::try_from(ends.len()).unwrap_or(u32::MAX);
-    let (mut old, new): (Vec<&End>, Vec<&End>) =
-        payees.iter().partition(|end| ends.contains_key(end));
-    whole &= old.len() <= PAYEES;
-    old.truncate(PAYEES);
-    old.extend(new.first());
-    let mut found = Vec::new();
-    for payee in old {
-        let to = ends.get(payee).copied().unwrap_or(known);
-        let Ok(seen) = shapes.look(payment(now, from, to, money)) else {
-            return (found, false);
+}
+
+impl Graph {
+    /// The number of `end`, met in a payment of the call `waits` or in one
+    /// that is booked.
+    fn number(&mut self, end: &End, waits: Option<u64>) -> u32 {
+        if let Some(number) = self.ends.get(end) {
+            let only = &mut self.only[*number as usize];
+            *only = only.filter(|call| Some(*call) == waits);
+            return *number;
+        }
+        let new = self.unknown();
+        self.ends.insert(end.clone(), new);
+        self.only.push(waits);
+        new
+    }
+
+    /// The number of an end there is no payment of.
+    fn unknown(&self) -> u32 {
+        u32::try_from(self.ends.len()).unwrap_or(u32::MAX)
+    }
+
+    fn ask<'a>(
+        &mut self,
+        id: u64,
+        from: &End,
+        payees: &'a BTreeSet<End>,
+        money: Money,
+    ) -> (Vec<(&'a End, Shape, u64)>, bool) {
+        let from = self.number(from, None);
+        // Of those the client never had to do with one stands for all: no
+        // loop and no spread goes through them, and what is gathered is the
+        // same.
+        let (mut old, new): (Vec<&End>, Vec<&End>) = payees.iter().partition(|end| {
+            let number = self.ends.get(end).map(|n| self.only[*n as usize]);
+            number.is_some_and(|only| only != Some(id))
+        });
+        let mut whole = self.whole && old.len() <= PAYEES;
+        old.truncate(PAYEES);
+        old.extend(new.first());
+        let mut found = Vec::new();
+        for payee in old {
+            let to = self.ends.get(payee).copied().unwrap_or(self.unknown());
+            let Ok(seen) = self.shapes.look(payment(self.now, from, to, money)) else {
+                return (found, false);
+            };
+            whole &=
+                seen.loops_to == RULES.longest_loop && seen.spreads_whole && seen.gathered_whole;
+            for shape in seen.shapes {
+                let like_it = match &shape {
+                    Shape::Loop(_) => seen.loops.iter().sum::<u64>(),
+                    Shape::Spread { .. } => seen.spreads.len() as u64,
+                    Shape::Gathering(_) => 1,
+                };
+                found.push((payee, self.renumbered(shape), like_it.saturating_sub(1)));
+            }
+        }
+        (found, whole)
+    }
+
+    /// `shape` with the payments numbered as they are in [`Past`].
+    fn renumbered(&self, shape: Shape) -> Shape {
+        let of = |n: u64| {
+            let at = usize::try_from(n).ok().and_then(|n| self.payments.get(n));
+            at.map_or(u64::MAX, |at| *at as u64)
         };
-        whole &= seen.loops_to == RULES.longest_loop && seen.spreads_whole && seen.gathered_whole;
-        found.extend(seen.shapes.into_iter().map(|shape| (payee, shape)));
+        match shape {
+            Shape::Loop(numbers) => Shape::Loop(numbers.into_iter().map(of).collect()),
+            Shape::Gathering(numbers) => Shape::Gathering(numbers.into_iter().map(of).collect()),
+            Shape::Spread { source, legs } => Shape::Spread {
+                source,
+                legs: legs.into_iter().map(|(a, b)| (of(a), b.map(of))).collect(),
+            },
+        }
     }
-    (found, whole)
 }
 
 /// Days since the first of March of the year 0, for a day as `yyyymmdd`.
@@ -666,6 +835,41 @@ mod tests {
             assert_eq!(plain(written), account, "{written}");
         }
         assert_eq!(plain("---"), "---");
+    }
+
+    #[test]
+    fn what_a_book_had_more_of_is_not_called_whole() {
+        let line = |amount: &str| json!({ "date": "2026-04-20", "received": amount, "currency": "EUR", "counterparty": "Kunde" });
+        let file = json!({
+            "laicai_office": 1, "as_of": "2026-01-02",
+            "custodians": [{ "id": 1, "name": "Nordsee Privatbank" }],
+            "private_holdings": [], "issuers": [], "instruments": [],
+            "clients": [{ "cell": 1, "name": "Familie Adler", "base": "EUR", "cash": { "EUR": "0.00" },
+                          "transactions": [line("1.00"), line("2.00"), line("3.00")] }],
+        });
+        let (world, _) = crate::office::load(&file.to_string()).unwrap();
+        let cell = CellId(1);
+        let grant = laicai_flow::Grant::new("copilot", cell, &[], u64::MAX, 1);
+        let keys = crate::Keys {
+            notary: [1; 32],
+            pseudonyms: [2; 32],
+        };
+        let gateway = Gateway::new(world, grant, laicai_flow::Policy::shipped(), &keys);
+        let all = gateway.past(cell, 3);
+        assert_eq!((all.payments.len(), all.whole), (3, true));
+        // The latest are read first.
+        let some = gateway.past(cell, 2);
+        assert_eq!((some.payments.len(), some.whole), (2, false));
+        assert_eq!(some.payments[0].amount.minor(), 200);
+    }
+
+    #[test]
+    fn a_size_is_a_tenth_or_less_and_round() {
+        let of = |minor| size(Money::from_minor(minor, Currency::EUR));
+        assert_eq!(
+            [0, 9, 99, 100, 900_000, 1_000_000].map(of),
+            [1, 1, 1, 10, 10_000, 100_000]
+        );
     }
 
     #[test]
