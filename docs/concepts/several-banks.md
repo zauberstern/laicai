@@ -17,8 +17,8 @@ holds, and at which custodian. Three hundred shares at one bank and
 seven hundred at another are two accounts and one holding. The holding
 is valued once, at one price. What each bank keeps of it is shared out
 by the largest-remainder method, the same one that splits a dividend, so
-that the banks add up to the client's worth to the cent however awkward
-the split.
+that the banks add up to the cent, to what the client's cash and listed
+holdings are worth, however awkward the split.
 
 That is a promise with a test, and a property test at that:
 a holding cut among banks any way at all loses no cent

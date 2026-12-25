@@ -180,27 +180,27 @@ native client.
 
 | | laicai | TigerBeetle | TigerBeetle, 4 clients | SQLite | PostgreSQL |
 |---|---:|---:|---:|---:|---:|
-| A million accounts, full batches | 1,531,012 /s | 213,795 /s · ×7.16 (6.79 to 7.48) | 216,313 /s · ×7.08 (6.81 to 7.47) | 153,298 /s · ×9.99 (9.46 to 10.4) | 104,281 /s · ×14.7 (14.3 to 15.2) |
-| the same, history on disk | 1,166,979 /s | ×5.46 (5.15 to 5.68) | ×5.39 (5.17 to 5.68) | ×7.61 (7.2 to 7.91) | ×11.2 (10.8 to 11.5) |
-| Ten thousand accounts, full batches | 3,009,384 /s | 916,968 /s · ×3.28 (3.2 to 3.37) | 981,620 /s · ×3.07 (2.99 to 3.16) | 1,376,026 /s · ×2.19 (2.14 to 2.24) | 326,106 /s · ×9.23 (9.04 to 9.4) |
-| the same, history on disk | 2,345,943 /s | ×2.56 (2.52 to 2.63) | ×2.39 (2.35 to 2.47) | ×1.7 (1.69 to 1.75) | ×7.19 (7.12 to 7.33) |
-| Batches of a hundred | 1,359,070 /s | 155,684 /s · ×8.73 (8.45 to 9.53) | 169,696 /s · ×8.01 (7.75 to 8.82) | 292,018 /s · ×4.65 (4.45 to 5.13) | 116,106 /s · ×11.7 (11.5 to 13) |
-| the same, history on disk | 1,246,064 /s | ×8 (7.51 to 8.24) | ×7.34 (6.87 to 7.69) | ×4.27 (3.96 to 4.44) | ×10.7 (10.1 to 11.5) |
-| One transfer at a time | 25,593 /s | 4,234 /s · ×6.05 (5.67 to 7.64) | 4,383 /s · ×5.84 (5.53 to 7.38) | 15,164 /s · ×1.69 (1.58 to 2.14) | 6,109 /s · ×4.19 (3.92 to 5.3) |
-| the same, history on disk | 24,221 /s | ×5.72 (5.48 to 5.87) | ×5.53 (5.34 to 5.69) | ×1.6 (1.53 to 1.66) | ×3.96 (3.79 to 4.05) |
-| Slowest full batch in a hundred, a million accounts | 6.4 ms | 56 ms · ×8.81 (8.27 to 9.31) | 195 ms · ×30.8 (29.4 to 32.8) | 76 ms · ×12 (11.4 to 12.9) | 139 ms · ×21.9 (21.1 to 22.8) |
-| the same, history on disk | 18 ms | ×3.12 (2.62 to 3.49) | ×10.9 (9.2 to 12.2) | ×4.25 (3.58 to 4.79) | ×7.76 (6.55 to 8.6) |
-| Ten thousand accounts | 4.8 ms | 18 ms · ×3.72 (3.63 to 3.91) | 66 ms · ×13.9 (13.4 to 14.5) | 9.3 ms · ×1.95 (1.88 to 2.07) | 34 ms · ×7.18 (6.94 to 7.48) |
-| the same, history on disk | 11 ms | ×1.62 (1.59 to 1.69) | ×6.04 (5.82 to 6.26) | ×0.85 (0.82 to 0.9), **slower** | ×3.12 (3.06 to 3.23) |
-| Batches of a hundred | 165 µs | 12 ms · ×70.8 (61.3 to 78.8) | 17 ms · ×103 (87.5 to 114) | 849 µs · ×5.13 (4.43 to 5.8) | 1.5 ms · ×8.88 (7.71 to 10.6) |
-| the same, history on disk | 222 µs | ×52.8 (45.7 to 60) | ×76.6 (66.3 to 86.5) | ×3.83 (3.33 to 4.39) | ×6.63 (5.76 to 8) |
-| One at a time | 91 µs | 1.5 ms · ×16.4 (14.6 to 21.1) | 2.7 ms · ×29.8 (26.6 to 38.6) | 165 µs · ×1.82 (1.62 to 2.37) | 258 µs · ×2.85 (2.53 to 3.66) |
-| the same, history on disk | 92 µs | ×16.1 (14.6 to 16.9) | ×29.2 (26.5 to 30.9) | ×1.79 (1.6 to 1.98) | ×2.8 (2.54 to 2.95) |
-| Killed, and one balance, a million accounts | 5.9 ms | 13 s · ×2,130 (2,007 to 2,385) | 15 s · ×2,512 (2,214 to 2,898) | 5.4 ms · ×0.91 (0.85 to 0.94), **slower** | 6.2 s · ×1,059 (1,025 to 1,084) |
-| the same, history on disk | 772 µs | ×16,190 (15,125 to 18,244) | ×19,101 (16,435 to 21,758) | ×6.95 (6.41 to 7.19) | ×8,047 (7,673 to 8,301) |
-| Killed, and a thousand balances from all over | 1.4 s | 13 s · ×8.65 (8.11 to 9.84) | 15 s · ×10.2 (8.88 to 11.6) | 8.7 ms · ×0.006 (0.0056 to 0.0064), **slower** | 6.3 s · ×4.34 (4.14 to 4.6) |
-| the same, history on disk | 199 ms | ×63 (59.4 to 71.3) | ×74.4 (65.1 to 85.1) | ×0.044 (0.041 to 0.045), **slower** | ×31.6 (30.6 to 32.7) |
-| On the disk after two million transfers | 19 MB, or 143 MB with history on disk | 3,486 MB | 3,559 MB | 84 MB | 1,189 MB |
+| A million accounts, full batches | 1,707,918 /s | 202,563 /s · ×8.43 (7.85 to 9.32) | 198,932 /s · ×8.59 (7.83 to 9.35) | 144,093 /s · ×11.8 (10.9 to 12.5) | 101,215 /s · ×16.9 (15.7 to 17.8) |
+| the same, history on disk | 1,115,543 /s | ×5.51 (4.93 to 6.27) | ×5.61 (5 to 6.24) | ×7.74 (6.88 to 8.39) | ×11 (9.86 to 12) |
+| Ten thousand accounts, full batches | 3,415,616 /s | 677,308 /s · ×5.04 (4.87 to 5.24) | 705,340 /s · ×4.84 (4.63 to 5.12) | 1,314,418 /s · ×2.6 (2.51 to 2.7) | 318,841 /s · ×10.7 (10.4 to 11.4) |
+| the same, history on disk | 2,150,525 /s | ×3.18 (2.94 to 3.47) | ×3.05 (2.79 to 3.4) | ×1.64 (1.51 to 1.79) | ×6.74 (6.27 to 7.49) |
+| Batches of a hundred | 1,289,312 /s | 132,483 /s · ×9.73 (8.97 to 10.5) | 149,016 /s · ×8.65 (7.94 to 9.28) | 294,287 /s · ×4.38 (3.93 to 4.73) | 105,853 /s · ×12.2 (11.2 to 12.9) |
+| the same, history on disk | 1,169,682 /s | ×8.83 (8.36 to 9.71) | ×7.85 (7.43 to 8.4) | ×3.97 (3.67 to 4.27) | ×11.1 (10.5 to 11.8) |
+| One transfer at a time | 19,361 /s | 3,574 /s · ×5.42 (5.15 to 5.73) | 3,606 /s · ×5.37 (5.14 to 5.66) | 13,100 /s · ×1.48 (1.42 to 1.54) | 5,493 /s · ×3.52 (3.33 to 3.91) |
+| the same, history on disk | 19,987 /s | ×5.59 (5.36 to 5.92) | ×5.54 (5.36 to 5.84) | ×1.53 (1.47 to 1.59) | ×3.64 (3.47 to 4.03) |
+| Slowest full batch in a hundred, a million accounts | 5.9 ms | 65 ms · ×10.9 (8.58 to 13) | 260 ms · ×43.8 (33.3 to 49.8) | 80 ms · ×13.4 (10.1 to 14.7) | 143 ms · ×24.1 (17.9 to 26.4) |
+| the same, history on disk | 20 ms | ×3.29 (2.8 to 4.57) | ×13.2 (10.7 to 17.2) | ×4.05 (3.46 to 5.09) | ×7.27 (6.27 to 9.14) |
+| Ten thousand accounts | 4.5 ms | 23 ms · ×5.08 (4.77 to 5.28) | 87 ms · ×19.4 (17.9 to 20.6) | 10 ms · ×2.28 (2.08 to 2.41) | 38 ms · ×8.47 (7.86 to 9.09) |
+| the same, history on disk | 13 ms | ×1.78 (1.67 to 1.97) | ×6.78 (6.32 to 7.55) | ×0.8 (0.73 to 0.9), **slower** | ×2.96 (2.76 to 3.41) |
+| Batches of a hundred | 192 µs | 12 ms · ×61.6 (39.4 to 69.4) | 16 ms · ×85.6 (54.7 to 96.5) | 864 µs · ×4.51 (2.85 to 5.17) | 1.7 ms · ×8.68 (5.37 to 9.84) |
+| the same, history on disk | 240 µs | ×49.3 (44.4 to 65.7) | ×68.5 (61.8 to 91.4) | ×3.6 (3.23 to 4.81) | ×6.94 (6.23 to 9.25) |
+| One at a time | 119 µs | 1.8 ms · ×15.1 (13.7 to 17) | 3.5 ms · ×29.4 (27 to 32.6) | 216 µs · ×1.82 (1.56 to 1.99) | 388 µs · ×3.27 (2.78 to 4.05) |
+| the same, history on disk | 113 µs | ×15.9 (13.7 to 17.5) | ×30.9 (26.8 to 33.6) | ×1.92 (1.58 to 2.04) | ×3.44 (2.82 to 4.22) |
+| Killed, and one balance, a million accounts | 6.7 ms | 14 s · ×2,146 (1,734 to 2,625) | 18 s · ×2,754 (2,308 to 3,236) | 5.4 ms · ×0.8 (0.7 to 0.96), **slower** | 6.3 s · ×943 (821 to 1,098) |
+| the same, history on disk | 907 µs | ×15,877 (13,577 to 19,377) | ×20,376 (18,170 to 24,035) | ×5.95 (5.52 to 7.02) | ×6,975 (6,501 to 8,154) |
+| Killed, and a thousand balances from all over | 1.3 s | 14 s · ×11.4 (9.64 to 13.3) | 19 s · ×14.6 (12.9 to 16) | 8.6 ms · ×0.0068 (0.0062 to 0.0076), **slower** | 6.4 s · ×5.04 (4.68 to 5.7) |
+| the same, history on disk | 222 ms | ×64.9 (53.2 to 77.1) | ×83.3 (70 to 94.1) | ×0.039 (0.033 to 0.044), **slower** | ×28.8 (24.8 to 33.4) |
+| On the disk after two million transfers | 19 MB, or 143 MB with history on disk | 3,486 MB | 3,560 MB | 84 MB | 1,189 MB |
 
 Medians of ten rounds after one thrown away. A ratio is the other
 engine's time over laicai's with its 95% interval, so above one means
@@ -209,7 +209,7 @@ against ten. The run also had laicai behind a socket and the databases with
 an index for statements, as the next section has, so there are 336 such
 comparisons in [`race.json`](bench/race.json). The p values are corrected for
 all of them (Holm), and "tie" means the corrected p is above 0.05. laicai is
-faster in 319, slower in 16 and tied in 1. It posts more transfers a second
+faster in 319 and slower in 17, all of them to SQLite. It posts more transfers a second
 than every other engine on every workload, all three ways; the weakest of
 those 72 results has a corrected p of 0.0036. Batch times with four clients
 include waiting behind the other three.
@@ -236,14 +236,15 @@ database than TigerBeetle, because the two are not doing the same work.
 **Where laicai loses.**
 
 - *The first balance after a kill, to SQLite, on small books.* That is 15 of
-  the 16. With a million accounts and history on disk laicai is seven times
-  as fast. With ten thousand it takes 0.8 to 4.6 ms and SQLite 0.6 to 1.7.
+  the 17. With a million accounts and history on disk laicai is six times
+  as fast. With ten thousand it takes 0.9 to 4.5 ms and SQLite 0.7 to 1.7.
 - *All balances after a kill, to SQLite.* It reads only what it is asked
-  for. laicai replays its history and takes 1.4 s, or with history on disk
+  for. laicai replays its history and takes 1.3 s, or with history on disk
   reads every account and takes 0.2 s. The second follows from keeping all
   accounts in memory, and tuning will not remove it.
 - *Pauses on a hot book, with history on disk.* The slowest batch in a
-  hundred takes 11 ms, against 9.3 ms for SQLite. At full speed the threads
+  hundred takes 13 ms, or 12 behind a socket, against 10 ms for SQLite. Those
+  are the other two. At full speed the threads
   that write history cannot keep up on four cores, and now and then a batch
   waits for them.
 - *Disk space, with history on disk.* 143 MB against 84 for SQLite, which
@@ -251,8 +252,9 @@ database than TigerBeetle, because the two are not doing the same work.
   Invented transfers are kind to it, because they pack well; real ones take
   more, as the next section shows.
 
-**What changed.** The table is from the build of [decision
-0035](decisions/0035-one-account-before-the-rest.md), which answers for one
+**What changed.** The table was made again with the build that becomes 0.2.0;
+the one before it had the same 319 wins. Since [decision
+0035](decisions/0035-one-account-before-the-rest.md) laicai answers for one
 account before it has all of them back. Before that the first balance took
 1.4 s, or 196 ms with history on disk. A day earlier the same race had laicai's history on disk at 917,000 transfers a second between a
 million accounts, 431 ms to restart and 1,403 MB.
@@ -295,7 +297,7 @@ account's balance is held to the other engines'. They agreed every time.
 
 **Not claimed.** The machine was a shared virtual one: four Intel Xeon
 cores, 15 GiB, Linux 6.18, ext4. One small `fdatasync` there takes
-70 to 85 µs, far less than on the laptop in the rest of this page. The reason is
+70 to 95 µs, far less than on the laptop in the rest of this page. The reason is
 that the machine mounts its disk with `nobarrier`: a sync hands the data to
 the virtual disk and does not ask it to empty its own cache. That is the
 same for every engine, and it flatters them all. "On the disk" in both races
