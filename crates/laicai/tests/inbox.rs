@@ -542,6 +542,10 @@ fn a_logged_filing_gives_way_to_an_office_file_that_is_newer_or_does_not_fit_it(
     issuers(&mut server);
     let (said, _) = server.stop();
     assert!(
+        said.contains("hold what the office file says: Europa Substanz Fonds"),
+        "{said}"
+    );
+    assert!(
         said.contains("c.csv: funds that hold something else now: 1,"),
         "{said}"
     );
@@ -574,4 +578,41 @@ fn a_line_for_a_security_the_office_gets_later_counts_from_then_on() {
     let after = server.call("exposure", &json!({}));
     server.stop();
     assert_eq!(after["unmapped"], "0.00", "{after}");
+}
+
+#[test]
+fn an_office_file_that_gains_funds_costs_no_other_fund_its_filing() {
+    let (europa, one, other) = ("DE000EUF1003", "DE000NEWF001", "DE000NEWG001");
+    let office = Office::of("gains", OFFICE);
+    let file = office.path("office.json");
+    let mut said: Value =
+        serde_json::from_str(include_str!("../../../examples/office.json")).unwrap();
+    std::fs::write(&file, said.to_string()).unwrap();
+    let mut server = office.start(&file, &[]);
+    // Of two funds the office does not have yet, one holds the other, and
+    // later the other says what it holds.
+    let june = format!("{FIRST}2025-06-30;{europa};US00ATLAS005;1\n2025-06-30;{one};{other};1\n");
+    office.drop_in("a.csv", june.as_bytes());
+    server.call("nav", &json!({}));
+    let september = format!("{FIRST}2025-09-30;{other};DE000ALP0012;1\n");
+    office.drop_in("b.csv", september.as_bytes());
+    let before = server.call("exposure", &json!({}));
+    server.stop();
+    // The office gets both. By its file the other holds the one, so what
+    // was filed in June would close a ring, and what stands now does not.
+    let instruments = said["instruments"].as_array_mut().unwrap();
+    for (id, isin, holds) in [(998, one, "DE000ALP0012"), (999, other, one)] {
+        let like = instruments.iter().find(|i| i["isin"] == europa).unwrap();
+        let mut new = like.clone();
+        new["id"] = json!(id);
+        new["isin"] = json!(isin);
+        new["holds"] = json!([{ "isin": holds, "weight": "1" }]);
+        instruments.push(new);
+    }
+    std::fs::write(&file, said.to_string()).unwrap();
+    let mut server = office.start(&file, &[]);
+    let after = server.call("exposure", &json!({}));
+    let (told, _) = server.stop();
+    assert_eq!(before["issuers"], after["issuers"], "{told}");
+    assert!(!told.contains("do not fit"), "{told}");
 }

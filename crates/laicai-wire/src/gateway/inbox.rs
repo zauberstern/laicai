@@ -33,8 +33,8 @@ use laicai_core::{
 use laicai_flow::Handle;
 use serde_json::{Value, json};
 
-use laicai_lens::Node;
 use laicai_lens::prices::Given;
+use laicai_lens::{GraphError, Node};
 
 use super::{Gateway, Refusal, amount, date, parse_date};
 use crate::bank::{self, File, Kind, Movement};
@@ -302,11 +302,25 @@ impl Gateway {
         Ok(filed)
     }
 
-    /// Takes back what a file of an earlier run said funds hold, and notes
+    /// Notes in `filings` what a file of an earlier run said funds hold, and
     /// the file, so that it is not taken again.
-    pub(super) fn recall_filings(&mut self, event: &Value) {
+    pub(super) fn recall_filings(&mut self, event: &Value, filings: &mut Filings) {
         self.recall_file(event);
-        filings_logged(&mut self.world, event);
+        filings.note(event);
+    }
+
+    /// Has the filings of earlier runs stand.
+    pub(super) fn filings_stand(&mut self, filings: Filings) {
+        let passed_over = filings.stand(&mut self.world);
+        self.passed_over = self.world.names(&passed_over);
+    }
+
+    /// Funds whose logged filings do not stand, because with the office
+    /// file as it is now they would hold nothing but each other. They hold
+    /// what that file says.
+    #[must_use]
+    pub fn passed_over(&self) -> &[String] {
+        &self.passed_over
     }
 
     /// Takes back into the prices what a file an earlier run logged had
@@ -583,39 +597,79 @@ fn prices_logged(world: &mut World, event: &Value) {
     }
 }
 
-/// Gives `world` what a logged file says funds hold. A fund the office no
-/// longer has is passed over, and so are its lines for securities the
-/// office no longer has: that part of it is unmapped. So is a filing for a
-/// day before the one the office file is now as of: what that file says is
-/// newer. If the office file was changed so that the funds now hold nothing
-/// but each other, the entry is passed over whole.
-fn filings_logged(world: &mut World, event: &Value) {
-    let ids = by_isin(world);
-    let mut corrected = BTreeMap::new();
-    let mut days = BTreeMap::new();
-    for filing in event["funds"].as_array().into_iter().flatten() {
-        let Some(fund) = filing["fund"].as_str().and_then(|isin| ids.get(isin)) else {
-            continue;
-        };
-        if !matches!(world.graph.node(*fund), Some(Node::Fund(_))) {
-            continue;
+/// What the log says funds have filed: for each the latest day, and of two
+/// filings for one day the later in the log.
+///
+/// Nothing is looked through until all of it is read. The office file may
+/// have changed since, and what stood between two entries need not fit it
+/// where what stands after the last of them does.
+#[derive(Default)]
+pub(crate) struct Filings(BTreeMap<String, (u32, Vec<(String, Ppb)>)>);
+
+impl Filings {
+    /// Notes what a logged file said.
+    fn note(&mut self, event: &Value) {
+        for filing in event["funds"].as_array().into_iter().flatten() {
+            let (Some(fund), Some(day)) = (
+                filing["fund"].as_str(),
+                filing["date"].as_str().and_then(parse_date),
+            ) else {
+                continue;
+            };
+            if self.0.get(fund).is_some_and(|(last, _)| day < *last) {
+                continue;
+            }
+            let lines = filing["holds"].as_array().into_iter().flatten();
+            let line = |line: &Value| Some((line[0].as_str()?.to_owned(), Ppb(line[1].as_i64()?)));
+            self.0
+                .insert(fund.to_owned(), (day, lines.filter_map(line).collect()));
         }
-        let Some(day) = filing["date"].as_str().and_then(parse_date) else {
-            continue;
-        };
-        if day < world.filed_on(*fund) {
-            continue;
-        }
-        let lines = filing["holds"].as_array().into_iter().flatten();
-        let mut holds: Vec<(InstrumentId, Ppb)> = lines
-            .filter_map(|line| Some((*ids.get(line[0].as_str()?)?, Ppb(line[1].as_i64()?))))
-            .collect();
-        holds.sort_unstable();
-        corrected.insert(*fund, holds);
-        days.insert(*fund, day);
     }
-    if !corrected.is_empty() && world.graph.amend(corrected).is_ok() {
+
+    /// Has them stand in `world`. A fund the office no longer has is passed
+    /// over, and so are lines for securities it no longer has: that part is
+    /// unmapped. So is a filing for a day before the one the office file is
+    /// as of: what that file says is newer. If funds would now hold nothing
+    /// but each other, since the office file says something else of one of
+    /// them, their filings are passed over, and those funds are returned.
+    pub(crate) fn stand(self, world: &mut World) -> Vec<InstrumentId> {
+        let ids = by_isin(world);
+        let mut corrected = BTreeMap::new();
+        let mut days = BTreeMap::new();
+        for (fund, (day, lines)) in self.0 {
+            let Some(fund) = ids.get(&fund) else {
+                continue;
+            };
+            let is_fund = matches!(world.graph.node(*fund), Some(Node::Fund(_)));
+            if !is_fund || day < world.filed_on(*fund) {
+                continue;
+            }
+            let known = |(isin, w): &(String, Ppb)| Some((*ids.get(isin)?, *w));
+            let mut holds: Vec<(InstrumentId, Ppb)> = lines.iter().filter_map(known).collect();
+            holds.sort_unstable();
+            corrected.insert(*fund, holds);
+            days.insert(*fund, day);
+        }
+        let mut passed_over = Vec::new();
+        while !corrected.is_empty() {
+            let Err(why) = world.graph.amend(corrected.clone()) else {
+                break;
+            };
+            // The office file alone has no such ring, so one of the funds
+            // in it has filed.
+            let GraphError::Cycle(ring) = why else {
+                corrected.clear();
+                break;
+            };
+            for fund in ring {
+                if corrected.remove(&fund).is_some() {
+                    passed_over.push(fund);
+                }
+            }
+        }
+        days.retain(|fund, _| corrected.contains_key(fund));
         world.filed.extend(days);
+        passed_over
     }
 }
 
@@ -625,22 +679,25 @@ fn by_isin(world: &World) -> BTreeMap<String, InstrumentId> {
     securities.map(|(id, i)| (i.isin.clone(), *id)).collect()
 }
 
-/// Gives `world` what entry `index` of a log says a file brought the whole
-/// office, if it is such an entry.
-pub(crate) fn file_logged(world: &mut World, key: &Digest, index: u64, payload: &[u8]) {
+/// Gives `world` what entry `index` of a log says a file of prices brought
+/// the whole office, if it is such an entry, and `filings` what one of
+/// those brought.
+pub(crate) fn file_logged(
+    world: &mut World,
+    filings: &mut Filings,
+    key: &Digest,
+    index: u64,
+    payload: &[u8],
+) {
     let is = |kind: &[u8]| {
         let parts = [&OFFICE.0.to_le_bytes()[..], kind, &index.to_le_bytes()];
         *key == Domain::Receipt.hash_parts(&parts)
     };
-    let take = if is(PRICES) {
-        prices_logged
+    let event = || serde_json::from_slice(payload).unwrap_or_default();
+    if is(PRICES) {
+        prices_logged(world, &event());
     } else if is(FILINGS) {
-        filings_logged
-    } else {
-        return;
-    };
-    if let Ok(event) = serde_json::from_slice(payload) {
-        take(world, &event);
+        filings.note(&event());
     }
 }
 

@@ -35,8 +35,8 @@ mod custody;
 mod daily;
 mod evidence;
 mod inbox;
-pub(crate) use inbox::file_logged;
 pub use inbox::{Filed, Priced, Received, Taken};
+pub(crate) use inbox::{Filings, file_logged};
 mod outside;
 mod overview;
 mod plan;
@@ -138,6 +138,8 @@ pub struct Gateway {
     /// that is of it.
     proposed_from: BTreeMap<Digest, u64>,
     logged_files: BTreeSet<Digest>,
+    /// Funds whose logged filings do not fit the office file, by name.
+    passed_over: Vec<String>,
     /// Every agent another vendor's server has ever told something, by
     /// name: neither a new token, another client nor a restart makes it
     /// forget.
@@ -311,6 +313,7 @@ impl Gateway {
             firsts: BTreeMap::new(),
             proposed_from: BTreeMap::new(),
             logged_files: BTreeSet::new(),
+            passed_over: Vec::new(),
             told_outside: BTreeSet::new(),
             now: 0,
             pin,

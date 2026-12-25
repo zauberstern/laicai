@@ -181,9 +181,11 @@ pub fn files_before(archive: &[u8], index: u64, office: &mut World) {
             Frame::Entry { key, payload } => Some((key, payload)),
             Frame::Head { .. } => None,
         });
+    let mut filings = crate::gateway::Filings::default();
     for (at, (key, payload)) in (0..index).zip(entries) {
-        crate::gateway::file_logged(office, &key, at, payload);
+        crate::gateway::file_logged(office, &mut filings, &key, at, payload);
     }
+    filings.stand(office);
 }
 
 /// What asking again came to.

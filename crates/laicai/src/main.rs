@@ -541,6 +541,13 @@ impl Disk {
                 past.unwrap_or_default()
             );
         }
+        if !gateway.passed_over().is_empty() {
+            eprintln!(
+                "laicai: the filings in the log do not fit the office file: with it these funds \
+                 would hold nothing but each other, and hold what the office file says: {}",
+                gateway.passed_over().join(", ")
+            );
+        }
         let archive = archive
             .map(|log| log.carry_on(resumed.archive_len, resumed.entries))
             .transpose()?;

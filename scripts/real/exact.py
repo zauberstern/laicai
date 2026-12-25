@@ -74,29 +74,33 @@ def components(funds):
 
 
 def solve(matrix, right):
-    """`right` divided by `matrix`, as numerators over one determinant.
+    """`right` divided by `matrix`: the determinant, and then a line of
+    numerators over it at a time, since one may be large.
 
     The matrix is turned over once, beside the identity; `right` has many
     more columns than the matrix, and most of what is in them is nothing."""
     n = len(matrix)
-    m = [list(row) + [int(i == j) for j in range(n)] for i, row in enumerate(matrix)]
+    m = [list(row) + [0] * n for row in matrix]
     last = 1
     for k in range(n):
-        assert m[k][k] != 0, "a ring that holds nothing else"
+        # The identity's column k is all zeros below until now, and on the
+        # diagonal it has been multiplied like everything else.
+        m[k][n + k] = last
+        pivot = m[k][k]
+        assert pivot != 0, "a ring that holds nothing else"
+        here = slice(k + 1, n + k + 1)
         for i in range(n):
-            if i == k:
-                continue
-            pivot, by = m[k][k], m[i][k]
-            m[i] = [(pivot * a - by * b) // last for a, b in zip(m[i], m[k])]
-        last = m[k][k]
-    out = []
+            if i != k:
+                by = m[i][k]
+                m[i][here] = [(pivot * a - by * b) // last for a, b in zip(m[i][here], m[k][here])]
+        last = pivot
+    yield last
     for row in m:
         line = {}
         for times, held in zip(row[n:], right):
             for k, v in held.items():
                 line[k] = line.get(k, 0) + times * v
-        out.append(line)
-    return out, last
+        yield line
 
 
 def rounded(line, whole):
@@ -133,7 +137,8 @@ def work_out(issuers, funds, truth):
         if looped:
             rings.append(len(ring))
             matrix = [[(ONE if i == j else 0) - w for j, w in enumerate(row)] for i, row in enumerate(inside)]
-            outside, whole = solve(matrix, outside)
+            outside = solve(matrix, outside)
+            whole = next(outside)
         else:
             whole = ONE
         for fund, line in zip(ring, outside):
