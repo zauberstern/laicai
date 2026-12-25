@@ -40,6 +40,7 @@ comparisons**, and SQLite in 72 of 81.
 | **0.9 ms after a crash** | ten million payments in, laicai says what an account holds, running inside your own process with history on disk. SQLite needs 1.4 ms and PostgreSQL 14 seconds |
 | **8, 17 and 33 times sooner** | than SQLite, DuckDB and PostgreSQL to say what a client owns inside their funds, on a quarter of the SEC's real filings |
 | **12 times the next order book, or more** | over each of six real records of Polymarket, Kalshi and Hyperliquid, 424 million orders, and ahead of lobster and orderbook-rs on every one of 268 days and sessions; settling every trade as well, with a writer for each of four cores, it is 1.5 and 1.25 times exchange-core on Polymarket's two exchanges and 1.4 on Hyperliquid's real orders, and level with it or behind on three other records |
+| **21 times JaxMARL-HFT's pace** | training a trading agent on recorded markets, on a processor with no graphics card; JaxMARL-HFT is built for graphics cards, and there we have not raced it |
 | **58 µs** | from an agent's question to a signed receipt, at the median, with policy and log entry included |
 | **0 broken promises** | in a thousand simulated offices: 1,212,646 tool calls, 18,475 disk faults |
 | **24 of 24 attacks stopped** | from a poisoned memo to a notary keeping two histories; `laicai attacks` mounts them all |
@@ -395,6 +396,15 @@ are cancelled, and on both of TimeSeventeen's records of Polymarket; on the othe
 fills it is level, and on the largest days behind
 ([all of it](docs/BENCHMARKS.md#five-more-records-none-of-them-chosen-for-laicai)).
 
+**The training ground, on recorded markets.** [`laicai gym`](extensions/gym)
+lets agents trade among the orders of a recorded day, in the same order
+book, with every trade and fee booked. With the same markets, inputs,
+network and settings, an agent trains 20.7 times as fast as on
+JaxMARL-HFT (19.7 to 21.6), on four cores and no graphics card. Over
+twenty days they had never seen, agents trained to buy or sell 1,000
+shares did it $7.96 a game cheaper than leaving it all to the last
+second (5.18 to 11.13), fees paid.
+
 **What an agent waits for.** Asking what a client is worth, from JSON in
 to signed receipt out, takes 58 µs at the median and 114 µs on the worst
 call in a thousand, on a shared four-core cloud machine: the middle of
@@ -411,7 +421,10 @@ thirteen times each. On other records of fills the lead is gone: four
 writers tie `exchange-core` on Kalshi's large days and on another
 party's fuller record of Polymarket in 2026, and do seven tenths of
 its work on Hyperliquid's own perpetuals, where a few contracts are
-most of a day and four writers cannot share them.
+most of a day and four writers cannot share them. The trained agents still pay $3.70 a game more than a
+plain schedule that trades a tenth every twelve seconds, and
+[no agent made money by making a market](docs/BENCHMARKS.md#a-training-ground-for-agents):
+most learned not to quote.
 
 To have every account back after a crash takes laicai 0.23 seconds with
 `--history` and 5 without, where SQLite reads those it is asked for in 8
