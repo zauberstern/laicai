@@ -283,12 +283,12 @@ fn open(floor: &Floor, journal: &str) -> Result<(DurableBook<FileStorage>, Venue
     Ok((books, market))
 }
 
-type Read<T> = Result<T, String>;
+pub(crate) type Read<T> = Result<T, String>;
 
 /// JSON in which no object names a field twice. A parser that keeps the
 /// last of two is a parser that lets a file say one thing to its reader
 /// and another to the market.
-fn json(text: &str) -> Read<Value> {
+pub(crate) fn json(text: &str) -> Read<Value> {
     let not_json = |e: serde_json::Error| format!("not JSON: {e}");
     serde_json::from_str::<NoRepeats>(text).map_err(not_json)?;
     serde_json::from_str(text).map_err(not_json)
@@ -356,32 +356,32 @@ impl<'de> Visitor<'de> for NoRepeats {
 
 /// One JSON object being taken apart. Every field must be asked for:
 /// what is left over at the end is a mistake in the file.
-struct Fields<'a> {
+pub(crate) struct Fields<'a> {
     what: &'a str,
     left: Map<String, Value>,
 }
 
 impl<'a> Fields<'a> {
-    fn of(what: &'a str, value: Value) -> Read<Fields<'a>> {
+    pub(crate) fn of(what: &'a str, value: Value) -> Read<Fields<'a>> {
         match value {
             Value::Object(left) => Ok(Fields { what, left }),
             _ => Err(format!("{what} must be an object")),
         }
     }
 
-    fn take(&mut self, key: &str) -> Read<Value> {
+    pub(crate) fn take(&mut self, key: &str) -> Read<Value> {
         self.left
             .shift_remove(key)
             .ok_or_else(|| format!("{} has no `{key}`", self.what))
     }
 
-    fn number(&mut self, key: &str) -> Read<u64> {
+    pub(crate) fn number(&mut self, key: &str) -> Read<u64> {
         let what = self.what;
         let wrong = || format!("`{key}` of {what} must be a whole number, not negative");
         self.take(key)?.as_u64().ok_or_else(wrong)
     }
 
-    fn text(&mut self, key: &str) -> Read<String> {
+    pub(crate) fn text(&mut self, key: &str) -> Read<String> {
         match self.take(key)? {
             Value::String(text) => Ok(text),
             _ => Err(format!("`{key}` of {} must be text", self.what)),
@@ -389,7 +389,7 @@ impl<'a> Fields<'a> {
     }
 
     /// An amount of money written as text, `"101.25"`, in minor units.
-    fn money(&mut self, key: &str, currency: Currency) -> Read<u128> {
+    pub(crate) fn money(&mut self, key: &str, currency: Currency) -> Read<u128> {
         let text = self.text(key)?;
         let wrong = || {
             format!(
@@ -402,7 +402,7 @@ impl<'a> Fields<'a> {
         u128::try_from(money.minor()).map_err(|_| wrong())
     }
 
-    fn done(self) -> Read<()> {
+    pub(crate) fn done(self) -> Read<()> {
         match self.left.keys().next() {
             None => Ok(()),
             Some(key) => Err(format!(

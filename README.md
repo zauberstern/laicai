@@ -243,9 +243,11 @@ Nine crates, each named for what it does in that picture, a tenth,
 eleventh, `laicai-market`, that lets traders in one venue buy and sell
 against the same book (`laicai market --venue examples/venue.json
 --journal <path> --orders examples/venue-orders.jsonl --book`, with
-`--venue` and `--journal` again for each further instrument). The file
-opens in [draw.io](https://www.drawio.com) if you would like to move
-the furniture.
+`--venue` and `--journal` again for each further instrument). `laicai
+net` cancels debts that run in loops, with a proof that no more could be
+cancelled and a person who approves it
+([how](docs/RUNNING.md#debts-that-run-in-loops)). The file opens in
+[draw.io](https://www.drawio.com) if you would like to move the furniture.
 
 The reasoning (five architectures considered, why this one, what was
 borrowed from whom) lives in [`docs/design/0001-architecture.md`](docs/design/0001-architecture.md).
@@ -420,6 +422,18 @@ twenty days they had never seen, agents trained to buy or sell 1,000
 shares did it $7.96 a game cheaper than leaving it all to the last
 second (5.18 to 11.13), fees paid.
 
+**Debts that run in loops.** `laicai net` finds the most that can be
+cancelled among parties who owe each other, with nobody paying, and a
+proof of it that a small checker reads. On twenty days of real stablecoin
+payments, read as if they were debts, it was 2.2, 3.8 and 8.5 times as
+fast as the fastest of OR-tools and LEMON on graphs of about an hour, six
+hours and a day, and lost none of the sixty. Netting pair by pair cancels 28% of
+such a day and loops cancel 62%. They were payments and not debts, so
+nobody would have saved that money. On two records of real debts, loops
+cancel 57% of what banks in one country are owed by another, where pairs
+cancel 48%, and next to nothing on the XRP Ledger, where a few issuers owe
+everybody ([how it was raced](docs/BENCHMARKS.md#debts-around-loops)).
+
 **What an agent waits for.** Asking what a client is worth, from JSON in
 to signed receipt out, takes 58 µs at the median and 114 µs on the worst
 call in a thousand, on a shared four-core cloud machine: the middle of
@@ -452,8 +466,10 @@ signed log to the digest the log keeps of itself, 0.2 seconds for 200,000
 answers. SQLite without an index needs half the space that `--history` does,
 and has no quick way to a statement then. Given one core each, SciPy looks
 through the fund market about 6% sooner than laicai, which wins by using
-all four. All of it, with intervals,
-how each engine was set up and what none of these numbers mean, is in
+all four. Given a debt graph that somebody has already cut down to its
+loops, LEMON's network simplex beats `laicai net` on all twenty graphs of
+an hour and on 18 of twenty of six. All of it, with intervals, how each
+engine was set up and what none of these numbers mean, is in
 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md). `scripts/real/bench.sh` and
 `scripts/race/run.py` rerun the comparisons.
 

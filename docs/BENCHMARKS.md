@@ -1487,6 +1487,130 @@ The measurements are in [`bench/race-gym.jsonl`](bench/race-gym.jsonl) and
 in [`scripts/race-gym`](../scripts/race-gym/README.md). None of the
 recorded days is in this repository.
 
+## Debts around loops
+
+How fast is the most that can be cancelled around loops found, and is it
+worth finding? `laicai net` against the two open solvers most people would
+reach for: Google's OR-tools 9.15 (min-cost flow, a cost-scaling method)
+and LEMON 1.3.1 (network simplex and cost scaling).
+
+**Debts that were not debts.** USDT and USDC payments on Ethereum, each
+read as if the payer owed it to the payee. Nobody would have saved the
+money below. This measures the shape of a real payment graph and nothing
+else; two records of real debts [come after it](#two-records-of-real-debts).
+Neither is the invoices of a town's businesses, which nobody publishes as
+far as we could find, and those may look different again.
+
+**Method.** The rules were written before there was a solver of ours.
+Twenty days were drawn by a seeded generator from January 2024 to October
+2025 and fetched after our search and every rival's settings were frozen.
+From each day come three graphs: the day, a stretch of a quarter of its
+payments in a row and one of a twenty-fourth, called six hours and an hour
+here although by the clock they are longer or shorter. Payments
+between the same two accounts in the same direction are added up first,
+for everybody. The rivals run with the pivot rules and methods that were
+fastest on three other days, asked both for the most cancelled and for
+the least left. Ten rounds a graph, taking turns, from arrays in memory to
+the flow on every debt, one thread, four shared cores of an Intel Xeon at
+2.3 GHz. All programs found the same total on all sixty graphs, and all of
+laicai's answers passed the checker.
+
+A graph's figure is the median of *whichever rival was fastest on that
+graph* over laicai's median. The intervals are 98.33%, for three
+comparisons, over days.
+
+| | an hour | six hours | a day |
+|---|---:|---:|---:|
+| Debts, in the middle | 9,152 | 48,898 | 180,225 |
+| laicai | 1.14 ms | 8.97 ms | 55.7 ms |
+| LEMON, network simplex, best rule | 2.71 ms | 34.1 ms | 647 ms |
+| LEMON, cost scaling | 8.48 ms | 74.4 ms | 480 ms |
+| OR-tools | 9.81 ms | 98.3 ms | 660 ms |
+| **Fastest rival over laicai** | **2.16** | **3.77** | **8.53** |
+| 98.33% interval | 1.87 to 2.37 | 3.41 to 4.13 | 8.02 to 9.30 |
+| Graphs laicai lost | 0 of 20 | 0 of 20 | 0 of 20 |
+| Checking the proof | 0.07 ms | 0.60 ms | 2.95 ms |
+
+**Where laicai loses.** Much of that lead is a step the others leave to
+their caller: debts on no loop cannot be cancelled, and laicai drops them
+first. Hand the others only the part on loops, with that work done for
+them and not counted, and the network simplex is faster on small graphs:
+
+| Given only what is on loops | an hour | six hours | a day |
+|---|---:|---:|---:|
+| Fastest rival over laicai | **0.58** | **0.76** | 1.73 |
+| 98.33% interval | 0.52 to 0.66 | 0.70 to 0.93 | 1.38 to 2.07 |
+| Graphs laicai lost | 20 of 20 | 18 of 20 | 0 of 20 |
+
+At those sizes it is a difference of a third of a millisecond, or one and
+a half. Somebody who writes C++ and cuts the graph down themselves should
+take LEMON for them.
+
+**What it cancels.** The share of everything owed, in the middle of the
+twenty days, and what it takes to book it (`run.py worth`):
+
+| | an hour | six hours | a day |
+|---|---:|---:|---:|
+| Doing nothing | 0% | 0% | 0% |
+| Each pair by itself | 18.4% | 22.2% | 27.6% |
+| Around loops | **24.1%** | **43.3%** | **61.9%** |
+| The same, if everybody who owes more than they are owed brings a tenth of the difference | 36.4% | 54.3% | 69.5% |
+| Cash that takes, of everything owed | 3.9% | 2.1% | 1.3% |
+| Transfers in one clearing | 2,524 | 21,200 | 109,114 |
+
+The shares swing from day to day: loops cancel between 46% and 85% of a
+day, and between 4% and 60% of an hour. **A clearing is one chain, and one
+chain holds 70,000 transfers.** All forty of the shorter graphs fit, and
+only five of the twenty whole days. The others are refused with that
+reason, before anybody is asked to approve them.
+
+The quarter of 18 October 2025, 87,142 debts among 66,968 parties, went
+through the binary from files: 0.4 s to take in, 0.5 s to propose, 1.1 s
+to approve, sign 14,000 statements and book, each a run of its own that
+reads the journal again.
+
+### Two records of real debts
+
+Fetched after the race and no part of its test (`obligations.py`, then
+`run.py real`; the rivals, their settings and the ten rounds are the same).
+
+**What banks in one country are owed by another**, from the Bank for
+International Settlements, second quarter of 2026: 211 countries, 2,988
+debts, 42.8 trillion dollars. These are totals between countries. No two
+banks could cancel them, so the shares say how the debts lie and not what
+anybody would save.
+
+**The XRP Ledger**: all 4.2 million open trust lines of one ledger of 25
+December 2026, where whoever issued a balance owes it to whoever holds it.
+The twelve currency codes with the most lines, 34,191 to 207,494 debts
+each. Two issuers' USD are added up as if they were one thing, which can
+only make more loops.
+
+| | banks, by country | XRP Ledger, each of twelve |
+|---|---:|---:|
+| Each pair by itself | 47.7% | under 0.01% |
+| Around loops | **56.7%** | **under 0.01%** |
+| Fastest rival over laicai, whole graph | 1.23 | 1.09 to 1.80 |
+| The same, given only what is on loops | **0.41** | **0.55, 0.84**, 1.03 |
+
+**On the XRP Ledger netting is worth nothing.** A few issuers owe
+everybody and hardly anybody owes them, so nine of the twelve have no loop
+at all, and the other three (BTC, CNY and USD) next to none. The same will
+be true wherever customers hold balances with one house. Netting needs
+parties who both owe and are owed. Among the banks most of the gain is
+already there pair by pair; loops add nine points.
+
+laicai was the fastest on all thirteen whole graphs, by less than on the
+payments, and slower on three of the four that have loops once somebody
+has cut them down. Those take a few thousandths of a millisecond on the
+XRP Ledger, and 0.13 against 0.05 ms for the banks.
+
+How the ledger was read was written down first, and changed once, after
+the graphs' sizes were seen and before anything was netted: some issuers
+hand out up to 10^29 of a thing, and scaling such totals into range
+rounded nearly every ordinary debt in four currencies to nothing. Lines
+above a trillion units are left out (322 in the twelve).
+
 ## What these numbers are not
 
 - **Two small machines.** A laptop, and for the race a shared virtual

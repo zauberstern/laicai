@@ -14,6 +14,7 @@
 //! - [`past`]: an earlier statement read back, an earlier answer recomputed.
 //! - [`rpc`]: JSON-RPC framing, bounded.
 //! - [`proxy`]: the same log and scrubber in front of another vendor's server.
+//! - [`netting`]: debts cancelled around loops, and the record of who said so.
 //! - [`http`]: the little of HTTP/1.1 that MCP needs, and no more.
 //! - [`metrics`]: counters and a latency histogram for whoever is on call.
 
@@ -25,6 +26,7 @@ pub mod http;
 pub mod hub;
 pub mod iban;
 pub mod metrics;
+pub mod netting;
 pub mod office;
 pub mod past;
 pub mod prices;
