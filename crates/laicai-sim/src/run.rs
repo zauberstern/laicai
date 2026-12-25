@@ -358,7 +358,7 @@ impl Sim {
             let (mut world, _) = fixture::office();
             // The office began with the fixture's prices; those that came
             // as files before the answer are in the log.
-            past::files_before(self.gateway.archive(), logged, &mut world);
+            past::files_before(self.gateway.archive(), logged, &mut world).expect("they stood");
             let again = past::reproduce(world, &commands, &question, at, &answer, &KEYS)
                 .expect("the book is in memory");
             if !matches!(again, Again::Same { late: false, .. }) {

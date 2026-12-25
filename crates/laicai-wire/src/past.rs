@@ -174,7 +174,11 @@ pub fn archived(archive: &[u8], index: u64) -> Option<Archived<'_>> {
 /// Gives `office` what files brought it before entry `index` of `archive`
 /// was written, prices and what funds hold, in the order they came. The
 /// archive has passed its audit.
-pub fn files_before(archive: &[u8], index: u64, office: &mut World) {
+///
+/// # Errors
+///
+/// The filings among them and the office file cannot both stand.
+pub fn files_before(archive: &[u8], index: u64, office: &mut World) -> Result<(), String> {
     let entries = frames(archive)
         .flatten()
         .filter_map(|(_, frame)| match frame {
@@ -185,7 +189,7 @@ pub fn files_before(archive: &[u8], index: u64, office: &mut World) {
     for (at, (key, payload)) in (0..index).zip(entries) {
         crate::gateway::file_logged(office, &mut filings, &key, at, payload);
     }
-    filings.stand(office);
+    filings.stand(office)
 }
 
 /// What asking again came to.

@@ -529,7 +529,9 @@ impl Disk {
         gateway.set_time(now());
         let resumed = restart(gateway, setup, bytes, storage, history, adopt).map_err(|e| {
             let path = match e {
-                RestartError::Log(_) | RestartError::JournalMissing { .. } => log,
+                RestartError::Log(_)
+                | RestartError::Filings(_)
+                | RestartError::JournalMissing { .. } => log,
                 RestartError::Journal(_) | RestartError::OtherBooks(_) => books,
                 RestartError::History(_) => past,
             };
@@ -539,13 +541,6 @@ impl Disk {
             eprintln!(
                 "laicai: {}: {why}, so it was built again from the journal",
                 past.unwrap_or_default()
-            );
-        }
-        if !gateway.passed_over().is_empty() {
-            eprintln!(
-                "laicai: the filings in the log do not fit the office file: with it these funds \
-                 would hold nothing but each other, and hold what the office file says: {}",
-                gateway.passed_over().join(", ")
             );
         }
         let archive = archive

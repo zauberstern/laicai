@@ -511,7 +511,7 @@ fn office_file(at: &str, day: &str, fund: &str, held: &str) {
 }
 
 #[test]
-fn a_logged_filing_gives_way_to_an_office_file_that_is_newer_or_does_not_fit_it() {
+fn a_logged_filing_gives_way_to_a_newer_office_file_and_not_to_one_it_does_not_fit() {
     let (europa, welt, bank) = ("DE000EUF1003", "IE00WQETF011", "DE000ALP0012");
     let filing = |day: &str, held: &str| format!("{FIRST}{day};{europa};{held};1\n");
     let office = Office::of("newer", OFFICE);
@@ -535,20 +535,21 @@ fn a_logged_filing_gives_way_to_an_office_file_that_is_newer_or_does_not_fit_it(
     assert_ne!(issuers(&mut server), first);
     server.stop();
     office_file(&file, "2025-02-03", welt, europa);
+    let mut refused = office.start(&file, &[]);
+    let mut said = String::new();
+    let mut stderr = refused.child.stderr.take().unwrap();
+    stderr.read_to_string(&mut said).unwrap();
+    assert!(!refused.child.wait().unwrap().success(), "{said}");
+    assert!(
+        said.contains("what funds have filed cannot stand")
+            && said.contains("Europa Substanz Fonds, Welt Qualität ETF"),
+        "{said}"
+    );
+    // With the change taken back it starts again, and has the filing.
+    office_file(&file, "2025-02-03", europa, bank);
     let mut server = office.start(&file, &[]);
-    issuers(&mut server);
-    // That filing is passed over, and its day with it.
-    office.drop_in("c.csv", filing("2025-06-30", bank).as_bytes());
-    issuers(&mut server);
-    let (said, _) = server.stop();
-    assert!(
-        said.contains("hold what the office file says: Europa Substanz Fonds"),
-        "{said}"
-    );
-    assert!(
-        said.contains("c.csv: funds that hold something else now: 1,"),
-        "{said}"
-    );
+    assert_ne!(issuers(&mut server), first);
+    server.stop();
 }
 
 #[test]
@@ -614,5 +615,4 @@ fn an_office_file_that_gains_funds_costs_no_other_fund_its_filing() {
     let after = server.call("exposure", &json!({}));
     let (told, _) = server.stop();
     assert_eq!(before["issuers"], after["issuers"], "{told}");
-    assert!(!told.contains("do not fit"), "{told}");
 }

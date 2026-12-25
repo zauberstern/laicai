@@ -33,8 +33,8 @@ use laicai_core::{
 use laicai_flow::Handle;
 use serde_json::{Value, json};
 
+use laicai_lens::Node;
 use laicai_lens::prices::Given;
-use laicai_lens::{GraphError, Node};
 
 use super::{Gateway, Refusal, amount, date, parse_date};
 use crate::bank::{self, File, Kind, Movement};
@@ -311,16 +311,14 @@ impl Gateway {
 
     /// Has the filings of earlier runs stand.
     pub(super) fn filings_stand(&mut self, filings: Filings) {
-        let passed_over = filings.stand(&mut self.world);
-        self.passed_over = self.world.names(&passed_over);
+        self.unfit = filings.stand(&mut self.world).err();
     }
 
-    /// Funds whose logged filings do not stand, because with the office
-    /// file as it is now they would hold nothing but each other. They hold
-    /// what that file says.
+    /// Why the filings in the log and the office file cannot both stand, if
+    /// they cannot. Such an office is not to be served.
     #[must_use]
-    pub fn passed_over(&self) -> &[String] {
-        &self.passed_over
+    pub fn unfit(&self) -> Option<&str> {
+        self.unfit.as_deref()
     }
 
     /// Takes back into the prices what a file an earlier run logged had
@@ -629,10 +627,14 @@ impl Filings {
     /// Has them stand in `world`. A fund the office no longer has is passed
     /// over, and so are lines for securities it no longer has: that part is
     /// unmapped. So is a filing for a day before the one the office file is
-    /// as of: what that file says is newer. If funds would now hold nothing
-    /// but each other, since the office file says something else of one of
-    /// them, their filings are passed over, and those funds are returned.
-    pub(crate) fn stand(self, world: &mut World) -> Vec<InstrumentId> {
+    /// as of: what that file says is newer.
+    ///
+    /// # Errors
+    ///
+    /// The office file was changed, and with it these leave funds that hold
+    /// nothing but each other. Choosing between the two would give an
+    /// exposure nobody filed, so nothing stands and the funds are named.
+    pub(crate) fn stand(self, world: &mut World) -> Result<(), String> {
         let ids = by_isin(world);
         let mut corrected = BTreeMap::new();
         let mut days = BTreeMap::new();
@@ -650,26 +652,16 @@ impl Filings {
             corrected.insert(*fund, holds);
             days.insert(*fund, day);
         }
-        let mut passed_over = Vec::new();
-        while !corrected.is_empty() {
-            let Err(why) = world.graph.amend(corrected.clone()) else {
-                break;
-            };
-            // The office file alone has no such ring, so one of the funds
-            // in it has filed.
-            let GraphError::Cycle(ring) = why else {
-                corrected.clear();
-                break;
-            };
-            for fund in ring {
-                if corrected.remove(&fund).is_some() {
-                    passed_over.push(fund);
-                }
-            }
+        if !corrected.is_empty() {
+            world.graph.amend(corrected).map_err(|why| {
+                let why = refused_graph(&why, |id| world.names(&[*id]).concat());
+                format!(
+                    "with the office file as it is now, what funds have filed cannot stand; {why}"
+                )
+            })?;
         }
-        days.retain(|fund, _| corrected.contains_key(fund));
         world.filed.extend(days);
-        passed_over
+        Ok(())
     }
 }
 

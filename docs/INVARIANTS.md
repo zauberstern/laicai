@@ -979,7 +979,7 @@ refused for closing a ring stays refused. An answer that went through
 funds holding each other names them.
 `laicai`: `a_fund_that_files_anew_is_looked_through_anew_and_after_a_restart`,
 `a_filing_that_was_refused_is_not_taken_at_the_next_start`,
-`a_logged_filing_gives_way_to_an_office_file_that_is_newer_or_does_not_fit_it` ·
+`a_logged_filing_gives_way_to_a_newer_office_file_and_not_to_one_it_does_not_fit` ·
 `wire`: `one_bad_line_and_nothing_of_the_file_is_read`
 
 ## Other people's servers

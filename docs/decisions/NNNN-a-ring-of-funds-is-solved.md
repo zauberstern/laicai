@@ -59,7 +59,11 @@ does it without giving up an exact answer.
    signed log, with the lines for securities the office does not have,
    which count once it has them. So a restart and `reproduce` have it. A file refused for
    closing a ring is logged as refused and not tried again: at the next
-   start it might pass, and undo what corrected it.
+   start it might pass, and undo what corrected it. At a restart the
+   latest filing of each fund stands, all of them at once; if someone
+   has changed the office file so that they cannot, the server does not
+   start and says which funds, since any choice between the two would be
+   an exposure nobody filed.
 
 RESULTS
 

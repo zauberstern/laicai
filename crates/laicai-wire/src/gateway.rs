@@ -138,8 +138,8 @@ pub struct Gateway {
     /// that is of it.
     proposed_from: BTreeMap<Digest, u64>,
     logged_files: BTreeSet<Digest>,
-    /// Funds whose logged filings do not fit the office file, by name.
-    passed_over: Vec<String>,
+    /// Why the filings in the log do not fit the office file.
+    unfit: Option<String>,
     /// Every agent another vendor's server has ever told something, by
     /// name: neither a new token, another client nor a restart makes it
     /// forget.
@@ -313,7 +313,7 @@ impl Gateway {
             firsts: BTreeMap::new(),
             proposed_from: BTreeMap::new(),
             logged_files: BTreeSet::new(),
-            passed_over: Vec::new(),
+            unfit: None,
             told_outside: BTreeSet::new(),
             now: 0,
             pin,
