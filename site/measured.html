@@ -139,17 +139,18 @@
   </div>
 </section>
 
-<section class="lost">
+<section>
   <div class="narrow">
-    <h2>A round it loses</h2>
-    <p>Before anyone can be answered, each engine turns "fund holds fund holds company" into "fund holds company". DuckDB does that for the whole quarter in 0.80 seconds. laicai takes 1.30.</p>
+    <h2>Funds that own each other</h2>
+    <p>Before anyone can be answered, each engine turns "fund holds fund holds company" into "fund holds company". In 24 of the 28 quarters from the end of 2019 to the autumn of 2026, some funds own each other, two to four at a time, and a path through them goes round for ever. laicai used to refuse them. Now it solves for what each one holds in the end, exactly.</p>
+    <p>This was also a round it lost: DuckDB once did the whole quarter in 0.80 seconds and laicai in 1.30. Raced again on the real filings, on four shared cores and with SciPy invited, laicai is 1.28 times as fast as SciPy (1.21 to 1.43) and 2.75 times as fast as DuckDB (2.25 to 3.23). On a second quarter, kept closed until the code was finished, it is 1.41 and 2.93 times as fast.</p>
   </div>
   <figure>
-    <img src="bench/real-flatten.svg" width="720" height="250" alt="Time to flatten the quarter. DuckDB 0.80 seconds; laicai 1.30; SQLite 9.8; PostgreSQL 14.8.">
+    <img src="bench/rings.svg" width="720" height="304" alt="Time to look through every fund in 2025 Q2. laicai 125 milliseconds; SciPy 160; DuckDB 345; SQLite 3.7 seconds; PostgreSQL 7.0.">
   </figure>
   <div class="narrow">
-    <p>DuckDB used eight cores and floating point. laicai used one core, kept every weight an integer, shared out the rounding so that each fund's lines add up to exactly one, checked that no fund holds itself and fingerprinted the result. That is an explanation and not an excuse: it was 1.86 seconds until this page existed.</p>
-    <p>Since then laicai does it on every core, six times as fast on an invented market of the same size: 0.55 seconds, where the old code took 3.4 and DuckDB 3.1 on the same four-core machine. The real filings have not been run again, so the chart stands.</p>
+    <p>A second program that shares no code with laicai, written with fractions, worked out every line of all 28 quarters: 199,120,186 of them. None was different.</p>
+    <p>Two things to hold against it. Given one core each, SciPy is about 6% faster; laicai wins by using all four. And the others, which do not round, come closer to the unrounded answer: within 0.2 parts per billion, against 1.2 for laicai, which rounds each fund so that its lines add up to exactly one.</p>
   </div>
 </section>
 
@@ -163,7 +164,7 @@
     <tbody>
       <tr><th scope="row">One client, median</th><td>282 µs<small>280 µs to 286 µs</small></td><td>4.87 ms<small>4.76 ms to 4.95 ms</small><small>×17.30 (16.86 to 17.58)</small></td><td>2.30 ms<small>2.30 ms to 2.31 ms</small><small>×8.17 (8.06 to 8.22)</small></td><td>9.40 ms<small>9.14 ms to 9.58 ms</small><small>×33.40 (32.43 to 34.03)</small></td></tr>
       <tr><th scope="row">One client, 99th percentile</th><td>1.05 ms<small>1.02 ms to 1.06 ms</small></td><td>7.17 ms<small>6.00 ms to 9.07 ms</small><small>×6.86 (5.72 to 8.69)</small></td><td>8.76 ms<small>8.67 ms to 8.82 ms</small><small>×8.37 (8.26 to 8.59)</small></td><td>36.1 ms<small>34.9 ms to 37.4 ms</small><small>×34.51 (33.66 to 35.80)</small></td></tr>
-      <tr><th scope="row">Flatten the quarter</th><td>1.30 s<small>1.30 s to 1.32 s</small></td><td>802 ms<small>777 ms to 940 ms</small><small>×0.62 (0.60 to 0.72)</small></td><td>9.83 s<small>9.56 s to 9.95 s</small><small>×7.55 (7.30 to 7.65)</small></td><td>14.8 s<small>14.5 s to 15.0 s</small><small>×11.34 (11.03 to 11.57)</small></td></tr>
+      <tr><th scope="row">Flatten the quarter<small>before the rerun above</small></th><td>1.30 s<small>1.30 s to 1.32 s</small></td><td>802 ms<small>777 ms to 940 ms</small><small>×0.62 (0.60 to 0.72)</small></td><td>9.83 s<small>9.56 s to 9.95 s</small><small>×7.55 (7.30 to 7.65)</small></td><td>14.8 s<small>14.5 s to 15.0 s</small><small>×11.34 (11.03 to 11.57)</small></td></tr>
     </tbody>
   </table>
   </div>
@@ -208,6 +209,7 @@
   <h2>Run it</h2>
 <pre><code>git clone https://github.com/zauberstern/laicai &amp;&amp; cd laicai
 scripts/real/bench.sh
+scripts/real/rings.sh
 scripts/race/stablecoins.py target/race-data
 scripts/race/run.py --small --file target/race-data/stablecoins.moves --transfers 10000000
 scripts/race-market/run.py days/*.ops --out wide.jsonl &amp;&amp; scripts/race-market/across.py wide.jsonl</code></pre>

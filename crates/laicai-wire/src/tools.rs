@@ -90,7 +90,7 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::Exposure => (
-            "Look-through exposure by issuer: funds are opened up to what they hold, all the way down. Returns the largest issuers and any above the concentration limit.",
+            "Look-through exposure by issuer: funds are opened up to what they hold, all the way down. Returns the largest issuers and any above the concentration limit. If some of those funds hold each other, `funds_holding_each_other` names them: their part is solved for, exactly, and is not a sum anyone can follow down the filings.",
             json!({
                 "type": "object",
                 "properties": {
@@ -177,7 +177,7 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::Breakdown => (
-            "Look-through exposure grouped by country, sector or currency. What nobody has classified is reported as its own figure. A currency breakdown can be shown after hedges; any breakdown can include the entities this client owns shares of, at those shares.",
+            "Look-through exposure grouped by country, sector or currency. What nobody has classified is reported as its own figure. A currency breakdown can be shown after hedges; any breakdown can include the entities this client owns shares of, at those shares. `funds_holding_each_other` names funds that hold each other, whose part is solved for.",
             json!({
                 "type": "object",
                 "properties": {
@@ -203,7 +203,7 @@ pub fn definition(tool: Tool) -> Value {
             }),
         ),
         Tool::CheckTrade => (
-            "Test a trade against the client's investment guidelines before anyone places it, with funds opened up to what they hold. Says which breaches the trade would cause or deepen, which exist already, and which it would cure. Places nothing.",
+            "Test a trade against the client's investment guidelines before anyone places it, with funds opened up to what they hold. Says which breaches the trade would cause or deepen, which exist already, and which it would cure. `funds_holding_each_other` names funds that hold each other, whose part is solved for. Places nothing.",
             json!({
                 "type": "object",
                 "properties": { "isin": { "type": "string" }, "amount": money },
@@ -321,6 +321,7 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "limit_percent",
             "unmapped",
             "refresh",
+            "funds_holding_each_other",
         ],
         Tool::Transactions => &[
             "transactions",
@@ -347,6 +348,7 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "unclassified",
             "hedged",
             "consolidated",
+            "funds_holding_each_other",
         ],
         Tool::Performance => &[
             "refresh",
@@ -379,6 +381,7 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "issuer",
             "measured_percent",
             "limit_percent",
+            "funds_holding_each_other",
         ],
         Tool::Calculate => &["op", "of", "result", "unit"],
         Tool::ReadDocument => &[
@@ -458,6 +461,7 @@ pub fn allowed_fields(tool: Tool) -> BTreeSet<&'static str> {
             "tvpi",
             "rate_percent",
             "as_of",
+            "funds_holding_each_other",
         ],
         Tool::Reconcile => &[
             "custodian",

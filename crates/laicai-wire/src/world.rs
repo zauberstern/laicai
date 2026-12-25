@@ -146,7 +146,11 @@ pub struct World {
     /// Issuer names for exposure reports.
     pub issuers: BTreeMap<IssuerId, String>,
     /// Look-through graph: every instrument a cell can hold is a node.
+    /// What a fund in it holds is replaced when the fund files anew.
     pub graph: Graph,
+    /// The day of the filing each fund's holdings are from, where one came
+    /// since the office opened.
+    pub filed: BTreeMap<InstrumentId, u32>,
     /// Units of a client's base currency per unit of another currency.
     pub fx: BTreeMap<(Currency, Currency), Rate>,
     /// How issuers are classified, by dimension: `"country"`, `"sector"`,
@@ -202,6 +206,23 @@ impl World {
             known.price = Money::from_minor(latest, known.price.currency());
         }
         Some(given)
+    }
+
+    /// The display names of `instruments`.
+    pub fn names(&self, instruments: &[InstrumentId]) -> Vec<String> {
+        instruments
+            .iter()
+            .map(|id| {
+                self.instruments
+                    .get(id)
+                    .map_or_else(|| id.to_string(), |i| i.name.clone())
+            })
+            .collect()
+    }
+
+    /// The day `fund` last said what it holds.
+    pub fn filed_on(&self, fund: InstrumentId) -> u32 {
+        self.filed.get(&fund).copied().unwrap_or(self.opened)
     }
 
     /// Finds an instrument by ISIN.
