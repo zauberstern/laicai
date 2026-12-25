@@ -61,3 +61,12 @@ trades into a digest (`src/lib.rs`), and `run.py` stops if two digests
 differ. A trader is given money in each instrument they come to before
 the clock starts. `--writers 4` gives each of four threads its share of the
 instruments, for the engines whose instruments share nothing.
+
+## Two versions of laicai
+
+    python3 ../faster.py compare day.ops main my-branch
+
+races two commits and says how much faster the second is. `../faster.py`
+also judges patches one by one, and `src/bin/same.rs` is how it knows that
+a patch still says what the code said before
+([0042](../../docs/decisions/0042-hot-code-is-rewritten-by-search.md)).
