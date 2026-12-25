@@ -26,6 +26,12 @@ PAIRS = [
     ("laicai-venue x4", "exchange-core latency"),
     ("laicai-venue", "exchange-core base"),
     ("laicai-venue", "exchange-core latency"),
+    ("laicai-floor x4 16k", "exchange-core base"),
+    ("laicai-floor x4 16k", "exchange-core latency"),
+    ("laicai-floor x4", "exchange-core base"),
+    ("laicai-floor x4", "exchange-core latency"),
+    ("laicai-floor", "exchange-core base"),
+    ("laicai-floor", "exchange-core latency"),
 ]
 RESAMPLES = 10_000
 

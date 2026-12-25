@@ -142,6 +142,23 @@ waiting for a reason.
   still fits its page.
 - Left: SIMD parsing. Messages are kilobytes.
 
+**Cache-Conscious Structure Layout** (Chilimbi, Hill & Larus, PLDI 1999) and
+**Weaving Relations for Cache Performance** (Ailamaki et al., VLDB 2001)
+- Took: where the time goes when the instructions do not change, and the
+  cure of the first: put what is touched together into one cache block. A
+  transfer in memory is one line and names its accounts by row number
+  ([0046](../decisions/0046-a-transfer-is-one-cache-line.md)).
+- Left: columns within a page, which is the second. It helps a scan of a
+  few fields; a market writes whole transfers and reads next to none. The
+  pages on disk are by column already.
+
+**Resizable Arrays in Optimal Time and Space** (Brodnik et al., WADS 1999),
+as told in Tarjan & Zwick's *Optimal resizable arrays* (2022)
+- Took: an array that grows by adding blocks and never moves an item, so
+  that a book of ten rows takes the room of sixteen.
+- Left: its bound on wasted space. Our blocks double until they are 4,096
+  rows and stay that size, which finds a row with one shift.
+
 ## The books
 
 **Balancing Coupling in Software Design** (Khononov): crate boundaries

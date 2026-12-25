@@ -51,10 +51,10 @@ ROWS = [
     ("lobster", "lobster", "laicai-orders"),
     ("orderbook-rs", "orderbook-rs", "laicai-orders"),
     ("Matching and settling every trade", None, None),
-    ("laicai market, four writers", "laicai-venue x4", None),
-    ("exchange-core, default", "exchange-core base", "laicai-venue x4"),
-    ("exchange-core, for latency", "exchange-core latency", "laicai-venue x4"),
-    ("laicai market, one writer", "laicai-venue", "exchange-core base"),
+    ("laicai market, four threads", "laicai-floor x4 16k", None),
+    ("exchange-core, default", "exchange-core base", "laicai-floor x4 16k"),
+    ("exchange-core, for latency", "exchange-core latency", "laicai-floor x4 16k"),
+    ("laicai market, one thread", "laicai-floor", "exchange-core base"),
 ]
 
 

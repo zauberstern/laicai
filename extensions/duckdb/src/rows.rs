@@ -131,7 +131,7 @@ impl Table {
             ("postings", Some(history)) => settled(journal, bytes, history),
             ("postings", None) => {
                 let (book, _) = replayed(journal, bytes)?;
-                let mut found: Vec<Posting> = book.postings().copied().collect();
+                let mut found: Vec<Posting> = book.postings().collect();
                 Ok(postings(&mut found, |id| {
                     book.account(id).map(|a| a.ledger)
                 }))

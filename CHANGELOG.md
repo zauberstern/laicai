@@ -15,6 +15,24 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - `laicai shapes --payments <file>` reads payments in order of time and
   prints the shapes each one completes among those before it. `--figures`
   prints whole numbers for every payment instead, to train a model on.
+- The settled market is faster on days of thousands of instruments: 1.25
+  times with four writers and 1.55 with one, over five days, and it holds
+  under half the memory. Four writers are now ahead of `exchange-core` on
+  the two days of 2026 they used to lose, and level with it on one of them
+  when it is configured for latency. With orders taken in rounds of
+  16,384 they are 1.55 times its default configuration and 1.82 times that
+  one, and ahead of both on each of the five days
+  ([benchmarks](docs/BENCHMARKS.md#when-a-day-has-thousands-of-markets)).
+  Over the busiest day of every month from 2022 to 2026 four threads are
+  2.07 times `exchange-core` where they were 1.52, and ahead on all 71
+  days where it was 69. One thread is 0.86 times it, and was 0.41
+  ([benchmarks](docs/BENCHMARKS.md#all-71-days-again)).
+  A transfer is kept in 64 bytes and every one is still there
+  ([0046](docs/decisions/0046-a-transfer-is-one-cache-line.md)).
+- In `laicai-book`, `Book::transfer`, `open_reservations`, `postings` and
+  `postings_of` give values where they gave references, because the book
+  no longer keeps those structs. Reading the whole history of a book in
+  memory takes two to seven times as long as it did.
 - The settled market is about a fifth faster with one writer, on a day of
   orders that the search for the change never saw. What it answers and
   writes is the same to the byte. `scripts/faster.py` is the judge that

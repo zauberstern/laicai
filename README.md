@@ -40,7 +40,7 @@ comparisons**, and SQLite in 72 of 81.
 | **0.9 ms after a crash** | ten million payments in, laicai says what an account holds, running inside your own process with history on disk. SQLite needs 1.4 ms and PostgreSQL 14 seconds |
 | **8, 17 and 33 times sooner** | than SQLite, DuckDB and PostgreSQL to say what a client owns inside their funds, on a quarter of the SEC's real filings |
 | **1.3 times SciPy's pace** | and 2.8 times DuckDB's, looking through every American fund at once, funds that own each other included; 199 million lines checked by a second program, none different |
-| **12 times the next order book, or more** | over each of six real records of Polymarket, Kalshi and Hyperliquid, 424 million orders, and ahead of lobster and orderbook-rs on every one of 268 days and sessions; settling every trade as well, with a writer for each of four cores, it is 1.5 and 1.25 times exchange-core on Polymarket's two exchanges and 1.4 on Hyperliquid's real orders, and level with it or behind on three other records |
+| **12 times the next order book, or more** | over each of six real records of Polymarket, Kalshi and Hyperliquid, 424 million orders, and ahead of lobster and orderbook-rs on every one of 268 days and sessions; settling every trade as well, on four cores, it is **twice as fast as exchange-core** over 71 days of Polymarket and ahead on every one; before its last speed-up it was 1.25 times it on Polymarket's second exchange, 1.4 on Hyperliquid's real orders, and level or behind on three other records |
 | **21 times JaxMARL-HFT's pace** | training a trading agent on recorded markets, on a processor with no graphics card; JaxMARL-HFT is built for graphics cards, and there we have not raced it |
 | **58 µs** | from an agent's question to a signed receipt, at the median, with policy and log entry included |
 | **0 broken promises** | in a thousand simulated offices: 1,212,646 tool calls, 18,475 disk faults |
@@ -366,29 +366,36 @@ month from November 2022 to April 2026, 71 days, 33 million fills, and
 made every engine report exactly those trades, wallet for wallet.
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#every-month-the-dataset-has"><img src="docs/bench/race-market-v1.svg" alt="Orders a second over 55.6 million orders from 71 days. Matching only: laicai's order book 13.6 million, lobster 922 thousand, orderbook-rs 495 thousand. Matching and settling every trade: laicai with four writers 2.1 million, exchange-core 1.4 million, exchange-core configured for latency 1.2 million, laicai with one writer 569 thousand." width="720"></a>
+  <a href="docs/BENCHMARKS.md#all-71-days-again"><img src="docs/bench/race-market-v1.svg" alt="Orders a second over 55.6 million orders from 71 days. Matching only: laicai's order book 10.7 million, lobster 833 thousand, orderbook-rs 416 thousand. Matching and settling every trade: laicai with four threads 2.5 million, exchange-core 1.2 million, exchange-core configured for latency 1.0 million, laicai with one thread 1.0 million." width="720"></a>
 </p>
 
 | Over all 71 days | times as fast | 95% interval | days won |
 |---|---:|---:|---:|
-| The order book alone, against lobster | **14.8** | 13.2 to 18.3 | 71 of 71 |
-| The order book alone, against orderbook-rs | **27.5** | 24.6 to 29.1 | 71 of 71 |
-| Settled, four writers, against exchange-core | **1.52** | 1.33 to 2.02 | 69 of 71 |
-| Settled, one writer, against exchange-core | 0.41 | 0.35 to 0.59 | 57 of 71 |
+| The order book alone, against lobster | **12.9** | 11.4 to 16.3 | 71 of 71 |
+| The order book alone, against orderbook-rs | **25.8** | 24.0 to 27.4 | 71 of 71 |
+| Settled, four threads, against exchange-core | **2.07** | 1.82 to 2.68 | 71 of 71 |
+| Settled, one thread, against exchange-core | 0.86 | 0.73 to 1.22 | 61 of 71 |
 
-The first three hold at p = 1.5e-12 after correction. They are not doing
-the same work either: lobster and orderbook-rs only match, and
+The first three hold at p = 1.9e-12 after correction, and on its worst
+day of the 71 the settled market is still 1.4 times `exchange-core`. They
+are not doing the same work either: lobster and orderbook-rs only match, and
 `exchange-core` keeps balances and no history, where laicai writes every
 transfer of every trade into a double-entry book and keeps it. It was
-level with `exchange-core` on this flow until an order that trades
-[stopped being held before it pays](docs/decisions/0038-an-order-that-trades-pays-directly.md).
+level with `exchange-core` on this flow once. Then an order that trades
+[stopped being held before it pays](docs/decisions/0038-an-order-that-trades-pays-directly.md),
+threads began to
+[take the longest queue](docs/decisions/0043-the-longest-queue-goes-to-the-first-free-thread.md),
+and [a transfer became one cache line](docs/decisions/0046-a-transfer-is-one-cache-line.md),
+which also more than halved the memory: a day of 10.7 million orders is
+held with its whole history in 4.3 GiB, where it took 10.2.
 
 **Then five more records, none of them chosen for it.** Hyperliquid's
 orders as they were sent, Hyperliquid's fills, Kalshi's trades, a
 second party's record of Polymarket and the record of Polymarket's
 second exchange: 197 more days and sessions, 368 million orders, every
 engine held to the same trades. All five are reported, the ones that
-went against it too.
+went against it too. The settled column was measured before the last two of
+those changes and has not been run again.
 
 <p align="center">
   <a href="docs/BENCHMARKS.md#the-orders-as-they-were-sent"><img src="docs/bench/race-market-l4.svg" alt="Orders a second over 66.0 million real orders and cancellations sent to Hyperliquid on two mornings of December 2025. Matching only: laicai's order book 15.9 million, lobster 1.3 million, orderbook-rs 783 thousand. Matching and settling: laicai with four writers 2.7 million, exchange-core 2.0 million, exchange-core configured for latency 1.9 million, laicai with one writer 1.4 million." width="720"></a>
@@ -445,12 +452,14 @@ three runs that time every one of 200,000 calls. With a disk under it, no answer
 record would survive a power cut, and everyone waiting
 [shares one flush](docs/BENCHMARKS.md#many-agents-one-server).
 
-**Where it does not win.** With one writer on one core, the settled
-market does two fifths of what `exchange-core` does over those 71 days,
-and a third on the biggest of them. It wins most of the small days only
-because a Java engine starts cold. And the four writers' lead narrows as
-the days grow: 1.5 times overall, 1.2 on the two largest days, raced
-thirteen times each. On other records of fills the lead is gone: four
+**Where it does not win.** On one core, the settled market does six
+sevenths of what `exchange-core` does over those 71 days, and three
+fifths over the eight days of 2026, which are most of the orders. It wins
+the small days easily only because a Java engine starts cold. And the lead
+on four cores narrows as the days grow: 3.4 times over 2025 and 1.6 over
+those eight days. It still holds twice the memory `exchange-core` does,
+because it keeps the history. On other records of fills, raced before the
+market was last made faster, the lead was gone: four
 writers tie `exchange-core` on Kalshi's large days and on another
 party's fuller record of Polymarket in 2026, and did seven tenths of
 its work on Hyperliquid's own perpetuals, where a few contracts are
