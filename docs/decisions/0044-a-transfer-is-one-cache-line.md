@@ -66,11 +66,10 @@ On 300,000 orders of 12 April, callgrind with a last cache of 8 MB counts
   accounts: `postings` from beginning to end takes 57 to 82 ms where it took
   12, `check` 1.2 s for 0.55, and the balance of every account as of a day
   1.2 s for 0.48. Writing them takes 0.7 s where it took 0.9.
-- **A book that pages its history to disk keeps 48 bytes more for
-  each transfer** until it is written, to spell the accounts out. Without them the
-  thread that writes the pages looked every account up again and took 40%
-  longer. With them it writes about 2% slower than before, with the same
-  longest wait.
+- **A book that pages its history to disk keeps 48 bytes more for each
+  transfer** until it is written, to spell the accounts out. Without them
+  the thread that writes the pages looked every account up again and took
+  40% longer. With them it writes as fast as before.
 - `laicai-book`'s reads give values where they gave references, and that is
   a change for whoever calls them.
 
