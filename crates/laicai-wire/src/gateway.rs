@@ -1662,7 +1662,7 @@ pub fn receipt_json(r: &Receipt, notary: &VerifyingKey) -> Value {
 }
 
 /// Reads a receipt back out of the JSON [`receipt_json`] wrote.
-pub(crate) fn receipt_from(r: &Value) -> Option<Receipt> {
+pub fn receipt_from(r: &Value) -> Option<Receipt> {
     let digest = |v: &Value| v.as_str().and_then(Digest::from_hex);
     let digests = |v: &Value| -> Option<Vec<Digest>> { v.as_array()?.iter().map(digest).collect() };
     let forks = |fresh: &Value| -> Option<Vec<(u8, Digest)>> {

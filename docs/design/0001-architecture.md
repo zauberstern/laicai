@@ -376,6 +376,41 @@ tools are shown only while their definitions match the ones a person
 approved
 ([0014](../decisions/0014-other-peoples-tools-are-pinned-before-they-are-shown.md)).
 
+### gate: debts that run in loops
+
+If A owes B, B owes C and C owes A, the smallest of the three debts can be
+taken off all of them and nobody is worse off or has paid anything.
+`laicai net` finds the most that can be cancelled that way in a whole
+circle of parties, proposes it, and books it once a person has approved
+it. A circle is one cell and one currency, for the reason a venue is.
+
+The question is a maximum circulation: every debt is an arc, and what is
+cancelled has to flow in loops. `netting::clear` turns it round and looks
+for the least that has to be *left*, which is a cheapest flow from those
+who owe more than they are owed to those of whom the opposite is true. It
+is Ford and Fulkerson's primal-dual method, on a graph that is first cut
+down to its strongly connected parts, because a debt on no loop is never
+cancelled. The answer comes with a level for every party, which is the
+dual solution of the linear programme, and `netting::verify` reads those
+levels in one pass over the debts and believes nobody. The search can be
+replaced by any other without anything here having to be trusted again.
+
+A debt that is open is an open reservation, from what its debtor owes to
+what its creditor is owed, as an order is in the market
+([0033](../decisions/0033-an-open-order-is-an-open-reservation.md)). A
+clearing settles as much of each reservation as is cancelled, reserves
+the rest again under the same number, and then sets off, for every party,
+what it is let off against what it lets others off. The accounts are
+flagged so that neither side can be set off for more than was settled
+there. So the book refuses an unfair clearing by itself, and after a fair
+one both sides of every party stand at nought.
+
+All of this is in `gate` and not in a crate of its own because it is a
+kind of booking: an agent proposes it, the policy is asked, a person
+approves it, and the chart of accounts is `gate`'s. Who proposed and who
+approved is in the signed log and not in the book, and the log comes
+first ([0016](../decisions/0016-the-log-is-the-commit-record.md)).
+
 ### market: an order book that is nothing but reservations
 
 `laicai market` lets several traders buy and sell one instrument for one
@@ -481,6 +516,13 @@ why that was chosen and what the other choice is.
   own change. So are fees, orders that lapse at a time, more than one
   instrument in a venue, and syncing many orders with one flush: today
   every order is its own flush.
+- **Debts paid some other way, netting behind the server, and netting in
+  the simulator.** A debt in a circle gets smaller only by a clearing:
+  there is no way yet to say that one was paid by bank transfer, so a
+  circle should be given only debts that are still open. `laicai net` runs
+  from the command line, and an agent has no tool for it yet. Cash that a
+  clearing needs is booked as paid when it is approved; laicai does not
+  see the money arrive.
 - **A vote on who takes the bookings.** Since
   [0039](../decisions/0039-kept-means-on-enough-machines.md) a record
   can be held by enough machines before it is answered, and what is

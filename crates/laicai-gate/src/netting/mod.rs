@@ -4,9 +4,12 @@
 //! nobody needs ten to be rid of all three debts. In a larger circle nobody
 //! can see the loops, but there is a most that can be cancelled this way,
 //! and [`clear`] finds it. [`verify`] checks an answer without trusting
-//! whoever found it.
+//! whoever found it. [`circle`]
+//! keeps the debts in a book and books a clearing there once a person has
+//! approved it.
 
 mod certificate;
+pub mod circle;
 mod flow;
 mod loops;
 

@@ -114,6 +114,38 @@ decline. `pay_to` takes
 IBANs; a holding paid by account and routing number has none to list,
 and its calls always take two.
 
+## Debts that run in loops
+
+A circle is a list of parties, and a file of what they owe each other:
+
+```sh
+CIRCLE="--circle examples/circle.json --journal circle.journal --archive circle.archive"
+AGENT=$(laicai token --cell 12 --tools propose_booking)
+laicai net $CIRCLE --debts examples/circle-debts.jsonl --propose --token $AGENT
+```
+
+The answer says how much can be cancelled with nobody paying anything.
+Add `--cash 3=1000.00` if party 3 would bring up to that much: it is asked
+for no more than makes the clearing larger. Nothing has moved yet. Whoever
+is to decide reads what it means for each party, and decides:
+
+```sh
+laicai net $CIRCLE --look 1
+MARA=$(laicai token --cell 12 --reviewer mara)
+laicai net $CIRCLE --approve 1 --date 2026-12-25 --token $MARA
+```
+
+`--decline 1` turns it down. If debts were added in between, it has to be
+proposed again. Afterwards `--look 1 --party 2` gives party 2 its
+statement with a receipt, and `--show` says what is still owed. Taking in
+the same file of debts twice does nothing the second time. If a clearing
+needs cash, approve it when the cash is there: it is booked as paid.
+
+The archive is a signed log like any other, for `laicai verify-log` and
+`laicai read-log`. Keep it and the journal together: once there has been a
+clearing, neither is taken without the other. Run one `laicai net` at a
+time on them, as with any journal.
+
 ## Other vendors' servers
 
 Other servers your agent uses can sit behind the same log:

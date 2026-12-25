@@ -27,7 +27,7 @@
 use super::{Debt, Purse, Unfit};
 
 /// What a clearing does, and why it cannot be bettered.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Clearing {
     /// How much of each debt is cancelled, in the order they were given.
     pub cleared: Vec<u64>,
@@ -40,7 +40,7 @@ pub struct Clearing {
 }
 
 /// A level for every party, which is a proof that no more can be cancelled.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Certificate {
     /// By party.
     pub levels: Vec<i64>,

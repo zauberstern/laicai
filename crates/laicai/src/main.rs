@@ -20,6 +20,7 @@
 //! laicai follow --to <directory>    keep a checked copy of a journal and archive
 //! laicai recheck <pack> --trust <file>     work a net asset value out again
 //! laicai proxy --pins <file> -- <server>   stand in front of another MCP server
+//! laicai net --circle <file>        cancel debts that run in loops
 //! ```
 //!
 //! Arguments are parsed by hand: a dozen subcommands do not need a framework,
@@ -54,6 +55,7 @@ mod inbox;
 mod listen;
 mod load;
 mod market;
+mod net;
 mod past;
 mod proxy;
 mod read;
@@ -104,6 +106,11 @@ usage:
   laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] [--agent <name>] -- <server command>
   laicai market --venue <file> --journal <path> [--orders <file>] [--date <yyyy-mm-dd>] [--book]
                orders are read one JSON object to a line, from the file or from standard input
+  laicai net --circle <file> --journal <path> --archive <path> [--debts <file>] [--show]
+               [--propose --token <capability> [--cash <party>=<amount>,...]]
+               [--look <n> [--party <id>]]
+               [--approve <n> --date <yyyy-mm-dd> | --decline <n>, --token <reviewer's>] [--revoked <file>]
+               debts are read one JSON object to a line; a clearing is booked whole or not at all
 
 capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
 serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
@@ -144,6 +151,7 @@ fn main() -> ExitCode {
         Some("recheck") => recheck::run(&args[1..]),
         Some("proxy") => proxy::run(&args[1..]),
         Some("market") => market::run(&args[1..]),
+        Some("net") => net::run(&args[1..]),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");
             Ok(())

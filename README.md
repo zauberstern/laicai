@@ -234,9 +234,11 @@ Nine crates, each named for what it does in that picture, a tenth,
 `laicai-proof`, that stands outside it to check the result, and an
 eleventh, `laicai-market`, that lets traders in one venue buy and sell
 against the same book (`laicai market --venue examples/venue.json
---journal <path> --orders examples/venue-orders.jsonl --book`). The file
-opens in [draw.io](https://www.drawio.com) if you would like to move
-the furniture.
+--journal <path> --orders examples/venue-orders.jsonl --book`). `laicai
+net` cancels debts that run in loops, with a proof that no more could be
+cancelled and a person who approves it
+([how](docs/RUNNING.md#debts-that-run-in-loops)). The file opens in
+[draw.io](https://www.drawio.com) if you would like to move the furniture.
 
 The reasoning (five architectures considered, why this one, what was
 borrowed from whom) lives in [`docs/design/0001-architecture.md`](docs/design/0001-architecture.md).

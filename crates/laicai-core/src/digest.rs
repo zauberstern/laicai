@@ -57,6 +57,8 @@ pub enum Domain {
     ReservedLegs,
     /// A stretch of an archive, as its notary wrote or last audited it.
     Archive,
+    /// A proposal to cancel debts around loops.
+    Netting,
 }
 
 impl Domain {
@@ -81,10 +83,11 @@ impl Domain {
             Domain::SealFreshNode => "laicai 2026 seal freshness node v2",
             Domain::ReservedLegs => "laicai 2026 reserved legs v1",
             Domain::Archive => "laicai 2026 archive v1",
+            Domain::Netting => "laicai 2026 netting v1",
         }
     }
 
-    const ALL: [Domain; 19] = [
+    const ALL: [Domain; 20] = [
         Domain::SealLeaf,
         Domain::SealNode,
         Domain::SealFresh,
@@ -104,6 +107,7 @@ impl Domain {
         Domain::SealFreshNode,
         Domain::ReservedLegs,
         Domain::Archive,
+        Domain::Netting,
     ];
 
     /// Starts an incremental hash in this domain.
@@ -112,7 +116,7 @@ impl Domain {
     /// than hashing a tree node does. The derived hashers are made once and
     /// copied from then on.
     pub fn hasher(self) -> blake3::Hasher {
-        static READY: OnceLock<[blake3::Hasher; 19]> = OnceLock::new();
+        static READY: OnceLock<[blake3::Hasher; 20]> = OnceLock::new();
         READY.get_or_init(|| Domain::ALL.map(|d| blake3::Hasher::new_derive_key(d.context())))
             [self as usize]
             .clone()

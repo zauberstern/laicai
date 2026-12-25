@@ -1108,6 +1108,70 @@ where it stands, and nothing after it runs.
 `a_venue_where_nobody_brings_anything_is_not_opened`,
 `nothing_is_dated_before_the_venue_opened`
 
+## Debts around loops
+
+`laicai net` keeps who owes whom among the parties of a circle and
+cancels debts that run in loops. The simulator does not drive it yet, so
+none of these is starred; they are held by random circles, by a search
+that tries every amount, and by a journal cut where a crash would cut it.
+
+**C1. A clearing is fair.** Nobody's net position moves, except by the
+cash they bring or are paid. No debt is cancelled beyond its amount, and
+no cash is taken beyond what was offered.
+`gate`: `clearing_any_circle_moves_nobody`,
+`an_answer_that_was_touched_is_not_believed`,
+`cash_goes_in_at_one_end_and_out_at_the_other` ·
+`laicai`: `cash_is_taken_up_to_what_was_offered`
+
+**C2. A clearing cancels the most there is to cancel, with the least cash
+that does it, and carries the proof.** The proof is a level for every
+party. A checker that shares no code with the search reads it in one pass
+over the debts, once when a clearing is proposed and again when it is
+approved, and refuses a clearing whose proof does not hold.
+`gate`: `nothing_better_can_be_found_by_trying_everything`,
+`a_false_proof_is_not_believed`,
+`a_proposal_that_was_tampered_with_is_not_approved`
+
+**C3. A clearing is booked whole or not at all, and once.** It is one
+linked chain, and one too long for a frame of the journal is not
+proposed. A chain that lets a party off more than it lets others off, with
+no cash for the difference, is refused by the book itself.
+`gate`: `every_leg_missing_or_changed_refuses_all_of_it`,
+`no_clearing_is_booked_twice`,
+`the_longest_clearing_fits_the_journal_and_one_longer_is_not_proposed`
+
+**C4. An open debt is one open reservation in the book, and is written
+down nowhere else.** What a clearing leaves of a debt keeps its number and
+its date. A debt's number is used once.
+`gate`: `a_clearing_is_booked_whole_and_the_rest_stays_owed`,
+`a_debt_has_one_number_and_one_story`,
+`a_reservation_that_is_no_debt_is_noticed` ·
+`laicai`: `a_file_of_debts_is_taken_whole_and_once`
+
+**C5. A person approves a clearing, and not one they proposed.** They
+approve it for the debts it was worked out from: if any debt has changed
+since, it has to be proposed again.
+`gate`: `an_agent_proposes_and_a_person_approves`,
+`a_proposal_is_for_the_debts_it_was_made_of` ·
+`laicai`: `only_a_person_approves_and_only_with_a_good_token`,
+`a_person_does_not_approve_their_own_proposal`,
+`an_outdated_or_decided_proposal_is_not_booked`
+
+**C6. An approval is on the signed log before its clearing is in the
+journal, and is carried out after a crash.** A journal with a clearing
+that the log has no approval of is refused.
+`laicai`: `a_run_that_died_after_the_approval_is_finished_by_the_next`,
+`a_journal_and_an_archive_that_do_not_belong_together_are_refused`,
+`an_edited_archive_is_refused`
+
+**C7. Every party a clearing touches gets a statement of its own debts,
+with a receipt.** The statement says which debts got smaller and what the
+party is worth in the circle before and after. The notary's key is enough
+to check the receipt, and it shows nothing of what others owe but how many
+entries the log has.
+`laicai`: `a_statement_has_a_receipt_from_the_notary`,
+`debts_from_a_file_are_cleared_when_a_person_says_so`
+
 ## Determinism
 
 **X1. A seed is a complete description of a run.**
