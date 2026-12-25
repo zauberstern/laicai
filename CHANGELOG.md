@@ -6,6 +6,14 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- `laicai gym` is a training ground for trading agents: many games at
+  once among the orders of a recorded day, in the market's own order
+  book, with every trade and fee of an agent booked. `gym build` makes
+  a day from a file of rows, `gym serve` plays over standard input and
+  output, with `--record` so that it survives being killed, and `gym
+  check` plays a record again. `extensions/gym` is the Python side:
+  two tasks and a benchmark of twenty unseen days, PPO, and
+  environments for Gymnasium and OpenEnv; `make gym` checks it.
 - `extensions/duckdb` is a DuckDB extension that reads a journal, and
   the settled history beside it, where they lie: `laicai.journal`,
   `laicai.accounts`, `laicai.transfers` and `laicai.postings` are

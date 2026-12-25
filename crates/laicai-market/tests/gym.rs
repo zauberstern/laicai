@@ -1,0 +1,916 @@
+//! The training ground: recorded days, and agents among their orders.
+
+use std::collections::BTreeMap;
+
+use laicai_market::Side;
+use laicai_market::gym::rebuild::{Row, RowsError, Says, Source, read, rebuild};
+use laicai_market::gym::{
+    ACTION, Act, Day, DayError, Fee, Game, GameError, Hall, Listing, Moved, Pace, Rules, Start,
+    fields,
+};
+use proptest::prelude::*;
+
+const NOTHING: [i64; ACTION] = [0; ACTION];
+
+fn rest(at: u32, slot: u32, side: Side, price: u32, quantity: u32) -> Moved {
+    let act = Act::Rest {
+        slot,
+        side,
+        price,
+        quantity,
+    };
+    Moved { at, act }
+}
+
+fn take(at: u32, side: Side, price: u32, quantity: u32) -> Moved {
+    let act = Act::Take {
+        side,
+        price,
+        quantity,
+    };
+    Moved { at, act }
+}
+
+fn gone(at: u32, slot: u32) -> Moved {
+    let act = Act::Gone { slot };
+    Moved { at, act }
+}
+
+fn day_of(acts: Vec<Moved>) -> Day {
+    let slots = acts.iter().map(|m| match m.act {
+        Act::Rest { slot, .. } | Act::Gone { slot } => slot + 1,
+        Act::Take { .. } => 0,
+    });
+    let listing = Listing {
+        name: 7,
+        base: 1_000_000,
+        opens: 100,
+        closes: 100_000,
+        slots: slots.max().unwrap_or(0),
+        acts,
+    };
+    Day::new(1000, 10, vec![listing]).unwrap()
+}
+
+/// 500 bid for 300 in two orders, 490 for 50; 520 offered for 200, 530 for
+/// 80. Then, in the second second, things happen.
+fn quiet_day() -> Day {
+    day_of(vec![
+        rest(0, 0, Side::Buy, 500, 100),
+        rest(1, 1, Side::Buy, 500, 200),
+        rest(2, 2, Side::Buy, 490, 50),
+        rest(3, 3, Side::Sell, 520, 200),
+        rest(4, 4, Side::Sell, 530, 80),
+        gone(1500, 0),
+        take(2500, Side::Sell, 500, 250),
+        gone(2500, 1),
+        rest(3500, 1, Side::Buy, 500, 10),
+    ])
+}
+
+fn rules(steps: u32) -> Rules {
+    Rules {
+        agents: 1,
+        pace: Pace::Millis(1000),
+        steps,
+        depth: 3,
+        hold: 1000,
+        fee: Fee {
+            taker: 70_000,
+            maker: 0,
+            curved: true,
+        },
+    }
+}
+
+fn start(at: u32, goals: Vec<i64>) -> Start {
+    Start {
+        listing: 0,
+        at,
+        seed: 1,
+        goals,
+    }
+}
+
+fn seen(day: &Day, game: &Game, agent: usize, name: &str) -> i64 {
+    let mut out = Vec::new();
+    game.see(day, &mut out);
+    let names = fields(game.rules().depth);
+    let column = names.iter().position(|n| n == name).unwrap();
+    out[agent * names.len() + column]
+}
+
+fn levels<'a>(orders: impl Iterator<Item = &'a laicai_market::Order>) -> BTreeMap<u64, u64> {
+    let mut levels = BTreeMap::new();
+    for o in orders {
+        *levels.entry(o.price).or_default() += o.quantity;
+    }
+    levels
+}
+
+/// Who waits, without the numbers the book gave them.
+fn queue(orders: &laicai_market::Orders) -> Vec<(u64, Side, u64, u64)> {
+    [Side::Buy, Side::Sell]
+        .into_iter()
+        .flat_map(|side| orders.waiting(side))
+        .map(|o| (o.party, o.side, o.price, o.quantity))
+        .collect()
+}
+
+#[test]
+fn an_agent_waits_its_turn_and_is_told_how_long() {
+    let day = quiet_day();
+    let mut game = Game::new(&day, rules(4), start(1000, vec![0])).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid0_size"), 300);
+    // 40 at the best bid, behind 300.
+    game.step(&day, &[0, 40, 0, 0, 0]).unwrap();
+    // The first order ahead, of 100, was cancelled in that second.
+    assert_eq!(seen(&day, &game, 0, "bid_ahead"), 200);
+    assert_eq!(seen(&day, &game, 0, "bid_price"), 500);
+    // 250 are sold into the bid: 200 to the one ahead and 40 to the agent.
+    // The last 10 find nobody at that price.
+    game.step(&day, &[0, 40, 0, 0, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bought"), 40);
+    assert_eq!(seen(&day, &game, 0, "position"), 40);
+    assert_eq!(seen(&day, &game, 0, "all_sold"), 240);
+    assert_eq!(seen(&day, &game, 0, "bid_left"), 0);
+    assert_eq!(seen(&day, &game, 0, "cash"), -40 * 500);
+    assert_eq!(seen(&day, &game, 0, "fees"), 0, "waiting costs nothing");
+    game.check().unwrap();
+}
+
+#[test]
+fn an_order_left_where_it_is_keeps_its_place_and_one_that_moves_loses_it() {
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 500, 100),
+        rest(1, 1, Side::Sell, 520, 100),
+        rest(1200, 2, Side::Buy, 500, 70),
+    ]);
+    let mut game = Game::new(&day, rules(9), start(1000, vec![0])).unwrap();
+    game.step(&day, &[0, 40, 0, 0, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid_ahead"), 100);
+    // More of it: what was there stays, the rest goes to the back.
+    game.step(&day, &[0, 60, 0, 0, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid_ahead"), 100);
+    assert_eq!(seen(&day, &game, 0, "bid_left"), 60);
+    // Less of it: the back goes.
+    game.step(&day, &[0, 40, 0, 0, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid_ahead"), 100);
+    assert_eq!(seen(&day, &game, 0, "bid_left"), 40);
+    // Away and back again: behind the one that came meanwhile.
+    game.step(&day, &[-1, 40, 0, 0, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid_price"), 490);
+    game.step(&day, &[0, 40, 0, 0, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid_ahead"), 170);
+}
+
+#[test]
+fn prices_are_counted_from_the_best_of_the_others() {
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 500, 100),
+        rest(1, 1, Side::Sell, 520, 100),
+    ]);
+    let mut game = Game::new(&day, rules(9), start(1000, vec![0])).unwrap();
+    game.step(&day, &[1, 10, 0, 10, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid_price"), 510);
+    assert_eq!(seen(&day, &game, 0, "ask_price"), 520);
+    // The same again is the same price, not one better than its own.
+    game.step(&day, &[1, 10, 0, 10, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid_price"), 510);
+    // Far too good, and not to trade: one tick from the other side.
+    game.step(&day, &[50, 10, 0, 0, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid_price"), 510);
+    assert_eq!(seen(&day, &game, 0, "bought"), 0);
+    // Far behind: never below the first tick.
+    game.step(&day, &[-500, 10, -500, 10, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid_price"), 10);
+    assert_eq!(seen(&day, &game, 0, "ask_price"), 990);
+    game.check().unwrap();
+}
+
+#[test]
+fn an_agent_that_moves_up_does_not_meet_its_own_order() {
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 400, 100),
+        rest(1, 1, Side::Sell, 600, 100),
+    ]);
+    let mut game = Game::new(&day, rules(9), start(1000, vec![0])).unwrap();
+    // Offers at 500, far inside; then bids at 550 and offers at 590.
+    game.step(&day, &[0, 0, 10, 10, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "ask_price"), 500);
+    game.step(&day, &[15, 10, 1, 10, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid_price"), 550);
+    assert_eq!(seen(&day, &game, 0, "bid_left"), 10);
+    assert_eq!(seen(&day, &game, 0, "ask_price"), 590);
+}
+
+#[test]
+fn a_taker_pays_the_price_and_the_fee_and_both_are_in_the_book() {
+    let day = quiet_day();
+    let mut game = Game::new(&day, rules(3), start(1000, vec![0])).unwrap();
+    // Up to 530: 200 at 520 and 50 at 530.
+    game.step(&day, &[3, 250, 0, 0, 1]).unwrap();
+    let paid = 200 * 520 + 50 * 530;
+    // 7% of size x price x (1 - price), each trade rounded up.
+    let fee = (200 * 520 * 480 * 70_000_i64 + 999_999_999) / 1_000_000_000
+        + (50 * 530 * 470 * 70_000_i64 + 999_999_999) / 1_000_000_000;
+    assert_eq!(seen(&day, &game, 0, "bought"), 250);
+    assert_eq!(seen(&day, &game, 0, "fees"), fee);
+    assert_eq!(seen(&day, &game, 0, "cash"), -paid - fee);
+    // The middle is now between 500 and 530.
+    assert_eq!(seen(&day, &game, 0, "middle"), 1030);
+    assert_eq!(
+        seen(&day, &game, 0, "worth"),
+        2 * (-paid - fee) + 250 * 1030
+    );
+    // Selling some of it again is told as sold and not as bought.
+    game.step(&day, &[0, 0, 3, 100, 1]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bought"), 0);
+    assert_eq!(seen(&day, &game, 0, "sold"), 100);
+    assert_eq!(seen(&day, &game, 0, "position"), 150);
+    game.check().unwrap();
+}
+
+#[test]
+fn a_flat_fee_is_a_part_of_what_is_paid_and_a_maker_can_owe_one() {
+    let day = quiet_day();
+    let flat = Rules {
+        fee: Fee {
+            taker: 1000,
+            maker: 500,
+            curved: false,
+        },
+        ..rules(3)
+    };
+    let mut game = Game::new(&day, flat, start(1000, vec![0])).unwrap();
+    game.step(&day, &[2, 10, 0, 0, 1]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "fees"), 6, "5.2 rounded up");
+    // Waits at the new best bid and is sold 30 there in the second after.
+    game.step(&day, &[1, 30, 0, 0, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bought"), 30);
+    assert_eq!(seen(&day, &game, 0, "fees"), 6 + 8, "7.65 rounded up");
+    game.check().unwrap();
+}
+
+#[test]
+fn at_the_end_everything_is_closed_in_the_book_and_the_score_is_cash() {
+    let day = quiet_day();
+    let mut game = Game::new(&day, rules(2), start(1000, vec![-60])).unwrap();
+    assert_eq!(seen(&day, &game, 0, "worth"), 0);
+    game.step(&day, &NOTHING).unwrap();
+    assert!(!game.over());
+    game.step(&day, &[-1, 30, -1, 30, 0]).unwrap();
+    assert!(game.over());
+    assert_eq!(seen(&day, &game, 0, "left"), 0);
+    // After the seller's 250, what is left of the bids is 50 at 490. That
+    // is what there is to sell to; 10 are left over and worth nothing.
+    assert_eq!(seen(&day, &game, 0, "position"), -50);
+    assert_eq!(seen(&day, &game, 0, "bid_left"), 0);
+    assert_eq!(seen(&day, &game, 0, "ask_left"), 0);
+    let fee = seen(&day, &game, 0, "fees");
+    assert!(fee > 0);
+    let cash = 50 * 490 - fee;
+    assert_eq!(seen(&day, &game, 0, "cash"), cash);
+    // Against selling all 60 at the first middle price, 510.
+    assert_eq!(game.scores(), vec![2 * cash - 60 * 1020]);
+    game.check().unwrap();
+    assert_eq!(game.step(&day, &NOTHING), Err(GameError::Over));
+}
+
+#[test]
+fn what_could_not_be_bought_costs_the_most_there_is() {
+    let day = quiet_day();
+    let mut game = Game::new(&day, rules(1), start(1000, vec![300])).unwrap();
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(
+        seen(&day, &game, 0, "position"),
+        280,
+        "all that was offered"
+    );
+    let cash = seen(&day, &game, 0, "cash");
+    assert_eq!(game.scores(), vec![2 * cash - 20 * 2000 + 300 * 1020]);
+
+    // A flat fee is owed at the top price too: 7 in 100 of 1000 for 20.
+    let flat = Rules {
+        fee: Fee {
+            taker: 70_000,
+            maker: 0,
+            curved: false,
+        },
+        ..rules(1)
+    };
+    let mut game = Game::new(&day, flat, start(1000, vec![300])).unwrap();
+    game.step(&day, &NOTHING).unwrap();
+    let cash = seen(&day, &game, 0, "cash");
+    assert_eq!(game.scores(), vec![2 * cash - 20 * 2140 + 300 * 1020]);
+}
+
+#[test]
+fn an_agent_holds_no_more_than_the_rules_let_it() {
+    let day = quiet_day();
+    let tight = Rules {
+        hold: 30,
+        ..rules(3)
+    };
+    let mut game = Game::new(&day, tight, start(1000, vec![0])).unwrap();
+    game.step(&day, &[5, 500, 0, 0, 1]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "position"), 30);
+    game.step(&day, &[5, 500, 5, 500, 1]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "position"), -30);
+    // With a goal, it may go as far beyond the goal as beyond nothing.
+    let mut game = Game::new(&day, tight, start(1000, vec![100])).unwrap();
+    game.step(&day, &[5, 500, 0, 0, 1]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "position"), 130);
+    assert_eq!(seen(&day, &game, 0, "refused"), 0);
+}
+
+#[test]
+fn when_an_agent_was_met_first_the_order_it_stood_before_still_goes() {
+    // The record: 100 wait at 500, somebody sells 100 there, they are gone.
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 500, 100),
+        rest(1, 1, Side::Sell, 520, 100),
+        take(1500, Side::Sell, 500, 100),
+        gone(1500, 0),
+    ]);
+    let mut game = Game::new(&day, rules(2), start(1000, vec![0])).unwrap();
+    game.step(&day, &[1, 100, 0, 0, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bought"), 100);
+    assert_eq!(seen(&day, &game, 0, "bid0_price"), 0, "nobody bids now");
+}
+
+#[test]
+fn a_step_can_be_a_number_of_acts() {
+    let day = quiet_day();
+    let paced = Rules {
+        pace: Pace::Acts(2),
+        ..rules(2)
+    };
+    let mut game = Game::new(&day, paced, start(1000, vec![0])).unwrap();
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(seen(&day, &game, 0, "all_sold"), 200);
+    assert_eq!(seen(&day, &game, 0, "closes_in"), 100_000 - 2500);
+}
+
+#[test]
+fn an_agent_that_has_lost_money_may_still_go_as_far_as_the_rules_say() {
+    // It buys all it may at 950 and has to sell it at 50, again and again.
+    // Each round costs more than nine tenths of what its largest position
+    // is worth at the cap.
+    let acts = (0..4u32)
+        .flat_map(|i| {
+            let (at, slot) = (100 + 2000 * i, 2 * i);
+            [
+                rest(at, slot, Side::Sell, 950, 100),
+                gone(at + 500, slot),
+                rest(at + 1000, slot + 1, Side::Buy, 50, 200),
+                gone(at + 1500, slot + 1),
+            ]
+        })
+        .collect();
+    let day = day_of(acts);
+    let own = Rules {
+        hold: 100,
+        ..rules(8)
+    };
+    let mut game = Game::new(&day, own, start(200, vec![0])).unwrap();
+    let mut held = Vec::new();
+    for step in 0..8 {
+        // Offers wait at 200, 2200 and so on; bids a second later.
+        let to = if step % 2 == 0 {
+            [5, 100, 0, 0, 1]
+        } else {
+            [0, 0, 5, 200, 1]
+        };
+        game.step(&day, &to).unwrap();
+        held.push(seen(&day, &game, 0, "position"));
+    }
+    assert_eq!(held[0], 100);
+    assert!(held[1..7].contains(&-100), "{held:?}");
+    assert!(seen(&day, &game, 0, "cash") < -100 * 1000, "{held:?}");
+    assert_eq!(seen(&day, &game, 0, "refused"), 0);
+}
+
+#[test]
+fn an_agents_two_orders_give_way_to_each_other_alike() {
+    let day = quiet_day();
+    let quotes = |game: &Game| ["bid_price", "ask_price"].map(|name| seen(&day, game, 0, name));
+    let mut game = Game::new(&day, rules(2), start(1000, vec![0])).unwrap();
+    // 500 and 520: one better each would be 510 twice, and neither is there.
+    game.step(&day, &[1, 10, 1, 10, 0]).unwrap();
+    assert_eq!(quotes(&game), [500, 520]);
+    assert_eq!(seen(&day, &game, 0, "refused"), 0);
+    // One side alone has nothing to give way to.
+    let mut game = Game::new(&day, rules(2), start(1000, vec![0])).unwrap();
+    game.step(&day, &[1, 10, 0, 10, 0]).unwrap();
+    assert_eq!(quotes(&game), [510, 520]);
+
+    // A wide spread, and two orders far past each other.
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 20, 100),
+        rest(0, 1, Side::Sell, 100, 100),
+    ]);
+    let mut game = Game::new(&day, rules(2), start(1000, vec![0])).unwrap();
+    game.step(&day, &[6, 10, 6, 10, 0]).unwrap();
+    // 80 and 40 are three steps of two too close: 60 and 60 would meet.
+    assert_eq!(quotes(&game), [50, 70]);
+}
+
+#[test]
+fn a_recorded_order_meets_as_many_as_it_met() {
+    // More orders than one order may meet, and one taker of them all.
+    let many = 1500u32;
+    let mut acts: Vec<Moved> = (0..many)
+        .map(|slot| rest(0, slot, Side::Buy, 500, 1))
+        .collect();
+    acts.push(take(2500, Side::Sell, 500, many));
+    let day = day_of(acts);
+    let mut game = Game::new(&day, rules(2), start(1000, vec![0])).unwrap();
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid0_size"), 1500);
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(seen(&day, &game, 0, "all_sold"), 1500);
+    assert_eq!(seen(&day, &game, 0, "bid0_size"), 0);
+}
+
+#[test]
+fn what_is_left_of_a_recorded_order_that_met_very_many_still_waits() {
+    let mut acts: Vec<Moved> = (0..1001)
+        .map(|slot| rest(0, slot, Side::Sell, 500, 1))
+        .collect();
+    acts.push(rest(1500, 1001, Side::Buy, 500, 5000));
+    acts.push(gone(2500, 1001));
+    let day = day_of(acts);
+    let mut game = Game::new(&day, rules(2), start(1000, vec![0])).unwrap();
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid0_size"), 3999);
+    assert_eq!(seen(&day, &game, 0, "ask0_size"), 0);
+    let tape = day.tape(0, 2000).unwrap();
+    let sizes = |orders: &laicai_market::Orders| levels(orders.waiting(Side::Buy));
+    assert_eq!(sizes(game.venue().orders()), sizes(&tape.orders));
+    // And it goes when the recording says it went.
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid0_size"), 0);
+}
+
+#[test]
+fn a_game_that_cannot_be_is_not_opened() {
+    let day = quiet_day();
+    let none = |r: Rules, s: Start| Game::new(&day, r, s).unwrap_err();
+    let good = rules(2);
+    for bad in [
+        Rules { agents: 0, ..good },
+        Rules { steps: 0, ..good },
+        Rules { depth: 0, ..good },
+        Rules {
+            pace: Pace::Millis(0),
+            ..good
+        },
+        Rules {
+            fee: Fee {
+                taker: 1_000_001,
+                ..good.fee
+            },
+            ..good
+        },
+    ] {
+        assert_eq!(none(bad, start(1000, vec![0])), GameError::Rules);
+    }
+    assert_eq!(none(good, start(1000, vec![])), GameError::Start);
+    assert_eq!(none(good, start(1000, vec![0, 0])), GameError::Start);
+    assert_eq!(none(good, start(100_001, vec![0])), GameError::Start);
+    assert_eq!(none(good, start(1000, vec![i64::MIN])), GameError::Start);
+    let elsewhere = Start {
+        listing: 1,
+        ..start(1000, vec![0])
+    };
+    assert_eq!(none(good, elsewhere), GameError::Start);
+    let mut game = Game::new(&day, good, start(1000, vec![0])).unwrap();
+    for bad in [
+        &[0, 1, 0, 1][..],
+        &[0, -1, 0, 0, 0],
+        &[0, 0, 0, 0, 2],
+        &[0; 10],
+    ] {
+        assert_eq!(game.step(&day, bad), Err(GameError::Move));
+    }
+}
+
+#[test]
+fn a_days_file_is_the_day_and_a_damaged_one_is_none() {
+    let day = quiet_day();
+    let bytes = day.to_bytes();
+    let again = Day::from_bytes(&bytes).unwrap();
+    assert_eq!(again.listings(), day.listings());
+    assert_eq!((again.cap(), again.tick()), (1000, 10));
+    assert_eq!(again.digest(), day.digest());
+    for at in 0..bytes.len() {
+        let mut bad = bytes.clone();
+        bad[at] ^= 1;
+        assert!(Day::from_bytes(&bad).is_err(), "byte {at}");
+        assert!(Day::from_bytes(&bytes[..at]).is_err(), "cut at {at}");
+    }
+}
+
+#[test]
+fn a_day_that_makes_no_sense_is_none() {
+    let bad = |acts: Vec<Moved>| {
+        let listing = Listing {
+            name: 1,
+            base: 0,
+            opens: 0,
+            closes: 10,
+            slots: 2,
+            acts,
+        };
+        Day::new(1000, 10, vec![listing]).map(|_| ())
+    };
+    // Two slots, so two acts.
+    let first = rest(0, 0, Side::Buy, 5, 1);
+    let bad_after = |act| bad(vec![first, act]);
+    assert_eq!(bad_after(rest(0, 1, Side::Buy, 999, 1)), Ok(()));
+    let wrong = Err(DayError::Listing(0));
+    assert_eq!(bad(vec![first]), wrong, "more slots than acts");
+    assert_eq!(bad_after(rest(0, 2, Side::Buy, 999, 1)), wrong);
+    assert_eq!(bad_after(rest(0, 1, Side::Buy, 1000, 1)), wrong);
+    assert_eq!(bad_after(rest(0, 1, Side::Buy, 0, 1)), wrong);
+    assert_eq!(bad_after(rest(0, 1, Side::Buy, 5, 0)), wrong);
+    assert_eq!(bad_after(take(0, Side::Buy, 5, 0)), wrong);
+    assert_eq!(bad_after(take(0, Side::Buy, 1000, 1)), wrong);
+    assert_eq!(bad_after(gone(0, 2)), wrong);
+    assert_eq!(bad(vec![gone(1, 1), gone(0, 1)]), wrong);
+    assert_eq!(Day::new(10, 10, vec![]).map(|_| ()), Err(DayError::NotADay));
+    // 65,536 of the largest orders are more than the parties can pay for.
+    let large = |n: u32| {
+        let acts = (0..n)
+            .map(|slot| rest(0, slot, Side::Buy, u32::MAX - 1, u32::MAX))
+            .collect();
+        let listing = Listing {
+            name: 1,
+            base: 0,
+            opens: 0,
+            closes: 10,
+            slots: n,
+            acts,
+        };
+        Day::new(u32::MAX, 10, vec![listing]).map(|_| ())
+    };
+    assert_eq!(large(65_000), Ok(()));
+    assert_eq!(large(66_000), wrong);
+}
+
+fn says(at: u64, says: Says, price: u32, quantity: u32) -> Row {
+    Row {
+        at,
+        says,
+        price,
+        quantity,
+    }
+}
+
+fn source(rows: Vec<Row>) -> Vec<Source> {
+    vec![Source {
+        name: 9,
+        opens: 1000,
+        closes: 5000,
+        rows,
+    }]
+}
+
+#[test]
+fn a_drop_is_a_trade_only_where_the_source_says_so() {
+    let bid = Says::Waits(Some(Side::Buy));
+    let (day, fitted) = rebuild(
+        1000,
+        10,
+        &source(vec![
+            says(1000, bid, 500, 100),
+            says(1001, bid, 500, 300),
+            says(1002, bid, 500, 340),
+            // 40 less, nobody traded: the order of 40 went.
+            says(1003, bid, 500, 300),
+            // Somebody sold 120, and 30 more were cancelled.
+            says(1004, Says::Traded(Side::Sell), 500, 120),
+            says(1004, bid, 500, 150),
+        ]),
+    )
+    .unwrap();
+    let acts: Vec<Act> = day.listings()[0].acts.iter().map(|m| m.act).collect();
+    let rest = |slot, quantity| Act::Rest {
+        slot,
+        side: Side::Buy,
+        price: 500,
+        quantity,
+    };
+    let sold = Act::Take {
+        side: Side::Sell,
+        price: 500,
+        quantity: 120,
+    };
+    assert_eq!(
+        acts,
+        vec![
+            rest(0, 100),
+            rest(1, 200),
+            rest(2, 40),
+            Act::Gone { slot: 2 },
+            sold,
+            Act::Gone { slot: 0 },
+            Act::Gone { slot: 1 },
+            rest(1, 150),
+        ]
+    );
+    assert_eq!((fitted.takes, fitted.traded, fitted.unmet), (1, 120, 0));
+    assert_eq!((fitted.rests, fitted.cancels), (4, 2));
+}
+
+#[test]
+fn of_orders_alike_the_newest_is_the_one_that_went() {
+    let bid = Says::Waits(Some(Side::Buy));
+    let rows = [50, 100, 150, 100]
+        .into_iter()
+        .zip(1000..)
+        .map(|(size, at)| says(at, bid, 500, size));
+    let (day, _) = rebuild(1000, 10, &source(rows.collect())).unwrap();
+    assert_eq!(day.listings()[0].acts[3].act, Act::Gone { slot: 2 });
+}
+
+#[test]
+fn rows_that_make_no_sense_are_refused_or_counted() {
+    let bid = Says::Waits(Some(Side::Buy));
+    let fit = |rows| rebuild(1000, 10, &source(rows)).map(|(_, f)| f);
+    let f = fit(vec![
+        says(1000, bid, 0, 5),
+        says(1000, bid, 1000, 5),
+        says(1000, Says::Waits(None), 500, 5),
+        says(1000, Says::Traded(Side::Buy), 500, 5),
+    ])
+    .unwrap();
+    assert_eq!((f.rows, f.unplaced, f.unmet, f.takes), (4, 3, 5, 0));
+    let back = vec![says(1002, bid, 500, 5), says(1001, bid, 500, 6)];
+    assert_eq!(fit(back), Err(RowsError::Market(0)));
+
+    assert_eq!(read(b"something else"), Err(RowsError::NotRows));
+    let mut bytes = b"laicai gym rows1".to_vec();
+    bytes.extend(1u32.to_le_bytes());
+    for word in [9u64, 1000, 5000] {
+        bytes.extend(word.to_le_bytes());
+    }
+    let whole = |market: u32, kind: u32| {
+        let mut bytes = bytes.clone();
+        bytes.extend(1000u64.to_le_bytes());
+        for word in [market, 500, 70, kind] {
+            bytes.extend(word.to_le_bytes());
+        }
+        bytes
+    };
+    // A trade at 500 while the source still shows a bid of 510: the game
+    // sells to that one first, and that is counted.
+    let f = fit(vec![
+        says(1000, bid, 510, 5),
+        says(1000, bid, 500, 5),
+        says(1000, Says::Traded(Side::Sell), 500, 8),
+    ])
+    .unwrap();
+    assert_eq!((f.takes, f.unmet, f.better), (1, 0, 5));
+
+    let row = says(1000, Says::Traded(Side::Sell), 500, 70);
+    assert_eq!(read(&whole(0, 4)), Ok(source(vec![row])));
+    assert_eq!(read(&whole(1, 4)), Err(RowsError::Row(0)));
+    assert_eq!(read(&whole(0, 5)), Err(RowsError::Row(0)));
+    let cut = whole(0, 4);
+    assert_eq!(read(&cut[..cut.len() - 1]), Err(RowsError::NotRows));
+}
+
+/// What a source says of a small market: mostly sizes, some trades.
+fn any_rows() -> impl Strategy<Value = Vec<Row>> {
+    let row = (0u64..400, 0u32..5, 44u32..56, 0u32..200);
+    prop::collection::vec(row, 1..120).prop_map(|rows| {
+        let mut at = 1000;
+        rows.into_iter()
+            .map(|(later, kind, price, size)| {
+                at += later;
+                // Bids and offers mostly keep to their own halves.
+                let kind = match kind {
+                    3 => Says::Traded(Side::Buy),
+                    4 => Says::Traded(Side::Sell),
+                    2 if size % 5 == 0 => Says::Waits(None),
+                    _ if size % 11 == 0 => Says::Waits(Some(Side::Sell)),
+                    _ if price < 50 => Says::Waits(Some(Side::Buy)),
+                    _ => Says::Waits(Some(Side::Sell)),
+                };
+                says(at, kind, price * 10, size)
+            })
+            .collect()
+    })
+}
+
+fn any_day(rows: Vec<Row>) -> Day {
+    let closes = rows.last().unwrap().at + 5000;
+    let source = Source {
+        name: 1,
+        opens: 1000,
+        closes,
+        rows,
+    };
+    rebuild(1000, 10, &[source]).unwrap().0
+}
+
+fn any_move() -> impl Strategy<Value = Vec<i64>> {
+    (-3i64..8, 0i64..90, -3i64..8, 0i64..90, 0i64..2)
+        .prop_map(|(a, b, c, d, e)| vec![a, b, c, d, e])
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(96))]
+
+    /// Whatever the source says, the size at each price is what it said
+    /// last, less what it says was traded since.
+    #[test]
+    fn a_rebuilt_day_shows_the_sizes_its_source_showed(rows in any_rows()) {
+        let mut says: BTreeMap<u64, (Side, u64)> = BTreeMap::new();
+        for row in &rows {
+            let price = u64::from(row.price);
+            match row.says {
+                Says::Traded(side) => {
+                    let mut left = u64::from(row.quantity);
+                    while left > 0 {
+                        let met = |(p, (s, _)): &(&u64, &mut (Side, u64))| {
+                            *s != side && if side == Side::Buy { **p <= price } else { **p >= price }
+                        };
+                        let mut others = says.iter_mut();
+                        let best = if side == Side::Buy { others.find(met) } else { others.rfind(met) };
+                        let Some((&at, (_, size))) = best else { break };
+                        let traded = left.min(*size);
+                        (left, *size) = (left - traded, *size - traded);
+                        if *size == 0 {
+                            says.remove(&at);
+                        }
+                    }
+                }
+                Says::Waits(side) => {
+                    let had = says.get(&price).copied();
+                    let Some(side) = side.or(had.map(|h| h.0)) else { continue };
+                    let before = had.filter(|h| h.0 == side).map_or(0, |h| h.1);
+                    if u64::from(row.quantity) > before {
+                        says.retain(|p, (s, _)| *s == side || if side == Side::Buy { *p > price } else { *p < price });
+                    }
+                    says.remove(&price);
+                    if row.quantity > 0 {
+                        says.insert(price, (side, u64::from(row.quantity)));
+                    }
+                }
+            }
+        }
+        let day = any_day(rows);
+        let tape = day.tape(0, u32::MAX).unwrap();
+        prop_assert!(!tape.orders.crossed());
+        for side in [Side::Buy, Side::Sell] {
+            let of = says.iter().filter(|(_, (s, _))| *s == side);
+            let of: BTreeMap<u64, u64> = of.map(|(p, (_, size))| (*p, *size)).collect();
+            prop_assert_eq!(levels(tape.orders.waiting(side)), of);
+        }
+    }
+
+    /// A game nobody plays in is the recorded market, order by order and
+    /// queue by queue, wherever in it the game began.
+    #[test]
+    fn a_game_nobody_plays_in_is_the_record(rows in any_rows(), at in 0u32..4000, steps in 1u32..9) {
+        let day = any_day(rows);
+        let at = at.min(day.listings()[0].closes);
+        let mut game = Game::new(&day, rules(steps), start(at, vec![0])).unwrap();
+        prop_assert_eq!(queue(game.venue().orders()), queue(&day.tape(0, at).unwrap().orders));
+        for step in 1..=steps {
+            game.step(&day, &NOTHING).unwrap();
+            let tape = day.tape(0, at + 1000 * step).unwrap();
+            prop_assert_eq!(queue(game.venue().orders()), queue(&tape.orders));
+        }
+        prop_assert_eq!(game.scores(), vec![0]);
+        prop_assert!(game.check().is_ok());
+    }
+
+    /// Whatever agents do, the books add up at every step, nobody holds
+    /// more than the rules let them, an agent that may not take pays no
+    /// fee until the end, and the same moves come to the same book.
+    #[test]
+    fn whatever_agents_do_the_books_add_up_and_it_can_be_played_again(
+        rows in any_rows(),
+        goals in prop::collection::vec(-60i64..60, 3),
+        moves in prop::collection::vec(prop::collection::vec(any_move(), 3), 6),
+        seed: u64,
+    ) {
+        let day = any_day(rows);
+        let rules = Rules { agents: 3, hold: 100, ..rules(6) };
+        let begin = Start { seed, ..start(500, goals.clone()) };
+        let play = |watch: bool| {
+            let mut game = Game::new(&day, rules, begin.clone()).unwrap();
+            let mut takes = [false; 3];
+            for moves in &moves {
+                for (took, m) in takes.iter_mut().zip(moves) {
+                    *took |= m[4] == 1;
+                }
+                game.step(&day, &moves.concat()).unwrap();
+                if !watch {
+                    continue;
+                }
+                prop_assert_eq!(game.check(), Ok(()));
+                for (agent, goal) in goals.iter().enumerate() {
+                    let see = |name| seen(&day, &game, agent, name);
+                    let position = see("position");
+                    prop_assert!(position <= goal.max(&0) + 100 && position >= goal.min(&0) - 100);
+                    prop_assert_eq!(see("refused"), 0);
+                    if !takes[agent] && !game.over() {
+                        prop_assert_eq!(see("fees"), 0);
+                    }
+                    if game.over() {
+                        prop_assert_eq!(see("bid_left") + see("ask_left"), 0);
+                    }
+                }
+            }
+            prop_assert!(game.over());
+            Ok((game.digest(), game.scores()))
+        };
+        prop_assert_eq!(play(true)?, play(false)?);
+    }
+
+    /// Many games on several threads are the same games on one.
+    #[test]
+    fn threads_change_nothing(
+        rows in any_rows(),
+        moves in prop::collection::vec(prop::collection::vec(any_move(), 5), 3),
+    ) {
+        let play = |threads| {
+            let mut hall = Hall::new(vec![any_day(rows.clone())], rules(3), 5, threads).unwrap();
+            hall.start((0..5).zip(0..).map(|(t, goal)| (t, 0, start(500, vec![goal]))).collect()).unwrap();
+            let mut out = Vec::new();
+            for moves in &moves {
+                hall.step(moves.concat()).unwrap();
+                hall.see(0..5, &mut out);
+            }
+            out
+        };
+        prop_assert_eq!(play(1), play(4));
+    }
+}
+
+#[test]
+fn a_hall_moves_all_its_games_or_none() {
+    let mut hall = Hall::new(vec![quiet_day()], rules(2), 2, 2).unwrap();
+    let begin = |t| (t, 0, start(1000, vec![0]));
+    hall.start(vec![begin(0)]).unwrap();
+    let before = hall.look(0, Game::digest);
+    let moves = vec![1, 10, 0, 0, 0, 1, 10, 0, 0, 0];
+    assert_eq!(hall.step(moves.clone()), Err((1, GameError::Over)));
+    assert_eq!(hall.look(0, Game::digest), before);
+    hall.start(vec![begin(1)]).unwrap();
+    let mut bad = moves.clone();
+    bad[6] = -1;
+    assert_eq!(hall.step(bad), Err((1, GameError::Move)));
+    assert_eq!(hall.step(vec![0; 5]), Err((0, GameError::Move)));
+    assert_eq!(hall.look(0, Game::digest), before);
+    hall.step(moves).unwrap();
+    assert_ne!(hall.look(0, Game::digest), before);
+    assert_eq!(hall.look(0, Game::digest), hall.look(1, Game::digest));
+    assert_eq!(hall.start(vec![begin(7)]), Err((7, GameError::Start)));
+    let no_day = (0, 3, start(1000, vec![0]));
+    assert_eq!(hall.start(vec![no_day]), Err((0, GameError::Start)));
+
+    // Starting is all or none too, and what was not started then does not
+    // come up with the next.
+    let before = [0, 1].map(|t| hall.look(t, Game::digest));
+    let late = (1, 0, start(100_001, vec![0]));
+    assert_eq!(hall.start(vec![begin(0), late]), Err((1, GameError::Start)));
+    let twice = vec![begin(1), begin(0), begin(1)];
+    assert_eq!(hall.start(twice), Err((1, GameError::Start)));
+    assert_eq!([0, 1].map(|t| hall.look(t, Game::digest)), before);
+    hall.start(vec![begin(1)]).unwrap();
+    assert_eq!(hall.look(0, Game::digest), before[0]);
+    assert_ne!(hall.look(1, Game::digest), before[1]);
+}
+
+#[test]
+fn who_moves_first_is_decided_by_the_seed() {
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 500, 100),
+        rest(1, 1, Side::Sell, 520, 10),
+    ]);
+    let two = Rules {
+        agents: 2,
+        ..rules(2)
+    };
+    // Both want the ten that are offered.
+    let first = |seed| {
+        let begin = Start {
+            seed,
+            ..start(1000, vec![0, 0])
+        };
+        let mut game = Game::new(&day, two, begin).unwrap();
+        game.step(&day, &[2, 10, 0, 0, 1, 2, 10, 0, 0, 1]).unwrap();
+        let got = [0, 1].map(|a| seen(&day, &game, a, "bought"));
+        assert_eq!(got.iter().sum::<i64>(), 10);
+        got[0] == 10
+    };
+    let wins = (0..200).filter(|s| first(*s)).count();
+    assert!((60..140).contains(&wins), "{wins} of 200");
+    assert_eq!(first(5), first(5));
+}

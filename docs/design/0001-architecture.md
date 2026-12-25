@@ -425,6 +425,18 @@ account may pass the largest signed 128-bit number, and one order meets at
 most a thousand others, so that its chain stays far inside one journal
 frame.
 
+`market::gym` is a training ground for agents. A recorded day is a table
+of markets and one run of sixteen-byte acts, named by its digest. A game
+is a venue with a book of its own. It starts with whoever was waiting at
+that moment, and from then on the recorded orders and the agents' go
+through `venue.rs` alike: one queue, one ledger.
+A hall is many games that step together over threads; a step moves all of
+them or none, and what comes out does not depend on how many threads there
+are. `laicai gym serve` puts a hall behind a pipe, `extensions/gym` is the
+Python at its other end, and
+[0044](../decisions/0044-agents-train-in-the-real-book.md) says why it is
+built this way.
+
 ### sim: the whole system as a function of a seed
 
 FoundationDB found its bugs by running the database inside a simulator
@@ -471,6 +483,11 @@ DuckDB extension needs a C entry point, which is unsafe code, and two
 hundred crates the binary must not carry. The check of the edges above
 does not see it; [0040](../decisions/0040-records-as-tables.md) says
 why that was chosen and what the other choice is.
+
+`extensions/gym` is a Python package: the two tasks, the benchmark, PPO,
+and the environments for Gymnasium and OpenEnv. It holds no rule of the
+market. Everything that has to be exact is on the other side of the pipe,
+in the workspace.
 
 ## Deliberately not yet
 
