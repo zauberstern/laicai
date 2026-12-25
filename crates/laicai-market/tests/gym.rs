@@ -434,6 +434,26 @@ fn a_recorded_order_meets_as_many_as_it_met() {
 }
 
 #[test]
+fn what_is_left_of_a_recorded_order_that_met_very_many_still_waits() {
+    let mut acts: Vec<Moved> = (0..1001)
+        .map(|slot| rest(0, slot, Side::Sell, 500, 1))
+        .collect();
+    acts.push(rest(1500, 1001, Side::Buy, 500, 5000));
+    acts.push(gone(2500, 1001));
+    let day = day_of(acts);
+    let mut game = Game::new(&day, rules(2), start(1000, vec![0])).unwrap();
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid0_size"), 3999);
+    assert_eq!(seen(&day, &game, 0, "ask0_size"), 0);
+    let tape = day.tape(0, 2000).unwrap();
+    let sizes = |orders: &laicai_market::Orders| levels(orders.waiting(Side::Buy));
+    assert_eq!(sizes(game.venue().orders()), sizes(&tape.orders));
+    // And it goes when the recording says it went.
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bid0_size"), 0);
+}
+
+#[test]
 fn a_game_that_cannot_be_is_not_opened() {
     let day = quiet_day();
     let none = |r: Rules, s: Start| Game::new(&day, r, s).unwrap_err();
@@ -520,20 +540,23 @@ fn a_day_that_makes_no_sense_is_none() {
     assert_eq!(bad_after(gone(0, 2)), wrong);
     assert_eq!(bad(vec![gone(1, 1), gone(0, 1)]), wrong);
     assert_eq!(Day::new(10, 10, vec![]).map(|_| ()), Err(DayError::NotADay));
-    // How long it is open is bounded, wherever in the day that is.
-    let open = |opens, closes| {
+    // 65,536 of the largest orders are more than the parties can pay for.
+    let large = |n: u32| {
+        let acts = (0..n)
+            .map(|slot| rest(0, slot, Side::Buy, u32::MAX - 1, u32::MAX))
+            .collect();
         let listing = Listing {
             name: 1,
             base: 0,
-            opens,
-            closes,
-            slots: 0,
-            acts: vec![],
+            opens: 0,
+            closes: 10,
+            slots: n,
+            acts,
         };
-        Day::new(1000, 10, vec![listing]).map(|_| ())
+        Day::new(u32::MAX, 10, vec![listing]).map(|_| ())
     };
-    assert_eq!(open(5, 86_400_005), Ok(()));
-    assert_eq!(open(5, 86_400_006), wrong);
+    assert_eq!(large(65_000), Ok(()));
+    assert_eq!(large(66_000), wrong);
 }
 
 fn says(at: u64, says: Says, price: u32, quantity: u32) -> Row {

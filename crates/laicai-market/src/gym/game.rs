@@ -33,7 +33,7 @@ const FIRST: u64 = 10;
 /// agent may go is for [`Rules::hold`] to say and not for its purse: one that
 /// has lost money would otherwise be refused orders the rules allow it, and
 /// one that has made some could go further.
-const PLENTY: u128 = 1 << 80;
+pub(super) const PLENTY: u128 = 1 << 80;
 /// The number under which the game itself writes fees. No trader has it.
 const CLERK: u128 = (u64::MAX >> 1) as u128;
 /// Where fees are owed, by agent, and where they are owed to. The market's
@@ -684,11 +684,19 @@ impl Game {
                 price,
                 quantity,
             } => {
-                let (price, quantity) = (u64::from(price), u64::from(quantity));
+                let (price, mut left) = (u64::from(price), u64::from(quantity));
                 let trader = Trader(waiting(side));
-                let done = self.send(trader, side, price, quantity, Kind::Limit);
-                let done = done.map_err(wrong)?;
-                self.slots[index(slot)] = if done.resting > 0 { done.number } else { 0 };
+                self.slots[index(slot)] = 0;
+                // One order meets only so many others. If agents have put
+                // more in its way, the rest of it comes in behind.
+                while left > 0 {
+                    let done = self.send(trader, side, price, left, Kind::Limit);
+                    let done = done.map_err(wrong)?;
+                    if done.resting > 0 {
+                        self.slots[index(slot)] = done.number;
+                    }
+                    left = done.stop.map_or(0, |_| done.dropped);
+                }
             }
             Act::Take {
                 side,

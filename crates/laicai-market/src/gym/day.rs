@@ -11,17 +11,15 @@ use std::sync::OnceLock;
 use laicai_core::Digest;
 use laicai_core::digest::Domain;
 
+use super::game::PLENTY;
 use crate::orders::{Kind, Order, Orders, Side};
 
 const MAGIC: &[u8; 16] = b"laicai gym day 1";
 const LISTING: usize = 48;
 const ACT: usize = 16;
-/// How far apart the points are from which a game can start without
+/// How far apart, at the least, the points are from which a game can start without
 /// playing the market from its beginning.
 const APART: u32 = 60_000;
-/// The longest a market is open: a day. How many points there are depends on
-/// it, and a file must not be able to ask for more than there is room for.
-const LONGEST: u32 = 24 * 60 * 60 * 1000;
 
 /// Who the recorded orders belong to. They are three parties and not one,
 /// because nobody trades with themselves: those who wait to buy, those who
@@ -106,9 +104,9 @@ pub enum DayError {
     NotADay,
     /// Their digest is not the digest they end with.
     Damaged,
-    /// The market at this place in the table is not one: it is open for
-    /// more than a day, has more slots than acts, or its acts go back in
-    /// time, name a price or a slot there cannot be, or ask for nothing.
+    /// The market at this place in the table is not one: it has more
+    /// slots than acts, or its acts go back in time, name a price or a slot
+    /// there cannot be, ask for nothing, or for more than there is.
     Listing(usize),
 }
 
@@ -187,12 +185,19 @@ impl Listing {
             } => (1..cap).contains(&price) && quantity > 0,
             Act::Gone { slot } => slot < self.slots,
         };
+        let worth = |act: &Act| match *act {
+            Act::Rest { quantity, .. } | Act::Take { quantity, .. } => {
+                u128::from(quantity) * u128::from(cap)
+            }
+            Act::Gone { .. } => 0,
+        };
         self.opens <= self.closes
-            && self.closes - self.opens <= LONGEST
             && self.slots <= u32::MAX >> 3
             && index(self.slots) <= self.acts.len()
             && self.acts.is_sorted_by_key(|m| m.at)
             && self.acts.iter().all(|m| act(&m.act))
+            // Nobody recorded runs out of money or of units in a game.
+            && self.acts.iter().map(|m| worth(&m.act)).sum::<u128>() < PLENTY
     }
 }
 
@@ -336,7 +341,13 @@ impl Day {
             let mut at = l.opens;
             while at < l.closes {
                 tape.play(l, at);
-                points.push(tape.clone());
+                // A point is as large as the market has slots. With at
+                // least as many acts between two of them, all the points
+                // together are no larger than the acts.
+                let before = points.last().map_or(0, |p: &Tape| p.played + p.slots.len());
+                if points.is_empty() || tape.played >= before.max(1) {
+                    points.push(tape.clone());
+                }
                 let Some(next) = at.checked_add(APART) else {
                     break;
                 };

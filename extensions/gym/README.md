@@ -77,13 +77,17 @@ laicai gym check --record run.record --day days/2026-03-07.day
 ```
 
 plays it all again and says how each game ended and what its book
-digests to.
+digests to. It also says how many games were started. If that is more
+than ended, whoever shows the record has not shown how the rest went.
 
 ## What it is not
 
 The recorded orders do not react to an agent. Whoever would have cancelled
 on seeing its order does not, so what an agent earns here is not what it
-would have earned. The days are fifteen-minute bitcoin markets of one
+would have earned. The source's own clocks disagree a little, too: about
+an eighth of what was traded meets, in a game, an order at a better price
+that the source had not yet reported gone, and 7% finds nobody at all.
+The days are fifteen-minute bitcoin markets of one
 venue in two months of 2026.
 
 The data is not in this repository. The changes to the book are

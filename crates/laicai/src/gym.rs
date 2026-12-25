@@ -444,7 +444,14 @@ impl Record {
         frame.extend_from_slice(request);
         frame.extend_from_slice(&self.chain.0);
         self.long += size(frame.len());
-        self.file.write_all(&frame)
+        self.file.write_all(&frame)?;
+        // Both may have looked before either wrote. Then the record is
+        // spoilt, and neither goes on as if it were not.
+        if self.file.metadata()?.len() == self.long {
+            Ok(())
+        } else {
+            Err(io::Error::other("somebody else has written to it"))
+        }
     }
 }
 
