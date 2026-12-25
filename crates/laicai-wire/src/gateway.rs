@@ -43,6 +43,7 @@ mod plan;
 mod private;
 mod reader;
 mod restart;
+mod shape;
 
 pub use restart::Opened;
 
@@ -658,6 +659,11 @@ impl Gateway {
             (Held::Known(reserved), true) => {
                 let command = gate::approve(&self.policy, reserved, approver, reviewed, now)
                     .map_err(|d| Refusal(format!("not allowed: {}", d.because.join("; "))))?;
+                if !reviewed && !waiting.brief["completes"].is_null() {
+                    return Err(Refusal(
+                        "not allowed: look at `completes`, which is what this payment would complete among the client's own, then approve it as reviewed".into(),
+                    ));
+                }
                 // Where it takes two, the first approval books nothing
                 // and the second has to be someone else's.
                 if let Some(why) = waiting.brief["second_person"].as_str() {
@@ -1254,6 +1260,7 @@ impl Gateway {
             steered = true;
         }
         let paid = self.where_paid(args)?;
+        let completes = self.completes(&reading, self.custodian(args)?, paid.as_ref())?;
         let proposal = Proposal {
             id,
             cell: self.session.grant.cell,
@@ -1294,7 +1301,7 @@ impl Gateway {
                     "legs": legs, "reading": args["reading"],
                     "shaped_by_untrusted_text": steered,
                 });
-                self.for_the_reviewers(id, &mut brief, &mut findings, movement, paid);
+                self.for_the_reviewers(id, &mut brief, &mut findings, movement, paid, completes);
                 brief["findings"] = json!(findings);
                 self.log_proposal(id, &reserved, &brief);
                 let held = Held::Known(Box::new(reserved));
@@ -1318,7 +1325,8 @@ impl Gateway {
 
     /// Adds to `brief` what the evidence showed that a reviewer has to
     /// know: that a bank reported the movement, or why it takes two of
-    /// them and where the notice wants the money sent.
+    /// them and where the notice wants the money sent; and what the
+    /// payment would complete among the client's own.
     fn for_the_reviewers(
         &mut self,
         id: u64,
@@ -1326,7 +1334,12 @@ impl Gateway {
         findings: &mut Vec<String>,
         movement: Option<Digest>,
         paid: Option<evidence::Paid>,
+        completes: Option<Value>,
     ) {
+        // Shown here and not among the findings, which the agent is told.
+        if let Some(completes) = completes {
+            brief["completes"] = completes;
+        }
         if let Some(paid) = paid {
             // Which notice was held against the accounts on file, and
             // what it asks for, whoever has to approve.

@@ -20,6 +20,7 @@
 //! laicai follow --to <directory>    keep a checked copy of a journal and archive
 //! laicai recheck <pack> --trust <file>     work a net asset value out again
 //! laicai proxy --pins <file> -- <server>   stand in front of another MCP server
+//! laicai shapes --payments <file>   the loops, spreads and gatherings payments complete
 //! ```
 //!
 //! Arguments are parsed by hand: a dozen subcommands do not need a framework,
@@ -60,6 +61,7 @@ mod read;
 mod recheck;
 mod revoked;
 mod servers;
+mod shapes;
 mod sso;
 mod watched;
 
@@ -104,6 +106,9 @@ usage:
   laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] [--agent <name>] -- <server command>
   laicai market --venue <file> --journal <path> [--orders <file>] [--date <yyyy-mm-dd>] [--book]
                orders are read one JSON object to a line, from the file or from standard input
+  laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
+               [--steps <n>] [--figures | --timed <n>]
+               which loops, spreads and gatherings each payment completes among those before it
 
 capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
 serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
@@ -144,6 +149,7 @@ fn main() -> ExitCode {
         Some("recheck") => recheck::run(&args[1..]),
         Some("proxy") => proxy::run(&args[1..]),
         Some("market") => market::run(&args[1..]),
+        Some("shapes") => shapes::run(&args[1..]),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");
             Ok(())
