@@ -894,9 +894,8 @@ five transfers in the book, and the first of the five held the order's
 money only to let it go in the same chain. Now an order that trades, and
 whose trader can cover all of it, pays what it meets directly: three
 transfers, and 2n+1 for n fills where there were 3n+2
-([0038](decisions/0038-an-order-that-trades-pays-directly.md)). The book
-also keeps its list of steps to take back from one batch to the next,
-and the market keeps an order's plan and chain for the next order.
+([0038](decisions/0038-an-order-that-trades-pays-directly.md)). The
+market also keeps an order's plan and chain for the next order.
 Counted by callgrind, an order costs two fifths fewer instructions than
 it did.
 

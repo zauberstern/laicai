@@ -16,7 +16,7 @@ use laicai_core::{AccountId, Digest, Domain, TransferId};
 use crate::model::{
     Account, AccountError, Ledger, PendingState, Transfer, TransferError, TransferFlags, signed,
 };
-use crate::table::{Index, Rows, shared};
+use crate::table::{Hash, Index, Rows, shared};
 
 /// A settled movement, kept in order for reads "as of" a point in time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,27 +107,18 @@ pub enum Violation {
 /// on the stack. A trade in a market is this many or fewer.
 const FEW: usize = 8;
 
-/// Remembers how to put things back if a linked chain fails halfway.
-#[derive(Clone, Debug)]
-enum Undo {
-    Account(usize, Account),
-    /// The last transfer entered.
-    Transfer,
-    Pending(usize, Option<PendingState>),
-    ExpiryAdded((u64, TransferId)),
-    ExpiryRemoved((u64, TransferId)),
-    /// The last movement recorded.
-    History,
-}
+/// Places where an account's row may be noted, to be found without hashing.
+const NEAR: u128 = 1 << 13;
 
-/// Where the steps of a linked chain are noted. A transfer by itself is
-/// refused before it changes anything, and has nothing to put back.
-type Undos<'a> = Option<&'a mut Vec<Undo>>;
+/// With more accounts than this, looking there first mostly finds another,
+/// and nothing is noted any more.
+const MANY: usize = 1 << 14;
 
-fn note(undo: &mut Undos<'_>, step: impl FnOnce() -> Undo) {
-    if let Some(undo) = undo {
-        undo.push(step());
-    }
+/// The place for `id`. Ids of one kind numbered in turn have places of
+/// their own. Any that share one are found through the index.
+fn near(id: AccountId) -> usize {
+    let mixed = (id.0 << 2) ^ (id.0 >> 96);
+    usize::try_from(mixed % NEAR).expect("it is less than NEAR")
 }
 
 /// The book.
@@ -147,10 +138,6 @@ pub struct Book {
     found: BTreeMap<TransferId, Settled>,
     expiries: BTreeSet<(u64, TransferId)>,
     clock: u64,
-    /// The list of steps to take back, kept between batches for its room.
-    /// It is empty whenever nothing is being executed, and says nothing
-    /// about the book.
-    steps: Vec<Undo>,
 }
 
 /// Every account. A row is never removed, so its number is good for as long
@@ -159,6 +146,9 @@ pub struct Book {
 struct Accounts {
     rows: Rows<Held>,
     index: Index,
+    /// One more than the row of an account, at [`near`] its id;
+    /// zero for none. Looked at before the index, and empty in a book of [`MANY`].
+    near: Vec<u32>,
     /// How many of the first rows are in id order already, which is all of
     /// them after a restart and where numbers are given out in turn.
     sorted: usize,
@@ -205,17 +195,41 @@ impl Accounts {
                 (base, entries)
             })
             .collect();
-        Accounts {
+        let mut accounts = Accounts {
             rows: Rows::joined(parts, hands),
             index: empty.filled(&entries, hands),
             sorted,
             ..Accounts::default()
+        };
+        if sorted <= MANY {
+            for (at, held) in parts.iter().flatten().enumerate() {
+                accounts.note(held.account.id, at);
+            }
         }
+        accounts
+    }
+
+    /// Notes the row of an account where [`Accounts::place`] looks first.
+    fn note(&mut self, id: AccountId, at: usize) {
+        if at >= MANY {
+            self.near = Vec::new();
+            return;
+        }
+        if self.near.is_empty() {
+            self.near = vec![0; usize::try_from(NEAR).expect("it is small")];
+        }
+        self.near[near(id)] = u32::try_from(at + 1).expect("it is no more than MANY");
     }
 
     fn place(&self, id: AccountId) -> Option<usize> {
-        self.index
-            .find(self.index.hash(id.0), |at| self.rows[at].account.id == id)
+        let is_it = |at: usize| self.rows[at].account.id == id;
+        let noted = self.near.get(near(id)).and_then(|row| row.checked_sub(1));
+        if let Some(at) = noted.and_then(|row| usize::try_from(row).ok())
+            && is_it(at)
+        {
+            return Some(at);
+        }
+        self.index.find(self.index.hash(id.0), is_it)
     }
 
     fn get(&self, id: AccountId) -> Option<&Account> {
@@ -227,6 +241,7 @@ impl Accounts {
         let touched = self.stretch;
         let at = self.rows.push(Held { account, touched });
         self.index.insert(self.index.hash(id.0), at);
+        self.note(id, at);
         if self.sorted == at && (at == 0 || self.rows[at - 1].account.id < id) {
             self.sorted += 1;
         } else {
@@ -235,8 +250,8 @@ impl Accounts {
         self.touched.iter_mut().for_each(|all| all.push(at));
     }
 
-    /// Changes an account, and returns what it was.
-    fn put(&mut self, at: usize, account: Account) -> Account {
+    /// An account that is about to change.
+    fn changing(&mut self, at: usize) -> &mut Account {
         let held = &mut self.rows[at];
         if let Some(touched) = &mut self.touched
             && held.touched != self.stretch
@@ -244,7 +259,7 @@ impl Accounts {
             held.touched = self.stretch;
             touched.push(at);
         }
-        std::mem::replace(&mut held.account, account)
+        &mut held.account
     }
 
     /// The accounts whose ids lie in `ids`, in id order.
@@ -278,11 +293,23 @@ impl Accounts {
     }
 }
 
+/// Lanes that identifiers are sorted into by their upper half. A prime, so
+/// that halves that differ only far up do not share one.
+const LANES: u128 = 1021;
+
 /// Transfers and how they stand, by identifier.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Transfers {
     rows: Rows<Settled>,
     index: Index,
+    /// No id entered in a lane is greater than this says, and there is no
+    /// lane before the first is entered. Ids handed out in turn are above it
+    /// while new, and need not be looked for.
+    tops: Vec<u128>,
+}
+
+fn lane(id: TransferId) -> usize {
+    usize::try_from((id.0 >> 64) % LANES).expect("it is below the count")
 }
 
 impl Transfers {
@@ -291,8 +318,14 @@ impl Transfers {
     }
 
     fn place(&self, id: TransferId) -> Option<usize> {
-        self.index
-            .find(self.index.hash(id.0), |at| self.rows[at].transfer.id == id)
+        self.find(self.index.hash(id.0), id)
+    }
+
+    fn find(&self, hash: Hash, id: TransferId) -> Option<usize> {
+        if self.tops.get(lane(id)).is_none_or(|top| id.0 > *top) {
+            return None;
+        }
+        self.index.find(hash, |at| self.rows[at].transfer.id == id)
     }
 
     fn get(&self, id: TransferId) -> Option<&Settled> {
@@ -302,15 +335,26 @@ impl Transfers {
     /// Enters a transfer that is not in it.
     fn insert(&mut self, transfer: Transfer, state: Option<PendingState>) {
         let hash = self.index.hash(transfer.id.0);
+        self.insert_hashed(hash, transfer, state);
+    }
+
+    /// [`Transfers::insert`], for a caller who has the hash already.
+    fn insert_hashed(&mut self, hash: Hash, transfer: Transfer, state: Option<PendingState>) {
+        if self.tops.is_empty() {
+            self.tops = vec![0; usize::try_from(LANES).expect("it is small")];
+        }
+        let top = &mut self.tops[lane(transfer.id)];
+        *top = (*top).max(transfer.id.0);
         let at = self.rows.push(Settled { transfer, state });
         self.index.insert(hash, at);
     }
 
     /// Takes the last one out again.
-    fn undo(&mut self) {
+    fn pop(&mut self) -> Transfer {
         let last = self.rows.pop().expect("one was entered");
         let hash = self.index.hash(last.transfer.id.0);
         self.index.remove(hash, self.rows.len());
+        last.transfer
     }
 }
 
@@ -393,7 +437,10 @@ impl Book {
         command: &Command,
         found: BTreeMap<TransferId, Settled>,
     ) -> Reply {
-        self.found = found;
+        // Nearly always there is nothing to hand in, or to clear after.
+        if !found.is_empty() {
+            self.found = found;
+        }
         let reply = match command {
             Command::CreateAccounts { now, accounts } => self.create_accounts(*now, accounts),
             Command::CreateTransfers { now, transfers } => self.create_transfers(*now, transfers),
@@ -407,7 +454,9 @@ impl Book {
         };
         // They were for this command. Left here, they would pass for being
         // in memory when the next one is looked up.
-        self.found.clear();
+        if !self.found.is_empty() {
+            self.found.clear();
+        }
         reply
     }
 
@@ -471,6 +520,18 @@ impl Book {
         };
         reply.expired = self.expire(now);
         let base = now;
+        // An order that only waits, or is given up, is one transfer. It has
+        // no chain to look for and nothing to take back.
+        if let [t] = transfers
+            && !t.flags.linked
+        {
+            let places = [t.debit, t.credit].map(|id| self.accounts.place(id));
+            if let Err(e) = self.apply(t, places, base) {
+                reply.transfer_errors.push((0, e));
+            }
+            self.clock = end;
+            return reply;
+        }
 
         // A batch that ends inside a chain is refused whole for that chain:
         // half a corporate action is worse than none.
@@ -490,21 +551,14 @@ impl Book {
             many = self.places(transfers);
             &many
         };
-        // One list of steps to take back serves every chain of every
-        // batch. A step is an account wide, and a list that grew as it
-        // went was copied over and over.
-        let mut undo = std::mem::take(&mut self.steps);
         let mut i = 0;
         while i < open_tail {
             let start = i;
-            undo.clear();
             let mut failed: Option<(usize, TransferError)> = None;
             loop {
                 let t = &transfers[i];
-                // The last of a chain has nothing after it that can fail.
-                let undo = t.flags.linked.then_some(&mut undo);
                 if failed.is_none()
-                    && let Err(e) = self.apply(t, places[i], base + i as u64, undo)
+                    && let Err(e) = self.apply(t, places[i], base + i as u64)
                 {
                     failed = Some((i, e));
                 }
@@ -514,7 +568,11 @@ impl Book {
                 }
             }
             if let Some((at, err)) = failed {
-                self.rollback(&mut undo);
+                // Those before the one that failed went through, and each
+                // says by itself how to take it back.
+                for places in places[start..at].iter().rev() {
+                    self.take_back(*places);
+                }
                 for j in start..i {
                     let e = if j == at {
                         err
@@ -533,8 +591,6 @@ impl Book {
             };
             reply.transfer_errors.push((j, e));
         }
-        undo.clear();
-        self.steps = undo;
         self.clock = end;
         reply
     }
@@ -551,7 +607,6 @@ impl Book {
         t: &Transfer,
         places: [Option<usize>; 2],
         ts: u64,
-        undo: Undos<'_>,
     ) -> Result<(), TransferError> {
         let TransferFlags {
             pending,
@@ -565,7 +620,11 @@ impl Book {
         if t.id.0 == 0 {
             return Err(TransferError::IdMustNotBeZero);
         }
-        if let Some(existing) = self.transfer(t.id) {
+        // Hashed once, to look for it here and to enter it if it is new.
+        let hash = self.recent.transfers.index.hash(t.id.0);
+        let recent = self.recent.transfers.find(hash, t.id);
+        let recent = recent.map(|at| &self.recent.transfers.rows[at].transfer);
+        if let Some(existing) = recent.or_else(|| self.transfer_before(t.id)) {
             let mut probe = t.clone();
             probe.timestamp = existing.timestamp;
             // A post or void may leave the amount at zero to mean "all of
@@ -584,18 +643,25 @@ impl Book {
             });
         }
         if post_pending || void_pending {
-            self.resolve(t, places, ts, undo)
+            self.resolve(t, hash, places, ts)
         } else {
-            self.reserve_or_post(t, places, ts, undo)
+            self.reserve_or_post(t, hash, places, ts)
         }
+    }
+
+    /// A transfer the stretch in memory does not have.
+    fn transfer_before(&self, id: TransferId) -> Option<&Transfer> {
+        let frozen = || self.frozen.as_ref()?.segment.transfers.get(id);
+        let settled = frozen().or_else(|| self.found.get(&id));
+        settled.map(|s| &s.transfer)
     }
 
     fn reserve_or_post(
         &mut self,
         t: &Transfer,
+        hash: Hash,
         [debit, credit]: [Option<usize>; 2],
         ts: u64,
-        mut undo: Undos<'_>,
     ) -> Result<(), TransferError> {
         if t.pending_id.is_some() {
             return Err(TransferError::PendingIdMustBeEmpty);
@@ -626,39 +692,42 @@ impl Book {
         } else {
             self.thread(&mut dr, &mut cr)
         };
-        self.put_account(debit, dr, &mut undo);
-        self.put_account(credit, cr, &mut undo);
+        *self.accounts.changing(debit) = dr;
+        *self.accounts.changing(credit) = cr;
         if t.flags.pending {
             if t.timeout > 0 {
-                let key = (ts.saturating_add(t.timeout), t.id);
-                self.expiries.insert(key);
-                note(&mut undo, || Undo::ExpiryAdded(key));
+                self.expiries.extend(due(&stored));
             }
         } else {
-            self.record(&stored, [t.debit, t.credit], before, &mut undo);
+            self.record(&stored, [t.debit, t.credit], before);
         }
         let state = t.flags.pending.then_some(PendingState::Open);
-        self.recent.transfers.insert(stored, state);
-        note(&mut undo, || Undo::Transfer);
+        self.recent.transfers.insert_hashed(hash, stored, state);
         Ok(())
     }
 
     fn resolve(
         &mut self,
         t: &Transfer,
+        hash: Hash,
         [debit, credit]: [Option<usize>; 2],
         ts: u64,
-        mut undo: Undos<'_>,
     ) -> Result<(), TransferError> {
         let pid = t.pending_id.ok_or(TransferError::PendingIdRequired)?;
-        let p = self
-            .transfer(pid)
-            .ok_or(TransferError::PendingTransferNotFound)?
-            .clone();
+        // An open reservation is handed on from stretch to stretch, so one
+        // that can still end is here, and is looked up this once.
+        let held = self.recent.transfers.place(pid);
+        let settled = match held {
+            Some(at) => &self.recent.transfers.rows[at],
+            None => self
+                .standing(pid)
+                .ok_or(TransferError::PendingTransferNotFound)?,
+        };
+        let (p, state) = (&settled.transfer, settled.state);
         if !p.flags.pending {
             return Err(TransferError::PendingTransferNotPending);
         }
-        match self.pending_state(pid) {
+        match state {
             Some(PendingState::Posted) => return Err(TransferError::PendingTransferAlreadyPosted),
             Some(PendingState::Voided) => return Err(TransferError::PendingTransferAlreadyVoided),
             Some(PendingState::Expired) => return Err(TransferError::PendingTransferExpired),
@@ -684,12 +753,14 @@ impl Book {
             (false, _) => p.amount,
         };
 
+        let (reserved, parties, expiry) = (p.amount, [p.debit, p.credit], due(p));
+
         // The whole reservation ends here. Posting less than was held
         // frees the rest; it is not kept back for a second post.
         let [debit, credit] = [debit, credit].map(|at| at.expect("the reservation has them"));
         let [mut dr, mut cr] = [debit, credit].map(|at| self.accounts.rows[at].account.clone());
         let settled = if t.flags.post_pending { amount } else { 0 };
-        settle(&mut dr, &mut cr, p.amount, settled)?;
+        settle(&mut dr, &mut cr, reserved, settled)?;
 
         let mut stored = t.clone();
         stored.amount = amount;
@@ -699,27 +770,22 @@ impl Book {
         } else {
             [0; 2]
         };
-        self.put_account(debit, dr, &mut undo);
-        self.put_account(credit, cr, &mut undo);
+        *self.accounts.changing(debit) = dr;
+        *self.accounts.changing(credit) = cr;
         let state = if t.flags.post_pending {
             PendingState::Posted
         } else {
             PendingState::Voided
         };
-        // An open reservation is handed on from stretch to stretch.
-        let at = self.recent.transfers.place(pid).expect("it is open");
-        let prior = self.recent.transfers.rows[at].state.replace(state);
-        note(&mut undo, || Undo::Pending(at, prior));
-        if let Some(key) = due(&p)
-            && self.expiries.remove(&key)
-        {
-            note(&mut undo, || Undo::ExpiryRemoved(key));
+        let at = held.expect("it is open");
+        self.recent.transfers.rows[at].state = Some(state);
+        if let Some(key) = expiry {
+            self.expiries.remove(&key);
         }
         if t.flags.post_pending {
-            self.record(&stored, [p.debit, p.credit], before, &mut undo);
+            self.record(&stored, parties, before);
         }
-        self.recent.transfers.insert(stored, None);
-        note(&mut undo, || Undo::Transfer);
+        self.recent.transfers.insert_hashed(hash, stored, None);
         Ok(())
     }
 
@@ -740,16 +806,11 @@ impl Book {
             let mut dr = self.accounts.rows[debit].account.clone();
             let mut cr = self.accounts.rows[credit].account.clone();
             release(&mut dr, &mut cr, amount);
-            self.accounts.put(debit, dr);
-            self.accounts.put(credit, cr);
+            *self.accounts.changing(debit) = dr;
+            *self.accounts.changing(credit) = cr;
             lapsed.push(id);
         }
         lapsed
-    }
-
-    fn put_account(&mut self, at: usize, a: Account, undo: &mut Undos<'_>) {
-        let prior = self.accounts.put(at, a);
-        note(undo, || Undo::Account(at, prior));
     }
 
     /// Makes the movement about to be recorded the latest through both
@@ -762,13 +823,7 @@ impl Book {
         ]
     }
 
-    fn record(
-        &mut self,
-        t: &Transfer,
-        [debit, credit]: [AccountId; 2],
-        before: [u64; 2],
-        undo: &mut Undos<'_>,
-    ) {
+    fn record(&mut self, t: &Transfer, [debit, credit]: [AccountId; 2], before: [u64; 2]) {
         let posting = Posting {
             transfer: t.id,
             debit,
@@ -778,27 +833,48 @@ impl Book {
             timestamp: t.timestamp,
         };
         self.recent.history.push(Recorded { posting, before });
-        note(undo, || Undo::History);
     }
 
-    fn rollback(&mut self, undo: &mut Vec<Undo>) {
-        for u in undo.drain(..).rev() {
-            match u {
-                Undo::Account(at, a) => {
-                    self.accounts.put(at, a);
-                }
-                Undo::Transfer => self.recent.transfers.undo(),
-                Undo::Pending(at, state) => self.recent.transfers.rows[at].state = state,
-                Undo::ExpiryAdded(k) => {
-                    self.expiries.remove(&k);
-                }
-                Undo::ExpiryRemoved(k) => {
-                    self.expiries.insert(k);
-                }
-                Undo::History => {
-                    self.recent.history.pop();
-                }
-            }
+    /// Takes back the last transfer entered, which was applied in this
+    /// batch. Its row, and the movement if it made one, say all it changed.
+    fn take_back(&mut self, places: [Option<usize>; 2]) {
+        let t = self.recent.transfers.pop();
+        // What the reservation it ended had held, if it ended one.
+        let mut held = 0;
+        if let Some(pid) = t.pending_id {
+            let at = self.recent.transfers.place(pid).expect("it was open");
+            let row = &mut self.recent.transfers.rows[at];
+            row.state = Some(PendingState::Open);
+            held = row.transfer.amount;
+            self.expiries.extend(due(&row.transfer));
+        } else if t.flags.pending
+            && let Some(key) = due(&t)
+        {
+            self.expiries.remove(&key);
+        }
+        // A reservation and a void record no movement.
+        let before = (!t.flags.pending && !t.flags.void_pending).then(|| {
+            let recorded = self.recent.history.pop();
+            recorded.expect("it was recorded").before
+        });
+        let [debit, credit] = places.map(|at| at.expect("it was found"));
+        let dr = self.accounts.changing(debit);
+        dr.debits_pending += held;
+        if t.flags.pending {
+            dr.debits_pending -= t.amount;
+        }
+        if let Some([latest, _]) = before {
+            dr.debits_posted -= t.amount;
+            dr.latest = latest;
+        }
+        let cr = self.accounts.changing(credit);
+        cr.credits_pending += held;
+        if t.flags.pending {
+            cr.credits_pending -= t.amount;
+        }
+        if let Some([_, latest]) = before {
+            cr.credits_posted -= t.amount;
+            cr.latest = latest;
         }
     }
 
@@ -951,6 +1027,7 @@ impl Book {
         let next = Segment {
             transfers: Transfers {
                 rows: Rows::default(),
+                tops: Vec::new(),
                 index: self
                     .recent
                     .transfers

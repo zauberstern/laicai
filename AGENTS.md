@@ -60,3 +60,5 @@ this before. `finishing-a-change` is the list.
 - `.claude/skills/bisecting-a-sim-seed`: from a failing seed to a test.
 - `.claude/skills/writing-tests-that-catch`: which defects no test catches,
   and tests that do.
+- `.claude/skills/making-it-faster`: proposals for hot code, and the judge
+  that keeps the few that are.

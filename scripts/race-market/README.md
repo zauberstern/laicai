@@ -110,3 +110,12 @@ instruments, for the engines whose instruments share nothing.
 `laicai-floor` is laicai's settled market with no instrument tied to a
 thread: `--round N` orders are taken at a time, 65,536 if it is not said,
 and the longest pile goes to the first free thread.
+
+## Two versions of laicai
+
+    python3 ../faster.py compare day.ops main my-branch
+
+races two commits and says how much faster the second is. `../faster.py`
+also judges patches one by one, and `src/bin/same.rs` is how it knows that
+a patch still says what the code said before
+([0042](../../docs/decisions/0042-hot-code-is-rewritten-by-search.md)).
