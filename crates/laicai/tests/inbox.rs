@@ -444,12 +444,20 @@ fn a_fund_that_files_anew_is_looked_through_anew_and_after_a_restart() {
     let mut server = office.serve();
     let again = server.call("exposure", &json!({}));
     assert_eq!(again["issuers"], after["issuers"]);
+    // It also knows for which day that was: one for a day before it is
+    // still too old.
+    office.drop_in(
+        "funds-2025-08-31.csv",
+        b"date;fund;isin;weight\n2025-08-31;DE000EUF1003;DE000RHW0017;1\n",
+    );
+    let still = server.call("exposure", &json!({}));
+    assert_eq!(still["issuers"], after["issuers"]);
     let (_, notary) = server.stop();
-    assert_eq!(office.logged(&notary, "filings"), 2);
+    assert_eq!(office.logged(&notary, "filings"), 3);
     let (audits, why) = office.audit(&notary);
     assert!(audits, "{why}");
     let asked = office.entries(&notary, "exposure");
-    assert_eq!(asked.len(), 4, "{asked:?}");
+    assert_eq!(asked.len(), 5, "{asked:?}");
     for entry in &asked {
         let (same, said) = office.reproduce(&notary, entry);
         assert!(same && said.contains("reproduced"), "entry {entry}: {said}");
