@@ -200,9 +200,10 @@ that comes back to where it started, one source that reaches the same
 account by several ways, and several smaller payments in that this one
 passes on. The reviewers are shown the payments that make the shape.
 Nothing is refused for it and nobody is accused of anything: the approval
-has to say that they looked. It counts for what the queue last listed and
-nothing else, so a payment proposed after they looked and before they
-decide has them look again. What was shown is logged with the decision.
+has to say that they looked. It counts for what the queue last listed to
+that person and nothing else, so a payment proposed after they looked and
+before they decide has them look again, whoever else has seen it. What they
+were shown is logged with the decision.
 
 It is looked for twice: among what the book had when the proposal was
 reserved, and among what it has now with the client's other waiting calls.
@@ -219,8 +220,13 @@ day is the proposer's word, who also chooses when to propose. So it is in
 the window if it was booked, or is dated, or the statements next went on, in
 it; and there what came in counts as first of all and what went out as last.
 Statements have no hours: of one day, what came in is taken first and what
-went out last. For loops and gatherings the client is one party whatever the
-bank; for spreads their banks are what the money goes through.
+went out last. A gathering is the latest payments in that cover this one, so
+there it matters which are the latest: of one day it is the smallest of each
+payer, and money that came in through the queue is tried as the first and as
+the last. For loops and gatherings the client is one party whatever the
+bank; for spreads their banks are what the money goes through. A line that
+names an account of the client's own beside other words may be a transfer or
+somebody's payment, and gatherings are looked for with it as either.
 
 Nothing is worked out when the agent proposes. Its answer, the receipt with
 it, what it can hash and how much the log grows are the same whether there
@@ -232,7 +238,9 @@ than is read, `all_payments_read` is false and the approval has to say that
 they looked; statement lines without a counterparty are counted in
 `payments_that_name_nobody`. Whoever a statement names in words and not by
 an account number is not matched with the account a notice names; a line
-that names two accounts of others counts as paid by, or to, each. Several
+that names two accounts of others counts as paid by, or to, each. The source
+of a spread has to have paid each of the client's banks itself: money that
+came in at one and was moved to the other by the client is no spread. Several
 payments are not added up: what came in and leaves again in two halves is
 no gathering, waiting together or not. And an agent that keeps proposing
 can keep a reviewer looking again; whoever grants it can take that back. A loop

@@ -905,7 +905,9 @@ gatherings it completes
 tool for this is the Graph Feature Preprocessor in IBM's Snap ML, so that
 is what it is raced against: on speed, and on whether a model finds
 laundering any better with one than with the other. The rules for winning
-were written down first. `scripts/race/shapes.py` is all of it.
+were written down first. The race and the search for laundering are
+`scripts/race/shapes.py`; the check of the answers and the bitcoin payments
+are `scripts/race/shapes_check.py`.
 
 **Machine.** A shared virtual machine with four cores and 16 GiB, Linux.
 Snap ML 1.17.2 has one thread for a payment at a time, two for 128 and four
@@ -922,7 +924,11 @@ of it is in the repository.
 shared, gave the same loops, spreads, gatherings, counts, totals, largest
 amounts and times for every payment it was asked about: 100,000 in a row of
 each dataset, and 48,085 between AMLworld's launderers, where most of its
-shapes are. Snap ML counted the same loops for all of them.
+shapes are. None of these answers was cut short, and Snap ML counted the same
+loops for all of them. In the first 100,000 stablecoin payments, where there
+is more going on, laicai cut 117 answers short and said so, and the rest were
+right. (Snap ML loses loops there while its window would begin before time 0.
+Nobody's clock does that, and nothing here is counted from it.)
 
 ### One payment at a time
 
@@ -957,7 +963,8 @@ with one than to take a payment after another. The median batch:
 The three intervals in the first table share 95% between them; each is from
 20,000 resamples of the rounds. An earlier race, before laicai's figures had
 amounts and times, gave 609, 914 and 23 for the first table. The rounds are
-in [`bench/race-shapes.jsonl`](bench/race-shapes.jsonl).
+in [`bench/race-shapes.jsonl`](bench/race-shapes.jsonl), and those of the next
+part in [`bench/race-shapes-laundering.jsonl`](bench/race-shapes-laundering.jsonl).
 
 Read it with this:
 
@@ -976,7 +983,8 @@ Read it with this:
 ### Does it find laundering?
 
 LightGBM on what a payment says of itself, and beside that on each side's
-figures. The first three fifths of the time train it. The next fifth chooses
+figures. The first three fifths of the payments, in order of time, train it. The
+next fifth chooses
 among twelve settings and between the windows above and four days for
 everything; four days it was, for everybody. The last fifth is the test,
 with five seeds.

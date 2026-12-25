@@ -22,6 +22,7 @@
 //! the client's other calls that wait. Two halves of a shape may have been
 //! proposed before either was approved.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::{Ledger, Posting, code};
@@ -66,7 +67,7 @@ const RULES: Rules = Rules {
 const PROPOSED: u128 = 1 << 80;
 
 /// How many graphs are kept for the next proposal to ask of.
-const GRAPHS: usize = 16;
+const GRAPHS: usize = 24;
 
 /// Who is at one end of a payment, as the client's books can tell.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -95,6 +96,9 @@ struct Booked {
     from: End,
     to: End,
     amount: Money,
+    /// Whether the line has an account of the client's own beside other
+    /// words, so that it may be no payment but a transfer between the two.
+    unsure: bool,
     /// Who the statement says is at the other end, in its own words.
     said: Option<String>,
 }
@@ -129,6 +133,12 @@ struct Part {
     /// the same, and what went between the two is no matter. For a spread
     /// the banks are what it goes through.
     as_one: bool,
+    /// What is not certain, taken the other way: a line that names an
+    /// account of the client's own and other words is from whom those name
+    /// and no transfer, and money that came in through the queue came last
+    /// and not first. A loop is there or is not, but the latest payments
+    /// that cover another are others then.
+    other_way: bool,
 }
 
 /// A graph to ask of, and which payment each of its numbers is.
@@ -214,12 +224,16 @@ impl Gateway {
         let mut whole = past.whole;
         let mut shapes: Vec<Value> = Vec::new();
         let among = [(before, None), (all, None), (before, least), (all, least)];
+        let ways = [(true, false), (true, true), (false, false)];
+        let unsure = past.payments.iter().any(Booked::is_unsure);
+        let ways = ways.iter().filter(|(_, other_way)| unsure || !other_way);
         let among = among.into_iter().flat_map(|(first, least)| {
-            [true, false].map(|as_one| Part {
+            ways.clone().map(move |&(as_one, other_way)| Part {
                 begin,
                 first,
                 least,
                 as_one,
+                other_way,
             })
         });
         for among in among {
@@ -237,7 +251,7 @@ impl Gateway {
                 let mut shown = self.shown(cell, &shape, past);
                 match shapes
                     .iter_mut()
-                    .find(|s| s["payments"] == shown["payments"])
+                    .find(|s| same(&s["payments"], &shown["payments"]))
                 {
                     Some(known) if known["others_like_it"].as_u64() < Some(like_it) => {
                         known["others_like_it"] = json!(like_it);
@@ -287,6 +301,7 @@ impl Gateway {
                     from: End::Client(proposal.at),
                     to,
                     amount,
+                    unsure: false,
                     said: None,
                 }));
             }
@@ -351,7 +366,9 @@ impl Gateway {
                 Other::Is(ends, said) => (ends, said),
             };
             let minor = i128::try_from(posting.amount).unwrap_or(i128::MAX);
+            let own = others.iter().any(|end| matches!(end, End::Client(_)));
             for other in others {
+                let unsure = own && !matches!(other, End::Client(_));
                 let (from, to) = if paid {
                     (mine.clone(), other)
                 } else {
@@ -365,6 +382,7 @@ impl Gateway {
                     amount: Money::from_minor(minor, *currency),
                     from,
                     to,
+                    unsure,
                     said: said.clone(),
                 });
             }
@@ -483,6 +501,16 @@ impl Gateway {
             End::Unnamed => "fees".to_owned(),
         }
     }
+}
+
+/// Whether two shapes are the same payments, in whatever order.
+fn same(one: &Value, other: &Value) -> bool {
+    let rows = |shape: &Value| {
+        let mut rows: Vec<_> = shape.as_array().into_iter().flatten().collect();
+        rows.sort_by_cached_key(ToString::to_string);
+        rows.into_iter().cloned().collect::<Vec<_>>()
+    };
+    rows(one) == rows(other)
 }
 
 /// Who a movement of cash is with.
@@ -678,6 +706,13 @@ fn size(money: Money) -> i128 {
     of.into_iter().find(|size| *size <= tenth).unwrap_or(1)
 }
 
+impl Booked {
+    /// Whether it can be taken in two ways that gather other payments.
+    fn is_unsure(&self) -> bool {
+        self.unsure || !(self.stated || matches!(self.from, End::Client(_)))
+    }
+}
+
 impl Past {
     /// Which payments `part` has, each with the time it is taken to have
     /// been made at, in order.
@@ -686,14 +721,16 @@ impl Past {
     /// of that is the proposer's word, who also chooses when to propose. So
     /// what came through the queue is in the window from the latest
     /// statement line there was when it was booked, or from the next one if
-    /// the statements then skip some days, or from the day it gives. And in
-    /// the window it is where it can be part of most: what came in is taken
-    /// first of all, and what went out last.
+    /// the statements then skip some days, or from the day it gives. In the
+    /// window what went out is last of all. What came in is first of all, and
+    /// where payments are gathered it is tried as the last of them, too.
     ///
     /// Statements have no hours. Of one day, what came in from others is
     /// taken first, then what went between the client's accounts, then what
     /// went out, so that money passed on the same day is followed whichever
-    /// way the file lists it.
+    /// way the file lists it. And of what came in, each payer's smallest
+    /// payment is taken last, the smaller of two later, so that those who
+    /// gather are met before the payment is covered.
     fn window(&self, part: Part) -> Vec<(u64, usize)> {
         let (first, lines) = part.first;
         // Each new latest day of the statements, with when it was known.
@@ -720,18 +757,42 @@ impl Past {
             });
             let (day, turn) = match (&p.from, &p.to) {
                 (End::Client(_), End::Client(_)) if part.as_one => continue,
+                _ if p.unsure && part.as_one && !part.other_way => continue,
                 (End::Client(_), End::Client(_)) => (said, 1),
                 (End::Client(_), _) if p.stated => (said, 2),
                 (End::Client(_), _) => (last.max(part.begin), 3),
                 _ if p.stated => (said, 0),
+                _ if part.other_way => (last, 0),
                 _ => (part.begin, 0),
             };
             if until >= part.begin && !left_out {
                 payments.push((day.max(part.begin), turn, at));
             }
         }
-        payments.sort_unstable();
-        let mut payments: Vec<_> = payments
+        // How many payments of the same payer on the same day are smaller.
+        let of = |at: usize| (&self.payments[at].from, self.payments[at].amount);
+        payments.sort_unstable_by_key(|&(day, turn, at)| {
+            let (from, amount) = of(at);
+            (day, turn, from, amount.currency(), amount.minor(), at)
+        });
+        let mut smaller = 0;
+        let mut ordered = Vec::with_capacity(payments.len());
+        for (n, &(day, turn, at)) in payments.iter().enumerate() {
+            let same = n.checked_sub(1).map(|n| payments[n]).is_some_and(|before| {
+                let (one, other) = (of(before.2), of(at));
+                (before.0, before.1, one.0) == (day, turn, other.0)
+                    && one.1.currency() == other.1.currency()
+            });
+            smaller = if same { smaller + 1 } else { 0 };
+            let rank = if turn == 0 {
+                (Reverse(smaller), Reverse(of(at).1.minor()))
+            } else {
+                (Reverse(0), Reverse(0))
+            };
+            ordered.push((day, turn, rank, at));
+        }
+        ordered.sort_unstable();
+        let mut payments: Vec<_> = ordered
             .into_iter()
             .map(|(day, .., at)| (day * A_DAY, at))
             .collect();

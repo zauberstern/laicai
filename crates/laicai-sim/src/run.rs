@@ -1028,7 +1028,7 @@ impl Sim {
         match booking["status"].as_str() {
             Some("reserved") => {
                 self.out.reserved += 1;
-                let brief = self.gateway.waiting(ADLER);
+                let brief = self.gateway.show(ADLER, "ben");
                 let brief = brief.iter().find(|b| b["reservation"] == id);
                 if brief.is_none_or(|b| b["completes"]["shapes"][0]["shape"] != "gathering") {
                     self.violation("a reviewer was not shown the gathering a call completes");
@@ -1072,6 +1072,7 @@ impl Sim {
             self.violation("one person approved a call to a strange account twice");
         }
         if self.rng.chance(50) {
+            self.gateway.show(ADLER, "clara");
             if self
                 .gateway
                 .decide(id, &person("clara"), true, true)
@@ -1383,6 +1384,7 @@ impl Sim {
                 }
             }
             2 => {
+                self.gateway.show(ADLER, "ben");
                 if self.gateway.decide(id, &ben, true, true).is_ok() {
                     self.out.posted += 1;
                 }

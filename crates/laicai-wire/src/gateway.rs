@@ -248,9 +248,10 @@ struct Waiting {
     /// Who approved it without looking at what it completes, and was asked
     /// to look first.
     unread: Vec<String>,
-    /// What it completes, as last listed for a person. The agent can change
-    /// that with another proposal, after they looked and before they decide.
-    shown: Option<Value>,
+    /// What it completes, as last listed for each person, by their name. The
+    /// agent can change that with another proposal, after they looked and
+    /// before they decide.
+    shown: BTreeMap<String, Option<Value>>,
 }
 
 impl Waiting {
@@ -261,7 +262,7 @@ impl Waiting {
             brief,
             first: None,
             unread: Vec::new(),
-            shown: None,
+            shown: BTreeMap::new(),
         }
     }
 }
@@ -592,23 +593,41 @@ impl Gateway {
     }
 
     /// What waits for a person in `cell`, as a reviewer should see it:
-    /// who proposed what, where the gate sent it and why.
-    pub fn waiting(&mut self, cell: CellId) -> Vec<Value> {
+    /// who proposed what, where the gate sent it and why. Nobody has been
+    /// shown it by that; [`Gateway::show`] is for a person.
+    pub fn waiting(&self, cell: CellId) -> Vec<Value> {
+        self.briefs(cell).into_iter().map(|(_, b, _)| b).collect()
+    }
+
+    /// The same for the person named `to`, whose approval then counts for
+    /// what they were shown.
+    pub fn show(&mut self, cell: CellId, to: &str) -> Vec<Value> {
+        let briefs = self.briefs(cell);
+        let mut shown = Vec::with_capacity(briefs.len());
+        for (id, brief, completes) in briefs {
+            let open = self.reserved.get_mut(&cell);
+            if let Some(waiting) = open.and_then(|open| open.get_mut(&id)) {
+                waiting.shown.insert(to.to_owned(), completes);
+            }
+            shown.push(brief);
+        }
+        shown
+    }
+
+    /// Each reservation of `cell` with its brief and what it completes.
+    fn briefs(&self, cell: CellId) -> Vec<(u64, Value, Option<Value>)> {
         let mut past = self.past(cell, shape::READ);
         let open = self.reserved.get(&cell).into_iter().flatten();
-        let found: Vec<_> = open.map(|(_, w)| self.found(cell, w, &mut past)).collect();
-        let open = self.reserved.get_mut(&cell).into_iter().flatten();
-        open.zip(found)
-            .map(|((_, w), found)| {
-                let mut brief = w.brief.clone();
-                if let Some(first) = &w.first {
-                    brief["first_approval_by"] = json!(first);
-                }
-                found.add_to(&mut brief);
-                w.shown = found.completes;
-                brief
-            })
-            .collect()
+        open.map(|(id, w)| {
+            let found = self.found(cell, w, &mut past);
+            let mut brief = w.brief.clone();
+            if let Some(first) = &w.first {
+                brief["first_approval_by"] = json!(first);
+            }
+            found.add_to(&mut brief);
+            (*id, brief, found.completes)
+        })
+        .collect()
     }
 
     /// The tools this session's capability unlocks.
@@ -646,10 +665,10 @@ impl Gateway {
         let found = waiting.map(|w| self.found(cell, w, &mut self.past(cell, shape::READ)));
         let found = found.unwrap_or_default();
         let unread = waiting.map(|w| w.unread.clone()).unwrap_or_default();
-        let seen = waiting.is_some_and(|w| w.shown == found.completes);
+        let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
+        let seen = waiting.is_some_and(|w| w.shown.get(by) == Some(&found.completes));
         let look = found.completes.is_some() && !(reviewed && seen);
         let outcome = self.resolve(cell, id, approver, (reviewed, look), post);
-        let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
         // An entry of its own would tell the agent, who sees the log grow,
         // that there was something to look at. The next one has it.
         if matches!(outcome, Ok(Settled::LookFirst)) {

@@ -224,7 +224,7 @@ impl Hub {
         }
         let answer = match ask {
             Review::Waiting => {
-                let mut answer = json!({ "waiting": self.gateway.waiting(grant.cell) });
+                let mut answer = json!({ "waiting": self.gateway.show(grant.cell, &grant.agent) });
                 if !self.servers.is_empty() {
                     answer["calls"] = json!(self.servers.waiting(grant.cell, now));
                 }

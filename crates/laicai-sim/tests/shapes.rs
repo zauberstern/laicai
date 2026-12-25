@@ -126,7 +126,7 @@ impl Run {
     }
 
     fn completes(&mut self) -> Value {
-        self.gateway.waiting(ADLER)[0]["completes"].clone()
+        self.gateway.show(ADLER, "ben")[0]["completes"].clone()
     }
 
     /// The names of the shapes the reviewers are shown.
@@ -554,7 +554,7 @@ fn two_calls_that_wait_together_show_the_shape_they_make_together() {
     run.propose(1, 1);
     run.propose(2, 2);
     let mut run = run.restart();
-    for waiting in run.gateway.waiting(ADLER) {
+    for waiting in run.gateway.show(ADLER, "ben") {
         let shape = &waiting["completes"]["shapes"][0];
         assert_eq!(shape["shape"], "spread", "{waiting}");
         let waits = |p: &&Value| p["waits_too"] == true;
@@ -664,7 +664,7 @@ fn a_booked_call_counts_as_paid_to_where_its_notice_said() {
         let mut run = Run::with(&lines, &named);
         run.propose(1, 1);
         run.propose(2, 2);
-        for waiting in run.gateway.waiting(ADLER) {
+        for waiting in run.gateway.show(ADLER, "ben") {
             assert_eq!(waiting["completes"]["shapes"][0]["shape"], "spread");
         }
         run.gateway.decide(1, &ben(), true, true).unwrap();
@@ -672,6 +672,7 @@ fn a_booked_call_counts_as_paid_to_where_its_notice_said() {
             id: "anna".into(),
             cells: vec![ADLER],
         };
+        run.gateway.show(ADLER, "anna");
         run.gateway.decide(1, &anna, true, true).unwrap();
         // One for each account it could have gone to.
         let spreads = vec!["spread"; named.matches("IBAN").count() + 1];
@@ -876,4 +877,84 @@ fn no_two_decisions_have_a_salt_that_can_be_guessed() {
     let salts = [&mine[0]["salt"], &mine[1]["salt"], &theirs[0]["salt"]];
     assert!(salts.iter().all(|s| s.is_string()), "{salts:?}");
     assert!(salts[0] != salts[1] && salts[0] != salts[2], "{salts:?}");
+}
+
+#[test]
+fn a_transfer_between_the_clients_banks_hides_no_gathering_however_it_is_worded() {
+    for words in [
+        "IB-2",
+        "Umbuchung IB-2",
+        "Übertrag von Konto IB-2",
+        "Familie Adler, Isarbank, IB-2",
+    ] {
+        let lines = json!([
+            received("2026-04-18", 2, "3000.00", "Kunde A"),
+            received("2026-04-18", 2, "3000.00", "Kunde B"),
+            received("2026-04-18", 2, "3000.00", "Kunde C"),
+            received("2026-04-20", 1, "4500.00", words),
+            received("2026-04-20", 1, "4500.00", words),
+        ]);
+        let mut run = Run::with(&lines, ON_FILE);
+        run.propose_fee(1, 1, "9000.00");
+        assert_eq!(run.shapes(), ["gathering"], "{words}");
+    }
+}
+
+#[test]
+fn money_gathered_on_one_day_is_seen_in_whatever_order_the_file_has_it() {
+    let lines = [
+        received("2026-04-20", 1, "4500.00", "Kunde A"),
+        received("2026-04-20", 1, "4500.00", "Kunde B"),
+        received("2026-04-20", 1, "3000.00", "Kunde C"),
+        received("2026-04-20", 1, "100.00", "Kunde A"),
+    ];
+    for order in [[0, 1, 2, 3], [3, 2, 1, 0], [2, 3, 0, 1], [1, 3, 2, 0]] {
+        let mut run = Run::with(&json!(order.map(|n| &lines[n])), ON_FILE);
+        run.propose(1, 1);
+        assert!(run.shapes().contains(&"gathering".into()), "{order:?}");
+    }
+}
+
+#[test]
+fn money_from_the_queue_is_gathered_wherever_it_was_in_the_window() {
+    let sent_back = json!({ "id": 1, "custodian": 1, "reading": {
+        "kind": "distribution", "fund": 40, "amount": "3000.00", "recallable": "0.00",
+        "currency": "EUR", "effective": "2026-04-21" } });
+    // Last of all it makes three with the latest two, and first of all it
+    // hides nothing that came after it.
+    for others in [
+        vec![("Kunde A", "4500.00"), ("Kunde B", "4500.00")],
+        vec![("Kunde A", "3000.00"), ("Kunde B", "3000.00")],
+    ] {
+        let lines: Vec<Value> = others
+            .iter()
+            .map(|(who, amount)| received("2026-04-20", 1, amount, who))
+            .collect();
+        let mut run = Run::with(&json!(lines), ON_FILE);
+        run.ask(Tool::ProposeBooking, &sent_back);
+        run.gateway.decide(1, &ben(), true, true).unwrap();
+        run.propose_fee(2, 1, "9000.00");
+        assert_eq!(run.shapes(), ["gathering"], "{others:?}");
+    }
+}
+
+#[test]
+fn an_approval_counts_for_what_that_person_was_shown() {
+    let lines = json!([
+        received("2026-04-20", 1, "9000.00", "Kunde A"),
+        received("2026-04-20", 2, "9000.00", "Kunde A"),
+    ]);
+    let mut run = Run::with(&lines, ON_FILE);
+    let anna = Actor::Human {
+        id: "anna".into(),
+        cells: vec![ADLER],
+    };
+    run.propose(1, 1);
+    assert!(run.gateway.show(ADLER, "anna")[0]["completes"].is_null());
+    run.propose(2, 2);
+    assert_eq!(run.shapes(), ["spread"], "ben is shown it");
+    let refused = run.gateway.decide(1, &anna, true, true).unwrap_err();
+    assert!(refused.0.contains("completes"), "{refused:?}");
+    run.gateway.show(ADLER, "anna");
+    run.gateway.decide(1, &anna, true, true).unwrap();
 }
