@@ -6,6 +6,73 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- `extensions/duckdb` is a DuckDB extension that reads a journal, and
+  the settled history beside it, where they lie: `laicai.journal`,
+  `laicai.accounts`, `laicai.transfers` and `laicai.postings` are
+  tables to ask in SQL, worked out by the book's own code and changing
+  nothing. It is a crate outside the workspace; `make tables` checks
+  it.
+- `serve --replicas <address,...>` answers only once enough machines
+  hold the record, and `laicai replica` is such a machine: it keeps
+  copies of the journal and the log that a server can be started from.
+  `--agree` says what is enough: `majority` (the default), `group` for
+  more than half of the server's own data centre, or `all`. A replica
+  that was away is sent what it missed; a server that cannot reach
+  enough stops without answering, and does not start. A copy counts as
+  the last whole state its machine acknowledged, and `laicai replica
+  --to <directory>` says how much that is.
+- `performance` keeps each client's daily values and the return linked
+  from them, and brings them forward by what changed: a corrected price
+  values its day and the days up to the security's next price, for the
+  clients who hold it, and a booking its day and those after. A
+  question asked again values nothing. The answer's new `refresh` says
+  which way was taken and how many days were valued and linked again.
+  The figures are the same as before, to the last digit.
+- A price has a day. An instrument's `prices` in the office file give
+  what it cost on other days than the file's, and a file of prices
+  dropped into `serve --inbox` (`date;isin;currency;price`) is taken
+  while the server runs, books nothing, and is in the signed log, so a
+  restart has it. `nav` takes `on` and says what the client was worth at
+  the close of that day, each holding at the last price given for that
+  day or one before it. `performance` is measured on those values and on
+  the money the book says came or went.
+- **Changed:** `valuations.known` in an office file is refused. Values
+  are worked out and no longer handed in; keep `reported` and
+  `flows_at`, and give dated `prices`. `performance` answers with
+  `carried_forward` and, on request, `values`.
+- `read_document` reads capital calls, and a call proposed from its
+  notice is held to the bank details on file. A private holding's new
+  `pay_to` in the office file lists the IBANs it is paid into; a notice
+  that asks for payment anywhere else, or names no account, is booked
+  only when two different people have approved it. `/review` answers
+  `waits_for_a_second_person` after the first.
+- `serve --inbox <directory>` takes a custodian's files while the server
+  runs: SWIFT MT535 (holdings), MT536 (movements) and MT940 (cash). A file
+  is filed with the client whose account it names (the new `account` key
+  of a custody entry in the office file) and books nothing. `reconcile`
+  takes a filed statement as `document` and says which lines differ, and
+  `read_document` reads one movement of an MT536 for `propose_booking`,
+  where a person decides. The same file a second time, under any name,
+  changes nothing, and a movement is booked once however many files
+  report it.
+- A refusal of a plan's step no longer says why when the step was given
+  figures read off a document; the reason is in the log. A reading that
+  does not match its evidence is told so without the figure repeated.
+- `propose_booking` takes a `purchase` and a `sale`. Units, cost and cash
+  move together once a person approves; cost is the client's average for
+  the security, and a first purchase opens the accounts it needs. One
+  booking of a security's units or cost waits at a time, splits included.
+  What is built next, and in what order, is in
+  [`docs/design/0003-what-comes-next.md`](docs/design/0003-what-comes-next.md).
+- `nav` and `custody` answer briefly. They list the largest positions,
+  twenty-five for `nav` and five for each custodian, and give `holdings`
+  and `held` for everything; `top`, `skip` and, for `custody`,
+  `custodian` reach the rest. For a client with 2,000 holdings at twelve
+  banks the answers are 2 KB and 7 KB where they were 386 KB and 574 KB.
+  **A caller that read every position from one call now asks for pages.**
+- `exposure` rounds its total once. It could be a cent away from
+  `breakdown` for a client holding a fraction of a fund's unit.
+
 **Measured**
 
 - The market race on five more records: Hyperliquid's orders as they

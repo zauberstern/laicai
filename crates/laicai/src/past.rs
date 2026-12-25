@@ -109,7 +109,10 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
         ));
     }
 
-    let (world, commands) = books(args)?;
+    let (mut world, commands) = books(args)?;
+    // The office file has the prices the office began with. Those that
+    // came as files since are in the log, up to this answer.
+    past::prices_before(&bytes, wanted, &mut world);
     let logged = before.and_then(Question::logged).filter(|q| q.is(&key));
     let question = logged.map_or_else(|| question(args, &world, &key), |q| Ok(Some(q)))?;
     let question = question.ok_or_else(|| {
@@ -160,8 +163,8 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
             };
             Err(format!(
                 "entry {wanted}, {asked}, does NOT reproduce.\n  archived: {answer}\n  the books: {instead}\n\
-                 Prices, rates and names come from the office file and not from the journal: \
-                 check first that it is the one that was being served"
+                 Rates, names and the prices the office began with come from the office file and \
+                 not from the journal: check first that it is the one that was being served"
             ))
         }
         Again::TooEarly => Err(format!(

@@ -461,31 +461,35 @@ fn performance_is_measured_and_a_restatement_is_explained() {
     assert_eq!(twr["from"], "2025-01-02");
     assert_eq!(twr["to"], "2025-12-31");
     assert_eq!(twr["valuations"], 5);
+    assert_eq!(twr["carried_forward"], 0);
     assert_eq!(twr["exact_to_the_last_digit"], true);
-    // 398750/405200 x 411300/398750 x 428100/421300 x 445512.37/428100
-    assert_eq!(twr["return_percent"], "7.34");
+    // 405370.00/408700.00 x 411767.96/405370.00 x 412432.96/411767.96
+    // x 408952.96/412432.96, which is 408952.96/408700.00: the prices
+    // ended the year where they began it, and two dividends came.
+    assert_eq!(twr["return_percent"], "0.06");
     // June was first reported 350.00 lower. That moves a quarter into its
-    // neighbour and the year only in the fourth decimal.
+    // neighbour and the year not at all.
     assert_eq!(
         twr["restated"],
         json!([{
             "date": "2025-06-30",
-            "was": { "value": "420950.00", "flow": "10000.00" },
-            "now": { "value": "421300.00", "flow": "10000.00" },
+            "was": { "value": "411417.96", "flow": "0.00" },
+            "now": { "value": "411767.96", "flow": "0.00" },
         }])
     );
-    assert_eq!(twr["reported_return_percent"], "7.34");
+    assert_eq!(twr["reported_return_percent"], "0.06");
 
     let dietz = answer(
         &mut g,
         "performance",
         &json!({ "method": "modified_dietz" }),
     );
-    assert_eq!(dietz["return_percent"], "7.39");
+    assert_eq!(dietz["return_percent"], "0.06");
 
     // A period the restatement does not touch reports none.
     let autumn = answer(&mut g, "performance", &json!({ "from": "2025-09-30" }));
     assert_eq!(autumn["valuations"], 2);
+    assert_eq!(autumn["return_percent"], "-0.84");
     assert!(autumn.get("restated").is_none());
 
     assert_eq!(
@@ -809,7 +813,7 @@ fn a_reading_is_held_against_the_document_it_came_from() {
     assert_eq!(refused["status"], "refused");
     assert_eq!(
         refused["findings"],
-        json!(["the document does not say 87.40 for `withheld` at the place cited"])
+        json!(["the document does not say what the reading has for `withheld` at the place cited"])
     );
 
     // The right figure cited at the wrong place is no better.

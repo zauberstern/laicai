@@ -162,6 +162,7 @@ impl Hub {
             return Ok(Err(denied));
         }
         self.gateway.advance(now);
+        self.gateway.take_in(host);
         let standing = host.standing(self.gateway.grant());
         self.gateway.judge(standing);
         // A session whose grant ran out or was taken back still goes
@@ -207,6 +208,7 @@ impl Hub {
             return Ok(Err(Denied::NotAReviewer));
         }
         self.gateway.advance(now);
+        self.gateway.take_in(host);
         let turned_away = match host.standing(&grant) {
             Standing::Good => None,
             Standing::Revoked => Some(("this capability was revoked", Denied::BadToken)),
@@ -246,6 +248,9 @@ impl Hub {
                     .gateway
                     .decide_in(grant.cell, reservation, &person, reviewed, post)
                 {
+                    Ok(()) if self.gateway.awaits_second(grant.cell, reservation) => {
+                        json!({ "status": "waits_for_a_second_person" })
+                    }
                     Ok(()) => json!({ "status": if post { "posted" } else { "declined" } }),
                     Err(refusal) => json!({ "status": "refused", "reason": refusal.0 }),
                 }

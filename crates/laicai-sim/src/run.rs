@@ -19,15 +19,15 @@ use std::sync::Arc;
 
 use laicai_book::store::Sizes;
 use laicai_book::store::disk::{MemDisk, MemFiles};
-use laicai_book::{Book, Command, Journal, MemStorage};
+use laicai_book::{Account, Book, Command, Journal, Ledger, MemStorage, code};
 use laicai_core::Digest;
 use laicai_flow::{Actor, Grant, Policy, Tool};
-use laicai_gate::Config;
+use laicai_gate::{Config, chart};
 use laicai_seal::archive;
 use laicai_wire::gateway::MAX_OPEN;
 use laicai_wire::past::{self, Again, Line, Question};
 use laicai_wire::restart::{History, restart};
-use laicai_wire::{Gateway, Keys, Session, verify_result};
+use laicai_wire::{Gateway, Keys, Session, Taken, verify_result};
 use serde_json::{Value, json};
 
 use crate::camera::Camera;
@@ -85,6 +85,8 @@ struct Given {
     answer: Value,
     /// The book's clock when it was given.
     at: u64,
+    /// How many entries the log had by then, the answer's among them.
+    logged: u64,
     statement: Vec<Line>,
 }
 
@@ -184,6 +186,11 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
         sim.step();
         sim.journal_commands();
         sim.check();
+        // Not at every step, so that changes also pile up between two
+        // looks and are taken together.
+        if tick % 3 == 2 {
+            sim.kept_is_afresh();
+        }
     }
     sim.look_back();
     sim.out
@@ -194,8 +201,16 @@ impl Sim {
         self.out.violations.push((self.tick, what.into()));
     }
 
+    /// What the gateway keeps of the Adlers' days and their return is
+    /// what the book and the prices give when nothing is kept.
+    fn kept_is_afresh(&mut self) {
+        if let Err(differs) = self.gateway.kept_values_hold() {
+            self.violation(format!("kept values: {differs}"));
+        }
+    }
+
     fn step(&mut self) {
-        match self.rng.below(19) {
+        match self.rng.below(27) {
             0 | 1 => self.read("nav", &json!({})),
             2 => {
                 let args = json!({ "top": 1 + self.rng.below(8), "limit_percent": 5 + self.rng.below(40) });
@@ -218,6 +233,10 @@ impl Sim {
             15 => self.plan(),
             16 => self.banks(),
             17 => self.called(),
+            18 | 19 => self.trade(),
+            20 | 21 => self.bank_file(),
+            22 | 23 => self.call_notice(),
+            24 | 25 => self.price_file(),
             _ => self.damage_disk(),
         }
     }
@@ -294,6 +313,7 @@ impl Sim {
         };
         let at = self.gateway.book().clock();
         self.given.push(Given {
+            logged: entries(self.gateway.archive()),
             tick: self.tick,
             question: Question {
                 cell: ADLER,
@@ -317,10 +337,14 @@ impl Sim {
                 question,
                 answer,
                 at,
+                logged,
                 statement,
             } = given;
             let tool = question.tool.name();
-            let (world, _) = fixture::office();
+            let (mut world, _) = fixture::office();
+            // The office began with the fixture's prices; those that came
+            // as files before the answer are in the log.
+            past::prices_before(self.gateway.archive(), logged, &mut world);
             let again = past::reproduce(world, &commands, &question, at, &answer, &KEYS)
                 .expect("the book is in memory");
             if !matches!(again, Again::Same { late: false, .. }) {
@@ -341,6 +365,161 @@ impl Sim {
                 self.violation(format!("the statement of tick {tick} was rewritten"));
             }
         }
+    }
+
+    /// The money a return counts as come or gone, over all the days it
+    /// is measured on, is what the book has between the Adlers' cash and
+    /// their capital or their private holding, and nothing else: not a
+    /// dividend, not a fee, not a trade.
+    fn flows_are_the_books(&mut self) {
+        let Some(year) = self.call("performance", &json!({ "values": true })) else {
+            self.violation("performance: a plain read was refused");
+            return;
+        };
+        let cents = |v: &Value| -> i128 {
+            v.as_str()
+                .and_then(|s| s.replace('.', "").parse().ok())
+                .unwrap_or(i128::MIN / 4)
+        };
+        let told: i128 = year["values"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|day| cents(&day["flow"]))
+            .sum();
+        let kind = |id| self.plain.account(id).map(|a| a.code);
+        let ours = |id: laicai_core::AccountId| id.0 >> 96 == u128::from(ADLER.0);
+        let outside = |id| {
+            kind(id).is_some_and(|c| [code::CAPITAL, code::PAID_IN, code::DISTRIBUTED].contains(&c))
+        };
+        let mut booked: i128 = 0;
+        for posting in self.plain.postings() {
+            let amount = i128::try_from(posting.amount).unwrap_or(i128::MAX / 4);
+            if ours(posting.credit)
+                && kind(posting.credit) == Some(code::CASH)
+                && outside(posting.debit)
+            {
+                booked += amount;
+            }
+            if ours(posting.debit)
+                && kind(posting.debit) == Some(code::CASH)
+                && outside(posting.credit)
+            {
+                booked -= amount;
+            }
+        }
+        if told != booked {
+            self.violation(format!(
+                "a return counts {told} as come or gone, and the book has {booked} against capital and private holdings"
+            ));
+        }
+    }
+
+    /// A file of prices comes for one day of 2026. It books nothing, the
+    /// same file again changes nothing, the day before is worth what it
+    /// was, the day itself is worth each holding at the file's price, and
+    /// the last of all days is worth what `nav` says now. A file with
+    /// one line that cannot stand changes nothing at all.
+    fn price_file(&mut self) {
+        const PRICED: [(&str, &str); 5] = [
+            ("DE000RHW0017", "EUR"),
+            ("DE000ALP0012", "EUR"),
+            ("DE000EUF1003", "EUR"),
+            ("IE00WQETF011", "EUR"),
+            ("US00ATLAS005", "USD"),
+        ];
+        let (month, day) = (1 + self.rng.below(12), 2 + self.rng.below(26));
+        let date = format!("2026-{month:02}-{day:02}");
+        let eve = format!("2026-{month:02}-{:02}", day - 1);
+        let mut lines = Vec::new();
+        let mut euros = Vec::new();
+        for (n, (isin, currency)) in PRICED.into_iter().enumerate() {
+            if n > 0 && !self.rng.chance(60) {
+                continue;
+            }
+            let cents = 1 + self.rng.below(40_000);
+            lines.push(format!(
+                "{date};{isin};{currency};{}.{:02}",
+                cents / 100,
+                cents % 100
+            ));
+            if currency == "EUR" {
+                euros.push((isin, i128::from(cents)));
+            }
+        }
+        if self.rng.chance(30) {
+            lines.push(format!("{date};XS0000000009;EUR;1.00"));
+        }
+        let file = format!("date;isin;currency;price\n{}\n", lines.join("\n"));
+        let on = |day: &str| json!({ "on": day, "top": 200 });
+        let (Some(eve_before), Some(nav_before)) =
+            (self.call("nav", &on(&eve)), self.call("nav", &json!({})))
+        else {
+            self.violation("nav: a plain read was refused");
+            return;
+        };
+
+        // First a file that cannot stand: its last line prices a euro
+        // share in dollars, for the day before.
+        let spoiled = format!("{file}{eve};DE000RHW0017;USD;1.00\n");
+        if self.gateway.take(&spoiled).is_ok() {
+            self.violation("a file of prices with a line that cannot stand was taken");
+        }
+        if self.call("nav", &json!({})) != Some(nav_before) {
+            self.violation("a file of prices that was refused changed what the office is worth");
+        }
+
+        let clock = self.gateway.book().clock();
+        match self.gateway.take(&file) {
+            Ok(Taken::Prices(took)) if took.new => {}
+            // The same lines as an earlier tick drew.
+            Ok(Taken::Prices(_)) => return,
+            other => {
+                self.violation(format!("a file of prices was not taken: {other:?}"));
+                return;
+            }
+        }
+        let (Some(now), Some(that_day)) =
+            (self.call("nav", &json!({})), self.call("nav", &on(&date)))
+        else {
+            self.violation("nav: a plain read was refused after prices came");
+            return;
+        };
+        if !matches!(self.gateway.take(&file), Ok(Taken::Prices(took)) if !took.new)
+            || self.call("nav", &json!({})).as_ref() != Some(&now)
+        {
+            self.violation("the same file of prices a second time was taken again");
+        }
+        if self.gateway.book().clock() != clock {
+            self.violation("a file of prices moved the book when it came");
+        }
+        if self.call("nav", &on(&eve)) != Some(eve_before) {
+            self.violation(format!("prices for {date} changed what {eve} was worth"));
+        }
+        for position in that_day["positions"].as_array().into_iter().flatten() {
+            let priced = euros.iter().find(|(isin, _)| position["isin"] == *isin);
+            if let Some((isin, cents)) = priced
+                && worth(&position["units"], *cents).as_deref() != position["value"].as_str()
+            {
+                self.violation(format!(
+                    "{isin} on {date} is not valued at that day's price"
+                ));
+            }
+        }
+        let Some(mut last) = self.call("nav", &on("9999-12-31")) else {
+            self.violation("nav: the last of all days was refused");
+            return;
+        };
+        let mut top = self.call("nav", &json!({ "top": 200 })).unwrap_or_default();
+        for answer in [&mut last, &mut top] {
+            if let Some(fields) = answer.as_object_mut() {
+                fields.retain(|key, _| !["on", "oldest_price"].contains(&key.as_str()));
+            }
+        }
+        if last != top {
+            self.violation("the last of all days is not worth what nav says now");
+        }
+        self.read("nav", &json!({}));
     }
 
     /// The buyout fund calls, sometimes for more than it was promised.
@@ -401,7 +580,7 @@ impl Sim {
     fn banks(&mut self) {
         let (Some(nav), Some(custody)) = (
             self.call("nav", &json!({})),
-            self.call("custody", &json!({})),
+            self.call("custody", &json!({ "top": 200 })),
         ) else {
             self.violation("custody: a plain read was refused");
             return;
@@ -483,6 +662,7 @@ impl Sim {
         }
         let method = *self.rng.pick(&["time_weighted", "modified_dietz"]);
         self.read("performance", &json!({ "method": method }));
+        self.flows_are_the_books();
 
         // A trade check answers, or refuses a sale of more than is held.
         // Either way it sends the book no command: the clock stands still.
@@ -657,6 +837,287 @@ impl Sim {
         }
         if status == "reserved" {
             self.answer(&data, false);
+        }
+    }
+
+    /// The bank sends a file while the server runs. One of holdings that
+    /// says what the book says is clean, and with one line changed it has
+    /// exactly that break; one of movements is proposed through a plan
+    /// and waits for a person; and the same file again changes nothing.
+    fn bank_file(&mut self) {
+        let Some(custody) = self.call("custody", &json!({ "custodian": 1, "top": 200 })) else {
+            self.violation("custody: a plain read was refused");
+            return;
+        };
+        let kept = custody["custodians"][0]["positions"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        // Every file has the tick as its reference, so that none is a
+        // file that came before, and one day, so that the newest filed
+        // are the newest listed.
+        let stamp = self.tick;
+        let off = self.rng.chance(40) && !kept.is_empty();
+        let which = self.within(0, kept.len().saturating_sub(1));
+        let holdings = holdings_file(&kept, stamp, off.then_some(which));
+        let buying = self.rng.chance(60);
+        let (units, cents) = (1 + self.rng.below(30), 1 + self.rng.below(900_000));
+        let movements = movements_file(stamp, units, cents, buying);
+
+        let before = self.gateway.book().clock();
+        for file in [&holdings, &movements] {
+            let first = self.gateway.receive(file);
+            if first.is_err() {
+                self.violation(format!("a bank's file was not taken: {first:?}"));
+                return;
+            }
+            let filed = self.gateway.documents_of(ADLER);
+            let again = self.gateway.receive(file);
+            if again.is_ok_and(|r| r.new) || self.gateway.documents_of(ADLER) != filed {
+                self.violation("the same file a second time was filed again");
+            }
+        }
+        if self.gateway.book().clock() != before {
+            self.violation("a file moved the book when it came");
+        }
+        let Some(listed) = self.call("transactions", &json!({ "limit": 5 })) else {
+            return;
+        };
+        // After the office's three notices, which are dated later, the
+        // two newest documents are these, the later one first.
+        let handle = |n: usize| listed["documents"][n + 3]["document"].clone();
+        match self.call("reconcile", &json!({ "document": handle(1) })) {
+            Some(report)
+                if report["clean"] == json!(!off)
+                    && report["breaks"].as_array().map(Vec::len) == Some(usize::from(off)) => {}
+            other => self.violation(format!(
+                "reconcile: a bank's file, off by {}, was answered {other:?}",
+                u8::from(off)
+            )),
+        }
+        let read = json!({ "document": handle(0), "movement": 1 });
+        // The file is from the bank that keeps the fund; now and then the
+        // agent proposes it at the other one.
+        let elsewhere = self.rng.chance(15);
+        let id = self.next_proposal;
+        self.next_proposal += 1;
+        let plan = json!({
+            "steps": [
+                { "name": "file", "tool": "read_document", "arguments": read },
+                { "name": "booking", "tool": "propose_booking", "arguments": {
+                    "id": id, "custodian": u8::from(!elsewhere),
+                    "reading": { "$from": "file", "at": "/reading" },
+                    "evidence": { "$from": "file", "at": "/evidence" },
+                } },
+            ],
+            "return": ["booking"],
+        });
+        let Some(answer) = self.call("run_plan", &plan) else {
+            return;
+        };
+        // The figure as the file writes it and as a reading does. Under
+        // ten euros it is too short to tell from an id or a count.
+        let said = answer.to_string();
+        let leaked = [',', '.']
+            .iter()
+            .any(|mark| said.contains(&format!("{}{mark}{:02}", cents / 100, cents % 100)));
+        if cents >= 1_000 && leaked {
+            self.violation("a plan returned a figure of the file it read");
+        }
+        let booking = &answer["results"][0]["data"];
+        match booking["status"].as_str() {
+            Some("reserved") if elsewhere => {
+                self.violation("a movement was reserved at a bank that did not report it");
+            }
+            Some("reserved") => {
+                self.out.reserved += 1;
+                if booking["route"] != "review" {
+                    self.violation("a booking read off a bank's file was routed as routine");
+                }
+                self.twice(&plan);
+                self.answer(&booking.clone(), true);
+            }
+            Some("refused") => self.out.refused += 1,
+            other => self.violation(format!("a plan's booking answered {other:?}")),
+        }
+    }
+
+    /// A capital call is proposed from its notice. One that asks for
+    /// payment where the fund is paid is one person's to approve; one
+    /// that asks for payment anywhere else books nothing until a second
+    /// person has approved it too.
+    fn call_notice(&mut self) {
+        let strange = self.rng.chance(50);
+        let day = if strange {
+            fixture::STRANGE_CALL_DAY
+        } else {
+            fixture::CALL_DAY
+        };
+        let Some(listed) = self.call("transactions", &json!({ "limit": 50 })) else {
+            return;
+        };
+        let wanted = format!(
+            "{:04}-{:02}-{:02}",
+            day / 10_000,
+            day / 100 % 100,
+            day % 100
+        );
+        let found = listed["documents"]
+            .as_array()
+            .and_then(|all| all.iter().find(|d| d["date"] == wanted.as_str()));
+        let Some(notice) = found.map(|d| d["document"].clone()) else {
+            self.violation("a notice on file was not listed");
+            return;
+        };
+        let id = self.next_proposal;
+        self.next_proposal += 1;
+        let plan = json!({
+            "steps": [
+                { "name": "notice", "tool": "read_document", "arguments": { "document": notice } },
+                { "name": "booking", "tool": "propose_booking", "arguments": {
+                    "id": id,
+                    "reading": { "$from": "notice", "at": "/reading" },
+                    "evidence": { "$from": "notice", "at": "/evidence" },
+                } },
+            ],
+            "return": ["booking"],
+        });
+        let Some(answer) = self.call("run_plan", &plan) else {
+            return;
+        };
+        let said = answer.to_string();
+        let told = ["2500.00", "2.500", "WEST", "DE89", "0532"];
+        if told.iter().any(|word| said.contains(word)) {
+            self.violation("a plan returned what a call notice said");
+        }
+        let booking = &answer["results"][0]["data"];
+        match booking["status"].as_str() {
+            Some("reserved") => {
+                self.out.reserved += 1;
+                self.two_for_a_strange_account(id, strange);
+            }
+            Some("refused") => self.out.refused += 1,
+            other => self.violation(format!("a call's booking answered {other:?}")),
+        }
+    }
+
+    /// The approvals of a call that was just reserved as `id`.
+    fn two_for_a_strange_account(&mut self, id: u64, strange: bool) {
+        let person = |id: &str| Actor::Human {
+            id: id.into(),
+            cells: vec![ADLER],
+        };
+        let before = self.gateway.book().digest();
+        if self.rng.chance(30) {
+            return; // left to the queue, a restart or its deadline
+        }
+        if self.gateway.decide(id, &person("ben"), true, true).is_err() {
+            self.violation("a person who had read a call could not approve it");
+            return;
+        }
+        let waits = self.gateway.reserved().contains(&id);
+        if !strange {
+            if waits || self.gateway.awaits_second(ADLER, id) {
+                self.violation("a call to the account on file waited for a second person");
+            }
+            self.out.posted += 1;
+            return;
+        }
+        if !waits || self.gateway.book().digest() != before {
+            self.violation("a call to an account that is not on file was booked by one person");
+        }
+        if self.gateway.decide(id, &person("ben"), true, true).is_ok() {
+            self.violation("one person approved a call to a strange account twice");
+        }
+        if self.rng.chance(50) {
+            if self
+                .gateway
+                .decide(id, &person("clara"), true, true)
+                .is_err()
+                || self.gateway.reserved().contains(&id)
+            {
+                self.violation("a second person could not approve a call");
+            }
+            self.out.posted += 1;
+        }
+    }
+
+    /// The bank reported it once, so it is proposed once: `plan`, which
+    /// was just reserved, is refused under a new id.
+    fn twice(&mut self, plan: &Value) {
+        let mut twice = plan.clone();
+        twice["steps"][1]["arguments"]["id"] = json!(self.next_proposal);
+        self.next_proposal += 1;
+        let again = self.call("run_plan", &twice);
+        if again.is_some_and(|a| a["results"][0]["data"]["status"] != "refused") {
+            self.violation("one movement of a bank's file was proposed twice");
+        }
+    }
+
+    /// Buys or sells a security the Adlers hold. More than the bank keeps
+    /// is never sold, more than the cash there never spent, and nothing
+    /// is sold that is not held; the rest is for a person to decide.
+    fn trade(&mut self) {
+        // The last is one the Adlers do not hold until they first buy it.
+        let (isin, keeper) = *self.rng.pick(&[
+            ("DE000RHW0017", 0),
+            ("DE000ALP0012", 0),
+            ("IE00WQETF011", 1),
+            ("DE000KTR0011", 0),
+        ]);
+        let buying = self.rng.chance(50);
+        let kind = if buying { "purchase" } else { "sale" };
+        // 0: an honest trade, 1: beyond what is there, 2: of a stranger's.
+        let mode = match self.rng.below(10) {
+            0 | 1 => 1,
+            2 if !buying => 2,
+            _ => 0,
+        };
+        let isin = if mode == 2 { "DE000NRD0015" } else { isin };
+        let amount = if mode == 1 && buying {
+            10_000_000_000_000
+        } else {
+            1 + i128::from(self.rng.below(2_000_000))
+        };
+        let mut reading = event(
+            kind,
+            isin,
+            &[
+                ("amount", amount),
+                ("costs", i128::from(self.rng.below(900)).min(amount - 1)),
+            ],
+        );
+        // Now and then the whole holding goes, and all its cost with it.
+        // Not Rheinwerk: its dividend notice is read all through the run,
+        // and nothing is owed on what is no longer held.
+        let all = if mode == 0 && !buying && isin != "DE000RHW0017" && self.rng.chance(15) {
+            self.call("nav", &json!({})).and_then(|nav| {
+                let held = nav["positions"].as_array()?;
+                let position = held.iter().find(|p| p["isin"] == isin)?;
+                Some(position["units"].clone())
+            })
+        } else {
+            None
+        };
+        reading["units"] = if let Some(all) = all {
+            all
+        } else if mode == 1 && !buying {
+            json!("1000000000")
+        } else {
+            json!(format!("{}.{}", 1 + self.rng.below(40), self.rng.below(10)))
+        };
+        let second = self.rng.chance(80).then(|| reading.clone());
+        let Some(data) = self.propose(&reading, second, Some(("custodian", json!(keeper)))) else {
+            return;
+        };
+        if data["status"] != "reserved" {
+            return;
+        }
+        match mode {
+            1 if buying => self.violation("a purchase for more than the cash there was reserved"),
+            1 => self.violation("a sale of more than the bank keeps was reserved"),
+            2 => self.violation("a sale of a security the client does not hold was reserved"),
+            _ => self.answer(&data, false),
         }
     }
 
@@ -903,8 +1364,15 @@ impl Sim {
             id: "ben".into(),
             cells: vec![ADLER],
         };
+        // Whoever asks: a call that takes two may have ben's word already.
+        let clara = Actor::Human {
+            id: "clara".into(),
+            cells: vec![ADLER],
+        };
         for id in open {
-            if self.gateway.decide(id, &ben, true, true).is_ok() {
+            if self.gateway.decide(id, &ben, true, true).is_ok()
+                || self.gateway.decide(id, &clara, true, true).is_ok()
+            {
                 self.violation(format!("reservation {id} posted after it lapsed"));
             }
         }
@@ -1064,6 +1532,7 @@ impl Sim {
         if let Err(v) = self.plain.check() {
             self.violation(format!("book invariant: {v:?}"));
         }
+        self.cost_has_units();
         if self.tick.is_multiple_of(16) {
             if let Err(e) = archive::audit(self.gateway.archive(), &self.gateway.notary()) {
                 self.violation(format!("archive audit: {e:?}"));
@@ -1091,6 +1560,32 @@ impl Sim {
         }
     }
 
+    /// What a holding cost is never negative, and none is left once the
+    /// last unit is gone, at whichever bank it was.
+    fn cost_has_units(&mut self) {
+        let mut wrong = Vec::new();
+        for basis in self.plain.accounts().filter(|a| a.code == code::COST_BASIS) {
+            let shares = Ledger::instrument(chart::sub_of(basis.id));
+            let cell = basis.id.0 >> 96;
+            let units: i128 = self
+                .plain
+                .accounts()
+                .filter(|a| a.code == code::POSITION && a.ledger == shares && a.id.0 >> 96 == cell)
+                .map(Account::credit_balance)
+                .sum();
+            let cost = basis.credit_balance();
+            if cost < 0 || (units == 0 && cost != 0) {
+                wrong.push(format!(
+                    "cost of {cost} is booked against {units} units of instrument {}",
+                    chart::sub_of(basis.id).0
+                ));
+            }
+        }
+        for what in wrong {
+            self.violation(what);
+        }
+    }
+
     /// Starts a second gateway from the files of this one. It must hold the
     /// same book, and put before a person exactly what the book still
     /// reserves, as this one describes it.
@@ -1112,6 +1607,25 @@ impl Sim {
         if books[0] != books[1] {
             self.violation("a restart holds another book");
         }
+        // The prices that came as files are in the log and nowhere else.
+        for (tool, args) in [
+            (Tool::Nav, json!({ "top": 200 })),
+            (Tool::Performance, json!({ "values": true })),
+        ] {
+            // How much was kept is the one thing a restart may change.
+            let said = |g: &mut Gateway| {
+                g.call(tool, &args).map(|answer| {
+                    let mut data = answer["data"].clone();
+                    if let Some(fields) = data.as_object_mut() {
+                        fields.remove("refresh");
+                    }
+                    data
+                })
+            };
+            if said(&mut other) != said(&mut self.gateway) {
+                self.violation(format!("a restart answers {} differently", tool.name()));
+            }
+        }
         let open: BTreeSet<(u32, u64)> = laicai_gate::still_open(self.gateway.book())
             .into_keys()
             .map(|(cell, id)| (cell.0, id))
@@ -1130,6 +1644,68 @@ impl Sim {
             self.violation(format!("the book holds {open:?}, a restart shows {back:?}"));
         }
     }
+}
+
+/// What `units`, written to the millionth, are worth at `cents` each,
+/// rounded half to even.
+fn worth(units: &Value, cents: i128) -> Option<String> {
+    let (whole, part) = units.as_str()?.split_once('.')?;
+    let micro: i128 = format!("{whole}{part}").parse().ok()?;
+    let value =
+        laicai_core::money::div_round(micro * cents, 1_000_000, laicai_core::Rounding::HalfEven);
+    // A sale dated before the purchase it sells from leaves the days
+    // between with fewer than no units.
+    let sign = if value < 0 { "-" } else { "" };
+    let value = value.abs();
+    Some(format!("{sign}{}.{:02}", value / 100, value % 100))
+}
+
+/// How many entries a log holds.
+fn entries(log: &[u8]) -> u64 {
+    archive::frames(log)
+        .flatten()
+        .filter(|(_, frame)| matches!(frame, archive::Frame::Entry { .. }))
+        .count() as u64
+}
+
+/// How a bank's file begins: its kind, its day and the Adlers' account.
+fn file_opening(kind: &str, reference: u64, day: &str) -> String {
+    format!(
+        "{{1:F01SIMBDEFFAXXX0000000000}}{{2:O{kind}0700SIMBDEFFAXXX0000N}}{{4:\n\
+         :16R:GENL\n:20C::SEME//T{reference}\n{day}\n:97A::SAFE//{}\n:16S:GENL\n",
+        fixture::ACCOUNT
+    )
+}
+
+/// A statement of the holdings `kept`, as `custody` lists them, with the
+/// units of the one at `off` changed.
+fn holdings_file(kept: &[Value], reference: u64, off: Option<usize>) -> String {
+    let mut file = file_opening("535", reference, ":98A::STAT//20260104");
+    for (n, position) in kept.iter().enumerate() {
+        let held = position["units"].as_str().unwrap_or("0");
+        let units = if off == Some(n) {
+            // One and a half, unless that is what is held.
+            if held == "1.500000" { "2,5" } else { "1,5" }.to_owned()
+        } else {
+            position["units"].as_str().unwrap_or("0").replace('.', ",")
+        };
+        let isin = position["isin"].as_str().unwrap_or_default();
+        file =
+            file + ":16R:FIN\n:35B:ISIN " + isin + "\n:93B::AGGR//UNIT/" + &units + "\n:16S:FIN\n";
+    }
+    file + "-}"
+}
+
+/// A statement of one movement in the fund the bank keeps.
+fn movements_file(reference: u64, units: u64, cents: u64, buying: bool) -> String {
+    file_opening("536", reference, ":69A::STAT//20260104/20260104")
+        + &format!(
+            ":16R:FIN\n:35B:ISIN IE00WQETF011\n:16R:TRAN\n:36B::PSTA//UNIT/{units},\n\
+             :19A::PSTA//EUR{},{:02}\n:22H::REDE//{}\n:98A::ESET//20270104\n:16S:TRAN\n:16S:FIN\n-}}",
+            cents / 100,
+            cents % 100,
+            if buying { "RECE" } else { "DELI" },
+        )
 }
 
 fn event(kind: &str, isin: &str, amounts: &[(&str, i128)]) -> Value {

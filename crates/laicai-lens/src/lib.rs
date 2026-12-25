@@ -16,18 +16,24 @@
 //!   refresh by cost.
 //! * [`mod@slice`] regroups issuer exposure by country, sector or currency,
 //!   net of hedges, without losing the part nobody classified.
+//! * [`chain`] keeps each client's daily values and the return linked
+//!   from them, and brings both forward by what a change touches.
 //! * [`estate`] consolidates across entities that own shares of each other.
 //! * [`mandate`] checks investment guidelines, before a trade and after.
+//! * [`prices`] keeps what each security cost on each day a price was
+//!   given, and never lets a later price stand in for an earlier day.
 //! * [`private`] finds the internal rate of return of a holding that has
 //!   no price, as two bounds the true rate lies between.
 //! * [`returns`] measures performance, time-weighted and money-weighted,
 //!   with its rounding error bounded, and accounts for restatements.
 
 pub mod batch;
+pub mod chain;
 pub mod estate;
 pub mod graph;
 pub mod mandate;
 pub mod many;
+pub mod prices;
 pub mod private;
 pub mod returns;
 pub mod slice;

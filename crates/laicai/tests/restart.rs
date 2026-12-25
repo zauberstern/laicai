@@ -240,3 +240,62 @@ fn history_is_kept_beside_a_journal_and_not_without_one() {
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(files.serve(&past).is_ok());
 }
+
+#[test]
+fn the_first_of_two_approvals_survives_the_server() {
+    let files = Files::new("two-people");
+    let server = files.serve(&[]).unwrap();
+    let agent = token(&[]);
+    let (ben, clara) = (
+        token(&["--reviewer", "ben"]),
+        token(&["--reviewer", "clara"]),
+    );
+    let call = |name: &str, arguments: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}","arguments":{arguments}}}}}"#
+        )
+    };
+    // The demo office has a capital call on file that asks for payment
+    // to an account nobody has on file.
+    let listed = send(&server, "/mcp", &agent, &call("transactions", "{}"));
+    let after = listed
+        .split_once(r#"\"date\":\"2026-05-05\",\"document\":\""#)
+        .or_else(|| listed.split_once(r#""date":"2026-05-05","document":""#))
+        .unwrap_or_else(|| panic!("{listed}"))
+        .1;
+    let notice = &after[..after.find(['"', '\\']).unwrap()];
+    let plan = format!(
+        r#"{{"steps":[{{"name":"notice","tool":"read_document","arguments":{{"document":"{notice}"}}}},{{"name":"booking","tool":"propose_booking","arguments":{{"id":9,"reading":{{"$from":"notice","at":"/reading"}},"evidence":{{"$from":"notice","at":"/evidence"}}}}}}],"return":["booking"]}}"#
+    );
+    let said = send(&server, "/mcp", &agent, &call("run_plan", &plan));
+    assert!(said.contains("two people have to approve"), "{said}");
+    assert!(!said.contains("WEST"), "{said}");
+
+    let approve = r#"{"reservation":9,"decision":"approve","reviewed":true}"#;
+    let first = send(&server, "/review", &ben, approve);
+    assert!(first.contains("waits_for_a_second_person"), "{first}");
+    drop(server);
+
+    let server = files.serve(&[]).unwrap();
+    let mut stream = TcpStream::connect(&server.address).unwrap();
+    write!(
+        stream,
+        "GET /review HTTP/1.1\r\nconnection: close\r\nauthorization: Bearer {ben}\r\n\r\n"
+    )
+    .unwrap();
+    let mut waiting = String::new();
+    stream.read_to_string(&mut waiting).unwrap();
+    assert!(
+        waiting.contains(r#""first_approval_by":"ben""#)
+            && waiting.contains("GB82WEST12345698765432"),
+        "{waiting}"
+    );
+    let again = send(&server, "/review", &ben, approve);
+    assert!(again.contains("you were the first"), "{again}");
+    let second = send(&server, "/review", &clara, approve);
+    assert!(second.contains(r#""status":"posted""#), "{second}");
+    let notary = server.notary.clone();
+    drop(server);
+    let (sound, said) = files.check(Some(&notary));
+    assert!(sound, "{said}");
+}

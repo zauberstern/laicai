@@ -2,7 +2,9 @@
   "laicai_office": 1,
   "as_of": "2025-01-02",
   "custodians": [{"id": 1, "name": "Nordsee Privatbank"}],
-  "private_holdings": [{"id": 40, "name": "Kiefernweg Buyout Fonds III", "currency": "EUR"}],
+  "private_holdings": [
+    {"id": 40, "name": "Kiefernweg Buyout Fonds III", "currency": "EUR", "pay_to": ["DE89 3704 0044 0532 0130 00"]}
+  ],
   "issuers": [
     {"id": 1, "name": "Rheinwerk AG", "country": "DE", "sector": "Industrials", "currency": "EUR"},
     {"id": 2, "name": "Alpenbank AG", "country": "DE", "sector": "Financials", "currency": "EUR"},
@@ -12,13 +14,20 @@
     {"id": 6, "name": "Kontor Versicherung AG", "country": "DE", "currency": "EUR"}
   ],
   "instruments": [
-    {"id": 1, "isin": "DE000RHW0017", "name": "Rheinwerk AG", "price": "120.00", "currency": "EUR", "withholding": "0.26375", "issuer": 1},
-    {"id": 2, "isin": "DE000ALP0012", "name": "Alpenbank AG", "price": "45.50", "currency": "EUR", "withholding": "0.26375", "issuer": 2},
-    {"id": 3, "isin": "DE000NRD0015", "name": "Nordlicht Energie SE", "price": "18.20", "currency": "EUR", "withholding": "0.26375", "issuer": 3},
-    {"id": 4, "isin": "DE000HNS0019", "name": "Hanse Logistik AG", "price": "64.00", "currency": "EUR", "withholding": "0.26375", "issuer": 4},
-    {"id": 5, "isin": "US00ATLAS005", "name": "Atlas Robotics Inc.", "price": "210.00", "currency": "USD", "withholding": "0.3", "issuer": 5},
-    {"id": 6, "isin": "DE000KTR0011", "name": "Kontor Versicherung AG", "price": "80.00", "currency": "EUR", "withholding": "0.26375", "issuer": 6},
+    {"id": 1, "isin": "DE000RHW0017", "name": "Rheinwerk AG", "price": "120.00", "currency": "EUR",
+     "prices": [{"date": "2025-03-31", "price": "116.00"}, {"date": "2025-06-30", "price": "124.50"}, {"date": "2025-09-30", "price": "122.00"}, {"date": "2025-12-31", "price": "120.00"}], "withholding": "0.26375", "issuer": 1},
+    {"id": 2, "isin": "DE000ALP0012", "name": "Alpenbank AG", "price": "45.50", "currency": "EUR",
+     "prices": [{"date": "2025-03-31", "price": "44.10"}, {"date": "2025-06-30", "price": "46.80"}, {"date": "2025-09-30", "price": "47.20"}, {"date": "2025-12-31", "price": "45.50"}], "withholding": "0.26375", "issuer": 2},
+    {"id": 3, "isin": "DE000NRD0015", "name": "Nordlicht Energie SE", "price": "18.20", "currency": "EUR",
+     "prices": [{"date": "2025-03-31", "price": "17.90"}, {"date": "2025-06-30", "price": "18.60"}, {"date": "2025-09-30", "price": "18.40"}, {"date": "2025-12-31", "price": "18.20"}], "withholding": "0.26375", "issuer": 3},
+    {"id": 4, "isin": "DE000HNS0019", "name": "Hanse Logistik AG", "price": "64.00", "currency": "EUR",
+     "prices": [{"date": "2025-03-31", "price": "62.50"}, {"date": "2025-06-30", "price": "65.00"}, {"date": "2025-09-30", "price": "66.10"}, {"date": "2025-12-31", "price": "64.00"}], "withholding": "0.26375", "issuer": 4},
+    {"id": 5, "isin": "US00ATLAS005", "name": "Atlas Robotics Inc.", "price": "210.00", "currency": "USD",
+     "prices": [{"date": "2025-03-31", "price": "198.00"}, {"date": "2025-06-30", "price": "221.00"}, {"date": "2025-09-30", "price": "215.00"}, {"date": "2025-12-31", "price": "210.00"}], "withholding": "0.3", "issuer": 5},
+    {"id": 6, "isin": "DE000KTR0011", "name": "Kontor Versicherung AG", "price": "80.00", "currency": "EUR",
+     "prices": [{"date": "2025-03-31", "price": "78.00"}, {"date": "2025-06-30", "price": "81.50"}, {"date": "2025-09-30", "price": "82.00"}, {"date": "2025-12-31", "price": "80.00"}], "withholding": "0.26375", "issuer": 6},
     {"id": 10, "isin": "DE000EUF1003", "name": "Europa Substanz Fonds", "price": "100.00", "currency": "EUR",
+     "prices": [{"date": "2025-03-31", "price": "98.40"}, {"date": "2025-06-30", "price": "101.20"}, {"date": "2025-09-30", "price": "101.90"}, {"date": "2025-12-31", "price": "100.00"}],
      "holds": [
        {"isin": "DE000RHW0017", "weight": "0.30"},
        {"isin": "DE000ALP0012", "weight": "0.25"},
@@ -26,6 +35,7 @@
        {"isin": "DE000HNS0019", "weight": "0.15"}
      ]},
     {"id": 11, "isin": "IE00WQETF011", "name": "Welt Qualität ETF", "price": "75.00", "currency": "EUR",
+     "prices": [{"date": "2025-03-31", "price": "73.10"}, {"date": "2025-06-30", "price": "76.40"}, {"date": "2025-09-30", "price": "77.00"}, {"date": "2025-12-31", "price": "75.00"}],
      "holds": [
        {"isin": "US00ATLAS005", "weight": "0.40"},
        {"isin": "DE000RHW0017", "weight": "0.20"},
@@ -73,6 +83,14 @@
         {
           "date": "2026-05-15",
           "text": "Dividende Rheinwerk AG DE000RHW0017, 150 Stk x 2,40 EUR, brutto 360,00 EUR, KapESt/Soli 94,95 EUR, Valuta 15.05.2026"
+        },
+        {
+          "date": "2026-05-04",
+          "text": "Kapitalabruf. Kiefernweg Buyout Fonds III. Abrufbetrag: 2.500,00 EUR, zahlbar bis 15.06.2026. Zahlbar auf IBAN DE89 3704 0044 0532 0130 00"
+        },
+        {
+          "date": "2026-05-05",
+          "text": "Kapitalabruf. Kiefernweg Buyout Fonds III. Abrufbetrag: 2.500,00 EUR, zahlbar bis 15.06.2026. Zahlbar auf IBAN GB82 WEST 1234 5698 7654 32"
         }
       ],
       "hedges": [{"sold": "USD", "bought": "EUR", "notional": "5000.00"}],
@@ -83,19 +101,12 @@
       ],
       "valuations": {
         "flows_at": "close",
-        "known": [
-          {"date": "2025-01-02", "value": "405200.00"},
-          {"date": "2025-03-31", "value": "398750.00"},
-          {"date": "2025-06-30", "value": "421300.00", "flow": "10000.00"},
-          {"date": "2025-09-30", "value": "428100.00"},
-          {"date": "2025-12-31", "value": "440512.37", "flow": "-5000.00"}
-        ],
         "reported": [
-          {"date": "2025-01-02", "value": "405200.00"},
-          {"date": "2025-03-31", "value": "398750.00"},
-          {"date": "2025-06-30", "value": "420950.00", "flow": "10000.00"},
-          {"date": "2025-09-30", "value": "428100.00"},
-          {"date": "2025-12-31", "value": "440512.37", "flow": "-5000.00"}
+          {"date": "2025-01-02", "value": "408700.00"},
+          {"date": "2025-03-31", "value": "405370.00"},
+          {"date": "2025-06-30", "value": "411417.96"},
+          {"date": "2025-09-30", "value": "412432.96"},
+          {"date": "2025-12-31", "value": "408952.96"}
         ]
       },
       "owns": [{"cell": 3, "share": "0.75"}]

@@ -348,3 +348,78 @@ fn a_book_that_is_ahead_of_every_signed_head_still_reproduces_its_answers() {
         "{again:?}"
     );
 }
+
+/// Before `nav` and `custody` answered briefly they listed every position,
+/// in the order of the office file, and counted none. An answer in the
+/// log from then is still what the journal gives.
+#[test]
+fn an_answer_from_before_the_short_ones_still_reproduces() {
+    let mut office = Office::open();
+    let whole = json!({ "top": 200 });
+    // As the release before would have given them.
+    let mut nav = office.ask(1_000, Tool::Nav, &whole);
+    let fields = nav.as_object_mut().unwrap();
+    fields.remove("holdings");
+    fields.remove("held");
+    let listed = fields["positions"].as_array_mut().unwrap();
+    listed.sort_by_key(|p| p["isin"] != "DE000RHW0017");
+    let mut custody = office.ask(1_000, Tool::Custody, &whole);
+    for bank in custody["custodians"].as_array_mut().unwrap() {
+        bank.as_object_mut().unwrap().remove("held");
+    }
+    office.fee(2_000, 1);
+
+    for (tool, answer) in [(Tool::Nav, &nav), (Tool::Custody, &custody)] {
+        let again = office.again(1_000, tool, &json!({}), answer);
+        assert!(matches!(again, Again::Same { .. }), "{tool:?}: {again:?}");
+        // And it is still held to its figures.
+        let mut forged = answer.clone();
+        let position = match tool {
+            Tool::Nav => &mut forged["positions"][0],
+            _ => &mut forged["custodians"][0]["positions"][0],
+        };
+        position["value"] = json!("1.00");
+        let again = office.again(1_000, tool, &json!({}), &forged);
+        assert!(
+            matches!(again, Again::Different { .. }),
+            "{tool:?}: {again:?}"
+        );
+    }
+}
+
+#[test]
+fn an_answer_given_after_a_banks_file_came_reproduces_but_for_the_file() {
+    let mut office = Office::open();
+    let file = format!(
+        "{{1:F01SIMBDEFFAXXX0000000000}}{{2:O5350700SIMBDEFFAXXX0000N}}{{4:\n:16R:GENL\n\
+         :98A::STAT//20270601\n:97A::SAFE//{}\n:16S:GENL\n\
+         :16R:FIN\n:35B:ISIN IE00WQETF011\n:93B::AGGR//UNIT/1,\n:16S:FIN\n-}}",
+        fixture::ACCOUNT
+    );
+    assert!(office.gateway.receive(&file).unwrap().new);
+    let limit = json!({ "limit": 3 });
+    let listed = office.ask(1_000, Tool::Transactions, &limit);
+    let handle = listed["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["date"] == "2027-06-01")
+        .expect("the file is listed")["document"]
+        .clone();
+    let by_file = json!({ "document": handle });
+    let report = office.ask(1_000, Tool::Reconcile, &by_file);
+    assert_eq!(report["clean"], false, "{report}");
+    office.fee(2_000, 1);
+
+    // The journal does not say which files had come: the bookings are
+    // held to it, the list of documents is not.
+    let again = office.again(1_000, Tool::Transactions, &limit, &listed);
+    assert!(matches!(again, Again::Same { .. }), "{again:?}");
+    let mut forged = listed.clone();
+    forged["transactions"][0]["amount"] = json!("1.00");
+    let again = office.again(1_000, Tool::Transactions, &limit, &forged);
+    assert!(matches!(again, Again::Different { .. }), "{again:?}");
+    // And what a file was compared with is not the books' alone to say.
+    let again = office.again(1_000, Tool::Reconcile, &by_file, &report);
+    assert!(matches!(again, Again::NotFromTheBooks), "{again:?}");
+}

@@ -462,6 +462,16 @@ durable server from a few hundred requests a second to several thousand.
 Blocking I/O on one writer thread is simpler than a ring and, for this
 workload, as fast.
 
+## Outside the workspace
+
+`extensions/duckdb` is a crate of its own with its own lock file. It
+makes the journal and the settled history tables in DuckDB, depends on
+`core` and `book` alone, and is kept out of the workspace because a
+DuckDB extension needs a C entry point, which is unsafe code, and two
+hundred crates the binary must not carry. The check of the edges above
+does not see it; [0040](../decisions/0040-records-as-tables.md) says
+why that was chosen and what the other choice is.
+
 ## Deliberately not yet
 
 - **The market behind the server, and in the simulator.** `laicai market`
@@ -471,7 +481,13 @@ workload, as fast.
   own change. So are fees, orders that lapse at a time, more than one
   instrument in a venue, and syncing many orders with one flush: today
   every order is its own flush.
-- **Synchronous replication.** `laicai follow` keeps a standby copy of
+- **A vote on who takes the bookings.** Since
+  [0039](../decisions/0039-kept-means-on-enough-machines.md) a record
+  can be held by enough machines before it is answered, and what is
+  enough is one function, FlexiRaft's quorum within a data centre
+  among them. Who serves is still the operator's word. The rest of
+  this entry is as it was written before that:
+  `laicai follow` keeps a standby copy of
   the journal and the archive, appending only what replays and audits
   and still begins with what it copied before. That is replication after
   the fact: an answer given since the last pass is not in the copy. The

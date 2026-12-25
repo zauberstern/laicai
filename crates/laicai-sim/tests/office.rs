@@ -84,8 +84,14 @@ fn it_answers_as_the_fixture_does() {
             );
         }
     }
-    // The file opens with its holdings bought on the first day and the
-    // fixture buys them a few days later. What came after is the same.
+    // A return is measured on every day of the year either office can
+    // value, so this holds their prices and their books' days together.
+    assert_eq!(
+        ask(read(), ADLER, "performance"),
+        ask(built(), ADLER, "performance")
+    );
+    // The two offices number their opening movements differently. What
+    // came after is the same.
     let since = |world: laicai_wire::World| {
         let said = ask(world, ADLER, "transactions");
         let latest = said["transactions"].as_array().unwrap()[..2].to_vec();

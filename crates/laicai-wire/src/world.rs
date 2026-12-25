@@ -10,6 +10,7 @@ use laicai_core::{
 use laicai_lens::Graph;
 use laicai_lens::estate::Estate;
 use laicai_lens::mandate::Rule;
+use laicai_lens::prices::{Given, Prices};
 use laicai_lens::returns::Timing;
 
 /// A security, with what the gateway needs to value it and book its events.
@@ -19,7 +20,8 @@ pub struct Instrument {
     pub name: String,
     /// ISIN, how agents refer to it.
     pub isin: String,
-    /// Price of one unit.
+    /// The latest price given for one unit. Every price it was given,
+    /// each with its day, is in [`World::prices`].
     pub price: Money,
     /// Statutory dividend withholding.
     pub withholding: Ppb,
@@ -34,6 +36,9 @@ pub struct PrivateHolding {
     pub name: String,
     /// The currency it calls and pays in.
     pub currency: Currency,
+    /// The accounts it is paid into, as IBANs without spaces. A call
+    /// that asks for payment anywhere else waits for two people.
+    pub pay_to: Vec<String>,
 }
 
 /// What a client's stake in a private holding was said to be worth.
@@ -89,14 +94,15 @@ pub struct Valuation {
     pub flow: Money,
 }
 
-/// A client's valuation history, as it stands and as it was last told.
+/// What a client was last told their portfolio was worth, and how their
+/// returns are measured. What it is worth is not kept here: laicai works
+/// that out for any day from the book and the prices of that day.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct History {
-    /// The valuations as the books give them now, oldest first.
-    pub known: Vec<Valuation>,
-    /// The valuations behind the last report the client received. Where
-    /// the two differ, something was restated, and the client is owed the
-    /// difference in words.
+    /// The valuations behind the last report the client received, oldest
+    /// first. Where laicai's own value for one of these days differs,
+    /// something was restated, and the client is owed the difference in
+    /// words.
     pub reported: Vec<Valuation>,
     /// Whether flows count from the open or the close of their day.
     pub flows_at: Timing,
@@ -125,10 +131,18 @@ pub struct CurrencyHedge {
 /// Everything the gateway serves from.
 #[derive(Debug)]
 pub struct World {
+    /// The day the office's books open, as `yyyymmdd`. No day before it
+    /// is valued: what was held then is not in these books.
+    pub opened: u32,
     /// Clients by cell.
     pub clients: BTreeMap<CellId, Client>,
     /// Securities by id.
     pub instruments: BTreeMap<InstrumentId, Instrument>,
+    /// What each security cost at the close of each day a price was
+    /// given for, in minor units of its currency. Filled in through
+    /// [`World::price_given`], which keeps [`Instrument::price`] the
+    /// latest of them.
+    pub prices: Prices,
     /// Issuer names for exposure reports.
     pub issuers: BTreeMap<IssuerId, String>,
     /// Look-through graph: every instrument a cell can hold is a node.
@@ -160,6 +174,9 @@ pub struct World {
     pub annotations: BTreeMap<TransferId, Annotation>,
     /// Notices received, by the client they concern.
     pub documents: BTreeMap<CellId, Vec<Document>>,
+    /// The accounts banks keep for clients, as the banks' own files name
+    /// them: whose each is, and at which bank.
+    pub accounts: BTreeMap<String, (CellId, CustodianId)>,
     /// The ledger.
     pub book: PagedBook,
     /// Lines of the office file, by their place in it, that spend more than
@@ -170,6 +187,23 @@ pub struct World {
 }
 
 impl World {
+    /// Notes that `instrument` cost `price`, in minor units of its
+    /// currency, at the close of `day`. A security the office does not
+    /// have is given nothing.
+    pub fn price_given(
+        &mut self,
+        instrument: InstrumentId,
+        day: u32,
+        price: i128,
+    ) -> Option<Given> {
+        let known = self.instruments.get_mut(&instrument)?;
+        let given = self.prices.give(instrument, day, price);
+        if let Some((_, latest)) = self.prices.latest(instrument) {
+            known.price = Money::from_minor(latest, known.price.currency());
+        }
+        Some(given)
+    }
+
     /// Finds an instrument by ISIN.
     pub fn by_isin(&self, isin: &str) -> Option<(InstrumentId, &Instrument)> {
         self.instruments

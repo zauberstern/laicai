@@ -16,7 +16,10 @@
 //!
 //! Prices, rates and names are not in the journal. They come from the
 //! office, which the caller supplies as it was; an answer worked out from
-//! other prices does not reproduce, and that is the finding.
+//! other prices does not reproduce, and that is the finding. Prices that
+//! came as files while the server ran are in the log, each file's with
+//! the file, and [`prices_before`] gives the office those that had come
+//! by the time an answer was given.
 
 use laicai_book::store::StoreError;
 use laicai_book::{Command, Ledger, PagedBook, code};
@@ -168,6 +171,25 @@ pub fn archived(archive: &[u8], index: u64) -> Option<Archived<'_>> {
     None
 }
 
+/// Gives `office` the prices that files brought before entry `index` of
+/// `archive` was written, in the order they came. The archive has passed
+/// its audit.
+pub fn prices_before(archive: &[u8], index: u64, office: &mut World) {
+    let entries = frames(archive)
+        .flatten()
+        .filter_map(|(_, frame)| match frame {
+            Frame::Entry { key, payload } => Some((key, payload)),
+            Frame::Head { .. } => None,
+        });
+    for (at, (key, payload)) in (0..index).zip(entries) {
+        if crate::gateway::is_prices_entry(&key, at)
+            && let Ok(event) = serde_json::from_slice::<Value>(payload)
+        {
+            crate::gateway::prices_logged(office, &event);
+        }
+    }
+}
+
 /// What asking again came to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Again {
@@ -206,12 +228,13 @@ fn beside_the_books(tool: Tool) -> Option<&'static [&'static str]> {
         | Tool::PrivateAssets
         | Tool::Overview
         | Tool::Breakdown
-        | Tool::Performance
         | Tool::CheckTrade => Some(&[]),
-        // Whether the view was updated or rebuilt to answer.
-        Tool::Exposure => Some(&["refresh"]),
-        // Handles are numbered in the order texts were first shown.
-        Tool::Transactions => Some(&["memo", "document"]),
+        // Whether the view was updated or rebuilt to answer, and how
+        // much of what was kept had to be done again.
+        Tool::Exposure | Tool::Performance => Some(&["refresh"]),
+        // Handles are numbered in the order texts were first shown, and
+        // which notices and files had come by then is not in the journal.
+        Tool::Transactions => Some(&["memo", "documents"]),
         Tool::ProposeBooking
         | Tool::VerifyClaims
         | Tool::Calculate
@@ -247,6 +270,10 @@ pub fn reproduce(
     let Some(except) = beside_the_books(question.tool) else {
         return Ok(Again::NotFromTheBooks);
     };
+    // A bank's file is not in the journal either.
+    if question.tool == Tool::Reconcile && question.arguments.get("document").is_some() {
+        return Ok(Again::NotFromTheBooks);
+    }
     let grant = Grant::new("auditor", question.cell, &Tool::ALL, u64::MAX, 0);
     let mut world = office;
     world.book = PagedBook::default();
@@ -257,6 +284,10 @@ pub fn reproduce(
 
     let mut given = answer.clone();
     set_aside(&mut given, except);
+    let earlier = before_short_answers(question.tool, &given);
+    if earlier {
+        in_one_order(&mut given);
+    }
     let mut last = Again::TooEarly;
     let mut late = false;
     for (i, command) in commands.iter().enumerate() {
@@ -270,11 +301,16 @@ pub fn reproduce(
         if gateway.book().clock() < reading {
             continue;
         }
-        let instead = gateway
-            .call(question.tool, &question.arguments)
-            .map(|mut result| result["data"].take());
+        let instead = if earlier {
+            as_before(&mut gateway, question.tool)
+        } else {
+            gateway
+                .call(question.tool, &question.arguments)
+                .map(|mut result| result["data"].take())
+        };
         if let Ok(data) = &instead {
             let mut data = data.clone();
+            as_it_was_said(question.tool, &given, &mut data);
             set_aside(&mut data, except);
             if data == given {
                 return Ok(Again::Same {
@@ -289,6 +325,98 @@ pub fn reproduce(
         }
     }
     Ok(last)
+}
+
+/// Whether `answer` is a `nav` or a `custody` from before they answered
+/// briefly: it lists every position and counts none.
+fn before_short_answers(tool: Tool, answer: &Value) -> bool {
+    match tool {
+        Tool::Nav => answer.get("held").is_none(),
+        Tool::Custody => answer["custodians"]
+            .as_array()
+            .is_some_and(|banks| banks.iter().any(|bank| bank.get("held").is_none())),
+        _ => false,
+    }
+}
+
+/// What `tool` says now, put the way it was said before the short
+/// answers: every position, a page at a time until all are in, and
+/// without the count or `nav`'s `holdings`. The order then was the office
+/// file's, which an answer does not carry, so both sides are sorted.
+fn as_before(gateway: &mut Gateway, tool: Tool) -> Result<Value, crate::gateway::Refusal> {
+    let mut page = |skip: usize| {
+        gateway
+            .call(tool, &serde_json::json!({ "top": 200, "skip": skip }))
+            .map(|mut result| result["data"].take())
+    };
+    let mut whole = page(0)?;
+    for skip in (200..).step_by(200) {
+        let mut next = page(skip)?;
+        let mut more = false;
+        for (list, rest) in lists(&mut whole).into_iter().zip(lists(&mut next)) {
+            more |= !rest.is_empty();
+            list.append(rest);
+        }
+        if !more {
+            break;
+        }
+    }
+    let strip = |row: &mut Value, names: &[&str]| {
+        if let Some(fields) = row.as_object_mut() {
+            fields.retain(|key, _| !names.contains(&key.as_str()));
+        }
+    };
+    strip(&mut whole, &["held", "holdings"]);
+    let banks = whole.get_mut("custodians").and_then(Value::as_array_mut);
+    for bank in banks.into_iter().flatten() {
+        strip(bank, &["held"]);
+    }
+    in_one_order(&mut whole);
+    Ok(whole)
+}
+
+/// The lists of positions in a `nav` or a `custody`.
+fn lists(answer: &mut Value) -> Vec<&mut Vec<Value>> {
+    let Some(fields) = answer.as_object_mut() else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for (key, value) in fields {
+        match (key.as_str(), value) {
+            ("positions", Value::Array(list)) => found.push(list),
+            ("custodians", Value::Array(banks)) => {
+                found.extend(
+                    banks
+                        .iter_mut()
+                        .filter_map(|bank| match &mut bank["positions"] {
+                            Value::Array(list) => Some(list),
+                            _ => None,
+                        }),
+                );
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+fn in_one_order(answer: &mut Value) {
+    for list in lists(answer) {
+        list.sort_by(|a, b| a["isin"].as_str().cmp(&b["isin"].as_str()));
+    }
+}
+
+/// A `performance` answered before the days were kept does not say how
+/// they were brought forward. What is asked again to hold against it
+/// does, and that part is left out: it was about the run and not about
+/// the books then as well.
+fn as_it_was_said(tool: Tool, given: &Value, again: &mut Value) {
+    if tool == Tool::Performance
+        && given.get("refresh").is_none()
+        && let Some(fields) = again.as_object_mut()
+    {
+        fields.remove("refresh");
+    }
 }
 
 /// Blanks the fields `names` wherever they stand in `value`. They have to
@@ -306,5 +434,35 @@ fn set_aside(value: &mut Value, names: &[&str]) {
         }
         Value::Array(items) => items.iter_mut().for_each(|item| set_aside(item, names)),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Tool, as_it_was_said, set_aside};
+    use serde_json::json;
+
+    #[test]
+    fn an_answer_from_before_the_days_were_kept_is_held_against_what_it_said() {
+        let again = json!({ "return_percent": "0.06", "refresh": { "way": "first" } });
+        // An older answer has no `refresh`, and is not asked for one.
+        let old = json!({ "return_percent": "0.06" });
+        let mut now = again.clone();
+        as_it_was_said(Tool::Performance, &old, &mut now);
+        set_aside(&mut now, &["refresh"]);
+        assert_eq!(now, old);
+        // A newer one has, and only what it says there is set aside.
+        let (mut new, mut now) = (
+            json!({ "return_percent": "0.06", "refresh": "kept" }),
+            again,
+        );
+        as_it_was_said(Tool::Performance, &new, &mut now);
+        set_aside(&mut now, &["refresh"]);
+        set_aside(&mut new, &["refresh"]);
+        assert_eq!(now, new);
+        // Another tool's missing field is a difference still.
+        let mut other = json!({ "total": "1.00", "refresh": "delta" });
+        as_it_was_said(Tool::Exposure, &json!({ "total": "1.00" }), &mut other);
+        assert!(other.get("refresh").is_some());
     }
 }
