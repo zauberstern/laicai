@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next.">
+<rect width="720" height="420" rx="6" fill="#F6F3EC"/>
+<text x="24" y="32" font-size="18" font-weight="600" fill="#2B2724">424 million orders, six records of real trading</text>
+<circle cx="30" cy="51" r="5" fill="#5A2E17"/><text x="42" y="55" font-size="12.5" fill="#6F6A63">matching and settling every trade, four threads, against exchange-core</text>
+<circle cx="30" cy="69" r="5" fill="#B8693F"/><text x="42" y="73" font-size="12.5" fill="#6F6A63">the order book alone, against the faster of lobster and orderbook-rs</text>
+<line x1="312.8" y1="98.0" x2="312.8" y2="380.0" stroke="#2B2724" stroke-width="1"/>
+<text x="312.8" y="398.0" font-size="12" fill="#6F6A63" text-anchor="middle">1×</text>
+<line x1="383.7" y1="98.0" x2="383.7" y2="380.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="383.7" y="398.0" font-size="12" fill="#6F6A63" text-anchor="middle">2×</text>
+<line x1="477.4" y1="98.0" x2="477.4" y2="380.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="477.4" y="398.0" font-size="12" fill="#6F6A63" text-anchor="middle">5×</text>
+<line x1="548.3" y1="98.0" x2="548.3" y2="380.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="548.3" y="398.0" font-size="12" fill="#6F6A63" text-anchor="middle">10×</text>
+<line x1="619.1" y1="98.0" x2="619.1" y2="380.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="619.1" y="398.0" font-size="12" fill="#6F6A63" text-anchor="middle">20×</text>
+<text x="24" y="126.0" font-size="13.5" font-weight="600" fill="#2B2724">Polymarket, 2022 to 2026</text>
+<text x="24" y="141.0" font-size="11.5" fill="#6F6A63">56 million orders</text>
+<line x1="373.5" y1="127.0" x2="415.2" y2="127.0" stroke="#5A2E17" stroke-width="2.5"/>
+<circle cx="386.7" cy="127.0" r="7" fill="#5A2E17" stroke="#F6F3EC" stroke-width="2"/>
+<text x="386.7" y="115.0" font-size="12.5" font-weight="600" fill="#2B2724" text-anchor="middle">2.1×</text>
+<line x1="577.8" y1="127.0" x2="613.6" y2="127.0" stroke="#B8693F" stroke-width="2.5"/>
+<circle cx="591.2" cy="127.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="591.2" y="115.0" font-size="12.5" font-weight="600" fill="#2B2724" text-anchor="middle">15.2×</text>
+<text x="24" y="172.0" font-size="13.5" font-weight="600" fill="#2B2724">Polymarket's second exchange</text>
+<text x="24" y="187.0" font-size="11.5" fill="#6F6A63">53 million orders</text>
+<line x1="357.5" y1="173.0" x2="375.6" y2="173.0" stroke="#5A2E17" stroke-width="2.5"/>
+<circle cx="365.2" cy="173.0" r="7" fill="#5A2E17" stroke="#F6F3EC" stroke-width="2"/>
+<text x="365.2" y="161.0" font-size="12.5" font-weight="600" fill="#2B2724" text-anchor="middle">1.7×</text>
+<line x1="606.4" y1="173.0" x2="645.2" y2="173.0" stroke="#B8693F" stroke-width="2.5"/>
+<circle cx="622.3" cy="173.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="622.3" y="161.0" font-size="12.5" font-weight="600" fill="#2B2724" text-anchor="middle">20.6×</text>
+<text x="24" y="218.0" font-size="13.5" font-weight="600" fill="#2B2724">Polymarket, another party's record</text>
+<text x="24" y="233.0" font-size="11.5" fill="#6F6A63">55 million orders</text>
+<line x1="347.8" y1="219.0" x2="355.3" y2="219.0" stroke="#5A2E17" stroke-width="2.5"/>
+<circle cx="352.4" cy="219.0" r="7" fill="#5A2E17" stroke="#F6F3EC" stroke-width="2"/>
+<text x="352.4" y="207.0" font-size="12.5" font-weight="600" fill="#2B2724" text-anchor="middle">1.5×</text>
+<line x1="648.9" y1="219.0" x2="665.5" y2="219.0" stroke="#B8693F" stroke-width="2.5"/>
+<circle cx="657.6" cy="219.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="657.6" y="207.0" font-size="12.5" font-weight="600" fill="#2B2724" text-anchor="middle">29.1×</text>
+<text x="24" y="264.0" font-size="13.5" font-weight="600" fill="#2B2724">Kalshi, every month since 2021</text>
+<text x="24" y="279.0" font-size="11.5" fill="#6F6A63">17 million orders</text>
+<line x1="369.6" y1="265.0" x2="447.9" y2="265.0" stroke="#5A2E17" stroke-width="2.5"/>
+<circle cx="391.5" cy="265.0" r="7" fill="#5A2E17" stroke="#F6F3EC" stroke-width="2"/>
+<text x="391.5" y="253.0" font-size="12.5" font-weight="600" fill="#2B2724" text-anchor="middle">2.2×</text>
+<line x1="609.7" y1="265.0" x2="651.2" y2="265.0" stroke="#B8693F" stroke-width="2.5"/>
+<circle cx="625.6" cy="265.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="625.6" y="253.0" font-size="12.5" font-weight="600" fill="#2B2724" text-anchor="middle">21.3×</text>
+<text x="24" y="310.0" font-size="13.5" font-weight="600" fill="#2B2724">Hyperliquid, eleven venues</text>
+<text x="24" y="325.0" font-size="11.5" fill="#6F6A63">177 million orders</text>
+<line x1="347.9" y1="311.0" x2="368.5" y2="311.0" stroke="#5A2E17" stroke-width="2.5"/>
+<circle cx="356.3" cy="311.0" r="7" fill="#5A2E17" stroke="#F6F3EC" stroke-width="2"/>
+<text x="356.3" y="299.0" font-size="12.5" font-weight="600" fill="#2B2724" text-anchor="middle">1.5×</text>
+<line x1="633.5" y1="311.0" x2="637.3" y2="311.0" stroke="#B8693F" stroke-width="2.5"/>
+<circle cx="635.3" cy="311.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="635.3" y="299.0" font-size="12.5" font-weight="600" fill="#2B2724" text-anchor="middle">23.4×</text>
+<text x="24" y="356.0" font-size="13.5" font-weight="600" fill="#2B2724">Hyperliquid, orders as they were sent</text>
+<text x="24" y="371.0" font-size="11.5" fill="#6F6A63">66 million orders and cancels</text>
+<line x1="357.0" y1="357.0" x2="366.2" y2="357.0" stroke="#5A2E17" stroke-width="2.5"/>
+<circle cx="361.2" cy="357.0" r="7" fill="#5A2E17" stroke="#F6F3EC" stroke-width="2"/>
+<text x="361.2" y="345.0" font-size="12.5" font-weight="600" fill="#2B2724" text-anchor="middle">1.6×</text>
+<line x1="551.0" y1="357.0" x2="610.1" y2="357.0" stroke="#B8693F" stroke-width="2.5"/>
+<circle cx="580.9" cy="357.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="580.9" y="345.0" font-size="12.5" font-weight="600" fill="#2B2724" text-anchor="middle">13.8×</text>
+</svg>
