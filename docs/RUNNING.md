@@ -315,6 +315,9 @@ sense together, put them in one file. An office file that is `as_of` a
 later day than a logged filing is newer than it. If you change
 the office file so that it and the logged filings together leave funds
 holding nothing but each other, the server does not start and names them.
+Take the change back, or, if a filing is what is wrong, start without one
+of those funds in the office file, file the correction, and put the fund
+back.
 
 The directory is trusted here too. Whoever can write a file there can
 say what a security is worth.
