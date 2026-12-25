@@ -4,7 +4,8 @@
 //! nobody needs ten to be rid of all three debts. In a larger circle nobody
 //! can see the loops, but there is a most that can be cancelled this way,
 //! and [`clear`] finds it. [`verify`] checks an answer without trusting
-//! whoever found it. [`circle`]
+//! whoever found it. [`split`] makes several small clearings of a large
+//! one. [`circle`]
 //! keeps the debts in a book and books a clearing there once a person has
 //! approved it.
 
@@ -12,9 +13,11 @@ mod certificate;
 pub mod circle;
 mod flow;
 mod loops;
+mod parts;
 
 pub use certificate::{Certificate, Clearing, Fault, Total, verify};
 pub use loops::clear;
+pub use parts::{Part, Unsplit, split};
 
 /// What one party owes another. Parties are numbered from nought.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

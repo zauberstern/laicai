@@ -10,6 +10,7 @@ pip install ortools duckdb pandas numpy && apt install liblemon-dev
 python3 scripts/race-netting/run.py fetch  <dir>   # twenty days
 python3 scripts/race-netting/run.py race   <dir>   # needs a machine with nothing else to do
 python3 scripts/race-netting/run.py report <dir>
+python3 scripts/race-netting/run.py chains <dir>   # how many chains each day's clearing takes
 
 # Two records of real debts, each in a directory of its own
 python3 scripts/race-netting/obligations.py bis  <banks>   # a minute

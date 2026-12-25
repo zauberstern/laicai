@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::{Book, Command, DurableBook, MemStorage, Reply, Transfer};
-use laicai_core::{CellId, Currency};
+use laicai_core::{CellId, Currency, TransferId};
 use laicai_flow::{Actor, Policy};
 use laicai_gate::netting::circle::{
     Approved, Broken, Circle, MAX_CHAIN, NotApproved, NotProposed, Owed, Proposal, Side, approve,
@@ -104,6 +104,36 @@ fn a_clearing_is_booked_whole_and_the_rest_stays_owed() {
     assert_eq!(book.check(), Ok(()));
     assert!(ready.is_booked(&book));
     assert_eq!(CIRCLE.clearings(&book), [proposal.id()]);
+    // Journals have clearings in them under this id: it does not change.
+    let mark = u128::from_le_bytes(*proposal.digest().0.first_chunk().unwrap());
+    assert_eq!(proposal.id(), TransferId(0b10 << 126 | (mark >> 22) << 20));
+    let Command::CreateTransfers { transfers, .. } = &chain else {
+        panic!("not transfers");
+    };
+    assert_eq!(transfers[2].id, TransferId(proposal.id().0 + 2));
+}
+
+#[test]
+fn a_long_loop_that_another_completes_is_one_chain() {
+    // 30,000 debts of two in a ring, closed by two debts of one: either
+    // loop alone leaves half of every debt and is too long, and both
+    // together settle each debt once.
+    let links = 30_000;
+    let ring = (1..links).map(|party| owed(party.into(), party, party + 1, 2));
+    let closing = [
+        owed(links.into(), links, 1, 1),
+        owed(u64::from(links) + 1, links, 1, 1),
+    ];
+    let debts: Vec<Owed> = ring.chain(closing).collect();
+    let mut book = book(links, &debts);
+    let proposal = propose(&book, &[]).unwrap();
+    assert_eq!(proposal.chains(), 1);
+    let chain = approved(&book, &proposal)
+        .unwrap()
+        .chain(&book, 9, TODAY)
+        .unwrap();
+    assert_eq!(book.execute(&chain), Reply::default());
+    assert_eq!(open(&book), []);
 }
 
 #[test]
@@ -339,7 +369,7 @@ fn pairs(loops: u32) -> Vec<Owed> {
 }
 
 #[test]
-fn the_longest_clearing_fits_the_journal_and_one_longer_is_not_proposed() {
+fn the_longest_chain_fits_the_journal_and_a_longer_clearing_is_two() {
     // One debt settled, one settled and its rest reserved, two set off.
     let most = u32::try_from(MAX_CHAIN / 5).unwrap();
     let longest = book(2 * most, &pairs(most));
@@ -354,9 +384,94 @@ fn the_longest_clearing_fits_the_journal_and_one_longer_is_not_proposed() {
     // Refused by this book, which has no debts; the journal took it.
     assert!(books.submit(&chain).is_ok());
 
-    let longer = book(2 * most + 2, &pairs(most + 1));
-    let refused = propose(&longer, &[]);
-    assert_eq!(refused, Err(NotProposed::TooLong(MAX_CHAIN + 5)));
+    let debts = pairs(most + 1);
+    let mut longer = book(2 * most + 2, &debts);
+    let proposal = propose(&longer, &[]).unwrap();
+    assert_eq!(proposal.chains(), 2);
+    let ready = approved(&longer, &proposal).unwrap();
+    for booked in 0..2 {
+        assert_eq!(ready.booked(&longer), booked);
+        assert!(!ready.is_booked(&longer));
+        let chain = ready.chain(&longer, 9, TODAY).unwrap();
+        let Command::CreateTransfers { transfers, .. } = &chain else {
+            panic!("not transfers");
+        };
+        assert!(transfers.len() <= MAX_CHAIN);
+        assert_eq!(longer.execute(&chain), Reply::default());
+        // Fair after each, and one clearing however many chains.
+        assert_eq!(CIRCLE.check(&longer), Ok(()));
+        assert_eq!(net(&open(&longer)), net(&debts));
+        assert_eq!(CIRCLE.clearings(&longer), [proposal.id()]);
+    }
+    assert!(ready.is_booked(&longer));
+    assert_eq!(open(&longer).len(), debts.len() / 2);
+    assert_eq!(ready.chain(&longer, 9, TODAY), Err(NotApproved::Outdated));
+    assert_eq!(propose(&longer, &[]), Err(NotProposed::Nothing));
+}
+
+/// Two rings of `links` debts of one each among parties of their own.
+/// Both are closed by the same two debts: one of three from party 1 to
+/// party 2, and one of two from there to party 3.
+fn two_rings(links: u32) -> Vec<Owed> {
+    let ring = |first: u32| {
+        let through = (first..first + links - 2).map(|party| (party, party + 1));
+        let ends = [(3, first), (first + links - 2, 1)];
+        ends.into_iter().chain(through)
+    };
+    let ones = ring(4).chain(ring(links + 3));
+    let shared = [(1, 2, 3), (2, 3, 2)].into_iter();
+    let debts = shared.chain(ones.map(|(from, to)| (from, to, 1)));
+    (1..)
+        .zip(debts)
+        .map(|(number, (from, to, amount))| owed(number, from, to, amount))
+        .collect()
+}
+
+#[test]
+fn a_debt_on_two_loops_is_cancelled_a_chain_at_a_time() {
+    let links = 20_000;
+    let debts = two_rings(links);
+    let mut book = book(2 * links + 1, &debts);
+    let proposal = propose(&book, &[]).unwrap();
+    assert_eq!(proposal.verify().unwrap().cleared, 2 * u64::from(links) + 4);
+    assert_eq!(proposal.chains(), 2);
+    let ready = approved(&book, &proposal).unwrap();
+    let first = ready.chain(&book, 9, TODAY).unwrap();
+    assert_eq!(book.execute(&first), Reply::default());
+
+    // Between the chains something of both shared debts is left, under
+    // their numbers and dates, and nobody is worth more or less than before.
+    let between = open(&book);
+    assert_eq!(between[..2], [owed(1, 1, 2, 2), owed(2, 2, 3, 1)]);
+    assert_eq!(between.len(), usize::try_from(links).unwrap() + 2);
+    assert_eq!(net(&between), net(&debts));
+    assert_eq!(CIRCLE.check(&book), Ok(()));
+    assert_eq!(book.check(), Ok(()));
+    assert_eq!((ready.booked(&book), ready.is_booked(&book)), (1, false));
+    // It is not approved again, and nothing else is proposed meanwhile
+    // that would leave the second chain without its debts.
+    assert_eq!(approved(&book, &proposal), Err(NotApproved::Outdated));
+
+    // A run that died here is taken up from the record.
+    let again = Approved::on_record(proposal.clone());
+    let second = again.chain(&book, 9, TODAY).unwrap();
+    assert_eq!(second, ready.chain(&book, 9, TODAY).unwrap());
+    assert_ne!(book.clone().execute(&first), Reply::default());
+
+    // A debt that changed in between stops it there, fair as it stands.
+    let mut changed = book.clone();
+    let more = [owed(u64::from(3 * links) + 9, 1, 2, 5)];
+    for command in CIRCLE.enter(&changed, 1, &more) {
+        assert_eq!(changed.execute(&command), Reply::default());
+    }
+    assert_eq!(again.chain(&changed, 9, TODAY), Err(NotApproved::Outdated));
+
+    assert_eq!(book.execute(&second), Reply::default());
+    assert_eq!(open(&book), [owed(1, 1, 2, 1)]);
+    assert_eq!(net(&open(&book)), net(&debts));
+    assert_eq!(CIRCLE.check(&book), Ok(()));
+    assert!(again.is_booked(&book));
+    assert_eq!(CIRCLE.clearings(&book), [proposal.id()]);
 }
 
 #[test]
@@ -402,8 +517,10 @@ proptest! {
             }
         };
         let ready = approved(&book, &proposal).unwrap();
+        prop_assert_eq!(ready.chains(), 1);
         let chain = ready.chain(&book, 9, TODAY).unwrap();
         prop_assert_eq!(book.execute(&chain), Reply::default());
+        prop_assert!(ready.is_booked(&book));
         prop_assert_eq!(CIRCLE.check(&book), Ok(()));
         prop_assert_eq!(book.check(), Ok(()));
         let left = open(&book);
