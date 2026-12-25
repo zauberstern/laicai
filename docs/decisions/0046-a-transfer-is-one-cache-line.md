@@ -75,7 +75,9 @@ On 300,000 orders of 12 April, callgrind with a last cache of 8 MB counts
 
 ## What this does not say
 
-One rented machine, in memory, nothing flushed to a disk. The days raced
-were chosen because laicai was slow on them. One writer still does under
-half of what `exchange-core` does: it writes three transfers for a trade
-and keeps them.
+One rented machine, in memory, nothing flushed to a disk. The five
+days raced for this decision were chosen because laicai was slow on them;
+all 71 have since been [raced again](../BENCHMARKS.md#all-71-days-again),
+together with the floor of 0043. One thread still does three fifths of
+what `exchange-core` does on the days of 2026: it writes three transfers
+for a trade and keeps them.

@@ -22,6 +22,7 @@
 //! laicai recheck <pack> --trust <file>     work a net asset value out again
 //! laicai gym serve --day <file>    let agents train among a recorded day's orders
 //! laicai proxy --pins <file> -- <server>   stand in front of another MCP server
+//! laicai net --circle <file>        cancel debts that run in loops
 //! ```
 //!
 //! Arguments are parsed by hand: a dozen subcommands do not need a framework,
@@ -58,6 +59,7 @@ mod inbox;
 mod listen;
 mod load;
 mod market;
+mod net;
 mod past;
 mod proxy;
 mod read;
@@ -117,6 +119,11 @@ usage:
                [--step-ms <n> | --step-acts <n>] [--depth <n>] [--hold <size>] [--taker-fee <millionths>]
                [--maker-fee <millionths>] [--fee-curved] [--threads <n>] [--record <file>]
   laicai gym check --record <file> --day <file> [--day <file> ...]
+  laicai net --circle <file> --journal <path> --archive <path> [--debts <file>] [--show]
+               [--propose --token <capability> [--cash <party>=<amount>,...]]
+               [--look <n> [--party <id>]]
+               [--approve <n> --date <yyyy-mm-dd> | --decline <n>, --token <reviewer's>] [--revoked <file>]
+               debts are read one JSON object to a line; a clearing is booked whole or not at all
 
 capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
 serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
@@ -159,6 +166,7 @@ fn main() -> ExitCode {
         Some("proxy") => proxy::run(&args[1..]),
         Some("gym") => gym::run(&args[1..]),
         Some("market") => market::run(&args[1..]),
+        Some("net") => net::run(&args[1..]),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");
             Ok(())

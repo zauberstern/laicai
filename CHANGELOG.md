@@ -14,6 +14,10 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   16,384 they are 1.55 times its default configuration and 1.82 times that
   one, and ahead of both on each of the five days
   ([benchmarks](docs/BENCHMARKS.md#when-a-day-has-thousands-of-markets)).
+  Over the busiest day of every month from 2022 to 2026 four threads are
+  2.07 times `exchange-core` where they were 1.52, and ahead on all 71
+  days where it was 69. One thread is 0.86 times it, and was 0.41
+  ([benchmarks](docs/BENCHMARKS.md#all-71-days-again)).
   A transfer is kept in 64 bytes and every one is still there
   ([0046](docs/decisions/0046-a-transfer-is-one-cache-line.md)).
 - In `laicai-book`, `Book::transfer`, `open_reservations`, `postings` and
@@ -79,6 +83,14 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   check` plays a record again. `extensions/gym` is the Python side:
   two tasks and a benchmark of twenty unseen days, PPO, and
   environments for Gymnasium and OpenEnv; `make gym` checks it.
+- `laicai net` cancels debts that run in loops among the parties of a
+  circle, with nobody paying or with the cash some of them offer. It
+  finds the most there is to cancel and proves it, an agent proposes it, a
+  person approves it, and it is booked as one chain or not at all. Every
+  party gets a statement with a receipt. New promises C1 to C7
+  ([invariants](docs/INVARIANTS.md#debts-around-loops)), and
+  `scripts/race-netting` races it against OR-tools and LEMON on twenty
+  days of real payments ([benchmarks](docs/BENCHMARKS.md#debts-around-loops)).
 - `extensions/duckdb` is a DuckDB extension that reads a journal, and
   the settled history beside it, where they lie: `laicai.journal`,
   `laicai.accounts`, `laicai.transfers` and `laicai.postings` are
@@ -145,6 +157,19 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   **A caller that read every position from one call now asks for pages.**
 - `exposure` rounds its total once. It could be a cent away from
   `breakdown` for a client holding a fraction of a fund's unit.
+
+**Measured**
+
+- The market race on five more records: Hyperliquid's orders as they
+  were sent, Hyperliquid's fills, Kalshi's trades, a second record of
+  Polymarket and the record of its second exchange, 368 million orders
+  over 197 days and sessions.
+  The order book alone is never less than 12 times the other Rust
+  books on any of them. The settled market with four writers is 1.39 times
+  `exchange-core` on the real orders and 1.25 on Polymarket's second
+  exchange, level with it on the other fills, and behind it on the
+  largest days. `scripts/race-market` reads all five,
+  and `docs/BENCHMARKS.md` has every table.
 
 **Fixed**
 

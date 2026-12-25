@@ -1,0 +1,12 @@
+{
+  "laicai_circle": 1,
+  "cell": 12,
+  "currency": "EUR",
+  "parties": [
+    {"id": 1, "name": "Mühlbach Druckerei"},
+    {"id": 2, "name": "Papierhaus Sonntag"},
+    {"id": 3, "name": "Spedition Vier Tore"},
+    {"id": 4, "name": "Kantine am Kai"},
+    {"id": 5, "name": "Weberei Lindgrün"}
+  ]
+}

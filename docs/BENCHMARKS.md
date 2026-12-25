@@ -920,7 +920,8 @@ of fifteen orders to one of 10.7 million. A few early rows have one
 wallet on both sides; no market lets a trader meet their own order, so
 those 6,736 rows of 22.5 million were left out. Five rounds with the
 first thrown away, and a day's time for an engine is the median of the
-other four. All five engines agreed on every trade of every day.
+other four. All five engines agreed on every trade of every day. The market has been
+made faster since, and [all 71 days were raced again](#all-71-days-again).
 
 | all 71 days | seconds | orders a second |
 |---|---|---|
@@ -1016,8 +1017,8 @@ which this stands on.
 
 The intervals are from 4,000 resamples of the six kept runs of each engine
 and day, so they speak for these days and this machine. The days were
-chosen because laicai was slow on them, and the 71 days above have not been
-run again. On 12 April the two are level when `exchange-core` is configured
+chosen because laicai was slow on them; all 71 are
+[raced again below](#all-71-days-again). On 12 April the two are level when `exchange-core` is configured
 for latency. The small day is left out of the second table: `exchange-core`
 is still warming up in it, and with four writers the change makes no
 difference that thirty more rounds can show (0.26 seconds after, 0.27
@@ -1067,6 +1068,385 @@ both lengths of round; 12 April is no longer level. The fairer column is
 16,384 a round, which is what `exchange-core` keeps in flight by default.
 One thread is still behind. The measurements are in
 [`bench/race-market-rows-floor.jsonl`](bench/race-market-rows-floor.jsonl).
+
+##### All 71 days again
+
+Five chosen days are five chosen days, so the whole of
+[every month the dataset has](#every-month-the-dataset-has) was raced
+again with both changes in: the same 71 days, 55.6 million orders, five
+rounds with the first thrown away, the median of the other four, and
+nothing else running. The machine was slower than on the first occasion,
+for every engine that had not changed (`exchange-core` took 46.2 seconds
+where it had taken 40.5), so the ratios can be set beside that section and
+the seconds can not. All eight engines agreed on every trade of every
+day, with each other and with the first race.
+
+| all 71 days | seconds | orders a second |
+|---|---|---|
+| laicai, order book alone | 5.2 | 10,745,000 |
+| laicai market, settled, four threads, 65,536 a round | 19.5 | 2,854,000 |
+| laicai market, settled, four threads, 16,384 a round | 22.3 | 2,491,000 |
+| exchange-core, its default configuration | 46.2 | 1,205,000 |
+| exchange-core, configured for latency | 53.0 | 1,050,000 |
+| laicai market, settled, one thread, 65,536 a round | 53.9 | 1,031,000 |
+| lobster | 66.8 | 833,000 |
+| orderbook-rs | 133.8 | 416,000 |
+
+| times as fast as | all days together | 95% interval | days won | p, Holm |
+|---|---|---|---|---|
+| order book alone, against lobster | 12.9 | 11.4 to 16.3 | 71 of 71 | 1.9e-12 |
+| order book alone, against orderbook-rs | 25.8 | 24.0 to 27.4 | 71 of 71 | 1.9e-12 |
+| four threads, 16,384 a round, against exchange-core default | 2.07 | 1.82 to 2.68 | 71 of 71 | 1.9e-12 |
+| four threads, 16,384 a round, against exchange-core for latency | 2.37 | 2.06 to 3.17 | 71 of 71 | 1.9e-12 |
+| four threads, 65,536 a round, against exchange-core default | 2.37 | 2.08 to 3.10 | 71 of 71 | 1.9e-12 |
+| four threads, 65,536 a round, against exchange-core for latency | 2.72 | 2.35 to 3.64 | 71 of 71 | 1.9e-12 |
+| one thread, against exchange-core default | 0.86 | 0.73 to 1.22 | 61 of 71 | 1e-11 |
+| one thread, against exchange-core for latency | 0.98 | 0.83 to 1.42 | 63 of 71 | 1e-11 |
+
+It was 1.52 and 69 days. The closest day is the largest, 23 March 2026,
+at 1.42. The README and the site quote 16,384 a round, because that is as
+many as `exchange-core` keeps in flight by default.
+
+What flattered laicai then does now. A Java engine is timed cold on the
+small days, so the 39 days of 100,000 orders or more are the fairer
+table: four threads are 1.98 times `exchange-core`'s default (1.75 to
+2.51), ahead on all 39, and one thread is 0.82 (0.71 to 1.14). One thread
+wins 61 days and still takes a sixth longer over all of them, because the
+days it loses are the large ones. And the lead still narrows as the
+days grow:
+
+| year | days | orders | four threads, 16,384 a round, against exchange-core default | one thread against it |
+|---|---|---|---|---|
+| 2024 | 24 | 4.0 million | 2.95 | 2.07 |
+| 2025 | 24 | 11.2 million | 3.38 | 1.52 |
+| 2026 | 8 | 40.4 million | 1.57 | 0.61 |
+
+The five records below were raced before these two changes and have not
+been run again. The measurements are in
+[`bench/race-market-v1-floor.jsonl`](bench/race-market-v1-floor.jsonl).
+
+## Five more records, none of them chosen for laicai
+
+One dataset is one exchange. The race above was run again on five
+more records of real trading, four of them from other parties, picked before
+anything was run on them and all reported here whatever they showed:
+Hyperliquid's orders as they were sent, Hyperliquid's fills, Kalshi's
+trades, a second party's record of Polymarket's chain, and the first
+dataset's successor for Polymarket's second exchange. Same machine,
+same engines, same rule that every engine must report the same
+trades. 368 million asks in all, and no engine that
+finished a day disagreed with another on one trade of it.
+
+The short of it, before the tables. The order book alone was ahead of
+both other Rust books on every day either of them finished, and by twelve
+times at the least over any one record. The settled market with four writers was ahead of
+`exchange-core` where there were real orders and cancels and on
+Polymarket's second exchange, level with it on the other three records
+of fills, and behind it on the largest days of fills,
+most of all on Hyperliquid's own perpetuals. One writer was behind
+`exchange-core` on every record, as it was above. So the lead the 71
+days showed is a lead on that record and on real order flow. It is not
+a lead everywhere, and the tables say where it is not.
+
+### The orders as they were sent
+
+Every race so far rebuilt its orders from something else: from sizes at
+prices, or from fills. "An Open Book" (Albers, Cucuringu, Howison and
+Shestopaloff, Zenodo 10.5281/zenodo.18184441, CC BY 4.0) needs no
+rebuilding. It is every order Hyperliquid accepted for bitcoin, ether
+and solana in December 2025, with the wallet behind it and what became
+of it. The first six hours of 1 and 8 December were taken: 71.5 million
+rows from 21,281 wallets.
+
+The orders are replayed in their order against a book that starts
+empty (`scripts/race-market/orders.py`, then the `replay` binary). An
+order marked post-only that would trade is refused, as the exchange
+refuses it; an order that would meet its trader's own order cancels
+that one first, as the exchange does; an order leaves when the record
+says it left. What the replay cannot have is the book as it stood at
+midnight, and each of the fourteen sessions below starts from an empty
+book again, so 2.8 million cancellations are of orders this book never
+held and are passed over, 2.7 million post-only orders are refused that
+the exchange took, and the 572,089 trades are this replay's trades and
+not that morning's. The orders, the cancellations, their sequence and
+their traders are that morning's.
+
+That leaves 66.0 million asks in fourteen sessions of five million:
+33.1 million orders that rest, 32.6 million cancellations and 256,688
+orders that trade. It is the opposite of the fills above, where every
+order trades: here one in 250 does, which is what a market made by
+machines looks like. Five rounds with the first thrown away.
+
+| fourteen sessions, 66.0M asks | seconds | asks a second |
+|---|---|---|
+| laicai, order book alone | 4.1 | 15,901,000 |
+| laicai market, settled, four writers | 24.0 | 2,747,000 |
+| exchange-core, its default configuration | 33.3 | 1,983,000 |
+| exchange-core, configured for latency | 34.4 | 1,915,000 |
+| laicai market, settled, one writer | 45.9 | 1,436,000 |
+| lobster | 51.4 | 1,283,000 |
+| orderbook-rs | 84.3 | 783,000 |
+
+| times as fast as | all sessions together | 95% interval | sessions won | p, Holm |
+|---|---|---|---|---|
+| order book alone, against lobster | 12.4 | 8.5 to 18.0 | 14 of 14 | 0.0007 |
+| order book alone, against orderbook-rs | 20.3 | 19.6 to 21.1 | 14 of 14 | 0.0007 |
+| four writers, against exchange-core default | 1.39 | 1.33 to 1.45 | 14 of 14 | 0.0007 |
+| four writers, against exchange-core for latency | 1.43 | 1.37 to 1.50 | 14 of 14 | 0.0007 |
+| one writer, against exchange-core default | 0.72 | 0.69 to 0.76 | 1 of 14 | 0.0007 |
+| one writer, against exchange-core for latency | 0.75 | 0.71 to 0.80 | 0 of 14 | 0.0007 |
+
+With fourteen sessions 0.0007 is the smallest p the signed-rank test
+can give after Holm's correction: every pair went one way in all
+fourteen, or in all but one.
+
+This is the flow the market was built for, and it shows. An order that
+rests is one reservation and a cancellation is its release, and four
+writers do that 1.4 times as fast as `exchange-core`, whose orders hold
+nothing in a ledger. One writer does three quarters of `exchange-core`'s
+work here against a third on the fills. There are three instruments, so
+four writers are in truth three: the fourth has no contract to keep.
+
+### Kalshi
+
+`TrevorJS/kalshi-trades` (CC BY 4.0) is every trade Kalshi has printed,
+from June 2021 to January 2026. Kalshi publishes no trader, so the
+traders are invented: a thousand makers and a hundred takers, dealt in
+turn, which settles no more and no less than real ones would. The
+busiest day of each of the 56 months was taken, 9.5 million trades. The
+harness numbers instruments in sixteen bits, so a day with more than
+65,535 markets keeps its busiest 65,535: that left out 142,074 trades,
+one and a half in a hundred, all from the last two months.
+
+| all 56 days, 17.2M asks | seconds | asks a second |
+|---|---|---|
+| laicai, order book alone | 1.7 | 10,095,000 |
+| laicai market, settled, four writers | 13.7 | 1,255,000 |
+| exchange-core, configured for latency | 16.8 | 1,020,000 |
+| exchange-core, its default configuration | 16.9 | 1,014,000 |
+| orderbook-rs | 39.8 | 432,000 |
+| laicai market, settled, one writer | 53.0 | 324,000 |
+
+lobster is not in that table because it did not finish: on the three
+largest days, of 53,339 books and twice 65,535, it asked for more memory than the
+machine's fifteen gigabytes and was stopped. On the 53 days it finished
+it took 11.4 seconds to the order book's 0.6.
+
+| times as fast as | all days together | 95% interval | days won | p, Holm |
+|---|---|---|---|---|
+| order book alone, against lobster, 53 days | 19.5 | 16.5 to 27.6 | 53 of 53 | 7.2e-10 |
+| order book alone, against orderbook-rs | 23.4 | 21.2 to 25.4 | 56 of 56 | 4.5e-10 |
+| four writers, against exchange-core default | 1.24 | 0.99 to 2.18 | 52 of 56 | 7.2e-10 |
+| four writers, against exchange-core for latency | 1.23 | 0.93 to 2.31 | 52 of 56 | 7.2e-10 |
+| one writer, against exchange-core default | 0.32 | 0.25 to 0.58 | 41 of 56 | 0.0001 |
+| one writer, against exchange-core for latency | 0.32 | 0.24 to 0.61 | 43 of 56 | 0.0001 |
+
+Read the settled rows with the same care as the 71 days above, and for
+the same reason. Most of these days are small, a Java engine is timed
+before it has warmed, and days won say more about that than about
+either engine. On the fifteen days of 100,000 asks or more, which are
+96 asks in every 100, four writers are 1.07 times `exchange-core`
+(0.89 to 1.71), ahead on eleven. The interval holds a tie, and the four
+days it loses are the four largest and the four latest: from October
+2025 four writers do 0.96, 0.83, 0.73 and 0.76 of `exchange-core`'s
+work, the last on a day of 5.1 million asks in 65,535 markets. The
+fair reading is that on Kalshi's trades four writers lead while a day
+is small, are behind once it has tens of thousands of markets, and
+that the order book alone is about twenty times the other two over
+the record, and eight times at the least on its smallest day.
+
+### Polymarket again, from another party's node
+
+`ieshuaganocry/polymarket-onchain-trades` (CC BY 4.0) is the same chain
+as the dataset raced above, read by someone else, and it runs six
+months further, to October 2026. Where the two overlap they can be set
+against each other. On 13 December 2022 they hold the same 277 fills
+and the same quantity. On 9 March 2026 this record has 6.35 million
+fills where the other's two-outcome layer has 5.76 million, because
+this one is not cleaned into layers and holds every market.
+
+Eight days: 9 and 18 March 2026 again, each cut after its first ten
+million asks because a longer day of settled trades does not fit this
+machine's memory, and the busiest day of each of the six months the
+other dataset does not reach. 33.9 million fills, 55.0 million asks,
+up to 53,928 markets in a day.
+
+| all 8 days, 55.0M asks | seconds | asks a second |
+|---|---|---|
+| laicai, order book alone | 5.5 | 9,988,000 |
+| exchange-core, configured for latency | 32.9 | 1,670,000 |
+| laicai market, settled, four writers | 33.6 | 1,636,000 |
+| exchange-core, its default configuration | 33.7 | 1,632,000 |
+| laicai market, settled, one writer | 129.6 | 424,000 |
+| orderbook-rs | 141.8 | 387,000 |
+
+| times as fast as | all days together | 95% interval | days won | p, Holm |
+|---|---|---|---|---|
+| order book alone, against orderbook-rs | 25.8 | 24.7 to 26.6 | 8 of 8 | 0.039 |
+| four writers, against exchange-core default | 1.00 | 0.95 to 1.05 | 4 of 8 | 0.95 |
+| four writers, against exchange-core for latency | 0.98 | 0.88 to 1.06 | 3 of 8 | 0.92 |
+| one writer, against exchange-core default | 0.26 | 0.25 to 0.27 | 0 of 8 | 0.039 |
+| one writer, against exchange-core for latency | 0.25 | 0.23 to 0.28 | 0 of 8 | 0.039 |
+
+lobster finished none of the eight: every one has more than twenty
+thousand books and it ran out of memory on each. With eight days 0.039
+is the smallest p there is.
+
+Four writers and `exchange-core` are level here, and that is a tie and
+not a lead. Day by day four writers go from 1.09 times in March to
+0.87 in September and October, as the markets in a day go from 25,000
+to 54,000. It is the narrowing the years showed above, six months
+further on: the more a day holds, the more the book's kept history
+weighs, and the lead of March is gone by autumn.
+
+### Polymarket's second exchange
+
+`TimeSeventeen/Polymarket-v2` (CC BY-NC 4.0, gated: its terms were
+accepted to read it) is the successor of the dataset this section
+began with, by the same hand and in the same two layers, for the
+exchange contracts Polymarket moved to in April 2026. The largest day
+of each month from April to December 2026 was taken from each layer,
+by the size of its file: 18 days, 29.7 million fills, 52.9 million
+asks. Five rounds with the first thrown away.
+
+| all 18 days, 52.9M asks | seconds | asks a second |
+|---|---|---|
+| laicai, order book alone | 3.7 | 14,346,000 |
+| laicai market, settled, four writers | 21.1 | 2,513,000 |
+| exchange-core, configured for latency | 26.1 | 2,031,000 |
+| exchange-core, its default configuration | 26.2 | 2,017,000 |
+| laicai market, settled, one writer | 81.5 | 649,000 |
+| orderbook-rs | 83.4 | 635,000 |
+
+| times as fast as | all days together | 95% interval | days won | p, Holm |
+|---|---|---|---|---|
+| order book alone, against lobster, 16 days | 18.8 | 16.2 to 23.2 | 16 of 16 | 0.00009 |
+| order book alone, against orderbook-rs | 22.6 | 21.7 to 23.3 | 18 of 18 | 0.00005 |
+| four writers, against exchange-core default | 1.25 | 1.15 to 1.38 | 17 of 18 | 0.0002 |
+| four writers, against exchange-core for latency | 1.24 | 1.11 to 1.39 | 15 of 18 | 0.002 |
+| one writer, against exchange-core default | 0.32 | 0.29 to 0.37 | 0 of 18 | 0.00005 |
+| one writer, against exchange-core for latency | 0.32 | 0.29 to 0.36 | 0 of 18 | 0.00005 |
+
+lobster ran out of memory on two of the days; on the 16 it finished it
+took 58.2 seconds.
+
+Here four writers are ahead again, a quarter faster, with an interval
+clear of a tie, and behind on one day, 1 December, the latest of the
+two-outcome layer. These
+are the same months of the same exchange as the eight days just above,
+where the two were level, and 23 May and 17 June are in both. The
+difference is what a day holds. This dataset's two-outcome layer has
+18,000 to 34,000 markets in a day and is cut at nothing; the other
+party's record has every market, 25,000 to 54,000 of them. On the
+smaller day four writers lead by a fifth, on the larger by nothing. So
+the two records do not disagree: they are two points on the one line
+this page keeps finding.
+
+### Hyperliquid's fills
+
+`Hydromancer/hyperliquid-reservoir` (CC BY 4.0) is every fill on
+Hyperliquid: its own perpetuals, nine more venues built on it, and its
+spot pairs, each fill with the account on both sides. The busiest day
+of each month was taken from each of the eleven, 101 days from 2025 and
+2026, 112 million fills, 177 million asks. A day much past ten million
+asks is cut there, as above; two were. Rows that do not come as a
+maker and a taker of one trade were left out, 21,246 of them. And some
+orders here met more than a thousand others, where laicai's market
+stops one order: each goes in as two or more orders, 27 more orders in
+all, to every engine,
+so no engine is spared the work and laicai's limit is not hidden by it.
+Four rounds with the first thrown away.
+
+| all 101 days, 177.0M asks | seconds | asks a second |
+|---|---|---|
+| laicai, order book alone | 12.7 | 13,936,000 |
+| exchange-core, its default configuration | 98.3 | 1,800,000 |
+| laicai market, settled, four writers | 105.9 | 1,671,000 |
+| exchange-core, configured for latency | 114.8 | 1,542,000 |
+| orderbook-rs | 253.4 | 698,000 |
+| laicai market, settled, one writer | 267.3 | 662,000 |
+
+| times as fast as | all days together | 95% interval | days won | p, Holm |
+|---|---|---|---|---|
+| order book alone, against orderbook-rs | 20.0 | 19.5 to 20.4 | 101 of 101 | 1.3e-17 |
+| four writers, against exchange-core default | 0.93 | 0.84 to 1.07 | 76 of 101 | 8.3e-13 |
+| four writers, against exchange-core for latency | 1.08 | 0.96 to 1.29 | 84 of 101 | 7.0e-14 |
+| one writer, against exchange-core default | 0.37 | 0.33 to 0.43 | 63 of 101 | 0.0009 |
+| one writer, against exchange-core for latency | 0.43 | 0.38 to 0.52 | 69 of 101 | 1.6e-06 |
+
+lobster was run once on each day and allowed three minutes for it,
+because on these prices it is slow: Hyperliquid's prices are spread
+over a wide grid, and lobster keeps a place for every step of it. It
+finished 90 days, 86.7 million asks, in 1,396 seconds, where the order
+book alone took 6.0: 233 times, and never less than ten on any day. It
+did not finish the other eleven, each of 5.7 million asks or more, in
+its three minutes; the order book did all eleven in 6.7 seconds. One
+run is not a median, and at this distance it does not need to be.
+
+The settled rows need the same reading as before, and more of it. The
+small p beside 0.93 is the test counting days, and most days are small
+days that a cold Java engine loses. By the time taken, which is what
+anyone would pay for, four writers and `exchange-core` are level: both
+intervals hold a tie. And the level hides two halves.
+
+| venue | days | asks | four writers against exchange-core default | one writer against it |
+|---|---|---|---|---|
+| Hyperliquid's own perpetuals | 14 | 96.9 million | 0.71 | 0.28 |
+| xyz | 14 | 53.9 million | 0.82 | 0.31 |
+| spot | 14 | 9.8 million | 2.10 | 1.14 |
+| cash | 7 | 9.0 million | 1.62 | 0.68 |
+| io | 5 | 3.5 million | 2.09 | 1.21 |
+| the six smaller venues | 47 | 3.9 million | 4.3 to 7.8 | 2.6 to 4.5 |
+
+On the two venues that are 85 asks in every 100, `exchange-core` is
+ahead, by two fifths on Hyperliquid's own perpetuals. Two things meet
+there. The days are the largest, and the kept history weighs most on
+the largest days, as everywhere above. And the trading sits in a few
+contracts: four writers share the work by instrument, and when
+bitcoin and ether are most of a day, one writer has most of the day
+and the other three wait. Kalshi's and Polymarket's thousands of
+markets spread; these do not. The order book alone is twenty times
+`orderbook-rs` over the record, 17 to 21 times on each venue, and never
+less than 14 on a day.
+
+### What the five records say together
+
+| record | asks | order book alone, against lobster | against orderbook-rs | four writers, against exchange-core default | one writer against it |
+|---|---|---|---|---|---|
+| Hyperliquid, orders as sent | 66.0 million | 12.4 | 20.3 | 1.39 | 0.72 |
+| Kalshi, trades | 17.2 million | 19.5 | 23.4 | 1.24 | 0.32 |
+| Polymarket, another party's record | 55.0 million | did not finish | 25.8 | 1.00 | 0.26 |
+| Polymarket's second exchange | 52.9 million | 18.8 | 22.6 | 1.25 | 0.32 |
+| Hyperliquid, fills | 177.0 million | 233, on the 90 days it finished | 20.0 | 0.93 | 0.37 |
+
+The order book is the plain result: never less than 12 times either
+of the two other Rust books over a record, and ahead on every day and
+session of the 197 that either of them finished, on flows as unlike as
+a market maker's cancellations and an election night's takers. lobster
+did not finish 24 of them at all. Nothing in any record came near it.
+
+The settled market is a narrower one, and it is the same on every
+record. It does more than `exchange-core` does, since every order's
+money is held in a ledger that keeps its history, and on four cores it
+is ahead where orders mostly rest and are cancelled and on Polymarket
+while a day has fewer than about thirty thousand markets, level on
+the other fills, and behind on the very largest days and where a few contracts carry
+the trading. One writer is behind throughout. Two things would move
+it: a history that is not all kept in memory, which is not done, and
+writers shared by something better than the instrument's number,
+which was done after these races and is measured on four of
+Hyperliquid's days in the section after this one. The tables here are
+of the market as it was before that.
+
+The measurements are in `bench/race-market-l4.jsonl`,
+`bench/race-market-kalshi.jsonl`, `bench/race-market-onchain.jsonl`,
+`bench/race-market-v2.jsonl`, `bench/race-market-hl.jsonl` and
+`bench/race-market-hl-lobster.jsonl`: times, counts and digests, and no
+row of any dataset. Four are licensed CC BY 4.0 and are credited here
+to those who made them: the authors of "An Open Book", Hydromancer,
+TrevorJS and ieshuaganocry. The fifth, by TimeSeventeen, is licensed
+for use that is not commercial, as its predecessor is. A wallet is a
+number here and its address is written nowhere.
 
 ### When a few instruments are most of the day
 
@@ -1249,6 +1629,130 @@ The measurements are in [`bench/race-gym.jsonl`](bench/race-gym.jsonl) and
 [`bench/learn-gym.jsonl`](bench/learn-gym.jsonl), and how to repeat them is
 in [`scripts/race-gym`](../scripts/race-gym/README.md). None of the
 recorded days is in this repository.
+
+## Debts around loops
+
+How fast is the most that can be cancelled around loops found, and is it
+worth finding? `laicai net` against the two open solvers most people would
+reach for: Google's OR-tools 9.15 (min-cost flow, a cost-scaling method)
+and LEMON 1.3.1 (network simplex and cost scaling).
+
+**Debts that were not debts.** USDT and USDC payments on Ethereum, each
+read as if the payer owed it to the payee. Nobody would have saved the
+money below. This measures the shape of a real payment graph and nothing
+else; two records of real debts [come after it](#two-records-of-real-debts).
+Neither is the invoices of a town's businesses, which nobody publishes as
+far as we could find, and those may look different again.
+
+**Method.** The rules were written before there was a solver of ours.
+Twenty days were drawn by a seeded generator from January 2024 to October
+2025 and fetched after our search and every rival's settings were frozen.
+From each day come three graphs: the day, a stretch of a quarter of its
+payments in a row and one of a twenty-fourth, called six hours and an hour
+here although by the clock they are longer or shorter. Payments
+between the same two accounts in the same direction are added up first,
+for everybody. The rivals run with the pivot rules and methods that were
+fastest on three other days, asked both for the most cancelled and for
+the least left. Ten rounds a graph, taking turns, from arrays in memory to
+the flow on every debt, one thread, four shared cores of an Intel Xeon at
+2.3 GHz. All programs found the same total on all sixty graphs, and all of
+laicai's answers passed the checker.
+
+A graph's figure is the median of *whichever rival was fastest on that
+graph* over laicai's median. The intervals are 98.33%, for three
+comparisons, over days.
+
+| | an hour | six hours | a day |
+|---|---:|---:|---:|
+| Debts, in the middle | 9,152 | 48,898 | 180,225 |
+| laicai | 1.14 ms | 8.97 ms | 55.7 ms |
+| LEMON, network simplex, best rule | 2.71 ms | 34.1 ms | 647 ms |
+| LEMON, cost scaling | 8.48 ms | 74.4 ms | 480 ms |
+| OR-tools | 9.81 ms | 98.3 ms | 660 ms |
+| **Fastest rival over laicai** | **2.16** | **3.77** | **8.53** |
+| 98.33% interval | 1.87 to 2.37 | 3.41 to 4.13 | 8.02 to 9.30 |
+| Graphs laicai lost | 0 of 20 | 0 of 20 | 0 of 20 |
+| Checking the proof | 0.07 ms | 0.60 ms | 2.95 ms |
+
+**Where laicai loses.** Much of that lead is a step the others leave to
+their caller: debts on no loop cannot be cancelled, and laicai drops them
+first. Hand the others only the part on loops, with that work done for
+them and not counted, and the network simplex is faster on small graphs:
+
+| Given only what is on loops | an hour | six hours | a day |
+|---|---:|---:|---:|
+| Fastest rival over laicai | **0.58** | **0.76** | 1.73 |
+| 98.33% interval | 0.52 to 0.66 | 0.70 to 0.93 | 1.38 to 2.07 |
+| Graphs laicai lost | 20 of 20 | 18 of 20 | 0 of 20 |
+
+At those sizes it is a difference of a third of a millisecond, or one and
+a half. Somebody who writes C++ and cuts the graph down themselves should
+take LEMON for them.
+
+**What it cancels.** The share of everything owed, in the middle of the
+twenty days, and what it takes to book it (`run.py worth`):
+
+| | an hour | six hours | a day |
+|---|---:|---:|---:|
+| Doing nothing | 0% | 0% | 0% |
+| Each pair by itself | 18.4% | 22.2% | 27.6% |
+| Around loops | **24.1%** | **43.3%** | **61.9%** |
+| The same, if everybody who owes more than they are owed brings a tenth of the difference | 36.4% | 54.3% | 69.5% |
+| Cash that takes, of everything owed | 3.9% | 2.1% | 1.3% |
+| Transfers in one clearing | 2,524 | 21,200 | 109,114 |
+
+The shares swing from day to day: loops cancel between 46% and 85% of a
+day, and between 4% and 60% of an hour. **A clearing is one chain, and one
+chain holds 70,000 transfers.** All forty of the shorter graphs fit, and
+only five of the twenty whole days. The others are refused with that
+reason, before anybody is asked to approve them.
+
+The quarter of 18 October 2025, 87,142 debts among 66,968 parties, went
+through the binary from files: 0.4 s to take in, 0.5 s to propose, 1.1 s
+to approve, sign 14,000 statements and book, each a run of its own that
+reads the journal again.
+
+### Two records of real debts
+
+Fetched after the race and no part of its test (`obligations.py`, then
+`run.py real`; the rivals, their settings and the ten rounds are the same).
+
+**What banks in one country are owed by another**, from the Bank for
+International Settlements, second quarter of 2026: 211 countries, 2,988
+debts, 42.8 trillion dollars. These are totals between countries. No two
+banks could cancel them, so the shares say how the debts lie and not what
+anybody would save.
+
+**The XRP Ledger**: all 4.2 million open trust lines of one ledger of 25
+December 2026, where whoever issued a balance owes it to whoever holds it.
+The twelve currency codes with the most lines, 34,191 to 207,494 debts
+each. Two issuers' USD are added up as if they were one thing, which can
+only make more loops.
+
+| | banks, by country | XRP Ledger, each of twelve |
+|---|---:|---:|
+| Each pair by itself | 47.7% | under 0.01% |
+| Around loops | **56.7%** | **under 0.01%** |
+| Fastest rival over laicai, whole graph | 1.23 | 1.09 to 1.80 |
+| The same, given only what is on loops | **0.41** | **0.55, 0.84**, 1.03 |
+
+**On the XRP Ledger netting is worth nothing.** A few issuers owe
+everybody and hardly anybody owes them, so nine of the twelve have no loop
+at all, and the other three (BTC, CNY and USD) next to none. The same will
+be true wherever customers hold balances with one house. Netting needs
+parties who both owe and are owed. Among the banks most of the gain is
+already there pair by pair; loops add nine points.
+
+laicai was the fastest on all thirteen whole graphs, by less than on the
+payments, and slower on three of the four that have loops once somebody
+has cut them down. Those take a few thousandths of a millisecond on the
+XRP Ledger, and 0.13 against 0.05 ms for the banks.
+
+How the ledger was read was written down first, and changed once, after
+the graphs' sizes were seen and before anything was netted: some issuers
+hand out up to 10^29 of a thing, and scaling such totals into range
+rounded nearly every ordinary debt in four currencies to nothing. Lines
+above a trillion units are left out (322 in the twelve).
 
 ## What these numbers are not
 
