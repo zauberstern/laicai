@@ -29,7 +29,7 @@ use core::fmt;
 
 use laicai_book::{
     Account, Book, Command, DurableBook, JournalError, Ledger, Reply, Storage, Transfer,
-    TransferError, code as account,
+    TransferError, TransferFlags, code as account,
 };
 use laicai_core::{AccountId, CellId, Currency, InstrumentId, TransferId};
 
@@ -593,10 +593,14 @@ impl Venue {
             return Ok(Err(Refusal::NoSuchOrder));
         };
         let now = now.max(books.book().clock());
-        let mut chain = Chain::new(now, effective, 1);
+        let mut chain = Chain::over(now, effective, std::mem::take(&mut self.spare.transfers));
         chain.void(self.reservation(number), &self.market, &order);
         let transfers = chain.transfers;
-        let reply = books.submit(&Command::CreateTransfers { now, transfers })?;
+        let command = Command::CreateTransfers { now, transfers };
+        let reply = books.submit(&command)?;
+        if let Command::CreateTransfers { transfers, .. } = command {
+            self.spare.transfers = transfers;
+        }
         if let Some(refusal) = refusal(&reply) {
             return Ok(Err(refusal));
         }
@@ -889,12 +893,16 @@ impl Chain {
             market.escrow(side),
         );
         let held = amount(side, order.price, quantity);
-        let t = Transfer::new(id, from, to, held, market.ledger(side), self.effective);
-        self.transfers.push(
-            t.pending(0)
-                .with_code(code::ORDER)
-                .with_user_data(pack(order.number, order.price)),
-        );
+        // Built where it is pushed: a transfer is large to hand along.
+        self.transfers.push(Transfer {
+            flags: TransferFlags {
+                pending: true,
+                ..TransferFlags::default()
+            },
+            code: code::ORDER,
+            user_data: pack(order.number, order.price),
+            ..Transfer::new(id, from, to, held, market.ledger(side), self.effective)
+        });
     }
 
     /// Ends `order`'s reservation, moving `settled` of it into escrow and
@@ -922,11 +930,17 @@ impl Chain {
             market.escrow(side),
         );
         let ledger = market.ledger(side);
-        let mut t = Transfer::new(self.next(), from, to, settled, ledger, self.effective);
-        t.pending_id = Some(reservation);
-        t.flags.post_pending = code == code::TRADE;
-        t.flags.void_pending = code != code::TRADE;
-        self.transfers.push(t.with_code(code));
+        let id = self.next();
+        self.transfers.push(Transfer {
+            pending_id: Some(reservation),
+            flags: TransferFlags {
+                post_pending: code == code::TRADE,
+                void_pending: code != code::TRADE,
+                ..TransferFlags::default()
+            },
+            code,
+            ..Transfer::new(id, from, to, settled, ledger, self.effective)
+        });
     }
 
     /// Moves `amount` for good.
@@ -944,8 +958,10 @@ impl Chain {
         ledger: Ledger,
         code: u16,
     ) {
-        let t = Transfer::new(id, from, to, amount, ledger, self.effective);
-        self.transfers.push(t.with_code(code));
+        self.transfers.push(Transfer {
+            code,
+            ..Transfer::new(id, from, to, amount, ledger, self.effective)
+        });
     }
 
     /// The transfers, each but the last linked to the one after.

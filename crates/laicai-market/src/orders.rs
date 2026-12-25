@@ -198,6 +198,9 @@ pub struct Orders {
     asks: BTreeMap<u64, Level>,
     /// Where each waiting order is.
     places: Numbered<At>,
+    /// No order that ever waited here had a higher number. A new order's
+    /// is above it, and need not be looked for.
+    highest: u64,
 }
 
 /// Two books are the same when the same orders wait in the same sequence.
@@ -269,9 +272,36 @@ impl Orders {
         if order.price == 0 {
             return Err(Refused::NoPrice);
         }
-        if self.places.contains_key(&order.number) {
+        if self.taken(order.number) {
             return Err(Refused::NumberTaken);
         }
+        let mut left = order.quantity;
+        // Most orders meet nobody, and the best price alone says so.
+        let best = match order.side {
+            Side::Buy => self.asks.first_key_value(),
+            Side::Sell => self.bids.last_key_value(),
+        };
+        // The walk is begun only for them: setting it up costs more than
+        // most orders do.
+        if best.is_some_and(|(price, _)| order.accepts(*price)) {
+            left = self.meet(order, kind, max_fills, plan)?;
+        }
+        if plan.stop.is_none() && kind != Kind::ImmediateOrCancel {
+            plan.rests = left;
+        }
+        plan.dropped = left - plan.rests;
+        Ok(())
+    }
+
+    /// Meets the other side's orders for as long as `order` can, writing the
+    /// fills into `plan`. Returns how many units are still wanted.
+    fn meet(
+        &self,
+        order: &Order,
+        kind: Kind,
+        max_fills: usize,
+        plan: &mut Plan,
+    ) -> Result<u64, Refused> {
         let mut left = order.quantity;
         for maker in self.waiting(order.side.opposite()) {
             if left == 0 || !order.accepts(maker.price) {
@@ -295,11 +325,7 @@ impl Orders {
             });
             left -= quantity;
         }
-        if plan.stop.is_none() && kind != Kind::ImmediateOrCancel {
-            plan.rests = left;
-        }
-        plan.dropped = left - plan.rests;
-        Ok(())
+        Ok(left)
     }
 
     /// Does what [`Orders::plan`] said `order` would do.
@@ -309,13 +335,16 @@ impl Orders {
     pub fn apply(&mut self, order: &Order, plan: &Plan) {
         for fill in &plan.fills {
             let left = fill.left();
+            if self.fill_first(&fill.maker, left) {
+                continue;
+            }
             if left == 0 {
                 self.cancel(fill.maker.number);
             } else if let Some(maker) = self.waiting_mut(fill.maker.number) {
                 maker.quantity = left;
             }
         }
-        if plan.rests > 0 && !self.places.contains_key(&order.number) {
+        if plan.rests > 0 && !self.taken(order.number) {
             self.insert(Order {
                 quantity: plan.rests,
                 ..*order
@@ -339,7 +368,7 @@ impl Orders {
         if order.price == 0 {
             return Err(Refused::NoPrice);
         }
-        if self.places.contains_key(&order.number) {
+        if self.taken(order.number) {
             return Err(Refused::NumberTaken);
         }
         self.insert(order);
@@ -453,6 +482,7 @@ impl Orders {
             at
         };
         self.places.insert(order.number, at);
+        self.highest = self.highest.max(order.number);
         let side = match order.side {
             Side::Buy => &mut self.bids,
             Side::Sell => &mut self.asks,
@@ -484,6 +514,43 @@ impl Orders {
         let node = &mut self.slab[at as usize];
         node.ahead = ahead;
         node.behind = behind;
+    }
+
+    /// Trims or takes out `maker` if it is first at its side's best price,
+    /// as every order a plan meets is in its turn: there it is found
+    /// without looking up its number or its price.
+    fn fill_first(&mut self, maker: &Order, left: u64) -> bool {
+        let level = match maker.side {
+            Side::Buy => self.bids.last_entry(),
+            Side::Sell => self.asks.first_entry(),
+        };
+        let Some(mut level) = level else {
+            return false;
+        };
+        let at = level.get().first;
+        let node = &mut self.slab[at as usize];
+        if node.order.number != maker.number {
+            return false;
+        }
+        if left > 0 {
+            node.order.quantity = left;
+            return true;
+        }
+        let behind = node.behind;
+        if behind == NONE {
+            level.remove();
+        } else {
+            level.get_mut().first = behind;
+            self.slab[behind as usize].ahead = NONE;
+        }
+        self.places.remove(&maker.number);
+        self.free.push(at);
+        true
+    }
+
+    /// Whether an order with this number is waiting.
+    fn taken(&self, number: u64) -> bool {
+        number <= self.highest && self.places.contains_key(&number)
     }
 
     fn waiting_mut(&mut self, number: u64) -> Option<&mut Order> {

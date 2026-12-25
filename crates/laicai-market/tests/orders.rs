@@ -454,3 +454,42 @@ fn a_plan_gone_stale_cannot_put_one_number_in_the_book_twice() {
     assert!(orders.is_empty());
     assert_eq!(orders.best(Side::Buy), None);
 }
+
+#[test]
+fn a_number_in_use_is_known_whatever_order_numbers_come_in() {
+    let mut orders = Orders::new();
+    for number in [5, 3, 9, 1] {
+        orders.rest(order(number, 1, Side::Buy, 100, 5)).unwrap();
+    }
+    for number in [5, 3, 9, 1] {
+        let again = order(number, 2, Side::Sell, 200, 5);
+        assert_eq!(orders.rest(again), Err(Refused::NumberTaken));
+        let plan = orders.plan(&again, Kind::Limit, NO_LIMIT);
+        assert_eq!(plan, Err(Refused::NumberTaken));
+    }
+    assert_eq!(numbers(&orders, Side::Buy), [1, 3, 5, 9]);
+}
+
+/// A plan may be older than the book it is applied to.
+#[test]
+fn a_plan_gone_stale_changes_only_the_orders_it_names() {
+    let taker = order(10, 9, Side::Buy, 101, 5);
+    let left = |quantity| {
+        let waiting = [
+            order(1, 1, Side::Sell, 100, 2),
+            order(2, 2, Side::Sell, 101, quantity),
+        ];
+        let mut orders = book(&waiting);
+        let plan = orders
+            .plan(&taker, Kind::ImmediateOrCancel, NO_LIMIT)
+            .unwrap();
+        // The first to trade has gone, and somebody better has come.
+        orders.cancel(1);
+        orders.rest(order(3, 3, Side::Sell, 99, 7)).unwrap();
+        orders.apply(&taker, &plan);
+        let all = orders.waiting(Side::Sell);
+        all.map(|o| (o.number, o.quantity)).collect::<Vec<_>>()
+    };
+    assert_eq!(left(3), [(3, 7)]);
+    assert_eq!(left(8), [(3, 7), (2, 5)]);
+}

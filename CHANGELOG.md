@@ -6,6 +6,10 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- The settled market is about a fifth faster with one writer, on a day of
+  orders that the search for the change never saw. What it answers and
+  writes is the same to the byte. `scripts/faster.py` is the judge that
+  decided what to keep.
 - `laicai market` runs several instruments at once: `--venue` and
   `--journal` once for each, and `instrument` on every line of orders.
   `--writers` says how many threads, one for each core if it is not
