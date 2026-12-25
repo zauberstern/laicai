@@ -3,10 +3,10 @@
 Status: accepted (2026-12-25), and built.
 
 With four writers the settled market beat `exchange-core` on most days and
-lost the two days of 2026 that have the most markets for
-their size, 12,376 and 13,221
+lost the two days of 2026 that have the most markets for their size,
+12,376 and 13,221
 ([BENCHMARKS](../BENCHMARKS.md#when-a-day-has-thousands-of-markets)). An
-order cost 0.7 µs with one writer on a day of 1,665 markets and 2.9 µs on
+order cost 0.7 µs with one writer on a day of 1,665 markets and 3.2 µs on
 one of 13,221.
 
 Counting said why. The instructions of an order hardly change with the
@@ -23,8 +23,10 @@ were copied each time they outgrew their room.
    the rest was said elsewhere: an account's identifier and ledger are on
    the account, a movement repeats its transfer, and what settles a
    reservation has the reservation's accounts. A row names its accounts by
-   their row numbers. A transfer that does not fit, one with both a
-   movement and `user_data` for instance, is kept whole beside the rows.
+   their row numbers. A transfer that has more to say has a second line
+   for it: a reservation that lapses, a movement with `user_data`, an
+   amount beyond 64 bits. The market makes none of those. The gate's
+   reservations and what posts them are all of that kind.
 2. **A book that has done little is small.** Rows come in blocks that
    double from 16 to 4,096 and never move. An index is one table until it
    has 8,192 places and only then 256 of them.
@@ -36,6 +38,12 @@ The history is all there. `Book::transfer`, `postings` and the others put
 the whole struct together again and hand it over by value.
 `every_field_of_a_transfer_comes_back` holds that under
 [D10](../INVARIANTS.md), and files on disk are the same to the byte.
+
+The first version kept a copy of the whole transfer beside the row of any
+that did not fit. A reviewer saw that this is every reservation the gate
+makes, and that they took 8% more memory than before. With the second line
+half a million of them and their posts take 149 MB where they took 225, in
+about the same time.
 
 On 300,000 orders of 12 April, callgrind with a last cache of 8 MB counts
 2.3 million read misses where there were 6.6, 1.3 million write misses for
@@ -58,8 +66,8 @@ On 300,000 orders of 12 April, callgrind with a last cache of 8 MB counts
   accounts: `postings` from beginning to end takes 57 to 82 ms where it took
   12, `check` 1.2 s for 0.55, and the balance of every account as of a day
   1.2 s for 0.48. Writing them takes 0.7 s where it took 0.9.
-- **A book that pages its history to disk keeps 112 bytes a transfer**
-  until they are written: 48 more spell the accounts out. Without them the
+- **A book that pages its history to disk keeps 48 bytes more for
+  each transfer** until it is written, to spell the accounts out. Without them the
   thread that writes the pages looked every account up again and took 40%
   longer. With them it writes about 2% slower than before, with the same
   longest wait.

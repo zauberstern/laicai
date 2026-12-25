@@ -935,15 +935,23 @@ chosen because laicai was slow on them, and the 71 days above have not been
 run again. On 12 April the two are level when `exchange-core` is configured
 for latency. The small day is left out of the second table: `exchange-core`
 is still warming up in it, and with four writers the change makes no
-difference there (0.27 seconds after, 0.28 before, 0.26 with 0042 alone, in
-thirty more rounds). One writer is still at under half.
+difference that thirty more rounds can show (0.26 seconds after, 0.27
+before, 0.25 with 0042 alone). One writer is still at under half.
 
-The most memory a process held, history and all, fell with it: 4.3 GiB
-instead of 10.2 on 23 March with four writers, and 1.1 instead of 2.6 on
-12 April. `exchange-core`, which keeps no history, held 2.1 and 0.6.
+The most memory a process held, history and all, fell with it. In the
+middle one of the six rounds that is 4.3 GiB instead of 10.2 on 23 March
+with four writers, and 1.1 instead of 2.6 on 12 April. `exchange-core`,
+which keeps no history, held 2.1 (1.8 to 4.3, as its collector pleased)
+and 0.6.
+
+A reviewer's change went in after the race. It touches transfers that a
+market does not make, and nine rounds on the two days of March and April
+found the two builds level.
 
 The measurements are in
-[`bench/race-market-rows.jsonl`](bench/race-market-rows.jsonl).
+[`bench/race-market-rows.jsonl`](bench/race-market-rows.jsonl), and the
+thirty more rounds in
+[`bench/race-market-rows-small.jsonl`](bench/race-market-rows-small.jsonl).
 
 ## What these numbers are not
 
