@@ -1,0 +1,47 @@
+# The training ground against others, and against doing nothing
+
+Two experiments on `laicai gym`. Results, and what they do and do not
+show, are in `docs/BENCHMARKS.md`.
+
+## How fast agents train
+
+`race.py` lets laicai, JaxMARL-HFT, ABIDES and tradefloor take turns on one
+machine without a GPU. What a step is differs, and has to be said:
+
+| | a step of one environment | the market |
+|---|---|---|
+| laicai | 100 recorded acts, and the agent's orders | eight 15-minute markets of a recorded day; the whole book; every trade and fee booked |
+| JaxMARL-HFT | 100 recorded messages, and the agent's orders | the same eight markets; its book starts from ten levels a side and holds 100 orders a side; numbers of 32 bits |
+| ABIDES | 40 seconds of market time, in which 98 orders and cancels reach the exchange | its own `rmsc04`, a thousand simulated agents |
+| tradefloor | its default step | its own market of one name |
+
+laicai and JaxMARL-HFT also train: the same eight inputs, ten choices,
+network, PPO update and settings, from the same file
+(`extensions/gym/laicai_gym/ppo.py`). JaxMARL-HFT is compiled whole, as its
+own trainer does it. It is made for GPUs, and nothing here says how the two
+compare on one.
+
+```sh
+git clone https://github.com/vmohl/JaxMARL-HFT    # at c9a6405
+export JAXMARL=... ABIDES=... DAY=days/2026-03-07.day LOBSTER=lob
+export PY_LAICAI=... PY_JAXMARL=... PY_ABIDES=... PY_TRADEFLOOR=... LAICAI=... PYTHONPATH=extensions/gym
+python3 lobster.py $DAY $LOBSTER/rawLOBSTER/BTC/day 8      # the same markets as LOBSTER files
+$PY_JAXMARL jaxmarl.py $JAXMARL $LOBSTER check 64 1        # does its book say what the recording says?
+python3 race.py scout race.jsonl                           # each side's fastest number of environments
+python3 race.py run race.jsonl && python3 race.py table race.jsonl
+```
+
+ABIDES (`jpmorganchase/abides-jpmc-public`, at f9cbe51) wants Python 3.9 with the
+versions in its `requirements.txt`; ray, which it only registers its
+environments with, is replaced by an empty module.
+
+## Whether agents learn anything
+
+```sh
+python -m laicai_gym.data days
+python learn.py train days nets && python learn.py test days nets learn.jsonl
+python learn.py table learn.jsonl
+```
+
+The settings, which were chosen on the tuning days, are
+`laicai_gym.ppo.TUNED` and `laicai_gym.benchmark.RULES`.
