@@ -886,6 +886,10 @@ fn a_transfer_between_the_clients_banks_hides_no_gathering_however_it_is_worded(
         "Umbuchung IB-2",
         "Übertrag von Konto IB-2",
         "Familie Adler, Isarbank, IB-2",
+        "Umbuchung/IB-2",
+        "Kto.IB-2",
+        "Familie Adler",
+        "Übertrag Familie Adler, Isarbank",
     ] {
         let lines = json!([
             received("2026-04-18", 2, "3000.00", "Kunde A"),
@@ -916,7 +920,7 @@ fn money_gathered_on_one_day_is_seen_in_whatever_order_the_file_has_it() {
 }
 
 #[test]
-fn money_from_the_queue_is_gathered_wherever_it_was_in_the_window() {
+fn money_from_the_queue_is_gathered_as_the_first_and_as_the_last() {
     let sent_back = json!({ "id": 1, "custodian": 1, "reading": {
         "kind": "distribution", "fund": 40, "amount": "3000.00", "recallable": "0.00",
         "currency": "EUR", "effective": "2026-04-21" } });

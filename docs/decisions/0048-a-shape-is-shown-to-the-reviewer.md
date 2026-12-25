@@ -76,8 +76,8 @@ has approved it, so it can look before.
    **What is not certain is taken both ways.** One payment more never hides a
    loop or a spread. It can hide a gathering, which is the latest payments
    that cover this one. "Umbuchung IB-2" is a transfer from the client's
-   other bank and "Kunde A, auf Konto IB-2" is A's money, and no rule tells
-   all such lines apart. So it is looked for with all of them as transfers and
+   other bank and "Kunde A, auf Konto IB-2" is A's money, "Familie Adler" may
+   be the client or a cousin, and no rule tells all such lines apart. So it is looked for with all of them as transfers and
    all of them as payments, and with money from the queue as first and last.
 
 6. **`laicai shapes` asks the same code about a file of payments.** A bank
@@ -107,8 +107,9 @@ has approved it, so it can look before.
   started without its archive takes the holding.
 - Where a payment through the queue was, in truth, is not known. Loops and
   spreads are shown rather too often for that. A gathering can be missed that
-  needs one such payment first and another last, or one uncertain line as a
-  transfer and another as a payment.
+  needs such a payment between two others, or one uncertain line as a
+  transfer and another as a payment. So can one behind a transfer whose line
+  has neither the client's name nor their account.
 - A spread needs a source that paid each of the client's banks itself. If it
   paid one, and the client moved the money to the other, that is none.
 - In the queue a loop is a payment from whom the call would pay, since every

@@ -96,8 +96,9 @@ struct Booked {
     from: End,
     to: End,
     amount: Money,
-    /// Whether the line has an account of the client's own beside other
-    /// words, so that it may be no payment but a transfer between the two.
+    /// Whether the line names the client, or an account of theirs beside
+    /// other words, so that it may be no payment but a transfer between
+    /// their banks.
     unsure: bool,
     /// Who the statement says is at the other end, in its own words.
     said: Option<String>,
@@ -133,9 +134,9 @@ struct Part {
     /// the same, and what went between the two is no matter. For a spread
     /// the banks are what it goes through.
     as_one: bool,
-    /// What is not certain, taken the other way: a line that names an
-    /// account of the client's own and other words is from whom those name
-    /// and no transfer, and money that came in through the queue came last
+    /// What is not certain, taken the other way: a line that names the
+    /// client, or an account of theirs beside other words, is from somebody
+    /// else and no transfer, and money that came in through the queue came last
     /// and not first. A loop is there or is not, but the latest payments
     /// that cover another are others then.
     other_way: bool,
@@ -368,7 +369,10 @@ impl Gateway {
             let minor = i128::try_from(posting.amount).unwrap_or(i128::MAX);
             let own = others.iter().any(|end| matches!(end, End::Client(_)));
             for other in others {
-                let unsure = own && !matches!(other, End::Client(_));
+                let unsure = match &other {
+                    End::Account(words) => own || ends.names_the_client(words),
+                    _ => false,
+                };
                 let (from, to) = if paid {
                     (mine.clone(), other)
                 } else {
@@ -637,6 +641,11 @@ impl Ends {
         }
     }
 
+    /// Whether `words`, as [`plain`] writes them, have the client's name.
+    fn names_the_client(&self, words: &str) -> bool {
+        self.client.chars().count() >= 3 && words.contains(&self.client)
+    }
+
     fn one_holding(&self, fund: InstrumentId) -> InstrumentId {
         self.one.get(&fund).copied().unwrap_or(fund)
     }
@@ -660,7 +669,7 @@ fn plain(account: &str) -> String {
 /// Whether `account`, as [`plain`] writes it, stands in `text` by itself and
 /// not as a part of a longer number. Less than three characters are none.
 fn has_word(text: &str, account: &str) -> bool {
-    let apart = |c: char| c.is_whitespace() || ",;:()".contains(c);
+    let apart = |c: char| !c.is_alphanumeric() && c != '-';
     let words: Vec<String> = text
         .split(apart)
         .map(|word| word.chars().filter(|c| c.is_alphanumeric()))
