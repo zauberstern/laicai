@@ -738,12 +738,18 @@ fn without_accent(c: char) -> char {
     }
 }
 
-/// `word` with a letter that some banks write as two written as one: Ä is A
-/// or AE and Å is A or AA, and a name can come in either way.
+/// `word` without the second letter of those that some banks write as two:
+/// Ä is A or AE and Å is A or AA, and a name can come in either way. An E of
+/// its own after one goes as well, so Rüegg is RUGG and so is RUEEGG.
 fn as_one_letter(word: &str) -> String {
-    ["AE", "OE", "UE", "AA"]
-        .iter()
-        .fold(word.to_owned(), |word, two| word.replace(two, &two[..1]))
+    let mut one = String::with_capacity(word.len());
+    for c in word.chars() {
+        match (one.chars().next_back(), c) {
+            (Some('A' | 'O' | 'U'), 'E') | (Some('A'), 'A') => {}
+            _ => one.push(c),
+        }
+    }
+    one
 }
 
 /// Whether `text` has every word of `name`, both as [`spelled`] writes them.
@@ -751,17 +757,16 @@ fn as_one_letter(word: &str) -> String {
 /// name may stand anywhere, and so may each of its words that is no shorter
 /// than four letters: a shorter one is in too much else.
 fn names(text: &[String], name: &[String]) -> bool {
-    let alike = |text: &[String], name: &[String]| {
-        let (run, whole) = (text.concat(), name.concat());
-        !name.is_empty()
-            && (whole.chars().count() >= 4 && run.contains(&whole)
-                || name.iter().all(|word| {
-                    text.contains(word) || word.chars().count() >= 4 && run.contains(word)
-                }))
+    let run = text.concat();
+    let run_as_one = as_one_letter(&run);
+    let stands = |word: &str, run: &str| word.chars().count() >= 4 && run.contains(word);
+    let within = |word: &str| stands(word, &run) || stands(&as_one_letter(word), &run_as_one);
+    let alone = |word: &str| {
+        let one = as_one_letter(word);
+        text.iter().any(|said| as_one_letter(said) == one)
     };
-    let one =
-        |words: &[String]| -> Vec<String> { words.iter().map(|w| as_one_letter(w)).collect() };
-    alike(text, name) || alike(&one(text), &one(name))
+    let whole = name.concat();
+    !name.is_empty() && (within(&whole) || name.iter().all(|word| alone(word) || within(word)))
 }
 
 /// Whether `account`, as [`plain`] writes it, stands in `text` by itself and

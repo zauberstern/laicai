@@ -1162,6 +1162,12 @@ fn the_clients_name_is_known_however_a_bank_writes_it() {
         ("Familie Müller", "Familie Mu\u{308}ller"),
         ("Familie Mueller", "FAMILIE MULLER"),
         ("Familie Müller-Schröder", "FAMILIE MUELLER-SCHRODER"),
+        ("Familie Müller", "FAMILIE MU ELLER"),
+        ("Familie Müller", "MUELLERFAMILIE"),
+        ("Familie Rüegg", "FAMILIE RUEEGG"),
+        ("Familie Rüegg", "FAMILIE RUEGG"),
+        ("Familie Flüeler", "FAMILIE FLUEELER"),
+        ("Familie Ott", "OTT FAMILIE"),
         ("Familie Groß", "FAMILIE GROẞ"),
         ("Familie Groß", "FAMILIE GROSS"),
         ("Familie Aagaard", "Familie A\u{30a}gaard"),
@@ -1183,6 +1189,7 @@ fn the_clients_name_is_known_however_a_bank_writes_it() {
         ("Ernst Li", "Ernst Palisander"),
         ("Familie Au", "Familie Braun"),
         ("Max Au", "Maximilian Braun"),
+        ("Max Noël", "Max Konold"),
     ] {
         let there = said.contains("Nadler");
         let shapes = beside_a_transfer(client, said);

@@ -392,7 +392,7 @@ fn the_settings_are_checked_before_anything_is_served() {
     for (more, why) in [
         (
             &["--agree", "all"][..],
-            "--agree is about --replicas, and there are none",
+            "--agree says nothing without --replicas",
         ),
         (
             &["--replicas", "nowhere"][..],

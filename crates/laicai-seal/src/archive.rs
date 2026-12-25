@@ -240,12 +240,35 @@ fn frames_from(
 /// before cutting back to [`signed_prefix`], which would leave none of it.
 #[must_use]
 pub fn begins(bytes: &[u8]) -> bool {
-    // Blocks that were never filled read as zeros, and hold nothing.
-    if bytes.iter().all(|b| *b == 0) || signed_prefix(bytes) > 0 {
+    if signed_prefix(bytes) > 0 {
         return true;
     }
-    let len = bytes.get(1..5).and_then(|len| len.try_into().ok());
-    bytes[0] == ENTRY && len.is_none_or(|len| matches!(u32::from_le_bytes(len), 0 | 32..FIRST))
+    let mut at = 0;
+    while at < bytes.len() {
+        match frame(bytes, at) {
+            Ok((_, next)) => at = next,
+            Err(_) => return torn(&bytes[at..]),
+        }
+    }
+    true
+}
+
+/// Whether `rest`, which is no whole frame, is what a crash left of one.
+fn torn(rest: &[u8]) -> bool {
+    // Blocks that were never filled read as zeros, and hold nothing.
+    let unfilled = |bytes: &[u8]| bytes.iter().all(|b| *b == 0);
+    if unfilled(rest) {
+        return true;
+    }
+    let (tag, after) = (rest[0], &rest[1..]);
+    let len = after.first_chunk().map(|len| u32::from_le_bytes(*len));
+    match (tag, len) {
+        (ENTRY | HEAD, Some(0)) => unfilled(after),
+        (ENTRY, len) => len.is_none_or(|len| (32..FIRST).contains(&len)),
+        (HEAD, None) => HEAD_LEN.to_le_bytes().starts_with(after),
+        (HEAD, Some(len)) => len == HEAD_LEN && rest.len() < HEAD_FRAME,
+        _ => false,
+    }
 }
 
 /// How many leading bytes of `bytes` end in a complete head frame.

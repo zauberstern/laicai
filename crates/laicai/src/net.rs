@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 
 use crate::market::{Fields, Read, json as read_json};
 use crate::past::day;
+use crate::revoked::List;
 use crate::{DEMO_NOTARY, LogFile, flag, issuer_public, now, policy, revoked_list, seed};
 
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
@@ -35,7 +36,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     let members = members(&text).map_err(|e| format!("{path}: {e}"))?;
     let asks = Asks::parse(args, &members)?;
-    let who = asks.who(args, members.cell())?;
+    let mut revoked = revoked_list(args)?;
+    let who = asks.who(args, revoked.as_mut(), members.cell())?;
     let rules = policy(args)?;
     let pile = asks
         .debts
@@ -131,7 +133,6 @@ impl<'a> Asks<'a> {
             return Err("whoever proposes a clearing does not decide on it: run them apart".into());
         }
         let cash = match flag(args, "--cash") {
-            Some(_) if !propose => return Err("--cash goes with --propose".into()),
             Some(list) => cash(list, members)?,
             None => BTreeMap::new(),
         };
@@ -149,14 +150,19 @@ impl<'a> Asks<'a> {
 
     /// Who is asking, by the capability they give. Whatever is written in
     /// the archive is written in the name of somebody.
-    fn who(&self, args: &[String], cell: CellId) -> Read<Option<Actor>> {
+    fn who(
+        &self,
+        args: &[String],
+        revoked: Option<&mut List>,
+        cell: CellId,
+    ) -> Read<Option<Actor>> {
         if self.propose.is_none() && self.decide.is_none() {
             return Ok(None);
         }
         let token = flag(args, "--token").ok_or("in whose name? give --token <capability>")?;
         let grant = capability::verify(token, &issuer_public(args)?, now())
             .map_err(|e| format!("--token: {e}"))?;
-        if let Some(mut list) = revoked_list(args)?
+        if let Some(list) = revoked
             && list.standing(&grant) != Standing::Good
         {
             return Err("--token: this capability has been taken back".into());

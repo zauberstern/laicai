@@ -412,14 +412,6 @@ fn serve(args: &[String]) -> Result<(), String> {
     if let Some(address) = flag(args, "--listen") {
         return listen(args, address, &issuer, &keys);
     }
-    if flag(args, "--sso").is_some() {
-        return Err("--sso is for agents that come over HTTP, with --listen".into());
-    }
-    if flag(args, "--servers").is_some() {
-        return Err(
-            "--servers goes with --listen; `laicai proxy` fronts one server over stdio".into(),
-        );
-    }
     let token = flag(args, "--token").ok_or("--token or --listen is required")?;
     let grant = capability::verify(token, &issuer, now())
         .map_err(|e| format!("capability refused: {e}"))?;
@@ -578,9 +570,6 @@ impl Disk {
             .transpose()?;
         let bytes = archive.as_ref().map(|log| log.bytes.as_slice());
         let past = flag(args, "--history");
-        if past.is_some() && books.is_none() {
-            return Err("--history is built from a journal: give --journal too".into());
-        }
         let history = past
             .map(|path| match FileDisk::open(path.as_ref()) {
                 Ok(disk) => Ok(History {
@@ -698,11 +687,6 @@ impl Host for Disk {
 /// The machines `--replicas` names, if any, and when they are enough.
 fn agreeing(args: &[String]) -> Result<Option<agree::Agreeing>, String> {
     let Some(replicas) = flag(args, "--replicas") else {
-        for alone in ["--agree", "--agree-within", "--group"] {
-            if flag(args, alone).is_some() {
-                return Err(format!("{alone} is about --replicas, and there are none"));
-            }
-        }
         return Ok(None);
     };
     let (Some(journal), Some(log)) = (flag(args, "--journal"), flag(args, "--archive")) else {

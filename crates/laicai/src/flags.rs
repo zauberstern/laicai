@@ -16,8 +16,8 @@ pub(crate) struct Takes {
     repeated: &'static [&'static str],
     /// Pairs of which the first would be passed over beside the second.
     apart: &'static [(&'static str, &'static str)],
-    /// Pairs of which the first would be passed over without the second.
-    needs: &'static [(&'static str, &'static str)],
+    /// Flags that would be passed over without any of those beside them.
+    needs: &'static [(&'static str, &'static [&'static str])],
 }
 
 const fn takes(
@@ -57,8 +57,16 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
         "serve" => Takes {
             apart: &[("--token", "--listen")],
             needs: &[
-                ("--behind-proxy", "--listen"),
-                ("--adopt-journal", "--journal"),
+                ("--behind-proxy", &["--listen"]),
+                ("--sso", &["--listen"]),
+                ("--servers", &["--listen"]),
+                ("--adopt-journal", &["--journal"]),
+                ("--history", &["--journal"]),
+                ("--replicas", &["--journal"]),
+                ("--replicas", &["--archive"]),
+                ("--group", &["--replicas"]),
+                ("--agree", &["--replicas"]),
+                ("--agree-within", &["--replicas"]),
             ],
             ..takes(
                 0,
@@ -101,7 +109,7 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
         "read-log" => takes(1, &["--notary", "--agent", "--cell", "--tool"], &[]),
         "witness" => takes(1, &["--notary", "--state"], DEMO),
         "check-journal" => Takes {
-            needs: &[("--notary", "--archive")],
+            needs: &[("--notary", &["--archive"])],
             ..takes(1, &["--archive", "--notary"], &[])
         },
         "balance" => takes(1, &["--account", "--history"], &[]),
@@ -124,7 +132,7 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
             DEMO,
         ),
         "follow" => Takes {
-            needs: &[("--notary", "--archive")],
+            needs: &[("--notary", &["--archive"])],
             ..takes(
                 0,
                 &["--to", "--journal", "--archive", "--notary", "--every"],
@@ -132,11 +140,19 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
             )
         },
         "replica" => takes(0, &["--to", "--listen"], &[]),
-        "proxy" => takes(
-            0,
-            &["--pins", "--archive", "--sensitive", "--agent"],
-            &["--pin", "--demo-keys"],
-        ),
+        "proxy" => Takes {
+            apart: &[
+                ("--pins", "--pin"),
+                ("--archive", "--pin"),
+                ("--sensitive", "--pin"),
+                ("--agent", "--pin"),
+            ],
+            ..takes(
+                0,
+                &["--pins", "--archive", "--sensitive", "--agent"],
+                &["--pin", "--demo-keys"],
+            )
+        },
         "market" => Takes {
             repeated: &["--venue", "--journal"],
             ..takes(
@@ -158,7 +174,12 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
             &["--figures"],
         ),
         "net" => Takes {
-            needs: &[("--party", "--look"), ("--date", "--approve")],
+            needs: &[
+                ("--party", &["--look"]),
+                ("--date", &["--approve"]),
+                ("--cash", &["--propose"]),
+                ("--token", &["--propose", "--approve", "--decline"]),
+            ],
             ..takes(
                 0,
                 &[
@@ -229,7 +250,8 @@ impl Takes {
             }
         }
         for (flag, with) in self.needs {
-            if seen.contains(flag) && !seen.contains(with) {
+            if seen.contains(flag) && !with.iter().any(|with| seen.contains(with)) {
+                let with = with.join(" or ");
                 return Err(format!("{flag} says nothing without {with}"));
             }
         }
@@ -296,6 +318,12 @@ mod tests {
             ("check-journal", "a.journal --notary 00"),
             ("sim", "--seed 1 --seeds 3"),
             ("net", "--circle a --party 3"),
+            ("net", "--circle a --show --token lcap1"),
+            ("proxy", "--pin --archive a.log -- server"),
+            ("serve", "--token lcap1 --servers a.json"),
+            ("serve", "--listen 127.0.0.1:0 --history past"),
+            ("serve", "--listen 127.0.0.1:0 --archive a.log --agree all"),
+            ("serve", "--listen 127.0.0.1:0 --journal a --replicas b:1"),
         ] {
             assert!(check(command, args).is_err(), "{command} {args}");
         }
@@ -304,6 +332,7 @@ mod tests {
             ("check-journal", "a.journal --archive a.log --notary 00"),
             ("market", "--venue a --journal b --venue c --journal d"),
             ("proxy", "--pin -- server --pins --any twice twice"),
+            ("net", "--circle a --decline 1 --token lcap1"),
         ] {
             assert_eq!(check(command, args), Ok(()), "{command} {args}");
         }

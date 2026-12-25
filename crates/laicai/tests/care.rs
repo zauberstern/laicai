@@ -61,7 +61,13 @@ fn a_file_that_is_no_archive_is_left_as_it_is() {
         "\x01{1:F01NORDDEHHAXXX0000000000}{4:\r\n-}\x03",
     )
     .unwrap();
-    for file in ["notes", "books.journal", "mt940.sta"] {
+    // Files of a format whose version is one, and one that goes on in words
+    // after what could be an entry.
+    std::fs::write(dir.join("v1.bin"), b"\x01\0\0\0\0my own file, version one").unwrap();
+    let mut words = vec![1, 64, 0, 0, 0];
+    words.extend([b'a'; 119]);
+    std::fs::write(dir.join("words.bin"), words).unwrap();
+    for file in ["notes", "books.journal", "mt940.sta", "v1.bin", "words.bin"] {
         let before = std::fs::read(dir.join(file)).unwrap();
         assert_ne!(before.len(), 0);
         for command in [
