@@ -404,7 +404,9 @@ impl Venue {
     /// waiting are the same either way, and so are the answers when both
     /// are given the same clock; a test holds the two together. Escrow's
     /// running totals differ, since less passes through it, and the book's
-    /// own count moves on by less, so with no clock the numbers differ.
+    /// own count moves on by less, so with no clock the numbers differ. A
+    /// running total can count no further than 2^128, and holding first gets
+    /// there first: from then on it refuses what the other way still takes.
     #[must_use]
     pub fn holding_first(mut self) -> Venue {
         self.holds_first = true;

@@ -340,11 +340,18 @@ impl Exposures {
         if total <= 0 {
             return Vec::new();
         }
+        // A total too large to be counted in billionths loses digits far
+        // behind the last one a share has.
+        let widest = m.values().chain([&total]).map(|v| v.unsigned_abs()).max();
+        let room = i128::MAX.unsigned_abs() / u128::from(Ppb::ONE.0.unsigned_abs());
+        let wide = widest.unwrap_or(0) / room;
+        let over = u128::BITS - wide.leading_zeros();
+        let total = (total >> over).max(1);
         m.iter()
             .filter(|(k, _)| **k != IssuerId::UNMAPPED)
             .filter_map(|(k, v)| {
                 let share = laicai_core::money::div_round(
-                    v * i128::from(Ppb::ONE.0),
+                    (v >> over) * i128::from(Ppb::ONE.0),
                     total,
                     laicai_core::Rounding::HalfEven,
                 );

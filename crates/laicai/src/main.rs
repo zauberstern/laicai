@@ -54,6 +54,7 @@ mod agree;
 mod balance;
 mod child;
 mod demo;
+mod flags;
 mod follow;
 mod gym;
 mod inbox;
@@ -78,7 +79,7 @@ usage:
   laicai demo
   laicai token --cell <id> [--tools nav,exposure,...,servers] [--ttl <seconds>] [--agent <name>]
   laicai token --cell <id> --reviewer <login> [--ttl <seconds>]
-  laicai issuer-key
+  laicai issuer-key                  the public half of the key that signs them
   laicai revoke --revoked <file> (--token <capability or id> | --holder <name>)
   laicai policy
   laicai check-policy <file>
@@ -123,9 +124,9 @@ usage:
   laicai gym check --record <file> --day <file> [--day <file> ...]
   laicai net --circle <file> --journal <path> --archive <path> [--debts <file>] [--show]
                [--propose --token <capability> [--cash <party>=<amount>,...]]
-               [--look <n> [--party <id>]]
+               [--look <n> [--party <id>]] [--policy <file>]
                [--approve <n> --date <yyyy-mm-dd> | --decline <n>, --token <reviewer's>] [--revoked <file>]
-               debts are read one JSON object to a line; a clearing is booked whole or not at all
+               debts are read one JSON object to a line; a clearing once approved is booked to its end
   laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
                [--steps <n>] [--figures | --timed <n>]
                which loops, spreads and gatherings each payment completes among those before it
@@ -141,7 +142,34 @@ witness signs with LAICAI_WITNESS_SEED and `sign` with LAICAI_SIGNER_SEED
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let result = match args.first().map(String::as_str) {
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("laicai: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    let command = args.first().map(String::as_str);
+    if let Some(command) = command {
+        let rest = &args[1..];
+        // What comes after `--` is another program's.
+        let mut ours = rest.iter().take_while(|a| *a != "--");
+        if ours.any(|a| a == "--help" || a == "-h")
+            && let Some(help) = flags::help(USAGE, command)
+        {
+            print!("{help}");
+            return Ok(());
+        }
+        if let Some(takes) = flags::of(command) {
+            takes.check(rest).map_err(|e| {
+                format!("{command}: {e}\n`laicai {command} --help` says how it is used")
+            })?;
+        }
+    }
+    match command {
         Some("demo") => demo::run(),
         Some("token") => token(&args[1..]),
         Some("issuer-key") => issuer_key(&args[1..]),
@@ -177,14 +205,13 @@ fn main() -> ExitCode {
             print!("{USAGE}");
             Ok(())
         }
-        Some(other) => Err(format!("unknown command `{other}`\n\n{USAGE}")),
-    };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("laicai: {e}");
-            ExitCode::FAILURE
+        Some("-V" | "--version" | "version") => {
+            println!("laicai {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
         }
+        Some(other) => Err(format!(
+            "there is no command `{other}`; `laicai help` lists them"
+        )),
     }
 }
 
@@ -385,17 +412,9 @@ fn serve(args: &[String]) -> Result<(), String> {
     if let Some(address) = flag(args, "--listen") {
         return listen(args, address, &issuer, &keys);
     }
-    if flag(args, "--sso").is_some() {
-        return Err("--sso is for agents that come over HTTP, with --listen".into());
-    }
-    if flag(args, "--servers").is_some() {
-        return Err(
-            "--servers goes with --listen; `laicai proxy` fronts one server over stdio".into(),
-        );
-    }
     let token = flag(args, "--token").ok_or("--token or --listen is required")?;
     let grant = capability::verify(token, &issuer, now())
-        .map_err(|e| format!("capability refused: {e:?}"))?;
+        .map_err(|e| format!("capability refused: {e}"))?;
     let (world, setup, whose) = office(args)?;
     eprintln!(
         "laicai: serving cell {} to `{}` from {whose}",
@@ -485,11 +504,19 @@ struct LogFile<'a> {
 }
 
 impl<'a> LogFile<'a> {
+    /// Opens the archive at `path` for this process alone to write, or
+    /// makes it. A file that is something else is not touched.
     fn open(path: &'a str) -> Result<LogFile<'a>, String> {
         let read = || {
             let mut file = journal::open_appendable(path.as_ref())?;
+            journal::claim(&file)?;
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
+            if !archive::begins(&bytes) {
+                return Err(io::Error::other(
+                    "this is not an archive, and it is left as it is",
+                ));
+            }
             Ok(LogFile { path, file, bytes })
         };
         read().map_err(|e: io::Error| format!("{path}: {e}"))
@@ -543,9 +570,6 @@ impl Disk {
             .transpose()?;
         let bytes = archive.as_ref().map(|log| log.bytes.as_slice());
         let past = flag(args, "--history");
-        if past.is_some() && books.is_none() {
-            return Err("--history is built from a journal: give --journal too".into());
-        }
         let history = past
             .map(|path| match FileDisk::open(path.as_ref()) {
                 Ok(disk) => Ok(History {
@@ -640,7 +664,7 @@ impl Host for Disk {
         if let Some(journal) = &mut self.journal {
             journal
                 .append_all(commands)
-                .map_err(|e| io::Error::other(format!("journal: {e:?}")))?;
+                .map_err(|e| io::Error::other(format!("journal: {e}")))?;
         }
         if let Some(file) = &mut self.archive
             && !archive.is_empty()
@@ -663,11 +687,6 @@ impl Host for Disk {
 /// The machines `--replicas` names, if any, and when they are enough.
 fn agreeing(args: &[String]) -> Result<Option<agree::Agreeing>, String> {
     let Some(replicas) = flag(args, "--replicas") else {
-        for alone in ["--agree", "--agree-within", "--group"] {
-            if flag(args, alone).is_some() {
-                return Err(format!("{alone} is about --replicas, and there are none"));
-            }
-        }
         return Ok(None);
     };
     let (Some(journal), Some(log)) = (flag(args, "--journal"), flag(args, "--archive")) else {
@@ -824,7 +843,7 @@ fn witness(args: &[String]) -> Result<(), String> {
         Err(e) => return Err(format!("{state}: {e}")),
     };
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    let (audit, tree) = archive::replay(&bytes, &notary).map_err(|e| format!("{path}: {e:?}"))?;
+    let (audit, tree) = archive::replay(&bytes, &notary).map_err(|e| format!("{path}: {e}"))?;
     let head = audit
         .last
         .ok_or_else(|| format!("{path}: no signed head to witness"))?;
@@ -859,14 +878,19 @@ fn witness(args: &[String]) -> Result<(), String> {
 fn verify_log(args: &[String]) -> Result<(), String> {
     let (path, key) = archive_and_notary(args)?;
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    let audit = archive::audit(&bytes, &key).map_err(|e| format!("{path}: {e:?}"))?;
+    let audit = archive::audit(&bytes, &key).map_err(|e| format!("{path}: {e}"))?;
+    let last = audit
+        .last
+        .ok_or_else(|| format!("{path}: there is no signed head in it, so nothing to verify"))?;
     println!(
         "{path}: {} entries, {} signed heads, all consistent",
         audit.entries, audit.heads
     );
-    if let Some(h) = audit.last {
-        println!("last head: size {} root {}", h.head.size, h.head.root);
-    }
+    println!("last head: size {} root {}", last.head.size, last.head.root);
+    println!(
+        "entries cut off after a signed head leave no trace in the file: compare the last head \
+         with one kept elsewhere, as `laicai witness` does"
+    );
     Ok(())
 }
 
@@ -885,7 +909,7 @@ fn check_journal(args: &[String]) -> Result<(), String> {
             let bytes = std::fs::read(log).map_err(|e| format!("{log}: {e}"))?;
             archive::recover(&bytes, &key)
                 .and_then(|kept| archive::audit(&bytes[..kept], &key).map(|_| kept))
-                .map_err(|e| format!("{log}: {e:?}"))
+                .map_err(|e| format!("{log}: {e}"))
                 .and_then(|kept| {
                     last_position(&bytes[..kept])
                         .ok_or_else(|| format!("{log}: this log vouches for no journal"))

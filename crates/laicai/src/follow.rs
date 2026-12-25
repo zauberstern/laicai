@@ -14,15 +14,18 @@
 //! It copies after the fact. An answer acknowledged since the last pass is
 //! not in the copy yet, and this does not pretend otherwise.
 
+use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
 use ed25519_dalek::VerifyingKey;
-use laicai_book::journal::{open_appendable, whole_len};
+use laicai_book::journal::{claim, open_appendable, whole_len};
 use laicai_book::{Book, Journal, MemStorage, Position};
 use laicai_seal::archive;
 use laicai_wire::gateway::last_position;
+
+use crate::agree::claimed;
 
 /// How much of `source` is good, and a line about what it holds.
 type Checked = Result<(usize, String), String>;
@@ -34,6 +37,7 @@ pub(crate) fn run(
     every: Option<u64>,
 ) -> Result<(), String> {
     std::fs::create_dir_all(to).map_err(|e| format!("{to}: {e}"))?;
+    let _claimed = claimed(Path::new(to))?;
     loop {
         let mut vouched = None;
         if let Some((from, notary)) = &log {
@@ -58,6 +62,13 @@ pub(crate) fn run(
 /// Appends to `copy` whatever `from` has gained and `check` vouches for.
 fn bring_up(from: &str, copy: &Path, check: impl FnOnce(&[u8]) -> Checked) -> Result<(), String> {
     let source = std::fs::read(from).map_err(|e| format!("{from}: {e}"))?;
+    // A server that was started on the copy has it from then on.
+    let failed = |e| format!("{}: {e}", copy.display());
+    let ours = match File::open(copy) {
+        Ok(file) => claim(&file).map_err(failed).map(|()| Some(file))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(failed(e)),
+    };
     let held = match std::fs::read(copy) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
@@ -72,6 +83,9 @@ fn bring_up(from: &str, copy: &Path, check: impl FnOnce(&[u8]) -> Checked) -> Re
         ));
     }
     let mut file = open_appendable(copy).map_err(|e| format!("{}: {e}", copy.display()))?;
+    if ours.is_none() {
+        claim(&file).map_err(failed)?;
+    }
     file.write_all(&source[held.len()..good])
         .and_then(|()| file.sync_all())
         .map_err(|e| format!("{}: {e}", copy.display()))?;
@@ -106,8 +120,8 @@ fn check_journal(bytes: &[u8], vouched: Option<Position>) -> Checked {
 }
 
 fn check_archive(bytes: &[u8], notary: &VerifyingKey) -> Checked {
-    let promised = archive::recover(bytes, notary).map_err(|e| format!("{e:?}"))?;
-    let audit = archive::audit(&bytes[..promised], notary).map_err(|e| format!("{e:?}"))?;
+    let promised = archive::recover(bytes, notary).map_err(|e| e.to_string())?;
+    let audit = archive::audit(&bytes[..promised], notary).map_err(|e| e.to_string())?;
     Ok((
         promised,
         format!("{} entries under {} heads", audit.entries, audit.heads),

@@ -35,6 +35,9 @@ const HEAD: u8 = 4;
 const HEAD_LEN: u32 = 8 + 32 + 32 + 8 + 64;
 /// A head with its tag and length.
 const HEAD_FRAME: usize = 5 + HEAD_LEN as usize;
+/// The longest first entry [`begins`] believes in. A file of text has more
+/// in the place of the length.
+const FIRST: u32 = 1 << 26;
 /// More zeros than a signature ends in by itself.
 const UNFILLED: usize = 8;
 
@@ -134,6 +137,34 @@ pub enum AuditError {
     },
 }
 
+impl core::fmt::Display for AuditError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            AuditError::Malformed { offset } => write!(
+                f,
+                "what stands at byte {offset} is no part of an archive, or was cut or changed"
+            ),
+            AuditError::BadSignature { offset } => write!(
+                f,
+                "the signed head at byte {offset} does not carry this notary's signature: the \
+                 key is another notary's, or the head was changed"
+            ),
+            AuditError::Mismatch { offset } => write!(
+                f,
+                "the signed head at byte {offset} does not fit what stands before it: an entry \
+                 was changed, moved or taken out"
+            ),
+            AuditError::Unsigned { covered } => write!(
+                f,
+                "entries follow the last signed head, which covers {covered}: nothing vouches \
+                 for them"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for AuditError {}
+
 /// One frame of an archive.
 #[derive(Clone, Copy, Debug)]
 pub enum Frame<'a> {
@@ -202,6 +233,42 @@ fn frames_from(
             }
         })
     })
+}
+
+/// Whether `bytes` can be an archive: one with a signed head, or as much of
+/// a first entry as a crash left. Anything else is some other file. Ask
+/// before cutting back to [`signed_prefix`], which would leave none of it.
+#[must_use]
+pub fn begins(bytes: &[u8]) -> bool {
+    if signed_prefix(bytes) > 0 {
+        return true;
+    }
+    let mut at = 0;
+    while at < bytes.len() {
+        match frame(bytes, at) {
+            Ok((_, next)) => at = next,
+            Err(_) => return torn(&bytes[at..]),
+        }
+    }
+    true
+}
+
+/// Whether `rest`, which is no whole frame, is what a crash left of one.
+fn torn(rest: &[u8]) -> bool {
+    // Blocks that were never filled read as zeros, and hold nothing.
+    let unfilled = |bytes: &[u8]| bytes.iter().all(|b| *b == 0);
+    if unfilled(rest) {
+        return true;
+    }
+    let (tag, after) = (rest[0], &rest[1..]);
+    let len = after.first_chunk().map(|len| u32::from_le_bytes(*len));
+    match (tag, len) {
+        (ENTRY | HEAD, Some(0)) => unfilled(after),
+        (ENTRY, len) => len.is_none_or(|len| (32..FIRST).contains(&len)),
+        (HEAD, None) => HEAD_LEN.to_le_bytes().starts_with(after),
+        (HEAD, Some(len)) => len == HEAD_LEN && rest.len() < HEAD_FRAME,
+        _ => false,
+    }
 }
 
 /// How many leading bytes of `bytes` end in a complete head frame.

@@ -57,8 +57,12 @@ impl Room {
     }
 
     fn replica(&self, machine: &str, port: u16) -> Replica {
+        self.replica_at(machine, &format!("127.0.0.1:{port}"))
+    }
+
+    fn replica_at(&self, machine: &str, address: &str) -> Replica {
         let mut child = Command::new(LAICAI)
-            .args(["replica", "--listen", &format!("127.0.0.1:{port}")])
+            .args(["replica", "--listen", address])
             .args(["--to", &self.path(machine)])
             .stderr(Stdio::piped())
             .spawn()
@@ -190,8 +194,9 @@ fn what_is_answered_is_on_the_other_machines_and_a_server_starts_from_any() {
     // Both hold every byte the server does.
     room.caught_up("b", "a");
     room.caught_up("c", "a");
-    // And either is a server's files: it starts from them and says the
-    // same, with the log carried on.
+    // And either is a server's files once its replica has ended: it starts
+    // from them and says the same, with the log carried on.
+    drop(others);
     let mut second = room.serve("c", &[]);
     assert_eq!(second.nav(), Some(worth));
     let (well, said) = second.stop();
@@ -200,7 +205,6 @@ fn what_is_answered_is_on_the_other_machines_and_a_server_starts_from_any() {
 
     // The machines change places: the one that served holds a copy
     // now, and the room at the end of its journal is not in the way.
-    drop(others);
     let (a, b) = (free_port(), free_port());
     let _others = [room.replica("a", a), room.replica("b", b)];
     let replicas = format!("127.0.0.1:{a},127.0.0.1:{b}");
@@ -388,7 +392,7 @@ fn the_settings_are_checked_before_anything_is_served() {
     for (more, why) in [
         (
             &["--agree", "all"][..],
-            "--agree is about --replicas, and there are none",
+            "--agree says nothing without --replicas",
         ),
         (
             &["--replicas", "nowhere"][..],
@@ -447,9 +451,9 @@ fn holds(room: &Room, machine: &str) -> String {
 /// says first: the line, what it holds and what it has.
 fn knock(port: u16) -> (TcpStream, [u8; 16], [u8; 16]) {
     let mut line = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    let mut hello = [0; 108];
+    let mut hello = [0; 124];
     line.read_exact(&mut hello).unwrap();
-    assert_eq!(&hello[..12], b"laicai-rep-3");
+    assert_eq!(&hello[..12], b"laicai-rep-4");
     let (mut holds, mut has) = ([0; 16], [0; 16]);
     holds.copy_from_slice(&hello[12..28]);
     has.copy_from_slice(&hello[60..76]);
@@ -872,5 +876,51 @@ fn a_machine_that_takes_connections_and_says_nothing_is_not_in_the_way() {
         began.elapsed()
     );
     let (well, said) = server.stop();
+    assert!(well, "{said}");
+}
+
+/// One replica process, reached by two addresses of its machine: one disk,
+/// which would be counted as two.
+#[test]
+#[cfg(target_os = "linux")] // which answers on all of 127.0.0.0/8
+fn a_replica_reached_under_two_addresses_counts_once() {
+    let room = Room::new("two-names");
+    let port = free_port();
+    let _other = room.replica_at("b", &format!("0.0.0.0:{port}"));
+    let replicas = format!("127.0.0.1:{port},127.0.0.2:{port}");
+    let mut server = room.serve("a", &["--replicas", &replicas, "--agree", "all"]);
+    assert!(server.nav().is_none(), "one machine counted as two");
+    let (well, said) = server.stop();
+    assert!(!well && said.contains("it counts once"), "{said}");
+}
+
+/// A server is started on copies whose replica still runs, a second replica
+/// beside the first, and a replica on a server's own files.
+#[test]
+fn a_directory_is_one_process_s_at_a_time() {
+    let room = Room::new("one-owner");
+    let port = free_port();
+    let kept = room.replica("b", port);
+    let replicas = format!("127.0.0.1:{port}");
+    let mut server = room.serve("a", &["--replicas", &replicas]);
+    server.nav().expect("an answer");
+    room.caught_up("b", "a");
+
+    let (well, said) = room.serve("b", &[]).stop();
+    assert!(!well && said.contains("stop it first"), "{said}");
+    for (machine, why) in [("b", "stop it first"), ("a", "run one at a time")] {
+        let second = Command::new(LAICAI)
+            .args(["replica", "--listen", "127.0.0.1:0"])
+            .args(["--to", &room.path(machine)])
+            .output()
+            .unwrap();
+        let said = String::from_utf8(second.stderr).unwrap();
+        assert!(!second.status.success() && said.contains(why), "{said}");
+    }
+    server.nav().expect("the replica was not disturbed");
+    room.caught_up("b", "a");
+    server.stop();
+    kept.kill();
+    let (well, said) = room.serve("b", &[]).stop();
     assert!(well, "{said}");
 }

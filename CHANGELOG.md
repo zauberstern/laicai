@@ -200,6 +200,28 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 **Fixed**
 
+- `--archive` pointed at a file that is not an archive cut it back to
+  nothing. Such a file is refused and left as it is.
+- A flag that does not exist, one without its value, one given twice and a
+  word too many are errors, for every command. They were passed over, so
+  `serve --polcy rules` served by the shipped rules. **A script that passed
+  a flag laicai ignored now fails.** `laicai <command> --help` prints what
+  that command takes, and `laicai --version` the version.
+- A second process on a journal, an archive, or the directory of a replica
+  or a standby copy is
+  refused before it touches anything. Two at once wrote over each other
+  ([0051](docs/decisions/0051-one-process-writes-a-file.md)). This needs
+  Rust 1.89 to build.
+- A replica reached under two addresses was counted twice by `--replicas`.
+- A venue with more traders than one journal frame holds is refused before
+  its journal is begun, not halfway.
+- `balance` works on a journal it may read and not write, and `report`
+  prints the number of each account.
+- `exposure` could overflow and end the server for a client worth more than
+  about 10²⁰ in cents.
+- Errors about archives and capabilities are sentences, and `verify-log`
+  on an archive without a signed head is an error.
+
 - A whole amount from 1900 to 2100 was taken for a year even with its
   currency beside it, so `verify_claims` passed "2000 EUR" whether or not
   anything backed it. A year on its own is still a year.

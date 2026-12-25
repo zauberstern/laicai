@@ -173,7 +173,7 @@ impl Netting {
     ///
     /// It is not one this notary signed, or not of this circle.
     pub fn resume(&mut self, bytes: &[u8]) -> Result<u64, String> {
-        let refused = |e| format!("not a log this notary can continue: {e:?}");
+        let refused = |e| format!("not a log this notary can continue: {e}");
         let entries = self.log.resume(bytes).map_err(refused)?;
         let mut index = 0;
         for frame in archive::frames(bytes) {

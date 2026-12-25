@@ -103,7 +103,11 @@ impl Gateway {
             {
                 match (event["decision"].as_str(), event["by"].as_str()) {
                     (Some(super::FIRST_OF_TWO), Some(by)) => {
-                        self.firsts.insert((cell, id), by.to_owned());
+                        let first = super::First {
+                            by: by.to_owned(),
+                            saw: event.get("completes").cloned(),
+                        };
+                        self.firsts.insert((cell, id), first);
                     }
                     (Some("posted" | "declined"), _) => {
                         self.firsts.remove(&(cell, id));

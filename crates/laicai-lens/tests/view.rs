@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use laicai_core::{CellId, Digest, InstrumentId, IssuerId, Ppb};
-use laicai_lens::view::compute_cell;
+use laicai_lens::view::{MAX_HOLDING, compute_cell};
 use laicai_lens::{ChangeSet, CostModel, Exposures, Graph, Node};
 
 const A: InstrumentId = InstrumentId(1);
@@ -95,5 +95,18 @@ fn a_breach_is_more_than_the_limit_of_a_positive_total() {
     for short in [-75, -25] {
         let v = view(vec![(ONE, A, short), (ONE, B, 25)]);
         assert_eq!(v.concentration_breaches(ONE, Ppb::percent(1)), []);
+    }
+}
+
+#[test]
+fn a_breach_is_found_among_holdings_of_any_size() {
+    for size in [4, 1 << 60, MAX_HOLDING] {
+        let v = view(vec![(ONE, A, 3 * (size / 4)), (ONE, B, size / 4)]);
+        let found = v.concentration_breaches(ONE, Ppb::percent(25));
+        assert_eq!(found, [(IssuerId(100), Ppb::percent(75))]);
+        // Sums of many holdings are larger than any one of them.
+        let many = view(vec![(ONE, A, size); 40]);
+        let all = many.concentration_breaches(ONE, Ppb::percent(10));
+        assert_eq!(all, [(IssuerId(100), Ppb::ONE)]);
     }
 }

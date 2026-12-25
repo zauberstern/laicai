@@ -202,8 +202,11 @@ passes on. The reviewers are shown the payments that make the shape.
 Nothing is refused for it and nobody is accused of anything: the approval
 has to say that they looked. It counts for what the queue last listed to
 that person and nothing else, so a payment proposed after they looked and
-before they decide has them look again, whoever else has seen it. What they
-were shown is logged with the decision.
+before they decide has them look again, whoever else has seen it. Where it
+takes two people the first approval is of what they were shown as well: if
+the payment has come to complete something since, the next to approve is the
+first, and it takes one more. What they were shown is logged with the
+decision, and what they never listed is logged as that.
 
 It is looked for twice: among what the book had when the proposal was
 reserved, and among what it has now with the client's other waiting calls.
@@ -226,7 +229,12 @@ which they cover it count. For loops and gatherings the client is one party
 whatever the bank; for spreads their banks are what the money goes through.
 A line that has the client's name or account in it, beside anything else,
 may be a transfer or somebody's payment, and of two others that a line
-names one has paid it. Such a line, and money that came through the queue,
+names one has paid it. The name counts with or without its accents, umlauts
+and blanks, and in the middle of a longer word, so that somebody whose name
+begins with the client's is taken for them too. A word of it with less than
+four letters counts only by itself or in its place in the whole name: OTT
+FAMILIE is Familie Ott, and OTTFAMILIE is not known, nor is an
+abbreviation. Such a line, and money that came through the queue,
 can make a gathering and never hides one: it is counted beside the others
 and covers nothing by itself.
 
@@ -239,8 +247,10 @@ call is to be paid, `loops_not_looked_for` says so; where more was booked
 than is read, `all_payments_read` is false and the approval has to say that
 they looked; statement lines without a counterparty are counted in
 `payments_that_name_nobody`. Whoever a statement names in words and not by
-an account number is not matched with the account a notice names; a line
-that names two accounts of others counts as paid by, or to, each. The source
+an account number is not matched with the account a notice names, and one
+payer whom two banks name in different words is two; a line
+that names two accounts of others counts as paid by, or to, each, and for a
+gathering as one payment. The source
 of a spread has to have paid each of the client's banks itself: money that
 came in at one and was moved to the other by the client is no spread. Several
 payments are not added up: what came in and leaves again in two halves is
@@ -268,6 +278,10 @@ to be seen.
 `a_payer_who_names_the_clients_account_is_still_the_payer`,
 `an_account_that_begins_as_another_does_is_not_that_one`,
 `no_two_decisions_have_a_salt_that_can_be_guessed`,
+`the_clients_name_is_known_however_a_bank_writes_it`,
+`a_line_that_names_three_accounts_is_one_payment`,
+`the_log_does_not_say_that_somebody_saw_what_they_never_listed`,
+`a_first_approval_does_not_count_for_a_shape_that_came_later`,
 `payments_long_before_the_latest_make_no_shape`,
 `the_window_is_thirty_whole_days_before_the_latest_statement_line`,
 `a_booked_call_dated_far_off_hides_nothing`,
@@ -745,15 +759,18 @@ a smaller number.
 
 **A5. An office file is read strictly.** An amount written as a JSON
 number, a key the format does not have, a reference to something not in
-the file or a fund that holds itself is refused, with the place named;
+the file or a ring of funds that holds nothing else is refused, with the
+place named;
 and the example file is the fictional office, to the cent.
+`lens`: `a_fund_that_holds_itself_is_what_the_rest_of_it_is` ·
 `wire`: `what_is_wrong_is_named_with_its_place`,
-`a_fund_that_holds_itself_is_refused`,
 `a_day_the_calendar_lacks_and_a_rate_given_twice_are_refused`,
 `an_office_opens_with_the_cash_and_holdings_it_states` · `sim`:
 `the_example_file_is_the_fictional_office`, `it_answers_as_the_fixture_does`
 
-**A6. What the banks keep adds up to what the client is worth.**\* A
+**A6. What the banks keep adds up to what the client is worth,** as far
+as banks keep it: listed holdings and cash. Private holdings are at no bank
+and are shown beside them.\* A
 holding is valued once, whole, and shared among its custodians by
 units, so the parts of `custody` sum to `nav` to the cent however the
 holding is split and whatever the price. The same share at two banks is
@@ -998,7 +1015,8 @@ the rest are enough. A server serves nobody before enough machines
 hold what it holds, and a setting under which it alone is enough is
 refused. Asking a copy what it holds changes nothing. Whoever only
 knocks at a replica takes nobody's place, and a line that broke while
-nothing was sent is mended before the next record needs it.
+nothing was sent is mended before the next record needs it. A replica
+reached under two addresses counts once.
 `laicai`: `what_is_answered_is_on_the_other_machines_and_a_server_starts_from_any`,
 `one_machine_away_is_not_in_the_way_and_is_sent_what_it_missed`,
 `with_too_few_machines_nothing_is_answered`,
@@ -1017,14 +1035,18 @@ nothing was sent is mended before the next record needs it.
 `a_replica_whose_server_went_without_a_word_takes_the_next_one`,
 `a_machine_that_takes_connections_and_says_nothing_is_not_in_the_way`,
 `a_server_whose_records_the_others_do_not_hold_serves_nobody`,
-`the_settings_are_checked_before_anything_is_served`
+`the_settings_are_checked_before_anything_is_served`,
+`a_replica_reached_under_two_addresses_counts_once`
 
 **D13. Whoever may take over has all that was acknowledged.** What is
 enough to acknowledge is one function, and the test for which machines a
 takeover may start from is made from it: every set that is enough has a
 member among them. A copy is a state the server was in, journal and log
-together, so of two one holds all the other does, and the longest
-among them holds every acknowledged record. Checked for every set of
+together, so of two copies of one server's files one holds all the other
+does, and the longest among them holds every acknowledged record. The files
+of a machine that was itself the server before an earlier takeover are no
+such copy: they may end in a flush nobody was told of. They count once the
+machine has been emptied and sent everything again. Checked for every set of
 five machines in two groups, under each agreement.
 `wire`: `whoever_may_take_over_has_all_that_was_acknowledged`,
 `what_is_agreed_is_the_longest_copy_that_enough_machines_hold`,
@@ -1064,6 +1086,32 @@ book does not open. `laicai serve` does not answer early.
 `a_frame_that_cannot_be_found_is_missed`,
 `a_damaged_page_is_not_answered_from`,
 `a_long_journal_with_one_flipped_bit_does_not_open`
+
+**D16. One process writes a file, and only a file of its own kind.** A
+journal, an archive and a replica's directory are one process's from when it
+opens them until it ends, however it ends, and a second is refused before it
+changes anything. So is a second `laicai follow` into the same directory; a
+server started on that copy takes it over, and `follow` writes no more. `laicai net` takes the archive before it reads the
+journal, so no run decides on what another is changing; every run of it
+finishes what the last one left, so each counts as a writer. The commands
+that only read are not held up. A file that cannot
+be the beginning of an archive is not cut back to the last signed head it
+does not have: it is refused and left as it was. A file
+system that cannot lock is taken as it is.
+`laicai`: `one_process_writes_a_file_and_any_number_read_it`,
+`a_file_that_is_no_archive_is_left_as_it_is`,
+`a_first_write_that_was_cut_off_is_dropped_and_begun_again`,
+`a_directory_is_one_process_s_at_a_time`,
+`a_standby_copy_is_kept_by_one`,
+`of_two_runs_at_once_the_second_does_not_begin`
+
+**D17. A command does what it was told, or nothing.** A flag it does not
+know, one without its value, one given twice, one that says nothing beside
+the others and a word too many are errors before any file is opened.
+`--polcy` would otherwise serve by the shipped rules and never say so.
+`laicai`: `what_a_command_would_pass_over_is_refused`,
+`the_usage_and_what_is_taken_are_the_same`,
+`what_is_not_understood_is_refused_before_anything_is_done`
 
 ## Look-through
 
@@ -1203,7 +1251,10 @@ entire or refuses entire, and nothing of a trade stays in escrow. An order
 its trader cannot cover at its own price changes nothing, and what is held
 for one order covers no other. An order that trades at once and is
 covered pays the orders it meets without being held first; it comes to
-the same as holding it first, in every answer and every balance.
+the same as holding it first, in every answer and every balance, up to
+where the running total of what an account ever held stops counting, at
+2¹²⁸. Holding first adds to that total and paying directly does not, so
+there the one is refused an order earlier than the other.
 `market`: `a_trade_moves_cash_one_way_and_units_the_other`,
 `an_order_the_trader_cannot_cover_changes_nothing`,
 `whatever_is_asked_the_market_and_the_book_agree_and_nothing_is_made_or_lost`,

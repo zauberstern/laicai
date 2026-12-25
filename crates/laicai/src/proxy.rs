@@ -45,7 +45,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         archive: flag(args, "--archive")
             .map(|path| {
                 let log = LogFile::open(path)?;
-                let refused = |e| format!("{path}: not a log this notary can continue: {e:?}");
+                let refused = |e| format!("{path}: not a log this notary can continue: {e}");
                 let keep = archive::recover(&log.bytes, &proxy.notary()).map_err(refused)?;
                 let entries = proxy.resume(&log.bytes[..keep]).map_err(refused)?;
                 log.carry_on(keep, entries)

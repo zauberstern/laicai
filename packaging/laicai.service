@@ -9,6 +9,9 @@
 # where LAICAI_ISSUER_SEED is kept, which is not here), LAICAI_NOTARY_SEED
 # and LAICAI_PSEUDONYM_SEED, one NAME=value per line.
 
+# As it stands this serves the fictional demo office. For your own, put its
+# file where the unit can read it and add `--office <file>` to ExecStart.
+
 [Unit]
 Description=laicai, a gateway between AI agents and the books
 Documentation=https://github.com/zauberstern/laicai

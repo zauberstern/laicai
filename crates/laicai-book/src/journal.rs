@@ -59,7 +59,7 @@
 //! BLAKE3(length ‖ payload) | payload`. Both are still read, and such a
 //! journal is carried on in the new one.
 
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -219,11 +219,27 @@ pub struct FileStorage {
 }
 
 impl FileStorage {
-    /// Opens or creates the journal file. Its name is made durable with the
-    /// first bytes that are: whoever only reads does not wait for that.
+    /// Opens or creates the journal file, for this process alone to write.
+    /// Its name is made durable with the first bytes that are: a start that
+    /// writes nothing does not wait for that.
+    ///
+    /// # Errors
+    ///
+    /// Also if another process is writing it. See [`claim`].
     pub fn open(path: &Path) -> io::Result<FileStorage> {
         let mut options = OpenOptions::new();
         let file = options.read(true).write(true).create(true).open(path)?;
+        claim(&file)?;
+        FileStorage::over(file, path)
+    }
+
+    /// Opens a journal that is there, to read it. Another process can be
+    /// writing it meanwhile, and writing to this fails.
+    pub fn look(path: &Path) -> io::Result<FileStorage> {
+        FileStorage::over(File::open(path)?, path)
+    }
+
+    fn over(file: File, path: &Path) -> io::Result<FileStorage> {
         let len = file.metadata()?.len();
         Ok(FileStorage {
             file,
@@ -239,6 +255,27 @@ impl FileStorage {
         }
         self.listed = None;
         Ok(())
+    }
+}
+
+/// Makes this process the only one to write `file`, for as long as it is
+/// open. Two at once would write over each other, and each would have
+/// answered for what the other wrote away. Whoever only reads is not
+/// stopped, and a process that dies gives it up.
+///
+/// A file system that knows no locks is taken as it is.
+///
+/// # Errors
+///
+/// [`io::ErrorKind::WouldBlock`] if another has it.
+pub fn claim(file: &File) -> io::Result<()> {
+    match file.try_lock() {
+        Err(TryLockError::WouldBlock) => Err(io::Error::new(
+            io::ErrorKind::WouldBlock,
+            "another process is writing it; run one at a time",
+        )),
+        // Network file systems say in several ways that they cannot.
+        Ok(()) | Err(TryLockError::Error(_)) => Ok(()),
     }
 }
 
