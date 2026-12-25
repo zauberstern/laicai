@@ -975,7 +975,7 @@ only five of the twenty whole days. The others are refused with that
 reason, before anybody is asked to approve them.
 
 The quarter of 18 October 2025, 87,142 debts among 66,968 parties, went
-through the binary from files: 0.4 s to take in, 0.4 s to propose, 1.0 s
+through the binary from files: 0.4 s to take in, 0.5 s to propose, 1.1 s
 to approve, sign 14,000 statements and book, each a run of its own that
 reads the journal again.
 
