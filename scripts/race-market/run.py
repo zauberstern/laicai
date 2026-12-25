@@ -36,6 +36,10 @@ ENGINES = {
     "orderbook-rs": ("matching", ["rust", "orderbook-rs"]),
     "laicai-venue": ("settled", ["rust", "laicai-venue"]),
     "laicai-venue x4": ("settled", ["rust", "laicai-venue", "--writers", "4"]),
+    "laicai-floor": ("settled", ["rust", "laicai-floor"]),
+    "laicai-floor x4": ("settled", ["rust", "laicai-floor", "--writers", "4"]),
+    # As many orders in hand as exchange-core's default configuration has.
+    "laicai-floor x4 16k": ("settled", ["rust", "laicai-floor", "--writers", "4", "--round", "16384"]),
     "exchange-core base": ("settled", ["java", "base"]),
     "exchange-core latency": ("settled", ["java", "latency"]),
     "exchange-core throughput": ("settled", ["java", "throughput"]),

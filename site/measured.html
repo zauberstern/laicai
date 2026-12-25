@@ -106,12 +106,20 @@
   </div>
 </section>
 
+<section>
+  <div class="narrow">
+    <h2>When everyone wants the same five contracts</h2>
+    <p>Polymarket's trading is spread over thousands of markets. On <a href="https://huggingface.co/datasets/Hydromancer/hyperliquid-reservoir">Hyperliquid's perpetuals</a> five contracts of about 185 are over half of a day, and laicai used to lose there: contracts were dealt out to threads by number, and one thread could end up with two fifths of the work. Now whichever thread is free takes the longest queue, up to 65,536 orders at a time. Over four real days, 26.9 million orders, that settles them 1.5 times as fast as before and 1.09 times as fast as exchange-core (1.03 to 1.13), ahead on three days and level on the largest.</p>
+    <p>Who does the work leaves no trace. With one thread or many, each contract's journal is the same to the byte. <a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md#when-a-few-instruments-are-most-of-the-day">The tables</a>.</p>
+  </div>
+</section>
+
 <section class="lost">
   <div class="narrow">
     <h2>Where the market loses</h2>
     <p>Give laicai one writer on one core and it does two fifths of what exchange-core does over those 71 days, and a third on the largest. The book writes down every transfer and keeps it, nine gigabytes for one busy day. exchange-core keeps balances.</p>
     <p>Two things flatter laicai in the figures above. A Java engine starts cold, so on a day of a few thousand orders exchange-core loses by five times or fifty for that reason alone; that is why one writer "wins" 57 days and still takes twice the time. And the lead of four writers narrows as days grow: 3.5 times in 2024, 2.8 in 2025, and 1.1 over the eight days of 2026 that hold most of the orders. On the two largest, raced thirteen times each, it is 1.17 and 1.21, still clear of chance.</p>
-    <p>And the lead over exchange-core is a lead on that record and on real order flow, not everywhere. On fills from three of the other records four writers are level with it: 1.00 on another party's fuller record of Polymarket in 2026, 1.07 on Kalshi's large days, 0.93 on Hyperliquid's, each with an interval that holds a tie. On the largest days they are behind, and on Hyperliquid's own perpetuals they do seven tenths of its work, because a few contracts are most of a day there and four writers share the work by contract.</p>
+    <p>And the lead over exchange-core is a lead on that record and on real order flow, not everywhere. On fills from three of the other records four writers are level with it: 1.00 on another party's fuller record of Polymarket in 2026, 1.07 on Kalshi's large days, 0.93 on Hyperliquid's, each with an interval that holds a tie. On the largest days they are behind, and on Hyperliquid's own perpetuals they did seven tenths of its work, because a few contracts are most of a day there and four writers shared the work by contract. That one has since been worked on, and four of those days are raced again above.</p>
     <p>Four writers are four books, so a trader's cash in one instrument is not their cash in another. exchange-core holds one balance across all of them.</p>
   </div>
 </section>

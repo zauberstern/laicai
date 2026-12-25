@@ -241,7 +241,8 @@ Nine crates, each named for what it does in that picture, a tenth,
 `laicai-proof`, that stands outside it to check the result, and an
 eleventh, `laicai-market`, that lets traders in one venue buy and sell
 against the same book (`laicai market --venue examples/venue.json
---journal <path> --orders examples/venue-orders.jsonl --book`). The file
+--journal <path> --orders examples/venue-orders.jsonl --book`, with
+`--venue` and `--journal` again for each further instrument). The file
 opens in [draw.io](https://www.drawio.com) if you would like to move
 the furniture.
 
@@ -396,6 +397,14 @@ are cancelled, and on both of TimeSeventeen's records of Polymarket; on the othe
 fills it is level, and on the largest days behind
 ([all of it](docs/BENCHMARKS.md#five-more-records-none-of-them-chosen-for-laicai)).
 
+The loss on Hyperliquid's own perpetuals was then worked on. On
+Hyperliquid's perpetuals five contracts of about 185 are over half of a
+day. Threads now take whichever queue is longest, up to 65,536 orders at
+a time, and four real days, 26.9 million orders, settle **1.5 times** as
+fast as before. That took laicai from behind `exchange-core` to
+[1.09 times its pace](docs/BENCHMARKS.md#when-a-few-instruments-are-most-of-the-day),
+ahead on three days and level on the largest.
+
 **The training ground, on recorded markets.** [`laicai gym`](extensions/gym)
 lets agents trade among the orders of a recorded day, in the same order
 book, with every trade and fee booked. With the same markets, inputs,
@@ -419,9 +428,10 @@ because a Java engine starts cold. And the four writers' lead narrows as
 the days grow: 1.5 times overall, 1.2 on the two largest days, raced
 thirteen times each. On other records of fills the lead is gone: four
 writers tie `exchange-core` on Kalshi's large days and on another
-party's fuller record of Polymarket in 2026, and do seven tenths of
+party's fuller record of Polymarket in 2026, and did seven tenths of
 its work on Hyperliquid's own perpetuals, where a few contracts are
-most of a day and four writers cannot share them. The trained agents still pay $3.70 a game more than a
+most of a day, until threads took the longest queue; that is measured
+on four of those days so far and not on the other records. The trained agents still pay $3.70 a game more than a
 plain schedule that trades a tenth every twelve seconds, and
 [no agent made money by making a market](docs/BENCHMARKS.md#a-training-ground-for-agents):
 most learned not to quote.
