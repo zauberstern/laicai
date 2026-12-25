@@ -857,9 +857,7 @@ impl Past {
             if p.is_unsure() {
                 unsure = unsure.saturating_add(amount);
             } else {
-                if sure < money.minor() {
-                    covered = Some(time / A_DAY);
-                }
+                covered = Some(time / A_DAY);
                 sure = sure.saturating_add(amount);
             }
             payers.insert(&p.from);
