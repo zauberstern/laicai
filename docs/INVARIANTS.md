@@ -962,16 +962,44 @@ billion parts, the remainder in `UNMAPPED`.
 trades, rebalancings and redefinitions.
 `lens`: `incremental_equals_full_recompute`
 
-**L3. Bad graphs are refused by name:** cycles, overweight funds, missing
-constituents. A cycle names the funds in the ring and not the funds
-that merely hold one of them.
-`lens`: `cycles_are_named_not_looped`, `overweight_and_dangling_funds_are_refused`
+**L3. Bad graphs are refused by name:** funds that hold nothing but each
+other or themselves, overweight funds, missing constituents. Every fund
+of such a ring is named, and none that merely holds one of them. A ring
+any part of which is held elsewhere is not refused but solved (L4).
+`lens`: `cycles_are_named_not_looped`,
+`a_ring_that_holds_nothing_else_is_refused_and_only_it`,
+`overweight_and_dangling_funds_are_refused`
 
 **L3a. Reading less changes nothing.** The kernel that reads only the
 issuers a portfolio reaches yields what a from-scratch computation
 does, each issuer once, through any run of portfolios over one working
 space.
 `lens`: `reading_only_what_was_touched_reads_everything_that_matters`
+
+**L4. Funds that hold each other are solved exactly.** What each holds in
+the end is the solution of the ring's equations in whole numbers, given
+the finished lines of what the ring holds outside itself, rounded once
+to parts per billion by the largest remainder, ties to the lower issuer.
+It adds to one billion, and does not depend on the number of threads.
+`lens`: `every_line_solves_its_equation`,
+`a_ring_that_leaks_a_billionth_is_still_looked_through`,
+`two_funds_that_hold_each_other_are_looked_through`
+
+**L5. A corrected graph is the one built afresh,** line for line, after
+any run of corrections, whether they open rings or close them. One that
+is refused leaves the graph as it was, and exposures kept forward follow.
+`lens`: `a_corrected_graph_is_the_one_built_afresh`,
+`exposures_follow_a_correction_round_a_ring`
+
+**L6. What a fund files is what is looked through,**\* from then on and
+after a restart: the filing for the latest day, and of two for one day
+the one that came last. A file is taken whole or not at all, and one
+refused for closing a ring stays refused. An answer that went through
+funds holding each other names them.
+`laicai`: `a_fund_that_files_anew_is_looked_through_anew_and_after_a_restart`,
+`a_filing_that_was_refused_is_not_taken_at_the_next_start`,
+`a_logged_filing_gives_way_to_a_newer_office_file_and_not_to_one_it_does_not_fit` ·
+`wire`: `one_bad_line_and_nothing_of_the_file_is_read`
 
 ## Other people's servers
 

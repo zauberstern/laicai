@@ -57,7 +57,7 @@ On 300,000 orders of 12 April, callgrind with a last cache of 8 MB counts
 | Fields in columns, as the pages on disk have them | Less to read when a scan wants few fields | A transfer is written whole, so each column is a line of its own to dirty | No |
 | Move cold books out of memory | Smaller still | The cold books are the ones in use here, each a little | No |
 | Larger memory pages | No change to the code | Tried through glibc: no gain here | No |
-| Orders of a round sorted by market | Fewer changes of book | A change to who does the work and not to the book; [pull request 25](https://github.com/zauberstern/laicai/pull/25) does it, and the two should add up | There |
+| Orders of a round sorted by market | Fewer changes of book | A change to who does the work and not to the book; [0043](0043-the-longest-queue-goes-to-the-first-free-thread.md) does it, and the two add up: together four threads are 1.55 times `exchange-core` in its default configuration | There |
 
 ## What it costs
 
@@ -78,4 +78,4 @@ On 300,000 orders of 12 April, callgrind with a last cache of 8 MB counts
 One rented machine, in memory, nothing flushed to a disk. The days raced
 were chosen because laicai was slow on them. One writer still does under
 half of what `exchange-core` does: it writes three transfers for a trade
-and keeps them. The numbers 0043 and 0045 are taken by open pull requests.
+and keeps them.

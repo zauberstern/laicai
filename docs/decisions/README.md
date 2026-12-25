@@ -49,4 +49,5 @@ superseded by a new page, never edited into agreeing with the present.
 | [0042](0042-hot-code-is-rewritten-by-search.md) | Hot code is rewritten by search, and a judge decides |
 | [0043](0043-the-longest-queue-goes-to-the-first-free-thread.md) | The longest queue goes to the first free thread |
 | [0044](0044-agents-train-in-the-real-book.md) | Agents train among the orders of a recorded day, in the market's own book |
+| [0045](0045-a-ring-of-funds-is-solved.md) | A ring of funds is solved, exactly, and only one that holds nothing else is refused |
 | [0046](0046-a-transfer-is-one-cache-line.md) | A transfer in memory is one cache line, and a book that has done little is small |

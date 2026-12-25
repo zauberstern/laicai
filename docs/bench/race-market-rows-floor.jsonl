@@ -1,0 +1,180 @@
+{"engine": "laicai-floor x4 (main)", "ops": 1033335, "nanos": 435828143, "trades": 545381, "digest": "eb3409c90e228875", "round": 0, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 969176}
+{"engine": "laicai-floor x4", "ops": 1033335, "nanos": 332055932, "trades": 545381, "digest": "eb3409c90e228875", "round": 0, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 366960}
+{"engine": "laicai-floor", "ops": 1033335, "nanos": 610335892, "trades": 545381, "digest": "eb3409c90e228875", "round": 0, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 367992}
+{"engine": "laicai-floor x4 16k", "ops": 1033335, "nanos": 488959286, "trades": 545381, "digest": "eb3409c90e228875", "round": 0, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 366868}
+{"engine": "exchange-core base", "ops": 1033335, "nanos": 928168334, "trades": 545381, "digest": "eb3409c90e228875", "round": 0, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 556596}
+{"engine": "exchange-core latency", "ops": 1033335, "nanos": 1370014272, "trades": 545381, "digest": "eb3409c90e228875", "round": 0, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 524176}
+{"engine": "laicai-floor x4", "ops": 1838662, "nanos": 897710869, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 0, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 898732}
+{"engine": "laicai-floor", "ops": 1838662, "nanos": 2225711638, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 0, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 898060}
+{"engine": "laicai-floor x4 16k", "ops": 1838662, "nanos": 931968715, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 0, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 897188}
+{"engine": "exchange-core base", "ops": 1838662, "nanos": 1605873146, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 0, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 622460}
+{"engine": "exchange-core latency", "ops": 1838662, "nanos": 2419060962, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 0, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 614492}
+{"engine": "laicai-floor x4 (main)", "ops": 1838662, "nanos": 1283890718, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 0, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 2460424}
+{"engine": "laicai-floor", "ops": 2090764, "nanos": 2524193458, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 0, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1035692}
+{"engine": "laicai-floor x4 16k", "ops": 2090764, "nanos": 1086388368, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 0, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1035488}
+{"engine": "exchange-core base", "ops": 2090764, "nanos": 2039321760, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 0, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 637340}
+{"engine": "exchange-core latency", "ops": 2090764, "nanos": 1882438756, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 0, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 620700}
+{"engine": "laicai-floor x4 (main)", "ops": 2090764, "nanos": 1393739448, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 0, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 2810080}
+{"engine": "laicai-floor x4", "ops": 2090764, "nanos": 808196039, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 0, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1036536}
+{"engine": "laicai-floor x4 16k", "ops": 9931046, "nanos": 3722767420, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 0, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3948196}
+{"engine": "exchange-core base", "ops": 9931046, "nanos": 5552358202, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 0, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3584892}
+{"engine": "exchange-core latency", "ops": 9931046, "nanos": 6044661575, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 0, "day": "daily_aligned__2026_02_28", "maxrss_kb": 1107268}
+{"engine": "laicai-floor x4 (main)", "ops": 9931046, "nanos": 4506615782, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 0, "day": "daily_aligned__2026_02_28", "maxrss_kb": 10355912}
+{"engine": "laicai-floor x4", "ops": 9931046, "nanos": 3312967040, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 0, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3947836}
+{"engine": "laicai-floor", "ops": 9931046, "nanos": 8965728076, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 0, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3952140}
+{"engine": "exchange-core base", "ops": 10656304, "nanos": 5530482451, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 0, "day": "daily_aligned__2026_03_23", "maxrss_kb": 3107328}
+{"engine": "exchange-core latency", "ops": 10656304, "nanos": 7437241840, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 0, "day": "daily_aligned__2026_03_23", "maxrss_kb": 1751784}
+{"engine": "laicai-floor x4 (main)", "ops": 10656304, "nanos": 4874192198, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 0, "day": "daily_aligned__2026_03_23", "maxrss_kb": 11104144}
+{"engine": "laicai-floor x4", "ops": 10656304, "nanos": 4007109909, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 0, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4228008}
+{"engine": "laicai-floor", "ops": 10656304, "nanos": 11333343268, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 0, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4232312}
+{"engine": "laicai-floor x4 16k", "ops": 10656304, "nanos": 4375242130, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 0, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4228128}
+{"engine": "laicai-floor x4", "ops": 1033335, "nanos": 322129047, "trades": 545381, "digest": "eb3409c90e228875", "round": 1, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 367472}
+{"engine": "laicai-floor", "ops": 1033335, "nanos": 737818621, "trades": 545381, "digest": "eb3409c90e228875", "round": 1, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 367792}
+{"engine": "laicai-floor x4 16k", "ops": 1033335, "nanos": 613616647, "trades": 545381, "digest": "eb3409c90e228875", "round": 1, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 367136}
+{"engine": "exchange-core base", "ops": 1033335, "nanos": 1073241298, "trades": 545381, "digest": "eb3409c90e228875", "round": 1, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 550732}
+{"engine": "exchange-core latency", "ops": 1033335, "nanos": 1219783280, "trades": 545381, "digest": "eb3409c90e228875", "round": 1, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 532168}
+{"engine": "laicai-floor x4 (main)", "ops": 1033335, "nanos": 450958792, "trades": 545381, "digest": "eb3409c90e228875", "round": 1, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 969292}
+{"engine": "laicai-floor", "ops": 1838662, "nanos": 2111698598, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 1, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 898244}
+{"engine": "laicai-floor x4 16k", "ops": 1838662, "nanos": 1028860883, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 1, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 898000}
+{"engine": "exchange-core base", "ops": 1838662, "nanos": 1695069693, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 1, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 625460}
+{"engine": "exchange-core latency", "ops": 1838662, "nanos": 2558478606, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 1, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 617244}
+{"engine": "laicai-floor x4 (main)", "ops": 1838662, "nanos": 1433168933, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 1, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 2460204}
+{"engine": "laicai-floor x4", "ops": 1838662, "nanos": 956299928, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 1, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 898644}
+{"engine": "laicai-floor x4 16k", "ops": 2090764, "nanos": 1186452601, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 1, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1034744}
+{"engine": "exchange-core base", "ops": 2090764, "nanos": 2628156018, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 1, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 648728}
+{"engine": "exchange-core latency", "ops": 2090764, "nanos": 1807028433, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 1, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 627784}
+{"engine": "laicai-floor x4 (main)", "ops": 2090764, "nanos": 1577988674, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 1, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 2809680}
+{"engine": "laicai-floor x4", "ops": 2090764, "nanos": 1012962515, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 1, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1036688}
+{"engine": "laicai-floor", "ops": 2090764, "nanos": 2866695933, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 1, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1035492}
+{"engine": "exchange-core base", "ops": 9931046, "nanos": 7186833368, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 1, "day": "daily_aligned__2026_02_28", "maxrss_kb": 2517660}
+{"engine": "exchange-core latency", "ops": 9931046, "nanos": 8070079619, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 1, "day": "daily_aligned__2026_02_28", "maxrss_kb": 1526972}
+{"engine": "laicai-floor x4 (main)", "ops": 9931046, "nanos": 5050551226, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 1, "day": "daily_aligned__2026_02_28", "maxrss_kb": 10354316}
+{"engine": "laicai-floor x4", "ops": 9931046, "nanos": 3856389458, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 1, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3947644}
+{"engine": "laicai-floor", "ops": 9931046, "nanos": 12982860682, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 1, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3950604}
+{"engine": "laicai-floor x4 16k", "ops": 9931046, "nanos": 4572821824, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 1, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3947580}
+{"engine": "exchange-core latency", "ops": 10656304, "nanos": 7881391794, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 1, "day": "daily_aligned__2026_03_23", "maxrss_kb": 1715916}
+{"engine": "laicai-floor x4 (main)", "ops": 10656304, "nanos": 4903738205, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 1, "day": "daily_aligned__2026_03_23", "maxrss_kb": 11101472}
+{"engine": "laicai-floor x4", "ops": 10656304, "nanos": 3924222176, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 1, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4227412}
+{"engine": "laicai-floor", "ops": 10656304, "nanos": 10724834178, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 1, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4230988}
+{"engine": "laicai-floor x4 16k", "ops": 10656304, "nanos": 4148777515, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 1, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4228672}
+{"engine": "exchange-core base", "ops": 10656304, "nanos": 6220846594, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 1, "day": "daily_aligned__2026_03_23", "maxrss_kb": 1942152}
+{"engine": "laicai-floor", "ops": 1033335, "nanos": 618601936, "trades": 545381, "digest": "eb3409c90e228875", "round": 2, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 368044}
+{"engine": "laicai-floor x4 16k", "ops": 1033335, "nanos": 575305591, "trades": 545381, "digest": "eb3409c90e228875", "round": 2, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 367116}
+{"engine": "exchange-core base", "ops": 1033335, "nanos": 1469281165, "trades": 545381, "digest": "eb3409c90e228875", "round": 2, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 574568}
+{"engine": "exchange-core latency", "ops": 1033335, "nanos": 1607119562, "trades": 545381, "digest": "eb3409c90e228875", "round": 2, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 524844}
+{"engine": "laicai-floor x4 (main)", "ops": 1033335, "nanos": 369971649, "trades": 545381, "digest": "eb3409c90e228875", "round": 2, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 969172}
+{"engine": "laicai-floor x4", "ops": 1033335, "nanos": 287564476, "trades": 545381, "digest": "eb3409c90e228875", "round": 2, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 367932}
+{"engine": "laicai-floor x4 16k", "ops": 1838662, "nanos": 937784712, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 2, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 897888}
+{"engine": "exchange-core base", "ops": 1838662, "nanos": 1568144730, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 2, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 617296}
+{"engine": "exchange-core latency", "ops": 1838662, "nanos": 1882071642, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 2, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 620816}
+{"engine": "laicai-floor x4 (main)", "ops": 1838662, "nanos": 1273740102, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 2, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 2459980}
+{"engine": "laicai-floor x4", "ops": 1838662, "nanos": 831896841, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 2, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 899048}
+{"engine": "laicai-floor", "ops": 1838662, "nanos": 1920713511, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 2, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 897300}
+{"engine": "exchange-core base", "ops": 2090764, "nanos": 1942017224, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 2, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 631916}
+{"engine": "exchange-core latency", "ops": 2090764, "nanos": 1718697163, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 2, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 623404}
+{"engine": "laicai-floor x4 (main)", "ops": 2090764, "nanos": 1265404171, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 2, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 2810780}
+{"engine": "laicai-floor x4", "ops": 2090764, "nanos": 860511412, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 2, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1036480}
+{"engine": "laicai-floor", "ops": 2090764, "nanos": 2482610040, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 2, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1035488}
+{"engine": "laicai-floor x4 16k", "ops": 2090764, "nanos": 946345236, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 2, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1034532}
+{"engine": "exchange-core latency", "ops": 9931046, "nanos": 7171952718, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 2, "day": "daily_aligned__2026_02_28", "maxrss_kb": 1668220}
+{"engine": "laicai-floor x4 (main)", "ops": 9931046, "nanos": 4639864159, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 2, "day": "daily_aligned__2026_02_28", "maxrss_kb": 10362260}
+{"engine": "laicai-floor x4", "ops": 9931046, "nanos": 3567047716, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 2, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3948396}
+{"engine": "laicai-floor", "ops": 9931046, "nanos": 9448674992, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 2, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3950876}
+{"engine": "laicai-floor x4 16k", "ops": 9931046, "nanos": 3862001694, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 2, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3947292}
+{"engine": "exchange-core base", "ops": 9931046, "nanos": 5383358337, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 2, "day": "daily_aligned__2026_02_28", "maxrss_kb": 2834576}
+{"engine": "laicai-floor x4 (main)", "ops": 10656304, "nanos": 4444378415, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 2, "day": "daily_aligned__2026_03_23", "maxrss_kb": 11108056}
+{"engine": "laicai-floor x4", "ops": 10656304, "nanos": 3516410286, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 2, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4227336}
+{"engine": "laicai-floor", "ops": 10656304, "nanos": 8447915664, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 2, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4231872}
+{"engine": "laicai-floor x4 16k", "ops": 10656304, "nanos": 3717634315, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 2, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4228152}
+{"engine": "exchange-core base", "ops": 10656304, "nanos": 5714949182, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 2, "day": "daily_aligned__2026_03_23", "maxrss_kb": 1995664}
+{"engine": "exchange-core latency", "ops": 10656304, "nanos": 6900368270, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 2, "day": "daily_aligned__2026_03_23", "maxrss_kb": 1727568}
+{"engine": "laicai-floor x4 16k", "ops": 1033335, "nanos": 482197012, "trades": 545381, "digest": "eb3409c90e228875", "round": 3, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 366784}
+{"engine": "exchange-core base", "ops": 1033335, "nanos": 1344966022, "trades": 545381, "digest": "eb3409c90e228875", "round": 3, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 570556}
+{"engine": "exchange-core latency", "ops": 1033335, "nanos": 1342831781, "trades": 545381, "digest": "eb3409c90e228875", "round": 3, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 525188}
+{"engine": "laicai-floor x4 (main)", "ops": 1033335, "nanos": 398090119, "trades": 545381, "digest": "eb3409c90e228875", "round": 3, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 969380}
+{"engine": "laicai-floor x4", "ops": 1033335, "nanos": 319887311, "trades": 545381, "digest": "eb3409c90e228875", "round": 3, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 367724}
+{"engine": "laicai-floor", "ops": 1033335, "nanos": 814186590, "trades": 545381, "digest": "eb3409c90e228875", "round": 3, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 367932}
+{"engine": "exchange-core base", "ops": 1838662, "nanos": 1448112354, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 3, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 613016}
+{"engine": "exchange-core latency", "ops": 1838662, "nanos": 1391287625, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 3, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 624000}
+{"engine": "laicai-floor x4 (main)", "ops": 1838662, "nanos": 1265999531, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 3, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 2459308}
+{"engine": "laicai-floor x4", "ops": 1838662, "nanos": 723811342, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 3, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 898248}
+{"engine": "laicai-floor", "ops": 1838662, "nanos": 1871807958, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 3, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 898668}
+{"engine": "laicai-floor x4 16k", "ops": 1838662, "nanos": 889031294, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 3, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 897884}
+{"engine": "exchange-core latency", "ops": 2090764, "nanos": 1627504172, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 3, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 625496}
+{"engine": "laicai-floor x4 (main)", "ops": 2090764, "nanos": 1394343695, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 3, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 2810740}
+{"engine": "laicai-floor x4", "ops": 2090764, "nanos": 836888105, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 3, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1036316}
+{"engine": "laicai-floor", "ops": 2090764, "nanos": 2272331907, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 3, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1035536}
+{"engine": "laicai-floor x4 16k", "ops": 2090764, "nanos": 960650972, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 3, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1034376}
+{"engine": "exchange-core base", "ops": 2090764, "nanos": 1583177585, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 3, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 639156}
+{"engine": "laicai-floor x4 (main)", "ops": 9931046, "nanos": 4433720740, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 3, "day": "daily_aligned__2026_02_28", "maxrss_kb": 10357312}
+{"engine": "laicai-floor x4", "ops": 9931046, "nanos": 3233674508, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 3, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3947816}
+{"engine": "laicai-floor", "ops": 9931046, "nanos": 9145780538, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 3, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3951532}
+{"engine": "laicai-floor x4 16k", "ops": 9931046, "nanos": 3552457019, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 3, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3948480}
+{"engine": "exchange-core base", "ops": 9931046, "nanos": 5101237592, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 3, "day": "daily_aligned__2026_02_28", "maxrss_kb": 2510984}
+{"engine": "exchange-core latency", "ops": 9931046, "nanos": 5405479959, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 3, "day": "daily_aligned__2026_02_28", "maxrss_kb": 1483160}
+{"engine": "laicai-floor x4", "ops": 10656304, "nanos": 3482287550, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 3, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4228288}
+{"engine": "laicai-floor", "ops": 10656304, "nanos": 10317048289, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 3, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4230412}
+{"engine": "laicai-floor x4 16k", "ops": 10656304, "nanos": 4144649073, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 3, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4228652}
+{"engine": "exchange-core base", "ops": 10656304, "nanos": 6633207837, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 3, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4469584}
+{"engine": "exchange-core latency", "ops": 10656304, "nanos": 7647207547, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 3, "day": "daily_aligned__2026_03_23", "maxrss_kb": 1728344}
+{"engine": "laicai-floor x4 (main)", "ops": 10656304, "nanos": 4985072294, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 3, "day": "daily_aligned__2026_03_23", "maxrss_kb": 11099876}
+{"engine": "exchange-core base", "ops": 1033335, "nanos": 1003760369, "trades": 545381, "digest": "eb3409c90e228875", "round": 4, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 569736}
+{"engine": "exchange-core latency", "ops": 1033335, "nanos": 1648022342, "trades": 545381, "digest": "eb3409c90e228875", "round": 4, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 527304}
+{"engine": "laicai-floor x4 (main)", "ops": 1033335, "nanos": 390722969, "trades": 545381, "digest": "eb3409c90e228875", "round": 4, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 968912}
+{"engine": "laicai-floor x4", "ops": 1033335, "nanos": 305275370, "trades": 545381, "digest": "eb3409c90e228875", "round": 4, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 367244}
+{"engine": "laicai-floor", "ops": 1033335, "nanos": 998354312, "trades": 545381, "digest": "eb3409c90e228875", "round": 4, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 367668}
+{"engine": "laicai-floor x4 16k", "ops": 1033335, "nanos": 563020893, "trades": 545381, "digest": "eb3409c90e228875", "round": 4, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 366704}
+{"engine": "exchange-core latency", "ops": 1838662, "nanos": 2088659987, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 4, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 615224}
+{"engine": "laicai-floor x4 (main)", "ops": 1838662, "nanos": 1227512021, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 4, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 2460084}
+{"engine": "laicai-floor x4", "ops": 1838662, "nanos": 782126219, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 4, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 898188}
+{"engine": "laicai-floor", "ops": 1838662, "nanos": 2142379450, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 4, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 897656}
+{"engine": "laicai-floor x4 16k", "ops": 1838662, "nanos": 872688342, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 4, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 897640}
+{"engine": "exchange-core base", "ops": 1838662, "nanos": 1244968884, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 4, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 609968}
+{"engine": "laicai-floor x4 (main)", "ops": 2090764, "nanos": 1353421093, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 4, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 2810632}
+{"engine": "laicai-floor x4", "ops": 2090764, "nanos": 827184523, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 4, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1036324}
+{"engine": "laicai-floor", "ops": 2090764, "nanos": 2284589304, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 4, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1035932}
+{"engine": "laicai-floor x4 16k", "ops": 2090764, "nanos": 961227597, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 4, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1034408}
+{"engine": "exchange-core base", "ops": 2090764, "nanos": 1342318973, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 4, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 653460}
+{"engine": "exchange-core latency", "ops": 2090764, "nanos": 1296604130, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 4, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 621004}
+{"engine": "laicai-floor x4", "ops": 9931046, "nanos": 3259899847, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 4, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3947924}
+{"engine": "laicai-floor", "ops": 9931046, "nanos": 9328567149, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 4, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3951364}
+{"engine": "laicai-floor x4 16k", "ops": 9931046, "nanos": 3746284282, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 4, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3948668}
+{"engine": "exchange-core base", "ops": 9931046, "nanos": 5471203448, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 4, "day": "daily_aligned__2026_02_28", "maxrss_kb": 2362380}
+{"engine": "exchange-core latency", "ops": 9931046, "nanos": 6505303648, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 4, "day": "daily_aligned__2026_02_28", "maxrss_kb": 1175152}
+{"engine": "laicai-floor x4 (main)", "ops": 9931046, "nanos": 4337961425, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 4, "day": "daily_aligned__2026_02_28", "maxrss_kb": 10354596}
+{"engine": "laicai-floor", "ops": 10656304, "nanos": 8722851829, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 4, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4231740}
+{"engine": "laicai-floor x4 16k", "ops": 10656304, "nanos": 3806161926, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 4, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4228116}
+{"engine": "exchange-core base", "ops": 10656304, "nanos": 6264218792, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 4, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4457344}
+{"engine": "exchange-core latency", "ops": 10656304, "nanos": 6864883873, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 4, "day": "daily_aligned__2026_03_23", "maxrss_kb": 1831420}
+{"engine": "laicai-floor x4 (main)", "ops": 10656304, "nanos": 4661991280, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 4, "day": "daily_aligned__2026_03_23", "maxrss_kb": 11102388}
+{"engine": "laicai-floor x4", "ops": 10656304, "nanos": 3303332511, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 4, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4228664}
+{"engine": "exchange-core latency", "ops": 1033335, "nanos": 1205776944, "trades": 545381, "digest": "eb3409c90e228875", "round": 5, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 526640}
+{"engine": "laicai-floor x4 (main)", "ops": 1033335, "nanos": 351251733, "trades": 545381, "digest": "eb3409c90e228875", "round": 5, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 969452}
+{"engine": "laicai-floor x4", "ops": 1033335, "nanos": 271704413, "trades": 545381, "digest": "eb3409c90e228875", "round": 5, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 367400}
+{"engine": "laicai-floor", "ops": 1033335, "nanos": 641672607, "trades": 545381, "digest": "eb3409c90e228875", "round": 5, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 367552}
+{"engine": "laicai-floor x4 16k", "ops": 1033335, "nanos": 409811147, "trades": 545381, "digest": "eb3409c90e228875", "round": 5, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 366784}
+{"engine": "exchange-core base", "ops": 1033335, "nanos": 1109722098, "trades": 545381, "digest": "eb3409c90e228875", "round": 5, "day": "daily_aligned_multi__2024_12_27", "maxrss_kb": 551776}
+{"engine": "laicai-floor x4 (main)", "ops": 1838662, "nanos": 1192685417, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 5, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 2458256}
+{"engine": "laicai-floor x4", "ops": 1838662, "nanos": 802390450, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 5, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 898780}
+{"engine": "laicai-floor", "ops": 1838662, "nanos": 2641045484, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 5, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 897812}
+{"engine": "laicai-floor x4 16k", "ops": 1838662, "nanos": 876983903, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 5, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 898020}
+{"engine": "exchange-core base", "ops": 1838662, "nanos": 1759985093, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 5, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 630928}
+{"engine": "exchange-core latency", "ops": 1838662, "nanos": 1528662107, "trades": 1030451, "digest": "c9c875aa30e84d2e", "round": 5, "day": "daily_aligned_multi__2026_03_22", "maxrss_kb": 624860}
+{"engine": "laicai-floor x4", "ops": 2090764, "nanos": 855150387, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 5, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1036128}
+{"engine": "laicai-floor", "ops": 2090764, "nanos": 3463856657, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 5, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1034980}
+{"engine": "laicai-floor x4 16k", "ops": 2090764, "nanos": 1015255046, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 5, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 1033868}
+{"engine": "exchange-core base", "ops": 2090764, "nanos": 1438899865, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 5, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 655064}
+{"engine": "exchange-core latency", "ops": 2090764, "nanos": 1164199084, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 5, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 626332}
+{"engine": "laicai-floor x4 (main)", "ops": 2090764, "nanos": 1334747491, "trades": 1169283, "digest": "1aa308d764acc0f5", "round": 5, "day": "daily_aligned_multi__2026_04_12", "maxrss_kb": 2810104}
+{"engine": "laicai-floor", "ops": 9931046, "nanos": 8554185291, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 5, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3950908}
+{"engine": "laicai-floor x4 16k", "ops": 9931046, "nanos": 3805999489, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 5, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3947284}
+{"engine": "exchange-core base", "ops": 9931046, "nanos": 5913802772, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 5, "day": "daily_aligned__2026_02_28", "maxrss_kb": 2933368}
+{"engine": "exchange-core latency", "ops": 9931046, "nanos": 4666667049, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 5, "day": "daily_aligned__2026_02_28", "maxrss_kb": 1100992}
+{"engine": "laicai-floor x4 (main)", "ops": 9931046, "nanos": 4462606578, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 5, "day": "daily_aligned__2026_02_28", "maxrss_kb": 10356476}
+{"engine": "laicai-floor x4", "ops": 9931046, "nanos": 3604413236, "trades": 6186155, "digest": "795c8f7a8c537628", "round": 5, "day": "daily_aligned__2026_02_28", "maxrss_kb": 3948384}
+{"engine": "laicai-floor x4 16k", "ops": 10656304, "nanos": 4072226924, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 5, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4228056}
+{"engine": "exchange-core base", "ops": 10656304, "nanos": 6423039027, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 5, "day": "daily_aligned__2026_03_23", "maxrss_kb": 2800616}
+{"engine": "exchange-core latency", "ops": 10656304, "nanos": 7373645115, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 5, "day": "daily_aligned__2026_03_23", "maxrss_kb": 1736480}
+{"engine": "laicai-floor x4 (main)", "ops": 10656304, "nanos": 5155277864, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 5, "day": "daily_aligned__2026_03_23", "maxrss_kb": 11105880}
+{"engine": "laicai-floor x4", "ops": 10656304, "nanos": 3953848868, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 5, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4228344}
+{"engine": "laicai-floor", "ops": 10656304, "nanos": 11087510001, "trades": 6491198, "digest": "59f6b0f5d59a3d38", "round": 5, "day": "daily_aligned__2026_03_23", "maxrss_kb": 4232184}

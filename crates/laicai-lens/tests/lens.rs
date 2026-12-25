@@ -67,7 +67,8 @@ fn flattening_is_exact_and_conserves_weight() {
 #[test]
 fn cycles_are_named_not_looped() {
     let mut nodes = sample();
-    nodes.insert(inst(10), Node::Fund(vec![(inst(20), Ppb::percent(10))]));
+    nodes.insert(inst(10), Node::Fund(vec![(inst(20), Ppb::ONE)]));
+    nodes.insert(inst(20), Node::Fund(vec![(inst(10), Ppb::ONE)]));
     // Two funds that hold the ring, one of them through the other, are
     // stuck behind it and are not to blame for it.
     nodes.insert(inst(30), Node::Fund(vec![(inst(10), Ppb::percent(50))]));

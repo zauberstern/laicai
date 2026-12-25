@@ -10,7 +10,9 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   times with four writers and 1.55 with one, over five days, and it holds
   under half the memory. Four writers are now ahead of `exchange-core` on
   the two days of 2026 they used to lose, and level with it on one of them
-  when it is configured for latency
+  when it is configured for latency. With orders taken in rounds of
+  16,384 they are 1.55 times its default configuration and 1.82 times that
+  one, and ahead of both on each of the five days
   ([benchmarks](docs/BENCHMARKS.md#when-a-day-has-thousands-of-markets)).
   A transfer is kept in 64 bytes and every one is still there
   ([0046](docs/decisions/0046-a-transfer-is-one-cache-line.md)).
@@ -149,6 +151,16 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - A whole amount from 1900 to 2100 was taken for a year even with its
   currency beside it, so `verify_claims` passed "2000 EUR" whether or not
   anything backed it. A year on its own is still a year.
+- Funds that hold each other are looked through. They used to be refused;
+  now what each of them holds in the end is solved for exactly, whatever
+  the length of the ring, and `exposure`, `breakdown`, `check_trade` and
+  `overview` name such funds under `funds_holding_each_other`. Only funds
+  that hold nothing but each other are still refused, by name. Flattening
+  a quarter of the fund market takes 107 ms where it took 381.
+- What funds hold can be filed while the server runs: a file of
+  `date;fund;isin;weight` in `serve --inbox` replaces what those funds
+  held, works out again only what depends on them, and is in the signed
+  log, so a restart and `reproduce` have it.
 
 ## 0.1.0, 2026-12-24
 

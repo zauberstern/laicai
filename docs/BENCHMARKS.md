@@ -62,10 +62,9 @@ went on the day; there is more to find.
 Some of it has been found since ([decision
 0032](decisions/0032-where-laicai-still-lost.md)). laicai now goes through
 the graph a level at a time on every core, with the same result to the bit.
-The filings could not be fetched on the machine where that was measured, so
-the table below is still the old build's. On an invented market of the same
-size, on four shared cores, the old build took 3.4 s, DuckDB 3.1 s and the
-new one 0.55 s.
+The table below is still the old build's, on the laptop. Raced again on the
+same filings on four shared cores, laicai takes 125 ms and DuckDB 345 ms:
+see [Funds that hold each other](#funds-that-hold-each-other).
 
 | | laicai | DuckDB | SQLite | PostgreSQL |
 |---|---:|---:|---:|---:|
@@ -95,13 +94,71 @@ platforms are built on. They are general and laicai is not: a database
 that did only this could do it as fast. And the machine was a laptop in
 use, which the intervals are honest about and the levels are not.
 
-**What the filings found.** Two funds in the quarter own each other. No
-finite look-through exists for that, and laicai refused the graph, but
-it named sixteen funds: the two in the ring and fourteen that merely
-hold one of them. It names the two now. And the kernel that reads an
-accumulator as wide as the graph, fine for four thousand issuers, would
-have read 654,440 slots for a client who reaches a few thousand; the
-one measured here reads only what a portfolio reaches.
+**What the filings found.** Two funds in the quarter own each other.
+This page used to say that no finite look-through exists for that. It was
+wrong: there is one, and the next section is about finding it. laicai
+then refused the graph. For this race, whose queries follow every path to
+its end, the smaller of the two stakes is left out. And the kernel that
+reads an accumulator as wide as the graph, fine for four thousand
+issuers, would have read 654,440 slots for a client who reaches a few
+thousand; the one measured here reads only what a portfolio reaches.
+
+## Funds that hold each other
+
+![Looking through every fund](bench/rings.svg)
+
+In 24 of the 28 quarters of fund filings from 2019 Q4 to 2026 Q3, some
+funds hold each other: two, three or four at a time. What each of them holds in
+the end is the solution of a small linear system, and laicai solves it
+exactly ([decision 0045](decisions/0045-a-ring-of-funds-is-solved.md)).
+`scripts/real/rings.sh` downloads the filings, checks and races, and
+writes [`bench/rings.json`](bench/rings.json). The rules for winning were
+written before the code, and laicai was tuned on 2025 Q2 alone.
+
+**Exact.** A second program sharing no code, in Python with fractions,
+worked out every line of all 28 quarters: 199,120,186 lines, and none
+differs. Nor does any with a ring of 2, 3, 10, 30, 100 or 300 funds
+planted in 2025 Q2.
+
+**The race** is from filings in memory to what every fund holds in the
+end, rings included, on four shared cores. A path round a ring has no end, so the
+databases follow each until less than 10⁻¹⁰ is left on it, and so does
+SciPy. Each engine had two to four ways to do it, and runs its fastest.
+
+| | laicai | SciPy | DuckDB | SQLite | PostgreSQL |
+|---|---:|---:|---:|---:|---:|
+| 2025 Q2, as filed | 125 ms | 160 ms · ×1.28 (1.21 to 1.43) | 345 ms · ×2.75 (2.25 to 3.23) | 3.70 s · ×29 (28 to 33) | 7.01 s · ×56 (52 to 63) |
+| 2026 Q3, as filed (no ring) | 107 ms | 150 ms · ×1.41 (1.32 to 1.55) | 312 ms · ×2.93 (2.53 to 3.31) | 3.40 s · ×32 (30 to 33) | 6.52 s · ×61 (58 to 64) |
+| 30 funds in a ring | 158 ms | 192 ms · ×1.22 | 414 ms · ×2.62 | over 60 s | 10.3 s · ×65 |
+| 100 | 263 ms | 311 ms · ×1.18 | 809 ms · ×3.08 | over 60 s | 22.4 s · ×85 |
+| 300 | 769 ms | 947 ms · ×1.23 | 3.01 s · ×3.92 | over 60 s | over 60 s |
+
+Medians of ten interleaved rounds after one thrown away, with 95%
+bootstrap intervals. Every difference holds with p below 0.001, exact
+Mann-Whitney, corrected (Holm) for all 32 comparisons. On both quarters
+no round of a rival overlaps one of laicai's.
+
+**Where laicai loses.**
+
+- *On one core SciPy is faster,* by about 6% (some 176 ms to 188 ms in ten runs each).
+  laicai uses all four and SciPy cannot.
+- *The others are nearer the answer with no rounding at all.* laicai rounds each
+  fund to whole parts per billion before the funds that hold it, so that
+  each adds to exactly one. Its furthest line is 1.2 parts per billion from the
+  unrounded answer; theirs, which stop early, are within 0.2. A fund's lines in
+  them come to up to 2 parts per billion too little, and laicai's to
+  exactly one.
+- *2026 Q3 has no ring,* so of the two quarters that decide only one
+  shows a ring being solved.
+
+**What did not get slower.** Against the version before rings, on 2025 Q2
+with its ring cut, by turns, 40 rounds each: 107 ms and 381 ms, a
+ratio of 0.28 (0.27 to 0.29).
+
+**One filing corrected.** For 200 funds drawn at random and both in the
+ring, bringing the graph forward took 65 ms (median) and building it
+again 114 ms, and the two were equal in every line. Only one fund is worked out again as a rule; most
+of the 65 ms goes into moving seven million lines along and into the graph's digest.
 
 ## Four ledgers, one race
 
@@ -980,6 +1037,36 @@ The measurements are in
 [`bench/race-market-rows.jsonl`](bench/race-market-rows.jsonl), and the
 thirty more rounds in
 [`bench/race-market-rows-small.jsonl`](bench/race-market-rows-small.jsonl).
+
+##### With the orders taken in rounds
+
+Those writers each had their own instruments. With the floor of
+[0043](decisions/0043-the-longest-queue-goes-to-the-first-free-thread.md),
+where a round of orders is sorted by instrument, the two changes add up.
+Same days and machine, six rounds with the first thrown away, and every
+engine agreed on every trade. "Main" is the floor without the search of
+0042 and without this change:
+
+| median seconds | 22 March | 12 April | 28 February | 23 March | 27 Dec 2024 | all five |
+|---|---|---|---|---|---|---|
+| laicai, four threads, 65,536 a round | 0.80 | 0.86 | 3.57 | 3.52 | 0.31 | 9.05 |
+| laicai, four threads, 16,384 a round | 0.89 | 0.96 | 3.81 | 4.07 | 0.56 | 10.29 |
+| the first, on main | 1.27 | 1.35 | 4.46 | 4.90 | 0.39 | 12.38 |
+| exchange-core, its default configuration | 1.57 | 1.58 | 5.47 | 6.26 | 1.11 | 16.00 |
+| exchange-core, configured for latency | 1.88 | 1.63 | 6.51 | 7.37 | 1.34 | 18.73 |
+| laicai, one thread, 65,536 a round | 2.11 | 2.48 | 9.33 | 10.32 | 0.74 | 24.98 |
+
+| times as fast as, all five days | 65,536 a round | 16,384 a round | one thread |
+|---|---|---|---|
+| exchange-core, its default configuration | 1.77 (1.65 to 1.99) | 1.55 (1.46 to 1.77) | 0.64 (0.57 to 0.75) |
+| exchange-core, configured for latency | 2.07 (1.78 to 2.27) | 1.82 (1.60 to 2.01) | 0.75 (0.64 to 0.85) |
+| the floor on main | 1.37 (1.27 to 1.46) | | |
+
+Four threads are ahead of both configurations on each of the five days, at
+both lengths of round; 12 April is no longer level. The fairer column is
+16,384 a round, which is what `exchange-core` keeps in flight by default.
+One thread is still behind. The measurements are in
+[`bench/race-market-rows-floor.jsonl`](bench/race-market-rows-floor.jsonl).
 
 ### When a few instruments are most of the day
 
