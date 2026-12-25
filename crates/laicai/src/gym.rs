@@ -338,9 +338,11 @@ fn chained(chain: Digest, request: &[u8]) -> Digest {
     Domain::GymRecord.hash_parts(&[&chain.0, request])
 }
 
-/// One frame, if there is a whole one: the request, the chain after it, and
-/// what follows.
-fn frame(rest: &[u8], chain: Digest) -> Result<Option<(&[u8], Digest, &[u8])>, String> {
+/// A frame read: the request, the chain after it, and what follows.
+type Frame<'a> = (&'a [u8], Digest, &'a [u8]);
+
+/// One frame, if there is a whole one.
+fn frame(rest: &[u8], chain: Digest) -> Result<Option<Frame<'_>>, String> {
     let Some((length, after)) = rest.split_first_chunk() else {
         return Ok(None);
     };

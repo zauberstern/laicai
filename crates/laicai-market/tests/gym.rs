@@ -386,7 +386,7 @@ fn an_agent_that_has_lost_money_may_still_go_as_far_as_the_rules_say() {
         held.push(seen(&day, &game, 0, "position"));
     }
     assert_eq!(held[0], 100);
-    assert!(held[1..7].iter().any(|p| *p == -100), "{held:?}");
+    assert!(held[1..7].contains(&-100), "{held:?}");
     assert!(seen(&day, &game, 0, "cash") < -100 * 1000, "{held:?}");
     assert_eq!(seen(&day, &game, 0, "refused"), 0);
 }
