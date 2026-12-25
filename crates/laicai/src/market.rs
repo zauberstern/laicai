@@ -49,8 +49,8 @@ struct Desk<'a> {
 type Asked = (usize, Ask);
 
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let venues = every(args, "--venue");
-    let journals = every(args, "--journal");
+    let venues = every(args, "--venue")?;
+    let journals = every(args, "--journal")?;
     if venues.is_empty() {
         return Err("which venue? give --venue <file>".into());
     }
@@ -83,7 +83,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         let date = date.unwrap_or(floor.opened);
         if date < floor.opened {
             return Err(format!(
-                "--date {} is before the venue opened",
+                "{venue}: --date {} is before the venue opened",
                 flag(args, "--date").unwrap_or_default()
             ));
         }
@@ -97,6 +97,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 instrument.0
             ));
         }
+        try_opening(&floor).map_err(|e| format!("{venue}: {e}"))?;
         floors.push((floor, date));
     }
     let mut desks = Vec::with_capacity(floors.len());
@@ -125,14 +126,20 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         let (asks, end) = waiting(&mut orders, most, &mut at, &desks);
         let (lines, asks): (Vec<usize>, Vec<Asked>) = asks.into_iter().unzip();
         let answers = floor::round(&mut desks, &asks, writers, |(desk, _)| *desk, answer);
+        // When a journal fails the run ends, but not before every line of
+        // the round has its line: other desks did what theirs asked.
+        let mut failed = None;
         for (line, answer) in lines.into_iter().zip(answers) {
-            // The answers before this one have been given, and what other
-            // desks did after it is in their journals, unanswered, as it
-            // would be after a crash.
-            let answer = answer.map_err(|e| format!("line {line}: {e}"))?;
+            let answer = answer.unwrap_or_else(|e| {
+                failed.get_or_insert_with(|| format!("line {line}: {e}"));
+                json!({ "unanswered": e })
+            });
             writeln!(out, "{answer}").map_err(|e| format!("writing answers: {e}"))?;
         }
         out.flush().map_err(|e| format!("writing answers: {e}"))?;
+        if let Some(failed) = failed {
+            return Err(failed);
+        }
         if let Some(end) = end {
             // Lines before a bad one have happened and are in the journal.
             // Their keys are taken, so the file can be mended and run again.
@@ -150,9 +157,12 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 }
 
 /// The value after each time a flag is given.
-fn every<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
+fn every<'a>(args: &'a [String], name: &str) -> Result<Vec<&'a str>, String> {
+    if args.last().is_some_and(|last| last == name) {
+        return Err(format!("{name} is there with nothing after it"));
+    }
     let given = args.windows(2).filter(|pair| pair[0] == name);
-    given.map(|pair| pair[1].as_str()).collect()
+    Ok(given.map(|pair| pair[1].as_str()).collect())
 }
 
 /// The most orders taken in one round. Each is written to the disk before
@@ -214,6 +224,20 @@ fn answer(desk: &mut Desk<'_>, (_, ask): &Asked) -> Result<Value, String> {
     })
 }
 
+/// Opens the venue in a book of its own, before anything is written. The
+/// journal takes a command before the book judges it, and a refused opening
+/// in a journal would look, to the next run, like a venue that was opened.
+fn try_opening(floor: &Floor) -> Result<(), String> {
+    let mut trial = Book::new();
+    for command in floor.market.open(0, floor.opened, &floor.traders) {
+        if trial.execute(&command) != Reply::default() {
+            let why = "its traders bring more than the books can count";
+            return Err(format!("this venue cannot be opened: {why}"));
+        }
+    }
+    Ok(())
+}
+
 /// Opens the journal as this venue's: a new one gets the venue's accounts
 /// and what its traders bring, and one that has them already is replayed
 /// and its waiting orders read back.
@@ -229,16 +253,6 @@ fn open(floor: &Floor, journal: &str) -> Result<(DurableBook<FileStorage>, Venue
     };
     let (_, found) = Journal::open(MemStorage { bytes }).map_err(|e| failed(&e))?;
     let opening = floor.market.open(0, floor.opened, &floor.traders);
-    // Tried on a book of its own before anything is written. The journal
-    // takes a command before the book judges it, and a refused opening in
-    // a journal would look, to the next run, like a venue that was opened.
-    let mut trial = Book::new();
-    for command in &opening {
-        if trial.execute(command) != Reply::default() {
-            let why = "its traders bring more than the books can count";
-            return Err(format!("this venue cannot be opened: {why}"));
-        }
-    }
     let begun = found.commands.len().min(opening.len());
     if found.commands[..begun] != opening[..begun] {
         return Err(failed(

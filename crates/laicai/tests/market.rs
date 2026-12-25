@@ -492,6 +492,16 @@ fn venues_that_could_be_taken_for_each_other_are_not_opened_together() {
     assert!(!dir.join("journal-0").exists());
     let beside = said(&mut floor(&dir, &venues, &["--writers", "0"]));
     assert!(beside.contains("--writers"), "{beside}");
+    let beside = said(floor(&dir, &venues[..1], &[]).arg("--venue"));
+    assert!(beside.contains("nothing after it"), "{beside}");
+    // One that cannot be opened, after one that can.
+    let rich = std::fs::read_to_string(&venues[1]).unwrap();
+    let rich = rich.replacen("250000.00", "1701411834604692317316873037158841057.00", 1);
+    let too_rich = dir.join("rich.json");
+    std::fs::write(&too_rich, rich).unwrap();
+    let beside = said(&mut floor(&dir, &[venues[0].clone(), too_rich], &[]));
+    assert!(beside.contains("rich.json") && beside.contains("more than the books can count"));
+    assert!(!dir.join("journal-0").exists());
     // One journal for two venues, under two names.
     std::os::unix::fs::symlink(dir.join("journal-0"), dir.join("journal-1")).unwrap();
     let beside = said(&mut floor(&dir, &venues[..2], &[]));
@@ -499,4 +509,83 @@ fn venues_that_could_be_taken_for_each_other_are_not_opened_together() {
         beside.contains("not opened with this venue file"),
         "{beside}"
     );
+}
+
+#[test]
+fn a_journal_that_fails_ends_the_run_and_takes_no_answer_from_the_others() {
+    // Offers that all wait: nine of ten for venue 7, the rest for venue 8.
+    // No file may grow past where venue 7's journal soon has to.
+    let dir = room("full");
+    let venues = three(&dir);
+    let offer = |key: usize| {
+        let instrument = if key.is_multiple_of(10) { 8 } else { 7 };
+        format!(
+            r#"{{"instrument": {instrument}, "place": {{"trader": 1, "key": {key}, "side": "buy", "price": "0.01", "quantity": 1}}}}"#
+        )
+    };
+    let orders = dir.join("orders");
+    let lines: Vec<String> = (1..=40_000).map(offer).collect();
+    std::fs::write(&orders, lines.join("\n")).unwrap();
+    let limited = |run: &Process| {
+        let mut shell = Process::new("bash");
+        shell
+            .args(["-c", "trap '' XFSZ; ulimit -f 4100; exec \"$0\" \"$@\""])
+            .arg(run.get_program())
+            .args(run.get_args())
+            .arg("--orders")
+            .arg(&orders);
+        let ran = shell.output().unwrap();
+        assert!(!ran.status.success());
+        let beside = String::from_utf8_lossy(&ran.stderr).into_owned();
+        let answers = String::from_utf8(ran.stdout).unwrap();
+        let answers = answers.lines().map(|l| serde_json::from_str(l).unwrap());
+        (answers.collect::<Vec<Value>>(), beside)
+    };
+    let unanswered = |a: &Value| a.get("unanswered").is_some();
+    let (answers, beside) = limited(&floor(&dir, &venues[..2], &["--writers", "2"]));
+    let first = answers.iter().position(unanswered).unwrap();
+    assert!(
+        beside.contains(&format!("line {}: ", first + 1)),
+        "{beside}"
+    );
+    // Venue 7 did nothing after its journal failed, and venue 8 answered
+    // for every order in its book.
+    let (mut seven, mut eight) = (0, 0);
+    for (at, answer) in answers.iter().enumerate() {
+        let of_eight = (at + 1).is_multiple_of(10);
+        assert_eq!(unanswered(answer), at >= first && !of_eight, "{answer}");
+        if !unanswered(answer) {
+            *(if of_eight { &mut eight } else { &mut seven }) += 1;
+        }
+    }
+    assert!(answers[first..].iter().any(|a| !unanswered(a)));
+    let shown = floor(&dir, &venues[..2], &["--book"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let shown = String::from_utf8(shown.stdout).unwrap();
+    let waiting: Vec<usize> = shown
+        .lines()
+        .map(|l| {
+            serde_json::from_str::<Value>(l).unwrap()["bids"]
+                .as_array()
+                .unwrap()
+                .len()
+        })
+        .collect();
+    assert_eq!(waiting[1], eight);
+    // The order the journal failed on may have reached it or not.
+    assert!(
+        waiting[0] == seven || waiting[0] == seven + 1,
+        "{waiting:?}"
+    );
+
+    // One venue takes one order at a time, and stops at the first it
+    // cannot write.
+    let dir = room("full-one");
+    let of_seven = |line: &&String| line.contains(r#""instrument": 7"#);
+    let lines: Vec<&str> = lines.iter().filter(of_seven).map(String::as_str).collect();
+    std::fs::write(&orders, lines.join("\n")).unwrap();
+    let (answers, _) = limited(&floor(&dir, &venues[..1], &[]));
+    assert_eq!(answers.iter().position(unanswered), Some(answers.len() - 1));
 }

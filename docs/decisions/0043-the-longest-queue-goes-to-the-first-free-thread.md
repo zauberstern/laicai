@@ -4,8 +4,9 @@ Status: accepted (2026-12-25), and built (`laicai_market::floor`,
 `laicai market` with several venues).
 
 Four writers beat `exchange-core` where a day is spread over thousands
-of markets and lost to it on Hyperliquid's own perpetuals, where they did
-0.71 of its work. Instruments share nothing, so each can have any thread;
+of markets and lost to it on Hyperliquid's own perpetuals: 0.71 of its
+work over fourteen days of a wider race, and 0.73 over the four days
+raced again here. Instruments share nothing, so each can have any thread;
 the race gave instrument `i` to writer `i mod 4`. On four Hyperliquid
 days that put 33% to 42% of the orders on one writer, and a day is as
 long as its longest share.
@@ -32,12 +33,13 @@ days stops four threads from having a quarter each.
 | **Take the orders that are waiting as a round, sort them by instrument, and give the longest pile to the first free thread, then the next longest** | One function, no state between rounds. Graham (1969): never over 4/3 - 1/(3m) of the shortest time there could be | An order may wait for its round to end | **Yes** |
 
 A thread that prefers the instruments it had last was tried as well, for
-the sake of what its cache still holds. Over nine paired runs it was no
+the sake of what its cache still holds. In a few short runs it was no
 faster, and it was left out.
 
 ## The half nobody was looking for
 
-One thread, which has nobody to share with, is also faster by rounds. It
+One thread, which has nobody to share with, is 1.42 times as fast by
+rounds. It
 does all of an instrument's orders of the round before it turns to the
 next, so the accounts, the index and the queue it needs are already in
 the cache. Larus and Parkes called it cohort scheduling (2002).
@@ -54,7 +56,10 @@ is a round of one.
 
 `laicai market` writes each order to the disk before it answers, which
 costs more than any cache saves, and takes at most 1,024 at once. With
-one venue it takes one at a time, as it always did.
+one venue it takes one at a time, as it always did. If the process dies
+in the middle of a round, orders of that round may have happened without
+an answer; before, it could be one order. Sent again, each says its key
+was used and for which order, and the journal has its trades.
 
 ## What holds it
 

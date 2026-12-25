@@ -12,7 +12,7 @@
 //! (*Bounds on Multiprocessing Timing Anomalies*, 1969): with `m` threads it
 //! never takes more than 4/3 - 1/(3m) of the shortest time there could be.
 //! A desk does all of its round in one go, with its accounts and its orders
-//! still in the processor's cache, and that is worth as much again.
+//! still in the processor's cache, which makes even one thread faster.
 //!
 //! Which thread did what leaves no trace. A desk sees its own orders, all
 //! of them, in the sequence they came, from one thread at a time.

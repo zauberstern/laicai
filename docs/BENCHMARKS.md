@@ -903,8 +903,9 @@ Polymarket's days are spread over thousands of markets. Hyperliquid's
 own perpetuals are not: of about 185 contracts, five are over half of a
 day. Four of its days, each the record of fills turned into orders as
 above (`Hydromancer/hyperliquid-reservoir`, CC BY 4.0, 26.9 million
-orders in all), are a race four writers lost while instrument `i` went to
-writer `i mod 4`, which gave one writer up to 42% of the orders.
+orders in all), took four writers 1.37 times as long as `exchange-core`
+while instrument `i` went to writer `i mod 4`, which gave one writer up to
+42% of the orders. They lost three of the days and drew one.
 
 Now the orders waiting are taken as a round, sorted by instrument, and
 the longest pile goes to the first free thread
@@ -937,20 +938,28 @@ latency and 65,536 for throughput, which wants more cores than there are
 here. With as many in hand as the default, laicai is level with it and
 not ahead. On the largest day it is level with the longer round too.
 
+One thread, which has nobody to share with, gains as well: it does all of
+one instrument's orders of a round with that instrument's books in its
+cache. Over the four days, four rounds with the first thrown away, it
+takes 30.3 seconds in rounds of 65,536 and 43.2 in the order of the file:
+1.42 times as fast (1.28 to 1.61).
+
 The same race with the hot code of
 [pull request 23](https://github.com/zauberstern/laicai/pull/23) merged
 in, seven rounds with the first thrown away: 1.17 times the default
 configuration (1.12 to 1.23) at 65,536 a round and 1.06 (1.01 to 1.11) at
 16,384.
 
-One correction to the client: the clock for laicai with shared-out
-instruments used to run on while each thread gave its books back to the
-machine, a few hundredths of the time, and now stops when the last order
-is done, as it does for `exchange-core`. The tables further up were
-measured before that and are a little hard on laicai's settled market.
+One correction to the client: the clock for every Rust engine, laicai's
+and the others', used to run on while its books were given back to the
+machine, and now stops when the last order is done, as it does for
+`exchange-core`. The tables further up were measured before that. In a
+few runs on two of these days it was about 4% of the settled market's
+time, against laicai; for the engines that only match it was not measured.
 
 The measurements are in
-[`bench/race-market-floor.jsonl`](bench/race-market-floor.jsonl) and
+[`bench/race-market-floor.jsonl`](bench/race-market-floor.jsonl),
+[`bench/race-market-floor-one.jsonl`](bench/race-market-floor-one.jsonl) and
 [`bench/race-market-floor-0042.jsonl`](bench/race-market-floor-0042.jsonl).
 
 ## What these numbers are not
