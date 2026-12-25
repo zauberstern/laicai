@@ -149,7 +149,7 @@ footer p { max-width: 34rem; margin: 0; }
 .tally th[scope=row] { text-align: left; font-style: normal; color: var(--charcoal); border-bottom: 1px solid var(--copper-light);
   padding-block: .8rem; }
 .tally td { text-align: right; padding: .8rem .75rem; border-bottom: 1px solid var(--copper-light); vertical-align: top; }
-.tally td small { display: block; color: var(--stone); font-size: .85rem; }
+.tally td small, .tally th small { display: block; color: var(--stone); font-size: .85rem; }
 .tally td:nth-child(2) { color: var(--umber); font-weight: 600; }
 .fair h2:not(:first-child) { margin-top: 2.5rem; }
 .fair li { margin-bottom: .6rem; }

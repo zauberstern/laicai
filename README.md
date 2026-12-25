@@ -39,6 +39,7 @@ comparisons**, and SQLite in 72 of 81.
 | **1.5 million payments a second** | 4 times TigerBeetle's pace and 7 times SQLite's and PostgreSQL's, over a socket, each batch on the disk before it counts |
 | **0.9 ms after a crash** | ten million payments in, laicai says what an account holds, running inside your own process with history on disk. SQLite needs 1.4 ms and PostgreSQL 14 seconds |
 | **8, 17 and 33 times sooner** | than SQLite, DuckDB and PostgreSQL to say what a client owns inside their funds, on a quarter of the SEC's real filings |
+| **1.3 times SciPy's pace** | and 2.8 times DuckDB's, looking through every American fund at once, funds that own each other included; 199 million lines checked by a second program, none different |
 | **1.5 times exchange-core** | settling every trade of 71 real days of Polymarket, 55.6 million orders, with a writer for each of four cores; the order book alone is 15 times lobster and 27 times orderbook-rs |
 | **21 times JaxMARL-HFT's pace** | training a trading agent on recorded markets, on a processor with no graphics card; JaxMARL-HFT is built for graphics cards, and there we have not raced it |
 | **58 µs** | from an agent's question to a signed receipt, at the median, with policy and log entry included |
@@ -341,6 +342,11 @@ filings, 2.7 million holdings, and a thousand clients asking what they own
 once every fund is looked through. On an Apple M2 laptop laicai answers
 the median client in 0.28 ms, and all four engines agree to the cent.
 
+Some funds own each other: in 24 of the last 28 quarters, a few do.
+laicai [solves for what each holds in the end](docs/BENCHMARKS.md#funds-that-hold-each-other)
+exactly. The whole quarter takes it 125 ms on four shared cores, SciPy
+160 ms, DuckDB 345 ms, SQLite 3.7 s and PostgreSQL 7.0 s.
+
 <p align="center">
   <img src="docs/bench/real-ask.svg" alt="Time for one client's ten largest issuers, looked through every fund: laicai 0.28 ms, SQLite 2.3 ms, DuckDB 4.9 ms, PostgreSQL 9.4 ms" width="720">
 </p>
@@ -413,10 +419,9 @@ Those are times for the book alone, which is how `laicai balance` answers.
 `laicai serve` waits for every account, and with an archive it also holds its
 signed log to the digest the log keeps of itself, 0.2 seconds for 200,000
 answers. SQLite without an index needs half the space that `--history` does,
-and has no quick way to a statement then. In the last measurement DuckDB
-flattened the whole fund market in 0.80 seconds and laicai in 1.30; laicai
-has since become six times as fast at it on an invented market of that
-size, and the real one has not been run again. All of it, with intervals,
+and has no quick way to a statement then. Given one core each, SciPy looks
+through the fund market about 6% sooner than laicai, which wins by using
+all four. All of it, with intervals,
 how each engine was set up and what none of these numbers mean, is in
 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md). `scripts/real/bench.sh` and
 `scripts/race/run.py` rerun the comparisons.

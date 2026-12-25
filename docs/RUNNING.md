@@ -284,6 +284,41 @@ the old price. A price is not checked against the one before it or
 against the calendar, so a slip in a year stands until a file gives that
 same day the right price.
 
+## What funds hold
+
+A fund's `holds` in the office file is what it held on the day the file
+is `as_of`. When it files anew, drop the filing into the same directory:
+a first line that names the four columns, and a line for each thing a
+fund holds, with its share of the fund.
+
+```text
+date;fund;isin;weight
+2026-12-31;DE000EUF1003;IE00WQETF011;0,50
+2026-12-31;DE000EUF1003;DE000ALP0012;0,25
+```
+
+The lines for a fund are all it holds from then on, and what they leave
+out of the whole is reported as unmapped. The date is the day the fund
+held this. A filing for a later day replaces one for an earlier day,
+whichever file comes first; a second one for the same day corrects the
+first. A file is taken whole or not at all. Only the funds it changes,
+and the funds that hold those, are looked through again. As with prices,
+the filings are in the log, and a restart has them.
+
+Funds may hold each other. What each of them holds in the end is then
+solved for, and answers that went through them name them under
+`funds_holding_each_other`. What cannot be looked through is funds that
+hold nothing but each other: a file that would leave such a ring is
+refused, and so is an office file that has one, with their names. A file
+refused for that is not tried again; if two funds' filings only make
+sense together, put them in one file. An office file that is `as_of` a
+later day than a logged filing is newer than it. If you change
+the office file so that it and the logged filings together leave funds
+holding nothing but each other, the server does not start and names them.
+Take the change back, or, if a filing is what is wrong, start without one
+of those funds in the office file, file the correction, and put the fund
+back.
+
 The directory is trusted here too. Whoever can write a file there can
 say what a security is worth.
 

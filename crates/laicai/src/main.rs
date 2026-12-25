@@ -544,7 +544,9 @@ impl Disk {
         gateway.set_time(now());
         let resumed = restart(gateway, setup, bytes, storage, history, adopt).map_err(|e| {
             let path = match e {
-                RestartError::Log(_) | RestartError::JournalMissing { .. } => log,
+                RestartError::Log(_)
+                | RestartError::Filings(_)
+                | RestartError::JournalMissing { .. } => log,
                 RestartError::Journal(_) | RestartError::OtherBooks(_) => books,
                 RestartError::History(_) => past,
             };

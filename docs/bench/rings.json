@@ -1,0 +1,291 @@
+{
+ "machine": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores",
+  "os": "Linux 6.18.44-fc-v5705",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+ },
+ "races": {
+  "2025q2": {
+   "DuckDB": {
+    "median_ns": 345154677,
+    "p_holm": 0.00034640282318300895,
+    "times": 2.75,
+    "times_high": 3.23,
+    "times_low": 2.25,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "median_ns": 7013080356,
+    "p_holm": 0.00034640282318300895,
+    "times": 55.91,
+    "times_high": 62.93,
+    "times_low": 52.45,
+    "way": "funds"
+   },
+   "SQLite": {
+    "median_ns": 3697595124,
+    "p_holm": 0.00034640282318300895,
+    "times": 29.48,
+    "times_high": 32.87,
+    "times_low": 27.71,
+    "way": "funds"
+   },
+   "SciPy": {
+    "median_ns": 160495370,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.28,
+    "times_high": 1.43,
+    "times_low": 1.21,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 125445785
+   }
+  },
+  "2026q3": {
+   "DuckDB": {
+    "median_ns": 312392569,
+    "p_holm": 0.00034640282318300895,
+    "times": 2.93,
+    "times_high": 3.31,
+    "times_low": 2.53,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "median_ns": 6518888256,
+    "p_holm": 0.00034640282318300895,
+    "times": 61.19,
+    "times_high": 64.34,
+    "times_low": 57.71,
+    "way": "funds"
+   },
+   "SQLite": {
+    "median_ns": 3397837344,
+    "p_holm": 0.00034640282318300895,
+    "times": 31.89,
+    "times_high": 33.33,
+    "times_low": 29.88,
+    "way": "funds"
+   },
+   "SciPy": {
+    "median_ns": 150455622,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.41,
+    "times_high": 1.55,
+    "times_low": 1.32,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 106538902
+   }
+  },
+  "ring-10": {
+   "DuckDB": {
+    "median_ns": 324601094,
+    "p_holm": 0.00034640282318300895,
+    "times": 2.68,
+    "times_high": 2.82,
+    "times_low": 2.5,
+    "way": "funds"
+   },
+   "PostgreSQL": {
+    "median_ns": 7254474987,
+    "p_holm": 0.00034640282318300895,
+    "times": 59.81,
+    "times_high": 62.05,
+    "times_low": 57.09,
+    "way": "funds"
+   },
+   "SQLite": {
+    "median_ns": 4141292128,
+    "p_holm": 0.00034640282318300895,
+    "times": 34.14,
+    "times_high": 35.35,
+    "times_low": 32.66,
+    "way": "funds"
+   },
+   "SciPy": {
+    "median_ns": 160474599,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.32,
+    "times_high": 1.4,
+    "times_low": 1.25,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 121286938
+   }
+  },
+  "ring-100": {
+   "DuckDB": {
+    "median_ns": 808812313,
+    "p_holm": 0.00034640282318300895,
+    "times": 3.08,
+    "times_high": 3.35,
+    "times_low": 2.71,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "median_ns": 22382000700,
+    "p_holm": 0.00034640282318300895,
+    "times": 85.12,
+    "times_high": 88.31,
+    "times_low": 79.29,
+    "way": "funds"
+   },
+   "SQLite": {
+    "over_s": 60
+   },
+   "SciPy": {
+    "median_ns": 311279958,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.18,
+    "times_high": 1.32,
+    "times_low": 1.12,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 262932762
+   }
+  },
+  "ring-2": {
+   "DuckDB": {
+    "median_ns": 334416586,
+    "p_holm": 0.00034640282318300895,
+    "times": 2.63,
+    "times_high": 2.89,
+    "times_low": 2.32,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "median_ns": 7123520402,
+    "p_holm": 0.00034640282318300895,
+    "times": 55.99,
+    "times_high": 61.51,
+    "times_low": 53.21,
+    "way": "funds"
+   },
+   "SQLite": {
+    "median_ns": 3681449031,
+    "p_holm": 0.00034640282318300895,
+    "times": 28.94,
+    "times_high": 30.78,
+    "times_low": 27.59,
+    "way": "funds"
+   },
+   "SciPy": {
+    "median_ns": 165900606,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.3,
+    "times_high": 1.38,
+    "times_low": 1.23,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 127222074
+   }
+  },
+  "ring-3": {
+   "DuckDB": {
+    "median_ns": 355830136,
+    "p_holm": 0.00034640282318300895,
+    "times": 2.69,
+    "times_high": 2.99,
+    "times_low": 2.31,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "median_ns": 7254277317,
+    "p_holm": 0.00034640282318300895,
+    "times": 54.86,
+    "times_high": 62.68,
+    "times_low": 49.14,
+    "way": "funds"
+   },
+   "SQLite": {
+    "median_ns": 3834135742,
+    "p_holm": 0.00034640282318300895,
+    "times": 28.99,
+    "times_high": 33.74,
+    "times_low": 26.18,
+    "way": "funds"
+   },
+   "SciPy": {
+    "median_ns": 162179652,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.23,
+    "times_high": 1.44,
+    "times_low": 1.11,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 132244189
+   }
+  },
+  "ring-30": {
+   "DuckDB": {
+    "median_ns": 413724741,
+    "p_holm": 0.00034640282318300895,
+    "times": 2.62,
+    "times_high": 2.84,
+    "times_low": 2.27,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "median_ns": 10318821054,
+    "p_holm": 0.00034640282318300895,
+    "times": 65.43,
+    "times_high": 71.17,
+    "times_low": 62.51,
+    "way": "funds"
+   },
+   "SQLite": {
+    "over_s": 60
+   },
+   "SciPy": {
+    "median_ns": 191752123,
+    "p_holm": 0.0006495052934681418,
+    "times": 1.22,
+    "times_high": 1.31,
+    "times_low": 1.13,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 157711726
+   }
+  },
+  "ring-300": {
+   "DuckDB": {
+    "median_ns": 3012629782,
+    "p_holm": 0.00034640282318300895,
+    "times": 3.92,
+    "times_high": 4.23,
+    "times_low": 3.54,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "over_s": 60
+   },
+   "SQLite": {
+    "over_s": 60
+   },
+   "SciPy": {
+    "median_ns": 946680906,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.23,
+    "times_high": 1.25,
+    "times_low": 1.2,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 768818472
+   }
+  }
+ },
+ "versions": {
+  "DuckDB": "2.0.1",
+  "PostgreSQL": "16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+  "SQLite": "3.55.0",
+  "SciPy": "1.18.1"
+ }
+}

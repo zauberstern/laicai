@@ -1,4 +1,5 @@
-//! The folder the banks' files and files of prices are put in.
+//! The folder the banks' files, files of prices and files of what funds
+//! hold are put in.
 //!
 //! `serve --inbox <dir>` looks there before every request: one listing
 //! of the folder and one `stat` of each file in it, so it is a folder to
@@ -103,6 +104,13 @@ impl Inbox {
                 priced.added + priced.corrected,
                 priced.corrected,
                 priced.unknown
+            ),
+            Ok(Taken::Filings(filed)) if filed.new => eprintln!(
+                "laicai: inbox: {name}: funds that hold something else now: {}, funds looked through again: {}; funds that have said something for a later day: {}; lines for funds or securities the office does not have: {}",
+                filed.funds, filed.again, filed.outdated, filed.unknown
+            ),
+            Ok(Taken::Filings(_)) => eprintln!(
+                "laicai: inbox: {name}: the same as a file already filed, or refused before"
             ),
             Ok(_) => eprintln!("laicai: inbox: {name}: the same as a file already filed"),
             Err(why) => eprintln!("laicai: inbox: {name}: {why}"),
