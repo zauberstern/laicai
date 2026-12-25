@@ -91,6 +91,9 @@ to help without being trusted.
   book whose waiting orders are reservations in the ledger, so a restart
   reads the market back from the journal alone
   ([`laicai-market`](crates/laicai-market)).
+- **Anyone training agents to trade** can take the market as a training
+  ground: recorded days, real queues, fees, and scores that are money in
+  a book, from Python ([`extensions/gym`](extensions/gym)).
 - **Teams building a client portal or a white-label dashboard** get a
   backend whose every figure is an integer and arrives with a receipt.
 - **Compliance and audit** can take the log alone: a record of what
@@ -346,6 +349,14 @@ the same work either: lobster and orderbook-rs only match, and
 transfer of every trade into a double-entry book and keeps it. It was
 level with `exchange-core` on this flow until an order that trades
 [stopped being held before it pays](docs/decisions/0038-an-order-that-trades-pays-directly.md).
+
+It holds up when the trading crowds into a few contracts, too. On
+Hyperliquid's perpetuals five contracts of about 185 are over half of a
+day. Threads now take whichever queue is longest, up to 65,536 orders at
+a time, and four real days, 26.9 million orders, settle **1.5 times** as
+fast as before. That took laicai from behind `exchange-core` to
+[1.09 times its pace](docs/BENCHMARKS.md#when-a-few-instruments-are-most-of-the-day),
+ahead on three days and level on the largest.
 
 **What an agent waits for.** Asking what a client is worth, from JSON in
 to signed receipt out, takes 58 µs at the median and 114 µs on the worst

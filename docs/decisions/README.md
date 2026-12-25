@@ -46,3 +46,4 @@ superseded by a new page, never edited into agreeing with the present.
 | [0040](0040-records-as-tables.md) | The records are tables in DuckDB, read where they lie, by a crate outside the workspace |
 | [0041](0041-what-is-kept-is-a-copy.md) | What is kept of a client's days is a copy, brought forward by what a change touches |
 | [0043](0043-the-longest-queue-goes-to-the-first-free-thread.md) | The longest queue goes to the first free thread |
+| [0044](0044-agents-train-in-the-real-book.md) | Agents train among the orders of a recorded day, in the market's own book |

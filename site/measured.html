@@ -74,6 +74,14 @@
   </div>
 </section>
 
+<section>
+  <div class="narrow">
+    <h2>When everyone wants the same five contracts</h2>
+    <p>Polymarket's trading is spread over thousands of markets. On <a href="https://huggingface.co/datasets/Hydromancer/hyperliquid-reservoir">Hyperliquid's perpetuals</a> five contracts of about 185 are over half of a day, and laicai used to lose there: contracts were dealt out to threads by number, and one thread could end up with two fifths of the work. Now whichever thread is free takes the longest queue, up to 65,536 orders at a time. Over four real days, 26.9 million orders, that settles them 1.5 times as fast as before and 1.09 times as fast as exchange-core (1.03 to 1.13), ahead on three days and level on the largest.</p>
+    <p>Who does the work leaves no trace. With one thread or many, each contract's journal is the same to the byte. <a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md#when-a-few-instruments-are-most-of-the-day">The tables</a>.</p>
+  </div>
+</section>
+
 <section class="lost">
   <div class="narrow">
     <h2>Where the market loses</h2>
@@ -175,7 +183,7 @@ scripts/race-market/run.py days/*.ops --out wide.jsonl &amp;&amp; scripts/race-m
 
 <footer>
   <img src="assets/brand/mark-256.png" width="40" height="40" alt="">
-  <p>© 2026 Kartik (<a href="https://github.com/zauberstern">zauberstern</a>). Licensed under the <a href="https://github.com/zauberstern/laicai/blob/main/LICENSE">Apache License 2.0</a>. Data: SEC Form N-PORT (public domain); trades from Polymarket-v1 by TimeSeventeen (CC BY-NC 4.0), none of them reproduced here.</p>
+  <p>© 2026 Kartik (<a href="https://github.com/zauberstern">zauberstern</a>). Licensed under the <a href="https://github.com/zauberstern/laicai/blob/main/LICENSE">Apache License 2.0</a>. Data: SEC Form N-PORT (public domain); trades from Polymarket-v1 by TimeSeventeen (CC BY-NC 4.0) and from hyperliquid-reservoir by Hydromancer (CC BY 4.0), none of them reproduced here.</p>
 </footer>
 
 </body>
