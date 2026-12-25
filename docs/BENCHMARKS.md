@@ -897,6 +897,62 @@ The dataset is licensed for use that is not commercial (CC BY-NC 4.0).
 None of it is in this repository, and a wallet is a number here and its
 address is written nowhere.
 
+### When a few instruments are most of the day
+
+Polymarket's days are spread over thousands of markets. Hyperliquid's
+own perpetuals are not: of about 185 contracts, five are over half of a
+day. Four of its days, each the record of fills turned into orders as
+above (`Hydromancer/hyperliquid-reservoir`, CC BY 4.0, 26.9 million
+orders in all), are a race four writers lost while instrument `i` went to
+writer `i mod 4`, which gave one writer up to 42% of the orders.
+
+Now the orders waiting are taken as a round, sorted by instrument, and
+the longest pile goes to the first free thread
+([0043](decisions/0043-the-longest-queue-goes-to-the-first-free-thread.md)).
+The clock takes in the sorting. Five rounds of the race with the first
+thrown away, the engines in turn, and every engine agreed on every trade:
+
+| median seconds | 2025-11, 7.4M | 2026-01, 5.4M | 2026-03, 4.1M | 2026-12, 10.0M | all four |
+|---|---|---|---|---|---|
+| laicai, four threads, 65,536 a round | 2.96 | 2.03 | 1.66 | 4.40 | 11.05 |
+| exchange-core, its default configuration | 3.29 | 2.48 | 1.89 | 4.40 | 12.06 |
+| laicai, four threads, 16,384 a round | 3.33 | 2.25 | 1.79 | 4.81 | 12.18 |
+| exchange-core, configured for latency | 3.58 | 3.22 | 2.68 | 4.93 | 14.40 |
+| laicai, four writers, dealt out by number | 4.99 | 2.50 | 2.55 | 6.42 | 16.46 |
+
+| times as fast as, all four days | 65,536 a round | 16,384 a round |
+|---|---|---|
+| laicai, dealt out by number | 1.49 (1.42 to 1.63) | 1.35 (1.29 to 1.49) |
+| exchange-core, its default configuration | 1.09 (1.03 to 1.13) | 0.99 (0.94 to 1.03) |
+| exchange-core, configured for latency | 1.30 (1.19 to 1.39) | 1.18 (1.08 to 1.26) |
+
+The intervals are from 10,000 resamples of the four kept runs of each
+engine and day, so they speak for these four days and this machine and
+not for days in general.
+
+**Read the two columns together.** A longer round is faster and its first
+order waits longer for its answer. `exchange-core` keeps up to 16,384
+orders in flight in its default configuration, 2,048 when configured for
+latency and 65,536 for throughput, which wants more cores than there are
+here. With as many in hand as the default, laicai is level with it and
+not ahead. On the largest day it is level with the longer round too.
+
+The same race with the hot code of
+[pull request 23](https://github.com/zauberstern/laicai/pull/23) merged
+in, seven rounds with the first thrown away: 1.17 times the default
+configuration (1.12 to 1.23) at 65,536 a round and 1.06 (1.01 to 1.11) at
+16,384.
+
+One correction to the client: the clock for laicai with shared-out
+instruments used to run on while each thread gave its books back to the
+machine, a few hundredths of the time, and now stops when the last order
+is done, as it does for `exchange-core`. The tables further up were
+measured before that and are a little hard on laicai's settled market.
+
+The measurements are in
+[`bench/race-market-floor.jsonl`](bench/race-market-floor.jsonl) and
+[`bench/race-market-floor-0042.jsonl`](bench/race-market-floor-0042.jsonl).
+
 ## What these numbers are not
 
 - **Two small machines.** A laptop, and for the race a shared virtual

@@ -234,7 +234,8 @@ Nine crates, each named for what it does in that picture, a tenth,
 `laicai-proof`, that stands outside it to check the result, and an
 eleventh, `laicai-market`, that lets traders in one venue buy and sell
 against the same book (`laicai market --venue examples/venue.json
---journal <path> --orders examples/venue-orders.jsonl --book`). The file
+--journal <path> --orders examples/venue-orders.jsonl --book`, with
+`--venue` and `--journal` again for each further instrument). The file
 opens in [draw.io](https://www.drawio.com) if you would like to move
 the furniture.
 
