@@ -336,6 +336,17 @@ class Detection:
                 rows.append({"data": self.name, "side": side, "arm": best["arm"], "setting": best["setting"],
                              "seed": seed, "ap": average_precision_score(y, says), "f1": f1(says >= threshold, y)})
                 print(rows[-1], flush=True)
+        # AMLworld ends its last days with a few hundred payments, most of them laundering, which no bank
+        # has and which are easy. What decides is all of it; beside that, the same without those days.
+        day = hours // 24
+        days, payments = np.unique(day, return_counts=True)
+        for thin, kept in ((False, np.ones(len(y), bool)), (True, np.isin(day, days[payments >= 10_000]))):
+            rows += self.compare({k: [flag[kept] for flag in v] for k, v in said.items()}, y[kept], hours[kept], thin)
+        with open(WORK / "test.jsonl", "a") as out:
+            out.writelines(json.dumps(row) + "\n" for row in rows)
+
+    def compare(self, said, y, hours, without_thin_days):
+        """How far the sides' F1 are apart, and between what bounds."""
         # Hours are drawn again and not payments: laundering comes in groups that belong together.
         _, hour = np.unique(hours, return_inverse=True)
         count = hour.max() + 1
@@ -348,17 +359,17 @@ class Detection:
             hits, flagged = parts[side][:, 0] @ weights.T, parts[side][:, 1] @ weights.T
             return (2 * hits / (flagged + real @ weights.T)).mean(0)
 
+        rows, whole = [], np.ones((1, count))
         for side, other in (("laicai", "snap"), ("laicai", "snap1"), ("laicai", "raw"), ("snap", "raw")):
             apart = scores(side, drawn) - scores(other, drawn)
             # 95% together for the two datasets.
             low, high = np.quantile(apart, [0.0125, 0.9875])
-            whole = np.ones((1, count))
-            row = {"data": self.name, "f1_of": side, "less_f1_of": other,
-                   "difference": float((scores(side, whole) - scores(other, whole))[0]), "low": low, "high": high}
-            rows.append(row)
-            print(row, flush=True)
-        with open(WORK / "test.jsonl", "a") as out:
-            out.writelines(json.dumps(row) + "\n" for row in rows)
+            f1_of, f1_other = float(scores(side, whole)[0]), float(scores(other, whole)[0])
+            rows.append({"data": self.name, "f1_of": side, "less_f1_of": other, "f1": f1_of, "other_f1": f1_other,
+                         "difference": f1_of - f1_other, "low": float(low), "high": float(high),
+                         "without_thin_days": without_thin_days})
+            print(rows[-1], flush=True)
+        return rows
 
 
 def f1(flagged, y):
