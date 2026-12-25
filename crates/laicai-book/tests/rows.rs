@@ -14,6 +14,15 @@ use laicai_core::{AccountId, CellId, TransferId};
 /// More than a book has before it keeps its tables for many.
 const ACCOUNTS: u64 = 700;
 
+/// Rounds of a history that outgrows the first blocks and the first index:
+/// some 20,000 transfers, of which it takes more than 5,120.
+const ROUNDS: u64 = 3000;
+
+/// Accounts with even and odd numbers keep different things.
+fn ledger(account: u64) -> Ledger {
+    Ledger(7 + u32::try_from(account % 2).unwrap())
+}
+
 struct Rng(u64);
 
 impl Rng {
@@ -102,13 +111,13 @@ fn batch(rng: &mut Rng, last: &mut u64, open: &[Transfer]) -> Vec<Transfer> {
         .map(|at| {
             *last += 1;
             let debit = 1 + rng.below(ACCOUNTS);
-            let credit = 1 + (debit + rng.below(ACCOUNTS - 1)) % ACCOUNTS;
+            let credit = 1 + (debit + 1 + 2 * rng.below(ACCOUNTS / 2 - 1)) % ACCOUNTS;
             let mut t = Transfer::new(
                 TransferId(u128::from(*last) << (rng.below(2) * 64)),
                 AccountId(u128::from(debit)),
                 AccountId(u128::from(credit)),
                 rng.any_size(),
-                Ledger(7),
+                ledger(debit),
                 20_260_101 + u32::try_from(rng.below(28)).unwrap(),
             );
             t.code = u16::try_from(rng.below(1 << 16)).unwrap();
@@ -162,7 +171,7 @@ fn every_field_of_a_transfer_comes_back() {
         let mut paged = PagedBook::open(Arc::new(MemDisk::default()), sizes)
             .unwrap()
             .book;
-        let account = |n| Account::new(AccountId(u128::from(n)), CellId(1), Ledger(7), 1);
+        let account = |n| Account::new(AccountId(u128::from(n)), CellId(1), ledger(n), 1);
         let opening = Command::CreateAccounts {
             now: 1,
             accounts: (1..=ACCOUNTS).map(account).collect(),
@@ -170,7 +179,7 @@ fn every_field_of_a_transfer_comes_back() {
         assert_eq!(plain.execute(&opening), Reply::default());
         paged.execute(&opening).unwrap();
         let (mut last, mut failed) = (0, 0);
-        for round in 0..600 {
+        for round in 0..ROUNDS {
             let now = plain.clock() + rng.below(20);
             let transfers = batch(&mut rng, &mut last, &told.open());
             let command = Command::CreateTransfers { now, transfers };
@@ -194,6 +203,7 @@ fn every_field_of_a_transfer_comes_back() {
             }
         }
         assert!(failed > 100, "chains were to fail, and {failed} did");
+        assert!(told.transfers.len() > 5120, "it was to outgrow them");
         assert!(paged.memory().transfer(TransferId(1)).is_none(), "it paged");
 
         assert!(plain.postings().eq(told.postings.iter().copied()));

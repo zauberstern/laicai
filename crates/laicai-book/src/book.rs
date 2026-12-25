@@ -618,7 +618,7 @@ impl Book {
             Kind::Move
         };
         let parties = [debit, credit].map(narrow);
-        self.recent.enter(hash, stored, kind, parties, before);
+        self.recent.enter(hash, &stored, kind, parties, before);
         Ok(())
     }
 
@@ -705,7 +705,7 @@ impl Book {
             self.expiries.remove(&key);
         }
         self.recent
-            .enter(hash, stored, kind, [narrow(at); 2], before);
+            .enter(hash, &stored, kind, [narrow(at); 2], before);
         Ok(())
     }
 
@@ -895,7 +895,7 @@ impl Book {
         for t in open {
             let party = |id| narrow(book.accounts.place(id).expect("the reservation has them"));
             let parties = [t.debit, t.credit].map(party);
-            book.recent.hold(t, parties);
+            book.recent.hold(&t, parties);
         }
         book
     }
@@ -932,7 +932,7 @@ impl Book {
         let mut open: Vec<_> = segment.open(&self.accounts).collect();
         open.sort_unstable_by_key(|(t, _)| t.id);
         for (t, parties) in &open {
-            self.recent.hold(t.clone(), *parties);
+            self.recent.hold(t, *parties);
         }
         let open = open.into_iter().map(|(t, _)| t).collect();
         self.frozen = Some(Frozen {

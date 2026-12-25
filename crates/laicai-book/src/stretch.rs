@@ -8,8 +8,8 @@
 //! again, so what a trade costs is mostly how many cache lines it dirties.
 //!
 //! So a transfer is kept as a [`Row`] of 64 bytes that names its accounts by
-//! the numbers of their rows, and the few that do not fit in one are kept
-//! whole beside them. Whoever asks is given the whole thing, put together
+//! the numbers of their rows. One that has more to say, such as a
+//! reservation that lapses, has a second line for it. Whoever asks is given the whole thing, put together
 //! again ([`Segment::settled_at`], [`Segment::movement`]).
 
 use laicai_core::{AccountId, TransferId};
@@ -82,8 +82,8 @@ pub(crate) struct Row {
     /// the movement before it is (one more than the place; zero for none).
     /// With the head each account keeps, this reads one account's past
     /// without reading everyone's. For any other transfer, the caller's
-    /// reference, lower half first. If it is kept whole, its
-    /// place among those.
+    /// reference, lower half first. If there is a second
+    /// line, its place among those.
     more: [u64; 2],
     amount: u64,
     timestamp: u64,
@@ -104,18 +104,25 @@ enum Form {
     Row,
     /// The same, and it was linked to the next in its batch.
     Linked,
-    /// It did not fit, and is kept whole.
-    Whole,
+    /// There is a second line, and the amount and the link are there.
+    Two,
 }
 
 const _: () = assert!(size_of::<Row>() == 64);
 
-/// A transfer that does not fit in a [`Row`], and what came before it.
-#[derive(Clone, Debug)]
-struct Whole {
-    transfer: Transfer,
+/// The second line of a transfer that does not fit in a [`Row`].
+#[derive(Clone, Copy, Debug)]
+#[repr(align(64))]
+struct Rest {
+    amount: u128,
+    user_data: u128,
+    /// As in [`Row::more`].
     before: [u64; 2],
+    timeout: u64,
+    linked: bool,
 }
+
+const _: () = assert!(size_of::<Rest>() == 64);
 
 /// What is needed of a transfer to put it back as it was before.
 pub(crate) struct Taken {
@@ -131,7 +138,7 @@ pub(crate) struct Taken {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Segment {
     rows: Rows<Row>,
-    whole: Rows<Whole>,
+    rests: Rows<Rest>,
     index: Index,
     /// No id entered in a lane is greater than this says. Ids handed out in
     /// turn are above it while new, and need not be looked for. A stretch
@@ -230,7 +237,7 @@ impl Segment {
     pub(crate) fn enter(
         &mut self,
         hash: Hash,
-        transfer: Transfer,
+        transfer: &Transfer,
         kind: Kind,
         parties: [u32; 2],
         before: [u64; 2],
@@ -276,15 +283,22 @@ impl Segment {
             },
         };
         if amount.is_none() || !fits {
-            row.form = Form::Whole;
-            row.more = [self.whole.push(Whole { transfer, before }) as u64, 0];
+            let rest = Rest {
+                amount: transfer.amount,
+                user_data: transfer.user_data,
+                before,
+                timeout: transfer.timeout,
+                linked: transfer.flags.linked,
+            };
+            row.form = Form::Two;
+            row.more = [self.rests.push(rest) as u64, 0];
         }
         self.rows.push(row);
         self.index.insert(hash, at);
     }
 
     /// Takes over a reservation that is still open.
-    pub(crate) fn hold(&mut self, t: Transfer, parties: [u32; 2]) {
+    pub(crate) fn hold(&mut self, t: &Transfer, parties: [u32; 2]) {
         self.held += 1;
         let open = Kind::Hold(PendingState::Open);
         self.enter(self.hash(t.id), t, open, parties, [0; 2]);
@@ -311,8 +325,8 @@ impl Segment {
         if row.kind.moves() {
             self.history.pop();
         }
-        if row.form == Form::Whole {
-            self.whole.pop();
+        if row.form == Form::Two {
+            self.rests.pop();
         }
         if let Some(spelled) = &mut self.spelled {
             spelled.pop();
@@ -322,15 +336,15 @@ impl Segment {
         taken
     }
 
-    fn kept(&self, row: &Row) -> Option<&Whole> {
-        (row.form == Form::Whole).then(|| {
+    fn rest(&self, row: &Row) -> Option<&Rest> {
+        (row.form == Form::Two).then(|| {
             let at = usize::try_from(row.more[0]).expect("it is a place in memory");
-            &self.whole[at]
+            &self.rests[at]
         })
     }
 
     fn before(&self, row: &Row) -> [u64; 2] {
-        self.kept(row).map_or(row.more, |whole| whole.before)
+        self.rest(row).map_or(row.more, |rest| rest.before)
     }
 
     /// The rows of the accounts a transfer is between.
@@ -353,8 +367,7 @@ impl Segment {
 
     pub(crate) fn amount(&self, at: usize) -> u128 {
         let row = &self.rows[at];
-        self.kept(row)
-            .map_or(row.amount.into(), |whole| whole.transfer.amount)
+        self.rest(row).map_or(row.amount.into(), |rest| rest.amount)
     }
 
     /// The accounts a transfer is between, in a stretch that is to go to the
@@ -382,7 +395,8 @@ impl Segment {
 
     /// When a reservation lapses, if it is one that does.
     pub(crate) fn due(&self, at: usize) -> Option<(u64, TransferId)> {
-        due(&self.kept(&self.rows[at])?.transfer)
+        let row = &self.rows[at];
+        lapses(row.id, row.timestamp, self.rest(row)?.timeout)
     }
 
     /// A transfer as it was entered, and how it stands.
@@ -392,38 +406,40 @@ impl Segment {
             Kind::Hold(state) => Some(state),
             _ => None,
         };
-        if let Some(Whole { transfer, .. }) = self.kept(row) {
-            let transfer = transfer.clone();
-            return Settled { transfer, state };
-        }
         let Parties {
             debit,
             credit,
             ledger,
         } = self.spelled(at, names);
-        let user_data = if row.kind.moves() {
-            0
-        } else {
-            u128::from(row.more[1]) << 64 | u128::from(row.more[0])
-        };
+        let rest = self.rest(row).copied().unwrap_or(Rest {
+            amount: row.amount.into(),
+            user_data: if row.kind.moves() {
+                0
+            } else {
+                u128::from(row.more[1]) << 64 | u128::from(row.more[0])
+            },
+            before: [0; 2],
+            timeout: 0,
+            linked: row.form == Form::Linked,
+        });
         let ends = row.kind.ends().then(|| self.rows[wide(row.parties[0])].id);
         let transfer = Transfer {
             id: row.id,
             debit,
             credit,
-            amount: row.amount.into(),
+            amount: rest.amount,
             pending_id: ends,
             ledger,
             code: row.code,
             flags: TransferFlags {
-                linked: row.form == Form::Linked,
+                linked: rest.linked,
                 pending: state.is_some(),
                 post_pending: row.kind == Kind::Post,
                 void_pending: row.kind == Kind::Void,
             },
-            timeout: 0,
+            timeout: rest.timeout,
             effective: row.effective,
-            user_data,
+            user_data: rest.user_data,
             timestamp: row.timestamp,
         };
         Settled { transfer, state }
@@ -484,7 +500,11 @@ impl Segment {
 
 /// When a reservation lapses, if it does.
 pub(crate) fn due(t: &Transfer) -> Option<(u64, TransferId)> {
-    (t.timeout > 0).then(|| (t.timestamp.saturating_add(t.timeout), t.id))
+    lapses(t.id, t.timestamp, t.timeout)
+}
+
+fn lapses(id: TransferId, from: u64, timeout: u64) -> Option<(u64, TransferId)> {
+    (timeout > 0).then(|| (from.saturating_add(timeout), id))
 }
 
 fn halves(wide: u128) -> [u64; 2] {
