@@ -35,7 +35,7 @@ record.
 Being careful with money is supposed to cost speed. It turned out not to.
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 18 times IBM's Snap ML; A client, through every fund, 8.2 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy." width="720"></a>
+  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 18 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy." width="720"></a>
 </p>
 
 Real payments, real filings, real order flow, the best open engine we could
@@ -228,8 +228,8 @@ same, and on 267 of the 268. Nobody wrote to a disk in this one.
 
 **Funds inside funds.** What does a client own once every fund they hold is
 opened up, and the funds inside it? On a quarter of the SEC's real filings,
-2.7 million holdings, laicai answers the median client 8 times sooner than
-SQLite, 17 times sooner than DuckDB and 33 times sooner than PostgreSQL, to
+2.7 million holdings, laicai answers the median client 4.9 times sooner than
+SQLite, 29 times sooner than DuckDB and 47 times sooner than PostgreSQL, to
 the cent. Some funds own each other, in 24 of the last 28 quarters; laicai
 [solves for what each holds in the
 end](docs/BENCHMARKS.md#funds-that-hold-each-other), and a second program

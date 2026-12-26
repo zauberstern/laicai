@@ -44,34 +44,31 @@ and forty of them.
 hold most of, looking through every fund to the bottom. It is the
 question a portal asks when a client opens it.
 
-**The answer.** laicai takes 0.28 ms for the median client. SQLite takes
-8 times as long, DuckDB 17 times, PostgreSQL 33 times. All four return
+**The answer.** laicai takes 0.49 ms for the median client, on four shared
+cores in the cloud. SQLite takes 4.9 times as long, DuckDB 29 times,
+PostgreSQL 47 times. On the laptop, with an earlier build, it was 0.28 ms and
+8, 17 and 33 times. All four return
 the same ten issuers with the same amounts for every client; the widest
 gap on any line is one cent, which is the databases' floating point.
 
-![Flattening the quarter](bench/real-flatten.svg)
+**The round laicai used to lose.** Before any client can be asked about,
+"fund holds fund holds company" has to become "fund holds company". On the
+laptop DuckDB did the whole quarter in 0.80 s and laicai in 1.30 s, on one
+core of eight. laicai now goes through the graph a level at a time on every
+core, with the same result to the bit ([decision
+0032](decisions/0032-where-laicai-still-lost.md)), and takes 0.12 s.
 
-**The round laicai loses.** Before any client can be asked about, "fund
-holds fund holds company" has to become "fund holds company". DuckDB
-does the whole quarter in 0.80 s and laicai in 1.30 s. DuckDB uses eight
-cores and floating point for it. laicai uses one core, keeps every
-weight an integer, shares the rounding out so that each fund's lines sum
-to exactly one, refuses a fund that holds itself and fingerprints the
-result. It was 1.86 s the first time this was run, and a third of that
-went on the day; there is more to find.
-
-Some of it has been found since ([decision
-0032](decisions/0032-where-laicai-still-lost.md)). laicai now goes through
-the graph a level at a time on every core, with the same result to the bit.
-The table below is still the old build's, on the laptop. Raced again on the
-same filings on four shared cores, laicai takes 129 ms and DuckDB 341 ms:
-see [Funds that hold each other](#funds-that-hold-each-other).
+Do not quote the ×13 in the table's last row. There each database writes the result
+into an indexed table for the questions that follow, by one plain recursive
+query. Given the best of several ways to do it, and nothing to write, DuckDB
+takes 341 ms, which is 2.6 times laicai: that race is [the next
+section](#funds-that-hold-each-other).
 
 | | laicai | DuckDB | SQLite | PostgreSQL |
 |---|---:|---:|---:|---:|
-| One client, median | 282 µs | 4.87 ms · ×17.30 (16.86 to 17.58) | 2.30 ms · ×8.17 (8.06 to 8.22) | 9.40 ms · ×33.40 (32.43 to 34.03) |
-| One client, 99th percentile | 1.05 ms | 7.17 ms · ×6.86 (5.72 to 8.69) | 8.76 ms · ×8.37 (8.26 to 8.59) | 36.1 ms · ×34.51 (33.66 to 35.80) |
-| Flatten the quarter | 1.30 s | 802 ms · ×0.62 (0.60 to 0.72) | 9.83 s · ×7.55 (7.30 to 7.65) | 14.8 s · ×11.34 (11.03 to 11.57) |
+| One client, median | 489 µs | 14.3 ms · ×29.19 (23.34 to 31.54) | 2.39 ms · ×4.89 (3.95 to 7.01) | 23.2 ms · ×47.35 (37.73 to 52.21) |
+| One client, 99th percentile | 2.02 ms | 19.2 ms · ×9.48 (8.11 to 10.83) | 9.26 ms · ×4.57 (3.81 to 6.63) | 88.4 ms · ×43.69 (37.17 to 50.26) |
+| Flatten the quarter, into a table | 124 ms | 1.63 s · ×13.11 (11.59 to 13.86) | 11.3 s · ×91.24 (72.74 to 110.92) | 25.1 s · ×202.51 (175.43 to 220.98) |
 
 Medians over ten measured rounds. A ratio is the other engine's time over
 laicai's, with the 95% interval of that ratio from ten thousand bootstrap
@@ -92,8 +89,8 @@ would have been thrown out.
 **Not claimed.** These are not wealth platforms, which are closed and
 publish nothing that can be rerun; they are the open engines such
 platforms are built on. They are general and laicai is not: a database
-that did only this could do it as fast. And the machine was a laptop in
-use, which the intervals are honest about and the levels are not.
+that did only this could do it as fast. And the machine was shared,
+which the intervals are honest about and the levels are not.
 
 **What the filings found.** Two funds in the quarter own each other.
 This page used to say that no finite look-through exists for that. It was

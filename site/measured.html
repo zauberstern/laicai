@@ -70,10 +70,10 @@
   <div class="narrow">
   <h2>The question a client asks</h2>
   <p>In the second quarter of 2025, American funds told the SEC what they held: 12,921 funds, 2.69 million holdings, 654,440 issuers, and 18,055 places where one fund holds another. A thousand invented clients each hold between five and forty of those real funds. Each asks: which ten companies do I own most of, once you look through all of it?</p>
-  <p>laicai answers the median client in 0.28&nbsp;ms. SQLite takes 8 times as long, DuckDB 17 times and PostgreSQL 33 times. The slowest client in a hundred waits 1.0&nbsp;ms for laicai and between 7 and 36&nbsp;ms for the others. All four give the same ten issuers and the same amounts, to the cent, for every client.</p>
+  <p>laicai answers the median client in 0.49&nbsp;ms. SQLite takes 4.9 times as long, DuckDB 29 times and PostgreSQL 47 times. The slowest client in a hundred waits 2.0&nbsp;ms for laicai and between 9 and 88&nbsp;ms for the others. All four give the same ten issuers and the same amounts, to the cent, for every client.</p>
   </div>
   <figure>
-    <img src="bench/real-ask.svg" width="720" height="320" alt="Time for one client's ten largest issuers, looked through every fund. laicai 0.28 milliseconds at the median; SQLite 2.3; DuckDB 4.9; PostgreSQL 9.4.">
+    <img src="bench/real-ask.svg" width="720" height="320" alt="Time for one client's ten largest issuers, looked through every fund. laicai 0.49 milliseconds at the median; SQLite 2.4; DuckDB 14; PostgreSQL 23.">
   </figure>
 </section>
 
@@ -139,9 +139,8 @@
       <tr><th></th><th>laicai</th><th>DuckDB</th><th><img src="assets/logos/sqlite.svg" alt="">SQLite</th><th>PostgreSQL</th></tr>
     </thead>
     <tbody>
-      <tr><th scope="row">One client, median</th><td>282 µs<small>280 µs to 286 µs</small></td><td>4.87 ms<small>4.76 ms to 4.95 ms</small><small>×17.30 (16.86 to 17.58)</small></td><td>2.30 ms<small>2.30 ms to 2.31 ms</small><small>×8.17 (8.06 to 8.22)</small></td><td>9.40 ms<small>9.14 ms to 9.58 ms</small><small>×33.40 (32.43 to 34.03)</small></td></tr>
-      <tr><th scope="row">One client, 99th percentile</th><td>1.05 ms<small>1.02 ms to 1.06 ms</small></td><td>7.17 ms<small>6.00 ms to 9.07 ms</small><small>×6.86 (5.72 to 8.69)</small></td><td>8.76 ms<small>8.67 ms to 8.82 ms</small><small>×8.37 (8.26 to 8.59)</small></td><td>36.1 ms<small>34.9 ms to 37.4 ms</small><small>×34.51 (33.66 to 35.80)</small></td></tr>
-      <tr><th scope="row">Flatten the quarter<small>before the rerun above</small></th><td>1.30 s<small>1.30 s to 1.32 s</small></td><td>802 ms<small>777 ms to 940 ms</small><small>×0.62 (0.60 to 0.72)</small></td><td>9.83 s<small>9.56 s to 9.95 s</small><small>×7.55 (7.30 to 7.65)</small></td><td>14.8 s<small>14.5 s to 15.0 s</small><small>×11.34 (11.03 to 11.57)</small></td></tr>
+      <tr><th scope="row">One client, median</th><td>489 µs<small>454 µs to 602 µs</small></td><td>14.3 ms<small>13.5 ms to 14.4 ms</small><small>×29.19 (23.34 to 31.54)</small></td><td>2.39 ms<small>2.28 ms to 3.36 ms</small><small>×4.89 (3.95 to 7.01)</small></td><td>23.2 ms<small>21.8 ms to 24.5 ms</small><small>×47.35 (37.73 to 52.21)</small></td></tr>
+      <tr><th scope="row">One client, 99th percentile</th><td>2.02 ms<small>1.83 ms to 2.36 ms</small></td><td>19.2 ms<small>18.4 ms to 20.6 ms</small><small>×9.48 (8.11 to 10.83)</small></td><td>9.26 ms<small>8.62 ms to 13.1 ms</small><small>×4.57 (3.81 to 6.63)</small></td><td>88.4 ms<small>81.5 ms to 95.8 ms</small><small>×43.69 (37.17 to 50.26)</small></td></tr>
     </tbody>
   </table>
   </div>
@@ -177,7 +176,7 @@
   </ul>
   <h2>What these numbers are not</h2>
   <ul>
-    <li>They are one laptop, an Apple M2, with its owner's other programs open, and for the race a shared virtual machine with four cores whose disk acknowledges a small write in 83&nbsp;µs. It does so because a sync there stops at the virtual disk and does not empty the cache behind it. That is the same for every engine and flatters them all. The intervals are honest about that; the levels would move on a server.</li>
+    <li>They are shared virtual machines with four cores, and in the race between ledgers the disk acknowledges a small write in 83&nbsp;µs. It does so because a sync there stops at the virtual disk and does not empty the cache behind it. That is the same for every engine and flatters them all. The intervals are honest about that; the levels would move on a server.</li>
     <li>They are not laicai against wealth platforms. Those are closed, and nobody publishes a number that can be rerun. These are the open engines such platforms are built on.</li>
     <li>The databases are general and laicai is not. A database that did only this would do it as fast. What laicai adds is that the arithmetic is exact and the checks are not optional.</li>
     <li>The clients are invented. The funds and the payments are not. Only totals of the payments are kept, no address and no transfer.</li>

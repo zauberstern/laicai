@@ -16,116 +16,116 @@
   },
   "ask_median": {
    "DuckDB": {
-    "high_ns": 4948812,
-    "low_ns": 4763052,
-    "median_ns": 4869937,
+    "high_ns": 14442278,
+    "low_ns": 13513765,
+    "median_ns": 14278222,
     "p": 1.082508822446903e-05,
     "rounds": 10,
-    "times_high": 17.58,
-    "times_laicai": 17.3,
-    "times_low": 16.86
+    "times_high": 31.54,
+    "times_laicai": 29.19,
+    "times_low": 23.34
    },
    "PostgreSQL": {
-    "high_ns": 9576416,
-    "low_ns": 9144833,
-    "median_ns": 9403104,
+    "high_ns": 24508868,
+    "low_ns": 21778834,
+    "median_ns": 23161456,
     "p": 1.082508822446903e-05,
     "rounds": 10,
-    "times_high": 34.03,
-    "times_laicai": 33.4,
-    "times_low": 32.43
+    "times_high": 52.21,
+    "times_laicai": 47.35,
+    "times_low": 37.73
    },
    "SQLite": {
-    "high_ns": 2313104,
-    "low_ns": 2297271,
-    "median_ns": 2301000,
+    "high_ns": 3361570,
+    "low_ns": 2284739,
+    "median_ns": 2392715,
     "p": 1.082508822446903e-05,
     "rounds": 10,
-    "times_high": 8.22,
-    "times_laicai": 8.17,
-    "times_low": 8.06
+    "times_high": 7.01,
+    "times_laicai": 4.89,
+    "times_low": 3.95
    },
    "laicai": {
-    "high_ns": 285667,
-    "low_ns": 280458,
-    "median_ns": 281542,
+    "high_ns": 602078,
+    "low_ns": 453768,
+    "median_ns": 489180,
     "rounds": 10
    }
   },
   "ask_p99": {
    "DuckDB": {
-    "high_ns": 9066854,
-    "low_ns": 6001584,
-    "median_ns": 7174646,
+    "high_ns": 20589157,
+    "low_ns": 18381049,
+    "median_ns": 19190858,
     "p": 1.082508822446903e-05,
     "rounds": 10,
-    "times_high": 8.69,
-    "times_laicai": 6.86,
-    "times_low": 5.72
+    "times_high": 10.83,
+    "times_laicai": 9.48,
+    "times_low": 8.11
    },
    "PostgreSQL": {
-    "high_ns": 37442521,
-    "low_ns": 34859562,
-    "median_ns": 36091771,
+    "high_ns": 95815203,
+    "low_ns": 81520415,
+    "median_ns": 88432168,
     "p": 1.082508822446903e-05,
     "rounds": 10,
-    "times_high": 35.8,
-    "times_laicai": 34.51,
-    "times_low": 33.66
+    "times_high": 50.26,
+    "times_laicai": 43.69,
+    "times_low": 37.17
    },
    "SQLite": {
-    "high_ns": 8818875,
-    "low_ns": 8667666,
-    "median_ns": 8756874,
+    "high_ns": 13143040,
+    "low_ns": 8616936,
+    "median_ns": 9259618,
     "p": 1.082508822446903e-05,
     "rounds": 10,
-    "times_high": 8.59,
-    "times_laicai": 8.37,
-    "times_low": 8.26
+    "times_high": 6.63,
+    "times_laicai": 4.57,
+    "times_low": 3.81
    },
    "laicai": {
-    "high_ns": 1055604,
-    "low_ns": 1021438,
-    "median_ns": 1045938,
+    "high_ns": 2362941,
+    "low_ns": 1833338,
+    "median_ns": 2024186,
     "rounds": 10
    }
   },
   "data": "SEC Form N-PORT, 2025 Q2, long USD holdings",
   "flatten": {
    "DuckDB": {
-    "high_ns": 940458479,
-    "low_ns": 777492521,
-    "median_ns": 802176229,
+    "high_ns": 1681602550,
+    "low_ns": 1595067141,
+    "median_ns": 1625359048,
     "p": 1.082508822446903e-05,
     "rounds": 10,
-    "times_high": 0.72,
-    "times_laicai": 0.62,
-    "times_low": 0.6
+    "times_high": 13.86,
+    "times_laicai": 13.11,
+    "times_low": 11.59
    },
    "PostgreSQL": {
-    "high_ns": 15037274750,
-    "low_ns": 14469547709,
-    "median_ns": 14766601625,
+    "high_ns": 26809340713,
+    "low_ns": 23333849735,
+    "median_ns": 25106103906,
     "p": 1.082508822446903e-05,
     "rounds": 10,
-    "times_high": 11.57,
-    "times_laicai": 11.34,
-    "times_low": 11.03
+    "times_high": 220.98,
+    "times_laicai": 202.51,
+    "times_low": 175.43
    },
    "SQLite": {
-    "high_ns": 9947384292,
-    "low_ns": 9556845292,
-    "median_ns": 9827455125,
+    "high_ns": 13692266131,
+    "low_ns": 9432916839,
+    "median_ns": 11311482790,
     "p": 1.082508822446903e-05,
     "rounds": 10,
-    "times_high": 7.65,
-    "times_laicai": 7.55,
-    "times_low": 7.3
+    "times_high": 110.92,
+    "times_laicai": 91.24,
+    "times_low": 72.74
    },
    "laicai": {
-    "high_ns": 1316921937,
-    "low_ns": 1298514896,
-    "median_ns": 1301794375,
+    "high_ns": 138746002,
+    "low_ns": 118058828,
+    "median_ns": 123976492,
     "rounds": 10
    }
   },
@@ -140,13 +140,13 @@
   },
   "versions": {
    "DuckDB": "2.0.1",
-   "PostgreSQL": "18.7 (Homebrew)",
-   "SQLite": "3.54.1"
+   "PostgreSQL": "16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+   "SQLite": "3.55.0"
   }
  },
  "machine": {
-  "cpu": "Apple M2",
-  "os": "Darwin 27.2.0",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores",
+  "os": "Linux 6.18.44-fc-v5705",
   "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
  }
 }
