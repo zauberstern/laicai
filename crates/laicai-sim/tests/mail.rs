@@ -137,6 +137,41 @@ fn a_notice_that_came_in_is_read_booked_and_never_shown() {
 }
 
 #[test]
+fn a_french_notice_is_booked_and_one_with_two_candidates_is_refused() {
+    let french = "Dividende Beispiel AG DE000EXAMPL1, 10 Stk x 3,00 EUR, montant brut 30,00 EUR, \
+        retenue à la source 7,91 EUR, date de valeur 15.05.2026";
+    let twice = "Dividende Beispiel AG DE000EXAMPL1, montant brut 30,00 EUR 31,00 EUR";
+    let documents = json!([
+        { "date": "2026-05-15", "text": french },
+        { "date": "2026-05-16", "text": twice },
+    ]);
+    let mut g = gateway(&file(&json!([]), &documents), &mut Vec::new());
+    let listed = ask(&mut g, Tool::Transactions, &json!({}))["documents"].clone();
+    let refused = json!({ "document": listed[0]["document"] });
+    assert!(g.call(Tool::ReadDocument, &refused).is_err());
+    let plan = json!({
+        "steps": [
+            { "name": "notice", "tool": "read_document",
+              "arguments": { "document": listed[1]["document"] } },
+            { "name": "booking", "tool": "propose_booking", "arguments": {
+                "id": 1,
+                "reading": { "$from": "notice", "at": "/reading" },
+                "evidence": { "$from": "notice", "at": "/evidence" },
+            } },
+        ],
+        "return": ["booking"],
+    });
+    let booking = ask(&mut g, Tool::RunPlan, &plan)["results"][0]["data"].clone();
+    assert_eq!(booking["status"], "reserved", "{booking}");
+    let ben = Actor::Human {
+        id: "ben".into(),
+        cells: vec![HAUS],
+    };
+    g.decide(1, &ben, true, true).unwrap();
+    assert_eq!(ask(&mut g, Tool::Nav, &json!({}))["cash"], "572.09");
+}
+
+#[test]
 fn lines_added_to_the_statement_are_booked_at_the_next_start() {
     let mut journal = Vec::new();
     let mut lines = statement();

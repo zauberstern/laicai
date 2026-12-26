@@ -32,20 +32,31 @@ const LABELLED: u8 = 95;
 const REACH: usize = 16;
 
 /// The words that announce each field, lower case.
-const GROSS: [&str; 4] = ["brutto", "bruttobetrag", "gross amount", "gross"];
-const WITHHELD: [&str; 5] = [
+const GROSS: [&str; 6] = [
+    "brutto",
+    "bruttobetrag",
+    "gross amount",
+    "gross",
+    "montant brut",
+    "brut",
+];
+const WITHHELD: [&str; 7] = [
     "kapest/soli",
     "kapest",
     "quellensteuer",
     "withholding tax",
     "tax withheld",
+    "retenue à la source",
+    "impôt retenu",
 ];
-const EFFECTIVE: [&str; 5] = [
+const EFFECTIVE: [&str; 7] = [
     "valuta",
     "zahltag",
     "value date",
     "payment date",
     "pay date",
+    "date de valeur",
+    "date de paiement",
 ];
 const DIVIDEND: [&str; 2] = ["dividende", "dividend"];
 const CALL: [&str; 5] = [
@@ -419,6 +430,25 @@ mod tests {
         ];
         assert_eq!(fields(german), all);
         assert_eq!(fields(english), all);
+    }
+
+    #[test]
+    fn a_french_notice_is_read_and_two_candidates_are_still_refused() {
+        let french = "Dividende Rheinwerk AG DE000RHW0017, montant brut 330,00 EUR, retenue à la source 87,04 EUR, date de valeur 16.05.2025";
+        assert_eq!(
+            fields(french),
+            [
+                ("isin", "DE000RHW0017".to_owned()),
+                ("effective", "2025-05-16".to_owned()),
+                ("gross", "330.00".to_owned()),
+                ("withheld", "87.04".to_owned()),
+            ]
+        );
+        assert_eq!(
+            fields("Dividende montant brut 330,00 EUR, montant brut 340,00 EUR"),
+            []
+        );
+        assert_eq!(fields("Dividende brut 330 EUR 340 EUR"), []);
     }
 
     #[test]
