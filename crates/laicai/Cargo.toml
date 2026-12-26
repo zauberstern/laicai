@@ -26,3 +26,10 @@ serde_json.workspace = true
 
 [lints]
 workspace = true
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }{ archive-suffix }"
+pkg-fmt = "bin"
+
+[package.metadata.binstall.signing]
+algorithm = "github-attestations"

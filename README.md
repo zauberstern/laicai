@@ -102,6 +102,8 @@ claude mcp add laicai -- laicai serve --demo-keys \
     --token "$(laicai token --demo-keys --cell 1)"
 ```
 
+Without a compiler, `cargo binstall laicai` installs the released binary and checks its GitHub attestation.
+
 Any MCP client works. Ask it what the client is worth, or to book the
 dividend. [`docs/RUNNING.md`](docs/RUNNING.md) has the way to production:
 your own keys, HTTP, company login, your own policy, the review queue,
