@@ -25,6 +25,7 @@ import pathlib
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 
 import duckdb
@@ -32,8 +33,10 @@ import psycopg
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 PORT = 54329
-# Postgres will not start under a locale the machine cannot name.
-PLAIN = dict(os.environ, LC_ALL="C")
+# Postgres will not start under a locale the machine cannot name, nor as root.
+PLAIN = {"env": dict(os.environ, LC_ALL="C"), "check": True, "capture_output": True}
+if os.geteuid() == 0:
+    PLAIN["user"] = "postgres"
 
 FLATTEN = """
 create table leaf as
@@ -123,20 +126,18 @@ class Postgres:
     name = "PostgreSQL"
 
     def __init__(self, directory):
-        self.data = directory / "pg"
-        if not self.data.exists():
-            subprocess.run(["initdb", "-D", self.data, "-A", "trust", "-U", "bench", "--locale=C", "--encoding=UTF8"], check=True, capture_output=True, env=PLAIN)
+        self.home = tempfile.TemporaryDirectory(prefix="real-pg-")
+        home = pathlib.Path(self.home.name)
+        if "user" in PLAIN:
+            subprocess.run(["chown", PLAIN["user"], home], check=True)
+        self.data = home / "data"
+        subprocess.run(["initdb", "-D", self.data, "-A", "trust", "-U", "bench", "--locale=C", "--encoding=UTF8"], **PLAIN)
         options = (
-            f"-p {PORT} -k {directory} -c listen_addresses='' -c shared_buffers=2GB "
+            f"-p {PORT} -k {home} -c listen_addresses='' -c shared_buffers=2GB "
             "-c work_mem=1GB -c maintenance_work_mem=1GB -c max_wal_size=8GB"
         )
-        subprocess.run(
-            ["pg_ctl", "-D", self.data, "-o", options, "-l", directory / "pg.log", "-w", "start"],
-            check=True,
-            capture_output=True,
-            env=PLAIN,
-        )
-        self.db = psycopg.connect(host=str(directory), port=PORT, user="bench", dbname="postgres", autocommit=True)
+        subprocess.run(["pg_ctl", "-D", self.data, "-o", options, "-l", home / "log", "-w", "start"], **PLAIN)
+        self.db = psycopg.connect(host=str(home), port=PORT, user="bench", dbname="postgres", autocommit=True)
         self.db.execute("drop table if exists edge, holding, leaf")
         self.db.execute("create unlogged table edge (fund integer, kind text, child integer, ppb bigint)")
         self.db.execute("create unlogged table holding (client integer, fund integer, cents bigint)")
@@ -161,7 +162,7 @@ class Postgres:
 
     def close(self):
         self.db.close()
-        subprocess.run(["pg_ctl", "-D", self.data, "-m", "fast", "-w", "stop"], check=True, capture_output=True)
+        subprocess.run(["pg_ctl", "-D", self.data, "-m", "fast", "-w", "stop"], **PLAIN)
 
 
 def laicai(directory):

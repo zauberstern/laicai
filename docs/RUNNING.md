@@ -24,7 +24,7 @@ into it could sign themselves a capability for anything. To try things out
 in one window, leave all four variables unset and add `--demo-keys` to each
 command; those keys are public. `laicai <command> --help` says what a
 command takes, and a flag it does not know is refused. Any MCP client works;
-the [README](../README.md#plugging-in-an-agent) lists the tools.
+the [README](../README.md#ninety-seconds) lists the tools.
 
 ## Many agents
 

@@ -45,10 +45,10 @@
 <main>
 
 <dl class="figures score">
-  <div><dt>TigerBeetle's pace, on real payments</dt><dd>4×</dd></div>
-  <div><dt>to a balance after a crash, ten million payments in</dt><dd>0.9&nbsp;ms</dd></div>
-  <div><dt>from question to signed receipt</dt><dd>58&nbsp;µs</dd></div>
-  <div><dt>promises broken in 1.2 million simulated calls</dt><dd>0</dd></div>
+  <div><dt>TigerBeetle's pace, on real payments</dt><dd>4.6×</dd></div>
+  <div><dt>days and sessions of real trading ahead of exchange-core</dt><dd>267<small>/268</small></dd></div>
+  <div><dt>from question to signed receipt</dt><dd>64&nbsp;µs</dd></div>
+  <div><dt>promises broken in 6.2 million simulated calls</dt><dd>0</dd></div>
 </dl>
 
 <section class="tuesday">
@@ -74,13 +74,51 @@ nothing moved</pre>
 <section class="measured" aria-labelledby="measured-heading">
   <div class="narrow">
     <h2 id="measured-heading">Careful, and still first</h2>
-    <p>Being careful with money is supposed to cost speed. So we raced the book that holds it, on up to ten million real stablecoin payments. It beat TigerBeetle and PostgreSQL in all 171 comparisons, and SQLite in 72 of 81.</p>
+    <p>Being careful with money is supposed to cost speed. So we raced every part that has a rival against the best open engine we could find in its field, on real payments, real filings and real trades, and held them all to the same answers wherever a question has one.</p>
+  </div>
+  <div class="company">
+    <h3>Raced against</h3>
+    <ul>
+      <li><img src="assets/logos/tigerbeetle.svg" alt="">TigerBeetle</li>
+      <li>PostgreSQL</li>
+      <li><img src="assets/logos/sqlite.svg" alt="">SQLite</li>
+      <li>DuckDB</li>
+      <li><img src="assets/logos/scipy.svg" alt="">SciPy</li>
+      <li>exchange-core</li>
+      <li>OR-tools</li>
+      <li>LEMON</li>
+      <li>lobster</li>
+      <li>orderbook-rs</li>
+      <li>Snap&nbsp;ML</li>
+      <li>JaxMARL&#8209;HFT</li>
+    </ul>
+    <h3>On data from</h3>
+    <ul>
+      <li><img src="assets/logos/polymarket.svg" alt="">Polymarket</li>
+      <li><img src="assets/logos/hyperliquid.svg" alt="">Hyperliquid™</li>
+      <li>Kalshi</li>
+      <li><img src="assets/logos/ethereum.svg" alt="">Ethereum</li>
+      <li>SEC filings</li>
+      <li><img src="assets/logos/xrp.svg" alt="">XRP Ledger</li>
+      <li><img src="assets/logos/huggingface.svg" alt="">Hugging Face</li>
+      <li>BIS</li>
+      <li><img class="word" src="assets/logos/zenodo.svg" alt="Zenodo"></li>
+      <li>AWS Open Data</li>
+      <li>IBM AMLworld</li>
+      <li>Elliptic</li>
+    </ul>
+  </div>
+  <figure>
+    <img src="bench/glance.svg" width="720" height="446" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy.">
+  </figure>
+  <div class="narrow">
+    <h3>Ten million payments, each on the disk</h3>
     <p>The coins below move as fast as the engines did. Nobody may say "done" until the payments are on the disk.</p>
   </div>
   <figure>
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="bench/race-real-lap-still.svg">
-      <img src="bench/race-real-lap.svg" width="720" height="460" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,528,020; TigerBeetle 373,289; PostgreSQL 224,267; SQLite 219,803.">
+      <img src="bench/race-real-lap.svg" width="720" height="460" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,333,327, TigerBeetle 292,351, SQLite 219,871, PostgreSQL 216,468.">
     </picture>
   </figure>
   <div class="narrow">
@@ -90,37 +128,39 @@ nothing moved</pre>
   <figure>
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="bench/race-real-kill-still.svg">
-      <img src="bench/race-real-kill.svg" width="720" height="400" alt="The wait after a kill, in real time. laicai behind a socket: one balance after 2.3 milliseconds, all after 0.24 seconds. SQLite: 1.4 and 8 milliseconds. PostgreSQL: 14 seconds. TigerBeetle: 22 seconds.">
+      <img src="bench/race-real-kill.svg" width="720" height="400" alt="The wait after a kill, in real time. laicai behind a socket: one balance after 2.6 milliseconds, 2,197 of them after 0.28 seconds. SQLite: 1.3 and 7.8 milliseconds. PostgreSQL: 15 seconds. TigerBeetle: 24 seconds.">
     </picture>
   </figure>
   <div class="narrow">
-    <p>Here laicai's book sits behind a small server made for the race. Inside your own program, as SQLite runs, it has the balance after 0.9 milliseconds and SQLite after 1.4. <code>laicai serve</code> waits for every account before it answers. TigerBeetle's wait varies: an earlier run with twenty million payments had it back after 3.2 seconds.</p>
-    <h3>All 252 comparisons</h3>
-    <p>Batches large and small, the longest pauses, account statements and the first balance after a kill. Point at a dot to see what it was.</p>
+    <h3>An exchange that keeps its own books</h3>
+    <p>Most exchanges have an order book in memory and a ledger beside it, and spend their crashes proving that the two agree. In laicai an order that waits <em>is</em> a reservation in the ledger, and a trade is written down in double entry before anyone hears of it. It should be slower for that. On six records of real trading, 424 million orders (sent as they stand in one record, rebuilt from the trades in five) and everybody in memory, it was 1.5 to 2.2 times as fast as exchange-core, and ahead on 267 of 268 days and sessions.</p>
   </div>
   <figure>
-    <object type="image/svg+xml" data="bench/race-real-all.svg" width="720" height="382" aria-label="252 comparisons, one dot each. laicai was faster in 243, level in 1 and slower in 8. All nine are the first balance after a kill, against SQLite. In the middle comparison it was 10 times as fast."></object>
+    <img src="bench/race-market-six.svg" width="720" height="420" alt="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid™, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid™, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next.">
   </figure>
-  <div class="narrow">
-    <p>The dots on the left are real too. SQLite is mostly first with one account after a crash if laicai runs as a server or keeps all its history in memory, and it is always first to have every account back: 8 milliseconds against a quarter of a second. And they were not doing the same work: TigerBeetle is built to keep copies on several machines and ran here with one, and laicai's signed log was not in the race.</p>
-    <h3>Funds inside funds</h3>
-    <p>Asked which companies a client owns inside their funds, over a quarter of the SEC's real filings, laicai answers 8 times sooner than SQLite, 17 than DuckDB and 33 than PostgreSQL. All four agree to the cent.</p>
-    <p>Some of those funds own each other, so a path through them never ends. laicai solves for what each one holds, exactly, and still looks through every fund in the quarter 1.3 times as fast as SciPy and 2.8 times as fast as DuckDB. A second program worked out all 199 million lines of 28 quarters again, and none was different.</p>
-    <h3>A market on the same book</h3>
-    <p>And then we let people trade on it. In laicai's market an order that waits is a reservation in the book and nothing else, so every trade is written down in double entry and kept. Over the busiest day of every month Polymarket's first exchange has had, 55.6 million orders, it settles them twice as fast as exchange-core, which keeps balances and no history, and is ahead on every one of the 71 days. The order book on its own is 13 times lobster. On five more records of Kalshi, Hyperliquid and Polymarket, 368 million orders, the order book is never less than 12 times the next; the settled market, before we last made it faster, was 1.4 times exchange-core on Hyperliquid's real orders, 1.25 on Polymarket's second exchange, and no better than level with it on the other three.</p>
-  </div>
-  <figure>
-    <img src="bench/race-market-v1.svg" width="720" height="388" alt="Orders a second over 55.6 million orders from 71 days. Matching only: laicai's order book 10.7 million; lobster 833 thousand; orderbook-rs 416 thousand. Matching and settling every trade: laicai with four threads 2.5 million; exchange-core 1.2 million; exchange-core configured for latency 1.0 million; laicai with one thread 1.0 million.">
-  </figure>
-  <div class="narrow">
-    <p>The last line of that chart is ours as well. On a single core the settled market is still behind exchange-core, by a seventh over all the days and by more on the largest, and we would rather you saw it here.</p>
-    <p>On four cores it also keeps its feet when everyone crowds into the same few contracts. Over four real days of Hyperliquid, 26.9 million orders, it now settles them 1.5 times as fast as it used to, and <a href="measured.html">just ahead of exchange-core</a>.</p>
-    <p>Agents can practise there too. On recorded markets, with no graphics card, one trains 21 times as fast as on JaxMARL-HFT, which is built for graphics cards and has not been raced on one. What the agents learned, and what they did not, <a href="measured.html#gym">is written down</a>.</p>
-  </div>
-  <p class="narrow after"><a href="measured.html">Every figure, the method, and the rounds it loses</a></p>
+  <p class="narrow after"><a href="measured.html">Every figure, its method, and the rounds we lost</a></p>
+  <p class="narrow marks">Names and marks belong to their owners, none of whom has endorsed this.</p>
 </section>
 
 <img class="rule" src="assets/art/rule.svg" alt="">
+
+<section class="ledger box" aria-labelledby="box">
+  <h2 id="box" class="narrow">What is in the box</h2>
+  <p class="narrow">Each of these is usually a product with a sales team. Here each is a crate, a command or an extension under an open licence, and they share one set of books.</p>
+  <table>
+    <thead><tr><th scope="col">You get</th><th scope="col">Which does</th></tr></thead>
+    <tbody>
+      <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">A ledger</a></td><td>Double entry, two-phase transfers, a journal that survives the power going out</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-wire">An agent gateway</a></td><td>Fifteen tools, signed capabilities, a policy a compliance officer can read, people who approve, a receipt for every answer</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-lens">Look-through</a></td><td>What a client owns inside their funds' funds, exactly, also where funds own each other</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-market">An exchange</a></td><td>An order book with nothing to reconcile after a crash</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/RUNNING.md#debts-that-run-in-loops">A clearing house</a></td><td>Debts that run in circles are cancelled, with a proof that no more could be</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-seal">A notary</a></td><td>A log an auditor can check years later with one public key</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md#shapes-in-payments-beside-ibms">A payment watch</a></td><td>Loops, fan-outs and gatherings, shown to the person who approves and never to the agent</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/extensions/gym">A training ground</a></td><td>Agents learn to trade on recorded days, in the real order book, from Python</td></tr>
+    </tbody>
+  </table>
+</section>
 
 <section class="ledger" aria-labelledby="promises">
   <h2 id="promises" class="narrow">What it promises, and what holds each promise</h2>
@@ -145,9 +185,9 @@ nothing moved</pre>
   <h2>Why you might believe it</h2>
   <p>The whole system is a function of a seed. A simulator drives it through honest questions, invented figures, misread dividends, poisoned memos, careless reviewers, clocks that leap past every deadline, and a disk that tears and flips bits, and checks every promise after every step.</p>
   <dl class="figures">
-    <div><dt>seeds</dt><dd>1,000</dd></div>
-    <div><dt>tool calls</dt><dd>1,212,646</dd></div>
-    <div><dt>disk faults</dt><dd>18,475</dd></div>
+    <div><dt>seeds</dt><dd>5,000</dd></div>
+    <div><dt>tool calls</dt><dd>6,165,787</dd></div>
+    <div><dt>disk faults</dt><dd>85,964</dd></div>
     <div><dt>violations</dt><dd>0</dd></div>
   </dl>
   <p>Remove one accounting rule and the first seed fails. A failing seed replays exactly. Twenty-four attacks, from a poisoned memo to a notary keeping two histories, are mounted against a fresh gateway by one command, which prints what stopped each.</p>
@@ -171,7 +211,7 @@ nothing moved</pre>
     <tbody>
       <tr><td>You look after private wealth: many custodians, funds inside funds, holdings nobody prices</td><td>All of it, on <a href="sides.html">one page per client</a></td></tr>
       <tr><td>You are building a ledger</td><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">The book</a>, a double-entry engine that survives the power going out</td></tr>
-      <tr><td>You are building a client portal</td><td><a href="https://github.com/zauberstern/laicai#plugging-in-an-agent">Fifteen tools</a> whose every figure is exact and comes with a receipt</td></tr>
+      <tr><td>You are building a client portal</td><td><a href="https://github.com/zauberstern/laicai#ninety-seconds">Fifteen tools</a> whose every figure is exact and comes with a receipt</td></tr>
       <tr><td>You answer to a regulator, or are one</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">The audit guide</a>, which says where to attack it first</td></tr>
       <tr><td>You wire agents to other people's tools</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/RUNNING.md#other-vendors-servers">The proxy</a>, which hides a tool the day its description changes</td></tr>
     </tbody>
@@ -255,8 +295,15 @@ cd laicai
 cargo run --release -p laicai -- demo
 cargo run --release -p laicai -- sim --seeds 1000</code></pre>
   <p>Then read the <a href="https://github.com/zauberstern/laicai/tree/main/docs/concepts">concept guides</a>, short pieces on money without floats, two-phase transfers, look-through, receipts and sealed memos.</p>
-  <h2 id="join">Come and break it</h2>
-  <p>laicai is early. <a href="https://github.com/zauberstern/laicai/releases">0.1.0</a> is its first release, it runs as one process with one writer, and <a href="https://github.com/zauberstern/laicai#what-it-does-not-do-yet">what it does not do</a> is written down. The most useful thing you can bring is <a href="https://github.com/zauberstern/laicai/blob/main/CONTRIBUTING.md">a rule we forgot</a>, a number of ours you could not reproduce, or a made-up statement in a real bank's layout. If you keep books for other people and want to try it, <a href="https://github.com/zauberstern/laicai/discussions">say so</a>.</p>
+  <h2 id="join">Come and build it with us</h2>
+  <p>One command says within minutes whether you broke anything, a failing simulator seed replays exactly, and every promise has a name you can search for. Pick a door:</p>
+  <ul class="doors">
+    <li><strong>Bring a custodian.</strong> A made-up statement in a real bank's layout, and the code that reads it.</li>
+    <li><strong>Beat a number.</strong> Make an engine we raced faster, or ours. A judge says whether it holds.</li>
+    <li><strong>Add a screen.</strong> The review queue is an endpoint waiting for its front.</li>
+    <li><strong>Break a promise.</strong> <a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">Here is where we would start.</a></li>
+  </ul>
+  <p>The way in is <a href="https://github.com/zauberstern/laicai/blob/main/CONTRIBUTING.md">short</a>, and <a href="https://github.com/zauberstern/laicai#what-it-does-not-do-yet">what laicai does not do yet</a> is written down. If you keep books for other people and want to try it on a copy of yours, <a href="https://github.com/zauberstern/laicai/discussions">say so</a>.</p>
 </section>
 
 </main>

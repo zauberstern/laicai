@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 446" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="Beside the best open engine we found in each field. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy.">
+<rect width="720" height="446" rx="6" fill="#F6F3EC"/>
+<text x="24" y="32" font-size="18" font-weight="600" fill="#2B2724">Beside the best open engine we found in each field</text>
+<text x="24" y="53" font-size="12.5" fill="#6F6A63">Times as fast, all on the same kind of four-core machine. The method, the intervals and the losses are in BENCHMARKS.md.</text>
+<line x1="300.0" y1="84.0" x2="300.0" y2="412.0" stroke="#2B2724" stroke-width="1"/>
+<text x="300.0" y="430.0" font-size="12" fill="#6F6A63" text-anchor="middle">1×</text>
+<line x1="371.7" y1="84.0" x2="371.7" y2="412.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="371.7" y="430.0" font-size="12" fill="#6F6A63" text-anchor="middle">2×</text>
+<line x1="466.5" y1="84.0" x2="466.5" y2="412.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="466.5" y="430.0" font-size="12" fill="#6F6A63" text-anchor="middle">5×</text>
+<line x1="538.2" y1="84.0" x2="538.2" y2="412.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="538.2" y="430.0" font-size="12" fill="#6F6A63" text-anchor="middle">10×</text>
+<line x1="609.9" y1="84.0" x2="609.9" y2="412.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="609.9" y="430.0" font-size="12" fill="#6F6A63" text-anchor="middle">20×</text>
+<text x="300.0" y="77.0" font-size="11.5" font-style="italic" fill="#6F6A63" text-anchor="middle">the other engine</text>
+<text x="24" y="111.0" font-size="14" font-weight="600" fill="#2B2724">Matching orders</text>
+<text x="24" y="126.0" font-size="11.5" fill="#6F6A63">against lobster, orderbook-rs</text>
+
+<line x1="300.0" y1="112.0" x2="615.0" y2="112.0" stroke="#B8693F" stroke-width="7" stroke-linecap="butt"/>
+<circle cx="615.0" cy="112.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="629.0" y="117.0" font-size="16" font-weight="600" fill="#2B2724">21×</text>
+<text x="24" y="151.0" font-size="14" font-weight="600" fill="#2B2724">Training a trading agent</text>
+<text x="24" y="166.0" font-size="11.5" fill="#6F6A63">against JaxMARL-HFT, both without a GPU</text>
+
+<line x1="300.0" y1="152.0" x2="613.5" y2="152.0" stroke="#B8693F" stroke-width="7" stroke-linecap="butt"/>
+<circle cx="613.5" cy="152.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="627.5" y="157.0" font-size="16" font-weight="600" fill="#2B2724">20.7×</text>
+<text x="24" y="191.0" font-size="14" font-weight="600" fill="#2B2724">Loops and spreads in payments</text>
+<text x="24" y="206.0" font-size="11.5" fill="#6F6A63">against IBM's Snap ML</text>
+
+<line x1="300.0" y1="192.0" x2="573.0" y2="192.0" stroke="#B8693F" stroke-width="7" stroke-linecap="butt"/>
+<circle cx="573.0" cy="192.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="587.0" y="197.0" font-size="16" font-weight="600" fill="#2B2724">14×</text>
+<text x="24" y="231.0" font-size="14" font-weight="600" fill="#2B2724">A client, through every fund</text>
+<text x="24" y="246.0" font-size="11.5" fill="#6F6A63">against SQLite</text>
+<svg x="252.0" y="220.0" width="24" height="24" viewBox="0 0 128 128"><defs><linearGradient id="sqlite-sqlite-original-a" x1="-15.615" x2="-6.741" y1="-9.108" y2="-9.108" gradientTransform="rotate(90 -90.486 64.634) scale(9.2712)" gradientUnits="userSpaceOnUse"><stop stop-color="#95d7f4" offset="0"/><stop stop-color="#0f7fcc" offset=".92"/><stop stop-color="#0f7fcc" offset="1"/></linearGradient></defs><path d="M69.5 99.176c-.059-.73-.094-1.2-.094-1.2S67.2 83.087 64.57 78.642c-.414-.707.043-3.594 1.207-7.88.68 1.169 3.54 6.192 4.118 7.81.648 1.824.78 2.347.78 2.347s-1.57-8.082-4.144-12.797a162.286 162.286 0 012.004-6.265c.973 1.71 3.313 5.859 3.828 7.3.102.293.192.543.27.774.023-.137.05-.274.074-.414-.59-2.504-1.75-6.86-3.336-10.082 3.52-18.328 15.531-42.824 27.84-53.754H16.9c-5.387 0-9.789 4.406-9.789 9.789v88.57c0 5.383 4.406 9.789 9.79 9.789h52.897a118.657 118.657 0 01-.297-14.652" fill="#0b7fcc"/><path d="M65.777 70.762c.68 1.168 3.54 6.188 4.117 7.809.649 1.824.781 2.347.781 2.347s-1.57-8.082-4.144-12.797a164.535 164.535 0 012.004-6.27c.887 1.567 2.922 5.169 3.652 6.872l.082-.961c-.648-2.496-1.633-5.766-2.898-8.328 3.242-16.871 13.68-38.97 24.926-50.898H16.899a6.94 6.94 0 00-6.934 6.933v82.11c17.527-6.731 38.664-12.88 56.855-12.614-.672-2.605-1.441-4.96-2.25-6.324-.414-.707.043-3.597 1.207-7.879" fill="url(#sqlite-sqlite-original-a)"/><path d="M115.95 2.781c-5.5-4.906-12.164-2.933-18.734 2.899a44.347 44.347 0 00-2.914 2.859c-11.25 11.926-21.684 34.023-24.926 50.895 1.262 2.563 2.25 5.832 2.894 8.328.168.64.32 1.242.442 1.754.285 1.207.437 1.996.437 1.996s-.101-.383-.515-1.582c-.078-.23-.168-.484-.27-.773-.043-.125-.105-.274-.172-.434-.734-1.703-2.765-5.305-3.656-6.867-.762 2.25-1.437 4.36-2.004 6.265 2.578 4.715 4.149 12.797 4.149 12.797s-.137-.523-.782-2.347c-.578-1.621-3.441-6.64-4.117-7.809-1.164 4.281-1.625 7.172-1.207 7.88.809 1.362 1.574 3.722 2.25 6.323 1.524 5.867 2.586 13.012 2.586 13.012s.031.469.094 1.2a118.653 118.653 0 00.297 14.651c.504 6.11 1.453 11.363 2.664 14.172l.828-.449c-1.781-5.535-2.504-12.793-2.188-21.156.48-12.793 3.422-28.215 8.856-44.289 9.191-24.27 21.938-43.738 33.602-53.035-10.633 9.602-25.023 40.684-29.332 52.195-4.82 12.891-8.238 24.984-10.301 36.574 3.55-10.863 15.047-15.53 15.047-15.53s5.637-6.958 12.227-16.888c-3.95.903-10.43 2.442-12.598 3.352-3.2 1.344-4.067 1.8-4.067 1.8s10.371-6.312 19.27-9.171c12.234-19.27 25.562-46.648 12.141-58.621" fill="#003956"/></svg>
+<line x1="300.0" y1="232.0" x2="464.4" y2="232.0" stroke="#B8693F" stroke-width="7" stroke-linecap="butt"/>
+<circle cx="464.4" cy="232.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="478.4" y="237.0" font-size="16" font-weight="600" fill="#2B2724">4.9×</text>
+<text x="24" y="271.0" font-size="14" font-weight="600" fill="#2B2724">Posting payments, each on the disk</text>
+<text x="24" y="286.0" font-size="11.5" fill="#6F6A63">against TigerBeetle</text>
+<svg x="252.0" y="260.0" width="24" height="24" viewBox="0 0 128 128"><path d="M128 10.463c0 16.674-14.713 30.161-31.755 30.161h-14.1L73.319 97.39c-3.188 13.855-18.881 22.56-36.046 19.74l6.62-44.874C46.1 56.931 57.38 44.67 71.48 40.501H0c0-16.674 14.713-30.16 31.755-30.16H128Z"/></svg>
+<line x1="300.0" y1="272.0" x2="457.9" y2="272.0" stroke="#B8693F" stroke-width="7" stroke-linecap="butt"/>
+<circle cx="457.9" cy="272.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="471.9" y="277.0" font-size="16" font-weight="600" fill="#2B2724">4.6×</text>
+<text x="24" y="311.0" font-size="14" font-weight="600" fill="#2B2724">Cancelling debts that run in loops</text>
+<text x="24" y="326.0" font-size="11.5" fill="#6F6A63">against OR-tools, LEMON</text>
+
+<line x1="300.0" y1="312.0" x2="438.1" y2="312.0" stroke="#B8693F" stroke-width="7" stroke-linecap="butt"/>
+<circle cx="438.1" cy="312.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="452.1" y="317.0" font-size="16" font-weight="600" fill="#2B2724">3.8×</text>
+<text x="24" y="351.0" font-size="14" font-weight="600" fill="#2B2724">Matching orders and settling them</text>
+<text x="24" y="366.0" font-size="11.5" fill="#6F6A63">against exchange-core</text>
+
+<line x1="300.0" y1="352.0" x2="348.6" y2="352.0" stroke="#B8693F" stroke-width="7" stroke-linecap="butt"/>
+<circle cx="348.6" cy="352.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="362.6" y="357.0" font-size="16" font-weight="600" fill="#2B2724">1.6×</text>
+<text x="24" y="391.0" font-size="14" font-weight="600" fill="#2B2724">Every fund at once</text>
+<text x="24" y="406.0" font-size="11.5" fill="#6F6A63">against SciPy</text>
+<svg x="252.0" y="380.0" width="24" height="24" viewBox="0 0 24 24" fill="#0054A6"><path d="M15.697 13.496c-.784-1.072-1.982-1.519-3.694-1.88l-1.592-.375-1.201-.515c-.631-.446-1.17-1.634-1.017-2.681a3 3 0 0 1 3.386-2.526 2.962 2.962 0 0 1 1.962 1.155L15.35 9.05c1.033 1.33 2.195 1.727 3.459 1.098l.637-.27a.22.22 0 0 1 .278.087l.127.19a.311.311 0 0 0 .156.131.326.326 0 0 0 .33-.058l1.467-1.384c.257-.22.182-.422.182-.422l-.354-.806s-.097-.193-.431-.149l-1.968.181a.327.327 0 0 0-.27.411l.071.227c.014.047.014.1-.005.148a.219.219 0 0 1-.124.125l-.556.235c-.582.341-1.244.123-1.686-.417l-.505-.67-1.438-1.91a4.421 4.421 0 0 0-2.929-1.72C9.355 3.733 7.095 5.42 6.741 7.84c-.179 1.22.187 2.375.855 3.302.485.674 1.373 1.06 1.854 1.18l1.262.36 1.208.277c.166.04.634.155.91.255.256.092.845.31 1.324.701.572.582.875 1.413.746 2.284a2.744 2.744 0 0 1-4.897 1.255l-1.726-2.292a2.294 2.294 0 0 0-1.514-.89 2.31 2.31 0 0 0-1.708.439l-3.632 2.71A11.002 11.002 0 0 1 0 12C0 5.798 5.133.768 11.465.768c4.715 0 8.761 2.788 10.523 6.77l.581-.27.393-1.072.411.144-.353.96.98.337-.148.402-1.095-.382-.603.277c.5 1.262.778 2.632.778 4.066 0 6.203-5.135 11.232-11.467 11.232a11.526 11.526 0 0 1-9.26-4.61l3.721-2.788a.855.855 0 0 1 1.163.19l1.826 2.455a4.186 4.186 0 0 0 2.673 1.502c2.302.322 4.439-1.273 4.773-3.563a4.14 4.14 0 0 0-.664-2.922"/></svg>
+<line x1="300.0" y1="392.0" x2="327.1" y2="392.0" stroke="#B8693F" stroke-width="7" stroke-linecap="butt"/>
+<circle cx="327.1" cy="392.0" r="7" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="341.1" y="397.0" font-size="16" font-weight="600" fill="#2B2724">1.3×</text>
+</svg>

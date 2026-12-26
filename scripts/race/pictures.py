@@ -24,6 +24,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from bench_report import COPPER, GRID, INK, MUTED, OUT, SERIF, SURFACE, TEAL, W, duration  # noqa: E402
+from logos import mark  # noqa: E402
 
 STONE = "#8D8A84"
 WAYS = {
@@ -128,9 +129,9 @@ def everything(report):
 
     c.text(x(-2.2), base - 96, f"{count['slower']} lost, {'all' if restarts == len(lost) else restarts} to SQLite", fill=INK, anchor="middle", weight=600)
     c.text(x(-2.2), base - 74, "at the first balance after a kill", anchor="middle")
-    c.text(x(4.5), 128, "The middle dot:", anchor="end")
-    c.text(x(4.5), 150, spoken(middle), fill=INK, anchor="end", weight=600)
-    c.text(x(4.5), 186, f"{count['tie']} in grey {'is' if count['tie'] == 1 else 'are'} level", anchor="end")
+    c.text(x(4.5), 116, "The middle dot:", anchor="end")
+    c.text(x(4.5), 138, spoken(middle), fill=INK, anchor="end", weight=600)
+    c.text(x(4.5), 166, f"{count['tie']} in grey {'is' if count['tie'] == 1 else 'are'} level", anchor="end")
     c.save("race-real-all.svg")
 
 
@@ -167,6 +168,9 @@ def lap(report, moving):
             face = f'<text x="{x}" y="{y + 5}" font-size="13" font-weight="600" fill="#FFFFFF" text-anchor="middle">{short}</text>'
             if short is None:  # The arch.
                 face = f'<path d="M{x - 6},{y + 7} v-7 a6,6 0 0 1 12,0 v7" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>'
+            theirs = mark(name, x - 9, y - 9, 18)
+            if theirs:  # Their own mark, on a pale coin.
+                return f'<g{group}><circle cx="{x}" cy="{y}" r="15" fill="#FFFFFF" stroke="{STONE}" stroke-width="2"/>{theirs}</g>'
             return f'<g{group}><circle cx="{x}" cy="{y}" r="15" fill="{colour}" stroke="{SURFACE}" stroke-width="2"/>{face}</g>'
 
         coins.append(f'<g class="r{i}">{coin(cx, cy - r, f" class={chr(34)}u{i}{chr(34)}")}</g>')
@@ -195,15 +199,18 @@ def kill(report, moving):
         400,
         "Killed after ten million payments",
         "The wait until each engine answers again" + (", in real time." if moving else "."),
-        "Killed after ten million payments. " + " ".join(f"{name}: one balance after {duration(one)}, all of them after {duration(back)}." for name, one, back in field),
+        "Killed after ten million payments. " + " ".join(f"{name}: one balance after {duration(one)}, 2,197 of them after {duration(back)}." for name, one, back in field),
     )
     rules = []
     for i, (name, one, back) in enumerate(field):
         y, long = 122 + i * 74, max(width * back / longest, 3)
         colour = COPPER if name == ours else STONE
-        c.text(left, y, name, size=21, fill=INK, weight=600)
+        theirs = mark(name, left, y - 19, 24)
+        if theirs:
+            c.add(theirs)
+        c.text(left + (33 if theirs else 0), y, name, size=21, fill=INK, weight=600)
         # An engine that is back all at once has one figure, not two.
-        waits = f"one balance {duration(one)}, all {duration(back)}" if back > one * 1.1 else f"any balance {duration(back)}"
+        waits = f"one balance {duration(one)}, 2,197 of them {duration(back)}" if back > one * 1.1 else f"any balance {duration(back)}"
         c.text(W - left, y, waits, size=19, fill=INK if name == ours else MUTED, anchor="end", weight=600 if name == ours else 400)
         c.add(f'<rect x="{left}" y="{y + 12}" width="{width}" height="16" rx="3" fill="{GRID}"/>')
         c.add(f'<rect class="b{i}" x="{left}" y="{y + 12}" width="{long:.1f}" height="16" rx="{min(3, long / 2):.1f}" fill="{colour}"/>')

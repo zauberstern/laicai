@@ -4,38 +4,38 @@
 <text x="24" y="49" font-size="12.5" fill="#6F6A63">After 2,006,305 transfers between 1,000,000 accounts.</text>
 <text x="168.0" y="100.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">laicai, history on disk</text>
 <path d="M180,86 h2.0 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-2.0 z" fill="#8D8A84"/>
-<text x="196.0" y="96.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">772 µs</text>
-<text x="196.0" y="110.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">7.7× faster</text>
+<text x="196.0" y="96.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">907 µs</text>
+<text x="196.0" y="110.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">7.1× faster</text>
 <text x="168.0" y="140.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">laicai, behind a socket</text>
 <path d="M180,126 h2.0 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-2.0 z" fill="#8D8A84"/>
-<text x="196.0" y="136.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">2.2 ms</text>
-<text x="196.0" y="150.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">2.6× faster</text>
+<text x="196.0" y="136.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">2.3 ms</text>
+<text x="196.0" y="150.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">2.9× faster</text>
 <text x="168.0" y="180.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">SQLite</text>
 <path d="M180,166 h2.0 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-2.0 z" fill="#8D8A84"/>
 <text x="196.0" y="176.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">5.4 ms</text>
-<text x="196.0" y="190.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">1.1× faster</text>
+<text x="196.0" y="190.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">1.2× faster</text>
 <text x="168.0" y="220.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="600">laicai</text>
 <path d="M180,206 h2.0 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-2.0 z" fill="#B8693F"/>
-<text x="196.0" y="216.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">5.9 ms</text>
+<text x="196.0" y="216.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">6.7 ms</text>
 <text x="196.0" y="230.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400"></text>
 <text x="168.0" y="260.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">SQLite, indexed</text>
 <path d="M180,246 h2.0 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-2.0 z" fill="#8D8A84"/>
-<text x="196.0" y="256.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">19 ms</text>
-<text x="196.0" y="270.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">3.2× slower</text>
+<text x="196.0" y="256.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">18 ms</text>
+<text x="196.0" y="270.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">2.6× slower</text>
 <text x="168.0" y="300.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">PostgreSQL</text>
-<path d="M180,286 h151.9 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-151.9 z" fill="#8D8A84"/>
-<text x="345.9" y="296.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">6.2 s</text>
-<text x="345.9" y="310.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">1059× slower</text>
+<path d="M180,286 h122.7 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-122.7 z" fill="#8D8A84"/>
+<text x="316.7" y="296.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">6.3 s</text>
+<text x="316.7" y="310.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">943× slower</text>
 <text x="168.0" y="340.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">PostgreSQL, indexed</text>
-<path d="M180,326 h229.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-229.3 z" fill="#8D8A84"/>
-<text x="423.3" y="336.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">9.3 s</text>
-<text x="423.3" y="350.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">1584× slower</text>
+<path d="M180,326 h200.2 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-200.2 z" fill="#8D8A84"/>
+<text x="394.2" y="336.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">10 s</text>
+<text x="394.2" y="350.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">1520× slower</text>
 <text x="168.0" y="380.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">TigerBeetle</text>
-<path d="M180,366 h309.6 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-309.6 z" fill="#8D8A84"/>
-<text x="503.6" y="376.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">13 s</text>
-<text x="503.6" y="390.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">2130× slower</text>
+<path d="M180,366 h284.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-284.3 z" fill="#8D8A84"/>
+<text x="478.3" y="376.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">14 s</text>
+<text x="478.3" y="390.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">2146× slower</text>
 <text x="168.0" y="420.0" font-size="12" fill="#2B2724" text-anchor="end" font-weight="400">TigerBeetle, 4 clients</text>
 <path d="M180,406 h366.0 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-366.0 z" fill="#8D8A84"/>
-<text x="560.0" y="416.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">15 s</text>
-<text x="560.0" y="430.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">2512× slower</text>
+<text x="560.0" y="416.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="600">18 s</text>
+<text x="560.0" y="430.0" font-size="11" fill="#6F6A63" text-anchor="start" font-weight="400">2754× slower</text>
 </svg>
