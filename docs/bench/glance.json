@@ -4,7 +4,7 @@
  "rows": [
   {"what": "Matching orders", "against": "lobster, orderbook-rs", "times": 21, "from": "race-market-six.svg: the middle of six records, against the faster of the two on each"},
   {"what": "Training a trading agent", "against": "JaxMARL-HFT, both without a GPU", "times": 20.7, "from": "race-gym.jsonl"},
-  {"what": "Loops and spreads in payments", "against": "IBM's Snap ML", "times": 18, "from": "campaign/shapes.jsonl: stablecoins, one payment at a time, 99th percentile"},
+  {"what": "Loops and spreads in payments", "against": "IBM's Snap ML", "times": 14, "from": "campaign/shapes.jsonl: stablecoins, one payment at a time, median"},
   {"what": "A client, through every fund", "against": "SQLite", "times": 4.9, "from": "real.json: ask, median"},
   {"what": "Posting payments, each on the disk", "against": "TigerBeetle", "times": 4.6, "from": "race-real.json: full, post, against_served"},
   {"what": "Cancelling debts that run in loops", "against": "OR-tools, LEMON", "times": 3.8, "from": "BENCHMARKS.md, Debts around loops: six hours, against the faster on each graph"},

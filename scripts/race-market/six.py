@@ -28,8 +28,8 @@ RECORDS = [
     ("v2", "Polymarket's second exchange", "fills"),
     ("onchain", "Polymarket, another party's record", "fills"),
     ("kalshi", "Kalshi, every month since 2021", "fills"),
-    ("hl", "Hyperliquid, eleven venues", "fills"),
-    ("l4", "Hyperliquid, orders as they were sent", "orders and cancels"),
+    ("hl", "Hyperliquid™, eleven venues", "fills"),
+    ("l4", "Hyperliquid™, orders as they were sent", "orders and cancels"),
 ]
 PAIRS = [
     ("laicai-orders", "lobster"),
@@ -98,7 +98,7 @@ def main():
     for i, (name, label, kind) in enumerate(RECORDS):
         y = top + step * i + step / 2
         party = re.split("[, ']", label)[0]
-        body.append(logos.mark(party, 24, y - 13, 26))
+        body.append(logos.mark(party.strip("™"), 24, y - 13, 26))
         body.append(f'<text x="62" y="{y - 1:.1f}" font-size="13.5" font-weight="600" fill="{INK}">{label}</text>')
         _, orders = read(where, name)
         body.append(f'<text x="62" y="{y + 14:.1f}" font-size="11.5" fill="{MUTED}">{sum(orders.values()) / 1e6:.0f} million {"orders" if kind == "fills" else kind}</text>')

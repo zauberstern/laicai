@@ -337,7 +337,7 @@ is. `scripts/race/pictures.py` draws it from
 The first 10 million payments, between 2.2 million accounts, in full batches
 of 8,189:
 
-| | Transfers a second | Slowest batch in a hundred | Killed, and one balance | Every account back | A statement | On the disk |
+| | Transfers a second | Slowest batch in a hundred | Killed, and one balance | 2,197 balances back | A statement | On the disk |
 |---|---:|---:|---:|---:|---:|---:|
 | laicai | 1,991,942 | 7.3 ms | 64 ms | 4.8 s | 1.8 µs | 118 MB |
 | laicai, history on disk | 1,431,687 | 18 ms | 1.0 ms | 282 ms | 7.3 µs | 637 MB |
@@ -349,7 +349,8 @@ of 8,189:
 | PostgreSQL | 216,468 | 57 ms | 14 s | 15 s | no index | 3,862 MB |
 | PostgreSQL, indexed | 112,296 | 108 ms | 29 s | 29 s | 65 µs | 6,297 MB |
 
-"Every account back" is until 2,197 balances from all over the book are out.
+"2,197 balances back" is until that many, from all over the book, are out. laicai
+brings back every account for it, and SQLite reads those it is asked for.
 It is a separate column because laicai answers for one account before it has
 brought back the rest ([decision
 0035](decisions/0035-one-account-before-the-rest.md)), and the first

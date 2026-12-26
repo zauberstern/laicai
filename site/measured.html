@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>laicai: measured</title>
-<meta name="description" content="laicai beside DuckDB, SQLite and PostgreSQL on a quarter of real fund filings, beside TigerBeetle on ten million real payments, and beside exchange-core on 424 million real orders, with the method and the rounds it loses.">
+<meta name="description" content="laicai beside DuckDB, SQLite and PostgreSQL on a quarter of real fund filings, beside TigerBeetle on ten million real payments, and beside exchange-core on 424 million orders from six records of real trading, with the method and the rounds it loses.">
 <meta property="og:title" content="laicai: measured">
 <meta property="og:description" content="Beside the best open engines in each field, with the method and the rounds it loses.">
 <meta property="og:image" content="https://zauberstern.github.io/laicai/assets/brand/social.png">
@@ -26,7 +26,7 @@
 <header class="slip">
   <h1>Weighed against the others</h1>
   <p class="narrow">A benchmark you write yourself, on data you made up, against nobody, is a mirror. So this one uses the SEC's own filings, puts laicai beside DuckDB, SQLite and PostgreSQL, races its ledger against TigerBeetle's on real payments and its market against exchange-core on real trades, and prints the rounds it loses beside the ones it wins.</p>
-  <p class="narrow">On real payments laicai beat TigerBeetle and PostgreSQL in all 171 comparisons and SQLite in 66 of 81. Here is every one. Point at a dot to see what it was. The time until <em>every</em> account is back after a kill is counted apart: laicai won 36 of those 54, and SQLite the other 18.</p>
+  <p class="narrow">On real payments laicai beat TigerBeetle and PostgreSQL in all 171 comparisons and SQLite in 66 of 81. That counts all three ways laicai was run, two of them inside the client's own process; behind a socket alone it is 57 of 57 and 19 of 27. Here is every one. Point at a dot to see what it was. The time until 2,197 accounts from all over the book are back after a kill is counted apart: laicai won 36 of those 54, and SQLite the other 18.</p>
   <figure>
     <object type="image/svg+xml" data="bench/race-real-all.svg" width="720" height="338" aria-label="252 comparisons, one dot each. laicai was faster in 237, level in 6 and slower in 9. All fifteen are against SQLite, and the nine are the first balance after a kill. In the middle comparison it was 10 times as fast."></object>
   </figure>
@@ -56,12 +56,12 @@
   <figure>
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="bench/race-real-kill-still.svg">
-      <img src="bench/race-real-kill.svg" width="720" height="400" alt="The wait after a kill, in real time. laicai behind a socket: one balance after 2.6 milliseconds, all after 0.28 seconds. SQLite: 1.3 and 8 milliseconds. PostgreSQL: 14 seconds. TigerBeetle: 24 seconds.">
+      <img src="bench/race-real-kill.svg" width="720" height="400" alt="The wait after a kill, in real time. laicai behind a socket: one balance after 2.6 milliseconds, 2,197 of them after 0.28 seconds. SQLite: 1.3 and 7.8 milliseconds. PostgreSQL: 15 seconds. TigerBeetle: 24 seconds.">
     </picture>
   </figure>
   <div class="narrow">
     <p>The picture has laicai's book behind a small server made for the race, which must start before it can answer and so needs 2.6 milliseconds. There SQLite is ahead, and also where laicai has all of its history in memory and needs 64. TigerBeetle's wait varies: in an earlier run with twenty million payments it was back after 3.2 seconds, where laicai took 0.83 with history on disk and 12 without.</p>
-    <p>That is one account. SQLite is first to have them all: it reads those it is asked for in 8 milliseconds, where laicai takes 0.28 seconds, and 4.8 if it keeps nothing but its journal. SQLite without an index for an account's movements also needs half the disk space that laicai does when it keeps history there.</p>
+    <p>That is one account. For 2,197 from all over the book SQLite is first: it reads just those in 8 milliseconds, where laicai brings back all 2.2 million in 0.28 seconds, and 4.8 if it keeps nothing but its journal. SQLite without an index for an account's movements also needs half the disk space that laicai does when it keeps history there.</p>
     <p>And this is the book alone. <code>laicai serve</code> waits for every account, and with an archive it also holds its signed log to the digest the log keeps of itself, which adds about 0.2 seconds for 200,000 answers.</p>
   </div>
 </section>
@@ -84,7 +84,7 @@
     <p>Six public records of real trading, from five parties: every fill of Polymarket's <a href="https://huggingface.co/datasets/TimeSeventeen/Polymarket-v1">first</a> and <a href="https://huggingface.co/datasets/TimeSeventeen/Polymarket-v2">second</a> exchange on the busiest days of each month, Polymarket <a href="https://huggingface.co/datasets/ieshuaganocry/polymarket-onchain-trades">as somebody else recorded it</a>, <a href="https://huggingface.co/datasets/TrevorJS/kalshi-trades">Kalshi</a> since 2021, <a href="https://huggingface.co/datasets/Hydromancer/hyperliquid-reservoir">Hyperliquid's fills</a> on eleven venues, and every order and cancellation <a href="https://doi.org/10.5281/zenodo.18184441">sent to Hyperliquid</a> for three coins on two mornings. 268 days and sessions, 424 million orders, and every engine that finished a day gave the same trades, wallet for wallet.</p>
   </div>
   <figure>
-    <img src="bench/race-market-six.svg" width="720" height="420" alt="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next.">
+    <img src="bench/race-market-six.svg" width="720" height="420" alt="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid™, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid™, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next.">
   </figure>
   <div class="narrow">
     <p>Settling every trade on four threads, laicai is between 1.5 and 2.2 times as fast as exchange-core on every one of the six, and ahead on 267 of the 268 days and sessions. That is exchange-core as it comes; against whichever of its two configurations was faster on the day, laicai is ahead on 265. It works through orders 16,384 at a time, as many as exchange-core keeps in flight. The order book alone is at least 13 times lobster and about 20 times orderbook-rs, and ahead on every day they finished. lobster ran out of memory on thirteen of the largest and out of time on twelve.</p>
@@ -96,7 +96,7 @@
   <div class="narrow">
     <h2>Where the market loses</h2>
     <p>On one thread. exchange-core is a pipeline over several, whatever you ask of it, and laicai with a single thread does between 58% and 94% of its work over the six records. It takes four threads on the same four cores to be ahead.</p>
-    <p>It also needs more memory on a large day, because it keeps the whole history where exchange-core keeps balances: 4.0 GiB for a day of 10.7 million orders, against 2.8, or 1.7 when exchange-core is configured for latency. And a Java engine starts cold, which flatters laicai on small days. On the days of 100,000 orders or more alone, the lead over the six is 1.5 to 2.0 times.</p>
+    <p>It also needs more memory on a large day, because it keeps the whole history where exchange-core keeps balances: 4.0 GiB for a day of 10.7 million orders, against 1.9 to 4.3 from round to round, or 1.7 when exchange-core is configured for latency (from an earlier race of that day). And a Java engine starts cold, which flatters laicai on small days. On the days of 100,000 orders or more alone, the lead over the six is 1.5 to 2.0 times.</p>
     <p>In these races nobody writes to a disk. The <code>laicai market</code> command does, after every order, and then the disk sets the pace. And each market is a book of its own, so a trader's cash in one is not their cash in another, where exchange-core holds one balance across all of them.</p>
   </div>
 </section>
@@ -158,7 +158,7 @@
       <tr><th scope="row">Slowest batch in a hundred</th><td>19 ms</td><td>52 ms<small>×2.8 (2.4 to 3.5)</small></td><td>57 ms<small>×3.1 (2.6 to 3.7)</small></td><td>57 ms<small>×3.0 (2.5 to 3.8)</small></td></tr>
       <tr><th scope="row">An account’s ten latest</th><td>10 µs</td><td>965 µs<small>×93 (81 to 99)</small></td><td>20 µs<small>×1.9 (1.7 to 2.0), indexed</small></td><td>65 µs<small>×6.2 (5.5 to 6.6), indexed</small></td></tr>
       <tr><th scope="row">Killed, then one balance</th><td>2.6 ms</td><td>24 s<small>×9,114 (8,515 to 10,266)</small></td><td>1.3 ms<small>×0.48 (0.45 to 0.54)</small></td><td>14 s<small>×5,539 (5,101 to 6,378)</small></td></tr>
-      <tr><th scope="row">Killed, then all of them</th><td>0.28 s</td><td>24 s<small>×84 (73 to 94)</small></td><td>7.8 ms<small>×0.027 (0.024 to 0.03)</small></td><td>15 s<small>×52 (44 to 59)</small></td></tr>
+      <tr><th scope="row">Killed, then 2,197 of them</th><td>0.28 s</td><td>24 s<small>×84 (73 to 94)</small></td><td>7.8 ms<small>×0.027 (0.024 to 0.03)</small></td><td>15 s<small>×52 (44 to 59)</small></td></tr>
     </tbody>
   </table>
   </div>

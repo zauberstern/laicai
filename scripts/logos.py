@@ -27,6 +27,10 @@ FILES = {"TigerBeetle": "tigerbeetle", "SQLite": "sqlite", "SciPy": "scipy", "Po
          "Hyperliquid": "hyperliquid", "Ethereum": "ethereum", "XRP Ledger": "xrp", "Hugging Face": "huggingface"}
 
 
+# Its owner asks for the sign wherever the mark is shown.
+SIGNED = {"Hyperliquid": "Hyperliquid™"}
+
+
 def mark(name, x, y, size):
     """The mark of `name`, `size` across with its corner at x, y; nothing where there is none."""
     if name not in FILES:
@@ -63,7 +67,7 @@ def main():
                 continue
             out.append(mark(name, left, top, size))
             at = left + size + 9 if name in FILES else left
-            out.append(f'<text x="{at}" y="{top + 18}" font-size="17.5" fill="{INK}">{name}</text>')
+            out.append(f'<text x="{at}" y="{top + 18}" font-size="17.5" fill="{INK}">{SIGNED.get(name, name)}</text>')
         y += 54 + step * -(-len(names) // columns)
         if names is RACED:
             out.append(f'<line x1="28" y1="{y + 6}" x2="692" y2="{y + 6}" stroke="{RULE}"/>')

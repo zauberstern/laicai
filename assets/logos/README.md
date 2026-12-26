@@ -22,4 +22,7 @@ Amazon Web Services and IBM ask that theirs not be shown without
 permission, and the SEC does not lend out its seal. Kalshi allows it and we
 have not got the file. The rest have no mark that we know of.
 
+HYPERLIQUID™ is a trademark of its owner, which asks for that sign beside it.
+The licences of Devicon and Lobe Icons are in [`LICENSES`](LICENSES).
+
 `scripts/logos.py` puts them into the pictures.

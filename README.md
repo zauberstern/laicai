@@ -35,7 +35,7 @@ record.
 Being careful with money is supposed to cost speed. It turned out not to.
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 18 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy." width="720"></a>
+  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy." width="720"></a>
 </p>
 
 Real payments, real filings, real order flow, the best open engine we could
@@ -201,10 +201,12 @@ measured.
 | Slowest batch in a hundred | **19 ms** | 52 ms | 57 ms | 57 ms |
 | An account's ten latest payments | **10 µs** | 965 µs | 65 µs, indexed | 20 µs, indexed |
 | One balance after a kill | 2.6 ms | 24 s | 14 s | **1.3 ms** |
-| All balances after a kill | 0.28 s | 24 s | 15 s | **0.008 s** |
+| 2,197 balances after a kill | 0.28 s | 24 s | 15 s | **0.008 s** |
 
 laicai was faster than TigerBeetle and PostgreSQL in all 171 comparisons,
-and than SQLite in 66 of 81
+and than SQLite in 66 of 81, counting all three ways it was run, two of them
+inside the client's process (behind the socket alone: 57 of 57, and 19 of
+27)
 ([every one, and the
 method](docs/BENCHMARKS.md#the-same-race-on-real-payments)).
 The rows of small batches are the first 200,000 payments and the first 4,000.
@@ -223,7 +225,7 @@ keeps every transfer. It leads `exchange-core` on every one of the six all the
 same, and on 267 of the 268. Nobody wrote to a disk in this one.
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#a-market-on-six-records-of-real-trading"><img src="docs/bench/race-market-six.svg" alt="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next." width="720"></a>
+  <a href="docs/BENCHMARKS.md#a-market-on-six-records-of-real-trading"><img src="docs/bench/race-market-six.svg" alt="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid™, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid™, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next." width="720"></a>
 </p>
 
 **Funds inside funds.** What does a client own once every fund they hold is
@@ -252,13 +254,14 @@ flush](docs/BENCHMARKS.md#many-agents-one-server).
 **Where the others win.** With a single thread the market does 58 to 94% of
 the work of `exchange-core`, which is a pipeline over several, on all six
 records; laicai needs its four. It keeps the whole history in memory, and on
-a large day takes 1.4 to 2.4 times the room for it. After a crash SQLite has
-every balance back in 8 milliseconds, where laicai takes 0.28 seconds and
-then never reads the disk for one again. On one core SciPy looks through the
-funds 6% sooner. Hand LEMON a debt graph that somebody has already cut down
-to its loops and it wins the smaller ones. And our trained agents still [do
-not beat a plain schedule](docs/BENCHMARKS.md#a-training-ground-for-agents),
-which we found more interesting than it was pleasant.
+the largest day needed 4 GiB for it where `exchange-core` needed 2 to 4.
+After a crash SQLite reads 2,197 balances from all over the book in 8
+milliseconds, where laicai brings back all 2.2 million in 0.28 seconds
+first. On one core SciPy looks through the funds 6% sooner. Hand LEMON a
+debt graph that somebody has already cut down to its loops and it wins the
+smaller ones. And our trained agents still [do not beat a plain
+schedule](docs/BENCHMARKS.md#a-training-ground-for-agents), which we found
+more interesting than it was pleasant.
 
 ## How it is built
 

@@ -199,7 +199,7 @@ def kill(report, moving):
         400,
         "Killed after ten million payments",
         "The wait until each engine answers again" + (", in real time." if moving else "."),
-        "Killed after ten million payments. " + " ".join(f"{name}: one balance after {duration(one)}, all of them after {duration(back)}." for name, one, back in field),
+        "Killed after ten million payments. " + " ".join(f"{name}: one balance after {duration(one)}, 2,197 of them after {duration(back)}." for name, one, back in field),
     )
     rules = []
     for i, (name, one, back) in enumerate(field):
@@ -210,7 +210,7 @@ def kill(report, moving):
             c.add(theirs)
         c.text(left + (33 if theirs else 0), y, name, size=21, fill=INK, weight=600)
         # An engine that is back all at once has one figure, not two.
-        waits = f"one balance {duration(one)}, all {duration(back)}" if back > one * 1.1 else f"any balance {duration(back)}"
+        waits = f"one balance {duration(one)}, 2,197 of them {duration(back)}" if back > one * 1.1 else f"any balance {duration(back)}"
         c.text(W - left, y, waits, size=19, fill=INK if name == ours else MUTED, anchor="end", weight=600 if name == ours else 400)
         c.add(f'<rect x="{left}" y="{y + 12}" width="{width}" height="16" rx="3" fill="{GRID}"/>')
         c.add(f'<rect class="b{i}" x="{left}" y="{y + 12}" width="{long:.1f}" height="16" rx="{min(3, long / 2):.1f}" fill="{colour}"/>')

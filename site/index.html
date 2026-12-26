@@ -74,7 +74,7 @@ nothing moved</pre>
 <section class="measured" aria-labelledby="measured-heading">
   <div class="narrow">
     <h2 id="measured-heading">Careful, and still first</h2>
-    <p>Being careful with money is supposed to cost speed. So we raced every part of laicai against the best open engine we could find in its field, on real payments, real filings and real orders, and held them all to the same answers wherever a question has one.</p>
+    <p>Being careful with money is supposed to cost speed. So we raced every part that has a rival against the best open engine we could find in its field, on real payments, real filings and real trades, and held them all to the same answers wherever a question has one.</p>
   </div>
   <div class="company">
     <h3>Raced against</h3>
@@ -95,7 +95,7 @@ nothing moved</pre>
     <h3>On data from</h3>
     <ul>
       <li><img src="assets/logos/polymarket.svg" alt="">Polymarket</li>
-      <li><img src="assets/logos/hyperliquid.svg" alt="">Hyperliquid</li>
+      <li><img src="assets/logos/hyperliquid.svg" alt="">Hyperliquid™</li>
       <li>Kalshi</li>
       <li><img src="assets/logos/ethereum.svg" alt="">Ethereum</li>
       <li>SEC filings</li>
@@ -109,7 +109,7 @@ nothing moved</pre>
     </ul>
   </div>
   <figure>
-    <img src="bench/glance.svg" width="720" height="446" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 18 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy.">
+    <img src="bench/glance.svg" width="720" height="446" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy.">
   </figure>
   <div class="narrow">
     <h3>Ten million payments, each on the disk</h3>
@@ -128,15 +128,15 @@ nothing moved</pre>
   <figure>
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="bench/race-real-kill-still.svg">
-      <img src="bench/race-real-kill.svg" width="720" height="400" alt="The wait after a kill, in real time. laicai behind a socket: one balance after 2.6 milliseconds, all after 0.28 seconds. SQLite: 1.3 and 8 milliseconds. PostgreSQL: 14 seconds. TigerBeetle: 24 seconds.">
+      <img src="bench/race-real-kill.svg" width="720" height="400" alt="The wait after a kill, in real time. laicai behind a socket: one balance after 2.6 milliseconds, 2,197 of them after 0.28 seconds. SQLite: 1.3 and 7.8 milliseconds. PostgreSQL: 15 seconds. TigerBeetle: 24 seconds.">
     </picture>
   </figure>
   <div class="narrow">
     <h3>An exchange that keeps its own books</h3>
-    <p>Most exchanges have an order book in memory and a ledger beside it, and spend their crashes proving that the two agree. In laicai an order that waits <em>is</em> a reservation in the ledger, and a trade is written down in double entry before anyone hears of it. It should be slower for that. On six records of real trading, 424 million orders and everybody in memory, it was 1.5 to 2.2 times as fast as exchange-core, and ahead on 267 of 268 days and sessions.</p>
+    <p>Most exchanges have an order book in memory and a ledger beside it, and spend their crashes proving that the two agree. In laicai an order that waits <em>is</em> a reservation in the ledger, and a trade is written down in double entry before anyone hears of it. It should be slower for that. On six records of real trading, 424 million orders (sent as they stand in one record, rebuilt from the trades in five) and everybody in memory, it was 1.5 to 2.2 times as fast as exchange-core, and ahead on 267 of 268 days and sessions.</p>
   </div>
   <figure>
-    <img src="bench/race-market-six.svg" width="720" height="420" alt="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next.">
+    <img src="bench/race-market-six.svg" width="720" height="420" alt="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid™, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid™, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next.">
   </figure>
   <p class="narrow after"><a href="measured.html">Every figure, its method, and the rounds we lost</a></p>
   <p class="narrow marks">Names and marks belong to their owners, none of whom has endorsed this.</p>
