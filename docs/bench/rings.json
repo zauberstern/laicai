@@ -7,278 +7,278 @@
  "races": {
   "2025q2": {
    "DuckDB": {
-    "median_ns": 345154677,
+    "median_ns": 341200903,
     "p_holm": 0.00034640282318300895,
-    "times": 2.75,
-    "times_high": 3.23,
-    "times_low": 2.25,
+    "times": 2.64,
+    "times_high": 2.92,
+    "times_low": 2.39,
     "way": "steps"
    },
    "PostgreSQL": {
-    "median_ns": 7013080356,
+    "median_ns": 7456866728,
     "p_holm": 0.00034640282318300895,
-    "times": 55.91,
-    "times_high": 62.93,
-    "times_low": 52.45,
+    "times": 57.72,
+    "times_high": 61.94,
+    "times_low": 53.3,
     "way": "funds"
    },
    "SQLite": {
-    "median_ns": 3697595124,
+    "median_ns": 3697182196,
     "p_holm": 0.00034640282318300895,
-    "times": 29.48,
-    "times_high": 32.87,
-    "times_low": 27.71,
+    "times": 28.62,
+    "times_high": 30.56,
+    "times_low": 26.95,
     "way": "funds"
    },
    "SciPy": {
-    "median_ns": 160495370,
-    "p_holm": 0.00034640282318300895,
-    "times": 1.28,
-    "times_high": 1.43,
-    "times_low": 1.21,
-    "way": "series"
-   },
-   "laicai": {
-    "median_ns": 125445785
-   }
-  },
-  "2026q3": {
-   "DuckDB": {
-    "median_ns": 312392569,
-    "p_holm": 0.00034640282318300895,
-    "times": 2.93,
-    "times_high": 3.31,
-    "times_low": 2.53,
-    "way": "steps"
-   },
-   "PostgreSQL": {
-    "median_ns": 6518888256,
-    "p_holm": 0.00034640282318300895,
-    "times": 61.19,
-    "times_high": 64.34,
-    "times_low": 57.71,
-    "way": "funds"
-   },
-   "SQLite": {
-    "median_ns": 3397837344,
-    "p_holm": 0.00034640282318300895,
-    "times": 31.89,
-    "times_high": 33.33,
-    "times_low": 29.88,
-    "way": "funds"
-   },
-   "SciPy": {
-    "median_ns": 150455622,
-    "p_holm": 0.00034640282318300895,
-    "times": 1.41,
-    "times_high": 1.55,
-    "times_low": 1.32,
-    "way": "series"
-   },
-   "laicai": {
-    "median_ns": 106538902
-   }
-  },
-  "ring-10": {
-   "DuckDB": {
-    "median_ns": 324601094,
-    "p_holm": 0.00034640282318300895,
-    "times": 2.68,
-    "times_high": 2.82,
-    "times_low": 2.5,
-    "way": "funds"
-   },
-   "PostgreSQL": {
-    "median_ns": 7254474987,
-    "p_holm": 0.00034640282318300895,
-    "times": 59.81,
-    "times_high": 62.05,
-    "times_low": 57.09,
-    "way": "funds"
-   },
-   "SQLite": {
-    "median_ns": 4141292128,
-    "p_holm": 0.00034640282318300895,
-    "times": 34.14,
-    "times_high": 35.35,
-    "times_low": 32.66,
-    "way": "funds"
-   },
-   "SciPy": {
-    "median_ns": 160474599,
-    "p_holm": 0.00034640282318300895,
-    "times": 1.32,
-    "times_high": 1.4,
-    "times_low": 1.25,
-    "way": "series"
-   },
-   "laicai": {
-    "median_ns": 121286938
-   }
-  },
-  "ring-100": {
-   "DuckDB": {
-    "median_ns": 808812313,
-    "p_holm": 0.00034640282318300895,
-    "times": 3.08,
-    "times_high": 3.35,
-    "times_low": 2.71,
-    "way": "steps"
-   },
-   "PostgreSQL": {
-    "median_ns": 22382000700,
-    "p_holm": 0.00034640282318300895,
-    "times": 85.12,
-    "times_high": 88.31,
-    "times_low": 79.29,
-    "way": "funds"
-   },
-   "SQLite": {
-    "over_s": 60
-   },
-   "SciPy": {
-    "median_ns": 311279958,
-    "p_holm": 0.00034640282318300895,
-    "times": 1.18,
-    "times_high": 1.32,
-    "times_low": 1.12,
-    "way": "series"
-   },
-   "laicai": {
-    "median_ns": 262932762
-   }
-  },
-  "ring-2": {
-   "DuckDB": {
-    "median_ns": 334416586,
-    "p_holm": 0.00034640282318300895,
-    "times": 2.63,
-    "times_high": 2.89,
-    "times_low": 2.32,
-    "way": "steps"
-   },
-   "PostgreSQL": {
-    "median_ns": 7123520402,
-    "p_holm": 0.00034640282318300895,
-    "times": 55.99,
-    "times_high": 61.51,
-    "times_low": 53.21,
-    "way": "funds"
-   },
-   "SQLite": {
-    "median_ns": 3681449031,
-    "p_holm": 0.00034640282318300895,
-    "times": 28.94,
-    "times_high": 30.78,
-    "times_low": 27.59,
-    "way": "funds"
-   },
-   "SciPy": {
-    "median_ns": 165900606,
+    "median_ns": 167670137,
     "p_holm": 0.00034640282318300895,
     "times": 1.3,
     "times_high": 1.38,
-    "times_low": 1.23,
-    "way": "series"
-   },
-   "laicai": {
-    "median_ns": 127222074
-   }
-  },
-  "ring-3": {
-   "DuckDB": {
-    "median_ns": 355830136,
-    "p_holm": 0.00034640282318300895,
-    "times": 2.69,
-    "times_high": 2.99,
-    "times_low": 2.31,
-    "way": "steps"
-   },
-   "PostgreSQL": {
-    "median_ns": 7254277317,
-    "p_holm": 0.00034640282318300895,
-    "times": 54.86,
-    "times_high": 62.68,
-    "times_low": 49.14,
-    "way": "funds"
-   },
-   "SQLite": {
-    "median_ns": 3834135742,
-    "p_holm": 0.00034640282318300895,
-    "times": 28.99,
-    "times_high": 33.74,
-    "times_low": 26.18,
-    "way": "funds"
-   },
-   "SciPy": {
-    "median_ns": 162179652,
-    "p_holm": 0.00034640282318300895,
-    "times": 1.23,
-    "times_high": 1.44,
-    "times_low": 1.11,
-    "way": "series"
-   },
-   "laicai": {
-    "median_ns": 132244189
-   }
-  },
-  "ring-30": {
-   "DuckDB": {
-    "median_ns": 413724741,
-    "p_holm": 0.00034640282318300895,
-    "times": 2.62,
-    "times_high": 2.84,
-    "times_low": 2.27,
-    "way": "steps"
-   },
-   "PostgreSQL": {
-    "median_ns": 10318821054,
-    "p_holm": 0.00034640282318300895,
-    "times": 65.43,
-    "times_high": 71.17,
-    "times_low": 62.51,
-    "way": "funds"
-   },
-   "SQLite": {
-    "over_s": 60
-   },
-   "SciPy": {
-    "median_ns": 191752123,
-    "p_holm": 0.0006495052934681418,
-    "times": 1.22,
-    "times_high": 1.31,
-    "times_low": 1.13,
-    "way": "series"
-   },
-   "laicai": {
-    "median_ns": 157711726
-   }
-  },
-  "ring-300": {
-   "DuckDB": {
-    "median_ns": 3012629782,
-    "p_holm": 0.00034640282318300895,
-    "times": 3.92,
-    "times_high": 4.23,
-    "times_low": 3.54,
-    "way": "steps"
-   },
-   "PostgreSQL": {
-    "over_s": 60
-   },
-   "SQLite": {
-    "over_s": 60
-   },
-   "SciPy": {
-    "median_ns": 946680906,
-    "p_holm": 0.00034640282318300895,
-    "times": 1.23,
-    "times_high": 1.25,
     "times_low": 1.2,
     "way": "series"
    },
    "laicai": {
-    "median_ns": 768818472
+    "median_ns": 129200760
+   }
+  },
+  "2026q3": {
+   "DuckDB": {
+    "median_ns": 345635394,
+    "p_holm": 0.00034640282318300895,
+    "times": 2.84,
+    "times_high": 3.04,
+    "times_low": 2.59,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "median_ns": 6649861470,
+    "p_holm": 0.00034640282318300895,
+    "times": 54.66,
+    "times_high": 57.31,
+    "times_low": 53.61,
+    "way": "funds"
+   },
+   "SQLite": {
+    "median_ns": 3496170920,
+    "p_holm": 0.00034640282318300895,
+    "times": 28.74,
+    "times_high": 30.07,
+    "times_low": 28.09,
+    "way": "funds"
+   },
+   "SciPy": {
+    "median_ns": 173524873,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.43,
+    "times_high": 1.59,
+    "times_low": 1.31,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 121659906
+   }
+  },
+  "ring-10": {
+   "DuckDB": {
+    "median_ns": 416974050,
+    "p_holm": 0.00034640282318300895,
+    "times": 2.48,
+    "times_high": 2.63,
+    "times_low": 2.4,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "median_ns": 10191326774,
+    "p_holm": 0.00034640282318300895,
+    "times": 60.55,
+    "times_high": 65.01,
+    "times_low": 53.79,
+    "way": "funds"
+   },
+   "SQLite": {
+    "median_ns": 5352595936,
+    "p_holm": 0.00034640282318300895,
+    "times": 31.8,
+    "times_high": 34.1,
+    "times_low": 26.74,
+    "way": "funds"
+   },
+   "SciPy": {
+    "median_ns": 203805790,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.21,
+    "times_high": 1.5,
+    "times_low": 1.15,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 168324368
+   }
+  },
+  "ring-100": {
+   "DuckDB": {
+    "median_ns": 930142886,
+    "p_holm": 0.00034640282318300895,
+    "times": 3.16,
+    "times_high": 3.36,
+    "times_low": 2.9,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "median_ns": 25861138424,
+    "p_holm": 0.00034640282318300895,
+    "times": 87.73,
+    "times_high": 93.83,
+    "times_low": 82.2,
+    "way": "funds"
+   },
+   "SQLite": {
+    "over_s": 60
+   },
+   "SciPy": {
+    "median_ns": 328801868,
+    "p_holm": 0.0024356448505055313,
+    "times": 1.12,
+    "times_high": 1.16,
+    "times_low": 1.05,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 294779149
+   }
+  },
+  "ring-2": {
+   "DuckDB": {
+    "median_ns": 323326667,
+    "p_holm": 0.00034640282318300895,
+    "times": 2.55,
+    "times_high": 2.95,
+    "times_low": 2.34,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "median_ns": 7218775980,
+    "p_holm": 0.00034640282318300895,
+    "times": 56.84,
+    "times_high": 58.8,
+    "times_low": 55.52,
+    "way": "funds"
+   },
+   "SQLite": {
+    "median_ns": 3711457648,
+    "p_holm": 0.00034640282318300895,
+    "times": 29.23,
+    "times_high": 30.31,
+    "times_low": 28.66,
+    "way": "funds"
+   },
+   "SciPy": {
+    "median_ns": 166456024,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.31,
+    "times_high": 1.39,
+    "times_low": 1.27,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 126993570
+   }
+  },
+  "ring-3": {
+   "DuckDB": {
+    "median_ns": 378214622,
+    "p_holm": 0.00034640282318300895,
+    "times": 2.64,
+    "times_high": 3.0,
+    "times_low": 2.28,
+    "way": "funds"
+   },
+   "PostgreSQL": {
+    "median_ns": 7952358544,
+    "p_holm": 0.00034640282318300895,
+    "times": 55.59,
+    "times_high": 62.78,
+    "times_low": 52.7,
+    "way": "funds"
+   },
+   "SQLite": {
+    "median_ns": 3958351634,
+    "p_holm": 0.00034640282318300895,
+    "times": 27.67,
+    "times_high": 36.57,
+    "times_low": 26.13,
+    "way": "funds"
+   },
+   "SciPy": {
+    "median_ns": 174580978,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.22,
+    "times_high": 1.37,
+    "times_low": 1.16,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 143059156
+   }
+  },
+  "ring-30": {
+   "DuckDB": {
+    "median_ns": 473843952,
+    "p_holm": 0.00034640282318300895,
+    "times": 2.41,
+    "times_high": 2.63,
+    "times_low": 2.15,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "median_ns": 13352917775,
+    "p_holm": 0.00034640282318300895,
+    "times": 67.95,
+    "times_high": 71.62,
+    "times_low": 61.06,
+    "way": "funds"
+   },
+   "SQLite": {
+    "over_s": 60
+   },
+   "SciPy": {
+    "median_ns": 247584704,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.26,
+    "times_high": 1.45,
+    "times_low": 1.13,
+    "way": "series"
+   },
+   "laicai": {
+    "median_ns": 196516266
+   }
+  },
+  "ring-300": {
+   "DuckDB": {
+    "median_ns": 3370894566,
+    "p_holm": 0.00034640282318300895,
+    "times": 3.92,
+    "times_high": 4.27,
+    "times_low": 3.65,
+    "way": "steps"
+   },
+   "PostgreSQL": {
+    "over_s": 60
+   },
+   "SQLite": {
+    "over_s": 60
+   },
+   "SciPy": {
+    "median_ns": 1062644808,
+    "p_holm": 0.00034640282318300895,
+    "times": 1.24,
+    "times_high": 1.31,
+    "times_low": 1.19,
+    "way": "horner"
+   },
+   "laicai": {
+    "median_ns": 859989443
    }
   }
  },

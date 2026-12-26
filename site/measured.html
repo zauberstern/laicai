@@ -123,10 +123,10 @@
     <p>This was also a round it lost: DuckDB once did the whole quarter in 0.80 seconds and laicai in 1.30. Raced again on the real filings, on four shared cores and with SciPy invited, laicai is 1.28 times as fast as SciPy (1.21 to 1.43) and 2.75 times as fast as DuckDB (2.25 to 3.23). On a second quarter, kept closed until the code was finished, it is 1.41 and 2.93 times as fast.</p>
   </div>
   <figure>
-    <img src="bench/rings.svg" width="720" height="304" alt="Time to look through every fund in 2025 Q2. laicai 125 milliseconds; SciPy 160; DuckDB 345; SQLite 3.7 seconds; PostgreSQL 7.0.">
+    <img src="bench/rings.svg" width="720" height="304" alt="Time to look through every fund in 2025 Q2. laicai 129 milliseconds; SciPy 168; DuckDB 341; SQLite 3.7 seconds; PostgreSQL 7.5.">
   </figure>
   <div class="narrow">
-    <p>A second program that shares no code with laicai, written with fractions, worked out every line of all 28 quarters: 199,120,186 of them. None was different.</p>
+    <p>A second program that shares no code with laicai, written with fractions, worked out every line of all 28 quarters: 199,120,188 of them. None was different.</p>
     <p>Two things to hold against it. Given one core each, SciPy is about 6% faster; laicai wins by using all four. And the others, which do not round, come closer to the unrounded answer: within 0.2 parts per billion, against 1.2 for laicai, which rounds each fund so that its lines add up to exactly one.</p>
   </div>
 </section>

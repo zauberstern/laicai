@@ -63,7 +63,7 @@ Some of it has been found since ([decision
 0032](decisions/0032-where-laicai-still-lost.md)). laicai now goes through
 the graph a level at a time on every core, with the same result to the bit.
 The table below is still the old build's, on the laptop. Raced again on the
-same filings on four shared cores, laicai takes 125 ms and DuckDB 345 ms:
+same filings on four shared cores, laicai takes 129 ms and DuckDB 341 ms:
 see [Funds that hold each other](#funds-that-hold-each-other).
 
 | | laicai | DuckDB | SQLite | PostgreSQL |
@@ -116,7 +116,7 @@ writes [`bench/rings.json`](bench/rings.json). The rules for winning were
 written before the code, and laicai was tuned on 2025 Q2 alone.
 
 **Exact.** A second program sharing no code, in Python with fractions,
-worked out every line of all 28 quarters: 199,120,186 lines, and none
+worked out every line of all 28 quarters: 199,120,188 lines, and none
 differs. Nor does any with a ring of 2, 3, 10, 30, 100 or 300 funds
 planted in 2025 Q2.
 
@@ -127,14 +127,14 @@ SciPy. Each engine had two to four ways to do it, and runs its fastest.
 
 | | laicai | SciPy | DuckDB | SQLite | PostgreSQL |
 |---|---:|---:|---:|---:|---:|
-| 2025 Q2, as filed | 125 ms | 160 ms · ×1.28 (1.21 to 1.43) | 345 ms · ×2.75 (2.25 to 3.23) | 3.70 s · ×29 (28 to 33) | 7.01 s · ×56 (52 to 63) |
-| 2026 Q3, as filed (no ring) | 107 ms | 150 ms · ×1.41 (1.32 to 1.55) | 312 ms · ×2.93 (2.53 to 3.31) | 3.40 s · ×32 (30 to 33) | 6.52 s · ×61 (58 to 64) |
-| 30 funds in a ring | 158 ms | 192 ms · ×1.22 | 414 ms · ×2.62 | over 60 s | 10.3 s · ×65 |
-| 100 | 263 ms | 311 ms · ×1.18 | 809 ms · ×3.08 | over 60 s | 22.4 s · ×85 |
-| 300 | 769 ms | 947 ms · ×1.23 | 3.01 s · ×3.92 | over 60 s | over 60 s |
+| 2025 Q2, as filed | 129 ms | 168 ms · ×1.30 (1.20 to 1.38) | 341 ms · ×2.64 (2.39 to 2.92) | 3.70 s · ×29 (27 to 31) | 7.46 s · ×58 (53 to 62) |
+| 2026 Q3, as filed (no ring) | 122 ms | 174 ms · ×1.43 (1.31 to 1.59) | 346 ms · ×2.84 (2.59 to 3.04) | 3.50 s · ×29 (28 to 30) | 6.65 s · ×55 (54 to 57) |
+| 30 funds in a ring | 197 ms | 248 ms · ×1.26 | 474 ms · ×2.41 | over 60 s | 13.4 s · ×68 |
+| 100 | 295 ms | 329 ms · ×1.12 | 930 ms · ×3.16 | over 60 s | 25.9 s · ×88 |
+| 300 | 860 ms | 1.06 s · ×1.24 | 3.37 s · ×3.92 | over 60 s | over 60 s |
 
 Medians of ten interleaved rounds after one thrown away, with 95%
-bootstrap intervals. Every difference holds with p below 0.001, exact
+bootstrap intervals. Every difference holds with p below 0.003, exact
 Mann-Whitney, corrected (Holm) for all 32 comparisons. On both quarters
 no round of a rival overlaps one of laicai's.
 
@@ -156,9 +156,9 @@ with its ring cut, by turns, 40 rounds each: 107 ms and 381 ms, a
 ratio of 0.28 (0.27 to 0.29).
 
 **One filing corrected.** For 200 funds drawn at random and both in the
-ring, bringing the graph forward took 65 ms (median) and building it
-again 114 ms, and the two were equal in every line. Only one fund is worked out again as a rule; most
-of the 65 ms goes into moving seven million lines along and into the graph's digest.
+ring, bringing the graph forward took 77 ms (median) and building it
+again 144 ms, and the two were equal in every line. Only one fund is worked out again as a rule; most
+of that goes into moving seven million lines along and into the graph's digest.
 
 ## Four ledgers, one race
 
