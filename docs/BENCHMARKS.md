@@ -1132,7 +1132,9 @@ with one than to take a payment after another. The median batch:
 
 The three intervals in the first table share 95% between them; each is from
 20,000 resamples of the rounds. An earlier race, before laicai's figures had
-amounts and times, gave 609, 914 and 23 for the first table. The rounds are
+amounts and times, gave 609, 914 and 23 for the first table. On the code of
+0.2.0 two of the three were raced again: HI-Small gave 432 (264 to 544), and
+the stablecoins 18 (11 to 31), on a machine that was not quite idle. The rounds are
 in [`bench/race-shapes.jsonl`](bench/race-shapes.jsonl), and those of the next
 part in [`bench/race-shapes-laundering.jsonl`](bench/race-shapes-laundering.jsonl).
 
@@ -1948,14 +1950,17 @@ comparisons, over days.
 | | an hour | six hours | a day |
 |---|---:|---:|---:|
 | Debts, in the middle | 9,152 | 48,898 | 180,225 |
-| laicai | 1.14 ms | 8.97 ms | 55.7 ms |
-| LEMON, network simplex, best rule | 2.71 ms | 34.1 ms | 647 ms |
-| LEMON, cost scaling | 8.48 ms | 74.4 ms | 480 ms |
-| OR-tools | 9.81 ms | 98.3 ms | 660 ms |
-| **Fastest rival over laicai** | **2.16** | **3.77** | **8.53** |
-| 98.33% interval | 1.87 to 2.37 | 3.41 to 4.13 | 8.02 to 9.30 |
+| laicai | 1.14 ms | 8.97 ms | 57.2 ms |
+| LEMON, network simplex, best rule | 2.75 ms | 33.6 ms | 669 ms |
+| LEMON, cost scaling | 8.98 ms | 74.0 ms | 491 ms |
+| OR-tools | 9.91 ms | 97.7 ms | 701 ms |
+| **Fastest rival over laicai** | **2.09** | **3.78** | **8.51** |
+| 98.33% interval | 1.88 to 2.33 | 3.47 to 4.12 | 7.68 to 9.30 |
 | Graphs laicai lost | 0 of 20 | 0 of 20 | 0 of 20 |
-| Checking the proof | 0.07 ms | 0.60 ms | 2.95 ms |
+| Checking the proof | 0.07 ms | 0.64 ms | 3.08 ms |
+
+Raced a second time, on the code of 0.2.0, and these are its figures. The first
+run had 2.16, 3.77 and 8.53.
 
 **Where laicai loses.** Much of that lead is a step the others leave to
 their caller: debts on no loop cannot be cancelled, and laicai drops them
@@ -1964,8 +1969,8 @@ them and not counted, and the network simplex is faster on small graphs:
 
 | Given only what is on loops | an hour | six hours | a day |
 |---|---:|---:|---:|
-| Fastest rival over laicai | **0.58** | **0.76** | 1.73 |
-| 98.33% interval | 0.52 to 0.66 | 0.70 to 0.93 | 1.38 to 2.07 |
+| Fastest rival over laicai | **0.58** | **0.76** | 1.72 |
+| 98.33% interval | 0.51 to 0.65 | 0.71 to 0.91 | 1.36 to 2.00 |
 | Graphs laicai lost | 20 of 20 | 18 of 20 | 0 of 20 |
 
 At those sizes it is a difference of a third of a millisecond, or one and
@@ -1999,7 +2004,7 @@ and every chain of it leaves the book fair (`run.py chains`):
 | Booked, in chains of whole loops | **20** |
 | Chains a day | 2 in the middle, 1 to 5 |
 | More transfers than one chain would be, for the fifteen | 2% to 10% |
-| Splitting | 27 ms in the middle, 104 ms at most |
+| Splitting | 18 ms in the middle, 57 ms at most |
 
 The quarter of 18 October 2025, 87,142 debts among 66,968 parties, went
 through the binary from files: 0.4 s to take in, 0.5 s to propose, 1.1 s
@@ -2035,8 +2040,8 @@ only make more loops.
 |---|---:|---:|
 | Each pair by itself | 47.7% | under 0.01% |
 | Around loops | **56.7%** | **under 0.01%** |
-| Fastest rival over laicai, whole graph | 1.23 | 1.09 to 1.80 |
-| The same, given only what is on loops | **0.41** | **0.55, 0.84**, 1.03 |
+| Fastest rival over laicai, whole graph | 1.24 | 1.09 to 1.80 |
+| The same, given only what is on loops | **0.46** | **0.55, 0.84**, 1.03 |
 
 **On the XRP Ledger netting is worth nothing.** A few issuers owe
 everybody and hardly anybody owes them, so nine of the twelve have no loop
@@ -2048,7 +2053,8 @@ already there pair by pair; loops add nine points.
 laicai was the fastest on all thirteen whole graphs, by less than on the
 payments, and slower on three of the four that have loops once somebody
 has cut them down. Those take a few thousandths of a millisecond on the
-XRP Ledger, and 0.13 against 0.05 ms for the banks.
+XRP Ledger, and 0.12 against 0.05 ms for the banks. (The banks were run again for 0.2.0,
+the XRP Ledger was not.)
 
 How the ledger was read was written down first, and changed once, after
 the graphs' sizes were seen and before anything was netted: some issuers
