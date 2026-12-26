@@ -6,6 +6,47 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+## 0.2.0, 2026-12-26
+
+The first release was a gateway in front of a book. This one is the rest of
+the building.
+
+- **A market** whose waiting orders are reservations in the ledger, for one
+  instrument or thousands: `laicai market`.
+- **A clearing house** for debts that run in circles, with a proof that no
+  more could be cancelled: `laicai net`.
+- **A payment watch** that shows loops, spreads and gatherings to the person
+  who approves: `laicai shapes`.
+- **A training ground** for trading agents, on recorded days: `laicai gym`
+  and `extensions/gym`.
+- **A bank's own files**, taken while the server runs: SWIFT MT535, MT536 and
+  MT940, prices by day, and capital calls held to the bank details on file.
+- **Copies on other machines** that must agree before anyone is answered:
+  `serve --replicas`.
+- **Funds that own each other**, solved exactly, where 0.1.0 refused them.
+- **The books in SQL**, through a DuckDB extension.
+
+**Before you upgrade**
+
+- `nav` and `custody` answer with the largest positions and hand out the rest
+  in pages. A caller that read everything from one answer now asks for more.
+- `valuations.known` in an office file is refused; give dated `prices`.
+- A flag laicai does not know is an error, and so is a second process on the
+  same journal.
+- Building it needs Rust 1.89. A `--history` directory is built again on the
+  first start. Journals and archives of 0.1.0 open as they are, with the office
+  file they were begun with. The fictional office built into the binary has
+  other bookings now, so a journal begun on that one is refused; begin a new
+  one.
+
+**What to know before using it**
+
+- Nobody outside the project has audited it, and it has not yet run on a real
+  client's books. [`docs/AUDIT.md`](docs/AUDIT.md) says where to attack first.
+- One process writes. When its machine is lost, a person starts the next one.
+
+**Everything, newest first**
+
 - Nearly every race was run again on the code of this release: the six records
   of trading, both ledger races, netting, fund look-through, and payment shapes
   on two of three datasets. The figures in the entries below are the ones of
