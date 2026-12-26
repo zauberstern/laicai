@@ -930,7 +930,7 @@ dependencies = [
 
 [[package]]
 name = "laicai"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ed25519-dalek",
  "laicai-book",
@@ -947,7 +947,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-book"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "laicai-core",
@@ -956,7 +956,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "criterion",
@@ -966,7 +966,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-flow"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cedar-policy",
  "criterion",
@@ -979,7 +979,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-gate"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "laicai-book",
  "laicai-core",
@@ -989,7 +989,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-lens"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "laicai-core",
@@ -998,7 +998,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-market"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "laicai-book",
  "laicai-core",
@@ -1007,7 +1007,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-proof"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ed25519-dalek",
  "laicai-core",
@@ -1016,7 +1016,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-seal"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "criterion",
@@ -1027,7 +1027,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-sim"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "laicai-book",
@@ -1043,7 +1043,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-wire"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aho-corasick",
  "blake3",

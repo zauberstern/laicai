@@ -7,7 +7,8 @@
 The version stands in four places, and a release with three of them right
 is a release somebody will report. The notes printed are the changelog's
 section for the version, word for word: what a person wrote, not a list
-of commits.
+of commits. Only its links are spelled out, to the files as this version
+has them, because a release page has no directory to be relative to.
 """
 
 import pathlib
@@ -50,7 +51,8 @@ def main():
 
     if problems:
         sys.exit("not ready to release:\n  " + "\n  ".join(problems))
-    print(section.group(2).strip())
+    at = f"https://github.com/zauberstern/laicai/blob/v{version}/"
+    print(re.sub(r"\]\((?!https?:|#)", f"]({at}", section.group(2).strip()))
 
 
 if __name__ == "__main__":
