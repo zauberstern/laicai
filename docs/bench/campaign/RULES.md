@@ -19,3 +19,5 @@
   stablecoins had run out of memory on sixty days of payments, because it was given
   all of them by mistake; it ran on the two days BENCHMARKS.md names. Pictures for this page were being drawn
   during that one run.
+- 2026-12-26: the simulator, `laicai sim --seed N` for N from 1 to 5000, 500 steps
+  each: 6,165,787 tool calls, 85,964 disk faults, 0 violations.

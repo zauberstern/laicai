@@ -48,7 +48,7 @@
   <div><dt>TigerBeetle's pace, on real payments</dt><dd>4.6×</dd></div>
   <div><dt>days and sessions of real trading ahead of exchange-core</dt><dd>267<small>/268</small></dd></div>
   <div><dt>from question to signed receipt</dt><dd>64&nbsp;µs</dd></div>
-  <div><dt>promises broken in 1.2 million simulated calls</dt><dd>0</dd></div>
+  <div><dt>promises broken in 6.2 million simulated calls</dt><dd>0</dd></div>
 </dl>
 
 <section class="tuesday">
@@ -185,9 +185,9 @@ nothing moved</pre>
   <h2>Why you might believe it</h2>
   <p>The whole system is a function of a seed. A simulator drives it through honest questions, invented figures, misread dividends, poisoned memos, careless reviewers, clocks that leap past every deadline, and a disk that tears and flips bits, and checks every promise after every step.</p>
   <dl class="figures">
-    <div><dt>seeds</dt><dd>1,000</dd></div>
-    <div><dt>tool calls</dt><dd>1,212,646</dd></div>
-    <div><dt>disk faults</dt><dd>18,475</dd></div>
+    <div><dt>seeds</dt><dd>5,000</dd></div>
+    <div><dt>tool calls</dt><dd>6,165,787</dd></div>
+    <div><dt>disk faults</dt><dd>85,964</dd></div>
     <div><dt>violations</dt><dd>0</dd></div>
   </dl>
   <p>Remove one accounting rule and the first seed fails. A failing seed replays exactly. Twenty-four attacks, from a poisoned memo to a notary keeping two histories, are mounted against a fresh gateway by one command, which prints what stopped each.</p>
