@@ -501,34 +501,30 @@ with settled history on disk ([decision
 
 | | In memory, 2 M | 20 M | On disk, 2 M | 20 M |
 |---|---:|---:|---:|---:|
-| Killed, and answering again | 1.6 s | 13.8 s | 0.43 s | 0.52 s |
-| Slowest batch | 6.5 ms | 21 ms | 24 ms | 84 ms |
-| Slowest batch in a hundred | 6.3 ms | 7.7 ms | 22 ms | 49 ms |
-| Memory | 0.76 GB | 5.7 GB | 0.36 GB | 0.42 GB |
-| Transfers a second | 1,518,000 | 1,421,000 | 935,000 | 653,000 |
-| On the disk, journal included | 0.26 GB | 2.3 GB | 1.4 GB | 9.7 GB |
+| Killed, and one balance | 9.6 ms | 79 ms | 1.1 ms | 0.9 ms |
+| Slowest batch | 12 ms | 16 ms | 27 ms | 62 ms |
+| Slowest batch in a hundred | 10 ms | 11 ms | 20 ms | 28 ms |
+| Memory | 0.33 GB | 1.8 GB | 0.28 GB | 0.34 GB |
+| Transfers a second | 1,264,000 | 1,253,000 | 888,000 | 772,000 |
+| On the disk, journal included | 0.02 GB | 0.18 GB | 0.14 GB | 0.93 GB |
 
 Medians of three rounds, on the machine of the race. With history on disk,
-restart and memory hardly follow it: a fifth more each, for ten times the
-transfers. Speed and pauses do. Ten times the history costs 30% of the
-speed and the slowest batch is 3.5 times as long, because the merges get
-bigger and a client posting as fast as it can has to wait for them.
+ten times the transfers cost 13% of the speed, a fifth more memory and
+nothing at the first balance after a kill. Pauses do follow it: the slowest
+batch is 2.3 times as long, because the merges get bigger and a client
+posting as fast as it can has to wait for them. The price in disk space is
+five times the journal alone, because each transfer is kept in the journal,
+by identifier and under both of its accounts.
 
-Before the [five upgrades](decisions/0030-five-upgrades-chosen-by-measurement.md)
-twenty million transfers went onto disk at 522,000 a second, with a slowest
-batch of 64 ms and 32 ms for the slowest in a hundred. So the new build is a
-quarter faster there and **its pauses are longer**. With everything in
-memory it is better on every line. The price in disk space is still four
-times, because each transfer is kept in the journal, by identifier and
-under both of its accounts.
-
-These figures, and those of the race with invented transfers, are from
-before rows were [packed by column](decisions/0031-rows-are-packed-by-column.md),
-which takes less space and merges faster. They have not been measured again.
+The first time this was measured, before rows were [packed by
+column](decisions/0031-rows-are-packed-by-column.md) and a balance was
+[found before the rest](decisions/0035-one-account-before-the-rest.md),
+ten times the history on disk cost 30% of the speed, took 9.7 GB and was
+back after half a second.
 
 **This is the book alone, and so is every restart figure above.** A server
-also audits its signed log at a restart. It used to check every signature in
-it, which took about 16 s for 1.18 million entries. Now the log records its
+waits for every account and also audits its signed log at a restart. It used
+to check every signature in it, which took about 16 s for 1.18 million entries. Now the log records its
 own digest as it grows, and a restart that finds the file unchanged up to
 there checks only what follows. For a log of 200,000 answers, on the
 four-core machine of the race, that took 0.12 to 0.17 s where the full audit
@@ -565,6 +561,16 @@ stands here with the range beside it:
 | `nav` | 58 µs (57 to 58) | 114 µs (89 to 145) |
 | `exposure` | 67 µs (67 to 68) | 130 µs (114 to 150) |
 | `verify_claims` | 50 µs (49 to 50) | 86 µs (79 to 125) |
+
+And three times again on the code of 0.2.0, on another machine of that kind,
+a slower one: the same ledgers and databases ran 10 to 20% behind their last
+race on it.
+
+| Tool | median | 99.9th |
+|---|---|---|
+| `nav` | 64 µs (61 to 66) | 200 µs (153 to 250) |
+| `exposure` | 73 µs (70 to 84) | 261 µs (208 to 309) |
+| `verify_claims` | 52 µs (52 to 62) | 241 µs (139 to 275) |
 
 ![Latency of a whole call](bench/latency.svg)
 
@@ -617,6 +623,9 @@ that number; a disk with a capacitor does.
 flushes once, and then releases the replies, so 256 agents get within a
 fifth of what they would get with no disk at all. Before this was built
 the durable server did about 340 requests a second with four agents.
+
+On the four shared cores of the race, where the clients sit too, 256 agents
+get 7,266 answers a second with every one on the disk, and one agent 3,191.
 
 There is one writer thread, by design, so the in-memory line is flat
 from four agents on: that is one core's worth of signing. A deployment

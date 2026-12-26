@@ -14,3 +14,8 @@
   16,384-order round, on all records, named beside every figure.
 - 16:35 UTC: Polymarket's largest day (2026-03-23) had been cut at 10M orders by my conversion; its runs are thrown away and the whole day (10,656,304) is raced again after the others, same rules.
 - 16:40 UTC: a file pattern left out nine of the 18 days of Polymarket's second exchange; they run after the others, same rules.
+- 2026-12-26: the machine restarted overnight while the funds were raced; that
+  race started over and nothing of the first half is used. IBM's Snap ML on
+  stablecoins had run out of memory on sixty days of payments, because it was given
+  all of them by mistake; it ran on the two days BENCHMARKS.md names. Pictures for this page were being drawn
+  during that one run.

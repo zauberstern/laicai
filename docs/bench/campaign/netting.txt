@@ -1,0 +1,76 @@
+
+hour: 20 graphs, in the middle 8,651 parties and 9,152 debts
+  cancelled: pairs 18.4%, loops 24.1%
+  given the whole graph
+    laicai                    1.14 ms
+    ortools least             9.91 ms
+    ns-first most             3.03 ms
+    ns-first least            2.79 ms
+    ns-block most             2.75 ms
+    cs-augment most           8.98 ms
+    against ortools                8.59 times as fast, 8.34 to 9.33, lost 0
+    against ns                     2.09 times as fast, 1.88 to 2.33, lost 0
+    against cs                     7.80 times as fast, 6.89 to 8.75, lost 0
+    against the fastest on each    2.09 times as fast, 1.88 to 2.33, lost 0
+  given only what is on loops (not part of the test)
+    laicai                    0.69 ms
+    ortools least             4.00 ms
+    ns-first most             0.67 ms
+    ns-first least            0.40 ms
+    ns-block most             0.62 ms
+    cs-augment most           2.63 ms
+    against ortools                5.59 times as fast, 5.04 to 6.02, lost 0
+    against ns                     0.58 times as fast, 0.51 to 0.65, lost 20
+    against cs                     3.48 times as fast, 3.18 to 4.10, lost 0
+    against the fastest on each    0.58 times as fast, 0.51 to 0.65, lost 20
+  checking takes 0.07 ms
+
+six hours: 20 graphs, in the middle 39,400 parties and 48,898 debts
+  cancelled: pairs 22.2%, loops 43.3%
+  given the whole graph
+    laicai                    8.97 ms
+    ortools least            97.69 ms
+    ns-candidate least       33.63 ms
+    ns-block least           55.45 ms
+    cs-partial most          74.04 ms
+    against ortools               10.33 times as fast, 9.92 to 11.30, lost 0
+    against ns                     3.78 times as fast, 3.47 to 4.12, lost 0
+    against cs                     8.34 times as fast, 7.80 to 9.13, lost 0
+    against the fastest on each    3.78 times as fast, 3.47 to 4.12, lost 0
+  given only what is on loops (not part of the test)
+    laicai                    6.54 ms
+    ortools least            42.16 ms
+    ns-candidate least        5.66 ms
+    ns-block least            5.05 ms
+    cs-partial most          19.25 ms
+    against ortools                6.44 times as fast, 5.89 to 6.79, lost 0
+    against ns                     0.76 times as fast, 0.71 to 0.91, lost 18
+    against cs                     3.16 times as fast, 3.00 to 3.37, lost 0
+    against the fastest on each    0.76 times as fast, 0.71 to 0.91, lost 18
+  checking takes 0.64 ms
+
+day: 20 graphs, in the middle 132,425 parties and 180,225 debts
+  cancelled: pairs 27.6%, loops 61.9%
+  given the whole graph
+    laicai                   57.23 ms
+    ortools least           700.60 ms
+    ns-candidate least      668.69 ms
+    ns-block least         1063.92 ms
+    cs-partial most         490.70 ms
+    against ortools               12.01 times as fast, 11.71 to 13.41, lost 0
+    against ns                    11.58 times as fast, 8.84 to 13.69, lost 0
+    against cs                     8.58 times as fast, 8.11 to 9.48, lost 0
+    against the fastest on each    8.51 times as fast, 7.68 to 9.30, lost 0
+  given only what is on loops (not part of the test)
+    laicai                   47.43 ms
+    ortools least           364.48 ms
+    ns-candidate least       89.17 ms
+    ns-block least          101.82 ms
+    cs-partial most         175.73 ms
+    against ortools                7.23 times as fast, 6.90 to 8.10, lost 0
+    against ns                     1.72 times as fast, 1.36 to 2.00, lost 0
+    against cs                     3.63 times as fast, 3.38 to 3.86, lost 0
+    against the fastest on each    1.72 times as fast, 1.36 to 2.00, lost 0
+  checking takes 3.08 ms
+
+clear of 1 in 3 of 3 sizes
