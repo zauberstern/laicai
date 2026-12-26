@@ -6,10 +6,13 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
-- Everything was measured again on the code of this release, and the figures
-  in the entries below are the ones of their day. Over six records of real
+- Nearly every race was run again on the code of this release: the six records
+  of trading, both ledger races, netting, fund look-through, and payment shapes
+  on two of three datasets. The figures in the entries below are the ones of
+  their day. Over six records of real
   trading, 424 million orders, the settled market with four threads is 1.47
-  to 2.16 times `exchange-core` and ahead on 267 of 268 days; with one thread
+  to 2.16 times `exchange-core` in its default configuration and ahead on 267
+  of 268 days and sessions; with one thread
   it is 0.58 to 0.94 times it
   ([benchmarks](docs/BENCHMARKS.md#a-market-on-six-records-of-real-trading)).
   On ten million real payments the ledger posts 4.6 times as fast as

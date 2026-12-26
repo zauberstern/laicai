@@ -3,8 +3,9 @@
 Numbers without a method are rumours, so the method comes first, and the
 numbers that flatter least come before the ones that flatter most.
 
-**Machine.** One laptop, except for the race between ledgers, which
-names its own: Apple M2, four fast cores and four slow ones,
+**Machine.** Every engine in a race runs on the same machine. The races
+between engines name theirs, mostly four shared cores in the cloud. The rest
+of this page is one laptop: Apple M2, four fast cores and four slow ones,
 16 GiB, macOS 27.2, its own SSD, on mains power with nothing else
 running. `rustc 1.100.1`, release profile, thin LTO, one codegen unit,
 overflow checks left on in laicai's own code.
@@ -377,7 +378,9 @@ engine that is there too:
 | SQLite | ×6.5 (5.9 to 7.0) | ×3.1 (2.7 to 3.6) | ×1.2 (1.1 to 1.4), tie | no index |
 | SQLite, indexed | ×26 (23 to 28) | ×26 (15 to 37) | ×2.9 (2.5 to 3.2) | ×2.7 (2.2 to 2.9) |
 
-Small batches, in transfers a second, against laicai behind a socket:
+Small batches, in transfers a second, against laicai behind a socket. These
+are the first 200,000 payments, between 80,706 accounts, and the first 4,000,
+between 3,003:
 
 | | Batches of a hundred | One at a time |
 |---|---:|---:|
@@ -755,9 +758,13 @@ at a time, as many as `exchange-core` has in flight by default.
 | Hyperliquid, fills of eleven venues | 177.0M | **1.53** (1.41 to 1.72) | 100 of 101 | 1.88 | 0.58 |
 | Polymarket, another party's record | 55.0M | **1.47** (1.41 to 1.51) | 8 of 8 | 1.39 | 0.58 |
 
-It is ahead on every record and on 267 of the 268 days, and each of the six
-holds after Holm's correction (p from 0.047 with eight days, the least that
-many can give, to 2.1e-17). In rounds of 65,536 it is 1.56 to 2.59 times
+It is ahead on every record and on 267 of the 268 days and sessions. Against
+whichever of the two configurations was faster on the day it is ahead on 265:
+it loses Kalshi's largest day by 2% and one of another party's by 1%. Five of
+the six hold after Holm's correction with p of 0.001 or less. The one of eight
+days has the least p that eight days can give, which is 0.047 corrected for
+the settled comparisons and 0.055 with the order book's counted too, so it is
+ahead every day and still not many days. In rounds of 65,536 it is 1.56 to 2.59 times
 `exchange-core`, and the first order of a round waits longer.
 
 A Java engine starts cold, which costs it most on small days. On the days of
@@ -785,7 +792,9 @@ twelve; such a day counts for nobody in its column.
 engines that only match three, in turn, the first thrown away; a day's time
 is the median of the rest; all days are added up; the interval is from
 10,000 resamples of the days. Nobody's settings were changed after a figure
-was seen, and no day was left out. Two slips of ours were found by the
+was seen, and no day was left out. Four days are the first ten million of their
+orders, as when they were first published: two of another party's Polymarket and
+two of Hyperliquid's fills. Two slips of ours were found by the
 digests and the counts while it ran, and those days raced again by the same
 rules after the others: Polymarket's largest day had been cut at ten million
 orders, and nine of the eighteen days of its second exchange had been left
@@ -1141,11 +1150,21 @@ with one than to take a payment after another. The median batch:
 
 The three intervals in the first table share 95% between them; each is from
 20,000 resamples of the rounds. An earlier race, before laicai's figures had
-amounts and times, gave 609, 914 and 23 for the first table. On the code of
-0.2.0 two of the three were raced again: HI-Small gave 432 (264 to 544), and
-the stablecoins 18 (11 to 31), on a machine that was not quite idle. The rounds are
+amounts and times, gave 609, 914 and 23 for the first table. The rounds are
 in [`bench/race-shapes.jsonl`](bench/race-shapes.jsonl), and those of the next
 part in [`bench/race-shapes-laundering.jsonl`](bench/race-shapes-laundering.jsonl).
+
+On the code of 0.2.0 two of the three were raced again
+([rounds](bench/campaign/shapes.jsonl)). The stablecoins came out lower, on a
+machine that was not quite idle:
+
+| times as fast | HI-Small | stablecoins |
+|---|---:|---:|
+| one at a time, 99th percentile | 432 (264 to 544) | 18 (11 to 31) |
+| one at a time, median | 11 (8 to 12) | 14 (10 to 19) |
+| 128, median batch | 64 (47 to 83) | 13 (7 to 20) |
+| 2,048, median batch | 29 (26 to 43) | 18 (9 to 25) |
+| worst round, 99th percentile | 140 | 9 |
 
 Read it with this:
 
@@ -1358,8 +1377,8 @@ days grow:
 | 2025 | 24 | 11.2 million | 3.38 | 1.52 |
 | 2026 | 8 | 40.4 million | 1.57 | 0.61 |
 
-The five records below were raced before these two changes and have not
-been run again. The measurements are in
+The five records below were raced before these two changes, and [again
+since](#a-market-on-six-records-of-real-trading). The measurements are in
 [`bench/race-market-v1-floor.jsonl`](bench/race-market-v1-floor.jsonl).
 
 ## Five more records, none of them chosen for laicai

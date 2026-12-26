@@ -46,7 +46,7 @@
 
 <dl class="figures score">
   <div><dt>TigerBeetle's pace, on real payments</dt><dd>4.6×</dd></div>
-  <div><dt>real trading days ahead of exchange-core</dt><dd>267<small>/268</small></dd></div>
+  <div><dt>days and sessions of real trading ahead of exchange-core</dt><dd>267<small>/268</small></dd></div>
   <div><dt>from question to signed receipt</dt><dd>64&nbsp;µs</dd></div>
   <div><dt>promises broken in 1.2 million simulated calls</dt><dd>0</dd></div>
 </dl>
@@ -74,7 +74,7 @@ nothing moved</pre>
 <section class="measured" aria-labelledby="measured-heading">
   <div class="narrow">
     <h2 id="measured-heading">Careful, and still first</h2>
-    <p>Being careful with money is supposed to cost speed. So we raced every part of laicai against the best open engine we could find in its field, on real payments, real filings and real orders, and held them all to the same answers.</p>
+    <p>Being careful with money is supposed to cost speed. So we raced every part of laicai against the best open engine we could find in its field, on real payments, real filings and real orders, and held them all to the same answers wherever a question has one.</p>
   </div>
   <div class="company">
     <h3>Raced against</h3>
@@ -133,7 +133,7 @@ nothing moved</pre>
   </figure>
   <div class="narrow">
     <h3>An exchange that keeps its own books</h3>
-    <p>Most exchanges have an order book in memory and a ledger beside it, and spend their crashes proving that the two agree. In laicai an order that waits <em>is</em> a reservation in the ledger, and a trade is written down in double entry before anyone hears of it. It should be slower for that. On six records of real trading, 424 million orders, it was 1.5 to 2.2 times as fast as exchange-core, and ahead on 267 of 268 days.</p>
+    <p>Most exchanges have an order book in memory and a ledger beside it, and spend their crashes proving that the two agree. In laicai an order that waits <em>is</em> a reservation in the ledger, and a trade is written down in double entry before anyone hears of it. It should be slower for that. On six records of real trading, 424 million orders and everybody in memory, it was 1.5 to 2.2 times as fast as exchange-core, and ahead on 267 of 268 days and sessions.</p>
   </div>
   <figure>
     <img src="bench/race-market-six.svg" width="720" height="420" alt="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next.">
@@ -146,7 +146,7 @@ nothing moved</pre>
 
 <section class="ledger box" aria-labelledby="box">
   <h2 id="box" class="narrow">What is in the box</h2>
-  <p class="narrow">Each of these is usually a product with a sales team. Here each is a Rust crate under an open licence, and they share one set of books.</p>
+  <p class="narrow">Each of these is usually a product with a sales team. Here each is a crate, a command or an extension under an open licence, and they share one set of books.</p>
   <table>
     <thead><tr><th scope="col">You get</th><th scope="col">Which does</th></tr></thead>
     <tbody>
@@ -211,7 +211,7 @@ nothing moved</pre>
     <tbody>
       <tr><td>You look after private wealth: many custodians, funds inside funds, holdings nobody prices</td><td>All of it, on <a href="sides.html">one page per client</a></td></tr>
       <tr><td>You are building a ledger</td><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">The book</a>, a double-entry engine that survives the power going out</td></tr>
-      <tr><td>You are building a client portal</td><td><a href="https://github.com/zauberstern/laicai#plugging-in-an-agent">Fifteen tools</a> whose every figure is exact and comes with a receipt</td></tr>
+      <tr><td>You are building a client portal</td><td><a href="https://github.com/zauberstern/laicai#ninety-seconds">Fifteen tools</a> whose every figure is exact and comes with a receipt</td></tr>
       <tr><td>You answer to a regulator, or are one</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">The audit guide</a>, which says where to attack it first</td></tr>
       <tr><td>You wire agents to other people's tools</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/RUNNING.md#other-vendors-servers">The proxy</a>, which hides a tool the day its description changes</td></tr>
     </tbody>

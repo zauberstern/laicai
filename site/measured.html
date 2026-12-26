@@ -6,7 +6,7 @@
 <title>laicai: measured</title>
 <meta name="description" content="laicai beside DuckDB, SQLite and PostgreSQL on a quarter of real fund filings, beside TigerBeetle on ten million real payments, and beside exchange-core on 424 million real orders, with the method and the rounds it loses.">
 <meta property="og:title" content="laicai: measured">
-<meta property="og:description" content="Beside four other engines, with the method and the rounds it loses.">
+<meta property="og:description" content="Beside the best open engines in each field, with the method and the rounds it loses.">
 <meta property="og:image" content="https://zauberstern.github.io/laicai/assets/brand/social.png">
 <link rel="icon" href="assets/brand/favicon-64.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,7 +24,7 @@
 </nav>
 
 <header class="slip">
-  <h1>Weighed against four others</h1>
+  <h1>Weighed against the others</h1>
   <p class="narrow">A benchmark you write yourself, on data you made up, against nobody, is a mirror. So this one uses the SEC's own filings, puts laicai beside DuckDB, SQLite and PostgreSQL, races its ledger against TigerBeetle's on real payments and its market against exchange-core on real trades, and prints the rounds it loses beside the ones it wins.</p>
   <p class="narrow">On real payments laicai beat TigerBeetle and PostgreSQL in all 171 comparisons and SQLite in 66 of 81. Here is every one. Point at a dot to see what it was. The time until <em>every</em> account is back after a kill is counted apart: laicai won 36 of those 54, and SQLite the other 18.</p>
   <figure>
@@ -87,7 +87,7 @@
     <img src="bench/race-market-six.svg" width="720" height="420" alt="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next.">
   </figure>
   <div class="narrow">
-    <p>Settling every trade on four threads, laicai is between 1.5 and 2.2 times as fast as exchange-core on every one of the six, and ahead on 267 of the 268 days. It works through orders 16,384 at a time, as many as exchange-core keeps in flight. The order book alone is at least 13 times lobster and 20 times orderbook-rs, and ahead on every day they finished. lobster ran out of memory on thirteen of the largest and out of time on twelve.</p>
+    <p>Settling every trade on four threads, laicai is between 1.5 and 2.2 times as fast as exchange-core on every one of the six, and ahead on 267 of the 268 days and sessions. That is exchange-core as it comes; against whichever of its two configurations was faster on the day, laicai is ahead on 265. It works through orders 16,384 at a time, as many as exchange-core keeps in flight. The order book alone is at least 13 times lobster and about 20 times orderbook-rs, and ahead on every day they finished. lobster ran out of memory on thirteen of the largest and out of time on twelve.</p>
     <p>It was not always so. The first time this race was run, laicai and exchange-core could not be told apart, and on Hyperliquid's perpetuals laicai lost. Four changes later it does not. An order that trades <a href="https://github.com/zauberstern/laicai/blob/main/docs/decisions/0038-an-order-that-trades-pays-directly.md">pays what it meets directly</a>, instead of having its money held first. The hot code was <a href="https://github.com/zauberstern/laicai/blob/main/docs/decisions/0042-hot-code-is-rewritten-by-search.md">rewritten by a search</a> with a strict judge. A free thread <a href="https://github.com/zauberstern/laicai/blob/main/docs/decisions/0043-the-longest-queue-goes-to-the-first-free-thread.md">takes the longest queue there is</a>, which matters where five contracts are half of a day. And a transfer <a href="https://github.com/zauberstern/laicai/blob/main/docs/decisions/0046-a-transfer-is-one-cache-line.md">fits in 64 bytes</a>, which is what a processor fetches from memory at a time. Every transfer is still written down and kept, and whoever does the work, each contract's journal is the same to the byte.</p>
   </div>
 </section>
@@ -96,7 +96,7 @@
   <div class="narrow">
     <h2>Where the market loses</h2>
     <p>On one thread. exchange-core is a pipeline over several, whatever you ask of it, and laicai with a single thread does between 58% and 94% of its work over the six records. It takes four threads on the same four cores to be ahead.</p>
-    <p>It also holds twice the memory, because it keeps the whole history where exchange-core keeps balances: 4.3 GiB for a day of 10.7 million orders. And a Java engine starts cold, which flatters laicai on small days. On the days of 100,000 orders or more alone, the lead over the six is 1.5 to 2.0 times.</p>
+    <p>It also needs more memory on a large day, because it keeps the whole history where exchange-core keeps balances: 4.0 GiB for a day of 10.7 million orders, against 2.8, or 1.7 when exchange-core is configured for latency. And a Java engine starts cold, which flatters laicai on small days. On the days of 100,000 orders or more alone, the lead over the six is 1.5 to 2.0 times.</p>
     <p>In these races nobody writes to a disk. The <code>laicai market</code> command does, after every order, and then the disk sets the pace. And each market is a book of its own, so a trader's cash in one is not their cash in another, where exchange-core holds one balance across all of them.</p>
   </div>
 </section>
@@ -120,7 +120,7 @@
   <div class="narrow">
     <h2>Funds that own each other</h2>
     <p>Before anyone can be answered, each engine turns "fund holds fund holds company" into "fund holds company". In 24 of the 28 quarters from the end of 2019 to the autumn of 2026, some funds own each other, two to four at a time, and a path through them goes round for ever. laicai used to refuse them. Now it solves for what each one holds in the end, exactly.</p>
-    <p>This was also a round it lost: DuckDB once did the whole quarter in 0.80 seconds and laicai in 1.30. Raced again on the real filings, on four shared cores and with SciPy invited, laicai is 1.28 times as fast as SciPy (1.21 to 1.43) and 2.75 times as fast as DuckDB (2.25 to 3.23). On a second quarter, kept closed until the code was finished, it is 1.41 and 2.93 times as fast.</p>
+    <p>This was also a round it lost: DuckDB once did the whole quarter in 0.80 seconds and laicai in 1.30. Raced again on the real filings, on four shared cores and with SciPy invited, laicai is 1.30 times as fast as SciPy (1.20 to 1.38) and 2.64 times as fast as DuckDB (2.39 to 2.92). On a second quarter, kept closed until the code was finished, it is 1.43 and 2.84 times as fast.</p>
   </div>
   <figure>
     <img src="bench/rings.svg" width="720" height="304" alt="Time to look through every fund in 2025 Q2. laicai 129 milliseconds; SciPy 168; DuckDB 341; SQLite 3.7 seconds; PostgreSQL 7.5.">
@@ -163,7 +163,7 @@
     </tbody>
   </table>
   </div>
-  <p class="narrow after">Ten million real payments; medians of ten rounds, on another machine from the table above. laicai sits behind a socket here, with history on disk, which is the slowest of the three ways it was run. The two databases keep an index for the account lookup only in the row that says so; with it SQLite posts at a quarter of its speed and PostgreSQL at half. Of 252 comparisons, corrected for their number, laicai is faster in 237, slower in 9 and level in 6. All fifteen are against SQLite, and the nine are the first balance after a kill.</p>
+  <p class="narrow after">Ten million real payments, the first 200,000 of them in batches of a hundred and the first 4,000 one at a time; medians of ten rounds, on another machine from the table above. laicai sits behind a socket here, with history on disk, which is the slowest of the three ways it was run. The two databases keep an index for the account lookup only in the row that says so; with it SQLite posts at a quarter of its speed and PostgreSQL at half. Of 252 comparisons, corrected for their number, laicai is faster in 237, slower in 9 and level in 6. All fifteen are against SQLite, and the nine are the first balance after a kill.</p>
 </section>
 
 <section class="narrow fair">
@@ -177,7 +177,7 @@
   </ul>
   <h2>What these numbers are not</h2>
   <ul>
-    <li>They are one laptop, an Apple M2, with its owner's other programs open, and for the race a shared virtual machine with four cores whose disk acknowledges a small write in 71&nbsp;µs. It does so because a sync there stops at the virtual disk and does not empty the cache behind it. That is the same for every engine and flatters them all. The intervals are honest about that; the levels would move on a server.</li>
+    <li>They are one laptop, an Apple M2, with its owner's other programs open, and for the race a shared virtual machine with four cores whose disk acknowledges a small write in 83&nbsp;µs. It does so because a sync there stops at the virtual disk and does not empty the cache behind it. That is the same for every engine and flatters them all. The intervals are honest about that; the levels would move on a server.</li>
     <li>They are not laicai against wealth platforms. Those are closed, and nobody publishes a number that can be rerun. These are the open engines such platforms are built on.</li>
     <li>The databases are general and laicai is not. A database that did only this would do it as fast. What laicai adds is that the arithmetic is exact and the checks are not optional.</li>
     <li>The clients are invented. The funds and the payments are not. Only totals of the payments are kept, no address and no transfer.</li>
