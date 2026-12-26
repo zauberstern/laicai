@@ -298,6 +298,23 @@ laicai serve --listen 127.0.0.1:7878 --office examples/office.json \
     --archive answers.log --journal books.journal
 ```
 
+A spreadsheet can write one too. Give `scripts/office_from_csv.py` a
+clients, an instruments and a holdings CSV, with the columns its `--help`
+lists, and it writes the office file. It needs only Python's standard
+library; funds and items of the file beyond those three tables are
+written by hand.
+
+```sh
+scripts/office_from_csv.py --as-of 2025-01-02 \
+    examples/spreadsheet/clients.csv \
+    examples/spreadsheet/instruments.csv \
+    examples/spreadsheet/holdings.csv > my-office.json
+laicai check-office my-office.json
+```
+
+[`examples/spreadsheet`](../examples/spreadsheet) is a fictional set of
+the three tables.
+
 A line added at the end of a client's `transactions` is booked at the next
 start; a notice under `documents` is not booked until an agent proposes
 it and a person agrees.
