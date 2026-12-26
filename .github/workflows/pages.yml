@@ -28,7 +28,7 @@ jobs:
           mkdir -p _site/assets
           cp -r site/. _site/
           rm -r _site/test
-          cp -r assets/brand assets/art _site/assets/
+          cp -r assets/brand assets/art assets/logos _site/assets/
           cp -r docs/bench _site/bench
       - uses: actions/upload-pages-artifact@v5
         with:

@@ -15,9 +15,13 @@ import collections
 import json
 import math
 import pathlib
+import re
 import sys
 
 import numpy as np
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+import logos  # noqa: E402
 
 RECORDS = [
     ("v1", "Polymarket, 2022 to 2026", "fills"),
@@ -93,9 +97,11 @@ def main():
     body = []
     for i, (name, label, kind) in enumerate(RECORDS):
         y = top + step * i + step / 2
-        body.append(f'<text x="24" y="{y - 1:.1f}" font-size="13.5" font-weight="600" fill="{INK}">{label}</text>')
+        party = re.split("[, ']", label)[0]
+        body.append(logos.mark(party, 24, y - 13, 26))
+        body.append(f'<text x="62" y="{y - 1:.1f}" font-size="13.5" font-weight="600" fill="{INK}">{label}</text>')
         _, orders = read(where, name)
-        body.append(f'<text x="24" y="{y + 14:.1f}" font-size="11.5" fill="{MUTED}">{sum(orders.values()) / 1e6:.0f} million {"orders" if kind == "fills" else kind}</text>')
+        body.append(f'<text x="62" y="{y + 14:.1f}" font-size="11.5" fill="{MUTED}">{sum(orders.values()) / 1e6:.0f} million {"orders" if kind == "fills" else kind}</text>')
         book = min((found[name, pair] for pair in PAIRS[:2] if found[name, pair]), key=lambda got: got[0])
         settled = found[name, PAIRS[2]]
         for got, colour in ((settled, DEEP), (book, OURS)):

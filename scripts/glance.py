@@ -11,6 +11,8 @@ import json
 import math
 import pathlib
 
+from logos import mark
+
 HERE = pathlib.Path(__file__).resolve().parent.parent / "docs" / "bench"
 INK, MUTED, PAPER, RULE, OURS = "#2B2724", "#6F6A63", "#F6F3EC", "#E2DCCF", "#B8693F"
 LEFT, RIGHT, TOP, STEP = 300.0, 620.0, 92.0, 40.0
@@ -41,6 +43,7 @@ def main():
         at = x(row["times"])
         out.append(f'<text x="24" y="{y - 1:.1f}" font-size="14" font-weight="600" fill="{INK}">{row["what"]}</text>')
         out.append(f'<text x="24" y="{y + 14:.1f}" font-size="11.5" fill="{MUTED}">against {row["against"]}</text>')
+        out.append(mark(row["against"], LEFT - 48, y - 12, 24))
         out.append(f'<line x1="{x(1):.1f}" y1="{y:.1f}" x2="{at:.1f}" y2="{y:.1f}" stroke="{OURS}" stroke-width="7" stroke-linecap="butt"/>')
         out.append(f'<circle cx="{at:.1f}" cy="{y:.1f}" r="7" fill="{OURS}" stroke="{PAPER}" stroke-width="2"/>')
         out.append(f'<text x="{at + 14:.1f}" y="{y + 5:.1f}" font-size="16" font-weight="600" fill="{INK}">{row["times"]:g}×</text>')

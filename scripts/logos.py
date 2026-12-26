@@ -19,6 +19,8 @@ SERIF = "'Source Serif 4', 'Iowan Old Style', Georgia, serif"
 
 RACED = ["TigerBeetle", "PostgreSQL", "SQLite", "DuckDB", "SciPy", "exchange-core",
          "OR-tools", "LEMON", "lobster", "orderbook-rs", "Snap ML", "JaxMARL-HFT"]
+# Marks that are a word say the name themselves: (file, the part of its box that is drawn, its shape).
+WORDS = {"Zenodo": ("zenodo", "0 7.8 24 8.4", 24 / 8.4)}
 DATA = ["Polymarket", "Hyperliquid", "Kalshi", "Ethereum", "SEC filings", "XRP Ledger",
         "Hugging Face", "BIS", "Zenodo", "AWS Open Data", "IBM AMLworld", "Elliptic"]
 FILES = {"TigerBeetle": "tigerbeetle", "SQLite": "sqlite", "SciPy": "scipy", "Polymarket": "polymarket",
@@ -42,6 +44,13 @@ def mark(name, x, y, size):
     return f'<svg x="{x:.1f}" y="{y:.1f}" width="{size}" height="{size}" viewBox="{box}"{painted}>{inside.strip()}</svg>'
 
 
+def word(name, x, y, height):
+    file, box, shape = WORDS[name]
+    drawn = (ROOT / "assets" / "logos" / f"{file}.svg").read_text()
+    path, fill = re.search(r"<path.*?/>", drawn)[0], re.search(r'fill="([^"]*)"', drawn)[1]
+    return f'<svg x="{x}" y="{y}" width="{height * shape:.1f}" height="{height}" viewBox="{box}" fill="{fill}">{path}</svg>'
+
+
 def main():
     columns, step, size = 4, 44, 24
     out, y = [], 0
@@ -49,6 +58,9 @@ def main():
         out.append(f'<text x="28" y="{y + 38}" font-size="15" font-style="italic" fill="{MUTED}">{title}</text>')
         for i, name in enumerate(names):
             left, top = 28 + 168 * (i % columns), y + 54 + step * (i // columns)
+            if name in WORDS:
+                out.append(word(name, left, top + 1, 22))
+                continue
             out.append(mark(name, left, top, size))
             at = left + size + 9 if name in FILES else left
             out.append(f'<text x="{at}" y="{top + 18}" font-size="17.5" fill="{INK}">{name}</text>')

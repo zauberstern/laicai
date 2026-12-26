@@ -52,6 +52,9 @@ main > section { padding-block: clamp(3rem, 7vw, 5rem); }
 .ledger td:first-child { width: 55%; border-right: 2px solid var(--umber); }
 .ledger td:last-child { color: var(--umber); font-size: 1rem; }
 main > .tenants { padding-top: 0; }
+.box td:first-child { width: 30%; font: 600 1.35rem/1.3 var(--display); }
+.doors { padding-left: 1.2rem; }
+.doors li { margin-bottom: .5rem; }
 
 .figures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 2rem 0; padding: 1.25rem 0; border-block: 1px solid var(--copper-light); }
 .figures div { text-align: center; }
@@ -67,7 +70,16 @@ main > .tenants { padding-top: 0; }
 .measured h3 { font: 600 1.6rem/1.2 var(--display); color: var(--umber); margin: 2.5rem 0 .5rem; }
 .measured object, .assay object { display: block; width: 100%; height: auto; aspect-ratio: 720 / 412; }
 .measured figure { margin: 1.5rem auto; width: min(46rem, calc(100% - 2.5rem)); }
-.measured img { display: block; width: 100%; height: auto; border-radius: 4px; }
+/* Whom it was raced against, and on whose data. */
+.company { width: min(60rem, calc(100% - 2.5rem)); margin: 2.5rem auto; }
+.measured .company h3 { font: italic 400 1.05rem var(--text); color: var(--stone); text-align: center; margin: 1.75rem 0 .75rem; }
+.company ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .9rem 2.1rem; }
+.company li { display: flex; align-items: center; gap: .55rem; font: 600 1.35rem/1 var(--display); color: var(--charcoal); white-space: nowrap; }
+.company img, .tally th img { width: 1.6rem; height: 1.6rem; border-radius: 0; }
+.company img.word { width: 4.6rem; height: 1.6rem; object-fit: cover; }
+.tally th img { width: 1.2em; height: 1.2em; vertical-align: -.22em; margin-right: .4em; }
+.marks { font-size: .9rem; color: var(--stone); }
+.measured figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
 
 .check label { display: block; margin: 1.25rem 0 .35rem; font-style: italic; color: var(--stone); font-size: 1rem; }
 .check textarea, .check input { display: block; width: 100%; padding: .9rem 1rem; background: #EFE8DC; color: var(--charcoal);
