@@ -15,7 +15,7 @@ from logos import mark
 
 HERE = pathlib.Path(__file__).resolve().parent.parent / "docs" / "bench"
 INK, MUTED, PAPER, RULE, OURS = "#2B2724", "#6F6A63", "#F6F3EC", "#E2DCCF", "#B8693F"
-LEFT, RIGHT, TOP, STEP = 300.0, 620.0, 92.0, 40.0
+LEFT, RIGHT, TOP, STEP = 312.0, 624.0, 92.0, 44.0
 
 
 def main():
@@ -41,14 +41,16 @@ def main():
     for i, row in enumerate(rows):
         y = TOP + STEP * i + STEP / 2
         at = x(row["times"])
-        out.append(f'<text x="24" y="{y - 1:.1f}" font-size="14" font-weight="600" fill="{INK}">{row["what"]}</text>')
-        out.append(f'<text x="24" y="{y + 14:.1f}" font-size="11.5" fill="{MUTED}">against {row["against"]}</text>')
-        out.append(mark(row["against"], LEFT - 48, y - 12, 24))
+        out.append(f'<text x="24" y="{y - 2:.1f}" font-size="14" font-weight="600" fill="{INK}">{row["what"]}</text>')
+        # The mark leads its own line. Beside the text it would depend on how wide the reader's font is.
+        theirs = mark(row["against"], 24, y + 4.5, 14)
+        out.append(theirs)
+        out.append(f'<text x="{42 if theirs else 24}" y="{y + 15:.1f}" font-size="11.5" fill="{MUTED}">against {row["against"]}</text>')
         out.append(f'<line x1="{x(1):.1f}" y1="{y:.1f}" x2="{at:.1f}" y2="{y:.1f}" stroke="{OURS}" stroke-width="7" stroke-linecap="butt"/>')
         out.append(f'<circle cx="{at:.1f}" cy="{y:.1f}" r="7" fill="{OURS}" stroke="{PAPER}" stroke-width="2"/>')
-        out.append(f'<text x="{at + 14:.1f}" y="{y + 5:.1f}" font-size="16" font-weight="600" fill="{INK}">{row["times"]:g}×</text>')
+        out.append(f'<text x="{at + 14:.1f}" y="{y + 5:.1f}" font-size="16" font-weight="600" fill="{INK}" stroke="{PAPER}" stroke-width="5" paint-order="stroke">{row["times"]:g}×</text>')
     out.append("</svg>")
-    (HERE / "glance.svg").write_text("\n".join(out) + "\n")
+    (HERE / "glance.svg").write_text("\n".join(filter(None, out)) + "\n")
 
 
 if __name__ == "__main__":

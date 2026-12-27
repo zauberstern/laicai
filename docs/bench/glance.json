@@ -1,6 +1,6 @@
 {
  "title": "Beside the best open engine we found in each field",
- "under": "Times as fast, all on the same kind of four-core machine. The method, the intervals and the losses are in BENCHMARKS.md.",
+ "under": "Times as fast, on the same kind of four-core machine. Method, intervals and losses: BENCHMARKS.md.",
  "rows": [
   {"what": "Matching orders", "against": "lobster, orderbook-rs", "times": 21, "from": "race-market-six.svg: the middle of six records, against the faster of the two on each"},
   {"what": "Training a trading agent", "against": "JaxMARL-HFT, both without a GPU", "times": 20.7, "from": "race-gym.jsonl"},

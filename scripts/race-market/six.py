@@ -88,26 +88,32 @@ def main():
             seconds = sum(median[engine, d] for d in done) / 1e9
             print(f"  {name} {engine}: {len(done)} of {len(orders)} days, {seconds:.1f} s, {sum(orders[d] for d in done) / seconds:,.0f}/s", file=sys.stderr)
 
-    left, right, top, step = 290.0, 690.0, 104.0, 46.0
+    left, right, top, step = 344.0, 690.0, 104.0, 54.0
     bottom = top + step * len(RECORDS)
     low, high = math.log(0.8), math.log(40)
     x = lambda v: left + (math.log(v) - low) / (high - low) * (right - left)
     title = f"{asks / 1e6:.0f} million orders, six records of real trading"
     said = []
     body = []
+    parties = [re.split("[, ']", label)[0] for _, label, _ in RECORDS]
     for i, (name, label, kind) in enumerate(RECORDS):
         y = top + step * i + step / 2
-        party = re.split("[, ']", label)[0]
-        body.append(logos.mark(party.strip("™"), 24, y - 13, 26))
-        body.append(f'<text x="62" y="{y - 1:.1f}" font-size="13.5" font-weight="600" fill="{INK}">{label}</text>')
+        party = parties[i]
+        if i == 0 or party != parties[i - 1]:  # One mark for all of a party's records, halfway down them.
+            rows = parties.count(party)
+            middle = y + step * (rows - 1) / 2
+            body.append(logos.mark(party.strip("™"), 24, middle - 11, 22))
+            if i:
+                body.append(f'<line x1="24" y1="{y - step / 2:.1f}" x2="{right:.0f}" y2="{y - step / 2:.1f}" stroke="{RULE}" stroke-width="1"/>')
+        body.append(f'<text x="62" y="{y - 3:.1f}" font-size="13.5" font-weight="600" fill="{INK}">{label}</text>')
         _, orders = read(where, name)
-        body.append(f'<text x="62" y="{y + 14:.1f}" font-size="11.5" fill="{MUTED}">{sum(orders.values()) / 1e6:.0f} million {"orders" if kind == "fills" else kind}</text>')
+        body.append(f'<text x="62" y="{y + 13:.1f}" font-size="11.5" fill="{MUTED}">{sum(orders.values()) / 1e6:.0f} million {"orders" if kind == "fills" else kind}</text>')
         book = min((found[name, pair] for pair in PAIRS[:2] if found[name, pair]), key=lambda got: got[0])
         settled = found[name, PAIRS[2]]
         for got, colour in ((settled, DEEP), (book, OURS)):
             body.append(f'<line x1="{x(got[1]):.1f}" y1="{y:.1f}" x2="{x(got[2]):.1f}" y2="{y:.1f}" stroke="{colour}" stroke-width="2.5"/>')
             body.append(f'<circle cx="{x(got[0]):.1f}" cy="{y:.1f}" r="7" fill="{colour}" stroke="{PAPER}" stroke-width="2"/>')
-            body.append(f'<text x="{x(got[0]):.1f}" y="{y - 12:.1f}" font-size="12.5" font-weight="600" fill="{INK}" text-anchor="middle">{got[0]:.1f}×</text>')
+            body.append(f'<text x="{x(got[0]):.1f}" y="{y - 12:.1f}" font-size="12.5" font-weight="600" fill="{INK}" stroke="{PAPER}" stroke-width="4" paint-order="stroke" text-anchor="middle">{got[0]:.1f}×</text>')
         said.append(f"{label}: settled {settled[0]:.1f} times exchange-core, order book {book[0]:.1f} times the next")
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 {bottom + 40:.0f}" font-family="\'Source Serif 4\', \'Iowan Old Style\', Georgia, serif" role="img" aria-label="{title}. {"; ".join(said)}.">',
@@ -119,7 +125,7 @@ def main():
     for tick in (1, 2, 5, 10, 20):
         out.append(f'<line x1="{x(tick):.1f}" y1="{top - 6:.1f}" x2="{x(tick):.1f}" y2="{bottom:.1f}" stroke="{INK if tick == 1 else RULE}" stroke-width="1"/>')
         out.append(f'<text x="{x(tick):.1f}" y="{bottom + 18:.1f}" font-size="12" fill="{MUTED}" text-anchor="middle">{tick}×</text>')
-    pathlib.Path(svg).write_text("\n".join(out + body + ["</svg>"]) + "\n")
+    pathlib.Path(svg).write_text("\n".join(filter(None, out + body + ["</svg>"])) + "\n")
 
 
 if __name__ == "__main__":

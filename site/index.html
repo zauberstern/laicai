@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>laicai: exact books for the age of agents</title>
-<meta name="description" content="A deterministic gateway between AI agents and the books that hold other people's money. Agents can read and propose; people post; every answer comes with a receipt.">
-<meta property="og:title" content="laicai">
-<meta property="og:description" content="Exact books for the age of agents.">
+<title>laicai 来财: an exact ledger, and a gateway for AI agents</title>
+<meta name="description" content="A deterministic gateway between AI agents and the books that hold other people's money. Agents read and propose, people approve, and every answer carries a signed receipt.">
+<meta property="og:title" content="laicai 来财">
+<meta property="og:description" content="An exact ledger, and a gateway for AI agents.">
 <meta property="og:image" content="https://zauberstern.github.io/laicai/assets/brand/social.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/brand/favicon-64.png">
@@ -14,6 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300&text=%E6%9D%A5%E8%B4%A2&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -30,10 +31,10 @@
   <div class="plate">
     <img class="mark" src="assets/brand/mark-256.png" width="132" height="132" alt="The laicai arch: two woven pillars meeting overhead">
     <h1>laicai</h1>
-    <p class="motto">Exact books for the age of agents</p>
-    <p class="lede">A gateway between AI agents and the books that hold other people's money. Agents can read and propose. People post. Every answer comes with a receipt that anyone can check.</p>
+    <p class="han" lang="zh-Hans">来财</p>
+    <p class="lede">A gateway between AI agents and the books that hold other people's money. Agents read and propose, people approve, and every answer carries a receipt that anyone can check.</p>
     <nav class="ways" aria-label="Where to start">
-      <a href="#begin">Try it in ninety seconds</a>
+      <a href="#begin">Quick start</a>
       <a href="#check-heading">Check a receipt</a>
       <a href="https://github.com/zauberstern/laicai">Source on GitHub</a>
       <a href="https://github.com/zauberstern/laicai/blob/main/docs/design/0001-architecture.md">Design</a>
@@ -53,8 +54,8 @@
 
 <section class="tuesday">
   <div class="narrow">
-    <h2>One Tuesday, a memo asks the agent to pay a stranger</h2>
-    <p>It was typed by someone outside the building, into a field nobody reads. A language model reads everything as a possible instruction. Here is what happens when it reaches laicai.</p>
+    <h2>When a memo asks the agent to pay a stranger</h2>
+    <p>Memo lines are written by people outside the office, and a language model may read any text as an instruction. This is how laicai handles one.</p>
   </div>
   <pre class="transcript" aria-label="Excerpt from laicai demo"><span class="who">the agent asks for recent transactions</span>
 2025-06-02   in      10.00 EUR  cp:5ef7d7e6  memo:1:0
@@ -68,52 +69,52 @@ not allowed: untrusted text never posts on its own
 
 <span class="who">Ben reads it, and declines</span>
 nothing moved</pre>
-  <p class="narrow after">Run it yourself: <code>cargo run --release -p laicai -- demo</code></p>
+  <p class="narrow after">From the demo: <code>cargo run --release -p laicai -- demo</code></p>
 </section>
 
 <section class="measured" aria-labelledby="measured-heading">
   <div class="narrow">
-    <h2 id="measured-heading">Careful, and still first</h2>
-    <p>Being careful with money is supposed to cost speed. So we raced every part that has a rival against the best open engine we could find in its field, on real payments, real filings and real trades, and held them all to the same answers wherever a question has one.</p>
+    <h2 id="measured-heading">Measured beside the best of each field</h2>
+    <p>Every part with a counterpart was raced against the best open engine we found in its field, on real payments, real filings and real trades. All were held to the same answers wherever a question has one.</p>
   </div>
   <div class="company">
     <h3>Raced against</h3>
     <ul>
       <li><img src="assets/logos/tigerbeetle.svg" alt="">TigerBeetle</li>
-      <li>PostgreSQL</li>
       <li><img src="assets/logos/sqlite.svg" alt="">SQLite</li>
-      <li>DuckDB</li>
       <li><img src="assets/logos/scipy.svg" alt="">SciPy</li>
+      <li>PostgreSQL</li>
+      <li>DuckDB</li>
+      <li>LEMON</li>
       <li>exchange-core</li>
       <li>OR-tools</li>
-      <li>LEMON</li>
+      <li>Snap&nbsp;ML</li>
       <li>lobster</li>
       <li>orderbook-rs</li>
-      <li>Snap&nbsp;ML</li>
       <li>JaxMARL&#8209;HFT</li>
     </ul>
     <h3>On data from</h3>
     <ul>
       <li><img src="assets/logos/polymarket.svg" alt="">Polymarket</li>
       <li><img src="assets/logos/hyperliquid.svg" alt="">Hyperliquid™</li>
-      <li>Kalshi</li>
-      <li><img src="assets/logos/ethereum.svg" alt="">Ethereum</li>
-      <li>SEC filings</li>
-      <li><img src="assets/logos/xrp.svg" alt="">XRP Ledger</li>
       <li><img src="assets/logos/huggingface.svg" alt="">Hugging Face</li>
-      <li>BIS</li>
+      <li><img src="assets/logos/ethereum.svg" alt="">Ethereum</li>
+      <li><img src="assets/logos/xrp.svg" alt="">XRP Ledger</li>
       <li><img class="word" src="assets/logos/zenodo.svg" alt="Zenodo"></li>
+      <li>Kalshi</li>
+      <li>SEC filings</li>
+      <li>BIS</li>
       <li>AWS Open Data</li>
       <li>IBM AMLworld</li>
       <li>Elliptic</li>
     </ul>
   </div>
   <figure>
-    <img src="bench/glance.svg" width="720" height="446" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy.">
+    <img src="bench/glance.svg" width="720" height="478" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy.">
   </figure>
   <div class="narrow">
     <h3>Ten million payments, each on the disk</h3>
-    <p>The coins below move as fast as the engines did. Nobody may say "done" until the payments are on the disk.</p>
+    <p>The coins move at the speed that was measured. Each batch is on the disk before it is acknowledged.</p>
   </div>
   <figure>
     <picture>
@@ -122,8 +123,8 @@ nothing moved</pre>
     </picture>
   </figure>
   <div class="narrow">
-    <h3>Killed, and back before you notice</h3>
-    <p>Then we killed each engine, started it again and asked what an account holds. PostgreSQL and TigerBeetle finish recovering before they answer anyone. laicai looks up the account you want and fetches the rest behind it.</p>
+    <h3>Recovery after a crash</h3>
+    <p>Each engine was then killed, started again and asked what an account holds. PostgreSQL and TigerBeetle finish recovering before they answer anyone. laicai looks up the account you want and fetches the rest behind it.</p>
   </div>
   <figure>
     <picture>
@@ -133,24 +134,24 @@ nothing moved</pre>
   </figure>
   <div class="narrow">
     <h3>An exchange that keeps its own books</h3>
-    <p>Most exchanges have an order book in memory and a ledger beside it, and spend their crashes proving that the two agree. In laicai an order that waits <em>is</em> a reservation in the ledger, and a trade is written down in double entry before anyone hears of it. It should be slower for that. On six records of real trading, 424 million orders (sent as they stand in one record, rebuilt from the trades in five) and everybody in memory, it was 1.5 to 2.2 times as fast as exchange-core, and ahead on 267 of 268 days and sessions.</p>
+    <p>Most exchanges have an order book in memory and a ledger beside it, and must show after a crash that the two agree. In laicai an order that waits <em>is</em> a reservation in the ledger, and a trade is written down in double entry before it is reported. On six records of real trading, 424 million orders (sent as they stand in one record, rebuilt from the trades in five) with every engine in memory, it was 1.5 to 2.2 times as fast as exchange-core, and ahead on 267 of 268 days and sessions.</p>
   </div>
   <figure>
-    <img src="bench/race-market-six.svg" width="720" height="420" alt="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid™, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid™, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next.">
+    <img src="bench/race-market-six.svg" width="720" height="468" alt="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid™, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid™, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next.">
   </figure>
-  <p class="narrow after"><a href="measured.html">Every figure, its method, and the rounds we lost</a></p>
+  <p class="narrow after"><a href="measured.html">Every figure, with its method and the rounds laicai lost</a></p>
   <p class="narrow marks">Names and marks belong to their owners, none of whom has endorsed this.</p>
 </section>
 
 <img class="rule" src="assets/art/rule.svg" alt="">
 
 <section class="ledger box" aria-labelledby="box">
-  <h2 id="box" class="narrow">What is in the box</h2>
-  <p class="narrow">Each of these is usually a product with a sales team. Here each is a crate, a command or an extension under an open licence, and they share one set of books.</p>
+  <h2 id="box" class="narrow">Components</h2>
+  <p class="narrow">Eight parts, each a crate, a command or an extension under an open licence, over one set of books.</p>
   <table>
-    <thead><tr><th scope="col">You get</th><th scope="col">Which does</th></tr></thead>
+    <thead><tr><th scope="col">Part</th><th scope="col">What it does</th></tr></thead>
     <tbody>
-      <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">A ledger</a></td><td>Double entry, two-phase transfers, a journal that survives the power going out</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">A ledger</a></td><td>Double entry, two-phase transfers, a journal that survives a loss of power</td></tr>
       <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-wire">An agent gateway</a></td><td>Fifteen tools, signed capabilities, a policy a compliance officer can read, people who approve, a receipt for every answer</td></tr>
       <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-lens">Look-through</a></td><td>What a client owns inside their funds' funds, exactly, also where funds own each other</td></tr>
       <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-market">An exchange</a></td><td>An order book with nothing to reconcile after a crash</td></tr>
@@ -163,7 +164,7 @@ nothing moved</pre>
 </section>
 
 <section class="ledger" aria-labelledby="promises">
-  <h2 id="promises" class="narrow">What it promises, and what holds each promise</h2>
+  <h2 id="promises" class="narrow">What it promises, and how each promise is held</h2>
   <table>
     <thead><tr><th scope="col">Promise</th><th scope="col">Held by</th></tr></thead>
     <tbody>
@@ -182,7 +183,7 @@ nothing moved</pre>
 </section>
 
 <section class="proof narrow">
-  <h2>Why you might believe it</h2>
+  <h2>How it is verified</h2>
   <p>The whole system is a function of a seed. A simulator drives it through honest questions, invented figures, misread dividends, poisoned memos, careless reviewers, clocks that leap past every deadline, and a disk that tears and flips bits, and checks every promise after every step.</p>
   <dl class="figures">
     <div><dt>seeds</dt><dd>5,000</dd></div>
@@ -196,7 +197,7 @@ nothing moved</pre>
 <section class="built" aria-labelledby="built-heading">
   <div class="narrow">
     <h2 id="built-heading">How it is built</h2>
-    <p>A question walks in through the door, past a guard, and is answered from the book. A proposal goes to the rules and waits for a person. A notary stamps whatever leaves.</p>
+    <p>A question enters through the door, passes the guard and is answered from the book. A proposal goes to the rules and waits for a person. The notary signs every answer.</p>
   </div>
   <figure class="wide">
     <a href="assets/art/architecture.drawio.svg"><img src="assets/art/architecture.drawio.svg" width="1320" height="770" alt="An agent's question enters through the door, is checked by the guard, and is answered from the book through the lens. A proposal goes to the rules and waits for a person. The notary logs and signs every answer, and an auditor can check any receipt. A simulator runs the whole of it from a seed with faults injected."></a>
@@ -205,15 +206,15 @@ nothing moved</pre>
 
 <section class="ledger tenants" aria-labelledby="tenants">
   <h2 id="tenants" class="narrow">Who it is for</h2>
-  <p class="narrow">Anyone who answers for money that is not theirs and would like an agent to help without being trusted. Each room is a separate Rust crate, so nobody has to take the whole building.</p>
+  <p class="narrow">Those who answer for other people's money and would like an agent to assist without having to trust it. Each part is a separate Rust crate and can be adopted by itself.</p>
   <table>
-    <thead><tr><th scope="col">If this is you</th><th scope="col">Start with</th></tr></thead>
+    <thead><tr><th scope="col">Your work</th><th scope="col">Start with</th></tr></thead>
     <tbody>
-      <tr><td>You look after private wealth: many custodians, funds inside funds, holdings nobody prices</td><td>All of it, on <a href="sides.html">one page per client</a></td></tr>
-      <tr><td>You are building a ledger</td><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">The book</a>, a double-entry engine that survives the power going out</td></tr>
-      <tr><td>You are building a client portal</td><td><a href="https://github.com/zauberstern/laicai#ninety-seconds">Fifteen tools</a> whose every figure is exact and comes with a receipt</td></tr>
-      <tr><td>You answer to a regulator, or are one</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">The audit guide</a>, which says where to attack it first</td></tr>
-      <tr><td>You wire agents to other people's tools</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/RUNNING.md#other-vendors-servers">The proxy</a>, which hides a tool the day its description changes</td></tr>
+      <tr><td>Private wealth: many custodians, funds inside funds, holdings nobody prices</td><td>All of it, on <a href="sides.html">one page per client</a></td></tr>
+      <tr><td>Building a ledger</td><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">The book</a>, a double-entry engine that survives a loss of power</td></tr>
+      <tr><td>Building a client portal</td><td><a href="https://github.com/zauberstern/laicai#quick-start">Fifteen tools</a> whose every figure is exact and comes with a receipt</td></tr>
+      <tr><td>Audit, compliance or supervision</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">The audit guide</a>, which says where to look first</td></tr>
+      <tr><td>Connecting agents to other vendors' tools</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/RUNNING.md#other-vendors-servers">The proxy</a>, which hides a tool the day its description changes</td></tr>
     </tbody>
   </table>
 </section>
@@ -288,22 +289,22 @@ nothing moved</pre>
 </section>
 
 <section class="begin narrow" id="begin">
-  <h2>Begin</h2>
-  <p>You need Rust and nothing else: no keys, no database, no account anywhere. The demo walks through a fictional office with one client, one agent and one memo that means harm.</p>
+  <h2>Quick start</h2>
+  <p>laicai needs only Rust, with no keys, database or account. The demo walks through a fictional office with one client, one agent and one hostile memo.</p>
 <pre><code>git clone https://github.com/zauberstern/laicai
 cd laicai
 cargo run --release -p laicai -- demo
 cargo run --release -p laicai -- sim --seeds 1000</code></pre>
   <p>Then read the <a href="https://github.com/zauberstern/laicai/tree/main/docs/concepts">concept guides</a>, short pieces on money without floats, two-phase transfers, look-through, receipts and sealed memos.</p>
-  <h2 id="join">Come and build it with us</h2>
-  <p>One command says within minutes whether you broke anything, a failing simulator seed replays exactly, and every promise has a name you can search for. Pick a door:</p>
-  <ul class="doors">
-    <li><strong>Bring a custodian.</strong> A made-up statement in a real bank's layout, and the code that reads it.</li>
-    <li><strong>Beat a number.</strong> Make an engine we raced faster, or ours. A judge says whether it holds.</li>
-    <li><strong>Add a screen.</strong> The review queue is an endpoint waiting for its front.</li>
-    <li><strong>Break a promise.</strong> <a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">Here is where we would start.</a></li>
+  <h2 id="join">Contributing</h2>
+  <p>One command checks a change within a few minutes, a failing simulator seed replays exactly, and every promise has a name you can search for. Work that would help most:</p>
+  <ul class="wanted">
+    <li><strong>Custodian formats.</strong> A made-up statement in a real bank's layout, and the code that reads it.</li>
+    <li><strong>Performance.</strong> A faster configuration of an engine we raced, or a faster laicai. A judge decides whether the gain holds.</li>
+    <li><strong>A review screen.</strong> The review queue is an endpoint and has no interface yet.</li>
+    <li><strong>Scrutiny.</strong> <a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">The audit guide</a> says where we would attack it first.</li>
   </ul>
-  <p>The way in is <a href="https://github.com/zauberstern/laicai/blob/main/CONTRIBUTING.md">short</a>, and <a href="https://github.com/zauberstern/laicai#what-it-does-not-do-yet">what laicai does not do yet</a> is written down. If you keep books for other people and want to try it on a copy of yours, <a href="https://github.com/zauberstern/laicai/discussions">say so</a>.</p>
+  <p>The <a href="https://github.com/zauberstern/laicai/blob/main/CONTRIBUTING.md">contributing guide</a> has the details, and the <a href="https://github.com/zauberstern/laicai#current-limits">current limits</a> are written down. If you keep books for other people and would like to try laicai on a copy of yours, <a href="https://github.com/zauberstern/laicai/discussions">please write to us</a>.</p>
 </section>
 
 </main>
