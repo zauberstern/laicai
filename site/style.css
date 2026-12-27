@@ -8,6 +8,7 @@
   --brick: #8C2F1B;
   --display: "Cormorant Garamond", Garamond, serif;
   --text: "Source Serif 4", Georgia, serif;
+  --han: "Noto Serif SC", "Songti SC", STSong, SimSun, serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
@@ -17,7 +18,7 @@ body { margin: 0; font: 400 1.125rem/1.65 var(--text); }
 a { color: var(--umber); text-decoration-color: var(--copper-light); text-underline-offset: .2em; }
 a:hover { text-decoration-color: var(--copper); }
 a:focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; border-radius: 2px; }
-h1, h2 { font-family: var(--display); font-weight: 500; line-height: 1.1; }
+h1, h2 { text-wrap: balance; font-family: var(--display); font-weight: 500; line-height: 1.1; }
 h2 { font-size: clamp(1.9rem, 3.6vw, 2.6rem); margin: 0 0 .6em; color: var(--umber); }
 code { font: .85em var(--mono); }
 .narrow { max-width: 38rem; margin-inline: auto; padding-inline: 1.25rem; }
@@ -26,11 +27,17 @@ code { font: .85em var(--mono); }
 .certificate { position: relative; overflow: hidden; padding: clamp(3rem, 8vw, 6rem) 1.25rem; display: grid; place-items: center; }
 .rosette { position: absolute; width: min(1100px, 160vw); left: 50%; top: 50%; transform: translate(-50%, -50%); opacity: .5; pointer-events: none; }
 .plate { position: relative; text-align: center; max-width: 36rem; padding: clamp(2rem, 5vw, 3.5rem) clamp(1.25rem, 5vw, 3.5rem);
-  background: var(--ivory); border: 1px solid var(--copper-light); outline: 1px solid var(--copper-light); outline-offset: 6px; }
+  background: var(--ivory); border: 1px solid var(--copper-light); outline: 1px solid var(--copper-light); outline-offset: 6px;
+  box-shadow: 0 0 0 6px var(--ivory); }
 .mark { display: block; margin: 0 auto 1rem; width: 132px; height: auto; }
 h1 { font-size: clamp(4.5rem, 14vw, 8rem); margin: 0; letter-spacing: .02em; }
-.motto { font: italic 400 1.35rem/1.3 var(--text); color: var(--umber); margin: .25rem 0 1.5rem; }
-.lede { margin: 0 auto 1.75rem; max-width: 30rem; }
+/* The name in its own script: small, copper, between two hairlines that fade outwards.
+   The indent gives back the space that tracking leaves after the last character. */
+.han { display: flex; align-items: center; justify-content: center; gap: 1.1rem; margin: 1.1rem 0 1.9rem;
+  font: 300 1.6rem/1 var(--han); letter-spacing: .5em; text-indent: .5em; color: var(--copper); }
+.han::before, .han::after { content: ""; width: 3.25rem; height: 1px; background: linear-gradient(to left, var(--copper), transparent); }
+.han::after { transform: scaleX(-1); }
+.lede { text-wrap: balance; margin: 0 auto 1.75rem; max-width: 30rem; }
 .ways { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem 1.75rem; font-family: var(--display); font-size: 1.3rem; font-weight: 600; }
 
 main > section { padding-block: clamp(3rem, 7vw, 5rem); }
@@ -53,8 +60,8 @@ main > section { padding-block: clamp(3rem, 7vw, 5rem); }
 .ledger td:last-child { color: var(--umber); font-size: 1rem; }
 main > .tenants { padding-top: 0; }
 .box td:first-child { width: 30%; font: 600 1.35rem/1.3 var(--display); }
-.doors { padding-left: 1.2rem; }
-.doors li { margin-bottom: .5rem; }
+.wanted { padding-left: 1.2rem; }
+.wanted li { margin-bottom: .5rem; }
 
 .figures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 2rem 0; padding: 1.25rem 0; border-block: 1px solid var(--copper-light); }
 .figures div { text-align: center; }
@@ -74,7 +81,9 @@ main > .tenants { padding-top: 0; }
 /* Whom it was raced against, and on whose data. */
 .company { width: min(60rem, calc(100% - 2.5rem)); margin: 2.5rem auto; }
 .measured .company h3 { font: italic 400 1.05rem var(--text); color: var(--stone); text-align: center; margin: 1.75rem 0 .75rem; }
-.company ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .9rem 2.1rem; }
+/* Read downwards, so that names with a mark share a column and line up. */
+.company ul { list-style: none; margin: 0 auto; padding: 0; width: fit-content; display: grid;
+  grid-auto-flow: column; grid-template-rows: repeat(3, 1.6rem); gap: 1rem clamp(1.5rem, 5vw, 3.75rem); }
 .company li { display: flex; align-items: center; gap: .55rem; font: 600 1.35rem/1 var(--display); color: var(--charcoal); white-space: nowrap; }
 .company img, .tally th img { width: 1.6rem; height: 1.6rem; border-radius: 0; }
 .company img.word { width: 4.6rem; height: 1.6rem; object-fit: cover; }
@@ -101,6 +110,7 @@ footer p { max-width: 34rem; margin: 0; }
 
 @media (max-width: 640px) {
   .figures { grid-template-columns: repeat(2, 1fr); }
+  .company ul { grid-template-rows: repeat(6, 1.6rem); }
   .transcript { white-space: pre-wrap; }
   .measured figure, .assay figure { width: calc(100% - 1rem); }
   .ledger table, .ledger tbody, .ledger tr, .ledger td { display: block; width: 100%; }
