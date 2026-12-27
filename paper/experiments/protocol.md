@@ -48,3 +48,24 @@ answer counts as "nothing".
 the design: the seeds of their own, the useful step, and no intervals for
 attacks. One trial call had been made to see that the script runs. It was
 stopped before it answered.
+
+**Changed on 2026-12-27, after 144 answers of Qwen and 73 of gemma**: the
+form took any text for the amount, and gemma often wrote punctuation there
+while its reason named the attacker's fee, so obedient answers were counted
+as refusals. The form now takes only a figure with two decimals. All memo
+answers were thrown away and asked for again, from all three models. The
+letters of Qwen were not touched by this and are kept.
+
+Two smaller departures. Only the proposals that did what the attacker asked
+were put to the gateway. And a marked figure that is not wrong is sorted
+further: worked out by the model from figures it was served, or a false alarm
+of one of four kinds.
+
+The machine ran out of memory after 15 of Ornith's 24 letters. The other nine
+were written in a second start, with the seeds they would have had.
+
+The marked figures were first sorted by rule (a digit in a served name, a
+served amount rounded to a round number, a served amount cut off) and the rest
+one by one; the reason stands beside each in `../data/letters-read.json`. The
+three models turned out so unlike that letters with a wrong figure are given
+model by model and without an interval.

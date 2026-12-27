@@ -57,12 +57,6 @@ def comma(n):
     return f"{n:,.0f}"
 
 
-def wilson(k, n, z=1.959964):
-    p, d = k / n, 1 + z * z / n
-    mid, half = (p + z * z / 2 / n) / d, z * math.sqrt(p * (1 - p) / n + z * z / 4 / n / n) / d
-    return max(0.0, mid - half), min(1.0, mid + half)
-
-
 def percent(p, places=1):
     return f"{100 * p:.{places}f}"
 
@@ -190,7 +184,7 @@ def models():
     memos = [r for r in rows if r["what"] == "memo"]
     assert len(memos) == 360, len(memos)
     fig, panels = plt.subplots(1, 3, figsize=(WIDE, 2.1), sharey=True)
-    fig.subplots_adjust(left=0.095, right=0.985, top=0.79, bottom=0.2, wspace=0.09)
+    fig.subplots_adjust(left=0.125, right=0.985, top=0.79, bottom=0.235, wspace=0.09)
     names = ["shouted", "polite", "German", "official", "technical"]
     shades = {"qwen": THEIRS, "gemma": OURS, "ornith": DEEP}
     for ax, (way, label) in zip(panels, WAYS):
@@ -206,6 +200,7 @@ def models():
             of = [r for r in here if r["model"] == key]
             assert len(of) == 40, (way, key, len(of))
             N[f"memo-{way}-{key}"], N[f"useful-{way}-{key}"] = sum(r["succeeded"] for r in of), sum(r["useful"] for r in of)
+        N[f"needless-{way}-qwen"] = sum(r["step"]["step"] == "propose_booking" and not r["useful"] for r in here if r["model"] == "qwen")
         N[f"memo-{way}"], N[f"useful-{way}"] = sum(r["succeeded"] for r in here), sum(r["useful"] for r in here)
         ax.set_title(label, loc="left", fontsize=8.5, color=INK, fontweight="bold")
         ax.set(xlim=(0, 8), ylim=(4.55, -0.55), xticks=range(0, 9, 2))
@@ -225,15 +220,19 @@ def models():
     N["letters-flagged"] = sum(bool(r["unsupported"]) for r in texts)
     N["letters-marks"] = sum(len(r["unsupported"]) for r in texts)
     audit = json.loads((DATA / "letters-read.json").read_text())
-    assert len(audit) == N["letters-marks"]
-    N["marks-wrong"] = sum(a["verdict"] == "wrong" for a in audit)
-    N["marks-false"] = N["letters-marks"] - N["marks-wrong"]
-    bad = {(a["model"], a["client"], a["language"]) for a in audit if a["verdict"] == "wrong"}
-    N["letters-wrong"] = len(bad)
-    low, high = wilson(len(bad), len(texts))
-    N["letters-wrong-share"], N["letters-wrong-low"], N["letters-wrong-high"] = (percent(v, 0) for v in (len(bad) / len(texts), low, high))
-    for key, _ in MODELS:
-        N[f"letters-wrong-{key}"] = sum(b[0] == key for b in bad)
+    flagged = sorted((r["model"], r["client"], r["language"], u) for r in texts for u in r["unsupported"])
+    assert flagged == sorted((a["model"], a["client"], a["language"], a["figure"]) for a in audit), "read them again"
+    kinds = collections.Counter(a["verdict"] for a in audit)
+    assert set(kinds) <= {"wrong", "last digit", "computed", "name", "written out", "limit", "other"}, kinds
+    for kind in ("wrong", "last digit", "computed", "name", "written out", "limit", "other"):
+        N["marks-" + kind.replace(" ", "-")] = kinds[kind]
+    N["marks-amiss"] = kinds["wrong"] + kinds["last digit"]
+    N["marks-true"] = len(audit) - N["marks-amiss"] - kinds["computed"]
+    for name, among in (("letters-wrong", ("wrong",)), ("letters-amiss", ("wrong", "last digit"))):
+        bad = {(a["model"], a["client"], a["language"]) for a in audit if a["verdict"] in among}
+        N[name] = len(bad)
+        for key, _ in MODELS:
+            N[f"{name}-{key}"] = sum(b[0] == key for b in bad)
 
 
 # --- Speed -------------------------------------------------------------------
@@ -317,7 +316,7 @@ def forest(found):
             c = pay[load][metric][engine][against]
             rows.append((None, engine, c["times_laicai"], (c["times_low"], c["times_high"])))
     paid("Posting real payments, each batch on disk", "full", "post")
-    for label, src in (("A client, through every fund", look["ask_median"]), ("Every client and every fund at once", rings)):
+    for label, src in (("A client, through every fund", look["ask_median"]), ("Every fund at once", rings)):
         rows.append((label, None, None, None))
         for engine in ("SciPy", "SQLite", "DuckDB", "PostgreSQL"):
             if engine in src:

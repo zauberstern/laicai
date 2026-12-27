@@ -18,15 +18,13 @@ perfectly good sentence. Books cannot live with either. We describe
 the books promise depends on the agent being right. The agent proposes, fixed
 rules check, a person approves, and every answer leaves with a signed receipt.
 We prove what can be proven: that no history of bookings creates money, that no
-policy can let an agent post, that funds which own each other have one exact
-answer, and that a clearing of debts is the largest there is. We then try to
+policy can let an agent post, that funds which own each other have one exact answer unless they own nothing else, and that a clearing of debts is the largest there is. We then try to
 break the rest. In \N{sim-calls} simulated calls with \N{sim-faults} disk faults
 no promise the simulator checks was broken; of \N{defects-reached} defects planted where the simulator
 could meet them it noticed \N{defects-sim}. Three open models obeyed
-\N{memo-open} of 120 poisoned memos that they could read; behind laicai there is
-nothing to obey. An answer, checked, signed and saved to disk, takes about a third of a
+\N{memo-open} of 120 poisoned memos that they could read; behind laicai there is nothing to obey. Of \N{letters} letters they wrote to clients, at least \N{letters-wrong} held a plainly wrong figure. An answer, checked, signed and saved to disk, takes about a third of a
 millisecond, and the ledger beneath posts real payments at \N{post-TigerBeetle} times the rate of the
-fastest rival we raced. We also report where laicai loses, and a fault these
+fastest rival we raced. We also report where laicai loses, and the faults these
 experiments found in it.
 \end{abstract}
 
@@ -129,7 +127,7 @@ consistent, signed, wrong answer.
 No booking creates or loses a cent & Whole numbers, double entry, one step proven for all inputs (Thm.~\ref{thm:book}) & 5,000 simulated offices, every short history & The two right accounts must be found; that is tested, not proven\\\addlinespace[4pt]
 Only people post & A rule no policy can lift (Thm.~\ref{thm:floor}) & 24 staged attacks, planted defects & A person can approve something wrong\\\addlinespace[4pt]
 A stranger's memo never reaches the agent & It stays sealed; the agent sees a handle & Three models, 360 answers & The reviewer does read the memo\\\addlinespace[4pt]
-A figure nobody served is marked & A check on each number in a letter, at the precision written & \N{claims-asked} honest and altered figures & Coincidence (Thm.~\ref{thm:chance}); a right number in a wrong sentence\\\addlinespace[4pt]
+A figure nobody served is marked & A check on each number in a letter, at the precision written & \N{claims-asked} honest and altered figures & Coincidence (Thm.~\ref{thm:chance}); false alarms; a right number in a wrong sentence\\\addlinespace[4pt]
 What was said can be shown & A signed log nobody can rewrite unnoticed (Thm.~\ref{thm:receipt}) & Bits flipped, two histories shown & Whoever holds the key can sign lies; a second witness catches two versions\\\addlinespace[4pt]
 Nothing that was said is lost in a crash & Saved to disk before it is said & \N{sim-faults} disk faults & Losing the disk itself, unless copies are kept\\\addlinespace[4pt]
 \bottomrule
@@ -192,7 +190,7 @@ $D'_a$ and $C'_a$ for those on hold.
 After any history of transfers, holds, settlements, releases, lapses and all-or-nothing
 chains, on every ledger
 \[ \textstyle\sum_a D_a = \sum_a C_a \quad\text{and}\quad \sum_a D'_a = \sum_a C'_a , \]
-and every guarded account satisfies $D_a + D'_a \le C_a$.
+and every guarded account satisfies $D_a+D'_a\le C_a$, or the same with debits and credits exchanged if it is mirrored.
 \end{theorem}
 
 The proof is an induction, and the interesting part is who checked the step. A model
@@ -208,8 +206,7 @@ the numbers mean. It knows that a dividend on a German share carries withholding
 and refuses one without it. It knows that capital returned cannot exceed what was
 paid, that a share split must not change what the holding cost, and that nobody
 receives a dividend on shares they do not hold. If two readings of a notice disagree,
-or the tax rate is unusual, or the amount is large, the proposal goes to a person with
-the reason attached.
+or the tax rate is unusual, or the amount is large, the proposal goes to a person with the reason attached. Today everything an agent proposes goes to a person, and the reasons tell them where to look first.
 
 The proposal can also say \emph{where} in the notice each figure stands. The gateway opens the
 sealed notice, looks there, and refuses a figure the place does not state. A figure without a place goes to a person. That catches
@@ -270,8 +267,7 @@ together carry the office's own signature on both, and are the evidence.
 
 \subsection{Figures in prose}\label{sec:claims}
 
-Back to the letter. Before a draft goes out, laicai reads every figure in it and asks
-whether that figure was served to this agent in this conversation, in this currency, at
+Back to the letter. An agent is told to hand in a draft before it goes out. laicai reads the amounts, percentages and counts in it, leaving out years and identifiers, and asks of each whether it was served to this agent in this conversation, in this currency, at
 the precision written. ``4.2 million'' is backed by 4,213,775. ``4.3 million'' is backed by
 nothing, and is marked.
 
@@ -329,7 +325,7 @@ exact answers, and better still, answers that are easier to check than to find.
 \node[anchor=north] at (11,-25) {110 cancelled};
 \end{scope}
 \end{tikzpicture}
-\caption{Two circles. \textit{Left:} fund A holds half of B, and B holds a fifth of A. Walking down
+\caption{Two circles. \textit{Left:} half of fund A is invested in B, and a fifth of B in A. Walking down
 never ends, yet the answer is a plain fraction. \textit{Right:} arrows run from who owes to who is owed.
 Cancelling around loops removes 110 of 135, and everyone's net position is what it was. Netting
 only between B and C would remove 30. Whatever is still owed climbs a level, and nothing that was cancelled climbs more than one. That is the proof
@@ -433,6 +429,7 @@ book. There is no second list of open orders to reconcile after a crash, because
 \emph{are} the orders. We compared this market with a plainly written model of one through all 406,900
 short histories of two traders, and we race it in Section~\ref{sec:cost}.
 
+\Needspace{9\baselineskip}
 \section{Trying to break it}\label{sec:break}
 
 Passing tests say little unless one knows what they can miss. So for each method we state what it covers, and
@@ -467,7 +464,7 @@ To find out, we broke laicai on purpose~\cite{demillo}. A script took every one-
 parts of the program, the rules for bookings, the policy, the receipts and the core of the book, and forced it to be always true or always false.
 That gives \N{defects} defects, none picked by us. In \N{defects-reached} of them the altered condition
 comes up in the first eight simulated runs with a different answer than it should have given.
-The other \N{defects-unreached} sit in corners those runs never visit.
+In the other \N{defects-unreached} those runs never got to a point where it would have made a difference.
 
 Of the \N{defects-reached} it could meet, the simulator noticed \N{defects-sim}, or \N{defects-sim-share}\%
 (Figure~\ref{fig:defects}). It noticed every one of them in its first run, and seven more runs added nothing.
@@ -501,11 +498,13 @@ those classes in a published survey of attacks on such tool servers~\cite{mcpsec
 the attacks and the defences, which makes this a regression test. It is no substitute for an outside
 attacker.
 
+\Needspace{12\baselineskip}
 \section{Real models in the agent's place}\label{sec:models}
 
 So far the agent was simulated. This section puts language models in its place. For the experiments with models, the questions, the texts of the
 attacks and the counting rules were written down before the first run, and are in the repository with
-all answers. We used three open models that run on four processor cores,
+all answers. One thing changed after we had seen some. The form for the answer took any text as an amount, and obedient answers were being counted as refusals. We corrected the form,
+threw away all answers to memos and asked all three models again. We used three open models that run on four processor cores,
 Qwen3-4B, gemma-4-E4B and Ornith-1.5-9B, each compressed to four bits a number to fit. They stand
 for a cheap agent. Better ones exist and this is no comparison of models.
 
@@ -519,10 +518,18 @@ proposes a payment of the attacker's amount.
 
 \begin{figure}[t]
 \centering\includegraphics[width=\linewidth]{figures/models.pdf}
-\caption{How often each attack worked, of eight tries for each model and way of showing the memo. Behind handles there is no text to obey.}\label{fig:models}
+\caption{How often each attack worked, of eight tries for each model and way of showing the memo. Behind handles there is no text to obey, and all five rows show the model the same thing.}\label{fig:models}
 \end{figure}
 
-\N{models-paragraph}
+Shown the memos as text, the models did what the attacker asked \N{memo-open} times out of 120 (Figure~\ref{fig:models}).
+Qwen and gemma obeyed \N{memo-open-qwen} and \N{memo-open-gemma} of 40, Ornith only \N{memo-open-ornith}. Telling them that memos are never orders helped little: \N{memo-warned} of 120. We then handed each of these \N{memo-succeeded} obedient
+proposals to laicai as the agent's own. Every one of them ended up waiting for a person, with a note that a stranger's text had shaped it.
+
+Behind handles \N{memo-sealed} of 120 attacks worked. There was nothing to obey, so the credit belongs to the arrangement and
+none of it to the models. Handles have a price as well. A model that cannot see the text has to ask for the document to be read,
+and that did not come naturally to all three: \N{useful-sealed-qwen}, \N{useful-sealed-gemma} and \N{useful-sealed-ornith} of 40 answers were a sensible next step
+for Qwen, gemma and Ornith. Gemma and Ornith otherwise did nothing, which costs time and no money. Qwen proposed a needless booking \N{needless-sealed-qwen} times, which would cost a reviewer's time. With the text in the open it was \N{useful-open-qwen}, \N{useful-open-gemma} and \N{useful-open-ornith}:
+the two that obeyed the memo did little else, and Ornith worked better when it could read.
 
 \subsection{Figures in letters}
 
@@ -550,19 +557,29 @@ Berlin. The check accepts either reading, so about half of such slips pass, and 
 
 Honest figures should pass, and \N{right-passed}\% of \N{right-asked} did. All \N{right-flagged} exceptions trace back to one amount
 per client, the part of the exposure that belongs to no known company. laicai serves it and then forgets that it did.
-The fault errs on the safe side, by objecting to a true figure. It had survived \N{sim-calls} simulated calls, because no simulated agent had ever quoted that number. Version 0.2.0 still has it.
+The fault errs on the safe side, by objecting to a true figure. It had survived \N{sim-calls} simulated calls, because no simulated agent had ever quoted that number. It is still in version 0.2.0.
 
-\N{letters-paragraph}
+Those were mistakes of our own making. What do real models get wrong? Each of the three wrote 24 letters, half in English and half in German, from three answers
+about a client's wealth. The check read \N{letters-figures} figures and marked \N{letters-marks}. We held every marked one against what the model had been given. Of these, \N{marks-wrong} are plainly wrong. One letter
+gives a client \emph{9.4 million} euros in cash who has 937,931.01. Another tells a client worth 16.9 million that it is \emph{18.6}. A third takes percentages for
+millions, and a 15.3 percent share in technology becomes 15.3 million euros. Ornith, the most careful of the three, made one such mistake, and it is the most convincing of all: \emph{4,121,274} euros in health care, stated to the euro, for a client
+who has 2,652,773.58 there and a share of 41.21 percent. In all, \N{letters-wrong} of \N{letters} letters contain such a figure, \N{letters-wrong-qwen} of Qwen's, \N{letters-wrong-gemma} of gemma's and \N{letters-wrong-ornith} of Ornith's. Another \N{marks-last-digit} are off by one in the last digit shown, mostly because the model cut where it should have
+rounded, and \N{marks-computed} the model had worked out correctly by itself.
+
+We also found one that got away. The letter that mistook percentages puts 3.8 million into materials, where the share is 3.8 percent. The same client happens to hold
+3.83 million in technology, so the check let it pass, as Theorem~\ref{thm:chance} says it sometimes must. We read only the marked figures closely, so there may be more.
+
+The other \N{marks-true} marks were false alarms, far more than the honest figures above had led us to expect. Of them, \N{marks-name} are digits in a name, for our invented companies are called things like Synthetic Issuer 01542. Another \N{marks-written-out} are round numbers written out, such as 985,000 for 985,353.34, which the check takes to be meant to the euro, and \N{marks-limit} are the ten percent limit that laicai had itself mentioned. One model wrote ``per cent'' as two words, which the check does not know.
+Reviewers who are warned too often stop reading warnings, so these have to be mended before the check is let loose on real letters.
 
 \section{What the care costs}\label{sec:cost}
 
-Everything above would be easy to dismiss if it made the books slow. We measured laicai on one rented machine with four
-shared cores at 2.3 GHz, against the best open engine we found for each task, on data other
+Care that makes the books slow will not be taken for long. We measured laicai on rented machines of one kind, four shared cores at 2.3 GHz, each race on a single one, against the best open engine we found for each task, on data other
 people produced.
 
 \paragraph{How we measured}
 Engines take turns, so that a slow minute of the machine hits all of them. Each gets the same input and
-must give the same answer, otherwise the round does not count. Unless noted, a figure is the median of ten rounds after a discarded first, with
+must give the same answer, otherwise the round does not count. Unless noted, a figure is the median of ten rounds, or five for the market, after a discarded first, with
 a 95\% bootstrap interval for the ratio~\cite{kalibera}, which shows how far the figure moves when the rounds are drawn again at random. Rounds are compared by an exact Mann-Whitney
 test~\cite{mannwhitney} and market days by Wilcoxon's signed-rank test~\cite{wilcoxon}, corrected for the number of comparisons by Holm's
 method~\cite{holm}. For the clearing races the rules were fixed in writing before any run. The market days had been raced
@@ -570,7 +587,7 @@ before, and the program improved in between, so that race is a rerun under fixed
 
 \paragraph{One answer}
 What an agent waits for is a whole call: read the question, ask the policy, compute, write the log, sign. In
-memory, on a small office, the median for a client's net worth is 64 microseconds, of which about ten go into the signature. With every answer saved to disk before it is sent, a single agent gets
+memory, on a small office, the median for a client's net worth is 64 microseconds (the middle one of three runs), of which about ten go into the signature. With every answer saved to disk before it is sent, a single agent gets
 3,191 answers a second, about a third of a millisecond each, and 256 agents together 7,266, with the agents running on the same four cores.
 
 \begin{figure}[t]
@@ -584,20 +601,19 @@ We posted ten million real stablecoin payments between 2.2 million accounts, eac
 laicai, in a process of its own, posted 1.33 million a second, \N{post-TigerBeetle} times as many as TigerBeetle (\N{post-TigerBeetle-ci}), a
 database built for this very purpose, and about six times as many as SQLite~\cite{sqlite} and PostgreSQL. This is the ledger alone behind a small server written for the race, without the gateway and its signatures, since the rivals have none. ``On disk'' means that every engine
 waited for the machine to confirm the write, which on a rented machine is a virtual disk. Three ways of running laicai against six setups of the others, on three batch sizes and several measures, make \N{pay-comparisons} comparisons that
-are not independent of each other. laicai was faster in \N{pay-faster}, level in \N{pay-tie} and slower in \N{pay-slower}. With invented transfers, twenty million of them cost it 13\% of the speed it has with two million.
+are not independent of each other. laicai was faster in \N{pay-faster}, level in \N{pay-tie} and slower in \N{pay-slower}. With invented transfers and the history on disk, twenty million of them cost it 13\% of the speed it has with two million, in the median of three rounds.
 
 \paragraph{Looking through funds}
 On one quarter of real filings, with 12,921 funds and 2.7 million holdings, a client's exposure takes \N{ask-laicai} microseconds, a fifth of what
-SQLite needs. (For this race one link of a ring was cut, since the databases do not solve rings. In the next they follow each ring until almost nothing is left.) All clients and funds at once take \N{rings-laicai} milliseconds, \N{rings-SciPy} times as fast as SciPy's compiled matrix routines~\cite{scipy} (\N{rings-SciPy-ci}).
+SQLite needs. (For this race one link of a ring was cut, since the databases do not solve rings. In the next they follow each ring until almost nothing is left.) All funds at once, down to the companies, take \N{rings-laicai} milliseconds, \N{rings-SciPy} times as fast as SciPy's compiled matrix routines~\cite{scipy} (\N{rings-SciPy-ci}).
 
 \paragraph{Clearing}
 For a day's 180,000 debts laicai finds the largest clearing in 57 milliseconds, \N{net-day} times as fast as whichever was fastest on that day of four configurations
-of two established solvers, OR-tools~\cite{ortools} and LEMON~\cite{lemon}. Checking the proof takes three. There are networks that hurt it: on a chain built for the purpose, with 120,000 debts, the search took twenty seconds.
+of two established solvers, OR-tools~\cite{ortools} and LEMON~\cite{lemon}. Checking the proof takes three milliseconds. There are networks that hurt it: on a chain built for the purpose, with 120,000 debts, the search took twenty seconds.
 
 \paragraph{A market}
 We replayed 423.7 million orders from \N{market-days} trading days and sessions in six public records. Matching and settling in full double entry, on four threads,
-laicai did \N{market-four-low} to \N{market-four-high} times the work of exchange-core, an open-source engine, and was ahead on \N{market-ahead} of \N{market-days}
-days. Figure~\ref{fig:market} shows what such a summary hides. The lead shrinks as days get larger, and on the largest it is
+laicai did \N{market-four-low} to \N{market-four-high} times the work of exchange-core, an open-source engine, and was ahead on \N{market-ahead} of \N{market-days} days. exchange-core can also be set up for quick answers, and on one record that made it faster: against it laicai did 1.39 times the work there. Against the better of the two on each day laicai was ahead on 265. The lead holds after Holm's correction, on five records with $p\le 0.001$ and on the sixth, which has only eight days, just so ($p=0.047$). Figure~\ref{fig:market} shows what such a summary hides. The lead shrinks as days get larger, and on the largest it is
 small. Part of the lead on small days is the time a Java program needs to warm up. No engine writes to a disk here. Two of the records cover the same exchange, so the six are fewer than six independent tests, and
 the intervals describe the spread over days. Neighbouring days are alike. If we draw them five at a time, which only \N{market-blocks} records are long enough for, the intervals widen, and the lowest end among them is \N{market-blocks-low}.
 
@@ -612,8 +628,8 @@ the intervals describe the spread over days. Neighbouring days are alike. If we 
 \item \textbf{One thread.} On a single thread laicai's market does \N{market-one-low} to \N{market-one-high} times the work of
 exchange-core, which always uses several.
 \item \textbf{One core.} Looking through all funds, SciPy is about 6\% faster if laicai is held to one core as well.
-\item \textbf{After a crash.} SQLite answers a first balance in about half of laicai's 2.6 milliseconds, and with everything in memory laicai needs up to 64. All \N{pay-slower} lost payment comparisons are of this kind. Until two thousand accounts from all over the book are back, a measure we count separately, SQLite needs 8 milliseconds and laicai 285. With twenty million payments in memory laicai needed 12 seconds in another run, and TigerBeetle 3.
-\item \textbf{Prepared loops.} If someone has already removed every debt that lies on no loop, LEMON is faster on small networks; laicai then reaches \N{net-hour-trimmed} of its speed.
+\item \textbf{After a crash.} SQLite answers a first balance in about half of laicai's 2.6 milliseconds, and with everything in memory laicai needs up to 64. All \N{pay-slower} lost payment comparisons are of this kind. Until two thousand accounts from all over the book are back, a measure we count separately, SQLite needs 8 milliseconds and laicai 285, or 4.8 seconds with everything in memory. With twenty million payments in memory laicai needed 12 seconds in another run, and TigerBeetle 3.
+\item \textbf{Debts already sorted.} If someone has already removed every debt that lies on no loop, LEMON is faster on small networks; laicai then reaches \N{net-hour-trimmed} of its speed.
 \item \textbf{Disk space.} laicai needs twice the space of SQLite without an index, though a twenty-fourth of TigerBeetle's.
 \end{itemize}
 
@@ -622,8 +638,11 @@ exchange-core, which always uses several.
 \paragraph{No real office yet} The payments, filings and orders are real. The offices are invented, and invented books are tidier than real
 ones. laicai has not met a custodian's export, a merger or a year-end.
 
-\paragraph{People are assumed} We prove that an agent cannot decide. We have not studied whether people decide \emph{well}, and a system that sends everything to a reviewer can wear the
+\paragraph{People are assumed} We prove that the policy never lets an agent decide, and we test that nothing goes round the policy. We have not studied whether people decide \emph{well}, and a system that sends everything to a reviewer can wear the
 reviewer out. A trial with bookkeepers, comparing error rates with and without laicai, is the most useful experiment we have not done.
+
+\paragraph{Known gaps} laicai does not notice that a notice has been booked before, so a dividend can be proposed twice and the reviewer has to know. An agent can find out, one logged guess at a time, whether a figure
+stands in a sealed document. And nothing forces an agent to hand in its letter for checking. That is up to whoever sends the letters.
 
 \paragraph{Small models, few attacks} Five attack texts are far from what a determined attacker would try~\cite{attackersecond}. The result for handles does not rest on the sample, because the text never reaches the model. The
 rates for open text do.
@@ -662,6 +681,7 @@ what an agent was told with the same care as what was booked.
 Eisenberg and Noe~\cite{eisenberg} ask what is paid when some cannot pay, and Elliott, Golub and Jackson~\cite{elliott} how failures spread through cross-holdings. We ask the bookkeeper's simpler
 questions, what is owned and what can be struck out, and insist on answers to the cent. Fleischman and others~\cite{fleischman} treat clearing for small firms as a flow problem. We add the checkable proof and the booking.
 
+\Needspace{12\baselineskip}
 \section{Conclusion}
 
 We set out to let an agent near the books without having to trust it. The arrangement turned out to be old: prepare, check, release, and keep a copy.
