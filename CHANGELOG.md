@@ -6,6 +6,11 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **The paper is written anew**, as *Keeping Exact Books with Inexact Agents*
+  ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
+  new experiments with their raw results, and a program that prints its
+  figures from them.
+
 ## 0.2.0, 2026-12-26
 
 The first release was a gateway in front of a book. This one is the rest of

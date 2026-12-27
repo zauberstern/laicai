@@ -1,0 +1,108 @@
+% The look of the paper: the colours, fonts and engraving of the README and the
+% site. Needs XeLaTeX. The fonts stand in fonts/, under the licence beside them.
+\ProvidesPackage{laicai}[2026/12/27 The laicai paper]
+\RequirePackage{etoolbox,needspace}
+\RequirePackage[a4paper,textwidth=138.5mm,textheight=226mm,top=33mm,headsep=9mm,footskip=11mm]{geometry}
+\RequirePackage{amsmath,amsthm,mathtools}
+\RequirePackage{unicode-math}
+\RequirePackage[dvipsnames]{xcolor}
+\RequirePackage{graphicx,tikz,booktabs,tabularx,array,colortbl,caption,titlesec,fancyhdr,enumitem,eso-pic,microtype}
+\RequirePackage[numbers,sort&compress]{natbib}
+\RequirePackage[hidelinks,unicode,breaklinks]{hyperref}
+\usetikzlibrary{arrows.meta,positioning,calc,fadings}
+
+\definecolor{copper}{HTML}{B8693F}
+\definecolor{copperlight}{HTML}{E3A57A}
+\definecolor{umber}{HTML}{5A2E17}
+\definecolor{ivory}{HTML}{F6F3EC}
+\definecolor{charcoal}{HTML}{2B2724}
+\definecolor{stone}{HTML}{6F6A63}
+\definecolor{rule}{HTML}{E2DCCF}
+
+\setmainfont{SourceSerif4}[Path=fonts/,Extension=.ttf,UprightFont=*-Regular,ItalicFont=*-Italic,
+  BoldFont=*-Semibold,BoldItalicFont=*-SemiboldItalic,Numbers=OldStyle]
+\newfontfamily\lining{SourceSerif4}[Path=fonts/,Extension=.ttf,UprightFont=*-Regular,ItalicFont=*-Italic,
+  BoldFont=*-Semibold,Numbers={Lining,Monospaced}]
+\newfontfamily\display{CormorantGaramond}[Path=fonts/,Extension=.ttf,UprightFont=*-Medium,ItalicFont=*-MediumItalic,
+  BoldFont=*-Semibold,Numbers=Lining,WordSpace=1.5]
+\newfontfamily\han{NotoSerifSC-laicai}[Path=fonts/,Extension=.ttf]
+\setmonofont{JetBrainsMono-Regular}[Path=fonts/,Extension=.ttf,Scale=0.8]
+\setmathfont{STIXTwoMath-Regular.otf}[Scale=MatchLowercase]
+
+\color{charcoal}
+\linespread{1.13}
+\setlength{\parindent}{1.25em}
+\setlength{\parskip}{0pt}
+\frenchspacing
+\clubpenalty=9000 \widowpenalty=9000 \displaywidowpenalty=5000
+\setlength{\emergencystretch}{1.5em}
+\urlstyle{same}
+
+\titleformat{\section}{\display\fontsize{19}{22}\selectfont\bfseries\color{umber}}{\textcolor{copper}{\thesection}}{.65em}{}
+\titleformat{\subsection}{\display\fontsize{14.5}{17}\selectfont\bfseries\color{umber}}{\textcolor{copper}{\thesubsection}}{.55em}{}
+\titleformat{\paragraph}[runin]{\itshape\color{umber}}{}{0pt}{}[.]
+\titlespacing*{\section}{0pt}{22pt plus 4pt minus 2pt}{7pt}
+\titlespacing*{\subsection}{0pt}{14pt plus 3pt minus 1pt}{4pt}
+\titlespacing*{\paragraph}{0pt}{7pt plus 2pt}{.6em}
+
+\captionsetup{font={small},labelfont={color=umber,bf},labelsep=period,justification=justified,singlelinecheck=false,skip=7pt}
+\setlist{leftmargin=1.4em,itemsep=2.5pt,topsep=5pt,parsep=0pt}
+\setlist[enumerate]{label=\textcolor{copper}{\arabic*.}}
+\setlength{\bibsep}{2.6pt plus 1pt}
+\renewcommand{\bibfont}{\small}
+\setlength{\textfloatsep}{16pt plus 4pt minus 3pt}
+\setlength{\intextsep}{14pt plus 3pt minus 3pt}
+\renewcommand{\topfraction}{.85}\renewcommand{\bottomfraction}{.7}\renewcommand{\textfraction}{.1}\renewcommand{\floatpagefraction}{.75}
+\renewcommand{\arraystretch}{1.18}
+\setlength{\heavyrulewidth}{.7pt}\setlength{\lightrulewidth}{.4pt}
+\arrayrulecolor{copper}
+
+\newtheoremstyle{laicai}{9pt}{9pt}{\itshape}{}{\upshape\bfseries\color{umber}}{.}{.5em}{\thmname{#1}\thmnumber{ #2}\thmnote{ {\upshape\mdseries(#3)}}}
+\theoremstyle{laicai}
+\newtheorem{theorem}{Theorem}
+% A theorem stands on one page.
+\AtBeginEnvironment{theorem}{\interlinepenalty=10000 \predisplaypenalty=10000 \postdisplaypenalty=10000 \@beginparpenalty=10000 \@itempenalty=10000 }
+\@fptop=0pt
+\renewcommand{\qedsymbol}{\textcolor{copper}{\rule{4.5pt}{4.5pt}}}
+\renewenvironment{proof}[1][Proof]{\par\pushQED{\qed}\normalfont\topsep5pt\trivlist\item[\hskip\labelsep\itshape\color{umber}#1.]\color{charcoal}\ignorespaces}{\popQED\endtrivlist}
+
+% The figures of the text. An unknown name stops the build.
+\newcommand{\DefineNumber}[2]{\expandafter\gdef\csname n@#1\endcsname{#2}}
+\newcommand{\N}[1]{\ifcsname n@#1\endcsname\csname n@#1\endcsname\else\PackageError{laicai}{No number called #1}{}\fi}
+\newcommand{\times@}{\ensuremath{\times}}
+\newcommand{\X}[1]{\N{#1}\,\times@}
+
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[L]{\small\itshape\color{stone}Keeping exact books with inexact agents}
+\fancyhead[R]{\small\color{copper}\han 来\kern.3em财}
+\fancyfoot[C]{\small\color{stone}\thepage}
+\fancypagestyle{plate}{\fancyhf{}\fancyfoot[C]{\small\color{stone}\thepage}}
+
+% The plate at the head of the first page: the banner of the README, with the
+% title of the paper in the place of the wordmark.
+\newlength{\plateheight}\setlength{\plateheight}{86mm}
+\newcommand{\plate}[3]{%
+  \thispagestyle{plate}%
+  \AddToShipoutPictureBG*{\begin{tikzpicture}[remember picture,overlay]
+    \coordinate (NW) at (current page.north west);
+    \coordinate (SE) at ($(current page.north east)+(0,-\plateheight)$);
+    \fill[ivory] (NW) rectangle (SE);
+    \begin{scope}\clip (NW) rectangle (SE);
+      \node[opacity=.5] at ($(current page.north east)+(6mm,-36mm)$) {\includegraphics[width=128mm]{art/rosette.pdf}};
+      \node[opacity=.6,anchor=south] at ($(current page.north)+(0,-\plateheight+2.5mm)$) {\includegraphics[width=\paperwidth]{art/rule.pdf}};
+    \end{scope}
+    \draw[copper,line width=.7pt] ($(NW)+(0,-\plateheight)$) -- (SE);
+    \draw[copper,line width=.25pt] ($(NW)+(0,-\plateheight-1.1mm)$) -- ($(SE)+(0,-1.1mm)$);
+    \coordinate (T) at ($(NW)+(35.75mm,-17mm)$);
+    \node[anchor=north west,inner sep=0] (mark) at (T) {\includegraphics[height=15mm]{../assets/brand/mark.png}};
+    \node[anchor=west,inner sep=0] (name) at ($(mark.east)+(5mm,1.6mm)$) {\display\fontsize{27}{27}\selectfont\color{charcoal}laicai};
+    \node[anchor=base west,inner sep=0] (han) at ($(name.base east)+(4.5mm,0)$) {\han\fontsize{11}{11}\selectfont\color{copper}来\kern.5em财};
+    \draw[copper,line width=.4pt] ($(han.base east)+(2mm,1.3mm)$) -- ++(20mm,0);
+    \node[anchor=base west,inner sep=0] at ($(name.base west)+(0,-5.4mm)$) {\small\itshape\color{umber}An exact ledger, and a gateway for AI agents};
+    \node[anchor=north west,inner sep=0,text width=112mm] at ($(T)+(0,-24mm)$) {\raggedright\display\fontsize{31}{33}\selectfont\color{charcoal}#1\par};
+  \end{tikzpicture}}%
+  \vspace*{\dimexpr\plateheight-33mm+4mm}%
+  \noindent{\large #2}\hfill{\small\color{stone}#3}\par\vspace{9pt}}
+
+\renewenvironment{abstract}{\small\noindent\ignorespaces}{\par\vspace{2pt}\noindent{\color{copper}\rule{\linewidth}{.4pt}}\par}
