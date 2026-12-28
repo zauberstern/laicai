@@ -6,6 +6,21 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **Large offices open in seconds.** Securities are found by ISIN in an
+  index: 45,466 of them with 546,744 holdings open in 5 s, where it took
+  165, and a file of prices for them holds the server up for 51 ms, where it
+  was 5 s.
+- **`laicai market` shares a flush** between orders that wait together, and
+  is 8 to 9 times as fast on one market's orders, made from real fills. *Changed promise:* the
+  same orders still write the same commands with the same digest, but no
+  longer the same bytes, since a journal records which commands shared a
+  flush. Journals written before open as they are.
+- **`laicai report --every-client`** prints everyone's report from one
+  reading of the journal.
+- **A large inbox** no longer slows every request. With more than 256 files
+  in it a new one may be seen up to a second later.
+- **`performance` and `propose_booking`** no longer take longer because the
+  office knows more securities.
 - **The paper is written anew**, as *Keeping Exact Books with Inexact Agents*
   ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
   new experiments with their raw results, and a program that prints its

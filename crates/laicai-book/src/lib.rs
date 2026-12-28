@@ -15,8 +15,8 @@
 //! * **Two clocks.** Every posting records when it happened (effective
 //!   date) and when the book learned of it (timestamp), so restatements are
 //!   new facts rather than edits, and past reports can be reproduced.
-//! * **A journal.** Commands are framed, checksummed and synced before they
-//!   are applied, and the book is rebuilt from them after a crash.
+//! * **A journal.** Commands are framed, checksummed and synced before
+//!   anybody is told what they did, and the book is rebuilt from them after a crash.
 //!
 //! The shapes follow TigerBeetle's data model; see `model` for why.
 
@@ -41,7 +41,8 @@ pub use model::{
 };
 pub use paged::{Opened, PagedBook};
 
-/// A book that writes every command to its journal before applying it.
+/// A book with a journal: every command is durable before it is applied, or
+/// with [`DurableBook::submit_ahead`] before anybody may be told of it.
 #[derive(Debug)]
 pub struct DurableBook<S: Storage> {
     book: Book,
@@ -97,9 +98,14 @@ impl<S: Storage> DurableBook<S> {
     }
 
     /// Makes durable whatever the book is ahead by, as one batch: after a
-    /// crash all of it is found or none. If that fails the book holds what
-    /// the disk may not, the journal is poisoned, and the process should
-    /// restart.
+    /// crash all of it is found or none.
+    ///
+    /// # Errors
+    ///
+    /// The book then holds what the disk may not, and the process should
+    /// restart. Nothing further is taken: either writing failed, which
+    /// poisons the journal, or one of the commands is longer than a journal
+    /// takes, and it stays in the way of all that came with it.
     pub fn catch_up(&mut self) -> Result<(), JournalError> {
         self.journal.append_all(&self.ahead)?;
         self.ahead.clear();

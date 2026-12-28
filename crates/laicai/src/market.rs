@@ -4,9 +4,10 @@
 //! to a line and each is answered on one line. Everything that happens is
 //! in the journal before it is answered, and orders that are answered
 //! together go there together, for one flush of the disk. Nothing else is
-//! kept: the next run reads the waiting orders back out of the journal. Time here is
-//! the book's own count of what it has done, not a clock's, so the same
-//! orders into the same venue write the same commands to its journal.
+//! kept: the next run reads the waiting orders back out of the journal.
+//! Time here is the book's own count of what it has done, not a clock's, so
+//! the same orders into the same venue write the same commands to its
+//! journal.
 //!
 //! Given several venues it runs them all, each instrument with its own
 //! traders' money and its own journal, and shares the work between threads
@@ -304,7 +305,7 @@ fn open(floor: &Floor, journal: &str) -> Result<(DurableBook<FileStorage>, Venue
     if torn > 0 {
         eprintln!(
             "{journal}: dropped a torn tail of {torn} bytes; it was never answered, \
-             and its order can be sent again under the same key"
+             and its orders can be sent again under the same keys"
         );
     }
     // A journal that stopped between the two opening commands is finished

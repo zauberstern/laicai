@@ -1297,8 +1297,8 @@ held for it. To anyone else the order is not there.
 
 **K7. After a restart or a crash, the orders waiting are those of the
 last whole command in the journal,** with their prices, quantities and
-places in the queue. An order torn by the crash was never answered and
-can be sent again under the same key.
+places in the queue. Orders torn by the crash, one or all that shared a
+flush, were never answered and can be sent again under the same keys.
 `market`: `a_market_starts_again_from_its_journal_alone`,
 `a_crash_at_any_byte_leaves_the_orders_of_the_last_whole_command` ·
 `laicai`: `orders_wait_through_a_restart_and_trade_after_it`,

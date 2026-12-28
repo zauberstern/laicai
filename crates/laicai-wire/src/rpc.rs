@@ -279,9 +279,10 @@ pub trait Host {
     /// Any failure to store them; the session ends without replying.
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()>;
 
-    /// The banks' files and files of prices that have come since this was last asked, each
-    /// with a name to speak of it by. Asked before every request; see
-    /// [`Gateway::take_in`].
+    /// The banks' files and files of prices that have come and not been
+    /// handed over yet, each with a name to speak of it by. Asked before
+    /// every request; see [`Gateway::take_in`]. A host that finds looking
+    /// costly may hand a file over at a later request than the next.
     fn arrived(&mut self) -> Vec<(String, String)> {
         Vec::new()
     }

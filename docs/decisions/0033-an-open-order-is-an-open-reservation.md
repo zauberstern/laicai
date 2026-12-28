@@ -70,4 +70,5 @@ before the venue opened. Each has a test that failed first.
 
 How fast it is was not measured in this change. One order is one flush
 today, which bounds it at whatever the disk does; sharing a flush between
-orders is the server's job and comes with the server.
+orders is the server's job and comes with the server. *(It came without
+it: [0052](0052-the-edges-are-made-as-fast-as-the-core.md).)*

@@ -24,9 +24,9 @@ dollars. Each fund is a client. Four-core cloud machine, ext4.
 |---|---:|---|
 | Open an office of 45,466 securities and 4,000 clients with 546,744 holdings | 215 s | each holding walks the list of securities for its ISIN |
 | `performance`, asked again with nothing new, in that office | 12 ms, where `nav` takes 1.1 | each question describes and hashes every security |
-| One client's `report` from that office's journal | 11 s | a report replays the whole journal; 4,000 of them take 12 hours |
+| One client's `report` from that office's journal | 149 s, and 11 s once the first of the five below is done | a report replays the whole journal; 4,000 of them at 11 s take 12 hours |
 | `nav` with 3,000 files in the inbox | 3.0 ms, with one file 0.27 | each request looks at every file ever received |
-| 20,000 real orders to 190 markets | 20,000 flushes of the disk | orders answered together are not flushed together |
+| 20,000 orders, made from real fills, to 190 markets | 20,000 flushes of the disk | orders answered together are not flushed together |
 
 ## What was considered
 
@@ -54,12 +54,14 @@ dollars. Each fund is a client. Four-core cloud machine, ext4.
    Many markets gain less, since a round spreads over them.
 3. **`report --every-client`.** *Prediction:* all 4,000 reports in under
    30 s, each byte for byte what a run for that client prints.
-4. **Looking in the inbox takes a twentieth of the time at most.**
+4. **Looking through a large inbox is rested from**, for twenty times as
+   long as a look took and a second at most.
    *Prediction:* the median `nav` with 3,000 files under 0.5 ms.
 5. **A question does not grow with the list of securities.** *Prediction:*
    `performance` asked again under 1.5 ms.
 
-No answer may change. Every measurement compares the answers too.
+No answer may change, except that one given within that second does not
+know of a file that has just come. Every measurement compares the answers too.
 
 ## What sharing a flush costs
 
@@ -75,3 +77,37 @@ fails to notice damage.
 
 A crash can take back all orders of an unfinished flush, at most a round,
 where it was one. None of them had been answered.
+
+Damage has more to take as well. A journal that loses its last sectors
+looks like one a crash cut short (D2), and what goes is the last batch:
+up to 256 orders, where it was one. `serve` holds its journal to a signed
+log. A market has none, so whoever needs that keeps a copy.
+
+## What happened
+
+Old build (`main` at 812fd2f) and new, in turn, the first round thrown
+away. The answers of the two were compared at every step and never
+differed. The method, all intervals and what did not change are in
+[BENCHMARKS](../BENCHMARKS.md#five-costs-that-grew-with-the-office).
+
+| | Predicted | Measured | |
+|---|---|---|---|
+| 1. Opening the large office | under 10 s | 165 s to 5.3 s | held |
+| 1. A file of 19,444 real prices | at least 50 times less | 4,991 ms to 51 ms, 98 times | held |
+| 2. One market, orders waiting | at least 5 times as fast | 8.3 to 8.8 times on four days | held |
+| 2. The same where a flush takes 4 ms | at least 50 times | 121 times | held |
+| 2. Many markets | less | 2.4 times on 190 | held |
+| 3. All 4,000 reports | under 30 s | 10 s | held |
+| 3. Byte for byte | every one | the 151 that were compared | held as far as looked |
+| 4. Median `nav` with 3,000 files | under 0.5 ms | 3.23 ms to 0.37 ms | held |
+| 5. `performance`, asked again | under 1.5 ms | 9.5 ms to 0.30 ms | held |
+
+The reports of the large office were compared for one client only: the old
+build needs 149 s for each. All 150 clients of a smaller office were
+compared.
+
+An independent reading of the change found no wrong answer. It found
+sentences elsewhere that this had made untrue, and two tests too weak to
+fail. One of them stayed too weak after its first repair: with the code
+broken on purpose it still passed, because the flush that failed was always
+the first of its round.

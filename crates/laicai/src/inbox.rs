@@ -7,11 +7,13 @@
 //! it. In a folder of more than [`FEW`] files a look is therefore paid off
 //! before the next is taken, as a scapegoat tree pays for putting itself in
 //! order: looking takes a twentieth of the time at most until a look takes
-//! 50 ms, and what has come is seen [`LONGEST_REST`] later at most. A file is handed to the gateway once it has lain
-//! still for a moment, since a file still being written is not yet what
-//! the bank sent, and again whenever it has changed since. It stays
-//! where it is, as it came, and is handed over again at the next start,
-//! when the gateway knows it by its digest.
+//! 50 ms, and what has come is seen [`LONGEST_REST`] later at most.
+//!
+//! A file is handed to the gateway once it has lain still for a moment,
+//! since a file still being written is not yet what the bank sent, and
+//! again whenever it has changed since. It stays where it is, as it came,
+//! and is handed over again at the next start, when the gateway knows it by
+//! its digest.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -171,5 +173,38 @@ mod tests {
         let ms = Duration::from_millis;
         assert_eq!(rest(FEW + 1, ms(3)), ms(60));
         assert_eq!(rest(FEW + 1, slow), LONGEST_REST);
+    }
+    /// The rest is kept: until it is over a file that came is not seen,
+    /// and after it the file is. A small folder has none.
+    #[test]
+    fn a_large_folder_is_not_looked_through_again_too_soon() {
+        let dir = std::env::temp_dir().join(format!("laicai-rest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let drop_in = |name: String| {
+            let path = dir.join(name);
+            std::fs::write(&path, "x").unwrap();
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            let old = SystemTime::now() - Duration::from_secs(60);
+            file.set_modified(old).unwrap();
+        };
+        let mut inbox = Inbox::open(dir.to_str().unwrap()).unwrap();
+        for n in 0..FEW {
+            drop_in(format!("{n:04}"));
+        }
+        assert_eq!(inbox.arrived().len(), FEW);
+        drop_in("one more".into());
+        assert_eq!(inbox.arrived().len(), 1);
+        // The folder is large now, and that look is being rested from.
+        let over = inbox.next.unwrap();
+        inbox.next = over.checked_add(Duration::from_secs(600));
+        drop_in("another".into());
+        assert_eq!(inbox.arrived().len(), 0);
+        inbox.next = Some(over);
+        while Instant::now() < over {}
+        let begun = Instant::now();
+        assert_eq!(inbox.arrived().len(), 1);
+        assert!(inbox.next.unwrap() - begun > begun.elapsed().min(LONGEST_REST));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

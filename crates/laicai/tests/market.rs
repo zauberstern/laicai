@@ -633,29 +633,36 @@ fn a_journal_that_fails_ends_the_run_and_takes_no_answer_from_the_others() {
         .collect();
     assert_eq!(waiting[1], eight);
     // The flush the journal failed on may have reached it whole or not at
-    // all. Venue 7 was asked for nine in ten of a round at most.
-    assert!((seven..seven + 1_024).contains(&waiting[0]), "{waiting:?}");
+    // all. No flush is of more than 256, and what the flushes before it in
+    // the round took has its answers.
+    assert!((seven..=seven + 256).contains(&waiting[0]), "{waiting:?}");
 
     // One venue by itself: from the flush that failed on, nothing in the
-    // round is answered, and no round follows.
-    let dir = room("full-one");
+    // round is answered, and no round follows. Cancels of what is not there
+    // write nothing. With 1,200 of them the flush that fails is not the first
+    // of its round, and what the one before it did stays answered.
     let of_seven = |line: &&String| line.contains(r#""instrument": 7"#);
     let lines: Vec<&str> = lines.iter().filter(of_seven).map(String::as_str).collect();
-    std::fs::write(&orders, lines.join("\n")).unwrap();
-    let (answers, _) = limited(&floor(&dir, &venues[..1], &[]));
-    let first = answers.iter().position(unanswered).unwrap();
-    assert!(answers[first..].iter().all(unanswered));
-    assert!(
-        answers.len() - first <= 1_024,
-        "{first} of {}",
-        answers.len()
-    );
-    let shown = floor(&dir, &venues[..1], &["--book"])
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    let shown: Value = serde_json::from_slice(&shown.stdout).unwrap();
-    assert!(shown["bids"].as_array().unwrap().len() >= first);
+    let nothing = r#"{"cancel": {"trader": 1, "order": 7}}"#;
+    for idle in [0, 1_200] {
+        let dir = room(&format!("full-{idle}"));
+        let idly = [vec![nothing; idle], lines.clone()].concat();
+        std::fs::write(&orders, idly.join("\n")).unwrap();
+        let (answers, _) = limited(&floor(&dir, &venues[..1], &[]));
+        let first = answers.iter().position(unanswered).unwrap();
+        assert!(answers[first..].iter().all(unanswered));
+        assert!(answers.len() - first <= 1_024, "{first}, {}", answers.len());
+        let shown = floor(&dir, &venues[..1], &["--book"])
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let shown: Value = serde_json::from_slice(&shown.stdout).unwrap();
+        let waiting = idle + shown["bids"].as_array().unwrap().len();
+        assert!(
+            (first..=first + 256).contains(&waiting),
+            "{waiting}, {first}"
+        );
+    }
 }
 
 /// Each of these opening commands would be taken by a book. The journal has a

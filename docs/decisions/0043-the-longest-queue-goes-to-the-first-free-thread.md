@@ -61,6 +61,9 @@ in the middle of a round, orders of that round may have happened without
 an answer; before, it could be one order. Sent again, each says its key
 was used and for which order, and the journal has its trades.
 
+*Since [0052](0052-the-edges-are-made-as-fast-as-the-core.md) the orders
+of a round share a flush, and one venue takes rounds too.*
+
 ## What holds it
 
 An instrument's orders are worked in the sequence they came, by one

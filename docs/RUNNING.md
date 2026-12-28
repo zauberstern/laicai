@@ -320,14 +320,15 @@ cp examples/inbox/*.fin incoming/
 
 It reads SWIFT MT535 (statement of holdings), MT536 (statement of
 transactions) and MT940 (the closing balance of a cash account), one
-message a file and one account a file. Before each request it lists the
+message a file and one account a file. It lists the
 directory, takes every file that has lain unchanged for two seconds or
 has changed since it was last taken, and says on standard error what
 became of it: filed with a client, already known, or not read and why.
 It never moves or deletes a file; clearing the directory is yours. Up
-to 256 files are looked at before every request. Of more, looking takes
-about a twentieth of the server's time at most, and a new file may be seen
-up to a second later. A file is recognised by
+to 256 files are looked at before every request. If there are
+more, it rests after each look for twenty times as long as the look took,
+a second at most, and an answer given meanwhile does not know of a file
+that came. Tens of thousands of files still slow it down. A file is recognised by
 its content, so a second copy under another name changes nothing, and
 after a restart the files still in the directory are read again and
 logged once. A file taken out of the directory is gone from the next

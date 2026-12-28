@@ -163,7 +163,8 @@ again. Prices are the exception: the book does not hold them, so both
 rely on the office file the answer was given from.
 
 The journal frames every command with its length, a digest and a link to
-the frame before it, and syncs before the command is applied. Small batches
+the frame before it, and syncs before the command is applied (in a market,
+before any order of the round is answered). Small batches
 go into space zeroed beforehand, because a sync that also records a new
 file size takes about twice as long. A crash leaves some sectors of a write
 and zeros for the others, and that is cut off. A frame that is whole and
@@ -551,9 +552,8 @@ in the workspace.
   reads orders from a file and answers on standard output. Traders who see
   only their own accounts, a door for orders over the network, a public
   feed of trades, and seeds that tear the market's journal are each their
-  own change. So are fees, orders that lapse at a time, one balance for
-  a trader across instruments, and syncing many orders with one flush: today
-  every order is its own flush.
+  own change. So are fees, orders that lapse at a time, and one balance for
+  a trader across instruments.
 - **Debts paid some other way, netting behind the server, and netting in
   the simulator.** A debt in a circle gets smaller only by a clearing:
   there is no way yet to say that one was paid by bank transfer, so a
