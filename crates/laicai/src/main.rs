@@ -99,8 +99,8 @@ usage:
   laicai witness <archive> --notary <hex public key> --state <path>
   laicai check-journal <journal> [--archive <path> --notary <hex public key>]
   laicai balance <journal> --account <id> [--history <dir>]
-  laicai report --journal <path> --cell <id> [--office <file>] [--on <yyyy-mm-dd>]
-                [--known-at <yyyy-mm-dd | seconds>]
+  laicai report --journal <path> (--cell <id> | --every-client) [--office <file>]
+                [--on <yyyy-mm-dd>] [--known-at <yyyy-mm-dd | seconds>]
   laicai reproduce <archive> --entry <n> --notary <hex public key> --journal <path>
                 [--office <file>] [--cell <id> --tool <name> [--arguments <json>]]
   laicai check-office <file>

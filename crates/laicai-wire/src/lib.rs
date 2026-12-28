@@ -36,6 +36,7 @@ pub mod proxy;
 pub mod quorum;
 pub mod restart;
 pub mod rpc;
+pub mod securities;
 pub mod tools;
 pub mod wait;
 pub mod world;

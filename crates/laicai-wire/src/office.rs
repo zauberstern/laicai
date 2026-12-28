@@ -255,7 +255,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
         unfunded: Vec::new(),
         opened: as_of,
         clients: BTreeMap::new(),
-        instruments,
+        instruments: instruments.into(),
         prices: Prices::new(),
         issuers,
         graph,

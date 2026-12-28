@@ -740,8 +740,8 @@ fn dates_in_a_draft_are_held_against_dates_served() {
 #[test]
 fn a_position_beyond_all_the_money_there_is_gets_a_refusal() {
     let (mut world, _) = fixture::office();
-    let rheinwerk = world.instruments.get_mut(&fixture::RHEINWERK).unwrap();
-    rheinwerk.price = laicai_core::Money::from_minor(10_i128.pow(25), laicai_core::Currency::EUR);
+    let price = laicai_core::Money::from_minor(10_i128.pow(25), laicai_core::Currency::EUR);
+    assert!(world.instruments.reprice(fixture::RHEINWERK, price));
     let keys = Keys {
         notary: [1; 32],
         pseudonyms: [2; 32],
@@ -869,11 +869,8 @@ fn office_with(change: impl FnOnce(&mut laicai_wire::World)) -> Gateway {
 fn a_very_large_position_still_has_its_share() {
     // Large enough that a careless share overflows, small enough to value.
     let mut g = office_with(|world| {
-        world
-            .instruments
-            .get_mut(&fixture::RHEINWERK)
-            .unwrap()
-            .price = laicai_core::Money::from_minor(10_i128.pow(20), laicai_core::Currency::EUR);
+        let price = laicai_core::Money::from_minor(10_i128.pow(20), laicai_core::Currency::EUR);
+        assert!(world.instruments.reprice(fixture::RHEINWERK, price));
     });
     let sector = answer(&mut g, "breakdown", &json!({ "by": "sector" }));
     let shares: Vec<&str> = sector["parts"]

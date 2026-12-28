@@ -13,6 +13,8 @@ use laicai_lens::mandate::Rule;
 use laicai_lens::prices::{Given, Prices};
 use laicai_lens::returns::Timing;
 
+use crate::securities::Securities;
+
 /// A security, with what the gateway needs to value it and book its events.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Instrument {
@@ -136,8 +138,8 @@ pub struct World {
     pub opened: u32,
     /// Clients by cell.
     pub clients: BTreeMap<CellId, Client>,
-    /// Securities by id.
-    pub instruments: BTreeMap<InstrumentId, Instrument>,
+    /// Securities, by id and by ISIN.
+    pub instruments: Securities,
     /// What each security cost at the close of each day a price was
     /// given for, in minor units of its currency. Filled in through
     /// [`World::price_given`], which keeps [`Instrument::price`] the
@@ -200,10 +202,11 @@ impl World {
         day: u32,
         price: i128,
     ) -> Option<Given> {
-        let known = self.instruments.get_mut(&instrument)?;
+        let currency = self.instruments.get(&instrument)?.price.currency();
         let given = self.prices.give(instrument, day, price);
         if let Some((_, latest)) = self.prices.latest(instrument) {
-            known.price = Money::from_minor(latest, known.price.currency());
+            self.instruments
+                .reprice(instrument, Money::from_minor(latest, currency));
         }
         Some(given)
     }
@@ -227,9 +230,6 @@ impl World {
 
     /// Finds an instrument by ISIN.
     pub fn by_isin(&self, isin: &str) -> Option<(InstrumentId, &Instrument)> {
-        self.instruments
-            .iter()
-            .find(|(_, i)| i.isin == isin)
-            .map(|(id, i)| (*id, i))
+        self.instruments.by_isin(isin)
     }
 }

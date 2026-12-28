@@ -104,6 +104,19 @@ pub enum Event {
 }
 
 impl Event {
+    /// The security it is about. A fee is about none, and a private holding
+    /// is not a security.
+    pub fn instrument(&self) -> Option<InstrumentId> {
+        match self {
+            Event::Dividend { instrument, .. }
+            | Event::ReturnOfCapital { instrument, .. }
+            | Event::Split { instrument, .. }
+            | Event::Purchase { instrument, .. }
+            | Event::Sale { instrument, .. } => Some(*instrument),
+            Event::Fee { .. } | Event::CapitalCall { .. } | Event::Distribution { .. } => None,
+        }
+    }
+
     /// The headline amount, for materiality.
     pub fn amount(&self) -> Money {
         match self {

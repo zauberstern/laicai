@@ -1341,20 +1341,20 @@ impl Gateway {
             .collect()
     }
 
-    /// What the gate needs to know of each instrument.
-    fn securities(&self) -> BTreeMap<InstrumentId, Security> {
-        self.world
-            .instruments
-            .iter()
+    /// What the gate needs to know of the security `event` is about. It
+    /// asks for no other.
+    fn securities(&self, event: &Event) -> BTreeMap<InstrumentId, Security> {
+        let known = |id| self.world.instruments.get(&id).map(|i| (id, i));
+        let known = event.instrument().and_then(known);
+        known
             .map(|(id, i)| {
-                (
-                    *id,
-                    Security {
-                        currency: i.price.currency(),
-                        withholding: i.withholding,
-                    },
-                )
+                let security = Security {
+                    currency: i.price.currency(),
+                    withholding: i.withholding,
+                };
+                (id, security)
             })
+            .into_iter()
             .collect()
     }
 
@@ -1412,7 +1412,8 @@ impl Gateway {
             steered_by_untrusted: steered,
             doubts,
         };
-        match gate::check(self.book(), &self.securities(), &self.config, proposal) {
+        let securities = self.securities(&proposal.reading);
+        match gate::check(self.book(), &securities, &self.config, proposal) {
             Err(refused) => {
                 Ok(json!({ "status": "refused", "findings": describe(&refused.findings) }))
             }

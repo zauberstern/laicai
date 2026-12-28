@@ -147,11 +147,12 @@ fn a_changed_answer_or_another_price_does_not_reproduce() {
     assert!(matches!(again, Again::Different { .. }), "{again:?}");
 
     let (mut world, _) = fixture::office();
-    for instrument in world.instruments.values_mut() {
-        instrument.price = instrument
-            .price
-            .scale(laicai_core::Ppb::percent(110), Rounding::HalfEven)
-            .unwrap();
+    let raised = world.instruments.iter().map(|(id, i)| {
+        let tenth_more = i.price.scale(laicai_core::Ppb::percent(110), Rounding::HalfEven);
+        (*id, tenth_more.unwrap())
+    });
+    for (id, price) in raised.collect::<Vec<_>>() {
+        assert!(world.instruments.reprice(id, price));
     }
     let question = Question {
         cell: ADLER,

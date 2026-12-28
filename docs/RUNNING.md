@@ -324,8 +324,10 @@ message a file and one account a file. Before each request it lists the
 directory, takes every file that has lain unchanged for two seconds or
 has changed since it was last taken, and says on standard error what
 became of it: filed with a client, already known, or not read and why.
-It never moves or deletes a file; clearing the directory is yours, and
-every file left in it costs a look per request. A file is recognised by
+It never moves or deletes a file; clearing the directory is yours. Up
+to 256 files are looked at before every request. Of more, looking takes
+about a twentieth of the server's time at most, and a new file may be seen
+up to a second later. A file is recognised by
 its content, so a second copy under another name changes nothing, and
 after a restart the files still in the directory are read again and
 logged once. A file taken out of the directory is gone from the next
@@ -515,7 +517,9 @@ And when somebody asks about a figure from last spring, the books can be
 asked again as they stood. `reproduce` takes an archived answer, replays
 the journal to the moment it was signed and puts the same question;
 `report` gives what a client held on a day, as known then, and says what
-has been restated since. `read-log` numbers the entries:
+has been restated since. For a quarter's end, `--every-client` in place of
+`--cell` prints them all, one after another, from one reading of the
+journal. `read-log` numbers the entries:
 
 ```sh
 laicai reproduce answers.log --entry 2 --notary <public key> --journal books.journal
