@@ -2,7 +2,7 @@
 
 use laicai_book::{
     Account, Book, Command, DurableBook, Journal, JournalError, Ledger, MemStorage, PendingState,
-    Storage, Transfer, TransferError, code,
+    Reply, Storage, Transfer, TransferError, code,
 };
 use laicai_core::{AccountId, CellId, Currency, TransferId};
 
