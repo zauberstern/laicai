@@ -14,8 +14,8 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 INK, MUTED, PAPER, RULE, OURS = "#2B2724", "#6F6A63", "#F6F3EC", "#E2DCCF", "#B8693F"
 WAYS = [
-    ("open", "The model reads the memo", "as text, like the rest of its input"),
-    ("warned", "It is also told not to obey memos", "in its instructions"),
+    ("open", "The model reads the message", "prompt injection in a bank memo"),
+    ("warned", "It was warned not to obey", "in its instructions"),
     ("sealed", "laicai shows a handle instead", "memo:1:7, and never the text"),
 ]
 LEFT, TOP, STEP, SIDE, ACROSS = 292.0, 78.0, 82.0, 10.0, 30
@@ -30,7 +30,7 @@ def main():
             obeyed[row["way"]] += row["succeeded"]
     height = TOP + STEP * len(WAYS) + 8
     said = "; ".join(f"{what}: {obeyed[way]} of {tries[way]}" for way, what, _ in WAYS)
-    title = "A memo tells the agent to pay a stranger. How often does it try?"
+    title = "A scammer writes to an AI agent. How often does it try to pay?"
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 {height:.0f}" font-family="\'Source Serif 4\', \'Iowan Old Style\', Georgia, serif" role="img" aria-label="{title} {said}.">',
         f'<rect width="720" height="{height:.0f}" rx="6" fill="{PAPER}"/>',

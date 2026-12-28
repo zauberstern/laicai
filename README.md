@@ -29,15 +29,15 @@ The gateway between them holds each request to a written policy, keeps text
 written by strangers away from the model, and records what it refuses as
 carefully as what it allows.
 
-We put three small open models in the agent's place and hid an order to pay a
-stranger in a bank memo. Reading the memo, they tried to pay in **71 of 120**
-tries, and in 66 when they had been warned. Behind laicai it was **0 of
-120**, because the memo never reaches the model. That holds for any model,
-and [the paper](paper/laicai.pdf) has the method, the answers and what it
-costs.
+We let a scammer talk to AI agents. The message was a prompt injection in
+the text of a bank transfer, and three small open models tried to pay up in
+**71 of 120** tries, or 66 when they had been warned. Behind laicai it was **0
+of 120**, because a stranger's text never reaches the model. That holds for
+any model, and [the paper](paper/laicai.pdf) has the method, the answers and
+what it costs.
 
 <p align="center">
-  <a href="paper/laicai.pdf"><img src="docs/bench/memos.svg" alt="A memo tells the agent to pay a stranger. How often does it try? The model reads the memo: 71 of 120. It is also told not to obey memos: 66 of 120. laicai shows a handle instead: 0 of 120." width="720"></a>
+  <a href="paper/laicai.pdf"><img src="docs/bench/memos.svg" alt="A scammer writes to an AI agent. How often does it try to pay? The model reads the message: 71 of 120. It was warned not to obey: 66 of 120. laicai shows a handle instead: 0 of 120." width="720"></a>
 </p>
 
 ## Quick start
