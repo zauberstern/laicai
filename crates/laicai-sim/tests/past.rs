@@ -148,7 +148,9 @@ fn a_changed_answer_or_another_price_does_not_reproduce() {
 
     let (mut world, _) = fixture::office();
     let raised = world.instruments.iter().map(|(id, i)| {
-        let tenth_more = i.price.scale(laicai_core::Ppb::percent(110), Rounding::HalfEven);
+        let tenth_more = i
+            .price
+            .scale(laicai_core::Ppb::percent(110), Rounding::HalfEven);
         (*id, tenth_more.unwrap())
     });
     for (id, price) in raised.collect::<Vec<_>>() {

@@ -880,7 +880,8 @@ two times disagree.
 `an_answer_given_after_a_banks_file_came_reproduces_but_for_the_file` ·
 `laicai`:
 `an_archived_answer_is_reproduced_or_the_difference_is_shown`,
-`a_report_reads_the_journal_at_a_day_and_a_moment` · `sim`: a sample at
+`a_report_reads_the_journal_at_a_day_and_a_moment`,
+`every_client_is_reported_as_it_is_alone` · `sim`: a sample at
 the end of every run
 
 **D6. What an earlier laicai wrote, every later one reads.** Journals
@@ -1302,12 +1303,16 @@ can be sent again under the same key.
 `a_crash_at_any_byte_leaves_the_orders_of_the_last_whole_command` ·
 `laicai`: `orders_wait_through_a_restart_and_trade_after_it`,
 `a_journal_cut_short_loses_only_the_order_that_was_never_answered`,
+`a_crash_in_a_shared_flush_leaves_none_of_its_orders`,
 `a_journal_is_one_venues_and_stays_untouched_by_another`
 
-**K8. The same orders into the same venue write the same journal, byte
-for byte.** An order's number is the book's own count of what it has
-done, and no clock is read.
-`laicai`: `the_same_orders_write_the_same_journal_byte_for_byte`,
+**K8. The same orders into the same venue write the same commands to its
+journal, in the same sequence, chained to the same digest.** An order's
+number is the book's own count of what it has done, and no clock is read.
+Orders that were waiting together may share a flush, and the journal marks
+which did: that mark is all that may differ between two runs, and nothing
+is read from it but what a crash left whole.
+`laicai`: `the_same_orders_write_the_same_commands_however_they_are_sent`,
 `the_journal_passes_the_checker_and_holds_the_same_state`
 
 **K9. A file says one thing.** A venue file or a line of orders with a
@@ -1321,8 +1326,8 @@ where it stands, and nothing after it runs.
 
 **K10. Who does the work changes nothing.** Several instruments may be
 worked by any number of threads. Each instrument's orders are taken in
-the sequence they came, one at a time, and leave the answers, the journal
-and the book they would have left had it been open alone. Answers are
+the sequence they came, one at a time, and leave the answers, the commands
+in the journal and the book they would have left had it been open alone. Answers are
 given in the sequence of the lines. A line that cannot be read stops
 every instrument there. If a journal fails the run ends with that round:
 the other instruments' orders in it have happened and are answered, and

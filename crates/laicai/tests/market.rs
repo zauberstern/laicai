@@ -5,6 +5,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command as Process, Stdio};
 
+use laicai_book::{Command, Journal, MemStorage, Position};
 use serde_json::Value;
 
 const VENUE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/venue.json");
@@ -37,6 +38,14 @@ fn market(venue: &str, journal: &PathBuf, orders: &str) -> (bool, Vec<Value>, St
     let answers = answers.lines().map(|l| serde_json::from_str(l).unwrap());
     let beside = String::from_utf8_lossy(&ran.stderr).into_owned();
     (ran.status.success(), answers.collect(), beside)
+}
+
+/// What a journal holds, whichever orders shared a flush: its commands, and
+/// the digest they are chained to. And in how many batches they came.
+fn written(journal: &Path) -> ((Vec<Command>, Position), usize) {
+    let bytes = std::fs::read(journal).unwrap();
+    let (journal, found) = Journal::open(MemStorage { bytes }).unwrap();
+    ((found.commands, journal.position()), found.ends.len())
 }
 
 fn example() -> String {
@@ -101,14 +110,64 @@ fn orders_wait_through_a_restart_and_trade_after_it() {
 }
 
 #[test]
-fn the_same_orders_write_the_same_journal_byte_for_byte() {
+fn the_same_orders_write_the_same_commands_however_they_are_sent() {
     let dir = room("same");
     let (a, b) = (dir.join("a"), dir.join("b"));
-    assert!(market(VENUE, &a, &example()).0);
-    assert!(market(VENUE, &b, &example()).0);
-    let bytes = std::fs::read(&a).unwrap();
-    assert_ne!(bytes.len(), 0);
-    assert_eq!(bytes, std::fs::read(&b).unwrap());
+    let (ok, together, _) = market(VENUE, &a, &example());
+    assert!(ok);
+    // One at a time, each answered before the next is sent.
+    let mut child = Process::new(env!("CARGO_BIN_EXE_laicai"))
+        .args(["market", "--venue", VENUE, "--book", "--journal"])
+        .arg(&b)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut to = child.stdin.take().unwrap();
+    let mut from = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut apart: Vec<Value> = Vec::new();
+    for line in example().lines() {
+        writeln!(to, "{line}").unwrap();
+        apart.push(serde_json::from_str(&from.next().unwrap().unwrap()).unwrap());
+    }
+    drop(to);
+    apart.extend(from.map(|l| serde_json::from_str::<Value>(&l.unwrap()).unwrap()));
+    assert!(child.wait().unwrap().success());
+    assert_eq!(together, apart);
+
+    let ((commands, end), batches) = written(&a);
+    let (one_by_one, flushes) = written(&b);
+    assert_eq!((&commands, end), (&one_by_one.0, one_by_one.1));
+    // Two commands open the venue. The rest came at once, or one by one.
+    assert_eq!(batches, 3);
+    assert_eq!(flushes, commands.len());
+    assert!(commands.len() > 5);
+}
+
+/// Orders that shared a flush are found together or not at all, wherever
+/// the disk stopped, and sent again they come out as if nothing had been.
+#[test]
+fn a_crash_in_a_shared_flush_leaves_none_of_its_orders() {
+    let dir = room("torn-flush");
+    let whole = dir.join("whole");
+    let (ok, answers, _) = market(VENUE, &whole, &example());
+    assert!(ok);
+    let bytes = std::fs::read(&whole).unwrap();
+    let ends = Journal::open(MemStorage { bytes }).unwrap().1.ends;
+    let (opened, end) = (ends[1].offset, ends[2].offset);
+    let bytes = std::fs::read(&whole).unwrap();
+    let journal = dir.join("torn");
+    for cut in (opened..end).step_by(97).chain([end - 1]) {
+        std::fs::write(&journal, &bytes[..usize::try_from(cut).unwrap()]).unwrap();
+        let (ok, shown, beside) = market(VENUE, &journal, "");
+        assert!(ok, "{cut}: {beside}");
+        assert_eq!(shown[0]["bids"], serde_json::json!([]), "{cut}");
+        assert_eq!(shown[0]["asks"], serde_json::json!([]), "{cut}");
+        let (ok, again, beside) = market(VENUE, &journal, &example());
+        assert!(ok, "{cut}: {beside}");
+        assert_eq!(again, answers, "{cut}");
+        assert_eq!(written(&journal), written(&whole), "{cut}");
+    }
 }
 
 #[test]
@@ -343,8 +402,8 @@ fn floor(dir: &Path, venues: &[PathBuf], more: &[&str]) -> Process {
     run
 }
 
-fn journals(dir: &Path) -> Vec<Vec<u8>> {
-    let journal = |at| std::fs::read(dir.join(format!("journal-{at}"))).unwrap();
+fn journals(dir: &Path) -> Vec<(Vec<Command>, Position)> {
+    let journal = |at| written(&dir.join(format!("journal-{at}"))).0;
     (0..3).map(journal).collect()
 }
 
@@ -391,8 +450,7 @@ fn several_instruments_on_any_number_of_threads_are_each_the_market_they_are_alo
         let pairs = lines.iter().zip(answers);
         let together = pairs.filter(|(line, _)| is_its(line)).map(|(_, a)| a);
         assert!(together.chain([&books[at]]).eq(&alone), "{wanted}");
-        let journal = std::fs::read(&journal).unwrap();
-        assert_eq!(journal, journals(&dir.join("four"))[at]);
+        assert_eq!(written(&journal).0, journals(&dir.join("four"))[at]);
     }
 
     // Started again, every venue has its own orders waiting.
@@ -574,20 +632,30 @@ fn a_journal_that_fails_ends_the_run_and_takes_no_answer_from_the_others() {
         })
         .collect();
     assert_eq!(waiting[1], eight);
-    // The order the journal failed on may have reached it or not.
-    assert!(
-        waiting[0] == seven || waiting[0] == seven + 1,
-        "{waiting:?}"
-    );
+    // The flush the journal failed on may have reached it whole or not at
+    // all. Venue 7 was asked for nine in ten of a round at most.
+    assert!((seven..seven + 1_024).contains(&waiting[0]), "{waiting:?}");
 
-    // One venue takes one order at a time, and stops at the first it
-    // cannot write.
+    // One venue by itself: from the flush that failed on, nothing in the
+    // round is answered, and no round follows.
     let dir = room("full-one");
     let of_seven = |line: &&String| line.contains(r#""instrument": 7"#);
     let lines: Vec<&str> = lines.iter().filter(of_seven).map(String::as_str).collect();
     std::fs::write(&orders, lines.join("\n")).unwrap();
     let (answers, _) = limited(&floor(&dir, &venues[..1], &[]));
-    assert_eq!(answers.iter().position(unanswered), Some(answers.len() - 1));
+    let first = answers.iter().position(unanswered).unwrap();
+    assert!(answers[first..].iter().all(unanswered));
+    assert!(
+        answers.len() - first <= 1_024,
+        "{first} of {}",
+        answers.len()
+    );
+    let shown = floor(&dir, &venues[..1], &["--book"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let shown: Value = serde_json::from_slice(&shown.stdout).unwrap();
+    assert!(shown["bids"].as_array().unwrap().len() >= first);
 }
 
 /// Each of these opening commands would be taken by a book. The journal has a

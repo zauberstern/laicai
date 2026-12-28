@@ -46,6 +46,8 @@ pub use paged::{Opened, PagedBook};
 pub struct DurableBook<S: Storage> {
     book: Book,
     journal: Journal<S>,
+    /// Commands applied to the book and not yet in the journal.
+    ahead: Vec<Command>,
 }
 
 impl<S: Storage> DurableBook<S> {
@@ -56,15 +58,52 @@ impl<S: Storage> DurableBook<S> {
         for command in &recovery.commands {
             book.execute(command);
         }
-        Ok((DurableBook { book, journal }, recovery.torn_bytes))
+        let ahead = Vec::new();
+        Ok((
+            DurableBook {
+                book,
+                journal,
+                ahead,
+            },
+            recovery.torn_bytes,
+        ))
     }
 
     /// Journals the command, then applies it. If the journal write fails the
     /// book is untouched and the error is returned; the journal is poisoned
     /// and the process should restart.
+    ///
+    /// What was [submitted ahead](Self::submit_ahead) is made durable first.
     pub fn submit(&mut self, command: &Command) -> Result<Reply, JournalError> {
+        self.catch_up()?;
         self.journal.append(command)?;
         Ok(self.book.execute(command))
+    }
+
+    /// Applies the command and leaves the journal for
+    /// [`catch_up`](Self::catch_up), so that many commands share one write
+    /// and one sync.
+    ///
+    /// Until then the book is ahead of the disk. Nobody may be told the
+    /// reply, nor anything read from the book.
+    pub fn submit_ahead(&mut self, command: &Command) -> Reply {
+        self.ahead.push(command.clone());
+        self.book.execute(command)
+    }
+
+    /// How many commands the book is ahead of its journal.
+    pub fn ahead(&self) -> usize {
+        self.ahead.len()
+    }
+
+    /// Makes durable whatever the book is ahead by, as one batch: after a
+    /// crash all of it is found or none. If that fails the book holds what
+    /// the disk may not, the journal is poisoned, and the process should
+    /// restart.
+    pub fn catch_up(&mut self) -> Result<(), JournalError> {
+        self.journal.append_all(&self.ahead)?;
+        self.ahead.clear();
+        Ok(())
     }
 
     /// The book, for reading.
