@@ -47,7 +47,23 @@ pub(crate) fn error(id: &Value, code: i64, message: &str, data: Option<Value>) -
 pub(crate) fn ok(id: &Value, mut result: Value) -> Value {
     result["resultType"] = json!("complete");
     result["_meta"]["io.modelcontextprotocol/serverInfo"] = server_info();
-    json!({ "jsonrpc": "2.0", "id": id, "result": result })
+    object([
+        ("jsonrpc", "2.0".into()),
+        ("id", id.clone()),
+        ("result", result),
+    ])
+}
+
+/// An object with these members. `json!` copies a value put into it by
+/// writing it out and reading it back; this one moves it, which is a third
+/// of the work of an answer.
+pub(crate) fn object<const N: usize>(members: [(&str, Value); N]) -> Value {
+    Value::Object(
+        members
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect(),
+    )
 }
 
 /// The answer to a request in a protocol revision this server does not
@@ -139,8 +155,9 @@ impl Gateway {
         let Some(method) = message.get("method").and_then(Value::as_str) else {
             return Some(error(&id, -32600, "Invalid Request", None));
         };
-        let params = message.get("params").cloned().unwrap_or_else(|| json!({}));
-        if let Some(refused) = unsupported(&id, &params) {
+        let none = Value::Object(serde_json::Map::new());
+        let params = message.get("params").unwrap_or(&none);
+        if let Some(refused) = unsupported(&id, params) {
             return Some(refused);
         }
         if let Some(hello) = greeting(&id, method, INSTRUCTIONS) {
@@ -166,21 +183,17 @@ impl Gateway {
                 let Some(tool) = Tool::from_name(name) else {
                     return Some(error(&id, -32602, &format!("Unknown tool: {name}"), None));
                 };
-                let args = params
-                    .get("arguments")
-                    .cloned()
-                    .unwrap_or_else(|| json!({}));
-                match self.call(tool, &args) {
-                    Ok(result) => {
-                        let text =
-                            laicai_core::canon::to_string(&result["data"]).unwrap_or_default();
+                match self.tell(tool, params.get("arguments").unwrap_or(&none)) {
+                    Ok(told) => {
+                        let text = object([("type", "text".into()), ("text", told.text.into())]);
+                        let structured = object([("data", told.data), ("receipt", told.receipt)]);
                         ok(
                             &id,
-                            json!({
-                                "content": [{ "type": "text", "text": text }],
-                                "structuredContent": result,
-                                "isError": false,
-                            }),
+                            object([
+                                ("content", Value::Array(vec![text])),
+                                ("structuredContent", structured),
+                                ("isError", false.into()),
+                            ]),
                         )
                     }
                     Err(refusal) => ok(
@@ -265,11 +278,6 @@ pub trait Host {
 
     /// Wall time, in the unit capabilities expire in.
     fn now(&mut self) -> u64;
-
-    /// Whose company tokens to take. Asked whenever one is shown.
-    fn logins(&mut self) -> Logins {
-        Logins::None
-    }
 
     /// Makes one request's records durable: the archive frames it produced
     /// and the commands it applied to the book.

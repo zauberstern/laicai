@@ -275,6 +275,17 @@ impl Issuer {
 
 /// Checks a token and returns its grant.
 pub fn verify(token: &str, issuer: &VerifyingKey, now: u64) -> Result<Grant, CapabilityError> {
+    let grant = signed(token, issuer)?;
+    if now > grant.not_after {
+        return Err(CapabilityError::Expired);
+    }
+    Ok(grant)
+}
+
+/// The grant in a token this issuer signed, in date or not. For whoever has
+/// a use for knowing who came with an expired one; everybody else wants
+/// [`verify`].
+pub fn signed(token: &str, issuer: &VerifyingKey) -> Result<Grant, CapabilityError> {
     let mut parts = token
         .strip_prefix("lcap1.")
         .ok_or(CapabilityError::Malformed)?
@@ -292,11 +303,7 @@ pub fn verify(token: &str, issuer: &VerifyingKey, now: u64) -> Result<Grant, Cap
             &Signature::from_bytes(&sig),
         )
         .map_err(|_| CapabilityError::BadSignature)?;
-    let grant = Grant::decode(&body).ok_or(CapabilityError::Malformed)?;
-    if now > grant.not_after {
-        return Err(CapabilityError::Expired);
-    }
-    Ok(grant)
+    Grant::decode(&body).ok_or(CapabilityError::Malformed)
 }
 
 /// The id of the grant in `token`, whoever signed it. For naming a token to

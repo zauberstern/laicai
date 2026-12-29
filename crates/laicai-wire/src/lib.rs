@@ -9,6 +9,7 @@
 //! - [`gateway`]: one session, and the single road every call takes.
 //! - [`hub`]: a session per agent over one gateway, and the other vendors'
 //!   servers those agents may reach.
+//! - [`door`]: whose token is good, before anything else of theirs is read.
 //! - [`guard`]: minimisation, pseudonyms and the sensitive-string scrubber.
 //! - [`restart`]: the books and the log, held to each other after a crash.
 //! - [`past`]: an earlier statement read back, an earlier answer recomputed.
@@ -20,6 +21,7 @@
 //! - [`metrics`]: counters and a latency histogram for whoever is on call.
 
 pub mod bank;
+pub mod door;
 pub mod filings;
 pub mod gateway;
 pub mod guard;

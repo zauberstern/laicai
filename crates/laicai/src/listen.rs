@@ -15,8 +15,14 @@
 //!
 //! Seats are for those with something to say. When every connection is
 //! taken, the next one gets the seat of whoever has kept the server
-//! waiting longest, those who never proved a capability first. Opening
-//! connections and saying nothing therefore shuts nobody out.
+//! waiting longest, those who never proved a capability first, and then
+//! the agent with the most of them. Not listening to an answer keeps the
+//! server waiting as much as not asking does. Opening connections therefore
+//! shuts nobody out.
+//!
+//! A token is checked by the connection it came on, as soon as the head of
+//! the request is there. A stranger's body is not read, and nothing a
+//! stranger sends costs the books thread anything.
 //!
 //! A call to another vendor's server crosses the queue twice, once to be
 //! let go and once with the answer. The vendor is waited for in between, by
@@ -25,24 +31,27 @@
 //! There is no shutdown procedure. Everything promised is already synced,
 //! so stopping the process is the procedure.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvError, Sender, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use laicai_book::{Command, Mark};
-use laicai_core::CellId;
+use laicai_core::{CellId, Digest};
 use laicai_flow::Grant;
+use laicai_wire::door::{Admitted, Caller, Door as Side};
 use laicai_wire::http::{self, Parsed, Request};
-use laicai_wire::hub::{self, Call, Caller, Denied, Hub, Review, Step, Unanswered};
+use laicai_wire::hub::{self, Call, Denied, Hub, Review, Step, Unanswered};
 use laicai_wire::metrics::{self, Metrics, Outcome};
 use laicai_wire::wait::{Wait, Watchers};
-use laicai_wire::{Host, Logins, Standing, Taken};
+use laicai_wire::{Host, Standing, Taken};
 
 use crate::servers::Lines;
-use crate::sso::Front;
+use crate::sso::{Door, Front};
 use serde_json::{Value, json};
 
 /// Connections served at once. The next one takes the seat of one that is
@@ -55,6 +64,19 @@ const QUEUE: usize = 1024;
 const BATCH: usize = 256;
 /// How long a connection may sit silent before it is dropped.
 const IDLE: Duration = Duration::from_secs(60);
+/// How long a client may leave an answer lying before it is dropped.
+const DAWDLE: Duration = Duration::from_secs(10);
+/// How long a client that was turned away may go on sending.
+const LINGER: Duration = Duration::from_millis(500);
+/// How long to wait before asking again for a connection there was no file
+/// for.
+const BREATH: Duration = Duration::from_millis(5);
+/// What a connection keeps of its buffers between two requests.
+const KEPT: usize = 64 << 10;
+/// "Too many open files", in this process and on this machine. The numbers
+/// are the same on Linux, macOS and the BSDs.
+const EMFILE: i32 = 24;
+const ENFILE: i32 = 23;
 
 /// What a connection asks of the thread that owns the books.
 pub(crate) enum Job {
@@ -71,6 +93,7 @@ pub(crate) enum Job {
     Told {
         asked: Box<Call>,
         said: Result<Value, Unanswered>,
+        at: Instant,
         reply: Sender<Result<Value, Denied>>,
     },
     /// The tools another server offers now.
@@ -80,30 +103,19 @@ pub(crate) enum Job {
         reply: Sender<u64>,
     },
     Review {
-        token: String,
-        cell: Option<CellId>,
+        who: Arc<Admitted>,
         ask: Review,
+        at: Instant,
         reply: Sender<Result<Value, Denied>>,
-    },
-    Metrics {
-        reply: Sender<String>,
     },
 }
 
 /// An agent's message, and what it came with.
 pub(crate) struct Asked {
-    token: String,
-    cell: Option<CellId>,
+    who: Arc<Admitted>,
     message: Value,
-}
-
-impl Asked {
-    fn caller(&self) -> Caller<'_> {
-        Caller {
-            token: &self.token,
-            cell: self.cell,
-        }
-    }
+    /// When it had been read.
+    at: Instant,
 }
 
 /// Serves until the process is stopped.
@@ -111,41 +123,56 @@ pub(crate) fn run(
     listener: &TcpListener,
     hub: Hub,
     host: impl Host + Send + 'static,
-    front: Front,
+    door: Door,
     commands: BTreeMap<String, Vec<String>>,
 ) -> Result<(), String> {
     let (jobs, queue) = mpsc::sync_channel(QUEUE);
     let watchers = Arc::new(Watchers::here());
-    let among = Arc::clone(&watchers);
+    let seen = Arc::new(Seen::default());
+    let (among, counts) = (Arc::clone(&watchers), Arc::clone(&seen));
     std::thread::Builder::new()
         .name("books".into())
-        .spawn(move || books(hub, host, &queue, &among))
+        .spawn(move || books(hub, host, &queue, &among, &counts))
         .map_err(|e| format!("could not start the books thread: {e}"))?;
 
     let lines = Arc::new(Lines::open(commands, &jobs)?);
 
-    let (room, front) = (Arc::new(Room::default()), Arc::new(front));
+    let (room, door) = (Arc::new(Room::default()), Arc::new(door));
     for stream in listener.incoming() {
-        let Ok(stream) = stream else { continue };
+        let stream = match stream {
+            Ok(stream) => stream,
+            Err(e) => {
+                // A connection that was gone again is nobody's fault. One
+                // that found no file left to have waits outside, and asking
+                // for it at once would only find the same.
+                if matches!(e.raw_os_error(), Some(EMFILE | ENFILE)) {
+                    room.show_out();
+                }
+                std::thread::sleep(BREATH);
+                continue;
+            }
+        };
         let stream = Arc::new(stream);
         let Some(number) = room.seat(&stream, MAX_CONNECTIONS) else {
+            seen.lock().turned_away();
             let mut out = Vec::new();
             http::respond(&mut out, 503, "text/plain", b"too many connections\n", true);
             let _ = (&*stream).write_all(&out);
             continue;
         };
         let (jobs, seats) = (jobs.clone(), Arc::clone(&room));
-        let (front, lines) = (Arc::clone(&front), Arc::clone(&lines));
-        let watchers = Arc::clone(&watchers);
+        let (door, lines) = (Arc::clone(&door), Arc::clone(&lines));
+        let (watchers, seen) = (Arc::clone(&watchers), Arc::clone(&seen));
         let spawned = std::thread::Builder::new()
             .name("connection".into())
             .spawn(move || {
                 // A connection that fails has failed for its client only.
                 let doors = Doors {
                     jobs: &jobs,
-                    front: &front,
+                    door: &door,
                     lines: &lines,
                     watchers: &watchers,
+                    seen: &seen,
                 };
                 let _ = connection(&stream, doors, &seats, number);
                 seats.leave(number);
@@ -161,9 +188,24 @@ pub(crate) fn run(
 #[derive(Clone, Copy)]
 struct Doors<'a> {
     jobs: &'a SyncSender<Job>,
-    front: &'a Front,
+    door: &'a Door,
     lines: &'a Lines,
     watchers: &'a Watchers,
+    seen: &'a Seen,
+}
+
+/// The counters. Whoever wants to read them does not go through the books
+/// for it: it needs no token.
+#[derive(Default)]
+struct Seen {
+    metrics: Mutex<Metrics>,
+    sessions: AtomicUsize,
+}
+
+impl Seen {
+    fn lock(&self) -> MutexGuard<'_, Metrics> {
+        self.metrics.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 /// Who is connected, and who among them is keeping the server waiting.
@@ -180,11 +222,13 @@ struct Seats {
 
 struct Seat {
     stream: Arc<TcpStream>,
-    /// Whether a capability it sent was ever honoured.
-    known: bool,
-    /// Since when the server has waited for its next whole request; `None`
-    /// while the server is the one working.
-    waiting: Option<Instant>,
+    /// Whose capability it last sent that was honoured, if any was.
+    holder: Option<Digest>,
+    /// Whether a request of its is being answered. Otherwise it is the
+    /// client's turn, to take the answer or to send its next request.
+    at_work: bool,
+    /// Since when that has been so.
+    since: Instant,
 }
 
 impl Room {
@@ -193,19 +237,11 @@ impl Room {
     }
 
     /// Seats a connection and returns its number. In a full room somebody
-    /// who is only waiting is shown out for it; `None` if nobody is.
+    /// is shown out for it; `None` if everybody there is an agent at work.
     fn seat(&self, stream: &Arc<TcpStream>, most: usize) -> Option<u64> {
         let mut seats = self.lock();
-        if seats.taken.len() >= most {
-            let idlest = seats
-                .taken
-                .iter()
-                .filter_map(|(number, seat)| Some((seat.known, seat.waiting?, *number)))
-                .min()?;
-            if let Some(out) = seats.taken.remove(&idlest.2) {
-                // Its thread wakes to a closed connection and ends.
-                let _ = out.stream.shutdown(Shutdown::Both);
-            }
+        if seats.taken.len() >= most && !seats.show_out() {
+            return None;
         }
         let number = seats.next;
         seats.next += 1;
@@ -213,33 +249,71 @@ impl Room {
             number,
             Seat {
                 stream: Arc::clone(stream),
-                known: false,
-                waiting: Some(Instant::now()),
+                holder: None,
+                at_work: false,
+                since: Instant::now(),
             },
         );
         Some(number)
     }
 
-    /// Notes that a whole request has arrived and is being answered.
-    /// Returns whether the seat is still this connection's.
-    fn heard(&self, number: u64) -> bool {
-        self.lock()
-            .taken
-            .get_mut(&number)
-            .map(|seat| seat.waiting = None)
-            .is_some()
+    /// Shows somebody out, if anybody can be.
+    fn show_out(&self) -> bool {
+        self.lock().show_out()
     }
 
-    /// Notes that the answer is sent and the next request is awaited.
-    fn answered(&self, number: u64, known: bool) {
+    /// Notes that a request is being answered, or no longer is: from then on
+    /// the client is to take the answer and ask again. Returns whether the
+    /// seat is still this connection's.
+    fn at_work(&self, number: u64, at_work: bool) -> bool {
+        let mut seats = self.lock();
+        let Some(seat) = seats.taken.get_mut(&number) else {
+            return false;
+        };
+        (seat.at_work, seat.since) = (at_work, Instant::now());
+        true
+    }
+
+    /// Notes whose capability the client has shown.
+    fn proved(&self, number: u64, holder: Digest) {
         if let Some(seat) = self.lock().taken.get_mut(&number) {
-            seat.known |= known;
-            seat.waiting = Some(Instant::now());
+            seat.holder = Some(holder);
         }
     }
 
     fn leave(&self, number: u64) {
         self.lock().taken.remove(&number);
+    }
+}
+
+impl Seats {
+    /// Shows out the first of: those who never proved a capability, even at
+    /// work, since nothing they can ask for matters; then those of the
+    /// agent with the most seats, so that one that takes them all makes
+    /// room itself, and not the one that has kept a single seat all day.
+    /// Among equals, whoever has kept the server waiting longest. An agent's
+    /// call that is being answered is let finish.
+    fn show_out(&mut self) -> bool {
+        let mut seats_of = BTreeMap::new();
+        for seat in self.taken.values() {
+            *seats_of.entry(seat.holder).or_insert(0_usize) += 1;
+        }
+        let next = self
+            .taken
+            .iter()
+            .filter(|(_, seat)| seat.holder.is_none() || !seat.at_work)
+            .map(|(number, seat)| {
+                let crowd = Reverse(seats_of.get(&seat.holder));
+                let known = seat.holder.is_some();
+                (known, crowd, seat.at_work, seat.since, *number)
+            })
+            .min();
+        let Some(out) = next.and_then(|(.., number)| self.taken.remove(&number)) else {
+            return false;
+        };
+        // Its thread wakes to a closed connection and ends.
+        let _ = out.stream.shutdown(Shutdown::Both);
+        true
     }
 }
 
@@ -262,10 +336,6 @@ impl<H: Host> Host for Held<H> {
 
     fn standing(&mut self, grant: &Grant) -> Standing {
         self.host.standing(grant)
-    }
-
-    fn logins(&mut self) -> Logins {
-        self.host.logins()
     }
 
     fn arrived(&mut self) -> Vec<(String, String)> {
@@ -296,7 +366,9 @@ impl<H: Host> Held<H> {
 struct Ready {
     what: &'static str,
     outcome: Outcome,
-    started: Instant,
+    /// When the request had been read, and how long it then waited.
+    asked: Instant,
+    waited: Duration,
     send: Box<dyn FnOnce()>,
 }
 
@@ -304,23 +376,23 @@ impl Ready {
     fn new<T: 'static>(
         what: &'static str,
         outcome: Outcome,
-        started: Instant,
+        (asked, waited): (Instant, Duration),
         reply: Sender<T>,
         answer: T,
     ) -> Ready {
         Ready {
             what,
             outcome,
-            started,
+            asked,
+            waited,
             send: Box::new(move || drop(reply.send(answer))),
         }
     }
 }
 
 /// The one thread that touches the books.
-fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>, watchers: &Watchers) {
+fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>, watchers: &Watchers, seen: &Seen) {
     let mut wait = Wait::new(watchers);
-    let mut seen = Metrics::default();
     let mut held = Held {
         host,
         archive: Vec::new(),
@@ -330,12 +402,7 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>, watchers: &Watche
     while let Ok(first) = received(queue, &mut wait) {
         let mut next = Some(first);
         while let Some(job) = next {
-            if let Job::Metrics { reply } = job {
-                let _ = reply.send(seen.render(hub.sessions()));
-            } else {
-                let done = work(job, &mut hub, &mut held).unwrap_or_else(|e| stop(&e));
-                ready.push(done);
-            }
+            ready.push(work(job, &mut hub, &mut held).unwrap_or_else(|e| stop(&e)));
             next = (ready.len() < BATCH)
                 .then(|| queue.try_recv().ok())
                 .flatten();
@@ -351,12 +418,28 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>, watchers: &Watche
                 .settle(mark)
                 .unwrap_or_else(|e| stop(&std::io::Error::other(e)));
         }
+        seen.sessions.store(hub.sessions(), Ordering::Relaxed);
+        // Counted first, and then let go: who has an answer finds it counted.
+        let mut counts = seen.lock();
+        for Ready {
+            what,
+            outcome,
+            asked,
+            waited,
+            ..
+        } in &ready
+        {
+            counts.observe(what, *outcome, micros(asked.elapsed()), micros(*waited));
+        }
+        drop(counts);
         for answer in ready.drain(..) {
-            let micros = u64::try_from(answer.started.elapsed().as_micros()).unwrap_or(u64::MAX);
-            seen.observe(answer.what, answer.outcome, micros);
             (answer.send)();
         }
     }
+}
+
+fn micros(time: Duration) -> u64 {
+    u64::try_from(time.as_micros()).unwrap_or(u64::MAX)
 }
 
 /// The next thing to come down a channel.
@@ -397,19 +480,20 @@ fn read(stream: &mut &TcpStream, into: &mut [u8], wait: &mut Wait<'_>) -> std::i
 
 /// Does one job, all but letting the answer go.
 fn work(job: Job, hub: &mut Hub, held: &mut Held<impl Host>) -> std::io::Result<Ready> {
-    let started = Instant::now();
+    let started = |asked: Instant| (asked, asked.elapsed());
     Ok(match job {
-        Job::Metrics { .. } => unreachable!("the counters are not the hub's to answer"),
         Job::Learn {
             server,
             offered,
             reply,
         } => {
+            let started = started(Instant::now());
             let turn = hub.learn(&server, offered, held)?;
             Ready::new("tools/learn", Outcome::Answered, started, reply, turn)
         }
         Job::Send { from, reply } => {
-            let step = hub.send(from.caller(), &from.message, held)?;
+            let started = started(from.at);
+            let step = hub.let_go(&from.who, &from.message, held)?;
             let outcome = match &step {
                 Ok(Step::Done(reply)) => Outcome::of(reply.as_ref()),
                 Ok(Step::Send(_)) => Outcome::Sent,
@@ -418,7 +502,13 @@ fn work(job: Job, hub: &mut Hub, held: &mut Held<impl Host>) -> std::io::Result<
             let what = metrics::what(&from.message);
             Ready::new(what, outcome, started, reply, step)
         }
-        Job::Told { asked, said, reply } => {
+        Job::Told {
+            asked,
+            said,
+            at,
+            reply,
+        } => {
+            let started = started(at);
             let answer = hub.told(*asked, said, held)?;
             let outcome = match &answer {
                 Ok(reply) => Outcome::of(Some(reply)),
@@ -427,13 +517,13 @@ fn work(job: Job, hub: &mut Hub, held: &mut Held<impl Host>) -> std::io::Result<
             Ready::new(metrics::ANOTHER_SERVER, outcome, started, reply, answer)
         }
         Job::Review {
-            token,
-            cell,
+            who,
             ask,
+            at,
             reply,
         } => {
-            let token = &token;
-            let answer = hub.review(Caller { token, cell }, ask, held)?;
+            let started = started(at);
+            let answer = hub.decide(&who, ask, held)?;
             let outcome = match &answer {
                 Ok(said) if said["status"] == "refused" => Outcome::Refused,
                 Ok(_) => Outcome::Answered,
@@ -442,7 +532,8 @@ fn work(job: Job, hub: &mut Hub, held: &mut Held<impl Host>) -> std::io::Result<
             Ready::new("review", outcome, started, reply, answer)
         }
         Job::Call { from, reply } => {
-            let answer = hub.handle(from.caller(), &from.message, held)?;
+            let started = started(from.at);
+            let answer = hub.answer(&from.who, &from.message, held)?;
             let outcome = match &answer {
                 Ok(reply) => Outcome::of(reply.as_ref()),
                 Err(_) => Outcome::Denied,
@@ -467,17 +558,38 @@ fn connection(
     number: u64,
 ) -> std::io::Result<()> {
     stream.set_read_timeout(Some(IDLE))?;
+    stream.set_write_timeout(Some(DAWDLE))?;
     stream.set_nodelay(true)?;
     let mut buffer = Vec::new();
     let mut chunk = [0; 8192];
     let mut out = Vec::new();
     let mut wait = Wait::new(doors.watchers);
+    let mut shown = Shown {
+        room,
+        number,
+        token: String::new(),
+        who: None,
+    };
     // Whether the last request came with a capability. The cores are not
     // kept busy for anybody else, who could send a byte at a time for ever.
     let mut known = false;
+    // Whether the body now arriving was found worth reading.
+    let mut worth = false;
     loop {
         match http::parse(&buffer) {
-            Parsed::Partial => {
+            Parsed::Headed(mut request) if !worth => {
+                worth = shown.may_send_a_body(&request, doors.door);
+                if !worth {
+                    // That it is refused is known already. The rest is not
+                    // waited for, so nothing can follow it either.
+                    request.close = true;
+                    out.clear();
+                    route(&request, doors, &mut shown, &mut out);
+                    stream.write_all(&out)?;
+                    return linger(stream, &mut chunk);
+                }
+            }
+            Parsed::Partial | Parsed::Headed(_) => {
                 let n = if known {
                     read(&mut stream, &mut chunk, &mut wait)?
                 } else {
@@ -500,49 +612,123 @@ fn connection(
             }
             Parsed::Whole(request, used) => {
                 let close = request.close;
-                if !room.heard(number) {
+                if !room.at_work(number, true) {
                     return Ok(());
                 }
                 out.clear();
-                known = route(&request, doors, &mut out);
+                known = route(&request, doors, &mut shown, &mut out);
+                // Before it is written: who asks and does not read keeps
+                // the server waiting.
+                room.at_work(number, false);
                 stream.write_all(&out)?;
-                room.answered(number, known);
                 if close {
                     return Ok(());
                 }
                 buffer.drain(..used);
+                // One large request is no reason to hold on to the space.
+                buffer.shrink_to(KEPT);
+                out.shrink_to(KEPT);
+                worth = false;
             }
         }
     }
 }
 
-/// Answers one request into `out`. Returns whether it came with a
-/// capability that was honoured.
-fn route(request: &Request<'_>, doors: Doors<'_>, out: &mut Vec<u8>) -> bool {
-    let front = doors.front;
+/// Waits a moment for a client to finish sending what will not be read.
+/// Closed at once, the connection would be reset, and the client might
+/// never see why it was turned away.
+fn linger(mut stream: &TcpStream, chunk: &mut [u8]) -> std::io::Result<()> {
+    stream.shutdown(Shutdown::Write)?;
+    stream.set_read_timeout(Some(LINGER))?;
+    let until = Instant::now() + LINGER;
+    while Instant::now() < until && stream.read(chunk)? > 0 {}
+    Ok(())
+}
+
+/// The capability a connection last showed. A client shows the same one
+/// with every request, and its signature is checked once.
+struct Shown<'a> {
+    room: &'a Room,
+    number: u64,
+    token: String,
+    who: Option<Arc<Admitted>>,
+}
+
+impl Shown<'_> {
+    /// Whose `token` it is.
+    fn admit(
+        &mut self,
+        token: &str,
+        cell: Option<CellId>,
+        side: Side,
+        door: &Door,
+    ) -> Result<Arc<Admitted>, Denied> {
+        if let Some(who) = self.who.as_ref().filter(|_| self.token == token) {
+            if cell.is_some_and(|cell| cell != who.grant().cell) {
+                return Err(Denied::NotEntitled);
+            }
+            return Ok(Arc::clone(who));
+        }
+        let caller = Caller { token, cell };
+        let who = Arc::new(door.admit(caller, side, crate::now())?);
+        self.room.proved(self.number, who.holder());
+        if !caller.by_company() {
+            token.clone_into(&mut self.token);
+            self.who = Some(Arc::clone(&who));
+        }
+        Ok(who)
+    }
+
+    /// Whether whoever sent the head of `request` may go on to the body: it
+    /// goes somewhere bodies go, and with a good token.
+    fn may_send_a_body(&mut self, request: &Request<'_>, door: &Door) -> bool {
+        let (side, cell) = match place(request.path) {
+            Some(("/mcp", cell)) => (Side::Tools, cell),
+            Some(("/review", cell)) => (Side::Review, cell),
+            _ => return false,
+        };
+        request.method == "POST"
+            && !request.from_a_browser
+            && request
+                .bearer
+                .is_some_and(|token| self.admit(token, cell, side, door).is_ok())
+    }
+}
+
+/// Where a path leads, and for which client: `/mcp/2` is `/mcp` for client
+/// 2. `None` if the end of it should be a number and is not.
+fn place(path: &str) -> Option<(&str, Option<CellId>)> {
+    match path.rsplit_once('/') {
+        Some((door @ ("/mcp" | "/review"), number)) => {
+            Some((door, Some(CellId(number.parse().ok()?))))
+        }
+        _ => Some((path, None)),
+    }
+}
+
+/// Answers one request into `out`. Returns whether it came with a capability
+/// that was honoured.
+fn route(
+    request: &Request<'_>,
+    doors: Doors<'_>,
+    shown: &mut Shown<'_>,
+    out: &mut Vec<u8>,
+) -> bool {
+    let front = &doors.door.front;
     if request.from_a_browser {
         return plain(request, out, 403, "browsers are not served here\n");
     }
-    // `/mcp/2` is `/mcp` for client 2.
-    let (path, cell) = match request.path.rsplit_once('/') {
-        Some((door @ ("/mcp" | "/review"), number)) => match number.parse() {
-            Ok(number) => (door, Some(CellId(number))),
-            Err(_) => return plain(request, out, 404, "nothing here\n"),
-        },
-        _ => (request.path, None),
+    let Some((path, cell)) = place(request.path) else {
+        return plain(request, out, 404, "nothing here\n");
     };
     match (request.method, path) {
         ("GET", "/healthz") => plain(request, out, 200, "ok\n"),
         ("GET", "/metrics") => {
-            let (reply, answer) = mpsc::channel();
-            match ask_books(doors, Job::Metrics { reply }, &answer) {
-                Some(text) => {
-                    let kind = "text/plain; version=0.0.4";
-                    http::respond(out, 200, kind, text.as_bytes(), request.close);
-                    false
-                }
-                None => plain(request, out, 503, "busy\n"),
-            }
+            let seen = doors.seen;
+            let text = seen.lock().render(seen.sessions.load(Ordering::Relaxed));
+            let kind = "text/plain; version=0.0.4";
+            http::respond(out, 200, kind, text.as_bytes(), request.close);
+            false
         }
         ("GET", path) if Front::describes(path) => match &front.metadata {
             Some(text) => {
@@ -552,8 +738,8 @@ fn route(request: &Request<'_>, doors: Doors<'_>, out: &mut Vec<u8>) -> bool {
             }
             None => plain(request, out, 404, "nothing here\n"),
         },
-        ("POST", "/mcp") => call(request, doors, cell, out),
-        ("GET" | "POST", "/review") => review(request, doors, cell, out),
+        ("POST", "/mcp") => call(request, doors, cell, shown, out),
+        ("GET" | "POST", "/review") => review(request, doors, cell, shown, out),
         (_, "/mcp" | "/review" | "/healthz" | "/metrics") => {
             plain(request, out, 405, "wrong method\n")
         }
@@ -588,22 +774,34 @@ fn refuse(
 }
 
 /// An agent's message, for the hub to answer.
-fn call(request: &Request<'_>, doors: Doors<'_>, cell: Option<CellId>, out: &mut Vec<u8>) -> bool {
-    let Doors { front, lines, .. } = doors;
+fn call(
+    request: &Request<'_>,
+    doors: Doors<'_>,
+    cell: Option<CellId>,
+    shown: &mut Shown<'_>,
+    out: &mut Vec<u8>,
+) -> bool {
+    let at = Instant::now();
+    let Doors { door, lines, .. } = doors;
+    let front = &door.front;
     let json = "application/json";
     let Some(token) = request.bearer else {
+        doors.seen.lock().turned_away();
         return refuse(request, front, out, 401, "a capability is required\n");
+    };
+    let who = match shown.admit(token, cell, Side::Tools, door) {
+        Ok(who) => who,
+        Err(denied) => {
+            doors.seen.lock().turned_away();
+            return turn_away(request, front, out, denied);
+        }
     };
     let Ok(message) = serde_json::from_slice::<Value>(request.body) else {
         let error = json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Parse error" } });
         http::respond(out, 400, json, error.to_string().as_bytes(), request.close);
-        return false;
+        return true;
     };
-    let from = Asked {
-        token: token.to_owned(),
-        cell,
-        message,
-    };
+    let from = Asked { who, message, at };
     let answered = if !lines.is_empty() && hub::addressed(&from.message) {
         elsewhere(doors, from)
     } else {
@@ -620,7 +818,10 @@ fn call(request: &Request<'_>, doors: Doors<'_>, cell: Option<CellId>, out: &mut
             true
         }
         Some(Err(denied)) => turn_away(request, front, out, denied),
-        None => plain(request, out, 503, "busy\n"),
+        None => {
+            doors.seen.lock().turned_away();
+            plain(request, out, 503, "busy\n")
+        }
     }
 }
 
@@ -635,10 +836,19 @@ fn elsewhere(doors: Doors<'_>, from: Asked) -> Option<Result<Option<Value>, Deni
         Err(denied) => return Some(Err(denied)),
     };
     let said = doors.lines.ask(&asked);
+    let at = Instant::now();
     let (reply, answer) = mpsc::channel();
     // The vendor has been asked. That is not dropped for a full queue: this
     // one waits its turn.
-    doors.jobs.send(Job::Told { asked, said, reply }).ok()?;
+    doors
+        .jobs
+        .send(Job::Told {
+            asked,
+            said,
+            at,
+            reply,
+        })
+        .ok()?;
     Some(answer.recv().ok()?.map(Some))
 }
 
@@ -647,10 +857,13 @@ fn review(
     request: &Request<'_>,
     doors: Doors<'_>,
     cell: Option<CellId>,
+    shown: &mut Shown<'_>,
     out: &mut Vec<u8>,
 ) -> bool {
-    let front = doors.front;
+    let at = Instant::now();
+    let front = &doors.door.front;
     let Some(token) = request.bearer else {
+        doors.seen.lock().turned_away();
         return refuse(
             request,
             front,
@@ -658,6 +871,13 @@ fn review(
             401,
             "a reviewer's capability is required\n",
         );
+    };
+    let who = match shown.admit(token, cell, Side::Review, doors.door) {
+        Ok(who) => who,
+        Err(denied) => {
+            doors.seen.lock().turned_away();
+            return turn_away(request, front, out, denied);
+        }
     };
     let ask = if request.method == "GET" {
         Review::Waiting
@@ -673,9 +893,9 @@ fn review(
     };
     let (reply, answer) = mpsc::channel();
     let job = Job::Review {
-        token: token.to_owned(),
-        cell,
+        who,
         ask,
+        at,
         reply,
     };
     match ask_books(doors, job, &answer) {
@@ -696,7 +916,10 @@ fn review(
             true
         }
         Some(Err(denied)) => turn_away(request, front, out, denied),
-        None => plain(request, out, 503, "busy\n"),
+        None => {
+            doors.seen.lock().turned_away();
+            plain(request, out, 503, "busy\n")
+        }
     }
 }
 
@@ -803,6 +1026,7 @@ mod tests {
             issuer.public(),
         );
         let token = issuer.issue(&Grant::new("copilot", ADLER, &[Tool::Nav], u64::MAX, 1));
+        let who = Arc::new(hub.admit(&token).unwrap());
         let nav = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "nav", "arguments": {} } });
 
         let (jobs, queue) = mpsc::sync_channel(QUEUE);
@@ -812,13 +1036,15 @@ mod tests {
             begun,
             finish: gate,
         };
-        std::thread::spawn(move || books(hub, disk, &queue, &Watchers::here()));
+        std::thread::spawn(move || {
+            books(hub, disk, &queue, &Watchers::here(), &Seen::default());
+        });
         let ask = || {
             let (reply, answer) = mpsc::channel();
             let from = Asked {
-                token: token.clone(),
-                cell: None,
+                who: Arc::clone(&who),
                 message: nav.clone(),
+                at: Instant::now(),
             };
             jobs.send(Job::Call { from, reply }).unwrap();
             answer

@@ -26,7 +26,7 @@ use laicai_seal::{Log, Notary, Receipt};
 use serde_json::{Value, json};
 
 use crate::guard::{self, Scrubber};
-use crate::rpc::Standing;
+use crate::rpc::{Standing, object};
 use crate::tools;
 use crate::world::World;
 
@@ -60,6 +60,14 @@ pub struct Keys {
 /// A tool call that did not produce an answer, in words the agent can act on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal(pub String);
+
+/// A tool's answer in its parts.
+pub(crate) struct Told {
+    pub(crate) data: Value,
+    /// `data` as it was sealed, letter for letter.
+    pub(crate) text: String,
+    pub(crate) receipt: Value,
+}
 
 /// What belongs to one agent rather than to the books: its grant, and
 /// the figures and dates it has been served.
@@ -855,6 +863,12 @@ impl Gateway {
     /// what an agent was denied is as much a part of the record as what it
     /// was told.
     pub fn call(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
+        self.tell(tool, args)
+            .map(|told| object([("data", told.data), ("receipt", told.receipt)]))
+    }
+
+    /// [`Self::call`], with the parts apart.
+    pub(crate) fn tell(&mut self, tool: Tool, args: &Value) -> Result<Told, Refusal> {
         let outcome = self.answer(tool, args);
         if let Err(refusal) = &outcome {
             self.record_refusal(tool, args, &refusal.0);
@@ -930,7 +944,7 @@ impl Gateway {
         archive::write_entry(&mut self.archive, &key, payload.as_bytes());
     }
 
-    fn answer(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
+    fn answer(&mut self, tool: Tool, args: &Value) -> Result<Told, Refusal> {
         if self.now > self.session.grant.not_after {
             return Err(Refusal("this session's capability has expired".into()));
         }
@@ -994,7 +1008,11 @@ impl Gateway {
             ));
         }
         let receipt = self.seal(tool, &question, payload.as_bytes());
-        Ok(json!({ "data": data, "receipt": receipt_json(&receipt, &self.log.public()) }))
+        Ok(Told {
+            data,
+            text: payload,
+            receipt: receipt_json(&receipt, &self.log.public()),
+        })
     }
 
     /// Logs an answer and, just before it, who asked what: the receipt's

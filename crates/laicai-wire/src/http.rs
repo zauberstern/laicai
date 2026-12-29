@@ -41,6 +41,10 @@ pub struct Request<'a> {
 pub enum Parsed<'a> {
     /// Not a whole request yet; read more.
     Partial,
+    /// All of a request but its body, of which some is still to come. The
+    /// `body` here is empty. Whether the rest is worth waiting for can be
+    /// told from what there is.
+    Headed(Request<'a>),
     /// Not a request this server takes. Answer with the status and close.
     Bad(u16),
     /// A whole request, and how many bytes it used.
@@ -112,18 +116,19 @@ pub fn parse(bytes: &[u8]) -> Parsed<'_> {
     if length > MAX_BODY {
         return Parsed::Bad(413);
     }
-    let body_from = head_len + 4;
-    let Some(body) = bytes.get(body_from..body_from + length) else {
-        return Parsed::Partial;
-    };
-    let request = Request {
+    let mut request = Request {
         method,
         path,
         bearer,
         from_a_browser,
-        body,
+        body: &[],
         close,
     };
+    let body_from = head_len + 4;
+    let Some(body) = bytes.get(body_from..body_from + length) else {
+        return Parsed::Headed(request);
+    };
+    request.body = body;
     Parsed::Whole(request, body_from + length)
 }
 

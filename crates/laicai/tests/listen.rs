@@ -4,6 +4,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -25,7 +26,11 @@ impl Drop for Server {
 }
 
 fn start(extra: &[&str]) -> Server {
-    let mut child = Command::new(LAICAI)
+    start_with(Command::new(LAICAI), extra)
+}
+
+fn start_with(mut laicai: Command, extra: &[&str]) -> Server {
+    let mut child = laicai
         .args(["serve", "--listen", "127.0.0.1:0", "--demo-keys"])
         .args(extra)
         .stderr(Stdio::piped())
@@ -378,6 +383,142 @@ fn silent_connections_lock_nobody_out() {
     let mut rest = String::new();
     kept.read_to_string(&mut rest).unwrap();
     assert!(rest.contains("HTTP/1.1 200"), "{rest}");
+    drop(strangers);
+}
+
+/// Asks as a newcomer, who does not wait for ever, and returns the status.
+fn newcomer(server: &Server, token: &str) -> String {
+    let ask = post(Some(token), &call(1, "nav", &json!({})));
+    let ask = ask.replace("host: laicai", "connection: close");
+    let mut stream = TcpStream::connect(&server.address).unwrap();
+    let patience = Some(Duration::from_secs(10));
+    stream.set_read_timeout(patience).unwrap();
+    stream.write_all(ask.as_bytes()).unwrap();
+    let mut status = [0; 12];
+    stream.read_exact(&mut status).unwrap();
+    String::from_utf8_lossy(&status[9..]).into_owned()
+}
+
+#[test]
+fn clients_that_never_read_lock_nobody_out() {
+    let server = start(&[]);
+    let adler = token("1", "nav");
+    // More of them than there are seats, each with more answers coming than
+    // will fit on the way to it.
+    let ask = "GET /metrics HTTP/1.1\r\n\r\n".repeat(4000);
+    let deaf: Vec<TcpStream> = (0..600)
+        .map(|_| {
+            let mut stream = TcpStream::connect(&server.address).unwrap();
+            stream.set_nonblocking(true).unwrap();
+            let _ = stream.write(ask.as_bytes());
+            stream
+        })
+        .collect();
+    std::thread::sleep(Duration::from_secs(1));
+    for _ in 0..20 {
+        assert_eq!(newcomer(&server, &adler), "200");
+    }
+    drop(deaf);
+}
+
+#[test]
+fn an_agent_that_takes_every_seat_makes_room_itself() {
+    let server = start(&[]);
+    let (adler, brandt) = (token("1", "nav"), token("2", "nav"));
+    let ask = |token| post(Some(token), &call(1, "nav", &json!({})));
+    let asked = |stream: &mut TcpStream, token| {
+        stream.write_all(ask(token).as_bytes()).unwrap();
+        let mut heard = [0; 12];
+        stream.read_exact(&mut heard).unwrap();
+        assert_eq!(&heard, b"HTTP/1.1 200");
+    };
+    // Of all of them, this one has been quiet the longest.
+    let mut quiet = TcpStream::connect(&server.address).unwrap();
+    asked(&mut quiet, &brandt);
+    let crowd: Vec<TcpStream> = (0..600)
+        .map(|_| {
+            let mut stream = TcpStream::connect(&server.address).unwrap();
+            asked(&mut stream, &adler);
+            stream
+        })
+        .collect();
+
+    let last = ask(&brandt).replace("host: laicai", "connection: close");
+    quiet.write_all(last.as_bytes()).unwrap();
+    let mut rest = String::new();
+    quiet.read_to_string(&mut rest).unwrap();
+    assert!(rest.contains("HTTP/1.1 200"), "{rest}");
+    drop(crowd);
+}
+
+#[test]
+fn what_will_be_refused_is_refused_before_the_body() {
+    let server = start(&[]);
+    let adler = token("1", "nav");
+    let mut forged = adler.clone();
+    let last = if forged.ends_with('0') { "1" } else { "0" };
+    forged.replace_range(forged.len() - 1.., last);
+    let bearer = |token: &str| format!("authorization: Bearer {token}\r\n");
+
+    // Only the head is ever sent, and the answer comes all the same.
+    for (first, header, status) in [
+        ("POST /mcp", String::new(), 401),
+        ("POST /mcp", bearer(&forged), 401),
+        ("POST /mcp/2", bearer(&adler), 403),
+        ("POST /review", bearer(&forged), 401),
+        ("POST /elsewhere", bearer(&adler), 404),
+        ("POST /metrics", bearer(&adler), 405),
+        (
+            "POST /mcp",
+            format!("{}origin: http://evil.example\r\n", bearer(&adler)),
+            403,
+        ),
+    ] {
+        let head = format!("{first} HTTP/1.1\r\n{header}content-length: 1000000\r\n\r\n");
+        let started = Instant::now();
+        let reply = raw(&server, &head);
+        assert_eq!(responses(&reply)[0].0, status, "{first} {header}");
+        assert!(reply.contains("connection: close"), "{reply}");
+        assert!(started.elapsed() < Duration::from_secs(5), "{first}");
+    }
+
+    // One that sends the body regardless still hears why it was refused.
+    let body = "x".repeat(1_000_000);
+    let reply = raw(&server, &post(Some(&forged), &body));
+    assert_eq!(responses(&reply)[0].0, 401);
+
+    let metrics = "GET /metrics HTTP/1.1\r\nconnection: close\r\n\r\n";
+    let counted = raw(&server, metrics);
+    let line = "laicai_requests_total{what=\"unread\",outcome=\"denied\"} 5";
+    assert!(counted.contains(line), "{counted}");
+
+    // And whoever may, sends as much as before, in as many pieces.
+    let text = json!({ "text": "x".repeat(200_000) });
+    let ask = post(Some(&adler), &call(1, "verify_claims", &text));
+    let ask = ask.replace("host: laicai", "connection: close");
+    let mut stream = TcpStream::connect(&server.address).unwrap();
+    for piece in ask.as_bytes().chunks(30_000) {
+        stream.write_all(piece).unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply).unwrap();
+    assert_eq!(responses(&reply)[0].0, 200);
+}
+
+#[cfg(unix)]
+#[test]
+fn running_out_of_files_shuts_nobody_out() {
+    let mut few = Command::new("sh");
+    few.args(["-c", "ulimit -n 40 && exec \"$0\" \"$@\"", LAICAI]);
+    let server = start_with(few, &[]);
+    let adler = token("1", "nav");
+    let strangers: Vec<TcpStream> = (0..80)
+        .map(|_| TcpStream::connect(&server.address).unwrap())
+        .collect();
+    for _ in 0..20 {
+        assert_eq!(newcomer(&server, &adler), "200");
+    }
     drop(strangers);
 }
 
