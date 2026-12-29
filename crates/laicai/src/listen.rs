@@ -191,6 +191,12 @@ pub(crate) fn run(
 
     let lines = Arc::new(Lines::open(commands, &jobs)?);
 
+    let (large, bodies) = mpsc::channel();
+    thread::Builder::new()
+        .name("large".into())
+        .spawn(move || read_large(&bodies))
+        .map_err(|e| format!("could not start the thread for large requests: {e}"))?;
+
     let (room, door) = (Arc::new(Room::default()), Arc::new(door));
     let crowd = Arc::new(Crowd::new(MOST_AT_ONCE, ALL_AT_ONCE));
     #[cfg(unix)]
@@ -220,7 +226,7 @@ pub(crate) fn run(
         let (jobs, seats) = (Arc::clone(&jobs), Arc::clone(&room));
         let (door, lines) = (Arc::clone(&door), Arc::clone(&lines));
         let (watchers, seen) = (Arc::clone(&watchers), Arc::clone(&seen));
-        let crowd = Arc::clone(&crowd);
+        let (crowd, large) = (Arc::clone(&crowd), large.clone());
         let spawned = thread::Builder::new()
             .name("connection".into())
             .spawn(move || {
@@ -228,6 +234,7 @@ pub(crate) fn run(
                 let doors = Doors {
                     jobs: &jobs,
                     crowd: &crowd,
+                    large: &large,
                     door: &door,
                     lines: &lines,
                     watchers: &watchers,
@@ -248,10 +255,33 @@ pub(crate) fn run(
 struct Doors<'a> {
     jobs: &'a Queue<Job>,
     crowd: &'a Crowd,
+    large: &'a Sender<Large>,
     door: &'a Door,
     lines: &'a Lines,
     watchers: &'a Watchers,
     seen: &'a Seen,
+}
+
+/// The body of a large request, and who waits for what it says.
+type Large = (Vec<u8>, Sender<Option<Value>>);
+
+/// Reads the large requests, one after the other. The allocator keeps some
+/// of what a thread has used for the next time, and what every connection
+/// may keep of its largest would add up.
+fn read_large(bodies: &Receiver<Large>) {
+    for (body, reply) in bodies {
+        let _ = reply.send(serde_json::from_slice(&body).ok());
+    }
+}
+
+/// What the body of a request says, if it is JSON.
+fn message(body: &[u8], large: &Sender<Large>) -> Option<Value> {
+    if body.len() < LARGE {
+        return serde_json::from_slice(body).ok();
+    }
+    let (reply, said) = mpsc::channel();
+    large.send((body.to_vec(), reply)).ok()?;
+    said.recv().ok()?
 }
 
 /// The counters. Whoever wants to read them does not go through the books
@@ -952,7 +982,7 @@ fn call(
         doors.seen.lock().turned_away();
         return plain(request, out, 429, "too many requests at once\n");
     };
-    let Ok(message) = serde_json::from_slice::<Value>(request.body) else {
+    let Some(message) = message(request.body, doors.large) else {
         let error = json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Parse error" } });
         http::respond(out, 400, json, error.to_string().as_bytes(), request.close);
         return true;
