@@ -191,3 +191,7 @@ Failing means not shown and does not mean worthless.
    refused, which shows damage and not who wrote one. On Sundays bt and
    backtrader stay above nothing up to 4 times and end below it at 5.
    `docs/bench/strategies/winner-*` holds it.
+10. **Four other programs were then given rule 08** (`rival_nautilus.py`,
+   `rival_times.py`). None of this was written down before. The programs are
+   NautilusTrader, vectorbt, bt and backtrader. All 49 accounts of 2026 are in
+   `rivals-2026.json`, also where the two disagree.

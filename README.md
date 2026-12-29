@@ -292,14 +292,17 @@ drew lots](docs/BENCHMARKS.md#one-strategy-that-held) instead, 4 ended as rich.
 `laicai replay` books every dollar of it, counts the funding that made 56,485
 dollars into 219,113, and closes the account when [too much is
 borrowed](docs/BENCHMARKS.md#what-laicai-adds-to-it), where vectorbt keeps
-one open that is below nothing. It is a replay. No order was sent.
+one open that is below nothing. NautilusTrader, the one of [four other
+programs](docs/BENCHMARKS.md#beside-four-other-programs) that could count
+funding too, says the same to 16 cents and takes 80 times as long. It is a
+replay. No order was sent.
 
 <p align="center">
   <a href="docs/BENCHMARKS.md#one-strategy-that-held"><img src="docs/bench/strategies-winner.svg" alt="Follow the buyers. Every week, own the ten coins buyers were taking most and be short the ten they took least, 2023 to 2026. A dollar became 13 to 62 dollars, on whichever weekday it traded. Of 7,000 accounts that drew their coins by lot, 4 ended with as much." width="720"></a>
 </p>
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#what-laicai-adds-to-it"><img src="docs/bench/strategies-edge.svg" alt="What laicai adds to it. The Sunday account began with 10,000 dollars: prices gave 101,604, funding 140,387, fees took 32,879, and it ended with 219,113. Without funding it would read 56,485. Borrowing up to 1.5 times, all seven weekday accounts live; at 4 times none does. laicai closes 21 of 49 accounts; vectorbt closes none, though 10 of them had been below nothing." width="720"></a>
+  <a href="docs/BENCHMARKS.md#beside-four-other-programs"><img src="docs/bench/strategies-rivals.svg" alt="The same strategy in five programs. Ten thousand dollars became 219,113 in laicai and 219,112 in NautilusTrader with funding, and 56,486 to 56,512 in vectorbt, bt and backtrader without. laicai closes an account when the margin is gone and none was seen below nothing. It took 0.13 seconds for one account, vectorbt 0.15, bt 0.59, NautilusTrader 10.70 and backtrader 17.80. NautilusTrader and backtrader send live orders, laicai does not." width="720"></a>
 </p>
 
 **Where others are faster.** With a single thread the market does 58 to 94% of

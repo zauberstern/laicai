@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The two pictures of rule 08, from docs/bench/strategies: strategies-winner.svg and strategies-edge.svg."""
+"""The pictures of rule 08, from docs/bench/strategies: strategies-winner.svg, strategies-edge.svg and strategies-rivals.svg."""
 import csv, json, math, os
 from datetime import date
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "bench"); IN = f"{OUT}/strategies"
@@ -51,4 +51,18 @@ def edge():
     s += [T(104, 484, f"closes {shut} of 49 when the margin is gone", 12, INK, BOLD), T(420, 484, f"closes none; {under} had been below nothing", 12, INK, BOLD), T(W - 24, H - 10, "same closes, same weights, ten basis points a side, 2023 to 2026; no order was sent", 11.5, SOFT, END)]
     save("strategies-edge.svg", s)
 
-if __name__ == "__main__": winner(); edge()
+def rivals():
+    import ast, re
+    W, H = 720, 452; lev = load("leverage"); year = json.load(open(f"{IN}/rivals-2026.json")); lines = open(f"{IN}/rivals-times.txt").read().splitlines(); t = ast.literal_eval(lines[0]); nau = json.load(open(f"{IN}/rivals-nautilus.json")); got = {a["program"]: a["ended"] * 1e4 for a in lev if a["weekday"] == "Sunday" and a["level"] == 1}
+    names = ("laicai", "NautilusTrader", "vectorbt", "bt", "backtrader"); secs = (t["laicai, coins held"][0], sorted(a["seconds"] for a in nau)[1], t["vectorbt, rust"][0], t["bt"][0], float(re.search(r"([\d.]+) seconds", lines[1])[1])); low = lambda p: sum(a["least"] < 0 for a in lev if a["program"] == p); under = sum(a["nautilus"]["least"] < 0 for a in year)
+    rows = (("Ten thousand dollars became", f"{got['laicai']:,.0f}", f"{nau[0]['ended']:,.0f}", *(f"{got[n]:,.0f}" for n in names[2:])), ("Funding", "built in", "by our add-on", "left out", "left out", "left out"), ("When the margin is gone", "closes", "closes, if asked", "stays open", "stops below 0", "stays open"), ("Accounts seen below nothing", "0 of 49", f"{under} of 49", f"{low('vectorbt')} of 49", f"{low('bt')} of 7", f"{low('backtrader')} of 7"), ("Journal that refuses a flipped bit", "yes", "none found", "none found", "none found", "none found"), ("Sends live orders", "no", "yes", "no", "no", "yes"))
+    good = ((0, 1), (0, 1), (0, 1), (0,), (0,), (1, 4)); s = page(W, H, "The same strategy in five programs", "Follow the buyers on Sundays, 2023 to 2026. Dark is the better answer", "; ".join(f"{r[0]}: " + ", ".join(f"{n} {v}" for n, v in zip(names, r[1:])) for r in rows) + ". Seconds for one account: " + ", ".join(f"{n} {v:.2f}" for n, v in zip(names, secs)) + "."); X = [222 + 97 * i for i in range(5)]
+    s += [T(X[i] + 46, 86, n, 12, INK, MID + " " + (BOLD if i == 0 else "")) for i, n in enumerate(names)]
+    for k, r in enumerate(rows):
+        y = 98 + 34 * k; s.append(T(24, y + 19, r[0], 11.5, INK))
+        for i, v in enumerate(r[1:]): on = i in good[k]; s += [f'<rect x="{X[i]}" y="{y}" width="93" height="30" rx="2" fill="{DARK if on else PALE}"/>', T(X[i] + 46.5, y + 19, v, 11, PAPER if on else INK, MID)]
+    s.append(T(24, 330, "Seconds for one account, shorter is better (logarithmic scale)", 13, INK, BOLD)); z = lambda v: 130 + 440 * (math.log10(v) + 1.3) / 2.7
+    for i, (n, v) in enumerate(zip(names, secs)): y = 340 + 16 * i; s += [T(122, y + 11, n, 11.5, INK, END), f'<rect x="130" y="{y}" width="{z(v) - 130:.1f}" height="12" rx="2" fill="{DARK if i == 0 else LIGHT}"/>', T(z(v) + 6, y + 11, f"{v:.2f}", 11.5, INK)]
+    s.append(T(W - 24, H - 10, "below nothing: 1 to 5 times borrowed; NautilusTrader on 2026 only, bt and backtrader on Sundays; no order was sent", 11.5, SOFT, END)); save("strategies-rivals.svg", s)
+
+if __name__ == "__main__": winner(); edge(); rivals()

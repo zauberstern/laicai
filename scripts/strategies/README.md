@@ -14,7 +14,9 @@ scripts/strategies/run.py data held-out out            # 2023 to 2026
 scripts/strategies/stress.py data                      # the two that passed, looked at again
 scripts/strategies/weekdays.py data laicai work w.csv  # both in a real ledger, on every weekday
 scripts/strategies/winner.py data laicai work out      # rule 08 against luck, leverage, a second sum and damage
-scripts/strategies/chart.py                            # the two pictures
+scripts/strategies/rival_nautilus.py data laicai work out newer   # and `standard`; pip install nautilus_trader
+scripts/strategies/rival_times.py data laicai work out            # pip install vectorbt[rust]
+scripts/strategies/chart.py                            # the pictures
 ```
 
 Each takes a minute or two and about 6 GB, `winner.py` seven minutes. `laicai` is the path of the

@@ -2239,7 +2239,8 @@ between those who own a contract and those who are short of it, and this
 rule was paid more than it paid: a quarter of what its days add up to.
 Leave it out and the seven accounts end with 3.8 to 22 times what they began
 with, not 13 to 62. Three open programs were given the same closes and
-weights without it, because two of them have no place for it:
+weights without it, because two of them have no place for it. ([A fourth
+was given it](#beside-four-other-programs), and agrees.)
 
 | Sundays, 10,000 dollars to begin with | Funding counted | Without |
 |---|---:|---:|
@@ -2276,6 +2277,58 @@ check-journal` runs through them again. One bit was flipped in it at 300
 random places, one at a time, and it refused all 300. That shows damage. It
 does not show who wrote a journal: whoever makes one up from a false tape gets
 one that checks.
+
+### Beside four other programs
+
+![The same strategy in five programs. Ten thousand dollars became 219,113 in laicai and 219,112 in NautilusTrader with funding, and 56,486 to 56,512 in vectorbt, bt and backtrader without. laicai closes an account when the margin is gone and none was seen below nothing. It took 0.13 seconds for one account, vectorbt 0.15, bt 0.59, NautilusTrader 10.70 and backtrader 17.80. NautilusTrader and backtrader send live orders, laicai does not.](bench/strategies-rivals.svg)
+
+**NautilusTrader is the one to beat,** because it can do most of this too. Its
+standard engine has no funding of its own, so we wrote the module that pays
+it. On the Sunday account it ends with 219,112.35 dollars and laicai with
+219,112.51. A program written by other people, with another way of keeping an
+account, says the same to 16 cents.
+
+Its newer engine settles funding and closes accounts itself, if told to. It
+was given 2026 alone, on seven weekdays at seven levels of borrowing, with the
+same margin of 5%. Of 49 accounts both programs kept 26 and both closed 21; two
+more were closed by NautilusTrader only. Of the 26, 23 are never more than 4
+cents apart, two 12 and 31 dollars, and one 31,735: there NautilusTrader sold
+most of the account on the worst day and went on. It hears a day's closes one
+coin after another and laicai all at once, so neither is wrong. Three of its
+accounts ended the day below nothing. In laicai none can.
+
+| Time | One account | 200 accounts, one core's work |
+|---|---:|---:|
+| **laicai** `replay`, funding counted | **0.13 s** | **26 s** |
+| vectorbt 1.2.3, its faster engine | 0.15 s | 37 s |
+| bt | 0.59 s | |
+| NautilusTrader 1.231, standard engine | 10.7 s | |
+| backtrader | 17.8 s | |
+
+laicai is a whole process that reads its tape as text, the others start from
+arrays or objects in memory. **Where laicai loses:** its tape here holds the
+prices of the coins that are held. Given all 200 or so coins of a day it takes
+0.22 s, and vectorbt is ahead. NautilusTrader and backtrader send live orders,
+fill them inside the day and know many more kinds of them. vectorbt draws and
+compares. `laicai replay` does none of that.
+
+**Not every rival was run.** QuantConnect's LEAN has models for funding on
+crypto futures and for margin calls, and Freqtrade keeps each position's margin
+apart, by its documents, so it could not hold this as one account. Neither was
+tried. What is shown is that laicai is ahead of these four on this job.
+
+### What laicai decided
+
+The test ranked another strategy first. Coins that rose for four weeks made
+more (+123% a year against +99%), at a better Sharpe ratio (1.53 against 1.50)
+and with less luck in it (0.007 against 0.024). In the ledger its account is
+closed on three of seven weekdays, on 8 September 2025, and this one's on none.
+That is why this section is about the second.
+
+laicai was not the only way to see it. The first sign was a sum in Python that
+made no sense, 28,562% a year, and `laicai replay` was written to find out why.
+vectorbt shows heavy losses on those three days as well, ending with 42, 38 and
+5% of the money, and does not say that the account had been below nothing.
 
 ### What this does not show
 

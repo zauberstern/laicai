@@ -1,0 +1,38 @@
+[
+{
+"weekday": 6,
+"level": 1.0,
+"funding": true,
+"seconds": 10.6,
+"days": 1455,
+"ended": 219112.34743469,
+"least": 8458.32498001,
+"bad": 0,
+"why": "",
+"ticks": 31325
+},
+{
+"weekday": 6,
+"level": 1.0,
+"funding": true,
+"seconds": 10.7,
+"days": 1455,
+"ended": 219112.34743469,
+"least": 8458.32498001,
+"bad": 0,
+"why": "",
+"ticks": 31325
+},
+{
+"weekday": 6,
+"level": 1.0,
+"funding": true,
+"seconds": 10.81,
+"days": 1455,
+"ended": 219112.34743469,
+"least": 8458.32498001,
+"bad": 0,
+"why": "",
+"ticks": 31325
+}
+]
