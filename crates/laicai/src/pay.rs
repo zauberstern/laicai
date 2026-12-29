@@ -98,44 +98,12 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             }
             _ => 0,
         };
-        let mut so_far = Digest::ZERO;
-        for (at, line) in (1..).zip(BufReader::new(orders).lines()) {
-            let line = line.map_err(|e| format!("reading orders: {e}"))?;
-            if line.trim().is_empty() {
-                continue;
-            }
-            so_far = after(so_far, &line);
-            if at <= before {
-                say(&json!({ "line": at, "again": true }))?;
-                continue;
-            }
-            // Lines before a bad one have happened and are in the journal,
-            // so the file can be mended from there on and run again.
-            let failed = |e: String| format!("line {at}: {e}");
-            let ask = Ask::parse(&line, &charter).map_err(failed)?;
-            let broke = |e: Failed| failed(format!("{journal}: {e}"));
-            // Without a key, it may do something else a second time. Should
-            // this run end before it is marked as done, that is known.
-            let order = short(so_far);
-            if ask.has_no_key() {
-                let Desk { house, books } = &mut desk;
-                house.mark(books, order, Mark::Begun).map_err(broke)?;
-            }
-            let answer = desk.answer(&ask).map_err(broke)?;
-            say(&answer)?;
-            // Marked when somebody has the answer, or it would be lost.
-            let was_refused = answer.get("refused").is_some();
-            let mark = if ask.has_no_key() || (was_refused && !matches!(ask, Ask::Time(_))) {
-                Mark::Done
-            } else {
-                Mark::DoneOnce
-            };
-            // Asking changes nothing and may be done as often as one likes.
-            if !matches!(ask, Ask::Needs) {
-                let Desk { house, books } = &mut desk;
-                house.mark(books, order, mark).map_err(broke)?;
-            }
-        }
+        let mut owed = None;
+        let done = desk.orders(&charter, orders, before, &mut owed, &mut say);
+        // Whatever ended it, the last answer was given.
+        let marked = desk.house.mark(&mut desk.books, owed.as_slice());
+        done.and(marked.map_err(|e| e.to_string()))
+            .map_err(|e| format!("{journal}: {e}"))?;
     }
     let (house, book) = (&desk.house, desk.books.book());
     if given("--figures") {
@@ -173,21 +141,47 @@ fn short(orders: Digest) -> u128 {
     u128::from_le_bytes(bytes)
 }
 
+/// What the marks in a book say of one order.
+#[derive(Clone, Copy, Default)]
+struct Known {
+    /// It is certain that it was done.
+    done: bool,
+    /// It may do more if it is given again.
+    more: bool,
+}
+
+/// What the marks in a book say of each order, and the last of them.
+fn known(book: &Book) -> (BTreeMap<u128, Known>, Option<(u128, Mark)>) {
+    let mut all: BTreeMap<u128, Known> = BTreeMap::new();
+    let mut last: Option<(u128, Mark)> = None;
+    let mut add = |(order, mark): (u128, Mark)| {
+        let known = all.entry(order).or_default();
+        known.done |= mark.done;
+        known.more |= !mark.once;
+    };
+    for next in House::marks(book) {
+        // What was begun and then done is what it was when it was done.
+        if let Some(before) = last.filter(|(order, mark)| mark.done || *order != next.0) {
+            add(before);
+        }
+        last = Some(next);
+    }
+    if let Some(last) = last {
+        add(last);
+    }
+    (all, last)
+}
+
 /// Up to which line the file at `path` is done, by the marks in the book: it
 /// has the same lines, from the first, up to that one. Where that cannot be
 /// known and matters, it is an error that says what to say.
 fn done_before(path: &str, book: &Book) -> Result<usize, String> {
     let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
-    let mut marks: BTreeMap<u128, Mark> = BTreeMap::new();
-    let mut last = None;
-    for (order, mark) in House::marks(book) {
-        let most = marks.entry(order).or_insert(mark);
-        *most = mark.max(*most);
-        last = Some((order, mark));
-    }
-    // The last line with a mark; whether one up to there may do more a second
-    // time; and the line of the very last mark, with whether any after it may.
-    let (mut done, mut twice) = (0, false);
+    let (marks, last) = known(book);
+    // The last line with a mark, and whether one up to there may do more.
+    let (mut done, mut twice, mut sure) = (0, false, true);
+    // Where the last run stopped, if it was in these lines, and whether one
+    // after that was done earlier and may do more.
     let mut here: Option<(usize, bool)> = None;
     let mut so_far = Digest::ZERO;
     for (at, line) in (1..).zip(BufReader::new(file).lines()) {
@@ -200,38 +194,38 @@ fn done_before(path: &str, book: &Book) -> Result<usize, String> {
         let Some(mark) = marks.get(&order) else {
             continue;
         };
-        let more = *mark != Mark::DoneOnce;
-        (done, twice) = (at, twice || more);
-        match (&mut here, last) {
-            (Some((_, after)), _) => *after |= more,
-            (None, Some((order_of_last, mark))) if order_of_last == order => {
-                // One that was only begun is given again.
-                let done = if mark == Mark::Begun { at - 1 } else { at };
-                here = Some((done, false));
-            }
-            _ => {}
+        (done, twice, sure) = (at, twice || mark.more, mark.done);
+        if let Some((_, after)) = &mut here {
+            *after |= mark.more;
+        } else if let Some((_, mark)) = last.filter(|(last, _)| *last == order) {
+            // If it was only begun it is given again: nothing came between.
+            here = Some((if mark.done { at } else { at - 1 }, false));
         }
     }
     match here {
-        // The last thing done is in this file, and nothing after it was done
-        // earlier that would do more now.
-        Some((line, false)) => Ok(line),
-        None if !twice => Ok(0),
-        // It broke off when it was done over, or another file that begins
-        // the same came after it. Or something else did.
-        _ => {
-            let on = |line: usize| format!("--from {} to go on behind line {line}", line + 1);
-            let here = here.filter(|(line, _)| *line > 0);
-            let behind = here.map_or_else(String::new, |(line, _)| {
-                format!(", {} which was the last to be done", on(line))
-            });
-            Err(format!(
-                "{path}: lines 1 to {done} were done before, and other orders since. Say {}{behind}, \
-                 or --from 1 to do all of them again",
-                on(done)
-            ))
-        }
+        Some((line, false)) => return Ok(line),
+        None if !twice => return Ok(0),
+        _ => {}
     }
+    // It broke off when it was done over, or another file that begins the
+    // same came after it, or something else did.
+    let next = done + 1;
+    let ways = if sure {
+        format!(
+            "lines 1 to {done} were done before, and other orders since. Say --from {next} to go on behind them"
+        )
+    } else {
+        format!(
+            "a run broke off at line {done}, and there were other orders since. See with --show whether \
+             that line was done. Say --from {next} if it was and --from {done} if not"
+        )
+    };
+    let stopped = here.map_or_else(String::new, |(line, _)| {
+        format!(", --from {} to go on where the last run stopped", line + 1)
+    });
+    Err(format!(
+        "{path}: {ways}{stopped}, or --from 1 to do all of them again"
+    ))
 }
 
 /// `laicai verify-balance`: a party's own check of its statement.
@@ -292,7 +286,7 @@ fn open(charter: &Charter, journal: &str) -> Result<Desk, String> {
     if torn > 0 {
         eprintln!(
             "laicai: {journal}: dropped {torn} bytes that a crash left half written; what they \
-             were of was never answered, and can be given again under the same key"
+             were of is not done, or not known to be. Give the same orders again"
         );
     }
     for command in new.open(books.book()) {
@@ -333,17 +327,70 @@ enum Ask {
 }
 
 impl Ask {
-    /// Whether nothing but its place says that it was given before. A time
-    /// does not come back, and a question changes nothing.
-    const fn has_no_key(&self) -> bool {
-        !matches!(
-            self,
-            Ask::Time(_) | Ask::Needs | Ask::Bring(..) | Ask::Take(..) | Ask::Pay(_)
-        )
+    /// Whether it is known again by its key when it is given again.
+    const fn has_key(&self) -> bool {
+        matches!(self, Ask::Bring(..) | Ask::Take(..) | Ask::Pay(_))
     }
 }
 
 impl Desk {
+    /// Does all orders behind line `before`. Each is marked as begun before
+    /// it is done, so that one that may have been done is known, and as done
+    /// when somebody has the answer, or that would be lost. The second mark
+    /// goes with the next order's first, which saves a flush; until then it
+    /// is in `owed`.
+    fn orders(
+        &mut self,
+        charter: &Charter,
+        orders: impl io::Read,
+        before: usize,
+        owed: &mut Option<(u128, Mark)>,
+        say: &mut impl FnMut(&Value) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut so_far = Digest::ZERO;
+        for (at, line) in (1..).zip(BufReader::new(orders).lines()) {
+            let line = line.map_err(|e| format!("reading orders: {e}"))?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            so_far = after(so_far, &line);
+            if at <= before {
+                say(&json!({ "line": at, "again": true }))?;
+                continue;
+            }
+            // Lines before a bad one have happened and are in the journal,
+            // so the file can be mended from there on and run again.
+            let failed = |e: String| format!("line {at}: {e}");
+            let ask = Ask::parse(&line, charter).map_err(failed)?;
+            let broke = |e: Failed| failed(e.to_string());
+            // Asking changes nothing and may be done as often as one likes.
+            if matches!(ask, Ask::Needs) {
+                say(&self.answer(&ask).map_err(broke)?)?;
+                continue;
+            }
+            let order = short(so_far);
+            // A time does not come back, whatever becomes of it.
+            let time = matches!(ask, Ask::Time(_));
+            let begun = Mark {
+                done: false,
+                once: time,
+            };
+            let marks: Vec<_> = owed.take().into_iter().chain([(order, begun)]).collect();
+            self.house.mark(&mut self.books, &marks).map_err(broke)?;
+            let answer = self.answer(&ask).map_err(broke)?;
+            say(&answer)?;
+            // What has a key happens once, but if it was refused it may
+            // still happen.
+            let was_refused = answer.get("refused").is_some();
+            let done = Mark {
+                done: true,
+                once: time || (ask.has_key() && !was_refused),
+            };
+            *owed = Some((order, done));
+        }
+        Ok(())
+    }
+
     /// Does one line. An error is the house's own, and ends the run.
     fn answer(&mut self, ask: &Ask) -> Result<Value, Failed> {
         let (house, books) = (&mut self.house, &mut self.books);

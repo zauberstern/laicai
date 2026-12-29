@@ -1598,6 +1598,7 @@ refused untouched.
 `a_file_done_over_that_breaks_off_is_asked_about`,
 `a_file_that_begins_like_the_last_one_is_not_taken_for_it`,
 `a_file_that_a_crash_broke_off_is_asked_about_after_other_orders`,
+`an_order_that_broke_off_counts_as_one_that_came_since`,
 `an_answer_nobody_heard_is_given_again`,
 `orders_through_a_pipe_are_all_done`,
 `a_file_with_a_mistake_in_it_goes_on_from_there_once_it_is_mended`,

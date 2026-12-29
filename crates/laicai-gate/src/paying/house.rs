@@ -76,7 +76,7 @@ pub mod code {
     /// A transfer: a day is closed.
     pub const CLOSED: u16 = 77;
     /// A transfer: where an order is, by its digest.
-    pub const ANSWERED: u16 = 78;
+    pub const MARK: u16 = 78;
 }
 
 /// The most transfers the house puts into one chain. They have to fit into
@@ -1205,8 +1205,8 @@ impl House {
             .with_user_data(about)
     }
 
-    /// Writes down where an order is, by whatever number its giver knows it
-    /// and all before it by.
+    /// Writes down where orders are, each by whatever number its giver knows
+    /// it and all before it by.
     ///
     /// # Errors
     ///
@@ -1214,31 +1214,28 @@ impl House {
     pub fn mark<S: Storage>(
         &self,
         books: &mut DurableBook<S>,
-        order: u128,
-        mark: Mark,
+        marks: &[(u128, Mark)],
     ) -> Result<(), Failed> {
         let place = Place {
             party: self.parties.first().copied().unwrap_or(0),
             asset: self.assets.first().copied().unwrap_or(Ledger(0)),
         };
-        let id = own_id(books.book().clock(), 0);
-        let amount = match mark {
-            Mark::Begun => 1,
-            Mark::Done => 2,
-            Mark::DoneOnce => 3,
-        };
-        let noted = self.noted(id, place, code::ANSWERED, amount, order);
-        House::submit(books, vec![noted])
+        let clock = books.book().clock();
+        let marks = marks.iter().enumerate().map(|(at, (order, mark))| {
+            let amount = 1 + u128::from(mark.done) + 2 * u128::from(mark.once);
+            self.noted(own_id(clock, at), place, code::MARK, amount, *order)
+        });
+        House::submit(books, marks.collect())
     }
 
     /// Everything [`House::mark`] wrote down, from the first.
     pub fn marks(book: &Book) -> impl Iterator<Item = (u128, Mark)> {
         let all = book.postings().filter_map(|p| book.transfer(p.transfer));
-        all.filter(|t| t.code == code::ANSWERED).map(|t| {
-            let mark = match t.amount {
-                3 => Mark::DoneOnce,
-                2 => Mark::Done,
-                _ => Mark::Begun,
+        all.filter(|t| t.code == code::MARK).map(|t| {
+            let bits = t.amount.saturating_sub(1);
+            let mark = Mark {
+                done: bits & 1 != 0,
+                once: bits & 2 != 0,
             };
             (t.user_data, mark)
         })
@@ -1777,15 +1774,13 @@ impl House {
 }
 
 /// Where an order is that somebody may give again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Mark {
-    /// It is done, and does nothing if it is given again.
-    DoneOnce,
-    /// It is done, and may do something again.
-    Done,
-    /// It is about to be done, and may do something again. If nothing comes
-    /// after this, nobody knows whether it was.
-    Begun,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    /// It is done. If it is not, it is about to be, and if nothing says
+    /// later that it is done, nobody knows whether it was.
+    pub done: bool,
+    /// It does nothing more if it is given again.
+    pub once: bool,
 }
 
 /// What everybody still has to bring.

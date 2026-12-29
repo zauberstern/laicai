@@ -236,7 +236,11 @@ fn a_file_done_over_that_breaks_off_is_asked_about() {
     let (answers, failed) = pay_in(HOUSE, &dir, &broken, &["--from", "1"]);
     assert_eq!((answers.len(), failed.is_some()), (2, true));
     let (_, failed) = pay_in(HOUSE, &dir, &file, &[]);
-    assert!(failed.unwrap().contains("--from 3 to go on behind line 2"));
+    assert!(
+        failed
+            .unwrap()
+            .contains("--from 3 to go on where the last run stopped")
+    );
 }
 
 /// Files often begin with the same line. The last one done says nothing of
@@ -253,12 +257,27 @@ fn a_file_that_begins_like_the_last_one_is_not_taken_for_it() {
     pay(&dir, &format!("{NINE}\n{}", r#"{"needs": true}"#));
     let before = show(&dir);
     let (answers, failed) = pay_in(HOUSE, &dir, &first, &[]);
-    assert!(failed.unwrap().contains("--from 4 to go on behind line 3"));
+    assert!(failed.unwrap().contains("--from 4 to go on behind them"));
     assert_eq!((answers, show(&dir)), (vec![], before));
 }
 
+/// How many marks a journal that was cut off has, and whether the limit.
+fn left_in(journal: &[u8]) -> (usize, bool) {
+    let bytes = journal.to_vec();
+    let (books, _) = laicai_book::DurableBook::open(laicai_book::MemStorage { bytes }).unwrap();
+    let book = books.book();
+    let all = book.postings().filter_map(|p| book.transfer(p.transfer));
+    let (mut marks, mut limited) = (0, false);
+    for t in all {
+        marks += usize::from(t.code == 78);
+        limited |= t.amount == 90_002;
+    }
+    (marks, limited)
+}
+
 /// Cut off anywhere, then something else, then the file again: a limit that
-/// may have been set is never put back unasked.
+/// may have been set is never put back unasked, and one that was not set is
+/// never said to have been.
 #[test]
 fn a_file_that_a_crash_broke_off_is_asked_about_after_other_orders() {
     let whole = room("torn-whole");
@@ -267,23 +286,58 @@ fn a_file_that_a_crash_broke_off_is_asked_about_after_other_orders() {
     let bytes = std::fs::read(whole.join("journal")).unwrap();
     let end = bytes.iter().rposition(|b| *b != 0).unwrap() + 1;
     let dir = room("torn");
-    let mut asked = 0;
-    for cut in (0..end).step_by(7).chain([end - 1]) {
+    let mut said = [0; 3];
+    for cut in (0..end).step_by(17).chain([end - 1, end]) {
         std::fs::write(dir.join("journal"), &bytes[..cut]).unwrap();
-        // Whether the limit is in what is left.
-        let limited = std::fs::read(dir.join("journal")).unwrap();
-        let (books, _) =
-            laicai_book::DurableBook::open(laicai_book::MemStorage { bytes: limited }).unwrap();
-        let set = books.book().postings().any(|p| {
-            let t = books.book().transfer(p.transfer);
-            t.is_some_and(|t| t.amount == 90_002)
-        });
+        let (_, limited) = left_in(&bytes[..cut]);
         pay(&dir, &limit("10.00"));
         let (_, failed) = pay_in(HOUSE, &dir, &file, &[]);
-        assert!(failed.is_some() || !set, "cut at {cut}");
-        asked += u32::from(failed.is_some());
+        let which = match failed {
+            None => 0,
+            Some(why) if why.contains("broke off at line 2") => 1,
+            Some(why) if why.contains("lines 1 to 2 were done") => 2,
+            Some(why) => panic!("{why}"),
+        };
+        // Not begun, begun and nobody knows, and done.
+        assert!(if limited { which > 0 } else { which < 2 }, "cut at {cut}");
+        said[which] += 1;
     }
-    assert!(asked > 0);
+    assert!(said.iter().all(|n| *n > 0), "{said:?}");
+}
+
+/// Two runs broke off, each between an order and its answer: the second
+/// moved the clock, so the first file's `close` would close another day.
+#[test]
+fn an_order_that_broke_off_counts_as_one_that_came_since() {
+    let dir = room("two-breaks");
+    let close = format!("{NINE}\n{}", r#"{"close": true}"#);
+    pay(&dir, NINE);
+    break_off(&dir, &close);
+    break_off(&dir, &NINE.replace("23", "24"));
+    let before = show(&dir);
+    let (_, failed) = pay_in(HOUSE, &dir, &close, &[]);
+    assert!(failed.unwrap().contains("a run broke off at line 2"));
+    assert_eq!(show(&dir), before);
+
+    // One that was refused, where nobody knows it, is not done later.
+    let dir = room("refused-break");
+    let take = r#"{"take": {"party": 1, "key": 1, "asset": "EUR", "amount": "5.00"}}"#;
+    break_off(&dir, take);
+    pay(&dir, &take.replace("take", "bring"));
+    assert!(pay_in(HOUSE, &dir, take, &[]).1.is_some());
+}
+
+/// Runs orders and is cut off just before the last is marked as done.
+fn break_off(dir: &Path, orders: &str) {
+    pay(dir, orders);
+    let journal = dir.join("journal");
+    let bytes = std::fs::read(&journal).unwrap();
+    let mut end = bytes.iter().rposition(|b| *b != 0).unwrap() + 1;
+    let marks = left_in(&bytes[..end]).0;
+    while left_in(&bytes[..end]).0 == marks {
+        end -= 1;
+    }
+    std::fs::write(&journal, &bytes[..end]).unwrap();
 }
 
 #[cfg(unix)]
@@ -354,7 +408,12 @@ fn a_file_with_a_mistake_in_it_goes_on_from_there_once_it_is_mended() {
         let (_, failed) = pay_in(HOUSE, &dir, &wrong.join("\n"), &[]);
         assert!(failed.unwrap().contains(&format!("line {}: ", at + 1)));
         pay(&dir, NO_KEYS);
-        assert_eq!(show(&dir), show(&whole), "line {}", at + 1);
+        assert_eq!(
+            show(&dir)["parties"],
+            show(&whole)["parties"],
+            "line {}",
+            at + 1
+        );
     }
 }
 

@@ -42,9 +42,9 @@ Systems in use do some of both.
 
 9. **How far the house came in a file is in the book.** `close`, `limit` and
    the like have no key, and done twice they do something else than done
-   once. So each order is followed by a mark: a digest of it and all before
-   it, and whether it may do more a second time. One without a key is marked
-   before it is done as well. A file goes on after the line of the last mark.
+   once. So each order is marked before it is done and when it is answered:
+   a digest of it and all before it, and whether it may do more a second
+   time. A file goes on after the line of the last mark.
    If any other line of it has a mark and may do more, somebody has to say
    what is meant.
 
