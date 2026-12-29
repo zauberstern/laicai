@@ -5,7 +5,7 @@
 
 use laicai_core::{CellId, Domain};
 use laicai_flow::Grant;
-use laicai_seal::{Receipt, archive};
+use laicai_seal::Receipt;
 use serde_json::{Value, json};
 
 use super::{Gateway, MAX_QUESTION};
@@ -71,16 +71,16 @@ impl Gateway {
             "event": "asked", "agent": grant.agent, "cell": grant.cell.0, "tool": tool,
             "question": question, "call": call, "at": self.now,
         });
-        self.note(grant.cell, b"asked", &asked);
+        self.record(grant.cell, b"asked", &asked);
         let key = Domain::Receipt.hash_parts(&[
             b"proxied",
             &grant.cell.0.to_le_bytes(),
             tool.as_bytes(),
             question.as_bytes(),
         ]);
-        let index = self.log.append(key, payload.as_bytes());
-        archive::write_entry(&mut self.archive, &key, payload.as_bytes());
-        archive::write_head(&mut self.archive, &self.log.sign(self.now));
+        // The vendor took longer than a signature does.
+        let index = self.append(key, payload.as_bytes());
+        self.sign();
         self.log
             .receipt(index)
             .expect("the entry was just appended and signed")

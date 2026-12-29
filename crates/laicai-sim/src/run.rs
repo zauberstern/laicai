@@ -298,7 +298,29 @@ impl Sim {
             "params": { "name": tool, "arguments": args, "_meta": { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } },
         });
         self.out.calls += 1;
-        let reply = self.gateway.handle(&request)?;
+        // Now and then others are answered under the same signature: the
+        // same question before and after, which may by then have another
+        // answer.
+        let crowd = id.is_multiple_of(3).then(|| {
+            json!({
+                "jsonrpc": "2.0", "id": id, "method": "tools/call",
+                "params": { "name": "nav", "arguments": {} },
+            })
+        });
+        let before = crowd.as_ref().and_then(|nav| self.gateway.reply(nav));
+        let reply = self.gateway.reply(&request);
+        let after = crowd.as_ref().and_then(|nav| self.gateway.reply(nav));
+        let receipts = self.gateway.receipts();
+        for other in [before, after].into_iter().flatten() {
+            let told = other.seal(&receipts).into_value();
+            let told = &told["result"];
+            if told["isError"] != true
+                && !verify_result(&told["structuredContent"], &self.gateway.notary())
+            {
+                self.violation("nav, in a crowd: receipt did not verify");
+            }
+        }
+        let reply = reply?.seal(&receipts).into_value();
         let result = &reply["result"];
         if result["isError"] == json!(true) {
             let text = result["content"][0]["text"].as_str().unwrap_or_default();
@@ -1739,7 +1761,8 @@ impl Sim {
         }
         self.cost_has_units();
         if self.tick.is_multiple_of(16) {
-            if let Err(e) = archive::audit(self.gateway.archive(), &self.gateway.notary()) {
+            let notary = self.gateway.notary();
+            if let Err(e) = archive::audit(self.gateway.archive(), &notary) {
                 self.violation(format!("archive audit: {e:?}"));
             }
             match self.gateway.books().check() {

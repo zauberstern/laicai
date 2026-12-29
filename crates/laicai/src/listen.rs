@@ -47,6 +47,7 @@ use laicai_wire::door::{Admitted, Caller, Door as Side};
 use laicai_wire::http::{self, Parsed, Request};
 use laicai_wire::hub::{self, Call, Denied, Hub, Review, Step, Unanswered};
 use laicai_wire::metrics::{self, Metrics, Outcome};
+use laicai_wire::reply::{Receipts, Sealed};
 use laicai_wire::wait::{Wait, Watchers};
 use laicai_wire::{Host, Standing, Taken};
 
@@ -82,7 +83,7 @@ const ENFILE: i32 = 23;
 pub(crate) enum Job {
     Call {
         from: Asked,
-        reply: Sender<Result<Option<Value>, Denied>>,
+        reply: Sender<Result<Option<Sealed>, Denied>>,
     },
     /// A call to another server's tool, to be let go or not.
     Send {
@@ -369,7 +370,7 @@ struct Ready {
     /// When the request had been read, and how long it then waited.
     asked: Instant,
     waited: Duration,
-    send: Box<dyn FnOnce()>,
+    send: Box<dyn FnOnce(&Receipts)>,
 }
 
 impl Ready {
@@ -385,7 +386,7 @@ impl Ready {
             outcome,
             asked,
             waited,
-            send: Box::new(move || drop(reply.send(answer))),
+            send: Box::new(move |_| drop(reply.send(answer))),
         }
     }
 }
@@ -410,6 +411,8 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>, watchers: &Watche
         // The log's word on the journal goes last, once for the whole flush.
         hub.gateway().vouch();
         let gateway = hub.gateway();
+        // One signature for everything since the last flush.
+        let receipts = gateway.receipts();
         held.persist(&gateway.take_archive(), &gateway.drain_commands())
             .and_then(|()| held.flush())
             .unwrap_or_else(|e| stop(&e));
@@ -433,7 +436,7 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>, watchers: &Watche
         }
         drop(counts);
         for answer in ready.drain(..) {
-            (answer.send)();
+            (answer.send)(&receipts);
         }
     }
 }
@@ -533,13 +536,24 @@ fn work(job: Job, hub: &mut Hub, held: &mut Held<impl Host>) -> std::io::Result<
         }
         Job::Call { from, reply } => {
             let started = started(from.at);
-            let answer = hub.answer(&from.who, &from.message, held)?;
+            let answer = hub.reply(&from.who, &from.message, held);
             let outcome = match &answer {
-                Ok(reply) => Outcome::of(reply.as_ref()),
+                Ok(Some(reply)) => reply.outcome(),
+                Ok(None) => Outcome::Answered,
                 Err(_) => Outcome::Denied,
             };
             let what = metrics::what(&from.message);
-            Ready::new(what, outcome, started, reply, answer)
+            let send = Box::new(move |receipts: &Receipts| {
+                let answer = answer.map(|said| said.map(|said| said.seal(receipts)));
+                drop(reply.send(answer));
+            });
+            Ready {
+                what,
+                outcome,
+                asked: from.at,
+                waited: started.1,
+                send,
+            }
         }
     })
 }
@@ -807,6 +821,7 @@ fn call(
     } else {
         let (reply, answer) = mpsc::channel();
         ask_books(doors, Job::Call { from, reply }, &answer)
+            .map(|answered| answered.map(|said| said.map(Sealed::into_value)))
     };
     match answered {
         Some(Ok(Some(reply))) => {
@@ -1062,8 +1077,10 @@ mod tests {
         finish.send(()).unwrap();
         assert!(first.recv().unwrap().is_ok());
 
-        // They are answered together and go to the disk as one write.
-        assert_eq!(syncs.recv().unwrap(), 3 * one);
+        // They are answered together and go to the disk as one write, under
+        // one signature.
+        let head = 149;
+        assert_eq!(syncs.recv().unwrap(), 3 * (one - head) + head);
         for answer in &more {
             assert_eq!(answer.recv_timeout(brief), Err(RecvTimeoutError::Timeout));
         }

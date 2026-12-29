@@ -117,6 +117,68 @@ fn every_answer_carries_a_receipt_that_checks_out() {
 }
 
 #[test]
+fn answers_given_together_share_a_signature_and_each_has_its_own_receipt() {
+    let mut g = gateway(&Tool::ALL);
+    let ask = |g: &mut Gateway, name: &str, args: &Value| {
+        let message = serde_json::from_str(&call(name, args)).unwrap();
+        g.reply(&message).unwrap()
+    };
+    let fee =
+        json!({ "kind": "fee", "amount": "90.00", "currency": "EUR", "effective": "2026-05-15" });
+    let propose = json!({ "id": 1, "reading": fee, "second_reading": fee });
+
+    // Among them one question three times, a page made of other answers,
+    // and one that is refused and needs no receipt.
+    let together = [
+        ask(&mut g, "transactions", &json!({})),
+        ask(&mut g, "nav", &json!({})),
+        ask(&mut g, "transactions", &json!({})),
+        ask(&mut g, "overview", &json!({})),
+        ask(&mut g, "check_trade", &json!({})),
+        ask(&mut g, "transactions", &json!({})),
+    ];
+    let heads = |g: &mut Gateway| {
+        let notary = g.notary();
+        laicai_seal::archive::audit(g.archive(), &notary)
+            .unwrap()
+            .heads
+    };
+    let receipts = g.receipts();
+    assert_eq!(heads(&mut g), 1);
+    let told = together.map(|reply| reply.seal(&receipts).into_value()["result"].take());
+    let index = |told: &Value| told["structuredContent"]["receipt"]["index"].clone();
+    for (n, told) in told.iter().enumerate() {
+        assert_eq!(told["isError"], n == 4, "{told}");
+        assert!(n == 4 || verify_result(&told["structuredContent"], &g.notary()));
+    }
+    // Said three times, it is the last that can be shown to be the latest.
+    assert_eq!(index(&told[0]), index(&told[5]));
+    assert_eq!(index(&told[2]), index(&told[5]));
+
+    // One question with two answers takes two signatures: when the second
+    // is on the record, the first cannot be shown to be the latest.
+    let early = ask(&mut g, "transactions", &json!({}));
+    let reserved = ask(&mut g, "propose_booking", &propose);
+    let person = laicai_flow::Actor::Human {
+        id: "ben".into(),
+        cells: vec![ADLER],
+    };
+    g.decide(1, &person, true, true).unwrap();
+    let late = ask(&mut g, "transactions", &json!({}));
+    let receipts = g.receipts();
+    assert_eq!(heads(&mut g), 3);
+    let [early, _, late] =
+        [early, reserved, late].map(|reply| reply.seal(&receipts).into_value()["result"].take());
+    assert_ne!(
+        early["structuredContent"]["data"],
+        late["structuredContent"]["data"]
+    );
+    for told in [early, late] {
+        assert!(verify_result(&told["structuredContent"], &g.notary()));
+    }
+}
+
+#[test]
 fn memos_arrive_sealed_and_counterparties_pseudonymised() {
     let mut g = gateway(&Tool::ALL);
     let reply = &exchange(
@@ -197,8 +259,8 @@ fn a_refusal_is_on_the_record_and_a_restart_keeps_it() {
     let audit = laicai_seal::archive::audit(&archive, &g.notary()).unwrap();
     assert_eq!(
         (audit.entries, audit.heads),
-        (4, 3),
-        "two refusals, a question and its answer"
+        (4, 1),
+        "two refusals, a question and its answer, signed for together"
     );
 
     // A new process with the same keys takes the archive up, and its next
@@ -208,7 +270,7 @@ fn a_refusal_is_on_the_record_and_a_restart_keeps_it() {
     assert!(again.call(Tool::Exposure, &json!({})).is_err());
     let whole = [archive, again.archive().to_vec()].concat();
     let audit = laicai_seal::archive::audit(&whole, &again.notary()).unwrap();
-    assert_eq!((audit.entries, audit.heads), (5, 4));
+    assert_eq!((audit.entries, audit.heads), (5, 2));
 }
 
 #[test]

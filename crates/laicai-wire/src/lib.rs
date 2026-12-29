@@ -10,6 +10,7 @@
 //! - [`hub`]: a session per agent over one gateway, and the other vendors'
 //!   servers those agents may reach.
 //! - [`door`]: whose token is good, before anything else of theirs is read.
+//! - [`reply`]: an answer on its way out, before and after its receipt.
 //! - [`guard`]: minimisation, pseudonyms and the sensitive-string scrubber.
 //! - [`restart`]: the books and the log, held to each other after a crash.
 //! - [`past`]: an earlier statement read back, an earlier answer recomputed.
@@ -36,6 +37,7 @@ pub mod payments;
 pub mod prices;
 pub mod proxy;
 pub mod quorum;
+pub mod reply;
 pub mod restart;
 pub mod rpc;
 pub mod securities;

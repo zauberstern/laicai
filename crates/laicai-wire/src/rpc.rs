@@ -20,6 +20,7 @@ use laicai_flow::{Grant, KeySet, Tool, Trust};
 use serde_json::{Value, json};
 
 use crate::gateway::{Gateway, Taken};
+use crate::reply::Reply;
 use crate::tools;
 
 /// The revision this server is written against.
@@ -151,19 +152,26 @@ pub(crate) fn serve_lines(
 impl Gateway {
     /// Answers one JSON-RPC message. Notifications get no answer.
     pub fn handle(&mut self, message: &Value) -> Option<Value> {
+        let reply = self.reply(message)?;
+        Some(reply.seal(&self.receipts()).into_value())
+    }
+
+    /// [`Self::handle`], with the receipt still owed.
+    pub fn reply(&mut self, message: &Value) -> Option<Reply> {
         let id = message.get("id")?.clone();
         let Some(method) = message.get("method").and_then(Value::as_str) else {
-            return Some(error(&id, -32600, "Invalid Request", None));
+            return Some(error(&id, -32600, "Invalid Request", None).into());
         };
         let none = Value::Object(serde_json::Map::new());
         let params = message.get("params").unwrap_or(&none);
         if let Some(refused) = unsupported(&id, params) {
-            return Some(refused);
+            return Some(refused.into());
         }
         if let Some(hello) = greeting(&id, method, INSTRUCTIONS) {
-            return Some(hello);
+            return Some(hello.into());
         }
-        Some(match method {
+        let mut owed = None;
+        let value = match method {
             "tools/list" => {
                 let listing = tools::listing(self.tools());
                 ok(
@@ -181,12 +189,13 @@ impl Gateway {
                     .and_then(Value::as_str)
                     .unwrap_or_default();
                 let Some(tool) = Tool::from_name(name) else {
-                    return Some(error(&id, -32602, &format!("Unknown tool: {name}"), None));
+                    return Some(error(&id, -32602, &format!("Unknown tool: {name}"), None).into());
                 };
                 match self.tell(tool, params.get("arguments").unwrap_or(&none)) {
                     Ok(told) => {
+                        owed = Some(told.place);
                         let text = object([("type", "text".into()), ("text", told.text.into())]);
-                        let structured = object([("data", told.data), ("receipt", told.receipt)]);
+                        let structured = object([("data", told.data)]);
                         ok(
                             &id,
                             object([
@@ -206,7 +215,8 @@ impl Gateway {
                 }
             }
             _ => error(&id, -32601, "Method not found", None),
-        })
+        };
+        Some(Reply { value, owed })
     }
 
     /// Serves until the input ends.

@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 
 use crate::door::{Admitted, Door};
 use crate::gateway::{Gateway, Keys, Session};
+use crate::reply::Reply;
 use crate::rpc::{Host, Logins, Standing};
 use crate::world::World;
 
@@ -154,10 +155,29 @@ impl Hub {
         message: &Value,
         host: &mut impl Host,
     ) -> io::Result<Result<Option<Value>, Denied>> {
+        let reply = self.reply(who, message, host);
+        let receipts = self.gateway.receipts();
+        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+        Ok(reply.map(|reply| Some(reply?.seal(&receipts).into_value())))
+    }
+
+    /// [`Hub::answer`] for a host that has more to answer before it stores
+    /// any of it. The reply is worth nothing without its receipt: whoever
+    /// calls this then takes the [`Gateway::receipts`], stores what the
+    /// gateway wrote, and only then lets the reply go.
+    ///
+    /// # Errors
+    ///
+    /// Why nobody is told anything. That may be on the record, and is to be
+    /// stored like the rest.
+    pub fn reply(
+        &mut self,
+        who: &Admitted,
+        message: &Value,
+        host: &mut impl Host,
+    ) -> Result<Option<Reply>, Denied> {
         let now = host.now();
-        if let Err(denied) = self.seat(who, now) {
-            return Ok(Err(denied));
-        }
+        self.seat(who, now)?;
         self.gateway.advance(now);
         self.gateway.take_in(host);
         let standing = host.standing(self.gateway.grant());
@@ -167,18 +187,17 @@ impl Hub {
         // What comes of it is dropped: the client is told at the door that
         // it needs another token.
         let stands = self.gateway.stands();
-        let mut reply = self.gateway.handle(message);
+        let mut reply = self.gateway.reply(message);
         if message["method"] == "tools/list"
             && let Some(reply) = &mut reply
         {
-            self.servers.list(self.gateway.grant(), reply);
+            self.servers.list(self.gateway.grant(), &mut reply.value);
         }
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
-        Ok(match standing {
+        match standing {
             Standing::Unknown => Err(Denied::Unsure),
             _ if !stands => Err(Denied::BadToken),
             _ => Ok(reply),
-        })
+        }
     }
 
     /// [`Hub::decide`] for whoever comes with `caller`'s token.
