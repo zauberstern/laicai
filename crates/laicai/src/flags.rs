@@ -246,6 +246,14 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                 &["--json"],
             )
         },
+        "replay" => Takes {
+            repeated: &["--tape"],
+            ..takes(
+                0,
+                &["--tape", "--purse", "--fee", "--margin", "--journal"],
+                &["--worst", "--json"],
+            )
+        },
         _ => return None,
     })
 }

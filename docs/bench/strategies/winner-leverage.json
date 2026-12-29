@@ -1,0 +1,1388 @@
+[
+{
+"weekday": "Monday",
+"level": 1,
+"program": "laicai",
+"ended": 59.9524957357,
+"least": 0.7943575525,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Monday",
+"level": 1,
+"program": "laicai, no funding",
+"ended": 22.3603553437,
+"least": 0.7843064716,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Monday",
+"level": 1,
+"program": "vectorbt",
+"ended": 22.36029039381968,
+"least": 0.7843064091864576,
+"ruined": null
+},
+{
+"weekday": "Monday",
+"level": 1.5,
+"program": "laicai",
+"ended": 177.8771878725,
+"least": 0.6982773966,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Monday",
+"level": 1.5,
+"program": "laicai, no funding",
+"ended": 49.1694498325,
+"least": 0.6846038099,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Monday",
+"level": 1.5,
+"program": "vectorbt",
+"ended": 49.168841250434134,
+"least": 0.6846038355125331,
+"ruined": null
+},
+{
+"weekday": "Monday",
+"level": 2,
+"program": "laicai",
+"ended": 0.0,
+"least": 0.0,
+"ruined": 20260614,
+"unpaid": 40.9794229397
+},
+{
+"weekday": "Monday",
+"level": 2,
+"program": "laicai, no funding",
+"ended": 10.4988425352,
+"least": 0.5910269591,
+"ruined": 20260614,
+"unpaid": 0.0
+},
+{
+"weekday": "Monday",
+"level": 2,
+"program": "vectorbt",
+"ended": 69.02090886076249,
+"least": 0.5910269418529138,
+"ruined": null
+},
+{
+"weekday": "Monday",
+"level": 2.5,
+"program": "laicai",
+"ended": 281.29370157,
+"least": 0.5223796619,
+"ruined": 20260613,
+"unpaid": 0.0
+},
+{
+"weekday": "Monday",
+"level": 2.5,
+"program": "laicai, no funding",
+"ended": 28.4465193639,
+"least": 0.5039894209,
+"ruined": 20260613,
+"unpaid": 0.0
+},
+{
+"weekday": "Monday",
+"level": 2.5,
+"program": "vectorbt",
+"ended": 60.70258061255139,
+"least": -23.431267070945793,
+"ruined": null
+},
+{
+"weekday": "Monday",
+"level": 3,
+"program": "laicai",
+"ended": 0.0,
+"least": 0.0,
+"ruined": 20260613,
+"unpaid": 74.6837036013
+},
+{
+"weekday": "Monday",
+"level": 3,
+"program": "laicai, no funding",
+"ended": 0.0,
+"least": 0.0,
+"ruined": 20260613,
+"unpaid": 1.1301049251
+},
+{
+"weekday": "Monday",
+"level": 3,
+"program": "vectorbt",
+"ended": 30.982242116406496,
+"least": -67.73612634009416,
+"ruined": null
+},
+{
+"weekday": "Monday",
+"level": 4,
+"program": "laicai",
+"ended": 1.2175374445,
+"least": 0.3048852284,
+"ruined": 20231225,
+"unpaid": 0.0
+},
+{
+"weekday": "Monday",
+"level": 4,
+"program": "laicai, no funding",
+"ended": 0.4019934613,
+"least": 0.2847384709,
+"ruined": 20231225,
+"unpaid": 0.0
+},
+{
+"weekday": "Monday",
+"level": 4,
+"program": "vectorbt",
+"ended": 0.35187671296252704,
+"least": -36.999026318969506,
+"ruined": null
+},
+{
+"weekday": "Monday",
+"level": 5,
+"program": "laicai",
+"ended": 0.3934560166,
+"least": 0.3934560166,
+"ruined": 20230108,
+"unpaid": 0.0
+},
+{
+"weekday": "Monday",
+"level": 5,
+"program": "laicai, no funding",
+"ended": 0.3682004969,
+"least": 0.3682004969,
+"ruined": 20230108,
+"unpaid": 0.0
+},
+{
+"weekday": "Monday",
+"level": 5,
+"program": "vectorbt",
+"ended": 0.2390726321675551,
+"least": -107.74477972038984,
+"ruined": null
+},
+{
+"weekday": "Tuesday",
+"level": 1,
+"program": "laicai",
+"ended": 12.7536741306,
+"least": 0.6738638798,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 1,
+"program": "laicai, no funding",
+"ended": 3.8082320195,
+"least": 0.4714670478,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 1,
+"program": "vectorbt",
+"ended": 3.8082168920125943,
+"least": 0.4714638932682572,
+"ruined": null
+},
+{
+"weekday": "Tuesday",
+"level": 1.5,
+"program": "laicai",
+"ended": 24.2368215419,
+"least": 0.4872082804,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 1.5,
+"program": "laicai, no funding",
+"ended": 4.2469615178,
+"least": 0.2860518347,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 1.5,
+"program": "vectorbt",
+"ended": 4.246906864831959,
+"least": 0.2860456857978471,
+"ruined": null
+},
+{
+"weekday": "Tuesday",
+"level": 2,
+"program": "laicai",
+"ended": 32.6048521152,
+"least": 0.3217473475,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 2,
+"program": "laicai, no funding",
+"ended": 3.4443814857,
+"least": 0.1586321731,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 2,
+"program": "vectorbt",
+"ended": 3.444286731869746,
+"least": 0.15862575133513296,
+"ruined": null
+},
+{
+"weekday": "Tuesday",
+"level": 2.5,
+"program": "laicai",
+"ended": 31.5390025738,
+"least": 0.1927202761,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 2.5,
+"program": "laicai, no funding",
+"ended": 2.052169789,
+"least": 0.0797586518,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 2.5,
+"program": "vectorbt",
+"ended": 2.052044006471232,
+"least": 0.07975289803386554,
+"ruined": null
+},
+{
+"weekday": "Tuesday",
+"level": 3,
+"program": "laicai",
+"ended": 4.7208667717,
+"least": 0.1037132382,
+"ruined": 20260614,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 3,
+"program": "laicai, no funding",
+"ended": 0.3499267315,
+"least": 0.0359645576,
+"ruined": 20260614,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 3,
+"program": "vectorbt",
+"ended": 0.8939610295236982,
+"least": 0.035960481036344354,
+"ruined": null
+},
+{
+"weekday": "Tuesday",
+"level": 4,
+"program": "laicai",
+"ended": 0.4233371141,
+"least": 0.4233371141,
+"ruined": 20230110,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 4,
+"program": "laicai, no funding",
+"ended": 0.4080444024,
+"least": 0.4080444024,
+"ruined": 20230110,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 4,
+"program": "vectorbt",
+"ended": 0.06073354104250114,
+"least": 0.0008100444265755868,
+"ruined": null
+},
+{
+"weekday": "Tuesday",
+"level": 5,
+"program": "laicai",
+"ended": 0.3624470346,
+"least": 0.3624470346,
+"ruined": 20230108,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 5,
+"program": "laicai, no funding",
+"ended": 0.339816811,
+"least": 0.339816811,
+"ruined": 20230108,
+"unpaid": 0.0
+},
+{
+"weekday": "Tuesday",
+"level": 5,
+"program": "vectorbt",
+"ended": 0.0007260769378931565,
+"least": -0.0025858528906294053,
+"ruined": null
+},
+{
+"weekday": "Wednesday",
+"level": 1,
+"program": "laicai",
+"ended": 27.7031229771,
+"least": 0.7869575825,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 1,
+"program": "laicai, no funding",
+"ended": 9.8431154947,
+"least": 0.7830700858,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 1,
+"program": "vectorbt",
+"ended": 9.842987430968897,
+"least": 0.783070170557096,
+"ruined": null
+},
+{
+"weekday": "Wednesday",
+"level": 1.5,
+"program": "laicai",
+"ended": 84.4122496472,
+"least": 0.6764642715,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 1.5,
+"program": "laicai, no funding",
+"ended": 18.3930820364,
+"least": 0.6713718617,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 1.5,
+"program": "vectorbt",
+"ended": 18.392471926832247,
+"least": 0.671372066212556,
+"ruined": null
+},
+{
+"weekday": "Wednesday",
+"level": 2,
+"program": "laicai",
+"ended": 183.6163530062,
+"least": 0.564967869,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 2,
+"program": "laicai, no funding",
+"ended": 24.6907063443,
+"least": 0.5591719197,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 2,
+"program": "vectorbt",
+"ended": 24.688990278497954,
+"least": 0.5591720259533232,
+"ruined": null
+},
+{
+"weekday": "Wednesday",
+"level": 2.5,
+"program": "laicai",
+"ended": 69.7122316067,
+"least": 0.4537643612,
+"ruined": 20260614,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 2.5,
+"program": "laicai, no funding",
+"ended": 11.6290334852,
+"least": 0.4477581804,
+"ruined": 20260614,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 2.5,
+"program": "vectorbt",
+"ended": 23.28852637165779,
+"least": 0.4477583377378035,
+"ruined": null
+},
+{
+"weekday": "Wednesday",
+"level": 3,
+"program": "laicai",
+"ended": 277.6016290618,
+"least": 0.3441598269,
+"ruined": 20260613,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 3,
+"program": "laicai, no funding",
+"ended": 16.3928895125,
+"least": 0.3384171015,
+"ruined": 20260613,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 3,
+"program": "vectorbt",
+"ended": 14.372614135063314,
+"least": 0.3384172080973309,
+"ruined": null
+},
+{
+"weekday": "Wednesday",
+"level": 4,
+"program": "laicai",
+"ended": 0.1271176586,
+"least": 0.1271176586,
+"ruined": 20230207,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 4,
+"program": "laicai, no funding",
+"ended": 0.123321579,
+"least": 0.123321579,
+"ruined": 20230207,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 4,
+"program": "vectorbt",
+"ended": 4.128422206225967,
+"least": -7.580770293354604,
+"ruined": null
+},
+{
+"weekday": "Wednesday",
+"level": 5,
+"program": "laicai",
+"ended": 0.3514413135,
+"least": 0.3514413135,
+"ruined": 20230108,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 5,
+"program": "laicai, no funding",
+"ended": 0.3450908879,
+"least": 0.3450908879,
+"ruined": 20230108,
+"unpaid": 0.0
+},
+{
+"weekday": "Wednesday",
+"level": 5,
+"program": "vectorbt",
+"ended": 0.08034815403601925,
+"least": -3.4675462316579564,
+"ruined": null
+},
+{
+"weekday": "Thursday",
+"level": 1,
+"program": "laicai",
+"ended": 62.2326789453,
+"least": 0.8629785591,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 1,
+"program": "laicai, no funding",
+"ended": 18.9739369267,
+"least": 0.8597751402,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 1,
+"program": "vectorbt",
+"ended": 18.97368659148994,
+"least": 0.8597753751170836,
+"ruined": null
+},
+{
+"weekday": "Thursday",
+"level": 1.5,
+"program": "laicai",
+"ended": 303.6439857912,
+"least": 0.7770713267,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 1.5,
+"program": "laicai, no funding",
+"ended": 52.4829677862,
+"least": 0.7728505225,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 1.5,
+"program": "vectorbt",
+"ended": 52.4811270003697,
+"least": 0.7728508158475926,
+"ruined": null
+},
+{
+"weekday": "Thursday",
+"level": 2,
+"program": "laicai",
+"ended": 1127.4716022302,
+"least": 0.6813025092,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 2,
+"program": "laicai, no funding",
+"ended": 111.0347483394,
+"least": 0.676468296,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 2,
+"program": "vectorbt",
+"ended": 111.02719960752744,
+"least": 0.6764684997655559,
+"ruined": null
+},
+{
+"weekday": "Thursday",
+"level": 2.5,
+"program": "laicai",
+"ended": 3240.6773897542,
+"least": 0.5771178088,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 2.5,
+"program": "laicai, no funding",
+"ended": 181.1381260694,
+"least": 0.5720746995,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 2.5,
+"program": "vectorbt",
+"ended": 181.11744543549537,
+"least": 0.5720747933352274,
+"ruined": null
+},
+{
+"weekday": "Thursday",
+"level": 3,
+"program": "laicai",
+"ended": 7265.6562529699,
+"least": 0.4660545828,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 3,
+"program": "laicai, no funding",
+"ended": 227.3199532547,
+"least": 0.4611971164,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 3,
+"program": "vectorbt",
+"ended": 227.27949507083338,
+"least": 0.4611972658070809,
+"ruined": null
+},
+{
+"weekday": "Thursday",
+"level": 4,
+"program": "laicai",
+"ended": 0.2192373492,
+"least": 0.2192373492,
+"ruined": 20230207,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 4,
+"program": "laicai, no funding",
+"ended": 0.2159681056,
+"least": 0.2159681056,
+"ruined": 20230207,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 4,
+"program": "vectorbt",
+"ended": 151.59990485399538,
+"least": 0.22648375950420577,
+"ruined": null
+},
+{
+"weekday": "Thursday",
+"level": 5,
+"program": "laicai",
+"ended": 0.4297298201,
+"least": 0.4297298201,
+"ruined": 20230110,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 5,
+"program": "laicai, no funding",
+"ended": 0.4314320869,
+"least": 0.4314320869,
+"ruined": 20230110,
+"unpaid": 0.0
+},
+{
+"weekday": "Thursday",
+"level": 5,
+"program": "vectorbt",
+"ended": 21.53959122937195,
+"least": -9.819889692535089,
+"ruined": null
+},
+{
+"weekday": "Friday",
+"level": 1,
+"program": "laicai",
+"ended": 18.296118695,
+"least": 0.8897254488,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 1,
+"program": "laicai, no funding",
+"ended": 3.8899906518,
+"least": 0.8732931129,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 1,
+"program": "vectorbt",
+"ended": 3.889904477447339,
+"least": 0.8732931190453128,
+"ruined": null
+},
+{
+"weekday": "Friday",
+"level": 1.5,
+"program": "laicai",
+"ended": 47.4089596083,
+"least": 0.8263775683,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 1.5,
+"program": "laicai, no funding",
+"ended": 5.0012029095,
+"least": 0.7417817241,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 1.5,
+"program": "vectorbt",
+"ended": 5.000930564767231,
+"least": 0.7417801171575884,
+"ruined": null
+},
+{
+"weekday": "Friday",
+"level": 2,
+"program": "laicai",
+"ended": 91.1886719769,
+"least": 0.7589616302,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 2,
+"program": "laicai, no funding",
+"ended": 4.9005216218,
+"least": 0.5803715807,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 2,
+"program": "vectorbt",
+"ended": 4.8999899959546225,
+"least": 0.5803691091381268,
+"ruined": null
+},
+{
+"weekday": "Friday",
+"level": 2.5,
+"program": "laicai",
+"ended": 131.0142208712,
+"least": 0.6822444515,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 2.5,
+"program": "laicai, no funding",
+"ended": 3.6502702232,
+"least": 0.4213795245,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 2.5,
+"program": "vectorbt",
+"ended": 3.6495817668933754,
+"least": 0.42137675308440165,
+"ruined": null
+},
+{
+"weekday": "Friday",
+"level": 3,
+"program": "laicai",
+"ended": 83.8800181464,
+"least": 0.5782120195,
+"ruined": 20260618,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 3,
+"program": "laicai, no funding",
+"ended": 2.0410898092,
+"least": 0.2830188626,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 3,
+"program": "vectorbt",
+"ended": 2.0404587400017298,
+"least": 0.2830159395003509,
+"ruined": null
+},
+{
+"weekday": "Friday",
+"level": 4,
+"program": "laicai",
+"ended": 0.3185053042,
+"least": 0.3185053042,
+"ruined": 20230207,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 4,
+"program": "laicai, no funding",
+"ended": 0.2964042426,
+"least": 0.2964042426,
+"ruined": 20230207,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 4,
+"program": "vectorbt",
+"ended": 0.23952502692937333,
+"least": 0.09872561389286927,
+"ruined": null
+},
+{
+"weekday": "Friday",
+"level": 5,
+"program": "laicai",
+"ended": 0.0197320788,
+"least": 0.0197320788,
+"ruined": 20230207,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 5,
+"program": "laicai, no funding",
+"ended": 0.0184235892,
+"least": 0.0184235892,
+"ruined": 20230207,
+"unpaid": 0.0
+},
+{
+"weekday": "Friday",
+"level": 5,
+"program": "vectorbt",
+"ended": 0.004650487038986186,
+"least": -0.22710911497821215,
+"ruined": null
+},
+{
+"weekday": "Saturday",
+"level": 1,
+"program": "laicai",
+"ended": 29.7049442535,
+"least": 0.9162976613,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 1,
+"program": "laicai, no funding",
+"ended": 8.7290623025,
+"least": 0.8993455179,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 1,
+"program": "vectorbt",
+"ended": 8.72895656217265,
+"least": 0.8993456595849467,
+"ruined": null
+},
+{
+"weekday": "Saturday",
+"level": 1.5,
+"program": "laicai",
+"ended": 105.4628965278,
+"least": 0.8645266055,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 1.5,
+"program": "laicai, no funding",
+"ended": 17.4029312586,
+"least": 0.8402948473,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 1.5,
+"program": "vectorbt",
+"ended": 17.402412454517638,
+"least": 0.8402950112725339,
+"ruined": null
+},
+{
+"weekday": "Saturday",
+"level": 2,
+"program": "laicai",
+"ended": 287.3046670928,
+"least": 0.8078322639,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 2,
+"program": "laicai, no funding",
+"ended": 26.9181216706,
+"least": 0.7772786165,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 2,
+"program": "vectorbt",
+"ended": 26.91659487185092,
+"least": 0.7772788598767357,
+"ruined": null
+},
+{
+"weekday": "Saturday",
+"level": 2.5,
+"program": "laicai",
+"ended": 604.0583377805,
+"least": 0.7474588692,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 2.5,
+"program": "laicai, no funding",
+"ended": 32.2661894534,
+"least": 0.7116262683,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 2.5,
+"program": "vectorbt",
+"ended": 32.26305055647507,
+"least": 0.7116261787635728,
+"ruined": null
+},
+{
+"weekday": "Saturday",
+"level": 3,
+"program": "laicai",
+"ended": 978.8772292977,
+"least": 0.6846901862,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 3,
+"program": "laicai, no funding",
+"ended": 29.7542292733,
+"least": 0.6446686009,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 3,
+"program": "vectorbt",
+"ended": 29.749824101744192,
+"least": 0.6446687698167664,
+"ruined": null
+},
+{
+"weekday": "Saturday",
+"level": 4,
+"program": "laicai",
+"ended": 5.5972653858,
+"least": 0.5566259391,
+"ruined": 20240720,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 4,
+"program": "laicai, no funding",
+"ended": 1.2771744002,
+"least": 0.5115800071,
+"ruined": 20240720,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 4,
+"program": "vectorbt",
+"ended": 10.75825339403592,
+"least": 0.4204972516376767,
+"ruined": null
+},
+{
+"weekday": "Saturday",
+"level": 5,
+"program": "laicai",
+"ended": 18.8953955193,
+"least": 0.4320083814,
+"ruined": 20240420,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 5,
+"program": "laicai, no funding",
+"ended": 1.7679071224,
+"least": 0.3862558293,
+"ruined": 20231007,
+"unpaid": 0.0
+},
+{
+"weekday": "Saturday",
+"level": 5,
+"program": "vectorbt",
+"ended": 0.9762843980918858,
+"least": 0.08824449279942952,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 1,
+"program": "laicai",
+"ended": 21.9112507109,
+"least": 0.8458325353,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 1,
+"program": "laicai, no funding",
+"ended": 5.6485459834,
+"least": 0.8333112708,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 1,
+"program": "vectorbt",
+"ended": 5.648558213803135,
+"least": 0.8333114076715454,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 1.5,
+"program": "laicai",
+"ended": 59.3670326279,
+"least": 0.7644079987,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 1.5,
+"program": "laicai, no funding",
+"ended": 8.1407321806,
+"least": 0.7468222595,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 1.5,
+"program": "vectorbt",
+"ended": 8.14069776657779,
+"least": 0.7468225224496546,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 2,
+"program": "laicai",
+"ended": 113.776421376,
+"least": 0.6819295423,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 2,
+"program": "laicai, no funding",
+"ended": 8.4144561087,
+"least": 0.5865140975,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 2,
+"program": "vectorbt",
+"ended": 8.414352624090851,
+"least": 0.5865181117100411,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 2.5,
+"program": "laicai",
+"ended": 152.9265938332,
+"least": 0.5997447594,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 2.5,
+"program": "laicai, no funding",
+"ended": 6.1249480036,
+"least": 0.3815735178,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 2.5,
+"program": "vectorbt",
+"ended": 6.124842907682225,
+"least": 0.38157948981835366,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 3,
+"program": "laicai",
+"ended": 139.9811353098,
+"least": 0.5191475437,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 3,
+"program": "laicai, no funding",
+"ended": 3.0202552904,
+"least": 0.2132533255,
+"ruined": null,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 3,
+"program": "vectorbt",
+"ended": 3.0201649350886206,
+"least": 0.21325813347710046,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 4,
+"program": "laicai",
+"ended": 2.0422848151,
+"least": 0.3675721731,
+"ruined": 20240301,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 4,
+"program": "laicai, no funding",
+"ended": 0.5057127053,
+"least": 0.3380901788,
+"ruined": 20240301,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 4,
+"program": "vectorbt",
+"ended": 0.1558779758890688,
+"least": 0.03551095938041369,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 5,
+"program": "laicai",
+"ended": 0.4049961802,
+"least": 0.4049961802,
+"ruined": 20230108,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 5,
+"program": "laicai, no funding",
+"ended": 0.3705395329,
+"least": 0.3705395329,
+"ruined": 20230108,
+"unpaid": 0.0
+},
+{
+"weekday": "Sunday",
+"level": 5,
+"program": "vectorbt",
+"ended": 5.159896950709782e-05,
+"least": -0.02450273731485604,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 1,
+"program": "bt",
+"ended": 5.65124293306943,
+"least": 0.8323395021674344,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 1,
+"program": "backtrader",
+"ended": 5.6485582138030646,
+"least": 0.8333114076715524,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 1.5,
+"program": "bt",
+"ended": 8.14642515284676,
+"least": 0.7454944853856922,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 1.5,
+"program": "backtrader",
+"ended": 8.140697766577693,
+"least": 0.7468225224496519,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 2,
+"program": "bt",
+"ended": 8.421457836583329,
+"least": 0.5832436681296338,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 2,
+"program": "backtrader",
+"ended": 8.414352624090863,
+"least": 0.5898878457631903,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 2.5,
+"program": "bt",
+"ended": 6.1295692875219405,
+"least": 0.378707963056187,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 2.5,
+"program": "backtrader",
+"ended": 6.124842907681852,
+"least": 0.3844124980961147,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 3,
+"program": "bt",
+"ended": 3.0211201034258646,
+"least": 0.21114769118653012,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 3,
+"program": "backtrader",
+"ended": 3.020164935088647,
+"least": 0.2152257710593114,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 4,
+"program": "bt",
+"ended": 0.15533184971977015,
+"least": 0.03489047737758828,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 4,
+"program": "backtrader",
+"ended": 0.15587797588911945,
+"least": 0.035982386483959246,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 5,
+"program": "bt",
+"ended": -0.03215110600164185,
+"least": -0.03215110600164185,
+"ruined": null
+},
+{
+"weekday": "Sunday",
+"level": 5,
+"program": "backtrader",
+"ended": -0.011259253472475916,
+"least": -0.0608066011439405,
+"ruined": null
+}
+]
