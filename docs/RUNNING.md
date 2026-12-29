@@ -238,12 +238,16 @@ laicai pay --house examples/house.json --journal house.journal \
 Each order is one JSON object on a line and gets one line back, once it is on
 the disk. After a crash, or once you have mended a line that could not be
 read, give the same file again: the house knows how far it came in it, answers
-`"again": true` for the lines that are done and goes on after them. It
-remembers this for the last file only, and only if nothing before that point
-in it has changed, so add orders at the end or put them in a new file. A file
-that is word for word the last one is that one: a lone `close` given twice in
-a row closes once. From standard input every line is done, so there start at
-the first line that had no answer. A payment, `bring` or `take` that went
+`"again": true` for the lines that are done and goes on after them. So add
+orders at the end or put them in a new file; a line that is done and then
+changed is a new order, and so is all that comes after it. If something else
+was done since and the lines have a `close`, a `limit` or another order
+without a key, the house does not guess: it stops, and you say `--from 1` to
+do them again or `--from <line>` to go on. Standard input and pipes are
+always read from the first line, so start there with the first order that had
+no answer. If the run broke off between an order and its answer, that one
+line is given twice, and is answered as such: a `close` then says that the
+day is closed. A payment, `bring` or `take` that went
 through under a key never does so twice. Amounts are text.
 
 | Order | |

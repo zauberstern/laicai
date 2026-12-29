@@ -300,8 +300,6 @@ pub struct House {
     closed: u32,
     /// The day it is, by the book's clock.
     today: u32,
-    /// What [`House::answered`] was last told.
-    answered: u128,
     /// Where something has changed that may let payments go.
     stirred: BTreeSet<Place>,
 }
@@ -449,7 +447,6 @@ impl House {
             suspended: BTreeSet::new(),
             closed: 0,
             today: 0,
-            answered: 0,
             stirred: BTreeSet::new(),
         }
     }
@@ -623,7 +620,6 @@ impl House {
                 }
             }
             code::CLOSED => self.closed = low_u32(t.user_data, 32),
-            code::ANSWERED => self.answered = t.user_data,
             _ => {}
         }
     }
@@ -829,9 +825,9 @@ impl House {
             let place = order.place();
             let line = self.lines.get(&place);
             let last = line.and_then(|l| Some((l, l.waiting.last_key_value()?.0)));
-            if last.is_some_and(|(l, turn)| {
-                *turn == w.turn() && self.balance(books.book(), place) + l.incoming - l.outgoing < 0
-            }) {
+            let has = self.balance(books.book(), place);
+            let short = |l: &Line, turn| turn == w.turn() && has + l.incoming - l.outgoing < 0;
+            if last.is_some_and(|(l, turn)| short(l, *turn)) {
                 self.stirred.remove(&place);
             }
         }
@@ -1205,7 +1201,7 @@ impl House {
     ///
     /// The house has failed and must not go on.
     pub fn answered<S: Storage>(
-        &mut self,
+        &self,
         books: &mut DurableBook<S>,
         order: u128,
     ) -> Result<(), Failed> {
@@ -1215,20 +1211,20 @@ impl House {
         };
         let id = own_id(books.book().clock(), 0);
         let noted = self.noted(id, place, code::ANSWERED, said(None), order);
-        House::submit(books, vec![noted])?;
-        self.answered = order;
-        Ok(())
+        House::submit(books, vec![noted])
     }
 
-    /// The last order written down as done, or nought.
-    #[must_use]
-    pub const fn last_answered(&self) -> u128 {
-        self.answered
+    /// Every order that was written down as done, from the first.
+    pub fn all_answered(book: &Book) -> impl Iterator<Item = u128> {
+        let all = book.postings().filter_map(|p| book.transfer(p.transfer));
+        all.filter(|t| t.code == code::ANSWERED)
+            .map(|t| t.user_data)
     }
 
     /// Tells the house the time, in seconds since 1970. It goes through
-    /// every moment in between at which something was to happen. What was only good
-    /// until then is let go, and what was not to settle before then may.
+    /// every moment in between at which something was to happen. What was
+    /// only good until then is let go, and what was not to settle before then
+    /// may.
     ///
     /// # Errors
     ///

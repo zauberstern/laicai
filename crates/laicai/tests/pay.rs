@@ -159,6 +159,83 @@ fn a_file_of_orders_given_again_does_nothing_again() {
     }
 }
 
+/// Its limit was lifted and its day is over, so doing it again would put the
+/// limit back and close the next day.
+#[test]
+fn a_file_given_again_after_other_orders_is_asked_about() {
+    let dir = room("since");
+    let file = r#"{"time": "2026-12-23 09:00"}
+{"bring": {"party": 1, "key": 1, "asset": "EUR", "amount": "100.00"}}
+{"limit": {"party": 1, "asset": "EUR", "amount": "10.00"}}
+{"close": true}
+"#;
+    pay(&dir, file);
+    let since = r#"{"time": "2026-12-24 09:00"}
+{"limit": {"party": 1, "asset": "EUR"}}
+{"pay": {"party": 2, "key": 1, "to": 3, "asset": "EUR", "amount": "60.00"}}
+"#;
+    pay(&dir, since);
+    let before = show(&dir);
+    let (answers, failed) = pay_in(HOUSE, &dir, file, &[]);
+    let said = failed.unwrap();
+    assert!(
+        said.contains("lines 1 to 4") && said.contains("--from 5"),
+        "{said}"
+    );
+    assert_eq!((answers, show(&dir)), (vec![], before.clone()));
+    // Going on is told where, and does only what is new.
+    let more = format!("{file}{}", r#"{"suspend": {"party": 4}}"#);
+    let (answers, failed) = pay_in(HOUSE, &dir, &more, &["--from", "5"]);
+    assert_eq!(failed, None);
+    let did = answers.iter().filter(|a| a["again"] != true).count();
+    assert_eq!(did, 1);
+    let (answers, failed) = pay_in(HOUSE, &dir, file, &["--from", "1"]);
+    assert_eq!(failed, None);
+    assert_eq!(answers[3]["let_go"], json!([[2, 1]]));
+
+    // What happens once however often it is given needs no question.
+    let dir = room("since-keys");
+    let file = file.lines().take(2).collect::<Vec<_>>().join("\n");
+    pay(&dir, &file);
+    pay(&dir, since);
+    let answers = pay(&dir, &file);
+    assert_eq!(answers[0]["refused"], "the time does not go back");
+    assert_eq!(has(&show(&dir), 1, "EUR"), "100.00");
+}
+
+#[cfg(unix)]
+#[test]
+fn orders_through_a_pipe_are_all_done() {
+    let dir = room("pipe");
+    let journal = dir.join("journal");
+    let mut run = Process::new(env!("CARGO_BIN_EXE_laicai"))
+        .args([
+            "pay",
+            "--house",
+            HOUSE,
+            "--orders",
+            "/dev/stdin",
+            "--journal",
+        ])
+        .arg(&journal)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut into = run.stdin.take().unwrap();
+    std::io::Write::write_all(&mut into, example().as_bytes()).unwrap();
+    drop(into);
+    let out = run.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let other = room("no-pipe");
+    let answers: Vec<Value> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(answers, pay(&other, &example()));
+}
+
 #[test]
 fn a_file_with_a_mistake_in_it_goes_on_from_there_once_it_is_mended() {
     let whole = room("unmistaken");
@@ -363,6 +440,27 @@ fn a_plan_is_of_money_and_not_of_time() {
         );
     }
     assert!(lines.iter().all(|l| l["waited_seconds"]["longest"] == 0));
+
+    let back = nine.to_owned() + four + nine;
+    assert!(
+        plan(&back)
+            .unwrap_err()
+            .contains("line 3: the time does not go back")
+    );
+
+    // Three payments, each near the most that one can be.
+    let units = |key| {
+        pay(1, key, 2, "10000000000000", "").replacen(
+            r#""asset": "EUR""#,
+            r#""asset": "units:7001""#,
+            1,
+        )
+    };
+    let lines = plan(&(nine.to_owned() + &units(1) + &units(2) + &units(3))).unwrap();
+    for line in lines.iter().filter(|l| l["asset"] == "units:7001") {
+        assert_eq!((&line["settled"], &line["waiting"]), (&json!(3), &json!(0)));
+        assert_eq!(line["brought"], "30000000000000.000000");
+    }
 
     let tomorrow = r#", "from": "2026-12-24 09:00""#;
     let over = nine.to_owned() + &pay(1, 1, 2, "10.00", "") + &pay(2, 1, 1, "10.00", tomorrow);

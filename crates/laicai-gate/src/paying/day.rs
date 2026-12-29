@@ -320,18 +320,23 @@ fn run(
     let told = house.time(&mut books, start).map_err(Unplanned::Failed)?;
     told.map_err(|why| Unplanned::Refused(0, why))?;
     let mut brought = BTreeMap::new();
-    for (key, (asset, behind)) in (0..).zip(behind) {
+    let mut key = 0;
+    for (asset, behind) in behind {
         for (party, most) in &behind.most {
             let least = behind.now.get(party).copied().unwrap_or(0).max(0);
             let needs = least + (most - least) * i128::from(percent) / 100;
-            let Some(amount) = u64::try_from(needs).ok().filter(|n| *n > 0) else {
-                continue;
-            };
+            let mut left = u128::try_from(needs).unwrap_or(0);
             let (party, asset) = (*party, *asset);
-            let done = house.bring(&mut books, Name { party, key }, Sum { asset, amount });
-            done.map_err(Unplanned::Failed)?
-                .map_err(|why| Unplanned::Refused(0, why))?;
-            *brought.entry(asset).or_default() += u128::from(amount);
+            // A day may take more than can be brought at once.
+            while left > 0 {
+                let amount = u64::try_from(left).unwrap_or(u64::MAX);
+                let done = house.bring(&mut books, Name { party, key }, Sum { asset, amount });
+                done.map_err(Unplanned::Failed)?
+                    .map_err(|why| Unplanned::Refused(0, why))?;
+                *brought.entry(asset).or_default() += u128::from(amount);
+                left -= u128::from(amount);
+                key += 1;
+            }
         }
     }
     for (second, place, order) in payments {

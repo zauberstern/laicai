@@ -131,7 +131,7 @@ usage:
                [--approve <n> --date <yyyy-mm-dd> | --decline <n>, --token <reviewer's>] [--revoked <file>]
                debts are read one JSON object to a line; a clearing once approved is booked to its end.
                --close-out sets off only what one party and each other owe each other
-  laicai pay --house <file> --journal <path> [--orders <file>] [--show] [--figures [--on <yyyy-mm-dd>]]
+  laicai pay --house <file> --journal <path> [--orders <file> [--from <line>]] [--show] [--figures [--on <yyyy-mm-dd>]]
                [--statements <file>]
                orders are read one JSON object to a line, from the file or from standard input.
                --statements writes, for every party, a signed proof that its balance is in the total

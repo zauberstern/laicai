@@ -44,7 +44,8 @@ Systems in use do some of both.
    the like have no key, and done twice they do something else than done
    once. So each order is followed by a mark: a digest of it and all before
    it. A file that begins with the lines that lead to the last mark goes on
-   after them.
+   after them. If the marks of its lines are older ones, somebody has to say
+   what is meant.
 
 ## What it costs
 

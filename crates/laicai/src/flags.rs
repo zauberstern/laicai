@@ -181,13 +181,14 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                 ("--plan", "--figures"),
                 ("--plan", "--statements"),
             ],
-            needs: &[("--on", &["--figures"])],
+            needs: &[("--on", &["--figures"]), ("--from", &["--orders"])],
             ..takes(
                 0,
                 &[
                     "--house",
                     "--journal",
                     "--orders",
+                    "--from",
                     "--on",
                     "--statements",
                     "--plan",

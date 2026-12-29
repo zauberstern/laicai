@@ -12,7 +12,7 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, ErrorKind, Write};
 use std::path::Path;
 
-use laicai_book::{DurableBook, FileStorage, Journal, Ledger, MemStorage, Reply};
+use laicai_book::{Book, DurableBook, FileStorage, Journal, Ledger, MemStorage, Reply};
 use laicai_core::{CellId, Digest, Domain};
 use laicai_wire::paying::clock::{SECOND, date_of, midnight, written};
 use laicai_wire::paying::day::{Figures, Unplanned, figures, plan};
@@ -63,6 +63,12 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let secret = flag(args, "--statements")
         .map(|path| seed(args, "LAICAI_NOTARY_SEED", DEMO_NOTARY).map(|secret| (path, secret)))
         .transpose()?;
+    let start = flag(args, "--from")
+        .map(|text| match text.parse::<usize>() {
+            Ok(line) if line > 0 => Ok(line),
+            _ => Err(format!("--from wants the number of a line, got `{text}`")),
+        })
+        .transpose()?;
     let journal = flag(args, "--journal").ok_or("which journal? give --journal <path>")?;
     let mut desk = open(&charter, journal)?;
 
@@ -83,10 +89,14 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         None => Some(Box::new(io::stdin().lock())),
     };
     if let Some(orders) = orders {
-        // Only a file can be looked at before it is done.
-        let before = match from_file {
-            Some(path) => done_before(path, desk.house.last_answered())?,
-            None => 0,
+        // Only a file can be looked at before it is done. What comes through
+        // a pipe is gone once it is read.
+        let before = match (from_file, start) {
+            (_, Some(start)) => start - 1,
+            (Some(path), None) if Path::new(path).is_file() => {
+                done_before(path, &charter, desk.books.book())?
+            }
+            _ => 0,
         };
         let mut so_far = Digest::ZERO;
         for (at, line) in (1..).zip(BufReader::new(orders).lines()) {
@@ -149,23 +159,40 @@ fn short(orders: Digest) -> u128 {
     u128::from_le_bytes(bytes)
 }
 
-/// Up to which line the file at `path` is done, if the last thing this house
-/// did is in it: the same lines, from the first, up to that one. Only a key
-/// says that a payment was given before, and there is none on `close`.
-fn done_before(path: &str, last: u128) -> Result<usize, String> {
+/// Up to which line the file at `path` is done, by the marks in the book: it
+/// has the same lines, from the first, up to that one. If something else was
+/// done after them, nobody can tell whether they are meant again.
+fn done_before(path: &str, charter: &Charter, book: &Book) -> Result<usize, String> {
     let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
-    let (mut so_far, mut done) = (Digest::ZERO, 0);
+    let marks: BTreeSet<u128> = House::all_answered(book).collect();
+    let last = House::all_answered(book).last();
+    let (mut so_far, mut done, mut is_last) = (Digest::ZERO, 0, false);
+    // Whether a line up to here, or up to the last that is done, would do
+    // more if it were done twice.
+    let (mut keyless, mut twice) = (false, false);
     for (at, line) in (1..).zip(BufReader::new(file).lines()) {
         let line = line.map_err(|e| format!("{path}: {e}"))?;
         if line.trim().is_empty() {
             continue;
         }
         so_far = after(so_far, &line);
-        if short(so_far) == last {
-            done = at;
+        keyless |= Ask::parse(&line, charter).is_ok_and(|ask| !ask.is_once());
+        let mark = short(so_far);
+        if marks.contains(&mark) {
+            (done, is_last, twice) = (at, last == Some(mark), keyless);
         }
     }
-    Ok(done)
+    if is_last {
+        return Ok(done);
+    }
+    if twice {
+        return Err(format!(
+            "{path}: lines 1 to {done} were done before, and other orders after them. To go on \
+             behind them say --from {}, to do them again say --from 1",
+            done + 1
+        ));
+    }
+    Ok(0)
 }
 
 /// `laicai verify-balance`: a party's own check of its statement.
@@ -207,7 +234,7 @@ fn open(charter: &Charter, journal: &str) -> Result<Desk, String> {
     };
     let new = charter.house();
     let (_, found) = Journal::open(MemStorage { bytes }).map_err(|e| failed(&e))?;
-    let mut trial = laicai_book::Book::new();
+    let mut trial = Book::new();
     for command in &found.commands {
         trial.execute(command);
     }
@@ -264,6 +291,17 @@ enum Ask {
     Readmit(u32),
     Needs,
     Close,
+}
+
+impl Ask {
+    /// Whether it happens once however often it is given: it has a key, or
+    /// it is a time, which does not go back, or a question.
+    const fn is_once(&self) -> bool {
+        matches!(
+            self,
+            Ask::Time(_) | Ask::Bring(..) | Ask::Take(..) | Ask::Pay(_) | Ask::Needs
+        )
+    }
 }
 
 impl Desk {
@@ -484,6 +522,9 @@ fn planned(charter: &Charter, path: &str) -> Result<(), String> {
         }
         let failed = |e: String| format!("{path}: line {at}: {e}");
         match Ask::parse(line, charter).map_err(failed)? {
+            Ask::Time(told) if told < second => {
+                return Err(failed("the time does not go back".into()));
+            }
             Ask::Time(told) => second = told,
             Ask::Pay(order) => {
                 payments.push((second, order));
