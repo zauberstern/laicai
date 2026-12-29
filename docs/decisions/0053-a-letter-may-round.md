@@ -1,4 +1,4 @@
-# 0052: A letter may round, and a name is not a figure
+# 0053: A letter may round, and a name is not a figure
 
 Status: accepted (2026-12-27), and built.
 

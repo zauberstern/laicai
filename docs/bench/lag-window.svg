@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 430" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind.">
+<rect width="720" height="430" rx="6" fill="#F6F3EC"/>
+<text x="24" y="32" font-size="18" font-weight="600" fill="#2B2724">A window that closed</text>
+<text x="24" y="52" font-size="12.5" fill="#6F6A63">Polymarket's five-minute Bitcoin markets, each recorded day from 17 October to 28 December 2026</text>
+<text x="24" y="90" font-size="12.5" fill="#2B2724">How long the quotes took to answer a move of Bitcoin, the median of each day</text>
+<line x1="64" y1="210.0" x2="700" y2="210.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="56" y="214.0" font-size="11.5" fill="#6F6A63" text-anchor="end">0 ms</text>
+<line x1="64" y1="178.6" x2="700" y2="178.6" stroke="#E2DCCF" stroke-width="1"/>
+<text x="56" y="182.6" font-size="11.5" fill="#6F6A63" text-anchor="end">200 ms</text>
+<line x1="64" y1="147.1" x2="700" y2="147.1" stroke="#E2DCCF" stroke-width="1"/>
+<text x="56" y="151.1" font-size="11.5" fill="#6F6A63" text-anchor="end">400 ms</text>
+<line x1="64" y1="115.7" x2="700" y2="115.7" stroke="#E2DCCF" stroke-width="1"/>
+<text x="56" y="119.7" font-size="11.5" fill="#6F6A63" text-anchor="end">600 ms</text>
+<circle cx="71.6" cy="132.4" r="3.4" fill="#5A2E17"/>
+<circle cx="86.7" cy="181.1" r="3.4" fill="#5A2E17"/>
+<circle cx="101.9" cy="141.5" r="3.4" fill="#5A2E17"/>
+<circle cx="117.0" cy="191.8" r="3.4" fill="#5A2E17"/>
+<circle cx="132.1" cy="181.2" r="3.4" fill="#5A2E17"/>
+<circle cx="147.3" cy="155.8" r="3.4" fill="#5A2E17"/>
+<circle cx="162.4" cy="192.1" r="3.4" fill="#5A2E17"/>
+<circle cx="177.6" cy="124.7" r="3.4" fill="#5A2E17"/>
+<circle cx="192.7" cy="101.3" r="3.4" fill="#5A2E17"/>
+<circle cx="207.9" cy="185.0" r="3.4" fill="#5A2E17"/>
+<circle cx="223.0" cy="167.6" r="3.4" fill="#5A2E17"/>
+<circle cx="238.1" cy="184.9" r="3.4" fill="#5A2E17"/>
+<circle cx="253.3" cy="184.4" r="3.4" fill="#5A2E17"/>
+<circle cx="268.4" cy="167.4" r="3.4" fill="#5A2E17"/>
+<circle cx="283.6" cy="165.4" r="3.4" fill="#5A2E17"/>
+<circle cx="298.7" cy="190.8" r="3.4" fill="#5A2E17"/>
+<circle cx="313.9" cy="192.7" r="3.4" fill="#5A2E17"/>
+<circle cx="329.0" cy="188.0" r="3.4" fill="#5A2E17"/>
+<circle cx="344.1" cy="183.8" r="3.4" fill="#5A2E17"/>
+<circle cx="359.3" cy="182.8" r="3.4" fill="#5A2E17"/>
+<circle cx="374.4" cy="187.2" r="3.4" fill="#5A2E17"/>
+<circle cx="389.6" cy="166.2" r="3.4" fill="#5A2E17"/>
+<circle cx="404.7" cy="172.6" r="3.4" fill="#5A2E17"/>
+<circle cx="419.9" cy="157.8" r="3.4" fill="#5A2E17"/>
+<circle cx="435.0" cy="140.9" r="3.4" fill="#5A2E17"/>
+<circle cx="450.1" cy="107.7" r="3.4" fill="#5A2E17"/>
+<circle cx="465.3" cy="123.7" r="3.4" fill="#5A2E17"/>
+<circle cx="480.4" cy="193.8" r="3.4" fill="#B8693F"/>
+<circle cx="495.6" cy="198.7" r="3.4" fill="#B8693F"/>
+<circle cx="510.7" cy="198.1" r="3.4" fill="#B8693F"/>
+<circle cx="525.9" cy="199.6" r="3.4" fill="#B8693F"/>
+<circle cx="541.0" cy="200.4" r="3.4" fill="#B8693F"/>
+<circle cx="556.1" cy="203.4" r="3.4" fill="#B8693F"/>
+<circle cx="571.3" cy="203.4" r="3.4" fill="#B8693F"/>
+<circle cx="586.4" cy="204.5" r="3.4" fill="#B8693F"/>
+<circle cx="601.6" cy="204.7" r="3.4" fill="#B8693F"/>
+<circle cx="616.7" cy="203.9" r="3.4" fill="#B8693F"/>
+<circle cx="631.9" cy="202.1" r="3.4" fill="#B8693F"/>
+<circle cx="647.0" cy="204.3" r="3.4" fill="#B8693F"/>
+<circle cx="662.1" cy="206.2" r="3.4" fill="#B8693F"/>
+<circle cx="677.3" cy="201.5" r="3.4" fill="#B8693F"/>
+<circle cx="692.4" cy="201.0" r="3.4" fill="#B8693F"/>
+<text x="24" y="252" font-size="12.5" fill="#2B2724">What an order sent at each move made, in cents a share after the fee, 30 s later</text>
+<line x1="64" y1="367.0" x2="700" y2="367.0" stroke="#2B2724" stroke-width="1"/>
+<text x="56" y="371.0" font-size="11.5" fill="#6F6A63" text-anchor="end">0</text>
+<line x1="64" y1="337.0" x2="700" y2="337.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="56" y="341.0" font-size="11.5" fill="#6F6A63" text-anchor="end">8</text>
+<line x1="64" y1="307.0" x2="700" y2="307.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="56" y="311.0" font-size="11.5" fill="#6F6A63" text-anchor="end">16</text>
+<line x1="64" y1="277.0" x2="700" y2="277.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="56" y="281.0" font-size="11.5" fill="#6F6A63" text-anchor="end">24</text>
+<rect x="66.1" y="364.2" width="10.9" height="2.8" fill="#5A2E17"/>
+<rect x="81.3" y="345.7" width="10.9" height="21.3" fill="#5A2E17"/>
+<rect x="96.4" y="367.0" width="10.9" height="0.8" fill="#B8693F"/>
+<rect x="111.5" y="358.8" width="10.9" height="8.2" fill="#5A2E17"/>
+<rect x="126.7" y="345.4" width="10.9" height="21.6" fill="#5A2E17"/>
+<rect x="141.8" y="335.7" width="10.9" height="31.3" fill="#5A2E17"/>
+<rect x="157.0" y="340.0" width="10.9" height="27.0" fill="#5A2E17"/>
+<rect x="172.1" y="365.0" width="10.9" height="2.0" fill="#5A2E17"/>
+<rect x="187.3" y="345.3" width="10.9" height="21.7" fill="#5A2E17"/>
+<rect x="202.4" y="349.1" width="10.9" height="17.9" fill="#5A2E17"/>
+<rect x="217.5" y="339.6" width="10.9" height="27.4" fill="#5A2E17"/>
+<rect x="232.7" y="329.1" width="10.9" height="37.9" fill="#5A2E17"/>
+<rect x="247.8" y="362.2" width="10.9" height="4.8" fill="#5A2E17"/>
+<rect x="263.0" y="348.7" width="10.9" height="18.3" fill="#5A2E17"/>
+<rect x="278.1" y="268.7" width="10.9" height="98.3" fill="#5A2E17"/>
+<rect x="293.3" y="313.9" width="10.9" height="53.1" fill="#5A2E17"/>
+<rect x="308.4" y="361.7" width="10.9" height="5.3" fill="#5A2E17"/>
+<rect x="323.5" y="329.0" width="10.9" height="38.0" fill="#5A2E17"/>
+<rect x="338.7" y="357.4" width="10.9" height="9.6" fill="#5A2E17"/>
+<rect x="353.8" y="359.4" width="10.9" height="7.6" fill="#5A2E17"/>
+<rect x="369.0" y="350.2" width="10.9" height="16.8" fill="#5A2E17"/>
+<rect x="384.1" y="286.8" width="10.9" height="80.2" fill="#5A2E17"/>
+<rect x="399.3" y="335.2" width="10.9" height="31.8" fill="#5A2E17"/>
+<rect x="414.4" y="345.8" width="10.9" height="21.2" fill="#5A2E17"/>
+<rect x="429.5" y="344.0" width="10.9" height="23.0" fill="#5A2E17"/>
+<rect x="444.7" y="328.0" width="10.9" height="39.0" fill="#5A2E17"/>
+<rect x="459.8" y="331.9" width="10.9" height="35.1" fill="#5A2E17"/>
+<rect x="475.0" y="367.0" width="10.9" height="0.8" fill="#B8693F"/>
+<rect x="490.1" y="366.1" width="10.9" height="0.9" fill="#5A2E17"/>
+<rect x="505.3" y="365.8" width="10.9" height="1.2" fill="#5A2E17"/>
+<rect x="520.4" y="367.0" width="10.9" height="1.8" fill="#B8693F"/>
+<rect x="535.5" y="367.0" width="10.9" height="0.8" fill="#5A2E17"/>
+<rect x="550.7" y="367.0" width="10.9" height="0.8" fill="#B8693F"/>
+<rect x="565.8" y="367.0" width="10.9" height="2.0" fill="#B8693F"/>
+<rect x="581.0" y="367.0" width="10.9" height="2.1" fill="#B8693F"/>
+<rect x="596.1" y="367.0" width="10.9" height="1.2" fill="#B8693F"/>
+<rect x="611.3" y="367.0" width="10.9" height="3.8" fill="#B8693F"/>
+<rect x="626.4" y="366.0" width="10.9" height="1.0" fill="#5A2E17"/>
+<rect x="641.5" y="367.0" width="10.9" height="4.0" fill="#B8693F"/>
+<rect x="656.7" y="367.0" width="10.9" height="7.1" fill="#B8693F"/>
+<rect x="671.8" y="366.0" width="10.9" height="1.0" fill="#5A2E17"/>
+<rect x="687.0" y="359.5" width="10.9" height="7.5" fill="#5A2E17"/>
+<line x1="472.9" y1="84" x2="472.9" y2="388" stroke="#2B2724" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="478.9" y="96" font-size="11.5" fill="#2B2724">14 December: a new engine</text>
+<line x1="412.3" y1="212" x2="412.3" y2="388" stroke="#E2DCCF" stroke-width="1"/>
+<text x="71.6" y="402" font-size="11.5" fill="#6F6A63" text-anchor="start">17 Oct</text>
+<text x="404.7" y="402" font-size="11.5" fill="#6F6A63" text-anchor="end">8 Nov</text>
+<text x="419.9" y="402" font-size="11.5" fill="#6F6A63" text-anchor="start">10 Dec</text>
+<text x="692.4" y="402" font-size="11.5" fill="#6F6A63" text-anchor="end">28 Dec</text>
+<text x="700" y="420" font-size="11.5" fill="#6F6A63" text-anchor="end">a replay of recorded days; no order was sent, and nothing was recorded from 9 November to 9 December</text>
+</svg>

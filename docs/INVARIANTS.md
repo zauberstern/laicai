@@ -1442,6 +1442,77 @@ if it was not surely better on the days it was judged on.
 `test_the_agent_leaves_its_rule_only_for_a_choice_worth_the_margin`,
 `test_an_agent_that_did_not_surely_gain_gives_way_to_its_rule`
 
+**T9. A price from outside the market is shown as it was heard.** A day
+can carry another venue's price. An agent sees the last one heard before
+now, what it was a second ago and what it was when the market opened, the
+same whether the game began earlier or just now, and hearing it moves no
+order and no money. A day that carries none shows zeros there. In the slow market's task a choice reaches the book as many steps
+later as the venue held an order, and a taking order whose price has gone
+by then is not sent.
+`market`: `an_agent_sees_the_outside_price_now_a_second_ago_and_at_the_opening`,
+`a_day_that_hears_nothing_shows_zeros_and_is_the_day_it_was`,
+`what_was_heard_is_in_the_days_file_and_comes_from_its_rows` · `laicai`:
+`a_price_from_outside_goes_from_the_rows_to_what_an_agent_sees` ·
+`extensions/gym`:
+`test_a_choice_reaches_the_book_as_many_steps_later_as_the_venue_holds_it`,
+`test_a_taking_order_whose_price_is_gone_is_not_sent`,
+`test_the_rule_takes_the_side_the_outside_price_moved_to_once`,
+`test_what_is_seen_of_the_outside_price_is_what_had_been_heard`
+
+## A slow market
+
+`laicai lag` asks of recorded days whether orders sent when one market
+moved would have caught another before it answered. It sends nothing. The
+simulator does not drive it; days written by hand do, and a second program
+in Python (`scripts/lag/judge.py`) sent the same orders and ended with the
+same money to the cent on 41 recorded days.
+
+**Q1. An order knows only what had arrived.** Its price and size are the
+last quote the machine had heard, also where the venue had already changed
+it, and cutting off everything after an order was sent changes nothing in
+it. A feed that had been silent for five seconds is not a price.
+`market`: `what_is_sent_depends_on_nothing_that_came_later`,
+`nothing_is_sent_late_in_a_round_or_far_from_even`,
+`an_order_is_for_what_was_shown_and_no_more`,
+`a_feed_that_went_silent_is_not_a_price`
+
+**Q2. It buys what stood when it was matched, or nothing.** Never at a
+worse price than it was sent for, never more than was offered, and with
+the venue's fee paid. An order that bought nothing still counts as one.
+`market`: `an_order_buys_only_what_still_stood_when_it_was_matched`,
+`a_move_down_buys_the_other_share`;
+`laicai`: `a_window_is_caught_by_who_is_in_time_and_by_nobody_else`
+
+**Q3. A match that comes back moves no balance.** Its money was reserved
+and is free again. The book and the list of orders tell one story, and a
+round nobody saw the end of is neither won nor lost.
+`market`: `a_match_that_comes_back_moves_no_balance`,
+`half_the_winners_coming_back_is_every_second_one`,
+`matches_due_back_are_carried_from_day_to_day`,
+`the_book_and_the_orders_tell_one_story`,
+`a_round_nobody_saw_the_end_of_is_neither_won_nor_lost`;
+`laicai`: `matches_that_come_back_can_undo_a_window`
+
+**Q4. Luck is counted in days.** A thousand orders on one day are one
+observation, and a day given twice is refused. "Caught" is printed only if
+the gain is unlikely to be luck both by the later quotes and by how the
+rounds ended, the book ended with more money than it began with, and the
+same orders a minute late show no gain. Every delay asked about shares the
+one allowance for luck.
+`market`: `luck_is_counted_in_days_and_not_in_orders`;
+`laicai`: `a_window_is_caught_by_who_is_in_time_and_by_nobody_else`,
+`a_gain_a_share_that_lost_money_is_not_caught`,
+`a_day_counts_once_and_every_delay_asked_about_is_paid_for`
+
+**Q5. A tape that cannot have happened is refused,** at the line or the
+event where it goes wrong, and nothing is printed as a result: a feed that
+runs backwards, a quote heard before it was so, a price that is none. An
+account that has lost the ten million dollars it began with stops there and
+says when.
+`market`: `a_tape_that_cannot_have_happened_is_refused`,
+`an_account_that_lost_everything_stops_and_says_when`;
+`laicai`: `a_tape_with_a_mistake_in_it_is_refused_where_it_stands`
+
 ## Debts around loops
 
 `laicai net` keeps who owes whom among the parties of a circle and

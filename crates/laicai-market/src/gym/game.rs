@@ -15,11 +15,12 @@
 use core::convert::Infallible;
 use core::fmt;
 use core::ops::RangeInclusive;
+use std::collections::VecDeque;
 
 use laicai_book::{Account, Book, Command, Reply, Transfer, Violation, code as account};
 use laicai_core::{AccountId, CellId, Currency, Digest, InstrumentId, TransferId};
 
-use super::day::{Act, BUYERS, Day, SELLERS, TAKERS, index, waiting};
+use super::day::{Act, BUYERS, Day, Heard, Listing, SELLERS, TAKERS, index, waiting};
 use crate::orders::{Kind, Order, Side};
 use crate::venue::{Accepted, Broken, Market, Opening, Place, Refusal, Trader, Venue};
 
@@ -284,6 +285,9 @@ pub fn fields(depth: u32) -> Vec<String> {
             names.push(format!("{side}{level}_size"));
         }
     }
+    // A price from outside the market, if the day has one: the last heard,
+    // what it was a second ago, and what it was when the market opened.
+    names.extend(["heard", "heard_second", "heard_open"].map(String::from));
     names
 }
 
@@ -323,12 +327,35 @@ pub struct Game {
     last: u64,
     flow: [u64; 2],
     closed: bool,
+    heard: Heard,
+    /// When each outside price of the last second was heard, and the one
+    /// before those.
+    lately: VecDeque<(u32, u32)>,
 }
+
+/// How long ago `heard_second` is, in milliseconds.
+const SECOND: u32 = 1000;
 
 /// The prices an agent can name: from one tick to the last one below the cap.
 fn tick_range(cap: u32, tick: u32) -> RangeInclusive<u64> {
     let (cap, tick) = (u64::from(cap), u64::from(tick));
     tick..=(cap - 1) / tick * tick
+}
+
+/// The outside prices among the first `played` acts that a game starting
+/// at `start` still needs: those of its last second, and the one before.
+fn lately(listing: &Listing, played: usize, start: u32) -> VecDeque<(u32, u32)> {
+    let then = start.saturating_sub(SECOND);
+    let mut found = VecDeque::new();
+    for moved in listing.acts.iter().take(played).rev() {
+        if let Act::Heard { price } = moved.act {
+            found.push_front((moved.at, price));
+            if moved.at <= then {
+                break;
+            }
+        }
+    }
+    found
 }
 
 const fn at(side: Side) -> usize {
@@ -419,6 +446,12 @@ impl Game {
             last: 0,
             flow: [0; 2],
             closed: false,
+            heard: tape.heard,
+            lately: if tape.heard.last == 0 {
+                VecDeque::new()
+            } else {
+                lately(listing, tape.played, start.at)
+            },
             start,
         };
         // Everybody who was waiting, oldest first, so that each has the
@@ -521,6 +554,14 @@ impl Game {
             if u64::from(moved.at) >= until {
                 break;
             }
+            if let Act::Heard { price } = moved.act {
+                self.heard.hear(moved.at, listing.opens, price);
+                self.lately.push_back((moved.at, price));
+                let then = moved.at.saturating_sub(SECOND);
+                while self.lately.get(1).is_some_and(|(at, _)| *at <= then) {
+                    self.lately.pop_front();
+                }
+            }
             self.act(&moved.act)?;
             self.played += 1;
         }
@@ -564,6 +605,17 @@ impl Game {
         };
         let closes = listing.map_or(0, |l| u64::from(l.closes));
         let middle = self.middle();
+        let then = now.saturating_sub(u64::from(SECOND));
+        let before = self
+            .lately
+            .iter()
+            .rev()
+            .find(|(at, _)| u64::from(*at) <= then);
+        let heard = [
+            self.heard.last,
+            before.map_or(0, |(_, price)| *price),
+            self.heard.open,
+        ];
         for agent in &self.agents {
             let (bid, ask) = (self.waits(agent, Side::Buy), self.waits(agent, Side::Sell));
             let position = self.position(agent);
@@ -600,6 +652,7 @@ impl Game {
                     out.extend([whole(price), whole(size)]);
                 }
             }
+            out.extend(heard.map(i64::from));
         }
     }
 
@@ -720,6 +773,7 @@ impl Game {
                     self.cancel(trader, number)?;
                 }
             }
+            Act::Heard { .. } => {}
         }
         Ok(())
     }

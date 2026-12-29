@@ -200,6 +200,22 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                 &["--propose", "--show", "--demo-keys"],
             )
         },
+        "lag" => Takes {
+            repeated: &["--tape"],
+            ..takes(
+                0,
+                &[
+                    "--tape",
+                    "--after",
+                    "--move",
+                    "--round",
+                    "--most",
+                    "--taker-fee",
+                    "--reverts",
+                ],
+                &["--json"],
+            )
+        },
         _ => return None,
     })
 }

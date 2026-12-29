@@ -1,0 +1,7 @@
+{
+ "take 90-98, more than a month out": {"side": "take", "lo": 90, "hi": 98, "when": ["longer"]},
+ "rest against buyers of 2-10, more than a month out": {"side": "rest", "lo": 2, "hi": 10, "when": ["longer"]},
+ "take 90-98, more than a week out": {"side": "take", "lo": 90, "hi": 98, "when": ["month", "longer"]},
+ "rest against buyers of 2-10, more than a week out": {"side": "rest", "lo": 2, "hi": 10, "when": ["month", "longer"]},
+ "take 90-98, a week to a month out": {"side": "take", "lo": 90, "hi": 98, "when": ["month"]}
+}

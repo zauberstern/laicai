@@ -56,6 +56,7 @@ superseded by a new page, never edited into agreeing with the present.
 | [0049](0049-a-large-clearing-is-several-fair-ones.md) | A large clearing is several chains, each of whole loops |
 | [0050](0050-a-shape-is-shown-to-the-reviewer.md) | The shape a payment completes is shown to its reviewer, and to nobody else |
 | [0051](0051-one-process-writes-a-file.md) | One process writes a file, and what is not understood is refused |
-| [0052](0052-a-letter-may-round.md) | A letter may round, and a name is not a figure |
+| [0052](0052-a-lag-is-judged-by-orders.md) | A lag is judged by the orders that would have caught it, and laicai sends none |
+| [0053](0053-a-letter-may-round.md) | A letter may round, and a name is not a figure |
 
 Numbers 0024 to 0029 were never used.
