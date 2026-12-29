@@ -78,6 +78,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             (_, Some(start)) => start - 1,
             (Some(path), None) if Path::new(path).is_file() => {
                 let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
+                desk.finish(&charter, BufReader::new(file))
+                    .map_err(|e| format!("{path}: {e}"))?;
+                let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
                 done_before(&charter, BufReader::new(file), desk.book())
                     .map_err(|e| format!("{path}: {e}"))?
             }

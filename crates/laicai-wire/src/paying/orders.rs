@@ -250,7 +250,8 @@ impl Charter {
         let mut line = Fields::of("a line", read_json(line)?)?;
         if !line.has("signature") {
             return Err(
-                "orders are signed here: a line has `by`, `number`, `order` and `signature`, as                  `laicai sign-orders` writes them"
+                "orders are signed here: a line has `by`, `number`, `order` and `signature`, as \
+                 `laicai sign-orders` writes them"
                     .into(),
             );
         }

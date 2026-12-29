@@ -311,8 +311,10 @@ and never go back, and `--show` has the last one heard of each. An order whose
 number is not above that is refused, and so is one more than
 10,000,000,000,000 above it, so that no slip can use up all the numbers there
 are. No signed line is done twice, and a file can always be given again: a
-line that was done answers `"again": true`, and one that was refused for its
-signature is looked at anew. A line with a wrong signature is refused, and
+line that was done answers `"again": true`. One that was refused for its
+signature, or for a number too far ahead, is looked at anew, and may be done
+this time. An order that a crash broke off is finished before anything else in
+the file. A line with a wrong signature is refused, and
 the run goes on. A line that is no signed order at all stops it. To try it, `examples/house-signed-orders.jsonl` is the day
 from above, signed with keys that `--demo-keys` gives to everybody.
 

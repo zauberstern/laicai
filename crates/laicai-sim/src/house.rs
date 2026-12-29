@@ -394,6 +394,9 @@ impl Payday {
     /// Gives the whole file again, as `laicai pay` does with one.
     fn give_again(&mut self) {
         let file = self.file.join("\n");
+        if let Err(e) = self.desk.finish(&self.charter, file.as_bytes()) {
+            self.wrong(format!("could not finish what broke off: {e}"));
+        }
         match done_before(&self.charter, file.as_bytes(), self.desk.book()) {
             Ok(done) => {
                 let (_, stopped) = self.run(done);

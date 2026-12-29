@@ -295,6 +295,34 @@ fn a_signed_order_that_was_refused_for_an_old_key_is_done_when_its_file_comes_ag
 }
 
 #[test]
+fn an_order_that_broke_off_is_not_lost_to_a_line_that_has_become_good() {
+    let room = Room::new("displaced");
+    let first = [
+        signed(0, 1, r#"{"time": "2026-12-23 09:00"}"#),
+        signed(0, 2, &bring(4, 1, "100.00")),
+        forge_for(7, 0, 4, 40, 1, &pay(4, 1, 1, "30.00")),
+    ]
+    .join("\n");
+    let whole = format!("{first}\n{}", signed(0, 3, &bring(1, 1, "500.00")));
+    room.all_done(&first);
+    let before = room.journal().len();
+    room.all_done(&whole);
+    let journal = room.journal();
+    let mut house: Value = serde_json::from_str(HOUSE).unwrap();
+    house["parties"][3]["key"] = json!(hex::encode(key(40).verifying_key().as_bytes()));
+    std::fs::write(room.path("house"), house.to_string()).unwrap();
+    for cut in (before..=journal.len()).step_by(13) {
+        std::fs::write(room.path("journal"), &journal[..cut]).unwrap();
+        let answers = room.all_done(&whole);
+        assert_eq!(answers.len(), 4, "cut at {cut}: {answers:?}");
+        assert_eq!(answers[2]["standing"], "settled", "cut at {cut}");
+        assert_eq!(refused(&answers[3]), "", "cut at {cut}: {answers:?}");
+        let shown = room.shown().to_string();
+        assert!(shown.contains(r#""has":"530.00""#), "cut at {cut}: {shown}");
+    }
+}
+
+#[test]
 fn no_number_is_so_high_that_its_signer_can_give_no_other_order() {
     let room = Room::new("highest");
     room.all_done(&signed(0, 1, &bring(1, 1, "500.00")));

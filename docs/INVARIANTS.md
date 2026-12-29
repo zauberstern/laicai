@@ -1588,8 +1588,9 @@ it stopped. The same lines write the same journal. The file of orders that was
 done last does nothing when it is given again: the house goes on after the
 last line it wrote down as done. If other orders came since, and one of the
 lines may do more a second time because it has no key or was refused, it asks
-instead. A payment given again under its key is one
-payment, whatever file it is in. A book that does not hold this house is
+instead. Where orders are signed, only a line that was refused without being
+heard, for its signature or its number, may do something the next time. A
+payment given again under its key is one payment, whatever file it is in. A book that does not hold this house is
 refused untouched.\*
 `gate`: `a_crash_at_any_byte_leaves_a_house_that_can_go_on`,
 `a_payment_given_twice_is_one_payment`,
@@ -1647,6 +1648,7 @@ another comes.\*
 `a_signed_order_that_was_refused_is_not_done_by_whoever_kept_it`,
 `a_signed_order_that_is_in_a_file_twice_is_done_once`,
 `a_signed_order_that_was_refused_for_an_old_key_is_done_when_its_file_comes_again`,
+`an_order_that_broke_off_is_not_lost_to_a_line_that_has_become_good`,
 `no_number_is_so_high_that_its_signer_can_give_no_other_order`,
 `an_order_that_broke_off_is_done_once_more_and_only_until_another_comes`,
 `a_signed_day_that_crashed_anywhere_goes_on_with_the_same_file`,

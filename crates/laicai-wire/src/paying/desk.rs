@@ -24,6 +24,9 @@ pub struct Desk<S: Storage> {
     owed: Option<(u128, Mark)>,
     /// The signed orders that are done.
     answered: BTreeSet<Heard>,
+    /// The order a run had broken off in, with its answer, until its line
+    /// comes.
+    finished: Option<(Heard, Value)>,
 }
 
 /// The orders up to and with this one, as one digest.
@@ -220,6 +223,7 @@ impl<S: Storage> Desk<S> {
         house.check(books.book()).map_err(unsound)?;
         Ok(Desk {
             answered: House::answered(books.book()),
+            finished: None,
             house,
             books,
             owed: None,
@@ -250,6 +254,69 @@ impl<S: Storage> Desk<S> {
     pub fn rest(&mut self) -> Result<(), Failed> {
         let owed = self.owed.take();
         self.house.mark(&mut self.books, owed.as_slice(), None)
+    }
+
+    /// If the last run broke off in a signed order and it is in this file,
+    /// does it before anything else. A line further up that was refused then
+    /// may be good now, and once that is done, this one could not be done any
+    /// more. [`Desk::orders`] gives the answer when it comes to the line.
+    ///
+    /// # Errors
+    ///
+    /// Says at which line it stopped, and why.
+    pub fn finish(&mut self, charter: &Charter, orders: impl BufRead) -> Result<(), String> {
+        let Some(broken) = self.house.unfinished() else {
+            return Ok(());
+        };
+        let mut so_far = Digest::ZERO;
+        for (at, line) in (1..).zip(orders.lines()) {
+            let line = line.map_err(|e| format!("reading orders: {e}"))?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            so_far = after(so_far, &line);
+            // What is wrong with other lines is said when it is their turn.
+            let Ok(Line::Order(ask, Some(heard))) = charter.read(&line) else {
+                continue;
+            };
+            if heard == broken {
+                let (answer, done) = self
+                    .does(&ask, Some(heard), short(so_far))
+                    .map_err(|e| format!("line {at}: {e}"))?;
+                self.owed = Some(done);
+                self.finished = Some((heard, answer));
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+
+    /// Marks an order as begun and does it. The mark that it is done is for
+    /// when somebody has the answer.
+    fn does(
+        &mut self,
+        ask: &Ask,
+        heard: Option<Heard>,
+        order: u128,
+    ) -> Result<(Value, (u128, Mark)), Failed> {
+        // A time does not come back, whatever becomes of it, and neither
+        // does a signer's number.
+        let once = heard.is_some() || matches!(ask, Ask::Time(_));
+        let begun = Mark { done: false, once };
+        let marks: Vec<_> = self.owed.take().into_iter().collect();
+        let marks = [marks, vec![(order, begun)]].concat();
+        self.house.mark(&mut self.books, &marks, heard)?;
+        let answer = self.answer(ask)?;
+        // It is done, whether or not anybody gets the answer.
+        self.answered.extend(heard);
+        // What has a key happens once, but if it was refused it may still
+        // happen.
+        let was_refused = answer.get("refused").is_some();
+        let done = Mark {
+            done: true,
+            once: once || (ask.has_key() && !was_refused),
+        };
+        Ok((answer, (order, done)))
     }
 
     /// Does all orders behind line `before`. Each is marked as begun before
@@ -295,6 +362,10 @@ impl<S: Storage> Desk<S> {
                 say(&self.answer(&ask).map_err(broke)?)?;
                 continue;
             }
+            if let Some((_, answer)) = self.finished.take_if(|(of, _)| heard == Some(*of)) {
+                say(&answer)?;
+                continue;
+            }
             if heard.is_some_and(|heard| self.answered.contains(&heard)) {
                 say(&json!({ "line": at, "again": true }))?;
                 continue;
@@ -303,28 +374,9 @@ impl<S: Storage> Desk<S> {
                 say(&why)?;
                 continue;
             }
-            let order = short(so_far);
-            // A time does not come back, whatever becomes of it, and neither
-            // does a signer's number.
-            let once = heard.is_some() || matches!(ask, Ask::Time(_));
-            let begun = Mark { done: false, once };
-            let marks: Vec<_> = self.owed.take().into_iter().collect();
-            let marks = [marks, vec![(order, begun)]].concat();
-            self.house
-                .mark(&mut self.books, &marks, heard)
-                .map_err(broke)?;
-            let answer = self.answer(&ask).map_err(broke)?;
-            // It is done, whether or not anybody gets the answer.
-            self.answered.extend(heard);
+            let (answer, done) = self.does(&ask, heard, short(so_far)).map_err(broke)?;
             say(&answer)?;
-            // What has a key happens once, but if it was refused it may
-            // still happen.
-            let was_refused = answer.get("refused").is_some();
-            let done = Mark {
-                done: true,
-                once: once || (ask.has_key() && !was_refused),
-            };
-            self.owed = Some((order, done));
+            self.owed = Some(done);
         }
         Ok(())
     }

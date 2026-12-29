@@ -142,7 +142,8 @@ usage:
                where the house file has keys, every order has to be signed
   laicai sign-orders --house <file> --by <party | house> --number <first> [--orders <file>]
                orders in, signed ones out, one to a line; the numbers of a signer only rise
-  laicai order-key                   the public half of the key that signs them
+  laicai order-key [--by <party | house>]
+               the public half of the key that signs them; `--by` is for the demo's keys
   laicai verify-balance <statement> --notary <hex public key>
   laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
                [--steps <n>] [--figures | --timed <n>]
