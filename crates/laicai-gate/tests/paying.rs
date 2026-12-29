@@ -882,3 +882,65 @@ fn a_priority_changed_any_number_of_times_is_the_last_one() {
     assert!(done.is_ok());
     assert_eq!(desk.standing(1, 1), Some(Cancelled));
 }
+
+/// The same money there and back again in two instants is money used, and
+/// in one it would not be.
+#[test]
+fn money_that_goes_and_comes_back_was_used() {
+    let mut desk = Desk::open(2);
+    desk.bring(1, 1, 100);
+    assert_eq!(desk.pay(&eur(1, 1, 2, 100)).0, Settled);
+    assert_eq!(desk.pay(&eur(2, 1, 1, 100)).0, Settled);
+    let day = &figures(desk.books.book(), &desk.house, DAY)[&EUR];
+    assert_eq!((day.used, day.moved), (100, 200));
+}
+
+#[test]
+fn what_makes_no_sense_is_refused_and_what_is_said_twice_is_done_once() {
+    let mut desk = Desk::open(2);
+    let trade = |amount| Order {
+        against: Some(Sum { asset: USD, amount }),
+        ..eur(1, 1, 2, 100)
+    };
+    assert_eq!(desk.give(&trade(0)), Err(Refusal::Nothing));
+    let too_late = Order {
+        from: 1 << 27,
+        ..eur(1, 1, 2, 100)
+    };
+    assert_eq!(desk.give(&too_late), Err(Refusal::TooMuch));
+    desk.pay(&eur(1, 1, 2, 100));
+    let changed = desk.house.change(&mut desk.books, name(1, 1), 10).unwrap();
+    assert_eq!(changed, Err(Refusal::Priority(10)));
+
+    let at = |desk: &Desk| desk.books.book().clock();
+    let before = at(&desk);
+    let same = desk.house.change(&mut desk.books, name(1, 1), 5).unwrap();
+    assert_eq!((same, at(&desk)), (Ok(Effects::default()), before));
+    let back = desk.house.readmit(&mut desk.books, 1).unwrap();
+    assert_eq!((back, at(&desk)), (Ok(Effects::default()), before));
+    let gone = desk.house.suspend(&mut desk.books, 2).unwrap().unwrap();
+    assert_eq!(gone.let_go, [name(1, 1)]);
+    let after = at(&desk);
+    let again = desk.house.suspend(&mut desk.books, 2).unwrap();
+    assert_eq!((again, at(&desk)), (Ok(Effects::default()), after));
+}
+
+/// Urgent payments may use what is kept, so nobody is asked for it again.
+#[test]
+fn what_is_kept_is_only_asked_for_where_it_is_kept() {
+    let mut desk = Desk::open(2);
+    desk.bring(1, 1, 30);
+    let kept = Sum {
+        asset: EUR,
+        amount: 20,
+    };
+    desk.house.keep(&mut desk.books, 1, kept).unwrap().unwrap();
+    desk.pay(&Order {
+        priority: 0,
+        ..eur(1, 1, 2, 100)
+    });
+    let needs = |desk: &Desk| desk.house.needs(desk.books.book()).bring[0].1;
+    assert_eq!(needs(&desk), 70);
+    desk.pay(&eur(1, 2, 2, 1));
+    assert_eq!(needs(&desk), 91);
+}

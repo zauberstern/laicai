@@ -724,3 +724,38 @@ fn the_journal_passes_the_checker_and_holds_the_same_state() {
     let state = show(&dir)["state"].as_str().unwrap().to_owned();
     assert!(said.contains(&state), "{said}");
 }
+
+#[test]
+fn figures_and_what_waits_are_read_back_from_the_journal() {
+    let dir = room("figures");
+    // Lines with nothing on them are no orders.
+    let orders = format!(
+        "\n{NINE}\n\n{}\n{}\n{}\n",
+        r#"{"bring": {"party": 1, "key": 1, "asset": "EUR", "amount": "9.00"}}"#,
+        r#"{"pay": {"party": 1, "key": 1, "to": 2, "asset": "EUR", "amount": "9.00"}}"#,
+        r#"{"pay": {"party": 1, "key": 2, "to": 2, "asset": "EUR", "amount": "1.00", "from": "2026-12-23 15:00", "till": "2026-12-23 16:00"}}"#,
+    );
+    assert_eq!(pay(&dir, &orders).len(), 4);
+    let state = show(&dir)["state"].clone();
+    let needs = pay(&dir, &format!("{orders}{}", r#"{"needs": true}"#));
+    assert_eq!(needs[4], json!({ "bring": [], "held": [[1, 2]] }));
+    assert_eq!(show(&dir)["state"], state, "a question changes nothing");
+
+    let (figures, failed) = pay_in(HOUSE, &dir, "", &["--figures"]);
+    assert_eq!(failed, None);
+    let euros = figures.iter().find(|f| f["asset"] == "EUR").unwrap();
+    assert_eq!(euros["day"], "2026-12-23");
+    assert_eq!(
+        (&euros["value"], &euros["settled"]),
+        (&json!("9.00"), &json!(1))
+    );
+    let shown = show(&dir);
+    let parties = shown["parties"].as_array().unwrap();
+    let waiting: Vec<&Value> = parties
+        .iter()
+        .flat_map(|p| p["waiting"].as_array().unwrap())
+        .collect();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0]["from"], "2026-12-23 15:00:00");
+    assert_eq!(waiting[0]["till"], "2026-12-23 16:00:00");
+}

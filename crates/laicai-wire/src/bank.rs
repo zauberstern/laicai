@@ -696,6 +696,9 @@ mod tests {
             "{declared}<Msg><Document{opens}</Document><Draft><BkToCstmrStmt>{inner}</Draft></Msg>"
         );
         assert!(read(&beside).unwrap_err().contains("not a statement"));
+        let document = ISO.split_once("<Document").unwrap().1;
+        let twice = format!("{declared}<Msg><Document{document}<Document{document}</Msg>");
+        assert!(read(&twice).unwrap_err().contains("more than one message"));
         let days = ISO.replacen(closing, &format!("{closing}</Cd></CdOrPrtry></Tp><Amt Ccy=\"USD\">1</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-22</Dt></Dt></Bal>{closing}"), 1);
         assert!(
             read(&days).unwrap_err().contains("different days"),

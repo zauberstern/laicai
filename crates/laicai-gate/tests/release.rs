@@ -141,6 +141,25 @@ fn an_answer_that_could_go_further_or_cannot_be_done_is_seen_for_it() {
     );
 }
 
+/// There is money for it, and still more would go to one party than may.
+#[test]
+fn an_answer_that_goes_over_a_limit_is_seen_for_it() {
+    let mut question = ask(&[queue(50), queue(0)], &[pays(0, 1, 10), pays(1, 0, 4)]);
+    question.pairs = vec![Pair {
+        from: 0,
+        to: 1,
+        room: 5,
+    }];
+    let both = Release {
+        settles: vec![true, true],
+        taken_out: vec![],
+    };
+    assert_eq!(verify(&question, &both), Err(Fault::Short(0)));
+    // What comes back makes room.
+    question.pairs[0].room = 6;
+    assert_eq!(verify(&question, &both), Ok(2));
+}
+
 #[test]
 fn a_question_that_makes_no_sense_is_refused() {
     let refused = |q: &Question| release(q).unwrap_err();

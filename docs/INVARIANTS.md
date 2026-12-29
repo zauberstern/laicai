@@ -1552,6 +1552,7 @@ further is refused.
 `nothing_that_works_goes_further_down_any_queue`,
 `a_changed_proof_never_passes_a_wrong_answer`,
 `an_answer_that_could_go_further_or_cannot_be_done_is_seen_for_it`,
+`an_answer_that_goes_over_a_limit_is_seen_for_it`,
 `payments_that_wait_for_each_other_settle_together_with_no_money`
 
 **H3. Both halves of a trade settle in one instant, or neither does.**
