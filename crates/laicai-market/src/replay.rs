@@ -187,6 +187,7 @@ pub struct Replay {
     ruined: bool,
     fees: u128,
     funding: i128,
+    unpaid: u128,
     traded: u128,
 }
 
@@ -218,6 +219,7 @@ impl Replay {
             ruined: false,
             fees: 0,
             funding: 0,
+            unpaid: 0,
             traded: 0,
         };
         replay.submit(Command::CreateAccounts { now: 1, accounts });
@@ -241,6 +243,13 @@ impl Replay {
     #[must_use]
     pub fn funding(&self) -> i128 {
         self.funding
+    }
+
+    /// Losses, funding and fees the account had nothing left to pay with.
+    /// They are in no booking: a venue that asks for them is owed this much.
+    #[must_use]
+    pub fn unpaid(&self) -> u128 {
+        self.unpaid
     }
 
     /// The value of everything traded so far.
@@ -410,8 +419,8 @@ impl Replay {
 
     /// Gives the margin back and books the day's gains, then its losses, then
     /// the fee, so that a loss a gain pays for is never refused. An account
-    /// cannot lose more than it has; what is missing is the venue's. Returns
-    /// what is left, below zero if something was missing.
+    /// cannot lose more than it has; what is missing is counted as unpaid.
+    /// Returns what is left, below zero if something was missing.
     fn settle(&mut self, moves: &[(u16, i128)], fee: u128) -> i128 {
         let mut chain: Vec<Transfer> = self.free().into_iter().collect();
         let mut left = i128::from(self.equity());
@@ -439,6 +448,7 @@ impl Replay {
                 chain.push(t.with_code(*code));
             }
         }
+        self.unpaid += missing.unsigned_abs();
         self.book_all(chain);
         left - missing
     }

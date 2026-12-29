@@ -1,8 +1,8 @@
 """Three other programs given the same closes and wanted weights as laicai, for winner.py.
 
 Each returns how long it took, what the account ended with, the least it was
-worth, nothing, and its curve. Funding is left out: two of them have no place
-for it. Ten basis points a side for everybody.
+worth, nothing, and its curve. They are used as they come, so funding is left
+out; rival_times.py teaches it to them. Ten basis points a side for everybody.
 """
 import time, numpy as np, pandas as pd
 FEE, PURSE = .001, 1e4

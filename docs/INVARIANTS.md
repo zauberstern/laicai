@@ -1519,7 +1519,8 @@ of a dollar. Its commands, written to a journal, give the same book again.
 
 **S2. An account that cannot hold its margin is closed, and stays closed.**
 The margin is a reservation, and it is the book that has no room for it. No
-balance goes below nothing, and no later day brings the money back.
+balance goes below nothing, and no later day brings the money back. What was
+lost beyond what the account had is in no booking, and is said: `unpaid`.
 `market`: `an_account_that_lost_everything_does_not_come_back`,
 `the_book_has_the_last_word_on_the_margin`,
 `trading_does_not_get_round_the_margin_of_what_was_held`,

@@ -118,7 +118,7 @@ fn print(args: &[String], replay: &Replay, days: &[Closed]) -> std::io::Result<(
             out,
             "{}",
             json!({ "began": first, "ended": last, "fees": replay.fees().to_string(), "funding": replay.funding().to_string(),
-                "traded": replay.traded().to_string(), "weeks": n, "weeks_up": up, "as_good": as_good, "of_ways": ways, "ruined": ruined })
+                "traded": replay.traded().to_string(), "unpaid": replay.unpaid().to_string(), "weeks": n, "weeks_up": up, "as_good": as_good, "of_ways": ways, "ruined": ruined })
         );
     }
     let mut years: BTreeMap<u32, (u64, u64)> = BTreeMap::new();
@@ -164,10 +164,17 @@ fn print(args: &[String], replay: &Replay, days: &[Closed]) -> std::io::Result<(
     )?;
     writeln!(out)?;
     match ruined {
-        Some(day) => writeln!(
-            out,
-            "ruined: on {day} the margin was not there, and the account was closed"
-        ),
+        Some(day) => {
+            writeln!(
+                out,
+                "ruined: on {day} the margin was not there, and the account was closed"
+            )?;
+            if replay.unpaid() > 0 {
+                let unpaid = dollars(replay.unpaid().cast_signed());
+                writeln!(out, "unpaid: {unpaid} more was lost than the account had")?;
+            }
+            Ok(())
+        }
         None => writeln!(out, "survived: the margin was there every day"),
     }
 }

@@ -2238,9 +2238,9 @@ every gain, fee and funding payment is a booking. Funding passes
 between those who own a contract and those who are short of it, and this
 rule was paid more than it paid: a quarter of what its days add up to.
 Leave it out and the seven accounts end with 3.8 to 22 times what they began
-with, not 13 to 62. Three open programs were given the same closes and
-weights without it, because two of them have no place for it. ([A fourth
-was given it](#beside-four-other-programs), and agrees.)
+with, not 13 to 62. Three open programs were given the same closes and weights as they come,
+which is without it. ([Taught to count it](#beside-four-other-programs),
+they agree with laicai there too.)
 
 | Sundays, 10,000 dollars to begin with | Funding counted | Without |
 |---|---:|---:|
@@ -2262,6 +2262,11 @@ stay above nothing up to 4 times and end below it at 5. In laicai the margin
 can be set to nought, and an account with nothing left is closed all the same.
 While the accounts live, laicai and vectorbt agree within 0.04%.
 
+Two of the 21 lost more than they had, both on Mondays: 409,794 dollars more
+at 2 times and 746,837 at 3. laicai's book ends at nothing there, because an
+account cannot pay what it has not got, and `replay` says the rest as
+`unpaid`. A venue may ask for it.
+
 A closed account is not always an empty one. The margin is asked for at the
 close of each day, and what is left after the sale is kept. With `--worst`,
 at the worst moment of each day and everything against the account at once,
@@ -2280,42 +2285,60 @@ one that checks.
 
 ### Beside four other programs
 
-![The same strategy in five programs. Ten thousand dollars became 219,113 in laicai and 219,112 in NautilusTrader with funding, and 56,486 to 56,512 in vectorbt, bt and backtrader without. laicai closes an account when the margin is gone and none was seen below nothing. It took 0.13 seconds for one account, vectorbt 0.15, bt 0.59, NautilusTrader 10.70 and backtrader 17.80. NautilusTrader and backtrader send live orders, laicai does not.](bench/strategies-rivals.svg)
+![The same strategy in five programs. With funding, ten thousand dollars became 219,113 in laicai, 219,112 in NautilusTrader, 219,114 in vectorbt and backtrader and 219,002 in bt. laicai has funding and the closing of an account built in, NautilusTrader in its newer engine, and the other three needed our add-ons for funding. Only laicai was found to have a journal that refuses a flipped bit. One account took vectorbt 0.09 seconds once compiled, laicai 0.13, bt 1.21, NautilusTrader 5.74 and backtrader 6.46. NautilusTrader and backtrader send live orders, laicai does not.](bench/strategies-rivals.svg)
 
-**NautilusTrader is the one to beat,** because it can do most of this too. Its
-standard engine has no funding of its own, so we wrote the module that pays
-it. On the Sunday account it ends with 219,112.35 dollars and laicai with
-219,112.51. A program written by other people, with another way of keeping an
-account, says the same to 16 cents.
+**Five programs, one answer.** None of the other four counts this funding in
+the engine we timed, and each can be taught to in a few lines, which we wrote
+(`rival_times.py`, `rival_nautilus.py`). Then all of them say what laicai says:
 
-Its newer engine settles funding and closes accounts itself, if told to. It
-was given 2026 alone, on seven weekdays at seven levels of borrowing, with the
-same margin of 5%. Of 49 accounts both programs kept 26 and both closed 21; two
-more were closed by NautilusTrader only. Of the 26, 23 are never more than 4
-cents apart, two 12 and 31 dollars, and one 31,735: there NautilusTrader sold
-most of the account on the worst day and went on. It hears a day's closes one
-coin after another and laicai all at once, so neither is wrong. Three of its
-accounts ended the day below nothing. In laicai none can.
+| Sunday account, funding counted | Ends with, dollars | One account | 100 accounts, no funding |
+|---|---:|---:|---:|
+| **laicai** `replay` | **219,112.51** | 0.13 s | **12.0 s** |
+| vectorbt 1.2.3, our order function, compiled | 219,113.87 | **0.09 s** | 14.3 s |
+| bt 1.4.1, funding as coupons | 219,002.07 | 1.21 s | |
+| NautilusTrader 1.231, standard engine, our module | 219,112.35 | 5.74 s | |
+| backtrader 1.9.78, funding as added cash | 219,113.87 | 6.46 s | |
 
-| Time | One account | 200 accounts, one core's work |
-|---|---:|---:|
-| **laicai** `replay`, funding counted | **0.13 s** | **26 s** |
-| vectorbt 1.2.3, its faster engine | 0.15 s | 37 s |
-| bt | 0.59 s | |
-| NautilusTrader 1.231, standard engine | 10.7 s | |
-| backtrader | 17.8 s | |
+**vectorbt is the quicker one on a single account,** once it has compiled for
+5 seconds. laicai is a whole process that reads its tape as text, and the
+others start from arrays or objects in memory. Its tape here holds the prices of
+the coins that are held; given all 200 or so of a day it takes 0.22 s. A hundred
+accounts one after another are close to a tie: 12.0 s against 14.3 for
+vectorbt's ready-made Rust engine and 18.5 at best for its Numba one. Beside
+the other three laicai is 9 to 50 times as fast.
 
-laicai is a whole process that reads its tape as text, the others start from
-arrays or objects in memory. **Where laicai loses:** its tape here holds the
-prices of the coins that are held. Given all 200 or so coins of a day it takes
-0.22 s, and vectorbt is ahead. NautilusTrader and backtrader send live orders,
-fill them inside the day and know many more kinds of them. vectorbt draws and
-compares. `laicai replay` does none of that.
+**What laicai has that had to be added, or was not there:**
+
+- *Funding.* It is a column of the tape, and each payment is a booking. Only
+  NautilusTrader's newer engine has it too.
+- *A margin that cannot be forgotten.* laicai closes an account that cannot
+  hold it, always, and says what was lost beyond it. NautilusTrader's newer
+  engine does if told to. The other three carry on: vectorbt's curve does show
+  an account below nothing, and no warning comes with it.
+- *A record that can be checked.* `laicai check-journal` refuses a journal
+  with one bit flipped. We found nothing like it in the other four.
+
+**What they have that laicai has not.** NautilusTrader and backtrader send live
+orders, fill them inside the day and know many more kinds of them. vectorbt
+draws and compares. `laicai replay` does none of that.
+
+**NautilusTrader comes closest.** Its newer engine was given 2026 alone, on
+seven weekdays at seven levels of borrowing, with the same margin of 5%. Of 49
+accounts both programs kept 26 and both closed 21; two more were closed by
+NautilusTrader only. Of the 26, 23 are never more than 4 cents apart, two 12
+and 31 dollars, and one 31,735: there NautilusTrader sold most of the account
+on the worst day and went on. Of the 21, 7 were closed on different days, and
+what is left differs widely, because it sells coin after coin where laicai
+sells all at once, and our strategy there buys again a week later where laicai
+has stopped. On Thursdays at 4 times it so ended with 370,559 dollars and laicai
+with 8,736. Neither is wrong; they are two ways to go on from the same
+trouble.
 
 **Not every rival was run.** QuantConnect's LEAN has models for funding on
 crypto futures and for margin calls, and Freqtrade keeps each position's margin
 apart, by its documents, so it could not hold this as one account. Neither was
-tried. What is shown is that laicai is ahead of these four on this job.
+tried. So this does not say that laicai is ahead of everything, or of these
+four in everything.
 
 ### What laicai decided
 

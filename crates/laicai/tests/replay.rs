@@ -52,6 +52,13 @@ fn it_says_whether_the_account_lived() {
         (&last["ruined"], &last["ended"]),
         (&20_260_101.into(), &0.into())
     );
+    // Of a million: a thousand to sell, four million lost, five thousand to
+    // buy back.
+    assert_eq!(last["unpaid"], "3006000000000");
+    let out = laicai(&["replay", "--tape", &wild]);
+    let said = String::from_utf8(out.stdout).unwrap();
+    let owed = "unpaid: 3006000.00 USD more was lost than the account had\n";
+    assert!(said.ends_with(owed), "{said}");
 }
 
 #[test]

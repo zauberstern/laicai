@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rule 08 in NautilusTrader 1.231, the one open engine we could run here that can do funding and liquidation.
+"""Rule 08 in NautilusTrader 1.231, whose newer engine does funding and liquidation by itself.
 
     rival_nautilus.py DATA LAICAI WORKDIR OUT standard     the Sunday account, 2023 to 2026, in its standard engine
     rival_nautilus.py DATA LAICAI WORKDIR OUT newer        2026 on every weekday at 1 to 5 times, in its newer one
@@ -10,7 +10,7 @@ itself, at the same 5% margin; its time grows so fast with the days that it was
 given 2026 alone. Both hear a day's closes one coin after another, and only of
 coins that are held or wanted.
 """
-import json, multiprocessing as mp, sys, time, pandas as pd, winner as w
+import json, multiprocessing as mp, sys, time, pandas as pd, winner as w; pd.set_option("future.infer_string", False)   # twice as fast in its trade recorder
 from decimal import Decimal
 import nautilus_trader.core.nautilus_pyo3 as p
 from nautilus_trader.backtest.engine import BacktestEngine, BacktestEngineConfig

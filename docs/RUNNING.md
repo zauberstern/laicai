@@ -300,7 +300,9 @@ ended, so repeat the last price on a day it only rested. `--fee` is fee and
 slippage and `--margin` what has to be held against positions, both in
 millionths of their value; 1000 and 50000 unless you say otherwise.
 
-The last line says `survived` or `ruined`. The margin is asked for at every
+The end says `survived` or `ruined`. An account cannot pay more than it has,
+so what it lost beyond that is not in its book: `unpaid` says how much, and a
+venue may ask for it. The margin is asked for at every
 close, and with `--worst` also at the worst moment of every day, with
 everything against the account at once. That is harsher than any real day, and
 an account that lives through it is safe from that at least. `--json` gives

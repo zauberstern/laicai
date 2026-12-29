@@ -194,4 +194,11 @@ Failing means not shown and does not mean worthless.
 10. **Four other programs were then given rule 08** (`rival_nautilus.py`,
    `rival_times.py`). None of this was written down before. The programs are
    NautilusTrader, vectorbt, bt and backtrader. All 49 accounts of 2026 are in
-   `rivals-2026.json`, also where the two disagree.
+   `rivals-2026.json`, also where the two disagree. A review found the first
+   comparison unfair: it said that only NautilusTrader could count funding, and
+   timed two of the others in slow setups. All four count it now, in the
+   quickest setup we found, and the claim that laicai was ahead of all of them
+   on speed went: vectorbt is. The same review found that laicai closed an
+   account at nothing without saying what it still owed. It says so now, and
+   `unpaid` in `winner-leverage.json` was added from a second run in which
+   nothing else moved.

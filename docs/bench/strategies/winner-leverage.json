@@ -5,7 +5,8 @@
 "program": "laicai",
 "ended": 59.9524957357,
 "least": 0.7943575525,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Monday",
@@ -13,7 +14,8 @@
 "program": "laicai, no funding",
 "ended": 22.3603553437,
 "least": 0.7843064716,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Monday",
@@ -29,7 +31,8 @@
 "program": "laicai",
 "ended": 177.8771878725,
 "least": 0.6982773966,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Monday",
@@ -37,7 +40,8 @@
 "program": "laicai, no funding",
 "ended": 49.1694498325,
 "least": 0.6846038099,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Monday",
@@ -53,7 +57,8 @@
 "program": "laicai",
 "ended": 0.0,
 "least": 0.0,
-"ruined": 20260614
+"ruined": 20260614,
+"unpaid": 40.9794229397
 },
 {
 "weekday": "Monday",
@@ -61,7 +66,8 @@
 "program": "laicai, no funding",
 "ended": 10.4988425352,
 "least": 0.5910269591,
-"ruined": 20260614
+"ruined": 20260614,
+"unpaid": 0.0
 },
 {
 "weekday": "Monday",
@@ -77,7 +83,8 @@
 "program": "laicai",
 "ended": 281.29370157,
 "least": 0.5223796619,
-"ruined": 20260613
+"ruined": 20260613,
+"unpaid": 0.0
 },
 {
 "weekday": "Monday",
@@ -85,7 +92,8 @@
 "program": "laicai, no funding",
 "ended": 28.4465193639,
 "least": 0.5039894209,
-"ruined": 20260613
+"ruined": 20260613,
+"unpaid": 0.0
 },
 {
 "weekday": "Monday",
@@ -101,7 +109,8 @@
 "program": "laicai",
 "ended": 0.0,
 "least": 0.0,
-"ruined": 20260613
+"ruined": 20260613,
+"unpaid": 74.6837036013
 },
 {
 "weekday": "Monday",
@@ -109,7 +118,8 @@
 "program": "laicai, no funding",
 "ended": 0.0,
 "least": 0.0,
-"ruined": 20260613
+"ruined": 20260613,
+"unpaid": 1.1301049251
 },
 {
 "weekday": "Monday",
@@ -125,7 +135,8 @@
 "program": "laicai",
 "ended": 1.2175374445,
 "least": 0.3048852284,
-"ruined": 20231225
+"ruined": 20231225,
+"unpaid": 0.0
 },
 {
 "weekday": "Monday",
@@ -133,7 +144,8 @@
 "program": "laicai, no funding",
 "ended": 0.4019934613,
 "least": 0.2847384709,
-"ruined": 20231225
+"ruined": 20231225,
+"unpaid": 0.0
 },
 {
 "weekday": "Monday",
@@ -149,7 +161,8 @@
 "program": "laicai",
 "ended": 0.3934560166,
 "least": 0.3934560166,
-"ruined": 20230108
+"ruined": 20230108,
+"unpaid": 0.0
 },
 {
 "weekday": "Monday",
@@ -157,7 +170,8 @@
 "program": "laicai, no funding",
 "ended": 0.3682004969,
 "least": 0.3682004969,
-"ruined": 20230108
+"ruined": 20230108,
+"unpaid": 0.0
 },
 {
 "weekday": "Monday",
@@ -173,7 +187,8 @@
 "program": "laicai",
 "ended": 12.7536741306,
 "least": 0.6738638798,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -181,7 +196,8 @@
 "program": "laicai, no funding",
 "ended": 3.8082320195,
 "least": 0.4714670478,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -197,7 +213,8 @@
 "program": "laicai",
 "ended": 24.2368215419,
 "least": 0.4872082804,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -205,7 +222,8 @@
 "program": "laicai, no funding",
 "ended": 4.2469615178,
 "least": 0.2860518347,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -221,7 +239,8 @@
 "program": "laicai",
 "ended": 32.6048521152,
 "least": 0.3217473475,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -229,7 +248,8 @@
 "program": "laicai, no funding",
 "ended": 3.4443814857,
 "least": 0.1586321731,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -245,7 +265,8 @@
 "program": "laicai",
 "ended": 31.5390025738,
 "least": 0.1927202761,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -253,7 +274,8 @@
 "program": "laicai, no funding",
 "ended": 2.052169789,
 "least": 0.0797586518,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -269,7 +291,8 @@
 "program": "laicai",
 "ended": 4.7208667717,
 "least": 0.1037132382,
-"ruined": 20260614
+"ruined": 20260614,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -277,7 +300,8 @@
 "program": "laicai, no funding",
 "ended": 0.3499267315,
 "least": 0.0359645576,
-"ruined": 20260614
+"ruined": 20260614,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -293,7 +317,8 @@
 "program": "laicai",
 "ended": 0.4233371141,
 "least": 0.4233371141,
-"ruined": 20230110
+"ruined": 20230110,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -301,7 +326,8 @@
 "program": "laicai, no funding",
 "ended": 0.4080444024,
 "least": 0.4080444024,
-"ruined": 20230110
+"ruined": 20230110,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -317,7 +343,8 @@
 "program": "laicai",
 "ended": 0.3624470346,
 "least": 0.3624470346,
-"ruined": 20230108
+"ruined": 20230108,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -325,7 +352,8 @@
 "program": "laicai, no funding",
 "ended": 0.339816811,
 "least": 0.339816811,
-"ruined": 20230108
+"ruined": 20230108,
+"unpaid": 0.0
 },
 {
 "weekday": "Tuesday",
@@ -341,7 +369,8 @@
 "program": "laicai",
 "ended": 27.7031229771,
 "least": 0.7869575825,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -349,7 +378,8 @@
 "program": "laicai, no funding",
 "ended": 9.8431154947,
 "least": 0.7830700858,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -365,7 +395,8 @@
 "program": "laicai",
 "ended": 84.4122496472,
 "least": 0.6764642715,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -373,7 +404,8 @@
 "program": "laicai, no funding",
 "ended": 18.3930820364,
 "least": 0.6713718617,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -389,7 +421,8 @@
 "program": "laicai",
 "ended": 183.6163530062,
 "least": 0.564967869,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -397,7 +430,8 @@
 "program": "laicai, no funding",
 "ended": 24.6907063443,
 "least": 0.5591719197,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -413,7 +447,8 @@
 "program": "laicai",
 "ended": 69.7122316067,
 "least": 0.4537643612,
-"ruined": 20260614
+"ruined": 20260614,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -421,7 +456,8 @@
 "program": "laicai, no funding",
 "ended": 11.6290334852,
 "least": 0.4477581804,
-"ruined": 20260614
+"ruined": 20260614,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -437,7 +473,8 @@
 "program": "laicai",
 "ended": 277.6016290618,
 "least": 0.3441598269,
-"ruined": 20260613
+"ruined": 20260613,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -445,7 +482,8 @@
 "program": "laicai, no funding",
 "ended": 16.3928895125,
 "least": 0.3384171015,
-"ruined": 20260613
+"ruined": 20260613,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -461,7 +499,8 @@
 "program": "laicai",
 "ended": 0.1271176586,
 "least": 0.1271176586,
-"ruined": 20230207
+"ruined": 20230207,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -469,7 +508,8 @@
 "program": "laicai, no funding",
 "ended": 0.123321579,
 "least": 0.123321579,
-"ruined": 20230207
+"ruined": 20230207,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -485,7 +525,8 @@
 "program": "laicai",
 "ended": 0.3514413135,
 "least": 0.3514413135,
-"ruined": 20230108
+"ruined": 20230108,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -493,7 +534,8 @@
 "program": "laicai, no funding",
 "ended": 0.3450908879,
 "least": 0.3450908879,
-"ruined": 20230108
+"ruined": 20230108,
+"unpaid": 0.0
 },
 {
 "weekday": "Wednesday",
@@ -509,7 +551,8 @@
 "program": "laicai",
 "ended": 62.2326789453,
 "least": 0.8629785591,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -517,7 +560,8 @@
 "program": "laicai, no funding",
 "ended": 18.9739369267,
 "least": 0.8597751402,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -533,7 +577,8 @@
 "program": "laicai",
 "ended": 303.6439857912,
 "least": 0.7770713267,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -541,7 +586,8 @@
 "program": "laicai, no funding",
 "ended": 52.4829677862,
 "least": 0.7728505225,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -557,7 +603,8 @@
 "program": "laicai",
 "ended": 1127.4716022302,
 "least": 0.6813025092,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -565,7 +612,8 @@
 "program": "laicai, no funding",
 "ended": 111.0347483394,
 "least": 0.676468296,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -581,7 +629,8 @@
 "program": "laicai",
 "ended": 3240.6773897542,
 "least": 0.5771178088,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -589,7 +638,8 @@
 "program": "laicai, no funding",
 "ended": 181.1381260694,
 "least": 0.5720746995,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -605,7 +655,8 @@
 "program": "laicai",
 "ended": 7265.6562529699,
 "least": 0.4660545828,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -613,7 +664,8 @@
 "program": "laicai, no funding",
 "ended": 227.3199532547,
 "least": 0.4611971164,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -629,7 +681,8 @@
 "program": "laicai",
 "ended": 0.2192373492,
 "least": 0.2192373492,
-"ruined": 20230207
+"ruined": 20230207,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -637,7 +690,8 @@
 "program": "laicai, no funding",
 "ended": 0.2159681056,
 "least": 0.2159681056,
-"ruined": 20230207
+"ruined": 20230207,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -653,7 +707,8 @@
 "program": "laicai",
 "ended": 0.4297298201,
 "least": 0.4297298201,
-"ruined": 20230110
+"ruined": 20230110,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -661,7 +716,8 @@
 "program": "laicai, no funding",
 "ended": 0.4314320869,
 "least": 0.4314320869,
-"ruined": 20230110
+"ruined": 20230110,
+"unpaid": 0.0
 },
 {
 "weekday": "Thursday",
@@ -677,7 +733,8 @@
 "program": "laicai",
 "ended": 18.296118695,
 "least": 0.8897254488,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -685,7 +742,8 @@
 "program": "laicai, no funding",
 "ended": 3.8899906518,
 "least": 0.8732931129,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -701,7 +759,8 @@
 "program": "laicai",
 "ended": 47.4089596083,
 "least": 0.8263775683,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -709,7 +768,8 @@
 "program": "laicai, no funding",
 "ended": 5.0012029095,
 "least": 0.7417817241,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -725,7 +785,8 @@
 "program": "laicai",
 "ended": 91.1886719769,
 "least": 0.7589616302,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -733,7 +794,8 @@
 "program": "laicai, no funding",
 "ended": 4.9005216218,
 "least": 0.5803715807,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -749,7 +811,8 @@
 "program": "laicai",
 "ended": 131.0142208712,
 "least": 0.6822444515,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -757,7 +820,8 @@
 "program": "laicai, no funding",
 "ended": 3.6502702232,
 "least": 0.4213795245,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -773,7 +837,8 @@
 "program": "laicai",
 "ended": 83.8800181464,
 "least": 0.5782120195,
-"ruined": 20260618
+"ruined": 20260618,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -781,7 +846,8 @@
 "program": "laicai, no funding",
 "ended": 2.0410898092,
 "least": 0.2830188626,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -797,7 +863,8 @@
 "program": "laicai",
 "ended": 0.3185053042,
 "least": 0.3185053042,
-"ruined": 20230207
+"ruined": 20230207,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -805,7 +872,8 @@
 "program": "laicai, no funding",
 "ended": 0.2964042426,
 "least": 0.2964042426,
-"ruined": 20230207
+"ruined": 20230207,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -821,7 +889,8 @@
 "program": "laicai",
 "ended": 0.0197320788,
 "least": 0.0197320788,
-"ruined": 20230207
+"ruined": 20230207,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -829,7 +898,8 @@
 "program": "laicai, no funding",
 "ended": 0.0184235892,
 "least": 0.0184235892,
-"ruined": 20230207
+"ruined": 20230207,
+"unpaid": 0.0
 },
 {
 "weekday": "Friday",
@@ -845,7 +915,8 @@
 "program": "laicai",
 "ended": 29.7049442535,
 "least": 0.9162976613,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -853,7 +924,8 @@
 "program": "laicai, no funding",
 "ended": 8.7290623025,
 "least": 0.8993455179,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -869,7 +941,8 @@
 "program": "laicai",
 "ended": 105.4628965278,
 "least": 0.8645266055,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -877,7 +950,8 @@
 "program": "laicai, no funding",
 "ended": 17.4029312586,
 "least": 0.8402948473,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -893,7 +967,8 @@
 "program": "laicai",
 "ended": 287.3046670928,
 "least": 0.8078322639,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -901,7 +976,8 @@
 "program": "laicai, no funding",
 "ended": 26.9181216706,
 "least": 0.7772786165,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -917,7 +993,8 @@
 "program": "laicai",
 "ended": 604.0583377805,
 "least": 0.7474588692,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -925,7 +1002,8 @@
 "program": "laicai, no funding",
 "ended": 32.2661894534,
 "least": 0.7116262683,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -941,7 +1019,8 @@
 "program": "laicai",
 "ended": 978.8772292977,
 "least": 0.6846901862,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -949,7 +1028,8 @@
 "program": "laicai, no funding",
 "ended": 29.7542292733,
 "least": 0.6446686009,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -965,7 +1045,8 @@
 "program": "laicai",
 "ended": 5.5972653858,
 "least": 0.5566259391,
-"ruined": 20240720
+"ruined": 20240720,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -973,7 +1054,8 @@
 "program": "laicai, no funding",
 "ended": 1.2771744002,
 "least": 0.5115800071,
-"ruined": 20240720
+"ruined": 20240720,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -989,7 +1071,8 @@
 "program": "laicai",
 "ended": 18.8953955193,
 "least": 0.4320083814,
-"ruined": 20240420
+"ruined": 20240420,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -997,7 +1080,8 @@
 "program": "laicai, no funding",
 "ended": 1.7679071224,
 "least": 0.3862558293,
-"ruined": 20231007
+"ruined": 20231007,
+"unpaid": 0.0
 },
 {
 "weekday": "Saturday",
@@ -1013,7 +1097,8 @@
 "program": "laicai",
 "ended": 21.9112507109,
 "least": 0.8458325353,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1021,7 +1106,8 @@
 "program": "laicai, no funding",
 "ended": 5.6485459834,
 "least": 0.8333112708,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1037,7 +1123,8 @@
 "program": "laicai",
 "ended": 59.3670326279,
 "least": 0.7644079987,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1045,7 +1132,8 @@
 "program": "laicai, no funding",
 "ended": 8.1407321806,
 "least": 0.7468222595,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1061,7 +1149,8 @@
 "program": "laicai",
 "ended": 113.776421376,
 "least": 0.6819295423,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1069,7 +1158,8 @@
 "program": "laicai, no funding",
 "ended": 8.4144561087,
 "least": 0.5865140975,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1085,7 +1175,8 @@
 "program": "laicai",
 "ended": 152.9265938332,
 "least": 0.5997447594,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1093,7 +1184,8 @@
 "program": "laicai, no funding",
 "ended": 6.1249480036,
 "least": 0.3815735178,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1109,7 +1201,8 @@
 "program": "laicai",
 "ended": 139.9811353098,
 "least": 0.5191475437,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1117,7 +1210,8 @@
 "program": "laicai, no funding",
 "ended": 3.0202552904,
 "least": 0.2132533255,
-"ruined": null
+"ruined": null,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1133,7 +1227,8 @@
 "program": "laicai",
 "ended": 2.0422848151,
 "least": 0.3675721731,
-"ruined": 20240301
+"ruined": 20240301,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1141,7 +1236,8 @@
 "program": "laicai, no funding",
 "ended": 0.5057127053,
 "least": 0.3380901788,
-"ruined": 20240301
+"ruined": 20240301,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1157,7 +1253,8 @@
 "program": "laicai",
 "ended": 0.4049961802,
 "least": 0.4049961802,
-"ruined": 20230108
+"ruined": 20230108,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",
@@ -1165,7 +1262,8 @@
 "program": "laicai, no funding",
 "ended": 0.3705395329,
 "least": 0.3705395329,
-"ruined": 20230108
+"ruined": 20230108,
+"unpaid": 0.0
 },
 {
 "weekday": "Sunday",

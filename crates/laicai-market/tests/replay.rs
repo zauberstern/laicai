@@ -96,6 +96,7 @@ fn every_dollar_is_a_booking_and_the_margin_is_held() {
     // Fifty cents to trade five hundred dollars, fifty cents of funding.
     assert_eq!(closed[1].after, 999 * MILLION);
     assert_eq!((replay.fees(), replay.funding()), (500_000, -500_000));
+    assert_eq!(replay.unpaid(), 0);
     let open = replay.book().open_reservations();
     let margin: Vec<_> = open.iter().map(|t| (t.code, t.amount)).collect();
     assert_eq!(margin, [(code::MARGIN, 25 * u128::from(MILLION))]);
@@ -113,6 +114,8 @@ fn an_account_that_lost_everything_does_not_come_back() {
     assert!(closed[1].ruined && !closed[2].ruined);
     assert_eq!((closed[1].after, closed[2].after), (0, 0));
     assert_eq!(closed[1].least, -1_000 * i128::from(MILLION));
+    // It had one thousand and lost two. The second is owed, and said.
+    assert_eq!(replay.unpaid(), 1_000 * u128::from(MILLION));
     assert_eq!(replay.book().open_reservations().len(), 0);
 }
 

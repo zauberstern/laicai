@@ -292,9 +292,10 @@ drew lots](docs/BENCHMARKS.md#one-strategy-that-held) instead, 4 ended as rich.
 `laicai replay` books every dollar of it, counts the funding that made 56,485
 dollars into 219,113, and closes the account when [too much is
 borrowed](docs/BENCHMARKS.md#what-laicai-adds-to-it), where vectorbt keeps
-one open that is below nothing. NautilusTrader, the one of [four other
-programs](docs/BENCHMARKS.md#beside-four-other-programs) that could count
-funding too, says the same to 16 cents and takes 80 times as long. It is a
+one open that is below nothing. [Four other
+programs](docs/BENCHMARKS.md#beside-four-other-programs), once we had taught
+them funding, say the same to within 0.06%: NautilusTrader to 16 cents, in 44
+times the time, and vectorbt to 2 dollars, a little faster than laicai. It is a
 replay. No order was sent.
 
 <p align="center">
@@ -302,7 +303,7 @@ replay. No order was sent.
 </p>
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#beside-four-other-programs"><img src="docs/bench/strategies-rivals.svg" alt="The same strategy in five programs. Ten thousand dollars became 219,113 in laicai and 219,112 in NautilusTrader with funding, and 56,486 to 56,512 in vectorbt, bt and backtrader without. laicai closes an account when the margin is gone and none was seen below nothing. It took 0.13 seconds for one account, vectorbt 0.15, bt 0.59, NautilusTrader 10.70 and backtrader 17.80. NautilusTrader and backtrader send live orders, laicai does not." width="720"></a>
+  <a href="docs/BENCHMARKS.md#beside-four-other-programs"><img src="docs/bench/strategies-rivals.svg" alt="The same strategy in five programs. With funding, ten thousand dollars became 219,113 in laicai, 219,112 in NautilusTrader, 219,114 in vectorbt and backtrader and 219,002 in bt. laicai has funding and the closing of an account built in, NautilusTrader in its newer engine, and the other three needed our add-ons for funding. Only laicai was found to have a journal that refuses a flipped bit. One account took vectorbt 0.09 seconds once compiled, laicai 0.13, bt 1.21, NautilusTrader 5.74 and backtrader 6.46. NautilusTrader and backtrader send live orders, laicai does not." width="720"></a>
 </p>
 
 **Where others are faster.** With a single thread the market does 58 to 94% of
