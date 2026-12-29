@@ -13,8 +13,8 @@ k = np.argsort(z["r"], kind="stable"); e, r, b, a, bs, as_ = (z[n][k] for n in (
 k = np.argsort(z["br"], kind="stable"); br, bb, ba = z["br"][k], z["bb"][k], z["ba"][k]
 part = r // 600000; least = pd.Series(r - e).groupby(part).quantile(.001)
 base = float(np.median(least.loc[part].to_numpy()))
-# never into the next round, whose market is another one
-was = np.minimum(np.ceil(e + base).astype(np.int64), (e // 300000 + 1) * 300000 - 1)
+# never after it was heard, and never into the next round, whose market is another one
+was = np.minimum(np.minimum(np.ceil(e + base).astype(np.int64), r), (e // 300000 + 1) * 300000 - 1)
 whole = lambda x: np.rint(x.astype(float) * 100).astype(np.int64)
 
 def lines(f, kind, *cols):

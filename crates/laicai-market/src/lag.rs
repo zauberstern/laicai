@@ -117,6 +117,9 @@ pub struct Rules {
     pub rest: u64,
     /// How long a round lasts; round `n` begins at `n` times this.
     pub round: u64,
+    /// How old the last quote heard may be. A feed that went silent is not
+    /// a price.
+    pub fresh: u64,
     /// The least time left in the round.
     pub left: u64,
     /// The least and the most the wanted share may cost when sent for.
@@ -142,6 +145,7 @@ impl Default for Rules {
             over: 1_000,
             rest: 5_000,
             round: 300_000,
+            fresh: 5_000,
             left: 60_000,
             price: (100, 900),
             most: 10_000,
@@ -181,6 +185,8 @@ pub enum TapeError {
     Price(usize),
     /// This line ends a round a second time, and otherwise.
     Ended(usize),
+    /// This quote was heard before it was so.
+    Early(usize),
 }
 
 impl fmt::Display for TapeError {
@@ -190,6 +196,7 @@ impl fmt::Display for TapeError {
                 write!(f, "event {at} arrived before the last one of its market")
             }
             TapeError::Price(at) => write!(f, "event {at} has a price that is none"),
+            TapeError::Early(at) => write!(f, "event {at} was heard before it was so"),
             TapeError::Ended(at) => write!(f, "event {at} ends a round again, the other way"),
         }
     }
@@ -235,6 +242,9 @@ impl Tape {
                     {
                         return Err(TapeError::Price(n));
                     }
+                    if quote.was > at {
+                        return Err(TapeError::Early(n));
+                    }
                     followed = at;
                     tape.heard.push((at, quote));
                 }
@@ -278,10 +288,10 @@ impl Tape {
         found
     }
 
-    /// The last quote the machine had heard at `at`.
-    fn known(&self, at: u64) -> Option<&Quote> {
+    /// The last quote the machine had heard at `at`, and when it heard it.
+    fn known(&self, at: u64) -> Option<&(u64, Quote)> {
         let n = self.heard.partition_point(|(heard, _)| *heard <= at);
-        self.heard[..n].last().map(|(_, q)| q)
+        self.heard[..n].last()
     }
 
     /// The quote that stood at the venue at `at`, whoever had heard of it.
@@ -354,8 +364,8 @@ const CASH: AccountId = AccountId(1);
 const VENUE: AccountId = AccountId(2);
 const FEES: AccountId = AccountId(3);
 const OUTSIDE: AccountId = AccountId(4);
-/// What the account starts with: ten million dollars, so that no order of
-/// a day is ever turned away for want of money.
+/// What the account starts with: ten million dollars. A day that loses all
+/// of it ends there ([`Broke`]).
 const PURSE: u128 = 1_000_000_000_000;
 
 /// The codes this module writes into a book.
@@ -374,6 +384,18 @@ pub mod code {
     pub const RELEASED: u16 = 65;
     /// A transfer: what the shares of a round paid.
     pub const PAID: u16 = 66;
+}
+
+/// The account had lost what it began with, and could not pay for the order
+/// it would have sent at this moment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Broke(pub u64);
+
+impl fmt::Display for Broke {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let at = self.0;
+        write!(f, "at {at} the ten million dollars it began with were lost")
+    }
 }
 
 /// A book with one account that trades, and the venue across from it.
@@ -486,7 +508,7 @@ impl Desk {
 
     fn made(&self) -> i128 {
         let cash = self.book.account(CASH).map_or(0, Account::credit_balance);
-        cash - i128::try_from(PURSE).unwrap_or(i128::MAX)
+        cash - PURSE.cast_signed()
     }
 }
 
@@ -496,30 +518,48 @@ impl Desk {
 /// reason for it, and what it makes is what luck makes.
 ///
 /// `day` is the date of the bookings, `yyyymmdd`. What an order is sent for
-/// depends on nothing that arrived after it was sent.
-#[must_use]
-pub fn run(tape: &Tape, rules: &Rules, after: u64, shift: u64, day: u32) -> Outcome {
+/// depends on nothing that arrived after it was sent. `owed` carries the
+/// matches that are due to come back from one day to the next, so that a
+/// few in a million are still some over many days; begin with zero.
+///
+/// # Errors
+///
+/// If the account can no longer pay for an order.
+pub fn run(
+    tape: &Tape,
+    rules: &Rules,
+    after: u64,
+    shift: u64,
+    day: u32,
+    owed: &mut u64,
+) -> Result<Outcome, Broke> {
     let mut desk = Desk::open(day);
     let mut sent = Vec::new();
-    // Winning matches of the day, to spread the ones that come back evenly.
-    let mut owed = 0;
     for (moved, way) in tape.moves(rules) {
         let at = moved + shift;
         let round = at / rules.round;
-        let Some(seen) = tape.known(at).filter(|q| q.was / rules.round == round) else {
+        let Some((_, seen)) = (tape.known(at))
+            .filter(|(heard, q)| q.was / rules.round == round && at - heard <= rules.fresh)
+        else {
             continue;
         };
-        let (limit, _) = seen.offer(way);
+        // For what was shown, and no more.
+        let (limit, shown) = seen.offer(way);
+        let most = shown.min(rules.most);
         let left = (round + 1) * rules.round - at;
-        if left < rules.left || limit < rules.price.0 || limit > rules.price.1 {
+        if left < rules.left || limit < rules.price.0 || limit > rules.price.1 || most == 0 {
             continue;
         }
-        let held = desk.send(rules.cost(limit, rules.most));
+        let reserve = rules.cost(limit, most);
+        if desk.made() + PURSE.cast_signed() < reserve.cast_signed() {
+            return Err(Broke(at));
+        }
+        let held = desk.send(reserve);
         let then = |t: u64| tape.stood(t).filter(|q| q.was / rules.round == round);
         let got = then(at + after).and_then(|q| {
             let (price, size) = q.offer(way);
             let there = price > 0 && price <= limit && size > 0;
-            there.then_some((price, size.min(rules.most)))
+            there.then_some((price, size.min(most)))
         });
         let won = tape.ends.get(&round).map(|up| *up == (way == Way::Up));
         let mut order = Sent {
@@ -539,9 +579,9 @@ pub fn run(tape: &Tape, rules: &Rules, after: u64, shift: u64, day: u32) -> Outc
             let cost = rules.cost(price, size);
             let matched = desk.matched(held, cost);
             if won == Some(true) {
-                owed += rules.reverts;
-                order.back = owed >= 1_000_000;
-                owed -= if order.back { 1_000_000 } else { 0 };
+                *owed += rules.reverts;
+                order.back = *owed >= 1_000_000;
+                *owed -= if order.back { 1_000_000 } else { 0 };
             }
             // A round nobody saw the end of is given back too: it is
             // neither won nor lost, and says so in `end`.
@@ -566,11 +606,11 @@ pub fn run(tape: &Tape, rules: &Rules, after: u64, shift: u64, day: u32) -> Outc
         }
         sent.push(order);
     }
-    Outcome {
+    Ok(Outcome {
         sent,
         made: desk.made(),
         book: desk.book,
-    }
+    })
 }
 
 /// Days of a result, each a sum and how many orders it is of.

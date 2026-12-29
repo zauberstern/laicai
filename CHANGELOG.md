@@ -8,8 +8,8 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 - **Whether a slow market can be caught**: `laicai lag` sends orders into
   recorded days and keeps their money in a book. On Polymarket's
-  five-minute Bitcoin markets the answer was yes until 13 December 2026 and
-  is no since ([how](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught)).
+  five-minute Bitcoin markets a replay says yes on the days recorded up to 13 December 2026
+  and no since the 18th ([how](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught)).
 - **The paper is written anew**, as *Keeping Exact Books with Inexact Agents*
   ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
   new experiments with their raw results, and a program that prints its

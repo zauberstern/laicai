@@ -79,12 +79,19 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 
     let mut answers = Vec::new();
     let mut rows: Vec<[Row; 2]> = after.iter().map(|_| Default::default()).collect();
+    let mut owed = vec![[0_u64; 2]; after.len()];
+    let mut days = std::collections::BTreeSet::new();
     for path in &tapes {
         let (day, tape) = read(path).map_err(|e| format!("{path}: {e}"))?;
+        // Luck is counted in days, so a day counts once.
+        if !days.insert(day) {
+            return Err(format!("{path}: day {day} was already given"));
+        }
         answers.extend(tape.answers(&rules, ANSWER_WITHIN));
-        for (row, after) in rows.iter_mut().zip(&after) {
-            for (row, shift) in row.iter_mut().zip([0, LATER]) {
-                row.add(&send(&tape, &rules, *after, shift, day));
+        for ((row, owed), after) in rows.iter_mut().zip(&mut owed).zip(&after) {
+            for ((row, owed), shift) in row.iter_mut().zip(owed).zip([0, LATER]) {
+                let out = send(&tape, &rules, *after, shift, day, owed);
+                row.add(&out.map_err(|e| format!("{path}: {e}"))?);
             }
         }
     }
@@ -166,12 +173,16 @@ fn print(
             )?;
         }
     }
+    // Each delay asked about is another chance to be lucky, and is charged
+    // for: the bar is a hundredth, shared among them.
+    let chances = count(rows.len());
     let caught = |[real, control]: &[Row; 2]| {
         let sure = |d: &Days, of| {
             let (as_good, ways) = d.luck();
             d.total().0 > 0 && as_good * of < ways
         };
-        sure(&real.middle, 100) && sure(&real.end, 20) && !sure(&control.middle, 20)
+        let gained = sure(&real.middle, 100 * chances) && sure(&real.end, 20) && real.made > 0;
+        gained && !sure(&control.middle, 20) && !sure(&control.end, 20)
     };
     let held: Vec<String> = (rows.iter().zip(after))
         .filter(|(row, _)| caught(row))

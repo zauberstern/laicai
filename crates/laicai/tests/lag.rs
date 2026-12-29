@@ -22,16 +22,27 @@ fn file(name: &str, text: &str) -> String {
 /// A day of forty rounds, one move up in each. The quotes answer after
 /// 200 ms, and UP wins in `wins` rounds of every ten.
 fn day(date: u32, wins: u64) -> String {
+    day_of(date, wins, 10_000, 10_000)
+}
+
+/// The same, with so much offered in the rounds UP wins and in the others.
+fn day_of(date: u32, wins: u64, won: u64, lost: u64) -> String {
     let mut text = format!("laicai lag tape 1\nday,{date}\n");
     for round in 1..=40_u64 {
-        let start = round * 300_000;
-        let moved = start + 100_000;
+        let moved = round * 300_000 + 100_000;
+        let up = round % 10 < wins;
+        let size = if up { won } else { lost };
         write!(
             text,
-            "q,{},{},480,500,10000,10000\nb,{},99999,100001\nb,{},99999,100001\nb,{moved},100059,100061\n\
+            "q,{},{},480,500,{size},{size}\nb,{},99999,100001\nb,{},99999,100001\nb,{moved},100059,100061\n\
              q,{},{},580,600,10000,10000\ne,{round},{}\n",
-            start + 110, start + 100, moved - 9_000, moved - 1_500, moved + 210, moved + 200,
-            u8::from(round % 10 < wins),
+            moved - 990,
+            moved - 1_000,
+            moved - 9_000,
+            moved - 1_500,
+            moved + 210,
+            moved + 200,
+            u8::from(up),
         )
         .unwrap();
     }
@@ -90,7 +101,7 @@ fn matches_that_come_back_can_undo_a_window() {
         .map(|n| file(&format!("ghost-{n}"), &day(20_260_300 + n, 7)))
         .collect();
     let (words, json) = ask(&tapes, &["--after", "150", "--reverts", "600000"]);
-    assert_eq!(json[1]["came_back"], 8 * 16);
+    assert_eq!(json[1]["came_back"], 134);
     assert!(words.contains("\nnot caught:"), "{words}");
 }
 
@@ -129,4 +140,47 @@ fn a_tape_with_a_mistake_in_it_is_refused_where_it_stands() {
     );
     let out = laicai(&["lag"]);
     assert!(!out.status.success(), "no tape is no day");
+}
+
+#[test]
+fn a_gain_a_share_that_lost_money_is_not_caught() {
+    // Six rounds of ten are won with a hundredth of a share, four lost with
+    // a hundred shares: ahead for each share, and behind in the book.
+    let tapes: Vec<String> = (1..=8)
+        .map(|n| file(&format!("small-{n}"), &day_of(20_260_300 + n, 6, 1, 10_000)))
+        .collect();
+    let (words, json) = ask(&tapes, &["--after", "150"]);
+    assert!(
+        json[1]["made_hundred_thousandths"]
+            .as_str()
+            .unwrap()
+            .starts_with('-')
+    );
+    assert!(words.contains("\nnot caught:"), "{words}");
+}
+
+#[test]
+fn a_day_counts_once_and_every_delay_asked_about_is_paid_for() {
+    let tape = file("once", &day(20_260_301, 7));
+    let twice = laicai(&["lag", "--tape", &tape, "--tape", &tape]);
+    let said = String::from_utf8(twice.stderr).unwrap();
+    assert!(
+        !twice.status.success() && said.contains("day 20260301 was already given"),
+        "{said}"
+    );
+    // Eight days all up are luck once in 256: enough for two delays, and
+    // not for three.
+    let tapes: Vec<String> = (1..=8)
+        .map(|n| file(&format!("paid-{n}"), &day(20_260_300 + n, 7)))
+        .collect();
+    assert!(
+        ask(&tapes, &["--after", "150,151"])
+            .0
+            .contains("\ncaught on these days")
+    );
+    assert!(
+        ask(&tapes, &["--after", "150,151,152"])
+            .0
+            .contains("\nnot caught:")
+    );
 }

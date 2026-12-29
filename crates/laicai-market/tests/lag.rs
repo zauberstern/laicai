@@ -2,7 +2,7 @@
 
 use laicai_book::Account;
 use laicai_core::AccountId;
-use laicai_market::lag::{Days, Heard, Outcome, Quote, Rules, Tape, TapeError, Way, run};
+use laicai_market::lag::{Broke, Days, Heard, Outcome, Quote, Rules, Tape, TapeError, Way, run};
 
 const DAY: u32 = 20_261_222;
 /// The round the days here are about begins here and ends at 600,000.
@@ -19,15 +19,20 @@ fn lead(at: u64, middle: u64) -> Heard {
 
 /// A quote of a hundred shares a side, heard ten after it was so.
 fn quote(was: u64, bid: u16, ask: u16) -> Heard {
+    quote_of(was, bid, ask, 10_000)
+}
+
+fn quote_of(was: u64, bid: u16, ask: u16, size: u64) -> Heard {
+    let quote = Quote {
+        was,
+        bid,
+        ask,
+        bids: size,
+        asks: size,
+    };
     Heard::Quote {
         at: was + 10,
-        quote: Quote {
-            was,
-            bid,
-            ask,
-            bids: 10_000,
-            asks: 10_000,
-        },
+        quote,
     }
 }
 
@@ -38,14 +43,14 @@ fn day(answer: u64, up: bool) -> Vec<Heard> {
         lead(300_000, 100_000),
         lead(MOVED - 1_500, 100_000),
         lead(MOVED, 100_060),
-        quote(300_100, 480, 500),
+        quote(MOVED - 1_000, 480, 500),
         quote(MOVED + answer, 580, 600),
         Heard::End { round: ROUND, up },
     ]
 }
 
 fn sent(events: Vec<Heard>, rules: &Rules, after: u64) -> Outcome {
-    run(&Tape::new(events).unwrap(), rules, after, 0, DAY)
+    run(&Tape::new(events).unwrap(), rules, after, 0, DAY, &mut 0).unwrap()
 }
 
 #[test]
@@ -135,7 +140,7 @@ fn half_the_winners_coming_back_is_every_second_one() {
         events.push(lead(start + 90_000, 100_000));
         events.push(lead(start + 98_500, 100_000));
         events.push(lead(start + 100_000, 100_060));
-        events.push(quote(start + 100, 480, 500));
+        events.push(quote(start + 99_000, 480, 500));
         events.push(Heard::End {
             round: n + 1,
             up: true,
@@ -196,7 +201,7 @@ fn nothing_is_sent_late_in_a_round_or_far_from_even() {
             lead(300_000, 100_000),
             lead(moved - 1_500, 100_000),
             lead(moved, 100_060),
-            quote(300_100, bid, ask),
+            quote(moved - 1_000, bid, ask),
         ];
         sent(events, &rules, 100).sent.len()
     };
@@ -258,6 +263,17 @@ fn a_tape_that_cannot_have_happened_is_refused() {
         Some(TapeError::Backwards(1))
     );
     assert_eq!(new(vec![quote(2, 1, 1_001)]), Some(TapeError::Price(0)));
+    let quote = Quote {
+        was: 6,
+        bid: 1,
+        ask: 2,
+        bids: 1,
+        asks: 1,
+    };
+    assert_eq!(
+        new(vec![Heard::Quote { at: 5, quote }]),
+        Some(TapeError::Early(0))
+    );
     assert_eq!(
         new(vec![Heard::Lead {
             at: 1,
@@ -295,5 +311,68 @@ fn luck_is_counted_in_days_and_not_in_orders() {
     assert_eq!(
         days(&[3, -1].repeat(10)).luck(),
         days(&[3, -1].repeat(10)).luck()
+    );
+}
+
+#[test]
+fn an_order_is_for_what_was_shown_and_no_more() {
+    let mut events = day(200, true);
+    let Heard::Quote { quote, .. } = &mut events[3] else {
+        unreachable!()
+    };
+    quote.asks = 500;
+    events.insert(4, quote_of(MOVED + 50, 480, 500, 10_000));
+    let out = sent(events, &Rules::default(), 100);
+    assert_eq!(out.sent[0].got, Some((500, 500)), "five were shown");
+}
+
+#[test]
+fn a_feed_that_went_silent_is_not_a_price() {
+    let rules = Rules::default();
+    let sends = |heard: u64| {
+        let mut events = day(200, true);
+        events[3] = quote(heard - 10, 480, 500);
+        sent(events, &rules, 100).sent.len()
+    };
+    assert_eq!((sends(MOVED - 5_000), sends(MOVED - 5_001)), (1, 0));
+}
+
+#[test]
+fn matches_due_back_are_carried_from_day_to_day() {
+    let rules = Rules {
+        reverts: 400_000,
+        ..Rules::default()
+    };
+    let tape = Tape::new(day(200, true)).unwrap();
+    let mut owed = 0;
+    let back: Vec<bool> = (0..5)
+        .map(|_| run(&tape, &rules, 100, 0, DAY, &mut owed).unwrap().sent[0].back)
+        .collect();
+    assert_eq!(back, [false, false, true, false, true]);
+}
+
+#[test]
+fn an_account_that_lost_everything_stops_and_says_when() {
+    // Half a million shares a time at ninety cents, and every round lost.
+    let rules = Rules {
+        most: 50_000_000,
+        ..Rules::default()
+    };
+    let mut events = Vec::new();
+    for n in 1..=40_u64 {
+        let start = 300_000 * n;
+        events.push(lead(start + 90_000, 100_000));
+        events.push(lead(start + 98_500, 100_000));
+        events.push(lead(start + 100_000, 100_060));
+        events.push(quote_of(start + 99_000, 880, 900, 50_000_000));
+        events.push(Heard::End {
+            round: n,
+            up: false,
+        });
+    }
+    let tape = Tape::new(events).unwrap();
+    assert_eq!(
+        run(&tape, &rules, 100, 0, DAY, &mut 0).err(),
+        Some(Broke(7_000_000))
     );
 }

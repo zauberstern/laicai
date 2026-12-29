@@ -30,10 +30,13 @@ def day(f):
     z = np.load(f); d = os.path.basename(f)[:10]
     k = np.argsort(z["br"], kind="stable"); t, mid = z["br"][k], ((z["bb"] + z["ba"]) / 2)[k]
     k = np.argsort(z["r"], kind="stable"); e, r, b, a, bs, as_ = (z[n][k] for n in ("e", "r", "b", "a", "bs", "as_"))   # as it arrived
-    o = np.argsort(e, kind="stable"); E = e[o]; EB, EA, ES, ET = b[o], a[o], bs[o], as_[o]   # by the venue's clock
+    o = np.argsort(e, kind="stable"); E = e[o]; M2 = b[o].astype(int) + a[o]   # by the venue's clock, for how rounds ended
     # the venue's clock in the machine's: the fastest message of each ten minutes
     lag = pd.Series(r - e).groupby(r // 600000).transform(lambda x: np.percentile(x, 0.1)).to_numpy()
-    base = float(np.median(lag)); V = E + base
+    base = float(np.median(lag))
+    # when each quote stood at the venue, on the machine's clock: never after it was heard, never in the next round
+    was = np.minimum(np.minimum(np.ceil(e + base), r), (e // 300000 + 1) * 300000 - 1).astype(np.int64)
+    o = np.argsort(was, kind="stable"); V = was[o]; EB, EA, ES, ET, EM = b[o], a[o], bs[o], as_[o], e[o] // 300000
     def at(T, x):
         k = np.searchsorted(T, x, "right") - 1
         return k if k >= 0 else None
@@ -44,22 +47,22 @@ def day(f):
             x = int(t[i]) + shift; sg = 1 if rel > 0 else -1; mk = x // 300000; left = (mk + 1) * 300 - x / 1000
             k = at(r, x)
             if k is None or e[k] // 300000 != mk: continue
-            q = dict(day=d, kind=kind, t=x, sg=sg, rel=abs(rel) * 1e4, left=left, age=x - r[k], bid=b[k] / 1000, ask=a[k] / 1000)
+            q = dict(day=d, kind=kind, t=x, sg=sg, rel=abs(rel) * 1e4, left=left, age=x - r[k], bid=b[k] / 1000, ask=a[k] / 1000, shown=max(as_[k] if sg > 0 else bs[k], 0))
             seen = q["ask"] if sg > 0 else round(1 - q["bid"], 3)
             q["seen"] = seen; q["spread"] = q["ask"] - q["bid"]
             for dl in DELAYS:
                 j = at(V, x + dl)
-                if j is None or E[j] // 300000 != mk: q[f"p{dl}"] = np.nan; q[f"n{dl}"] = 0; continue
+                if j is None or EM[j] != mk: q[f"p{dl}"] = np.nan; q[f"n{dl}"] = 0; continue
                 p = EA[j] / 1000 if sg > 0 else 1 - EB[j] / 1000; n = ET[j] if sg > 0 else ES[j]
                 q[f"p{dl}"] = p; q[f"n{dl}"] = max(n, 0)
             for h in (5000, 30000):
                 j = at(V, x + h)
-                ok = j is not None and E[j] // 300000 == mk
+                ok = j is not None and EM[j] == mk
                 q[f"m{h}"] = (EB[j] + EA[j]) / 2000 if ok else np.nan
                 q[f"x{h}"] = (EB[j] / 1000 if sg > 0 else 1 - EA[j] / 1000) if ok else np.nan
             if mk not in ends:
                 j = np.searchsorted(E, (mk + 1) * 300000) - 1
-                m = (EB[j] + EA[j]) / 2000 if E[j] // 300000 == mk and E[j] > (mk + 1) * 300000 - 20000 else np.nan
+                m = M2[j] / 2000 if E[j] // 300000 == mk and E[j] > (mk + 1) * 300000 - 20000 else np.nan
                 ends[mk] = 1.0 if m > .9 else 0.0 if m < .1 else np.nan
             q["up"] = ends[mk]
             # the quote's own answer: the first tick its favoured side's price moves
@@ -81,13 +84,13 @@ def by_day(v, days, draws=10000, seed=1):
 
 def money(d, delay, out="m30000", most=100, limit=True):
     """Cents an order and dollars an order, zero when nothing was there."""
-    p, seen = d[f"p{delay}"].to_numpy(), d.seen.to_numpy(); n = np.minimum(d[f"n{delay}"].to_numpy(), most)
+    p, seen = d[f"p{delay}"].to_numpy(), d.seen.to_numpy(); n = np.minimum(np.minimum(d[f"n{delay}"].to_numpy(), d.shown.to_numpy()), most)
     paid = d.up if out == "up" else d[out]; paid = np.where(d.sg > 0, paid, 1 - paid)
     hit = np.isfinite(p) & (p < 1) & (p > 0) & (n > 0) & ((p <= seen + 1e-9) | (not limit))
     g = np.where(hit, paid - p - fee(np.where(hit, p, .5)), 0.0); ok = np.isfinite(g)
     return g[ok] * 100, np.where(hit, g * n, 0)[ok], ok, hit
 
-def able(d): return d[(d.left >= 60) & (d.seen >= .1) & (d.seen <= .9)]
+def able(d): return d[(d.left >= 60) & (d.seen >= .1) & (d.seen <= .9) & (d.age <= 5000) & (d.shown > 0)]
 
 if __name__ == "__main__":
     D = sys.argv[1]; F = sorted(glob.glob(f"{D}/2026-*.npz"))

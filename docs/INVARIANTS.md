@@ -1437,13 +1437,16 @@ if it was not surely better on the days it was judged on.
 moved would have caught another before it answered. It sends nothing. The
 simulator does not drive it; days written by hand do, and a second program
 in Python (`scripts/lag/judge.py`) sent the same orders and ended with the
-same money on 41 recorded days.
+same money to the cent on 41 recorded days.
 
-**Q1. An order knows only what had arrived.** Its price is the last quote
-the machine had heard, also where the venue had already changed it, and
-cutting off everything after an order was sent changes nothing in it.
+**Q1. An order knows only what had arrived.** Its price and size are the
+last quote the machine had heard, also where the venue had already changed
+it, and cutting off everything after an order was sent changes nothing in
+it. A feed that had been silent for five seconds is not a price.
 `market`: `what_is_sent_depends_on_nothing_that_came_later`,
-`nothing_is_sent_late_in_a_round_or_far_from_even`
+`nothing_is_sent_late_in_a_round_or_far_from_even`,
+`an_order_is_for_what_was_shown_and_no_more`,
+`a_feed_that_went_silent_is_not_a_price`
 
 **Q2. It buys what stood when it was matched, or nothing.** Never at a
 worse price than it was sent for, never more than was offered, and with
@@ -1457,20 +1460,29 @@ and is free again. The book and the list of orders tell one story, and a
 round nobody saw the end of is neither won nor lost.
 `market`: `a_match_that_comes_back_moves_no_balance`,
 `half_the_winners_coming_back_is_every_second_one`,
+`matches_due_back_are_carried_from_day_to_day`,
 `the_book_and_the_orders_tell_one_story`,
 `a_round_nobody_saw_the_end_of_is_neither_won_nor_lost`;
 `laicai`: `matches_that_come_back_can_undo_a_window`
 
 **Q4. Luck is counted in days.** A thousand orders on one day are one
-observation. "Caught" is printed only if the gain is unlikely to be luck
-both by the later quotes and by how the rounds ended, and the same orders
-a minute late show none.
+observation, and a day given twice is refused. "Caught" is printed only if
+the gain is unlikely to be luck both by the later quotes and by how the
+rounds ended, the book ended with more money than it began with, and the
+same orders a minute late show no gain. Every delay asked about shares the
+one allowance for luck.
 `market`: `luck_is_counted_in_days_and_not_in_orders`;
-`laicai`: `a_window_is_caught_by_who_is_in_time_and_by_nobody_else`
+`laicai`: `a_window_is_caught_by_who_is_in_time_and_by_nobody_else`,
+`a_gain_a_share_that_lost_money_is_not_caught`,
+`a_day_counts_once_and_every_delay_asked_about_is_paid_for`
 
 **Q5. A tape that cannot have happened is refused,** at the line or the
-event where it goes wrong, and nothing is printed as a result.
-`market`: `a_tape_that_cannot_have_happened_is_refused`;
+event where it goes wrong, and nothing is printed as a result: a feed that
+runs backwards, a quote heard before it was so, a price that is none. An
+account that has lost the ten million dollars it began with stops there and
+says when.
+`market`: `a_tape_that_cannot_have_happened_is_refused`,
+`an_account_that_lost_everything_stops_and_says_when`;
 `laicai`: `a_tape_with_a_mistake_in_it_is_refused_where_it_stands`
 
 ## Debts around loops

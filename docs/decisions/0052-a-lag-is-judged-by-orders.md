@@ -24,8 +24,8 @@ anything was still for sale, and who else was there.
    settles, and a match that comes back frees it. This is the ledger's own
    two-phase transfer and needed nothing new.
 4. **laicai sends no orders to a venue.** There is no key, no signer and no
-   connection. The test says the window has been shut since 14 December, and
-   a bot for it would lose money.
+   connection. The replay shows no gain since 14 December and a loss since
+   the 18th, so a bot for it would have nothing to take.
 5. **The test came first.** [`PROTOCOL.md`](../../scripts/lag/PROTOCOL.md) was
    committed before a result was seen. What changed later is at its end.
 

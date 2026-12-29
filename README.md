@@ -245,11 +245,11 @@ flush](docs/BENCHMARKS.md#many-agents-one-server).
 
 **A window that closed.** Polymarket's quotes used to follow Binance late
 enough to be caught. `laicai lag` sent an order into 42 recorded days for
-every sharp move of Bitcoin, on a test written down beforehand. From 17
-October to 13 December 2026 those orders were 5.1 cents a share ahead after
-fees half a minute later, and 4.6 when held to the end; 26 of 27 days were
-up. From 14 December there is no gain to be shown, and since the 18th they
-are 0.3 cents behind ([the test, and what it cannot
+every sharp move of Bitcoin, on a test written down beforehand. On the 27
+days recorded between 17 October and 13 December 2026 those orders were 5.1
+cents a share ahead after fees half a minute later, and 4.5 by how the
+rounds ended; 26 days were up. From 14 December there is no gain to be
+shown, and since the 18th they are 0.3 cents behind ([the test, and what it cannot
 show](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught)). It is
 a replay. No order was sent.
 

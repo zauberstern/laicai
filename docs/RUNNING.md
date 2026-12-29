@@ -266,7 +266,10 @@ tapes from a public record.
 fact, as a settlement that fails on the chain does. `--move`, `--round`,
 `--most` and `--taker-fee` change the rule, and `--json` gives the figures
 to a program. The last line says `caught` only if the gain is not luck,
-counted in days, so a handful of days can never say it.
+counted in days, so a handful of days can never say it; the more delays you
+ask about, the more days it takes. A round's end is whatever the tape says
+it was. If your tape reads it from the last quotes, as `scripts/lag` does,
+it is not yet what the venue paid.
 
 ## Other vendors' servers
 

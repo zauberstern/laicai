@@ -20,10 +20,10 @@ from judge import by_day, fee, pd
 HERE = os.path.dirname(os.path.abspath(__file__)); MARGINS = (0, .005, .01, .02, .03, .05, .08)
 
 def day(f):
-    z = np.load(f); d = os.path.basename(f)[:10]; t, s = z["br"], (z["bb"] + z["ba"]) / 2
-    e, r, b, a = (z[k] for k in ("e", "r", "b", "a")); o = np.argsort(e, kind="stable")
+    z = np.load(f); d = os.path.basename(f)[:10]; k = np.argsort(z["br"], kind="stable"); t, s = z["br"][k], ((z["bb"] + z["ba"]) / 2)[k]
+    k = np.argsort(z["r"], kind="stable"); e, r, b, a, bs, as_ = (z[n][k] for n in ("e", "r", "b", "a", "bs", "as_")); o = np.argsort(e, kind="stable")   # as it arrived
     part = r // 600000; least = pd.Series(r - e).groupby(part).quantile(.001); base = float(np.median(least.loc[part].to_numpy()))
-    V, E, B, A, S, T = e[o] + base, e[o], b[o] / 1000, a[o] / 1000, np.maximum(z["bs"][o], 0), np.maximum(z["as_"][o], 0)
+    V, E, B, A, S, T = e[o] + base, e[o], b[o] / 1000, a[o] / 1000, np.maximum(bs[o], 0), np.maximum(as_[o], 0)
     x = np.arange(max(t[0], r[0]) + 400000, min(t[-1], r[-1]) - 31000, 500); mk = x // 300000; left = (mk + 1) * 300 - x / 1000
     def btc(w): return s[np.maximum(np.searchsorted(t, w, "right") - 1, 0)]
     now = btc(x); grid = np.arange(t[0], t[-1], 1000); g = np.diff(np.log(btc(grid)), prepend=np.nan)

@@ -112,3 +112,21 @@ Nor what makers would do on seeing us arrive again and again.
    floating point, 18 orders in all; A went from 5.15 to 5.12 cents. The
    sign-flip test missed exact ties, which only mattered to `fitted.py` on
    the four days of 10 to 13 December: p there is 0.064 and not 0.0001.
+7. **After a review by an agent that had not written any of it** (the same
+   day). An order is now for what the machine saw offered, as point 3 of the
+   trade always said; both programs had taken what stood at the match. A
+   quote older than five seconds is no longer traded on (31 orders). A
+   quote's time at the venue is never later than its arrival. `fitted.py`
+   reads the feeds sorted, as `judge.py` does since point 6; the December
+   days had no such disorder and its results there did not move, and
+   `fitted.json` was not fitted again. A: 5.12 to 5.13 cents, C unchanged
+   at -0.26; no verdict changed.
+8. **What M2 is.** "Until the market pays" above is too much. The round's
+   end is read from its last quote, in its last 20 s, above 0.90 or below
+   0.10; the record's Chainlink column is empty. Rounds that ended between
+   are left out of M2.
+9. **B cannot pass.** Five days have 32 ways to flip, so their smallest p is
+   0.031 and the bar is 0.01. B's "NO" is no finding.
+10. **The clock favours the order by about 10 ms.** A quote's time at the
+   venue is taken as its arrival less the fastest delivery, and the order's
+   way there is the same again. Read the rows at 140 and 260 ms for it.
