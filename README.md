@@ -267,6 +267,19 @@ where they were not.
   <a href="docs/BENCHMARKS.md#and-on-every-other-market"><img src="docs/bench/odds-fair.svg" alt="Prices that are fair. At every price from 1 to 99 cents, people who bought at the price shown were within a cent and a half a share of even. Five rules chosen on those months made 0.9 to 2.3 cents a share there, and on October and November none can be told from nothing." width="720"></a>
 </p>
 
+**Agents in a slow market.** `laicai gym` can now show an agent a price
+from outside the market, so the same days became a task: Binance's price,
+the order book, and half a minute to trade 20 shares. On days of the old
+engine that no agent had seen, networks that were first taught the fixed
+rule made $1.08 a game where the rule made $0.59. On the engine that runs
+now no kind of network was ahead, and the best of them had all but
+stopped trading ([the test, written down
+first](docs/BENCHMARKS.md#agents-trained-on-it)).
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md#agents-trained-on-it"><img src="docs/bench/gym-lag.svg" alt="Agents in a slow market. old engine, the rule: +0.59; old engine, PPO from nothing, 4 networks: -0.63; old engine, PPO taught the rule, 4 networks: +1.08; new engine, the rule: -0.09; new engine, PPO from nothing, 4 networks: -0.16; new engine, PPO taught the rule, 4 networks: -0.34." width="720"></a>
+</p>
+
 <p align="center">
   <a href="docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught"><img src="docs/bench/lag-window.svg" alt="A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind." width="720"></a>
 </p>

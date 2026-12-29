@@ -2128,6 +2128,66 @@ on 14 December. Nothing here
 says no trade pays. It says that none we could write down beforehand and
 check on days it had not seen did.
 
+### Agents trained on it
+
+A fixed rule is one way to trade a slow market. The last
+[test](../scripts/lag/GYM.md), written down before any network was trained,
+let agents learn their own in `laicai gym`. For this a recorded day can now
+carry a price from outside the market, and an agent sees Binance's price
+beside the order book. A game is half a minute from a sharp move of
+Bitcoin: 20 shares either way, a choice every 40 ms, the venue's fee, the
+venue's hold on an order before it reaches the book, and whatever is held
+at the end sold back into the book. Four networks were trained by PPO from
+nothing and four were first taught the rule and then trained on, once on
+the old engine's days and once on the new one's, 6 million steps each. The
+days they were judged on were played once.
+
+| Dollars a game, where Bitcoin had moved | old engine, 10 to 13 December | new engine, 23 to 28 December |
+|---|---:|---:|
+| does nothing | 0.00 | **0.00** |
+| the rule of `laicai lag` | +0.59 (0.48 to 0.69) | −0.09 (−0.16 to −0.01) |
+| PPO from nothing, 4 networks | −0.63 (−1.00 to −0.22) | −0.16 (−0.36 to 0.01) |
+| PPO taught the rule, 4 networks | **+1.08** (0.66 to 1.50) | −0.34 (−0.48 to −0.20) |
+| the taught networks against the rule | +0.49 (0.18 to 0.80) | −0.25 (−0.33 to −0.18) |
+| days the taught networks were up | 4 of 4 | 0 of 6 |
+
+Ranges are 95%, from drawing days and networks again together; 1,299 games
+on the old engine's days and 1,665 on the new one's.
+
+**Where there was a trade, a taught agent found more of it than the rule.**
+On four December days of the old engine that no agent had seen, the rule
+made 59 cents a game and 7.0 cents a share, close to what `laicai lag` had
+counted for it on the same days by other means (5.7 to 10.4 cents a share
+a day there, 6.1 to 8.8 here). The networks that started from the rule
+made $1.08 a game: they trade in four games of five where the rule trades
+in two, for 5.6 cents a share. Networks that started from nothing lost
+money on every day. Four days decide little, and these are days of a
+market that has since changed.
+
+**On the engine that runs now, nothing learned is ahead.** The rule loses,
+both kinds of network lose more, on every one of the six days, and the
+two networks that came out best had all but stopped trading: one traded
+nothing at all, the other 1,167 shares in 1,665 games for 3 cents a game.
+
+**The gate did its work and was too strict once.** A network was to play
+on the judged days only if it had been ahead of doing nothing on the tuning
+days. On the new engine it let none of the eight through, which was right.
+On the old engine it let through two of the four taught networks, because
+the tuning week held few moves and two of them ended it a few dollars
+down; what it let through made $0.54 a game (0.00 to 1.11), no better than
+the rule.
+
+![Agents in a slow market. old engine, the rule: +0.59; old engine, PPO from nothing, 4 networks: -0.63; old engine, PPO taught the rule, 4 networks: +1.08; new engine, the rule: -0.09; new engine, PPO from nothing, 4 networks: -0.16; new engine, PPO taught the rule, 4 networks: -0.34.](bench/gym-lag.svg)
+
+What this cannot show, beyond what the replay above cannot: an agent
+decides every 40 ms and not at once. The book further than ten cents from
+the price is left out. On the old engine a fifth to a quarter of what was
+traded finds nobody in the rebuilt book, because the record heard of
+trades late, so an agent that waits is filled less often there than it
+would have been. The quiet games lie a minute from a move and are not
+quiet: the rule made 11 cents a game in them on the old engine. Numbers:
+[`docs/bench/gym-lag.txt`](bench/gym-lag.txt).
+
 ## Debts around loops
 
 How fast is the most that can be cancelled around loops found, and is it

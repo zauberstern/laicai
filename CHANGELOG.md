@@ -14,6 +14,12 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   Five rules frozen on 395 million trades in all of Polymarket's markets
   made nothing that can be told from luck on the two months kept back
   ([how](docs/BENCHMARKS.md#and-on-every-other-market)).
+- **The training ground hears another venue.** A recorded day can carry a
+  price from outside its market (`says` 5 in the rows `laicai gym build`
+  reads), and an agent sees it now, a second ago and at the opening. With
+  it the slow market became a task: agents first taught the fixed rule beat
+  it on unseen days of the old engine, and none is ahead on the new one
+  ([how](docs/BENCHMARKS.md#agents-trained-on-it)).
 - **The paper is written anew**, as *Keeping Exact Books with Inexact Agents*
   ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
   new experiments with their raw results, and a program that prints its

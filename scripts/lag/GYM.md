@@ -85,3 +85,29 @@ was sent, the clock favours us by some milliseconds. And: an agent decides
 every 40 ms and not at once; the book beyond ten cents from the price is
 left out; until 13 December trades were heard about 40 ms after the book
 had changed for them and are put back by that much.
+
+## Added on 29 December, after the judged days were played
+
+1. **They were played once**, with the sixteen networks as training left
+   them. Nothing of the task or the settings changed after the push of this
+   file. The results are in `docs/bench/gym-lag.txt` and
+   [`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md#agents-trained-on-it).
+2. **By the rules above:** on the new engine no kind of agent wins. On the
+   old engine the taught networks pass and are ahead of the rule with an
+   interval above zero; the networks from nothing do not pass.
+3. **Found while the days were being made, before any score.** On the old
+   engine's days a fifth to a quarter of the volume traded meets nobody in
+   the rebuilt book, even with trades put 40 ms back. `laicai gym build`
+   leaves such a trade out. It changes nothing for an order that takes and
+   makes an order that waits be filled less often.
+4. **The quiet games are not quiet.** A minute before or after a sharp move
+   there is often another, and the rule trades in them too.
+
+```sh
+scripts/lag/gymday.py 2026-12-22 top days        # for each day, after top.py and judge.py
+python -m laicai_gym.lag train days new --seed 0 --out nets/new-plain-0.npz
+python -m laicai_gym.lag train days new --seed 0 --taught --out nets/new-taught-0.npz
+python -m laicai_gym.lag judge days new tune nets/new-*.npz > tune.jsonl
+python -m laicai_gym.lag judge days new test nets/new-*.npz > test.jsonl
+scripts/lag/gymtable.py tune.jsonl test.jsonl docs/bench/gym-lag.csv && scripts/lag/gymchart.py
+```
