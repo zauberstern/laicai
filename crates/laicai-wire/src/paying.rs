@@ -3,7 +3,11 @@
 //! [`laicai_gate::paying`] is the house. This is what it says to those
 //! outside: how amounts and assets are written, and a statement for every
 //! party that what it has is counted in the total ([`statements`]), which
-//! the party can check by itself ([`check_statement`]).
+//! the party can check by itself ([`check_statement`]). What it is told is
+//! read in [`orders`] and done in [`desk`].
+
+pub mod desk;
+pub mod orders;
 
 use ed25519_dalek::VerifyingKey;
 use laicai_book::{Book, Ledger};

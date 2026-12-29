@@ -1055,6 +1055,7 @@ dependencies = [
  "laicai-lens",
  "laicai-seal",
  "memchr",
+ "serde",
  "serde_json",
 ]
 

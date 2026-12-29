@@ -28,7 +28,7 @@ use laicai_book::{
     Account, Book, Command, DurableBook, JournalError, Ledger, PendingState, Reply, Storage,
     Transfer, code as account,
 };
-use laicai_core::{AccountId, CellId, TransferId};
+use laicai_core::{AccountId, CellId, Digest, TransferId};
 
 use super::clock::{SECOND, date_of};
 use super::release::{Half, Pair, Payment, Question, Queue, release, verify};
@@ -77,6 +77,8 @@ pub mod code {
     pub const CLOSED: u16 = 77;
     /// A transfer: where an order is, by its digest.
     pub const MARK: u16 = 78;
+    /// A transfer: a signed order was heard, by its signer's number for it.
+    pub const HEARD: u16 = 79;
 }
 
 /// The most transfers the house puts into one chain. They have to fit into
@@ -298,6 +300,10 @@ pub struct House {
     suspended: BTreeSet<u32>,
     /// The last day that was closed.
     closed: u32,
+    /// The last signed order that was heard of each signer.
+    heard: BTreeMap<u32, u64>,
+    /// The signed order that was begun last, if nothing says it was done.
+    unfinished: Option<Heard>,
     /// The day it is, by the book's clock.
     today: u32,
     /// Where something has changed that may let payments go.
@@ -446,6 +452,8 @@ impl House {
             count: 0,
             suspended: BTreeSet::new(),
             closed: 0,
+            heard: BTreeMap::new(),
+            unfinished: None,
             today: 0,
             stirred: BTreeSet::new(),
         }
@@ -643,6 +651,13 @@ impl House {
                 }
             }
             code::CLOSED => self.closed = low_u32(t.user_data, 32),
+            // Whatever is begun or done next, the one before is over.
+            code::MARK => self.unfinished = None,
+            code::HEARD => self.hear(Heard {
+                by: low_u32(t.user_data, 32),
+                number: u64::try_from(t.amount).unwrap_or(u64::MAX),
+                order: t.user_data >> 32,
+            }),
             _ => {}
         }
     }
@@ -1228,16 +1243,44 @@ impl House {
             .with_user_data(about)
     }
 
+    /// The number of the last signed order that was heard of a signer, or
+    /// nought.
+    #[must_use]
+    pub fn last_heard(&self, by: u32) -> u64 {
+        self.heard.get(&by).copied().unwrap_or(0)
+    }
+
+    /// The signed order that was begun last, if it may not have been done.
+    #[must_use]
+    pub const fn unfinished(&self) -> Option<Heard> {
+        self.unfinished
+    }
+
+    /// Whether a signed order may still be done: its number is higher than
+    /// any that was heard of its signer, or it is the very order that a
+    /// crash broke off, and nothing came since.
+    #[must_use]
+    pub fn is_new(&self, heard: &Heard) -> bool {
+        heard.number > self.last_heard(heard.by) || self.unfinished == Some(*heard)
+    }
+
+    fn hear(&mut self, heard: Heard) {
+        self.heard.insert(heard.by, heard.number);
+        self.unfinished = Some(heard);
+    }
+
     /// Writes down where orders are, each by whatever number its giver knows
-    /// it and all before it by.
+    /// it and all before it by. If the last of them was signed, that it was
+    /// heard is written with it, in one piece.
     ///
     /// # Errors
     ///
     /// The house has failed and must not go on.
     pub fn mark<S: Storage>(
-        &self,
+        &mut self,
         books: &mut DurableBook<S>,
         marks: &[(u128, Mark)],
+        heard: Option<Heard>,
     ) -> Result<(), Failed> {
         let place = Place {
             party: self.parties.first().copied().unwrap_or(0),
@@ -1247,11 +1290,28 @@ impl House {
             return Ok(());
         }
         let clock = books.book().clock();
-        let marks = marks.iter().enumerate().map(|(at, (order, mark))| {
+        let written = marks.iter().map(|(order, mark)| {
             let amount = 1 + u128::from(mark.done) + 2 * u128::from(mark.once);
-            self.noted(own_id(clock, at), place, code::MARK, amount, *order)
+            (code::MARK, amount, *order)
         });
-        House::submit(books, marks.collect())
+        let heard_as = |h: Heard| {
+            (
+                code::HEARD,
+                h.number.into(),
+                h.order << 32 | u128::from(h.by),
+            )
+        };
+        let written = written.chain(heard.map(heard_as)).enumerate();
+        let noted = written.map(|(at, (code, amount, about))| {
+            self.noted(own_id(clock, at), place, code, amount, about)
+        });
+        let noted = noted.collect();
+        House::submit(books, noted)?;
+        self.unfinished = None;
+        if let Some(heard) = heard {
+            self.hear(heard);
+        }
+        Ok(())
     }
 
     /// Everything [`House::mark`] wrote down, from the first.
@@ -1818,6 +1878,30 @@ pub struct Mark {
     pub done: bool,
     /// It does nothing more if it is given again.
     pub once: bool,
+}
+
+/// A signed order, as the house remembers it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Heard {
+    /// Who signed it: a party, or nought for the house itself.
+    pub by: u32,
+    /// Which of its signer's it is. The numbers rise.
+    pub number: u64,
+    /// As much of its digest as the book has room for: 96 bits.
+    order: u128,
+}
+
+impl Heard {
+    /// The signed order of this number, by the digest that was signed.
+    #[must_use]
+    pub fn new(by: u32, number: u64, signed: Digest) -> Heard {
+        let bytes = signed.0.first_chunk().copied().unwrap_or_default();
+        Heard {
+            by,
+            number,
+            order: u128::from_le_bytes(bytes) >> 32,
+        }
+    }
 }
 
 /// What everybody still has to bring.

@@ -25,6 +25,8 @@
 //! laicai shapes --payments <file>   the loops, spreads and gatherings payments complete
 //! laicai net --circle <file>        cancel debts that run in loops
 //! laicai pay --house <file>         a payment house: settled at once, or together with others
+//! laicai sign-orders                orders for it, signed by who gives them
+//! laicai order-key                  the public half of the key that signs them
 //! ```
 //!
 //! Arguments are parsed by hand: a dozen subcommands do not need a framework,
@@ -137,6 +139,10 @@ usage:
                --show, --figures or --statements only from a file.
                --statements writes, for every party, a signed proof that its balance is in the total
   laicai pay --house <file> --plan <orders>   how a day of payments goes with less money and with more
+               where the house file has keys, every order has to be signed
+  laicai sign-orders --house <file> --by <party | house> --number <first> [--orders <file>]
+               orders in, signed ones out, one to a line; the numbers of a signer only rise
+  laicai order-key                   the public half of the key that signs them
   laicai verify-balance <statement> --notary <hex public key>
   laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
                [--steps <n>] [--figures | --timed <n>]
@@ -146,8 +152,8 @@ capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
 serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
 signs its log with LAICAI_NOTARY_SEED and pseudonyms with
 LAICAI_PSEUDONYM_SEED, which `reproduce` needs too for transactions. A
-witness signs with LAICAI_WITNESS_SEED and `sign` with LAICAI_SIGNER_SEED
-(64 hex digits each).
+witness signs with LAICAI_WITNESS_SEED, `sign` with LAICAI_SIGNER_SEED and
+`sign-orders` with LAICAI_ORDER_SEED (64 hex digits each).
 `--demo-keys` uses fixed, public test keys instead; never in production.
 ";
 
@@ -213,6 +219,8 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("shapes") => shapes::run(&args[1..]),
         Some("net") => net::run(&args[1..]),
         Some("pay") => pay::run(&args[1..]),
+        Some("sign-orders") => pay::sign(&args[1..]),
+        Some("order-key") => pay::order_key(&args[1..]),
         Some("verify-balance") => pay::verify(&args[1..]),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");
@@ -261,6 +269,7 @@ fn seed(args: &[String], var: &str, demo: [u8; 32]) -> Result<[u8; 32], String> 
 const DEMO_ISSUER: [u8; 32] = [0x11; 32];
 const DEMO_NOTARY: [u8; 32] = [0x22; 32];
 const DEMO_PSEUDONYMS: [u8; 32] = [0x33; 32];
+const DEMO_ORDERS: [u8; 32] = [0x55; 32];
 
 fn now() -> u64 {
     SystemTime::now()

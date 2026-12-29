@@ -16,11 +16,13 @@
 //! - [`rpc`]: JSON-RPC framing, bounded.
 //! - [`proxy`]: the same log and scrubber in front of another vendor's server.
 //! - [`netting`]: debts cancelled around loops, and the record of who said so.
+//! - [`fields`]: files that people write, read without guessing.
 //! - [`paying`]: a payment house, and the signed total of what is in it.
 //! - [`http`]: the little of HTTP/1.1 that MCP needs, and no more.
 //! - [`metrics`]: counters and a latency histogram for whoever is on call.
 
 pub mod bank;
+pub mod fields;
 pub mod filings;
 pub mod gateway;
 pub mod guard;

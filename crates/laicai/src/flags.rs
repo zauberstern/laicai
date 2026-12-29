@@ -196,6 +196,8 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                 &["--show", "--figures", "--demo-keys"],
             )
         },
+        "sign-orders" => takes(0, &["--house", "--by", "--number", "--orders"], DEMO),
+        "order-key" => takes(0, &["--by"], DEMO),
         "net" => Takes {
             apart: &[("--close-out", "--propose")],
             needs: &[
