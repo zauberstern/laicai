@@ -23,6 +23,6 @@ pub mod game;
 pub mod hall;
 pub mod rebuild;
 
-pub use day::{Act, Day, DayError, Listing, Moved};
+pub use day::{Act, Day, DayError, Heard, Listing, Moved};
 pub use game::{ACTION, Fee, Game, GameError, Move, Pace, Rules, Start, fields};
 pub use hall::Hall;

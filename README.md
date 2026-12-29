@@ -137,7 +137,7 @@ machines.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-There are 143 of these, numbered, each with the tests that hold it, in
+There are 144 of these, numbered, each with the tests that hold it, in
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
 
 ## How it is verified
