@@ -61,6 +61,7 @@ impl Caller<'_> {
 pub struct Admitted {
     pub(crate) session: Digest,
     pub(crate) grant: Grant,
+    holder: Digest,
 }
 
 impl Admitted {
@@ -92,7 +93,7 @@ impl Admitted {
             // One company token may serve several clients, a session each.
             let cell = caller.cell.map_or(0, |cell| cell.0);
             let session = session(caller.token, cell);
-            return Ok(Admitted { session, grant });
+            return Ok(Admitted::new(session, grant));
         }
         let grant = capability::signed(caller.token, issuer).map_err(|_| Denied::BadToken)?;
         if caller.cell.is_some_and(|cell| cell != grant.cell) {
@@ -102,7 +103,7 @@ impl Admitted {
         // however it is spelled. In a company token case has a meaning. It
         // is for one client, named in the request or not.
         let session = session(&caller.token.to_ascii_lowercase(), 0);
-        Ok(Admitted { session, grant })
+        Ok(Admitted::new(session, grant))
     }
 
     /// What was granted.
@@ -113,8 +114,17 @@ impl Admitted {
     /// Who this is, whichever of their tokens they came with: one agent, at
     /// one client.
     pub fn holder(&self) -> Digest {
-        let Grant { agent, cell, .. } = &self.grant;
-        Domain::Capability.hash_parts(&[b"holder", &cell.0.to_le_bytes(), agent.as_bytes()])
+        self.holder
+    }
+
+    fn new(session: Digest, grant: Grant) -> Admitted {
+        let cell = grant.cell.0.to_le_bytes();
+        let holder = Domain::Capability.hash_parts(&[b"holder", &cell, grant.agent.as_bytes()]);
+        Admitted {
+            session,
+            grant,
+            holder,
+        }
     }
 }
 

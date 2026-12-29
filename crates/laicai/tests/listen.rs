@@ -451,6 +451,90 @@ fn an_agent_that_takes_every_seat_makes_room_itself() {
     drop(crowd);
 }
 
+/// How many of an agent's answers the server has counted.
+fn counted(server: &Server, line: &str) -> u64 {
+    let metrics = "GET /metrics HTTP/1.1\r\nconnection: close\r\n\r\n";
+    let text = raw(server, metrics);
+    let found = text.lines().find_map(|l| l.strip_prefix(line));
+    found.map_or(0, |count| count.trim().parse().unwrap())
+}
+
+#[test]
+fn an_agent_that_asks_a_lot_keeps_only_itself_waiting() {
+    let server = start(&[]);
+    let (adler, brandt) = (
+        token("1", "nav,custody,exposure,private_assets,overview"),
+        token("2", "nav"),
+    );
+    let page = post(Some(&adler), &call(1, "overview", &json!({})));
+    // Two hundred ask, each again as soon as it is answered, until the
+    // server is gone.
+    for _ in 0..200 {
+        let (address, page) = (server.address.clone(), page.clone());
+        std::thread::spawn(move || {
+            let mut stream = BufReader::new(TcpStream::connect(address).unwrap());
+            while stream.get_mut().write_all(page.as_bytes()).is_ok() && answer(&mut stream) {}
+        });
+    }
+    let line = "laicai_requests_total{what=\"overview\",outcome=\"answered\"}";
+    while counted(&server, line) < 400 {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let before = counted(&server, line);
+    for _ in 0..40 {
+        assert_eq!(newcomer(&server, &brandt), "200");
+    }
+    let meanwhile = counted(&server, line) - before;
+    // In one line with two hundred others, each would have waited for about
+    // as many answers.
+    assert!(
+        meanwhile < 40 * 60,
+        "{meanwhile} answers to the crowd for 40"
+    );
+}
+
+/// Reads one answer and whether there was one.
+fn answer(from: &mut impl BufRead) -> bool {
+    let mut length = 0;
+    let mut line = String::new();
+    while from.read_line(&mut line).is_ok_and(|n| n > 2) {
+        if let Some(n) = line.strip_prefix("content-length: ") {
+            length = n.trim().parse().unwrap();
+        }
+        line.clear();
+    }
+    length > 0 && std::io::copy(&mut from.take(length), &mut std::io::sink()).is_ok()
+}
+
+#[test]
+fn an_agent_with_too_much_at_once_is_told_so() {
+    let server = start(&[]);
+    let (adler, brandt) = (
+        token("1", "nav,custody,exposure,private_assets,overview"),
+        token("2", "nav"),
+    );
+    let page = post(Some(&adler), &call(1, "overview", &json!({}))).repeat(4);
+    let crowd: Vec<TcpStream> = (0..450)
+        .map(|_| {
+            let mut stream = TcpStream::connect(&server.address).unwrap();
+            stream.write_all(page.as_bytes()).unwrap();
+            stream
+        })
+        .collect();
+    assert_eq!(newcomer(&server, &brandt), "200");
+    let mut told = Vec::new();
+    for mut stream in crowd {
+        stream.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut heard = String::new();
+        stream.read_to_string(&mut heard).unwrap();
+        told.extend(responses(&heard).into_iter().map(|(status, _)| status));
+    }
+    assert_eq!(told.len(), 4 * 450, "everybody hears something");
+    let (busy, answered): (Vec<_>, _) = told.into_iter().partition(|s| *s == 429);
+    assert!(answered.iter().all(|status| *status == 200));
+    assert!(!busy.is_empty() && answered.len() >= 256, "{}", busy.len());
+}
+
 #[test]
 fn what_will_be_refused_is_refused_before_the_body() {
     let server = start(&[]);

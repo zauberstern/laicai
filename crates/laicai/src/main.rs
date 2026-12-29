@@ -64,6 +64,7 @@ mod market;
 mod net;
 mod past;
 mod proxy;
+mod queue;
 mod read;
 mod recheck;
 mod revoked;

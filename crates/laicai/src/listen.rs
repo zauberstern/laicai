@@ -1,17 +1,18 @@
 //! `laicai serve --listen`: MCP over HTTP, for many agents at once.
 //!
 //! Connections are cheap threads that read and write; they hold no state
-//! worth protecting. Every request crosses one bounded queue to the one
-//! thread that owns the books, which answers them in order and has each
-//! answer on disk before it leaves. When the queue is full the next
-//! request is told so at once, with a 503, instead of waiting in a line
-//! that only grows.
+//! worth protecting. Every request crosses to the one thread that owns the
+//! books, which has each answer on disk before it leaves. Agents take turns
+//! there ([`crate::queue`]), however many requests one of them has. One
+//! with too many at once is told so, with a 429, instead of filling the
+//! room.
 //!
 //! The disk is the slow part: a sync takes milliseconds and an answer
 //! takes microseconds. So the books thread answers whatever is already
-//! waiting, syncs once for all of it, and only then lets the replies go.
-//! One agent alone waits for one sync, as before. A hundred wait for one
-//! between them.
+//! waiting, signs and syncs once for all of it, and only then lets the
+//! replies go. One agent alone waits for one sync, as before. A hundred
+//! wait for one between them. When there are several, those answered first
+//! are not made to wait for all the questions of another.
 //!
 //! Seats are for those with something to say. When every connection is
 //! taken, the next one gets the seat of whoever has kept the server
@@ -28,15 +29,16 @@
 //! let go and once with the answer. The vendor is waited for in between, by
 //! the connection that asked, while the books go on serving everyone else.
 //!
-//! There is no shutdown procedure. Everything promised is already synced,
-//! so stopping the process is the procedure.
+//! Told to stop, the server answers what it has been asked, takes nothing
+//! more and ends. Nothing depends on that: everything promised is already
+//! synced, and a server that is killed instead has lost only questions.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvError, Sender, SyncSender, TryRecvError, TrySendError};
+use std::sync::mpsc::{self, Receiver, RecvError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -51,6 +53,7 @@ use laicai_wire::reply::{Receipts, Sealed};
 use laicai_wire::wait::{Wait, Watchers};
 use laicai_wire::{Host, Standing, Taken};
 
+use crate::queue::{Crowd, Queue};
 use crate::servers::Lines;
 use crate::sso::{Door, Front};
 use serde_json::{Value, json};
@@ -58,11 +61,18 @@ use serde_json::{Value, json};
 /// Connections served at once. The next one takes the seat of one that is
 /// only waiting, and is refused if there is none.
 const MAX_CONNECTIONS: usize = 512;
-/// Requests that may wait for the books; the next one is refused.
-const QUEUE: usize = 1024;
+/// Requests one agent may have in the server at once. Half the connections:
+/// no agent can take them all with work.
+const MOST_AT_ONCE: usize = MAX_CONNECTIONS / 2;
 /// Answers that may share one sync. It bounds how long the first of them
 /// waits for the last.
 const BATCH: usize = 256;
+/// Where several agents wait, how long the first of them may wait for the
+/// others, unless the sync itself takes longer: then half of the time still
+/// goes into answers.
+const SHARE: Duration = Duration::from_millis(1);
+/// Whose turn it is when it is nobody's in particular.
+pub(crate) const HOUSE: Digest = Digest::ZERO;
 /// How long a connection may sit silent before it is dropped.
 const IDLE: Duration = Duration::from_secs(60);
 /// How long a client may leave an answer lying before it is dropped.
@@ -127,7 +137,8 @@ pub(crate) fn run(
     door: Door,
     commands: BTreeMap<String, Vec<String>>,
 ) -> Result<(), String> {
-    let (jobs, queue) = mpsc::sync_channel(QUEUE);
+    let jobs = Arc::new(Queue::default());
+    let queue = Arc::clone(&jobs);
     let watchers = Arc::new(Watchers::here());
     let seen = Arc::new(Seen::default());
     let (among, counts) = (Arc::clone(&watchers), Arc::clone(&seen));
@@ -139,6 +150,7 @@ pub(crate) fn run(
     let lines = Arc::new(Lines::open(commands, &jobs)?);
 
     let (room, door) = (Arc::new(Room::default()), Arc::new(door));
+    let crowd = Arc::new(Crowd::default());
     for stream in listener.incoming() {
         let stream = match stream {
             Ok(stream) => stream,
@@ -161,15 +173,17 @@ pub(crate) fn run(
             let _ = (&*stream).write_all(&out);
             continue;
         };
-        let (jobs, seats) = (jobs.clone(), Arc::clone(&room));
+        let (jobs, seats) = (Arc::clone(&jobs), Arc::clone(&room));
         let (door, lines) = (Arc::clone(&door), Arc::clone(&lines));
         let (watchers, seen) = (Arc::clone(&watchers), Arc::clone(&seen));
+        let crowd = Arc::clone(&crowd);
         let spawned = std::thread::Builder::new()
             .name("connection".into())
             .spawn(move || {
                 // A connection that fails has failed for its client only.
                 let doors = Doors {
                     jobs: &jobs,
+                    crowd: &crowd,
                     door: &door,
                     lines: &lines,
                     watchers: &watchers,
@@ -188,7 +202,8 @@ pub(crate) fn run(
 /// What a connection's requests can lead to.
 #[derive(Clone, Copy)]
 struct Doors<'a> {
-    jobs: &'a SyncSender<Job>,
+    jobs: &'a Queue<Job>,
+    crowd: &'a Crowd,
     door: &'a Door,
     lines: &'a Lines,
     watchers: &'a Watchers,
@@ -392,7 +407,7 @@ impl Ready {
 }
 
 /// The one thread that touches the books.
-fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>, watchers: &Watchers, seen: &Seen) {
+fn books(mut hub: Hub, host: impl Host, queue: &Queue<Job>, watchers: &Watchers, seen: &Seen) {
     let mut wait = Wait::new(watchers);
     let mut held = Held {
         host,
@@ -400,14 +415,18 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>, watchers: &Watche
         commands: Vec::new(),
     };
     let mut ready = Vec::new();
-    while let Ok(first) = received(queue, &mut wait) {
+    let mut last_sync = Duration::ZERO;
+    while let Some(first) = queue.next(&mut wait) {
+        let (began, somebody) = (Instant::now(), first.0);
+        let mut several = false;
         let mut next = Some(first);
-        while let Some(job) = next {
+        while let Some((who, job)) = next {
             ready.push(work(job, &mut hub, &mut held).unwrap_or_else(|e| stop(&e)));
-            next = (ready.len() < BATCH)
-                .then(|| queue.try_recv().ok())
-                .flatten();
+            several |= who != somebody;
+            let enough = ready.len() >= BATCH || several && began.elapsed() > last_sync.max(SHARE);
+            next = if enough { None } else { queue.try_next() };
         }
+        let answered = Instant::now();
         // The log's word on the journal goes last, once for the whole flush.
         hub.gateway().vouch();
         let gateway = hub.gateway();
@@ -421,6 +440,7 @@ fn books(mut hub: Hub, host: impl Host, queue: &Receiver<Job>, watchers: &Watche
                 .settle(mark)
                 .unwrap_or_else(|e| stop(&std::io::Error::other(e)));
         }
+        last_sync = answered.elapsed();
         seen.sessions.store(hub.sessions(), Ordering::Relaxed);
         // Counted first, and then let go: who has an answer finds it counted.
         let mut counts = seen.lock();
@@ -810,6 +830,11 @@ fn call(
             return turn_away(request, front, out, denied);
         }
     };
+    let holder = who.holder();
+    let Some(_place) = doors.crowd.join(holder, MOST_AT_ONCE) else {
+        doors.seen.lock().turned_away();
+        return plain(request, out, 429, "too many requests at once\n");
+    };
     let Ok(message) = serde_json::from_slice::<Value>(request.body) else {
         let error = json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Parse error" } });
         http::respond(out, 400, json, error.to_string().as_bytes(), request.close);
@@ -820,7 +845,7 @@ fn call(
         elsewhere(doors, from)
     } else {
         let (reply, answer) = mpsc::channel();
-        ask_books(doors, Job::Call { from, reply }, &answer)
+        ask_books(doors, holder, Job::Call { from, reply }, &answer)
             .map(|answered| answered.map(|said| said.map(Sealed::into_value)))
     };
     match answered {
@@ -841,11 +866,12 @@ fn call(
 }
 
 /// A call to another vendor's tool: let go by the books, put to the
-/// vendor, and back through the books with the answer. `None` if the books
-/// are too busy to begin.
+/// vendor, and back through the books with the answer. `None` if there is
+/// nobody at the books.
 fn elsewhere(doors: Doors<'_>, from: Asked) -> Option<Result<Option<Value>, Denied>> {
+    let who = from.who.holder();
     let (reply, answer) = mpsc::channel();
-    let asked = match ask_books(doors, Job::Send { from, reply }, &answer)? {
+    let asked = match ask_books(doors, who, Job::Send { from, reply }, &answer)? {
         Ok(Step::Send(asked)) => asked,
         Ok(Step::Done(reply)) => return Some(Ok(reply)),
         Err(denied) => return Some(Err(denied)),
@@ -853,17 +879,13 @@ fn elsewhere(doors: Doors<'_>, from: Asked) -> Option<Result<Option<Value>, Deni
     let said = doors.lines.ask(&asked);
     let at = Instant::now();
     let (reply, answer) = mpsc::channel();
-    // The vendor has been asked. That is not dropped for a full queue: this
-    // one waits its turn.
-    doors
-        .jobs
-        .send(Job::Told {
-            asked,
-            said,
-            at,
-            reply,
-        })
-        .ok()?;
+    let job = Job::Told {
+        asked,
+        said,
+        at,
+        reply,
+    };
+    doors.jobs.push(who, job);
     Some(answer.recv().ok()?.map(Some))
 }
 
@@ -894,6 +916,11 @@ fn review(
             return turn_away(request, front, out, denied);
         }
     };
+    let holder = who.holder();
+    let Some(_place) = doors.crowd.join(holder, MOST_AT_ONCE) else {
+        doors.seen.lock().turned_away();
+        return plain(request, out, 429, "too many requests at once\n");
+    };
     let ask = if request.method == "GET" {
         Review::Waiting
     } else if let Some(decision) = decision(request.body) {
@@ -913,7 +940,7 @@ fn review(
         at,
         reply,
     };
-    match ask_books(doors, job, &answer) {
+    match ask_books(doors, holder, job, &answer) {
         Some(Ok(said)) => {
             let status = if said["status"] == "refused" {
                 409
@@ -986,12 +1013,11 @@ fn either(decision: &str, yes: &str) -> Option<bool> {
     }
 }
 
-/// Queues a job and waits for its answer. `None` if the queue is full.
-fn ask_books<T>(doors: Doors<'_>, job: Job, answer: &Receiver<T>) -> Option<T> {
-    match doors.jobs.try_send(job) {
-        Ok(()) => received(answer, &mut Wait::soon(doors.watchers)).ok(),
-        Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => None,
-    }
+/// Queues a job of `who` and waits for its answer. `None` if there is nobody
+/// at the books, which is only so while the process ends.
+fn ask_books<T>(doors: Doors<'_>, who: Digest, job: Job, answer: &Receiver<T>) -> Option<T> {
+    doors.jobs.push(who, job);
+    received(answer, &mut Wait::soon(doors.watchers)).ok()
 }
 
 #[cfg(test)]
@@ -1044,7 +1070,8 @@ mod tests {
         let who = Arc::new(hub.admit(&token).unwrap());
         let nav = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "nav", "arguments": {} } });
 
-        let (jobs, queue) = mpsc::sync_channel(QUEUE);
+        let jobs = Arc::new(Queue::default());
+        let queue = Arc::clone(&jobs);
         let (begun, syncs) = mpsc::channel();
         let (finish, gate) = mpsc::channel();
         let disk = Slow {
@@ -1061,7 +1088,7 @@ mod tests {
                 message: nav.clone(),
                 at: Instant::now(),
             };
-            jobs.send(Job::Call { from, reply }).unwrap();
+            jobs.push(who.holder(), Job::Call { from, reply });
             answer
         };
         let brief = Duration::from_millis(50);

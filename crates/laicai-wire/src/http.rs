@@ -157,6 +157,7 @@ pub fn respond_with(
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Content Too Large",
+        429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
         501 => "Not Implemented",
         503 => "Service Unavailable",
@@ -169,6 +170,9 @@ pub fn respond_with(
     );
     if let Some(challenge) = challenge {
         let _ = write!(out, "www-authenticate: {challenge}\r\n");
+    }
+    if status == 429 {
+        out.extend_from_slice(b"retry-after: 1\r\n");
     }
     if close {
         out.extend_from_slice(b"connection: close\r\n");
