@@ -9,6 +9,7 @@ const OF: Of = Of {
     cell: 7,
     asset: 978,
     second: 1_798_000_000,
+    count: 12,
 };
 const SECRET: [u8; 32] = [9; 32];
 

@@ -77,12 +77,14 @@ pub fn statements(
 ) -> Result<Vec<Value>, String> {
     let notary = Notary::from_seed(secret);
     let second = book.clock() / clock::SECOND;
+    let count = u32::try_from(book.clock() % clock::SECOND).unwrap_or(u32::MAX);
     let mut all = Vec::new();
     for asset in house.assets() {
         let of = Of {
             cell: cell.0,
             asset: asset.0,
             second,
+            count,
         };
         let mut parts = Vec::new();
         for party in house.parties() {
@@ -109,6 +111,7 @@ fn statement(total: &SignedTotal, proof: &Proof) -> Value {
         "asset": asset_name(asset),
         "at": clock::written(total.of.second),
         "second": total.of.second,
+        "count": total.of.count,
         "party": proof.part.party,
         "balance": text(proof.part.amount),
         "salt": hex::encode(&proof.salt),
@@ -127,8 +130,9 @@ fn statement(total: &SignedTotal, proof: &Proof) -> Value {
 /// how much, in a total of how much. All that has to be trusted is the
 /// notary's key.
 ///
-/// Two parties who are shown different totals for the same moment have
-/// caught the house, so they do well to compare `total`.
+/// A house can do more within a second, so a moment is the second and its
+/// `count`. Two parties who are shown different totals for the same moment
+/// have caught the house, and do well to compare.
 ///
 /// # Errors
 ///
@@ -169,6 +173,7 @@ fn read(statement: &Value) -> Option<(SignedTotal, Proof)> {
             cell: number(statement.get("cell")?)?,
             asset: asset.0,
             second: statement.get("second")?.as_u64()?,
+            count: number(statement.get("count")?)?,
         },
         parties: number(total.get("parties")?)?,
         sum: amount(total.get("sum")?)?,

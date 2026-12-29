@@ -95,7 +95,7 @@ fn the_example_settles_a_loop_and_a_trade_and_closes_its_day() {
 }
 
 #[test]
-fn the_same_lines_write_the_same_journal_and_cut_into_runs_the_same_book() {
+fn the_same_lines_write_the_same_journal_and_cut_into_runs_the_same_balances() {
     let (once, often) = (room("once"), room("often"));
     let answers = pay(&once, &example());
     let mut each = Vec::new();
@@ -107,31 +107,92 @@ fn the_same_lines_write_the_same_journal_and_cut_into_runs_the_same_book() {
     pay(&again, &example());
     let bytes = |dir: &Path| std::fs::read(dir.join("journal")).unwrap();
     assert!(bytes(&once) == bytes(&again));
-    // Opening a journal cuts off the space zeroed ahead in it, so after many
-    // runs the file is another, and the book is the same.
-    assert_eq!(show(&once), show(&often));
+    // Which orders of which file were done last is in the book too, and that
+    // is all in which the two differ.
+    let without_state = |dir: &Path| {
+        let mut shown = show(dir);
+        shown.as_object_mut().unwrap().remove("state");
+        shown
+    };
+    assert_eq!(without_state(&once), without_state(&often));
+}
+
+/// Two days with everything in them that has no key: said twice, each of
+/// these would do something else than said once.
+const NO_KEYS: &str = r#"{"time": "2026-12-23 09:00"}
+{"take": {"party": 1, "key": 50, "asset": "EUR", "amount": "40.00"}}
+{"bring": {"party": 1, "key": 51, "asset": "EUR", "amount": "100.00"}}
+{"keep": {"party": 1, "asset": "EUR", "amount": "0.00"}}
+{"keep": {"party": 1, "asset": "EUR", "amount": "80.00"}}
+{"pay": {"party": 1, "key": 1, "to": 2, "asset": "EUR", "amount": "50.00"}}
+{"limit": {"party": 3, "to": 4, "asset": "EUR", "amount": "100.00"}}
+{"limit": {"party": 3, "to": 4, "asset": "EUR", "amount": "5.00"}}
+{"bring": {"party": 3, "key": 52, "asset": "EUR", "amount": "30.00"}}
+{"pay": {"party": 3, "key": 2, "to": 4, "asset": "EUR", "amount": "20.00"}}
+{"suspend": {"party": 2}}
+{"readmit": {"party": 2}}
+{"needs": true}
+{"close": true}
+{"time": "2026-12-24 09:00"}
+{"bring": {"party": 1, "key": 53, "asset": "EUR", "amount": "7.00"}}
+{"pay": {"party": 1, "key": 3, "to": 2, "asset": "EUR", "amount": "200.00"}}
+{"suspend": {"party": 4}}
+{"readmit": {"party": 4}}
+{"pay": {"party": 3, "key": 4, "to": 4, "asset": "EUR", "amount": "3.00"}}
+"#;
+
+#[test]
+fn a_file_of_orders_given_again_does_nothing_again() {
+    for (name, orders) in [("example", example()), ("no-keys", NO_KEYS.to_owned())] {
+        let dir = room(&format!("again-{name}"));
+        pay(&dir, &orders);
+        let before = show(&dir);
+        let answers = pay(&dir, &orders);
+        let did = answers.iter().filter(|a| a["again"] != true).count();
+        assert_eq!(did, 0, "{name}");
+        assert_eq!(show(&dir), before, "{name}");
+        // What is put after it is done, and only that.
+        let more = r#"{"bring": {"party": 1, "key": 99, "asset": "EUR", "amount": "1.00"}}"#;
+        let answers = pay(&dir, &format!("{orders}{more}"));
+        let did = answers.iter().filter(|a| a["again"] != true).count();
+        assert_eq!(did, 1, "{name}");
+    }
 }
 
 #[test]
-fn a_journal_cut_anywhere_goes_on_when_the_lines_are_given_again() {
-    let whole = room("whole");
-    pay(&whole, &example());
-    let bytes = std::fs::read(whole.join("journal")).unwrap();
-    let end = bytes.iter().rposition(|b| *b != 0).unwrap() + 1;
-    let state = show(&whole);
-    for part in 1..12 {
-        let dir = room("cut");
-        std::fs::write(dir.join("journal"), &bytes[..end * part / 12]).unwrap();
-        // Every key is taken once, so that nothing happens twice. What has
-        // no key is the time, which does not go back, and is refused then.
-        let (_, failed) = pay_in(HOUSE, &dir, &example(), &[]);
-        assert_eq!(failed, None, "cut at {part}/12");
-        let again = show(&dir);
-        for party in 1..=4 {
-            for asset in ["EUR", "USD", "units:7001"] {
-                let had = has(&state, party, asset);
-                assert_eq!(has(&again, party, asset), had, "cut at {part}/12");
-            }
+fn a_file_with_a_mistake_in_it_goes_on_from_there_once_it_is_mended() {
+    let whole = room("unmistaken");
+    pay(&whole, NO_KEYS);
+    let lines: Vec<&str> = NO_KEYS.lines().collect();
+    let dir = room("mended");
+    for at in 0..lines.len() {
+        let _ = std::fs::remove_file(dir.join("journal"));
+        let mut wrong = lines.clone();
+        wrong[at] = r#"{"keeep": 1}"#;
+        let (_, failed) = pay_in(HOUSE, &dir, &wrong.join("\n"), &[]);
+        assert!(failed.unwrap().contains(&format!("line {}: ", at + 1)));
+        pay(&dir, NO_KEYS);
+        assert_eq!(show(&dir), show(&whole), "line {}", at + 1);
+    }
+}
+
+#[test]
+fn a_journal_cut_anywhere_goes_on_when_the_file_is_given_again() {
+    for (name, orders, cuts) in [("example", example(), 12), ("no-keys", NO_KEYS.into(), 150)] {
+        let whole = room(&format!("whole-{name}"));
+        pay(&whole, &orders);
+        let bytes = std::fs::read(whole.join("journal")).unwrap();
+        let end = bytes.iter().rposition(|b| *b != 0).unwrap() + 1;
+        let state = show(&whole);
+        let dir = room(&format!("cut-{name}"));
+        for part in 1..cuts {
+            std::fs::write(dir.join("journal"), &bytes[..end * part / cuts]).unwrap();
+            pay(&dir, &orders);
+            assert_eq!(
+                show(&dir)["parties"],
+                state["parties"],
+                "{name}: {part}/{cuts}"
+            );
         }
     }
 }
@@ -181,6 +242,21 @@ fn everybody_can_check_that_their_balance_is_in_the_total() {
     }
     std::fs::write(&one, "").unwrap();
     assert!(!check(&one).0, "nothing is no proof");
+
+    // More happens in the same second. The two totals differ, and say of
+    // themselves that they are of two moments, or the notary would seem to
+    // have signed two answers to one question.
+    let more = r#"{"bring": {"party": 4, "key": 90, "asset": "EUR", "amount": "1.00"}}"#;
+    let (_, failed) = pay_in(HOUSE, &dir, more, &["--demo-keys", "--statements", path]);
+    assert_eq!(failed, None);
+    let later = std::fs::read_to_string(&statements).unwrap();
+    let signed = |text: &str, balance: &str| {
+        let line = text.lines().find(|l| l.contains(balance)).unwrap();
+        serde_json::from_str::<Value>(line).unwrap()
+    };
+    let (before, after) = (signed(&text, "40000.00"), signed(&later, "40001.00"));
+    assert_eq!(before["second"], after["second"]);
+    assert_ne!(before["count"], after["count"]);
 }
 
 #[test]
@@ -203,6 +279,98 @@ fn a_plan_says_how_much_money_a_day_takes() {
     assert_eq!(most["waited_seconds"]["average"], 0);
     let refused = laicai(&["pay", "--house", HOUSE, "--plan", ORDERS, "--journal", "x"]);
     assert!(!refused.0);
+}
+
+#[test]
+fn a_plan_is_of_money_and_not_of_time() {
+    let dir = room("plan");
+    let file = dir.join("orders");
+    let plan = |orders: &str| {
+        std::fs::write(&file, orders).unwrap();
+        let (ok, out, beside) =
+            laicai(&["pay", "--house", HOUSE, "--plan", file.to_str().unwrap()]);
+        if !ok {
+            return Err(beside);
+        }
+        let lines = out.lines().map(|l| serde_json::from_str(l).unwrap());
+        Ok(lines.collect::<Vec<Value>>())
+    };
+    let pay = |party, key, to, amount: &str, more: &str| {
+        format!(
+            r#"{{"pay": {{"party": {party}, "key": {key}, "to": {to}, "asset": "EUR", "amount": "{amount}"{more}}}}}
+"#
+        )
+    };
+    let nine = "{\"time\": \"2026-12-23 09:00\"}\n";
+    let settled = |lines: &[Value], asset: &str| {
+        let of = lines.iter().filter(|l| l["asset"] == asset);
+        of.map(|l| (l["settled"].clone(), l["waiting"].clone()))
+            .collect::<Vec<_>>()
+    };
+
+    // Due at ten and at four, and given at nine: they never meet.
+    let from = |at: &str| format!(r#", "from": "2026-12-23 {at}""#);
+    let due = nine.to_owned()
+        + &pay(1, 1, 2, "10.00", &from("10:00"))
+        + &pay(2, 1, 1, "10.00", &from("16:00"));
+    let lines = plan(&due).unwrap();
+    assert!(
+        settled(&lines, "EUR")
+            .iter()
+            .all(|s| *s == (json!(2), json!(0)))
+    );
+    assert_eq!(lines[0]["waited_seconds"]["longest"], 6 * 3600);
+
+    // It would be let go at ten, before the money for it comes at four.
+    let till = r#", "till": "2026-12-23 10:00""#;
+    let four = "{\"time\": \"2026-12-23 16:00\"}\n";
+    let brief = nine.to_owned() + &pay(1, 1, 2, "10.00", till) + four + &pay(2, 1, 1, "10.00", "");
+    let lines = plan(&brief).unwrap();
+    assert!(
+        settled(&lines, "EUR")
+            .iter()
+            .all(|s| *s == (json!(2), json!(0)))
+    );
+
+    // Said twice is given once, unless it is not the same.
+    let twice = nine.to_owned() + &pay(1, 1, 2, "10.00", "") + &pay(1, 1, 2, "10.00", "");
+    let lines = plan(&twice).unwrap();
+    assert!(
+        settled(&lines, "EUR")
+            .iter()
+            .all(|s| *s == (json!(1), json!(0)))
+    );
+    let other = nine.to_owned() + &pay(1, 1, 2, "10.00", "") + &pay(1, 1, 2, "11.00", "");
+    assert!(plan(&other).unwrap_err().contains("line 3: "));
+
+    // Half of a trade waits for the other half, whatever the money.
+    let half = |asset: &str, amount: &str| {
+        format!(r#", "against": {{"asset": "{asset}", "amount": "{amount}"}}"#)
+    };
+    let first = nine.to_owned() + &pay(1, 1, 2, "10.00", &half("USD", "11.00"));
+    assert!(plan(&first).unwrap_err().contains("line 2: the other half"));
+    let second = pay(2, 1, 1, "11.00", &half("EUR", "10.00")).replacen(
+        r#""asset": "EUR""#,
+        r#""asset": "USD""#,
+        1,
+    );
+    let lines = plan(&(first + four + &second)).unwrap();
+    for asset in ["EUR", "USD"] {
+        assert!(
+            settled(&lines, asset)
+                .iter()
+                .all(|s| *s == (json!(1), json!(0)))
+        );
+    }
+    assert!(lines.iter().all(|l| l["waited_seconds"]["longest"] == 0));
+
+    let tomorrow = r#", "from": "2026-12-24 09:00""#;
+    let over = nine.to_owned() + &pay(1, 1, 2, "10.00", "") + &pay(2, 1, 1, "10.00", tomorrow);
+    assert!(
+        plan(&over)
+            .unwrap_err()
+            .contains("line 3: a plan is of one day")
+    );
 }
 
 #[test]

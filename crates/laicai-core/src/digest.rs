@@ -71,6 +71,8 @@ pub enum Domain {
     Total,
     /// What keeps a party's leaf from being guessed.
     TotalSalt,
+    /// An order given to a payment house, with all the orders before it.
+    Orders,
 }
 
 impl Domain {
@@ -102,10 +104,11 @@ impl Domain {
             Domain::TotalNode => "laicai 2026 total node v1",
             Domain::Total => "laicai 2026 total v1",
             Domain::TotalSalt => "laicai 2026 total salt v1",
+            Domain::Orders => "laicai 2026 orders v1",
         }
     }
 
-    const ALL: [Domain; 26] = [
+    const ALL: [Domain; 27] = [
         Domain::SealLeaf,
         Domain::SealNode,
         Domain::SealFresh,
@@ -132,6 +135,7 @@ impl Domain {
         Domain::TotalNode,
         Domain::Total,
         Domain::TotalSalt,
+        Domain::Orders,
     ];
 
     /// Starts an incremental hash in this domain.
@@ -140,7 +144,7 @@ impl Domain {
     /// than hashing a tree node does. The derived hashers are made once and
     /// copied from then on.
     pub fn hasher(self) -> blake3::Hasher {
-        static READY: OnceLock<[blake3::Hasher; 26]> = OnceLock::new();
+        static READY: OnceLock<[blake3::Hasher; 27]> = OnceLock::new();
         READY.get_or_init(|| Domain::ALL.map(|d| blake3::Hasher::new_derive_key(d.context())))
             [self as usize]
             .clone()

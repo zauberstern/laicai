@@ -2146,8 +2146,9 @@ One at a time, every payment is booked in double entry and whatever it sets
 free is worked out, proved and booked before the next. On the day that was
 hardest for it, the house with the least money did 5,617 a second, and the
 slowest single payment of all took 5.6 ms. These are single runs of each day
-on a shared machine. Through the binary, with each line flushed to a cloud
-disk before it is answered, one day of 5,961 lines took 0.44 s.
+on a shared machine. Through the binary each line is flushed to a cloud disk
+before it is answered, and so is the mark that it was done: one day of 5,939
+lines took 0.78 s, the median of five runs.
 
 `scripts/real/payday.py` fetches the days and repeats all of it; every day's
 figures are in [`bench/payday.json`](bench/payday.json). No address is.

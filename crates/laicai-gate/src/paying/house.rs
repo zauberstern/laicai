@@ -75,6 +75,8 @@ pub mod code {
     pub const SUSPENDED: u16 = 76;
     /// A transfer: a day is closed.
     pub const CLOSED: u16 = 77;
+    /// A transfer: which order was the last to be done, by its digest.
+    pub const ANSWERED: u16 = 78;
 }
 
 /// The most transfers the house puts into one chain. They have to fit into
@@ -298,6 +300,8 @@ pub struct House {
     closed: u32,
     /// The day it is, by the book's clock.
     today: u32,
+    /// What [`House::answered`] was last told.
+    answered: u128,
     /// Where something has changed that may let payments go.
     stirred: BTreeSet<Place>,
 }
@@ -445,6 +449,7 @@ impl House {
             suspended: BTreeSet::new(),
             closed: 0,
             today: 0,
+            answered: 0,
             stirred: BTreeSet::new(),
         }
     }
@@ -618,6 +623,7 @@ impl House {
                 }
             }
             code::CLOSED => self.closed = low_u32(t.user_data, 32),
+            code::ANSWERED => self.answered = t.user_data,
             _ => {}
         }
     }
@@ -635,7 +641,8 @@ impl House {
     }
 
     /// Counts a payment that settled against today's limits. One that is
-    /// half of a trade is not counted: as much came back for it.
+    /// half of a trade is not counted: something came back for it, and what
+    /// that is worth the two have agreed.
     fn count_out(&mut self, from: Place, to: u32, amount: u128) {
         let amount = i128::try_from(amount).unwrap_or(i128::MAX);
         let back = Place { party: to, ..from };
@@ -1190,7 +1197,37 @@ impl House {
             .with_user_data(about)
     }
 
-    /// Tells the house the time, in seconds since 1970. What was only good
+    /// Writes down that everything up to an order is done, by whatever number
+    /// its giver knows it by. An order that has no key can only be given
+    /// once: said again tomorrow it may do something else.
+    ///
+    /// # Errors
+    ///
+    /// The house has failed and must not go on.
+    pub fn answered<S: Storage>(
+        &mut self,
+        books: &mut DurableBook<S>,
+        order: u128,
+    ) -> Result<(), Failed> {
+        let place = Place {
+            party: self.parties.first().copied().unwrap_or(0),
+            asset: self.assets.first().copied().unwrap_or(Ledger(0)),
+        };
+        let id = own_id(books.book().clock(), 0);
+        let noted = self.noted(id, place, code::ANSWERED, said(None), order);
+        House::submit(books, vec![noted])?;
+        self.answered = order;
+        Ok(())
+    }
+
+    /// The last order written down as done, or nought.
+    #[must_use]
+    pub const fn last_answered(&self) -> u128 {
+        self.answered
+    }
+
+    /// Tells the house the time, in seconds since 1970. It goes through
+    /// every moment in between at which something was to happen. What was only good
     /// until then is let go, and what was not to settle before then may.
     ///
     /// # Errors
@@ -1205,11 +1242,34 @@ impl House {
         let Some(now) = second.checked_mul(SECOND).filter(|n| *n < u64::MAX / 2) else {
             return Ok(Err(Refusal::TooMuch));
         };
-        if now > clock {
+        // Whether a day that begins could change anything. One that began and
+        // changed nothing is like the next.
+        let mut dawns = true;
+        while let Some((moment, dawn)) = self.next_moment(books.book().clock(), now, dawns) {
+            let before = self.count;
+            self.expire(books, moment, &mut effects)?;
+            self.settle(books, &mut effects)?;
+            dawns = !dawn || self.count != before;
+        }
+        if now > books.book().clock() {
             self.expire(books, now, &mut effects)?;
         }
         self.settle(books, &mut effects)?;
         Ok(Ok(effects))
+    }
+
+    /// The first moment after `clock` and before `now` at which a payment's
+    /// time comes, or is up, or limits begin again, and whether it is that.
+    fn next_moment(&self, clock: u64, now: u64, dawns: bool) -> Option<(u64, bool)> {
+        let from = self.later.keys().next();
+        let from = from.map(|(minute, _)| u64::from(*minute) * 60 * SECOND);
+        let till = self.deadlines.first().map(|(due, _)| *due);
+        let waits = dawns && self.count > self.later.len();
+        let day = 86_400 * SECOND;
+        let dawn = waits.then(|| (clock / day + 1) * day);
+        let ahead = |at: &u64| clock < *at && *at < now;
+        let first = [from, till, dawn].into_iter().flatten().filter(ahead).min();
+        first.map(|first| (first, Some(first) == dawn))
     }
 
     fn expire<S: Storage>(
@@ -1593,7 +1653,8 @@ impl House {
         // What a queue has to be left with, once it settles more than what
         // is urgent.
         let mut floor = vec![0; queues.len()];
-        let mut held = Vec::new();
+        // No money makes it later than it is.
+        let mut held: Vec<Name> = self.later.values().map(|w| w.order.name).collect();
         for ((p, w), settles) in rich.payments.iter().zip(&asked.waiting).zip(settles) {
             if !settles {
                 held.push(w.order.name);
@@ -1608,7 +1669,7 @@ impl House {
         }
         let short = asked.places.iter().zip(after.iter().zip(&floor));
         let bring = short.filter_map(|(place, (after, floor))| {
-            let amount = u64::try_from(floor - after).ok().filter(|a| *a > 0)?;
+            let amount = u128::try_from(floor - after).ok().filter(|a| *a > 0)?;
             Some((*place, amount))
         });
         Needs {
@@ -1701,9 +1762,10 @@ impl House {
 pub struct Needs {
     /// Who is short, and by how much. If all of them bring it, everything
     /// settles but what is `held`.
-    pub bring: Vec<(Place, u64)>,
-    /// Payments that money alone does not settle: the other half is missing,
-    /// or a limit stands in the way, of these or of one before them.
+    pub bring: Vec<(Place, u128)>,
+    /// Payments that money alone does not settle now: their time has not
+    /// come, the other half is missing, or a limit stands in the way, of
+    /// these or of one before them.
     pub held: Vec<Name>,
 }
 

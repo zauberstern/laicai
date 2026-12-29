@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::{DurableBook, Ledger, MemStorage};
 use laicai_core::{CellId, Currency};
-use laicai_gate::paying::clock::{SECOND, midnight};
+use laicai_gate::paying::clock::midnight;
 use laicai_gate::paying::day::{Money, figures, plan};
 use laicai_gate::paying::{Broken, Effects, House, Name, Order, Place, Refusal, Standing, Sum};
 use proptest::prelude::*;
@@ -15,6 +15,10 @@ const DAY: u32 = 20_261_223;
 
 fn at(minute: u64) -> u64 {
     midnight(DAY).unwrap() + minute * 60
+}
+
+fn minute(of_day: u64) -> u32 {
+    u32::try_from(at(of_day) / 60).unwrap()
 }
 
 /// A house with its book, checked after every step.
@@ -661,15 +665,11 @@ proptest! {
         let mut desk = run(&steps);
         let needs = desk.house.needs(desk.books.book());
         for (key, (place, amount)) in (1_000..).zip(&needs.bring) {
-            desk.bring_in(place.asset, place.party, key, *amount);
+            let amount = u64::try_from(*amount).unwrap();
+            desk.bring_in(place.asset, place.party, key, amount);
         }
-        let mut left: Vec<Name> = Vec::new();
-        let now = desk.books.book().clock() / SECOND;
-        for w in desk.house.all_waiting() {
-            if u64::from(w.order.from) * 60 <= now {
-                left.push(w.order.name);
-            }
-        }
+        let waiting = desk.house.all_waiting();
+        let mut left: Vec<Name> = waiting.map(|w| w.order.name).collect();
         left.sort_unstable();
         let mut held = needs.held;
         held.sort_unstable();
@@ -792,4 +792,75 @@ fn as_many_wait_as_can_settle_in_one_chain_and_no_more() {
     assert_eq!(desk.bring(1, 1, 5 * room as u64).settled.len(), room);
     assert_eq!(desk.has(2), 5 * room as i128);
     desk.restarted();
+}
+
+#[test]
+fn what_is_needed_leaves_out_nothing_that_waits_for_its_time() {
+    let mut desk = Desk::open(2);
+    let later = Order {
+        from: minute(600),
+        ..eur(1, 1, 2, 100)
+    };
+    assert_eq!(desk.pay(&later), (Waiting, vec![]));
+    let needs = desk.house.needs(desk.books.book());
+    assert_eq!((needs.bring, needs.held), (vec![], vec![name(1, 1)]));
+}
+
+#[test]
+fn what_is_needed_may_be_more_than_one_payment_could_bring() {
+    let mut desk = Desk::open(3);
+    desk.pay(&eur(1, 1, 2, u64::MAX));
+    desk.pay(&eur(1, 2, 3, u64::MAX));
+    let needs = desk.house.needs(desk.books.book());
+    let place = Place {
+        party: 1,
+        asset: EUR,
+    };
+    assert_eq!(needs.bring, [(place, 2 * u128::from(u64::MAX))]);
+}
+
+/// A payment that could settle while nobody told the house the time does so
+/// before it is let go, and two that never meet do not settle together.
+#[test]
+fn time_goes_through_what_was_to_happen_on_the_way() {
+    let mut desk = Desk::open(2);
+    desk.bring(1, 1, 100);
+    let between = Order {
+        from: minute(600),
+        till: Some(at(660)),
+        ..eur(1, 1, 2, 100)
+    };
+    desk.pay(&between);
+    let done = desk.time(at(720)).unwrap();
+    assert_eq!((done.settled, done.let_go), (vec![name(1, 1)], vec![]));
+    assert_eq!(desk.standing(1, 1), Some(Settled));
+
+    let mut desk = Desk::open(2);
+    let first = Order {
+        till: Some(at(600)),
+        ..eur(1, 1, 2, 100)
+    };
+    let second = Order {
+        from: minute(660),
+        ..eur(2, 1, 1, 100)
+    };
+    desk.pay(&first);
+    desk.pay(&second);
+    let done = desk.time(at(720)).unwrap();
+    assert_eq!((done.settled, done.let_go), (vec![], vec![name(1, 1)]));
+}
+
+/// A limit is of a day, so three days that pass unseen are three of them.
+#[test]
+fn days_that_pass_at_once_each_have_their_limit() {
+    let mut desk = Desk::open(2);
+    desk.bring(1, 1, 100);
+    let (house, books) = (&mut desk.house, &mut desk.books);
+    house.limit(books, 1, EUR, None, Some(10)).unwrap().unwrap();
+    for key in 1..=5 {
+        desk.pay(&eur(1, key, 2, 10));
+    }
+    assert_eq!(desk.has(2), 10);
+    desk.time(at(540 + 3 * 1440)).unwrap();
+    assert_eq!(desk.has(2), 40);
 }

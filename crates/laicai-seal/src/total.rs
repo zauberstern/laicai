@@ -34,6 +34,9 @@ pub struct Of {
     pub asset: u32,
     /// When it was so, in seconds since 1970.
     pub second: u64,
+    /// How much the house had done in that second. A total of the same
+    /// moment, to the last of what was done, can only be the same total.
+    pub count: u32,
 }
 
 /// What one party has.
@@ -107,6 +110,7 @@ fn leaf(of: &Of, part: &Part, salt: &[u8; 32]) -> Node {
         &of.cell.to_le_bytes(),
         &of.asset.to_le_bytes(),
         &of.second.to_le_bytes(),
+        &of.count.to_le_bytes(),
         &part.party.to_le_bytes(),
         &part.amount.to_le_bytes(),
         salt,
@@ -134,6 +138,7 @@ impl SignedTotal {
             &self.of.cell.to_le_bytes(),
             &self.of.asset.to_le_bytes(),
             &self.of.second.to_le_bytes(),
+            &self.of.count.to_le_bytes(),
             &self.parties.to_le_bytes(),
             &self.sum.to_le_bytes(),
             &self.root.0,
@@ -210,6 +215,7 @@ impl Notary {
                 &of.cell.to_le_bytes(),
                 &of.asset.to_le_bytes(),
                 &of.second.to_le_bytes(),
+                &of.count.to_le_bytes(),
                 &part.party.to_le_bytes(),
             ]);
             leaves.push((salt, at));

@@ -12,6 +12,10 @@ use super::{NOT_ONE, Unread};
 /// Deeper than any statement goes. A file nested deeper is something else.
 const DEEPEST: usize = 64;
 
+/// More attributes than any element has. Each is held against those before
+/// it, so without a bound a small file could take a long time.
+const MOST_ATTRIBUTES: usize = 64;
+
 /// What the walk meets.
 pub(super) enum Event<'a, 'w> {
     /// An element opens. The names of all that are open end with its own,
@@ -177,6 +181,9 @@ fn tag(rest: &str) -> Result<(Tag<'_>, usize), Unread> {
             .filter(|c| matches!(c, '"' | '\''))
             .ok_or(NOT_ONE)?;
         let (value, after) = value[1..].split_once(quote).ok_or(NOT_ONE)?;
+        if attributes.len() == MOST_ATTRIBUTES {
+            return Err(NOT_ONE);
+        }
         if key.is_empty() || trimmed.len() == left.len() || attributes.iter().any(|a| a.0 == key) {
             return Err(NOT_ONE);
         }

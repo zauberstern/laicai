@@ -40,14 +40,22 @@ Systems in use do some of both.
    only to the sum lets a house leave the smaller of two parties out
    ([Hu, Zhang and Guo, 2018](https://eprint.iacr.org/2018/1139)).
 
+9. **How far the house came in a file is in the book.** `close`, `limit` and
+   the like have no key, and done twice they do something else than done
+   once. So each order is followed by a mark: a digest of it and all before
+   it. A file that begins with the lines that lead to the last mark goes on
+   after them.
+
 ## What it costs
 
 - What settles together has to fit one frame of the journal, which is 70,000
   transfers. A payment that would make the queue too long for that is
-  refused as crowded; 14,000 can always wait.
+  refused as crowded; 14,000 can always wait. The more parties and assets,
+  the less room, so a house whose queue is nearly full may refuse to open
+  with a party added. Its journal is untouched and opens with the old file.
 - A payment at the head of a line holds up those behind it with the same
   payer. The payer can change its priority.
-- Every line is flushed to the disk by itself. The next step would be to
+- Every line is flushed to the disk by itself, and so is its mark. The next step would be to
   share a flush, as `serve` does.
 - With the least money that is enough, most of the value settles late in
   the day. The money saved is paid for in waiting.

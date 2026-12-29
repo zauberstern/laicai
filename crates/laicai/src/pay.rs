@@ -13,7 +13,7 @@ use std::io::{self, BufRead, BufReader, BufWriter, ErrorKind, Write};
 use std::path::Path;
 
 use laicai_book::{DurableBook, FileStorage, Journal, Ledger, MemStorage, Reply};
-use laicai_core::CellId;
+use laicai_core::{CellId, Digest, Domain};
 use laicai_wire::paying::clock::{SECOND, date_of, midnight, written};
 use laicai_wire::paying::day::{Figures, Unplanned, figures, plan};
 use laicai_wire::paying::house::{
@@ -74,7 +74,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     };
     // With something to look at and no orders, there is nothing to wait for.
     let looks = given("--show") || given("--figures") || secret.is_some();
-    let orders: Option<Box<dyn io::Read>> = match flag(args, "--orders") {
+    let from_file = flag(args, "--orders");
+    let orders: Option<Box<dyn io::Read>> = match from_file {
         Some(path) => Some(Box::new(
             File::open(path).map_err(|e| format!("{path}: {e}"))?,
         )),
@@ -82,17 +83,34 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         None => Some(Box::new(io::stdin().lock())),
     };
     if let Some(orders) = orders {
+        // Only a file can be looked at before it is done.
+        let before = match from_file {
+            Some(path) => done_before(path, desk.house.last_answered())?,
+            None => 0,
+        };
+        let mut so_far = Digest::ZERO;
         for (at, line) in (1..).zip(BufReader::new(orders).lines()) {
             let line = line.map_err(|e| format!("reading orders: {e}"))?;
             if line.trim().is_empty() {
                 continue;
             }
-            // Lines before a bad one have happened and are in the journal.
-            // Their keys are taken, so the file can be mended and run again.
+            so_far = after(so_far, &line);
+            if at <= before {
+                say(&json!({ "line": at, "again": true }))?;
+                continue;
+            }
+            // Lines before a bad one have happened and are in the journal,
+            // so the file can be mended from there on and run again.
             let failed = |e: String| format!("line {at}: {e}");
             let ask = Ask::parse(&line, &charter).map_err(failed)?;
-            let answer = desk.answer(&ask);
-            say(&answer.map_err(|e| failed(format!("{journal}: {e}")))?)?;
+            let broke = |e: Failed| failed(format!("{journal}: {e}"));
+            let answer = desk.answer(&ask).map_err(broke)?;
+            // Asking changes nothing and may be done as often as one likes.
+            if !matches!(ask, Ask::Needs) {
+                let Desk { house, books } = &mut desk;
+                house.answered(books, short(so_far)).map_err(broke)?;
+            }
+            say(&answer)?;
         }
     }
     let (house, book) = (&desk.house, desk.books.book());
@@ -118,6 +136,36 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         say(&json!({ "statements": all.len() }))?;
     }
     Ok(())
+}
+
+/// The orders up to and with this one, as one digest.
+fn after(before: Digest, line: &str) -> Digest {
+    Domain::Orders.hash_parts(&[&before.0, line.trim().as_bytes()])
+}
+
+/// As much of a digest as the book has room for.
+fn short(orders: Digest) -> u128 {
+    let bytes = orders.0.first_chunk().copied().unwrap_or_default();
+    u128::from_le_bytes(bytes)
+}
+
+/// Up to which line the file at `path` is done, if the last thing this house
+/// did is in it: the same lines, from the first, up to that one. Only a key
+/// says that a payment was given before, and there is none on `close`.
+fn done_before(path: &str, last: u128) -> Result<usize, String> {
+    let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
+    let (mut so_far, mut done) = (Digest::ZERO, 0);
+    for (at, line) in (1..).zip(BufReader::new(file).lines()) {
+        let line = line.map_err(|e| format!("{path}: {e}"))?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        so_far = after(so_far, &line);
+        if short(so_far) == last {
+            done = at;
+        }
+    }
+    Ok(done)
 }
 
 /// `laicai verify-balance`: a party's own check of its statement.
@@ -385,11 +433,11 @@ fn with(mut answer: Value, effects: &Effects) -> Value {
 }
 
 fn needed(needs: &Needs) -> Value {
-    let bring = |(place, amount): &(Place, u64)| {
+    let bring = |(place, amount): &(Place, u128)| {
         json!({
             "party": place.party,
             "asset": asset_name(place.asset),
-            "amount": amount_text(place.asset, (*amount).into()),
+            "amount": amount_text(place.asset, *amount),
         })
     };
     json!({
@@ -449,15 +497,14 @@ fn planned(charter: &Charter, path: &str) -> Result<(), String> {
     if passed_over > 0 {
         eprintln!("laicai: {path}: passed over {passed_over} lines that are no payment");
     }
-    let days = payments.iter().map(|(second, _)| date_of(*second));
-    if days.collect::<BTreeSet<u32>>().len() > 1 {
-        return Err(format!("{path}: a plan is of one day"));
-    }
+    let at_line = |at: usize, why: &dyn std::fmt::Display| {
+        let line = lines.get(at).copied().unwrap_or(0);
+        format!("{path}: line {line}: {why}")
+    };
     let levels = plan(&payments, &charter.assets, &LEVELS).map_err(|e| match e {
-        Unplanned::Refused(at, why) => {
-            let line = lines.get(at).copied().unwrap_or(0);
-            format!("{path}: line {line}: {why}")
-        }
+        Unplanned::Refused(at, why) => at_line(at, &why),
+        Unplanned::Half(at) => at_line(at, &"the other half of this trade is not in the file"),
+        Unplanned::Day(at) => at_line(at, &"a plan is of one day, and this is due on another"),
         Unplanned::Failed(e) => e.to_string(),
     })?;
     let mut out = io::stdout().lock();

@@ -1558,32 +1558,44 @@ further is refused.
 
 **H4. A payer's word is kept.** Payments of one priority go in the sequence
 they were given. Money kept back is used for urgent ones only. No more goes
-to another party, or to all, than the limit allows over what came back. A
-payment does not settle before its time and does not wait past it.
+to another party, or to all, than the limit allows over what came back;
+trades are not counted, because each brings its own price back. A payment
+does not settle before its time and does not wait past it, and when the clock
+jumps, whatever was to happen on the way happens in its turn.
 `gate`: `nobody_overtakes_unless_the_payer_says_so`,
 `a_small_payment_does_not_pass_a_large_one_before_it`,
 `money_kept_back_is_there_for_what_is_urgent`,
 `a_limit_holds_payments_until_enough_comes_back_or_a_day_begins`,
-`a_payment_settles_from_its_time_and_is_let_go_at_its_time`
+`a_payment_settles_from_its_time_and_is_let_go_at_its_time`,
+`time_goes_through_what_was_to_happen_on_the_way`,
+`days_that_pass_at_once_each_have_their_limit`
 
 **H5. If everybody brings what the house asks for, everything settles** but
-what it said is held for another reason.
+what it said is held for another reason, such as a time that has not come.
 `gate`: `if_everybody_brings_what_the_house_asks_for_everything_settles`,
-`what_the_house_asks_for_is_enough`
+`what_the_house_asks_for_is_enough`,
+`what_is_needed_leaves_out_nothing_that_waits_for_its_time`,
+`what_is_needed_may_be_more_than_one_payment_could_bring`
 
 **H6. The journal is the house.** A run that died at any byte goes on where
-it stopped. The same lines write the same journal, and lines given again do
-nothing twice. A book that does not hold this house is refused untouched.
+it stopped. The same lines write the same journal. The file of orders that was
+done last does nothing when it is given again: the house goes on after the
+last line it wrote down as done. A payment given again under its key is one
+payment, whatever file it is in. A book that does not hold this house is refused untouched.
 `gate`: `a_crash_at_any_byte_leaves_a_house_that_can_go_on`,
 `a_payment_given_twice_is_one_payment`,
 `a_book_that_does_not_hold_a_house_is_seen_for_what_it_is` ·
-`laicai`: `the_same_lines_write_the_same_journal_and_cut_into_runs_the_same_book`,
-`a_journal_cut_anywhere_goes_on_when_the_lines_are_given_again`,
+`laicai`: `the_same_lines_write_the_same_journal_and_cut_into_runs_the_same_balances`,
+`a_journal_cut_anywhere_goes_on_when_the_file_is_given_again`,
+`a_file_of_orders_given_again_does_nothing_again`,
+`a_file_with_a_mistake_in_it_goes_on_from_there_once_it_is_mended`,
 `a_journal_is_one_houses_and_stays_untouched_by_another`
 
 **H7. Everybody can check that the total has their balance in it.** The
 notary signs one total for each asset. Each party's proof leads from its
-balance to it, and a proof with anything changed fails. Two parties cannot
+balance to it, and a proof with anything changed fails. A total names its
+moment, down to how much was done within the second, so there is never more
+than one for a moment. Two parties cannot
 be shown one amount as if it were each of theirs. That the money is there is
 not in the proof.
 `seal`: `everybody_in_a_total_can_check_that_they_are`,
@@ -1594,10 +1606,13 @@ not in the proof.
 
 **H8. The day's figures are read from the book,** and a plan is what the
 same payments do in a house that brings less or more: with the least money
-all of them settle, with the most none waits.
+all of them settle, with the most none waits. A plan is about money only. A
+payment is given when its time comes and is not let go, and both halves of a
+trade are given when the second is; a half without the other is refused.
 `gate`: `a_days_figures_say_what_it_took_and_what_it_could_have_taken`,
 `a_day_goes_through_on_the_least_money_and_waits_for_none_on_the_most` ·
-`laicai`: `a_plan_says_how_much_money_a_day_takes`
+`laicai`: `a_plan_says_how_much_money_a_day_takes`,
+`a_plan_is_of_money_and_not_of_time`
 
 ## Determinism
 

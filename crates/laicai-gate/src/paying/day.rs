@@ -5,7 +5,7 @@
 //! payment was given and when it settled. The figures here are read from
 //! nothing else.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use laicai_book::{Book, DurableBook, Ledger, MemStorage, Transfer};
 use laicai_core::CellId;
@@ -209,6 +209,10 @@ pub struct Level {
 /// need at the least, and so much of what more it would take for nothing to
 /// wait. The seconds do not go back, and are all on one day.
 ///
+/// What is asked is how a payment waits for money, so one that has a time
+/// to wait for is given then and is not let go again, and the first half
+/// of a trade is given with the second.
+///
 /// # Errors
 ///
 /// Says which payment could not be given, by its place, and why.
@@ -217,10 +221,11 @@ pub fn plan(
     assets: &BTreeSet<Ledger>,
     percents: &[u8],
 ) -> Result<Vec<Level>, Unplanned> {
-    let ends = payments.iter().flat_map(|(_, o)| [o.name.party, o.to]);
+    let payments = &due(payments)?;
+    let ends = payments.iter().flat_map(|(_, _, o)| [o.name.party, o.to]);
     let parties: BTreeSet<u32> = ends.collect();
     let mut behind: BTreeMap<Ledger, Behind> = BTreeMap::new();
-    for (_, order) in payments {
+    for (_, _, order) in payments {
         let these = behind.entry(order.sum.asset).or_default();
         these.add(&[(order.name.party, order.to, order.sum.amount.into())]);
     }
@@ -236,13 +241,73 @@ pub fn plan(
 pub enum Unplanned {
     /// The payment at this place was refused.
     Refused(usize, Refusal),
+    /// The payment at this place is half of a trade, and the other half is
+    /// nowhere.
+    Half(usize),
+    /// The payment at this place is not due on the day of the first.
+    Day(usize),
     /// The house failed.
     Failed(Failed),
 }
 
+/// When each payment is due, its place, and what is left of its terms.
+type Due = (u64, usize, Order);
+
+/// The payments in the sequence in which money is all they wait for.
+fn due(payments: &[(u64, Order)]) -> Result<Vec<Due>, Unplanned> {
+    let mut given: BTreeMap<Name, Order> = BTreeMap::new();
+    let mut halves: BTreeMap<_, VecDeque<usize>> = BTreeMap::new();
+    // By where it goes in the sequence, which for the first half of a trade
+    // is where the second is.
+    let mut all: BTreeMap<usize, (usize, u64, Order)> = BTreeMap::new();
+    for (place, (second, order)) in payments.iter().enumerate() {
+        match given.insert(order.name, *order) {
+            Some(before) if before == *order => continue,
+            Some(_) => return Err(Unplanned::Refused(place, Refusal::KeyTaken)),
+            None => {}
+        }
+        let mut second = (u64::from(order.from) * 60).max(*second);
+        if let Some(against) = order.against {
+            let (from, to) = (order.name.party, order.to);
+            let other = halves.get_mut(&(to, from, against, order.sum));
+            if let Some(first) = other.and_then(VecDeque::pop_front) {
+                if let Some(first) = all.get_mut(&first) {
+                    second = second.max(first.1);
+                    (first.0, first.1) = (place, second);
+                }
+            } else {
+                let these = halves.entry((from, to, order.sum, against)).or_default();
+                these.push_back(place);
+            }
+        }
+        let order = Order {
+            from: 0,
+            till: None,
+            ..*order
+        };
+        all.insert(place, (place, second, order));
+    }
+    if let Some(alone) = halves.values().flatten().min() {
+        return Err(Unplanned::Half(*alone));
+    }
+    let mut sorted: Vec<(u64, usize, usize, Order)> = all
+        .into_iter()
+        .map(|(place, (turn, second, order))| (second, turn, place, order))
+        .collect();
+    sorted.sort_unstable_by_key(|(second, turn, place, _)| (*second, *turn, *place));
+    let day = sorted.first().map_or(0, |(second, ..)| date_of(*second));
+    if let Some(other) = sorted.iter().find(|(second, ..)| date_of(*second) != day) {
+        return Err(Unplanned::Day(other.2));
+    }
+    let due = sorted.into_iter();
+    Ok(due
+        .map(|(second, _, place, order)| (second, place, order))
+        .collect())
+}
+
 fn run(
     mut house: House,
-    payments: &[(u64, Order)],
+    payments: &[Due],
     behind: &BTreeMap<Ledger, Behind>,
     percent: u8,
 ) -> Result<Level, Unplanned> {
@@ -251,7 +316,7 @@ fn run(
     for command in house.open(books.book()) {
         books.submit(&command).map_err(failed)?;
     }
-    let start = payments.first().map_or(0, |(second, _)| *second);
+    let start = payments.first().map_or(0, |(second, ..)| *second);
     let told = house.time(&mut books, start).map_err(Unplanned::Failed)?;
     told.map_err(|why| Unplanned::Refused(0, why))?;
     let mut brought = BTreeMap::new();
@@ -269,8 +334,8 @@ fn run(
             *brought.entry(asset).or_default() += u128::from(amount);
         }
     }
-    for (place, (second, order)) in payments.iter().enumerate() {
-        let refused = |why| Unplanned::Refused(place, why);
+    for (second, place, order) in payments {
+        let refused = |why| Unplanned::Refused(*place, why);
         let told = house.time(&mut books, *second).map_err(Unplanned::Failed)?;
         told.map_err(refused)?;
         let done = house.pay(&mut books, order).map_err(Unplanned::Failed)?;

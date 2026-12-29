@@ -236,8 +236,15 @@ laicai pay --house examples/house.json --journal house.journal \
 ```
 
 Each order is one JSON object on a line and gets one line back, once it is on
-the disk. An order given again under the same key does nothing the second
-time, so after a crash you give the file again. Amounts are text.
+the disk. After a crash, or once you have mended a line that could not be
+read, give the same file again: the house knows how far it came in it, answers
+`"again": true` for the lines that are done and goes on after them. It
+remembers this for the last file only, and only if nothing before that point
+in it has changed, so add orders at the end or put them in a new file. A file
+that is word for word the last one is that one: a lone `close` given twice in
+a row closes once. From standard input every line is done, so there start at
+the first line that had no answer. A payment, `bring` or `take` that went
+through under a key never does so twice. Amounts are text.
 
 | Order | |
 |---|---|
@@ -246,7 +253,7 @@ time, so after a crash you give the file again. Amounts are text.
 | `{"pay": {"party": 1, "key": 1, "to": 2, "asset": "EUR", "amount": "60000.00"}}` | a payment. It may have a `priority`, 0 (urgent) to 9, and is 5 if it does not say; `from` and `till`, times; and `against`, what the payee is to pay for it in the same instant |
 | `{"cancel": …}`, `{"change": …}` | takes a waiting payment back, or gives it another priority |
 | `{"keep": {"party": 2, "asset": "EUR", "amount": "20000.00"}}` | only urgent payments may use this much |
-| `{"limit": {"party": 3, "asset": "EUR", "to": 4, "amount": "50000.00"}}` | no more to party 4 today than this over what comes back; without `to`, to everybody |
+| `{"limit": {"party": 3, "asset": "EUR", "to": 4, "amount": "50000.00"}}` | no more to party 4 today than this over what comes back; without `to`, to everybody. Trades are not counted |
 | `{"suspend": …}`, `{"readmit": …}` | a party that failed, and one that is back |
 | `{"needs": true}` | who would have to bring what for everything to settle |
 | `{"close": true}` | the day ends; what still waits is let go and nothing is undone |
@@ -254,7 +261,9 @@ time, so after a crash you give the file again. Amounts are text.
 `--show` says what waits. `--figures` says what the day came to: what
 settled and when, how long it waited, and how much money it took beside the
 least and the most it could have. `--plan <orders>` runs a day's payments with
-less money and with more and says how each goes, and writes no journal.
+less money and with more and says how each goes, and writes no journal. It
+asks about money only: `till` is ignored there, and both halves of a trade
+count from when the second is due.
 
 `--statements <file>` writes, for every party and asset, a signed proof that
 its balance is in the house's total. Give each party its own line. They

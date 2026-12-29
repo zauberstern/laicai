@@ -677,6 +677,11 @@ mod tests {
             let said = read(&file).unwrap_err();
             assert!(said.contains(why), "{from} to {to}: {said}");
         }
+        let many: Vec<String> = (0..65).map(|n| format!("a{n}=\"1\"")).collect();
+        let many = many.join(" ");
+        let laden = ISO.replacen("<Stmt>", &format!("<Stmt {many}>"), 1);
+        assert!(read(&laden).unwrap_err().contains("not a statement"));
+        assert!(read(&laden.replace(" a64=\"1\"", "")).is_ok());
         assert!(read(&two).unwrap_err().contains("more than one statement"));
         let days = ISO.replacen(closing, &format!("{closing}</Cd></CdOrPrtry></Tp><Amt Ccy=\"USD\">1</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-22</Dt></Dt></Bal>{closing}"), 1);
         assert!(
