@@ -287,12 +287,12 @@ first](docs/BENCHMARKS.md#agents-trained-on-it)).
 **A strategy that held, and proof of what it came to.** Follow the buyers:
 each week own the ten coins they take most, be short the ten they take
 least. One of 26 rules pushed before 2023 to 2026 were read, it made 99% a
-year after costs, with falls of 38 to 59% on the way. Of [7,000 accounts that
+year after costs, not compounded, with falls of 38 to 59% on the way. Of [7,000 accounts that
 drew lots](docs/BENCHMARKS.md#one-strategy-that-held) instead, 4 ended as rich.
 `laicai replay` books every dollar of it, counts the funding that made 56,485
 dollars into 219,113, and closes the account when [too much is
-borrowed](docs/BENCHMARKS.md#what-laicai-adds-to-it), where vectorbt trades
-on below nothing. It is a replay. No order was sent.
+borrowed](docs/BENCHMARKS.md#what-laicai-adds-to-it), where vectorbt keeps
+one open that is below nothing. It is a replay. No order was sent.
 
 <p align="center">
   <a href="docs/BENCHMARKS.md#one-strategy-that-held"><img src="docs/bench/strategies-winner.svg" alt="Follow the buyers. Every week, own the ten coins buyers were taking most and be short the ten they took least, 2023 to 2026. A dollar became 13 to 62 dollars, on whichever weekday it traded. Of 7,000 accounts that drew their coins by lot, 4 ended with as much." width="720"></a>

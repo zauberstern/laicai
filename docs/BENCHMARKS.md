@@ -2195,8 +2195,9 @@ Binance's futures, own the ten that buyers had been taking from the offer
 most over seven days, and be short the ten they took least. The rule, its
 costs and the bar were [pushed](../scripts/strategies/PROTOCOL.md) before any
 day after 2022 was read. From 2023 to 2026 it made 99% a year after costs, at
-a Sharpe ratio of 1.50. It is one of 26 that were judged together, and with
-all 26 tries allowed for, luck does as well 2.4% of the time.
+a Sharpe ratio of 1.50. (Yearly figures in this section are daily results
+added up, without compounding.) It is one of 26 that were judged together,
+and with all 26 tries allowed for, luck does as well 2.4% of the time.
 
 ![Follow the buyers. Every week, own the ten coins buyers were taking most and be short the ten they took least, 2023 to 2026. A dollar became 13 to 62 dollars, on whichever weekday it traded. Of 7,000 accounts that drew their coins by lot, 4 ended with as much.](bench/strategies-winner.svg)
 
@@ -2220,7 +2221,7 @@ closed for want of margin.
 | Without ten and ten | +45% | 0.80 | 2026 is at −30% |
 
 Five of the 317 coins it held gave more than half of what it made. In 2024
-the Sunday account lost 10%. The fiftieth coin turns over some 31 million
+the Sunday account lost 18%. The fiftieth coin turns over some 31 million
 dollars a day, so this is for small money.
 
 ### What laicai adds to it
@@ -2233,8 +2234,9 @@ can be believed.
 ![What laicai adds to it. The Sunday account began with 10,000 dollars: prices gave 101,604, funding 140,387, fees took 32,879, and it ended with 219,113. Without funding it would read 56,485. Borrowing up to 1.5 times, all seven weekday accounts live; at 4 times none does. laicai closes 21 of 49 accounts; vectorbt closes none, though 10 of them had been below nothing.](bench/strategies-edge.svg)
 
 **What it came to.** `laicai replay` keeps the account in the ledger, and
-every gain, fee and funding payment is a booking. Funding is paid by whoever
-is on the crowded side of a contract, and this rule is mostly on the other.
+every gain, fee and funding payment is a booking. Funding passes
+between those who own a contract and those who are short of it, and this
+rule was paid more than it paid: a quarter of what its days add up to.
 Leave it out and the seven accounts end with 3.8 to 22 times what they began
 with, not 13 to 62. Three open programs were given the same closes and
 weights without it, because two of them have no place for it:
@@ -2250,24 +2252,30 @@ weights without it, because two of them have no place for it:
 has no room for it the account is closed. Holding up to 1.5 times the account
 on each side, all seven live. At 2 times the Monday account is closed, on 14
 June 2026, and at 4 times all seven are. Of 49 such accounts laicai closes 21.
-vectorbt, as it comes, closes none, and 10 of them had been below nothing: the
-Monday account at 2.5 times goes to 23 times its money in debt and is
-reported to end with 61 times what it began with. vectorbt has no margin
-unless somebody builds it. laicai cannot be told to do without. While the
-accounts live the two agree within 0.04%.
+vectorbt, as it comes, closes none, and 10 of them had been below nothing. It
+places no orders for an account while it is there, but it keeps what the
+account holds, and if prices come back it carries on. The Monday account at
+2.5 times was 23 times its money in debt on 14 June 2026, and is reported to
+end with 61 times what it began with. bt and backtrader, on Sundays only,
+stay above nothing up to 4 times and end below it at 5. In laicai the margin
+can be set to nought, and an account with nothing left is closed all the same.
+While the accounts live, laicai and vectorbt agree within 0.04%.
 
 A closed account is not always an empty one. The margin is asked for at the
 close of each day, and what is left after the sale is kept. With `--worst`,
 at the worst moment of each day and everything against the account at once,
 one of the seven is closed even without borrowing.
 
-**Whether to believe it.** A second replay in Python, with fifty decimal
-places and nothing of laicai's, is within 35 cents of the ledger on every
-one of 1,455 days, in accounts that end with up to 622,327 dollars. The
-ledger rounds coins to the millionth, and that is the difference. The Sunday
-journal holds 58,048 postings, and `laicai check-journal` runs through them
-again. One bit was flipped in it at 300 random places, one at a time. It
-refused all 300.
+**Whether to believe it.** The account was worked out a second time in
+Python, with nothing of laicai's but the tape. In whole numbers, with the
+same rounding, it is the ledger's to the millionth of a dollar at the end of
+every one of 1,455 days on all seven weekdays. With fifty decimal places and
+no rounding it is never more than 35 cents away, in accounts that end with up
+to 622,327 dollars. The Sunday journal holds 58,048 postings, and `laicai
+check-journal` runs through them again. One bit was flipped in it at 300
+random places, one at a time, and it refused all 300. That shows damage. It
+does not show who wrote a journal: whoever makes one up from a false tape gets
+one that checks.
 
 ### What this does not show
 
@@ -2277,8 +2285,10 @@ refused all 300.
 - **That it can be traded.** No order was sent, and closes are taken as prices
   one could have had. A coin that trebles in a day has no such price for
   anybody in a hurry.
-- **That the weekdays, lots and leverage were blind.** The pass was. These
-  were thought of after it, and written down before they were run.
+- **That it was chosen blind.** The days were kept back and the rules were
+  not: whoever picks from the literature in 2026 knows some of what 2023 to
+  2025 were like. The protocol lists what had been read. The weekdays, lots
+  and leverage were thought of after the pass.
 - **That it was the only one tried.** Twenty-five rules were, from carry and
   momentum to earnings, and fourteen of them in one book. One other passed,
   coins that rose for four weeks, and its account is closed on 8 September

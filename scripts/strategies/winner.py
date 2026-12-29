@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Rule 08 by itself: against luck, against leverage, against a second sum, against a forger.
+"""Rule 08 by itself: against luck, against leverage, against a second sum, against damage.
 
-    winner.py DATA LAICAI WORKDIR OUT [luck|leverage|sums|forger ...]      after weekdays.py, whose tapes it reads
+    winner.py DATA LAICAI WORKDIR OUT [luck|leverage|sums|damage ...]      after weekdays.py, whose tapes it reads
 
 PROTOCOL.md, point 9, says what is asked. Writes OUT/winner-*.json and .csv.
 """
@@ -55,7 +55,7 @@ def luck(folder):
         at = lambda d: pd.Timestamp(str(d)) - pd.Timedelta(days=(pd.Timestamp(str(d)).dayofweek - day) % 7); POOL.append([None if w is None else [int(j) for j in np.flatnonzero(ok.loc[at(d)])] for d, _, w in days])
     t = time.time()
     with mp.get_context("fork").Pool(4) as p: got = p.map(lot, [(d, s) for d in range(7) for s in range(LOTS)], chunksize=20)
-    took = time.time() - t; T = pd.DataFrame(got, columns="weekday seed times sharpe ruined fall".split()); T.to_csv(f"{OUT}/winner-luck.csv", index=False, float_format="%.5g"); rows = []
+    took = time.time() - t; T = pd.DataFrame(got, columns="weekday seed times sharpe ruined fall".split()); T.to_csv(f"{OUT}/winner-luck.csv", index=False, float_format="%.8g"); rows = []
     for d in range(7):
         x = T[T.weekday == d]; m, s, _, f = score(*replay(BASE[d])); rows.append(dict(weekday=WEEK[d], times=m, sharpe=s, fall=f, as_rich=int((x.times >= m).sum()), as_good=int((x.sharpe >= s).sum()), lots=len(x), middle=x.times.median(), best=x.times.max(), lost=int((x.times < 1).sum()), ruined=int(x.ruined.notna().sum()))); print(rows[-1], flush=True)
     json.dump(dict(seconds=round(took, 1), rows=rows), open(f"{OUT}/winner-luck.json", "w"), indent=1)
@@ -95,21 +95,36 @@ def second(days, fee=Dec("0.001"), purse=Dec(10000)):
         out.append(has)
     return out, parts
 
+def whole(days, fee=1000, purse=10 ** 10):
+    """And in whole numbers, rounded as laicai says it rounds: coins to the millionth towards nothing, worth to a millionth of a dollar downwards, funding and fees upwards."""
+    has, held, out = purse, {}, []; cut = lambda a, b: abs(a) // b * (1 if a >= 0 else -1); worth = lambda u, p: u * p // 10 ** 9; up = lambda v: -(-v * fee // 10 ** 6)
+    for _, p, w in days:
+        q = {j: [int(v) for v in l.split(",")[2:]] for j, l in p.items() if j in held or (w and j in w)}; ended = 0; made = 0
+        for j, (u, last) in list(held.items()):
+            was = worth(u, last)
+            if j not in q: ended += abs(was); del held[j]; continue
+            made += worth(u, q[j][2]) - was + -(was * q[j][3] // 10 ** 9); held[j] = (u, q[j][2])
+        has += made - up(ended)
+        if w is not None:
+            goal = {j: cut(has * v * 1000, q[j][2]) for j, v in w.items()}; has -= sum(up(abs(worth(goal.get(j, 0) - held.get(j, (0,))[0], q[j][2]))) for j in goal.keys() | held.keys()); held = {j: (u, q[j][2]) for j, u in goal.items() if u}
+        out.append(has)
+    return out
+
 def sums():
     getcontext().prec = 50; rows = []
     for d in range(7):
         mine, parts = second(DAYS[d]); days, e = replay(BASE[d]); gap = max(abs(a - Dec(b["after"]) / 10 ** 6) for a, b in zip(mine, days)); end, began = e["ended"], e["began"]; fund, fees = int(e["funding"]), int(e["fees"])
-        rows.append(dict(weekday=WEEK[d], began=began, prices=end - began - fund + fees, funding=fund, fees=fees, ended=end, days=len(days), gap_dollars=float(gap), second=[float(v) for v in parts])); print(rows[-1], flush=True)
+        rows.append(dict(weekday=WEEK[d], began=began, prices=end - began - fund + fees, funding=fund, fees=fees, ended=end, days=len(days), gap_dollars=float(gap), days_off_in_whole_numbers=sum(a != b["after"] for a, b in zip(whole(DAYS[d]), days)), second=[float(v) for v in parts])); print(rows[-1], flush=True)
     json.dump(rows, open(f"{OUT}/winner-sums.json", "w"), indent=1)
 
-# ----------------------------------------------------------------------- forger
+# ----------------------------------------------------------------------- damage
 
-def forger():
+def damage():
     path = f"{WORK}/winner.journal"; bad = f"{WORK}/bent.journal"; [os.path.exists(p) and os.remove(p) for p in (path, bad)]; replay(BASE[6], "--journal", path); ask = lambda p: subprocess.run([EXE, "check-journal", p], capture_output=True, text=True)
     fine = ask(path); assert fine.returncode == 0; whole = open(path, "rb").read(); used = len(whole.rstrip(b"\0")); r = random.Random(8); n = 300; seen = refused = 0
     for _ in range(n):
         b = bytearray(whole); b[r.randrange(used)] ^= 1 << r.randrange(8); open(bad, "wb").write(b); a = ask(bad); refused += a.returncode != 0; seen += a.returncode != 0 or a.stdout.replace(bad, path) != fine.stdout
-    got = dict(bytes=used, bent=n, refused=refused, noticed=seen, check=fine.stdout.replace(WORK + "/", "").splitlines()); print(got); json.dump(got, open(f"{OUT}/winner-forger.json", "w"), indent=1)
+    got = dict(bytes=used, bent=n, refused=refused, noticed=seen, check=fine.stdout.replace(WORK + "/", "").splitlines()); print(got); json.dump(got, open(f"{OUT}/winner-damage.json", "w"), indent=1)
 
 def begin(argv):
     global EXE, WORK, OUT, BASE, DAYS
@@ -117,4 +132,4 @@ def begin(argv):
 
 if __name__ == "__main__":
     begin(sys.argv)
-    for what in sys.argv[5:] or ("luck", "leverage", "sums", "forger"): print(f"\n{what}", flush=True); dict(luck=lambda: luck(sys.argv[1]), leverage=leverage, sums=sums, forger=forger)[what]()
+    for what in sys.argv[5:] or ("luck", "leverage", "sums", "damage"): print(f"\n{what}", flush=True); dict(luck=lambda: luck(sys.argv[1]), leverage=leverage, sums=sums, damage=damage)[what]()

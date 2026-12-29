@@ -186,5 +186,8 @@ Failing means not shown and does not mean worthless.
    What came of it: 4 of 7,000 lots ended with as much and 10 had as good a
    Sharpe ratio; all seven weekdays live at 1.5 times the account and none at
    4 times; the two replays are never more than 35 cents apart, so not to
-   the cent; and all 300 bent journals were refused.
+   the cent, and that is rounding: a third in whole numbers, added after a
+   review, has no day off by a millionth; and all 300 bent journals were
+   refused, which shows damage and not who wrote one. On Sundays bt and
+   backtrader stay above nothing up to 4 times and end below it at 5.
    `docs/bench/strategies/winner-*` holds it.
