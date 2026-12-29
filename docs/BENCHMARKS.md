@@ -2202,8 +2202,10 @@ and with all 26 tries allowed for, luck does as well 2.4% of the time.
 ![Ten thousand dollars that followed the buyers. Prices came from Binance through a record on Hugging Face. Every Sunday the strategy owned the ten coins bought hardest and bet against the ten bought least. laicai kept the account. 10,000 dollars became 219,113; the same money kept in Bitcoin became 29,741, and coins drawn by lot left 5,963 in the middle case. It fell by 46% on the way. Four other programs, NautilusTrader, vectorbt, bt and backtrader, came to between 219,002 and 219,114.](bench/strategies-story.svg)
 
 Most of the gain came late: at the end of 2024, after two years, the 10,000
-dollars were 18,648, and the same money in Bitcoin was far ahead. Bitcoin is
-shown bought once, without costs. The account pays all of its own.
+dollars were 17,992, and the same money in Bitcoin was far ahead. Bitcoin is
+shown bought once, without costs. The account pays all of its own, and begins
+with what the rule had chosen the Sunday before. Its deepest fall, 46%, ran
+from 11 June to 7 September 2026.
 
 ![Follow the buyers. Every week, own the ten coins buyers were taking most and be short the ten they took least, 2023 to 2026. A dollar became 13 to 62 dollars, on whichever weekday it traded. Of 7,000 accounts that drew their coins by lot, 4 ended with as much.](bench/strategies-winner.svg)
 
@@ -2308,7 +2310,7 @@ the engine we timed, and each can be taught to in a few lines, which we wrote
 **vectorbt is the quicker one on a single account,** once it has compiled for
 5 seconds. laicai is a whole process that reads its tape as text, and the
 others start from arrays or objects in memory. Its tape here holds the prices of
-the coins that are held; given all 200 or so of a day it takes 0.22 s. A hundred
+the coins that are held; given every coin of the market, 355 a day, it takes 0.22 s. A hundred
 accounts one after another are close to a tie: 12.0 s against 14.3 for
 vectorbt's ready-made Rust engine and 18.5 at best for its Numba one. Beside
 the other three laicai is 9 to 50 times as fast.
@@ -2357,7 +2359,8 @@ That is why this section is about the second.
 laicai was not the only way to see it. The first sign was a sum in Python that
 made no sense, 28,562% a year, and `laicai replay` was written to find out why.
 vectorbt shows heavy losses on those three days as well, ending with 42, 38 and
-5% of the money, and does not say that the account had been below nothing.
+5% of the money, and does not say that the account had been below nothing
+(`others.py`, [output](bench/strategies/rivals-first.txt)).
 
 ### What this does not show
 

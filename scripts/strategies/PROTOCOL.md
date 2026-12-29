@@ -202,3 +202,8 @@ Failing means not shown and does not mean worthless.
    account at nothing without saying what it still owed. It says so now, and
    `unpaid` in `winner-leverage.json` was added from a second run in which
    nothing else moved.
+11. **Two words about the dates.** The held-out run was made on the commit that
+   added this file, `2f8d2e0`, not on the one after it, as is said above. And
+   the accounts in the ledger begin on 31 December 2022 with what the rule had
+   chosen the Sunday before; beginning with cash and the choice of 1 January
+   would have ended 1% higher.

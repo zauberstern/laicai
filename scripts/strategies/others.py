@@ -1,8 +1,11 @@
+#!/usr/bin/env python3
 """Three other programs given the same closes and wanted weights as laicai, for winner.py.
 
 Each returns how long it took, what the account ended with, the least it was
 worth, nothing, and its curve. They are used as they come, so funding is left
 out; rival_times.py teaches it to them. Ten basis points a side for everybody.
+
+    others.py DATA LAICAI WORKDIR OUT     rule 02, which ranked first, in vectorbt; after weekdays.py
 """
 import time, numpy as np, pandas as pd
 FEE, PURSE = .001, 1e4
@@ -28,3 +31,9 @@ def backtrader(W, C):
     c = B.Cerebro(stdstats=False); c.broker.set_cash(PURSE); c.broker.setcommission(commission=FEE, leverage=100.); c.broker.set_coc(True)
     for n in P: c.adddata(B.feeds.PandasData(dataname=pd.DataFrame(dict(open=P[n], high=P[n], low=P[n], close=P[n], volume=0, openinterest=0))), name=n)
     c.addstrategy(S); c.run(); return time.perf_counter() - t, float(c.broker.getvalue()), float(min(seen)), None, seen
+
+if __name__ == "__main__":
+    import sys, winner as w
+    for d in range(7):
+        days = w.read(f"{sys.argv[3]}/02-{d}.tape"); i = pd.to_datetime([str(z[0]) for z in days]); names = sorted({j for *_, x in days if x for j in x}); part = lambda f: pd.DataFrame([[f(z, j) for j in names] for z in days], i, names)
+        _, end, least, _, _ = vectorbt(part(lambda z, j: np.nan if z[2] is None else z[2].get(j, 0) / 1e6), part(lambda z, j: int(z[1][j].split(",")[4]) / 1e9 if j in z[1] else np.nan)); print(f"{w.WEEK[d]:10} ended with {end / PURSE:6.2f} times what it began with, least {least / PURSE:+.2f}")

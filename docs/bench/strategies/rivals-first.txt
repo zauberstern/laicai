@@ -1,0 +1,7 @@
+Monday     ended with  13.34 times what it began with, least +0.63
+Tuesday    ended with   1.45 times what it began with, least +0.49
+Wednesday  ended with   0.42 times what it began with, least -0.40
+Thursday   ended with   0.38 times what it began with, least -0.67
+Friday     ended with   0.05 times what it began with, least -0.72
+Saturday   ended with   0.81 times what it began with, least +0.55
+Sunday     ended with   8.08 times what it began with, least +0.76

@@ -85,9 +85,9 @@
 <text x="578.0" y="521.0" font-size="14" fill="#2B2724" font-weight="600">$5,963</text>
 <text x="578.0" y="535.0" font-size="11.5" fill="#6F6A63" >coins drawn by lot,</text>
 <text x="578.0" y="549.0" font-size="11.5" fill="#6F6A63" >the middle one</text>
-<line x1="307.1" y1="502.0" x2="307.1" y2="450.0" stroke="#2B2724" stroke-width="1" />
-<text x="307.1" y="430.0" font-size="11.5" fill="#2B2724" text-anchor="middle">down 46% from its best day:</text>
-<text x="307.1" y="445.0" font-size="11.5" fill="#2B2724" text-anchor="middle">it was not a quiet ride</text>
+<line x1="528.5" y1="396.4" x2="528.5" y2="429.4" stroke="#2B2724" stroke-width="1" />
+<text x="528.5" y="444.4" font-size="11.5" fill="#2B2724" text-anchor="middle" font-weight="600">down 46%</text>
+<text x="528.5" y="459.4" font-size="11.5" fill="#2B2724" text-anchor="middle">in one summer</text>
 <text x="24.0" y="578.0" font-size="15" fill="#2B2724" font-weight="600">Four other programs, taught to count funding, say the same</text>
 <rect x="24.0" y="590" width="163" height="58" rx="5" fill="#FFFDF8" stroke="#E2DCCF"/>
 <text x="36.0" y="612.0" font-size="13" fill="#2B2724" >NautilusTrader</text>
