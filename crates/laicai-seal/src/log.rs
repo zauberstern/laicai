@@ -17,7 +17,7 @@ use crate::tree::{self, ProofError, Tree};
 #[derive(Debug)]
 pub struct Log {
     tree: Tree,
-    keys: Vec<Digest>,
+    keys: tree::Row,
     fresh: Freshness,
     notary: Notary,
     head: Option<SignedHead>,
@@ -42,7 +42,7 @@ pub struct Receipt {
 /// Why a receipt was refused, either at issue or at verification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReceiptError {
-    /// No entry at that index.
+    /// No entry at that index, or one from before the log was told to forget.
     NoSuchEntry,
     /// A newer entry exists for the same key; quoting this one would mislead.
     Superseded {
@@ -64,7 +64,7 @@ impl Log {
     pub fn new(notary: Notary) -> Self {
         Self {
             tree: Tree::new(),
-            keys: Vec::new(),
+            keys: tree::Row::default(),
             fresh: Freshness::default(),
             notary,
             head: None,
@@ -117,7 +117,7 @@ impl Log {
     fn take_up(&mut self, rebuilt: archive::Rebuilt) -> u64 {
         self.tree = rebuilt.tree;
         self.fresh = rebuilt.fresh;
-        self.keys = rebuilt.keys;
+        self.keys = rebuilt.keys.into();
         self.head = rebuilt.audit.last;
         self.len()
     }
@@ -129,6 +129,14 @@ impl Log {
         self.keys.push(key);
         self.fresh.bump(key, index);
         index
+    }
+
+    /// Forgets what only receipts for entries up to here would need. Call it
+    /// when they all have theirs: none can be issued for them afterwards.
+    /// What the log is and what it says next stay the same.
+    pub fn forget(&mut self) {
+        self.tree.forget(self.tree.len());
+        self.keys.forget(self.keys.len());
     }
 
     /// Number of entries.

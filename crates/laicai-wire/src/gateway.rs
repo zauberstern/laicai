@@ -490,6 +490,7 @@ impl Gateway {
             }
             found
         })?;
+        self.log.forget();
         (self.written, self.summed) = (written, summed);
         let mut last = None;
         for payload in books_events(archive) {
@@ -657,6 +658,7 @@ impl Gateway {
                 self.made.insert(place, receipt.clone());
             }
         }
+        self.log.forget();
     }
 
     /// The notary's public key.
@@ -931,15 +933,19 @@ impl Gateway {
     pub(crate) fn tell(&mut self, tool: Tool, args: &Value) -> Result<Told, Refusal> {
         let outcome = self.answer(tool, args);
         match &outcome {
-            Ok(told) => {
-                self.owed.entry(told.key).or_insert_with(|| Owed {
-                    said: told.said,
-                    places: vec![told.place],
-                });
-            }
+            Ok(told) => self.owe(told.key, told.said, told.place),
             Err(refusal) => self.record_refusal(tool, args, &refusal.0),
         }
         outcome
+    }
+
+    /// Notes that whoever asked is owed a receipt for the entry at `place`.
+    /// If one like it is owed already, it was noted when it was logged.
+    fn owe(&mut self, key: Digest, said: Digest, place: u64) {
+        self.owed.entry(key).or_insert_with(|| Owed {
+            said,
+            places: vec![place],
+        });
     }
 
     /// The session being served.

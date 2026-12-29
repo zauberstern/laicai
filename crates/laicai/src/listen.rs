@@ -1111,6 +1111,85 @@ mod tests {
     use super::*;
     use crate::{DEMO_ISSUER, DEMO_NOTARY, DEMO_PSEUDONYMS};
 
+    #[test]
+    fn a_full_room_shows_out_strangers_then_the_crowd_and_nobody_at_work() {
+        let door = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = door.local_addr().unwrap();
+        let stream = Arc::new(TcpStream::connect(at).unwrap());
+        let room = Room::default();
+        let sit = || room.seat(&stream, 6);
+        let here = || room.lock().taken.keys().copied().collect::<Vec<_>>();
+        let [crowd, other] = [Digest([1; 32]), Digest([2; 32])];
+
+        // Two strangers, three seats of one agent and one of another, which
+        // has waited longer than any of the three.
+        for (number, holder) in (0..).zip([None, None, Some(other)]) {
+            assert_eq!(sit(), Some(number));
+            if let Some(holder) = holder {
+                room.proved(number, holder);
+            }
+        }
+        for number in 3..6 {
+            assert_eq!(sit(), Some(number));
+            room.proved(number, crowd);
+        }
+        // A stranger goes first, even with a request in hand.
+        assert!(room.at_work(1, true));
+        assert_eq!(sit(), Some(6));
+        room.proved(6, other);
+        assert_eq!(sit(), Some(7));
+        assert_eq!(here(), [2, 3, 4, 5, 6, 7]);
+        room.proved(7, crowd);
+
+        // Then whoever has the most seats, but none with a call in hand.
+        assert!(room.at_work(3, true));
+        assert_eq!(sit(), Some(8));
+        assert_eq!(here(), [2, 3, 5, 6, 7, 8]);
+        assert!(!room.at_work(4, true), "its seat is gone");
+        room.proved(8, crowd);
+
+        // When everybody is an agent at work there is no seat, until one of
+        // them only waits.
+        for number in here() {
+            assert!(room.at_work(number, true));
+        }
+        assert_eq!(sit(), None);
+        assert!(room.at_work(2, false));
+        assert_eq!(sit(), Some(9));
+        assert_eq!(here(), [3, 5, 6, 7, 8, 9]);
+    }
+
+    #[test]
+    fn whoever_waits_outside_can_be_shown_out() {
+        let door = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = door.local_addr().unwrap();
+        let stream = Arc::new(TcpStream::connect(at).unwrap());
+        let (room, crowd) = (&Room::default(), &Crowd::default());
+        let holder = Digest([1; 32]);
+        let number = room.seat(&stream, 1).unwrap();
+        room.proved(number, holder);
+        assert!(room.at_work(number, true));
+        let inside: Vec<_> = (0..MOST_AT_ONCE)
+            .map(|_| crowd.join(holder, MOST_AT_ONCE).unwrap())
+            .collect();
+        std::thread::scope(|scope| {
+            let shown = Shown {
+                room,
+                number,
+                token: String::new(),
+                who: None,
+            };
+            let outside = scope.spawn(move || shown.place(crowd, holder).is_some());
+            let until = Instant::now() + PATIENCE / 2;
+            while room.seat(&stream, 1).is_none() {
+                assert!(Instant::now() < until, "it holds on to its seat");
+                std::thread::yield_now();
+            }
+            drop(inside);
+            assert!(!outside.join().unwrap(), "it has no seat to answer from");
+        });
+    }
+
     /// A disk that says when a sync begins and ends it only when told to.
     struct Slow {
         begun: Sender<usize>,

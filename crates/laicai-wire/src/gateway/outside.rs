@@ -79,10 +79,12 @@ impl Gateway {
             question.as_bytes(),
         ]);
         // The vendor took longer than a signature does.
-        let index = self.append(key, payload.as_bytes());
+        let place = self.append(key, payload.as_bytes());
+        let said = laicai_seal::log::leaf(&key, payload.as_bytes());
+        self.owe(key, said, place);
         self.sign();
-        self.log
-            .receipt(index)
+        self.made
+            .remove(&place)
             .expect("the entry was just appended and signed")
     }
 }
