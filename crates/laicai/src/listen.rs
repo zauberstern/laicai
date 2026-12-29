@@ -16,10 +16,14 @@
 //!
 //! Seats are for those with something to say. When every connection is
 //! taken, the next one gets the seat of whoever has kept the server
-//! waiting longest, those who never proved a capability first, and then
-//! the agent with the most of them. Not listening to an answer keeps the
-//! server waiting as much as not asking does. Opening connections therefore
-//! shuts nobody out.
+//! waiting longest, among the agent that has the most of them or, if those
+//! are more, among all who have not proved a capability. Not listening to an
+//! answer keeps the server waiting as much as not asking does. Opening
+//! connections therefore shuts nobody out.
+//!
+//! Space is shared out like seats. A large request counts for its size among
+//! those that are worked on, and the bodies still arriving and the answers
+//! still leaving may take so much for one agent and so much for all.
 //!
 //! A token is checked by the connection it came on, as soon as the head of
 //! the request is there. A stranger's body is not read, and nothing a
@@ -71,6 +75,11 @@ const ALL_AT_ONCE: usize = MAX_CONNECTIONS - MAX_CONNECTIONS / 8;
 /// forty times the space, and a server full of large ones must still have
 /// it.
 const LARGE: usize = 8 * 1024;
+/// Bytes of large bodies that are arriving and of large answers that are
+/// leaving, for one agent and for all. What is no larger than [`KEPT`] every
+/// connection has space for.
+const MOST_BYTES: usize = 128 << 20;
+const ALL_BYTES: usize = 512 << 20;
 /// How long the next one waits for a place before it is refused. Refused at
 /// once it would only be back at once.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -199,6 +208,7 @@ pub(crate) fn run(
 
     let (room, door) = (Arc::new(Room::default()), Arc::new(door));
     let crowd = Arc::new(Crowd::new(MOST_AT_ONCE, ALL_AT_ONCE));
+    let space = Arc::new(Crowd::new(MOST_BYTES, ALL_BYTES));
     #[cfg(unix)]
     mind_signals(Arc::clone(&room)).map_err(|e| format!("could not listen for signals: {e}"))?;
     for stream in listener.incoming() {
@@ -227,6 +237,7 @@ pub(crate) fn run(
         let (door, lines) = (Arc::clone(&door), Arc::clone(&lines));
         let (watchers, seen) = (Arc::clone(&watchers), Arc::clone(&seen));
         let (crowd, large) = (Arc::clone(&crowd), large.clone());
+        let space = Arc::clone(&space);
         let spawned = thread::Builder::new()
             .name("connection".into())
             .spawn(move || {
@@ -234,6 +245,7 @@ pub(crate) fn run(
                 let doors = Doors {
                     jobs: &jobs,
                     crowd: &crowd,
+                    space: &space,
                     large: &large,
                     door: &door,
                     lines: &lines,
@@ -255,11 +267,39 @@ pub(crate) fn run(
 struct Doors<'a> {
     jobs: &'a Queue<Job>,
     crowd: &'a Crowd,
+    /// The bytes that bodies and answers take on their way.
+    space: &'a Crowd,
     large: &'a Sender<Large>,
     door: &'a Door,
     lines: &'a Lines,
     watchers: &'a Watchers,
     seen: &'a Seen,
+}
+
+/// Writes all of an answer to a client that has `patience` for each million
+/// bytes begun, however little of it it takes at a time.
+fn send(mut stream: &TcpStream, answer: &[u8], patience: Duration) -> std::io::Result<()> {
+    let first = stream.write(answer)?;
+    if first == answer.len() {
+        return Ok(());
+    }
+    let millions = u32::try_from(answer.len() >> 20).unwrap_or(u32::MAX);
+    let until = Instant::now() + patience * (1 + millions);
+    let mut rest = &answer[first..];
+    while !rest.is_empty() {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        stream.set_write_timeout(Some(left))?;
+        rest = match stream.write(rest) {
+            Ok(0) => return Err(ErrorKind::WriteZero.into()),
+            Ok(n) => &rest[n..],
+            Err(e) if e.kind() == ErrorKind::Interrupted => rest,
+            Err(e) => return Err(e),
+        };
+    }
+    stream.set_write_timeout(Some(patience))
 }
 
 /// The body of a large request, and who waits for what it says.
@@ -734,22 +774,34 @@ fn connection(
         number,
         token: String::new(),
         who: None,
+        holder: None,
     };
     // Whether the last request came with a capability. The cores are not
     // kept busy for anybody else, who could send a byte at a time for ever.
     let mut known = false;
     // Whether the body now arriving was found worth reading.
     let mut worth = false;
+    // The space it was given, if it is a large one.
+    let mut held = None;
     loop {
         match http::parse(&buffer) {
             Parsed::Headed(mut request) if !worth => {
                 worth = shown.may_send_a_body(&request, doors.door);
-                if !worth {
+                let taken = worth && request.length > KEPT;
+                if taken {
+                    held = shown.space(doors.space, request.length);
+                }
+                if !worth || taken && held.is_none() {
                     // That it is refused is known already. The rest is not
                     // waited for, so nothing can follow it either.
                     request.close = true;
                     out.clear();
-                    route(&request, doors, &mut shown, &mut out);
+                    if worth {
+                        doors.seen.lock().turned_away();
+                        plain(&request, &mut out, 429, "too much at once\n");
+                    } else {
+                        route(&request, doors, &mut shown, &mut out);
+                    }
                     stream.write_all(&out)?;
                     return linger(stream, &mut chunk);
                 }
@@ -786,14 +838,25 @@ fn connection(
                 // Before it is written: who asks and does not read keeps
                 // the server waiting.
                 room.at_work(number, false);
-                stream.write_all(&out)?;
-                if close {
-                    return Ok(());
-                }
                 buffer.drain(..used);
                 // One large request is no reason to hold on to the space.
                 buffer.shrink_to(KEPT);
+                drop(held.take());
+                let mut leaving = None;
+                if out.len() > KEPT {
+                    leaving = shown.space(doors.space, out.len());
+                    if leaving.is_none() {
+                        out = Vec::new();
+                        let busy = b"too many answers not yet taken\n";
+                        http::respond(&mut out, 503, "text/plain", busy, close);
+                    }
+                }
+                send(stream, &out, DAWDLE)?;
+                if close {
+                    return Ok(());
+                }
                 out.shrink_to(KEPT);
+                drop(leaving);
                 worth = false;
             }
         }
@@ -818,6 +881,8 @@ struct Shown<'a> {
     number: u64,
     token: String,
     who: Option<Arc<Admitted>>,
+    /// Whose the last good token was.
+    holder: Option<Digest>,
 }
 
 impl Shown<'_> {
@@ -838,6 +903,7 @@ impl Shown<'_> {
         let caller = Caller { token, cell };
         let who = Arc::new(door.admit(caller, side, crate::now())?);
         self.room.proved(self.number, who.holder());
+        self.holder = Some(who.holder());
         if !caller.by_company() {
             token.clone_into(&mut self.token);
             self.who = Some(Arc::clone(&who));
@@ -860,12 +926,18 @@ impl Shown<'_> {
         })
     }
 
+    /// So many bytes for a body or an answer of whoever this is, if they have
+    /// not taken too many already.
+    fn space<'a>(&self, space: &'a Crowd, bytes: usize) -> Option<Place<'a>> {
+        space.join(self.holder?, bytes)
+    }
+
     /// Whether whoever sent the head of `request` may go on to the body: it
     /// goes somewhere bodies go, and with a good token.
     fn may_send_a_body(&mut self, request: &Request<'_>, door: &Door) -> bool {
         let (side, cell) = match place(request.path) {
             Some(("/mcp", cell)) => (Side::Tools, cell),
-            Some(("/review", cell)) => (Side::Review, cell),
+            Some(("/review", cell)) if request.length <= LARGE => (Side::Review, cell),
             _ => return false,
         };
         request.method == "POST"
@@ -1063,6 +1135,9 @@ fn review(
             return turn_away(request, front, out, denied);
         }
     };
+    if request.length > LARGE {
+        return plain(request, out, 413, "a decision is short\n");
+    }
     let holder = who.holder();
     let Some(_place) = shown.place(doors.crowd, holder, request.body) else {
         doors.seen.lock().turned_away();
@@ -1247,6 +1322,7 @@ mod tests {
                 number,
                 token: String::new(),
                 who: None,
+                holder: None,
             };
             let outside = scope.spawn(move || shown.place(crowd, holder, b"").is_some());
             let until = Instant::now() + PATIENCE / 2;
@@ -1269,6 +1345,7 @@ mod tests {
             number: 0,
             token: String::new(),
             who: None,
+            holder: None,
         };
         let small = shown.place(crowd, holder, b"{}").unwrap();
         let large = shown.place(crowd, holder, &vec![b' '; http::MAX_BODY]);
@@ -1276,6 +1353,41 @@ mod tests {
         assert!(crowd.join(holder, http::MAX_BODY / LARGE).is_none());
         drop(small);
         assert!(crowd.join(holder, MOST_AT_ONCE / 4).is_some());
+    }
+
+    #[test]
+    fn a_client_that_takes_an_answer_by_drops_does_not_get_all_of_it() {
+        let door = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect(door.local_addr().unwrap()).unwrap();
+        let (server, _) = door.accept().unwrap();
+        let patience = Duration::from_millis(20);
+        server.set_write_timeout(Some(patience)).unwrap();
+        let answer = vec![7; 24 << 20];
+        thread::scope(|scope| {
+            let sent = scope.spawn(|| {
+                let sent = send(&server, &answer, patience);
+                server.shutdown(Shutdown::Both).unwrap();
+                sent
+            });
+            // Never idle for as long as it is waited for at a time.
+            let mut drop = vec![0; 64 << 10];
+            while matches!(client.read(&mut drop), Ok(1..)) {
+                thread::sleep(patience / 10);
+            }
+            assert!(sent.join().unwrap().is_err());
+        });
+        // One that takes it gets it.
+        let (mut client, answer) = (
+            TcpStream::connect(door.local_addr().unwrap()).unwrap(),
+            answer,
+        );
+        let (server, _) = door.accept().unwrap();
+        thread::scope(|scope| {
+            let sent = scope.spawn(|| send(&server, &answer, DAWDLE));
+            let mut all = vec![0; answer.len()];
+            client.read_exact(&mut all).unwrap();
+            assert!(sent.join().unwrap().is_ok());
+        });
     }
 
     /// A disk that says when a sync begins and ends it only when told to.

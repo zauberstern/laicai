@@ -32,6 +32,8 @@ pub struct Request<'a> {
     pub from_a_browser: bool,
     /// The body.
     pub body: &'a [u8],
+    /// How long the body is, or is going to be.
+    pub length: usize,
     /// Whether the client asked for the connection to end after this.
     pub close: bool,
 }
@@ -122,6 +124,7 @@ pub fn parse(bytes: &[u8]) -> Parsed<'_> {
         bearer,
         from_a_browser,
         body: &[],
+        length,
         close,
     };
     let body_from = head_len + 4;

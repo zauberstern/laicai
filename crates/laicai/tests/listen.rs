@@ -576,6 +576,64 @@ fn large_requests_do_not_add_up_to_more_than_there_is_memory_for() {
     );
 }
 
+#[test]
+fn one_agent_has_so_much_space_for_what_it_has_begun_to_send() {
+    let server = start(&[]);
+    let (adler, brandt) = (token("1", "nav"), token("2", "nav"));
+    let begun = |token: &str| {
+        let body = " ".repeat(1 << 20);
+        let ask = post(Some(token), &body);
+        let head = ask.len() - body.len();
+        let mut stream = TcpStream::connect(&server.address).unwrap();
+        stream.write_all(&ask.as_bytes()[..head]).unwrap();
+        stream
+    };
+    let mut heard = [0; 12];
+    let first: Vec<_> = (0..128).map(|_| begun(&adler)).collect();
+    // Which of them the server has seen by now is known when one is refused.
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let mut more = begun(&adler);
+        let wait = Some(Duration::from_millis(100));
+        more.set_read_timeout(wait).unwrap();
+        if more.read_exact(&mut heard).is_ok() {
+            break;
+        }
+        assert!(Instant::now() < until, "it may send without end");
+    }
+    assert_eq!(&heard, b"HTTP/1.1 429");
+    // Somebody else has their own, and it is given back.
+    let mut other = begun(&brandt);
+    other.write_all(&vec![b' '; 1 << 20]).unwrap();
+    other.read_exact(&mut heard).unwrap();
+    assert_eq!(&heard, b"HTTP/1.1 400");
+    drop(first);
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let mut again = begun(&adler);
+        if again.write_all(&vec![b' '; 1 << 20]).is_ok()
+            && again.read_exact(&mut heard).is_ok()
+            && &heard == b"HTTP/1.1 400"
+        {
+            break;
+        }
+        assert!(Instant::now() < until, "it is not given back");
+    }
+}
+
+#[test]
+fn the_review_door_reads_nothing_long() {
+    let server = start(&[]);
+    let adler = token("1", "nav");
+    let ask = post(Some(&adler), &" ".repeat(1 << 20)).replacen("/mcp", "/review", 1);
+    let body_from = ask.len() - (1 << 20);
+    let mut stream = TcpStream::connect(&server.address).unwrap();
+    stream.write_all(&ask.as_bytes()[..body_from]).unwrap();
+    let mut heard = [0; 12];
+    stream.read_exact(&mut heard).unwrap();
+    assert_eq!(&heard, b"HTTP/1.1 413");
+}
+
 #[cfg(unix)]
 #[test]
 fn told_to_stop_it_answers_what_it_was_asked_and_ends_well() {
