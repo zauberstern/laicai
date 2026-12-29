@@ -244,6 +244,40 @@ impl Circle {
         by: &Actor,
         cash: &BTreeMap<u32, u64>,
     ) -> Result<Proposal, NotProposed> {
+        self.propose_about(policy, book, by, cash, None)
+    }
+
+    /// Closes out a party that has failed: proposes to set what it and each
+    /// other party owe each other against each other, and touches no debt
+    /// between any two of the others. What is left between it and each of
+    /// them is owed one way.
+    ///
+    /// A clearing of the whole circle would also net the failed party's
+    /// debts around loops through others, and whoever winds it up may
+    /// contest that. Debts between the same two are what insolvency law in
+    /// many places lets them set off. Whether it does here is for a lawyer
+    /// to say, and the clearing waits for a person as any other does.
+    pub fn close_out(
+        &self,
+        policy: &Policy,
+        book: &Book,
+        by: &Actor,
+        party: u32,
+    ) -> Result<Proposal, NotProposed> {
+        if book.account(self.owes(party)).is_none() {
+            return Err(NotProposed::Stranger(party));
+        }
+        self.propose_about(policy, book, by, &BTreeMap::new(), Some(party))
+    }
+
+    fn propose_about(
+        &self,
+        policy: &Policy,
+        book: &Book,
+        by: &Actor,
+        cash: &BTreeMap<u32, u64>,
+        closes_out: Option<u32>,
+    ) -> Result<Proposal, NotProposed> {
         let verdict = policy.decide(
             by,
             Action::ProposeBooking,
@@ -254,9 +288,11 @@ impl Circle {
             return Err(NotProposed::Denied(verdict.because));
         }
         let open = self.open_debts(book).map_err(NotProposed::Broken)?;
-        let debts: Vec<Owed> = open.into_values().map(|(debt, _)| debt).collect();
+        let debts = open.into_values().map(|(debt, _)| debt);
+        let debts: Vec<Owed> = debts.filter(|d| is_about(d, closes_out)).collect();
         let mut proposal = Proposal {
             circle: *self,
+            closes_out,
             by: by.clone(),
             debts,
             cash: cash.iter().map(|(party, cash)| (*party, *cash)).collect(),
@@ -290,15 +326,23 @@ impl Circle {
     }
 }
 
+/// Whether a clearing that closes out this party, or none, is about a debt.
+fn is_about(debt: &Owed, closes_out: Option<u32>) -> bool {
+    closes_out.is_none_or(|party| debt.from == party || debt.to == party)
+}
+
 /// A clearing somebody proposes: everything that was open, how much of each
 /// debt to cancel, and the proof that this is the most.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Proposal {
     /// Whose debts.
     pub circle: Circle,
+    /// The party it closes out, if it is about only what that one owes and
+    /// is owed.
+    pub closes_out: Option<u32>,
     /// Who proposes it.
     pub by: Actor,
-    /// Every debt that was open, by number.
+    /// Every debt that was open and that it is about, by number.
     pub debts: Vec<Owed>,
     /// Who said they would bring how much cash, by party.
     pub cash: Vec<(u32, u64)>,
@@ -493,6 +537,12 @@ impl Proposal {
         };
         put(kind);
         hasher.update(name.as_bytes());
+        // Said only of those that do, so that the others are known by what
+        // they always were. A name has no byte like the first.
+        if let Some(party) = self.closes_out {
+            hasher.update(&[0xff]);
+            hasher.update(&party.to_le_bytes());
+        }
         Digest(*hasher.finalize().as_bytes())
     }
 }
@@ -506,6 +556,8 @@ pub enum NotProposed {
     Broken(Broken),
     /// This party is not in the circle, or offers nothing.
     Cash(u32),
+    /// This party is not in the circle, and cannot be closed out.
+    Stranger(u32),
     /// The debts add up to more than can be cleared at once.
     TooMuch,
     /// One loop of it alone would take this many transfers, more than
@@ -618,7 +670,8 @@ impl Approved {
             amount: *left,
             ..*debt
         });
-        if !open.values().map(|(debt, _)| *debt).eq(rest) {
+        let now = open.values().map(|(debt, _)| *debt);
+        if !now.filter(|d| is_about(d, proposal.closes_out)).eq(rest) {
             return Err(NotApproved::Outdated);
         }
         proposal.verify().map_err(NotApproved::Unproven)?;
@@ -739,6 +792,7 @@ impl fmt::Display for NotProposed {
             NotProposed::Cash(party) => {
                 write!(f, "party {party} is not in the circle, or offers no cash")
             }
+            NotProposed::Stranger(party) => write!(f, "there is no party {party} in the circle"),
             NotProposed::TooMuch => f.write_str("the debts add up to more than can be counted"),
             NotProposed::TooLong(n) => write!(
                 f,

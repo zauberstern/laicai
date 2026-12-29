@@ -196,11 +196,15 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
             )
         },
         "net" => Takes {
+            apart: &[("--close-out", "--propose")],
             needs: &[
                 ("--party", &["--look"]),
                 ("--date", &["--approve"]),
                 ("--cash", &["--propose"]),
-                ("--token", &["--propose", "--approve", "--decline"]),
+                (
+                    "--token",
+                    &["--propose", "--close-out", "--approve", "--decline"],
+                ),
             ],
             ..takes(
                 0,
@@ -211,6 +215,7 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                     "--debts",
                     "--token",
                     "--cash",
+                    "--close-out",
                     "--look",
                     "--party",
                     "--approve",

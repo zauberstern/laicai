@@ -502,3 +502,28 @@ fn an_edited_archive_is_refused() {
     std::fs::write(&path, bytes).unwrap();
     assert!(refused(&dir, &["--show"]).contains("not a log"));
 }
+
+#[test]
+fn a_party_that_fails_is_closed_out_against_each_of_the_others() {
+    let dir = room("close-out");
+    net(&dir, &["--debts", DEBTS]);
+    let token = agent();
+    let closed = net(&dir, &["--close-out", "1", "--token", &token]);
+    assert_eq!(closed[0]["closes_out"], 1);
+    // Of the seven debts two run both ways between the same two.
+    assert_eq!(closed[0]["cancelled"], "1400.00", "{closed:?}");
+    let looked = net(&dir, &["--look", "1", "--party", "3"]);
+    assert_eq!(looked[0]["draft"]["closes_out"], 1);
+    assert_eq!(
+        looked[0]["draft"]["net_before"],
+        looked[0]["draft"]["net_after"]
+    );
+    assert_eq!(approve(&dir)[0]["state"], "booked");
+    let shown = net(&dir, &["--show"]);
+    assert_eq!(shown[0]["owed"], "23150.50");
+    // Nothing is left to set off, and it is said so.
+    let why = refused(&dir, &["--close-out", "1", "--token", &token]);
+    assert!(why.contains("nothing to set off"), "{why}");
+    refused(&dir, &["--close-out", "9", "--token", &token]);
+    refused(&dir, &["--close-out", "1"]);
+}

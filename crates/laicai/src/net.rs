@@ -66,6 +66,11 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         log.write(&bytes)?;
         say(netting.summary(number)?)?;
     }
+    if let (Some(party), Some(by)) = (asks.close_out, &who) {
+        let (number, bytes) = netting.close_out(&rules, &books.book, by, party, now())?;
+        log.write(&bytes)?;
+        say(netting.summary(number)?)?;
+    }
     if let Some((number, party)) = asks.look {
         // A line for one party is one that can be handed to it, so nothing
         // about the whole circle goes with it.
@@ -102,6 +107,8 @@ struct Asks<'a> {
     debts: Option<&'a str>,
     /// Propose, with this cash.
     propose: Option<BTreeMap<u32, u64>>,
+    /// Propose to close out this party.
+    close_out: Option<u32>,
     look: Option<(usize, Option<u32>)>,
     decide: Option<(usize, Ruling)>,
     show: bool,
@@ -128,21 +135,25 @@ impl<'a> Asks<'a> {
             (None, Some(number)) => Some((number, Ruling::Decline)),
             (None, None) => None,
         };
+        let close_out = flag(args, "--close-out")
+            .map(|p| party(p, members))
+            .transpose()?;
         let propose = given("--propose");
-        if propose && decide.is_some() {
+        if (propose || close_out.is_some()) && decide.is_some() {
             return Err("whoever proposes a clearing does not decide on it: run them apart".into());
         }
         let cash = match flag(args, "--cash") {
             Some(list) => cash(list, members)?,
             None => BTreeMap::new(),
         };
-        let party = flag(args, "--party")
+        let one = flag(args, "--party")
             .map(|p| party(p, members))
             .transpose()?;
         Ok(Asks {
             debts: flag(args, "--debts"),
             propose: propose.then_some(cash),
-            look: count("--look")?.map(|number| (number, party)),
+            close_out,
+            look: count("--look")?.map(|number| (number, one)),
             decide,
             show: given("--show"),
         })
@@ -156,7 +167,8 @@ impl<'a> Asks<'a> {
         revoked: Option<&mut List>,
         cell: CellId,
     ) -> Read<Option<Actor>> {
-        if self.propose.is_none() && self.decide.is_none() {
+        let proposes = self.propose.is_some() || self.close_out.is_some();
+        if !proposes && self.decide.is_none() {
             return Ok(None);
         }
         let token = flag(args, "--token").ok_or("in whose name? give --token <capability>")?;
@@ -174,7 +186,7 @@ impl<'a> Asks<'a> {
             let (id, cells) = (grant.agent, vec![cell]);
             return Ok(Some(Actor::Human { id, cells }));
         }
-        if self.propose.is_some() && !grant.allows(Tool::ProposeBooking) {
+        if proposes && !grant.allows(Tool::ProposeBooking) {
             return Err("--token: it does not open `propose_booking`".into());
         }
         let id = grant.agent;
