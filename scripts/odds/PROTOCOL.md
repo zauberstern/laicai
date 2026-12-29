@@ -58,3 +58,25 @@ least seven of the nine weeks.
   worth, not what joining it pays.
 * Markets that have not resolved are left out, and those are the long ones.
 * Money tied up until a market resolves costs something, and is not charged.
+
+## Added on 29 December, after designing and before the held-out run
+
+1. **What the design days showed.** Over 395 million fills in 983,297
+   markets, prices were close to fair: takers were within 0.7 cents a share
+   of even at every price, and the fee recorded was almost always nothing.
+   The one pattern was in markets more than a week from their close, where
+   the dear share was too cheap and the cheap one too dear.
+2. **Five rules are frozen** in `frozen.json`. On the design days the two
+   for markets more than a month out made 2.33 and 2.15 cents a share, with
+   the range over markets above zero; the others were weaker.
+3. **A weakness seen before the run.** A fill of October or November in a
+   market more than a month from its close counts only if that market
+   resolved by 28 December, which is early. Those are not a fair sample of
+   such markets. The rule for a week to a month out does not have this
+   problem and is the cleanest of the five.
+4. **Two slips in the tools, put right before any held-out fill was read.**
+   The older files carry no time of resolution, so the check that a fill
+   came before it is applied only where there is one. The boundaries of the
+   periods were a day early.
+5. **Seven of nine weeks** was written for the held-out weeks; where a
+   period has another number of weeks, all but two.
