@@ -251,7 +251,13 @@ cents a share ahead after fees half a minute later, and 4.5 by how the
 rounds ended; 26 days were up. From 14 December there is no gain to be
 shown, and since the 18th they are 0.3 cents behind ([the test, and what it cannot
 show](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught)). It is
-a replay. No order was sent.
+a replay. No order was sent. Resting orders, buying favourites and selling
+longshots were then tried on the days since the change, and [none was
+ahead](docs/BENCHMARKS.md#what-else-was-tried-on-the-days-since).
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught"><img src="docs/bench/lag-window.svg" alt="A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind." width="720"></a>
+</p>
 
 **Where others are faster.** With a single thread the market does 58 to 94% of
 the work of `exchange-core`, which is a pipeline over several, on all six

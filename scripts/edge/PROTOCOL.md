@@ -81,3 +81,19 @@ rule in `frozen.json`.
 
 That any order of ours was accepted: none is sent. What other makers do
 when another one joins. Rebates, gas, and the cost of money tied up.
+
+## Added on 29 December, after exploring
+
+1. **Nothing was frozen.** No rule was ahead on the design days in a way
+   worth carrying, so `frozen.json` is empty and 23 to 28 December have not
+   been opened for any rule of this family.
+2. **Two things were added while designing,** and are reported with the
+   rest: how much of what is shown an order joins behind (`ahead`; 1 is the
+   rule above, 0 is nobody, which no real order gets), and selling only the
+   cheap share. The maker's rebate, a fifth of the taker's fee by
+   Polymarket's documentation, is printed beside the results and is not in
+   the dollars.
+3. **Not tried:** following or fading takers as a rule of its own (the
+   table of everybody's taker trades stands in for it), and Kalshi against
+   Polymarket, for which no open record of both books at the same moments
+   was found. The largest Kalshi record on Hugging Face asks for access.

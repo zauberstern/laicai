@@ -2037,6 +2037,43 @@ had turned away eighteen orders because 1 − 0.9 is a little less than 0.1.
 All figures are in [`bench/lag.txt`](bench/lag.txt), both programs', and
 [`scripts/lag`](../scripts/lag/README.md) says how to repeat them.
 
+![A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind.](bench/lag-window.svg)
+
+### What else was tried on the days since
+
+If taking stale quotes no longer pays, does anything? A second
+[test](../scripts/edge/PROTOCOL.md) was written down first: explore on 14 to
+22 December, freeze whatever looks good, run it once on 23 to 28 December,
+and believe it only after ten days that had not been recorded yet. Nothing
+got as far as being frozen, so the later days are still unopened.
+
+| Tried on 14 to 22 December | Rules | Best of them | Days up |
+|---|---:|---|---:|
+| Resting at the best price, withdrawn when Binance moves | 5 | −2.85 cents a share | 0 of 9 |
+| The same with half, a tenth or nobody ahead in the queue | 8 | −0.55, with nobody ahead | 0 of 9 |
+| Selling only the cheap share, at 3, 5 or 10 cents | 8 | −1.10; +0.07 with nobody ahead | 2 and 6 of 9 |
+| Buying the dearer share at 80 to 99 cents, 2 to 240 s before the end | 20 | from −2.1 to +1.3, on tens of dollars | at most 9 of 9, on 51 orders |
+| Everybody's taker trades, by price, time left and size | 50 buckets | behind after the fee in all but a few | |
+
+A resting order of 20 shares joins behind everything shown at its price and
+moves up only when somebody trades there, which is the worst that can
+happen to it. With nobody ahead, which is better than anybody gets, it
+still loses half a cent a share, and the maker's rebate of a fifth of the
+fee gives back 0.3. The rows that are ahead are small and were picked from
+twenty; none would survive being counted as one of twenty.
+
+What the trades themselves say is plainer. Between 10 and 90 cents and with
+more than half a minute left, takers were 0.4 cents a share ahead of makers
+before the fee and paid 1.2 to 1.7 in fees. So the average taker lost, the
+average maker lost a little after the rebate, and the fee was the one steady
+winner. Somebody with a better place in the queue or a better forecast than
+these rules may well be ahead; this record cannot show who.
+
+The same limits hold as above, and one more: a replay cannot know how many
+of the orders ahead were cancelled, so the truth for a resting order lies
+between the first two rows. Every rule that was tried is in
+[`bench/edge.txt`](bench/edge.txt).
+
 ## Debts around loops
 
 How fast is the most that can be cancelled around loops found, and is it
