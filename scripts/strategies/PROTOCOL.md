@@ -164,3 +164,21 @@ Failing means not shown and does not mean worthless.
    over the seven weekdays, to be judged once on the days to 31 December
    2027. With the Sharpe ratio it had, 1.9, that year would still leave it
    short of its bar about four times in ten.
+9. **Rule 08 was then asked four more things,** by `winner.py`, written and
+   pushed before any of them was run. They come after the answer and cannot
+   make the pass any stronger as a test. All of what they say is printed,
+   whichever way it goes.
+   * **Could a blindfold have picked as well?** For each weekday, 1,000
+     accounts that draw their coins by lot from the same fifty on the same
+     days, as many long and as many short, with the same funding, and that
+     pay no costs while rule 08 pays its own. Counted: how many end with as
+     much, and how many have as good a Sharpe ratio.
+   * **How much of it can be borrowed for?** The rule at 1, 1.5, 2, 2.5, 3,
+     4 and 5 times the account, on each weekday: in `laicai replay` as it
+     ships, and without funding in laicai and vectorbt, and on Sundays in bt
+     and backtrader too.
+   * **Is the arithmetic right to the cent?** A second replay in Python with
+     fifty decimal places, day by day beside the ledger.
+   * **Can the record be bent?** One bit is flipped at 300 random places in
+     the account's journal, one at a time, and `laicai check-journal` is
+     asked about each.
