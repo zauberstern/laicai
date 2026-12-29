@@ -14,6 +14,11 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   Five rules frozen on 395 million trades in all of Polymarket's markets
   made nothing that can be told from luck on the two months kept back
   ([how](docs/BENCHMARKS.md#and-on-every-other-market)).
+- **A strategy's account that can die**: `laicai replay` keeps a strategy
+  through recorded days in the ledger, with its margin as a reservation, and
+  closes it when that cannot be held. Of 25 well-known strategies, tested on
+  2023 to 2026 after the rules were pushed, two passed and one is left
+  ([how](docs/BENCHMARKS.md#twenty-five-strategies-and-what-is-left-of-them)).
 - **The paper is written anew**, as *Keeping Exact Books with Inexact Agents*
   ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
   new experiments with their raw results, and a program that prints its

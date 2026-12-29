@@ -209,7 +209,7 @@ def share_book(d, score, top, days, late, share, gate=None):
 def r20(d, late=0): C = d.stocks()["close"]; return share_book(d, C.shift(21) / C.shift(252) - 1, 500, last_of_month, late, .1)
 @rule("21 Shares that fell for a week", "SPY")
 def r21(d, late=0):
-    s = d.stocks(); w = only(legs(-(s["close"] / s["close"].shift(5) - 1), s["rank"] <= 500, .1), last_of_week(s["close"].index)); n, c = hold(w.shift(late), s["oo"].shift(-1), SHARE)       # row t+1 of the book earns open t+1 to open t+2
+    s = d.stocks(); w = only(legs(-(s["close"] / s["close"].shift(5) - 1), s["rank"] <= 500, .1), last_of_week(s["close"].index)); n, c = hold(w.shift(late), s["oo"], SHARE)                 # decided at t, the row after it earns open t+1 to open t+2
     n, c = n.shift(1).dropna(), c.shift(1).dropna(); return n - .005 / 252 * (n != 0), c
 @rule("22 Quiet shares against wild ones", "SPY")
 def r22(d, late=0): return share_book(d, -d.stocks()["ret"].rolling(252, min_periods=200).std(), 500, last_of_month, late, .2)
@@ -232,7 +232,7 @@ def r24(d, late=0):
     s, i, k, j = events(d); big = (s["rank"] <= 1000).to_numpy(); W = np.zeros(big.shape, bool)
     for a, b in zip(k, j):
         if a >= 3 and big[a - 3, b]: W[a - 2:min(a + 1, len(i)), b] = True                           # bought two closes before the day, sold at the close after it
-    w = pd.DataFrame(W / np.maximum(W.sum(1), 20)[:, None], i, s["close"].columns); n, c = hold(w, s["ret"], SHARE); spy = d.funds()["ret"].SPY.reindex(i).fillna(0.); return n - w.sum(axis=1).shift(1).fillna(0.) * spy, c
+    w = pd.DataFrame(W / np.maximum(W.sum(1), 20)[:, None], i, s["close"].columns); n, c = hold(w, s["ret"], SHARE); spy = d.funds()["ret"].SPY.reindex(i).fillna(0.); h = w.sum(axis=1); t = h.diff().abs().fillna(0.) * FUND; return n - h.shift(1).fillna(0.) * spy - t, c + t
 
 # ----------------------------------------------------------- outcome contracts
 
@@ -248,10 +248,14 @@ def r25(d, lo, hi):
 # ------------------------------------------------------- one book of all of them
 
 BOOK = "01 04 05 08 09 12 13 14 15 16 17 18 19 20".split()                                           # ahead on the design years; frozen in PROTOCOL.md
-def together(R):
-    """The rules in BOOK at the same risk: a tenth a year by each one's last 60 days, equal parts. Coins' weekends count on Monday."""
-    R = {n: s for n, s in R.items() if n[:2] in BOOK or n[:2] == "11"}
-    days = d = R["11 Own shares only at night"].index; X = {}
-    for n, s in R.items():
-        s = s.dropna(); k = days.searchsorted(s.index); ok = k < len(days); X[n] = s[ok].groupby(days[k[ok]]).sum().reindex(days)
-    X = pd.DataFrame(X).drop(columns="11 Own shares only at night"); X = X.where(X.ne(0).cumsum() > 0); size = (.10 / (X.rolling(60, min_periods=60).std() * 252 ** .5)).clip(upper=5.).shift(1); Y = X * size; n = Y.notna().sum(axis=1); return Y.sum(axis=1).where(n >= 10).div(n).dropna()
+def together(R, C):
+    """The rules in BOOK at the same risk: a tenth a year by each one's last 60 days, equal parts. Coins' weekends count on Monday. Returns what it made and what its members' trading cost it."""
+    days = R["11 Own shares only at night"].index
+    def wide(S):
+        X = {}
+        for n, s in S.items():
+            if n[:2] in BOOK: s = s.dropna(); k = days.searchsorted(s.index); ok = k < len(days); X[n] = s[ok].groupby(days[k[ok]]).sum().reindex(days)
+        return pd.DataFrame(X)
+    X = wide(R)
+    X = X.where(X.ne(0).cumsum() > 0); size = (.10 / (X.rolling(60, min_periods=60).std() * 252 ** .5)).clip(upper=5.).shift(1); Y = X * size; n = Y.notna().sum(axis=1); mean = lambda Z: Z.sum(axis=1).where(n >= 10).div(n).dropna()
+    return mean(Y), mean((wide(C) * size).where(Y.notna()))

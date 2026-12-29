@@ -1,0 +1,39 @@
+
+Rule 02. 328 coins held; of what they added up to, 29% was funding; the five best coins were 52% of it: SIRENUSDT, MYXUSDT, LABUSDT, RIVERUSDT, PIPPINUSDT
+  Monday                                       +132.3% a year  Sharpe +1.42  2023: +0.19 2024: +0.71 2025: +1.82 2026: +2.55
+  Tuesday                                       +73.9% a year  Sharpe +0.80  2023: +0.12 2024: +0.33 2025: +0.64 2026: +1.86
+  Wednesday                                   -5562.1% a year  Sharpe -0.51  2023: +0.36 2024: -0.03 2025: -223.72 2026: +1.83   LOST MORE THAN ALL OF IT IN A DAY
+  Thursday                                   +28561.9% a year  Sharpe +0.43  2023: +0.10 2024: +0.37 2025: +1135.94 2026: +1.37   LOST MORE THAN ALL OF IT IN A DAY
+  Friday                                     +27966.5% a year  Sharpe +0.43  2023: +0.34 2024: +0.71 2025: +1112.35 2026: +0.66   LOST MORE THAN ALL OF IT IN A DAY
+  Saturday                                      +66.9% a year  Sharpe +0.83  2023: +0.39 2024: +0.43 2025: +0.46 2026: +1.39
+  Sunday                                       +122.7% a year  Sharpe +1.53  2023: +0.57 2024: +0.35 2025: +1.64 2026: +2.32
+  30 basis points a side                       +102.7% a year  Sharpe +1.28  2023: +0.38 2024: +0.15 2025: +1.45 2026: +2.12
+  50 basis points a side                        +82.6% a year  Sharpe +1.03  2023: +0.18 2024: -0.06 2025: +1.25 2026: +1.92
+  only what it owned                            +67.1% a year  Sharpe +0.72  2023: +1.28 2024: +0.37 2025: +0.18 2026: +0.85
+  only what it was short                        +60.1% a year  Sharpe +0.65  2023: -0.76 2024: -0.09 2025: +1.62 2026: +1.62
+  of the 20 most traded coins                   +97.7% a year  Sharpe +1.22  2023: +0.88 2024: +0.38 2025: +1.14 2026: +1.49
+  of the 100 most traded                        +87.8% a year  Sharpe +1.48  2023: +0.13 2024: -0.05 2025: +1.53 2026: +1.89
+  without its 5 best and 5 worst coins          +78.6% a year  Sharpe +1.02  2023: +0.60 2024: +0.37 2025: +1.02 2026: +1.14
+  without its 10 best and 10 worst coins        +61.6% a year  Sharpe +0.92  2023: +0.50 2024: +0.45 2025: +0.90 2026: +0.61
+  a seventh of it on each weekday             +7337.4% a year  Sharpe +0.38  2023: +0.29 2024: +0.41 2025: +289.88 2026: +1.71   LOST MORE THAN ALL OF IT IN A DAY
+
+Rule 08. 317 coins held; of what they added up to, 24% was funding; the five best coins were 55% of it: SIRENUSDT, AKEUSDT, MYXUSDT, LABUSDT, EVAAUSDT
+  Monday                                       +131.5% a year  Sharpe +1.64  2023: +0.53 2024: +0.89 2025: +1.84 2026: +1.98
+  Tuesday                                       +91.9% a year  Sharpe +1.18  2023: +0.03 2024: +0.15 2025: +1.22 2026: +2.26
+  Wednesday                                    +106.7% a year  Sharpe +1.54  2023: +0.48 2024: +0.54 2025: +1.07 2026: +2.16
+  Thursday                                     +125.3% a year  Sharpe +1.86  2023: +0.47 2024: +0.82 2025: +1.38 2026: +2.33
+  Friday                                        +97.0% a year  Sharpe +1.37  2023: +0.65 2024: +0.32 2025: +1.32 2026: +1.57
+  Saturday                                     +103.9% a year  Sharpe +1.68  2023: +0.91 2024: +0.43 2025: +1.36 2026: +1.43
+  Sunday                                        +98.6% a year  Sharpe +1.50  2023: +0.87 2024: -0.10 2025: +1.78 2026: +1.37
+  30 basis points a side                        +72.8% a year  Sharpe +1.10  2023: +0.61 2024: -0.35 2025: +1.52 2026: +1.12
+  50 basis points a side                        +47.0% a year  Sharpe +0.71  2023: +0.35 2024: -0.61 2025: +1.26 2026: +0.88
+  only what it owned                            +69.5% a year  Sharpe +0.78  2023: +1.51 2024: +0.07 2025: +0.64 2026: +0.55
+  only what it was short                        +29.6% a year  Sharpe +0.37  2023: -0.70 2024: -0.18 2025: +1.25 2026: +0.81
+  of the 20 most traded coins                   +76.4% a year  Sharpe +1.10  2023: +0.88 2024: +0.51 2025: +1.29 2026: +0.37
+  of the 100 most traded                        +79.5% a year  Sharpe +1.65  2023: +0.48 2024: +0.11 2025: +1.68 2026: +0.89
+  without its 5 best and 5 worst coins          +64.0% a year  Sharpe +1.09  2023: +0.96 2024: +0.21 2025: +1.60 2026: -0.23
+  without its 10 best and 10 worst coins        +44.9% a year  Sharpe +0.80  2023: +0.68 2024: +0.14 2025: +1.26 2026: -0.30
+  a seventh of it on each weekday              +107.8% a year  Sharpe +1.87  2023: +0.56 2024: +0.44 2025: +1.42 2026: +1.87
+
+The two together, day by day: correlation 0.44
+Turnover of the 50th coin, median day of 2026: 31 million dollars

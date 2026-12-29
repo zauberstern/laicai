@@ -42,7 +42,7 @@ def main(folder, what, out):
     market = dict(BTC=d.coins()["ret"]["BTCUSDT"], SPY=d.funds()["ret"].SPY - d.funds()["cash"]); T = {}
     for n in R:
         live = R[n][R[n].ne(0).cumsum() > 0]; T[n] = judge(span(n, live), C[n], span(n, L[n]) if n[:2] not in ("10", "11", "12", "19", "24") else None, market[Z.MARKET[n]])
-    book = Z.together(R); X = pd.DataFrame({**{n: span(n, s) for n, s in R.items()}, ALL: span(ALL, book)}); T[ALL] = judge(X[ALL].dropna(), X[ALL] * 0, None, market["SPY"])
+    book, paid = Z.together(R, C); slow = Z.together({n: L[n] for n in R}, C)[0]; X = pd.DataFrame({**{n: span(n, s) for n, s in R.items()}, ALL: span(ALL, book)}); T[ALL] = judge(X[ALL].dropna(), paid, span(ALL, slow), market["SPY"])
     e = Z.r25(d, *(("2026-09-01", "2026-09-30") if held else ("2026-08-01", "2026-08-31"))); day = e.groupby("day")[["usd", "shares"]].sum(); ev = e.groupby("event")[["usd", "shares"]].sum().to_numpy(); g = np.random.default_rng(2); k = g.integers(0, len(ev), (10_000, len(ev))); q = ev[k, 0].sum(1) / ev[k, 1].sum(1)
     T["25 Sell the unlikely"] = dict(days=len(day), events=len(ev), shares=float(e.shares.sum()), cents=float(100 * e.usd.sum() / e.shares.sum()), low=float(100 * np.quantile(q, .025)), high=float(100 * np.quantile(q, .975)), p=float(max(flip(day.usd.to_numpy()), (1 + (q <= 0).sum()) / 10_001)), up=int((day.usd > 0).sum()))
     top = 0; order = sorted(T, key=lambda n: T[n]["p"])

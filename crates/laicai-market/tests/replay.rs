@@ -137,6 +137,44 @@ fn the_book_has_the_last_word_on_the_margin() {
 }
 
 #[test]
+fn trading_does_not_get_round_the_margin_of_what_was_held() {
+    // Three in a hundred are left of a short, and five are asked for. That
+    // the same day wants something smaller, or nothing, does not help.
+    for wants in [None, Some(&[(1, -1_000_000)][..]), Some(&[])] {
+        let days = [
+            day(
+                20_260_101,
+                &[(1, price(100, 100, 100))],
+                Some(&[(1, -1_000_000)]),
+            ),
+            day(20_260_102, &[(1, price(197, 100, 197))], wants),
+        ];
+        let (_, closed) = play(free(), &days);
+        assert!(closed[1].ruined, "{wants:?}");
+    }
+}
+
+#[test]
+fn an_account_worth_more_than_there_is_is_refused_and_not_made_up() {
+    let all = |date, close, wants| day(date, &[(1, price(close, 1, close))], wants);
+    let mut replay = Replay::new(Terms {
+        purse: 1_000_000_000 * MILLION,
+        margin: 0,
+        ..free()
+    });
+    replay
+        .day(&all(20_260_101, 1, Some(&[(1, 100_000_000)])))
+        .unwrap();
+    replay.day(&all(20_260_102, 10, None)).unwrap();
+    let was = replay.book().digest();
+    assert_eq!(
+        replay.day(&all(20_260_103, 9_000, None)),
+        Err(DayError::TooMuch)
+    );
+    assert_eq!(replay.book().digest(), was);
+}
+
+#[test]
 fn the_worst_moment_counts_only_if_asked_for() {
     let days = [
         day(20_260_101, &[(1, price(1, 1, 1))], Some(&[(1, -1_000_000)])),

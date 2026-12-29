@@ -61,7 +61,7 @@ fn its_journal_is_a_book_like_any_other_and_is_not_written_over() {
     assert!(laicai(&args).status.success());
     let checked = laicai(&["check-journal", &journal]);
     assert!(checked.status.success(), "{checked:?}");
-        let again = laicai(&args);
+    let again = laicai(&args);
     let said = String::from_utf8(again.stderr).unwrap();
     assert!(
         !again.status.success() && said.contains("holds a book already"),
@@ -77,6 +77,7 @@ fn a_tape_that_is_none_is_refused_where_it_goes_wrong() {
     for (name, text, place) in [
         ("first", good.replace("tape 1", "tape 2"), "the first line"),
         ("date", good.replace("20260101", "20261301"), "line 5"),
+        ("leap", good.replace("20260101", "20260229"), "line 5"),
         (
             "twice",
             good.replace("w,7,-1000000", "w,7,1\nw,7,1"),

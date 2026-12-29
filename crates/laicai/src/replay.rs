@@ -244,9 +244,14 @@ fn read(path: &str, mut each: impl FnMut(Day) -> Result<(), String>) -> Result<(
 }
 
 fn is_date(d: u32) -> bool {
-    (19_000_101..=29_991_231).contains(&d)
-        && (1..=12).contains(&(d / 100 % 100))
-        && (1..=31).contains(&(d % 100))
+    let (y, m, day) = (d / 10_000, d / 100 % 100, d % 100);
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let last = match m {
+        2 => 28 + u32::from(leap),
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    (1900..3000).contains(&y) && (1..=12).contains(&m) && (1..=last).contains(&day)
 }
 
 fn add(day: &mut Day, line: &str) -> Option<()> {

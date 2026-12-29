@@ -106,7 +106,9 @@ Failing means not shown and does not mean worthless.
   another company under the same letters, dividends in wrong units, and
   borrowing charged on days with nothing borrowed.
 * `check.py` cuts the record off a year earlier and runs rules 01 to 22
-  again. No day before the cut changes, so none of them uses the future.
+  again. No day before the cut changes, so none of them uses the future. It
+  leaves out the last five days before the cut, where a rule may still be
+  waiting for a price it trades at.
 
 ## What this cannot show
 
@@ -119,3 +121,46 @@ Failing means not shown and does not mean worthless.
 * Rule 24 knows the day of a report two days before; most companies say it
   weeks ahead, and the record does not say when.
 
+## Added on 29 December, after the held-out run
+
+1. **The run was made once,** on commit `2f8d2e0`. Rules 02 and 08 passed.
+   Its output is `docs/bench/strategies/held-out-first.txt`.
+2. **One error was found by it and put right.** The spot index that rule 09
+   needs ends on 17 September 2026. After that the program counted the short
+   contract without the coin beside it, which is why a hedged trade seemed
+   to have made 19.5% this year. Rule 09 now ends with its record. It failed
+   before and it fails after; its p went from 0.041 to 0.0025, which is
+   0.060 after Holm, and in 2026 it is behind Treasury bills. Rule 26, which
+   contains it, failed both times. `held-out.txt` is the run with this and the
+   next point mended, and the tables and pictures use it.
+3. **A review found three more,** none in a rule that passed.
+   * Rule 21 was traded a day later than its row above says. As written it
+     makes 5.9% a year where the first run said it lost 4.6%, and fails as
+     before: p is 0.34, and at twice the cost it loses. On the design years
+     it went from a loss to a gain and would still not be in rule 26,
+     because at twice the cost it loses there too.
+   * Rule 24 did not pay for trading the SPY it is short. It fails as before.
+   * Rule 26 was not put to points 3 and 4 of the bar. It has been now, and
+     passes both. It fails on the first.
+4. **Rule 25 saw only some of its fills.** The record says how a contract
+   ended for those that had ended when it was made, on 29 September. Of the
+   September fills that fit the rule, 21,008 of 36,415, with 59% of the
+   shares, were on contracts still open, and are not counted; of August's,
+   319. Whether they would have helped is not known. The rule failed, and
+   its figure should be read as that of quick contracts only.
+5. **Rule 24 is not in rule 26** although it was ahead on its design year.
+   That year is 2023, which is held out for rule 26.
+6. **The two that passed were then attacked** (`stress.py`, `weekdays.py`).
+   All of that was chosen after the answer was known, and none of it can
+   turn a fail into a pass. It took one of them down: rebalanced on
+   Wednesday, Thursday or Friday, rule 02 loses everything on 8 September
+   2025. The bar should have asked for all seven days, and did not.
+7. **The arithmetic here cannot go bankrupt.** It multiplies weights by
+   returns, so it has an account that lost more than it had trade on. That
+   is why both were also run in `laicai replay`, whose daily results on the
+   Sunday rule agree with these within 0.21% of the account on every one of
+   1,454 days.
+8. **What comes next is written down.** `forward.json` is rule 08 spread
+   over the seven weekdays, to be judged once on the days to 31 December
+   2027. With the Sharpe ratio it had, 1.9, that year would still leave it
+   short of its bar about four times in ten.

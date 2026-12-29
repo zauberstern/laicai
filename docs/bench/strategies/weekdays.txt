@@ -1,0 +1,48 @@
+02 Sunday: the ledger and rules.py are never more than 0.202% of the account apart, on 1454 days
+08 Sunday: the ledger and rules.py are never more than 0.100% of the account apart, on 1454 days
+
+02 Monday     as said                     ended with  38.02 times what it began with, deepest fall  71%, 120 of 208 weeks up, luck 0.0011
+02 Tuesday    as said                     ended with   3.44 times what it began with, deepest fall  80%, 109 of 208 weeks up, luck 0.0352
+02 Wednesday  as said                     ended with   0.00 times what it began with, deepest fall 100%, 68 of 141 weeks up, luck 0.5646, RUINED 20250908
+02 Thursday   as said                     ended with   0.00 times what it began with, deepest fall 100%, 78 of 141 weeks up, luck 0.4835, RUINED 20250908
+02 Friday     as said                     ended with   0.00 times what it began with, deepest fall 100%, 70 of 141 weeks up, luck 0.4737, RUINED 20250908
+02 Saturday   as said                     ended with   4.08 times what it began with, deepest fall  50%, 111 of 208 weeks up, luck 0.0126
+02 Sunday     as said                     ended with  38.57 times what it began with, deepest fall  52%, 118 of 208 weeks up, luck 0.0001
+08 Monday     as said                     ended with  59.95 times what it began with, deepest fall  59%, 114 of 208 weeks up, luck 0.0011
+08 Tuesday    as said                     ended with  12.75 times what it began with, deepest fall  49%, 112 of 208 weeks up, luck 0.0131
+08 Wednesday  as said                     ended with  27.70 times what it began with, deepest fall  54%, 116 of 208 weeks up, luck 0.0011
+08 Thursday   as said                     ended with  62.23 times what it began with, deepest fall  42%, 121 of 208 weeks up, luck 0.0000
+08 Friday     as said                     ended with  18.30 times what it began with, deepest fall  52%, 120 of 208 weeks up, luck 0.0011
+08 Saturday   as said                     ended with  29.70 times what it began with, deepest fall  38%, 122 of 208 weeks up, luck 0.0001
+08 Sunday     as said                     ended with  21.91 times what it began with, deepest fall  46%, 112 of 208 weeks up, luck 0.0021
+
+02 Monday     30 basis points a side      ended with  16.97 times what it began with, deepest fall  71%, 118 of 208 weeks up, luck 0.0059
+02 Tuesday    30 basis points a side      ended with   1.51 times what it began with, deepest fall  81%, 106 of 208 weeks up, luck 0.0964
+02 Wednesday  30 basis points a side      ended with   0.00 times what it began with, deepest fall 100%, 64 of 141 weeks up, luck 0.6783, RUINED 20250908
+02 Thursday   30 basis points a side      ended with   0.00 times what it began with, deepest fall 100%, 74 of 141 weeks up, luck 0.5706, RUINED 20250908
+02 Friday     30 basis points a side      ended with   0.00 times what it began with, deepest fall 100%, 67 of 141 weeks up, luck 0.5635, RUINED 20250908
+02 Saturday   30 basis points a side      ended with   1.78 times what it began with, deepest fall  50%, 108 of 208 weeks up, luck 0.0609
+02 Sunday     30 basis points a side      ended with  17.43 times what it began with, deepest fall  54%, 115 of 208 weeks up, luck 0.0010
+08 Monday     30 basis points a side      ended with  21.39 times what it began with, deepest fall  62%, 108 of 208 weeks up, luck 0.0078
+08 Tuesday    30 basis points a side      ended with   4.48 times what it began with, deepest fall  61%, 105 of 208 weeks up, luck 0.0617
+08 Wednesday  30 basis points a side      ended with  10.01 times what it began with, deepest fall  59%, 111 of 208 weeks up, luck 0.0112
+08 Thursday   30 basis points a side      ended with  22.96 times what it began with, deepest fall  44%, 115 of 208 weeks up, luck 0.0011
+08 Friday     30 basis points a side      ended with   6.64 times what it began with, deepest fall  53%, 113 of 208 weeks up, luck 0.0143
+08 Saturday   30 basis points a side      ended with  10.85 times what it began with, deepest fall  45%, 112 of 208 weeks up, luck 0.0020
+08 Sunday     30 basis points a side      ended with   7.84 times what it began with, deepest fall  57%, 109 of 208 weeks up, luck 0.0189
+
+02 Monday     margin at the worst moment  ended with   1.17 times what it began with, deepest fall  95%, 102 of 208 weeks up, luck 0.0731, RUINED 20260614
+02 Tuesday    margin at the worst moment  ended with   0.39 times what it began with, deepest fall  92%, 92 of 208 weeks up, luck 0.3346, RUINED 20260613
+02 Wednesday  margin at the worst moment  ended with   0.00 times what it began with, deepest fall 100%, 68 of 141 weeks up, luck 0.5646, RUINED 20250908
+02 Thursday   margin at the worst moment  ended with   0.00 times what it began with, deepest fall 100%, 78 of 141 weeks up, luck 0.4835, RUINED 20250908
+02 Friday     margin at the worst moment  ended with   0.00 times what it began with, deepest fall 100%, 70 of 141 weeks up, luck 0.4737, RUINED 20250908
+02 Saturday   margin at the worst moment  ended with   4.08 times what it began with, deepest fall  50%, 111 of 208 weeks up, luck 0.0126
+02 Sunday     margin at the worst moment  ended with  38.57 times what it began with, deepest fall  52%, 118 of 208 weeks up, luck 0.0001
+08 Monday     margin at the worst moment  ended with   7.63 times what it began with, deepest fall  88%, 101 of 208 weeks up, luck 0.0187, RUINED 20260614
+08 Tuesday    margin at the worst moment  ended with  12.75 times what it began with, deepest fall  49%, 112 of 208 weeks up, luck 0.0131
+08 Wednesday  margin at the worst moment  ended with  27.70 times what it began with, deepest fall  54%, 116 of 208 weeks up, luck 0.0011
+08 Thursday   margin at the worst moment  ended with  62.23 times what it began with, deepest fall  42%, 121 of 208 weeks up, luck 0.0000
+08 Friday     margin at the worst moment  ended with  18.30 times what it began with, deepest fall  52%, 120 of 208 weeks up, luck 0.0011
+08 Saturday   margin at the worst moment  ended with  29.70 times what it began with, deepest fall  38%, 122 of 208 weeks up, luck 0.0001
+08 Sunday     margin at the worst moment  ended with  21.91 times what it began with, deepest fall  46%, 112 of 208 weeks up, luck 0.0021
+

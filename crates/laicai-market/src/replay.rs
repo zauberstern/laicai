@@ -31,6 +31,12 @@ pub const DEAREST: u64 = 10_000_000_000_000_000;
 /// The most the account may begin with: a billion dollars.
 pub const LARGEST: u64 = 1_000_000_000_000_000;
 
+/// The most a day may make: a trillion dollars. Beyond it a tape is wrong,
+/// or whoever wrote it owns everything.
+const MOST: i128 = 1_000_000_000_000_000_000;
+/// The most that may be held, long and short added.
+const WIDEST: u128 = 1_000_000_000_000_000_000_000_000;
+
 /// What one contract did in a day.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Price {
@@ -111,6 +117,9 @@ pub enum DayError {
     /// More is wanted of this contract than a hundred times the account,
     /// or it has no price that day.
     Want(u32),
+    /// The account would be worth more than a trillion dollars, or hold a
+    /// million times that.
+    TooMuch,
 }
 
 impl fmt::Display for DayError {
@@ -118,6 +127,7 @@ impl fmt::Display for DayError {
         match self {
             DayError::Backwards => write!(f, "it does not come after the day before it"),
             DayError::Price(c) => write!(f, "contract {c} has a price that is none"),
+            DayError::TooMuch => write!(f, "it would make more than a trillion dollars"),
             DayError::Want(c) => write!(
                 f,
                 "contract {c} is wanted without a price, or for more than a hundred times the account"
@@ -261,13 +271,11 @@ impl Replay {
     /// If the day cannot have happened. The account is then as it was.
     pub fn day(&mut self, day: &Day) -> Result<Closed, DayError> {
         self.check(day)?;
-        if self.last == 0 {
-            self.last = day.date;
-            let purse = self.transfer(OUTSIDE, CASH, u128::from(self.terms.purse));
-            self.book_all(vec![purse]);
-        }
-        self.last = day.date;
-        let before = self.equity();
+        let before = if self.last == 0 {
+            self.terms.purse
+        } else {
+            self.equity()
+        };
         let mut closed = Closed {
             date: day.date,
             before,
@@ -276,6 +284,7 @@ impl Replay {
             ruined: false,
         };
         if self.ruined {
+            self.last = day.date;
             return Ok(closed);
         }
 
@@ -283,11 +292,12 @@ impl Replay {
         let mut moves: Vec<(u16, i128)> = Vec::new();
         let (mut least, mut largest) = (i128::from(before), 0_u128);
         let mut ended = 0_u128;
-        for (contract, held) in &mut self.held {
+        let mut held = self.held.clone();
+        held.retain(|contract, held| {
             let was = worth(held.units, held.price);
             let Some(p) = day.prices.get(contract) else {
                 ended += was.unsigned_abs();
-                continue;
+                return false;
             };
             let against = if held.units > 0 { p.low } else { p.high };
             let bad = worth(held.units, against);
@@ -297,53 +307,74 @@ impl Replay {
             moves.push((code::SETTLED, worth(held.units, p.close) - was));
             moves.push((code::FUNDING, funding));
             held.price = p.close;
-        }
+            true
+        });
         closed.least = least;
         self.held.retain(|c, _| day.prices.contains_key(c));
+        if largest > WIDEST
+            || i128::from(before) + moves.iter().map(|(_, m)| m).sum::<i128>() > MOST
+        {
+            return Err(DayError::TooMuch);
+        }
+        self.start(day.date);
+        self.held = held;
+        closed.least = least;
         let need = i128::try_from(self.margin_of(largest)).unwrap_or(i128::MAX);
         let touched = self.terms.worst && least < need;
         if touched {
             // Closed at that moment, with what was left of it.
             moves = vec![(code::SETTLED, least - i128::from(before))];
         }
-        let mut fee = self.fee_of(ended);
-
-        let equity = i128::from(before) + moves.iter().map(|(_, m)| m).sum::<i128>();
-        let mut next = self.held.clone();
-        if let (Some(wants), true) = (&day.wants, equity > 0 && !touched) {
-            next.clear();
-            for (contract, want) in wants.iter().filter(|(_, w)| **w != 0) {
-                let price = day.prices[contract].close;
-                // Millionths of a coin: dollars by price, towards nothing.
-                let units = equity * i128::from(*want) * 1_000 / i128::from(price);
-                if units != 0 {
-                    next.insert(*contract, Held { units, price });
-                }
-            }
-            for (contract, p) in &day.prices {
-                let units = |all: &BTreeMap<u32, Held>| all.get(contract).map_or(0, |h| h.units);
-                let change = units(&next) - units(&self.held);
-                let value = worth(change, p.close).unsigned_abs();
-                self.traded += value;
-                fee += self.fee_of(value);
-            }
-        }
+        // Out with the old margin, in with the day. What was held has to
+        // have its margin before anything is traded away.
+        let mut left = self.settle(&moves, self.fee_of(ended));
         self.traded += ended;
-
-        // Out with the old margin, in with the day, and then the new one.
-        let mut chain = Vec::new();
-        chain.extend(self.free());
-        let left = self.settle(&mut chain, &moves, fee, i128::from(before));
-        self.book_all(chain);
-        self.held = next;
-        let value = |h: &Held| worth(h.units, h.price).unsigned_abs();
-        let need = self.margin_of(self.held.values().map(value).sum());
-        if touched || left <= 0 || !self.reserve(need) {
+        let mut lives = !touched && left > 0 && self.reserve();
+        if let (Some(wants), true) = (&day.wants, lives) {
+            let fee = self.trade(day, wants, left);
+            left = self.settle(&[], fee);
+            lives = left > 0 && self.reserve();
+        }
+        if !lives {
             self.close();
             closed.ruined = true;
         }
         closed.after = self.equity();
         Ok(closed)
+    }
+
+    /// The first day puts the purse into the account.
+    fn start(&mut self, date: u32) {
+        let first = self.last == 0;
+        self.last = date;
+        if first {
+            let purse = self.transfer(OUTSIDE, CASH, u128::from(self.terms.purse));
+            self.book_all(vec![purse]);
+        }
+    }
+
+    /// Trades to what is wanted of an account worth so much, at the day's
+    /// close, and returns the fee.
+    fn trade(&mut self, day: &Day, wants: &BTreeMap<u32, i64>, equity: i128) -> u128 {
+        let mut next = BTreeMap::new();
+        for (contract, want) in wants.iter().filter(|(_, w)| **w != 0) {
+            let price = day.prices[contract].close;
+            // Millionths of a coin: dollars by price, towards nothing.
+            let units = equity * i128::from(*want) * 1_000 / i128::from(price);
+            if units != 0 {
+                next.insert(*contract, Held { units, price });
+            }
+        }
+        let mut fee = 0;
+        for (contract, p) in &day.prices {
+            let units = |all: &BTreeMap<u32, Held>| all.get(contract).map_or(0, |h| h.units);
+            let change = units(&next) - units(&self.held);
+            let value = worth(change, p.close).unsigned_abs();
+            self.traded += value;
+            fee += self.fee_of(value);
+        }
+        self.held = next;
+        fee
     }
 
     fn check(&self, day: &Day) -> Result<(), DayError> {
@@ -374,18 +405,13 @@ impl Replay {
         (value * u128::from(self.terms.margin)).div_ceil(u128::from(MILLION))
     }
 
-    /// Adds the day's gains, then its losses, then the fee, so that a loss
-    /// a gain pays for is never refused. An account cannot lose more than
-    /// it has; what is missing is the venue's. Returns what is left, below
-    /// zero if something was missing.
-    fn settle(
-        &mut self,
-        chain: &mut Vec<Transfer>,
-        moves: &[(u16, i128)],
-        fee: u128,
-        cash: i128,
-    ) -> i128 {
-        let mut left = cash;
+    /// Gives the margin back and books the day's gains, then its losses, then
+    /// the fee, so that a loss a gain pays for is never refused. An account
+    /// cannot lose more than it has; what is missing is the venue's. Returns
+    /// what is left, below zero if something was missing.
+    fn settle(&mut self, moves: &[(u16, i128)], fee: u128) -> i128 {
+        let mut chain: Vec<Transfer> = self.free().into_iter().collect();
+        let mut left = i128::from(self.equity());
         for (code, gain) in moves.iter().filter(|(_, m)| *m > 0) {
             left += gain;
             self.funding += if *code == code::FUNDING { *gain } else { 0 };
@@ -410,27 +436,29 @@ impl Replay {
                 chain.push(t.with_code(*code));
             }
         }
+        self.book_all(chain);
         left - missing
     }
 
     /// Sells everything at the last price for what the fee leaves, and
     /// trades no more.
     fn close(&mut self) {
-        let value: u128 = (self.held.values())
-            .map(|h| worth(h.units, h.price).unsigned_abs())
-            .sum();
-        let mut chain = Vec::new();
-        chain.extend(self.free());
-        let (fee, cash) = (self.fee_of(value), i128::from(self.equity()));
-        self.settle(&mut chain, &[], fee, cash);
-        self.book_all(chain);
+        let value = self.value();
+        self.settle(&[], self.fee_of(value));
         self.traded += value;
         self.held.clear();
         self.ruined = true;
     }
 
+    /// The value of everything held, long and short added.
+    fn value(&self) -> u128 {
+        let of = |h: &Held| worth(h.units, h.price).unsigned_abs();
+        self.held.values().map(of).sum()
+    }
+
     /// Asks the book to hold the margin. It is the book that says no.
-    fn reserve(&mut self, need: u128) -> bool {
+    fn reserve(&mut self) -> bool {
+        let need = self.margin_of(self.value());
         if need == 0 {
             return true;
         }

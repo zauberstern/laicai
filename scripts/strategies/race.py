@@ -27,16 +27,16 @@ def tape(W, C, out):
 
 def laicai(exe, path):
     t = time.perf_counter(); r = subprocess.run([exe, "replay", "--tape", path, "--json"], capture_output=True, text=True, check=True); s = time.perf_counter() - t
-    d = [json.loads(l) for l in r.stdout.splitlines()]; return s, d[-1]["ended"] / 1e6, min(x["after"] for x in d[:-1]) / 1e6, d[-1]["ruined"]
+    d = [json.loads(l) for l in r.stdout.splitlines()]; return s, d[-1]["ended"] / 1e6, min(x["after"] for x in d[:-1]) / 1e6, d[-1]["ruined"], [x["after"] / 1e6 for x in d[:-1]]
 
 def vectorbt(W, C):
     import vectorbt as vbt
-    t = time.perf_counter(); P = C.ffill(); w = W.where(P.notna()); p = vbt.Portfolio.from_orders(P, size=w, size_type="targetpercent", fees=FEE, init_cash=PURSE, cash_sharing=True, group_by=True, call_seq="auto", freq="1D"); v = p.value(); return time.perf_counter() - t, float(v.iloc[-1]), float(v.min()), None
+    t = time.perf_counter(); P = C.ffill(); w = W.where(P.notna()); p = vbt.Portfolio.from_orders(P, size=w, size_type="targetpercent", fees=FEE, init_cash=PURSE, cash_sharing=True, group_by=True, call_seq="auto", freq="1D"); v = p.value(); return time.perf_counter() - t, float(v.iloc[-1]), float(v.min()), None, v.tolist()
 
 def bt_(W, C):
     import bt
     t = time.perf_counter(); P = C.ffill(); w = W.dropna(how="all").fillna(0.); s = bt.Strategy("s", [bt.algos.RunOnDate(*w.index), bt.algos.WeighTarget(w), bt.algos.Rebalance()])
-    r = bt.run(bt.Backtest(s, P, initial_capital=PURSE, commissions=lambda q, p: abs(q) * p * FEE, integer_positions=False, progress_bar=False)); v = r.prices.iloc[:, 0] / 100 * PURSE; return time.perf_counter() - t, float(v.iloc[-1]), float(v.min()), None
+    r = bt.run(bt.Backtest(s, P, initial_capital=PURSE, commissions=lambda q, p: abs(q) * p * FEE, integer_positions=False, progress_bar=False)); v = r.prices.iloc[:, 0] / 100 * PURSE; return time.perf_counter() - t, float(v.iloc[-1]), float(v.min()), None, v.reindex(W.index).tolist()
 
 def backtrader(W, C):
     import backtrader as B
@@ -49,7 +49,7 @@ def backtrader(W, C):
                     if x or self.getposition(d).size: self.order_target_size(d, x * seen[-1] / d.close[0])
     c = B.Cerebro(stdstats=False); c.broker.set_cash(PURSE); c.broker.setcommission(commission=FEE, leverage=100.); c.broker.set_coc(True)
     for n in P: c.adddata(B.feeds.PandasData(dataname=pd.DataFrame(dict(open=P[n], high=P[n], low=P[n], close=P[n], volume=0, openinterest=0))), name=n)
-    c.addstrategy(S); c.run(); return time.perf_counter() - t, float(c.broker.getvalue()), float(min(seen)), None
+    c.addstrategy(S); c.run(); return time.perf_counter() - t, float(c.broker.getvalue()), float(min(seen)), None, seen
 
 if __name__ == "__main__":
     folder, exe, work = sys.argv[1:4]; rounds = int(sys.argv[4]) if len(sys.argv) > 4 else 5
@@ -59,6 +59,7 @@ if __name__ == "__main__":
             for n, f in dict(laicai=lambda: laicai(exe, path), vectorbt=lambda: vectorbt(W, C), bt=lambda: bt_(W, C), backtrader=lambda: backtrader(W, C)).items():
                 if n == "backtrader" and r >= 1: continue
                 try: got.setdefault(n, []).append(f())
-                except Exception as e: got.setdefault(n, []).append((float("nan"), None, None, f"{type(e).__name__}: {str(e)[:90]}"))
+                except Exception as e: got.setdefault(n, []).append((float("nan"), None, None, f"{type(e).__name__}: {str(e)[:90]}", []))
         for n, g in got.items():
             s = [x[0] for x in g[1:] or g]; print(json.dumps(dict(day=name, program=n, seconds=round(statistics.median(s), 4), fastest=round(min(s), 4), slowest=round(max(s), 4), rounds=len(s), ended=g[-1][1], least=g[-1][2], said=g[-1][3])), flush=True)
+        all = pd.DataFrame({n: g[-1][4] for n, g in got.items()}, W.index).round(0); all.to_csv(f"{work}/race-{name}.csv"); all["2025-07":].resample("W").last().to_csv(f"{work}/race-{name.lower()}-weeks.csv")

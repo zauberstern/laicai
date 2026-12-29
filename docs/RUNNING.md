@@ -271,6 +271,41 @@ ask about, the more days it takes. A round's end is whatever the tape says
 it was. If your tape reads it from the last quotes, as `scripts/lag` does,
 it is not yet what the venue paid.
 
+## What a strategy's account comes to
+
+`laicai replay` takes what markets did on recorded days and what a strategy
+wanted at each close, and keeps the account in a book. It sends nothing
+anywhere.
+
+```sh
+laicai replay --tape strategy.tape --purse 10000 --fee 1000 --journal strategy.journal
+laicai check-journal strategy.journal
+```
+
+A tape is text, in whole numbers:
+
+```text
+laicai replay tape 1
+day,20260105
+p,<contract>,<high>,<low>,<close>,<funding>   prices in billionths of a dollar
+w,<contract>,<part>                           what is wanted, in millionths of the account
+flat                                          or nothing at all is wanted
+```
+
+Contracts are numbers of your own. Funding is what a holder paid that day,
+in billionths of what was held, and below zero was paid to them. A day with `w`
+lines trades to them at its close, and what is not named is sold; a day
+without them leaves things as they are. A contract without a `p` line has
+ended, so repeat the last price on a day it only rested. `--fee` is fee and
+slippage and `--margin` what has to be held against positions, both in
+millionths of their value; 1000 and 50000 unless you say otherwise.
+
+The last line says `survived` or `ruined`. The margin is asked for at every
+close, and with `--worst` also at the worst moment of every day, with
+everything against the account at once. That is harsher than any real day, and
+an account that lives through it is safe from that at least. `--json` gives
+every day to a program. `scripts/strategies/tape.py` writes such tapes.
+
 ## Other vendors' servers
 
 Other servers your agent uses can sit behind the same log:
