@@ -371,6 +371,11 @@ impl<'a> Fields<'a> {
         }
     }
 
+    /// Whether a field that may be left out is there.
+    pub(crate) fn has(&self, key: &str) -> bool {
+        self.left.contains_key(key)
+    }
+
     pub(crate) fn take(&mut self, key: &str) -> Read<Value> {
         self.left
             .shift_remove(key)
@@ -495,7 +500,7 @@ impl Ask {
     /// is for that one, and need not say so.
     fn parse(line: &str, desks: &[Desk<'_>]) -> Read<Asked> {
         let mut line = Fields::of("a line", json(line)?)?;
-        let desk = if desks.len() == 1 && !line.left.contains_key("instrument") {
+        let desk = if desks.len() == 1 && !line.has("instrument") {
             0
         } else {
             let wanted = line.number("instrument")?;
@@ -505,7 +510,7 @@ impl Ask {
                 .ok_or_else(|| format!("no venue here trades instrument {wanted}"))?
         };
         let currency = desks[desk].floor.market.currency;
-        let ask = if line.left.contains_key("place") {
+        let ask = if line.has("place") {
             let mut order = Fields::of("an order", line.take("place")?)?;
             let trader = Trader(order.number("trader")?);
             let key = order.number("key")?;
@@ -517,7 +522,7 @@ impl Ask {
             let price = order.money("price", currency)?;
             let price = u64::try_from(price).map_err(|_| "`price` is too large")?;
             let quantity = order.number("quantity")?;
-            let kind = if order.left.contains_key("kind") {
+            let kind = if order.has("kind") {
                 match order.text("kind")?.as_str() {
                     "limit" => Kind::Limit,
                     "immediate-or-cancel" => Kind::ImmediateOrCancel,
@@ -541,7 +546,7 @@ impl Ask {
                 quantity,
                 kind,
             })
-        } else if line.left.contains_key("cancel") {
+        } else if line.has("cancel") {
             let mut cancel = Fields::of("a cancellation", line.take("cancel")?)?;
             let trader = Trader(cancel.number("trader")?);
             let order = cancel.number("order")?;

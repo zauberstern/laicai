@@ -16,6 +16,7 @@
 //! - [`rpc`]: JSON-RPC framing, bounded.
 //! - [`proxy`]: the same log and scrubber in front of another vendor's server.
 //! - [`netting`]: debts cancelled around loops, and the record of who said so.
+//! - [`paying`]: a payment house, and the signed total of what is in it.
 //! - [`http`]: the little of HTTP/1.1 that MCP needs, and no more.
 //! - [`metrics`]: counters and a latency histogram for whoever is on call.
 
@@ -30,6 +31,7 @@ pub mod metrics;
 pub mod netting;
 pub mod office;
 pub mod past;
+pub mod paying;
 pub mod payments;
 pub mod prices;
 pub mod proxy;

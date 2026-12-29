@@ -24,6 +24,7 @@
 //! laicai proxy --pins <file> -- <server>   stand in front of another MCP server
 //! laicai shapes --payments <file>   the loops, spreads and gatherings payments complete
 //! laicai net --circle <file>        cancel debts that run in loops
+//! laicai pay --house <file>         a payment house: settled at once, or together with others
 //! ```
 //!
 //! Arguments are parsed by hand: a dozen subcommands do not need a framework,
@@ -63,6 +64,7 @@ mod load;
 mod market;
 mod net;
 mod past;
+mod pay;
 mod proxy;
 mod read;
 mod recheck;
@@ -127,6 +129,12 @@ usage:
                [--look <n> [--party <id>]] [--policy <file>]
                [--approve <n> --date <yyyy-mm-dd> | --decline <n>, --token <reviewer's>] [--revoked <file>]
                debts are read one JSON object to a line; a clearing once approved is booked to its end
+  laicai pay --house <file> --journal <path> [--orders <file>] [--show] [--figures [--on <yyyy-mm-dd>]]
+               [--statements <file>]
+               orders are read one JSON object to a line, from the file or from standard input.
+               --statements writes, for every party, a signed proof that its balance is in the total
+  laicai pay --house <file> --plan <orders>   how a day of payments goes with less money and with more
+  laicai verify-balance <statement> --notary <hex public key>
   laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
                [--steps <n>] [--figures | --timed <n>]
                which loops, spreads and gatherings each payment completes among those before it
@@ -201,6 +209,8 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("market") => market::run(&args[1..]),
         Some("shapes") => shapes::run(&args[1..]),
         Some("net") => net::run(&args[1..]),
+        Some("pay") => pay::run(&args[1..]),
+        Some("verify-balance") => pay::verify(&args[1..]),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");
             Ok(())

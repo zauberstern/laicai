@@ -1,0 +1,12 @@
+{
+  "laicai_house": 1,
+  "cell": 7,
+  "opened": "2026-12-23",
+  "assets": ["EUR", "USD", "units:7001"],
+  "parties": [
+    { "id": 1, "name": "Alpenbank" },
+    { "id": 2, "name": "Nordd Handelsbank" },
+    { "id": 3, "name": "Limmat Kantonal" },
+    { "id": 4, "name": "Rheinwerk Treasury" }
+  ]
+}
