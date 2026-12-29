@@ -87,3 +87,22 @@ first whatever it says.
 
 That an order from laicai was ever accepted by Polymarket: none was sent.
 Nor what makers would do on seeing us arrive again and again.
+
+## Added on 29 December, after the first test was read
+
+1. **What was seen before what.** C was extracted and judged first, by itself
+   (NO), and then A, B and C together. The numbers of C did not change what
+   was done to A and B.
+2. **Period B is not one engine.** Polymarket launched its new engine on
+   14 December and moved the crypto markets to it on 18 December, 15:00 to
+   15:36 UTC. B is kept as it was written; its name for what changed on the
+   14th is not to be relied on.
+3. **Two more delays are printed**, 90 and 140 ms. They decide nothing.
+4. **The record has 42 days**, not 41.
+5. **The second rule.** `fitted.py` was fitted on 17 October to 8 November,
+   five weights and one margin out of seven, the one with the largest sum of
+   M1 at 160 ms. What it found is in `fitted.json`. Written down before it
+   has been run on any day of December: it is run there once, on
+   10-13 December, B and C, and is held to the same bar for C (M1 p < 0.01,
+   M2 bound above zero, both at 110 ms). One rule is one test, so there is
+   nothing to correct for. Whatever it says is reported.
