@@ -541,6 +541,41 @@ fn an_agent_with_too_much_at_once_waits_and_does_not_fill_the_room() {
     drop(crowd);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn large_requests_do_not_add_up_to_more_than_there_is_memory_for() {
+    let server = start(&[]);
+    let adler = token("1", "nav");
+    // Two bytes to send for each value to keep.
+    let body = format!("[{}0]", "0,".repeat((1 << 19) - 8));
+    let ask = &post(Some(&adler), &body);
+    std::thread::scope(|scope| {
+        for _ in 0..24 {
+            scope.spawn(|| {
+                let mut stream = TcpStream::connect(&server.address).unwrap();
+                stream.write_all(ask.as_bytes()).unwrap();
+                stream.shutdown(std::net::Shutdown::Write).unwrap();
+                let mut heard = String::new();
+                stream.read_to_string(&mut heard).unwrap();
+                assert_eq!(responses(&heard)[0].0, 202, "{heard}");
+            });
+        }
+    });
+    let status = std::fs::read_to_string(format!("/proc/{}/status", server.child.id())).unwrap();
+    let peak = status.lines().find(|line| line.starts_with("VmHWM:"));
+    let peak: u32 = peak
+        .unwrap()
+        .split_whitespace()
+        .nth(1)
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(
+        peak < 300_000,
+        "{peak} kB, and one of them takes some 40,000"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn told_to_stop_it_answers_what_it_was_asked_and_ends_well() {

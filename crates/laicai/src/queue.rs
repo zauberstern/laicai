@@ -6,10 +6,12 @@
 //! In one line for all it would be last, and an agent would only have to ask
 //! a lot to keep the others waiting.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, Thread};
+use std::time::{Duration, Instant};
 
 use laicai_core::Digest;
 use laicai_wire::wait::Wait;
@@ -117,18 +119,32 @@ impl<T> Queue<T> {
     }
 }
 
-/// How many requests each agent has in the server at the moment.
-#[derive(Debug, Default)]
+/// What the requests in the server come to at the moment, each agent's and
+/// all together, and who waits outside for there to be less. What a request
+/// counts for is up to the caller.
+#[derive(Debug)]
 pub(crate) struct Crowd {
-    of: Mutex<BTreeMap<Digest, Mine>>,
+    room: Mutex<Inside>,
+    /// The most one agent may have inside.
+    each: usize,
+    /// The most there may be inside altogether.
+    all: usize,
 }
 
 #[derive(Debug, Default)]
-struct Mine {
-    inside: usize,
-    /// Who waits for a place. The last one out forgets the agent.
-    outside: usize,
-    left: Arc<Condvar>,
+struct Inside {
+    of: BTreeMap<Digest, usize>,
+    all: usize,
+    outside: VecDeque<Outside>,
+    next: u64,
+}
+
+#[derive(Debug)]
+struct Outside {
+    number: u64,
+    who: Digest,
+    size: usize,
+    thread: Thread,
 }
 
 /// A place in the [`Crowd`], given up when dropped.
@@ -136,66 +152,143 @@ struct Mine {
 pub(crate) struct Place<'a> {
     crowd: &'a Crowd,
     who: Digest,
+    size: usize,
 }
 
 impl Crowd {
-    fn lock(&self) -> MutexGuard<'_, BTreeMap<Digest, Mine>> {
-        self.of.lock().unwrap_or_else(PoisonError::into_inner)
+    pub(crate) fn new(each: usize, all: usize) -> Crowd {
+        assert!(0 < each && each <= all);
+        Crowd {
+            room: Mutex::default(),
+            each,
+            all,
+        }
     }
 
-    /// A place for one more request of `who`, if they have fewer than `most`.
-    pub(crate) fn join(&self, who: Digest, most: usize) -> Option<Place<'_>> {
-        let mut of = self.lock();
-        let mine = of.entry(who).or_default();
-        // Whoever has waited goes first, or nearly: they are being woken.
-        (mine.inside < most).then(|| {
-            mine.inside += 1;
-            Place { crowd: self, who }
+    fn lock(&self) -> MutexGuard<'_, Inside> {
+        self.room.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The most a request may count for, so that there is ever room for it.
+    fn fits(&self, size: usize) -> usize {
+        size.min(self.each)
+    }
+
+    /// A place for one more request of `who`, if there is room for it and
+    /// nobody is waiting who comes first.
+    pub(crate) fn join(&self, who: Digest, size: usize) -> Option<Place<'_>> {
+        let size = self.fits(size);
+        let mut inside = self.lock();
+        let mine = inside.of.get(&who).copied().unwrap_or(0);
+        // Whoever waits though their agent has room waits for room at all.
+        let first = !inside.outside.iter().any(|other| {
+            let theirs = inside.of.get(&other.who).copied().unwrap_or(0);
+            other.who == who || theirs + other.size <= self.each
+        });
+        let room = mine + size <= self.each && inside.all + size <= self.all;
+        (first && room).then(|| {
+            inside.enter(who, size);
+            Place {
+                crowd: self,
+                who,
+                size,
+            }
         })
     }
 
-    /// [`Self::join`], waiting for a place if there is none.
-    pub(crate) fn wait(&self, who: Digest, most: usize, patience: Duration) -> Option<Place<'_>> {
-        let mut of = self.lock();
-        let mine = of.entry(who).or_default();
-        mine.outside += 1;
-        let left = Arc::clone(&mine.left);
-        let full = |of: &mut BTreeMap<Digest, Mine>| of.entry(who).or_default().inside >= most;
-        let (mut of, _) = left
-            .wait_timeout_while(of, patience, full)
-            .unwrap_or_else(PoisonError::into_inner);
-        let mine = of.entry(who).or_default();
-        mine.outside -= 1;
-        let place = (mine.inside < most).then(|| {
-            mine.inside += 1;
-            Place { crowd: self, who }
+    /// [`Self::join`], waiting for a place if there is none. `None` when
+    /// that takes longer than `patience`, or `wanted` says that nobody wants
+    /// it any more. That is asked whenever the thread is unparked.
+    pub(crate) fn wait(
+        &self,
+        who: Digest,
+        size: usize,
+        patience: Duration,
+        wanted: impl Fn() -> bool,
+    ) -> Option<Place<'_>> {
+        let (size, until) = (self.fits(size), Instant::now() + patience);
+        let mut inside = self.lock();
+        let number = inside.next;
+        inside.next += 1;
+        inside.outside.push_back(Outside {
+            number,
+            who,
+            size,
+            thread: thread::current(),
         });
-        Crowd::forget(&mut of, who);
-        place
+        self.let_in(&mut inside);
+        drop(inside);
+        loop {
+            // Asked without the lock, which every request takes.
+            let goes = !wanted();
+            let mut inside = self.lock();
+            let Some(at) = inside.outside.iter().position(|o| o.number == number) else {
+                return Some(Place {
+                    crowd: self,
+                    who,
+                    size,
+                });
+            };
+            let left = until.saturating_duration_since(Instant::now());
+            if goes || left.is_zero() {
+                inside.outside.remove(at);
+                // Somebody may have been waiting behind this one.
+                self.let_in(&mut inside);
+                return None;
+            }
+            drop(inside);
+            thread::park_timeout(left);
+        }
     }
 
-    fn forget(of: &mut BTreeMap<Digest, Mine>, who: Digest) {
-        if (of.get(&who)).is_some_and(|mine| mine.inside == 0 && mine.outside == 0) {
-            of.remove(&who);
+    /// Lets in whoever there is room for, in the order they came. Nobody is
+    /// let in before another of the same agent, nor in the place of one
+    /// there is only not enough room for yet.
+    fn let_in(&self, inside: &mut Inside) {
+        let mut full = BTreeSet::new();
+        let mut at = 0;
+        while let Some(&Outside { who, size, .. }) = inside.outside.get(at) {
+            let mine = inside.of.get(&who).copied().unwrap_or(0);
+            if full.contains(&who) || mine + size > self.each {
+                full.insert(who);
+                at += 1;
+                continue;
+            }
+            if inside.all + size > self.all {
+                return;
+            }
+            let next = inside.outside.remove(at).expect("it was just there");
+            inside.enter(who, size);
+            next.thread.unpark();
         }
+    }
+}
+
+impl Inside {
+    fn enter(&mut self, who: Digest, size: usize) {
+        *self.of.entry(who).or_default() += size;
+        self.all += size;
     }
 }
 
 impl Drop for Place<'_> {
     fn drop(&mut self) {
-        let mut of = self.crowd.lock();
-        if let Some(mine) = of.get_mut(&self.who) {
-            mine.inside -= 1;
-            if mine.outside > 0 {
-                mine.left.notify_one();
+        let mut inside = self.crowd.lock();
+        inside.all -= self.size;
+        if let Entry::Occupied(mut mine) = inside.of.entry(self.who) {
+            *mine.get_mut() -= self.size;
+            if *mine.get() == 0 {
+                mine.remove();
             }
         }
-        Crowd::forget(&mut of, self.who);
+        self.crowd.let_in(&mut inside);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicBool;
+
     use laicai_wire::wait::Watchers;
 
     use super::*;
@@ -248,24 +341,78 @@ mod tests {
         });
     }
 
+    const LONG: Duration = Duration::from_secs(60);
+
+    /// Runs `then` while somebody of `who` waits for `size`, and says
+    /// whether they got it.
+    fn waits(crowd: &Crowd, who: Digest, size: usize, then: impl FnOnce()) -> bool {
+        let before = crowd.lock().outside.len();
+        thread::scope(|scope| {
+            let patient = scope.spawn(|| crowd.wait(who, size, LONG, || true).is_some());
+            while crowd.lock().outside.len() == before {
+                thread::yield_now();
+            }
+            then();
+            patient.join().unwrap()
+        })
+    }
+
     #[test]
     fn a_place_is_given_back() {
-        let crowd = Crowd::default();
-        let two = (crowd.join(A, 2), crowd.join(A, 2));
+        let crowd = Crowd::new(2, 100);
+        let two = (crowd.join(A, 1), crowd.join(A, 1));
         assert!(two.0.is_some() && two.1.is_some());
-        assert!(crowd.join(A, 2).is_none());
-        assert!(crowd.join(B, 2).is_some());
+        assert!(crowd.join(A, 1).is_none());
+        assert!(crowd.join(B, 1).is_some());
         let brief = Duration::from_millis(20);
-        assert!(crowd.wait(A, 2, brief).is_none(), "nobody left");
-        std::thread::scope(|scope| {
-            let patient = scope.spawn(|| crowd.wait(A, 2, Duration::from_secs(60)).is_some());
-            while crowd.lock()[&A].outside == 0 {
-                std::thread::yield_now();
-            }
-            drop(two);
-            assert!(patient.join().unwrap());
+        assert!(crowd.wait(A, 1, brief, || true).is_none(), "nobody left");
+        assert!(waits(&crowd, A, 1, || drop(two)));
+        // What asks for more than there can be gets all there is.
+        assert!(crowd.join(A, 1_000).is_some());
+        let inside = crowd.lock();
+        assert!(inside.of.is_empty(), "nobody is remembered for nothing");
+        assert_eq!((inside.all, inside.outside.len()), (0, 0));
+    }
+
+    #[test]
+    fn there_is_room_for_so_much_altogether_and_the_large_are_not_overtaken() {
+        let crowd = Crowd::new(6, 10);
+        let (six, three) = (crowd.join(A, 6).unwrap(), crowd.join(B, 3).unwrap());
+        assert!(crowd.join(C, 2).is_none());
+        let large = waits(&crowd, C, 5, || {
+            // One of A's waits for A, and holds nobody up. C waits for room.
+            assert!(crowd.join(B, 1).is_none(), "C was first");
+            drop(three);
+            assert!(crowd.join(B, 1).is_none(), "and still is");
+            drop(six);
         });
-        assert!(crowd.join(A, 1).is_some());
-        assert!(crowd.lock().is_empty(), "nobody is remembered for nothing");
+        assert!(large);
+        let six = crowd.join(A, 6).unwrap();
+        let own = waits(&crowd, A, 1, || {
+            assert!(crowd.join(B, 4).is_some());
+            drop(six);
+        });
+        assert!(own);
+    }
+
+    #[test]
+    fn who_is_no_longer_wanted_stops_waiting_at_once() {
+        let crowd = Crowd::new(1, 1);
+        let _one = crowd.join(A, 1).unwrap();
+        let wanted = AtomicBool::new(true);
+        thread::scope(|scope| {
+            let waiting = scope.spawn(|| {
+                crowd
+                    .wait(B, 1, LONG, || wanted.load(Ordering::Relaxed))
+                    .is_some()
+            });
+            while crowd.lock().outside.is_empty() {
+                thread::yield_now();
+            }
+            wanted.store(false, Ordering::Relaxed);
+            waiting.thread().unpark();
+            assert!(!waiting.join().unwrap());
+        });
+        assert!(crowd.lock().outside.is_empty());
     }
 }

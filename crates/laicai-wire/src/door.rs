@@ -93,7 +93,12 @@ impl Admitted {
             // One company token may serve several clients, a session each.
             let cell = caller.cell.map_or(0, |cell| cell.0);
             let session = session(caller.token, cell);
-            return Ok(Admitted::new(session, grant));
+            let holder = [b"login".as_slice(), grant.agent.as_bytes()];
+            return Ok(Admitted {
+                session,
+                holder: Domain::Capability.hash_parts(&holder),
+                grant,
+            });
         }
         let grant = capability::signed(caller.token, issuer).map_err(|_| Denied::BadToken)?;
         if caller.cell.is_some_and(|cell| cell != grant.cell) {
@@ -103,7 +108,13 @@ impl Admitted {
         // however it is spelled. In a company token case has a meaning. It
         // is for one client, named in the request or not.
         let session = session(&caller.token.to_ascii_lowercase(), 0);
-        Ok(Admitted::new(session, grant))
+        let cell = grant.cell.0.to_le_bytes();
+        let holder = [b"holder".as_slice(), &cell, grant.agent.as_bytes()];
+        Ok(Admitted {
+            session,
+            holder: Domain::Capability.hash_parts(&holder),
+            grant,
+        })
     }
 
     /// What was granted.
@@ -111,20 +122,12 @@ impl Admitted {
         &self.grant
     }
 
-    /// Who this is, whichever of their tokens they came with: one agent, at
-    /// one client.
+    /// Who this is, whichever of their tokens they came with. The company's
+    /// login gives a name to one agent only, who may serve several clients.
+    /// A capability's name need not be anybody's in particular, so there it
+    /// is one agent at one client.
     pub fn holder(&self) -> Digest {
         self.holder
-    }
-
-    fn new(session: Digest, grant: Grant) -> Admitted {
-        let cell = grant.cell.0.to_le_bytes();
-        let holder = Domain::Capability.hash_parts(&[b"holder", &cell, grant.agent.as_bytes()]);
-        Admitted {
-            session,
-            grant,
-            holder,
-        }
     }
 }
 

@@ -40,6 +40,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, Thread};
 use std::time::{Duration, Instant};
 
 use laicai_book::{Command, Mark};
@@ -61,9 +62,15 @@ use serde_json::{Value, json};
 /// Connections served at once. The next one takes the seat of one that is
 /// only waiting, and is refused if there is none.
 const MAX_CONNECTIONS: usize = 512;
-/// Requests one agent may have in the server at once. Half the connections:
-/// no agent can take them all with work.
+/// Requests one agent may have in the server at once, and all agents
+/// together. That leaves seats for whoever comes next: a connection that is
+/// not worked for can always be shown out.
 const MOST_AT_ONCE: usize = MAX_CONNECTIONS / 2;
+const ALL_AT_ONCE: usize = MAX_CONNECTIONS - MAX_CONNECTIONS / 8;
+/// A request counts once more for every so many bytes. Read, they can take
+/// forty times the space, and a server full of large ones must still have
+/// it.
+const LARGE: usize = 8 * 1024;
 /// How long the next one waits for a place before it is refused. Refused at
 /// once it would only be back at once.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -145,24 +152,22 @@ fn mind_signals(room: Arc<Room>) -> std::io::Result<()> {
         signal_hook::flag::register_conditional_shutdown(signal, 1, Arc::clone(&told))?;
     }
     let mut signals = signal_hook::iterator::Signals::new([SIGINT, SIGTERM])?;
-    std::thread::Builder::new()
-        .name("stop".into())
-        .spawn(move || {
-            if signals.forever().next().is_none() {
-                return;
-            }
-            told.store(true, Ordering::Relaxed);
-            let left = room.empty(LAST_WORDS);
-            // Whoever read this may be gone, and that must not stop it.
-            let _ = match left {
-                0 => writeln!(std::io::stderr(), "laicai: stopped"),
-                _ => writeln!(
-                    std::io::stderr(),
-                    "laicai: stopped, with {left} connections still at it"
-                ),
-            };
-            std::process::exit(0);
-        })?;
+    thread::Builder::new().name("stop".into()).spawn(move || {
+        if signals.forever().next().is_none() {
+            return;
+        }
+        told.store(true, Ordering::Relaxed);
+        let left = room.empty(LAST_WORDS);
+        // Whoever read this may be gone, and that must not stop it.
+        let _ = match left {
+            0 => writeln!(std::io::stderr(), "laicai: stopped"),
+            _ => writeln!(
+                std::io::stderr(),
+                "laicai: stopped, with {left} connections still at it"
+            ),
+        };
+        std::process::exit(0);
+    })?;
     Ok(())
 }
 
@@ -179,7 +184,7 @@ pub(crate) fn run(
     let watchers = Arc::new(Watchers::here());
     let seen = Arc::new(Seen::default());
     let (among, counts) = (Arc::clone(&watchers), Arc::clone(&seen));
-    std::thread::Builder::new()
+    thread::Builder::new()
         .name("books".into())
         .spawn(move || books(hub, host, &queue, &among, &counts))
         .map_err(|e| format!("could not start the books thread: {e}"))?;
@@ -187,7 +192,7 @@ pub(crate) fn run(
     let lines = Arc::new(Lines::open(commands, &jobs)?);
 
     let (room, door) = (Arc::new(Room::default()), Arc::new(door));
-    let crowd = Arc::new(Crowd::default());
+    let crowd = Arc::new(Crowd::new(MOST_AT_ONCE, ALL_AT_ONCE));
     #[cfg(unix)]
     mind_signals(Arc::clone(&room)).map_err(|e| format!("could not listen for signals: {e}"))?;
     for stream in listener.incoming() {
@@ -200,7 +205,7 @@ pub(crate) fn run(
                 if matches!(e.raw_os_error(), Some(EMFILE | ENFILE)) {
                     room.show_out();
                 }
-                std::thread::sleep(BREATH);
+                thread::sleep(BREATH);
                 continue;
             }
         };
@@ -216,7 +221,7 @@ pub(crate) fn run(
         let (door, lines) = (Arc::clone(&door), Arc::clone(&lines));
         let (watchers, seen) = (Arc::clone(&watchers), Arc::clone(&seen));
         let crowd = Arc::clone(&crowd);
-        let spawned = std::thread::Builder::new()
+        let spawned = thread::Builder::new()
             .name("connection".into())
             .spawn(move || {
                 // A connection that fails has failed for its client only.
@@ -286,6 +291,9 @@ struct Seat {
     at_work: bool,
     /// Since when that has been so.
     since: Instant,
+    /// The thread that waits outside with its request, to be told when the
+    /// seat is gone.
+    outside: Option<Thread>,
 }
 
 impl Room {
@@ -310,6 +318,7 @@ impl Room {
                 holder: None,
                 at_work: false,
                 since: Instant::now(),
+                outside: None,
             },
         );
         Some(number)
@@ -329,7 +338,24 @@ impl Room {
             return false;
         };
         (seat.at_work, seat.since) = (at_work, Instant::now());
+        seat.outside = None;
         true
+    }
+
+    /// Notes that this thread waits with a request nobody is at work on yet.
+    /// It is unparked if the seat is taken away. Returns whether it is still
+    /// this connection's.
+    fn outside(&self, number: u64) -> bool {
+        let here = self.at_work(number, false);
+        if let Some(seat) = self.lock().taken.get_mut(&number) {
+            seat.outside = Some(thread::current());
+        }
+        here
+    }
+
+    /// Whether the seat is still this connection's.
+    fn has(&self, number: u64) -> bool {
+        self.lock().taken.contains_key(&number)
     }
 
     /// Notes whose capability the client has shown.
@@ -361,7 +387,7 @@ impl Room {
             if left == 0 || Instant::now() >= until {
                 return left;
             }
-            std::thread::sleep(BREATH);
+            thread::sleep(BREATH);
         }
     }
 
@@ -371,12 +397,15 @@ impl Room {
 }
 
 impl Seats {
-    /// Shows out the first of: those who never proved a capability, even at
-    /// work, since nothing they can ask for matters; then those of the
-    /// agent with the most seats, so that one that takes them all makes
-    /// room itself, and not the one that has kept a single seat all day.
-    /// Among equals, whoever has kept the server waiting longest. An agent's
-    /// call that is being answered is let finish.
+    /// Shows out one of the crowd with the most seats, so that whoever takes
+    /// them all makes room itself, and not the agent that has kept a single
+    /// seat all day. Those who have not proved a capability are one crowd
+    /// however many they are, and the first to go between equals. They must
+    /// have some seats: everybody begins as one of them.
+    ///
+    /// Of a crowd, whoever has kept the server waiting longest goes. An
+    /// agent's call that is being answered is let finish. A stranger's is
+    /// not, since nothing they can ask for matters.
     fn show_out(&mut self) -> bool {
         let mut seats_of = BTreeMap::new();
         for seat in self.taken.values() {
@@ -389,7 +418,7 @@ impl Seats {
             .map(|(number, seat)| {
                 let crowd = Reverse(seats_of.get(&seat.holder));
                 let known = seat.holder.is_some();
-                (known, crowd, seat.at_work, seat.since, *number)
+                (crowd, known, seat.at_work, seat.since, *number)
             })
             .min();
         let Some(out) = next.and_then(|(.., number)| self.taken.remove(&number)) else {
@@ -397,6 +426,9 @@ impl Seats {
         };
         // Its thread wakes to a closed connection and ends.
         let _ = out.stream.shutdown(Shutdown::Both);
+        if let Some(outside) = out.outside {
+            outside.unpark();
+        }
         true
     }
 }
@@ -786,10 +818,14 @@ impl Shown<'_> {
     /// A place among the requests of `holder` in the server. One that has to
     /// wait for it is nothing the server is at work on, and gives up its
     /// seat like anybody who waits: nothing has been done yet.
-    fn place<'a>(&self, crowd: &'a Crowd, holder: Digest) -> Option<Place<'a>> {
-        crowd.join(holder, MOST_AT_ONCE).or_else(|| {
-            self.room.at_work(self.number, false);
-            let place = crowd.wait(holder, MOST_AT_ONCE, PATIENCE)?;
+    fn place<'a>(&self, crowd: &'a Crowd, holder: Digest, body: &[u8]) -> Option<Place<'a>> {
+        let size = 1 + body.len() / LARGE;
+        crowd.join(holder, size).or_else(|| {
+            let wanted = || self.room.has(self.number);
+            if !self.room.outside(self.number) {
+                return None;
+            }
+            let place = crowd.wait(holder, size, PATIENCE, wanted)?;
             self.room.at_work(self.number, true).then_some(place)
         })
     }
@@ -912,7 +948,7 @@ fn call(
         }
     };
     let holder = who.holder();
-    let Some(_place) = shown.place(doors.crowd, holder) else {
+    let Some(_place) = shown.place(doors.crowd, holder, request.body) else {
         doors.seen.lock().turned_away();
         return plain(request, out, 429, "too many requests at once\n");
     };
@@ -998,7 +1034,7 @@ fn review(
         }
     };
     let holder = who.holder();
-    let Some(_place) = shown.place(doors.crowd, holder) else {
+    let Some(_place) = shown.place(doors.crowd, holder, request.body) else {
         doors.seen.lock().turned_away();
         return plain(request, out, 429, "too many requests at once\n");
     };
@@ -1113,51 +1149,53 @@ mod tests {
     use crate::{DEMO_ISSUER, DEMO_NOTARY, DEMO_PSEUDONYMS};
 
     #[test]
-    fn a_full_room_shows_out_strangers_then_the_crowd_and_nobody_at_work() {
+    fn a_full_room_shows_out_the_largest_crowd_and_nobody_at_work() {
         let door = TcpListener::bind("127.0.0.1:0").unwrap();
         let at = door.local_addr().unwrap();
         let stream = Arc::new(TcpStream::connect(at).unwrap());
         let room = Room::default();
-        let sit = || room.seat(&stream, 6);
-        let here = || room.lock().taken.keys().copied().collect::<Vec<_>>();
-        let [crowd, other] = [Digest([1; 32]), Digest([2; 32])];
-
-        // Two strangers, three seats of one agent and one of another, which
-        // has waited longer than any of the three.
-        for (number, holder) in (0..).zip([None, None, Some(other)]) {
-            assert_eq!(sit(), Some(number));
+        let sit = |holder| {
+            let number = room.seat(&stream, 6)?;
             if let Some(holder) = holder {
                 room.proved(number, holder);
             }
-        }
-        for number in 3..6 {
-            assert_eq!(sit(), Some(number));
-            room.proved(number, crowd);
-        }
-        // A stranger goes first, even with a request in hand.
-        assert!(room.at_work(1, true));
-        assert_eq!(sit(), Some(6));
-        room.proved(6, other);
-        assert_eq!(sit(), Some(7));
-        assert_eq!(here(), [2, 3, 4, 5, 6, 7]);
-        room.proved(7, crowd);
+            Some(number)
+        };
+        let here = || room.lock().taken.keys().copied().collect::<Vec<_>>();
+        let [crowd, other] = [1, 2].map(|n| Some(Digest([n; 32])));
 
-        // Then whoever has the most seats, but none with a call in hand.
-        assert!(room.at_work(3, true));
-        assert_eq!(sit(), Some(8));
-        assert_eq!(here(), [2, 3, 5, 6, 7, 8]);
-        assert!(!room.at_work(4, true), "its seat is gone");
-        room.proved(8, crowd);
+        // One agent's seat, which has waited longest, and five of another.
+        assert_eq!(sit(other), Some(0));
+        for number in 1..6 {
+            assert_eq!(sit(crowd), Some(number));
+        }
+        // They make room for whoever comes, until the strangers are as many.
+        // From then on strangers make room for each other.
+        assert!(room.at_work(2, true));
+        for number in 6..9 {
+            assert_eq!(sit(None), Some(number));
+        }
+        assert_eq!(here(), [0, 2, 5, 6, 7, 8]);
+        // A request in hand does not save one, if no other is without.
+        for number in 6..9 {
+            assert!(room.at_work(number, true));
+        }
+        assert_eq!(sit(None), Some(9));
+        assert_eq!(sit(None), Some(10));
+        assert_eq!(here(), [0, 2, 5, 7, 8, 10]);
+        assert!(!room.at_work(6, true), "its seat is gone");
 
         // When everybody is an agent at work there is no seat, until one of
         // them only waits.
         for number in here() {
+            room.proved(number, Digest([1; 32]));
             assert!(room.at_work(number, true));
         }
-        assert_eq!(sit(), None);
-        assert!(room.at_work(2, false));
-        assert_eq!(sit(), Some(9));
-        assert_eq!(here(), [3, 5, 6, 7, 8, 9]);
+        assert_eq!(sit(None), None);
+        let waits = here()[3];
+        assert!(room.at_work(waits, false));
+        assert_eq!(sit(None), Some(11));
+        assert!(!room.has(waits));
     }
 
     #[test]
@@ -1165,29 +1203,30 @@ mod tests {
         let door = TcpListener::bind("127.0.0.1:0").unwrap();
         let at = door.local_addr().unwrap();
         let stream = Arc::new(TcpStream::connect(at).unwrap());
-        let (room, crowd) = (&Room::default(), &Crowd::default());
+        let (room, crowd) = (&Room::default(), &Crowd::new(MOST_AT_ONCE, ALL_AT_ONCE));
         let holder = Digest([1; 32]);
         let number = room.seat(&stream, 1).unwrap();
         room.proved(number, holder);
         assert!(room.at_work(number, true));
         let inside: Vec<_> = (0..MOST_AT_ONCE)
-            .map(|_| crowd.join(holder, MOST_AT_ONCE).unwrap())
+            .map(|_| crowd.join(holder, 1).unwrap())
             .collect();
-        std::thread::scope(|scope| {
+        thread::scope(|scope| {
             let shown = Shown {
                 room,
                 number,
                 token: String::new(),
                 who: None,
             };
-            let outside = scope.spawn(move || shown.place(crowd, holder).is_some());
+            let outside = scope.spawn(move || shown.place(crowd, holder, b"").is_some());
             let until = Instant::now() + PATIENCE / 2;
             while room.seat(&stream, 1).is_none() {
                 assert!(Instant::now() < until, "it holds on to its seat");
-                std::thread::yield_now();
+                thread::yield_now();
             }
-            drop(inside);
             assert!(!outside.join().unwrap(), "it has no seat to answer from");
+            assert!(Instant::now() < until, "and leaves at once");
+            drop(inside);
         });
     }
 
@@ -1238,7 +1277,7 @@ mod tests {
             begun,
             finish: gate,
         };
-        std::thread::spawn(move || {
+        thread::spawn(move || {
             books(hub, disk, &queue, &Watchers::here(), &Seen::default());
         });
         let ask = || {

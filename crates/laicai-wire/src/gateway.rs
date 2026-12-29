@@ -617,6 +617,8 @@ impl Gateway {
             self.histories = [history, self.histories[0]];
         }
         if self.sum_due() {
+            // A restart takes the log's word only for what ends in a head.
+            self.sign();
             let so_far = self.sum_up();
             event["log"] = json!({ "bytes": so_far.bytes, "digest": so_far.digest.to_hex() });
             self.summed = self.log.len();
