@@ -235,6 +235,42 @@ several instruments give a venue and a journal for each; the work is shared
 between as many threads as there are cores, or `--writers`, and how many
 there are changes no answer. `check-journal` reads these journals too.
 
+## Whether a slow market can be caught
+
+`laicai lag` reads recorded days of two markets and says whether orders sent
+when the first moved would have caught the second before it answered. It
+sends nothing anywhere.
+
+```sh
+laicai lag --tape 2026-12-22.tape --tape 2026-12-23.tape --after 110,160
+```
+
+`--after` is how many milliseconds after the move reached your machine the
+order is matched: your way to the venue plus however long the venue holds
+an order. A tape is text, one line for each thing heard, in whole numbers:
+
+```text
+laicai lag tape 1
+day,20261222
+b,<arrived>,<bid>,<ask>                       the faster market, in any unit
+q,<arrived>,<was>,<bid>,<ask>,<bids>,<asks>   the slower one
+e,<round>,<0 or 1>                            whether UP won the round
+```
+
+Times are milliseconds on your machine's clock, and `<was>` is when the
+quote stood at the venue on that same clock. Prices are thousandths of what
+a winning share pays, sizes hundredths of a share. `scripts/lag` makes such
+tapes from a public record.
+
+`--reverts 85000` takes back 85,000 of a million winning matches after the
+fact, as a settlement that fails on the chain does. `--move`, `--round`,
+`--most` and `--taker-fee` change the rule, and `--json` gives the figures
+to a program. The last line says `caught` only if the gain is not luck,
+counted in days, so a handful of days can never say it; the more delays you
+ask about, the more days it takes. A round's end is whatever the tape says
+it was. If your tape reads it from the last quotes, as `scripts/lag` does,
+it is not yet what the venue paid.
+
 ## Other vendors' servers
 
 Other servers your agent uses can sit behind the same log:

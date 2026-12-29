@@ -401,3 +401,35 @@ fn a_flag_or_a_file_that_makes_no_sense_starts_nothing() {
     assert!(!laicai(&["gym", "serve"]).status.success());
     assert!(!laicai(&["gym"]).status.success());
 }
+
+#[test]
+fn a_price_from_outside_goes_from_the_rows_to_what_an_agent_sees() {
+    let dir = scratch("gym-heard");
+    let (from, to) = (dir.join("rows"), dir.join("made.day"));
+    let mut bytes = rows();
+    // Heard once in the market's last second: 90,000.00 in the source's cents.
+    bytes.extend(1_059_900u64.to_le_bytes());
+    for word in [0u32, 9_000_000, 0, 5] {
+        bytes.extend(word.to_le_bytes());
+    }
+    std::fs::write(&from, bytes).unwrap();
+    let done = laicai(&["gym", "build", "--rows", text(&from), "--out", text(&to)]);
+    assert!(done.status.success(), "{done:?}");
+    let said: Value = serde_json::from_slice(&done.stdout).unwrap();
+    assert_eq!(said["heard"], 1);
+    assert_ne!(said["digest"], hello_day(&day(&scratch("gym-unheard"))));
+
+    let mut server = Server::start(&to, &[]);
+    let (heard, open) = (server.column("heard"), server.column("heard_open"));
+    // One game from just before it was heard, one from just after.
+    let seen = server
+        .ask(&[1, 2, 0, 0, 0, 60_800, 1, 0, 1, 0, 0, 60_950, 1, 0])
+        .unwrap();
+    let width = seen.len() / 2;
+    assert_eq!((seen[heard], seen[open]), (0, 0));
+    assert_eq!(
+        (seen[width + heard], seen[width + open]),
+        (9_000_000, 9_000_000)
+    );
+    server.stop();
+}

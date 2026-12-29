@@ -137,7 +137,7 @@ machines.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-There are 138 of these, numbered, each with the tests that hold it, in
+There are 144 of these, numbered, each with the tests that hold it, in
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
 
 ## How it is verified
@@ -242,6 +242,47 @@ from JSON in to signed receipt out, at the median of 200,000 calls on a
 shared cloud machine. With a disk under it no answer leaves before its
 record is down, and everyone waiting [shares one
 flush](docs/BENCHMARKS.md#many-agents-one-server).
+
+**A window that closed.** Polymarket's quotes used to follow Binance late
+enough to be caught. `laicai lag` sent an order into 42 recorded days for
+every sharp move of Bitcoin, on a test written down beforehand. On the 27
+days recorded between 17 October and 13 December 2026 those orders were 5.1
+cents a share ahead after fees half a minute later, and 4.5 by how the
+rounds ended; 26 days were up. From 14 December there is no gain to be
+shown, and since the 18th they are 0.3 cents behind ([the test, and what it cannot
+show](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught)). It is
+a replay. No order was sent. Resting orders, buying favourites and selling
+longshots were then tried on the days since the change, and [none was
+ahead](docs/BENCHMARKS.md#what-else-was-tried-on-the-days-since).
+
+**Prices that are fair.** The same question was then put to every market
+Polymarket has decided: 395 million trades from April to September 2026 to
+explore, five rules frozen, October and November to judge them once. Buyers
+at every price were within a cent and a half a share of even. The five
+rules made 0.9 to 2.3 cents a share where they were chosen and [nothing
+that can be told from luck](docs/BENCHMARKS.md#and-on-every-other-market)
+where they were not.
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md#and-on-every-other-market"><img src="docs/bench/odds-fair.svg" alt="Prices that are fair. At every price from 1 to 99 cents, people who bought at the price shown were within a cent and a half a share of even. Five rules chosen on those months made 0.9 to 2.3 cents a share there, and on October and November none can be told from nothing." width="720"></a>
+</p>
+
+**Agents in a slow market.** `laicai gym` can now show an agent a price
+from outside the market, so the same days became a task: Binance's price,
+the order book, and half a minute to trade 20 shares. On days of the old
+engine that no agent had seen, networks that were first taught the fixed
+rule made $1.08 a game where the rule made $0.59. On the engine that runs
+now no kind of network was ahead, and the best of them had all but
+stopped trading ([the test, written down
+first](docs/BENCHMARKS.md#agents-trained-on-it)).
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md#agents-trained-on-it"><img src="docs/bench/gym-lag.svg" alt="Agents in a slow market. old engine, the rule: +0.59; old engine, PPO from nothing, 4 networks: -0.63; old engine, PPO taught the rule, 4 networks: +1.08; new engine, the rule: -0.09; new engine, PPO from nothing, 4 networks: -0.16; new engine, PPO taught the rule, 4 networks: -0.34." width="720"></a>
+</p>
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught"><img src="docs/bench/lag-window.svg" alt="A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind." width="720"></a>
+</p>
 
 **Where others are faster.** With a single thread the market does 58 to 94% of
 the work of `exchange-core`, which is a pipeline over several, on all six
