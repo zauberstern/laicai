@@ -264,13 +264,15 @@ are text.
 | `{"needs": true}` | who would have to bring what for everything to settle |
 | `{"close": true}` | the day ends; what still waits is let go and nothing is undone |
 
-`--show` says what waits. `--figures` says what the day came to: what
-settled and when, how long it waited, and how much money it took beside the
-least and the most it could have. `--plan <orders>` runs a day's payments with
-less money and with more and says how each goes, and writes no journal. It
-asks about money only: `till` is ignored there, and both halves of a trade
-count from when the second is due. With `--show`, `--figures` or
-`--statements`, orders come only from a file and not from standard input.
+`--show` says what everybody has, what waits, and what was said of limits,
+money kept back, suspended parties and closed days. `--figures` says what
+the day came to: what settled and when, how long it waited, and how much
+money it took beside the least and the most it could have. `--plan <orders>`
+runs a day's payments with less money and with more and says how each goes,
+and writes no journal. It asks about money only: `till` is ignored there,
+and both halves of a trade count from when the second is due. With `--show`,
+`--figures` or `--statements`, orders come only from a file and not from
+standard input.
 
 `--statements <file>` writes, for every party and asset, a signed proof that
 its balance is in the house's total. Give each party its own line. They

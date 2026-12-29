@@ -144,7 +144,7 @@ fn short(orders: Digest) -> u128 {
 /// What the marks in a book say of one order.
 #[derive(Clone, Copy, Default)]
 struct Known {
-    /// It is certain that it was done.
+    /// It is certain what became of it when it was last begun.
     done: bool,
     /// It may do more if it is given again.
     more: bool,
@@ -156,7 +156,7 @@ fn known(book: &Book) -> (BTreeMap<u128, Known>, Option<(u128, Mark)>) {
     let mut last: Option<(u128, Mark)> = None;
     let mut add = |(order, mark): (u128, Mark)| {
         let known = all.entry(order).or_default();
-        known.done |= mark.done;
+        known.done = mark.done;
         known.more |= !mark.once;
     };
     for next in House::marks(book) {
@@ -178,8 +178,9 @@ fn known(book: &Book) -> (BTreeMap<u128, Known>, Option<(u128, Mark)>) {
 fn done_before(path: &str, book: &Book) -> Result<usize, String> {
     let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
     let (marks, last) = known(book);
-    // The last line with a mark, and whether one up to there may do more.
-    let (mut done, mut twice, mut sure) = (0, false, true);
+    // The last line with a mark, whether one up to there may do more, and
+    // the last in which a run broke off.
+    let (mut done, mut twice, mut broke) = (0, false, None);
     // Where the last run stopped, if it was in these lines, and whether one
     // after that was done earlier and may do more.
     let mut here: Option<(usize, bool)> = None;
@@ -194,7 +195,8 @@ fn done_before(path: &str, book: &Book) -> Result<usize, String> {
         let Some(mark) = marks.get(&order) else {
             continue;
         };
-        (done, twice, sure) = (at, twice || mark.more, mark.done);
+        (done, twice) = (at, twice || mark.more);
+        broke = if mark.done { broke } else { Some(at) };
         if let Some((_, after)) = &mut here {
             *after |= mark.more;
         } else if let Some((_, mark)) = last.filter(|(last, _)| *last == order) {
@@ -209,15 +211,17 @@ fn done_before(path: &str, book: &Book) -> Result<usize, String> {
     }
     // It broke off when it was done over, or another file that begins the
     // same came after it, or something else did.
-    let next = done + 1;
-    let ways = if sure {
+    let since = "and other orders came since";
+    let ways = if let Some(at) = broke {
+        let next = at + 1;
         format!(
-            "lines 1 to {done} were done before, and other orders since. Say --from {next} to go on behind them"
+            "a run broke off at line {at}, {since}. See with --show whether that line was done. \
+             Say --from {next} if it was and --from {at} if not"
         )
     } else {
+        let next = done + 1;
         format!(
-            "a run broke off at line {done}, and there were other orders since. See with --show whether \
-             that line was done. Say --from {next} if it was and --from {done} if not"
+            "lines 1 to {done} were done before, {since}. Say --from {next} to go on behind them"
         )
     };
     let stopped = here.map_or_else(String::new, |(line, _)| {
@@ -499,20 +503,41 @@ impl Desk {
                     asset,
                 };
                 let has = self.house.balance(book, place).unsigned_abs();
-                parties.push(json!({
+                let mut line = json!({
                     "party": party,
                     "name": name,
                     "asset": asset_name(asset),
                     "has": amount_text(asset, has),
                     "waiting": waiting.remove(&place).unwrap_or_default(),
-                }));
+                });
+                let text = |amount: u64| json!(amount_text(asset, amount.into()));
+                let told = self.house.told(place);
+                if told.kept > 0 {
+                    line["keeps"] = text(told.kept);
+                }
+                if let Some(limit) = told.limit {
+                    line["limit"] = text(limit);
+                }
+                if !told.limits.is_empty() {
+                    let to = told.limits.iter();
+                    line["limits"] = to.map(|(to, n)| (to.to_string(), text(*n))).collect();
+                }
+                if self.house.is_suspended(*party) {
+                    line["suspended"] = json!(true);
+                }
+                parties.push(line);
             }
         }
-        json!({
+        let mut shown = json!({
             "time": written(book.clock() / SECOND),
             "parties": parties,
             "state": book.digest().to_hex(),
-        })
+        });
+        let closed = self.house.last_closed();
+        if closed > 0 {
+            shown["closed"] = json!(dashed(closed));
+        }
+        shown
     }
 }
 

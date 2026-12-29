@@ -1601,6 +1601,8 @@ refused untouched.
 `a_file_that_a_crash_broke_off_is_asked_about_after_other_orders`,
 `an_order_that_broke_off_counts_as_one_that_came_since`,
 `an_answer_nobody_heard_is_given_again`,
+`a_run_that_broke_off_while_doing_a_file_over_is_named`,
+`what_was_said_without_a_key_can_be_seen`,
 `orders_through_a_pipe_are_all_done`,
 `a_file_with_a_mistake_in_it_goes_on_from_there_once_it_is_mended`,
 `a_journal_is_one_houses_and_stays_untouched_by_another`

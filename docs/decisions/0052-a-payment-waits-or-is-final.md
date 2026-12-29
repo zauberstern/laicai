@@ -39,14 +39,14 @@ Systems in use do some of both.
 8. **A node of the signed total commits to each half by itself.** Committing
    only to the sum lets a house leave the smaller of two parties out
    ([Hu, Zhang and Guo, 2018](https://eprint.iacr.org/2018/1139)).
-
 9. **How far the house came in a file is in the book.** `close`, `limit` and
    the like have no key, and done twice they do something else than done
    once. So each order is marked before it is done and when it is answered:
    a digest of it and all before it, and whether it may do more a second
-   time. A file goes on after the line of the last mark.
-   If any other line of it has a mark and may do more, somebody has to say
-   what is meant.
+   time. A file that holds the last mark goes on from there, unless a line
+   behind it was done earlier and may do more. A file that does not hold it
+   is done from the start, unless one of its lines was done and may do more.
+   In both cases somebody has to say what is meant.
 
 ## What it costs
 

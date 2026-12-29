@@ -469,6 +469,29 @@ impl House {
         self.assets.iter().copied()
     }
 
+    /// What a party has said of its money here.
+    #[must_use]
+    pub fn told(&self, place: Place) -> Told {
+        let line = self.lines.get(&place);
+        line.map_or_else(Told::default, |line| Told {
+            kept: line.kept,
+            limit: line.limit,
+            limits: line.limits.clone(),
+        })
+    }
+
+    /// Whether a party is suspended.
+    #[must_use]
+    pub fn is_suspended(&self, party: u32) -> bool {
+        self.suspended.contains(&party)
+    }
+
+    /// The last day that was closed, as a date, or nought.
+    #[must_use]
+    pub const fn last_closed(&self) -> u32 {
+        self.closed
+    }
+
     /// The account of a party's money.
     #[must_use]
     pub fn money(&self, place: Place) -> AccountId {
@@ -1220,6 +1243,9 @@ impl House {
             party: self.parties.first().copied().unwrap_or(0),
             asset: self.assets.first().copied().unwrap_or(Ledger(0)),
         };
+        if marks.is_empty() {
+            return Ok(());
+        }
         let clock = books.book().clock();
         let marks = marks.iter().enumerate().map(|(at, (order, mark))| {
             let amount = 1 + u128::from(mark.done) + 2 * u128::from(mark.once);
@@ -1771,6 +1797,17 @@ impl House {
         all.stirred.clear();
         all
     }
+}
+
+/// What a party has said of its money in one asset.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Told {
+    /// What is kept back for urgent payments.
+    pub kept: u64,
+    /// How much more may go out than come in on one day.
+    pub limit: Option<u64>,
+    /// The same, towards each other party.
+    pub limits: BTreeMap<u32, u64>,
 }
 
 /// Where an order is that somebody may give again.

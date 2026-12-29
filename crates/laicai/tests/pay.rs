@@ -330,6 +330,10 @@ fn an_order_that_broke_off_counts_as_one_that_came_since() {
 /// Runs orders and is cut off just before the last is marked as done.
 fn break_off(dir: &Path, orders: &str) {
     pay(dir, orders);
+    cut_last_mark(dir);
+}
+
+fn cut_last_mark(dir: &Path) {
     let journal = dir.join("journal");
     let bytes = std::fs::read(&journal).unwrap();
     let mut end = bytes.iter().rposition(|b| *b != 0).unwrap() + 1;
@@ -758,4 +762,61 @@ fn figures_and_what_waits_are_read_back_from_the_journal() {
     assert_eq!(waiting.len(), 1);
     assert_eq!(waiting[0]["from"], "2026-12-23 15:00:00");
     assert_eq!(waiting[0]["till"], "2026-12-23 16:00:00");
+}
+
+/// An order without a key leaves nothing else to tell whether it was done.
+#[test]
+fn what_was_said_without_a_key_can_be_seen() {
+    let dir = room("told");
+    let orders = r#"{"time": "2026-12-23 09:00"}
+{"keep": {"party": 1, "asset": "EUR", "amount": "80.00"}}
+{"limit": {"party": 1, "asset": "EUR", "amount": "9.00"}}
+{"limit": {"party": 1, "to": 2, "asset": "EUR", "amount": "5.00"}}
+{"suspend": {"party": 4}}
+{"close": true}"#;
+    pay(&dir, orders);
+    let shown = show(&dir);
+    assert_eq!(shown["closed"], "2026-12-23");
+    let of = |party: u64, asset: &str| {
+        let parties = shown["parties"].as_array().unwrap();
+        let mut found = parties.iter();
+        let line = found.find(|p| p["party"] == party && p["asset"] == asset);
+        line.unwrap().clone()
+    };
+    let one = of(1, "EUR");
+    assert_eq!(
+        (&one["keeps"], &one["limit"]),
+        (&json!("80.00"), &json!("9.00"))
+    );
+    assert_eq!(one["limits"], json!({ "2": "5.00" }));
+    assert_eq!(of(4, "USD")["suspended"], true);
+    for nothing in ["keeps", "limit", "limits", "suspended"] {
+        assert_eq!(of(2, "EUR").get(nothing), None);
+    }
+
+    // And a file that is done does not even make the journal longer.
+    let written = || {
+        let bytes = std::fs::read(dir.join("journal")).unwrap();
+        bytes.iter().rposition(|b| *b != 0)
+    };
+    let before = written();
+    pay(&dir, orders);
+    assert_eq!(written(), before);
+}
+
+#[test]
+fn a_run_that_broke_off_while_doing_a_file_over_is_named() {
+    let dir = room("over-broken");
+    let file = format!("{NINE}\n{}", limit("10.00"));
+    pay(&dir, &file);
+    pay(&dir, &limit("99.00"));
+    let (_, failed) = pay_in(HOUSE, &dir, &file, &["--from", "1"]);
+    assert_eq!(failed, None);
+    cut_last_mark(&dir);
+    pay(
+        &dir,
+        r#"{"bring": {"party": 2, "key": 1, "asset": "EUR", "amount": "1.00"}}"#,
+    );
+    let (_, failed) = pay_in(HOUSE, &dir, &file, &[]);
+    assert!(failed.unwrap().contains("a run broke off at line 2"));
 }
