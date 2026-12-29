@@ -251,17 +251,24 @@ fn unjam_day(balances: &[u64], payments: &[Pay], seconds: u64) {
     let names = names(balances);
     let mut balances: Vec<i128> = balances.iter().map(|b| i128::from(*b)).collect();
     let mut waiting: Vec<(usize, Pay)> = Vec::new();
+    // How many payments of each party wait.
+    let mut has: Vec<usize> = vec![0; balances.len()];
     day(payments, seconds, |n, pay, settled| {
         let (from, to, amount) = (pay.0 as usize - 1, pay.1 as usize - 1, i128::from(pay.2));
-        // What a careful keeper would not ask about: if nobody waits and
-        // there is the money, it goes, and that is all.
-        if waiting.is_empty() && balances[from] >= amount {
+        // What a careful keeper would not ask about. If nothing of the payer
+        // waits and there is the money, it goes. It can set something free
+        // only if the payee has something waiting.
+        if has[from] == 0 && balances[from] >= amount {
             balances[from] -= amount;
             balances[to] += amount;
             settled.push(n);
-            return;
+            if has[to] == 0 {
+                return;
+            }
+        } else {
+            waiting.push((n, pay));
+            has[from] += 1;
         }
-        waiting.push((n, pay));
         let model = instance(&names, &balances, waiting.iter().map(|(_, pay)| *pay));
         let answer = unjam::engine::resolve(&model).expect("it takes such a model");
         if answer.settled.is_empty() {
@@ -277,6 +284,7 @@ fn unjam_day(balances: &[u64], payments: &[Pay], seconds: u64) {
             if goes {
                 balances[*from as usize - 1] -= i128::from(*amount);
                 balances[*to as usize - 1] += i128::from(*amount);
+                has[*from as usize - 1] -= 1;
                 settled.push(*m);
             }
             !goes

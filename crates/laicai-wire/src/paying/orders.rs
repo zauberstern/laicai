@@ -27,6 +27,11 @@ const USUAL: u8 = 5;
 /// Who signs for the house itself, where parties have their numbers.
 pub const HOUSE: u32 = 0;
 
+/// How far above a signer's last number the next may be. Without an end to
+/// it, one slip of the hand or one stolen key could use up all there are. It
+/// is far enough for a signer who takes the time in milliseconds.
+pub const FURTHEST: u64 = 10_000_000_000_000;
+
 /// A house file, read.
 pub struct Charter {
     /// Where the house is in its book.
@@ -166,11 +171,13 @@ impl Charter {
     }
 
     /// What is signed for an order: its text, with everything that keeps it
-    /// from being taken for another one.
+    /// from being taken for another one. The day the house opened is there so
+    /// that a house that begins anew does not do its old orders again.
     fn message(&self, by: u32, number: u64, order: &str) -> Option<Digest> {
         let house = self.keys.get(&HOUSE)?.as_bytes();
         Some(Domain::SignedOrder.hash_parts(&[
             &self.cell.0.to_le_bytes(),
+            &self.opened.to_le_bytes(),
             house,
             &by.to_le_bytes(),
             &number.to_le_bytes(),
@@ -198,6 +205,23 @@ impl Charter {
         }
         let ask = Ask::parse(order, self)?;
         may_say(&ask, by)?;
+        self.sign_anything(by, number, order, secret)
+    }
+
+    /// Signs whatever it is told to, as somebody would who does not ask
+    /// whether the house takes it. For the simulator and for tests.
+    ///
+    /// # Errors
+    ///
+    /// The house has no key.
+    pub fn sign_anything(
+        &self,
+        by: u32,
+        number: u64,
+        order: &str,
+        secret: &[u8; 32],
+    ) -> Read<String> {
+        let key = SigningKey::from_bytes(secret);
         let message = self.message(by, number, order).ok_or("there is no key")?;
         let by = if by == HOUSE {
             json!("house")

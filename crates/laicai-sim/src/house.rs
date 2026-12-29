@@ -41,8 +41,9 @@ pub(crate) struct Payday {
     charter: Charter,
     /// The same house by its name, with another key for every party.
     impostors: Charter,
-    /// The same parties and keys in another cell.
-    elsewhere: Charter,
+    /// Houses with the same parties and keys, each with one thing different:
+    /// the cell, the day it opened, or its own key.
+    elsewhere: Vec<Charter>,
     signed: bool,
     desk: Desk<MemStorage>,
     twin: Desk<MemStorage>,
@@ -76,7 +77,7 @@ fn secret(by: u32, salt: u8) -> [u8; 32] {
     secret
 }
 
-fn charter(cell: u32, salt: Option<u8>) -> Charter {
+fn charter(cell: u32, opened: &str, own: u8, salt: Option<u8>) -> Charter {
     let party = |id: u32| {
         let mut party = json!({ "id": id, "name": format!("Bank {id}") });
         if let Some(salt) = salt {
@@ -85,14 +86,11 @@ fn charter(cell: u32, salt: Option<u8>) -> Charter {
         party
     };
     let mut house = json!({
-        "laicai_house": 1, "cell": cell, "opened": "2026-12-23", "assets": ASSETS,
+        "laicai_house": 1, "cell": cell, "opened": opened, "assets": ASSETS,
         "parties": (1..=PARTIES).map(party).collect::<Vec<_>>(),
     });
-    if let Some(salt) = salt {
-        // The house's own key is the same for the impostors, so that it is
-        // the parties' signatures that tell them apart.
-        let of = if salt == 2 { 1 } else { salt };
-        house["key"] = json!(public_key(&secret(HOUSE, of)));
+    if salt.is_some() {
+        house["key"] = json!(public_key(&secret(HOUSE, own)));
     }
     Charter::parse(&house.to_string()).expect("the house file is a good one")
 }
@@ -126,11 +124,17 @@ impl Payday {
         // One seed in four has a house where nobody signs.
         let signed = !seed.is_multiple_of(4);
         let salt = |salt: u8| signed.then_some(salt);
-        let house = charter(7, salt(1));
+        let house = charter(7, "2026-12-23", 1, salt(1));
         Payday {
             rng: Rng::new(seed ^ 0x7061_7964_6179),
-            impostors: charter(7, salt(2)),
-            elsewhere: charter(8, salt(1)),
+            // The house's own key is the same, so that it is the parties'
+            // signatures that tell them apart.
+            impostors: charter(7, "2026-12-23", 1, salt(2)),
+            elsewhere: vec![
+                charter(8, "2026-12-23", 1, salt(1)),
+                charter(7, "2026-12-22", 1, salt(1)),
+                charter(7, "2026-12-23", 3, salt(1)),
+            ],
             signed,
             desk: open(&house, Vec::new()).expect("a house opens on an empty disk"),
             twin: open(&house, Vec::new()).expect("a house opens on an empty disk"),
@@ -350,6 +354,9 @@ impl Payday {
                     "answered {given:?} to {line}, and its twin {answer}"
                 ));
             }
+            if self.rng.chance(8) {
+                self.start_again();
+            }
         }
         self.old.push(line);
     }
@@ -365,6 +372,37 @@ impl Payday {
                 Ok(())
             });
         (answers, done)
+    }
+
+    /// The run ends as it should, and somebody gives the next one the same
+    /// file. All of it is done, so nothing is written.
+    fn start_again(&mut self) {
+        if let Err(e) = self.desk.rest() {
+            self.wrong(e);
+        }
+        let bytes = self.desk.storage().bytes.clone();
+        self.desk = match open(&self.charter, bytes.clone()) {
+            Ok(desk) => desk,
+            Err(e) => return self.wrong(format!("did not start again: {e}")),
+        };
+        self.give_again();
+        if self.desk.storage().bytes != bytes {
+            self.wrong("did something over that was done");
+        }
+    }
+
+    /// Gives the whole file again, as `laicai pay` does with one.
+    fn give_again(&mut self) {
+        let file = self.file.join("\n");
+        match done_before(&self.charter, file.as_bytes(), self.desk.book()) {
+            Ok(done) => {
+                let (_, stopped) = self.run(done);
+                if let Err(e) = stopped {
+                    self.wrong(format!("stopped when it was given again: {e}"));
+                }
+            }
+            Err(e) => self.wrong(format!("could not tell where it was: {e}")),
+        }
     }
 
     /// The machine dies while it does the last line, or just before or just
@@ -393,16 +431,7 @@ impl Payday {
                 return;
             }
         };
-        let file = self.file.join("\n");
-        match done_before(file.as_bytes(), self.desk.book()) {
-            Ok(done) => {
-                let (_, stopped) = self.run(done);
-                if let Err(e) = stopped {
-                    self.wrong(format!("stopped after a crash: {e}"));
-                }
-            }
-            Err(e) => self.wrong(format!("could not tell where it was: {e}")),
-        }
+        self.give_again();
     }
 
     /// One flipped bit anywhere in the journal is seen, and nothing opens.
@@ -428,7 +457,7 @@ impl Payday {
         let pay = json!({ "party": party, "key": key, "to": to, "asset": asset, "amount": sum });
         let pay = json!({ "pay": pay }).to_string();
         let number = self.numbers.get(&party).copied().unwrap_or(0) + 1;
-        let line = match (self.rng.below(4), old) {
+        let line = match (self.rng.below(6), old) {
             // Heard before. Asking what is needed may be asked again.
             (0, Some(old)) if !old.contains("needs") => old,
             // Signed, and never given like that: one character is another,
@@ -451,30 +480,44 @@ impl Payday {
                     String::from_utf8(changed).unwrap_or_default()
                 }
             }
-            (2, _) => self
-                .elsewhere
-                .sign(party, number, &pay, &secret(party, 1))
-                .expect("good there"),
-            _ => {
-                let time = json!({ "time": written(second + 60) }).to_string();
+            // Meant for another house, by its parties or by itself.
+            (2, _) => {
+                let there = self.rng.pick(&self.elsewhere);
                 let (by, order) = if self.rng.chance(80) {
                     (party, pay)
                 } else {
-                    // The house's own key, for an order of another house.
-                    (HOUSE, time)
+                    (HOUSE, json!({ "time": written(second + 60) }).to_string())
                 };
-                if by == HOUSE {
-                    self.elsewhere.sign(by, u64::MAX, &order, &secret(by, 1))
-                } else {
-                    self.impostors.sign(by, number, &order, &secret(by, 2))
-                }
-                .expect("good there")
+                let number = self.numbers.get(&by).copied().unwrap_or(0) + 1;
+                there
+                    .sign_anything(by, number, &order, &secret(by, 1))
+                    .expect("there is a key")
             }
+            // Signed as it should be, by somebody whose it is not to give.
+            (3, _) => {
+                let by = if self.rng.chance(30) { HOUSE } else { to };
+                let number = self.numbers.get(&by).copied().unwrap_or(0) + 1;
+                self.charter
+                    .sign_anything(by, number, &pay, &secret(by, 1))
+                    .expect("there is a key")
+            }
+            // Signed by whose it is to give, with a number that is past.
+            (4, _) => {
+                let past = self.rng.below(number);
+                self.charter
+                    .sign_anything(party, past, &pay, &secret(party, 1))
+                    .expect("there is a key")
+            }
+            _ => self
+                .impostors
+                .sign(party, number, &pay, &secret(party, 2))
+                .expect("good there"),
         };
         let before = self.desk.storage().bytes.len();
         self.file.push(line.clone());
         let (answers, stopped) = self.run(self.file.len() - 1);
-        let refused = answers.last().is_some_and(|a| a.get("refused").is_some());
+        let nothing = |a: &Value| a.get("refused").is_some() || a["again"] == true;
+        let refused = answers.last().is_some_and(nothing);
         if stopped.is_err() {
             // It is not even a line of orders. Somebody takes it out.
             self.file.pop();

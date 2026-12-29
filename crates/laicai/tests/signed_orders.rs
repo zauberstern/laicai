@@ -92,8 +92,22 @@ fn key(by: u32) -> SigningKey {
 /// Signs whatever it is told to, as a dishonest signer would, for the house
 /// in `cell` whose key is `house`'s.
 fn forge_for(cell: u32, house: u32, by: u32, with: u32, number: u64, order: &str) -> String {
+    forge_on(20_261_223, cell, house, by, with, number, order)
+}
+
+/// The same for a house that opened on another day.
+fn forge_on(
+    opened: u32,
+    cell: u32,
+    house: u32,
+    by: u32,
+    with: u32,
+    number: u64,
+    order: &str,
+) -> String {
     let message = Domain::SignedOrder.hash_parts(&[
         &cell.to_le_bytes(),
+        &opened.to_le_bytes(),
         key(house).verifying_key().as_bytes(),
         &by.to_le_bytes(),
         &number.to_le_bytes(),
@@ -140,10 +154,7 @@ fn a_signed_day_goes_like_the_same_day_unsigned_and_only_once() {
         let answer = room.all_done(line).remove(0);
         // What everybody has to bring may be asked again: it does nothing.
         let asks = line.contains("needs");
-        assert!(
-            asks || refused(&answer).contains("is done twice"),
-            "{answer}"
-        );
+        assert!(asks || answer["again"] == true, "{answer}");
     }
     assert!(room.journal() == before);
     let heard = json!({ "house": 11, "1": 4, "2": 2, "3": 4, "4": 1 });
@@ -181,6 +192,7 @@ fn an_order_that_is_not_as_it_was_signed_does_nothing() {
     lines.push(forge_for(8, 0, 1, 1, 1, &order));
     lines.push(forge_for(7, 3, 1, 1, 1, &order));
     lines.push(forge_for(7, 0, 1, 2, 1, &order));
+    lines.push(forge_on(20_261_222, 7, 0, 1, 1, 1, &order));
     let count = lines.len();
     let answers = room.all_done(&lines.join("\n"));
     assert_eq!(answers.len(), count);
@@ -239,8 +251,9 @@ fn a_signed_order_that_was_refused_is_not_done_by_whoever_kept_it() {
     assert!(refused(&room.all_done(&take)[0]).contains("does not have that much"));
     room.all_done(&signed(0, 1, &bring(1, 1, "500.00")));
     // Now there is the money for it. Party 1 did not ask again.
-    let again = room.all_done(&take);
-    assert!(refused(&again[0]).contains("is done twice"), "{again:?}");
+    let before = room.journal();
+    assert_eq!(room.all_done(&take)[0]["again"], true);
+    assert!(room.journal() == before);
     // A lower number than the last does not come back either.
     room.all_done(&signed(1, 7, &pay(1, 1, 2, "1.00")));
     let late = room.all_done(&signed(1, 6, &pay(1, 2, 2, "1.00")));
@@ -254,10 +267,48 @@ fn a_signed_order_that_is_in_a_file_twice_is_done_once() {
     let line = signed(0, 1, &bring(1, 1, "500.00"));
     let answers = room.all_done(&format!("{line}\n{line}\n"));
     assert_eq!(answers[0]["brought"], json!([1, 1]));
-    assert!(
-        refused(&answers[1]).contains("is done twice"),
-        "{answers:?}"
-    );
+    assert_eq!(answers[1]["again"], true);
+    assert!(room.shown().to_string().contains(r#""has":"500.00""#));
+}
+
+#[test]
+fn a_signed_order_that_was_refused_for_an_old_key_is_done_when_its_file_comes_again() {
+    let room = Room::new("new-key");
+    let file = [
+        signed(0, 1, r#"{"time": "2026-12-23 09:00"}"#),
+        signed(0, 2, &bring(4, 1, "100.00")),
+        // Party 4 signs with a key that the house file does not have yet.
+        forge_for(7, 0, 4, 40, 1, &pay(4, 1, 1, "30.00")),
+        signed(0, 3, r#"{"time": "2026-12-23 10:00"}"#),
+    ]
+    .join("\n");
+    let answers = room.all_done(&file);
+    assert!(refused(&answers[2]).contains("not signed by party 4"));
+    let mut house: Value = serde_json::from_str(HOUSE).unwrap();
+    house["parties"][3]["key"] = json!(hex::encode(key(40).verifying_key().as_bytes()));
+    std::fs::write(room.path("house"), house.to_string()).unwrap();
+    let answers = room.all_done(&file);
+    for done in [0, 1, 3] {
+        assert_eq!(answers[done]["again"], true, "{answers:?}");
+    }
+    assert_eq!(answers[2]["standing"], "settled", "{answers:?}");
+}
+
+#[test]
+fn no_number_is_so_high_that_its_signer_can_give_no_other_order() {
+    let room = Room::new("highest");
+    room.all_done(&signed(0, 1, &bring(1, 1, "500.00")));
+    let before = room.journal();
+    let order = |number| signed(1, number, &pay(1, 1, 2, "1.00"));
+    let furthest = 10_000_000_000_000;
+    for number in [u64::MAX, furthest + 1] {
+        let answer = room.all_done(&order(number)).remove(0);
+        assert!(refused(&answer).contains("above 0, the last"), "{answer}");
+    }
+    assert!(room.journal() == before);
+    assert_eq!(room.all_done(&order(furthest))[0]["standing"], "settled");
+    let next = signed(1, furthest * 2, &pay(1, 2, 2, "1.00"));
+    assert_eq!(room.all_done(&next)[0]["standing"], "settled");
 }
 
 #[test]

@@ -21,7 +21,7 @@ python3 scripts/race-paying/run.py report <dir>
 **One question.** All payments of a day wait, everybody has half of the
 least with which the day settles whole, and what can settle together does.
 Timed is the way from payments in memory to the answer, eleven times, the
-first not counted. tidelock cannot be asked this alone: it takes the payments
+first not counted; gridlock, which mostly gives up, once. tidelock cannot be asked this alone: it takes the payments
 in one by one, settles those there is money for, and searches once at the
 end. That gives the same answer, and both its whole time and that of its
 search are kept.
@@ -29,7 +29,8 @@ search are kept.
 **A day.** The payments come one after the other, and after each whatever
 can settle does. tidelock searches after every payment (`cycleEvery` 1).
 unjam keeps nothing between two questions, so `src/main.rs` keeps the
-balances and the queue for it and asks again. A program has 30 s for a day.
+balances and the queue for it and asks again when a payment can have set
+something free. A program has 30 s for a day.
 Three rounds, taking turns; one that took more than five seconds, or did not
 get through, is not asked again.
 
@@ -46,3 +47,10 @@ Rules, written before any of the twenty days was run:
 - Nothing is written to the disk by anybody, so this says nothing about how
   fast any of them is when it has to survive a crash.
 - A figure is the middle one of the days, with the least and most.
+
+**Run twice.** After the first race a review found that unjam was asked too
+often: also where nothing could have changed. That was our driver's doing and
+not unjam's. It was mended, and laicai, unjam and tidelock ran all twenty
+days again, taking turns as before. Those are the figures that count.
+gridlock's driver had not changed, and its figures are from the first race.
+All answers were the same both times.

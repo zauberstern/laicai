@@ -653,11 +653,7 @@ impl House {
             code::CLOSED => self.closed = low_u32(t.user_data, 32),
             // Whatever is begun or done next, the one before is over.
             code::MARK => self.unfinished = None,
-            code::HEARD => self.hear(Heard {
-                by: low_u32(t.user_data, 32),
-                number: u64::try_from(t.amount).unwrap_or(u64::MAX),
-                order: t.user_data >> 32,
-            }),
+            code::HEARD => self.hear(Heard::written(t)),
             _ => {}
         }
     }
@@ -1320,6 +1316,24 @@ impl House {
         })
     }
 
+    /// The signed orders that were heard and of which it is written down that
+    /// they were done. The mark that comes next after one says so, or says
+    /// that a run broke off in it.
+    #[must_use]
+    pub fn answered(book: &Book) -> BTreeSet<Heard> {
+        let mut answered = BTreeSet::new();
+        let mut last = None;
+        for t in book.postings().filter_map(|p| book.transfer(p.transfer)) {
+            if t.code == code::HEARD {
+                last = Some(Heard::written(&t));
+            } else if t.code == code::MARK {
+                let done = t.amount.saturating_sub(1) & 1 != 0;
+                answered.extend(last.take().filter(|_| done));
+            }
+        }
+        answered
+    }
+
     /// Tells the house the time, in seconds since 1970. It goes through
     /// every moment in between at which something was to happen. What was
     /// only good until then is let go, and what was not to settle before then
@@ -1874,7 +1888,7 @@ pub struct Mark {
 }
 
 /// A signed order, as the house remembers it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Heard {
     /// Who signed it: a party, or nought for the house itself.
     pub by: u32,
@@ -1893,6 +1907,14 @@ impl Heard {
             by,
             number,
             order: u128::from_le_bytes(bytes) >> 32,
+        }
+    }
+
+    fn written(t: &Transfer) -> Heard {
+        Heard {
+            by: low_u32(t.user_data, 32),
+            number: u64::try_from(t.amount).unwrap_or(u64::MAX),
+            order: t.user_data >> 32,
         }
     }
 }

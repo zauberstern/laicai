@@ -121,8 +121,11 @@ def report(root):
         for level in LEVELS:
             days = [row for row in some if row["graph"][2] == str(level)]
             print(f"  A day one by one, money at {level}, {len(days)} days")
+            took = lambda row, engine: statistics.median(run[0] for run in row[engine])
+            ended = lambda row, engine: row[engine][0][2] == row["payments"]
+            best = [min(took(row, engine) for engine in ENGINES[1:] if ended(row, engine)) / took(row, "laicai") for row in days]
+            print(f"    laicai is {middle(best, '{:.2f}')} times as fast as the fastest other, ahead on {sum(b > 1 for b in best)}")
             for engine in ENGINES:
-                took = lambda row, engine: statistics.median(run[0] for run in row[engine])
                 ends = [row for row in days if row[engine][0][2] == row["payments"]]
                 if not ends:
                     print(f"    {engine:9} got through none in {SECONDS} s")
@@ -132,6 +135,9 @@ def report(root):
                 beside = middle((took(row, engine) / took(row, "laicai") for row in both), "{:.2f}")
                 ahead = sum(took(row, engine) < took(row, "laicai") for row in both)
                 print(f"    {engine:9} through {len(ends)}, {pace} payments a second; {beside} of laicai's time, ahead on {ahead}")
+                slowest = lambda row, engine: statistics.median(run[1] for run in row[engine])
+                worse = sum(slowest(row, engine) < slowest(row, "laicai") for row in ends)
+                print(f"              slowest payment {middle((slowest(row, engine) / 1e6 for row in ends), '{:.2f}')} ms, quicker than laicai's on {worse}")
 
 
 def save(root):

@@ -1,7 +1,7 @@
 //! A payment house at work: lines of orders in, an answer for each, and a
 //! journal that knows how far it came.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::BufRead;
 
 use laicai_book::{Book, DurableBook, Journal, MemStorage, Reply, Storage};
@@ -12,7 +12,7 @@ use super::clock::{SECOND, date_of, midnight, written};
 use super::house::{
     Effects, Failed, Heard, House, Mark, Name, Needs, Place, Refusal, Standing, Sum, Waiting,
 };
-use super::orders::{Ask, Charter, HOUSE, Line, signer};
+use super::orders::{Ask, Charter, FURTHEST, HOUSE, Line, signer};
 use super::{amount_text, asset_name};
 
 /// A house that is open.
@@ -22,6 +22,8 @@ pub struct Desk<S: Storage> {
     /// What there is still to write down about the last order: that it is
     /// done. It goes with the next order's first mark, which saves a flush.
     owed: Option<(u128, Mark)>,
+    /// The signed orders that are done.
+    answered: BTreeSet<Heard>,
 }
 
 /// The orders up to and with this one, as one digest.
@@ -70,10 +72,17 @@ fn known(book: &Book) -> (BTreeMap<u128, Known>, Option<(u128, Mark)>) {
 /// has the same lines, from the first, up to that one. Where that cannot be
 /// known and matters, it is an error that says what to say.
 ///
+/// Where orders are signed it is always the first line. Each is known by its
+/// number there, and one that was refused for its signature left no mark: it
+/// may be good by now.
+///
 /// # Errors
 ///
 /// As it says, or the file cannot be read.
-pub fn done_before(orders: impl BufRead, book: &Book) -> Result<usize, String> {
+pub fn done_before(charter: &Charter, orders: impl BufRead, book: &Book) -> Result<usize, String> {
+    if charter.is_signed() {
+        return Ok(0);
+    }
     let (marks, last) = known(book);
     // The last line with a mark, whether one up to there may do more, and
     // the last in which a run broke off.
@@ -210,6 +219,7 @@ impl<S: Storage> Desk<S> {
         }
         house.check(books.book()).map_err(unsound)?;
         Ok(Desk {
+            answered: House::answered(books.book()),
             house,
             books,
             owed: None,
@@ -278,21 +288,19 @@ impl<S: Storage> Desk<S> {
                     continue;
                 }
             };
-            // What is owed is the mark of an order that was done, whatever
-            // the house has in writing.
-            let answered = self.owed.is_some();
-            let is_new = |heard: &Heard| {
-                heard.number > self.house.last_heard(heard.by)
-                    || !answered && self.house.unfinished() == Some(*heard)
-            };
-            if let Some(old) = heard.filter(|heard| !is_new(heard)) {
-                say(&self.heard_before(old.by, old.number))?;
-                continue;
-            }
             let broke = |e: Failed| failed(e.to_string());
-            // Asking changes nothing and may be done as often as one likes.
+            // Asking changes nothing and may be done as often as one likes,
+            // whatever its number.
             if matches!(ask, Ask::Needs) {
                 say(&self.answer(&ask).map_err(broke)?)?;
+                continue;
+            }
+            if heard.is_some_and(|heard| self.answered.contains(&heard)) {
+                say(&json!({ "line": at, "again": true }))?;
+                continue;
+            }
+            if let Some(why) = heard.and_then(|heard| self.out_of_turn(heard)) {
+                say(&why)?;
                 continue;
             }
             let order = short(so_far);
@@ -306,6 +314,8 @@ impl<S: Storage> Desk<S> {
                 .mark(&mut self.books, &marks, heard)
                 .map_err(broke)?;
             let answer = self.answer(&ask).map_err(broke)?;
+            // It is done, whether or not anybody gets the answer.
+            self.answered.extend(heard);
             say(&answer)?;
             // What has a key happens once, but if it was refused it may
             // still happen.
@@ -319,13 +329,28 @@ impl<S: Storage> Desk<S> {
         Ok(())
     }
 
-    fn heard_before(&self, by: u32, number: u64) -> Value {
-        let (last, who) = (self.house.last_heard(by), signer(by));
-        let why = format!(
-            "number {number} of {who} is not above {last}, the last that was heard, and nothing \
-             is done twice"
-        );
-        json!({ "refused": why, "heard": last })
+    /// Why an order with this number is not done, if it is not.
+    fn out_of_turn(&self, heard: Heard) -> Option<Value> {
+        let (number, who) = (heard.number, signer(heard.by));
+        let last = self.house.last_heard(heard.by);
+        // One that a run broke off in may be done once more.
+        if self.house.unfinished() == Some(heard) {
+            return None;
+        }
+        let why = if number <= last {
+            format!(
+                "number {number} of {who} is not above {last}, the last that was heard, and \
+                 nothing is done twice"
+            )
+        } else if number - last > FURTHEST {
+            format!(
+                "number {number} of {who} is more than {FURTHEST} above {last}, the last that was \
+                 heard"
+            )
+        } else {
+            return None;
+        };
+        Some(json!({ "refused": why, "heard": last }))
     }
 
     /// Does one line. An error is the house's own, and ends the run.
