@@ -1030,11 +1030,13 @@ name = "laicai-sim"
 version = "0.2.0"
 dependencies = [
  "criterion",
+ "ed25519-dalek",
  "laicai-book",
  "laicai-core",
  "laicai-flow",
  "laicai-gate",
  "laicai-lens",
+ "laicai-proof",
  "laicai-seal",
  "laicai-wire",
  "proptest",
