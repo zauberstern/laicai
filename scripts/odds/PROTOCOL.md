@@ -80,3 +80,10 @@ least seven of the nine weeks.
    periods were a day early.
 5. **Seven of nine weeks** was written for the held-out weeks; where a
    period has another number of weeks, all but two.
+
+## Added on 29 December, after the held-out run
+
+The run was made once, on the commit after the one that froze the rules.
+None of the five passed. The day that failed to fetch, 29 October, has no
+file in the record, so nothing was left out. The results are in
+`docs/bench/odds.txt`.

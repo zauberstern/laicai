@@ -10,7 +10,10 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   recorded days and keeps their money in a book. On Polymarket's
   five-minute Bitcoin markets a replay says yes on the days recorded up to 13 December 2026
   and no since the 18th; resting orders, favourites and
-  longshots were tried on the days since, and none was ahead ([how](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught)).
+  longshots were tried on the days since, and none was ahead ([how](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught))
+  Five rules frozen on 395 million trades in all of Polymarket's markets
+  made nothing that can be told from luck on the two months kept back
+  ([how](docs/BENCHMARKS.md#and-on-every-other-market)).
 - **The paper is written anew**, as *Keeping Exact Books with Inexact Agents*
   ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
   new experiments with their raw results, and a program that prints its

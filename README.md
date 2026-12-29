@@ -255,6 +255,18 @@ a replay. No order was sent. Resting orders, buying favourites and selling
 longshots were then tried on the days since the change, and [none was
 ahead](docs/BENCHMARKS.md#what-else-was-tried-on-the-days-since).
 
+**Prices that are fair.** The same question was then put to every market
+Polymarket has decided: 395 million trades from April to September 2026 to
+explore, five rules frozen, October and November to judge them once. Buyers
+at every price were within a cent and a half a share of even. The five
+rules made 0.9 to 2.3 cents a share where they were chosen and [nothing
+that can be told from luck](docs/BENCHMARKS.md#and-on-every-other-market)
+where they were not.
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md#and-on-every-other-market"><img src="docs/bench/odds-fair.svg" alt="Prices that are fair. At every price from 1 to 99 cents, people who bought at the price shown were within a cent and a half a share of even. Five rules chosen on those months made 0.9 to 2.3 cents a share there, and on October and November none can be told from nothing." width="720"></a>
+</p>
+
 <p align="center">
   <a href="docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught"><img src="docs/bench/lag-window.svg" alt="A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind." width="720"></a>
 </p>

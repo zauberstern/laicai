@@ -48,6 +48,8 @@ if __name__ == "__main__":
         def table(by):
             t = g.groupby(by, observed=True)[["fills", "shares", "made", "fee"]].sum(); t["takers before fee"] = 100 * t.made / t.shares; t["fee"] = 100 * t.fee / t.shares; t["takers after"] = t["takers before fee"] - t.fee
             return t[["fills", "shares", "takers before fee", "fee", "takers after"]].round(2).to_string()
+        c = g.groupby("cents")[["fills", "shares", "made", "fee"]].sum(); c = c.assign(before=(100 * c.made / c.shares).round(3), fee=(100 * c.fee / c.shares).round(3), shares=c.shares.round())
+        c[["fills", "shares", "before", "fee"]].to_csv(f"{HERE}/../../docs/bench/odds-prices.csv")
         print("\nCents a share for the taker, by the price of what was bought\n", table("price")); print("\nBy category\n", table("category")); print("\nBy time to the close\n", table("when"))
         print("\nBy time to the close and price\n", table(["when", "price"])); top = g.groupby("category").shares.sum().nlargest(6).index
         print("\nBy category and price, the six largest\n", table([g.category.astype(str).where(g.category.isin(top), "other"), "price"]))

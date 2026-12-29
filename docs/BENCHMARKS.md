@@ -2077,6 +2077,57 @@ of the orders ahead were cancelled, so the truth for a resting order lies
 between the first two rows. Every rule that was tried is in
 [`bench/edge.txt`](bench/edge.txt).
 
+### And on every other market
+
+The five-minute markets are one corner. A third
+[test](../scripts/odds/PROTOCOL.md), again written down first, took every
+trade in every market of Polymarket that has since been decided, from a
+[public record](https://huggingface.co/datasets/TimeSeventeen/Polymarket-v2)
+of 269 days: explore on 3 April to 30 September, freeze at most five rules,
+and run them once on October and November.
+
+The months of exploring hold 395 million trades in 983,297 markets. Somebody
+who bought at the price shown, at any price from 1 to 99 cents, was within
+a cent and a half a share of even, and over all of them 0.02 behind. Sports,
+crypto, politics and the rest look the same, and so do markets an hour, a
+day or a week from their close. One thing stood out: in markets more than a
+week from their close the dear share was a little too cheap and the cheap
+one too dear, by one to two cents. Five rules were frozen on that.
+
+| Frozen rule | April to September | October and November | Weeks up |
+|---|---:|---:|---:|
+| Buy at 90 to 98 cents, more than a month out | +2.33 (0.5 to 3.5) | +0.67 (−7.8 to 5.2) | 8 of 9 |
+| Sell at 2 to 10 cents, more than a month out | +2.15 (0.1 to 3.6) | −2.80 (−18.3 to 5.7) | 7 of 9 |
+| Buy at 90 to 98 cents, more than a week out | +1.31 (−0.6 to 2.6) | +0.26 (−2.8 to 2.7) | 6 of 9 |
+| Sell at 2 to 10 cents, more than a week out | +1.87 (−0.3 to 3.1) | −1.86 (−10.1 to 3.6) | 7 of 9 |
+| Buy at 90 to 98 cents, a week to a month out | +0.90 (−1.4 to 2.5) | +0.09 (−2.9 to 2.3) | 4 of 9 |
+
+Cents a share, and the range that 99 of 100 redrawings of the markets give.
+None passes, and none comes near: the chance of doing as well by luck is
+about a half for each. The second and fourth rows show why. Selling the
+cheap share wins a little in most weeks and then one market that was not
+supposed to happen does, and takes more than the weeks gave. That is the
+trade and there is no free form of it.
+
+![Prices that are fair. At every price from 1 to 99 cents, people who bought at the price shown were within a cent and a half a share of even. Five rules chosen on those months made 0.9 to 2.3 cents a share there, and on October and November none can be told from nothing.](bench/odds-fair.svg)
+
+What this cannot show. It counts a trade at the price somebody else got,
+for at most 100 shares, as if ours had been there instead; a resting order
+of ours would have stood behind theirs. A trade in October in a market more
+than a month from its close counts only if the market was decided by 28
+December, which is early, and markets decided early are not like the rest.
+December itself, where two of the rules look splendid, is exactly that
+sample and decides nothing. The record's older days carry no time of
+decision, and it has no file for 29 October. Its licence allows no
+commercial use, so only sums are kept here:
+[`docs/bench/odds.txt`](bench/odds.txt).
+
+Taken with the two tests above, that is the lag trade, 41 rules on the
+five-minute markets and these five, and the one that paid stopped paying
+on 14 December. Nothing here
+says no trade pays. It says that none we could write down beforehand and
+check on days it had not seen did.
+
 ## Debts around loops
 
 How fast is the most that can be cancelled around loops found, and is it
