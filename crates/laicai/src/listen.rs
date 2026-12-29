@@ -1260,6 +1260,24 @@ mod tests {
         });
     }
 
+    #[test]
+    fn a_large_request_counts_for_its_size() {
+        let (room, crowd) = (&Room::default(), &Crowd::new(MOST_AT_ONCE, ALL_AT_ONCE));
+        let holder = Digest([1; 32]);
+        let shown = Shown {
+            room,
+            number: 0,
+            token: String::new(),
+            who: None,
+        };
+        let small = shown.place(crowd, holder, b"{}").unwrap();
+        let large = shown.place(crowd, holder, &vec![b' '; http::MAX_BODY]);
+        assert!(large.is_some());
+        assert!(crowd.join(holder, http::MAX_BODY / LARGE).is_none());
+        drop(small);
+        assert!(crowd.join(holder, MOST_AT_ONCE / 4).is_some());
+    }
+
     /// A disk that says when a sync begins and ends it only when told to.
     struct Slow {
         begun: Sender<usize>,
