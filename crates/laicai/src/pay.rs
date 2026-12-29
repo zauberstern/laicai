@@ -94,7 +94,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         let before = match (from_file, start) {
             (_, Some(start)) => start - 1,
             (Some(path), None) if Path::new(path).is_file() => {
-                done_before(path, &charter, desk.books.book())?
+                done_before(path, desk.books.book())?
             }
             _ => 0,
         };
@@ -117,8 +117,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             let answer = desk.answer(&ask).map_err(broke)?;
             // Asking changes nothing and may be done as often as one likes.
             if !matches!(ask, Ask::Needs) {
+                let once = ask.is_once(answer.get("refused").is_some());
                 let Desk { house, books } = &mut desk;
-                house.answered(books, short(so_far)).map_err(broke)?;
+                house.answered(books, short(so_far), once).map_err(broke)?;
             }
             say(&answer)?;
         }
@@ -162,28 +163,29 @@ fn short(orders: Digest) -> u128 {
 /// Up to which line the file at `path` is done, by the marks in the book: it
 /// has the same lines, from the first, up to that one. If something else was
 /// done after them, nobody can tell whether they are meant again.
-fn done_before(path: &str, charter: &Charter, book: &Book) -> Result<usize, String> {
+fn done_before(path: &str, book: &Book) -> Result<usize, String> {
     let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
-    let marks: BTreeSet<u128> = House::all_answered(book).collect();
+    let marks: BTreeMap<u128, bool> = House::all_answered(book).collect();
     let last = House::all_answered(book).last();
-    let (mut so_far, mut done, mut is_last) = (Digest::ZERO, 0, false);
-    // Whether a line up to here, or up to the last that is done, would do
-    // more if it were done twice.
-    let (mut keyless, mut twice) = (false, false);
+    let (mut so_far, mut done) = (Digest::ZERO, 0);
+    // Whether a line up to the last that is done may do more a second time.
+    let mut twice = false;
     for (at, line) in (1..).zip(BufReader::new(file).lines()) {
         let line = line.map_err(|e| format!("{path}: {e}"))?;
         if line.trim().is_empty() {
             continue;
         }
         so_far = after(so_far, &line);
-        keyless |= Ask::parse(&line, charter).is_ok_and(|ask| !ask.is_once());
         let mark = short(so_far);
-        if marks.contains(&mark) {
-            (done, is_last, twice) = (at, last == Some(mark), keyless);
+        // Lines after it may have been done too, but then this was done
+        // again since, and they were not.
+        if last.is_some_and(|(last, _)| last == mark) {
+            return Ok(at);
         }
-    }
-    if is_last {
-        return Ok(done);
+        if let Some(once) = marks.get(&mark) {
+            done = at;
+            twice |= !once;
+        }
     }
     if twice {
         return Err(format!(
@@ -294,13 +296,15 @@ enum Ask {
 }
 
 impl Ask {
-    /// Whether it happens once however often it is given: it has a key, or
-    /// it is a time, which does not go back, or a question.
-    const fn is_once(&self) -> bool {
-        matches!(
-            self,
-            Ask::Time(_) | Ask::Bring(..) | Ask::Take(..) | Ask::Pay(_) | Ask::Needs
-        )
+    /// Whether it does nothing more if it is given again. What has a key
+    /// happens once, but if it was refused it may still happen. A time does
+    /// not come back, and a question changes nothing.
+    const fn is_once(&self, was_refused: bool) -> bool {
+        match self {
+            Ask::Time(_) | Ask::Needs => true,
+            Ask::Bring(..) | Ask::Take(..) | Ask::Pay(_) => !was_refused,
+            _ => false,
+        }
     }
 }
 

@@ -34,6 +34,8 @@ struct Balance<'a> {
     amount: Option<&'a str>,
     side: Option<&'a str>,
     date: Option<&'a str>,
+    /// Whether money the bank would lend is counted in.
+    lent: bool,
 }
 
 /// Fills `place`, which nothing may have filled before.
@@ -53,6 +55,10 @@ impl<'a> Balance<'a> {
             ["Amt"] => &mut self.amount,
             ["CdtDbtInd"] => &mut self.side,
             ["Dt", "Dt" | "DtTm"] => &mut self.date,
+            ["CdtLine", "Incl"] => {
+                self.lent |= !matches!(plain(text)?, "false" | "0");
+                return Ok(());
+            }
             _ => return Ok(()),
         };
         once(place, plain(text)?)
@@ -68,6 +74,11 @@ impl<'a> Balance<'a> {
         // The closing balance of a page and not of the day.
         if self.part == Some("INTM") {
             return Err(PAGED);
+        }
+        if self.lent {
+            return Err(
+                "a closing balance with a credit line in it, which is not the client's money",
+            );
         }
         let sign = match self.side {
             Some("CRDT") => 1,

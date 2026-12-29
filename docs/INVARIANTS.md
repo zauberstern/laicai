@@ -1521,7 +1521,9 @@ entries the log has.
 **C8. Closing out a party touches only what it owes and is owed.** Between
 it and each other party the smaller of the two sums is set off, which leaves
 each pair owing one way at most, and no debt between two others changes. It
-is proposed, proved, approved and booked as any clearing is.
+is proposed, proved, approved and booked as any clearing is. In a party's
+statement of a close-out, what it is worth before and after counts only the
+debts between it and the party that is closed out.
 `gate`: `closing_out_a_party_sets_off_what_two_owe_each_other_and_touches_nobody_else`,
 `after_a_close_out_each_pair_owes_one_way` ·
 `laicai`: `a_party_that_fails_is_closed_out_against_each_of_the_others`
@@ -1580,8 +1582,9 @@ what it said is held for another reason, such as a time that has not come.
 **H6. The journal is the house.** A run that died at any byte goes on where
 it stopped. The same lines write the same journal. The file of orders that was
 done last does nothing when it is given again: the house goes on after the
-last line it wrote down as done. If other orders came since, and some of the
-lines would do more if done twice, it asks instead. A payment given again under its key is one
+last line it wrote down as done. If other orders came since, and one of the
+lines may do more a second time because it has no key or was refused, it asks
+instead. A payment given again under its key is one
 payment, whatever file it is in. A book that does not hold this house is
 refused untouched.
 `gate`: `a_crash_at_any_byte_leaves_a_house_that_can_go_on`,
@@ -1591,6 +1594,8 @@ refused untouched.
 `a_journal_cut_anywhere_goes_on_when_the_file_is_given_again`,
 `a_file_of_orders_given_again_does_nothing_again`,
 `a_file_given_again_after_other_orders_is_asked_about`,
+`an_order_that_was_refused_is_not_done_later_unasked`,
+`a_file_done_over_that_breaks_off_goes_on_where_it_broke_off`,
 `orders_through_a_pipe_are_all_done`,
 `a_file_with_a_mistake_in_it_goes_on_from_there_once_it_is_mended`,
 `a_journal_is_one_houses_and_stays_untouched_by_another`

@@ -629,6 +629,11 @@ mod tests {
                 "<Stmt><StmtPgntn><PgNb>1</PgNb><LastPgInd>false</LastPgInd></StmtPgntn>",
                 "several pages",
             ),
+            (
+                "CLBD</Cd></CdOrPrtry></Tp>",
+                "CLBD</Cd></CdOrPrtry></Tp><CdtLine><Incl>true</Incl><Amt Ccy=\"EUR\">9</Amt></CdtLine>",
+                "a credit line in it",
+            ),
             (">OPBD<", ">CLBD<", "twice"),
             (
                 "<Document",

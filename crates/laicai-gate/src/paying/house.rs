@@ -737,8 +737,20 @@ impl House {
     fn latest(book: &Book, name: Name) -> Option<(u16, Transfer)> {
         let of = |version| book.transfer(id_of(kind::PAYMENT, version, name));
         let mut latest = (0u16, of(0)?);
-        while let Some(next) = latest.0.checked_add(1).and_then(|v| Some((v, of(v)?))) {
-            latest = next;
+        // None is left out between the first and the latest. In steps that
+        // grow and then shrink it is found in few, however often a priority
+        // was changed.
+        let (mut step, mut grows) = (1u16, true);
+        while step > 0 {
+            match latest.0.checked_add(step).and_then(|v| Some((v, of(v)?))) {
+                Some(next) => latest = next,
+                None => grows = false,
+            }
+            step = if grows {
+                step.saturating_mul(2)
+            } else {
+                step / 2
+            };
         }
         Some(latest)
     }
@@ -1195,7 +1207,8 @@ impl House {
 
     /// Writes down that everything up to an order is done, by whatever number
     /// its giver knows it by. An order that has no key can only be given
-    /// once: said again tomorrow it may do something else.
+    /// once: said again tomorrow it may do something else. So may one that
+    /// was refused, and `once` is whether this one cannot.
     ///
     /// # Errors
     ///
@@ -1204,21 +1217,23 @@ impl House {
         &self,
         books: &mut DurableBook<S>,
         order: u128,
+        once: bool,
     ) -> Result<(), Failed> {
         let place = Place {
             party: self.parties.first().copied().unwrap_or(0),
             asset: self.assets.first().copied().unwrap_or(Ledger(0)),
         };
         let id = own_id(books.book().clock(), 0);
-        let noted = self.noted(id, place, code::ANSWERED, said(None), order);
+        let noted = self.noted(id, place, code::ANSWERED, said(once.then_some(0)), order);
         House::submit(books, vec![noted])
     }
 
-    /// Every order that was written down as done, from the first.
-    pub fn all_answered(book: &Book) -> impl Iterator<Item = u128> {
+    /// Every order that was written down as done, from the first, and whether
+    /// it does nothing more if it is given again.
+    pub fn all_answered(book: &Book) -> impl Iterator<Item = (u128, bool)> {
         let all = book.postings().filter_map(|p| book.transfer(p.transfer));
         all.filter(|t| t.code == code::ANSWERED)
-            .map(|t| t.user_data)
+            .map(|t| (t.user_data, heard(t.amount).is_some()))
     }
 
     /// Tells the house the time, in seconds since 1970. It goes through

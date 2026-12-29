@@ -133,7 +133,8 @@ usage:
                --close-out sets off only what one party and each other owe each other
   laicai pay --house <file> --journal <path> [--orders <file> [--from <line>]] [--show] [--figures [--on <yyyy-mm-dd>]]
                [--statements <file>]
-               orders are read one JSON object to a line, from the file or from standard input.
+               orders are read one JSON object to a line, from the file or from standard input; with
+               --show, --figures or --statements only from a file.
                --statements writes, for every party, a signed proof that its balance is in the total
   laicai pay --house <file> --plan <orders>   how a day of payments goes with less money and with more
   laicai verify-balance <statement> --notary <hex public key>

@@ -203,6 +203,41 @@ fn a_file_given_again_after_other_orders_is_asked_about() {
     assert_eq!(has(&show(&dir), 1, "EUR"), "100.00");
 }
 
+#[test]
+fn an_order_that_was_refused_is_not_done_later_unasked() {
+    let dir = room("refused");
+    let take = r#"{"time": "2026-12-23 09:00"}
+{"take": {"party": 1, "key": 1, "asset": "EUR", "amount": "5.00"}}"#;
+    let bring = r#"{"bring": {"party": 1, "key": 1, "asset": "EUR", "amount": "5.00"}}"#;
+    assert!(pay(&dir, take)[1]["refused"].is_string());
+    pay(&dir, bring);
+    let (answers, failed) = pay_in(HOUSE, &dir, take, &[]);
+    assert!(failed.unwrap().contains("--from 3"));
+    assert_eq!(answers, Vec::<Value>::new());
+    assert_eq!(has(&show(&dir), 1, "EUR"), "5.00");
+}
+
+/// The lines after it were done once too, but before those that were done
+/// over, so they are still to come.
+#[test]
+fn a_file_done_over_that_breaks_off_goes_on_where_it_broke_off() {
+    let dir = room("over");
+    let limit = |amount: &str| {
+        format!(r#"{{"limit": {{"party": 1, "to": 2, "asset": "EUR", "amount": "{amount}"}}}}"#)
+    };
+    let nine = r#"{"time": "2026-12-23 09:00"}"#;
+    let file = [nine, &limit("10.00"), &limit("20.00")].join("\n");
+    pay(&dir, &file);
+    pay(&dir, &limit("99.00"));
+    // It breaks off at a third line that cannot be read.
+    let broken = [nine, &limit("10.00"), "{"].join("\n");
+    let (answers, failed) = pay_in(HOUSE, &dir, &broken, &["--from", "1"]);
+    assert_eq!((answers.len(), failed.is_some()), (2, true));
+    let answers = pay(&dir, &file);
+    let again: Vec<bool> = answers.iter().map(|a| a["again"] == true).collect();
+    assert_eq!(again, [true, true, false]);
+}
+
 #[cfg(unix)]
 #[test]
 fn orders_through_a_pipe_are_all_done() {

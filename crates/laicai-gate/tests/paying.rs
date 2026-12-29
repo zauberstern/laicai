@@ -864,3 +864,21 @@ fn days_that_pass_at_once_each_have_their_limit() {
     desk.time(at(540 + 3 * 1440)).unwrap();
     assert_eq!(desk.has(2), 40);
 }
+
+/// The latest of many changes is found without going through all of them.
+#[test]
+fn a_priority_changed_any_number_of_times_is_the_last_one() {
+    let mut desk = Desk::open(2);
+    desk.pay(&eur(1, 1, 2, 100));
+    for n in 0..70u8 {
+        let to = n % 9;
+        let done = desk.house.change(&mut desk.books, name(1, 1), to);
+        done.unwrap().unwrap();
+        let waiting: Vec<u8> = desk.house.all_waiting().map(|w| w.order.priority).collect();
+        assert_eq!(waiting, [to]);
+        assert_eq!(desk.standing(1, 1), Some(Waiting));
+    }
+    let done = desk.house.cancel(&mut desk.books, name(1, 1)).unwrap();
+    assert!(done.is_ok());
+    assert_eq!(desk.standing(1, 1), Some(Cancelled));
+}

@@ -241,11 +241,11 @@ read, give the same file again: the house knows how far it came in it, answers
 `"again": true` for the lines that are done and goes on after them. So add
 orders at the end or put them in a new file; a line that is done and then
 changed is a new order, and so is all that comes after it. If something else
-was done since and the lines have a `close`, a `limit` or another order
-without a key, the house does not guess: it stops, and you say `--from 1` to
-do them again or `--from <line>` to go on. Standard input and pipes are
-always read from the first line, so start there with the first order that had
-no answer. If the run broke off between an order and its answer, that one
+was done since and one of the lines may do more a second time, because it has
+no key, as `close` and `limit`, or because it was refused then, the house does
+not guess: it stops, and you say `--from 1` to do them again or
+`--from <line>` to go on. Standard input and pipes are always read from the
+first line, so start there with the first order that had no answer. If the run broke off between an order and its answer, that one
 line is given twice, and is answered as such: a `close` then says that the
 day is closed. A payment, `bring` or `take` that went
 through under a key never does so twice. Amounts are text.
@@ -267,7 +267,8 @@ settled and when, how long it waited, and how much money it took beside the
 least and the most it could have. `--plan <orders>` runs a day's payments with
 less money and with more and says how each goes, and writes no journal. It
 asks about money only: `till` is ignored there, and both halves of a trade
-count from when the second is due.
+count from when the second is due. With `--show`, `--figures` or
+`--statements`, orders come only from a file and not from standard input.
 
 `--statements <file>` writes, for every party and asset, a signed proof that
 its balance is in the house's total. Give each party its own line. They
