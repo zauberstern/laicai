@@ -43,8 +43,9 @@ Systems in use do some of both.
 9. **How far the house came in a file is in the book.** `close`, `limit` and
    the like have no key, and done twice they do something else than done
    once. So each order is followed by a mark: a digest of it and all before
-   it. A file that begins with the lines that lead to the last mark goes on
-   after them. If the marks of its lines are older ones, somebody has to say
+   it, and whether it may do more a second time. One without a key is marked
+   before it is done as well. A file goes on after the line of the last mark.
+   If any other line of it has a mark and may do more, somebody has to say
    what is meant.
 
 ## What it costs
@@ -56,6 +57,10 @@ Systems in use do some of both.
   with a party added. Its journal is untouched and opens with the old file.
 - A payment at the head of a line holds up those behind it with the same
   payer. The payer can change its priority.
+- An order that might set something free is answered after a look at all the
+  payments that hang together with it. Usually that is few. With 16,000
+  waiting behind one limit, whose payer has the money, it came to 0.8 ms an
+  order.
 - Every line is flushed to the disk by itself, and so is its mark. The next step would be to
   share a flush, as `serve` does.
 - With the least money that is enough, most of the value settles late in

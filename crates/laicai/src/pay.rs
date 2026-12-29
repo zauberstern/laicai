@@ -17,7 +17,7 @@ use laicai_core::{CellId, Digest, Domain};
 use laicai_wire::paying::clock::{SECOND, date_of, midnight, written};
 use laicai_wire::paying::day::{Figures, Unplanned, figures, plan};
 use laicai_wire::paying::house::{
-    Effects, Failed, House, Name, Needs, Order, Place, Refusal, Standing, Sum, Waiting,
+    Effects, Failed, House, Mark, Name, Needs, Order, Place, Refusal, Standing, Sum, Waiting,
 };
 use laicai_wire::paying::{amount, amount_text, asset, asset_name, check_statement, statements};
 use serde_json::{Map, Value, json};
@@ -114,14 +114,27 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             let failed = |e: String| format!("line {at}: {e}");
             let ask = Ask::parse(&line, &charter).map_err(failed)?;
             let broke = |e: Failed| failed(format!("{journal}: {e}"));
+            // Without a key, it may do something else a second time. Should
+            // this run end before it is marked as done, that is known.
+            let order = short(so_far);
+            if ask.has_no_key() {
+                let Desk { house, books } = &mut desk;
+                house.mark(books, order, Mark::Begun).map_err(broke)?;
+            }
             let answer = desk.answer(&ask).map_err(broke)?;
+            say(&answer)?;
+            // Marked when somebody has the answer, or it would be lost.
+            let was_refused = answer.get("refused").is_some();
+            let mark = if ask.has_no_key() || (was_refused && !matches!(ask, Ask::Time(_))) {
+                Mark::Done
+            } else {
+                Mark::DoneOnce
+            };
             // Asking changes nothing and may be done as often as one likes.
             if !matches!(ask, Ask::Needs) {
-                let once = ask.is_once(answer.get("refused").is_some());
                 let Desk { house, books } = &mut desk;
-                house.answered(books, short(so_far), once).map_err(broke)?;
+                house.mark(books, order, mark).map_err(broke)?;
             }
-            say(&answer)?;
         }
     }
     let (house, book) = (&desk.house, desk.books.book());
@@ -161,40 +174,64 @@ fn short(orders: Digest) -> u128 {
 }
 
 /// Up to which line the file at `path` is done, by the marks in the book: it
-/// has the same lines, from the first, up to that one. If something else was
-/// done after them, nobody can tell whether they are meant again.
+/// has the same lines, from the first, up to that one. Where that cannot be
+/// known and matters, it is an error that says what to say.
 fn done_before(path: &str, book: &Book) -> Result<usize, String> {
     let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
-    let marks: BTreeMap<u128, bool> = House::all_answered(book).collect();
-    let last = House::all_answered(book).last();
-    let (mut so_far, mut done) = (Digest::ZERO, 0);
-    // Whether a line up to the last that is done may do more a second time.
-    let mut twice = false;
+    let mut marks: BTreeMap<u128, Mark> = BTreeMap::new();
+    let mut last = None;
+    for (order, mark) in House::marks(book) {
+        let most = marks.entry(order).or_insert(mark);
+        *most = mark.max(*most);
+        last = Some((order, mark));
+    }
+    // The last line with a mark; whether one up to there may do more a second
+    // time; and the line of the very last mark, with whether any after it may.
+    let (mut done, mut twice) = (0, false);
+    let mut here: Option<(usize, bool)> = None;
+    let mut so_far = Digest::ZERO;
     for (at, line) in (1..).zip(BufReader::new(file).lines()) {
         let line = line.map_err(|e| format!("{path}: {e}"))?;
         if line.trim().is_empty() {
             continue;
         }
         so_far = after(so_far, &line);
-        let mark = short(so_far);
-        // Lines after it may have been done too, but then this was done
-        // again since, and they were not.
-        if last.is_some_and(|(last, _)| last == mark) {
-            return Ok(at);
-        }
-        if let Some(once) = marks.get(&mark) {
-            done = at;
-            twice |= !once;
+        let order = short(so_far);
+        let Some(mark) = marks.get(&order) else {
+            continue;
+        };
+        let more = *mark != Mark::DoneOnce;
+        (done, twice) = (at, twice || more);
+        match (&mut here, last) {
+            (Some((_, after)), _) => *after |= more,
+            (None, Some((order_of_last, mark))) if order_of_last == order => {
+                // One that was only begun is given again.
+                let done = if mark == Mark::Begun { at - 1 } else { at };
+                here = Some((done, false));
+            }
+            _ => {}
         }
     }
-    if twice {
-        return Err(format!(
-            "{path}: lines 1 to {done} were done before, and other orders after them. To go on \
-             behind them say --from {}, to do them again say --from 1",
-            done + 1
-        ));
+    match here {
+        // The last thing done is in this file, and nothing after it was done
+        // earlier that would do more now.
+        Some((line, false)) => Ok(line),
+        None if !twice => Ok(0),
+        // It broke off when it was done over, or another file that begins
+        // the same came after it. Or something else did.
+        _ => {
+            let on = |line: usize| format!("--from {} to go on behind line {line}", line + 1);
+            let here = here.filter(|(line, _)| *line > 0);
+            let behind = here.map_or_else(String::new, |(line, _)| {
+                format!(", {} which was the last to be done", on(line))
+            });
+            Err(format!(
+                "{path}: lines 1 to {done} were done before, and other orders since. Say {}{behind}, \
+                 or --from 1 to do all of them again",
+                on(done)
+            ))
+        }
     }
-    Ok(0)
 }
 
 /// `laicai verify-balance`: a party's own check of its statement.
@@ -296,15 +333,13 @@ enum Ask {
 }
 
 impl Ask {
-    /// Whether it does nothing more if it is given again. What has a key
-    /// happens once, but if it was refused it may still happen. A time does
-    /// not come back, and a question changes nothing.
-    const fn is_once(&self, was_refused: bool) -> bool {
-        match self {
-            Ask::Time(_) | Ask::Needs => true,
-            Ask::Bring(..) | Ask::Take(..) | Ask::Pay(_) => !was_refused,
-            _ => false,
-        }
+    /// Whether nothing but its place says that it was given before. A time
+    /// does not come back, and a question changes nothing.
+    const fn has_no_key(&self) -> bool {
+        !matches!(
+            self,
+            Ask::Time(_) | Ask::Needs | Ask::Bring(..) | Ask::Take(..) | Ask::Pay(_)
+        )
     }
 }
 

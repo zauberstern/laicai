@@ -1595,7 +1595,10 @@ refused untouched.
 `a_file_of_orders_given_again_does_nothing_again`,
 `a_file_given_again_after_other_orders_is_asked_about`,
 `an_order_that_was_refused_is_not_done_later_unasked`,
-`a_file_done_over_that_breaks_off_goes_on_where_it_broke_off`,
+`a_file_done_over_that_breaks_off_is_asked_about`,
+`a_file_that_begins_like_the_last_one_is_not_taken_for_it`,
+`a_file_that_a_crash_broke_off_is_asked_about_after_other_orders`,
+`an_answer_nobody_heard_is_given_again`,
 `orders_through_a_pipe_are_all_done`,
 `a_file_with_a_mistake_in_it_goes_on_from_there_once_it_is_mended`,
 `a_journal_is_one_houses_and_stays_untouched_by_another`

@@ -182,9 +182,14 @@ pub(super) fn read(text: &str, file: &mut File) -> Result<(), Unread> {
     }
 }
 
-/// The names below the document's, or none outside it.
+/// The names below the document's, or none outside it: beside it stand other
+/// elements at the same depth.
 fn below<'p, 'a>(path: &'p [&'a str], above: Option<usize>) -> &'p [&'a str] {
-    above.and_then(|above| path.get(above..)).unwrap_or(&[])
+    let inside = above.and_then(|above| path.split_at_checked(above));
+    match inside {
+        Some(([.., "Document"], below)) => below,
+        _ => &[],
+    }
 }
 
 /// A value that stands in the file as it is meant.

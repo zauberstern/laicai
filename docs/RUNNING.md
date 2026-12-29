@@ -245,7 +245,8 @@ was done since and one of the lines may do more a second time, because it has
 no key, as `close` and `limit`, or because it was refused then, the house does
 not guess: it stops, and you say `--from 1` to do them again or
 `--from <line>` to go on. Standard input and pipes are always read from the
-first line, so start there with the first order that had no answer. If the run broke off between an order and its answer, that one
+first line, so start there with the first order that had no answer; the
+house does not recognise a file that went in that way in parts. If the run broke off between an order and its answer, that one
 line is given twice, and is answered as such: a `close` then says that the
 day is closed. A payment, `bring` or `take` that went
 through under a key never does so twice. Amounts are text.

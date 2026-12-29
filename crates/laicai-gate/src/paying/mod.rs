@@ -11,6 +11,6 @@ pub mod house;
 pub mod release;
 
 pub use house::{
-    Answer, Broken, Effects, Failed, House, Name, Needs, Order, Place, Refusal, Standing, Sum,
-    Waiting,
+    Answer, Broken, Effects, Failed, House, Mark, Name, Needs, Order, Place, Refusal, Standing,
+    Sum, Waiting,
 };

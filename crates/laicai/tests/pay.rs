@@ -217,25 +217,95 @@ fn an_order_that_was_refused_is_not_done_later_unasked() {
     assert_eq!(has(&show(&dir), 1, "EUR"), "5.00");
 }
 
+const NINE: &str = r#"{"time": "2026-12-23 09:00"}"#;
+
+fn limit(amount: &str) -> String {
+    format!(r#"{{"limit": {{"party": 1, "to": 2, "asset": "EUR", "amount": "{amount}"}}}}"#)
+}
+
 /// The lines after it were done once too, but before those that were done
-/// over, so they are still to come.
+/// over. Nobody but the giver knows whether they are still to come.
 #[test]
-fn a_file_done_over_that_breaks_off_goes_on_where_it_broke_off() {
+fn a_file_done_over_that_breaks_off_is_asked_about() {
     let dir = room("over");
-    let limit = |amount: &str| {
-        format!(r#"{{"limit": {{"party": 1, "to": 2, "asset": "EUR", "amount": "{amount}"}}}}"#)
-    };
-    let nine = r#"{"time": "2026-12-23 09:00"}"#;
-    let file = [nine, &limit("10.00"), &limit("20.00")].join("\n");
+    let file = [NINE, &limit("10.00"), &limit("20.00")].join("\n");
     pay(&dir, &file);
     pay(&dir, &limit("99.00"));
     // It breaks off at a third line that cannot be read.
-    let broken = [nine, &limit("10.00"), "{"].join("\n");
+    let broken = [NINE, &limit("10.00"), "{"].join("\n");
     let (answers, failed) = pay_in(HOUSE, &dir, &broken, &["--from", "1"]);
     assert_eq!((answers.len(), failed.is_some()), (2, true));
-    let answers = pay(&dir, &file);
-    let again: Vec<bool> = answers.iter().map(|a| a["again"] == true).collect();
-    assert_eq!(again, [true, true, false]);
+    let (_, failed) = pay_in(HOUSE, &dir, &file, &[]);
+    assert!(failed.unwrap().contains("--from 3 to go on behind line 2"));
+}
+
+/// Files often begin with the same line. The last one done says nothing of
+/// how far another came.
+#[test]
+fn a_file_that_begins_like_the_last_one_is_not_taken_for_it() {
+    let dir = room("begins");
+    let first = [NINE, &limit("900.00"), r#"{"close": true}"#].join("\n");
+    pay(&dir, &first);
+    pay(
+        &dir,
+        &format!("{}\n{}", NINE.replace("23", "24"), limit("10.00")),
+    );
+    pay(&dir, &format!("{NINE}\n{}", r#"{"needs": true}"#));
+    let before = show(&dir);
+    let (answers, failed) = pay_in(HOUSE, &dir, &first, &[]);
+    assert!(failed.unwrap().contains("--from 4 to go on behind line 3"));
+    assert_eq!((answers, show(&dir)), (vec![], before));
+}
+
+/// Cut off anywhere, then something else, then the file again: a limit that
+/// may have been set is never put back unasked.
+#[test]
+fn a_file_that_a_crash_broke_off_is_asked_about_after_other_orders() {
+    let whole = room("torn-whole");
+    let file = [NINE, &limit("900.00")].join("\n");
+    pay(&whole, &file);
+    let bytes = std::fs::read(whole.join("journal")).unwrap();
+    let end = bytes.iter().rposition(|b| *b != 0).unwrap() + 1;
+    let dir = room("torn");
+    let mut asked = 0;
+    for cut in (0..end).step_by(7).chain([end - 1]) {
+        std::fs::write(dir.join("journal"), &bytes[..cut]).unwrap();
+        // Whether the limit is in what is left.
+        let limited = std::fs::read(dir.join("journal")).unwrap();
+        let (books, _) =
+            laicai_book::DurableBook::open(laicai_book::MemStorage { bytes: limited }).unwrap();
+        let set = books.book().postings().any(|p| {
+            let t = books.book().transfer(p.transfer);
+            t.is_some_and(|t| t.amount == 90_002)
+        });
+        pay(&dir, &limit("10.00"));
+        let (_, failed) = pay_in(HOUSE, &dir, &file, &[]);
+        assert!(failed.is_some() || !set, "cut at {cut}");
+        asked += u32::from(failed.is_some());
+    }
+    assert!(asked > 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_answer_nobody_heard_is_given_again() {
+    let dir = room("unheard");
+    let file = dir.join("orders");
+    let take = r#"{"take": {"party": 1, "key": 1, "asset": "EUR", "amount": "5.00"}}"#;
+    std::fs::write(&file, take).unwrap();
+    let (reads, writes) = std::io::pipe().unwrap();
+    drop(reads);
+    let ran = Process::new(env!("CARGO_BIN_EXE_laicai"))
+        .args(["pay", "--house", HOUSE, "--orders"])
+        .arg(&file)
+        .arg("--journal")
+        .arg(dir.join("journal"))
+        .stdout(writes)
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(!ran.success());
+    assert!(pay(&dir, take)[0]["refused"].is_string());
 }
 
 #[cfg(unix)]

@@ -688,6 +688,14 @@ mod tests {
         assert!(read(&laden).unwrap_err().contains("not a statement"));
         assert!(read(&laden.replace(" a64=\"1\"", "")).is_ok());
         assert!(read(&two).unwrap_err().contains("more than one statement"));
+        // Beside the document stands what somebody drafted.
+        let (head, inner) = ISO.split_once("<BkToCstmrStmt>").unwrap();
+        let (declared, opens) = head.split_once("<Document").unwrap();
+        let (inner, _) = inner.split_once("</Document>").unwrap();
+        let beside = format!(
+            "{declared}<Msg><Document{opens}</Document><Draft><BkToCstmrStmt>{inner}</Draft></Msg>"
+        );
+        assert!(read(&beside).unwrap_err().contains("not a statement"));
         let days = ISO.replacen(closing, &format!("{closing}</Cd></CdOrPrtry></Tp><Amt Ccy=\"USD\">1</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-22</Dt></Dt></Bal>{closing}"), 1);
         assert!(
             read(&days).unwrap_err().contains("different days"),

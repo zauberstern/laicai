@@ -75,7 +75,7 @@ pub mod code {
     pub const SUSPENDED: u16 = 76;
     /// A transfer: a day is closed.
     pub const CLOSED: u16 = 77;
-    /// A transfer: which order was the last to be done, by its digest.
+    /// A transfer: where an order is, by its digest.
     pub const ANSWERED: u16 = 78;
 }
 
@@ -1205,35 +1205,43 @@ impl House {
             .with_user_data(about)
     }
 
-    /// Writes down that everything up to an order is done, by whatever number
-    /// its giver knows it by. An order that has no key can only be given
-    /// once: said again tomorrow it may do something else. So may one that
-    /// was refused, and `once` is whether this one cannot.
+    /// Writes down where an order is, by whatever number its giver knows it
+    /// and all before it by.
     ///
     /// # Errors
     ///
     /// The house has failed and must not go on.
-    pub fn answered<S: Storage>(
+    pub fn mark<S: Storage>(
         &self,
         books: &mut DurableBook<S>,
         order: u128,
-        once: bool,
+        mark: Mark,
     ) -> Result<(), Failed> {
         let place = Place {
             party: self.parties.first().copied().unwrap_or(0),
             asset: self.assets.first().copied().unwrap_or(Ledger(0)),
         };
         let id = own_id(books.book().clock(), 0);
-        let noted = self.noted(id, place, code::ANSWERED, said(once.then_some(0)), order);
+        let amount = match mark {
+            Mark::Begun => 1,
+            Mark::Done => 2,
+            Mark::DoneOnce => 3,
+        };
+        let noted = self.noted(id, place, code::ANSWERED, amount, order);
         House::submit(books, vec![noted])
     }
 
-    /// Every order that was written down as done, from the first, and whether
-    /// it does nothing more if it is given again.
-    pub fn all_answered(book: &Book) -> impl Iterator<Item = (u128, bool)> {
+    /// Everything [`House::mark`] wrote down, from the first.
+    pub fn marks(book: &Book) -> impl Iterator<Item = (u128, Mark)> {
         let all = book.postings().filter_map(|p| book.transfer(p.transfer));
-        all.filter(|t| t.code == code::ANSWERED)
-            .map(|t| (t.user_data, heard(t.amount).is_some()))
+        all.filter(|t| t.code == code::ANSWERED).map(|t| {
+            let mark = match t.amount {
+                3 => Mark::DoneOnce,
+                2 => Mark::Done,
+                _ => Mark::Begun,
+            };
+            (t.user_data, mark)
+        })
     }
 
     /// Tells the house the time, in seconds since 1970. It goes through
@@ -1766,6 +1774,18 @@ impl House {
         all.stirred.clear();
         all
     }
+}
+
+/// Where an order is that somebody may give again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Mark {
+    /// It is done, and does nothing if it is given again.
+    DoneOnce,
+    /// It is done, and may do something again.
+    Done,
+    /// It is about to be done, and may do something again. If nothing comes
+    /// after this, nobody knows whether it was.
+    Begun,
 }
 
 /// What everybody still has to bring.
