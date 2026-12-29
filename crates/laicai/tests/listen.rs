@@ -507,32 +507,38 @@ fn answer(from: &mut impl BufRead) -> bool {
 }
 
 #[test]
-fn an_agent_with_too_much_at_once_is_told_so() {
+fn an_agent_with_too_much_at_once_waits_and_does_not_fill_the_room() {
     let server = start(&[]);
-    let (adler, brandt) = (
-        token("1", "nav,custody,exposure,private_assets,overview"),
-        token("2", "nav"),
-    );
+    let tools = "nav,custody,exposure,private_assets,overview";
+    let (adler, brandt) = (token("1", tools), token("2", "nav"));
     let page = post(Some(&adler), &call(1, "overview", &json!({}))).repeat(4);
-    let crowd: Vec<TcpStream> = (0..450)
-        .map(|_| {
+    let all_ask = |n: usize| -> Vec<TcpStream> {
+        let ask = |_| {
             let mut stream = TcpStream::connect(&server.address).unwrap();
             stream.write_all(page.as_bytes()).unwrap();
             stream
-        })
-        .collect();
-    assert_eq!(newcomer(&server, &brandt), "200");
-    let mut told = Vec::new();
-    for mut stream in crowd {
+        };
+        (0..n).map(ask).collect()
+    };
+    // As long as there is room, all of it is answered and none refused.
+    for mut stream in all_ask(450) {
         stream.shutdown(std::net::Shutdown::Write).unwrap();
         let mut heard = String::new();
         stream.read_to_string(&mut heard).unwrap();
-        told.extend(responses(&heard).into_iter().map(|(status, _)| status));
+        let told: Vec<u16> = responses(&heard)
+            .iter()
+            .map(|(status, _)| *status)
+            .collect();
+        assert_eq!(told, [200; 4]);
     }
-    assert_eq!(told.len(), 4 * 450, "everybody hears something");
-    let (busy, answered): (Vec<_>, _) = told.into_iter().partition(|s| *s == 429);
-    assert!(answered.iter().all(|status| *status == 200));
-    assert!(!busy.is_empty() && answered.len() >= 256, "{}", busy.len());
+
+    // With every seat taken by one agent that has something to ask on each,
+    // half of them are outside, and make room for somebody else.
+    let crowd = all_ask(512);
+    for _ in 0..20 {
+        assert_eq!(newcomer(&server, &brandt), "200");
+    }
+    drop(crowd);
 }
 
 #[cfg(unix)]

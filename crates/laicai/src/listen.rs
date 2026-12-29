@@ -3,9 +3,9 @@
 //! Connections are cheap threads that read and write; they hold no state
 //! worth protecting. Every request crosses to the one thread that owns the
 //! books, which has each answer on disk before it leaves. Agents take turns
-//! there ([`crate::queue`]), however many requests one of them has. One
-//! with too many at once is told so, with a 429, instead of filling the
-//! room.
+//! there ([`crate::queue`]), however many requests one of them has. What
+//! one has beyond half the connections waits outside, and is refused with a
+//! 429 if that takes long.
 //!
 //! The disk is the slow part: a sync takes milliseconds and an answer
 //! takes microseconds. So the books thread answers whatever is already
@@ -53,7 +53,7 @@ use laicai_wire::reply::{Receipts, Sealed};
 use laicai_wire::wait::{Wait, Watchers};
 use laicai_wire::{Host, Standing, Taken};
 
-use crate::queue::{Crowd, Queue};
+use crate::queue::{Crowd, Place, Queue};
 use crate::servers::Lines;
 use crate::sso::{Door, Front};
 use serde_json::{Value, json};
@@ -64,6 +64,9 @@ const MAX_CONNECTIONS: usize = 512;
 /// Requests one agent may have in the server at once. Half the connections:
 /// no agent can take them all with work.
 const MOST_AT_ONCE: usize = MAX_CONNECTIONS / 2;
+/// How long the next one waits for a place before it is refused. Refused at
+/// once it would only be back at once.
+const PATIENCE: Duration = Duration::from_secs(5);
 /// Answers that may share one sync. It bounds how long the first of them
 /// waits for the last.
 const BATCH: usize = 256;
@@ -779,6 +782,17 @@ impl Shown<'_> {
         Ok(who)
     }
 
+    /// A place among the requests of `holder` in the server. One that has to
+    /// wait for it is nothing the server is at work on, and gives up its
+    /// seat like anybody who waits: nothing has been done yet.
+    fn place<'a>(&self, crowd: &'a Crowd, holder: Digest) -> Option<Place<'a>> {
+        crowd.join(holder, MOST_AT_ONCE).or_else(|| {
+            self.room.at_work(self.number, false);
+            let place = crowd.wait(holder, MOST_AT_ONCE, PATIENCE)?;
+            self.room.at_work(self.number, true).then_some(place)
+        })
+    }
+
     /// Whether whoever sent the head of `request` may go on to the body: it
     /// goes somewhere bodies go, and with a good token.
     fn may_send_a_body(&mut self, request: &Request<'_>, door: &Door) -> bool {
@@ -897,7 +911,7 @@ fn call(
         }
     };
     let holder = who.holder();
-    let Some(_place) = doors.crowd.join(holder, MOST_AT_ONCE) else {
+    let Some(_place) = shown.place(doors.crowd, holder) else {
         doors.seen.lock().turned_away();
         return plain(request, out, 429, "too many requests at once\n");
     };
@@ -983,7 +997,7 @@ fn review(
         }
     };
     let holder = who.holder();
-    let Some(_place) = doors.crowd.join(holder, MOST_AT_ONCE) else {
+    let Some(_place) = shown.place(doors.crowd, holder) else {
         doors.seen.lock().turned_away();
         return plain(request, out, 429, "too many requests at once\n");
     };

@@ -8,7 +8,8 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use laicai_core::Digest;
 use laicai_wire::wait::Wait;
@@ -119,7 +120,15 @@ impl<T> Queue<T> {
 /// How many requests each agent has in the server at the moment.
 #[derive(Debug, Default)]
 pub(crate) struct Crowd {
-    of: Mutex<BTreeMap<Digest, usize>>,
+    of: Mutex<BTreeMap<Digest, Mine>>,
+}
+
+#[derive(Debug, Default)]
+struct Mine {
+    inside: usize,
+    /// Who waits for a place. The last one out forgets the agent.
+    outside: usize,
+    left: Arc<Condvar>,
 }
 
 /// A place in the [`Crowd`], given up when dropped.
@@ -130,18 +139,45 @@ pub(crate) struct Place<'a> {
 }
 
 impl Crowd {
-    fn lock(&self) -> MutexGuard<'_, BTreeMap<Digest, usize>> {
+    fn lock(&self) -> MutexGuard<'_, BTreeMap<Digest, Mine>> {
         self.of.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// One more request of `who`, unless they have `most` already.
+    /// A place for one more request of `who`, if they have fewer than `most`.
     pub(crate) fn join(&self, who: Digest, most: usize) -> Option<Place<'_>> {
         let mut of = self.lock();
-        let mine = of.entry(who).or_insert(0);
-        (*mine < most).then(|| {
-            *mine += 1;
+        let mine = of.entry(who).or_default();
+        // Whoever has waited goes first, or nearly: they are being woken.
+        (mine.inside < most).then(|| {
+            mine.inside += 1;
             Place { crowd: self, who }
         })
+    }
+
+    /// [`Self::join`], waiting for a place if there is none.
+    pub(crate) fn wait(&self, who: Digest, most: usize, patience: Duration) -> Option<Place<'_>> {
+        let mut of = self.lock();
+        let mine = of.entry(who).or_default();
+        mine.outside += 1;
+        let left = Arc::clone(&mine.left);
+        let full = |of: &mut BTreeMap<Digest, Mine>| of.entry(who).or_default().inside >= most;
+        let (mut of, _) = left
+            .wait_timeout_while(of, patience, full)
+            .unwrap_or_else(PoisonError::into_inner);
+        let mine = of.entry(who).or_default();
+        mine.outside -= 1;
+        let place = (mine.inside < most).then(|| {
+            mine.inside += 1;
+            Place { crowd: self, who }
+        });
+        Crowd::forget(&mut of, who);
+        place
+    }
+
+    fn forget(of: &mut BTreeMap<Digest, Mine>, who: Digest) {
+        if (of.get(&who)).is_some_and(|mine| mine.inside == 0 && mine.outside == 0) {
+            of.remove(&who);
+        }
     }
 }
 
@@ -149,11 +185,12 @@ impl Drop for Place<'_> {
     fn drop(&mut self) {
         let mut of = self.crowd.lock();
         if let Some(mine) = of.get_mut(&self.who) {
-            *mine -= 1;
-            if *mine == 0 {
-                of.remove(&self.who);
+            mine.inside -= 1;
+            if mine.outside > 0 {
+                mine.left.notify_one();
             }
         }
+        Crowd::forget(&mut of, self.who);
     }
 }
 
@@ -205,7 +242,7 @@ mod tests {
             }
             queue.push(A, 1);
             // The three may not be done; they are before the scope is.
-            std::thread::sleep(std::time::Duration::from_millis(50));
+            std::thread::sleep(Duration::from_millis(50));
             queue.close();
             assert_eq!(taken.join().unwrap(), 1501);
         });
@@ -218,7 +255,16 @@ mod tests {
         assert!(two.0.is_some() && two.1.is_some());
         assert!(crowd.join(A, 2).is_none());
         assert!(crowd.join(B, 2).is_some());
-        drop(two);
+        let brief = Duration::from_millis(20);
+        assert!(crowd.wait(A, 2, brief).is_none(), "nobody left");
+        std::thread::scope(|scope| {
+            let patient = scope.spawn(|| crowd.wait(A, 2, Duration::from_secs(60)).is_some());
+            while crowd.lock()[&A].outside == 0 {
+                std::thread::yield_now();
+            }
+            drop(two);
+            assert!(patient.join().unwrap());
+        });
         assert!(crowd.join(A, 1).is_some());
         assert!(crowd.lock().is_empty(), "nobody is remembered for nothing");
     }
