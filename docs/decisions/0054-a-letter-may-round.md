@@ -25,7 +25,9 @@ Where the 271 came from:
    money only.
 2. **A name the session was given is not a figure**, where the whole name
    stands. The gateway notes the names in its own answers. `500` alone is
-   still checked.
+   still checked. A number with a zero in front, as in `Issuer 01542`, may
+   stand by itself if a name has it so, since a letter in German writes
+   `Emittent 01542`. Any other, `070` for 7, is checked.
 3. **Whatever an answer shows is noted down.** `exposure` left out the share
    without an issuer, the share of each breach and the limit; `check_trade`
    left out the limit. A test now walks through the answers and quotes

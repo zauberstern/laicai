@@ -936,10 +936,14 @@ fn the_digits_in_a_name_are_not_a_figure() {
         "Fonds 2 Prozent",
         "Issuer 77",
         "42 Capital",
+        "Issuer 01542",
     ];
     let text = "Your S&P 500 Tracker, Fonds 2 Prozent, Issuer 77, 42 Capital and Emittent 01542.";
     assert_eq!(marked(text, &[], &names), Vec::<&str>::new());
-    assert_eq!(marked(text, &[], &[]), ["500", "2 Prozent", "77", "42"]);
+    assert_eq!(
+        marked(text, &[], &[]),
+        ["500", "2 Prozent", "77", "42", "01542"]
+    );
     // Only the whole name, and only where it stands.
     for (text, left) in [
         ("S&P 500 rose", "500"),
@@ -953,6 +957,32 @@ fn the_digits_in_a_name_are_not_a_figure() {
         ("05 %", "05 %"),
     ] {
         assert_eq!(marked(text, &[], &names), [left]);
+    }
+}
+
+#[test]
+fn a_zero_in_front_hides_no_figure() {
+    let seven = [Fact::from(7)];
+    assert_eq!(
+        marked("Sie halten 070 Positionen.", &seven, &["Issuer 0193"]),
+        ["070"]
+    );
+    let held = [Fact::from(Money::from_minor(50_000, Currency::EUR))];
+    assert_eq!(marked("010 500 EUR", &held, &[]), ["010 500 EUR"]);
+    assert_eq!(marked("EUR 010 500", &held, &[]), ["EUR 010 500"]);
+    // A letter in German calls `Issuer 0193` an Emittent. Its number is
+    // still the one in the name, as long as it is written the same.
+    let names = ["Issuer 0193", "Fund 20 of 2031"];
+    assert_eq!(marked("Emittent 0193", &[], &names), Vec::<&str>::new());
+    for (text, left) in [
+        ("Emittent 193", "193"),
+        ("Emittent 0194", "0194"),
+        ("0193 EUR", "0193 EUR"),
+        ("0193 Prozent", "0193 Prozent"),
+        ("-0193", "-0193"),
+        ("Fonds 20", "20"),
+    ] {
+        assert_eq!(marked(text, &[], &names), [left], "{text}");
     }
 }
 

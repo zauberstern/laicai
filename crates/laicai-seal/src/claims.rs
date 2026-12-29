@@ -193,9 +193,15 @@ pub fn check(text: &str, facts: &[Fact]) -> Vec<Finding> {
 
 /// Every quantity in the draft of a letter, each checked against `facts`,
 /// with the allowances a letter needs. `names` are the names its writer was
-/// given; a number that is part of one is not a quantity.
+/// given; a number that is part of one is not a quantity. Nor is a number
+/// such as `0193` from a name, written the same, with other words around it.
 pub fn check_draft(text: &str, facts: &[Fact], names: &[&str]) -> Vec<Finding> {
     let taken: Vec<Range<usize>> = names.iter().flat_map(|name| places(text, name)).collect();
+    let padded: Vec<&str> = names
+        .iter()
+        .flat_map(|name| name.split(|c: char| !c.is_alphanumeric()))
+        .filter(|word| is_padded(word))
+        .collect();
     findings(text, facts, |token, facts| {
         token
             .backed_by(facts)
@@ -203,11 +209,18 @@ pub fn check_draft(text: &str, facts: &[Fact], names: &[&str]) -> Vec<Finding> {
     })
     .into_iter()
     .filter(|f| {
-        !taken
-            .iter()
-            .any(|name| name.start <= f.span.start && f.span.end <= name.end)
+        !padded.contains(&&text[f.span.clone()])
+            && !taken
+                .iter()
+                .any(|name| name.start <= f.span.start && f.span.end <= name.end)
     })
     .collect()
+}
+
+/// `0193`: digits with a zero in front, as names have them and quantities
+/// do not.
+fn is_padded(word: &str) -> bool {
+    word.len() > 1 && word.starts_with('0') && word.bytes().all(|c| c.is_ascii_digit())
 }
 
 fn findings(
@@ -498,14 +511,7 @@ fn tokens_of(text: &str, grouped: bool) -> Vec<Token> {
         let like_a_year = is_year(body, scale, unit_end != j);
         let taken = out.last().map_or(0, |t: &Token| t.span.end);
         let year = like_a_year && !has_currency(text, start, j, taken);
-        // `Issuer 0193`: nobody writes a quantity with a zero in front.
-        let numbered = scale == 0
-            && body.len() > 1
-            && body.starts_with('0')
-            && body.bytes().all(|c| c.is_ascii_digit())
-            && currency_after(text, j).is_none()
-            && currency_before(text, start).is_none();
-        if glued || is_date(body) || year || numbered {
+        if glued || is_date(body) || year {
             i = j.max(i + 1);
             while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'-') {
                 i += 1;

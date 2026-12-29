@@ -460,6 +460,7 @@ round nothing.\*
 `a_figure_is_backed_only_by_a_fact_of_its_kind`, `brackets_may_mean_minus`,
 `a_round_amount_in_a_letter_is_read_as_rounded`,
 `the_digits_in_a_name_are_not_a_figure`,
+`a_zero_in_front_hides_no_figure`,
 `a_share_may_be_rounded_from_the_share_that_was_shown`,
 `spaces_may_set_thousands_apart_in_a_letter_and_never_in_a_document`,
 `one_million_is_written_without_its_plural` · `sim`
