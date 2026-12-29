@@ -1431,6 +1431,23 @@ if it was not surely better on the days it was judged on.
 `test_the_agent_leaves_its_rule_only_for_a_choice_worth_the_margin`,
 `test_an_agent_that_did_not_surely_gain_gives_way_to_its_rule`
 
+**T9. A price from outside the market is shown as it was heard.** A day
+can carry another venue's price. An agent sees the last one heard before
+now, what it was a second ago and what it was when the market opened, the
+same whether the game began earlier or just now, and hearing it moves no
+order and no money. A day that carries none shows zeros there. In the slow market's task a choice reaches the book as many steps
+later as the venue held an order, and a taking order whose price has gone
+by then is not sent.
+`market`: `an_agent_sees_the_outside_price_now_a_second_ago_and_at_the_opening`,
+`a_day_that_hears_nothing_shows_zeros_and_is_the_day_it_was`,
+`what_was_heard_is_in_the_days_file_and_comes_from_its_rows` · `laicai`:
+`a_price_from_outside_goes_from_the_rows_to_what_an_agent_sees` ·
+`extensions/gym`:
+`test_a_choice_reaches_the_book_as_many_steps_later_as_the_venue_holds_it`,
+`test_a_taking_order_whose_price_is_gone_is_not_sent`,
+`test_the_rule_takes_the_side_the_outside_price_moved_to_once`,
+`test_what_is_seen_of_the_outside_price_is_what_had_been_heard`
+
 ## A slow market
 
 `laicai lag` asks of recorded days whether orders sent when one market
