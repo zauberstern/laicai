@@ -21,6 +21,9 @@
 //! A fourth, [`lag`], asks of two recorded feeds whether the slower market
 //! could have been caught.
 //!
+//! A fifth, [`replay`], keeps a strategy's account through recorded days, and
+//! closes it when the book has no room for its margin.
+//!
 //! There is no second store. Everything the order book needs is on the
 //! reservations themselves, so a book replayed from its journal gives the
 //! order book back ([`Venue::rebuild`]), and the two cannot disagree after
@@ -34,6 +37,7 @@ pub mod floor;
 pub mod gym;
 pub mod lag;
 pub mod orders;
+pub mod replay;
 pub mod venue;
 
 pub use orders::{ByNumber, Fill, Kind, Numbered, Order, Orders, Plan, Refused, Side, Stop};

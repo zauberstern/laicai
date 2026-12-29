@@ -90,9 +90,11 @@ class Data:
 
 # ------------------------------------------------------------ money from weights
 
+KEPT = None                                       # tape.py puts a list here, to have what was wanted
 def hold(want, R, fee, extra=None):
     """Weights wanted at a close (a row of NaN: leave alone), earning from the next. Between
     changes the units stay and the weights drift with the prices. Costs are on what is traded."""
+    if KEPT is not None: KEPT.append(want)
     W = want.to_numpy(float); r = R.reindex(index=want.index, columns=want.columns).fillna(0.).to_numpy(float); x = np.zeros_like(r) if extra is None else extra.reindex(index=want.index, columns=want.columns).fillna(0.).to_numpy(float)
     dead = R.reindex(index=want.index, columns=want.columns).isna().to_numpy()
     w = np.zeros(W.shape[1]); net = np.zeros(len(W)); cost = np.zeros(len(W)); f = np.broadcast_to(np.asarray(fee, float), (W.shape[1],))
@@ -152,8 +154,8 @@ def r09(d, late=0):
         x = d.file(f"px/{s}_indexPrice_1d.parquet"); spot = pd.Series(x.close.astype(float).to_numpy(), pd.to_datetime(x.open_time)); i = c["close"].index; spot = spot.reindex(i)
         f = c["funding"][s]; rich = (f.rolling(30).mean() * 365 > y.reindex(i, method="ffill")).astype(float).where(f.rolling(30).count() == 30, 0.)
         on = rich.shift(1 + late).fillna(0.); lent = y.reindex(i, method="ffill").shift(1) / 365
-        t = (rich.shift(late).fillna(0.) - on).abs() * 2 * COIN; g = on * (spot.pct_change(fill_method=None).fillna(0.) - c["ret"][s].fillna(0.) + f - lent) - t; net = net + g / 2; cost = cost + t / 2
-    return net, cost
+        t = (rich.shift(late).fillna(0.) - on).abs() * 2 * COIN; g = on * (spot.pct_change(fill_method=None) - c["ret"][s].fillna(0.) + f - lent) - t; net = net + g / 2; cost = cost + t / 2
+    known = net.first_valid_index(); return net[known:].dropna(), cost      # to the last day the index has
 @rule("10 Bitcoin from 21:00 to 23:00", "BTC")
 def r10(d, late=0):
     h = d.file("px/BTCUSDT_1h.parquet"); t = pd.to_datetime(h.open_time); o = pd.Series(h.open.astype(float).to_numpy(), t); o = o[o.index <= d.end + pd.Timedelta(hours=23)]; o = o[o.index >= "2020-11-01"]
