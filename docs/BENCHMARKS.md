@@ -2199,6 +2199,12 @@ a Sharpe ratio of 1.50. (Yearly figures in this section are daily results
 added up, without compounding.) It is one of 26 that were judged together,
 and with all 26 tries allowed for, luck does as well 2.4% of the time.
 
+![Ten thousand dollars that followed the buyers. Prices came from Binance through a record on Hugging Face. Every Sunday the strategy owned the ten coins bought hardest and bet against the ten bought least. laicai kept the account. 10,000 dollars became 219,113; the same money kept in Bitcoin became 29,741, and coins drawn by lot left 5,963 in the middle case. It fell by 46% on the way. Four other programs, NautilusTrader, vectorbt, bt and backtrader, came to between 219,002 and 219,114.](bench/strategies-story.svg)
+
+Most of the gain came late: at the end of 2024, after two years, the 10,000
+dollars were 18,648, and the same money in Bitcoin was far ahead. Bitcoin is
+shown bought once, without costs. The account pays all of its own.
+
 ![Follow the buyers. Every week, own the ten coins buyers were taking most and be short the ten they took least, 2023 to 2026. A dollar became 13 to 62 dollars, on whichever weekday it traded. Of 7,000 accounts that drew their coins by lot, 4 ended with as much.](bench/strategies-winner.svg)
 
 **Luck, asked again.** For each weekday, 1,000 accounts drew their coins by

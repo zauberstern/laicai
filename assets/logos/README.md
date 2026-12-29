@@ -10,6 +10,8 @@ rather it were not here, open an issue and it goes.
 | `tigerbeetle.svg` | TigerBeetle, Inc. | [Devicon](https://github.com/devicons/devicon) (MIT) |
 | `sqlite.svg` | Hipp, Wyrick & Company, Inc. | [Devicon](https://github.com/devicons/devicon) (MIT) |
 | `scipy.svg` | SciPy | [Simple Icons](https://simpleicons.org) (CC0) |
+| `vectorbt.svg` | vectorbt | its [repository](https://github.com/polakowo/vectorbt) (Apache 2.0 with the Commons Clause) |
+| `binance.svg` | Binance | [Simple Icons](https://simpleicons.org) (CC0) |
 | `ethereum.svg` | Ethereum Foundation | [Simple Icons](https://simpleicons.org) (CC0) |
 | `xrp.svg` | XRP Ledger | [Simple Icons](https://simpleicons.org) (CC0) |
 | `zenodo.svg` | CERN | [Simple Icons](https://simpleicons.org) (CC0) |
@@ -18,9 +20,10 @@ rather it were not here, open an issue and it goes.
 | `hyperliquid.svg` | Hyper Foundation | its [brand kit](https://hyperliquid.gitbook.io/hyperliquid-docs/brand-kit), traced |
 
 Names without a mark here are set in type on purpose. PostgreSQL, DuckDB,
-Amazon Web Services and IBM ask that theirs not be shown without
-permission, and the SEC does not lend out its seal. Kalshi allows it and we
-have not got the file. The rest have no mark that we know of.
+Amazon Web Services, IBM and NautilusTrader ask that theirs not be shown
+without permission, and the SEC does not lend out its seal. Kalshi allows it
+and we have not got the file. bt has a mark, as a small bitmap. The rest have
+none that we know of.
 
 HYPERLIQUID™ is a trademark of its owner, which asks for that sign beside it.
 The licences of Devicon and Lobe Icons are in [`LICENSES`](LICENSES).

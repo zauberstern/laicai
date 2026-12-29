@@ -40,7 +40,7 @@ engine is held to the same answers wherever a question has one. The scripts
 are in the repository, and improvements to any of the engines are welcome.
 
 <p align="center">
-  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic." width="720"></a><br>
+  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance." width="720"></a><br>
   <sub>Names and marks belong to their owners, none of whom has endorsed this.</sub>
 </p>
 
@@ -288,7 +288,8 @@ first](docs/BENCHMARKS.md#agents-trained-on-it)).
 each week own the ten coins they take most, be short the ten they take
 least. One of 26 rules pushed before 2023 to 2026 were read, it made 99% a
 year after costs, not compounded, with falls of 38 to 59% on the way. Of [7,000 accounts that
-drew lots](docs/BENCHMARKS.md#one-strategy-that-held) instead, 4 ended as rich.
+drew lots](docs/BENCHMARKS.md#one-strategy-that-held) instead, 4 ended as rich,
+and Bitcoin, bought and kept, made 29,741 dollars of 10,000.
 `laicai replay` books every dollar of it, counts the funding that made 56,485
 dollars into 219,113, and closes the account when [too much is
 borrowed](docs/BENCHMARKS.md#what-laicai-adds-to-it), where vectorbt keeps
@@ -299,7 +300,7 @@ times the time, and vectorbt to 2 dollars, a little faster than laicai. It is a
 replay. No order was sent.
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#one-strategy-that-held"><img src="docs/bench/strategies-winner.svg" alt="Follow the buyers. Every week, own the ten coins buyers were taking most and be short the ten they took least, 2023 to 2026. A dollar became 13 to 62 dollars, on whichever weekday it traded. Of 7,000 accounts that drew their coins by lot, 4 ended with as much." width="720"></a>
+  <a href="docs/BENCHMARKS.md#one-strategy-that-held"><img src="docs/bench/strategies-story.svg" alt="Ten thousand dollars that followed the buyers. Prices came from Binance through a record on Hugging Face. Every Sunday the strategy owned the ten coins bought hardest and bet against the ten bought least. laicai kept the account. 10,000 dollars became 219,113; the same money kept in Bitcoin became 29,741, and coins drawn by lot left 5,963 in the middle case. It fell by 46% on the way. Four other programs, NautilusTrader, vectorbt, bt and backtrader, came to between 219,002 and 219,114." width="720"></a>
 </p>
 
 <p align="center">

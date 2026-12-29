@@ -16,12 +16,16 @@ scripts/strategies/weekdays.py data laicai work w.csv  # both in a real ledger, 
 scripts/strategies/winner.py data laicai work out      # rule 08 against luck, leverage, a second sum and damage
 scripts/strategies/rival_nautilus.py data laicai work out newer   # and `standard`; pip install nautilus_trader
 scripts/strategies/rival_times.py data laicai work out            # pip install vectorbt[rust]
-scripts/strategies/chart.py                            # the pictures
+scripts/strategies/chart.py                            # the pictures, from docs/bench/strategies
 ```
 
 Each takes a minute or two and about 6 GB, `winner.py` seven minutes. `laicai` is the path of the
 binary. `forward.json` is a rule written down for days that have not
 happened yet.
+
+`rival_nautilus.py` runs in NautilusTrader. It is independent work, not
+affiliated with, endorsed by or supported by Nautech Systems Pty Ltd or the
+NautilusTrader project.
 
 The records are Takashi Doyle's Binance futures by the day (CC BY 4.0),
 linxy's mirror of Binance's archive (MIT), defeatbeta's Yahoo Finance data
