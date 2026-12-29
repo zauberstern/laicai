@@ -17,6 +17,12 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   [figures](docs/BENCHMARKS.md#a-payment-day)).
 - **A total everybody can check**: `pay --statements` gives each party a
   signed proof that its balance is counted, and `verify-balance` checks it.
+- **Signed orders**: with keys in the house file, `pay` does only what the
+  party whose money it is has signed, once. `sign-orders` and `order-key` are
+  the signer's side
+  ([why](docs/decisions/0053-an-order-is-signed-as-text.md)).
+- **The simulator runs a payment house** beside the office, with crashes,
+  damaged journals and orders nobody gave.
 - **Closing out a party that fails**: `net --close-out`.
 - **camt.053** is read from the inbox beside MT940.
 - **The paper is written anew**, as *Keeping Exact Books with Inexact Agents*

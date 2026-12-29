@@ -71,9 +71,14 @@ about something else in the same currency.
 balances and cost basis, so two returns of capital that each pass alone
 cannot together exceed the basis.
 
-**A payment order nobody gave.** `laicai pay` believes its input, as
-`laicai market` does: whoever can write to it can pay from any account in
-the house, for good. What stands in front of it has to know who is asking.
+**A payment order nobody gave.** Where the house file has keys, `laicai pay`
+does an order only if it is signed by the party whose money it is about, for
+this house, with a number that party has not used. A line that was made up,
+changed, given again or signed by somebody else leaves nothing in the
+journal. Whoever runs the house can still keep an order back or do one
+party's before another's, and whoever can change the house file can change
+the keys. A house file without keys believes its input, as `laicai market`
+does: whoever can write to it can pay from any account, for good.
 
 **The rubber stamp.** A human can still approve something wrong. laicai
 routes only clean proposals as routine, and clean means that somebody

@@ -282,8 +282,39 @@ check it with the notary's public key:
 laicai verify-balance mine.json --notary <public key>
 ```
 
-Nobody signs an order: whoever can write to the input can pay from any
-account in the house. Keep something in front of it that knows who is asking.
+### Signed orders
+
+With the house file above, whoever can write to the input can pay from any
+account in the house. To have every order signed by who gives it, give the
+house and each party a `key` in the file, as
+[`examples/house-signed.json`](../examples/house-signed.json) does. Each keeps
+their own secret, 64 hex digits, and hands over the public half:
+
+```sh
+LAICAI_ORDER_SEED=$(openssl rand -hex 32)   # keep it
+export LAICAI_ORDER_SEED
+laicai order-key                            # this goes into the house file
+```
+
+A party signs a file of its own orders, and the house does the signed lines
+like any others:
+
+```sh
+laicai sign-orders --house house.json --by 3 --number 17 --orders mine.jsonl > signed.jsonl
+laicai pay --house house.json --journal house.journal --orders signed.jsonl
+```
+
+The house signs with `--by house` what is not a party's to say: `time`,
+`bring`, `suspend`, `readmit`, `needs` and `close`. `--number` is the first
+order's; the next ones count up from there. A signer's numbers may leave gaps
+and never go back, and `--show` has the last one heard of each. An order whose
+number is not above that is refused, so no signed line is done twice, and a
+file can always be given again. A line with a wrong signature is refused, and
+the run goes on. To try it, `examples/house-signed-orders.jsonl` is the day
+from above, signed with keys that `--demo-keys` gives to everybody.
+
+Keep the signed files. The journal has a digest of each order and not its
+signature; with the files, anybody can run the day again and compare.
 
 ## A market
 

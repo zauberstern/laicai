@@ -1531,13 +1531,16 @@ debts between it and the party that is closed out.
 ## A payment house
 
 `laicai pay` keeps money for its parties and moves it between them. The
-simulator does not drive it yet, so none of these is starred; they are held
-by random histories, by a search that tries every answer, and by a journal
-cut at every byte.
+simulator runs one beside the office, from files of orders as the command
+does. It adds up what everybody has from the answers alone, holds the house to
+a twin that never crashes, tears and damages its journal, and slips orders
+into the file that nobody gave. What it cannot see is held by random
+histories, by a search that tries every answer, and by a journal cut at every
+byte.
 
 **H1. A payment is final or it waits.** It is made with money that is there
 and nothing undoes it: not the end of the day, not the failure of a party.
-Nobody's money goes below nothing.
+Nobody's money goes below nothing.\*
 `gate`: `a_payment_there_is_money_for_settles_at_once_and_for_good`,
 `a_payment_there_is_no_money_for_waits_and_settles_when_there_is`,
 `a_day_that_closes_lets_go_of_what_waits_and_undoes_nothing`,
@@ -1547,7 +1550,7 @@ Nobody's money goes below nothing.
 waiting payments could settle together with the money there is, in the
 sequence and within the limits their payers have set. Every release is
 proved to be the greatest before it is booked, and an answer that could go
-further is refused.
+further is refused.\*
 `gate`: `whatever_happens_nothing_waits_that_could_settle`,
 `nothing_that_works_goes_further_down_any_queue`,
 `a_changed_proof_never_passes_a_wrong_answer`,
@@ -1587,7 +1590,7 @@ last line it wrote down as done. If other orders came since, and one of the
 lines may do more a second time because it has no key or was refused, it asks
 instead. A payment given again under its key is one
 payment, whatever file it is in. A book that does not hold this house is
-refused untouched.
+refused untouched.\*
 `gate`: `a_crash_at_any_byte_leaves_a_house_that_can_go_on`,
 `a_payment_given_twice_is_one_payment`,
 `a_book_that_does_not_hold_a_house_is_seen_for_what_it_is` ·
@@ -1613,7 +1616,7 @@ balance to it, and a proof with anything changed fails. A total names its
 moment, down to how much was done within the second, so there is never more
 than one for a moment. Two parties cannot
 be shown one amount as if it were each of theirs. That the money is there is
-not in the proof.
+not in the proof.\*
 `seal`: `everybody_in_a_total_can_check_that_they_are`,
 `a_node_does_not_let_two_parties_share_one_amount`,
 `a_proof_with_anything_changed_is_not_believed`,
@@ -1630,6 +1633,24 @@ so is a time that goes back.
 `a_day_goes_through_on_the_least_money_and_waits_for_none_on_the_most` ·
 `laicai`: `a_plan_says_how_much_money_a_day_takes`,
 `a_plan_is_of_money_and_not_of_time`
+
+**H9. Where orders are signed, nothing is done that its giver did not sign,
+and nothing twice.** An order names its house, its signer and the signer's
+number, and is signed as the text it is. Changed anywhere, meant for another
+house, given by somebody whose it is not to give, or with a number not above
+the last that was heard, it leaves nothing in the journal and the day goes on.
+An order that a crash broke off can be given once more, until another comes.\*
+`laicai`: `an_order_that_is_not_as_it_was_signed_does_nothing`,
+`nobody_gives_an_order_that_is_anothers_to_give`,
+`a_signed_order_that_was_refused_is_not_done_by_whoever_kept_it`,
+`a_signed_order_that_is_in_a_file_twice_is_done_once`,
+`an_order_that_broke_off_is_done_once_more_and_only_until_another_comes`,
+`a_signed_day_that_crashed_anywhere_goes_on_with_the_same_file`,
+`a_signed_day_goes_like_the_same_day_unsigned_and_only_once`,
+`a_signed_order_nobody_can_read_does_not_stop_the_day`,
+`a_house_has_a_key_for_everybody_or_for_nobody`,
+`orders_are_signed_all_or_none_and_only_ones_the_house_would_take`,
+`a_plan_reads_signed_orders_and_believes_no_others`
 
 ## Determinism
 

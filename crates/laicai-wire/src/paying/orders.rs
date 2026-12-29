@@ -294,6 +294,12 @@ impl Charter {
     }
 }
 
+/// The public half of a signer's secret, as a house file has it.
+#[must_use]
+pub fn public_key(secret: &[u8; 32]) -> String {
+    hex::encode(SigningKey::from_bytes(secret).verifying_key().as_bytes())
+}
+
 /// Whoever signs as `by`, in words.
 #[must_use]
 pub fn signer(by: u32) -> String {

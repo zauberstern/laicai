@@ -1250,18 +1250,11 @@ impl House {
         self.heard.get(&by).copied().unwrap_or(0)
     }
 
-    /// The signed order that was begun last, if it may not have been done.
+    /// The signed order that was begun last, if nothing says it was done. It
+    /// may be done once more: nothing came since.
     #[must_use]
     pub const fn unfinished(&self) -> Option<Heard> {
         self.unfinished
-    }
-
-    /// Whether a signed order may still be done: its number is higher than
-    /// any that was heard of its signer, or it is the very order that a
-    /// crash broke off, and nothing came since.
-    #[must_use]
-    pub fn is_new(&self, heard: &Heard) -> bool {
-        heard.number > self.last_heard(heard.by) || self.unfinished == Some(*heard)
     }
 
     fn hear(&mut self, heard: Heard) {

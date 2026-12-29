@@ -68,5 +68,6 @@ Systems in use do some of both.
 
 ## What would change this
 
-Orders signed by those who give them. Then agents could propose payments
-and a person approve them, and the house could stand behind `serve`.
+Agents that propose payments for a person to approve. Then the house would
+stand behind `serve`. Orders can be signed by those who give them since
+[0053](0053-an-order-is-signed-as-text.md).

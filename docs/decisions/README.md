@@ -57,5 +57,6 @@ superseded by a new page, never edited into agreeing with the present.
 | [0050](0050-a-shape-is-shown-to-the-reviewer.md) | The shape a payment completes is shown to its reviewer, and to nobody else |
 | [0051](0051-one-process-writes-a-file.md) | One process writes a file, and what is not understood is refused |
 | [0052](0052-a-payment-waits-or-is-final.md) | A payment waits or is final, and what waits is let go together |
+| [0053](0053-an-order-is-signed-as-text.md) | An order is signed as text, with a number that only rises |
 
 Numbers 0024 to 0029 were never used.

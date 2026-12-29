@@ -249,6 +249,18 @@ fn a_signed_order_that_was_refused_is_not_done_by_whoever_kept_it() {
 }
 
 #[test]
+fn a_signed_order_that_is_in_a_file_twice_is_done_once() {
+    let room = Room::new("twice");
+    let line = signed(0, 1, &bring(1, 1, "500.00"));
+    let answers = room.all_done(&format!("{line}\n{line}\n"));
+    assert_eq!(answers[0]["brought"], json!([1, 1]));
+    assert!(
+        refused(&answers[1]).contains("is done twice"),
+        "{answers:?}"
+    );
+}
+
+#[test]
 fn a_signed_order_nobody_can_read_does_not_stop_the_day() {
     let room = Room::new("unread");
     let lines = [
@@ -267,7 +279,7 @@ fn a_house_has_a_key_for_everybody_or_for_nobody() {
     let whole = Room::new("keys");
     // An unsigned line stops the run: this is not the file it should be.
     let (answers, stopped) = whole.pay(UNSIGNED, &[]);
-    assert!(answers.is_empty());
+    assert_eq!(answers, Vec::<Value>::new());
     assert!(stopped.unwrap_err().contains("orders are signed here"));
 
     let plain = Room::new("keys-plain");

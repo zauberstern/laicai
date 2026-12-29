@@ -11,14 +11,12 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, ErrorKind, Write};
 use std::path::Path;
 
-use ed25519_dalek::SigningKey;
 use laicai_book::{FileStorage, Ledger};
-use laicai_core::hex;
 use laicai_wire::fields::{day, json as read_json};
 use laicai_wire::paying::clock::{SECOND, date_of, midnight};
 use laicai_wire::paying::day::{Figures, Unplanned, figures, plan};
 use laicai_wire::paying::desk::{Desk, dashed, done_before, fits};
-use laicai_wire::paying::orders::{Ask, Charter, HOUSE, Line};
+use laicai_wire::paying::orders::{Ask, Charter, HOUSE, Line, public_key};
 use laicai_wire::paying::{amount_text, asset_name, check_statement, statements};
 use serde_json::{Map, Value, json};
 
@@ -174,8 +172,7 @@ fn order_seed(args: &[String], by: u32) -> Result<[u8; 32], String> {
 pub(crate) fn order_key(args: &[String]) -> Result<(), String> {
     let demo = args.iter().any(|a| a == "--demo-keys");
     let by = if demo { by(args)? } else { HOUSE };
-    let key = SigningKey::from_bytes(&order_seed(args, by)?).verifying_key();
-    println!("{}", hex::encode(key.as_bytes()));
+    println!("{}", public_key(&order_seed(args, by)?));
     Ok(())
 }
 

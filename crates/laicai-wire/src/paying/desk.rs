@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::clock::{SECOND, date_of, midnight, written};
 use super::house::{
-    Effects, Failed, House, Mark, Name, Needs, Place, Refusal, Standing, Sum, Waiting,
+    Effects, Failed, Heard, House, Mark, Name, Needs, Place, Refusal, Standing, Sum, Waiting,
 };
 use super::orders::{Ask, Charter, HOUSE, Line, signer};
 use super::{amount_text, asset_name};
@@ -278,7 +278,14 @@ impl<S: Storage> Desk<S> {
                     continue;
                 }
             };
-            if let Some(old) = heard.filter(|heard| !self.house.is_new(heard)) {
+            // What is owed is the mark of an order that was done, whatever
+            // the house has in writing.
+            let answered = self.owed.is_some();
+            let is_new = |heard: &Heard| {
+                heard.number > self.house.last_heard(heard.by)
+                    || !answered && self.house.unfinished() == Some(*heard)
+            };
+            if let Some(old) = heard.filter(|heard| !is_new(heard)) {
                 say(&self.heard_before(old.by, old.number))?;
                 continue;
             }

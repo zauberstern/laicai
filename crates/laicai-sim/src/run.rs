@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 
 use crate::camera::Camera;
 use crate::fixture::{self, ADLER, BRANDT};
+use crate::house::Payday;
 use crate::rng::Rng;
 
 /// What a run saw.
@@ -55,6 +56,12 @@ pub struct Outcome {
     pub checkpoints: u64,
     /// Disk faults injected and survived.
     pub faults: u64,
+    /// Payments that settled in the payment house.
+    pub settled: u64,
+    /// Orders it was given that nobody gave.
+    pub forged: u64,
+    /// Times it crashed.
+    pub crashes: u64,
     /// Everything that broke an invariant: `(tick, what)`.
     pub violations: Vec<(u64, String)>,
 }
@@ -193,6 +200,7 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
             ..Outcome::default()
         },
     };
+    let mut payday = Payday::new(seed);
     for tick in 0..ticks {
         sim.tick = tick;
         sim.gateway.set_time(tick);
@@ -204,7 +212,11 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
         if tick % 3 == 2 {
             sim.kept_is_afresh();
         }
+        for wrong in payday.tick(tick) {
+            sim.violation(wrong);
+        }
     }
+    (sim.out.settled, sim.out.forged, sim.out.crashes) = payday.counts;
     sim.look_back();
     sim.out
 }
