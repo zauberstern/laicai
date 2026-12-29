@@ -25,6 +25,7 @@
 //! laicai shapes --payments <file>   the loops, spreads and gatherings payments complete
 //! laicai net --circle <file>        cancel debts that run in loops
 //! laicai lag --tape <file>          whether a slow market could have been caught
+//! laicai replay --tape <file>       what a strategy's account would have come to
 //! ```
 //!
 //! Arguments are parsed by hand: a dozen subcommands do not need a framework,
@@ -68,6 +69,7 @@ mod past;
 mod proxy;
 mod read;
 mod recheck;
+mod replay;
 mod revoked;
 mod servers;
 mod shapes;
@@ -136,6 +138,10 @@ usage:
                [--round <seconds>] [--most <shares>] [--taker-fee <millionths>] [--reverts <millionths>] [--json]
                whether orders matched so long after each move of one market would have caught
                another before it answered, on recorded days; nothing is sent anywhere
+  laicai replay --tape <file> [--tape <file> ...] [--purse <dollars>] [--fee <millionths>]
+               [--margin <millionths>] [--worst] [--journal <path>] [--json]
+               what a strategy's account would have come to on recorded days, kept in a book
+               that closes it when the margin is not there; nothing is sent anywhere
 
 capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
 serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
@@ -208,6 +214,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("shapes") => shapes::run(&args[1..]),
         Some("net") => net::run(&args[1..]),
         Some("lag") => lag::run(&args[1..]),
+        Some("replay") => replay::run(&args[1..]),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");
             Ok(())

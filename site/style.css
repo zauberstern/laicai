@@ -84,6 +84,7 @@ main > .tenants { padding-top: 0; }
 /* Read downwards, so that names with a mark share a column and line up. */
 .company ul { list-style: none; margin: 0 auto; padding: 0; width: fit-content; display: grid;
   grid-auto-flow: column; grid-template-rows: repeat(3, 1.6rem); gap: 1rem clamp(1.5rem, 5vw, 3.75rem); }
+.company .four { grid-template-rows: repeat(4, 1.6rem); }
 .company li { display: flex; align-items: center; gap: .55rem; font: 600 1.35rem/1 var(--display); color: var(--charcoal); white-space: nowrap; }
 .company img, .tally th img { width: 1.6rem; height: 1.6rem; border-radius: 0; }
 .company img.word { width: 4.6rem; height: 1.6rem; object-fit: cover; }
@@ -110,7 +111,8 @@ footer p { max-width: 34rem; margin: 0; }
 
 @media (max-width: 640px) {
   .figures { grid-template-columns: repeat(2, 1fr); }
-  .company ul { grid-template-rows: repeat(6, 1.6rem); }
+  .company ul { grid-template-rows: repeat(7, 1.6rem); }
+  .company .four { grid-template-rows: repeat(8, 1.6rem); }
   .transcript { white-space: pre-wrap; }
   .measured figure, .assay figure { width: calc(100% - 1rem); }
   .ledger table, .ledger tbody, .ledger tr, .ledger td { display: block; width: 100%; }
@@ -162,6 +164,7 @@ footer p { max-width: 34rem; margin: 0; }
 .slip h1 { font-size: clamp(2.6rem, 7vw, 4.6rem); letter-spacing: 0; margin: 0 1.25rem .4em; color: var(--umber); }
 .slip p { text-align: left; }
 .assay figure { margin: 2rem auto; width: min(46rem, calc(100% - 2.5rem)); }
+.assay .narrow img { max-width: 100%; height: auto; }
 .assay figure img { width: 100%; height: auto; display: block; border: 1px solid var(--copper-light); }
 .assay main > section { padding-block: clamp(2rem, 5vw, 3.25rem); }
 .lost { background: var(--ivory); border-block: 1px solid var(--copper-light); }

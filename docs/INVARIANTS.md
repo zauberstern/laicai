@@ -1502,6 +1502,48 @@ says when.
 `an_account_that_lost_everything_stops_and_says_when`;
 `laicai`: `a_tape_with_a_mistake_in_it_is_refused_where_it_stands`
 
+## A strategy's account
+
+`laicai replay` keeps the account of a strategy through recorded days. It
+sends nothing. The simulator does not drive it; days written by hand and at
+random do, and a program in Python with floating point
+(`scripts/strategies/rules.py`) agrees with it within 0.21% of the account on
+every one of 1,454 recorded days.
+
+**S1. Every gain and loss is a booking.** What the account has is what it
+began with and what the venue and the fees gave or took, to the millionth
+of a dollar. Its commands, written to a journal, give the same book again.
+`market`: `nothing_is_made_up_and_nothing_is_foreseen`,
+`every_dollar_is_a_booking_and_the_margin_is_held`;
+`laicai`: `its_journal_is_a_book_like_any_other_and_is_not_written_over`
+
+**S2. An account that cannot hold its margin is closed, and stays closed.**
+The margin is a reservation, and it is the book that has no room for it. No
+balance goes below nothing, and no later day brings the money back. What was
+lost beyond what the account had is in no booking, and is said: `unpaid`.
+`market`: `an_account_that_lost_everything_does_not_come_back`,
+`the_book_has_the_last_word_on_the_margin`,
+`trading_does_not_get_round_the_margin_of_what_was_held`,
+`the_worst_moment_counts_only_if_asked_for`,
+`an_account_closed_at_the_worst_moment_pays_its_fee_there`;
+`laicai`: `it_says_whether_the_account_lived`
+
+**S3. What is wanted at a close earns from the next day.** No day depends on
+a later one. What is held of a contract that stopped trading is given up at
+its last price.
+`market`: `what_is_wanted_at_a_close_earns_from_the_next_day`,
+`nothing_is_made_up_and_nothing_is_foreseen`,
+`a_contract_that_ended_is_given_up_at_its_last_price`
+
+**S4. A day that cannot have happened is refused,** where it goes wrong, and
+the account is as it was: a date out of turn, a close outside the day's
+range, a price a thousand times yesterday's while it is held, more money than
+a trillion dollars.
+`market`: `a_day_that_cannot_have_happened_changes_nothing`,
+`a_refused_day_takes_nothing_out_of_the_account`,
+`an_account_worth_more_than_there_is_is_refused_and_not_made_up`;
+`laicai`: `a_tape_that_is_none_is_refused_where_it_goes_wrong`
+
 ## Debts around loops
 
 `laicai net` keeps who owes whom among the parties of a circle and
