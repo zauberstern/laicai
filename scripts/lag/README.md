@@ -22,3 +22,6 @@ laicai lag --tape 22.tape --after 110      # the same test, with a ledger
 
 `fitted.py days fit` is how `fitted.json` came about, from October and
 November alone.
+
+Agents trained on the same days in `laicai gym` have their own test, in
+[`GYM.md`](GYM.md), with `gymday.py`, `gymtable.py` and `gymchart.py`.

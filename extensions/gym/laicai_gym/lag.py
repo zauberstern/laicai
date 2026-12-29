@@ -191,7 +191,7 @@ def summary(kinds, made, shares):
     and cents a share on the first."""
     real = np.array(kinds) == "real"
     cents = 100 * made[real].sum() / shares[real].sum() if shares[real].sum() else 0.0
-    return {"moves": int(real.sum()), "a_move": round(float(made[real].mean()), 4), "quiet": round(float(made[~real].mean()), 4) if (~real).any() else None,
+    return {"moves": int(real.sum()), "quiets": int((~real).sum()), "a_move": round(float(made[real].mean()), 4), "quiet": round(float(made[~real].mean()), 4) if (~real).any() else None,
             "shares": round(float(shares[real].sum()), 1), "cents": round(float(cents), 3), "quiet_shares": round(float(shares[~real].sum()), 1)}
 
 
