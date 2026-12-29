@@ -314,7 +314,9 @@ are. No signed line is done twice, and a file can always be given again: a
 line that was done answers `"again": true`. One that was refused for its
 signature, or for a number too far ahead, is looked at anew, and may be done
 this time. An order that a crash broke off is finished before anything else in
-the file. A line with a wrong signature is refused, and
+the file, and its answer comes first, with its `line`. From standard input
+that cannot be seen in advance: give the order that `pay` names there before
+any other. A line with a wrong signature is refused, and
 the run goes on. A line that is no signed order at all stops it. To try it, `examples/house-signed-orders.jsonl` is the day
 from above, signed with keys that `--demo-keys` gives to everybody.
 

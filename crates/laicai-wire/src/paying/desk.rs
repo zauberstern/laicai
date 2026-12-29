@@ -24,9 +24,6 @@ pub struct Desk<S: Storage> {
     owed: Option<(u128, Mark)>,
     /// The signed orders that are done.
     answered: BTreeSet<Heard>,
-    /// The order a run had broken off in, with its answer, until its line
-    /// comes.
-    finished: Option<(Heard, Value)>,
 }
 
 /// The orders up to and with this one, as one digest.
@@ -223,7 +220,6 @@ impl<S: Storage> Desk<S> {
         house.check(books.book()).map_err(unsound)?;
         Ok(Desk {
             answered: House::answered(books.book()),
-            finished: None,
             house,
             books,
             owed: None,
@@ -256,15 +252,21 @@ impl<S: Storage> Desk<S> {
         self.house.mark(&mut self.books, owed.as_slice(), None)
     }
 
-    /// If the last run broke off in a signed order and it is in this file,
-    /// does it before anything else. A line further up that was refused then
-    /// may be good now, and once that is done, this one could not be done any
-    /// more. [`Desk::orders`] gives the answer when it comes to the line.
+    /// If the last run broke off in a signed order and it is in this file
+    /// behind line `before`, does it before anything else, and says which line
+    /// it is with the answer. A line further up that was refused then may be
+    /// good now, and once that is done, this one could not be done any more.
     ///
     /// # Errors
     ///
     /// Says at which line it stopped, and why.
-    pub fn finish(&mut self, charter: &Charter, orders: impl BufRead) -> Result<(), String> {
+    pub fn finish(
+        &mut self,
+        charter: &Charter,
+        orders: impl BufRead,
+        before: usize,
+        say: &mut impl FnMut(&Value) -> Result<(), String>,
+    ) -> Result<(), String> {
         let Some(broken) = self.house.unfinished() else {
             return Ok(());
         };
@@ -275,16 +277,20 @@ impl<S: Storage> Desk<S> {
                 continue;
             }
             so_far = after(so_far, &line);
+            if at <= before {
+                continue;
+            }
             // What is wrong with other lines is said when it is their turn.
             let Ok(Line::Order(ask, Some(heard))) = charter.read(&line) else {
                 continue;
             };
             if heard == broken {
-                let (answer, done) = self
+                let (mut answer, done) = self
                     .does(&ask, Some(heard), short(so_far))
                     .map_err(|e| format!("line {at}: {e}"))?;
+                answer["line"] = json!(at);
+                say(&answer)?;
                 self.owed = Some(done);
-                self.finished = Some((heard, answer));
                 return Ok(());
             }
         }
@@ -360,10 +366,6 @@ impl<S: Storage> Desk<S> {
             // whatever its number.
             if matches!(ask, Ask::Needs) {
                 say(&self.answer(&ask).map_err(broke)?)?;
-                continue;
-            }
-            if let Some((_, answer)) = self.finished.take_if(|(of, _)| heard == Some(*of)) {
-                say(&answer)?;
                 continue;
             }
             if heard.is_some_and(|heard| self.answered.contains(&heard)) {

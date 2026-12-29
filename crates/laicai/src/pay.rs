@@ -74,18 +74,22 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if let Some(orders) = orders {
         // Only a file can be looked at before it is done. What comes through
         // a pipe is gone once it is read.
-        let before = match (from_file, start) {
+        let file = from_file.filter(|path| Path::new(path).is_file());
+        let read = |path: &str| File::open(path).map(BufReader::new);
+        let before = match (file, start) {
             (_, Some(start)) => start - 1,
-            (Some(path), None) if Path::new(path).is_file() => {
-                let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
-                desk.finish(&charter, BufReader::new(file))
-                    .map_err(|e| format!("{path}: {e}"))?;
-                let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
-                done_before(&charter, BufReader::new(file), desk.book())
-                    .map_err(|e| format!("{path}: {e}"))?
-            }
+            (Some(path), None) => read(path)
+                .map_err(|e| e.to_string())
+                .and_then(|file| done_before(&charter, file, desk.book()))
+                .map_err(|e| format!("{path}: {e}"))?,
             _ => 0,
         };
+        if let Some(path) = file {
+            read(path)
+                .map_err(|e| e.to_string())
+                .and_then(|file| desk.finish(&charter, file, before, &mut say))
+                .map_err(|e| format!("{path}: {e}"))?;
+        }
         let done = desk.orders(&charter, BufReader::new(orders), before, &mut say);
         let marked = desk.rest();
         done.and(marked.map_err(|e| e.to_string()))

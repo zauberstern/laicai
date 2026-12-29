@@ -311,15 +311,42 @@ fn an_order_that_broke_off_is_not_lost_to_a_line_that_has_become_good() {
     let mut house: Value = serde_json::from_str(HOUSE).unwrap();
     house["parties"][3]["key"] = json!(hex::encode(key(40).verifying_key().as_bytes()));
     std::fs::write(room.path("house"), house.to_string()).unwrap();
-    for cut in (before..=journal.len()).step_by(13) {
+    let mut broke_off = 0;
+    for (n, cut) in (before..=journal.len()).step_by(13).enumerate() {
         std::fs::write(room.path("journal"), &journal[..cut]).unwrap();
-        let answers = room.all_done(&whole);
+        // Told where to begin, it still finishes that one first.
+        let more: &[&str] = if n % 2 == 0 { &[] } else { &["--from", "3"] };
+        let (mut answers, stopped) = room.pay(&whole, more);
+        assert_eq!(stopped, Ok(()), "cut at {cut}");
+        if answers.len() == 5 {
+            broke_off += 1;
+            let first = answers.remove(0);
+            assert_eq!(first, json!({ "brought": [1, 1], "line": 4 }));
+            assert_eq!(answers[3]["again"], true, "cut at {cut}: {answers:?}");
+        }
         assert_eq!(answers.len(), 4, "cut at {cut}: {answers:?}");
         assert_eq!(answers[2]["standing"], "settled", "cut at {cut}");
         assert_eq!(refused(&answers[3]), "", "cut at {cut}: {answers:?}");
         let shown = room.shown().to_string();
         assert!(shown.contains(r#""has":"530.00""#), "cut at {cut}: {shown}");
     }
+    assert!(broke_off > 5, "{broke_off}");
+}
+
+#[test]
+fn the_answer_to_an_order_that_broke_off_comes_before_a_line_that_stops_the_run() {
+    let room = Room::new("told");
+    room.all_done(&signed(0, 1, &bring(2, 1, "100.00")));
+    let take = r#"{"take": {"party": 2, "key": 2, "asset": "EUR", "amount": "900.00"}}"#;
+    let take = signed(2, 1, take);
+    room.all_done(&take);
+    let journal = room.journal();
+    std::fs::write(room.path("journal"), &journal[..journal.len() - 8]).unwrap();
+    let (answers, stopped) = room.pay(&format!("no order\n{take}"), &[]);
+    assert!(stopped.unwrap_err().contains("line 1"));
+    assert_eq!(answers.len(), 1);
+    assert!(refused(&answers[0]).contains("does not have that much"));
+    assert_eq!(answers[0]["line"], 2);
 }
 
 #[test]
@@ -428,7 +455,9 @@ fn an_order_that_broke_off_is_done_once_more_and_only_until_another_comes() {
         "{beside}"
     );
     let broken = room.journal();
-    assert_eq!(room.all_done(&keep)[0], json!({ "keeps": 1 }));
+    let answers = room.all_done(&keep);
+    assert_eq!(answers[0], json!({ "keeps": 1, "line": 1 }));
+    assert_eq!(answers[1], json!({ "again": true, "line": 1 }));
 
     // The same, with an order of somebody else's before it is given again.
     std::fs::write(room.path("journal"), &broken).unwrap();
