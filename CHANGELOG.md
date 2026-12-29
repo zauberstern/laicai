@@ -14,11 +14,11 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   Five rules frozen on 395 million trades in all of Polymarket's markets
   made nothing that can be told from luck on the two months kept back
   ([how](docs/BENCHMARKS.md#and-on-every-other-market)).
-- **A strategy's account that can die**: `laicai replay` keeps a strategy
-  through recorded days in the ledger, with its margin as a reservation, and
-  closes it when that cannot be held. Of 25 well-known strategies, tested on
-  2023 to 2026 after the rules were pushed, two passed and one is left
-  ([how](docs/BENCHMARKS.md#twenty-five-strategies-and-what-is-left-of-them)).
+- **A strategy's account in the ledger**: `laicai replay` keeps a strategy
+  through recorded days, funding and fees booked and its margin a
+  reservation, and closes it when that cannot be held. One rule on crypto
+  futures, of 26 judged on 2023 to 2026 after they were pushed, holds on every
+  weekday ([how](docs/BENCHMARKS.md#one-strategy-that-held)).
 - **The training ground hears another venue.** A recorded day can carry a
   price from outside its market (`says` 5 in the rows `laicai gym build`
   reads), and an agent sees it now, a second ago and at the opening. With

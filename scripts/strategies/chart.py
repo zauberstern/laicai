@@ -1,48 +1,54 @@
 #!/usr/bin/env python3
-"""The two pictures, from docs/bench/strategies: strategies-kept.svg and strategies-ruin.svg."""
+"""The two pictures of rule 08, from docs/bench/strategies: strategies-winner.svg and strategies-edge.svg."""
 import csv, json, math, os
 from datetime import date
-from statistics import NormalDist
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "bench"); IN = f"{OUT}/strategies"
-INK, SOFT, GRID, PAPER, DARK, LIGHT = "#2B2724", "#6F6A63", "#E2DCCF", "#F6F3EC", "#5A2E17", "#B8693F"
+INK, SOFT, GRID, PAPER, DARK, LIGHT, PALE = "#2B2724", "#6F6A63", "#E2DCCF", "#F6F3EC", "#5A2E17", "#B8693F", "#DDBFA6"
+WEEK = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split(); END, BOLD = 'text-anchor="end"', 'font-weight="600"'; MID = 'text-anchor="middle"'
 T = lambda x, y, s, size=11.5, fill=SOFT, more="": f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" {more}>{s}</text>'
 L = lambda x1, y1, x2, y2, c=GRID, w=1, more="": f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{c}" stroke-width="{w}" {more}/>'
 def page(W, H, title, sub, alt):
-    return [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" font-family="\'Source Serif 4\', \'Iowan Old Style\', Georgia, serif" role="img" aria-label="{title}. {alt}">', f'<rect width="{W}" height="{H}" rx="6" fill="{PAPER}"/>', T(24, 32, title, 18, INK, 'font-weight="600"'), T(24, 52, sub, 12.5)]
+    return [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" font-family="\'Source Serif 4\', \'Iowan Old Style\', Georgia, serif" role="img" aria-label="{title}. {alt}">', f'<rect width="{W}" height="{H}" rx="6" fill="{PAPER}"/>', T(24, 32, title, 18, INK, BOLD), T(24, 52, sub, 12.5)]
 def save(name, s): open(f"{OUT}/{name}", "w").write("\n".join(s + ["</svg>"]) + "\n")
+load = lambda n: json.load(open(f"{IN}/winner-{n}.json"))
 
-def kept():
-    a, b = (json.load(open(f"{IN}/{n}.json"))["rules"] for n in ("design", "held-out")); W, top, row = 720, 112, 19; H = top + row * len(b) + 62
-    sure = lambda o: max(-4.4, min(4.6, NormalDist().inv_cdf(min(max(1 - o["p"], 1e-9), 1 - 1e-9)))); x = lambda v: 300 + (v + 4.5) * 43.5; bar = NormalDist().inv_cdf(1 - .05 / 26)
-    s = page(W, H, "What twenty-five strategies kept", "How far each gain beyond its market was from luck, in standard errors: when it was chosen, and on days kept back", "Of 26 judged on days nobody had looked at, two are past the line that allows for 26 tries: coins that rose for four weeks, and going with whoever is taking. Four others that were past it on the design years are not there any more.")
-    s += [f'<rect x="{x(bar):.1f}" y="{top - 12}" width="{W - 24 - x(bar):.1f}" height="{row * len(b) + 6}" fill="#EADFCB"/>', T(W - 24, top - 18, "past luck, for the best of 26", 11.5, INK, 'text-anchor="end"')]
-    for v in (-4, -2, 0, 2, 4): s += [L(x(v), top - 12, x(v), top + row * len(b) - 6, INK if v == 0 else GRID), T(x(v), top + row * len(b) + 9, f"{v:+d}" if v else "0", 11.5, SOFT, 'text-anchor="middle"')]
-    for i, n in enumerate(sorted(b)):
-        y = top + row * i; p, q = sure(a[n]), sure(b[n]); win = b[n]["passes"]; s.append(T(24, y + 4, n[3:], 12, INK, 'font-weight="600"' if win else ""))
-        s += [L(x(p), y, x(q), y, LIGHT, 1.5, 'opacity=".55"'), f'<circle cx="{x(p):.1f}" cy="{y}" r="3.6" fill="{PAPER}" stroke="{LIGHT}" stroke-width="1.8"/>', f'<circle cx="{x(q):.1f}" cy="{y}" r="4.6" fill="{DARK}"/>']
-    y = H - 30; s += [f'<circle cx="29" cy="{y - 4}" r="3.6" fill="{PAPER}" stroke="{LIGHT}" stroke-width="1.8"/>', T(40, y, "design years, to 2022"), f'<circle cx="184" cy="{y - 4}" r="4.6" fill="{DARK}"/>', T(195, y, "days kept back, 2023 to 2026"), T(W - 24, H - 10, "after costs; rules 23 and 24 were kept back from 2024, rule 25 for September 2026; no order was sent", 11.5, SOFT, 'text-anchor="end"')]
-    save("strategies-kept.svg", s)
+def winner():
+    W, H = 720, 412; top, h = 108, 230; luck = load("luck")["rows"]; rich = sum(r["as_rich"] for r in luck)
+    s = page(W, H, "Follow the buyers", "Every week, own the ten coins buyers were taking most and be short the ten they took least, 2023 to 2026", f"A dollar became 13 to 62 dollars, on whichever weekday it traded. Of 7,000 accounts that drew their coins by lot, {rich} ended with as much.")
+    R = list(csv.DictReader(open(f"{IN}/weekdays.csv"))); t = [date.fromisoformat(r[""][:10]).toordinal() for r in R]; x = lambda d: 52 + 250 * (d - t[0]) / (t[-1] - t[0]); y = lambda v: top + h * (1 - (math.log10(v) + .5) / 2.5)
+    s.append(T(24, 84, "What a dollar became, by weekday of trading", 13, INK, BOLD))
+    for v in (1, 10, 100): s += [L(52, y(v), 302, y(v), INK if v == 1 else GRID), T(45, y(v) + 4, v, 11.5, SOFT, END)]
+    for q in (2023, 2024, 2025, 2026): s.append(T(x(date(q, 7, 1).toordinal()), top + h + 18, q, 11.5, SOFT, MID))
+    for d in WEEK: s.append(f'<polyline points="{" ".join(f"{x(a):.1f},{y(float(r["08 " + d])):.1f}" for a, r in zip(t, R))}" fill="none" stroke="{LIGHT}" stroke-width="1.4" stroke-linejoin="round" opacity=".8"/>')
+    lots = list(csv.DictReader(open(f"{IN}/winner-luck.csv"))); z = lambda v: 424 + 250 * (max(math.log10(max(v, 1e-9)), -2) + 2) / 4; s.append(T(344, 84, "Beside 1,000 accounts a day that drew lots", 13, INK, BOLD)); row = h / 7
+    for v, n in ((.01, "gone"), (.1, "0.1"), (1, "1"), (10, "10"), (100, "100")): s += [L(z(v), top - 6, z(v), top + h, INK if v == 1 else GRID), T(z(v), top + h + 18, n, 11.5, SOFT, MID)]
+    for i, d in enumerate(WEEK):
+        v = [float(r["times"]) for r in lots if int(r["weekday"]) == i]; base = top + row * i + row - 7; n = [0] * 41
+        for a in v: n[min(40, int((max(math.log10(max(a, 1e-9)), -2) + 2) * 10))] += 1
+        s += [f'<rect x="{424 + 6.25 * k + .5:.1f}" y="{base - m / 6.5:.1f}" width="5.2" height="{m / 6.5:.1f}" fill="{PALE}"/>' for k, m in enumerate(n) if m and k]
+        s.append(T(z(.01) + 4, base, n[0] or "", 11, SOFT)); m = luck[i]["times"]; s += [T(414, base, d, 11.5, INK, END), f'<circle cx="{z(m):.1f}" cy="{base - 5:.1f}" r="4.8" fill="{DARK}"/>']
+    s += [f'<rect x="424" y="{H - 38}" width="9" height="9" fill="{PALE}"/>', T(438, H - 30, "lots, at no cost at all"), f'<circle cx="578" cy="{H - 33.5}" r="4.8" fill="{DARK}"/>', T(588, H - 30, "the rule, costs paid"), T(24, H - 30, f"{rich} of 7,000 lots ended with as much as the rule did.", 12, INK, BOLD), T(W - 24, H - 10, "one of 26 strategies tested; Binance futures by the day, funding counted; no order was sent", 11.5, SOFT, END)]
+    save("strategies-winner.svg", s)
 
-def ruin():
-    R = list(csv.DictReader(open(f"{IN}/weekdays.csv"))); day = lambda r: date.fromisoformat(r[""][:10]).toordinal(); W, H = 720, 636; lo, hi = day(R[0]), day(R[-1])
-    s = page(W, H, "One strategy, seven weekdays", "What a dollar became from 2023 to 2026, by the day of the week on which the strategy traded", "Coins that rose for four weeks: traded on Wednesday, Thursday or Friday the account is wiped out on 8 September 2025; on the other four days it ends with 3 to 39 times what it began with. Going with whoever is taking: all seven days live, with 13 to 62 times. Below, the Wednesday account in four programs: laicai closes it at nothing, bt stops at minus 166 thousand dollars, vectorbt and backtrader trade on below zero, and vectorbt ends with 423 thousand dollars.")
-    top, h = 100, 210; y = lambda v: top + h * (1 - (math.log10(max(v, .1)) + 1) / 3)
-    for k, (rule, name, x0) in enumerate((("02", "Coins that rose for four weeks", 56), ("08", "With whoever is taking", 400))):
-        x = lambda t: x0 + 280 * (t - lo) / (hi - lo); s.append(T(x0, top - 16, name, 13, INK, 'font-weight="600"'))
-        for v, n in ((.1, "0.1"), (1, "1"), (10, "10"), (100, "100")): s += [L(x0, y(v), x0 + 280, y(v), INK if v == 1 else GRID), T(x0 - 7, y(v) + 4, n, 11.5, SOFT, 'text-anchor="end"')]
-        for q in range(2023, 2027): s.append(T(x(date(q, 7, 1).toordinal()), top + h + 17, q, 11.5, SOFT, 'text-anchor="middle"'))
-        for c in [c for c in R[0] if c.startswith(rule)]:
-            v = [(day(r), float(r[c])) for r in R if r[c]]; dead = next((i for i, (_, m) in enumerate(v) if m <= 0), None); live = v if dead is None else v[:dead]
-            pts = [f"{x(t):.1f},{y(m):.1f}" for t, m in live] + ([f"{x(v[dead][0]):.1f},{y(.1):.1f}"] if dead else [])
-            s.append(f'<polyline points="{" ".join(pts)}" fill="none" stroke="{DARK if dead else LIGHT}" stroke-width="{1.8 if dead else 1.4}" stroke-linejoin="round" opacity="{1 if dead else .8}"/>')
-        if rule == "02": s += [f'<circle cx="{x(date(2025, 9, 8).toordinal()):.1f}" cy="{y(.1):.1f}" r="4.6" fill="{DARK}"/>', T(x(date(2025, 8, 1).toordinal()), y(.1) - 12, "Wednesday, Thursday, Friday: gone", 11.5, INK, 'text-anchor="end"')]
-        else: s.append(T(x0 + 280, y(.1) - 12, "every weekday lives", 11.5, INK, 'text-anchor="end"'))
-    P = list(csv.DictReader(open(f"{IN}/race-wednesday.csv"))); a, b = day(P[0]), day(P[-1]); t0, h0 = 394, 176; x = lambda t: 56 + 500 * (t - a) / (b - a); z = lambda v: t0 + h0 * (1 - (v / 1000 + 1000) / 2300)
-    s.append(T(24, t0 - 22, "The Wednesday account in four programs, thousands of dollars. It began in 2023 with 1,000.", 13, INK, 'font-weight="600"'))
-    for v in (-1000, -500, 0, 500, 1000): s += [L(56, z(v * 1000), 556, z(v * 1000), INK if v == 0 else GRID), T(49, z(v * 1000) + 4, f"{v:,}".replace("-", "−"), 11.5, SOFT, 'text-anchor="end"')]
-    for m, n in ((date(2025, 9, 8), "8 Sep 2025"), (date(2026, 1, 1), "Jan 2026"), (date(2026, 7, 1), "Jul 2026")): s.append(T(x(m.toordinal()), t0 + h0 + 18, n, 11.5, SOFT, 'text-anchor="middle"'))
-    for c, col, w, dash, said in (("vectorbt", LIGHT, 1.6, "", "vectorbt: 423, after −409"), ("backtrader", LIGHT, 1.6, "5 3", "backtrader: −452"), ("bt", SOFT, 1.6, "2 3", "bt: stopped at −166"), ("laicai", DARK, 2.6, "", "laicai: closed at 0")):
-        s.append(f'<polyline points="{" ".join(f"{x(day(r)):.1f},{z(float(r[c])):.1f}" for r in P)}" fill="none" stroke="{col}" stroke-width="{w}" stroke-linejoin="round" stroke-dasharray="{dash or "none"}"/>'); s.append(T(564, z(float(P[-1][c])) + 4, said, 11.5, INK, 'font-weight="600"' if c == "laicai" else ""))
-    s.append(T(W - 24, H - 10, "same closes, same weights, ten basis points a side; above with funding, below without; no order was sent", 11.5, SOFT, 'text-anchor="end"')); save("strategies-ruin.svg", s)
+def edge():
+    W, H = 720, 520; r = load("sums")[6]; lev = load("leverage"); money = lambda v: f"{v / 1e6:,.0f}"; get = {(a["program"], a["weekday"], a["level"]): a for a in lev}; bare = get["laicai, no funding", "Sunday", 1]["ended"] * 1e10; levels = sorted({a["level"] for a in lev})
+    shut = sum(bool(get["laicai", d, l]["ruined"]) for d in WEEK for l in levels); under = sum(get["vectorbt", d, l]["least"] < 0 for d in WEEK for l in levels)
+    s = page(W, H, "What laicai adds to it", "The rule picks the coins. The ledger says what that came to, and how far it can be pushed before the account is gone", f"The Sunday account began with 10,000 dollars: prices gave {money(r['prices'])}, funding {money(r['funding'])}, fees took {money(r['fees'])}, and it ended with {money(r['ended'])}. Without funding it would read {money(bare)}. Borrowing up to 1.5 times all seven weekday accounts live, at 4 times none does. laicai closes {shut} of 49 accounts; vectorbt closes none, though {under} of them had been below nothing.")
+    s.append(T(24, 84, "Where the money came from: the Sunday account, in dollars", 13, INK, BOLD)); x = lambda v: 150 + 440 * v / 270e9; at = 0
+    for i, (n, v) in enumerate((("began with", r["began"]), ("prices", r["prices"]), ("funding", r["funding"]), ("fees and slippage", -r["fees"]), ("ended with", r["ended"]))):
+        y = 98 + 24 * i; a, b = (0, v) if i in (0, 4) else (at, at + v); at = b; s += [T(142, y + 13, n, 11.5, INK, END), f'<rect x="{x(min(a, b)):.1f}" y="{y}" width="{abs(x(b) - x(a)):.1f}" height="17" rx="2" fill="{DARK if i in (0, 4) else LIGHT if v > 0 else SOFT}"/>', T(x(max(a, b)) + 7, y + 13, ("−" if v < 0 else "+" if 0 < i < 4 else "") + money(abs(v)), 11.5, INK, BOLD if i == 4 else "")]
+    s += [L(x(bare), 192, x(bare), 218, INK, 1.4, 'stroke-dasharray="3 2"'), T(x(bare), 232, f"{money(bare)} if funding is left out, as it was for the other three programs", 11.5)]
+    s.append(T(24, 268, "How many times the account it can hold", 13, INK, BOLD)); X = {"laicai": 104, "vectorbt": 420}
+    for p, x0 in X.items():
+        s.append(T(x0, 292, {"laicai": "laicai, funding counted", "vectorbt": "vectorbt, as it comes, without funding"}[p], 12, INK))
+        for k, l in enumerate(levels): s.append(T(x0 + 36 * k + 17, 310, f"{l}×", 11.5, SOFT, MID))
+        for i, d in enumerate(WEEK):
+            y = 318 + 21 * i
+            if p == "laicai": s.append(T(96, y + 13, d, 11.5, INK, END))
+            for k, l in enumerate(levels):
+                a = get[p, d, l]; gone = bool(a["ruined"]) or a["least"] < 0; s.append(f'<rect x="{x0 + 36 * k}" y="{y}" width="34" height="18" rx="2" fill="{(DARK if p == "laicai" else PAPER) if gone else PALE}" stroke="{DARK if gone else PALE}" stroke-width="1"/>')
+                if gone: s.append(T(x0 + 36 * k + 17, y + 13, "closed" if p == "laicai" else "&lt; 0", 10, PAPER if p == "laicai" else DARK, MID))
+    s += [T(104, 484, f"closes {shut} of 49 when the margin is gone", 12, INK, BOLD), T(420, 484, f"closes none; {under} had been below nothing", 12, INK, BOLD), T(W - 24, H - 10, "same closes, same weights, ten basis points a side, 2023 to 2026; no order was sent", 11.5, SOFT, END)]
+    save("strategies-edge.svg", s)
 
-if __name__ == "__main__": kept(); ruin()
+if __name__ == "__main__": winner(); edge()

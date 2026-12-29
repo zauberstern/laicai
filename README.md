@@ -284,19 +284,22 @@ first](docs/BENCHMARKS.md#agents-trained-on-it)).
   <a href="docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught"><img src="docs/bench/lag-window.svg" alt="A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind." width="720"></a>
 </p>
 
-**Twenty-five strategies, one left.** Momentum, carry, trend, reversal, the
-volatility premium, earnings: 25 rules on crypto futures, American shares
-and funds, and outcome contracts, written down and pushed before 2023 to
-2026 were read. Two passed after allowing for luck. One of those is wiped
-out if it trades on Wednesdays instead of Sundays; [the other lives on
-every weekday](docs/BENCHMARKS.md#twenty-five-strategies-and-what-is-left-of-them),
-with falls of up to 59%. That came out because `laicai replay` keeps a strategy's
-account in the ledger, where it can die. On the same Wednesday strategy
-[vectorbt reports a survivor](docs/BENCHMARKS.md#an-account-that-can-die)
-that had been 409,207 dollars below nothing. It is a replay. No order was sent.
+**A strategy that held, and proof of what it came to.** Follow the buyers:
+each week own the ten coins they take most, be short the ten they take
+least. One of 26 rules pushed before 2023 to 2026 were read, it made 99% a
+year after costs, with falls of 38 to 59% on the way. Of [7,000 accounts that
+drew lots](docs/BENCHMARKS.md#one-strategy-that-held) instead, 4 ended as rich.
+`laicai replay` books every dollar of it, counts the funding that made 56,485
+dollars into 219,113, and closes the account when [too much is
+borrowed](docs/BENCHMARKS.md#what-laicai-adds-to-it), where vectorbt trades
+on below nothing. It is a replay. No order was sent.
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#the-two-that-passed-attacked"><img src="docs/bench/strategies-ruin.svg" alt="One strategy, seven weekdays. Coins that rose for four weeks: traded on Wednesday, Thursday or Friday the account is wiped out on 8 September 2025; on the other four days it ends with 3 to 39 times what it began with. Going with whoever is taking: all seven days live, with 13 to 62 times. Below, the Wednesday account in four programs: laicai closes it at nothing, bt stops below zero, vectorbt and backtrader trade on." width="720"></a>
+  <a href="docs/BENCHMARKS.md#one-strategy-that-held"><img src="docs/bench/strategies-winner.svg" alt="Follow the buyers. Every week, own the ten coins buyers were taking most and be short the ten they took least, 2023 to 2026. A dollar became 13 to 62 dollars, on whichever weekday it traded. Of 7,000 accounts that drew their coins by lot, 4 ended with as much." width="720"></a>
+</p>
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md#what-laicai-adds-to-it"><img src="docs/bench/strategies-edge.svg" alt="What laicai adds to it. The Sunday account began with 10,000 dollars: prices gave 101,604, funding 140,387, fees took 32,879, and it ended with 219,113. Without funding it would read 56,485. Borrowing up to 1.5 times, all seven weekday accounts live; at 4 times none does. laicai closes 21 of 49 accounts; vectorbt closes none, though 10 of them had been below nothing." width="720"></a>
 </p>
 
 **Where others are faster.** With a single thread the market does 58 to 94% of

@@ -182,3 +182,9 @@ Failing means not shown and does not mean worthless.
    * **Can the record be bent?** One bit is flipped at 300 random places in
      the account's journal, one at a time, and `laicai check-journal` is
      asked about each.
+
+   What came of it: 4 of 7,000 lots ended with as much and 10 had as good a
+   Sharpe ratio; all seven weekdays live at 1.5 times the account and none at
+   4 times; the two replays are never more than 35 cents apart, so not to
+   the cent; and all 300 bent journals were refused.
+   `docs/bench/strategies/winner-*` holds it.

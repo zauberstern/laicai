@@ -2188,133 +2188,104 @@ would have been. The quiet games lie a minute from a move and are not
 quiet: the rule made 11 cents a game in them on the old engine. Numbers:
 [`docs/bench/gym-lag.txt`](bench/gym-lag.txt).
 
-## Twenty-five strategies, and what is left of them
+## One strategy that held
 
-Polymarket is one venue. What of everything else that is said to make
-money: carry, momentum, trend, reversal, the volatility premium, the turn of
-the month, earnings? Twenty-five rules were taken from the literature and
-from practice, on crypto futures, American funds and shares, and outcome
-contracts, and written down with their costs. The years to 2022 were for
-checking the program. The [test](../scripts/strategies/PROTOCOL.md) was
-pushed, and then 2023 to 2026 were read once. **Two of the
-twenty-five passed. One of those two is a coin toss with ruin. One is left,
-and it is a wild one.**
+**Follow the buyers.** Once a week, of the fifty most traded coins on
+Binance's futures, own the ten that buyers had been taking from the offer
+most over seven days, and be short the ten they took least. The rule, its
+costs and the bar were [pushed](../scripts/strategies/PROTOCOL.md) before any
+day after 2022 was read. From 2023 to 2026 it made 99% a year after costs, at
+a Sharpe ratio of 1.50. It is one of 26 that were judged together, and with
+all 26 tries allowed for, luck does as well 2.4% of the time.
 
-![What twenty-five strategies kept. Of 26 judged on days nobody had looked at, two are past the line that allows for 26 tries: coins that rose for four weeks, and going with whoever is taking. Four others that were past it on the design years are not there any more.](bench/strategies-kept.svg)
+![Follow the buyers. Every week, own the ten coins buyers were taking most and be short the ten they took least, 2023 to 2026. A dollar became 13 to 62 dollars, on whichever weekday it traded. Of 7,000 accounts that drew their coins by lot, 4 ended with as much.](bench/strategies-winner.svg)
 
-| Held out: 2023 to 2026 | A year, after costs | Sharpe | Beyond its market, 95% | Luck, after Holm | 2026 |
-|---|---:|---:|---:|---:|---:|
-| **Coins that rose for four weeks** (02) | +123% | 1.53 | +55% to +194% | **0.007** | +232% |
-| **With whoever is taking** (08) | +99% | 1.50 | +41% to +164% | **0.024** | +137% |
-| Hold the coin, short the contract (09) | +1.9% | 2.96 | +0.8% to +3.2% | 0.060 | −0.8% |
-| Sell the unlikely, Hyperliquid, September (25) | +2.7 cents a share | | +0.7 to +4.1 | 0.20 | |
-| Fourteen of them in one book (26) | +4.6% | 1.12 | −0.7% to +5.0% | 1 | +1.2% |
-| Shares above their ten-month mean (13) | +7.0% | 0.54 | −9.6% to +3.7% | 1 | −3.1% |
-| Buy a weak close, sell a strong one (17) | +2.8% | 0.24 | −10.2% to +5.9% | 1 | +1.1% |
-| Long bonds into the month's end (19) | +3.3% | 0.54 | −2.5% to +8.3% | 1 | −2.5% |
-| Coins that fell yesterday (03) | −130% | −1.61 | −216% to −55% | 1 | −181% |
+**Luck, asked again.** For each weekday, 1,000 accounts drew their coins by
+lot from the same fifty on the same days. They were paid the same funding and
+charged no costs, and the rule paid its own. Of the 7,000, 4 ended with as
+much as the rule and 10 had as good a Sharpe ratio, nearly all on Tuesdays,
+its worst day. The lot in the middle lost half of its money, and 1,364 were
+closed for want of margin.
 
-Yearly figures are sums of daily results on one unit of capital, above
-Treasury bills where cash is tied up, without compounding. All 26 rows are
-in [`strategies/held-out.txt`](bench/strategies/held-out.txt).
+**It is not a comfortable thing to own.** On its seven weekdays it ended with
+13 to 62 times what it began with, and fell by 38 to 59% on the way.
 
-**What was sure and is not.** On the years to 2022 four rows were past the
-line: holding coins against their futures, buying weak closes, bonds into
-the month's end, and the fourteen in one book. None is past it now. Carry
-on Bitcoin and Ether made 17% a year over 2021 and 2022, nearly all of it in
-2021, and is behind Treasury bills in 2026. None of the fourteen rules on shares and funds beat its
-market by more than luck. That is not proof that they are worthless: in
-four years a rule needs a Sharpe ratio of about 1.45 to be told from the
-best of 26 lucky ones.
-
-### The two that passed, attacked
-
-Both buy ten of the fifty most traded coins and sell ten short, once a
-week. One goes by the price of four weeks, the other by which coins buyers
-had been taking from the offer. Everything from here on was thought of
-after the answer was known.
-
-![One strategy, seven weekdays. Coins that rose for four weeks: traded on Wednesday, Thursday or Friday the account is wiped out on 8 September 2025; on the other four days it ends with 3 to 39 times what it began with. Going with whoever is taking: all seven days live, with 13 to 62 times.](bench/strategies-ruin.svg)
-
-**The test traded on Sundays, and the day decides.** On a Wednesday, a
-Thursday or a Friday the momentum rule was short a coin called MYX when it
-rose to 2.7 times its price one day and four times that the next, on 7 and 8
-September 2025. The account is gone. It passed
-because of the day somebody chose for it. Nobody should run it.
-
-**Going with the takers lives on all seven days,** with Sharpe ratios from 1.2
-to 1.9, and spread over the seven it is 1.9. It is still not a comfortable
-thing to own:
-
-| Rule 08 | A year | Sharpe | |
+| | A year | Sharpe | |
 |---|---:|---:|---|
-| As tested | +99% | 1.50 | deepest fall 46% |
+| As tested, on Sundays | +99% | 1.50 | deepest fall 46% |
+| A seventh on each weekday | +108% | 1.87 | |
 | At 30 basis points a side instead of 10 | +73% | 1.10 | |
 | At 50 | +47% | 0.71 | 2024 lost 61% |
 | Without its five best and five worst coins | +64% | 1.09 | 2026 is at −23% |
 | Without ten and ten | +45% | 0.80 | 2026 is at −30% |
 
-Five of the 317 coins it held gave more than half of what it made, and a
-quarter of the gain was funding, paid by people who were short of coins
-that were being squeezed. In 2024 it made
-nothing. If the margin is asked for at the worst moment of each day, everything against it
-at once, one of the seven accounts dies too. The fiftieth coin turns over
-some 31 million dollars a day, so this is for small money.
+Five of the 317 coins it held gave more than half of what it made. In 2024
+the Sunday account lost 10%. The fiftieth coin turns over some 31 million
+dollars a day, so this is for small money.
 
-**It is written down for next year.** `forward.json` holds the rule, spread
-over the weekdays, and the bar, for days that have not happened. That is the
-only test nobody could have bent.
+### What laicai adds to it
 
-### An account that can die
+laicai did not find these coins. The rule did. What laicai adds is an answer
+to three questions a backtest usually leaves open: what the rule really came
+to, whether the account was alive all the way, and whether the record of it
+can be believed.
 
-The first program for this test multiplied weights by returns, as most
-backtests do. It said the Thursday account made 28,562% a year: it had lost
-more than everything on one day, and an account below nothing that is
-rebalanced to "short" buys. `laicai replay` keeps the account in the ledger
-instead. Every gain, fee and funding payment is a booking, the margin is a
-reservation, and when the book has no room for it the account is closed.
+![What laicai adds to it. The Sunday account began with 10,000 dollars: prices gave 101,604, funding 140,387, fees took 32,879, and it ended with 219,113. Without funding it would read 56,485. Borrowing up to 1.5 times, all seven weekday accounts live; at 4 times none does. laicai closes 21 of 49 accounts; vectorbt closes none, though 10 of them had been below nothing.](bench/strategies-edge.svg)
 
-How do others do? The momentum rule without funding, the same closes and
-weights and ten basis points a side, a million dollars to begin with, in
-three open programs as they come:
+**What it came to.** `laicai replay` keeps the account in the ledger, and
+every gain, fee and funding payment is a booking. Funding is paid by whoever
+is on the crowded side of a contract, and this rule is mostly on the other.
+Leave it out and the seven accounts end with 3.8 to 22 times what they began
+with, not 13 to 62. Three open programs were given the same closes and
+weights without it, because two of them have no place for it:
 
-| | Sundays, ends with | Wednesdays, ends with | Time, Sundays |
-|---|---:|---:|---:|
-| **laicai** `replay` | 8,176,157 | **0, closed on 8 September 2025** | 0.20 s |
-| [vectorbt](https://github.com/polakowo/vectorbt) 1.2.3 | 8,176,142 | 423,421, after −409,207 | 0.24 s |
-| [bt](https://github.com/pmorissette/bt) 1.4.1 | 8,184,519 | −166,219, stopped there | 0.95 s |
-| [backtrader](https://github.com/mementum/backtrader) 1.9.78 | 8,176,142 | −451,952, after −974,249 | 23 s |
+| Sundays, 10,000 dollars to begin with | Funding counted | Without |
+|---|---:|---:|
+| **laicai** `replay` | **219,113** | 56,485 |
+| [vectorbt](https://github.com/polakowo/vectorbt) 1.2.3 | | 56,486 |
+| [backtrader](https://github.com/mementum/backtrader) 1.9.78 | | 56,486 |
+| [bt](https://github.com/pmorissette/bt) 1.4.1 | | 56,512 |
 
-While the account is alive they agree: laicai in whole numbers and vectorbt
-in floating point are 15 dollars apart on eight million. When it is dead,
-two of the three trade on, and one of them reports a survivor with 42% of
-its money. bt sees it and stops, 166,219 dollars below nothing. All three can
-be told to do better by whoever knows to ask. laicai cannot be told
-not to.
+**How far it can be pushed.** The margin is a reservation, and when the book
+has no room for it the account is closed. Holding up to 1.5 times the account
+on each side, all seven live. At 2 times the Monday account is closed, on 14
+June 2026, and at 4 times all seven are. Of 49 such accounts laicai closes 21.
+vectorbt, as it comes, closes none, and 10 of them had been below nothing: the
+Monday account at 2.5 times goes to 23 times its money in debt and is
+reported to end with 61 times what it began with. vectorbt has no margin
+unless somebody builds it. laicai cannot be told to do without. While the
+accounts live the two agree within 0.04%.
 
-Times are medians of eleven rounds after one to warm up, on four shared cores,
-and a single round for backtrader. laicai is timed as a whole process that
-reads its tape as text, the others from arrays in memory. The lead over
-vectorbt is small, and vectorbt can try thousands of variants at
-once, which `laicai replay` does not do.
+A closed account is not always an empty one. The margin is asked for at the
+close of each day, and what is left after the sale is kept. With `--worst`,
+at the worst moment of each day and everything against the account at once,
+one of the seven is closed even without borrowing.
 
-### What the twenty-five do not show
+**Whether to believe it.** A second replay in Python, with fifty decimal
+places and nothing of laicai's, is within 35 cents of the ledger on every
+one of 1,455 days, in accounts that end with up to 622,327 dollars. The
+ledger rounds coins to the millionth, and that is the difference. The Sunday
+journal holds 58,048 postings, and `laicai check-journal` runs through them
+again. One bit was flipped in it at 300 random places, one at a time. It
+refused all 300.
 
-- **No order was sent,** and closes are taken as prices one could have had.
-  A coin that trebles in a day has no such price for anybody in a hurry.
-- **The rules were not chosen blind.** Whoever picks from the literature in
-  2026 knows some of what 2023 to 2025 were like. The protocol lists what
-  had been read.
-- **Companies that ended before mid-2024 are mostly missing** from the
-  record of shares, which matters for the three rules that rank them.
-- **Four errors were put right after the held-out run,** one it showed itself
-  and three found by a review, in rules 09, 21, 24 and 26. All four rules
-  failed before and after. The [first
-  output](bench/strategies/held-out-first.txt) is kept, and the protocol
-  says what changed.
-- **The outcome contracts are the quick ones.** The record had no ending yet
-  for contracts with 59% of the shares rule 25 would have bought in
-  September, and they are not counted.
+### What this does not show
+
+- **Tomorrow.** All of this is about days that are over. `forward.json` holds
+  the rule, spread over the weekdays, and its bar, for 30 December 2026 to 31
+  December 2027. That is the only test nobody could have bent.
+- **That it can be traded.** No order was sent, and closes are taken as prices
+  one could have had. A coin that trebles in a day has no such price for
+  anybody in a hurry.
+- **That the weekdays, lots and leverage were blind.** The pass was. These
+  were thought of after it, and written down before they were run.
+- **That it was the only one tried.** Twenty-five rules were, from carry and
+  momentum to earnings, and fourteen of them in one book. One other passed,
+  coins that rose for four weeks, and its account is closed on 8 September
+  2025 if it trades on a Wednesday, Thursday or Friday. The other 24 did not
+  pass. [All 26 rows](bench/strategies/held-out.txt) and what was mended
+  after the run are kept, because a winner means little without the number
+  of tries.
 
 ## Debts around loops
 

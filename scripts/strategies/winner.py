@@ -65,19 +65,18 @@ def luck(folder):
 def level(a):
     day, x, who = a; days = DAYS[day]; wants = [w for *_, w in days]; path = f"{WORK}/level-{day}-{x}-{who}.tape"; end = least = said = None
     if who.startswith("laicai"):
-        write(path, days, wants, x, who == "laicai"); d, e = replay(path); end, least, said = e["ended"] / 1e4, min(v["after"] for v in d) / 1e4, e["ruined"]; end, least = end / 100, least / 100; curve = [v["after"] / 1e10 for v in d]; os.remove(path)
+        write(path, days, wants, x, who == "laicai"); d, e = replay(path); end, least, said = e["ended"] / 1e10, min(v["after"] for v in d) / 1e10, e["ruined"]; os.remove(path)
     else:
-        import race as R
+        import others as R
         i = pd.to_datetime([str(d) for d, *_ in days]); names = sorted({j for w in wants if w for j in w}); C = pd.DataFrame([[int(p[j].split(",")[4]) / 1e9 if j in p else np.nan for j in names] for _, p, _ in days], i, names); W = pd.DataFrame([[np.nan] * len(names) if w is None else [w.get(j, 0) * x / 1e6 for j in names] for w in wants], i, names)
-        R.PURSE = 1e4; s, end, least, _, curve = getattr(R, who)(W, C); end, least, curve = end / 1e4, least / 1e4, [v / 1e4 for v in curve]
-    return dict(weekday=WEEK[day], level=x, program=who.strip("_"), ended=end, least=least, ruined=said), curve
+        _, end, least, _, _ = getattr(R, who)(W, C); end, least = end / 1e4, least / 1e4
+    return dict(weekday=WEEK[day], level=x, program=who.strip("_"), ended=end, least=least, ruined=said)
 
 def leverage():
     todo = [(d, x, w) for d in range(7) for x in LEVELS for w in ("laicai", "laicai, no funding", "vectorbt")] + [(6, x, w) for x in LEVELS for w in ("bt_", "backtrader")]
     with mp.get_context("spawn").Pool(4, begin, (sys.argv,)) as p: got = p.map(level, todo, chunksize=1)
-    for r, _ in got: print(r, flush=True)
-    json.dump([r for r, _ in got], open(f"{OUT}/winner-leverage.json", "w"), indent=0); i = pd.to_datetime([str(d) for d, *_ in DAYS[6]])
-    pd.DataFrame({f"{r['program']} {r['weekday']} {r['level']}": c for r, c in got if len(c) == len(i)}, i).resample("W").last().to_csv(f"{OUT}/winner-leverage.csv", float_format="%.5g")
+    for r in got: print(r, flush=True)
+    json.dump(got, open(f"{OUT}/winner-leverage.json", "w"), indent=0)
 
 # ------------------------------------------------------------------------- sums
 

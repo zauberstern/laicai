@@ -1,0 +1,179 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 520" font-family="'Source Serif 4', 'Iowan Old Style', Georgia, serif" role="img" aria-label="What laicai adds to it. The Sunday account began with 10,000 dollars: prices gave 101,604, funding 140,387, fees took 32,879, and it ended with 219,113. Without funding it would read 56,485. Borrowing up to 1.5 times all seven weekday accounts live, at 4 times none does. laicai closes 21 of 49 accounts; vectorbt closes none, though 10 of them had been below nothing.">
+<rect width="720" height="520" rx="6" fill="#F6F3EC"/>
+<text x="24.0" y="32.0" font-size="18" fill="#2B2724" font-weight="600">What laicai adds to it</text>
+<text x="24.0" y="52.0" font-size="12.5" fill="#6F6A63" >The rule picks the coins. The ledger says what that came to, and how far it can be pushed before the account is gone</text>
+<text x="24.0" y="84.0" font-size="13" fill="#2B2724" font-weight="600">Where the money came from: the Sunday account, in dollars</text>
+<text x="142.0" y="111.0" font-size="11.5" fill="#2B2724" text-anchor="end">began with</text>
+<rect x="150.0" y="98" width="16.3" height="17" rx="2" fill="#5A2E17"/>
+<text x="173.3" y="111.0" font-size="11.5" fill="#2B2724" >10,000</text>
+<text x="142.0" y="135.0" font-size="11.5" fill="#2B2724" text-anchor="end">prices</text>
+<rect x="166.3" y="122" width="165.6" height="17" rx="2" fill="#B8693F"/>
+<text x="338.9" y="135.0" font-size="11.5" fill="#2B2724" >+101,604</text>
+<text x="142.0" y="159.0" font-size="11.5" fill="#2B2724" text-anchor="end">funding</text>
+<rect x="331.9" y="146" width="228.8" height="17" rx="2" fill="#B8693F"/>
+<text x="567.7" y="159.0" font-size="11.5" fill="#2B2724" >+140,387</text>
+<text x="142.0" y="183.0" font-size="11.5" fill="#2B2724" text-anchor="end">fees and slippage</text>
+<rect x="507.1" y="170" width="53.6" height="17" rx="2" fill="#6F6A63"/>
+<text x="567.7" y="183.0" font-size="11.5" fill="#2B2724" >−32,879</text>
+<text x="142.0" y="207.0" font-size="11.5" fill="#2B2724" text-anchor="end">ended with</text>
+<rect x="150.0" y="194" width="357.1" height="17" rx="2" fill="#5A2E17"/>
+<text x="514.1" y="207.0" font-size="11.5" fill="#2B2724" font-weight="600">219,113</text>
+<line x1="242.1" y1="192.0" x2="242.1" y2="218.0" stroke="#2B2724" stroke-width="1.4" stroke-dasharray="3 2"/>
+<text x="242.1" y="232.0" font-size="11.5" fill="#6F6A63" >56,485 if funding is left out, as it was for the other three programs</text>
+<text x="24.0" y="268.0" font-size="13" fill="#2B2724" font-weight="600">How many times the account it can hold</text>
+<text x="104.0" y="292.0" font-size="12" fill="#2B2724" >laicai, funding counted</text>
+<text x="121.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">1×</text>
+<text x="157.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">1.5×</text>
+<text x="193.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">2×</text>
+<text x="229.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">2.5×</text>
+<text x="265.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">3×</text>
+<text x="301.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">4×</text>
+<text x="337.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">5×</text>
+<text x="96.0" y="331.0" font-size="11.5" fill="#2B2724" text-anchor="end">Monday</text>
+<rect x="104" y="318" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="140" y="318" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="176" y="318" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="193.0" y="331.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="212" y="318" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="229.0" y="331.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="248" y="318" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="265.0" y="331.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="284" y="318" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="301.0" y="331.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="320" y="318" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="337.0" y="331.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<text x="96.0" y="352.0" font-size="11.5" fill="#2B2724" text-anchor="end">Tuesday</text>
+<rect x="104" y="339" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="140" y="339" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="176" y="339" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="212" y="339" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="248" y="339" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="265.0" y="352.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="284" y="339" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="301.0" y="352.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="320" y="339" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="337.0" y="352.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<text x="96.0" y="373.0" font-size="11.5" fill="#2B2724" text-anchor="end">Wednesday</text>
+<rect x="104" y="360" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="140" y="360" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="176" y="360" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="212" y="360" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="229.0" y="373.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="248" y="360" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="265.0" y="373.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="284" y="360" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="301.0" y="373.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="320" y="360" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="337.0" y="373.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<text x="96.0" y="394.0" font-size="11.5" fill="#2B2724" text-anchor="end">Thursday</text>
+<rect x="104" y="381" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="140" y="381" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="176" y="381" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="212" y="381" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="248" y="381" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="284" y="381" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="301.0" y="394.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="320" y="381" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="337.0" y="394.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<text x="96.0" y="415.0" font-size="11.5" fill="#2B2724" text-anchor="end">Friday</text>
+<rect x="104" y="402" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="140" y="402" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="176" y="402" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="212" y="402" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="248" y="402" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="265.0" y="415.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="284" y="402" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="301.0" y="415.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="320" y="402" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="337.0" y="415.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<text x="96.0" y="436.0" font-size="11.5" fill="#2B2724" text-anchor="end">Saturday</text>
+<rect x="104" y="423" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="140" y="423" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="176" y="423" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="212" y="423" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="248" y="423" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="284" y="423" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="301.0" y="436.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="320" y="423" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="337.0" y="436.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<text x="96.0" y="457.0" font-size="11.5" fill="#2B2724" text-anchor="end">Sunday</text>
+<rect x="104" y="444" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="140" y="444" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="176" y="444" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="212" y="444" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="248" y="444" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="284" y="444" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="301.0" y="457.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<rect x="320" y="444" width="34" height="18" rx="2" fill="#5A2E17" stroke="#5A2E17" stroke-width="1"/>
+<text x="337.0" y="457.0" font-size="10" fill="#F6F3EC" text-anchor="middle">closed</text>
+<text x="420.0" y="292.0" font-size="12" fill="#2B2724" >vectorbt, as it comes, without funding</text>
+<text x="437.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">1×</text>
+<text x="473.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">1.5×</text>
+<text x="509.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">2×</text>
+<text x="545.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">2.5×</text>
+<text x="581.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">3×</text>
+<text x="617.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">4×</text>
+<text x="653.0" y="310.0" font-size="11.5" fill="#6F6A63" text-anchor="middle">5×</text>
+<rect x="420" y="318" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="456" y="318" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="492" y="318" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="528" y="318" width="34" height="18" rx="2" fill="#F6F3EC" stroke="#5A2E17" stroke-width="1"/>
+<text x="545.0" y="331.0" font-size="10" fill="#5A2E17" text-anchor="middle">&lt; 0</text>
+<rect x="564" y="318" width="34" height="18" rx="2" fill="#F6F3EC" stroke="#5A2E17" stroke-width="1"/>
+<text x="581.0" y="331.0" font-size="10" fill="#5A2E17" text-anchor="middle">&lt; 0</text>
+<rect x="600" y="318" width="34" height="18" rx="2" fill="#F6F3EC" stroke="#5A2E17" stroke-width="1"/>
+<text x="617.0" y="331.0" font-size="10" fill="#5A2E17" text-anchor="middle">&lt; 0</text>
+<rect x="636" y="318" width="34" height="18" rx="2" fill="#F6F3EC" stroke="#5A2E17" stroke-width="1"/>
+<text x="653.0" y="331.0" font-size="10" fill="#5A2E17" text-anchor="middle">&lt; 0</text>
+<rect x="420" y="339" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="456" y="339" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="492" y="339" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="528" y="339" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="564" y="339" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="600" y="339" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="636" y="339" width="34" height="18" rx="2" fill="#F6F3EC" stroke="#5A2E17" stroke-width="1"/>
+<text x="653.0" y="352.0" font-size="10" fill="#5A2E17" text-anchor="middle">&lt; 0</text>
+<rect x="420" y="360" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="456" y="360" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="492" y="360" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="528" y="360" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="564" y="360" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="600" y="360" width="34" height="18" rx="2" fill="#F6F3EC" stroke="#5A2E17" stroke-width="1"/>
+<text x="617.0" y="373.0" font-size="10" fill="#5A2E17" text-anchor="middle">&lt; 0</text>
+<rect x="636" y="360" width="34" height="18" rx="2" fill="#F6F3EC" stroke="#5A2E17" stroke-width="1"/>
+<text x="653.0" y="373.0" font-size="10" fill="#5A2E17" text-anchor="middle">&lt; 0</text>
+<rect x="420" y="381" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="456" y="381" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="492" y="381" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="528" y="381" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="564" y="381" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="600" y="381" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="636" y="381" width="34" height="18" rx="2" fill="#F6F3EC" stroke="#5A2E17" stroke-width="1"/>
+<text x="653.0" y="394.0" font-size="10" fill="#5A2E17" text-anchor="middle">&lt; 0</text>
+<rect x="420" y="402" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="456" y="402" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="492" y="402" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="528" y="402" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="564" y="402" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="600" y="402" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="636" y="402" width="34" height="18" rx="2" fill="#F6F3EC" stroke="#5A2E17" stroke-width="1"/>
+<text x="653.0" y="415.0" font-size="10" fill="#5A2E17" text-anchor="middle">&lt; 0</text>
+<rect x="420" y="423" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="456" y="423" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="492" y="423" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="528" y="423" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="564" y="423" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="600" y="423" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="636" y="423" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="420" y="444" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="456" y="444" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="492" y="444" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="528" y="444" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="564" y="444" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="600" y="444" width="34" height="18" rx="2" fill="#DDBFA6" stroke="#DDBFA6" stroke-width="1"/>
+<rect x="636" y="444" width="34" height="18" rx="2" fill="#F6F3EC" stroke="#5A2E17" stroke-width="1"/>
+<text x="653.0" y="457.0" font-size="10" fill="#5A2E17" text-anchor="middle">&lt; 0</text>
+<text x="104.0" y="484.0" font-size="12" fill="#2B2724" font-weight="600">closes 21 of 49 when the margin is gone</text>
+<text x="420.0" y="484.0" font-size="12" fill="#2B2724" font-weight="600">closes none; 10 had been below nothing</text>
+<text x="696.0" y="510.0" font-size="11.5" fill="#6F6A63" text-anchor="end">same closes, same weights, ten basis points a side, 2023 to 2026; no order was sent</text>
+</svg>
