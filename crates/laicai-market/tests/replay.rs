@@ -175,6 +175,24 @@ fn an_account_worth_more_than_there_is_is_refused_and_not_made_up() {
 }
 
 #[test]
+fn a_refused_day_takes_nothing_out_of_the_account() {
+    let mut replay = Replay::new(Terms {
+        purse: 1_000_000_000 * MILLION,
+        margin: 0,
+        ..free()
+    });
+    let one = price(1, 1, 1);
+    let both = Some(&[(1, 50_000_000), (2, 1_000_000)][..]);
+    let begun = day(20_260_101, &[(1, one), (2, one)], both);
+    replay.day(&begun).unwrap();
+    // Too much, and without the second contract, which is still held after.
+    let wrong = day(20_260_102, &[(1, price(900, 1, 900))], None);
+    assert_eq!(replay.day(&wrong), Err(DayError::TooMuch));
+    let right = day(20_260_102, &[(1, one), (2, price(2, 1, 2))], None);
+    assert_eq!(replay.day(&right).unwrap().after, 2_000_000_000 * MILLION);
+}
+
+#[test]
 fn the_worst_moment_counts_only_if_asked_for() {
     let days = [
         day(20_260_101, &[(1, price(1, 1, 1))], Some(&[(1, -1_000_000)])),
@@ -191,6 +209,28 @@ fn the_worst_moment_counts_only_if_asked_for() {
         &days,
     );
     assert!(worst[1].ruined && worst[1].after == 0);
+}
+
+#[test]
+fn an_account_closed_at_the_worst_moment_pays_its_fee_there() {
+    let terms = Terms {
+        fee: 10_000,
+        worst: true,
+        ..free()
+    };
+    let days = [
+        day(
+            20_260_101,
+            &[(1, price(100, 100, 100))],
+            Some(&[(1, -1_000_000)]),
+        ),
+        day(20_260_102, &[(1, price(193, 1, 1))], None),
+    ];
+    let (_, closed) = play(terms, &days);
+    // 990 after the first fee, 930 lost at the top, and a hundredth of the
+    // 1,930 it takes to buy back. The close at 1 is not what it paid.
+    assert!(closed[1].ruined);
+    assert_eq!(closed[1].after, 40_700_000);
 }
 
 #[test]

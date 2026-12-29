@@ -1523,7 +1523,8 @@ balance goes below nothing, and no later day brings the money back.
 `market`: `an_account_that_lost_everything_does_not_come_back`,
 `the_book_has_the_last_word_on_the_margin`,
 `trading_does_not_get_round_the_margin_of_what_was_held`,
-`the_worst_moment_counts_only_if_asked_for`;
+`the_worst_moment_counts_only_if_asked_for`,
+`an_account_closed_at_the_worst_moment_pays_its_fee_there`;
 `laicai`: `it_says_whether_the_account_lived`
 
 **S3. What is wanted at a close earns from the next day.** No day depends on
@@ -1538,6 +1539,7 @@ the account is as it was: a date out of turn, a close outside the day's
 range, a price a thousand times yesterday's while it is held, more money than
 a trillion dollars.
 `market`: `a_day_that_cannot_have_happened_changes_nothing`,
+`a_refused_day_takes_nothing_out_of_the_account`,
 `an_account_worth_more_than_there_is_is_refused_and_not_made_up`;
 `laicai`: `a_tape_that_is_none_is_refused_where_it_goes_wrong`
 

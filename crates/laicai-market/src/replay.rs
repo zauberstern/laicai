@@ -100,7 +100,8 @@ pub struct Closed {
     pub before: u64,
     /// What it is worth now.
     pub after: u64,
-    /// The least it could have been worth during the day.
+    /// The least it could have been worth during the day, before the day's
+    /// fees.
     pub least: i128,
     /// Whether it was closed that day for want of margin.
     pub ruined: bool,
@@ -309,8 +310,6 @@ impl Replay {
             held.price = p.close;
             true
         });
-        closed.least = least;
-        self.held.retain(|c, _| day.prices.contains_key(c));
         if largest > WIDEST
             || i128::from(before) + moves.iter().map(|(_, m)| m).sum::<i128>() > MOST
         {
@@ -324,6 +323,10 @@ impl Replay {
         if touched {
             // Closed at that moment, with what was left of it.
             moves = vec![(code::SETTLED, least - i128::from(before))];
+            for (contract, h) in &mut self.held {
+                let p = &day.prices[contract];
+                h.price = if h.units > 0 { p.low } else { p.high };
+            }
         }
         // Out with the old margin, in with the day. What was held has to
         // have its margin before anything is traded away.
