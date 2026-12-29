@@ -137,7 +137,7 @@ machines.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-There are 138 of these, numbered, each with the tests that hold it, in
+There are 143 of these, numbered, each with the tests that hold it, in
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
 
 ## How it is verified
@@ -242,6 +242,16 @@ from JSON in to signed receipt out, at the median of 200,000 calls on a
 shared cloud machine. With a disk under it no answer leaves before its
 record is down, and everyone waiting [shares one
 flush](docs/BENCHMARKS.md#many-agents-one-server).
+
+**A window that closed.** Polymarket's quotes used to follow Binance late
+enough to be caught. `laicai lag` sent an order into 42 recorded days for
+every sharp move of Bitcoin, on a test written down beforehand. From 17
+October to 13 December 2026 those orders were 5.1 cents a share ahead after
+fees half a minute later, and 4.6 when held to the end; 26 of 27 days were
+up. From 14 December there is no gain to be shown, and since the 18th they
+are 0.3 cents behind ([the test, and what it cannot
+show](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught)). It is
+a replay. No order was sent.
 
 **Where others are faster.** With a single thread the market does 58 to 94% of
 the work of `exchange-core`, which is a pipeline over several, on all six

@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """The second rule: what a share is worth, fitted on October and November.
 
     fitted.py DIR fit          fits on 17 October to 8 November, writes fitted.json

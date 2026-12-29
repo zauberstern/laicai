@@ -1941,6 +1941,90 @@ The measurements are in [`bench/race-gym.jsonl`](bench/race-gym.jsonl),
 in [`scripts/race-gym`](../scripts/race-gym/README.md). None of the
 recorded days is in this repository.
 
+## A slow market, and whether it can be caught
+
+When Bitcoin moves on Binance, the quotes of Polymarket's five-minute
+Bitcoin markets are wrong until somebody changes them.
+[OpenMarket](https://arxiv.org/abs/2607.26245) measured a median of 347 ms
+in the spring of 2026, among the 28% of moves that were answered at all. It
+claims no profit. Could somebody with laicai have taken that? **Until 13
+December, on this record, yes. Since then, no.**
+
+| | 17 Oct to 13 Dec | 14 to 18 Dec, 15:00 UTC | 18 Dec, 16:00 UTC, to 28 Dec |
+|---|---:|---:|---:|
+| Recorded days | 27 | 5 | 11 |
+| Quotes answered, median | 272 ms | 75 ms | 39 ms |
+| Order matched after | 160 ms | 160 ms | 110 ms |
+| Orders sent | 1,894 | 1,601 | 1,690 |
+| Cents an order, by the quotes 30 s later | **+5.12** (3.8 to 6.5) | +0.14 (−0.2 to 0.4) | **−0.26** (−0.7 to 0.2) |
+| Cents an order, held to the end | **+4.57** | +0.55 | **−0.70** |
+| Days up | 26 of 27 | 3 of 5 | 3 of 11 |
+| The same orders a minute late | −1.95 | −1.7 | −2.0 |
+| Verdict | captured | no | no |
+
+Cents are for a share, after the taker's fee, and an order that bought
+nothing counts as zero. Ranges are 95%, with days as the unit.
+
+**Method.** The [test](../scripts/lag/PROTOCOL.md) was committed before any
+result was seen: which days, which moves, the delays, the fee and the bar.
+An order is sent when a move of five basis points in a second has reached
+the recording machine, for up to 100 shares and at the ask that machine had
+last heard. It is met with the book as it stood at the venue once the order
+had travelled and the venue's hold was over, 150 ms and then 100. To pass, a
+period needed p below 0.01 after correcting for three periods, a gain that
+held to settlement, and a control that gained nothing.
+
+**No delay is short enough.** Matched at the very moment the move arrived,
+which no hold allows, an order since 18 December makes 0.35 cents (−0.2 to
+1.1), which luck explains. A machine in London hears Binance some 15 to 20 ms
+sooner than the recorder did. That is worth nothing here: 90 ms gives −0.24.
+
+**A better rule did not help.** One was fitted on October and November: what
+a share is worth, from Bitcoin's distance to where the round opened and the
+time left, bought when that is above the ask, the fee and half a cent. It
+was written down and then run on December once. On 10 to 13 December it made
+3.25 cents an order on all four days, which is too few days to pass. From
+the 14th to the 18th it made nothing. Since then it lost 1.5 cents an order,
+on every one of eleven days.
+
+**Were the old prices real?** Other people's trades say so
+(`scripts/lag/trades.py`, an extra look that was not in the test). In the
+first period whoever bought at the old price or better between 150 ms and a
+second after a move was, all of them together, $1.73 ahead for each move
+(1.08 to 2.47), on 24 of 27 days. The replay gives one buyer alone $2.96, so
+it finds more than anybody was seen to take. From the 14th to the 18th the
+buyers were at −$0.02 (−0.46 to 0.37). Since then they are at $0.83, on 5
+days of 11, and the range is −1.00 to 2.54.
+
+**Matches that never settled** were not what closed the window. If every
+match can come back and only winners do, the first period still ends at
++3.58 cents with 8.5% of winners lost, the worst day of [the
+study](https://arxiv.org/abs/2606.16852) of such matches, and at +1.25 with
+24.3%, its worst hour. After Polymarket's change of wallets in May the study
+puts the average at 0.04%. In the book such a match is a reservation that is
+let go, and no balance moves.
+
+**Twice, by two programs.** `laicai lag` keeps each order in a ledger, in
+whole numbers. `judge.py` is a separate program with floating point. On 41
+days (all but 18 December, which the periods divide) they send the same
+orders, buy the same number and agree on the money within two cents in
+$5,400. They did not at first. The Python had dropped eleven orders on one
+stretch of days because 1 − 0.9 is a little less than 0.1.
+
+### What this does not show
+
+- **No order was sent.** That Polymarket would have accepted and filled ours
+  is assumed from its rules and the record.
+- **Nobody reacts.** Makers who are hit again and again quote wider. The
+  gain of the first period is what the first dollars would have made.
+- **Why it closed is not shown.** Polymarket started a new engine on the day
+  it did, and moved these markets to it four days later.
+- **One kind of market, one recorder, eleven days.** A window can open again,
+  and `laicai lag` will say so of any day somebody records.
+
+All figures are in [`bench/lag.txt`](bench/lag.txt), and
+[`scripts/lag`](../scripts/lag/README.md) says how to repeat them.
+
 ## Debts around loops
 
 How fast is the most that can be cancelled around loops found, and is it

@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """One day of the confirming record, cut down to what the test needs.
 
     top.py DAY OUT_DIR      e.g. top.py 2026-12-22 /tmp/top

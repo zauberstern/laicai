@@ -89,8 +89,8 @@ fn matches_that_come_back_can_undo_a_window() {
     let tapes: Vec<String> = (1..=8)
         .map(|n| file(&format!("ghost-{n}"), &day(20_260_300 + n, 7)))
         .collect();
-    let (words, json) = ask(&tapes, &["--after", "150", "--reverts", "300000"]);
-    assert_eq!(json[1]["came_back"], 8 * 8);
+    let (words, json) = ask(&tapes, &["--after", "150", "--reverts", "600000"]);
+    assert_eq!(json[1]["came_back"], 8 * 16);
     assert!(words.contains("\nnot caught:"), "{words}");
 }
 

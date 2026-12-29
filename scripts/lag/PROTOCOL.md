@@ -106,3 +106,9 @@ Nor what makers would do on seeing us arrive again and again.
    10-13 December, B and C, and is held to the same bar for C (M1 p < 0.01,
    M2 bound above zero, both at 110 ms). One rule is one test, so there is
    nothing to correct for. Whatever it says is reported.
+6. **Three mistakes in `judge.py`, found after its first verdict** and put
+   right; no verdict changed. Feeds that arrived out of sequence were not
+   sorted. A share at exactly 0.10 was turned away because 1 - 0.9 is less in
+   floating point, 18 orders in all; A went from 5.15 to 5.12 cents. The
+   sign-flip test missed exact ties, which only mattered to `fitted.py` on
+   the four days of 10 to 13 December: p there is 0.064 and not 0.0001.

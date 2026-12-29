@@ -278,8 +278,9 @@ fn luck_is_counted_in_days_and_not_in_orders() {
     let days = |sums: &[i64]| {
         let mut all = Days::default();
         // A thousand orders a day are still one day.
-        sums.iter()
-            .for_each(|sum| all.add(std::iter::repeat_n(*sum, 1_000)));
+        for sum in sums {
+            all.add(std::iter::repeat_n(*sum, 1_000));
+        }
         all
     };
     assert_eq!(days(&[1, 1, 1]).luck(), (1, 8));

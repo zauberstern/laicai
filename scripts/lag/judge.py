@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """The test PROTOCOL.md describes, on the days top.py wrote.
 
     judge.py DIR            writes DIR/moves.csv and prints the verdict
@@ -27,8 +28,8 @@ def fee(p): return 0.07 * p * (1 - p)
 
 def day(f):
     z = np.load(f); d = os.path.basename(f)[:10]
-    t, mid = z["br"], (z["bb"] + z["ba"]) / 2
-    e, r, b, a, bs, as_ = (z[k] for k in ("e", "r", "b", "a", "bs", "as_"))
+    k = np.argsort(z["br"], kind="stable"); t, mid = z["br"][k], ((z["bb"] + z["ba"]) / 2)[k]
+    k = np.argsort(z["r"], kind="stable"); e, r, b, a, bs, as_ = (z[n][k] for n in ("e", "r", "b", "a", "bs", "as_"))   # as it arrived
     o = np.argsort(e, kind="stable"); E = e[o]; EB, EA, ES, ET = b[o], a[o], bs[o], as_[o]   # by the venue's clock
     # the venue's clock in the machine's: the fastest message of each ten minutes
     lag = pd.Series(r - e).groupby(r // 600000).transform(lambda x: np.percentile(x, 0.1)).to_numpy()
@@ -44,7 +45,7 @@ def day(f):
             k = at(r, x)
             if k is None or e[k] // 300000 != mk: continue
             q = dict(day=d, kind=kind, t=x, sg=sg, rel=abs(rel) * 1e4, left=left, age=x - r[k], bid=b[k] / 1000, ask=a[k] / 1000)
-            seen = q["ask"] if sg > 0 else 1 - q["bid"]
+            seen = q["ask"] if sg > 0 else round(1 - q["bid"], 3)
             q["seen"] = seen; q["spread"] = q["ask"] - q["bid"]
             for dl in DELAYS:
                 j = at(V, x + dl)
@@ -75,7 +76,7 @@ def by_day(v, days, draws=10000, seed=1):
     u, k = np.unique(days, return_inverse=True); s = np.bincount(k, v); n = np.bincount(k); g = np.random.default_rng(seed)
     W = g.multinomial(len(u), np.ones(len(u)) / len(u), draws); boot = (W @ s) / np.maximum(W @ n, 1)
     m = s.sum() / n.sum(); c = s                       # flip the sign of whole days
-    F = g.integers(0, 2, (draws, len(u))) * 2 - 1; p = (1 + ((F @ c) >= c.sum() - 1e-12).sum()) / (draws + 1)
+    F = g.integers(0, 2, (draws, len(u))) * 2 - 1; p = (1 + ((F @ c) >= c.sum() - 1e-9 * (1 + np.abs(c).sum())).sum()) / (draws + 1)
     return dict(days=len(u), n=len(v), mean=m, lo=np.quantile(boot, .025), hi=np.quantile(boot, .975), lo95=np.quantile(boot, .05), p=p, up=int((s > 0).sum()))
 
 def money(d, delay, out="m30000", most=100, limit=True):
