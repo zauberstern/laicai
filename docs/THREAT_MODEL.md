@@ -73,9 +73,11 @@ cannot together exceed the basis.
 
 **A payment order nobody gave.** Where the house file has keys, `laicai pay`
 does an order only if it is signed by the party whose money it is about, for
-this house, with a number that party has not used. A line that was made up,
+this house, with a number above the party's last. A line that was made up,
 changed, given again or signed by somebody else leaves nothing in the
-journal. Whoever runs the house can still keep an order back or do one
+journal. The numbers are in the journal, so whoever can put an empty one in
+its place can have old orders done again: a house that begins anew needs a
+new `opened` day. Whoever runs the house can still keep an order back or do one
 party's before another's, and whoever can change the house file can change
 the keys. A house file without keys believes its input, as `laicai market`
 does: whoever can write to it can pay from any account, for good.

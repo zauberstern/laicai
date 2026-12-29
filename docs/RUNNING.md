@@ -308,13 +308,22 @@ The house signs with `--by house` what is not a party's to say: `time`,
 `bring`, `suspend`, `readmit`, `needs` and `close`. `--number` is the first
 order's; the next ones count up from there. A signer's numbers may leave gaps
 and never go back, and `--show` has the last one heard of each. An order whose
-number is not above that is refused, so no signed line is done twice, and a
-file can always be given again. A line with a wrong signature is refused, and
-the run goes on. To try it, `examples/house-signed-orders.jsonl` is the day
+number is not above that is refused, and so is one more than
+10,000,000,000,000 above it, so that no slip can use up all the numbers there
+are. No signed line is done twice, and a file can always be given again: a
+line that was done answers `"again": true`, and one that was refused for its
+signature is looked at anew. A line with a wrong signature is refused, and
+the run goes on. A line that is no signed order at all stops it. To try it, `examples/house-signed-orders.jsonl` is the day
 from above, signed with keys that `--demo-keys` gives to everybody.
 
-Keep the signed files. The journal has a digest of each order and not its
-signature; with the files, anybody can run the day again and compare.
+Keep the signed files, and the house file they were for. The journal has a
+digest of each order and not its signature; with the files, anybody can run
+the day again and compare the balances. After a key has changed, the lines
+from before need the house file from before.
+
+The day in `opened` is signed too. Do not change it while a journal is in use,
+or every order has to be signed again. Do change it when you begin a new
+journal: with the old day, old orders would be good once more.
 
 ## A market
 

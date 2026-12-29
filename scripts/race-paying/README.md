@@ -53,4 +53,4 @@ often: also where nothing could have changed. That was our driver's doing and
 not unjam's. It was mended, and laicai, unjam and tidelock ran all twenty
 days again, taking turns as before. Those are the figures that count.
 gridlock's driver had not changed, and its figures are from the first race.
-All answers were the same both times.
+In both races every program that got through a day gave the same answer.

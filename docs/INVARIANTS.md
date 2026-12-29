@@ -1635,15 +1635,19 @@ so is a time that goes back.
 `a_plan_is_of_money_and_not_of_time`
 
 **H9. Where orders are signed, nothing is done that its giver did not sign,
-and nothing twice.** An order names its house, its signer and the signer's
-number, and is signed as the text it is. Changed anywhere, meant for another
-house, given by somebody whose it is not to give, or with a number not above
-the last that was heard, it leaves nothing in the journal and the day goes on.
-An order that a crash broke off can be given once more, until another comes.\*
+and nothing twice in one journal.** An order names its house, the day the house
+opened, its signer and the signer's number, and is signed as the text it is.
+Changed anywhere, meant for another house, given by somebody whose it is not to
+give, or with a number that is past or absurdly far ahead, it leaves nothing in
+the journal. If it still reads as a signed order the day goes on; if not, the
+run stops there. An order that a crash broke off can be given once more, until
+another comes.\*
 `laicai`: `an_order_that_is_not_as_it_was_signed_does_nothing`,
 `nobody_gives_an_order_that_is_anothers_to_give`,
 `a_signed_order_that_was_refused_is_not_done_by_whoever_kept_it`,
 `a_signed_order_that_is_in_a_file_twice_is_done_once`,
+`a_signed_order_that_was_refused_for_an_old_key_is_done_when_its_file_comes_again`,
+`no_number_is_so_high_that_its_signer_can_give_no_other_order`,
 `an_order_that_broke_off_is_done_once_more_and_only_until_another_comes`,
 `a_signed_day_that_crashed_anywhere_goes_on_with_the_same_file`,
 `a_signed_day_goes_like_the_same_day_unsigned_and_only_once`,

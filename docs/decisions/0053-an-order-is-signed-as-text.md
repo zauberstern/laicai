@@ -21,16 +21,20 @@ nothing said who had given it.
 1. **All sign or nobody does.** A house file has a key for the house and for
    every party, or none at all. With one missing, that party's orders would
    be the ones to forge.
-2. **What is signed is the text**, and with it the house's cell and key, who
-   signs, and the signer's number. A line cannot be moved to another house,
-   another signer or another number.
+2. **What is signed is the text**, and with it the house's cell, its key and
+   the day it opened, who signs, and the signer's number. A line cannot be
+   moved to another house, another signer or another number, and not to a
+   house that begins anew on another day.
 3. **Each signs what is theirs.** A party: its payments, what it takes out,
    its limits and what it keeps. The house: the time, money that came in, who
    is suspended, and the end of the day. A party's word is not proof that
    money came in for it.
 4. **Numbers only rise.** They may leave gaps, so nobody needs to know what
-   became of the last order to give the next. The highest that was heard is
-   in the journal, written in one piece with the mark that the order began.
+   became of the last order to give the next, and the time in milliseconds
+   will do. No gap is wider than ten million million: with no limit, one slip
+   or one stolen key could use up all the numbers, and a new key would not
+   bring them back. The highest that was heard is in the journal, written in
+   one piece with the mark that the order began.
 5. **An order that broke off may be done once more**, if it is the very same
    and nothing came since. Otherwise a crash between hearing and doing would
    lose it.
@@ -40,6 +44,9 @@ nothing said who had given it.
    file.
 7. **Every order in such a house does its work once**, whether it has a key
    or not. So the house never has to ask whether a file should be done again.
+   It looks at every line each time and not only at those behind the last mark,
+   because one that was refused for its signature may be good since. That
+   costs checking the signatures again.
 
 ## What it does not do
 
@@ -49,8 +56,10 @@ nothing said who had given it.
   signer's next one was done cannot be done any more; it has to be signed
   again.
 - The journal has 96 bits of each order's digest and not its text or its
-  signature. Keep the files: with them anybody who has the house file can run
-  the day again and compare the balances.
+  signature. Keep the files: with them anybody who has the house file of that
+  day can run it again and compare the balances.
+- Two journals of one house, opened on the same day, each do an order once. A
+  house that begins anew needs a new day, cell or key.
 - Keys are in the house file, so whoever can change that file can change
   them. There is no list of old keys; a new key takes effect at the next
   start.

@@ -13,7 +13,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   its figures, and a plan of how the day goes with less money. On twenty real
   days a house of 400 parties settles whole with 73% of the money it takes
   when nobody waits. Beside three other programs it gives the same answers,
-  2.9 times as fast as the fastest with 400 parties and slower with ten
+  2.8 times as fast as the fastest with 400 parties and slower with ten
   ([why](docs/decisions/0052-a-payment-waits-or-is-final.md),
   [figures](docs/BENCHMARKS.md#a-payment-day),
   [race](docs/BENCHMARKS.md#the-payment-day-raced)).

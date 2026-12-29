@@ -247,7 +247,7 @@ waits. With that money and payments made one by one, 32% of the value never
 settled. The price is time: the average dollar waited two hours
 ([all levels between](docs/BENCHMARKS.md#a-payment-day)). Beside the open
 programs that do this, tidelock, unjam and gridlock, every finished day had
-the same answer, and laicai was 2.9 times as fast as the fastest of them,
+the same answer, and laicai was 2.8 times as fast as the fastest of them,
 one payment after another ([the race](docs/BENCHMARKS.md#the-payment-day-raced)).
 
 **From question to receipt.** Asking what a client is worth takes 64 µs,
@@ -264,8 +264,8 @@ After a crash SQLite reads 2,197 balances from all over the book in 8
 milliseconds, where laicai brings back all 2.2 million in 0.28 seconds
 first. On one core SciPy looks through the funds 6% sooner. Hand LEMON a
 debt graph that somebody has already cut down to its loops and it wins the
-smaller ones. In a payment house of only ten parties tidelock and unjam are
-two to three times as fast. And our trained agents still [do not beat a plain
+smaller ones. In a payment house of only ten parties unjam is two to four
+times as fast and tidelock twice. And our trained agents still [do not beat a plain
 schedule](docs/BENCHMARKS.md#a-training-ground-for-agents).
 
 ## How it is built
