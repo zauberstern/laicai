@@ -1,0 +1,386 @@
+     venue_ms  binance_ms
+min       9.0       117.0
+50%      10.0       121.5
+max      27.0       128.0
+
+The lag, ms after the move reached the machine
+A earlier 3469 answered in 2 s 0.36 median 517, quarters 195 1035
+A later 3480 answered in 2 s 0.36 median 476, quarters 177 1034
+A real 3494 answered in 2 s 0.67 median 272, quarters 102 679
+B earlier 2930 answered in 2 s 0.33 median 567, quarters 208 1141
+B later 2873 answered in 2 s 0.31 median 533, quarters 199 1081
+B real 2935 answered in 2 s 0.62 median 75, quarters 27 172
+C earlier 3590 answered in 2 s 0.35 median 513, quarters 195 1112
+C later 3559 answered in 2 s 0.33 median 552, quarters 206 1130
+C real 3660 answered in 2 s 0.53 median 39, quarters 11 226
+
+m30000 A real
+     0 ms  n  1892 days 27  filled 0.96  cents an order   6.66 [ 5.34,  8.15]  one-sided 95%  5.56  p 0.0001  days up 27  dollars an order 4.06
+    10 ms  n  1892 days 27  filled 0.93  cents an order   6.57 [ 5.24,  8.07]  one-sided 95%  5.47  p 0.0001  days up 27  dollars an order 3.99
+    60 ms  n  1892 days 27  filled 0.82  cents an order   5.97 [ 4.59,  7.43]  one-sided 95%  4.81  p 0.0001  days up 26  dollars an order 3.66
+    90 ms  n  1892 days 27  filled 0.76  cents an order   5.81 [ 4.41,  7.29]  one-sided 95%  4.65  p 0.0001  days up 26  dollars an order 3.46
+   110 ms  n  1892 days 27  filled 0.73  cents an order   5.78 [ 4.41,  7.20]  one-sided 95%  4.63  p 0.0001  days up 26  dollars an order 3.31
+   140 ms  n  1892 days 27  filled 0.67  cents an order   5.31 [ 3.98,  6.65]  one-sided 95%  4.20  p 0.0001  days up 26  dollars an order 3.12
+   160 ms  n  1892 days 27  filled 0.64  cents an order   5.13 [ 3.84,  6.48]  one-sided 95%  4.04  p 0.0001  days up 26  dollars an order 2.96
+   260 ms  n  1892 days 27  filled 0.52  cents an order   4.48 [ 3.26,  5.80]  one-sided 95%  3.45  p 0.0001  days up 26  dollars an order 2.44
+   347 ms  n  1892 days 27  filled 0.45  cents an order   3.83 [ 2.66,  5.16]  one-sided 95%  2.83  p 0.0001  days up 26  dollars an order 2.01
+   500 ms  n  1892 days 27  filled 0.37  cents an order   3.08 [ 1.94,  4.31]  one-sided 95%  2.11  p 0.0001  days up 24  dollars an order 1.53
+  1000 ms  n  1892 days 27  filled 0.23  cents an order   1.40 [ 0.44,  2.37]  one-sided 95%  0.60  p 0.0075  days up 15  dollars an order 0.56
+
+m30000 A later
+     0 ms  n  1854 days 27  filled 0.99  cents an order  -2.08 [-2.86, -1.14]  one-sided 95% -2.75  p 0.9996  days up 5  dollars an order -1.88
+    10 ms  n  1854 days 27  filled 0.98  cents an order  -2.02 [-2.81, -1.10]  one-sided 95% -2.69  p 0.9996  days up 5  dollars an order -1.91
+    60 ms  n  1854 days 27  filled 0.95  cents an order  -2.11 [-2.83, -1.29]  one-sided 95% -2.73  p 0.9998  days up 5  dollars an order -1.77
+    90 ms  n  1854 days 27  filled 0.92  cents an order  -2.14 [-2.76, -1.45]  one-sided 95% -2.67  p 1.0000  days up 5  dollars an order -1.77
+   110 ms  n  1854 days 27  filled 0.91  cents an order  -2.09 [-2.74, -1.35]  one-sided 95% -2.65  p 0.9999  days up 5  dollars an order -1.74
+   140 ms  n  1854 days 27  filled 0.89  cents an order  -2.08 [-2.74, -1.34]  one-sided 95% -2.64  p 0.9999  days up 5  dollars an order -1.81
+   160 ms  n  1854 days 27  filled 0.88  cents an order  -1.94 [-2.60, -1.22]  one-sided 95% -2.49  p 0.9998  days up 5  dollars an order -1.80
+   260 ms  n  1854 days 27  filled 0.83  cents an order  -1.83 [-2.52, -1.12]  one-sided 95% -2.40  p 0.9998  days up 5  dollars an order -1.59
+   347 ms  n  1854 days 27  filled 0.79  cents an order  -1.89 [-2.56, -1.21]  one-sided 95% -2.45  p 0.9998  days up 5  dollars an order -1.49
+   500 ms  n  1854 days 27  filled 0.75  cents an order  -1.71 [-2.33, -1.01]  one-sided 95% -2.24  p 0.9998  days up 5  dollars an order -1.35
+  1000 ms  n  1854 days 27  filled 0.66  cents an order  -1.52 [-2.10, -0.94]  one-sided 95% -2.01  p 1.0000  days up 4  dollars an order -1.36
+
+m30000 B real
+     0 ms  n  1572 days  5  filled 0.25  cents an order   1.35 [ 0.97,  1.76]  one-sided 95%  1.03  p 0.0304  days up 5  dollars an order 0.54
+    10 ms  n  1572 days  5  filled 0.23  cents an order   1.09 [ 0.70,  1.52]  one-sided 95%  0.77  p 0.0304  days up 5  dollars an order 0.44
+    60 ms  n  1572 days  5  filled 0.16  cents an order   0.59 [ 0.33,  0.88]  one-sided 95%  0.34  p 0.0304  days up 5  dollars an order 0.31
+    90 ms  n  1572 days  5  filled 0.12  cents an order   0.25 [-0.10,  0.57]  one-sided 95% -0.01  p 0.1304  days up 3  dollars an order 0.21
+   110 ms  n  1572 days  5  filled 0.11  cents an order   0.19 [-0.12,  0.45]  one-sided 95% -0.08  p 0.1582  days up 3  dollars an order 0.19
+   140 ms  n  1572 days  5  filled 0.10  cents an order   0.18 [-0.14,  0.43]  one-sided 95% -0.08  p 0.1582  days up 3  dollars an order 0.19
+   160 ms  n  1572 days  5  filled 0.09  cents an order   0.16 [-0.14,  0.41]  one-sided 95% -0.08  p 0.1582  days up 3  dollars an order 0.19
+   260 ms  n  1572 days  5  filled 0.08  cents an order   0.13 [-0.21,  0.41]  one-sided 95% -0.15  p 0.2210  days up 3  dollars an order 0.16
+   347 ms  n  1572 days  5  filled 0.08  cents an order   0.12 [-0.16,  0.29]  one-sided 95% -0.12  p 0.2516  days up 3  dollars an order 0.11
+   500 ms  n  1572 days  5  filled 0.08  cents an order   0.08 [-0.20,  0.21]  one-sided 95% -0.13  p 0.2494  days up 3  dollars an order 0.13
+  1000 ms  n  1572 days  5  filled 0.09  cents an order   0.04 [-0.10,  0.12]  one-sided 95% -0.08  p 0.3441  days up 3  dollars an order 0.07
+
+m30000 B later
+     0 ms  n  1568 days  5  filled 0.85  cents an order  -1.95 [-2.45, -0.80]  one-sided 95% -2.39  p 0.9691  days up 1  dollars an order -1.92
+    10 ms  n  1568 days  5  filled 0.85  cents an order  -1.97 [-2.48, -0.88]  one-sided 95% -2.42  p 0.9691  days up 1  dollars an order -1.96
+    60 ms  n  1568 days  5  filled 0.83  cents an order  -1.87 [-2.35, -0.91]  one-sided 95% -2.31  p 0.9691  days up 1  dollars an order -1.84
+    90 ms  n  1568 days  5  filled 0.82  cents an order  -1.89 [-2.34, -1.03]  one-sided 95% -2.32  p 0.9691  days up 1  dollars an order -1.80
+   110 ms  n  1568 days  5  filled 0.82  cents an order  -1.90 [-2.38, -0.99]  one-sided 95% -2.36  p 0.9691  days up 1  dollars an order -1.76
+   140 ms  n  1568 days  5  filled 0.80  cents an order  -1.83 [-2.32, -0.88]  one-sided 95% -2.28  p 0.9691  days up 1  dollars an order -1.77
+   160 ms  n  1568 days  5  filled 0.79  cents an order  -1.73 [-2.21, -0.81]  one-sided 95% -2.14  p 0.9691  days up 1  dollars an order -1.74
+   260 ms  n  1568 days  5  filled 0.76  cents an order  -1.82 [-2.34, -0.93]  one-sided 95% -2.27  p 0.9691  days up 1  dollars an order -1.78
+   347 ms  n  1568 days  5  filled 0.74  cents an order  -1.80 [-2.28, -0.97]  one-sided 95% -2.24  p 0.9691  days up 1  dollars an order -1.70
+   500 ms  n  1568 days  5  filled 0.71  cents an order  -1.68 [-2.17, -0.75]  one-sided 95% -2.16  p 0.9691  days up 1  dollars an order -1.61
+  1000 ms  n  1568 days  5  filled 0.65  cents an order  -1.78 [-2.39, -0.98]  one-sided 95% -2.29  p 1.0000  days up 0  dollars an order -1.64
+
+m30000 C real
+     0 ms  n  1689 days 11  filled 0.58  cents an order   0.35 [-0.21,  1.06]  one-sided 95% -0.12  p 0.1515  days up 5  dollars an order 0.05
+    10 ms  n  1689 days 11  filled 0.49  cents an order   0.25 [-0.20,  0.85]  one-sided 95% -0.13  p 0.1877  days up 6  dollars an order 0.09
+    60 ms  n  1689 days 11  filled 0.36  cents an order  -0.16 [-0.51,  0.21]  one-sided 95% -0.45  p 0.8093  days up 4  dollars an order -0.15
+    90 ms  n  1689 days 11  filled 0.33  cents an order  -0.24 [-0.65,  0.25]  one-sided 95% -0.58  p 0.8403  days up 3  dollars an order -0.21
+   110 ms  n  1689 days 11  filled 0.32  cents an order  -0.26 [-0.65,  0.18]  one-sided 95% -0.58  p 0.8770  days up 3  dollars an order -0.23
+   140 ms  n  1689 days 11  filled 0.32  cents an order  -0.27 [-0.69,  0.16]  one-sided 95% -0.61  p 0.8828  days up 3  dollars an order -0.22
+   160 ms  n  1689 days 11  filled 0.32  cents an order  -0.28 [-0.69,  0.17]  one-sided 95% -0.62  p 0.8830  days up 4  dollars an order -0.27
+   260 ms  n  1689 days 11  filled 0.32  cents an order  -0.32 [-0.67,  0.04]  one-sided 95% -0.61  p 0.9459  days up 3  dollars an order -0.31
+   347 ms  n  1689 days 11  filled 0.31  cents an order  -0.28 [-0.62,  0.05]  one-sided 95% -0.55  p 0.9451  days up 3  dollars an order -0.23
+   500 ms  n  1689 days 11  filled 0.31  cents an order  -0.42 [-0.69, -0.04]  one-sided 95% -0.65  p 0.9698  days up 1  dollars an order -0.38
+  1000 ms  n  1689 days 11  filled 0.32  cents an order  -0.25 [-0.58,  0.24]  one-sided 95% -0.53  p 0.8475  days up 3  dollars an order -0.21
+
+m30000 C later
+     0 ms  n  1754 days 11  filled 0.98  cents an order  -2.26 [-3.23, -1.30]  one-sided 95% -3.07  p 0.9980  days up 2  dollars an order -2.17
+    10 ms  n  1754 days 11  filled 0.97  cents an order  -2.17 [-3.17, -1.20]  one-sided 95% -3.00  p 0.9973  days up 2  dollars an order -2.15
+    60 ms  n  1754 days 11  filled 0.93  cents an order  -2.08 [-3.06, -1.14]  one-sided 95% -2.89  p 0.9980  days up 2  dollars an order -2.07
+    90 ms  n  1754 days 11  filled 0.91  cents an order  -2.07 [-3.02, -1.18]  one-sided 95% -2.87  p 0.9987  days up 2  dollars an order -2.03
+   110 ms  n  1754 days 11  filled 0.89  cents an order  -1.99 [-2.97, -1.05]  one-sided 95% -2.81  p 0.9980  days up 2  dollars an order -1.93
+   140 ms  n  1754 days 11  filled 0.88  cents an order  -1.93 [-2.88, -1.03]  one-sided 95% -2.73  p 0.9974  days up 2  dollars an order -1.85
+   160 ms  n  1754 days 11  filled 0.87  cents an order  -1.92 [-2.89, -1.00]  one-sided 95% -2.74  p 0.9969  days up 2  dollars an order -1.82
+   260 ms  n  1754 days 11  filled 0.82  cents an order  -1.99 [-2.92, -1.11]  one-sided 95% -2.77  p 0.9987  days up 2  dollars an order -1.91
+   347 ms  n  1754 days 11  filled 0.80  cents an order  -1.87 [-2.74, -1.01]  one-sided 95% -2.61  p 0.9980  days up 2  dollars an order -1.79
+   500 ms  n  1754 days 11  filled 0.75  cents an order  -1.70 [-2.57, -0.97]  one-sided 95% -2.44  p 0.9987  days up 2  dollars an order -1.65
+  1000 ms  n  1754 days 11  filled 0.67  cents an order  -1.61 [-2.41, -0.96]  one-sided 95% -2.27  p 0.9990  days up 1  dollars an order -1.61
+
+up A real
+     0 ms  n  1877 days 27  filled 0.96  cents an order   5.13 [ 3.22,  7.27]  one-sided 95%  3.51  p 0.0001  days up 23  dollars an order 3.06
+    10 ms  n  1877 days 27  filled 0.93  cents an order   5.32 [ 3.59,  7.32]  one-sided 95%  3.84  p 0.0001  days up 24  dollars an order 3.10
+    60 ms  n  1878 days 27  filled 0.82  cents an order   5.02 [ 3.36,  6.85]  one-sided 95%  3.60  p 0.0002  days up 21  dollars an order 2.91
+    90 ms  n  1880 days 27  filled 0.76  cents an order   4.77 [ 3.33,  6.57]  one-sided 95%  3.57  p 0.0002  days up 23  dollars an order 2.94
+   110 ms  n  1881 days 27  filled 0.73  cents an order   4.75 [ 3.34,  6.41]  one-sided 95%  3.57  p 0.0002  days up 22  dollars an order 2.72
+   140 ms  n  1882 days 27  filled 0.67  cents an order   4.47 [ 3.31,  5.69]  one-sided 95%  3.52  p 0.0002  days up 21  dollars an order 2.63
+   160 ms  n  1883 days 27  filled 0.64  cents an order   4.53 [ 3.40,  5.70]  one-sided 95%  3.59  p 0.0001  days up 21  dollars an order 2.54
+   260 ms  n  1883 days 27  filled 0.52  cents an order   3.26 [ 1.68,  4.93]  one-sided 95%  1.94  p 0.0007  days up 19  dollars an order 1.94
+   347 ms  n  1886 days 27  filled 0.45  cents an order   2.82 [ 1.29,  4.65]  one-sided 95%  1.53  p 0.0012  days up 20  dollars an order 1.77
+   500 ms  n  1887 days 27  filled 0.36  cents an order   2.43 [ 0.85,  4.07]  one-sided 95%  1.11  p 0.0064  days up 18  dollars an order 1.27
+  1000 ms  n  1888 days 27  filled 0.23  cents an order   1.61 [ 0.70,  2.80]  one-sided 95%  0.83  p 0.0020  days up 19  dollars an order 0.79
+
+up A later
+     0 ms  n  1840 days 27  filled 0.99  cents an order  -2.30 [-3.98, -0.42]  one-sided 95% -3.73  p 0.9812  days up 13  dollars an order -1.81
+    10 ms  n  1840 days 27  filled 0.98  cents an order  -2.12 [-3.89, -0.08]  one-sided 95% -3.63  p 0.9680  days up 13  dollars an order -1.65
+    60 ms  n  1840 days 27  filled 0.95  cents an order  -2.26 [-4.00, -0.37]  one-sided 95% -3.73  p 0.9788  days up 13  dollars an order -1.50
+    90 ms  n  1841 days 27  filled 0.92  cents an order  -2.52 [-4.13, -0.88]  one-sided 95% -3.84  p 0.9936  days up 11  dollars an order -1.76
+   110 ms  n  1841 days 27  filled 0.91  cents an order  -2.25 [-3.93, -0.46]  one-sided 95% -3.64  p 0.9824  days up 13  dollars an order -1.62
+   140 ms  n  1841 days 27  filled 0.89  cents an order  -2.21 [-3.81, -0.52]  one-sided 95% -3.53  p 0.9857  days up 12  dollars an order -1.59
+   160 ms  n  1841 days 27  filled 0.88  cents an order  -2.10 [-3.72, -0.44]  one-sided 95% -3.42  p 0.9850  days up 12  dollars an order -1.59
+   260 ms  n  1841 days 27  filled 0.83  cents an order  -1.99 [-3.59, -0.32]  one-sided 95% -3.31  p 0.9795  days up 12  dollars an order -1.34
+   347 ms  n  1841 days 27  filled 0.79  cents an order  -2.14 [-3.75, -0.44]  one-sided 95% -3.50  p 0.9838  days up 9  dollars an order -1.26
+   500 ms  n  1842 days 27  filled 0.75  cents an order  -1.64 [-2.99,  0.18]  one-sided 95% -2.79  p 0.9475  days up 12  dollars an order -1.01
+  1000 ms  n  1844 days 27  filled 0.66  cents an order  -1.42 [-2.82,  0.22]  one-sided 95% -2.58  p 0.9451  days up 13  dollars an order -1.03
+
+up B real
+     0 ms  n  1562 days  5  filled 0.25  cents an order   1.55 [ 0.74,  3.35]  one-sided 95%  0.82  p 0.0304  days up 5  dollars an order 1.22
+    10 ms  n  1562 days  5  filled 0.23  cents an order   1.21 [ 0.50,  2.81]  one-sided 95%  0.61  p 0.0304  days up 5  dollars an order 0.96
+    60 ms  n  1566 days  5  filled 0.16  cents an order   0.87 [ 0.27,  1.85]  one-sided 95%  0.38  p 0.0611  days up 4  dollars an order 0.83
+    90 ms  n  1567 days  5  filled 0.12  cents an order   0.71 [ 0.64,  0.74]  one-sided 95%  0.65  p 0.0304  days up 5  dollars an order 0.82
+   110 ms  n  1567 days  5  filled 0.10  cents an order   0.76 [ 0.61,  0.93]  one-sided 95%  0.64  p 0.0304  days up 5  dollars an order 0.82
+   140 ms  n  1568 days  5  filled 0.09  cents an order   0.53 [ 0.43,  0.71]  one-sided 95%  0.46  p 0.0304  days up 5  dollars an order 0.68
+   160 ms  n  1568 days  5  filled 0.09  cents an order   0.56 [ 0.45,  0.77]  one-sided 95%  0.47  p 0.0304  days up 5  dollars an order 0.70
+   260 ms  n  1568 days  5  filled 0.08  cents an order   0.61 [ 0.36,  0.80]  one-sided 95%  0.43  p 0.0304  days up 5  dollars an order 0.63
+   347 ms  n  1569 days  5  filled 0.08  cents an order   0.52 [ 0.14,  0.70]  one-sided 95%  0.18  p 0.0919  days up 4  dollars an order 0.52
+   500 ms  n  1569 days  5  filled 0.07  cents an order   0.51 [ 0.03,  0.89]  one-sided 95%  0.07  p 0.1226  days up 4  dollars an order 0.55
+  1000 ms  n  1569 days  5  filled 0.09  cents an order   0.48 [-0.16,  1.12]  one-sided 95% -0.10  p 0.2149  days up 3  dollars an order 0.34
+
+up B later
+     0 ms  n  1548 days  5  filled 0.85  cents an order  -0.78 [-2.02,  2.05]  one-sided 95% -1.87  p 0.7829  days up 2  dollars an order -0.85
+    10 ms  n  1548 days  5  filled 0.85  cents an order  -0.85 [-2.08,  1.85]  one-sided 95% -1.93  p 0.8142  days up 2  dollars an order -0.86
+    60 ms  n  1548 days  5  filled 0.83  cents an order  -0.99 [-2.23,  1.54]  one-sided 95% -2.15  p 0.8142  days up 2  dollars an order -0.85
+    90 ms  n  1548 days  5  filled 0.82  cents an order  -0.79 [-1.97,  1.60]  one-sided 95% -1.90  p 0.8142  days up 2  dollars an order -0.68
+   110 ms  n  1548 days  5  filled 0.81  cents an order  -0.83 [-1.96,  1.63]  one-sided 95% -1.82  p 0.8142  days up 2  dollars an order -0.70
+   140 ms  n  1548 days  5  filled 0.80  cents an order  -0.60 [-1.78,  2.01]  one-sided 95% -1.68  p 0.7206  days up 2  dollars an order -0.53
+   160 ms  n  1548 days  5  filled 0.79  cents an order  -0.59 [-1.89,  1.95]  one-sided 95% -1.71  p 0.7519  days up 2  dollars an order -0.53
+   260 ms  n  1548 days  5  filled 0.76  cents an order  -0.66 [-1.72,  1.84]  one-sided 95% -1.60  p 0.7829  days up 2  dollars an order -0.95
+   347 ms  n  1548 days  5  filled 0.74  cents an order  -0.73 [-1.75,  1.68]  one-sided 95% -1.66  p 0.7829  days up 2  dollars an order -0.85
+   500 ms  n  1548 days  5  filled 0.71  cents an order  -0.65 [-1.72,  1.70]  one-sided 95% -1.60  p 0.7503  days up 2  dollars an order -0.71
+  1000 ms  n  1550 days  5  filled 0.64  cents an order  -1.34 [-2.82,  0.56]  one-sided 95% -2.63  p 0.8117  days up 2  dollars an order -1.63
+
+up C real
+     0 ms  n  1685 days 11  filled 0.58  cents an order   0.84 [-0.58,  2.27]  one-sided 95% -0.32  p 0.1585  days up 7  dollars an order 0.09
+    10 ms  n  1685 days 11  filled 0.49  cents an order   0.53 [-0.73,  1.86]  one-sided 95% -0.51  p 0.2328  days up 6  dollars an order -0.26
+    60 ms  n  1687 days 11  filled 0.36  cents an order  -0.37 [-1.55,  0.45]  one-sided 95% -1.33  p 0.7495  days up 5  dollars an order -0.49
+    90 ms  n  1687 days 11  filled 0.33  cents an order  -0.54 [-1.75,  0.35]  one-sided 95% -1.52  p 0.8401  days up 4  dollars an order -0.64
+   110 ms  n  1687 days 11  filled 0.32  cents an order  -0.68 [-2.02,  0.24]  one-sided 95% -1.80  p 0.8848  days up 4  dollars an order -0.62
+   140 ms  n  1687 days 11  filled 0.32  cents an order  -0.66 [-2.09,  0.28]  one-sided 95% -1.84  p 0.8607  days up 5  dollars an order -0.54
+   160 ms  n  1687 days 11  filled 0.32  cents an order  -0.68 [-2.11,  0.27]  one-sided 95% -1.85  p 0.8539  days up 5  dollars an order -0.69
+   260 ms  n  1687 days 11  filled 0.32  cents an order  -0.44 [-1.78,  0.44]  one-sided 95% -1.54  p 0.7841  days up 6  dollars an order -0.56
+   347 ms  n  1686 days 11  filled 0.31  cents an order  -0.38 [-1.70,  0.51]  one-sided 95% -1.46  p 0.7543  days up 6  dollars an order -0.44
+   500 ms  n  1686 days 11  filled 0.31  cents an order  -0.52 [-1.37,  0.16]  one-sided 95% -1.20  p 0.8978  days up 4  dollars an order -0.49
+  1000 ms  n  1687 days 11  filled 0.32  cents an order  -1.01 [-2.13, -0.21]  one-sided 95% -1.91  p 0.9810  days up 2  dollars an order -0.78
+
+up C later
+     0 ms  n  1752 days 11  filled 0.98  cents an order  -1.42 [-3.69,  0.32]  one-sided 95% -3.31  p 0.9056  days up 3  dollars an order -1.23
+    10 ms  n  1752 days 11  filled 0.97  cents an order  -1.36 [-3.59,  0.39]  one-sided 95% -3.23  p 0.8963  days up 4  dollars an order -1.30
+    60 ms  n  1752 days 11  filled 0.93  cents an order  -1.09 [-3.48,  0.73]  one-sided 95% -3.06  p 0.8333  days up 4  dollars an order -1.06
+    90 ms  n  1752 days 11  filled 0.91  cents an order  -1.01 [-3.31,  0.78]  one-sided 95% -2.90  p 0.8250  days up 4  dollars an order -1.21
+   110 ms  n  1752 days 11  filled 0.89  cents an order  -0.92 [-3.28,  0.97]  one-sided 95% -2.86  p 0.7936  days up 4  dollars an order -1.02
+   140 ms  n  1752 days 11  filled 0.88  cents an order  -0.88 [-3.20,  0.97]  one-sided 95% -2.79  p 0.7839  days up 4  dollars an order -0.96
+   160 ms  n  1752 days 11  filled 0.87  cents an order  -0.90 [-3.19,  0.89]  one-sided 95% -2.78  p 0.8035  days up 4  dollars an order -0.84
+   260 ms  n  1752 days 11  filled 0.82  cents an order  -1.25 [-3.36,  0.35]  one-sided 95% -2.98  p 0.9022  days up 4  dollars an order -1.06
+   347 ms  n  1752 days 11  filled 0.80  cents an order  -1.06 [-3.10,  0.58]  one-sided 95% -2.75  p 0.8665  days up 4  dollars an order -0.93
+   500 ms  n  1752 days 11  filled 0.75  cents an order  -0.81 [-2.73,  0.73]  one-sided 95% -2.39  p 0.8208  days up 5  dollars an order -0.95
+  1000 ms  n  1752 days 11  filled 0.67  cents an order  -0.82 [-2.51,  0.74]  one-sided 95% -2.21  p 0.8280  days up 3  dollars an order -0.65
+
+m5000 A real
+     0 ms  n  1892 days 27  filled 0.96  cents an order   6.34 [ 5.10,  7.94]  one-sided 95%  5.30  p 0.0001  days up 27  dollars an order 3.85
+    10 ms  n  1892 days 27  filled 0.93  cents an order   6.22 [ 4.99,  7.80]  one-sided 95%  5.18  p 0.0001  days up 27  dollars an order 3.79
+    60 ms  n  1892 days 27  filled 0.82  cents an order   5.68 [ 4.44,  7.26]  one-sided 95%  4.62  p 0.0001  days up 26  dollars an order 3.50
+    90 ms  n  1892 days 27  filled 0.76  cents an order   5.42 [ 4.19,  7.00]  one-sided 95%  4.37  p 0.0001  days up 26  dollars an order 3.32
+   110 ms  n  1892 days 27  filled 0.73  cents an order   5.24 [ 4.03,  6.79]  one-sided 95%  4.20  p 0.0001  days up 26  dollars an order 3.19
+   140 ms  n  1892 days 27  filled 0.67  cents an order   4.89 [ 3.74,  6.37]  one-sided 95%  3.90  p 0.0001  days up 26  dollars an order 2.99
+   160 ms  n  1892 days 27  filled 0.64  cents an order   4.76 [ 3.61,  6.25]  one-sided 95%  3.79  p 0.0001  days up 26  dollars an order 2.87
+   260 ms  n  1892 days 27  filled 0.52  cents an order   4.07 [ 2.94,  5.52]  one-sided 95%  3.11  p 0.0001  days up 26  dollars an order 2.38
+   347 ms  n  1892 days 27  filled 0.45  cents an order   3.53 [ 2.48,  4.91]  one-sided 95%  2.63  p 0.0001  days up 26  dollars an order 2.03
+   500 ms  n  1892 days 27  filled 0.37  cents an order   2.76 [ 1.74,  4.00]  one-sided 95%  1.88  p 0.0001  days up 25  dollars an order 1.49
+  1000 ms  n  1892 days 27  filled 0.23  cents an order   1.32 [ 0.56,  2.19]  one-sided 95%  0.67  p 0.0001  days up 19  dollars an order 0.64
+
+m5000 A later
+     0 ms  n  1854 days 27  filled 0.99  cents an order  -2.16 [-2.55, -1.69]  one-sided 95% -2.49  p 1.0000  days up 3  dollars an order -1.80
+    10 ms  n  1854 days 27  filled 0.98  cents an order  -2.13 [-2.49, -1.68]  one-sided 95% -2.44  p 1.0000  days up 3  dollars an order -1.76
+    60 ms  n  1854 days 27  filled 0.95  cents an order  -2.09 [-2.46, -1.66]  one-sided 95% -2.40  p 1.0000  days up 4  dollars an order -1.62
+    90 ms  n  1854 days 27  filled 0.92  cents an order  -1.99 [-2.35, -1.57]  one-sided 95% -2.29  p 1.0000  days up 4  dollars an order -1.53
+   110 ms  n  1854 days 27  filled 0.91  cents an order  -1.97 [-2.33, -1.55]  one-sided 95% -2.27  p 1.0000  days up 4  dollars an order -1.52
+   140 ms  n  1854 days 27  filled 0.89  cents an order  -1.94 [-2.30, -1.50]  one-sided 95% -2.25  p 1.0000  days up 4  dollars an order -1.52
+   160 ms  n  1854 days 27  filled 0.88  cents an order  -1.91 [-2.27, -1.47]  one-sided 95% -2.23  p 1.0000  days up 4  dollars an order -1.49
+   260 ms  n  1854 days 27  filled 0.83  cents an order  -1.76 [-2.13, -1.34]  one-sided 95% -2.08  p 1.0000  days up 3  dollars an order -1.34
+   347 ms  n  1854 days 27  filled 0.79  cents an order  -1.67 [-2.02, -1.28]  one-sided 95% -1.97  p 1.0000  days up 3  dollars an order -1.31
+   500 ms  n  1854 days 27  filled 0.75  cents an order  -1.63 [-1.98, -1.22]  one-sided 95% -1.92  p 1.0000  days up 4  dollars an order -1.23
+  1000 ms  n  1854 days 27  filled 0.66  cents an order  -1.52 [-1.85, -1.15]  one-sided 95% -1.80  p 1.0000  days up 3  dollars an order -1.08
+
+m5000 B real
+     0 ms  n  1572 days  5  filled 0.25  cents an order   1.42 [ 0.89,  2.41]  one-sided 95%  0.95  p 0.0304  days up 5  dollars an order 0.55
+    10 ms  n  1572 days  5  filled 0.23  cents an order   1.23 [ 0.72,  2.22]  one-sided 95%  0.76  p 0.0304  days up 5  dollars an order 0.48
+    60 ms  n  1572 days  5  filled 0.16  cents an order   0.61 [ 0.29,  1.25]  one-sided 95%  0.31  p 0.0304  days up 5  dollars an order 0.26
+    90 ms  n  1572 days  5  filled 0.12  cents an order   0.24 [-0.02,  0.81]  one-sided 95% -0.01  p 0.1246  days up 4  dollars an order 0.15
+   110 ms  n  1572 days  5  filled 0.11  cents an order   0.16 [-0.06,  0.69]  one-sided 95% -0.05  p 0.3105  days up 3  dollars an order 0.12
+   140 ms  n  1572 days  5  filled 0.10  cents an order   0.16 [-0.06,  0.67]  one-sided 95% -0.05  p 0.3761  days up 2  dollars an order 0.12
+   160 ms  n  1572 days  5  filled 0.09  cents an order   0.14 [-0.06,  0.62]  one-sided 95% -0.05  p 0.3761  days up 2  dollars an order 0.12
+   260 ms  n  1572 days  5  filled 0.08  cents an order   0.11 [-0.06,  0.55]  one-sided 95% -0.05  p 0.3745  days up 2  dollars an order 0.10
+   347 ms  n  1572 days  5  filled 0.08  cents an order   0.08 [-0.08,  0.48]  one-sided 95% -0.08  p 0.4351  days up 2  dollars an order 0.06
+   500 ms  n  1572 days  5  filled 0.08  cents an order   0.02 [-0.12,  0.33]  one-sided 95% -0.11  p 0.4657  days up 2  dollars an order 0.04
+  1000 ms  n  1572 days  5  filled 0.09  cents an order  -0.07 [-0.17,  0.14]  one-sided 95% -0.16  p 0.8160  days up 2  dollars an order -0.01
+
+m5000 B later
+     0 ms  n  1568 days  5  filled 0.85  cents an order  -1.90 [-2.19, -1.18]  one-sided 95% -2.18  p 1.0000  days up 0  dollars an order -1.85
+    10 ms  n  1568 days  5  filled 0.85  cents an order  -1.89 [-2.18, -1.16]  one-sided 95% -2.16  p 1.0000  days up 0  dollars an order -1.85
+    60 ms  n  1568 days  5  filled 0.83  cents an order  -1.84 [-2.14, -1.15]  one-sided 95% -2.11  p 1.0000  days up 0  dollars an order -1.80
+    90 ms  n  1568 days  5  filled 0.82  cents an order  -1.87 [-2.14, -1.21]  one-sided 95% -2.11  p 1.0000  days up 0  dollars an order -1.81
+   110 ms  n  1568 days  5  filled 0.82  cents an order  -1.89 [-2.13, -1.27]  one-sided 95% -2.10  p 1.0000  days up 0  dollars an order -1.80
+   140 ms  n  1568 days  5  filled 0.80  cents an order  -1.87 [-2.12, -1.26]  one-sided 95% -2.10  p 1.0000  days up 0  dollars an order -1.76
+   160 ms  n  1568 days  5  filled 0.79  cents an order  -1.84 [-2.09, -1.27]  one-sided 95% -2.07  p 1.0000  days up 0  dollars an order -1.75
+   260 ms  n  1568 days  5  filled 0.76  cents an order  -1.80 [-2.05, -1.24]  one-sided 95% -2.02  p 1.0000  days up 0  dollars an order -1.67
+   347 ms  n  1568 days  5  filled 0.74  cents an order  -1.72 [-1.95, -1.23]  one-sided 95% -1.91  p 1.0000  days up 0  dollars an order -1.61
+   500 ms  n  1568 days  5  filled 0.71  cents an order  -1.67 [-1.85, -1.28]  one-sided 95% -1.82  p 1.0000  days up 0  dollars an order -1.57
+  1000 ms  n  1568 days  5  filled 0.65  cents an order  -1.50 [-1.70, -1.14]  one-sided 95% -1.69  p 1.0000  days up 0  dollars an order -1.40
+
+m5000 C real
+     0 ms  n  1689 days 11  filled 0.58  cents an order   0.13 [-0.34,  0.80]  one-sided 95% -0.28  p 0.3357  days up 4  dollars an order -0.24
+    10 ms  n  1689 days 11  filled 0.49  cents an order  -0.21 [-0.69,  0.49]  one-sided 95% -0.63  p 0.7312  days up 4  dollars an order -0.31
+    60 ms  n  1689 days 11  filled 0.36  cents an order  -0.53 [-0.74, -0.30]  one-sided 95% -0.71  p 1.0000  days up 0  dollars an order -0.47
+    90 ms  n  1689 days 11  filled 0.33  cents an order  -0.53 [-0.74, -0.30]  one-sided 95% -0.71  p 1.0000  days up 0  dollars an order -0.48
+   110 ms  n  1689 days 11  filled 0.32  cents an order  -0.52 [-0.74, -0.29]  one-sided 95% -0.70  p 1.0000  days up 0  dollars an order -0.45
+   140 ms  n  1689 days 11  filled 0.32  cents an order  -0.50 [-0.72, -0.27]  one-sided 95% -0.68  p 1.0000  days up 0  dollars an order -0.43
+   160 ms  n  1689 days 11  filled 0.32  cents an order  -0.49 [-0.72, -0.24]  one-sided 95% -0.69  p 0.9985  days up 1  dollars an order -0.44
+   260 ms  n  1689 days 11  filled 0.32  cents an order  -0.54 [-0.74, -0.31]  one-sided 95% -0.71  p 0.9996  days up 1  dollars an order -0.41
+   347 ms  n  1689 days 11  filled 0.31  cents an order  -0.43 [-0.60, -0.22]  one-sided 95% -0.58  p 0.9992  days up 1  dollars an order -0.33
+   500 ms  n  1689 days 11  filled 0.31  cents an order  -0.44 [-0.66, -0.15]  one-sided 95% -0.63  p 0.9942  days up 2  dollars an order -0.33
+  1000 ms  n  1689 days 11  filled 0.32  cents an order  -0.47 [-0.65, -0.19]  one-sided 95% -0.63  p 0.9981  days up 2  dollars an order -0.35
+
+m5000 C later
+     0 ms  n  1754 days 11  filled 0.98  cents an order  -1.78 [-1.96, -1.54]  one-sided 95% -1.94  p 1.0000  days up 0  dollars an order -1.81
+    10 ms  n  1754 days 11  filled 0.97  cents an order  -1.79 [-1.98, -1.53]  one-sided 95% -1.95  p 1.0000  days up 0  dollars an order -1.81
+    60 ms  n  1754 days 11  filled 0.93  cents an order  -1.78 [-1.99, -1.51]  one-sided 95% -1.95  p 1.0000  days up 0  dollars an order -1.74
+    90 ms  n  1754 days 11  filled 0.91  cents an order  -1.74 [-1.96, -1.47]  one-sided 95% -1.92  p 1.0000  days up 0  dollars an order -1.68
+   110 ms  n  1754 days 11  filled 0.89  cents an order  -1.72 [-1.93, -1.46]  one-sided 95% -1.89  p 1.0000  days up 0  dollars an order -1.64
+   140 ms  n  1754 days 11  filled 0.88  cents an order  -1.66 [-1.86, -1.41]  one-sided 95% -1.83  p 1.0000  days up 0  dollars an order -1.58
+   160 ms  n  1754 days 11  filled 0.87  cents an order  -1.63 [-1.84, -1.38]  one-sided 95% -1.80  p 1.0000  days up 0  dollars an order -1.58
+   260 ms  n  1754 days 11  filled 0.82  cents an order  -1.56 [-1.73, -1.36]  one-sided 95% -1.71  p 1.0000  days up 0  dollars an order -1.51
+   347 ms  n  1754 days 11  filled 0.80  cents an order  -1.51 [-1.68, -1.32]  one-sided 95% -1.65  p 1.0000  days up 0  dollars an order -1.45
+   500 ms  n  1754 days 11  filled 0.75  cents an order  -1.41 [-1.56, -1.24]  one-sided 95% -1.54  p 1.0000  days up 0  dollars an order -1.35
+  1000 ms  n  1754 days 11  filled 0.67  cents an order  -1.25 [-1.42, -1.06]  one-sided 95% -1.39  p 1.0000  days up 0  dollars an order -1.23
+
+Verdict
+A M1 5.13, p after Holm 0.0003: True;  M2 4.53, bound 3.59: True;  control clean: True  -> CAPTURED
+B M1 0.16, p after Holm 0.3164: False;  M2 0.56, bound 0.47: True;  control clean: True  -> NO
+C M1 -0.26, p after Holm 0.8770: False;  M2 -0.68, bound -1.80: False;  control clean: True  -> NO
+
+
+The fitted rule, on December (fitted.py judge)
+10-13 Dec M1: 7792 orders on 4 days, filled 0.71, 3.25 cents an order [2.87, 3.63], one-sided 95% 2.88, p 0.0637, days up 4
+10-13 Dec M2: 7750 orders on 4 days, filled 0.71, 3.17 cents an order [2.72, 3.70], one-sided 95% 2.76, p 0.0637, days up 4
+10-13 Dec NOT SHOWN
+B M1: 10478 orders on 5 days, filled 0.18, -0.02 cents an order [-0.29, 0.31], one-sided 95% -0.26, p 0.5588, days up 1
+B M2: 10434 orders on 5 days, filled 0.18, -0.04 cents an order [-0.45, 0.39], one-sided 95% -0.38, p 0.5910, days up 2
+B NOT SHOWN
+C M1: 24843 orders on 11 days, filled 0.68, -1.51 cents an order [-1.67, -1.34], one-sided 95% -1.64, p 1.0000, days up 0
+C M2: 24796 orders on 11 days, filled 0.68, -1.70 cents an order [-2.21, -1.19], one-sided 95% -2.14, p 1.0000, days up 0
+C NOT SHOWN
+
+
+Trades of others at the old price or better, for each move: how often, shares, and dollars after the fee by the quotes 30 s after the move
+                  any  shares    usd
+period from_ms                      
+A      0        0.179   4.699  0.207
+       50       0.181   3.686  0.033
+       100      0.162   4.600  0.121
+       150      0.233   8.018  0.419
+       250      0.183   5.098  0.291
+       350      0.179   5.643  0.328
+       500      0.248  14.310  0.693
+       1000     0.234  28.531  0.757
+B      0        0.089   2.424  0.133
+       50       0.083   3.351  0.131
+       100      0.053   1.725  0.054
+       150      0.059   2.028  0.038
+       250      0.034   1.453  0.024
+       350      0.036   1.536  0.020
+       500      0.060   3.693 -0.098
+       1000     0.093   6.660 -0.045
+C      0        0.425  20.859  0.489
+       50       0.220  10.590  0.286
+       100      0.150   5.200 -0.005
+       150      0.191   9.272  0.118
+       250      0.157   7.490 -0.172
+       350      0.181   9.333  0.349
+       500      0.289  22.820  0.540
+       1000     0.336  41.439  0.171
+A, 150 to 1000 ms: 1.73 dollars a move [1.08, 2.47], p 0.0003, days up 24 of 27
+B, 150 to 1000 ms: -0.02 dollars a move [-0.47, 0.38], p 0.5357, days up 3 of 5
+C, 150 to 1000 ms: 0.84 dollars a move [-1.00, 2.54], p 0.1834, days up 5 of 11
+
+
+laicai lag, 17 October to 8 November and 10 to 13 December, --after 110,160,347
+3553 moves of the faster market, 2355 answered within 2000 ms
+half of the answers came within 272 ms, a quarter within 102 and three within 679
+
+cents a share for each order sent, after the fee
+
+matched after    sent  bought   by the middle    luck    to the end    luck   days up       in the book
+       110 ms    1892    1382            5.78  0.0001          4.75  0.0001  26 of 27       5117.64 USD
+a minute late    1854    1685           -2.09  1.0000         -2.25  0.9833   5 of 27      -2978.72 USD
+       160 ms    1892    1210            5.13  0.0001          4.53  0.0001  26 of 27       4785.70 USD
+a minute late    1854    1640           -1.94  1.0000         -2.10  0.9848   5 of 27      -2932.32 USD
+       347 ms    1892     860            3.83  0.0001          2.82  0.0010  26 of 27       3347.51 USD
+a minute late    1854    1471           -1.89  1.0000         -2.14  0.9837   5 of 27      -2323.39 USD
+
+caught on these days, if matched after 110 ms, 160 ms, 347 ms
+
+
+laicai lag, 14 to 17 December, --after 0,160
+2807 moves of the faster market, 1725 answered within 2000 ms
+half of the answers came within 75 ms, a quarter within 27 and three within 167
+
+cents a share for each order sent, after the fee
+
+matched after    sent  bought   by the middle    luck    to the end    luck   days up       in the book
+         0 ms    1474     365            1.32  0.0625          1.41  0.0625    4 of 4       1675.05 USD
+a minute late    1471    1246           -2.08  1.0000         -1.10  0.8750    0 of 4      -1697.57 USD
+       160 ms    1474     128            0.10  0.2500          0.51  0.0625    2 of 4        960.19 USD
+a minute late    1471    1161           -1.86  1.0000         -0.84  0.8125    0 of 4      -1113.86 USD
+
+not caught: at none of these is a gain shown that luck does not explain
+
+
+laicai lag, 19 to 28 December, --after 0,110,347
+3534 moves of the faster market, 1819 answered within 2000 ms
+half of the answers came within 38 ms, a quarter within 11 and three within 235
+
+cents a share for each order sent, after the fee
+
+matched after    sent  bought   by the middle    luck    to the end    luck   days up       in the book
+         0 ms    1601     957            0.38  0.1397          1.07  0.1016   5 of 10        331.87 USD
+a minute late    1660    1636           -2.27  0.9961         -1.32  0.8780   2 of 10      -1805.71 USD
+       110 ms    1601     538           -0.25  0.8555         -0.64  0.8545   3 of 10       -974.07 USD
+a minute late    1660    1484           -1.97  0.9961         -0.74  0.7315   2 of 10      -1414.07 USD
+       347 ms    1601     522           -0.28  0.9366         -0.40  0.7540   3 of 10       -731.64 USD
+a minute late    1660    1323           -1.84  0.9971         -0.90  0.8194   2 of 10      -1426.00 USD
+
+not caught: at none of these is a gain shown that luck does not explain
+
+
+laicai lag, the first of these again, --after 160 --reverts 400
+3553 moves of the faster market, 2355 answered within 2000 ms
+half of the answers came within 272 ms, a quarter within 102 and three within 679
+
+cents a share for each order sent, after the fee
+
+matched after    sent  bought   by the middle    luck    to the end    luck   days up       in the book
+       160 ms    1892    1210            5.13  0.0001          4.53  0.0001  26 of 27       4785.70 USD
+a minute late    1854    1640           -1.94  1.0000         -2.10  0.9848   5 of 27      -2932.32 USD
+
+caught on these days, if matched after 160 ms
+
+
+laicai lag, the first of these again, --after 160 --reverts 85000
+3553 moves of the faster market, 2355 answered within 2000 ms
+half of the answers came within 272 ms, a quarter within 102 and three within 679
+
+cents a share for each order sent, after the fee
+
+matched after    sent  bought   by the middle    luck    to the end    luck   days up       in the book
+       160 ms    1892    1210            4.64  0.0001          3.22  0.0002  26 of 27       3426.63 USD
+a minute late    1854    1640           -2.07  1.0000         -3.34  0.9981   3 of 27      -4688.26 USD
+
+caught on these days, if matched after 160 ms
+
+
+laicai lag, the first of these again, --after 160 --reverts 243000
+3553 moves of the faster market, 2355 answered within 2000 ms
+half of the answers came within 272 ms, a quarter within 102 and three within 679
+
+cents a share for each order sent, after the fee
+
+matched after    sent  bought   by the middle    luck    to the end    luck   days up       in the book
+       160 ms    1892    1210            4.09  0.0001          0.82  0.0426  26 of 27        962.22 USD
+a minute late    1854    1640           -2.27  1.0000         -5.88  1.0000   4 of 27      -7818.70 USD
+
+caught on these days, if matched after 160 ms

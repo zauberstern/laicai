@@ -18,6 +18,9 @@
 //! other people's orders played through a [`Venue`], with agents trading
 //! among them.
 //!
+//! A fourth, [`lag`], asks of two recorded feeds whether the slower market
+//! could have been caught.
+//!
 //! There is no second store. Everything the order book needs is on the
 //! reservations themselves, so a book replayed from its journal gives the
 //! order book back ([`Venue::rebuild`]), and the two cannot disagree after
@@ -29,6 +32,7 @@
 
 pub mod floor;
 pub mod gym;
+pub mod lag;
 pub mod orders;
 pub mod venue;
 

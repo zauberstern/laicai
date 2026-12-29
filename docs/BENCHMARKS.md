@@ -1941,6 +1941,253 @@ The measurements are in [`bench/race-gym.jsonl`](bench/race-gym.jsonl),
 in [`scripts/race-gym`](../scripts/race-gym/README.md). None of the
 recorded days is in this repository.
 
+## A slow market, and whether it can be caught
+
+When Bitcoin moves on Binance, the quotes of Polymarket's five-minute
+Bitcoin markets are wrong until somebody changes them.
+[OpenMarket](https://arxiv.org/abs/2607.26245) measured a median of 347 ms
+in the spring of 2026, among the 28% of moves that were answered at all. It
+claims no profit. Could somebody with laicai have taken that? **On the
+recorded days up to 13 December, in a replay, yes. Since 18 December, no.**
+
+| | 17 Oct to 8 Nov, 10 to 13 Dec | 14 to 18 Dec, 15:00 UTC | 18 Dec, 16:00 UTC, to 28 Dec |
+|---|---:|---:|---:|
+| Recorded days | 27 | 5 | 11 |
+| Quotes answered, median | 272 ms | 75 ms | 39 ms |
+| Order matched after | 160 ms | 160 ms | 110 ms |
+| Orders sent | 1,892 | 1,572 | 1,689 |
+| Cents an order, by the quotes 30 s later | **+5.13** (3.8 to 6.5) | +0.16 (−0.1 to 0.4) | **−0.26** (−0.7 to 0.2) |
+| Cents an order, by how the round ended | **+4.53** (3.4 to 5.7) | +0.56 | **−0.68** (−2.1 to 0.3) |
+| Days up | 26 of 27 | 3 of 5 | 3 of 11 |
+| The same orders a minute late | −1.94 | −1.73 | −1.99 |
+| The test | passed | cannot pass | failed |
+
+Cents are for a share, after the taker's fee, and an order that bought
+nothing counts as zero. Ranges are 95%, from `judge.py`, with days as the
+unit. The record has no days from 9 November to 9 December. Five days
+cannot pass the bar whatever they hold, so the middle column decides
+nothing; it is there because the change is in it.
+
+**Method.** The [test](../scripts/lag/PROTOCOL.md) was committed before any
+result was seen: which days, which moves, the delays, the fee and the bar.
+What was changed afterwards is listed at its end. An order is sent when a
+move of five basis points in a second has reached the recording machine,
+at the ask that machine had last heard, for what was shown there and at
+most 100 shares. It is met with the book as it stood at the venue once the
+order had travelled and the venue's hold was over, 150 ms and then 100. To
+pass, a period needed p below 0.01 after correcting for three periods, a
+gain that held to the end of the round, and a control that gained nothing.
+
+**No delay is short enough.** Matched at the very moment the move arrived,
+which no hold allows, an order since 18 December makes 0.35 cents (−0.2 to
+1.1), which luck explains. A machine in London hears Binance some 15 to 20
+ms sooner than the recorder did. That is worth nothing here: 90 ms gives
+−0.24. The delays are also a little kind to the order, by about the 10 ms a
+quote takes to reach the recorder; 140 ms gives −0.27 since the 18th and
+260 ms gave +4.48 before.
+
+**A better rule did not help.** One was fitted on 17 October to 8 November:
+what a share is worth, from Bitcoin's distance to where the round opened
+and the time left, bought when that is above the ask, the fee and half a
+cent. It was written down and then run on December once. On 10 to 13
+December it made 3.25 cents an order on all four days, which is too few
+days to pass. From the 14th to the 18th it made nothing. Since then it lost
+1.5 cents an order, on every one of eleven days.
+
+**Were the old prices real?** Other people's trades say so
+(`scripts/lag/trades.py`, an extra look that was not in the test). In the
+first period whoever bought at the old price or better between 150 ms and a
+second after a move was, all of them together, $1.73 ahead for each move
+(1.08 to 2.47), on 24 of 27 days. The replay gives one buyer alone $2.96, so
+it finds more than anybody was seen to take, and what a newcomer would have
+got is less than it says. From the 14th to the 18th the buyers were at
+−$0.02 (−0.47 to 0.38). Since then they are at $0.84, on 5 days of 11, and
+the range is −1.00 to 2.54.
+
+**Matches that never settled** were not what closed the window. A match on
+Polymarket settles on a chain a little later and can come back. If only
+winners come back, the first period still ends 3.22 cents ahead with 8.5% of
+them lost, the worst day in [a study of such
+matches](https://arxiv.org/abs/2606.16852), and 0.82 ahead with 24.3%, its
+worst hour. At 0.04%, where the study puts the average after Polymarket
+changed its wallets in May, none of some 700 winners is due back. In the
+book such a match is a reservation that is let go, and no balance moves.
+
+**Twice, by two programs.** `laicai lag` keeps each order in a ledger, in
+whole numbers. `judge.py` is a separate program with floating point. On 41
+days (all but 18 December, which the periods divide) they send the same
+orders, buy the same number and end with the same money to the cent:
+$4,785.70 in the first period at 160 ms. They did not at first. The Python
+had turned away eighteen orders because 1 − 0.9 is a little less than 0.1.
+
+### What this does not show
+
+- **No order was sent.** That Polymarket would have accepted and filled ours
+  is assumed from its rules and the record.
+- **Nobody reacts.** Makers who are hit again and again quote wider. The
+  gain of the first period is at most what the first dollars would have made.
+- **The end of a round is read from its last quotes,** above 90 cents or
+  below 10 in the last twenty seconds, and not from the oracle that pays.
+  Rounds that ended in between are left out of that row.
+- **Why it closed is not shown.** Polymarket started a new engine on the day
+  it did, and moved these markets to it four days later.
+- **One kind of market, one recorder, eleven days.** A window can open again,
+  and `laicai lag` will say so of any day somebody records.
+
+All figures are in [`bench/lag.txt`](bench/lag.txt), both programs', and
+[`scripts/lag`](../scripts/lag/README.md) says how to repeat them.
+
+![A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind.](bench/lag-window.svg)
+
+### What else was tried on the days since
+
+If taking stale quotes no longer pays, does anything? A second
+[test](../scripts/edge/PROTOCOL.md) was written down first: explore on 14 to
+22 December, freeze whatever looks good, run it once on 23 to 28 December,
+and believe it only after ten days that had not been recorded yet. Nothing
+got as far as being frozen, so the later days are still unopened.
+
+| Tried on 14 to 22 December | Rules | Best of them | Days up |
+|---|---:|---|---:|
+| Resting at the best price, withdrawn when Binance moves | 5 | −2.85 cents a share | 0 of 9 |
+| The same with half, a tenth or nobody ahead in the queue | 8 | −0.52, with nobody ahead | 0 of 9 |
+| Selling only the cheap share, at 3, 5 or 10 cents | 8 | −1.10; +0.07 with nobody ahead | 2 and 6 of 9 |
+| Buying the dearer share at 80 to 99 cents, 2 to 240 s before the end | 20 | from −16 to +6, the extremes on a handful of fills | 9 of 9 once, on 51 fills |
+| Everybody's taker trades, by price, time left and size | 50 buckets | behind after the fee in all but a few | |
+
+A resting order of 20 shares joins behind everything shown at its price and
+moves up only when somebody trades there, which is the worst that can
+happen to it. With nobody ahead, which is better than anybody gets, it
+still loses half a cent a share, and the maker's rebate of a fifth of the
+fee gives back 0.3. The rows that are ahead are small and were picked from
+twenty; none would survive being counted as one of twenty.
+
+What the trades themselves say is plainer. Over the nine days takers and
+makers were about level before the fee, within a few tenths of a cent a
+share in most prices and minutes, and takers paid from 0.1 to 1.7 cents in
+fees. So the average taker lost about the fee, makers together kept little
+more than the rebate, and the fee was the one steady winner. Small takers
+were ahead of large ones, which is why a small resting order does worse
+than makers do together. Somebody with a better place in the queue or a
+better forecast than these rules may well be ahead; this record cannot show
+who.
+
+The same limits hold as above, and one more: a replay cannot know how many
+of the orders ahead were cancelled, so the truth for a resting order lies
+between the first two rows. Every rule that was tried is in
+[`bench/edge.txt`](bench/edge.txt).
+
+### And on every other market
+
+The five-minute markets are one corner. A third
+[test](../scripts/odds/PROTOCOL.md), again written down first, took every
+trade in every market of Polymarket that has since been decided, from a
+[public record](https://huggingface.co/datasets/TimeSeventeen/Polymarket-v2)
+of 269 days: explore on 3 April to 30 September, freeze at most five rules,
+and run them once on October and November.
+
+The months of exploring hold 395 million trades in 983,297 markets. Somebody
+who bought at the price shown, at any price from 1 to 99 cents, was within
+a cent and a half a share of even, and over all of them 0.02 behind. Sports,
+crypto, politics and the rest look the same, and so do markets an hour, a
+day or a week from their close. One thing stood out: in markets more than a
+week from their close the dear share was a little too cheap and the cheap
+one too dear, by one to two cents. Five rules were frozen on that.
+
+| Frozen rule | April to September | October and November | Weeks up |
+|---|---:|---:|---:|
+| Buy at 90 to 98 cents, more than a month out | +2.33 (0.5 to 3.5) | +0.67 (−7.8 to 5.2) | 8 of 9 |
+| Sell at 2 to 10 cents, more than a month out | +2.15 (0.1 to 3.6) | −2.80 (−18.3 to 5.7) | 7 of 9 |
+| Buy at 90 to 98 cents, more than a week out | +1.31 (−0.6 to 2.6) | +0.26 (−2.8 to 2.7) | 6 of 9 |
+| Sell at 2 to 10 cents, more than a week out | +1.87 (−0.3 to 3.1) | −1.86 (−10.1 to 3.6) | 7 of 9 |
+| Buy at 90 to 98 cents, a week to a month out | +0.90 (−1.4 to 2.5) | +0.09 (−2.9 to 2.3) | 4 of 9 |
+
+Cents a share, and the range that 99 of 100 redrawings of the markets give.
+None passes, and none comes near: the chance of doing as well by luck is
+about a half for each. The second and fourth rows show why. Selling the
+cheap share wins a little in most weeks and then one market that was not
+supposed to happen does, and takes more than the weeks gave. That is the
+trade and there is no free form of it.
+
+![Prices that are fair. At every price from 1 to 99 cents, people who bought at the price shown were within a cent and a half a share of even. Five rules chosen on those months made 0.9 to 2.3 cents a share there, and on October and November none can be told from nothing.](bench/odds-fair.svg)
+
+What this cannot show. It counts a trade at the price somebody else got,
+for at most 100 shares, as if ours had been there instead; a resting order
+of ours would have stood behind theirs. A trade in October in a market more
+than a month from its close counts only if the market was decided by 28
+December, which is early, and markets decided early are not like the rest.
+December itself, where two of the rules look splendid, is exactly that
+sample and decides nothing. The record's older days carry no time of
+decision, and it has no file for 29 October. Its licence allows no
+commercial use, so only sums are kept here:
+[`docs/bench/odds.txt`](bench/odds.txt).
+
+Taken with the two tests above, that is the lag trade, 41 rules on the
+five-minute markets and these five, and the one that paid stopped paying
+on 14 December. Nothing here
+says no trade pays. It says that none we could write down beforehand and
+check on days it had not seen did.
+
+### Agents trained on it
+
+A fixed rule is one way to trade a slow market. The last
+[test](../scripts/lag/GYM.md), written down before any network was trained,
+let agents learn their own in `laicai gym`. For this a recorded day can now
+carry a price from outside the market, and an agent sees Binance's price
+beside the order book. A game is half a minute from a sharp move of
+Bitcoin: 20 shares either way, a choice every 40 ms, the venue's fee, the
+venue's hold on an order before it reaches the book, and whatever is held
+at the end sold back into the book. Four networks were trained by PPO from
+nothing and four were first taught the rule and then trained on, once on
+the old engine's days and once on the new one's, 6 million steps each. The
+days they were judged on were played once.
+
+| Dollars a game, where Bitcoin had moved | old engine, 10 to 13 December | new engine, 23 to 28 December |
+|---|---:|---:|
+| does nothing | 0.00 | **0.00** |
+| the rule of `laicai lag` | +0.59 (0.48 to 0.69) | −0.09 (−0.16 to −0.01) |
+| PPO from nothing, 4 networks | −0.63 (−1.00 to −0.22) | −0.16 (−0.36 to 0.01) |
+| PPO taught the rule, 4 networks | **+1.08** (0.66 to 1.50) | −0.34 (−0.48 to −0.20) |
+| the taught networks against the rule | +0.49 (0.18 to 0.80) | −0.25 (−0.33 to −0.18) |
+| days the taught networks were up | 4 of 4 | 0 of 6 |
+
+Ranges are 95%, from drawing days and networks again together; 1,299 games
+on the old engine's days and 1,665 on the new one's.
+
+**Where there was a trade, a taught agent found more of it than the rule.**
+On four December days of the old engine that no agent had seen, the rule
+made 59 cents a game and 7.0 cents a share, close to what `laicai lag` had
+counted for it on the same days by other means (5.7 to 10.4 cents a share
+a day there, 6.1 to 8.8 here). The networks that started from the rule
+made $1.08 a game: they trade in four games of five where the rule trades
+in two, for 5.6 cents a share. Networks that started from nothing lost
+money on every day. Four days decide little, and these are days of a
+market that has since changed.
+
+**On the engine that runs now, nothing learned is ahead.** The rule loses,
+both kinds of network lose more, on every one of the six days, and the
+two networks that came out best had all but stopped trading: one traded
+nothing at all, the other 1,167 shares in 1,665 games for 3 cents a game.
+
+**The gate did its work and was too strict once.** A network was to play
+on the judged days only if it had been ahead of doing nothing on the tuning
+days. On the new engine it let none of the eight through, which was right.
+On the old engine it let through two of the four taught networks, because
+the tuning week held few moves and two of them ended it a few dollars
+down; what it let through made $0.54 a game (0.00 to 1.11), no better than
+the rule.
+
+![Agents in a slow market. old engine, the rule: +0.59; old engine, PPO from nothing, 4 networks: -0.63; old engine, PPO taught the rule, 4 networks: +1.08; new engine, the rule: -0.09; new engine, PPO from nothing, 4 networks: -0.16; new engine, PPO taught the rule, 4 networks: -0.34.](bench/gym-lag.svg)
+
+What this cannot show, beyond what the replay above cannot: an agent
+decides every 40 ms and not at once. The book further than ten cents from
+the price is left out. On the old engine a fifth to a quarter of what was
+traded finds nobody in the rebuilt book, because the record heard of
+trades late, so an agent that waits is filled less often there than it
+would have been. The quiet games lie a minute from a move and are not
+quiet: the rule made 11 cents a game in them on the old engine. Numbers:
+[`docs/bench/gym-lag.txt`](bench/gym-lag.txt).
+
 ## Debts around loops
 
 How fast is the most that can be cancelled around loops found, and is it

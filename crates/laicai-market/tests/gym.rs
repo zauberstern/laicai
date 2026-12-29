@@ -39,7 +39,7 @@ fn gone(at: u32, slot: u32) -> Moved {
 fn day_of(acts: Vec<Moved>) -> Day {
     let slots = acts.iter().map(|m| match m.act {
         Act::Rest { slot, .. } | Act::Gone { slot } => slot + 1,
-        Act::Take { .. } => 0,
+        Act::Take { .. } | Act::Heard { .. } => 0,
     });
     let listing = Listing {
         name: 7,
@@ -677,7 +677,7 @@ fn rows_that_make_no_sense_are_refused_or_counted() {
     let row = says(1000, Says::Traded(Side::Sell), 500, 70);
     assert_eq!(read(&whole(0, 4)), Ok(source(vec![row])));
     assert_eq!(read(&whole(1, 4)), Err(RowsError::Row(0)));
-    assert_eq!(read(&whole(0, 5)), Err(RowsError::Row(0)));
+    assert_eq!(read(&whole(0, 6)), Err(RowsError::Row(0)));
     let cut = whole(0, 4);
     assert_eq!(read(&cut[..cut.len() - 1]), Err(RowsError::NotRows));
 }
@@ -760,6 +760,7 @@ proptest! {
                         says.insert(price, (side, u64::from(row.quantity)));
                     }
                 }
+                Says::Heard => {}
             }
         }
         let day = any_day(rows);
@@ -913,4 +914,101 @@ fn who_moves_first_is_decided_by_the_seed() {
     let wins = (0..200).filter(|s| first(*s)).count();
     assert!((60..140).contains(&wins), "{wins} of 200");
     assert_eq!(first(5), first(5));
+}
+
+fn heard(at: u32, price: u32) -> Moved {
+    let act = Act::Heard { price };
+    Moved { at, act }
+}
+
+/// The quiet day's first orders, and a price from another venue: twice
+/// before the market opens (at 100), three times after.
+fn day_that_hears() -> Day {
+    day_of(vec![
+        rest(0, 0, Side::Buy, 500, 100),
+        rest(3, 1, Side::Sell, 520, 200),
+        heard(50, 9_000_000),
+        heard(90, 9_000_100),
+        heard(1200, 9_000_500),
+        heard(1900, 9_001_000),
+        heard(2600, 9_002_000),
+    ])
+}
+
+fn hears(day: &Day, game: &Game) -> [i64; 3] {
+    ["heard", "heard_second", "heard_open"].map(|name| seen(day, game, 0, name))
+}
+
+#[test]
+fn an_agent_sees_the_outside_price_now_a_second_ago_and_at_the_opening() {
+    let day = day_that_hears();
+    // At the opening nothing is a second old yet.
+    let game = Game::new(&day, rules(5), start(100, vec![0])).unwrap();
+    assert_eq!(hears(&day, &game), [9_000_100, 0, 9_000_100]);
+    let mut early = Game::new(&day, rules(5), start(1000, vec![0])).unwrap();
+    assert_eq!(hears(&day, &early), [9_000_100, 0, 9_000_100]);
+    early.step(&day, &NOTHING).unwrap();
+    assert_eq!(hears(&day, &early), [9_001_000, 9_000_100, 9_000_100]);
+    early.step(&day, &NOTHING).unwrap();
+    assert_eq!(hears(&day, &early), [9_002_000, 9_001_000, 9_000_100]);
+    // A game that starts later has heard what one that played on heard.
+    let mut late = Game::new(&day, rules(5), start(2000, vec![0])).unwrap();
+    assert_eq!(hears(&day, &late), [9_001_000, 9_000_100, 9_000_100]);
+    late.step(&day, &NOTHING).unwrap();
+    assert_eq!(hears(&day, &late), hears(&day, &early));
+    // Hearing moves no order and no money.
+    assert_eq!(seen(&day, &late, 0, "middle"), 1020);
+    assert_eq!(late.scores(), [0]);
+    late.check().unwrap();
+}
+
+#[test]
+fn a_day_that_hears_nothing_shows_zeros_and_is_the_day_it_was() {
+    let day = quiet_day();
+    let mut game = Game::new(&day, rules(5), start(2000, vec![0])).unwrap();
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(hears(&day, &game), [0, 0, 0]);
+    // The first price heard after the opening stands for the opening's
+    // where none came before.
+    let after = day_of(vec![
+        rest(0, 0, Side::Buy, 500, 100),
+        heard(300, 7),
+        heard(400, 8),
+    ]);
+    let game = Game::new(&after, rules(5), start(1000, vec![0])).unwrap();
+    assert_eq!(hears(&after, &game), [8, 0, 7]);
+}
+
+#[test]
+fn what_was_heard_is_in_the_days_file_and_comes_from_its_rows() {
+    let day = day_that_hears();
+    let again = Day::from_bytes(&day.to_bytes()).unwrap();
+    assert_eq!(again.listings(), day.listings());
+    assert_eq!(again.digest(), day.digest());
+    assert_ne!(
+        day.digest(),
+        day_of(day.listings()[0].acts[..6].to_vec()).digest()
+    );
+    let nothing = Listing {
+        acts: vec![heard(5, 0)],
+        ..day.listings()[0].clone()
+    };
+    assert_eq!(
+        Day::new(1000, 10, vec![nothing]).err(),
+        Some(DayError::Listing(0))
+    );
+
+    let bid = Says::Waits(Some(Side::Buy));
+    let rows = vec![
+        says(1000, Says::Heard, 9_000_000, 0),
+        says(1001, bid, 500, 5),
+        says(1002, Says::Heard, 9_000_100, 77),
+        says(1003, Says::Heard, 0, 0),
+    ];
+    let (made, fitted) = rebuild(1000, 10, &source(rows)).unwrap();
+    assert_eq!((fitted.rows, fitted.heard, fitted.unplaced), (4, 2, 1));
+    let acts: Vec<Act> = made.listings()[0].acts.iter().map(|m| m.act).collect();
+    assert_eq!(acts[0], Act::Heard { price: 9_000_000 });
+    assert_eq!(acts[2], Act::Heard { price: 9_000_100 });
+    assert_eq!(acts.len(), 3);
 }

@@ -27,6 +27,7 @@
 //! laicai pay --house <file>         a payment house: settled at once, or together with others
 //! laicai sign-orders                orders for it, signed by who gives them
 //! laicai order-key                  the public half of the key that signs them
+//! laicai lag --tape <file>          whether a slow market could have been caught
 //! ```
 //!
 //! Arguments are parsed by hand: a dozen subcommands do not need a framework,
@@ -61,6 +62,7 @@ mod flags;
 mod follow;
 mod gym;
 mod inbox;
+mod lag;
 mod listen;
 mod load;
 mod market;
@@ -148,6 +150,10 @@ usage:
   laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
                [--steps <n>] [--figures | --timed <n>]
                which loops, spreads and gatherings each payment completes among those before it
+  laicai lag --tape <file> [--tape <file> ...] [--after <ms>,<ms>,...] [--move <basis points>]
+               [--round <seconds>] [--most <shares>] [--taker-fee <millionths>] [--reverts <millionths>] [--json]
+               whether orders matched so long after each move of one market would have caught
+               another before it answered, on recorded days; nothing is sent anywhere
 
 capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
 serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
@@ -223,6 +229,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("sign-orders") => pay::sign(&args[1..]),
         Some("order-key") => pay::order_key(&args[1..]),
         Some("verify-balance") => pay::verify(&args[1..]),
+        Some("lag") => lag::run(&args[1..]),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");
             Ok(())

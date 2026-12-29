@@ -498,6 +498,13 @@ Python at its other end, and
 [0044](../decisions/0044-agents-train-in-the-real-book.md) says why it is
 built this way.
 
+`market::lag` asks whether a market that follows another can be caught. It
+needs no venue: a day is two lists of quotes on one clock, and an order is a
+reservation in a book of its own that is settled, or let go if nothing was
+there or the match came back.
+[0052](../decisions/0052-a-lag-is-judged-by-orders.md) says why the answer is
+in orders and days and not in a median.
+
 ### sim: the whole system as a function of a seed
 
 FoundationDB found its bugs by running the database inside a simulator

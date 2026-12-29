@@ -1,4 +1,4 @@
-# 0052: A payment waits or is final, and what waits is let go together
+# 0053: A payment waits or is final, and what waits is let go together
 
 Status: accepted (2026-12-29), and built. The critique it came from is in
 [design 0004](../design/0004-moving-money.md).
@@ -70,4 +70,4 @@ Systems in use do some of both.
 
 Agents that propose payments for a person to approve. Then the house would
 stand behind `serve`. Orders can be signed by those who give them since
-[0053](0053-an-order-is-signed-as-text.md).
+[0054](0054-an-order-is-signed-as-text.md).

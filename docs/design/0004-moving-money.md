@@ -2,8 +2,8 @@
 
 *Status: a critique and a design, and all ten parts of it are built. The
 rules it rests on are in decisions
-[0052](../decisions/0052-a-payment-waits-or-is-final.md) and
-[0053](../decisions/0053-an-order-is-signed-as-text.md).*
+[0053](../decisions/0053-a-payment-waits-or-is-final.md) and
+[0054](../decisions/0054-an-order-is-signed-as-text.md).*
 
 laicai could keep books, match orders and cancel debts. It could not run a
 payment day. This page holds what there was against three books about how

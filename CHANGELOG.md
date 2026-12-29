@@ -14,7 +14,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   days a house of 400 parties settles whole with 73% of the money it takes
   when nobody waits. Beside three other programs it gives the same answers,
   2.8 times as fast as the fastest with 400 parties and slower with ten
-  ([why](docs/decisions/0052-a-payment-waits-or-is-final.md),
+  ([why](docs/decisions/0053-a-payment-waits-or-is-final.md),
   [figures](docs/BENCHMARKS.md#a-payment-day),
   [race](docs/BENCHMARKS.md#the-payment-day-raced)).
 - **A total everybody can check**: `pay --statements` gives each party a
@@ -22,11 +22,25 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - **Signed orders**: with keys in the house file, `pay` does only what the
   party whose money it is has signed, once. `sign-orders` and `order-key` are
   the signer's side
-  ([why](docs/decisions/0053-an-order-is-signed-as-text.md)).
+  ([why](docs/decisions/0054-an-order-is-signed-as-text.md)).
 - **The simulator runs a payment house** beside the office, with crashes,
   damaged journals and orders nobody gave.
 - **Closing out a party that fails**: `net --close-out`.
 - **camt.053** is read from the inbox beside MT940.
+- **Whether a slow market can be caught**: `laicai lag` sends orders into
+  recorded days and keeps their money in a book. On Polymarket's
+  five-minute Bitcoin markets a replay says yes on the days recorded up to 13 December 2026
+  and no since the 18th; resting orders, favourites and
+  longshots were tried on the days since, and none was ahead ([how](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught))
+  Five rules frozen on 395 million trades in all of Polymarket's markets
+  made nothing that can be told from luck on the two months kept back
+  ([how](docs/BENCHMARKS.md#and-on-every-other-market)).
+- **The training ground hears another venue.** A recorded day can carry a
+  price from outside its market (`says` 5 in the rows `laicai gym build`
+  reads), and an agent sees it now, a second ago and at the opening. With
+  it the slow market became a task: agents first taught the fixed rule beat
+  it on unseen days of the old engine, and none is ahead on the new one
+  ([how](docs/BENCHMARKS.md#agents-trained-on-it)).
 - **The paper is written anew**, as *Keeping Exact Books with Inexact Agents*
   ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
   new experiments with their raw results, and a program that prints its

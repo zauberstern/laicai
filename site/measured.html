@@ -116,6 +116,20 @@
   </div>
 </section>
 
+<section class="lost" id="lag">
+  <div class="narrow">
+    <h2>A window that closed</h2>
+    <p>When Bitcoin moves on Binance, Polymarket's five-minute markets need a moment to follow. <code>laicai lag</code> sent an order into 42 recorded days for every sharp move, on a test written down before any result was seen. On the 27 days recorded between 17 October and 13 December 2026 the orders were 5.1 cents a share ahead after fees half a minute later (3.8 to 6.5), and 26 of the days were up. From 14 December no gain can be shown. Since the 18th the quotes answer in 39 ms, the venue holds an order for 100, and the same orders are 0.3 cents behind (0.7 behind to 0.2 ahead).</p>
+    <p>A cleverer rule, fitted on the days up to 8 November and run on December once, lost money on each of the last eleven days. This is a replay: no order was sent, and the recorded quotes do not react. <a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught">The test and its limits</a>.</p>
+    <img src="bench/lag-window.svg" width="720" height="430" alt="A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind.">
+    <p>What else might pay there now was tried on the nine days after the change: 21 ways of resting orders, also with nobody ahead in the queue and with the maker's rebate, 20 ways of buying the favourite, and selling longshots. None was ahead. Everybody's taker trades together were behind after the fee in nearly every price and minute, and makers together kept little more than their rebate. On those days the fee was the one steady winner.</p>
+    <p>Then every market Polymarket has decided: 395 million trades from April to September 2026 to explore, five rules frozen and pushed, and October and November to judge them once. Whoever bought at the price shown, at any price from 1 to 99 cents, was within a cent and a half a share of even. The five rules made 0.9 to 2.3 cents a share where they were chosen, and where they were not, none can be told from luck. <a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md#and-on-every-other-market">The test and its limits</a>.</p>
+    <img src="bench/odds-fair.svg" width="720" height="580" alt="Prices that are fair. At every price from 1 to 99 cents, people who bought at the price shown were within a cent and a half a share of even. Five rules chosen on those months made 0.9 to 2.3 cents a share there, and on October and November none can be told from nothing.">
+    <p>Last, agents were trained on those days in <code>laicai gym</code>, which can now show them Binance's price beside the order book. The test was written down before any network existed. On four days of the old engine that no agent had seen, networks first taught the fixed rule made $1.08 a game of 20 shares where the rule made $0.59 (0.18 to 0.80 more). On the engine that runs now both kinds lost on all six days, and the best networks had all but stopped trading. <a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md#agents-trained-on-it">The test and its limits</a>.</p>
+    <img src="bench/gym-lag.svg" width="720" height="424" alt="Agents in a slow market. old engine, the rule: +0.59; old engine, PPO from nothing, 4 networks: -0.63; old engine, PPO taught the rule, 4 networks: +1.08; new engine, the rule: -0.09; new engine, PPO from nothing, 4 networks: -0.16; new engine, PPO taught the rule, 4 networks: -0.34.">
+  </div>
+</section>
+
 <section>
   <div class="narrow">
     <h2>A payment day</h2>

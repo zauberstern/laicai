@@ -86,6 +86,16 @@ agent = load("ahead-0.npz", Twap())     # .kept, .gain, .surely; plays with benc
 choice it is exactly zero. Any rule and any task with one choice a step
 will do. Such an agent ties TWAP on the test days and does not beat it.
 
+## A slow market
+
+`laicai_gym.lag` is a third task, on other days: Polymarket's five-minute
+Bitcoin markets with Binance's price among what the agent sees, the venue's
+hold on an order, and half a minute to trade 20 shares after Bitcoin has
+moved. The days are made by `scripts/lag/gymday.py`. How its agents were
+judged, and that only those taught a rule first made money, and only on
+the days before the venue changed its engine, is in
+[`scripts/lag/GYM.md`](../../scripts/lag/GYM.md).
+
 ## With OpenEnv
 
 ```sh
