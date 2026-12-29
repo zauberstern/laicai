@@ -33,6 +33,8 @@ pub enum Says {
     Waits(Option<Side>),
     /// Somebody on this side came and traded this much, at this price.
     Traded(Side),
+    /// This price was heard from outside the market.
+    Heard,
 }
 
 /// One row of a source.
@@ -83,6 +85,8 @@ pub struct Fitted {
     pub unplaced: u64,
     /// Orders cancelled because a newer one's price lay across them.
     pub across: u64,
+    /// Prices heard from outside the market.
+    pub heard: u64,
 }
 
 /// Why rows do not make a day.
@@ -114,7 +118,8 @@ impl fmt::Display for RowsError {
 /// its name, opening and closing, and then rows of twenty-four bytes:
 /// when, which market, price, quantity, and what the row says (0 a bid
 /// waits, 1 an offer waits, 2 one of them, 3 a buyer traded, 4 a seller
-/// traded). Everything is little-endian.
+/// traded, 5 the price was heard from outside the market and the quantity
+/// means nothing). Everything is little-endian.
 pub fn read(bytes: &[u8]) -> Result<Vec<Source>, RowsError> {
     let not = RowsError::NotRows;
     let rest = bytes.strip_prefix(MAGIC).ok_or(not)?;
@@ -151,6 +156,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Source>, RowsError> {
             2 => Says::Waits(None),
             3 => Says::Traded(Side::Buy),
             4 => Says::Traded(Side::Sell),
+            5 => Says::Heard,
             _ => return Err(wrong),
         };
         sources.get_mut(market).ok_or(wrong)?.rows.push(Row {
@@ -214,6 +220,11 @@ struct Rebuilt {
 impl Rebuilt {
     fn row(&mut self, row: &Row, cap: u32, fitted: &mut Fitted) {
         fitted.rows += 1;
+        if row.says == Says::Heard && row.price > 0 {
+            fitted.heard += 1;
+            self.push(Act::Heard { price: row.price });
+            return;
+        }
         if row.price == 0 || row.price >= cap {
             fitted.unplaced += 1;
             return;
@@ -226,6 +237,7 @@ impl Rebuilt {
                 fitted.takes += u64::from(met > 0);
                 fitted.unmet += u64::from(row.quantity - met);
             }
+            Says::Heard => fitted.unplaced += 1,
             Says::Waits(side) => {
                 let has = |s: Side| self.side(s).contains_key(&row.price);
                 let side = side

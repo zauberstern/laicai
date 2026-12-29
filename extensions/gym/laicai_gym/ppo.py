@@ -126,12 +126,15 @@ def learner(heads, tx, s, shared=None):
     return learn
 
 
-def train(env, heads, width, seed=0, report=None, **settings):
+def train(env, heads, width, seed=0, report=None, start=None, **settings):
     """Trains a network on `env` and returns it as numpy arrays."""
     s = {**SETTINGS, **settings}
     updates = s["steps"] // (s["games"] * s["length"])
     key, first = jax.random.split(jax.random.key(seed))
     params = network(first, width, s["hidden"], heads)
+    if start is not None:
+        # The choices begin as somebody taught them; the value is learned here.
+        params = {**params, "choice": start}
     rate = optax.linear_schedule(s["rate"], 0.0, updates * s["epochs"] * s["batches"])
     tx = optax.chain(optax.clip_by_global_norm(s["norm"]), optax.adam(rate, eps=1e-5))
     state = (params, tx.init(params))

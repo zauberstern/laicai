@@ -132,6 +132,7 @@ fn build(args: &[String]) -> Result<(), String> {
         "orders_traded": fitted.takes,
         "cancelled": fitted.cancels,
         "cancelled_across": fitted.across,
+        "heard": fitted.heard,
         "traded": fitted.traded,
         "traded_with_nobody": fitted.unmet,
         "traded_at_a_better_price": fitted.better,
