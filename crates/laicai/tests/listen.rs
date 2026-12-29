@@ -535,6 +535,44 @@ fn an_agent_with_too_much_at_once_is_told_so() {
     assert!(!busy.is_empty() && answered.len() >= 256, "{}", busy.len());
 }
 
+#[cfg(unix)]
+#[test]
+fn told_to_stop_it_answers_what_it_was_asked_and_ends_well() {
+    let mut server = start(&[]);
+    let adler = token("1", "nav");
+    let ask = post(Some(&adler), &call(1, "nav", &json!({})));
+    let mut agents: Vec<TcpStream> = (0..64)
+        .map(|_| TcpStream::connect(&server.address).unwrap())
+        .collect();
+    for agent in &mut agents {
+        agent.write_all(ask.as_bytes()).unwrap();
+        assert!(answer(&mut BufReader::new(agent)));
+    }
+    // A few say nothing, and one has only begun.
+    let quiet = agents.split_off(60);
+    let mut begun = TcpStream::connect(&server.address).unwrap();
+    begun.write_all(&ask.as_bytes()[..40]).unwrap();
+    for agent in &mut agents {
+        agent.write_all(ask.as_bytes()).unwrap();
+    }
+    let stopped = Command::new("kill")
+        .args(["-TERM", &server.child.id().to_string()])
+        .status();
+    assert!(stopped.unwrap().success());
+    let started = Instant::now();
+    for agent in agents {
+        let mut heard = String::new();
+        BufReader::new(agent).read_to_string(&mut heard).unwrap();
+        assert_eq!(responses(&heard)[0].0, 200, "{heard}");
+    }
+    assert_eq!(server.child.wait().unwrap().code(), Some(0));
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "nobody is waited for"
+    );
+    drop((quiet, begun));
+}
+
 #[test]
 fn what_will_be_refused_is_refused_before_the_body() {
     let server = start(&[]);

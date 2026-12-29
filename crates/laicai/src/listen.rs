@@ -37,7 +37,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -82,6 +82,9 @@ const LINGER: Duration = Duration::from_millis(500);
 /// How long to wait before asking again for a connection there was no file
 /// for.
 const BREATH: Duration = Duration::from_millis(5);
+/// How long answers that are under way may take once the server is told to
+/// stop. Docker kills what has not stopped after ten seconds.
+const LAST_WORDS: Duration = Duration::from_secs(8);
 /// What a connection keeps of its buffers between two requests.
 const KEPT: usize = 64 << 10;
 /// "Too many open files", in this process and on this machine. The numbers
@@ -129,6 +132,37 @@ pub(crate) struct Asked {
     at: Instant,
 }
 
+/// Ends the process in good order when it is told to stop, and at once when
+/// it is told twice.
+#[cfg(unix)]
+fn mind_signals(room: Arc<Room>) -> std::io::Result<()> {
+    use signal_hook::consts::{SIGINT, SIGTERM};
+    let told = Arc::new(AtomicBool::new(false));
+    for signal in [SIGINT, SIGTERM] {
+        signal_hook::flag::register_conditional_shutdown(signal, 1, Arc::clone(&told))?;
+    }
+    let mut signals = signal_hook::iterator::Signals::new([SIGINT, SIGTERM])?;
+    std::thread::Builder::new()
+        .name("stop".into())
+        .spawn(move || {
+            if signals.forever().next().is_none() {
+                return;
+            }
+            told.store(true, Ordering::Relaxed);
+            let left = room.empty(LAST_WORDS);
+            // Whoever read this may be gone, and that must not stop it.
+            let _ = match left {
+                0 => writeln!(std::io::stderr(), "laicai: stopped"),
+                _ => writeln!(
+                    std::io::stderr(),
+                    "laicai: stopped, with {left} connections still at it"
+                ),
+            };
+            std::process::exit(0);
+        })?;
+    Ok(())
+}
+
 /// Serves until the process is stopped.
 pub(crate) fn run(
     listener: &TcpListener,
@@ -151,6 +185,8 @@ pub(crate) fn run(
 
     let (room, door) = (Arc::new(Room::default()), Arc::new(door));
     let crowd = Arc::new(Crowd::default());
+    #[cfg(unix)]
+    mind_signals(Arc::clone(&room)).map_err(|e| format!("could not listen for signals: {e}"))?;
     for stream in listener.incoming() {
         let stream = match stream {
             Ok(stream) => stream,
@@ -234,6 +270,8 @@ struct Room {
 struct Seats {
     taken: BTreeMap<u64, Seat>,
     next: u64,
+    /// Whether the server is stopping, and takes nobody any more.
+    closing: bool,
 }
 
 struct Seat {
@@ -253,10 +291,11 @@ impl Room {
     }
 
     /// Seats a connection and returns its number. In a full room somebody
-    /// is shown out for it; `None` if everybody there is an agent at work.
+    /// is shown out for it; `None` if everybody there is an agent at work, or
+    /// the server is stopping.
     fn seat(&self, stream: &Arc<TcpStream>, most: usize) -> Option<u64> {
         let mut seats = self.lock();
-        if seats.taken.len() >= most && !seats.show_out() {
+        if seats.closing || seats.taken.len() >= most && !seats.show_out() {
             return None;
         }
         let number = seats.next;
@@ -294,6 +333,32 @@ impl Room {
     fn proved(&self, number: u64, holder: Digest) {
         if let Some(seat) = self.lock().taken.get_mut(&number) {
             seat.holder = Some(holder);
+        }
+    }
+
+    /// Whether this is the last request a connection may make.
+    fn closing(&self) -> bool {
+        self.lock().closing
+    }
+
+    /// Takes nobody any more and waits for everybody to go. What a client
+    /// has sent by now is answered, and nothing it sends later. Returns how
+    /// many were still there when the time was up.
+    fn empty(&self, within: Duration) -> usize {
+        let mut seats = self.lock();
+        seats.closing = true;
+        for seat in seats.taken.values() {
+            // Its thread reads what has arrived, and then an end.
+            let _ = seat.stream.shutdown(Shutdown::Read);
+        }
+        drop(seats);
+        let until = Instant::now() + within;
+        loop {
+            let left = self.lock().taken.len();
+            if left == 0 || Instant::now() >= until {
+                return left;
+            }
+            std::thread::sleep(BREATH);
         }
     }
 
@@ -644,11 +709,12 @@ fn connection(
                 );
                 return stream.write_all(&out);
             }
-            Parsed::Whole(request, used) => {
-                let close = request.close;
+            Parsed::Whole(mut request, used) => {
                 if !room.at_work(number, true) {
                     return Ok(());
                 }
+                request.close |= room.closing();
+                let close = request.close;
                 out.clear();
                 known = route(&request, doors, &mut shown, &mut out);
                 // Before it is written: who asks and does not read keeps
