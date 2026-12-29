@@ -297,6 +297,36 @@ fn a_file_finished_later_under_the_same_name_is_read_then() {
 }
 
 #[test]
+fn a_statement_in_iso_20022_is_held_against_the_book_as_the_one_in_swift_is() {
+    let swift = std::fs::read(format!("{DAY}/nordsee-20261223-cash.fin")).unwrap();
+    let iso = std::fs::read(format!("{DAY}/../iso20022/nordsee-20261223-cash.xml")).unwrap();
+    let report = |name: &str, file: &str, text: &[u8]| {
+        let office = Office::new(name);
+        office.drop_in(file, text);
+        let mut server = office.serve();
+        let cash = server.handle("cash_statement");
+        let mut report = server.call("reconcile", &json!({ "document": cash }));
+        report["as_of"].take();
+        let (said, _) = server.stop();
+        assert!(
+            said.contains("cash_statement of 20261223 for client 1 at custodian 2"),
+            "{said}"
+        );
+        // A restart reads the file again and logs it no second time.
+        let mut server = office.serve();
+        assert_eq!(server.handle("cash_statement"), cash);
+        let (_, notary) = server.stop();
+        assert!(office.audit(&notary).0);
+        assert_eq!(office.received(&notary), 1);
+        report
+    };
+    let one = report("swift", "cash.fin", &swift);
+    // The bank has paid for a purchase that the book does not have yet.
+    assert_eq!(one["clean"], false, "{one}");
+    assert_eq!(one, report("iso", "cash.xml", &iso));
+}
+
+#[test]
 fn prices_from_the_folder_value_the_office_and_outlast_the_file() {
     let office = Office::new("prices");
     let mut server = office.serve();
