@@ -2091,8 +2091,8 @@ above a trillion units are left out (322 in the twelve).
 ## A payment day
 
 How much less money does a house take if payments can wait for each other,
-and how long do they wait? This is `laicai pay` measured alone. It was not
-raced against another program.
+and how long do they wait? First `laicai pay` by itself, then [beside three
+other programs](#the-payment-day-raced).
 
 **The payments.** USDT and USDC on Ethereum, on twenty days drawn by a
 seeded generator from January 2024 to October 2025. The rules were written
@@ -2152,6 +2152,73 @@ lines took 0.75 s, the median of five runs.
 
 `scripts/real/payday.py` fetches the days and repeats all of it; every day's
 figures are in [`bench/payday.json`](bench/payday.json). No address is.
+
+### The payment day, raced
+
+Three open programs untie payments that wait for each other:
+[unjam](https://github.com/Fipsicipsi/unjam) (Rust),
+[tidelock](https://github.com/iMaNno7/tidelock) (Go) and
+[gridlock](https://github.com/vantacorehq/gridlock) (Rust). They got the same
+payments and the same money on the same twenty days. The rules were committed
+before any of the twenty was run, and the drivers were tried on two other
+days. Every program that got through a day gave the same answer for every
+payment: when it settled, and with which one. No program wrote to a disk.
+
+**One question.** A whole day's payments wait, everybody has half of the
+least, and what can settle together does. Milliseconds, the middle day, with
+the lowest and highest:
+
+| | 10 parties | 100 | 400 |
+|---|---:|---:|---:|
+| laicai | 0.009 (0.001 to 0.021) | 0.265 (0.102 to 0.986) | 0.920 (0.374 to 3.936) |
+| unjam | 0.020 (0.003 to 0.040) | 0.375 (0.134 to 1.842) | 1.343 (0.506 to 5.627) |
+| of which its search | 0.009 | 0.223 | 0.852 |
+| tidelock | 0.408 (0.009 to 1.603) | 10.4 (3.6 to 97.7) | 44.0 (13.1 to 188.5) |
+| of which its search | 0.051 | 1.278 | 5.627 |
+| gridlock | 8.144 on 12 days | gave up | gave up |
+| laicai with its proof | 0.021 (0.002 to 0.063) | 0.699 (0.245 to 3.635) | 2.526 (0.857 to 8.776) |
+
+laicai was faster than unjam on 58 of the 60 (all twenty days with 10 and 400
+parties, 18 with 100). That is with what unjam does before it searches, which
+is to build its own copy of the payments. Its search alone took less time than
+laicai's whole answer on most days. laicai's proof is work the others do not
+do. With it, laicai is behind unjam on every day in the two larger houses.
+tidelock takes payments in one by one and cannot be asked this question
+alone, so its search is the fairer row to look at.
+
+**A day, one payment after another.** After each payment, whatever can settle
+does. Here laicai's time includes double entry, a journal in memory and the
+proof of every release. Payments a second, the middle day:
+
+| Money | Parties | laicai | tidelock | unjam | gridlock | laicai beside the faster of tidelock and unjam |
+|---|---:|---:|---:|---:|---:|---|
+| The least | 10 | 334,189 | 709,804 | 530,971 | 202,315 | 0.43 times as fast (0.05 to 0.68), ahead on 0 of 20 |
+| The least | 100 | 117,220 | 49,417 | 30,079 | through no day | 1.89 times as fast (0.77 to 3.27), ahead on 19 of 20 |
+| The least | 400 | 27,056 | 10,145 on 19 days | 5,645 | through no day | 2.91 times as fast (1.65 to 6.12), ahead on 20 of 20 |
+| Half the difference on top | 10 | 488,561 | 897,537 | 1,284,228 | 456,427 | 0.35 times as fast (0.05 to 0.64), ahead on 0 of 20 |
+| Half the difference on top | 100 | 418,024 | 217,774 | 55,082 | 14,612 on 8 days | 1.84 times as fast (1.13 to 5.74), ahead on 20 of 20 |
+| Half the difference on top | 400 | 371,270 | 76,595 | 7,811 | through no day | 3.87 times as fast (2.58 to 8.10), ahead on 20 of 20 |
+
+In a house of ten laicai is the slowest of the three, by two to three times.
+There is little to search for there, and laicai books and proves where the
+others keep a balance. From a hundred parties on, the search is what costs, and
+laicai does it only when a payment may have set something free, and only
+among those it can have. unjam answers
+one question and keeps nothing for the next, so it was never meant to be
+asked after every payment. tidelock lets its user choose how often it searches. Here it was after every
+payment, because less often is another question with another answer. gridlock
+looks for the settlement worth the most by trying, and stops after a million
+steps. It got through every day of the house of ten, and through eight days
+of the hundred.
+
+A program had 30 seconds for a day. tidelock ran out of them once, with
+400 parties. Each day is the median of three runs, or one if
+it took more than five seconds. The machine is the shared one of the table
+above. Nothing here says how fast any of them is when it has to survive a
+loss of power. laicai and tidelock can write a journal to the disk; it was
+left out for both. The rules and drivers are in
+[`scripts/race-paying`](../scripts/race-paying/README.md), and every run is
+in [`bench/race-paying.json`](bench/race-paying.json).
 
 ## What these numbers are not
 

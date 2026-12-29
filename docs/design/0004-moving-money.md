@@ -1,8 +1,9 @@
 # 0004 · Moving money, held against the books on it
 
 *Status: a critique and a design, and all ten parts of it are built. The
-rules it rests on are in [decision
-0052](../decisions/0052-a-payment-waits-or-is-final.md).*
+rules it rests on are in decisions
+[0052](../decisions/0052-a-payment-waits-or-is-final.md) and
+[0053](../decisions/0053-an-order-is-signed-as-text.md).*
 
 laicai could keep books, match orders and cancel debts. It could not run a
 payment day. This page holds what there was against three books about how
@@ -112,11 +113,12 @@ a bank may *receive* does the same.
 
 ## What it does not do
 
-- Nobody signs an order. Whoever can write to the house's input can pay from
-  any account in it, as with `laicai market`. Put a gateway in front.
-- The simulator does not drive it. It is held by random histories, by a
-  search that tries every answer on small houses, and by a journal cut at
-  every byte.
+- A house file without keys has unsigned orders. Whoever can write to that
+  house's input can pay from any account in it, as with `laicai market`. With
+  a key for the house and for every party, it does only what is
+  [signed](../RUNNING.md#signed-orders).
+- A signature says that a party's key gave the order. Who holds that key, and
+  what happens when it is stolen, is not something a house can see.
 - Whether a payment is final in law, and whether a close-out stands against
   a liquidator, depends on the contract and the country.
 - A proof that a balance is in the total shows the other sums on its way up,

@@ -138,7 +138,7 @@ machines.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-There are 147 of these, numbered, each with the tests that hold it, in
+There are 148 of these, numbered, each with the tests that hold it, in
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
 
 ## How it is verified
@@ -245,7 +245,10 @@ gone. On twenty days of real stablecoin payments among a day's 400 largest
 accounts, the day settled whole with 73% of the money it takes when nobody
 waits. With that money and payments made one by one, 32% of the value never
 settled. The price is time: the average dollar waited two hours
-([all levels between](docs/BENCHMARKS.md#a-payment-day)).
+([all levels between](docs/BENCHMARKS.md#a-payment-day)). Beside the open
+programs that do this, tidelock, unjam and gridlock, every finished day had
+the same answer, and laicai was 2.9 times as fast as the fastest of them,
+one payment after another ([the race](docs/BENCHMARKS.md#the-payment-day-raced)).
 
 **From question to receipt.** Asking what a client is worth takes 64 µs,
 from JSON in to signed receipt out, at the median of 200,000 calls on a
@@ -261,7 +264,8 @@ After a crash SQLite reads 2,197 balances from all over the book in 8
 milliseconds, where laicai brings back all 2.2 million in 0.28 seconds
 first. On one core SciPy looks through the funds 6% sooner. Hand LEMON a
 debt graph that somebody has already cut down to its loops and it wins the
-smaller ones. And our trained agents still [do not beat a plain
+smaller ones. In a payment house of only ten parties tidelock and unjam are
+two to three times as fast. And our trained agents still [do not beat a plain
 schedule](docs/BENCHMARKS.md#a-training-ground-for-agents).
 
 ## How it is built
