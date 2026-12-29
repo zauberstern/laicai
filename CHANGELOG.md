@@ -10,7 +10,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   objecting to round amounts, to numbers inside the names of funds and
   issuers, and to one share that `exposure` shows. On the paper's 72 letters
   the false marks fall from 271 to 7, and every wrong figure is still marked
-  ([0053](docs/decisions/0053-a-letter-may-round.md)).
+  ([0054](docs/decisions/0054-a-letter-may-round.md)).
 - **An amount with spaces between its thousands is refused in a document**
   and not read as its last part: `1 330,00 EUR` was taken for `330,00 EUR`.
 - **laicai can be installed without a compiler**: `scripts/install.sh` takes
@@ -23,6 +23,11 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   Five rules frozen on 395 million trades in all of Polymarket's markets
   made nothing that can be told from luck on the two months kept back
   ([how](docs/BENCHMARKS.md#and-on-every-other-market)).
+- **A strategy's account in the ledger**: `laicai replay` keeps a strategy
+  through recorded days, funding and fees booked and its margin a
+  reservation, and closes it when that cannot be held. One rule on crypto
+  futures, of 26 judged on 2023 to 2026 after they were pushed, holds on every
+  weekday ([how](docs/BENCHMARKS.md#one-strategy-that-held)).
 - **The training ground hears another venue.** A recorded day can carry a
   price from outside its market (`says` 5 in the rows `laicai gym build`
   reads), and an agent sees it now, a second ago and at the opening. With

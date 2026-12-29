@@ -2188,6 +2188,200 @@ would have been. The quiet games lie a minute from a move and are not
 quiet: the rule made 11 cents a game in them on the old engine. Numbers:
 [`docs/bench/gym-lag.txt`](bench/gym-lag.txt).
 
+## One strategy that held
+
+**Follow the buyers.** Once a week, of the fifty most traded coins on
+Binance's futures, own the ten that buyers had been taking from the offer
+most over seven days, and be short the ten they took least. The rule, its
+costs and the bar were [pushed](../scripts/strategies/PROTOCOL.md) before any
+day after 2022 was read. From 2023 to 2026 it made 99% a year after costs, at
+a Sharpe ratio of 1.50. (Yearly figures in this section are daily results
+added up, without compounding.) It is one of 26 that were judged together,
+and with all 26 tries allowed for, luck does as well 2.4% of the time.
+
+![Ten thousand dollars that followed the buyers. Prices came from Binance through a record on Hugging Face. Every Sunday the strategy owned the ten coins bought hardest and bet against the ten bought least. laicai kept the account. 10,000 dollars became 219,113; the same money kept in Bitcoin became 29,741, and coins drawn by lot left 5,963 in the middle case. It fell by 46% on the way. Four other programs, NautilusTrader, vectorbt, bt and backtrader, came to between 219,002 and 219,114.](bench/strategies-story.svg)
+
+Most of the gain came late: at the end of 2024, after two years, the 10,000
+dollars were 17,992, and the same money in Bitcoin was far ahead. Bitcoin is
+shown bought once, without costs. The account pays all of its own, and begins
+with what the rule had chosen the Sunday before. Its deepest fall, 46%, ran
+from 11 June to 7 September 2026.
+
+![Follow the buyers. Every week, own the ten coins buyers were taking most and be short the ten they took least, 2023 to 2026. A dollar became 13 to 62 dollars, on whichever weekday it traded. Of 7,000 accounts that drew their coins by lot, 4 ended with as much.](bench/strategies-winner.svg)
+
+**Luck, asked again.** For each weekday, 1,000 accounts drew their coins by
+lot from the same fifty on the same days. They were paid the same funding and
+charged no costs, and the rule paid its own. Of the 7,000, 4 ended with as
+much as the rule and 10 had as good a Sharpe ratio, nearly all on Tuesdays,
+its worst day. The lot in the middle lost half of its money, and 1,364 were
+closed for want of margin.
+
+**It is not a comfortable thing to own.** On its seven weekdays it ended with
+13 to 62 times what it began with, and fell by 38 to 59% on the way.
+
+| | A year | Sharpe | |
+|---|---:|---:|---|
+| As tested, on Sundays | +99% | 1.50 | deepest fall 46% |
+| A seventh on each weekday | +108% | 1.87 | |
+| At 30 basis points a side instead of 10 | +73% | 1.10 | |
+| At 50 | +47% | 0.71 | 2024 lost 61% |
+| Without its five best and five worst coins | +64% | 1.09 | 2026 is at −23% |
+| Without ten and ten | +45% | 0.80 | 2026 is at −30% |
+
+Five of the 317 coins it held gave more than half of what it made. In 2024
+the Sunday account lost 18%. The fiftieth coin turns over some 31 million
+dollars a day, so this is for small money.
+
+### What laicai adds to it
+
+laicai did not find these coins. The rule did. What laicai adds is an answer
+to three questions a backtest usually leaves open: what the rule really came
+to, whether the account was alive all the way, and whether the record of it
+can be believed.
+
+![What laicai adds to it. The Sunday account began with 10,000 dollars: prices gave 101,604, funding 140,387, fees took 32,879, and it ended with 219,113. Without funding it would read 56,485. Borrowing up to 1.5 times, all seven weekday accounts live; at 4 times none does. laicai closes 21 of 49 accounts; vectorbt closes none, though 10 of them had been below nothing.](bench/strategies-edge.svg)
+
+**What it came to.** `laicai replay` keeps the account in the ledger, and
+every gain, fee and funding payment is a booking. Funding passes
+between those who own a contract and those who are short of it, and this
+rule was paid more than it paid: a quarter of what its days add up to.
+Leave it out and the seven accounts end with 3.8 to 22 times what they began
+with, not 13 to 62. Three open programs were given the same closes and weights as they come,
+which is without it. ([Taught to count it](#beside-four-other-programs),
+they agree with laicai there too.)
+
+| Sundays, 10,000 dollars to begin with | Funding counted | Without |
+|---|---:|---:|
+| **laicai** `replay` | **219,113** | 56,485 |
+| [vectorbt](https://github.com/polakowo/vectorbt) 1.2.3 | | 56,486 |
+| [backtrader](https://github.com/mementum/backtrader) 1.9.78 | | 56,486 |
+| [bt](https://github.com/pmorissette/bt) 1.4.1 | | 56,512 |
+
+**How far it can be pushed.** The margin is a reservation, and when the book
+has no room for it the account is closed. Holding up to 1.5 times the account
+on each side, all seven live. At 2 times the Monday account is closed, on 14
+June 2026, and at 4 times all seven are. Of 49 such accounts laicai closes 21.
+vectorbt, as it comes, closes none, and 10 of them had been below nothing. It
+places no orders for an account while it is there, but it keeps what the
+account holds, and if prices come back it carries on. The Monday account at
+2.5 times was 23 times its money in debt on 14 June 2026, and is reported to
+end with 61 times what it began with. bt and backtrader, on Sundays only,
+stay above nothing up to 4 times and end below it at 5. In laicai the margin
+can be set to nought, and an account with nothing left is closed all the same.
+While the accounts live, laicai and vectorbt agree within 0.04%.
+
+Two of the 21 lost more than they had, both on Mondays: 409,794 dollars more
+at 2 times and 746,837 at 3. laicai's book ends at nothing there, because an
+account cannot pay what it has not got, and `replay` says the rest as
+`unpaid`. A venue may ask for it.
+
+A closed account is not always an empty one. The margin is asked for at the
+close of each day, and what is left after the sale is kept. With `--worst`,
+at the worst moment of each day and everything against the account at once,
+one of the seven is closed even without borrowing.
+
+**Whether to believe it.** The account was worked out a second time in
+Python, with nothing of laicai's but the tape. In whole numbers, with the
+same rounding, it is the ledger's to the millionth of a dollar at the end of
+every one of 1,455 days on all seven weekdays. With fifty decimal places and
+no rounding it is never more than 35 cents away, in accounts that end with up
+to 622,327 dollars. The Sunday journal holds 58,048 postings, and `laicai
+check-journal` runs through them again. One bit was flipped in it at 300
+random places, one at a time, and it refused all 300. That shows damage. It
+does not show who wrote a journal: whoever makes one up from a false tape gets
+one that checks.
+
+### Beside four other programs
+
+![The same strategy in five programs. With funding, ten thousand dollars became 219,113 in laicai, 219,112 in NautilusTrader, 219,114 in vectorbt and backtrader and 219,002 in bt. laicai has funding and the closing of an account built in, NautilusTrader in its newer engine, and the other three needed our add-ons for funding. Only laicai was found to have a journal that refuses a flipped bit. One account took vectorbt 0.09 seconds once compiled, laicai 0.13, bt 1.21, NautilusTrader 5.74 and backtrader 6.46. NautilusTrader and backtrader send live orders, laicai does not.](bench/strategies-rivals.svg)
+
+**Five programs, one answer.** None of the other four counts this funding in
+the engine we timed, and each can be taught to in a few lines, which we wrote
+(`rival_times.py`, `rival_nautilus.py`). Then all of them say what laicai says:
+
+| Sunday account, funding counted | Ends with, dollars | One account | 100 accounts, no funding |
+|---|---:|---:|---:|
+| **laicai** `replay` | **219,112.51** | 0.13 s | **12.0 s** |
+| vectorbt 1.2.3, our order function, compiled | 219,113.87 | **0.09 s** | 14.3 s |
+| bt 1.4.1, funding as coupons | 219,002.07 | 1.21 s | |
+| NautilusTrader 1.231, standard engine, our module | 219,112.35 | 5.74 s | |
+| backtrader 1.9.78, funding as added cash | 219,113.87 | 6.46 s | |
+
+**vectorbt is the quicker one on a single account,** once it has compiled for
+5 seconds. laicai is a whole process that reads its tape as text, and the
+others start from arrays or objects in memory. Its tape here holds the prices of
+the coins that are held; given every coin of the market, 355 a day, it takes 0.22 s. A hundred
+accounts one after another are close to a tie: 12.0 s against 14.3 for
+vectorbt's ready-made Rust engine and 18.5 at best for its Numba one. Beside
+the other three laicai is 9 to 50 times as fast.
+
+**What laicai has that had to be added, or was not there:**
+
+- *Funding.* It is a column of the tape, and each payment is a booking. Only
+  NautilusTrader's newer engine has it too.
+- *A margin that cannot be forgotten.* laicai closes an account that cannot
+  hold it, always, and says what was lost beyond it. NautilusTrader's newer
+  engine does if told to. The other three carry on: vectorbt's curve does show
+  an account below nothing, and no warning comes with it.
+- *A record that can be checked.* `laicai check-journal` refuses a journal
+  with one bit flipped. We found nothing like it in the other four.
+
+**What they have that laicai has not.** NautilusTrader and backtrader send live
+orders, fill them inside the day and know many more kinds of them. vectorbt
+draws and compares. `laicai replay` does none of that.
+
+**NautilusTrader comes closest.** Its newer engine was given 2026 alone, on
+seven weekdays at seven levels of borrowing, with the same margin of 5%. Of 49
+accounts both programs kept 26 and both closed 21; two more were closed by
+NautilusTrader only. Of the 26, 23 are never more than 4 cents apart, two 12
+and 31 dollars, and one 31,735: there NautilusTrader sold most of the account
+on the worst day and went on. Of the 21, 7 were closed on different days, and
+what is left differs widely, because it sells coin after coin where laicai
+sells all at once, and our strategy there buys again a week later where laicai
+has stopped. On Thursdays at 4 times it so ended with 370,559 dollars and laicai
+with 8,736. Neither is wrong; they are two ways to go on from the same
+trouble.
+
+**Not every rival was run.** QuantConnect's LEAN has models for funding on
+crypto futures and for margin calls, and Freqtrade keeps each position's margin
+apart, by its documents, so it could not hold this as one account. Neither was
+tried. So this does not say that laicai is ahead of everything, or of these
+four in everything.
+
+### What laicai decided
+
+The test ranked another strategy first. Coins that rose for four weeks made
+more (+123% a year against +99%), at a better Sharpe ratio (1.53 against 1.50)
+and with less luck in it (0.007 against 0.024). In the ledger its account is
+closed on three of seven weekdays, on 8 September 2025, and this one's on none.
+That is why this section is about the second.
+
+laicai was not the only way to see it. The first sign was a sum in Python that
+made no sense, 28,562% a year, and `laicai replay` was written to find out why.
+vectorbt shows heavy losses on those three days as well, ending with 42, 38 and
+5% of the money, and does not say that the account had been below nothing
+(`others.py`, [output](bench/strategies/rivals-first.txt)).
+
+### What this does not show
+
+- **Tomorrow.** All of this is about days that are over. `forward.json` holds
+  the rule, spread over the weekdays, and its bar, for 30 December 2026 to 31
+  December 2027. That is the only test nobody could have bent.
+- **That it can be traded.** No order was sent, and closes are taken as prices
+  one could have had. A coin that trebles in a day has no such price for
+  anybody in a hurry.
+- **That it was chosen blind.** The days were kept back and the rules were
+  not: whoever picks from the literature in 2026 knows some of what 2023 to
+  2025 were like. The protocol lists what had been read. The weekdays, lots
+  and leverage were thought of after the pass.
+- **That it was the only one tried.** Twenty-five rules were, from carry and
+  momentum to earnings, and fourteen of them in one book. One other passed,
+  coins that rose for four weeks, and its account is closed on 8 September
+  2025 if it trades on a Wednesday, Thursday or Friday. The other 24 did not
+  pass. [All 26 rows](bench/strategies/held-out.txt) and what was mended
+  after the run are kept, because a winner means little without the number
+  of tries.
+
 ## Debts around loops
 
 How fast is the most that can be cancelled around loops found, and is it

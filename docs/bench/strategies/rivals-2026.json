@@ -1,0 +1,786 @@
+[
+{
+"weekday": "Monday",
+"level": 1,
+"nautilus": {
+"ended": 28578.54,
+"least": 9980.0,
+"empty_from": null,
+"seconds": 47.62
+},
+"laicai": {
+"ended": 28578.547003,
+"ruined": null,
+"least": 9980.000041
+},
+"gap_dollars": 0.004251709997333819
+},
+{
+"weekday": "Tuesday",
+"level": 1,
+"nautilus": {
+"ended": 34883.71,
+"least": 9929.06,
+"empty_from": null,
+"seconds": 46.96
+},
+"laicai": {
+"ended": 34883.715482,
+"ruined": null,
+"least": 9929.055305
+},
+"gap_dollars": 0.005791439994936809
+},
+{
+"weekday": "Wednesday",
+"level": 1,
+"nautilus": {
+"ended": 49027.08,
+"least": 9817.02,
+"empty_from": null,
+"seconds": 46.62
+},
+"laicai": {
+"ended": 49037.424384,
+"ruined": null,
+"least": 9817.016579
+},
+"gap_dollars": 11.744087559993204
+},
+{
+"weekday": "Thursday",
+"level": 1,
+"nautilus": {
+"ended": 65367.46,
+"least": 9344.29,
+"empty_from": null,
+"seconds": 48.34
+},
+"laicai": {
+"ended": 65367.469986,
+"ruined": null,
+"least": 9344.294651
+},
+"gap_dollars": 0.006768289997125976
+},
+{
+"weekday": "Friday",
+"level": 1,
+"nautilus": {
+"ended": 24093.53,
+"least": 9577.72,
+"empty_from": null,
+"seconds": 46.9
+},
+"laicai": {
+"ended": 24093.533876,
+"ruined": null,
+"least": 9577.719163
+},
+"gap_dollars": 0.007450719996995758
+},
+{
+"weekday": "Saturday",
+"level": 1,
+"nautilus": {
+"ended": 24526.3,
+"least": 9723.13,
+"empty_from": null,
+"seconds": 47.2
+},
+"laicai": {
+"ended": 24526.302815,
+"ruined": null,
+"least": 9723.126807
+},
+"gap_dollars": 0.004018420004285872
+},
+{
+"weekday": "Sunday",
+"level": 1,
+"nautilus": {
+"ended": 20433.07,
+"least": 9980.0,
+"empty_from": null,
+"seconds": 47.64
+},
+"laicai": {
+"ended": 20433.068957,
+"ruined": null,
+"least": 9980.000003
+},
+"gap_dollars": 0.003979589997470612
+},
+{
+"weekday": "Monday",
+"level": 1.5,
+"nautilus": {
+"ended": 1586.93,
+"least": 490.61,
+"empty_from": null,
+"seconds": 47.21
+},
+"laicai": {
+"ended": 28524.046906,
+"ruined": null,
+"least": 8818.608539
+},
+"gap_dollars": 31734.528169480003
+},
+{
+"weekday": "Tuesday",
+"level": 1.5,
+"nautilus": {
+"ended": 50028.89,
+"least": 9893.58,
+"empty_from": null,
+"seconds": 45.7
+},
+"laicai": {
+"ended": 50028.900872,
+"ruined": null,
+"least": 9893.581203
+},
+"gap_dollars": 0.008461999997962266
+},
+{
+"weekday": "Wednesday",
+"level": 1.5,
+"nautilus": {
+"ended": 76576.34,
+"least": 9725.52,
+"empty_from": null,
+"seconds": 39.51
+},
+"laicai": {
+"ended": 76601.935054,
+"ruined": null,
+"least": 9725.524459
+},
+"gap_dollars": 30.999365149997175
+},
+{
+"weekday": "Thursday",
+"level": 1.5,
+"nautilus": {
+"ended": 125837.04,
+"least": 9016.44,
+"empty_from": null,
+"seconds": 43.79
+},
+"laicai": {
+"ended": 125837.048551,
+"ruined": null,
+"least": 9016.440646
+},
+"gap_dollars": 0.014562719996320084
+},
+{
+"weekday": "Friday",
+"level": 1.5,
+"nautilus": {
+"ended": 29302.42,
+"least": 9366.58,
+"empty_from": null,
+"seconds": 46.33
+},
+"laicai": {
+"ended": 29302.420205,
+"ruined": null,
+"least": 9366.578716
+},
+"gap_dollars": 0.008813350010314025
+},
+{
+"weekday": "Saturday",
+"level": 1.5,
+"nautilus": {
+"ended": 32763.82,
+"least": 9584.69,
+"empty_from": null,
+"seconds": 41.2
+},
+"laicai": {
+"ended": 32763.812596,
+"ruined": null,
+"least": 9584.690193
+},
+"gap_dollars": 0.014966110000386834
+},
+{
+"weekday": "Sunday",
+"level": 1.5,
+"nautilus": {
+"ended": 23066.87,
+"least": 9970.0,
+"empty_from": null,
+"seconds": 41.83
+},
+"laicai": {
+"ended": 23066.875553,
+"ruined": null,
+"least": 9970.000001
+},
+"gap_dollars": 0.0034794000021065585
+},
+{
+"weekday": "Monday",
+"level": 2,
+"nautilus": {
+"ended": 20800.27,
+"least": 5173.13,
+"empty_from": 20260614,
+"seconds": 43.51
+},
+"laicai": {
+"ended": 0.0,
+"ruined": 20260614,
+"least": 0.0
+},
+"gap_dollars": null
+},
+{
+"weekday": "Tuesday",
+"level": 2,
+"nautilus": {
+"ended": 61463.94,
+"least": 9858.11,
+"empty_from": null,
+"seconds": 44.08
+},
+"laicai": {
+"ended": 61463.948856,
+"ruined": null,
+"least": 9858.110445
+},
+"gap_dollars": 0.009498850005911663
+},
+{
+"weekday": "Wednesday",
+"level": 2,
+"nautilus": {
+"ended": 15877.41,
+"least": 3469.62,
+"empty_from": 20260615,
+"seconds": 43.03
+},
+"laicai": {
+"ended": 96989.466297,
+"ruined": null,
+"least": 9634.032351
+},
+"gap_dollars": 105004.88093369
+},
+{
+"weekday": "Thursday",
+"level": 2,
+"nautilus": {
+"ended": 208816.95,
+"least": 8688.59,
+"empty_from": null,
+"seconds": 48.58
+},
+"laicai": {
+"ended": 208816.959517,
+"ruined": null,
+"least": 8688.589222
+},
+"gap_dollars": 0.01110646000597626
+},
+{
+"weekday": "Friday",
+"level": 2,
+"nautilus": {
+"ended": 30871.29,
+"least": 9155.44,
+"empty_from": null,
+"seconds": 46.79
+},
+"laicai": {
+"ended": 30871.291899,
+"ruined": null,
+"least": 9155.438299
+},
+"gap_dollars": 0.011603289996855892
+},
+{
+"weekday": "Saturday",
+"level": 2,
+"nautilus": {
+"ended": 39716.57,
+"least": 9446.25,
+"empty_from": null,
+"seconds": 47.85
+},
+"laicai": {
+"ended": 39716.572237,
+"ruined": null,
+"least": 9446.253585
+},
+"gap_dollars": 0.0031576299952575937
+},
+{
+"weekday": "Sunday",
+"level": 2,
+"nautilus": {
+"ended": 22394.22,
+"least": 9960.0,
+"empty_from": null,
+"seconds": 43.12
+},
+"laicai": {
+"ended": 22394.218712,
+"ruined": null,
+"least": 9960.000002
+},
+"gap_dollars": 0.004055789995618397
+},
+{
+"weekday": "Monday",
+"level": 2.5,
+"nautilus": {
+"ended": 17368.46,
+"least": 3751.21,
+"empty_from": 20260613,
+"seconds": 41.17
+},
+"laicai": {
+"ended": 9695.943803,
+"ruined": 20260613,
+"least": 9695.943803
+},
+"gap_dollars": null
+},
+{
+"weekday": "Tuesday",
+"level": 2.5,
+"nautilus": {
+"ended": 11523.23,
+"least": 1846.67,
+"empty_from": 20260615,
+"seconds": 42.12
+},
+"laicai": {
+"ended": 64994.648097,
+"ruined": null,
+"least": 9822.636352
+},
+"gap_dollars": 72043.89929704
+},
+{
+"weekday": "Wednesday",
+"level": 2.5,
+"nautilus": {
+"ended": 22998.22,
+"least": 3772.97,
+"empty_from": 20260614,
+"seconds": 42.82
+},
+"laicai": {
+"ended": 24354.99243,
+"ruined": 20260614,
+"least": 9542.541079
+},
+"gap_dollars": null
+},
+{
+"weekday": "Thursday",
+"level": 2.5,
+"nautilus": {
+"ended": 303182.3,
+"least": 8360.74,
+"empty_from": null,
+"seconds": 42.75
+},
+"laicai": {
+"ended": 303182.308344,
+"ruined": null,
+"least": 8360.737788
+},
+"gap_dollars": 0.021789229998830706
+},
+{
+"weekday": "Friday",
+"level": 2.5,
+"nautilus": {
+"ended": 28199.22,
+"least": 8944.3,
+"empty_from": null,
+"seconds": 48.53
+},
+"laicai": {
+"ended": 28199.225291,
+"ruined": null,
+"least": 8944.297854
+},
+"gap_dollars": 0.007996779997483827
+},
+{
+"weekday": "Saturday",
+"level": 2.5,
+"nautilus": {
+"ended": 43771.59,
+"least": 9307.82,
+"empty_from": null,
+"seconds": 43.21
+},
+"laicai": {
+"ended": 43771.591401,
+"ruined": null,
+"least": 9307.816976
+},
+"gap_dollars": 0.00736279999546241
+},
+{
+"weekday": "Sunday",
+"level": 2.5,
+"nautilus": {
+"ended": 18577.56,
+"least": 8484.71,
+"empty_from": null,
+"seconds": 40.25
+},
+"laicai": {
+"ended": 18577.561159,
+"ruined": null,
+"least": 8484.711165
+},
+"gap_dollars": 0.004385300002468284
+},
+{
+"weekday": "Monday",
+"level": 3,
+"nautilus": {
+"ended": -1611.04,
+"least": -1611.04,
+"empty_from": 20260613,
+"seconds": 16.67
+},
+"laicai": {
+"ended": 0.0,
+"ruined": 20260613,
+"least": 0.0
+},
+"gap_dollars": null
+},
+{
+"weekday": "Tuesday",
+"level": 3,
+"nautilus": {
+"ended": 25171.32,
+"least": 3007.06,
+"empty_from": 20260614,
+"seconds": 42.62
+},
+"laicai": {
+"ended": 12719.520489,
+"ruined": 20260614,
+"least": 9787.162253
+},
+"gap_dollars": null
+},
+{
+"weekday": "Wednesday",
+"level": 3,
+"nautilus": {
+"ended": 24592.91,
+"least": 3103.37,
+"empty_from": 20260614,
+"seconds": 44.58
+},
+"laicai": {
+"ended": 73230.555271,
+"ruined": 20260613,
+"least": 9451.048872
+},
+"gap_dollars": null
+},
+{
+"weekday": "Thursday",
+"level": 3,
+"nautilus": {
+"ended": 388095.08,
+"least": 8032.88,
+"empty_from": null,
+"seconds": 43.29
+},
+"laicai": {
+"ended": 388095.098531,
+"ruined": null,
+"least": 8032.88378
+},
+"gap_dollars": 0.03528994997031987
+},
+{
+"weekday": "Friday",
+"level": 3,
+"nautilus": {
+"ended": 9444.59,
+"least": 5579.14,
+"empty_from": 20260618,
+"seconds": 41.52
+},
+"laicai": {
+"ended": 13308.627819,
+"ruined": 20260618,
+"least": 8733.157426
+},
+"gap_dollars": null
+},
+{
+"weekday": "Saturday",
+"level": 3,
+"nautilus": {
+"ended": 43795.49,
+"least": 9169.38,
+"empty_from": null,
+"seconds": 42.73
+},
+"laicai": {
+"ended": 43795.484229,
+"ruined": null,
+"least": 9169.380379
+},
+"gap_dollars": 0.010791950015118346
+},
+{
+"weekday": "Sunday",
+"level": 3,
+"nautilus": {
+"ended": 12930.81,
+"least": 5156.44,
+"empty_from": null,
+"seconds": 39.13
+},
+"laicai": {
+"ended": 12930.81193,
+"ruined": null,
+"least": 5156.445565
+},
+"gap_dollars": 0.0028632900066440925
+},
+{
+"weekday": "Monday",
+"level": 4,
+"nautilus": {
+"ended": 1218.72,
+"least": 160.42,
+"empty_from": 20260303,
+"seconds": 35.72
+},
+"laicai": {
+"ended": 15267.923221,
+"ruined": 20260403,
+"least": 9920.00007
+},
+"gap_dollars": null
+},
+{
+"weekday": "Tuesday",
+"level": 4,
+"nautilus": {
+"ended": 9674.21,
+"least": 658.51,
+"empty_from": 20260403,
+"seconds": 41.33
+},
+"laicai": {
+"ended": 31230.031902,
+"ruined": 20260613,
+"least": 7717.555258
+},
+"gap_dollars": null
+},
+{
+"weekday": "Wednesday",
+"level": 4,
+"nautilus": {
+"ended": 30827.91,
+"least": 2440.89,
+"empty_from": 20260613,
+"seconds": 36.22
+},
+"laicai": {
+"ended": 36293.932364,
+"ruined": 20260613,
+"least": 9268.064645
+},
+"gap_dollars": null
+},
+{
+"weekday": "Thursday",
+"level": 4,
+"nautilus": {
+"ended": 370558.53,
+"least": 7377.18,
+"empty_from": 20260303,
+"seconds": 41.74
+},
+"laicai": {
+"ended": 8736.300051,
+"ruined": 20260303,
+"least": 7377.180982
+},
+"gap_dollars": null
+},
+{
+"weekday": "Friday",
+"level": 4,
+"nautilus": {
+"ended": 3292.71,
+"least": 3292.71,
+"empty_from": 20260615,
+"seconds": 37.93
+},
+"laicai": {
+"ended": 28832.736835,
+"ruined": 20260615,
+"least": 8310.876554
+},
+"gap_dollars": null
+},
+{
+"weekday": "Saturday",
+"level": 4,
+"nautilus": {
+"ended": 6765.13,
+"least": 3392.25,
+"empty_from": 20260618,
+"seconds": 38.81
+},
+"laicai": {
+"ended": 11486.19836,
+"ruined": 20260618,
+"least": 8892.507153
+},
+"gap_dollars": null
+},
+{
+"weekday": "Sunday",
+"level": 4,
+"nautilus": {
+"ended": 1843.22,
+"least": 722.19,
+"empty_from": 20260403,
+"seconds": 28.94
+},
+"laicai": {
+"ended": 24985.994003,
+"ruined": 20260403,
+"least": 9920.000002
+},
+"gap_dollars": null
+},
+{
+"weekday": "Monday",
+"level": 5,
+"nautilus": {
+"ended": 383.13,
+"least": 280.87,
+"empty_from": 20260220,
+"seconds": 34.19
+},
+"laicai": {
+"ended": 35376.814185,
+"ruined": 20260220,
+"least": 9900.000016
+},
+"gap_dollars": null
+},
+{
+"weekday": "Tuesday",
+"level": 5,
+"nautilus": {
+"ended": 1535.93,
+"least": 282.15,
+"empty_from": 20260221,
+"seconds": 36.12
+},
+"laicai": {
+"ended": 31471.753461,
+"ruined": 20260220,
+"least": 9645.269502
+},
+"gap_dollars": null
+},
+{
+"weekday": "Wednesday",
+"level": 5,
+"nautilus": {
+"ended": -61611.75,
+"least": -61611.75,
+"empty_from": 20260303,
+"seconds": 16.34
+},
+"laicai": {
+"ended": 18642.636627,
+"ruined": 20260304,
+"least": 9085.081259
+},
+"gap_dollars": null
+},
+{
+"weekday": "Thursday",
+"level": 5,
+"nautilus": {
+"ended": 14979.15,
+"least": 1201.07,
+"empty_from": 20260303,
+"seconds": 33.36
+},
+"laicai": {
+"ended": 1366.601258,
+"ruined": 20260303,
+"least": 1366.601258
+},
+"gap_dollars": null
+},
+{
+"weekday": "Friday",
+"level": 5,
+"nautilus": {
+"ended": 5755.53,
+"least": 5755.53,
+"empty_from": 20260303,
+"seconds": 32.45
+},
+"laicai": {
+"ended": 18223.186217,
+"ruined": 20260220,
+"least": 7888.595686
+},
+"gap_dollars": null
+},
+{
+"weekday": "Saturday",
+"level": 5,
+"nautilus": {
+"ended": -314.0,
+"least": -314.0,
+"empty_from": 20260203,
+"seconds": 9.37
+},
+"laicai": {
+"ended": 24078.653073,
+"ruined": 20260220,
+"least": 8615.633937
+},
+"gap_dollars": null
+},
+{
+"weekday": "Sunday",
+"level": 5,
+"nautilus": {
+"ended": 200.87,
+"least": 144.28,
+"empty_from": 20260220,
+"seconds": 28.8
+},
+"laicai": {
+"ended": 26489.33083,
+"ruined": 20260220,
+"least": 9900.000002
+},
+"gap_dollars": null
+}
+]

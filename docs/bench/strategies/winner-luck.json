@@ -1,0 +1,96 @@
+{
+ "seconds": 295.1,
+ "rows": [
+  {
+   "weekday": "Monday",
+   "times": 59.9524957357,
+   "sharpe": 1.6398149396290227,
+   "fall": 0.5937510639789179,
+   "as_rich": 0,
+   "as_good": 0,
+   "lots": 1000,
+   "middle": 0.49055738444999997,
+   "best": 20.3258138207,
+   "lost": 687,
+   "ruined": 187
+  },
+  {
+   "weekday": "Tuesday",
+   "times": 12.7536741306,
+   "sharpe": 1.1783966601239653,
+   "fall": 0.4858337040591656,
+   "as_rich": 4,
+   "as_good": 9,
+   "lots": 1000,
+   "middle": 0.48252576925,
+   "best": 25.4594695365,
+   "lost": 685,
+   "ruined": 192
+  },
+  {
+   "weekday": "Wednesday",
+   "times": 27.7031229771,
+   "sharpe": 1.5349353851046654,
+   "fall": 0.5425115769861146,
+   "as_rich": 0,
+   "as_good": 0,
+   "lots": 1000,
+   "middle": 0.4762946975,
+   "best": 19.2292737221,
+   "lost": 701,
+   "ruined": 202
+  },
+  {
+   "weekday": "Thursday",
+   "times": 62.2326789453,
+   "sharpe": 1.8646226770321643,
+   "fall": 0.41637883991828584,
+   "as_rich": 0,
+   "as_good": 0,
+   "lots": 1000,
+   "middle": 0.48595817534999997,
+   "best": 29.8948329128,
+   "lost": 682,
+   "ruined": 207
+  },
+  {
+   "weekday": "Friday",
+   "times": 18.296118695,
+   "sharpe": 1.369220972108406,
+   "fall": 0.524077622981984,
+   "as_rich": 0,
+   "as_good": 1,
+   "lots": 1000,
+   "middle": 0.32058149775,
+   "best": 17.6757735818,
+   "lost": 738,
+   "ruined": 361
+  },
+  {
+   "weekday": "Saturday",
+   "times": 29.7049442535,
+   "sharpe": 1.683937721653393,
+   "fall": 0.3760841872589302,
+   "as_rich": 0,
+   "as_good": 0,
+   "lots": 1000,
+   "middle": 0.553683667,
+   "best": 14.3562188649,
+   "lost": 694,
+   "ruined": 215
+  },
+  {
+   "weekday": "Sunday",
+   "times": 21.9112507109,
+   "sharpe": 1.4943534987594178,
+   "fall": 0.4573296097316326,
+   "as_rich": 0,
+   "as_good": 0,
+   "lots": 1000,
+   "middle": 0.5963050361,
+   "best": 12.1360574626,
+   "lost": 677,
+   "ruined": 0
+  }
+ ]
+}

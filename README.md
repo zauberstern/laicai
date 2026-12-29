@@ -123,7 +123,7 @@ engine is held to the same answers wherever a question has one. The scripts
 are in the repository, and improvements to any of the engines are welcome.
 
 <p align="center">
-  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic." width="720"></a><br>
+  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance." width="720"></a><br>
   <sub>Names and marks belong to their owners, none of whom has endorsed this.</sub>
 </p>
 
@@ -163,7 +163,7 @@ One binary, no database, no cloud. Apache 2.0.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-There are 145 of these, numbered, each with the tests that hold it, in
+There are 149 of these, numbered, each with the tests that hold it, in
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
 
 ## How it is verified
@@ -308,6 +308,29 @@ first](docs/BENCHMARKS.md#agents-trained-on-it)).
 
 <p align="center">
   <a href="docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught"><img src="docs/bench/lag-window.svg" alt="A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind." width="720"></a>
+</p>
+
+**A strategy that held, and proof of what it came to.** Follow the buyers:
+each week own the ten coins they take most, be short the ten they take
+least. One of 26 rules pushed before 2023 to 2026 were read, it made 99% a
+year after costs, not compounded, with falls of 38 to 59% on the way. Of [7,000 accounts that
+drew lots](docs/BENCHMARKS.md#one-strategy-that-held) instead, 4 ended as rich,
+and Bitcoin, bought and kept, made 29,741 dollars of 10,000.
+`laicai replay` books every dollar of it, counts the funding that made 56,485
+dollars into 219,113, and closes the account when [too much is
+borrowed](docs/BENCHMARKS.md#what-laicai-adds-to-it), where vectorbt keeps
+one open that is below nothing. [Four other
+programs](docs/BENCHMARKS.md#beside-four-other-programs), once we had taught
+them funding, say the same to within 0.06%: NautilusTrader to 16 cents, in 44
+times the time, and vectorbt to 2 dollars, a little faster than laicai. It is a
+replay. No order was sent.
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md#one-strategy-that-held"><img src="docs/bench/strategies-story.svg" alt="Ten thousand dollars that followed the buyers. Prices came from Binance through a record on Hugging Face. Every Sunday the strategy owned the ten coins bought hardest and bet against the ten bought least. laicai kept the account. 10,000 dollars became 219,113; the same money kept in Bitcoin became 29,741, and coins drawn by lot left 5,963 in the middle case. It fell by 46% on the way. Four other programs, NautilusTrader, vectorbt, bt and backtrader, came to between 219,002 and 219,114." width="720"></a>
+</p>
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md#beside-four-other-programs"><img src="docs/bench/strategies-rivals.svg" alt="The same strategy in five programs. With funding, ten thousand dollars became 219,113 in laicai, 219,112 in NautilusTrader, 219,114 in vectorbt and backtrader and 219,002 in bt. laicai has funding and the closing of an account built in, NautilusTrader in its newer engine, and the other three needed our add-ons for funding. Only laicai was found to have a journal that refuses a flipped bit. One account took vectorbt 0.09 seconds once compiled, laicai 0.13, bt 1.21, NautilusTrader 5.74 and backtrader 6.46. NautilusTrader and backtrader send live orders, laicai does not." width="720"></a>
 </p>
 
 **Where others are faster.** With a single thread the market does 58 to 94% of

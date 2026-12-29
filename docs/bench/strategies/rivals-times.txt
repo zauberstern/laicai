@@ -1,0 +1,13 @@
+{"vectorbt, compiling": 5.43}
+{"program": "laicai, coins held", "seconds": 0.1307, "fastest": 0.1303, "slowest": 0.1321, "rounds": 8, "ended": 219112.51}
+{"program": "laicai, every coin", "seconds": 0.2197, "fastest": 0.2185, "slowest": 0.224, "rounds": 8, "ended": 219112.51}
+{"program": "vectorbt", "seconds": 0.0946, "fastest": 0.0891, "slowest": 0.1052, "rounds": 8, "ended": 219113.87}
+{"program": "bt", "seconds": 1.213, "fastest": 1.198, "slowest": 1.6655, "rounds": 8, "ended": 219002.07}
+{"program": "backtrader", "seconds": 6.4588, "fastest": 6.237, "slowest": 6.5644, "rounds": 3, "ended": 219113.87}
+{"100 accounts": "laicai", "seconds": 12.01}
+{"100 accounts": "vectorbt, numba, 1 at a time", "seconds": 23.01}
+{"100 accounts": "vectorbt, numba, 10 at a time", "seconds": 18.47}
+{"100 accounts": "vectorbt, numba, 50 at a time", "seconds": 18.86}
+{"100 accounts": "vectorbt, rust, 1 at a time", "seconds": 14.26}
+{"100 accounts": "vectorbt, rust, 10 at a time", "seconds": 18.59}
+{"100 accounts": "vectorbt, rust, 50 at a time", "seconds": 19.95}
