@@ -629,10 +629,10 @@ On the four shared cores of the race, where the clients sit too, 256 agents
 get 7,266 answers a second with every one on the disk, and one agent 3,191.
 
 There is one writer thread, by design, so the in-memory line is flat
-from four agents on: that is one core's worth of signing. A deployment
-that needs more than twenty thousand signed answers a second from one
-process should sign a head per batch and not per answer. Nobody has
-needed it yet.
+from four agents on: that was one core's worth of signing when each answer
+had a signature of its own. Now a flush has one for all of them. The laptop
+has not been measured again; what it changed on the shared machine is under
+[A crowd at the door](#a-crowd-at-the-door).
 
 ## The ledger
 
@@ -2153,6 +2153,48 @@ before the reviewer's findings were mended; the final one
 was then held against the old one for two or three more rounds, with the same
 answers and much the same ratios. The raw timings are in
 [`bench/office-edges.jsonl`](bench/office-edges.jsonl).
+
+## A crowd at the door
+
+The table of many agents above has every client on its best behaviour. This
+one is before and after
+[0053](decisions/0053-nobody-at-the-door-keeps-the-others-out.md), which is
+about the others.
+
+**The method.** `0d45f82` against this change, as the release binary with the
+example office, archive and journal on disk, on a four-core cloud machine
+that the clients run on too. Both builds in every round, taking turns to go
+first: seven rounds of two seconds for the first rows, three for the slow
+disk and the neighbour, two for the rest. Medians, with the lowest and
+highest round.
+
+| | Before | After |
+|---|---:|---:|
+| `nav` a second, 1 connection | 2,851 (1,399 to 3,336) | 3,788 (1,523 to 4,675) |
+| 64 connections | 6,784 (5,158 to 6,990) | 11,361 (7,752 to 11,820) |
+| 256 connections | 7,062 (5,673 to 9,008) | 13,228 (9,135 to 16,611) |
+| their median call | 37.4 ms | 21.1 ms |
+| 1 connection, a flush made to take 4 ms | 202 | 205 |
+| 64 connections, the same | 4,377 | 6,601 |
+| 256 connections, the same | 5,843 | 9,115 |
+| One agent's median call, another on 64 connections | 37.4 ms | 1.7 ms |
+| another on 500 connections | 306 ms | 1.7 ms |
+| its 99th percentile then | 321 ms | 6.2 ms |
+| One agent's median call, beside 60 strangers who send 1 MB each | 79 ms | 5.7 ms |
+| its 99th percentile then | 1,518 ms | 29 ms |
+| the server's memory then, at its peak | 3,014 MB | 14 MB |
+| Memory kept for each call | 384 bytes | 102 bytes |
+| Of 64 calls in flight at `SIGTERM`, answered | 0 | 64 |
+| Processor used with no file left to open | 100% of a core | none |
+
+**What did not change.** The bytes of the answers, but for their receipts.
+One agent alone with a disk that takes 4 ms: that is still the disk.
+
+**What it is not.** The machine was shared and the rounds spread widely, as
+the ranges say; the ratios held in every round, the levels did not. Neighbour
+and strangers were played from the same four cores as the server, so part of
+what one agent waits for is them. The raw timings are in
+[`bench/server-edges.jsonl`](bench/server-edges.jsonl).
 
 ## What these numbers are not
 

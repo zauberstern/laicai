@@ -1,6 +1,9 @@
 # 0011: One writer, many agents, and no TLS of our own
 
-Status: accepted (2026-12-21)
+Status: accepted (2026-12-21). *Since
+[0053](0053-nobody-at-the-door-keeps-the-others-out.md) each agent has a
+queue of its own, what is too much waits and then gets a 429, and a flush
+shares one signature as well.*
 
 `laicai serve --listen` serves any number of agents over HTTP. Each
 presents its capability as a bearer token and gets its own session: its

@@ -6,6 +6,22 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **Nobody at the door keeps the others out.** Tokens are checked before
+  bodies are read, agents take turns at the books, and each has a share of
+  the connections and the memory. Clients that never read, forged tokens with
+  large bodies and one agent on hundreds of connections could each hold up
+  everybody else. *New:* a 429 for an agent that asks for too much at once.
+- **One signature for a flush** and answers that are moved and not copied:
+  two thirds to nine tenths more calls a second with many connections.
+  *Changed promise:* answers given together carry the same signed head, each
+  with its own receipt. Archives written before open as they are.
+- **A server that is told to stop** answers what it was asked and exits with
+  0. A container gets that far too: it used to ignore `SIGTERM`.
+- **Memory** grows by about a hundred bytes a call, and not by nearly four
+  hundred.
+- **`laicai_request_seconds`** counts from when the request was read, and so
+  is higher than it was for the same service. `laicai_wait_seconds` is new.
+- **`make fuzz`** runs every reader of outside bytes under a fuzzer.
 - **Large offices open in seconds.** Securities are found by ISIN in an
   index: 45,466 of them with 546,744 holdings open in 5 s, where it took
   165, and a file of prices for them holds the server up for 51 ms, where it

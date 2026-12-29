@@ -144,10 +144,14 @@ no statement. What it cannot show is in
 [`concepts/recheck.md`](concepts/recheck.md).
 
 **The silent crowd.** Connections cost an attacker nothing and the server
-has 512. Once they are taken, the one that has waited longest gives way
-to the next arrival, starting with those that never showed a valid token.
-Many machines at once can still crowd a server; put the TLS proxy's own
-limits in front.
+has 512. Once they are taken, whoever holds the most gives one up to the next
+arrival, and all who never showed a valid token count as one. Asking and not
+reading the answer holds a seat no better than silence. A forged token is
+turned away before what follows it is read, and one agent has only so many
+requests and so much memory at a time, so it can slow itself and not the
+others ([0053](decisions/0053-nobody-at-the-door-keeps-the-others-out.md)).
+Many machines at once, or many agents who mean it together, can still crowd a
+server; put the TLS proxy's own limits in front.
 
 ## Known gaps
 

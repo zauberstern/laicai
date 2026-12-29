@@ -57,5 +57,6 @@ superseded by a new page, never edited into agreeing with the present.
 | [0050](0050-a-shape-is-shown-to-the-reviewer.md) | The shape a payment completes is shown to its reviewer, and to nobody else |
 | [0051](0051-one-process-writes-a-file.md) | One process writes a file, and what is not understood is refused |
 | [0052](0052-the-edges-are-made-as-fast-as-the-core.md) | Five costs that grew with the office, chosen by measurement |
+| [0053](0053-nobody-at-the-door-keeps-the-others-out.md) | Nobody at the door keeps the others out, and one signature covers a flush |
 
 Numbers 0024 to 0029 were never used.

@@ -1,0 +1,192 @@
+{"what": "nav, 1 connections", "build": "base", "round": 0, "value": 3297, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "base", "round": 0, "value": 293, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "base", "round": 0, "value": 553, "unit": "us"}
+{"what": "nav, 1 connections", "build": "new", "round": 0, "value": 4237, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "new", "round": 0, "value": 212, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "new", "round": 0, "value": 452, "unit": "us"}
+{"what": "nav, 64 connections", "build": "base", "round": 0, "value": 6990, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "base", "round": 0, "value": 9091, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "base", "round": 0, "value": 12321, "unit": "us"}
+{"what": "nav, 64 connections", "build": "new", "round": 0, "value": 11783, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "new", "round": 0, "value": 5371, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "new", "round": 0, "value": 7458, "unit": "us"}
+{"what": "nav, 256 connections", "build": "base", "round": 0, "value": 7070, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "base", "round": 0, "value": 37127, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "base", "round": 0, "value": 49291, "unit": "us"}
+{"what": "nav, 256 connections", "build": "new", "round": 0, "value": 13228, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "new", "round": 0, "value": 19602, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "new", "round": 0, "value": 24412, "unit": "us"}
+{"what": "nav, 1 connections", "build": "new", "round": 1, "value": 4675, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "new", "round": 1, "value": 191, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "new", "round": 1, "value": 430, "unit": "us"}
+{"what": "nav, 1 connections", "build": "base", "round": 1, "value": 2851, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "base", "round": 1, "value": 326, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "base", "round": 1, "value": 657, "unit": "us"}
+{"what": "nav, 64 connections", "build": "new", "round": 1, "value": 11820, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "new", "round": 1, "value": 5389, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "new", "round": 1, "value": 7221, "unit": "us"}
+{"what": "nav, 64 connections", "build": "base", "round": 1, "value": 6816, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "base", "round": 1, "value": 9351, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "base", "round": 1, "value": 11681, "unit": "us"}
+{"what": "nav, 256 connections", "build": "new", "round": 1, "value": 16135, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "new", "round": 1, "value": 18993, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "new", "round": 1, "value": 22512, "unit": "us"}
+{"what": "nav, 256 connections", "build": "base", "round": 1, "value": 7062, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "base", "round": 1, "value": 37192, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "base", "round": 1, "value": 43075, "unit": "us"}
+{"what": "nav, 1 connections", "build": "base", "round": 2, "value": 2849, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "base", "round": 2, "value": 325, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "base", "round": 2, "value": 688, "unit": "us"}
+{"what": "nav, 1 connections", "build": "new", "round": 2, "value": 3658, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "new", "round": 2, "value": 254, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "new", "round": 2, "value": 475, "unit": "us"}
+{"what": "nav, 64 connections", "build": "base", "round": 2, "value": 6237, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "base", "round": 2, "value": 9371, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "base", "round": 2, "value": 47474, "unit": "us"}
+{"what": "nav, 64 connections", "build": "new", "round": 2, "value": 8561, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "new", "round": 2, "value": 7169, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "new", "round": 2, "value": 12697, "unit": "us"}
+{"what": "nav, 256 connections", "build": "base", "round": 2, "value": 5673, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "base", "round": 2, "value": 49803, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "base", "round": 2, "value": 80369, "unit": "us"}
+{"what": "nav, 256 connections", "build": "new", "round": 2, "value": 9135, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "new", "round": 2, "value": 27981, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "new", "round": 2, "value": 42732, "unit": "us"}
+{"what": "nav, 1 connections", "build": "new", "round": 3, "value": 1523, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "new", "round": 3, "value": 368, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "new", "round": 3, "value": 3807, "unit": "us"}
+{"what": "nav, 1 connections", "build": "base", "round": 3, "value": 1399, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "base", "round": 3, "value": 556, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "base", "round": 3, "value": 2518, "unit": "us"}
+{"what": "nav, 64 connections", "build": "new", "round": 3, "value": 7752, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "new", "round": 3, "value": 7176, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "new", "round": 3, "value": 34585, "unit": "us"}
+{"what": "nav, 64 connections", "build": "base", "round": 3, "value": 5158, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "base", "round": 3, "value": 11257, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "base", "round": 3, "value": 32233, "unit": "us"}
+{"what": "nav, 256 connections", "build": "new", "round": 3, "value": 12029, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "new", "round": 3, "value": 21386, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "new", "round": 3, "value": 28939, "unit": "us"}
+{"what": "nav, 256 connections", "build": "base", "round": 3, "value": 6588, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "base", "round": 3, "value": 39523, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "base", "round": 3, "value": 47298, "unit": "us"}
+{"what": "nav, 1 connections", "build": "base", "round": 4, "value": 2630, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "base", "round": 4, "value": 337, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "base", "round": 4, "value": 841, "unit": "us"}
+{"what": "nav, 1 connections", "build": "new", "round": 4, "value": 3788, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "new", "round": 4, "value": 234, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "new", "round": 4, "value": 624, "unit": "us"}
+{"what": "nav, 64 connections", "build": "base", "round": 4, "value": 6396, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "base", "round": 4, "value": 10020, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "base", "round": 4, "value": 12625, "unit": "us"}
+{"what": "nav, 64 connections", "build": "new", "round": 4, "value": 11301, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "new", "round": 4, "value": 5620, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "new", "round": 4, "value": 7633, "unit": "us"}
+{"what": "nav, 256 connections", "build": "base", "round": 4, "value": 7007, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "base", "round": 4, "value": 37704, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "base", "round": 4, "value": 42763, "unit": "us"}
+{"what": "nav, 256 connections", "build": "new", "round": 4, "value": 14377, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "new", "round": 4, "value": 21854, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "new", "round": 4, "value": 27526, "unit": "us"}
+{"what": "nav, 1 connections", "build": "new", "round": 5, "value": 3905, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "new", "round": 5, "value": 228, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "new", "round": 5, "value": 550, "unit": "us"}
+{"what": "nav, 1 connections", "build": "base", "round": 5, "value": 2987, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "base", "round": 5, "value": 312, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "base", "round": 5, "value": 673, "unit": "us"}
+{"what": "nav, 64 connections", "build": "new", "round": 5, "value": 11361, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "new", "round": 5, "value": 5616, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "new", "round": 5, "value": 7646, "unit": "us"}
+{"what": "nav, 64 connections", "build": "base", "round": 5, "value": 6857, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "base", "round": 5, "value": 9320, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "base", "round": 5, "value": 11325, "unit": "us"}
+{"what": "nav, 256 connections", "build": "new", "round": 5, "value": 16611, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "new", "round": 5, "value": 18714, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "new", "round": 5, "value": 25185, "unit": "us"}
+{"what": "nav, 256 connections", "build": "base", "round": 5, "value": 9008, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "base", "round": 5, "value": 35409, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "base", "round": 5, "value": 42217, "unit": "us"}
+{"what": "nav, 1 connections", "build": "base", "round": 6, "value": 3336, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "base", "round": 6, "value": 279, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "base", "round": 6, "value": 624, "unit": "us"}
+{"what": "nav, 1 connections", "build": "new", "round": 6, "value": 3353, "unit": "per s"}
+{"what": "nav, 1 connections, p50", "build": "new", "round": 6, "value": 284, "unit": "us"}
+{"what": "nav, 1 connections, p99", "build": "new", "round": 6, "value": 598, "unit": "us"}
+{"what": "nav, 64 connections", "build": "base", "round": 6, "value": 6784, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "base", "round": 6, "value": 9411, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "base", "round": 6, "value": 11639, "unit": "us"}
+{"what": "nav, 64 connections", "build": "new", "round": 6, "value": 11686, "unit": "per s"}
+{"what": "nav, 64 connections, p50", "build": "new", "round": 6, "value": 5439, "unit": "us"}
+{"what": "nav, 64 connections, p99", "build": "new", "round": 6, "value": 7279, "unit": "us"}
+{"what": "nav, 256 connections", "build": "base", "round": 6, "value": 7069, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "base", "round": 6, "value": 37376, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "base", "round": 6, "value": 42880, "unit": "us"}
+{"what": "nav, 256 connections", "build": "new", "round": 6, "value": 12099, "unit": "per s"}
+{"what": "nav, 256 connections, p50", "build": "new", "round": 6, "value": 21099, "unit": "us"}
+{"what": "nav, 256 connections, p99", "build": "new", "round": 6, "value": 59608, "unit": "us"}
+{"what": "nav, 1 connections, 4 ms flush", "build": "base", "round": 0, "value": 212, "unit": "per s"}
+{"what": "nav, 1 connections, 4 ms flush", "build": "new", "round": 0, "value": 213, "unit": "per s"}
+{"what": "nav, 64 connections, 4 ms flush", "build": "base", "round": 0, "value": 4670, "unit": "per s"}
+{"what": "nav, 64 connections, 4 ms flush", "build": "new", "round": 0, "value": 6721, "unit": "per s"}
+{"what": "nav, 256 connections, 4 ms flush", "build": "base", "round": 0, "value": 6373, "unit": "per s"}
+{"what": "nav, 256 connections, 4 ms flush", "build": "new", "round": 0, "value": 10489, "unit": "per s"}
+{"what": "nav, 1 connections, 4 ms flush", "build": "new", "round": 1, "value": 205, "unit": "per s"}
+{"what": "nav, 1 connections, 4 ms flush", "build": "base", "round": 1, "value": 201, "unit": "per s"}
+{"what": "nav, 64 connections, 4 ms flush", "build": "new", "round": 1, "value": 6601, "unit": "per s"}
+{"what": "nav, 64 connections, 4 ms flush", "build": "base", "round": 1, "value": 4377, "unit": "per s"}
+{"what": "nav, 256 connections, 4 ms flush", "build": "new", "round": 1, "value": 9115, "unit": "per s"}
+{"what": "nav, 256 connections, 4 ms flush", "build": "base", "round": 1, "value": 5843, "unit": "per s"}
+{"what": "nav, 1 connections, 4 ms flush", "build": "base", "round": 2, "value": 202, "unit": "per s"}
+{"what": "nav, 1 connections, 4 ms flush", "build": "new", "round": 2, "value": 199, "unit": "per s"}
+{"what": "nav, 64 connections, 4 ms flush", "build": "base", "round": 2, "value": 4152, "unit": "per s"}
+{"what": "nav, 64 connections, 4 ms flush", "build": "new", "round": 2, "value": 5930, "unit": "per s"}
+{"what": "nav, 256 connections, 4 ms flush", "build": "base", "round": 2, "value": 5526, "unit": "per s"}
+{"what": "nav, 256 connections, 4 ms flush", "build": "new", "round": 2, "value": 8938, "unit": "per s"}
+{"what": "one agent beside another on 64 connections, p50", "build": "base", "round": 0, "value": 38636.18799914548, "unit": "us"}
+{"what": "one agent beside another on 64 connections, p99", "build": "base", "round": 0, "value": 58546.496999042574, "unit": "us"}
+{"what": "one agent beside another on 500 connections, p50", "build": "base", "round": 0, "value": 306057.6419993595, "unit": "us"}
+{"what": "one agent beside another on 500 connections, p99", "build": "base", "round": 0, "value": 327646.63099987956, "unit": "us"}
+{"what": "one agent beside another on 64 connections, p50", "build": "new", "round": 0, "value": 1644.7119996882975, "unit": "us"}
+{"what": "one agent beside another on 64 connections, p99", "build": "new", "round": 0, "value": 5680.100000972743, "unit": "us"}
+{"what": "one agent beside another on 500 connections, p50", "build": "new", "round": 0, "value": 1714.9310006061569, "unit": "us"}
+{"what": "one agent beside another on 500 connections, p99", "build": "new", "round": 0, "value": 6054.595000023255, "unit": "us"}
+{"what": "one agent beside another on 64 connections, p50", "build": "new", "round": 1, "value": 1668.5339996911353, "unit": "us"}
+{"what": "one agent beside another on 64 connections, p99", "build": "new", "round": 1, "value": 6867.901000077836, "unit": "us"}
+{"what": "one agent beside another on 500 connections, p50", "build": "new", "round": 1, "value": 1695.981998636853, "unit": "us"}
+{"what": "one agent beside another on 500 connections, p99", "build": "new", "round": 1, "value": 7257.457000378054, "unit": "us"}
+{"what": "one agent beside another on 64 connections, p50", "build": "base", "round": 1, "value": 36679.49600094289, "unit": "us"}
+{"what": "one agent beside another on 64 connections, p99", "build": "base", "round": 1, "value": 53991.12899976899, "unit": "us"}
+{"what": "one agent beside another on 500 connections, p50", "build": "base", "round": 1, "value": 306081.9990005257, "unit": "us"}
+{"what": "one agent beside another on 500 connections, p99", "build": "base", "round": 1, "value": 317115.73299980955, "unit": "us"}
+{"what": "one agent beside another on 64 connections, p50", "build": "base", "round": 2, "value": 37373.73699914315, "unit": "us"}
+{"what": "one agent beside another on 64 connections, p99", "build": "base", "round": 2, "value": 56287.02499961946, "unit": "us"}
+{"what": "one agent beside another on 500 connections, p50", "build": "base", "round": 2, "value": 304606.0470005614, "unit": "us"}
+{"what": "one agent beside another on 500 connections, p99", "build": "base", "round": 2, "value": 321174.33300118137, "unit": "us"}
+{"what": "one agent beside another on 64 connections, p50", "build": "new", "round": 2, "value": 1699.9370000121417, "unit": "us"}
+{"what": "one agent beside another on 64 connections, p99", "build": "new", "round": 2, "value": 5008.398000427405, "unit": "us"}
+{"what": "one agent beside another on 500 connections, p50", "build": "new", "round": 2, "value": 1671.2899996491615, "unit": "us"}
+{"what": "one agent beside another on 500 connections, p99", "build": "new", "round": 2, "value": 6179.594000059296, "unit": "us"}
+{"what": "one agent beside 60 strangers with 1 MB each, p50", "build": "base", "round": 0, "value": 101242.28900167509, "unit": "us"}
+{"what": "one agent beside 60 strangers with 1 MB each, p99", "build": "base", "round": 0, "value": 1521228.6730002235, "unit": "us"}
+{"what": "memory with 60 strangers, peak", "build": "base", "round": 0, "value": 3071, "unit": "MB"}
+{"what": "one agent beside 60 strangers with 1 MB each, p50", "build": "new", "round": 0, "value": 5984.90300035337, "unit": "us"}
+{"what": "one agent beside 60 strangers with 1 MB each, p99", "build": "new", "round": 0, "value": 30076.134999035276, "unit": "us"}
+{"what": "memory with 60 strangers, peak", "build": "new", "round": 0, "value": 14, "unit": "MB"}
+{"what": "one agent beside 60 strangers with 1 MB each, p50", "build": "new", "round": 1, "value": 5473.528000948136, "unit": "us"}
+{"what": "one agent beside 60 strangers with 1 MB each, p99", "build": "new", "round": 1, "value": 28383.94500031427, "unit": "us"}
+{"what": "memory with 60 strangers, peak", "build": "new", "round": 1, "value": 14, "unit": "MB"}
+{"what": "one agent beside 60 strangers with 1 MB each, p50", "build": "base", "round": 1, "value": 56851.3250000251, "unit": "us"}
+{"what": "one agent beside 60 strangers with 1 MB each, p99", "build": "base", "round": 1, "value": 1513888.4749994758, "unit": "us"}
+{"what": "memory with 60 strangers, peak", "build": "base", "round": 1, "value": 2956, "unit": "MB"}
+{"what": "memory kept for a call", "build": "base", "round": 0, "value": 385, "unit": "bytes"}
+{"what": "of 64 calls in flight at SIGTERM, answered", "build": "base", "round": 0, "value": 0, "unit": "calls"}
+{"what": "processor used while out of files", "build": "base", "round": 0, "value": 99, "unit": "% of a core"}
+{"what": "memory kept for a call", "build": "new", "round": 0, "value": 107, "unit": "bytes"}
+{"what": "of 64 calls in flight at SIGTERM, answered", "build": "new", "round": 0, "value": 64, "unit": "calls"}
+{"what": "processor used while out of files", "build": "new", "round": 0, "value": 0, "unit": "% of a core"}
+{"what": "memory kept for a call", "build": "new", "round": 1, "value": 98, "unit": "bytes"}
+{"what": "of 64 calls in flight at SIGTERM, answered", "build": "new", "round": 1, "value": 64, "unit": "calls"}
+{"what": "processor used while out of files", "build": "new", "round": 1, "value": 0, "unit": "% of a core"}
+{"what": "memory kept for a call", "build": "base", "round": 1, "value": 384, "unit": "bytes"}
+{"what": "of 64 calls in flight at SIGTERM, answered", "build": "base", "round": 1, "value": 0, "unit": "calls"}
+{"what": "processor used while out of files", "build": "base", "round": 1, "value": 100, "unit": "% of a core"}

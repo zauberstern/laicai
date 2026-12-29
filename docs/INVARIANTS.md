@@ -418,9 +418,13 @@ granted, permitted and logged as if it had been called alone.
 ## Evidence
 
 **E1. Every answer has a receipt that verifies against the notary's key,
-and only for the exact bytes served.**\*
+and only for the exact bytes served.**\* Answers given together may share
+one signature. Each still has a receipt of its own, and the same question
+asked twice among them has the later one's.
 `seal`: `a_receipt_proves_the_payload_and_nothing_else` · `wire`:
-`every_answer_carries_a_receipt_that_checks_out` · `site/test`: a second
+`every_answer_carries_a_receipt_that_checks_out`,
+`answers_given_together_share_a_signature_and_each_has_its_own_receipt` ·
+`site/test`: a second
 verifier, in JavaScript, accepts every answer of the real server and
 refuses one changed digit
 
@@ -436,6 +440,13 @@ repeats itself does not slow the others.
 `seal`: `a_new_question_costs_no_more_after_many_others`,
 `the_freshness_map_is_the_one_told_plainly`,
 `a_freshness_proof_answers_for_one_key_and_one_entry`
+
+**E2b. What the log forgets changes nothing it says.** Once a head is
+signed and the receipts under it are made, the log keeps of the entries
+before it only what later heads and receipts need. Those are the ones it
+would have given with everything in memory.
+`seal`: `a_tree_that_forgets_says_the_same_about_what_it_kept`,
+`a_log_that_forgets_signs_and_proves_the_same`
 
 **E3. History cannot be rewritten unnoticed.** Every consistency proof
 between two heads verifies, and none does for an edited history; the
@@ -506,6 +517,13 @@ the time, under the same signed head; a refusal names the same.
 `sim`: `every_attack_on_the_board_is_stopped`,
 `arbitrary_bytes_are_answered_or_ignored`,
 `arbitrary_requests_are_answered_in_protocol`
+
+**E8a. Bytes from outside are refused and never fatal.** Whatever reads
+what a stranger, a bank, a vendor or a disk hands over takes any bytes at
+all without a panic, and in a time that grows with their length and not its
+square.
+`sim`: `every_reader_takes_its_own_samples_and_everybody_elses`,
+`no_reader_is_slowed_down_by_repetition` · `scripts/fuzz.sh`
 
 ## A bank's files
 
@@ -844,9 +862,11 @@ combination),
 `book`: `a_failed_sync_poisons_the_journal`
 
 **D4. The server lets no reply go before its record is on disk,**
-however many replies share the sync.
+however many replies share the sync. An answer that is not signed for and
+stored cannot be read by the code that would send it: that does not compile.
 `laicai`: `no_answer_leaves_before_its_record_is_on_disk_and_waiting_answers_share_a_sync`,
-`every_answer_given_under_load_is_on_the_record` · `book`:
+`every_answer_given_under_load_is_on_the_record` · `wire`: the examples in
+`reply.rs` · `book`:
 `a_batch_of_commands_is_made_durable_with_one_sync`
 
 **D5. Two books that differ have different digests,** and replaying a
@@ -926,10 +946,41 @@ nothing, and a file that claims the holding as its own is refused.
 `a_line_may_spend_what_a_booking_brought` · `laicai`:
 `a_proposal_that_gave_way_at_the_start_is_on_the_record_unasked`
 
-**D6b. Silence locks nobody out.** When every connection is taken, a new
-one is given the place of the one that has waited longest, those that
-never showed a valid token first.
-`laicai`: `silent_connections_lock_nobody_out`
+**D6b. Nobody locks the others out by holding connections,** whether they
+say nothing, never read their answers, wait with too many requests or have
+used up the files the process may open. When every connection is taken, a
+new one is given the place of the one that has waited longest among the
+agent with the most of them or, if they are more, among all who showed no
+valid token. An agent's call that is being answered is never cut off for it.
+`laicai`: `silent_connections_lock_nobody_out`,
+`clients_that_never_read_lock_nobody_out`,
+`an_agent_that_takes_every_seat_makes_room_itself`,
+`an_agent_with_too_much_at_once_waits_and_does_not_fill_the_room`,
+`a_full_room_shows_out_the_largest_crowd_and_nobody_at_work`,
+`whoever_waits_outside_can_be_shown_out`,
+`running_out_of_files_shuts_nobody_out`
+
+**D6c. A stranger costs a signature check.** The token is checked before
+the body is read, and nothing a stranger sends reaches the books' thread.
+`laicai`: `what_will_be_refused_is_refused_before_the_body` · `wire`: the
+examples in `reply.rs`
+
+**D6d. An agent that asks a lot keeps itself waiting and nobody else.**
+Agents take turns at the books, one request each. There is so much one agent
+may have in the server at once, in requests, in bytes on their way and in
+bytes being read, and so much for all of them.
+`laicai`: `an_agent_that_asks_a_lot_keeps_only_itself_waiting`,
+`everybody_has_a_turn_and_nobody_overtakes_themselves`,
+`there_is_room_for_so_much_altogether_and_the_large_are_not_overtaken`,
+`large_requests_do_not_add_up_to_more_than_there_is_memory_for`,
+`one_agent_has_so_much_space_for_what_it_has_begun_to_send`,
+`a_client_that_takes_an_answer_by_drops_does_not_get_all_of_it`,
+`a_large_request_counts_for_its_size`, `the_review_door_reads_nothing_long`
+
+**D6e. Told to stop, the server answers what it was asked.** It takes no
+new requests, lets the answers go once their record is on disk, and ends.
+Nothing rests on it: a server that is killed has lost only questions.
+`laicai`: `told_to_stop_it_answers_what_it_was_asked_and_ends_well`
 
 **D7. A standby copy grows only by what was checked.** `laicai follow`
 appends to its copy of a journal only what replays to a book that

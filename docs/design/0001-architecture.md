@@ -369,8 +369,10 @@ so a client can notice if the tools it was approved to use start
 describing themselves differently.
 
 Four later decisions live here, each with its own record. Many agents
-are served over HTTP by one writer, and answers waiting on the same disk
-flush share it ([0011](../decisions/0011-one-writer-many-agents.md)). A
+are served over HTTP by one writer, in turns, and answers waiting on the
+same disk flush share it and one signature
+([0011](../decisions/0011-one-writer-many-agents.md),
+[0053](../decisions/0053-nobody-at-the-door-keeps-the-others-out.md)). A
 person decides through a door no agent's token opens
 ([0012](../decisions/0012-a-person-has-their-own-door.md)). An agent
 that must act on a document writes a plan over handles, and the gateway
@@ -620,8 +622,9 @@ in the workspace.
   computation to an auditor who may see the inputs; proving it to
   someone who may not is the next rung, and an expensive one.
 - **A faster JSON parser.** simdjson parses gigabytes per second;
-  laicai's messages are kilobytes and its JSON cost is noise beside one
-  signature.
+  laicai's messages are kilobytes. This used to say that JSON was noise
+  beside one signature. It was not: answers were written out three times and
+  copied, which cost more than signing did. Now they are written once.
 - **An analytical surface.** DuckDB, reading an export of postings and
   receipts, is the natural home for the reports a back office wants.
   The postings are already ordered and bitemporal; DuckLake's catalog

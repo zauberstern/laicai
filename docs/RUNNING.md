@@ -40,6 +40,15 @@ the certificate ([why](decisions/0011-one-writer-many-agents.md)). On any
 other address it wants `--behind-proxy`, your word that something in front
 does.
 `/metrics` is there for Prometheus and `laicai load` for curiosity.
+`laicai_request_seconds` is a request from the moment it was read to its
+answer on disk, and `laicai_wait_seconds` the part of that spent waiting for
+the books.
+
+An agent that asks for more than its share waits up to five seconds and then
+gets a 429 with `retry-after`. On `SIGTERM` or `SIGINT` the server takes no
+new requests, answers those it has, and exits with 0, after eight seconds at
+the latest; a second signal stops it at once.
+
 There is a [`Dockerfile`](../Dockerfile) and a hardened
 [systemd unit](../packaging/laicai.service) for keeping it running.
 
