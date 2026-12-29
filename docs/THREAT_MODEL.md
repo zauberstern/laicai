@@ -71,6 +71,10 @@ about something else in the same currency.
 balances and cost basis, so two returns of capital that each pass alone
 cannot together exceed the basis.
 
+**A payment order nobody gave.** `laicai pay` believes its input, as
+`laicai market` does: whoever can write to it can pay from any account in
+the house, for good. What stands in front of it has to know who is asking.
+
 **The rubber stamp.** A human can still approve something wrong. laicai
 routes only clean proposals as routine, and clean means that somebody
 other than the proposer read the source and agreed. An agent that sends

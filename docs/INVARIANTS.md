@@ -510,7 +510,7 @@ the time, under the same signed head; a refusal names the same.
 ## A bank's files
 
 What a custodian sends while the server runs: SWIFT MT535, MT536 and
-MT940, dropped into `serve --inbox`.
+MT940, and camt.053 of ISO 20022, dropped into `serve --inbox`.
 
 **F1. A file is filed as it came, and books nothing.**\* It goes to the
 client whose account it names, as one more document that an agent sees as
@@ -524,6 +524,8 @@ The book's clock does not move when a file comes.
 `sim`: `a_days_files_are_filed_with_the_client_whose_account_they_name`,
 `a_file_about_two_accounts_is_filed_with_neither` · `wire`:
 `a_file_that_cannot_be_read_whole_is_refused_with_the_reason`,
+`a_statement_in_iso_20022_reads_as_the_same_one_in_swift`,
+`a_statement_in_iso_20022_that_cannot_be_read_whole_is_refused`,
 `a_day_that_does_not_exist_is_not_a_day` · `laicai`:
 `a_days_files_are_taken_from_the_folder_and_a_restart_changes_nothing`,
 `a_file_finished_later_under_the_same_name_is_read_then` · `sim`
@@ -1515,6 +1517,87 @@ entries the log has.
 `wire`: `a_statement_has_the_receipt_of_its_own_entry_before_and_after_a_restart` ·
 `laicai`: `a_statement_has_a_receipt_from_the_notary`,
 `debts_from_a_file_are_cleared_when_a_person_says_so`
+
+**C8. Closing out a party touches only what it owes and is owed.** Between
+it and each other party the smaller of the two sums is set off, which leaves
+each pair owing one way at most, and no debt between two others changes. It
+is proposed, proved, approved and booked as any clearing is.
+`gate`: `closing_out_a_party_sets_off_what_two_owe_each_other_and_touches_nobody_else`,
+`after_a_close_out_each_pair_owes_one_way` ·
+`laicai`: `a_party_that_fails_is_closed_out_against_each_of_the_others`
+
+## A payment house
+
+`laicai pay` keeps money for its parties and moves it between them. The
+simulator does not drive it yet, so none of these is starred; they are held
+by random histories, by a search that tries every answer, and by a journal
+cut at every byte.
+
+**H1. A payment is final or it waits.** It is made with money that is there
+and nothing undoes it: not the end of the day, not the failure of a party.
+Nobody's money goes below nothing.
+`gate`: `a_payment_there_is_money_for_settles_at_once_and_for_good`,
+`a_payment_there_is_no_money_for_waits_and_settles_when_there_is`,
+`a_day_that_closes_lets_go_of_what_waits_and_undoes_nothing`,
+`a_suspended_party_neither_pays_nor_is_paid_and_what_settled_stays`
+
+**H2. Nothing waits that could settle.** After every order, no set of the
+waiting payments could settle together with the money there is, in the
+sequence and within the limits their payers have set. Every release is
+proved to be the greatest before it is booked, and an answer that could go
+further is refused.
+`gate`: `whatever_happens_nothing_waits_that_could_settle`,
+`nothing_that_works_goes_further_down_any_queue`,
+`a_changed_proof_never_passes_a_wrong_answer`,
+`an_answer_that_could_go_further_or_cannot_be_done_is_seen_for_it`,
+`payments_that_wait_for_each_other_settle_together_with_no_money`
+
+**H3. Both halves of a trade settle in one instant, or neither does.**
+`gate`: `both_halves_of_a_trade_settle_in_one_instant_or_neither_does`,
+`both_halves_of_a_trade_settle_or_neither`
+
+**H4. A payer's word is kept.** Payments of one priority go in the sequence
+they were given. Money kept back is used for urgent ones only. No more goes
+to another party, or to all, than the limit allows over what came back. A
+payment does not settle before its time and does not wait past it.
+`gate`: `nobody_overtakes_unless_the_payer_says_so`,
+`a_small_payment_does_not_pass_a_large_one_before_it`,
+`money_kept_back_is_there_for_what_is_urgent`,
+`a_limit_holds_payments_until_enough_comes_back_or_a_day_begins`,
+`a_payment_settles_from_its_time_and_is_let_go_at_its_time`
+
+**H5. If everybody brings what the house asks for, everything settles** but
+what it said is held for another reason.
+`gate`: `if_everybody_brings_what_the_house_asks_for_everything_settles`,
+`what_the_house_asks_for_is_enough`
+
+**H6. The journal is the house.** A run that died at any byte goes on where
+it stopped. The same lines write the same journal, and lines given again do
+nothing twice. A book that does not hold this house is refused untouched.
+`gate`: `a_crash_at_any_byte_leaves_a_house_that_can_go_on`,
+`a_payment_given_twice_is_one_payment`,
+`a_book_that_does_not_hold_a_house_is_seen_for_what_it_is` ·
+`laicai`: `the_same_lines_write_the_same_journal_and_cut_into_runs_the_same_book`,
+`a_journal_cut_anywhere_goes_on_when_the_lines_are_given_again`,
+`a_journal_is_one_houses_and_stays_untouched_by_another`
+
+**H7. Everybody can check that the total has their balance in it.** The
+notary signs one total for each asset. Each party's proof leads from its
+balance to it, and a proof with anything changed fails. Two parties cannot
+be shown one amount as if it were each of theirs. That the money is there is
+not in the proof.
+`seal`: `everybody_in_a_total_can_check_that_they_are`,
+`a_node_does_not_let_two_parties_share_one_amount`,
+`a_proof_with_anything_changed_is_not_believed`,
+`another_notary_or_another_hour_is_not_believed` ·
+`laicai`: `everybody_can_check_that_their_balance_is_in_the_total`
+
+**H8. The day's figures are read from the book,** and a plan is what the
+same payments do in a house that brings less or more: with the least money
+all of them settle, with the most none waits.
+`gate`: `a_days_figures_say_what_it_took_and_what_it_could_have_taken`,
+`a_day_goes_through_on_the_least_money_and_waits_for_none_on_the_most` ·
+`laicai`: `a_plan_says_how_much_money_a_day_takes`
 
 ## Determinism
 

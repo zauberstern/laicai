@@ -2088,6 +2088,70 @@ hand out up to 10^29 of a thing, and scaling such totals into range
 rounded nearly every ordinary debt in four currencies to nothing. Lines
 above a trillion units are left out (322 in the twelve).
 
+## A payment day
+
+How much less money does a house take if payments can wait for each other,
+and how long do they wait? This is `laicai pay` measured alone. It was not
+raced against another program.
+
+**The payments.** USDT and USDC on Ethereum, on twenty days drawn by a
+seeded generator from January 2024 to October 2025. The rules were written
+first; two other days were looked at while the house was built. A house is
+the 10, 100 or 400 accounts that paid and were paid the most that day, and
+its payments are those among them. Nobody here waited or had to: the payers
+had the money. What is measured is what the same payments take in a house
+where they can wait. They are not a bank's payments, and a bank's may look
+different.
+
+**The money.** The *least* is what everybody has to bring for the whole day
+to settle in one instant. The *most* is what it takes for no payment to
+wait. Between them, everybody brings the least and a share of the
+difference. `laicai pay --plan` runs the day at each level.
+
+A house of 400 parties, 10,073 to 93,681 payments a day; the middle day of
+twenty, with the lowest and highest in brackets:
+
+| Share of the difference | Money used, of the most | The average dollar waited | Payments that settled at once |
+|---:|---:|---:|---:|
+| 0% | 73% (38 to 82) | 117 min (58 to 293) | 48% (33 to 65) |
+| 10% | 75% (40 to 83) | 97 min (49 to 251) | 62% (45 to 76) |
+| 25% | 78% (41 to 86) | 72 min (45 to 205) | 75% (56 to 83) |
+| 50% | 82% (44 to 90) | 39 min (24 to 125) | 86% (78 to 91) |
+| 75% | 88% (46 to 93) | 28 min (9 to 101) | 94% (90 to 96) |
+| 90% | 91% (53 to 96) | 22 min (6 to 96) | 97% (94 to 98) |
+| 100% | 100% | 0 | 100% |
+
+At every level on every day, all of it had settled by the end. With 100
+parties the least is 76% of the most and the wait 97 minutes; with 10 it is
+84% and 21 minutes, and on some of those days there is nothing to save.
+
+**Is it the letting go together, or only the waiting?** The same line, the
+same money, but each payment made by itself when its payer has enough. With
+the least money 32% of the value (7 to 72) never settles in a house of 400,
+and 40% (2 to 83) in one of 100. With half the difference on top it is still
+13% and 15%.
+
+**How fast.** In memory, on one of four shared cores of an Intel Xeon at 2.1
+GHz, the middle day of twenty:
+
+| | 10 parties | 100 | 400 |
+|---|---:|---:|---:|
+| Payments in the day | 503 | 9,664 | 24,994 |
+| Which of a whole day's payments can settle, with half the least money | 0.01 ms | 0.21 ms | 0.97 ms |
+| Proving it | 0.01 ms | 0.50 ms | 1.58 ms |
+| The day one payment at a time, with the least money, payments a second | 318,242 | 116,601 | 27,936 |
+| The same with half the difference on top | 435,782 | 426,821 | 343,144 |
+
+One at a time, every payment is booked in double entry and whatever it sets
+free is worked out, proved and booked before the next. On the day that was
+hardest for it, the house with the least money did 5,617 a second, and the
+slowest single payment of all took 5.6 ms. These are single runs of each day
+on a shared machine. Through the binary, with each line flushed to a cloud
+disk before it is answered, one day of 5,961 lines took 0.44 s.
+
+`scripts/real/payday.py` fetches the days and repeats all of it; every day's
+figures are in [`bench/payday.json`](bench/payday.json). No address is.
+
 ## What these numbers are not
 
 - **Two small machines.** A laptop, and for the race a shared virtual

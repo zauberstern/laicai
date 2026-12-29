@@ -11,7 +11,7 @@
 //! (by Maxwell and Todd) a node committed only to the two added up, and a
 //! house could then answer both of two parties truthfully and leave the
 //! smaller of them out (Hu, Zhang and Guo, *Breaking the Binding: Attacks on
-//! the Merkle Approach to Prove Liabilities*, 2018).
+//! the Merkle Approach to Prove Liabilities and its Applications*, 2018).
 //!
 //! What a proof gives away: the sums of the other parts on the way up, the
 //! first of which can be what one other party has. Not whose it is. Leaves

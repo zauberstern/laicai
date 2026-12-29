@@ -6,6 +6,19 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **A payment house**: `laicai pay`. A payment is final at once or waits in
+  the ledger; payments that wait for each other settle together, as many as
+  can be, with a proof; trades settle in both legs or neither; priorities,
+  times, limits and money kept back; a day that closes with nothing undone;
+  its figures, and a plan of how the day goes with less money. On twenty real
+  days a house of 400 parties settles whole with 73% of the money it takes
+  when nobody waits
+  ([why](docs/decisions/0052-a-payment-waits-or-is-final.md),
+  [figures](docs/BENCHMARKS.md#a-payment-day)).
+- **A total everybody can check**: `pay --statements` gives each party a
+  signed proof that its balance is counted, and `verify-balance` checks it.
+- **Closing out a party that fails**: `net --close-out`.
+- **camt.053** is read from the inbox beside MT940.
 - **The paper is written anew**, as *Keeping Exact Books with Inexact Agents*
   ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
   new experiments with their raw results, and a program that prints its

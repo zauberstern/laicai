@@ -217,6 +217,56 @@ The archive is a signed log like any other, for `laicai verify-log` and
 clearing, neither is taken without the other. A second `laicai net` on the
 same files does not start while the first runs.
 
+A party that fails is closed out with `--close-out 3`, in place of
+`--propose`. That sets off only what party 3 and each other owe each other;
+the rest is unchanged. It waits for a person like any clearing.
+Whether such a set-off stands against a liquidator is a question for a
+lawyer.
+
+## A payment day
+
+`laicai pay` runs a house that holds money for its parties and moves it
+between them. A payment there is money for is final at once. Any other
+waits, until its payer has the money or until a set of payments that wait
+for one another can settle together:
+
+```sh
+laicai pay --house examples/house.json --journal house.journal \
+    --orders examples/house-orders.jsonl
+```
+
+Each order is one JSON object on a line and gets one line back, once it is on
+the disk. An order given again under the same key does nothing the second
+time, so after a crash you give the file again. Amounts are text.
+
+| Order | |
+|---|---|
+| `{"time": "2026-12-23 09:00"}` | what time it is; laicai reads no clock here |
+| `{"bring": {"party": 1, "key": 1, "asset": "EUR", "amount": "100000.00"}}` | money comes in; `take` lets it out |
+| `{"pay": {"party": 1, "key": 1, "to": 2, "asset": "EUR", "amount": "60000.00"}}` | a payment. It may have a `priority`, 0 (urgent) to 9, and is 5 if it does not say; `from` and `till`, times; and `against`, what the payee is to pay for it in the same instant |
+| `{"cancel": …}`, `{"change": …}` | takes a waiting payment back, or gives it another priority |
+| `{"keep": {"party": 2, "asset": "EUR", "amount": "20000.00"}}` | only urgent payments may use this much |
+| `{"limit": {"party": 3, "asset": "EUR", "to": 4, "amount": "50000.00"}}` | no more to party 4 today than this over what comes back; without `to`, to everybody |
+| `{"suspend": …}`, `{"readmit": …}` | a party that failed, and one that is back |
+| `{"needs": true}` | who would have to bring what for everything to settle |
+| `{"close": true}` | the day ends; what still waits is let go and nothing is undone |
+
+`--show` says what waits. `--figures` says what the day came to: what
+settled and when, how long it waited, and how much money it took beside the
+least and the most it could have. `--plan <orders>` runs a day's payments with
+less money and with more and says how each goes, and writes no journal.
+
+`--statements <file>` writes, for every party and asset, a signed proof that
+its balance is in the house's total. Give each party its own line. They
+check it with the notary's public key:
+
+```sh
+laicai verify-balance mine.json --notary <public key>
+```
+
+Nobody signs an order: whoever can write to the input can pay from any
+account in the house. Keep something in front of it that knows who is asking.
+
 ## A market
 
 `laicai market` trades one instrument between the traders a venue file
@@ -319,7 +369,9 @@ cp examples/inbox/*.fin incoming/
 ```
 
 It reads SWIFT MT535 (statement of holdings), MT536 (statement of
-transactions) and MT940 (the closing balance of a cash account), one
+transactions) and MT940 (the closing balance of a cash account), and
+camt.053, which takes MT940's place in ISO 20022
+([an example](../examples/iso20022/nordsee-20261223-cash.xml)); one
 message a file and one account a file. Before each request it lists the
 directory, takes every file that has lain unchanged for two seconds or
 has changed since it was last taken, and says on standard error what
