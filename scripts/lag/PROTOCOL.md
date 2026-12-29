@@ -1,0 +1,89 @@
+# Can the lag be captured? The test, fixed before the answer
+
+Written on 29 December 2026, before any price, fill or profit in the
+confirming record was looked at. What had been looked at: its columns, its
+dates and the delays of its two feeds. Changes made later are listed at the
+end, with their reasons.
+
+## The claim
+
+Polymarket's bitcoin quotes answer a move of 5 basis points or more on
+Binance after a median of 347 ms, and someone fast enough can trade in
+between. The figure is from OpenMarket (arXiv 2607.26245). That paper
+matches 28% of the moves, says it makes no claim about profit, and its data
+end on 15 May 2026.
+
+## Why the old record cannot settle it
+
+Two things changed since. Polymarket holds an order that would trade at once
+for a set time before it is matched, and anybody may cancel meanwhile:
+
+| from | hold on crypto markets | source |
+|---|---:|---|
+| 18 February 2026 | none | trade press |
+| June 2026 | 250 ms | changelog, 17 August |
+| 17 August 2026, 11:00 UTC | 50 ms | changelog |
+| 4 September 2026, 14:00 UTC | 150 ms | changelog |
+| 18 December 2026, 15:00 to 16:00 UTC | 100 ms | Polymarket Developers |
+
+And on 14 December the matching engine was replaced. So the claim is tested
+on days traded under the rules that hold now, recorded by somebody else.
+
+## Records
+
+* **Exploring:** `gregyoung14/openmarket-btc-polymarket`, 32 dense days of
+  March to May 2026, 15-minute markets, no hold. Already examined in
+  December; it can suggest and cannot confirm.
+* **Confirming:** `Fahri-5/updown-5m-polymarket-raw`, 5-minute markets,
+  17 October to 28 December 2026. One machine, about 10 ms from Polymarket
+  and 122 ms or more from Binance, stamps both feeds with one clock.
+  * A: 17 October to 8 November and 10 to 13 December (hold 150 ms)
+  * B: 14 December to 18 December 15:00 UTC (new engine, hold 150 ms)
+  * C: 18 December 16:00 UTC to 28 December (new engine, hold 100 ms)
+
+## The trade
+
+1. The signal is the paper's: the Binance mid price differs by 5 basis
+   points or more from what it was 1,000 ms before; then none for 5 s. Time
+   zero is when the message reached the machine.
+2. The market is the 5-minute one that is open. At time zero, at least 60 s
+   are left and the ask of the side the move favours, as the machine then
+   knew it, is from 0.10 to 0.90.
+3. An order to buy that side, at no more than that ask, for what is shown
+   there and at most 100 shares, is matched d milliseconds later against the
+   book as the venue stamped it. d is the hold plus 10 ms for the way there,
+   the way back and the thinking: 160 ms in A and B, 110 ms in C. What is no
+   longer there at that price is not bought. The record already holds what
+   everybody else took and withdrew in the meantime.
+4. The fee is 0.07 p (1 - p) a share, for takers.
+
+## What is measured
+
+* M1: the middle of the quotes 30 s later less price and fee, in cents for
+  each order sent; an order that buys nothing counts as zero.
+* M2: the same, held until the market pays 1 or 0. This is money and M1 is
+  an opinion, and M2 is far noisier.
+
+Days are the unit: a bootstrap over days (10,000 draws) for intervals and a
+sign-flip test over days for p.
+
+## What counts as captured
+
+In a period, M1 has p below 0.01 one-sided after Holm's correction over A, B
+and C, **and** M2 is above zero with its one-sided 95% bound above zero. In
+the control (the same moves, 60 s later) M1 must not be above zero.
+
+**The window is called capturable today only if C passes.** If C fails, the
+answer is no, whatever A, B and the old record say. If M1 passes and M2 is
+undecided, the answer is "not shown".
+
+## A second rule, allowed one shot
+
+A better rule than the paper's may be fitted on October and November only.
+It is then run on December once, with the same bar, and reported beside the
+first whatever it says.
+
+## Not tested here
+
+That an order from laicai was ever accepted by Polymarket: none was sent.
+Nor what makers would do on seeing us arrive again and again.
