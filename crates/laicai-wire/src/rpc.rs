@@ -153,7 +153,7 @@ impl Gateway {
     /// Answers one JSON-RPC message. Notifications get no answer.
     pub fn handle(&mut self, message: &Value) -> Option<Value> {
         let reply = self.reply(message)?;
-        Some(reply.seal(&self.receipts()).into_value())
+        Some(reply.seal(&self.unstored()).into_value())
     }
 
     /// [`Self::handle`], with the receipt still owed.

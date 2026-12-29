@@ -632,9 +632,26 @@ impl Gateway {
         &self.archive
     }
 
-    /// The receipts for every answer logged since this was last called,
-    /// for which the notary signs now.
-    pub fn receipts(&mut self) -> Receipts {
+    /// Signs for every answer logged since this was last called, has `store`
+    /// put what the gateway wrote where it is to be kept, and gives the
+    /// receipts once it has. Without them no answer can be read, so none
+    /// goes out before its record is kept.
+    ///
+    /// # Errors
+    ///
+    /// Whatever `store` reports. The answers are then lost with it.
+    pub fn receipts(
+        &mut self,
+        store: impl FnOnce(&mut Gateway) -> std::io::Result<()>,
+    ) -> std::io::Result<Receipts> {
+        self.sign();
+        store(self)?;
+        Ok(self.unstored())
+    }
+
+    /// [`Self::receipts`] for a caller of the gateway itself, who stores the
+    /// record by themselves.
+    pub(crate) fn unstored(&mut self) -> Receipts {
         self.sign();
         Receipts {
             by_place: std::mem::take(&mut self.made),
@@ -920,7 +937,7 @@ impl Gateway {
     /// was told.
     pub fn call(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
         let told = self.tell(tool, args)?;
-        let mut receipts = self.receipts();
+        let mut receipts = self.unstored();
         let receipt = receipts.by_place.remove(&told.place);
         let receipt = receipt.expect("the notary signed for every answer that was logged");
         Ok(object([

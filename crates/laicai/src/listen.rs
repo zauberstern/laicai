@@ -499,10 +499,11 @@ fn books(mut hub: Hub, host: impl Host, queue: &Queue<Job>, watchers: &Watchers,
         hub.gateway().vouch();
         let gateway = hub.gateway();
         // One signature for everything since the last flush.
-        let receipts = gateway.receipts();
-        held.persist(&gateway.take_archive(), &gateway.drain_commands())
-            .and_then(|()| held.flush())
-            .unwrap_or_else(|e| stop(&e));
+        let receipts = gateway.receipts(|gateway| {
+            held.persist(&gateway.take_archive(), &gateway.drain_commands())?;
+            held.flush()
+        });
+        let receipts = receipts.unwrap_or_else(|e| stop(&e));
         if let Some(mark) = held.mark() {
             gateway
                 .settle(mark)

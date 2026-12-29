@@ -310,7 +310,8 @@ impl Sim {
         let before = crowd.as_ref().and_then(|nav| self.gateway.reply(nav));
         let reply = self.gateway.reply(&request);
         let after = crowd.as_ref().and_then(|nav| self.gateway.reply(nav));
-        let receipts = self.gateway.receipts();
+        let receipts = self.gateway.receipts(|_| Ok(()));
+        let receipts = receipts.expect("nothing was to be stored");
         for other in [before, after].into_iter().flatten() {
             let told = other.seal(&receipts).into_value();
             let told = &told["result"];

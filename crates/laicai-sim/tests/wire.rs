@@ -143,7 +143,7 @@ fn answers_given_together_share_a_signature_and_each_has_its_own_receipt() {
             .unwrap()
             .heads
     };
-    let receipts = g.receipts();
+    let receipts = g.receipts(|_| Ok(())).unwrap();
     assert_eq!(heads(&mut g), 1);
     let told = together.map(|reply| reply.seal(&receipts).into_value()["result"].take());
     let index = |told: &Value| told["structuredContent"]["receipt"]["index"].clone();
@@ -165,7 +165,7 @@ fn answers_given_together_share_a_signature_and_each_has_its_own_receipt() {
     };
     g.decide(1, &person, true, true).unwrap();
     let late = ask(&mut g, "transactions", &json!({}));
-    let receipts = g.receipts();
+    let receipts = g.receipts(|_| Ok(())).unwrap();
     assert_eq!(heads(&mut g), 3);
     let [early, _, late] =
         [early, reserved, late].map(|reply| reply.seal(&receipts).into_value()["result"].take());

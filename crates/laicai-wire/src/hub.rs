@@ -5,11 +5,11 @@
 //! hundred agents share one ledger, one log and one vault, and none of
 //! them shares what it has been told with another.
 //!
-//! There is one writer. Requests are answered one at a time, in the order
-//! they arrive, which is what lets the log be a single history and the
-//! simulator replay it. At forty microseconds a call that is some
-//! twenty-five thousand calls a second before the question of a second
-//! core comes up.
+//! There is one writer. Requests are answered one at a time, which is what
+//! lets the log be a single history and the simulator replay it. At some
+//! fifty microseconds a call for a small office that is more than two calls
+//! a second from each of the [`MAX_SESSIONS`] there can be, before the
+//! question of a second core comes up.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -156,15 +156,15 @@ impl Hub {
         host: &mut impl Host,
     ) -> io::Result<Result<Option<Value>, Denied>> {
         let reply = self.reply(who, message, host);
-        let receipts = self.gateway.receipts();
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+        let receipts = self
+            .gateway
+            .receipts(|g| host.persist(&g.take_archive(), &g.drain_commands()))?;
         Ok(reply.map(|reply| Some(reply?.seal(&receipts).into_value())))
     }
 
     /// [`Hub::answer`] for a host that has more to answer before it stores
-    /// any of it. The reply is worth nothing without its receipt: whoever
-    /// calls this then takes the [`Gateway::receipts`], stores what the
-    /// gateway wrote, and only then lets the reply go.
+    /// any of it. The reply cannot be read without its receipt, and
+    /// [`Gateway::receipts`] gives that when all of it is stored.
     ///
     /// # Errors
     ///

@@ -4,9 +4,56 @@
 //! notary signed. Signing costs more than all else in most answers, and one
 //! head covers however many entries came before it. So an answer is first a
 //! [`Reply`], which is logged and not yet signed for and cannot be read;
-//! then the notary signs once for all of them, which makes the
-//! [`Receipts`]; and with its receipt a reply is [`Sealed`] and can be
-//! sent. There is no other way from the one to the other.
+//! then the notary signs once for all of them and the record is stored,
+//! which makes the [`Receipts`]; and with its receipt a reply is [`Sealed`]
+//! and can be sent. There is no other way from the one to the other:
+//!
+//! ```
+//! # use {laicai_wire::{Host, Hub, door::Admitted}, serde_json::Value, std::io};
+//! fn answer(hub: &mut Hub, who: &Admitted, host: &mut impl Host) -> io::Result<Value> {
+//!     let reply = hub.reply(who, &Value::Null, host).unwrap().unwrap();
+//!     let receipts = hub
+//!         .gateway()
+//!         .receipts(|g| host.persist(&g.take_archive(), &g.drain_commands()))?;
+//!     Ok(reply.seal(&receipts).into_value())
+//! }
+//! ```
+//!
+//! An answer nobody signed for cannot be read:
+//!
+//! ```compile_fail,E0599
+//! # use {laicai_wire::{Host, Hub, door::Admitted}, serde_json::Value, std::io};
+//! fn answer(hub: &mut Hub, who: &Admitted, host: &mut impl Host) -> io::Result<Value> {
+//!     let reply = hub.reply(who, &Value::Null, host).unwrap().unwrap();
+//!     Ok(reply.into_value())
+//! }
+//! ```
+//!
+//! nor one whose record was to be stored and may not have been:
+//!
+//! ```compile_fail,E0308
+//! # use {laicai_wire::{Host, Hub, door::Admitted}, serde_json::Value, std::io};
+//! fn answer(hub: &mut Hub, who: &Admitted, host: &mut impl Host) -> io::Result<Value> {
+//!     let reply = hub.reply(who, &Value::Null, host).unwrap().unwrap();
+//!     let receipts = hub
+//!         .gateway()
+//!         .receipts(|g| host.persist(&g.take_archive(), &g.drain_commands()));
+//!     Ok(reply.seal(&receipts).into_value())
+//! }
+//! ```
+//!
+//! and nobody is answered whose token was not checked:
+//!
+//! ```compile_fail,E0308
+//! # use {laicai_wire::{Host, Hub}, serde_json::Value, std::io};
+//! fn answer(hub: &mut Hub, token: &str, host: &mut impl Host) -> io::Result<Value> {
+//!     let reply = hub.reply(token, &Value::Null, host).unwrap().unwrap();
+//!     let receipts = hub
+//!         .gateway()
+//!         .receipts(|g| host.persist(&g.take_archive(), &g.drain_commands()))?;
+//!     Ok(reply.seal(&receipts).into_value())
+//! }
+//! ```
 
 use std::collections::BTreeMap;
 
