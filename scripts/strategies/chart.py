@@ -38,7 +38,7 @@ def story():
     low = min(range(len(t)), key=lambda i: abs(t[i] - date(2026, 9, 7).toordinal())); s += [L(x(t[low]), y(ours[low]) + 7, x(t[low]), y(ours[low]) + 40, INK, 1), T(x(t[low]), y(ours[low]) + 55, f"down {luck['fall']:.0%}", 11.5, INK, MID + " " + BOLD), T(x(t[low]), y(ours[low]) + 70, "in one summer", 11.5, INK, MID)]   # its lowest day, in the ledger
     s.append(T(24, 578, "Four other programs, taught to count funding, say the same", 15, INK, BOLD))
     for i, n in enumerate(("NautilusTrader", "vectorbt", "bt", "backtrader")): u = 24 + 169.5 * i; m = n in logos.FILES; s += [f'<rect x="{u}" y="590" width="163" height="58" rx="5" fill="#FFFDF8" stroke="{GRID}"/>', logos.mark(n, u + 12, 599, 17), T(u + (35 if m else 12), 612, n, 13, INK), T(u + 12, 636, f"${ends[n]:,.0f}", 15, INK, BOLD), f'<path d="M{u + 138} 630l4 4.5l8-10" fill="none" stroke="{LIGHT}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>']
-    s += [T(24, 676, "A replay of the past, chosen from 26 rules, of which two passed. It says nothing certain about tomorrow.", 12, INK), T(24, 698, "Names and marks belong to their owners, none of whom has endorsed this. Coins shown are part of the choice of 1 January 2023.", 11, SOFT)]; save("strategies-story.svg", [z for z in s if z])
+    s += [T(24, 676, "A replay of the past, chosen from 26 rules, of which two passed. It says nothing certain about tomorrow.", 12, INK), T(24, 698, "Coins shown are part of the choice of 1 January 2023.", 11, SOFT)]; save("strategies-story.svg", [z for z in s if z])
 
 def winner():
     W, H = 720, 412; top, h = 108, 230; luck = load("luck")["rows"]; rich = sum(r["as_rich"] for r in luck)

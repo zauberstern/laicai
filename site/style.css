@@ -89,7 +89,6 @@ main > .tenants { padding-top: 0; }
 .company img, .tally th img { width: 1.6rem; height: 1.6rem; border-radius: 0; }
 .company img.word { width: 4.6rem; height: 1.6rem; object-fit: cover; }
 .tally th img { width: 1.2em; height: 1.2em; vertical-align: -.22em; margin-right: .4em; }
-.marks { font-size: .9rem; color: var(--stone); }
 .measured figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
 
 .check label { display: block; margin: 1.25rem 0 .35rem; font-style: italic; color: var(--stone); font-size: 1rem; }
@@ -108,6 +107,7 @@ main > .tenants { padding-top: 0; }
 
 footer { display: flex; gap: 1rem; align-items: center; justify-content: center; padding: 2.5rem 1.25rem 3rem; color: var(--stone); font-size: .95rem; border-top: 1px solid var(--copper-light); }
 footer p { max-width: 34rem; margin: 0; }
+footer small { font-size: .8em; opacity: .75; }
 
 @media (max-width: 640px) {
   .figures { grid-template-columns: repeat(2, 1fr); }

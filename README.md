@@ -40,8 +40,7 @@ engine is held to the same answers wherever a question has one. The scripts
 are in the repository, and improvements to any of the engines are welcome.
 
 <p align="center">
-  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance." width="720"></a><br>
-  <sub>Names and marks belong to their owners, none of whom has endorsed this.</sub>
+  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance." width="720"></a>
 </p>
 
 ## Components
@@ -403,3 +402,5 @@ provided the [`NOTICE`](NOTICE) file is kept with what you distribute.
 Documentation and artwork are licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). To cite
 laicai, see [`CITATION.cff`](CITATION.cff).
+
+<sub>Other names and marks are [their owners'](assets/logos/README.md).</sub>
