@@ -2050,9 +2050,9 @@ got as far as being frozen, so the later days are still unopened.
 | Tried on 14 to 22 December | Rules | Best of them | Days up |
 |---|---:|---|---:|
 | Resting at the best price, withdrawn when Binance moves | 5 | −2.85 cents a share | 0 of 9 |
-| The same with half, a tenth or nobody ahead in the queue | 8 | −0.55, with nobody ahead | 0 of 9 |
+| The same with half, a tenth or nobody ahead in the queue | 8 | −0.52, with nobody ahead | 0 of 9 |
 | Selling only the cheap share, at 3, 5 or 10 cents | 8 | −1.10; +0.07 with nobody ahead | 2 and 6 of 9 |
-| Buying the dearer share at 80 to 99 cents, 2 to 240 s before the end | 20 | from −2.1 to +1.3, on tens of dollars | at most 9 of 9, on 51 orders |
+| Buying the dearer share at 80 to 99 cents, 2 to 240 s before the end | 20 | from −16 to +6, the extremes on a handful of fills | 9 of 9 once, on 51 fills |
 | Everybody's taker trades, by price, time left and size | 50 buckets | behind after the fee in all but a few | |
 
 A resting order of 20 shares joins behind everything shown at its price and
@@ -2062,12 +2062,15 @@ still loses half a cent a share, and the maker's rebate of a fifth of the
 fee gives back 0.3. The rows that are ahead are small and were picked from
 twenty; none would survive being counted as one of twenty.
 
-What the trades themselves say is plainer. Between 10 and 90 cents and with
-more than half a minute left, takers were 0.4 cents a share ahead of makers
-before the fee and paid 1.2 to 1.7 in fees. So the average taker lost, the
-average maker lost a little after the rebate, and the fee was the one steady
-winner. Somebody with a better place in the queue or a better forecast than
-these rules may well be ahead; this record cannot show who.
+What the trades themselves say is plainer. Over the nine days takers and
+makers were about level before the fee, within a few tenths of a cent a
+share in most prices and minutes, and takers paid from 0.1 to 1.7 cents in
+fees. So the average taker lost about the fee, makers together kept little
+more than the rebate, and the fee was the one steady winner. Small takers
+were ahead of large ones, which is why a small resting order does worse
+than makers do together. Somebody with a better place in the queue or a
+better forecast than these rules may well be ahead; this record cannot show
+who.
 
 The same limits hold as above, and one more: a replay cannot know how many
 of the orders ahead were cancelled, so the truth for a resting order lies
