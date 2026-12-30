@@ -1677,6 +1677,7 @@ fn a_payment_to_a_fund_whose_name_goes_on_is_not_one_to_this_fund() {
         ("Kiefernweg Buyout Fonds II", "Kiefernweg Buyout Fonds III"),
         ("Kiefernweg Buyout Fonds", "Kiefernweg Buyout Fonds III"),
         ("Kiefernweg Buyout Fonds III", "Kiefernweg Buyout Fonds II"),
+        ("Kiefernweg Buyout Fonds 1", "Kiefernweg Buyout Fonds 10"),
     ] {
         for (said, seen) in [
             (that.to_owned(), false),
@@ -1685,6 +1686,13 @@ fn a_payment_to_a_fund_whose_name_goes_on_is_not_one_to_this_fund() {
             (this.to_owned(), true),
             (this.replace(' ', ""), true),
             (format!("{that} / {this}"), true),
+            (format!("{that}, Kapitalabruf {that}"), false),
+            // What follows a name does not make it a longer one, and the
+            // account of another fund does not hide which one is named.
+            (format!("{this} IBAN FR1420041010050500013M02606"), true),
+            (format!("{this} Investition"), true),
+            (format!("{this} 01.04.2026"), true),
+            (format!("{this} {theirs}"), true),
         ] {
             let lines = json!([paid("2026-04-20", 1, "9000.00", &said)]);
             let mut file: Value = serde_json::from_str(&office_with(&lines, ON_FILE)).unwrap();

@@ -26,6 +26,7 @@
 //! the client's other calls that wait. Two halves of a shape may have been
 //! proposed before either was approved.
 
+use core::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::{Ledger, Posting, code};
@@ -686,9 +687,7 @@ impl SamePayee<'_> {
     }
 
     fn is_of(&self, payment: &Booked) -> bool {
-        // An account on file says which holding it is, and a name nothing more.
-        let known = matches!(payment.to, End::Holding(_));
-        let said = payment.said.as_ref().filter(|_| !known);
+        let said = payment.said.as_ref();
         self.ends.contains(&payment.to)
             || payment.to == End::Holding(self.fund)
             || payment.fund == Some(self.fund)
@@ -700,15 +699,49 @@ impl SamePayee<'_> {
         if !names(said, &self.name) {
             return false;
         }
-        let theirs = |other: &&Vec<String>| names(said, other);
-        let mut rest = as_one_letter(&said.concat());
-        let mut found = false;
-        for other in self.longer.iter().filter(theirs) {
-            rest = rest.replacen(&as_one_letter(&other.concat()), " ", 1);
-            found = true;
+        // Whole words first: in "Fonds II Investition" there is no Fonds III,
+        // though the letters are there in a row.
+        let mut rest = said.to_vec();
+        for other in &self.longer {
+            while let Some(at) = stands_at(&rest, other) {
+                rest.splice(at, [" ".to_owned()]);
+            }
         }
-        !found || names(&[rest], &self.name)
+        if stands_at(&rest, &self.name).is_some()
+            || !self.longer.iter().any(|other| names(said, other))
+        {
+            return true;
+        }
+        // A bank that leaves out every blank has only the letters.
+        let mut run = as_one_letter(&rest.concat());
+        for other in &self.longer {
+            run = run.replace(&as_one_letter(&other.concat()), " ");
+        }
+        names(&[run], &self.name)
     }
+}
+
+/// Which whole words of `text`, one after the other, are `name`, wherever
+/// either has its blanks.
+fn stands_at(text: &[String], name: &[String]) -> Option<Range<usize>> {
+    let name = as_one_letter(&name.concat());
+    if name.is_empty() {
+        return None;
+    }
+    (0..text.len()).find_map(|first| {
+        let mut run = String::new();
+        for (at, word) in text.iter().enumerate().skip(first) {
+            run.push_str(word);
+            let so_far = as_one_letter(&run);
+            if so_far == name {
+                return Some(first..at + 1);
+            }
+            if so_far.len() > name.len() {
+                break;
+            }
+        }
+        None
+    })
 }
 
 /// A movement of cash for [`watch`].
