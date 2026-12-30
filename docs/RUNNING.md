@@ -182,8 +182,7 @@ the first. The agent is not told, and
 it is better not to tell it: it talks to the client.
 
 Two more things stand there. `paid_before` lists payments of the same amount
-to the same holding about the time of this one, booked or still waiting, whichever
-account they went to: a reminder of a call looks much like another call. And if a payment goes to an
+to the same holding, booked or still waiting, whichever account they went to: a reminder of a call looks much like another call. And if a payment goes to an
 account the office watches, or can be made of money that came from one, that
 is shown, with the most of it that can have come from there. The accounts are
 listed in the office file:
@@ -630,7 +629,7 @@ All lines are weighed together, by how many days apart they are and which words
 they share. That matters where the same amount comes every month: taking the
 nearest line first starts a chain of wrong pairs. Each pair says whether it is
 `sure`: there is no other way to pair as many lines without it, or the two share
-words as no other two do. The rest is for a person. One line of the bank's that is several of the book's is found too, if
+words as no other line that could be meant does. The rest is for a person. One line of the bank's that is several of the book's is found too, if
 only one set of lines adds up to it.
 
 ## Which account pays which bill

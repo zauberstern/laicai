@@ -283,11 +283,9 @@ impl Gateway {
         let asked: BTreeSet<String> = asked.map(plain).collect();
         let watched = watch::look(&list, &mut past.cash, (&payees, &asked), money);
         let again = match &proposal.reading {
-            Event::CapitalCall {
-                fund, effective, ..
-            } => {
+            Event::CapitalCall { fund, .. } => {
                 let same = SamePayee::of(&self.world, &ends, *fund, &payees);
-                past.paid_before(proposal.id, &same, money, (days(*effective), begin))
+                past.paid_before(proposal.id, &same, money)
             }
             _ => Vec::new(),
         };
@@ -581,42 +579,17 @@ impl Gateway {
 
 impl Past {
     /// What went to the payee of a call already, or waits to, and may be
-    /// this call: the same amount, not more than [`DAYS`] days from the day
-    /// it is `due`. A reminder of a call that was paid looks like another
-    /// call.
-    ///
-    /// When it is due is the proposer's word, and so it is for what else came
-    /// through the queue. So whatever is in the window that begins at `begin`,
-    /// by the statements' days, is shown as well.
-    fn paid_before(
-        &self,
-        id: u64,
-        payee: &SamePayee,
-        money: Money,
-        (due, begin): (u64, u64),
-    ) -> Vec<&Booked> {
+    /// this call: the same amount, on whatever day. A reminder of a call that
+    /// was paid looks like another call, and the day it is due is the
+    /// proposer's word.
+    fn paid_before(&self, id: u64, payee: &SamePayee, money: Money) -> Vec<&Booked> {
         let mut found: Vec<&Booked> = (self.payments.iter())
             .filter(|p| p.amount == money && p.waits != Some(id))
             .filter(|p| matches!(p.from, End::Client(_)) && payee.is_of(p))
-            .filter(|p| {
-                let day = days(p.date);
-                day.abs_diff(due) <= DAYS || day.max(self.learned(p)) >= begin
-            })
             .collect();
         // A line that names several accounts was one payment.
         found.dedup_by_key(|p| p.line);
         found
-    }
-
-    /// The latest day the statements had when the book learned of a payment
-    /// that no statement has.
-    fn learned(&self, payment: &Booked) -> u64 {
-        if payment.stated {
-            return 0;
-        }
-        let known = |&(_, known): &(u64, u64)| known < payment.known;
-        let lines = &self.lines[..self.lines.partition_point(known)];
-        lines.iter().map(|(day, _)| *day).max().unwrap_or(u64::MAX)
     }
 }
 

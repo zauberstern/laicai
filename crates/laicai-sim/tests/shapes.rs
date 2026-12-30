@@ -1593,20 +1593,7 @@ fn one_call_proposed_twice_is_shown_beside_each_of_the_two() {
 }
 
 #[test]
-fn a_payment_is_not_the_same_a_month_later_and_a_fee_never_is() {
-    // The call is to be paid on 15 May: 30 days before is 15 April, and 30
-    // days after is 14 June. The statements go on for longer.
-    let days = [("04-14", false), ("04-15", true), ("06-14", true), ("06-15", false)];
-    for (day, seen) in days {
-        let day = format!("2026-{day}");
-        let lines = [
-            paid(&day, 1, "9000.00", ON_FILE),
-            paid("2026-07-20", 1, "1.00", "Kunde B"),
-        ];
-        let mut run = Run::with(&json!(lines), ON_FILE);
-        run.propose(1, 1);
-        assert_eq!(run.completes()["paid_before"].is_object(), seen, "{day}");
-    }
+fn a_fee_is_never_a_payment_made_twice() {
     let mut run = Run::with(&json!([]), ON_FILE);
     run.propose_fee(1, 1, "50.00");
     run.propose_fee(2, 1, "50.00");
@@ -1639,7 +1626,11 @@ fn a_call_is_known_again_without_its_notice_and_with_another_account() {
 
 #[test]
 fn a_day_the_agent_made_up_hides_no_earlier_payment() {
-    let lines = json!([paid("2026-04-20", 1, "9000.00", ON_FILE)]);
+    // Nor does a statement that goes on for long after it.
+    let lines = json!([
+        paid("2026-04-20", 1, "9000.00", ON_FILE),
+        paid("2026-09-20", 1, "1.00", "Kunde B"),
+    ]);
     let mut run = Run::with(&lines, ON_FILE);
     let call = |id: u64, effective: &str| {
         json!({ "id": id, "custodian": 1, "reading": {

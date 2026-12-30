@@ -129,7 +129,7 @@ near side are the bills that nobody can pay.
 ## And two more
 
 21. **Paid already?** Whoever approves a call sees each payment of the same
-    amount to the same payee within thirty days, booked or waiting. A
+    amount to the same holding, booked or waiting. A
     reminder of a call reads like another call.
 
 **A faster order book.** The best price is kept by itself instead of in the
@@ -163,7 +163,7 @@ to plan it and a walk to do it.
   whose launderers are known they find them no better than counting partners
   does.
 - A sure pair is one that no other pairing of as many lines goes without, or that
-  has words in common as no other two have. If a bank writes a wrong amount, a
+  has words in common that no other line it could be has. If a bank writes a wrong amount, a
   sure pair can be wrong.
 - `fund` believes the balances and days it is told.
 - Who fails with whom is worked out from debts in this circle and just enough money
@@ -173,4 +173,21 @@ to plan it and a walk to do it.
 
 ## What it came to
 
-WHAT-IT-CAME-TO
+- **Pairing a statement with a book** is the clearest gain: 59% of the lines found on
+  the made-up books, where the best simple rule finds 27%.
+- **Tracing** answers in the median 3.7 times as fast on busy accounts since the graph
+  is cut down first.
+- **Groups were a disappointment.** On payments whose launderers are known they
+  are worse than counting an account's partners. They stay as a description, and
+  say so.
+- **The order book** is 1.2 to 2.6 times as fast as before, and ahead of seven
+  others on all 75 sessions of a new race. The race also ended two claims: the
+  next order book is 1.6 times slower and not 21, and `exchange-core` 0.6.0 with
+  its new pipeline settles as fast as laicai, and futures 1.8 times as fast.
+
+The measurements: [BENCHMARKS](../BENCHMARKS.md#following-money), and
+[the race](../BENCHMARKS.md#seventy-five-sessions-nobody-had-raced).
+
+**What comes next** is that gap on futures. Nearly all of the time of an order there
+goes to the ledger, on the one thread that has the instrument. Matching on one
+thread and booking on another is the change to try.

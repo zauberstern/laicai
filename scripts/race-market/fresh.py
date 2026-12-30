@@ -107,7 +107,7 @@ def main():
 def draw(path, median, asks, where, best):
     left, right, top, step = 330.0, 690.0, 104.0, 48.0
     bottom = top + step * len(MARKETS)
-    low, high = math.log(0.4), math.log(4)
+    low, high = math.log(0.4), math.log(8)
     x = lambda v: left + (math.log(v) - low) / (high - low) * (right - left)
     title = f"{sum(asks.values()) / 1e6:.0f} million orders nobody had raced, in seven kinds of market"
     against = {"matching": "CppTrader, tuned for this machine", "settled": "exchange-core 0.6.0 with its new pipeline"}
@@ -128,9 +128,9 @@ def draw(path, median, asks, where, best):
             if name not in best:
                 continue
             got = compare(median, days, CLASSES[name][0], best[name])
-            body.append(f'<line x1="{x(max(0.4, got["low"])):.1f}" y1="{y + dy:.1f}" x2="{x(min(4, got["high"])):.1f}" y2="{y + dy:.1f}" stroke="{colour}" stroke-width="2.5"/>')
+            body.append(f'<line x1="{x(max(0.4, got["low"])):.1f}" y1="{y + dy:.1f}" x2="{x(min(8, got["high"])):.1f}" y2="{y + dy:.1f}" stroke="{colour}" stroke-width="2.5"/>')
             body.append(f'<circle cx="{x(got["times"]):.1f}" cy="{y + dy:.1f}" r="6" fill="{colour}" stroke="{PAPER}" stroke-width="2"/>')
-            body.append(f'<text x="{x(min(4, got["high"])) + 9:.1f}" y="{y + dy + 4:.1f}" font-size="12" font-weight="600" fill="{INK}" stroke="{PAPER}" stroke-width="4" paint-order="stroke">{got["times"]:.1f}×</text>')
+            body.append(f'<text x="{x(min(8, got["high"])) + 9:.1f}" y="{y + dy + 4:.1f}" font-size="12" font-weight="600" fill="{INK}" stroke="{PAPER}" stroke-width="4" paint-order="stroke">{got["times"]:.1f}×</text>')
             words.append(f"{'order book' if name == 'matching' else 'settled market'} {got['times']:.1f} times")
         said.append(f"{market[0]}: {', '.join(words)}")
     out = [
@@ -140,7 +140,7 @@ def draw(path, median, asks, where, best):
         f'<circle cx="30" cy="51" r="5" fill="{OURS}"/><text x="42" y="55" font-size="12.5" fill="{MUTED}">the order book alone, against the fastest of seven: {against["matching"]}</text>',
         f'<circle cx="30" cy="69" r="5" fill="{DEEP}"/><text x="42" y="73" font-size="12.5" fill="{MUTED}">matching and settling every trade, against {against["settled"]}</text>',
     ]
-    for tick in (0.5, 1, 2, 3):
+    for tick in (0.5, 1, 2, 4):
         out.append(f'<line x1="{x(tick):.1f}" y1="{top - 6:.1f}" x2="{x(tick):.1f}" y2="{bottom:.1f}" stroke="{INK if tick == 1 else RULE}" stroke-width="1"/>')
         out.append(f'<text x="{x(tick):.1f}" y="{bottom + 18:.1f}" font-size="12" fill="{MUTED}" text-anchor="middle">{tick}×</text>')
     out.append(f'<text x="{x(1):.1f}" y="{top - 12:.1f}" font-size="11.5" font-style="italic" fill="{MUTED}" text-anchor="middle">the other engine</text>')

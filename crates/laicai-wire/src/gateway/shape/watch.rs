@@ -2,8 +2,8 @@
 //!
 //! The office file may list accounts somebody has to look at: one a court
 //! froze, one a bank warned of. If a payment that waits would go to one,
-//! or if money from one reached the client before it, the reviewers are
-//! told, and how much of the payment that can be at most.
+//! or can be made of money that came from one, the reviewers are told, and
+//! how much of the payment that can be at most.
 //!
 //! The figure is [`laicai_lens::trace`]'s: all of the client's cash in the
 //! payment's currency, in the order it moved, and the largest amount that

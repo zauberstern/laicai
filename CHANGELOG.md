@@ -44,7 +44,15 @@ Eleven books on graphs, payments and speed were held against laicai.
 
 **The order book, and a claim withdrawn**
 
-CHANGELOG-RACE
+- The order book is 1.2 to 2.6 times as fast as in 0.3.0, on ten real sessions
+  ([0060](docs/decisions/0060-the-best-price-is-kept-at-hand.md)).
+- We said it was 21 times the next one. That was the next one of two we had tried.
+  Beside five more it is 1.6 times the fastest, CppTrader, and ahead on all
+  75 sessions.
+- `exchange-core` 0.6.0 came out in December with a new pipeline. With it, it
+  is level with laicai over those sessions and 1.8 times as fast on futures.
+  As it comes, laicai is 1.5 times as fast.
+  [All of it](docs/BENCHMARKS.md#seventy-five-sessions-nobody-had-raced).
 
 **Before you upgrade**
 
