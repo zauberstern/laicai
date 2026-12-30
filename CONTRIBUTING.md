@@ -20,6 +20,34 @@ code to look. Three kinds of help are always wanted and need no issue:
 
 Questions go to [Discussions](https://github.com/zauberstern/laicai/discussions).
 
+## Your first hour
+
+You need Rust; `rustup` fetches the right version by itself. Nothing else: no
+database, no keys, no account.
+
+```sh
+git clone https://github.com/zauberstern/laicai && cd laicai
+cargo run --release -p laicai -- demo     # builds for a few minutes, then see it work
+make quick                                # is everything green here?
+cargo run --release -p laicai -- sim --seed 7
+```
+
+Then break it on purpose. Turn a `>` round in `crates/laicai-book/src`, run
+`cargo test -p laicai-book` and see which promise objects. If none does, you
+have found your first contribution.
+
+| If you like | Look in | Start with |
+|---|---|---|
+| Accounting | `crates/laicai-gate`, `crates/laicai-book` | [money in two phases](docs/concepts/two-phases.md) |
+| Banks' file formats | `crates/laicai-wire/src/bank` | a fictional statement in `examples/inbox` |
+| Security | `crates/laicai-flow`, `crates/laicai/src/listen.rs` | [where we would attack it](docs/AUDIT.md) |
+| Cryptography | `crates/laicai-seal` | [the browser's receipt checker](site/verify.js) |
+| Making things fast | `crates/laicai-market` | [the judge that keeps a gain](.claude/skills/making-it-faster/SKILL.md) |
+| Breaking things | `crates/laicai-sim` | `make fuzz` |
+
+On your first pull request GitHub holds the checks until a maintainer starts
+them. `make quick` tells you most of what they will say.
+
 ## Before you write code
 
 Open an issue first for anything larger than a fix. Ten minutes of
