@@ -152,10 +152,10 @@ the other instruments' orders in it have happened and are answered, and
 the failed one's say they were not. Two venues for one instrument are not
 opened together. In a program one instrument may have two threads, one that matches
 and one that books, and leaves the same. Only what the ledger is certain to
-take goes ahead of it, and if it refuses that, the market stops before anybody
-is answered.
+take goes ahead of it. If it refuses that, the round ends in a panic, and the caller
+is to answer nobody before the round is over.
 
-<details><summary>15 tests</summary>
+<details><summary>18 tests</summary>
 
 `market`: `every_desk_does_its_own_asks_in_their_sequence_whoever_works`,
 `a_market_on_a_floor_is_the_market_it_is_alone`,
@@ -166,7 +166,10 @@ is answered.
 `an_order_that_may_not_be_covered_is_judged_before_the_next`,
 `a_key_used_in_an_earlier_round_is_taken`,
 `totals_that_grow_too_large_are_refused_as_they_are_on_one_thread`,
-`a_ledger_that_refuses_what_was_certain_stops_the_market` ·
+`a_ledger_that_refuses_what_was_certain_stops_the_market`,
+`what_was_accepted_before_a_panic_is_booked`,
+`a_clock_at_its_end_is_refused_as_it_is_on_one_thread`,
+`a_command_that_is_no_order_is_judged_before_the_next` ·
 `laicai`:
 `several_instruments_on_any_number_of_threads_are_each_the_market_they_are_alone`,
 `an_order_is_answered_without_waiting_for_the_next`,

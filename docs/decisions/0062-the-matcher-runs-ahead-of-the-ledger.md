@@ -18,10 +18,11 @@ puts a new transfer's id into the index. A hash sends each id to a far corner of
 
 ## Decision
 
-**Ids that come in turn are not hashed.** A market numbers its transfers
+**Ids that come in turn stay out of the index.** A market numbers its transfers
 upwards, and a client its orders. Theirs go to the end of a list, and are looked
 for backwards from there. An id that comes out of turn goes to the index as
-before. This helps every book, on one thread too.
+before, and so do the first thousand of a book, and those of a client whose
+number shares a list with an earlier one's. There are 1,021 lists. This helps every book, on one thread too.
 
 **The matcher runs ahead, with what is certain.** `Tandem` stands in for the
 books. A command that the ledger cannot refuse goes to the other thread, and
@@ -31,7 +32,8 @@ covers the order without counting what may still come in, and no total comes
 near what can be counted.
 
 **The ledger still judges everything.** Should it refuse something that was
-certain, the process stops before anybody is answered.
+certain, `in_tandem` panics. So whoever calls it tells nobody an answer before
+it returns.
 
 A desk with more than a thread's share of a round gets the second thread,
 which is one of those the caller allowed.
@@ -78,7 +80,9 @@ The one-thread market is the judge. Random histories of up to 6,000 orders, with
 traders from penniless to never short, go through both, and answers, book and
 waiting orders must be the same. Nine defects were planted. Seven were caught, and
 two tests were written for the others: a key from an earlier round, and totals
-too large to count.
+too large to count. A reviewer who had not seen the work then ran 1.2 million
+more orders through both without a difference, and found four defects at the
+edges, which have tests now.
 
 ## What would change our minds
 

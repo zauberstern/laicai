@@ -322,8 +322,8 @@ pub trait Books {
         covered(self.book(), market, order)
     }
 
-    /// Told of an order that is given up, as it stood.
-    fn freed(&mut self, _: &Order) {}
+    /// Told that the next command gives up this order, which waits.
+    fn gives_up(&mut self, _: &Order) {}
 }
 
 impl Books for Book {
@@ -616,6 +616,7 @@ impl Venue {
         chain.void(self.reservation(number), &self.market, &order);
         let transfers = chain.transfers;
         let command = Command::CreateTransfers { now, transfers };
+        books.gives_up(&order);
         let reply = books.submit(&command)?;
         if let Command::CreateTransfers { transfers, .. } = command {
             self.spare.transfers = transfers;
@@ -623,7 +624,6 @@ impl Venue {
         if let Some(refusal) = refusal(&reply) {
             return Ok(Err(refusal));
         }
-        books.freed(&order);
         self.orders.cancel(number);
         self.held.remove(&number);
         Ok(Ok(order))

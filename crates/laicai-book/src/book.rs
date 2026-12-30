@@ -779,9 +779,10 @@ impl Book {
     }
 
     /// The highest that the lower half of an id with this upper half can be,
-    /// of all transfers there are. `None` if that would take a search.
+    /// of all transfers there are. `None` if that would take a search, or if
+    /// some are on the disk.
     pub fn highest_under(&self, upper: u64) -> Option<u64> {
-        let whole = self.recent.base == 0 && self.frozen.is_none();
+        let whole = self.accounts.touched.is_none();
         whole.then(|| self.recent.highest_under(upper))?
     }
 

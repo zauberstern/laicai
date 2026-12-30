@@ -87,8 +87,8 @@ hand, as in the race on six records.
 
 Bold is where laicai lost. **With its new pipeline exchange-core is level with laicai
 over the whole and 1.8 times as fast on futures.** One or two instruments are most of
-such a session. laicai gives each instrument to one thread, which matches and
-books, so three of its four have little to do. exchange-core splits the work of one
+such a session. laicai gave each instrument to one thread, which matched and
+booked, so three of its four had little to do. exchange-core splits the work of one
 instrument over several. On Polymarket, and on Hyperliquid's
 spot and outcomes, where many trade at once, laicai is ahead by 1.4 to 2.3 times
 of whichever way of setting it up was faster. Taking 65,536 orders at a time makes it 8% faster,

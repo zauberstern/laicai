@@ -56,7 +56,7 @@ Eleven books on graphs, payments and speed were held against laicai.
 
 **Two threads for one instrument**
 
-- A ledger files an id that comes in turn without hashing it, which takes about a
+- A ledger keeps ids that come in turn in a list and not in its index, which takes about a
   quarter off the time of an order on futures, and less elsewhere.
 - In a program, `tandem` and `floor::piles` match one instrument on one thread and
   book it on another ([0062](docs/decisions/0062-the-matcher-runs-ahead-of-the-ledger.md)).

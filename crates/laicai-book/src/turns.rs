@@ -1,4 +1,4 @@
-//! Finds a row by an identifier that came in turn, without hashing.
+//! Finds a row by an identifier that came in turn, without the index.
 //!
 //! A hash sends each new identifier to a far corner of the index, and the
 //! book waits for that memory. Most callers count upwards: a market numbers

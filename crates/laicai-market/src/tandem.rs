@@ -14,7 +14,8 @@
 //! - no total of any account can come near what the books can count.
 //!
 //! The ledger judges those too. Should it refuse one, this file is wrong,
-//! and it panics before anybody is answered.
+//! and [`in_tandem`] panics. So nobody outside is to hear an answer before
+//! it returns.
 
 use core::convert::Infallible;
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
@@ -82,8 +83,18 @@ pub struct Tandem<'b, B> {
     standings: Numbered<Standing>,
     /// How much may still move before a total could be too large.
     countable: u128,
-    /// Whether the ledger is certain to take the next command.
-    certain: bool,
+    next: Next,
+}
+
+/// What is known of the command to come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Next {
+    /// Nothing: it is not the market's.
+    Unknown,
+    /// It is an order that the ledger may refuse.
+    Doubtful,
+    /// The ledger is certain to take it.
+    Certain,
 }
 
 impl<B> std::fmt::Debug for Tandem<'_, B> {
@@ -146,10 +157,9 @@ where
             clock,
             standings,
             countable,
-            certain: true,
+            next: Next::Unknown,
         };
         let done = work(&mut tandem);
-        tandem.send();
         drop(tandem);
         if let Err(panic) = ledger.join() {
             std::panic::resume_unwind(panic);
@@ -176,7 +186,6 @@ fn keep<'b, B: Books<Error = Infallible>>(
             }
             Out::ComeHome => Back::Books(books.take().expect("they are here")),
             Out::Load(mut load) => {
-                let books = books.as_mut().expect("they came first");
                 let mut left = load.transfers.as_slice();
                 for (when, count) in load.commands.drain(..) {
                     let (its, rest) = left.split_at(count);
@@ -186,6 +195,7 @@ fn keep<'b, B: Books<Error = Infallible>>(
                         transfers.clear();
                         transfers.extend_from_slice(its);
                     }
+                    let books = books.as_mut().expect("they came first");
                     let Ok(reply) = books.submit(&command);
                     let refused = &reply.transfer_errors;
                     assert!(
@@ -217,6 +227,14 @@ fn which(side: Side) -> usize {
     match side {
         Side::Buy => 0,
         Side::Sell => 1,
+    }
+}
+
+/// Also when `work` panics: the market has these orders already.
+impl<B> Drop for Tandem<'_, B> {
+    fn drop(&mut self) {
+        // If nobody takes it, the ledger's thread has said why.
+        let _ = self.out.send(Out::Load(std::mem::take(&mut self.load)));
     }
 }
 
@@ -272,7 +290,7 @@ impl<B: Books<Error = Infallible>> Books for Tandem<'_, B> {
     }
 
     fn used(&mut self, trader: Trader, key: u64) -> Option<u64> {
-        self.certain = false;
+        self.next = Next::Doubtful;
         if let Some(standing) = self.standings.get_mut(&trader.0)
             && standing.fresh
             && standing.highest.is_none_or(|highest| key > highest)
@@ -297,7 +315,7 @@ impl<B: Books<Error = Infallible>> Books for Tandem<'_, B> {
             && let Some(left) = free.checked_sub(wanted)
         {
             *free = left;
-            self.certain = true;
+            self.next = Next::Certain;
             return true;
         }
         let book = self.book();
@@ -312,7 +330,8 @@ impl<B: Books<Error = Infallible>> Books for Tandem<'_, B> {
         answer
     }
 
-    fn freed(&mut self, order: &Order) {
+    fn gives_up(&mut self, order: &Order) {
+        self.next = Next::Certain;
         if let Some(standing) = self.standings.get_mut(&order.party) {
             let free = &mut standing.free[which(order.side)];
             *free = free.saturating_add(amount(order.side, order.price, order.quantity));
@@ -320,23 +339,31 @@ impl<B: Books<Error = Infallible>> Books for Tandem<'_, B> {
     }
 
     fn submit(&mut self, command: &Command) -> Result<Reply, Infallible> {
-        let certain = std::mem::replace(&mut self.certain, true);
-        let Command::CreateTransfers { now, transfers } = command else {
-            let reply = self.home().submit(command);
-            self.clock = self.book().clock();
-            return reply;
+        let next = std::mem::replace(&mut self.next, Next::Unknown);
+        if next == Next::Unknown {
+            // It may do anything, so from here on nothing is certain.
+            self.standings.clear();
+        }
+        let ahead = match command {
+            Command::CreateTransfers { now, transfers }
+                if next == Next::Certain && self.stay == 0 =>
+            {
+                let end = now.checked_add(transfers.len() as u64);
+                end.map(|end| (*now, transfers, end))
+            }
+            _ => None,
         };
-        if !certain || self.stay > 0 {
+        let Some((now, transfers, end)) = ahead else {
             let reply = self.home().submit(command);
             self.stay = self.stay.saturating_sub(1);
             self.clock = self.book().clock();
             return reply;
-        }
+        };
         if let Some(books) = self.home.take() {
             self.out(Out::Books(books));
         }
-        self.clock = now + transfers.len() as u64;
-        self.load.commands.push((*now, transfers.len()));
+        self.clock = end;
+        self.load.commands.push((now, transfers.len()));
         self.load.transfers.extend_from_slice(transfers);
         if self.load.transfers.len() >= LOAD {
             self.send();

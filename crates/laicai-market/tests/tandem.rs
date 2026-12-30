@@ -1,7 +1,7 @@
 //! One instrument on two threads is the market it is on one.
 
-use laicai_book::{Book, Command, Reply};
-use laicai_core::{CellId, Currency, InstrumentId};
+use laicai_book::{Book, Command, Reply, Transfer, TransferError};
+use laicai_core::{CellId, Currency, InstrumentId, TransferId};
 use laicai_market::tandem::in_tandem;
 use laicai_market::{
     Accepted, Books, Kind, Market, Opening, Order, Place, Refusal, Side, Trader, Venue,
@@ -256,6 +256,77 @@ fn totals_that_grow_too_large_are_refused_as_they_are_on_one_thread() {
         said.contains(&Said::Placed(Err(Refusal::TooLarge))),
         "{said:?}"
     );
+}
+
+#[test]
+fn what_was_accepted_before_a_panic_is_booked() {
+    let (mut book, mut venue) = open(1 << 90, 1_000);
+    let asks = quiet(20);
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        in_tandem(&mut book, &MARKET, coming(&asks), |books| {
+            work(books, &mut venue, &asks);
+            panic!("something else went wrong");
+        });
+    }));
+    assert!(stopped.is_err());
+    assert_eq!(venue.orders().len(), 20);
+    assert_eq!(venue.check(&book), Ok(()));
+}
+
+#[test]
+fn a_clock_at_its_end_is_refused_as_it_is_on_one_thread() {
+    let asks = quiet(2);
+    let place = |ask: &Ask| match ask {
+        Ask::Place(place) => *place,
+        Ask::Cancel(_) => unreachable!("they are all placed"),
+    };
+    let (late, next) = (place(&asks[0]), place(&asks[1]));
+    let (mut book, mut venue) = open(1 << 90, 1_000);
+    let (mut plain, mut alone) = open(1 << 90, 1_000);
+    let said = in_tandem(&mut book, &MARKET, coming(&asks), |books| {
+        [
+            venue.place(books, u64::MAX, DAY, &late),
+            venue.place(books, 0, DAY, &next),
+        ]
+    });
+    let Ok(first) = alone.place(&mut plain, u64::MAX, DAY, &late);
+    assert!(first.is_err());
+    assert_eq!(said, [Ok(first), alone.place(&mut plain, 0, DAY, &next)]);
+    assert_eq!(book.digest(), plain.digest());
+}
+
+#[test]
+fn a_command_that_is_no_order_is_judged_before_the_next() {
+    // The first trader takes all of their cash out, twice, and then buys.
+    let out = |id, now| Command::CreateTransfers {
+        now,
+        transfers: vec![Transfer::new(
+            TransferId(id),
+            MARKET.account(Side::Buy, Trader(1)),
+            MARKET.outside(Side::Buy),
+            100_000,
+            MARKET.ledger(Side::Buy),
+            DAY,
+        )],
+    };
+    let buys = Place {
+        trader: Trader(1),
+        key: 9,
+        side: Side::Buy,
+        price: 90,
+        quantity: 1,
+        kind: Kind::Limit,
+    };
+    let (mut book, mut venue) = open(100_000, 1_000);
+    in_tandem(&mut book, &MARKET, [(Trader(1), 9)].into_iter(), |books| {
+        let now = Books::book(books).clock();
+        let Ok(first) = books.submit(&out(7, now));
+        assert_eq!(first, Reply::default());
+        let Ok(second) = books.submit(&out(8, now + 1));
+        assert_eq!(second.transfer_errors, [(0, TransferError::ExceedsCredits)]);
+        let answer = venue.place(books, 0, DAY, &buys);
+        assert_eq!(answer, Ok(Err(Refusal::NotEnough)));
+    });
 }
 
 #[test]
