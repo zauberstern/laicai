@@ -395,7 +395,7 @@ the building.
   finds the most there is to cancel and proves it, an agent proposes it, a
   person approves it, and it is booked as one chain or not at all. Every
   party gets a statement with a receipt. New promises C1 to C7
-  ([invariants](docs/INVARIANTS.md#debts-around-loops)), and
+  ([invariants](docs/invariants/clearing.md#debts-around-loops)), and
   `scripts/race-netting` races it against OR-tools and LEMON on twenty
   days of real payments ([benchmarks](docs/benchmarks/clearing.md#debts-around-loops)).
 - `extensions/duckdb` is a DuckDB extension that reads a journal, and

@@ -54,7 +54,7 @@ Some cash flows fit two rates at once. Pay 16, get 100, pay 100, and
 both 25% and 400% balance the books. Descartes' rule of signs and
 Norstrøm's criterion say in advance whether there is exactly one rate to
 find. When there is not, laicai names neither
-([A8](../INVARIANTS.md)).
+([A8](../invariants/holdings.md)).
 
 ## Against the cash there is
 

@@ -119,17 +119,14 @@ machines.
 
 ## Speed
 
-Each part that has a rival was raced against the best open engine we found
-in its field. These are the middle results, and where laicai loses is
+Each part that has a rival was raced against the best open engine we found in
+its field, on real payments, filings and orders, and held to the same answers.
+These are the middle results. Where laicai loses is
 [further down](#where-others-are-faster).
 
 <p align="center">
   <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="Beside the best open engine we found in each field. Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Payments that wait for each other, 2.8 times unjam, tidelock, among 400 accounts; Matching orders, 1.6 times CppTrader, tuned for the machine, and six more; Every fund at once, 1.3 times SciPy; Matching orders and settling them, 0.9 times exchange-core 0.6.0, its experimental pipeline." width="720"></a>
 </p>
-
-The races use real payments, real filings and real order flow, and every
-engine is held to the same answers wherever a question has one. The scripts
-are in the repository, and improvements to any of the engines are welcome.
 
 <p align="center">
   <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader, tidelock, unjam, gridlock, CppTrader, Liquibook, matchcore, CoralME, orderbook in Go. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance, CME futures." width="720"></a>
@@ -145,11 +142,11 @@ Ten parts, each a crate, a command or an extension, over one set of books.
 | **An agent gateway** | Fifteen MCP tools, signed capabilities, a policy a compliance officer can read, people who approve, and a signed receipt for every answer. A crowd at the door slows only itself. | [`laicai-wire`](crates/laicai-wire) |
 | **Look-through** | What a client owns inside their funds' funds, exactly, also where funds own each other. | [`laicai-lens`](crates/laicai-lens) |
 | **An exchange** | An order book whose waiting orders are reservations in the ledger. No second record, nothing to reconcile after a crash. | [`laicai-market`](crates/laicai-market) |
-| **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. Then says how few payments settle the rest, and who falls if one party fails. | [`laicai net`](docs/RUNNING.md#debts-that-run-in-loops) |
-| **A payment house** | A payment is final at once or waits in the ledger, and what waits is let go together, as much as can be, with a proof. | [`laicai pay`](docs/RUNNING.md#a-payment-day) |
+| **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. Then says how few payments settle the rest, and who falls if one party fails. | [`laicai net`](docs/running/clearing.md#debts-that-run-in-loops) |
+| **A payment house** | A payment is final at once or waits in the ledger, and what waits is let go together, as much as can be, with a proof. | [`laicai pay`](docs/running/clearing.md#a-payment-day) |
 | **A notary** | A log an auditor can check years later with one public key, and none of our software running. | [`laicai-seal`](crates/laicai-seal) |
-| **A payment watch** | Loops, fan-outs and gatherings, a payment made twice, money from an account you watch: shown to the person who approves and never to the agent. | [`laicai shapes`](docs/benchmarks/payments.md#shapes-in-payments-beside-ibms), [`trace`](docs/RUNNING.md#following-money) |
-| **A back office** | Which line of the statement is which of the book, and which account pays which bill for the least. It says what it is sure of, and why if it cannot be done. | [`laicai pair`](docs/RUNNING.md#a-statement-against-a-book-of-your-own), [`fund`](docs/RUNNING.md#which-account-pays-which-bill) |
+| **A payment watch** | Loops, fan-outs and gatherings, a payment made twice, money from an account you watch: shown to the person who approves and never to the agent. | [`laicai shapes`](docs/benchmarks/payments.md#shapes-in-payments-beside-ibms), [`trace`](docs/running/payments.md#following-money) |
+| **A back office** | Which line of the statement is which of the book, and which account pays which bill for the least. It says what it is sure of, and why if it cannot be done. | [`laicai pair`](docs/running/payments.md#a-statement-against-a-book-of-your-own), [`fund`](docs/running/payments.md#which-account-pays-which-bill) |
 | **A training ground** | Agents that learn to trade on recorded days, in the real order book, from Python. | [`extensions/gym`](extensions/gym) |
 
 One binary, no database, no cloud. Apache 2.0.
@@ -174,34 +171,25 @@ One binary, no database, no cloud. Apache 2.0.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-There are 177 of these, numbered, each with the tests that hold it, in
-[`docs/INVARIANTS.md`](docs/INVARIANTS.md).
+These are the short form of [177 numbered promises](docs/INVARIANTS.md), each
+with the tests that hold it.
 
 ## How it is verified
 
-- **Simulation.** A deterministic simulator drives the whole system through
-  invented claims, poisoned memos, careless reviewers, leaping clocks and a
-  disk that tears and flips bits, and checks every promise after every step.
-  Over 5,000 seeds, 6,165,787 tool calls and 85,964 disk faults, no promise
-  was broken. With one accounting rule removed, the first seed fails. A
-  payment house now runs beside the office, with crashes, damaged journals
-  and orders nobody gave.
-- **Attacks.** `laicai attacks` mounts twenty-four, from a poisoned memo to a
-  notary keeping two histories, and prints what stopped each.
-- **Proofs.** A solver shows that the ledger's arithmetic never creates money
-  or overdraws a guarded account, for every balance a 128-bit number can
-  hold. The proofs are about the code that ships, and
-  [their limits](docs/decisions/0018-proofs-are-about-the-code-that-runs.md)
-  are written down.
-- **Mutation testing.** The money core is broken a line at a time, and a test
-  is expected to object. The gates in CI are broken on purpose too, to show
-  that they would close.
-- **Independent recomputation.** An old answer can be asked again of the
-  books as they stood that second. A client's worth can be recomputed from
-  what the banks signed, by
-  [two separate programs](docs/concepts/recheck.md), without our server.
-- **Reproducible binaries.** Each release is built three times in three
-  places and leaves only if the bytes agree.
+- **Simulation.** The whole system runs from a seed, with invented claims,
+  poisoned memos, careless reviewers and a disk that tears. Every promise is
+  checked after every step. Over 5,000 seeds and 85,964 disk faults none was
+  broken; with one accounting rule taken out, the first seed fails.
+- **Attacks.** `laicai attacks` mounts twenty-four and prints what stopped each.
+- **Proofs.** A solver shows that the ledger's arithmetic never creates money or
+  overdraws a guarded account, for every 128-bit balance, on the code that
+  ships ([their limits](docs/decisions/0018-proofs-are-about-the-code-that-runs.md)).
+- **Broken on purpose.** The money core is broken a line at a time and a test has
+  to object. So are the gates in CI.
+- **Worked out again.** [Two separate programs](docs/concepts/recheck.md) can
+  recompute a client's worth from what the banks signed, without our server.
+- **Reproducible.** A release is built three times in three places and leaves
+  only if the bytes agree.
 
 You can [check a receipt in your
 browser](https://zauberstern.github.io/laicai/#check), or read
@@ -209,13 +197,8 @@ browser](https://zauberstern.github.io/laicai/#check), or read
 
 ## Measured
 
-Every figure comes with its method, the script that reruns it and the
-rounds we lost, in [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md). Every engine in
-a race ran on the same machine, a virtual one with four cores.
-
-**Ten million real payments.** Two dollar stablecoins, 2.2 million
-accounts, every engine through its native client, each batch on the disk
-before it is acknowledged. The coins move at the speed that was measured.
+Every figure has its method, its script and the rounds we lost behind it, in
+[`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
 
 <p align="center">
   <picture>
@@ -224,180 +207,48 @@ before it is acknowledged. The coins move at the speed that was measured.
   </picture>
 </p>
 
-| Behind a socket, history on disk | laicai | TigerBeetle | PostgreSQL | SQLite |
-|---|---:|---:|---:|---:|
-| Payments a second | **1,333,327** | 292,351 | 216,468 | 219,871 |
-| In batches of a hundred | **846,355** | 70,214 | 125,591 | 267,921 |
-| One at a time | **13,819** | 2,910 | 4,618 | 12,352 |
-| Slowest batch in a hundred | **19 ms** | 52 ms | 57 ms | 57 ms |
-| An account's ten latest payments | **10 µs** | 965 µs | 65 µs, indexed | 20 µs, indexed |
-| One balance after a kill | 2.6 ms | 24 s | 14 s | **1.3 ms** |
-| 2,197 balances after a kill | 0.28 s | 24 s | 15 s | **0.008 s** |
+- **[Ten million real payments](docs/benchmarks/ledger.md),** each batch on the
+  disk before it is acknowledged: 1,333,327 a second. The coins move at the
+  speed that was measured.
+- **[229 million orders on 75 real sessions](docs/benchmarks/market.md)** of CME
+  futures, Kalshi, Hyperliquid and Polymarket. The order book was ahead of seven
+  others on all 75.
+- **[Every fund filing of a quarter](docs/benchmarks/funds.md):** what a client
+  owns through their funds' funds, to the cent, in half a millisecond.
+- **[Debts in circles](docs/benchmarks/clearing.md):** loops cancel 62% of a day
+  where pairs cancel 28%, with a proof that no more could be.
+- **[A payment day](docs/benchmarks/clearing.md#a-payment-day)** among 400
+  accounts settled whole with 73% of the money. The price is time: the average
+  dollar waited two hours.
+- **[From question to signed receipt](docs/benchmarks/server.md)** in 64 µs, and
+  13,228 answers a second for 256 connections. An agent with 500 connections
+  slows only itself.
+- **[Where did this money come from?](docs/benchmarks/payments.md#following-money)**
+  The least and the most that can have been passed on, among a day's 463,957
+  payments, in a third of a second.
+- **[Which line is which?](docs/benchmarks/payments.md#pairing-a-statement-with-a-book)**
+  In invented months full of equal amounts, 59% paired rightly where the best
+  simple rule managed 27%. Of the pairs it called sure, 99.8% were.
 
-laicai was faster than TigerBeetle and PostgreSQL in all 171 comparisons,
-and than SQLite in 66 of 81, counting all three ways it was run, two of them
-inside the client's process (behind the socket alone: 57 of 57, and 19 of
-27)
-([every one, and the
-method](docs/benchmarks/ledger.md#the-same-race-on-real-payments)).
-The rows of small batches are the first 200,000 payments and the first 4,000.
-TigerBeetle ran as a single copy, and it is built to be several; on another
-run it was back in 3 seconds and not 24. Its opponent here is laicai's
-book behind a small server made for the race, where `laicai serve` also signs
-and logs each answer. The disk was a cloud machine's, which acknowledges a
-write sooner than a disk of your own would, for every engine alike.
-
-**Seventy-five sessions of real trading.** CME futures, Kalshi, Hyperliquid and
-Polymarket: 229 million orders that none of the engines had seen, with every
-engine held to the same trades. laicai's order book was ahead of seven others
-on all 75. The next fastest, CppTrader, took 1.6 times as long, though it was
-compiled for that very processor and laicai was not. Settling every trade is
-harder. There an order that waits is a reservation in the ledger, and every
-transfer is kept. laicai took two thirds of the time of `exchange-core` 0.6.0 as it
-comes, and is level with the experimental pipeline that came out in December:
-ahead on Polymarket and on Hyperliquid's spot and outcome markets, and well
-behind on futures, Kalshi's order books and Hyperliquid's perpetuals. No engine
-wrote to a disk.
-
-<p align="center">
-  <a href="docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced"><img src="docs/bench/race-market-fresh.svg" alt="229 million orders nobody had raced, in seven kinds of market. CME futures: settled market 0.6 times, order book 1.4 times; Kalshi: settled market 0.6 times, order book 1.5 times; Hyperliquid™, perpetuals: settled market 0.6 times, order book 1.7 times; Hyperliquid™, stocks and goods: settled market 0.9 times, order book 1.9 times; Hyperliquid™, spot: settled market 4.5 times, order book 1.9 times; Hyperliquid™, outcomes: settled market 2.8 times, order book 2.0 times; Polymarket: settled market 1.4 times, order book 1.7 times." width="720"></a>
-</p>
-
-An earlier race over [six records and 424 million
-orders](docs/benchmarks/market.md#a-market-on-six-records-of-real-trading) had laicai
-ahead of `exchange-core` 0.5.3 on 267 of 268 days and sessions.
-
-**Funds inside funds.** What does a client own once every fund they hold is
-opened up, and the funds inside it? On a quarter of the SEC's real filings,
-2.7 million holdings, laicai answers the median client 4.9 times sooner than
-SQLite, 29 times sooner than DuckDB and 47 times sooner than PostgreSQL, to
-the cent. Some funds own each other, in 24 of the last 28 quarters; laicai
-[solves for what each holds in the
-end](docs/benchmarks/funds.md#funds-that-hold-each-other), and a second program
-with fractions agreed on all 199 million lines.
-
-**Debts in circles.** `laicai net` finds the most that can be cancelled
-among parties who owe each other, with nobody paying, and proves there is no
-more. On twenty days of real stablecoin payments, read as if they were
-debts, it was 2.1, 3.8 and 8.5 times as fast as the fastest of OR-tools and
-LEMON on graphs of an hour, six hours and a day, and lost none of the sixty.
-Netting pair by pair cancels 28% of such a day; loops cancel 62% ([how, and
-on real debts](docs/benchmarks/clearing.md#debts-around-loops)).
-
-**Payments that wait for each other.** A waits for B, who waits for C, who
-waits for A, and nobody is paid. `laicai pay` settles all three in one
-instant, and proves after each step that nothing still waiting could have
-gone. On twenty days of real stablecoin payments among a day's 400 largest
-accounts, the day settled whole with 73% of the money it takes when nobody
-waits. With that money and payments made one by one, 32% of the value never
-settled. The price is time: the average dollar waited two hours
-([all levels between](docs/benchmarks/clearing.md#a-payment-day)). Beside the open
-programs that do this, tidelock, unjam and gridlock, every finished day had
-the same answer, and laicai was 2.8 times as fast as the fastest of them,
-one payment after another ([the race](docs/benchmarks/clearing.md#the-payment-day-raced)).
-
-**From question to receipt.** Asking what a client is worth takes 64 µs,
-from JSON in to signed receipt out, at the median of 200,000 calls on a
-shared cloud machine. With a disk under it no answer leaves before its
-record is down, and everyone waiting [shares one flush and one
-signature](docs/benchmarks/server.md#many-agents-one-server): 256 connections get
-13,228 answers a second on four cores they share with the server. An agent
-with 500 connections slows itself. Another beside it has its answer in 1.7
-milliseconds, where it once waited 306 ([how](docs/benchmarks/server.md#a-crowd-at-the-door)).
-
-**Where did this money come from?** An account that received money from a
-swindler had other money too. `laicai trace` gives the least and the most that
-can have been passed on, with the payments that show why it is no more, and what follows by the courts'
-rule of first in, first out. Among the 463,957 stablecoin payments of a day, a question
-takes a third of a second ([how](docs/benchmarks/payments.md#following-money)).
-
-**Which line is which?** Four rents of the same amount on one statement: taking
-the nearest line first starts a chain of wrong pairs. `laicai pair` weighs all lines
-together. In a hundred invented months where the same few amounts keep coming it paired
-59% rightly, where the best simple rule managed 27%, and of the pairs it
-called sure 99.8% were ([how](docs/benchmarks/payments.md#pairing-a-statement-with-a-book)).
-
-**A window that closed.** Polymarket's quotes used to follow Binance late
-enough to be caught. `laicai lag` sent an order into 42 recorded days for
-every sharp move of Bitcoin, on a test written down beforehand. On the 27
-days recorded between 17 October and 13 December 2026 those orders were 5.1
-cents a share ahead after fees half a minute later, and 4.5 by how the
-rounds ended; 26 days were up. From 14 December there is no gain to be
-shown, and since the 18th they are 0.3 cents behind ([the test, and what it cannot
-show](docs/benchmarks/strategies.md#a-slow-market-and-whether-it-can-be-caught)). It is
-a replay. No order was sent. Resting orders, buying favourites and selling
-longshots were then tried on the days since the change, and [none was
-ahead](docs/benchmarks/strategies.md#what-else-was-tried-on-the-days-since).
-
-**Prices that are fair.** The same question was then put to every market
-Polymarket has decided: 395 million trades from April to September 2026 to
-explore, five rules frozen, October and November to judge them once. Buyers
-at every price were within a cent and a half a share of even. The five
-rules made 0.9 to 2.3 cents a share where they were chosen and [nothing
-that can be told from luck](docs/benchmarks/strategies.md#and-on-every-other-market)
-where they were not.
-
-<p align="center">
-  <a href="docs/benchmarks/strategies.md#and-on-every-other-market"><img src="docs/bench/odds-fair.svg" alt="Prices that are fair. At every price from 1 to 99 cents, people who bought at the price shown were within a cent and a half a share of even. Five rules chosen on those months made 0.9 to 2.3 cents a share there, and on October and November none can be told from nothing." width="720"></a>
-</p>
-
-**Agents in a slow market.** `laicai gym` can now show an agent a price
-from outside the market, so the same days became a task: Binance's price,
-the order book, and half a minute to trade 20 shares. On days of the old
-engine that no agent had seen, networks that were first taught the fixed
-rule made $1.08 a game where the rule made $0.59. On the engine that runs
-now no kind of network was ahead, and the best of them had all but
-stopped trading ([the test, written down
-first](docs/benchmarks/strategies.md#agents-trained-on-it)).
-
-<p align="center">
-  <a href="docs/benchmarks/strategies.md#agents-trained-on-it"><img src="docs/bench/gym-lag.svg" alt="Agents in a slow market. old engine, the rule: +0.59; old engine, PPO from nothing, 4 networks: -0.63; old engine, PPO taught the rule, 4 networks: +1.08; new engine, the rule: -0.09; new engine, PPO from nothing, 4 networks: -0.16; new engine, PPO taught the rule, 4 networks: -0.34." width="720"></a>
-</p>
-
-<p align="center">
-  <a href="docs/benchmarks/strategies.md#a-slow-market-and-whether-it-can-be-caught"><img src="docs/bench/lag-window.svg" alt="A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind." width="720"></a>
-</p>
-
-**A strategy that held, and proof of what it came to.** Follow the buyers:
-each week own the ten coins they take most, be short the ten they take
-least. One of 26 rules pushed before 2023 to 2026 were read, it made 99% a
-year after costs, not compounded, with falls of 38 to 59% on the way. Of [7,000 accounts that
-drew lots](docs/benchmarks/strategies.md#one-strategy-that-held) instead, 4 ended as rich,
-and Bitcoin, bought and kept, made 29,741 dollars of 10,000.
-`laicai replay` books every dollar of it, counts the funding that made 56,485
-dollars into 219,113, and closes the account when [too much is
-borrowed](docs/benchmarks/strategies.md#what-laicai-adds-to-it), where vectorbt keeps
-one open that is below nothing. [Four other
-programs](docs/benchmarks/strategies.md#beside-four-other-programs), once we had taught
-them funding, say the same to within 0.06%: NautilusTrader to 16 cents, in 44
-times the time, and vectorbt to 2 dollars, a little faster than laicai. It is a
-replay. No order was sent.
+laicai also replays trading, and [sends no order](docs/benchmarks/strategies.md).
+A slow market that could be caught until December has closed. Every price on
+Polymarket was fair to within a cent and a half. One of 26 rules written down
+beforehand held, and four other programs come to the same account.
 
 <p align="center">
   <a href="docs/benchmarks/strategies.md#one-strategy-that-held"><img src="docs/bench/strategies-story.svg" alt="Ten thousand dollars that followed the buyers. Prices came from Binance through a record on Hugging Face. Every Sunday the strategy owned the ten coins bought hardest and bet against the ten bought least. laicai kept the account. 10,000 dollars became 219,113; the same money kept in Bitcoin became 29,741, and coins drawn by lot left 5,963 in the middle case. It fell by 46% on the way. Four other programs, NautilusTrader, vectorbt, bt and backtrader, came to between 219,002 and 219,114." width="720"></a>
 </p>
 
-<p align="center">
-  <a href="docs/benchmarks/strategies.md#beside-four-other-programs"><img src="docs/bench/strategies-rivals.svg" alt="The same strategy in five programs. With funding, ten thousand dollars became 219,113 in laicai, 219,112 in NautilusTrader, 219,114 in vectorbt and backtrader and 219,002 in bt. laicai has funding and the closing of an account built in, NautilusTrader in its newer engine, and the other three needed our add-ons for funding. Only laicai was found to have a journal that refuses a flipped bit. One account took vectorbt 0.09 seconds once compiled, laicai 0.13, bt 1.21, NautilusTrader 5.74 and backtrader 6.46. NautilusTrader and backtrader send live orders, laicai does not." width="720"></a>
-</p>
-
 <a name="where-others-are-faster"></a>
-**Where others are faster.** In a payment house of ten accounts laicai lost
-all twenty days, to unjam and to tidelock, and took more than twice as long.
-On futures the new pipeline of `exchange-core` 0.6.0 settles 1.8 times as fast,
-and on Kalshi's order books and Hyperliquid's perpetuals 1.6 times: laicai gives an
-instrument to one thread, and there one or a few make the day.
-With a single thread the market does 58 to 94% of
-the work of `exchange-core` 0.5.3, which is a pipeline over several, on all six
-records; laicai needs its four. It keeps the whole history in memory, and on
-the largest day needed 4 GiB for it where `exchange-core` needed 2 to 4.
-After a crash SQLite reads 2,197 balances from all over the book in 8
-milliseconds, where laicai brings back all 2.2 million in 0.28 seconds
-first. On one core SciPy looks through the funds 6% sooner. Hand LEMON a
-debt graph that somebody has already cut down to its loops and it wins the
-smaller ones. In a payment house of only ten parties unjam is two to four
-times as fast and tidelock twice. And our trained agents still [do not beat a plain
-schedule](docs/benchmarks/gym.md#a-training-ground-for-agents).
+**Where others are faster.** On futures the new pipeline of `exchange-core`
+settles 1.8 times as fast, and 1.6 times on Kalshi's order books and
+Hyperliquid's perpetuals: laicai gives an instrument to one thread, and there
+one or a few make the day. In a payment house of ten accounts unjam and
+tidelock took less than half the time. After a crash SQLite reads a few
+thousand balances in 8 milliseconds, where laicai first brings back all 2.2
+million in 0.28 seconds. On one core SciPy is through all funds 6% sooner. And
+our trained agents [do not beat a plain
+schedule](docs/benchmarks/gym.md).
 
 ## How it is built
 
@@ -430,7 +281,7 @@ has [a page of its own](docs/decisions), and
 ## Current limits
 
 One process writes the books. Copies on other machines can be made to
-[agree before anyone is answered](docs/RUNNING.md#machines-that-must-agree),
+[agree before anyone is answered](docs/running/keeping.md#machines-that-must-agree),
 but when the server is lost a person starts the next one. laicai does not
 fetch from your custodian, does not price anything, does not terminate TLS,
 and has a review queue without a screen in front of it. With `--history`, a

@@ -1,0 +1,276 @@
+# Evidence
+
+Receipts, the signed log, claims, and rechecking a figure without us. [All areas](../INVARIANTS.md).
+
+## Evidence
+
+**E1. Every answer has a receipt that verifies against the notary's key,
+and only for the exact bytes served.**\* Answers given together may share
+one signature. Each still has a receipt of its own, and the same question
+asked twice among them has the later one's.
+
+<details><summary>3 tests</summary>
+
+`seal`: `a_receipt_proves_the_payload_and_nothing_else` · `wire`:
+`every_answer_carries_a_receipt_that_checks_out`,
+`answers_given_together_share_a_signature_and_each_has_its_own_receipt` ·
+`site/test`: a second
+verifier, in JavaScript, accepts every answer of the real server and
+refuses one changed digit
+
+</details>
+
+**E2. A receipt proves freshness:** a superseded answer gets no receipt,
+and splicing an old answer onto a new head fails.
+
+<details><summary>2 tests</summary>
+
+`seal`: `a_stale_entry_gets_no_receipt`,
+`a_receipt_from_an_old_head_fails_the_freshness_check`
+
+</details>
+
+**E2a. A question costs what it costs, however many came before it.**
+Signing an answer hashes one path of the freshness map, whose length is
+the logarithm of the number of distinct questions, so an agent that never
+repeats itself does not slow the others.
+
+<details><summary>3 tests</summary>
+
+`seal`: `a_new_question_costs_no_more_after_many_others`,
+`the_freshness_map_is_the_one_told_plainly`,
+`a_freshness_proof_answers_for_one_key_and_one_entry`
+
+</details>
+
+**E2b. What the log forgets changes nothing it says.** Once a head is
+signed and the receipts under it are made, the log keeps of the entries
+before it only what later heads and receipts need. Those are the ones it
+would have given with everything in memory.
+
+<details><summary>2 tests</summary>
+
+`seal`: `a_tree_that_forgets_says_the_same_about_what_it_kept`,
+`a_log_that_forgets_signs_and_proves_the_same`
+
+</details>
+
+**E3. History cannot be rewritten unnoticed.** Every consistency proof
+between two heads verifies, and none does for an edited history; the
+archive audit catches one flipped bit.\*
+
+<details><summary>2 tests</summary>
+
+`seal`: `every_consistency_proof_verifies`, `the_archive_catches_a_single_flipped_bit`
+
+</details>
+
+**E3a. In a log of up to eight entries, no forged proof is accepted,**
+whatever hashes it is made of, provided the hash function has no
+collisions. This is proven of the verifiers themselves and not sampled;
+beyond eight, E1 and E3 rest on the property tests.
+
+<details><summary>2 tests</summary>
+
+`scripts/prove.sh`: `inclusion_is_sound_for_8`,
+`consistency_is_sound_for_8` and the sizes below
+
+</details>
+
+**E4. Numbers in prose are checked against numbers served,** in both
+German and English notation, at the precision shown, and by kind: a
+percentage is backed only by a ratio, an amount only by money in that
+currency. A round amount in a letter, `985,000 EUR`, is read as rounded to
+its zeros, with two digits always meant. The digits in a name the session
+was given are not a figure. The calculator and the reader of documents
+round nothing.\*
+
+<details><summary>9 tests</summary>
+
+`seal`: `claims_are_read_in_both_number_cultures`,
+`a_figure_is_backed_only_by_a_fact_of_its_kind`, `brackets_may_mean_minus`,
+`a_round_amount_in_a_letter_is_read_as_rounded`,
+`the_digits_in_a_name_are_not_a_figure`,
+`a_zero_in_front_hides_no_figure`,
+`a_share_may_be_rounded_from_the_share_that_was_shown`,
+`spaces_may_set_thousands_apart_in_a_letter_and_never_in_a_document`,
+`one_million_is_written_without_its_plural` · `sim`
+
+</details>
+
+**E4a. The gateway does arithmetic only on figures it served.**\*
+
+<details><summary>1 test</summary>
+
+`wire`: `the_gateway_does_the_arithmetic_and_only_on_what_it_served` · `sim`
+
+</details>
+
+**E4b. Every figure an answer shows is one a letter may quote,** the limits
+and the shares over them included.
+
+<details><summary>1 test</summary>
+
+`wire`: `every_figure_an_answer_shows_is_one_a_letter_may_quote`
+
+</details>
+
+**E5. A notary cannot show two histories to a witness.** A witness
+countersigns a head only when it extends the last one it accepted; a fork
+yields two signed heads that convict the notary, and neither a rollback
+nor a stranger's log is countersigned.
+
+<details><summary>4 tests</summary>
+
+`seal`: `a_witness_countersigns_a_log_that_only_grows`,
+`a_notary_with_two_histories_is_convicted_by_its_own_signatures`,
+`a_witness_refuses_rollbacks_and_strangers`,
+`honest_growth_is_always_countersigned`
+
+</details>
+
+**E6. A log is one history across restarts.** A restarted gateway audits
+its archive and extends it; what a crash left after the last signed head
+is dropped, and nothing before it is forgiven. One flipped bit anywhere
+in the file, its last entry included, stops the restart.
+
+<details><summary>4 tests</summary>
+
+`seal`: `a_restarted_log_carries_on_where_the_archive_ends`,
+`a_log_does_not_resume_someone_elses_archive_or_a_damaged_one`,
+`a_torn_tail_is_cut_back_to_the_last_promise`,
+`no_flipped_bit_in_an_archive_is_taken_for_a_crash`
+
+</details>
+
+**E6a. A signature need not be checked twice, a byte is always checked.**
+The log records its own digest now and then. A restart that finds the
+bytes up to there unchanged does not go over their signatures again; it
+still hashes every one of them, and audits what follows in full. When
+anything does not add up, everything is audited. `verify-log`, a witness
+and `follow` take nobody's word and check every signature.
+
+<details><summary>5 tests</summary>
+
+`seal`: `a_vouched_archive_gives_the_log_a_full_audit_gives`,
+`no_flipped_bit_in_a_vouched_archive_is_missed`,
+`what_counts_is_that_the_bytes_are_the_ones_vouched_for`,
+`an_auditor_does_not_take_the_notarys_word` · `sim`:
+`a_long_log_records_its_own_digest_and_still_shows_any_damage`
+
+</details>
+
+**E7. Refusals are on the record.** A refused call is logged and signed
+like an answer, under a key no other refusal shares.
+
+<details><summary>1 test</summary>
+
+`wire`: `a_refusal_is_on_the_record_and_a_restart_keeps_it`
+
+</details>
+
+**E7a. The record says who was told what.** Before each answer stands an
+entry naming the agent, the client, the tool, the question in full and
+the time, under the same signed head; a refusal names the same.
+`laicai read-log` prints them side by side once the log has audited.
+
+<details><summary>2 tests</summary>
+
+`laicai`: `the_archive_says_who_asked_what_and_what_they_were_told` ·
+`sim`: `the_record_says_who_asked_a_vendor_what`
+
+</details>
+
+**E8. Every attack in the threat model is mounted, and stopped.**
+`laicai attacks` runs the board; a gate proves the board can fail.
+
+<details><summary>3 tests</summary>
+
+`sim`: `every_attack_on_the_board_is_stopped`,
+`arbitrary_bytes_are_answered_or_ignored`,
+`arbitrary_requests_are_answered_in_protocol`
+
+</details>
+
+**E8a. Bytes from outside are refused and never fatal.** Whatever reads
+what a stranger, a bank, a vendor or a disk hands over takes any bytes at
+all without a panic, and in a time that grows with their length and not its
+square.
+
+<details><summary>2 tests</summary>
+
+`sim`: `every_reader_takes_its_own_samples_and_everybody_elses`,
+`no_reader_is_slowed_down_by_repetition` · `scripts/fuzz.sh`
+
+</details>
+
+## Rechecking
+
+These hold for anyone's figure, laicai's or not, and are kept by a crate
+that reads none of laicai's own records.
+
+**R1. A net asset value is confirmed only if it is what the signed
+documents come to,** to the minor unit, and so is every other figure the
+claim makes. A holding without a price or a balance without a rate is a
+refusal, never a smaller sum.
+
+<details><summary>5 tests</summary>
+
+`proof`: `a_true_claim_is_confirmed_with_the_names_it_rests_on`,
+`a_claim_off_by_a_cent_is_shown_beside_the_right_figure`,
+`a_position_claimed_or_left_out_is_a_difference`,
+`a_holding_without_a_price_or_a_rate_is_never_left_out` · `laicai`:
+`what_the_gateway_says_a_family_is_worth_is_what_its_banks_signed`
+
+</details>
+
+**R2. An account left out is noticed.** The client signs the list of their
+accounts; one without a statement, or a statement without one, is a
+refusal even when the claimed figure agrees with the rest.
+
+<details><summary>3 tests</summary>
+
+`proof`: `a_bank_left_out_is_missed_even_when_the_claim_agrees_with_the_rest`,
+`a_statement_nobody_registered_or_given_twice_is_refused`,
+`without_one_register_of_this_client_nothing_is_confirmed`
+
+</details>
+
+**R3. A document counts only from whom the auditor accepts it.** Its key
+must be in the auditor's own file, for that kind of document and, for a
+register or a statement, under the name it speaks for; and it must be for
+the claim's day.
+
+<details><summary>3 tests</summary>
+
+`proof`: `a_good_signature_by_the_wrong_party_is_refused`,
+`a_document_altered_after_signing_is_refused`,
+`a_document_for_another_day_is_refused`
+
+</details>
+
+**R4. Two programs give one verdict.** The Rust and the JavaScript recheck
+agree on every single-field change, omission and repetition in the example
+pack, and to the cent on portfolios made up at random. A text that could
+be read two ways is read by neither.
+
+<details><summary>1 test</summary>
+
+`proof`: `what_could_be_read_two_ways_is_not_read` ·
+`site/test/recheck.test.mjs`
+
+</details>
+
+**R5. A verdict is on everything that was asked, and looks like one only
+if it is.** An argument the command does not use is an error, and text out
+of a pack is cut short and cannot move the cursor, or be padded to the
+start of a line.
+
+<details><summary>4 tests</summary>
+
+`laicai`: `a_verdict_is_never_on_less_than_was_asked` · `proof`:
+`a_refusal_cannot_draw_on_the_auditors_terminal`,
+`padding_cannot_put_words_at_the_start_of_a_line`,
+`a_claim_full_of_inventions_does_not_scroll_the_refusal_away`
+
+</details>

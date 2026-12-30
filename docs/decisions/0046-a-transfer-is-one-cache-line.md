@@ -37,7 +37,7 @@ were copied each time they outgrew their room.
 The history is all there. `Book::transfer`, `postings` and the others put
 the whole struct together again and hand it over by value.
 `every_field_of_a_transfer_comes_back` holds that under
-[D10](../INVARIANTS.md), and files on disk are the same to the byte.
+[D10](../invariants/books.md), and files on disk are the same to the byte.
 
 The first version kept a copy of the whole transfer beside the row of any
 that did not fit. A reviewer saw that this is every reservation the gate

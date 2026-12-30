@@ -22,7 +22,7 @@ holdings are worth, however awkward the split.
 
 That is a promise with a test, and a property test at that:
 a holding cut among banks any way at all loses no cent
-([A6](../INVARIANTS.md)).
+([A6](../invariants/holdings.md)).
 
 A booking names its bank too. A dividend paid in Hamburg lands in
 Hamburg's cash, and a capital call paid from Zürich leaves Zürich's.

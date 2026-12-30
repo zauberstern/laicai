@@ -29,4 +29,4 @@ nobody tried, a claim nobody ran.
 5. **Open the pull request** with the template. "How you know it works"
    holds the command from step 1 and what it printed, and says what was
    not checked. If the change makes a sentence in the README, CHANGELOG or
-   `docs/INVARIANTS.md` untrue, that sentence changes here too.
+   `docs/invariants/` untrue, that sentence changes here too.

@@ -116,7 +116,7 @@ a bank may *receive* does the same.
 - A house file without keys has unsigned orders. Whoever can write to that
   house's input can pay from any account in it, as with `laicai market`. With
   a key for the house and for every party, it does only what is
-  [signed](../RUNNING.md#signed-orders).
+  [signed](../running/clearing.md#signed-orders).
 - A signature says that a party's key gave the order. Who holds that key, and
   what happens when it is stolen, is not something a house can see.
 - Whether a payment is final in law, and whether a close-out stands against
