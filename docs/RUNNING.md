@@ -182,8 +182,8 @@ the first. The agent is not told, and
 it is better not to tell it: it talks to the client.
 
 Two more things stand there. `paid_before` lists payments of the same amount
-to the same payee within thirty days of this one, booked or still waiting: a
-reminder of a call looks much like another call. And if a payment goes to an
+to the same holding about the time of this one, booked or still waiting, whichever
+account they went to: a reminder of a call looks much like another call. And if a payment goes to an
 account the office watches, or can be made of money that came from one, that
 is shown, with the most of it that can have come from there. The accounts are
 listed in the office file:
@@ -322,8 +322,8 @@ Three more questions can be asked of the same file:
   debts of the example take four. Up to twenty parties that is the fewest
   there can be. Beyond, the answer says how few there might be.
 - `--if-fails 1 --cash 2=500.00` says who could not pay any more if party 1
-  paid nothing, and what is lost altogether. Give the cash you know of:
-  whoever is not mentioned is taken to have none.
+  paid nothing, and what is lost altogether. Everybody is taken
+  to have just enough to pay as long as all others pay, and `--cash` on top.
 
 The last two move nothing.
 
@@ -629,8 +629,8 @@ laicai pair --statement examples/statement.csv --book examples/book.csv
 All lines are weighed together, by how many days apart they are and which words
 they share. That matters where the same amount comes every month: taking the
 nearest line first starts a chain of wrong pairs. Each pair says whether it is
-`sure`, which means that no other pairing would be as good. The rest is for a
-person. One line of the bank's that is several of the book's is found too, if
+`sure`: there is no other way to pair as many lines without it, or the two share
+words as no other two do. The rest is for a person. One line of the bank's that is several of the book's is found too, if
 only one set of lines adds up to it.
 
 ## Which account pays which bill

@@ -299,7 +299,7 @@ milliseconds, where it once waited 306 ([how](docs/BENCHMARKS.md#a-crowd-at-the-
 
 **Where did this money come from?** An account that received money from a
 swindler had other money too. `laicai trace` gives the least and the most that
-can have been passed on, with a proof of both, and what follows by the courts'
+can have been passed on, with the payments that show why it is no more, and what follows by the courts'
 rule of first in, first out. Among the 463,957 stablecoin payments of a day, a question
 takes a third of a second ([how](docs/BENCHMARKS.md#following-money)).
 

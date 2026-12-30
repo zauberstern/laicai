@@ -24,8 +24,11 @@ answer, and refuse to answer if the check fails.
 sent is, in `trace`, the payments the money cannot get past, and in `fund` the
 bills that nobody can pay and all that can reach them.
 
-**"Sure" has one meaning.** `pair` calls a pair sure if every best pairing has it.
-That is read from what is left of the network, and is no estimate.
+**"Sure" has a meaning.** `pair` calls a pair sure if every way to pair as many
+lines has it, whatever their days and words, which is read from what is left of
+the network. Or if the two share words that no other line either could be shares
+as many of. That one pairing is cheapest is not enough: the costs are ours, and a
+day's distance proves nothing.
 
 **What nobody knows counts against the answer's comfort.** For a reviewer, the
 most that can have come from a watched account is never smaller than the truth.

@@ -137,7 +137,7 @@ def draw(path, median, asks, where, best):
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 {bottom + 40:.0f}" font-family="\'Source Serif 4\', \'Iowan Old Style\', Georgia, serif" role="img" aria-label="{title}. {"; ".join(said)}.">',
         f'<rect width="720" height="{bottom + 40:.0f}" rx="6" fill="{PAPER}"/>',
         f'<text x="24" y="32" font-size="18" font-weight="600" fill="{INK}">{title}</text>',
-        f'<circle cx="30" cy="51" r="5" fill="{OURS}"/><text x="42" y="55" font-size="12.5" fill="{MUTED}">the order book alone, against the fastest of nine: {against["matching"]}</text>',
+        f'<circle cx="30" cy="51" r="5" fill="{OURS}"/><text x="42" y="55" font-size="12.5" fill="{MUTED}">the order book alone, against the fastest of seven: {against["matching"]}</text>',
         f'<circle cx="30" cy="69" r="5" fill="{DEEP}"/><text x="42" y="73" font-size="12.5" fill="{MUTED}">matching and settling every trade, against {against["settled"]}</text>',
     ]
     for tick in (0.5, 1, 2, 3):

@@ -106,8 +106,8 @@ seen. The watch list is the office's own: laicai fetches none.
 
 **The same call twice.** A reminder, or a copy of an old call with a new
 date, asks for money that has been paid. Whoever approves a call is shown every
-payment of the same amount to the same payee within thirty days, booked or
-waiting. A copy with another amount is held to the notice and to what was
+payment of the same amount to the same holding about that time, booked or
+waiting, also if this notice names another account or the agent another day. A copy with another amount is held to the notice and to what was
 promised to the fund, and nothing else.
 
 **Rewriting history.** Every head commits to everything before it; any

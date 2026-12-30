@@ -219,7 +219,9 @@ fn one_source_through_both_banks_to_one_account_is_a_spread() {
     run.propose(1, 2);
     assert_eq!(run.shapes(), ["spread"]);
 
-    // What a stranger is paid says nothing of what the holding is paid.
+    // What a stranger is paid says nothing of what the holding is paid,
+    // though a call that was paid may have been made again with another
+    // account in it.
     let lines = json!([
         received("2026-04-20", 1, "9000.00", "Kunde A"),
         received("2026-04-20", 2, "9000.00", "Kunde A"),
@@ -227,7 +229,9 @@ fn one_source_through_both_banks_to_one_account_is_a_spread() {
     ]);
     let mut run = Run::with(&lines, STRANGER);
     run.propose(1, 2);
-    assert_eq!(run.completes(), Value::Null);
+    assert_eq!(run.shapes(), [""; 0]);
+    let before = &run.completes()["paid_before"]["payments"];
+    assert_eq!(before[0]["date"], "2026-04-22");
 }
 
 #[test]
@@ -1590,9 +1594,16 @@ fn one_call_proposed_twice_is_shown_beside_each_of_the_two() {
 
 #[test]
 fn a_payment_is_not_the_same_a_month_later_and_a_fee_never_is() {
-    // The call is to be paid on 15 May: 30 days before is 15 April.
-    for (day, seen) in [("2026-04-15", true), ("2026-04-14", false)] {
-        let mut run = Run::with(&json!([paid(day, 1, "9000.00", ON_FILE)]), ON_FILE);
+    // The call is to be paid on 15 May: 30 days before is 15 April, and 30
+    // days after is 14 June. The statements go on for longer.
+    let days = [("04-14", false), ("04-15", true), ("06-14", true), ("06-15", false)];
+    for (day, seen) in days {
+        let day = format!("2026-{day}");
+        let lines = [
+            paid(&day, 1, "9000.00", ON_FILE),
+            paid("2026-07-20", 1, "1.00", "Kunde B"),
+        ];
+        let mut run = Run::with(&json!(lines), ON_FILE);
         run.propose(1, 1);
         assert_eq!(run.completes()["paid_before"].is_object(), seen, "{day}");
     }
@@ -1600,4 +1611,49 @@ fn a_payment_is_not_the_same_a_month_later_and_a_fee_never_is() {
     run.propose_fee(1, 1, "50.00");
     run.propose_fee(2, 1, "50.00");
     assert_eq!(run.completes(), Value::Null);
+}
+
+#[test]
+fn a_call_is_known_again_without_its_notice_and_with_another_account() {
+    // By the queue, whichever of the two has the notice, and also where the
+    // two notices would name different accounts.
+    for (first, second) in [(true, false), (false, true)] {
+        let mut run = Run::with(&json!([]), STRANGER);
+        run.propose_on(1, 1, first);
+        run.propose_on(2, 2, second);
+        for shown in run.gateway.show(ADLER, "ben") {
+            let payments = &shown["completes"]["paid_before"]["payments"];
+            assert_eq!(payments.as_array().map(Vec::len), Some(1), "{shown}");
+        }
+    }
+    // And in a statement that has the holding's name and no account.
+    for (said, seen) in [
+        ("SEPA KIEFERNWEG BUYOUT FONDS III", true),
+        ("Kiefernweg Gartenbau", false),
+    ] {
+        let mut run = Run::with(&json!([paid("2026-04-20", 1, "9000.00", said)]), ON_FILE);
+        run.propose(1, 1);
+        assert_eq!(run.completes()["paid_before"].is_object(), seen, "{said}");
+    }
+}
+
+#[test]
+fn a_day_the_agent_made_up_hides_no_earlier_payment() {
+    let lines = json!([paid("2026-04-20", 1, "9000.00", ON_FILE)]);
+    let mut run = Run::with(&lines, ON_FILE);
+    let call = |id: u64, effective: &str| {
+        json!({ "id": id, "custodian": 1, "reading": {
+            "kind": "capital_call", "fund": 40, "amount": "9000.00", "currency": "EUR",
+            "effective": effective } })
+    };
+    for (id, effective) in [(1, "2026-12-15"), (2, "2025-01-15")] {
+        let told = run.ask(Tool::ProposeBooking, &call(id, effective));
+        assert_eq!(told["status"], "reserved", "{told}");
+    }
+    // Both have the payment, and each has the other.
+    for shown in run.gateway.show(ADLER, "ben") {
+        let payments = &shown["completes"]["paid_before"]["payments"];
+        assert_eq!(payments.as_array().map(Vec::len), Some(2), "{shown}");
+        assert_eq!(payments[0]["date"], "2026-04-20");
+    }
 }

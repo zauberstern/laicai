@@ -322,11 +322,12 @@ before the last one is refused.
 **P9. A reviewer is told when a payment touches an account the office
 watches, and an agent is not.** The office file may list accounts that a
 court froze or a bank warned of. If a call or a fee that waits would go to
-one, or money from one came in before it, the reviewers are shown which, and
+one, or can be made of money that came from one, the reviewers are shown which, and
 the most of this payment that can have come from there. That figure is no
 smaller than the truth: whatever is not known, such as the hour of a line or
 which of two others paid it, is taken so that it is larger. Money that came
-in another currency is named without a figure.
+in another currency is named with its sum, and not how much of this
+payment it can be.
 `sim`: `a_reviewer_sees_how_much_can_have_come_from_a_watched_account`,
 `money_that_was_spent_cannot_have_come_from_a_watched_account`,
 `a_payment_to_a_watched_account_is_pointed_out`,
@@ -348,12 +349,17 @@ nothing, and nothing is made of that.
 **P11. A call that may have been paid already says so to whoever approves
 it.** The reviewers are shown every payment of the same amount to the same
 payee within thirty days of the day this one is due, whether a statement has
-it, the queue paid it or it waits as well. The approval has to say that they
-looked. A payment of another amount, or whose payee the books cannot tell to
-be the same, is not shown, and neither is a fee: the same fee every month is
-what a fee is.
+it, the queue paid it or it waits as well. When it is due is the agent's word,
+so whatever the statements have in their last thirty days is shown too. The
+payee is the same if it is the same holding, by the call, by its account or by
+its name in the statement, also when this notice names another account. The
+approval has to say that they looked. A payment of another amount, or whose
+payee the books cannot tell to be the same, is not shown, and neither is a
+fee: the same fee every month is what a fee is.
 `sim`: `a_reviewer_sees_that_the_same_amount_went_to_the_same_payee_before`,
 `one_call_proposed_twice_is_shown_beside_each_of_the_two`,
+`a_call_is_known_again_without_its_notice_and_with_another_account`,
+`a_day_the_agent_made_up_hides_no_earlier_payment`,
 `a_payment_is_not_the_same_a_month_later_and_a_fee_never_is`
 
 ## Isolation
@@ -909,8 +915,10 @@ a group or a go-between is what the definition says and nothing vaguer.
 `a_pattern_from_a_file_is_found_where_it_is_completed`
 
 **A12. A statement is paired with a book as well as it can be, and a pair is
-called sure only if every best pairing has it.** All lines are weighed
-together, and no pairing costs less than the one given. One line is given as
+called sure only if it rests on no guess.** All lines are weighed
+together, and no pairing costs less than the one given. A pair is sure if every
+way to pair as many lines has it, whatever the days and words, or if the two
+have words in common that no other line either could be has as many of. One line is given as
 several only if one set of lines adds up to it.
 `lens`: `no_pairing_costs_less_and_a_sure_pair_is_in_every_best`,
 `a_split_is_the_only_one_or_it_is_not_given`,
@@ -1404,8 +1412,8 @@ seeds.
 `what_a_wrapper_started_ends_with_it`,
 `a_server_that_cannot_be_ended_is_not_started_for_ever`
 
-**V9. A server with `bytes_a_day` is sent no more than that in a day
-without a person having read it.** What a person let go does not count. The
+**V9. A server with `bytes_a_day` is sent no more than that in a day for
+one client without a person having read it.** What a person let go does not count. The
 count is taken from the signed log and outlives a restart.
 `sim`: `a_client_s_words_reach_a_vendor_only_so_fast_before_a_person_reads_them`,
 `whatever_the_order_no_day_sends_more_than_its_bytes_unread`
@@ -1843,8 +1851,8 @@ it the answer says how few there might be.
 `what_is_open_is_settled_in_few_payments_and_a_failure_is_followed`,
 `more_than_one_payment_can_be_of_is_not_called_settled`
 
-**C11. Whoever is said to fail with somebody else does.** Given who cannot pay
-and what everybody has beside their debts, each party named as failing
+**C11. Whoever is said to fail with somebody else does.** Given who cannot pay,
+what everybody has on top of just enough to pay while all others do, each party named as failing
 cannot pay in full whatever the others do. Where rounding hides whether more
 do, the answer says that more may. It moves nothing in the book.
 `gate`: `whoever_is_said_to_fail_does_and_nobody_else`,

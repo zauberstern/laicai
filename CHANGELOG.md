@@ -38,7 +38,7 @@ Eleven books on graphs, payments and speed were held against laicai.
 
 **The server**
 
-- `bytes_a_day` for a vendor's server: what goes beyond waits for a person.
+- `bytes_a_day` for a vendor's server, for each client: what goes beyond waits for a person.
 - `laicai load --per-second` measures from when a call was due, with an
   interval for each quantile.
 

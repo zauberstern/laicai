@@ -1689,7 +1689,7 @@ of the two other Rust books over a record, and ahead on every day and
 session of the 197 that either of them finished, on flows as unlike as
 a market maker's cancellations and an election night's takers. lobster
 did not finish 24 of them at all. (Those two were the only rivals then. [Since raced
-against seven more](#seventy-five-sessions-nobody-had-raced), it leads the next by
+against five more](#seventy-five-sessions-nobody-had-raced), it leads the next by
 much less.)
 
 The settled market is a narrower one, and it is the same on every
@@ -2805,7 +2805,8 @@ builds gave the same bytes.
 | any two | 0.47 s | 0.33 s | 1.4 | 1.4 to 1.8 |
 
 The whole program is timed, and most of what is left is reading the file. On
-the day it was tuned on, the slowest question went from 21.3 s to 0.73 s.
+the day it was tuned on, the slowest question went from 21.3 s to 0.73 s, timed
+once.
 ([`scripts/race/trace.py`](../scripts/race/trace.py),
 [rounds](bench/race-trace.jsonl))
 

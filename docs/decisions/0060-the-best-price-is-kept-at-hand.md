@@ -35,9 +35,24 @@ code, made that 5% slower too. The other fields had moved in memory.
 
 ## What came of it
 
-On a day of micro gold that no one had looked at, the order book alone does 38% more
-orders a second, and the whole market with its ledger 2.4% (at least 2.0%, says
-the judge). On markets with many instruments the order book alone gains a tenth.
+Ten of the sessions that were raced later, one of each kind, the order book of
+the commit before and the one after, in turn, the median of six rounds:
+
+| | times as fast as before |
+|---|---:|
+| S&P, micro Nasdaq, gold and micro gold futures | 1.34, 1.27, 1.24, 1.34 |
+| Kalshi, every change at every price | 1.18 |
+| Polymarket, two days of fills | 1.73, 2.38 |
+| Hyperliquid's fills: perpetuals, stocks, outcomes | 2.22, 2.64, 1.86 |
+
+An order that trades gains most, and in a record of fills every one does. Part
+of it is that the caller hands in the place where the trades are written, and
+none is made anew for each order.
+
+The whole market with its ledger gains 2.4% on a day of micro gold (at least
+2.0%, says the judge): most of its time is the ledger's. In the made-up market
+where one instrument has most of the orders it is still 2.4% slower than
+before, which the judge allows.
 
 **Set aside:** all prices of a side in one array with their places noted. A
 tenth faster still on futures, and slower on Polymarket and Hyperliquid, where

@@ -109,6 +109,9 @@ struct Booked {
     unsure: bool,
     /// Who the statement says is at the other end, in its own words.
     said: Option<String>,
+    /// The holding that called it, whatever account it was paid to, if it
+    /// came through the queue.
+    fund: Option<InstrumentId>,
     /// The line or the call it comes from. One that names several others is
     /// a payment with each of them here, and only one was made.
     line: u64,
@@ -279,7 +282,15 @@ impl Gateway {
         let asked = asked.into_iter().flatten().filter_map(Value::as_str);
         let asked: BTreeSet<String> = asked.map(plain).collect();
         let watched = watch::look(&list, &mut past.cash, (&payees, &asked), money);
-        let again = past.paid_before(proposal.id, &payees, money, &proposal.reading);
+        let again = match &proposal.reading {
+            Event::CapitalCall {
+                fund, effective, ..
+            } => {
+                let same = SamePayee::of(&self.world, &ends, *fund, &payees);
+                past.paid_before(proposal.id, &same, money, (days(*effective), begin))
+            }
+            _ => Vec::new(),
+        };
         let anything = !shapes.is_empty() || !whole || watched.is_some() || !again.is_empty();
         let completes = anything.then(|| {
             let mut found = json!({ "shapes": shapes, "all_payments_read": whole });
@@ -290,7 +301,7 @@ impl Gateway {
                 let more = again.len().saturating_sub(LISTED);
                 let listed = again[more..].iter().map(|p| self.row(cell, p));
                 found["paid_before"] = json!({
-                    "says": "the same amount went to the same payee, or waits to, within 30 days of this",
+                    "says": "the same amount went to the same payee before, or waits to",
                     "payments": listed.collect::<Vec<_>>(),
                 });
                 if more > 0 {
@@ -317,7 +328,10 @@ impl Gateway {
                 continue;
             };
             let proposal = reserved.proposal();
-            let Event::CapitalCall { effective, .. } = &proposal.reading else {
+            let Event::CapitalCall {
+                fund, effective, ..
+            } = &proposal.reading
+            else {
                 continue;
             };
             let Some((amount, payees)) = ends.payees(&proposal.reading, &w.brief) else {
@@ -336,6 +350,7 @@ impl Gateway {
                     amount,
                     unsure: false,
                     said: None,
+                    fund: Some(ends.one_holding(*fund)),
                     line,
                 }));
             }
@@ -432,6 +447,7 @@ impl Gateway {
                     to,
                     unsure,
                     said: said.clone(),
+                    fund: self.called_by(posting, paid, &ends),
                     line,
                 });
             }
@@ -482,6 +498,12 @@ impl Gateway {
             }
             _ => Other::Nobody,
         }
+    }
+
+    /// The holding a payment was made for, if the book says so.
+    fn called_by(&self, posting: &Posting, paid: bool, ends: &Ends) -> Option<InstrumentId> {
+        let account = self.book().account(posting.credit).filter(|_| paid)?;
+        (account.code == code::PAID_IN).then(|| ends.one_holding(chart::sub_of(posting.credit)))
     }
 
     /// A shape as a reviewer reads it.
@@ -558,30 +580,78 @@ impl Gateway {
 }
 
 impl Past {
-    /// What went to one of `payees` already, or waits to, and may be the
-    /// payment that `reading` asks for: the same amount, not more than
-    /// [`DAYS`] days before or after it. A reminder of a call that was paid
-    /// looks like another call. Fees have no payee and are left out: the
-    /// same fee every month is what a fee is.
+    /// What went to the payee of a call already, or waits to, and may be
+    /// this call: the same amount, not more than [`DAYS`] days from the day
+    /// it is `due`. A reminder of a call that was paid looks like another
+    /// call.
+    ///
+    /// When it is due is the proposer's word, and so it is for what else came
+    /// through the queue. So whatever is in the window that begins at `begin`,
+    /// by the statements' days, is shown as well.
     fn paid_before(
         &self,
         id: u64,
-        payees: &BTreeSet<End>,
+        payee: &SamePayee,
         money: Money,
-        reading: &Event,
+        (due, begin): (u64, u64),
     ) -> Vec<&Booked> {
-        let Event::CapitalCall { effective, .. } = reading else {
-            return Vec::new();
-        };
-        let day = days(*effective);
         let mut found: Vec<&Booked> = (self.payments.iter())
-            .filter(|p| matches!(p.from, End::Client(_)) && payees.contains(&p.to))
             .filter(|p| p.amount == money && p.waits != Some(id))
-            .filter(|p| days(p.date).abs_diff(day) <= DAYS)
+            .filter(|p| matches!(p.from, End::Client(_)) && payee.is_of(p))
+            .filter(|p| {
+                let day = days(p.date);
+                day.abs_diff(due) <= DAYS || day.max(self.learned(p)) >= begin
+            })
             .collect();
         // A line that names several accounts was one payment.
         found.dedup_by_key(|p| p.line);
         found
+    }
+
+    /// The latest day the statements had when the book learned of a payment
+    /// that no statement has.
+    fn learned(&self, payment: &Booked) -> u64 {
+        if payment.stated {
+            return 0;
+        }
+        let known = |&(_, known): &(u64, u64)| known < payment.known;
+        let lines = &self.lines[..self.lines.partition_point(known)];
+        lines.iter().map(|(day, _)| *day).max().unwrap_or(u64::MAX)
+    }
+}
+
+/// Whom a call would pay, in all the ways the books may have them.
+struct SamePayee<'a> {
+    /// The accounts its notice asks to be paid to.
+    ends: &'a BTreeSet<End>,
+    /// The holding that calls. A second notice with another account is
+    /// from the same one.
+    fund: InstrumentId,
+    /// The words of its name: statements often have nothing else.
+    name: Vec<String>,
+}
+
+impl SamePayee<'_> {
+    fn of<'a>(
+        world: &World,
+        ends: &Ends,
+        fund: InstrumentId,
+        payees: &'a BTreeSet<End>,
+    ) -> SamePayee<'a> {
+        let name = world.private.get(&fund).map(|holding| spelled(&holding.name));
+        SamePayee {
+            ends: payees,
+            fund: ends.one_holding(fund),
+            name: name.unwrap_or_default(),
+        }
+    }
+
+    fn is_of(&self, payment: &Booked) -> bool {
+        let said = payment.said.as_ref();
+        self.ends.contains(&payment.to)
+            || payment.to == End::Holding(self.fund)
+            || payment.fund == Some(self.fund)
+            || said.is_some_and(|said| names(&spelled(said), &self.name))
     }
 }
 

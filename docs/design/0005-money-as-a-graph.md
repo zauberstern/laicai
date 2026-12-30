@@ -96,7 +96,7 @@ near side are the bills that nobody can pay.
 **Statements and bills**
 
 7. **`pair`: a statement against the book, all lines weighed together.** A
-   pair is called sure only if every best pairing has it.
+   pair is called sure only if it rests on no guess.
 8. **One line that is several,** given only if one set of lines adds up to it.
 9. **The account holder's name** on a notice beside the name on file, as
    European banks now compare them.
@@ -122,7 +122,7 @@ near side are the bills that nobody can pay.
 
 18. **Load figures one can lean on:** calls that come when they are due
     whether or not the last was answered, and an interval for each quantile.
-19. **`bytes_a_day`:** how much a vendor's server is sent before a person has
+19. **`bytes_a_day`:** how much a vendor's server is sent for one client before a person has
     read it.
 20. **Tracing made quick:** it looks only where money can flow.
 
@@ -162,12 +162,12 @@ to plan it and a walk to do it.
 - Groups and go-betweens describe a network and accuse nobody. On payments
   whose launderers are known they find them no better than counting partners
   does.
-- A sure pair is one that every best pairing has, by the costs `pair` gives a
-  day's distance and a word in common. If a bank writes a wrong amount, a
+- A sure pair is one that no other pairing of as many lines goes without, or that
+  has words in common as no other two have. If a bank writes a wrong amount, a
   sure pair can be wrong.
 - `fund` believes the balances and days it is told.
-- Who fails with whom is worked out from debts in this circle and the money
-  each party is said to have. What they owe elsewhere it cannot know.
+- Who fails with whom is worked out from debts in this circle and just enough money
+  for each party to pay while the others do, and what is given on top. What they owe elsewhere it cannot know.
 - The twenty-first change sees what the client's own books have. A call paid
   by somebody else is not there.
 

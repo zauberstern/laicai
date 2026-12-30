@@ -1,6 +1,6 @@
 # The market against other matching engines
 
-Real orders through laicai's market and through ten other
+Real orders through laicai's market and through eight other
 engines, with every engine held to the same trades. The results and what
 they do and do not show are in `docs/BENCHMARKS.md`.
 
@@ -129,9 +129,9 @@ everywhere whatever is not one maker and one taker.
     python3 run.py days/*.ops --out wide.jsonl --rounds 5
     python3 across.py wide.jsonl
 
-The engines that are not Rust crates are fetched and built by
-`others/build.sh`, each at a fixed commit, with the few lines that feed it
-the file beside it:
+matchcore is a Rust crate like lobster and orderbook-rs. The other four are
+fetched and built by `others/build.sh`, each at a fixed commit, with the few
+lines that feed it the file beside it:
 
 | | version | licence |
 |---|---|---|
@@ -150,7 +150,7 @@ made, `philipperemy` has no licence, `openexch/match` is a cluster and not an
 order book, and a few more are exercises that nobody keeps up.
 
 `src/bin/race.rs` is the one client of the Rust engines: laicai's order
-book alone, laicai's market with every trade settled in a book, `lobster`
+book alone, laicai's market with every trade settled in a book, `matchcore`, `lobster`
 0.7.0 and `orderbook-rs` 0.16.1. `exchange-core/Race.java` is the same
 for `exchange-core` 0.5.3, which needs Java 11, and `exchange-core-0.6/Race.java`
 for 0.6.0 of December 2026, which needs Java 25 and has a second pipeline,

@@ -184,7 +184,7 @@ from it is implemented.
 time of a batch was split into its parts before anything was optimised, and
 the part that had been suspected, the disk, was not the one.
 Its checklist for benchmarks brought `laicai load --per-second`, intervals for
-each quantile, and seven more rivals for the order book.
+each quantile, and five more rivals for the order book.
 Left: we have not yet published a profile (flame graph) of the call path.
 
 **Eleven books on graphs, payments and speed**, held against laicai in December
