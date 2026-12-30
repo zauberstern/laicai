@@ -199,4 +199,3 @@ impl From<store::StoreError> for PagesError {
         PagesError::Store(e)
     }
 }
-
