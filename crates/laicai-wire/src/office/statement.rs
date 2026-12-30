@@ -8,7 +8,10 @@ use laicai_core::{AccountId, CellId, Currency, CustodianId, Money, TransferId};
 use laicai_gate::chart;
 use serde_json::Value;
 
-use super::{Opening, Part, Read, wrong};
+use super::{
+    client::Opening,
+    part::{Part, Read, wrong},
+};
 use crate::world::{Annotation, Document, World};
 
 /// Books the client's `transactions` in the order the file gives them, so

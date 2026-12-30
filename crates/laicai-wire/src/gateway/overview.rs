@@ -7,7 +7,7 @@ use laicai_flow::Tool;
 use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
-use super::{Gateway, Refusal, amount};
+use super::{Gateway, Refusal, say::amount};
 
 /// Issuers shown on the first screen.
 const TOP: u64 = 5;

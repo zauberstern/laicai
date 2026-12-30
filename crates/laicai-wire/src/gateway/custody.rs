@@ -10,7 +10,10 @@ use laicai_gate::chart;
 use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
-use super::{Gateway, Refusal, amount, arg_u64, percent};
+use super::{
+    Gateway, Refusal,
+    say::{amount, arg_u64, percent},
+};
 
 /// The most lines of a statement `reconcile` reads in one call.
 const MAX_LINES: usize = 5_000;
@@ -86,7 +89,7 @@ impl Gateway {
             None | Some(Value::Null) => None,
             Some(_) => Some(self.custodian(args)?),
         };
-        let (top, skip) = super::page(args, if only.is_some() { 25 } else { 5 })?;
+        let (top, skip) = super::say::page(args, if only.is_some() { 25 } else { 5 })?;
         let base = self.base();
         let mut by_keeper: BTreeMap<CustodianId, Kept> = BTreeMap::new();
         for ((keeper, currency), balance) in self.cash_kept() {
@@ -197,7 +200,7 @@ impl Gateway {
         self.session.dates.insert(file.date);
         Ok(json!({
             "custodian": keeper.0, "name": self.keeper(keeper),
-            "kind": file.kind.name(), "dated": super::date(file.date),
+            "kind": file.kind.name(), "dated": super::say::date(file.date),
             "agreed": agreed, "clean": breaks.is_empty(), "breaks": breaks,
             "as_of": self.book().clock(),
         }))

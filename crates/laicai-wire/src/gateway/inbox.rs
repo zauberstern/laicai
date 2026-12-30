@@ -24,15 +24,19 @@ use laicai_core::{
 use laicai_flow::Handle;
 use serde_json::{Value, json};
 
-use laicai_lens::Node;
-use laicai_lens::prices::Given;
+use laicai_lens::{Node, prices::Given};
 
-use super::{Gateway, Refusal, amount, date, parse_date};
-use crate::bank::{self, File, Kind, Movement};
-use crate::filings;
-use crate::office::refused_graph;
-use crate::prices;
-use crate::world::{Document, World};
+use super::{
+    Gateway, Refusal,
+    say::{amount, date, parse_date},
+};
+use crate::{
+    bank::{self, File, Kind, Movement},
+    filings,
+    office::refused_graph,
+    prices,
+    world::{Document, World},
+};
 
 /// How sure the reader is of a figure under its own tag.
 const TAGGED: u8 = 100;
@@ -100,8 +104,7 @@ impl Gateway {
     ///
     /// # Errors
     ///
-    /// See [`Self::receive`], [`Self::receive_prices`] and
-    /// [`Self::receive_filings`].
+    /// Says what is wrong with it. Nothing of such a file is taken in.
     pub fn take(&mut self, text: &str) -> Result<Taken, String> {
         if prices::begins(text) {
             self.receive_prices(text).map(Taken::Prices)
@@ -439,7 +442,7 @@ impl Gateway {
                     .cash
                     .iter()
                     .map(
-                        |m| json!({ "currency": m.currency().code(), "amount": super::amount(*m) }),
+                        |m| json!({ "currency": m.currency().code(), "amount": super::say::amount(*m) }),
                     )
                     .collect();
             }
@@ -713,7 +716,7 @@ fn handle_of(args: &Value) -> Result<Handle, Refusal> {
 
 /// The movement `args` asks for, if it asks for one.
 fn which<'a>(args: &Value, file: &'a File) -> Result<Option<&'a Option<Movement>>, Refusal> {
-    let Some(number) = super::arg_u64(args, "movement")? else {
+    let Some(number) = super::say::arg_u64(args, "movement")? else {
         return Ok(None);
     };
     usize::try_from(number)

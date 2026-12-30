@@ -15,12 +15,16 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use laicai_book::{Account, Book, Command, Ledger, PagedBook, Transfer, code};
 use laicai_core::{AccountId, CellId, CustodianId, Digest, Domain, TransferId};
 use laicai_flow::Actor;
-use laicai_gate::{self as gate, Proposal, Reserved, Route, chart};
+use laicai_gate as gate;
+use laicai_gate::{Proposal, Reserved, Route, chart};
 use laicai_seal::archive::{self, Frame};
 use serde_json::{Value, json};
 
-use super::inbox::Filings;
-use super::{Gateway, Held, Waiting};
+use super::{
+    Gateway,
+    inbox::Filings,
+    review::{Held, Waiting},
+};
 use crate::World;
 
 /// The kind of log entry a reservation leaves.
@@ -100,12 +104,12 @@ impl Gateway {
             // later under the same number starts with nobody.
             if memchr::memmem::find(payload, br#""event":"decision""#).is_some()
                 && let Ok(event) = serde_json::from_slice::<Value>(payload)
-                && let Some(cell) = ours(&event, super::DECISION)
+                && let Some(cell) = ours(&event, super::review::DECISION)
                 && let Some(id) = event["reservation"].as_u64()
             {
                 match (event["decision"].as_str(), event["by"].as_str()) {
-                    (Some(super::FIRST_OF_TWO), Some(by)) => {
-                        let first = super::First {
+                    (Some(super::review::FIRST_OF_TWO), Some(by)) => {
+                        let first = super::review::First {
                             by: by.to_owned(),
                             saw: event.get("completes").cloned(),
                         };

@@ -20,7 +20,10 @@ use laicai_core::{Currency, Money};
 use laicai_lens::trace::{Paid, Trace};
 use serde_json::{Value, json};
 
-use super::{End, Ends, amount, as_one_letter, plain, spelled};
+use super::{
+    amount,
+    who::{End, Ends, as_one_letter, plain, spelled},
+};
 use crate::World;
 
 /// How many days may be between the two ends of a transfer from one of the

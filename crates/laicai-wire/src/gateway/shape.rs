@@ -15,70 +15,42 @@
 //! to go to the same payee in the same amount: a reminder of a call reads
 //! like another call.
 
-use core::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::{Ledger, Posting, code};
-use laicai_core::{AccountId, CellId, Currency, CustodianId, InstrumentId, Money};
-use laicai_gate::{self as gate, Event, chart};
-use laicai_lens::shapes::{GATHERED_FROM, Payment, Rules, Shape, Shapes};
+use laicai_core::{AccountId, CellId, Currency, InstrumentId, Money};
+use laicai_gate as gate;
+use laicai_gate::{Event, chart};
+use laicai_lens::shapes::{GATHERED_FROM, Shape, Shapes};
 use serde_json::{Value, json};
 
-use super::{Gateway, Held, Waiting, amount, date};
-use crate::{World, iban};
+use super::{
+    Gateway,
+    review::{Held, Waiting},
+    say::{amount, date},
+};
 
 mod watch;
 
 use watch::{Cash, List, Moved};
 
+mod graph;
+mod who;
+
+pub(super) use graph::Found;
+use graph::{A_DAY, GRAPHS, Graph, PROPOSED, Part, RULES, days, party, payment, size};
+use who::{End, Ends, Other, SamePayee, plain, same};
+
 /// How far back a payment is looked at, in days: the day of the latest line
 /// a bank's statement had, and this many before it, each whole.
 const DAYS: u64 = 30;
-
-/// Payments on one day follow each other in the order they were booked. A
-/// day has room for this many.
-const A_DAY: u64 = 1 << 20;
 
 /// The most movements read from each of the client's cash accounts, the
 /// latest booked first. Only those of the window are laid out.
 pub(super) const READ: usize = 200_000;
 
-/// The most accounts a notice names that are looked at, of those the client
-/// has had to do with.
-const PAYEES: usize = 16;
-
 /// The most payments of one shape that are listed.
 const LISTED: usize = 50;
-
-/// What the window lets through is all in reach, so the search has no
-/// window of its own.
-const RULES: Rules = Rules {
-    within: u64::MAX,
-    spread_within: u64::MAX,
-    longest_loop: 6,
-    steps: 20_000,
-};
-
-/// Transfers from here on were proposed and approved; those below are the
-/// office file's.
-const PROPOSED: u128 = 1 << 80;
-
-/// How many graphs are kept for the next proposal to ask of.
-const GRAPHS: usize = 16;
-
-/// Who is at one end of a payment, as the client's books can tell.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum End {
-    /// The client, at one of their banks.
-    Client(CustodianId),
-    /// A private holding, by whichever of its accounts.
-    Holding(InstrumentId),
-    /// An account number, as the statement or the notice has it, without
-    /// its blanks and in capitals.
-    Account(String),
-    /// Whoever a fee goes to, which nothing says.
-    Unnamed,
-}
 
 /// A payment that was booked, or one that waits for a person too.
 #[derive(Clone, Debug)]
@@ -125,64 +97,6 @@ pub(super) struct Past {
     cash: Cash,
     /// The graphs laid out so far. Most proposals ask of the same few.
     graphs: BTreeMap<Part, Graph>,
-}
-
-/// Which of the payments a graph has.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Part {
-    /// Those made on this day or later,
-    begin: u64,
-    /// among the first so many that were booked, with so many lines known,
-    first: (usize, usize),
-    /// and of those only the ones in this currency of so much or more,
-    least: Option<(Currency, i128)>,
-    /// with the client one party whatever the bank, and what went between two
-    /// of their banks left out. For a spread the banks are what it goes
-    /// through.
-    as_one: bool,
-}
-
-/// A graph to ask of, and which payment each of its numbers is.
-#[derive(Debug)]
-struct Graph {
-    shapes: Shapes,
-    /// By number, with the time it is taken to have been made at.
-    payments: Vec<(u64, usize)>,
-    ends: BTreeMap<End, u32>,
-    /// By number: the call that waits, if an end is only there because that
-    /// call would pay it.
-    only: Vec<Option<u64>>,
-    /// The time after the last of them.
-    now: u64,
-    whole: bool,
-}
-
-/// What the reviewers are shown beside a brief.
-#[derive(Clone, Debug, Default)]
-pub(super) struct Found {
-    /// The shapes, and whether everything was read. Nothing if there is
-    /// nothing to look at.
-    pub(super) completes: Option<Value>,
-    /// Why a loop or a spread could not be looked for.
-    unknown_payee: Option<&'static str>,
-    /// How many payments of the window name nobody, and are in no shape.
-    unnamed: usize,
-}
-
-impl Found {
-    /// Adds what was found to what a reviewer is shown, or to the record of
-    /// what they were.
-    pub(super) fn add_to(&self, shown: &mut Value) {
-        if let Some(completes) = &self.completes {
-            shown["completes"] = completes.clone();
-        }
-        if let Some(why) = self.unknown_payee {
-            shown["loops_not_looked_for"] = json!(why);
-        }
-        if self.unnamed > 0 {
-            shown["payments_that_name_nobody"] = json!(self.unnamed);
-        }
-    }
 }
 
 /// Why the notice does not say who is paid, if it does not.
@@ -632,90 +546,6 @@ impl Past {
     }
 }
 
-/// Whom a call would pay, in all the ways the books may have them.
-struct SamePayee<'a> {
-    /// The accounts its notice asks to be paid to.
-    ends: &'a BTreeSet<End>,
-    /// The holding that calls. A second notice with another account is
-    /// from the same one.
-    fund: InstrumentId,
-    /// The words of its name: statements often have nothing else.
-    name: Vec<String>,
-    /// Names on file of others that have this one in them, as Fonds III has
-    /// Fonds II.
-    longer: Vec<Vec<String>>,
-}
-
-impl SamePayee<'_> {
-    fn of<'a>(
-        world: &World,
-        ends: &Ends,
-        fund: InstrumentId,
-        payees: &'a BTreeSet<End>,
-    ) -> SamePayee<'a> {
-        let name = world
-            .private
-            .get(&fund)
-            .map(|holding| spelled(&holding.name));
-        let (name, fund) = (name.unwrap_or_default(), ends.one_holding(fund));
-        let others = world.private.iter();
-        let others = others.filter(|(id, _)| ends.one_holding(**id) != fund);
-        let others = others.map(|(_, holding)| spelled(&holding.name));
-        SamePayee {
-            ends: payees,
-            fund,
-            longer: others
-                .filter(|other| names(other, &name) && !names(&name, other))
-                .collect(),
-            name,
-        }
-    }
-
-    fn is_of(&self, payment: &Booked) -> bool {
-        let said = payment.said.as_ref();
-        self.ends.contains(&payment.to)
-            || payment.to == End::Holding(self.fund)
-            || payment.fund == Some(self.fund)
-            || said.is_some_and(|said| self.is_named_in(&spelled(said)))
-    }
-
-    /// Whether the name stands there, once the longer names that do are taken
-    /// out. In doubt it does: a payment shown for nothing costs a look.
-    fn is_named_in(&self, said: &[String]) -> bool {
-        let mut rest = said.to_vec();
-        for other in &self.longer {
-            while let Some(at) = stands_at(&rest, other) {
-                rest.splice(at, [" ".to_owned()]);
-            }
-        }
-        names(&rest, &self.name)
-    }
-}
-
-/// Which words of `text` are `name`, one after the other. Blanks may be
-/// missing, also before the first, but there are none within a word of the
-/// name: "Fonds 1 2. Abruf" is not of Fonds 12, nor "Fonds II IBAN" of Fonds III.
-fn stands_at(text: &[String], name: &[String]) -> Option<Range<usize>> {
-    let name: Vec<String> = name.iter().map(|word| as_one_letter(word)).collect();
-    // How many of the name's words from `from` on are together `word`.
-    let joined = |from: usize, fits: &dyn Fn(&str) -> bool| {
-        (from + 1..=name.len())
-            .rev()
-            .find(|to| fits(&name[from..*to].concat()))
-    };
-    (0..text.len()).find_map(|first| {
-        let begins = as_one_letter(&text[first]);
-        let mut had = joined(0, &|words| begins.ends_with(words))?;
-        let mut end = first + 1;
-        while had < name.len() {
-            let word = as_one_letter(text.get(end)?);
-            had = joined(had, &|words| word == words)?;
-            end += 1;
-        }
-        Some(first..end)
-    })
-}
-
 /// A movement of cash for [`watch`].
 fn moved(
     posting: &Posting,
@@ -748,285 +578,6 @@ fn moved(
     }
 }
 
-/// Whether two shapes are the same payments, in whatever order.
-fn same(one: &Value, other: &Value) -> bool {
-    let rows = |shape: &Value| {
-        let mut rows: Vec<_> = shape.as_array().into_iter().flatten().collect();
-        rows.sort_by_cached_key(ToString::to_string);
-        rows.into_iter().cloned().collect::<Vec<_>>()
-    };
-    rows(one) == rows(other)
-}
-
-/// Who a movement of cash is with.
-enum Other {
-    /// It is no payment.
-    Nobody,
-    /// It is one, and the statement does not say.
-    Unsaid,
-    /// This end, in the statement's words if it has any; or any of these,
-    /// where a notice named several.
-    Is(Vec<End>, Option<String>),
-}
-
-/// Who is who, as far as the office file says.
-struct Ends {
-    cell: CellId,
-    /// The client's name, as [`plain`] writes it.
-    client: String,
-    /// The words of it, as [`spelled`] writes them.
-    name: Vec<String>,
-    /// The client's own accounts, as [`plain`] writes them.
-    own: BTreeMap<String, CustodianId>,
-    /// The holding each account on file is paid for, and for each holding
-    /// the first of those it shares an account with, directly or through
-    /// others: money paid to one account is paid to one party.
-    paid_at: BTreeMap<String, InstrumentId>,
-    one: BTreeMap<InstrumentId, InstrumentId>,
-}
-
-impl Ends {
-    fn of(world: &World, cell: CellId) -> Ends {
-        let own = world
-            .accounts
-            .iter()
-            .filter(|(_, (whose, _))| *whose == cell);
-        let mut paid_at: BTreeMap<String, InstrumentId> = BTreeMap::new();
-        let mut one: BTreeMap<InstrumentId, InstrumentId> = BTreeMap::new();
-        for (id, holding) in &world.private {
-            one.insert(*id, *id);
-            for account in &holding.pay_to {
-                let there = *paid_at.entry(account.clone()).or_insert(*id);
-                let (here, there) = (one[id], one[&there]);
-                let (first, other) = (here.min(there), here.max(there));
-                for joined in one.values_mut().filter(|j| **j == other) {
-                    *joined = first;
-                }
-            }
-        }
-        let client = world.clients.get(&cell);
-        Ends {
-            cell,
-            client: client.map(|c| plain(&c.name)).unwrap_or_default(),
-            name: client.map(|c| spelled(&c.name)).unwrap_or_default(),
-            own: own
-                .map(|(account, (_, at))| match &iban::found(account).valid[..] {
-                    [iban] => (iban.clone(), *at),
-                    _ => (plain(account), *at),
-                })
-                .collect(),
-            paid_at,
-            one,
-        }
-    }
-
-    /// How much `reading` pays, and to whom, if it sends money out. `brief`
-    /// has the accounts its notice names.
-    fn payees(&self, reading: &Event, brief: &Value) -> Option<(Money, BTreeSet<End>)> {
-        match reading {
-            Event::CapitalCall { fund, amount, .. } => {
-                let asked = brief["asks_payment_to"].as_array().into_iter().flatten();
-                let asked = asked.filter_map(Value::as_str);
-                let mut to: BTreeSet<End> = asked.map(|account| self.end(account)).collect();
-                if to.is_empty() {
-                    to.insert(End::Holding(self.one_holding(*fund)));
-                }
-                Some((*amount, to))
-            }
-            Event::Fee { amount, .. } => Some((*amount, BTreeSet::from([End::Unnamed]))),
-            _ => None,
-        }
-    }
-
-    /// Whose account this is.
-    fn end(&self, account: &str) -> End {
-        let plain = plain(account);
-        if let Some(at) = self.own.get(&plain) {
-            return End::Client(*at);
-        }
-        match self.paid_at.get(&plain) {
-            Some(holding) => End::Holding(self.one_holding(*holding)),
-            None => End::Account(plain),
-        }
-    }
-
-    /// Whose accounts are named in what a statement says of the other end,
-    /// or that itself where none is.
-    fn named_in(&self, said: &str) -> Vec<End> {
-        let ibans = iban::found(said).valid;
-        let (own, others): (Vec<End>, Vec<End>) = ibans
-            .iter()
-            .map(|account| self.end(account))
-            .partition(|end| matches!(end, End::Client(_)));
-        if !others.is_empty() {
-            return others
-                .into_iter()
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect();
-        }
-        // The longest, since one account may begin as another does.
-        let word = self.own.iter().filter(|(own, _)| has_word(said, own));
-        let word = word.max_by_key(|(own, _)| own.len());
-        let (account, at) = match (&own[..], word) {
-            ([own, ..], _) => (ibans[0].as_str(), own.clone()),
-            ([], Some((account, at))) => (account.as_str(), End::Client(*at)),
-            ([], None) => return vec![self.end(said)],
-        };
-        // "Kunde A, auf Konto NP-1" says where it went and who paid it.
-        let mut rest = plain(said).replacen(account, "", 1);
-        for word in [&*self.client, "IBAN", "KONTO"] {
-            rest = rest.replacen(word, "", 1);
-        }
-        if rest.chars().any(char::is_alphanumeric) {
-            vec![at, End::Account(plain(said))]
-        } else {
-            vec![at]
-        }
-    }
-
-    /// Whether what a statement says has an account of the client's anywhere
-    /// in it, if only as a part of something longer, or every word of their
-    /// name. Less than three characters are no account.
-    fn mentions(&self, said: &str) -> bool {
-        let named = names(&spelled(said), &self.name);
-        let said = plain(said);
-        let mut own = self.own.keys().filter(|own| own.chars().count() >= 3);
-        named || own.any(|own| said.contains(own.as_str()))
-    }
-
-    fn one_holding(&self, fund: InstrumentId) -> InstrumentId {
-        self.one.get(&fund).copied().unwrap_or(fund)
-    }
-}
-
-/// The letters and digits of `account`, in capitals. Statements write one
-/// account in many ways.
-fn plain(account: &str) -> String {
-    let plain: String = account
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_uppercase)
-        .collect();
-    if plain.is_empty() {
-        account.to_owned()
-    } else {
-        plain
-    }
-}
-
-/// The words of `text` in capitals and without accents.
-fn spelled(text: &str) -> Vec<String> {
-    let mut words = vec![String::new()];
-    for c in text.chars().flat_map(char::to_uppercase) {
-        let last = words.last_mut().expect("there is one from the start");
-        match c {
-            'Æ' => last.push_str("AE"),
-            'Œ' => last.push_str("OE"),
-            'ẞ' => last.push_str("SS"),
-            '\u{300}'..='\u{36f}' => {}
-            c if c.is_alphanumeric() => last.push(without_accent(c)),
-            _ if last.is_empty() => {}
-            _ => words.push(String::new()),
-        }
-    }
-    words.retain(|word| !word.is_empty());
-    words
-}
-
-/// A capital of the Latin alphabet without what is written over, under or
-/// through it, and any other letter as it is.
-fn without_accent(c: char) -> char {
-    const LETTERS: [(char, &str); 19] = [
-        ('A', "ÀÁÂÃÄÅĀĂĄǍ"),
-        ('C', "ÇĆĈĊČ"),
-        ('D', "ÐĎĐ"),
-        ('E', "ÈÉÊËĒĔĖĘĚ"),
-        ('G', "ĜĞĠĢ"),
-        ('H', "ĤĦ"),
-        ('I', "ÌÍÎÏĨĪĬĮİ"),
-        ('J', "Ĵ"),
-        ('K', "Ķ"),
-        ('L', "ĹĻĽĿŁ"),
-        ('N', "ÑŃŅŇ"),
-        ('O', "ÒÓÔÕÖØŌŎŐƠ"),
-        ('R', "ŔŖŘ"),
-        ('S', "ŚŜŞŠȘ"),
-        ('T', "ŢŤŦȚ"),
-        ('U', "ÙÚÛÜŨŪŬŮŰŲƯ"),
-        ('W', "Ŵ"),
-        ('Y', "ÝŶŸ"),
-        ('Z', "ŹŻŽ"),
-    ];
-    match c {
-        c if c.is_ascii() => c,
-        // Vietnamese has its own.
-        '\u{1ea0}'..='\u{1eb7}' => 'A',
-        '\u{1eb8}'..='\u{1ec7}' => 'E',
-        '\u{1ec8}'..='\u{1ecb}' => 'I',
-        '\u{1ecc}'..='\u{1ee3}' => 'O',
-        '\u{1ee4}'..='\u{1ef1}' => 'U',
-        '\u{1ef2}'..='\u{1ef9}' => 'Y',
-        c => {
-            let plain = LETTERS.iter().find(|(_, with)| with.contains(c));
-            plain.map_or(c, |(plain, _)| *plain)
-        }
-    }
-}
-
-/// `word` without the second letter of those that some banks write as two:
-/// Ä is A or AE and Å is A or AA, and a name can come in either way. An E of
-/// its own after one goes as well, so Rüegg is RUGG and so is RUEEGG.
-fn as_one_letter(word: &str) -> String {
-    let mut one = String::with_capacity(word.len());
-    for c in word.chars() {
-        match (one.chars().next_back(), c) {
-            (Some('A' | 'O' | 'U'), 'E') | (Some('A'), 'A') => {}
-            _ => one.push(c),
-        }
-    }
-    one
-}
-
-/// Whether `text` has every word of `name`, both as [`spelled`] writes them.
-/// Banks put blanks where there are none and leave out others, so the whole
-/// name may stand anywhere, and so may each word of four letters or more.
-fn names(text: &[String], name: &[String]) -> bool {
-    let run = text.concat();
-    let run_as_one = as_one_letter(&run);
-    let stands = |word: &str, run: &str| word.chars().count() >= 4 && run.contains(word);
-    let within = |word: &str| stands(word, &run) || stands(&as_one_letter(word), &run_as_one);
-    let alone = |word: &str| {
-        let one = as_one_letter(word);
-        text.iter().any(|said| as_one_letter(said) == one)
-    };
-    let whole = name.concat();
-    !name.is_empty() && (within(&whole) || name.iter().all(|word| alone(word) || within(word)))
-}
-
-/// Whether `account`, as [`plain`] writes it, stands in `text` by itself and
-/// not as a part of a longer number. Less than three characters are none.
-fn has_word(text: &str, account: &str) -> bool {
-    let apart = |c: char| !c.is_alphanumeric() && c != '-';
-    let words: Vec<String> = text
-        .split(apart)
-        .map(|word| word.chars().filter(|c| c.is_alphanumeric()))
-        .map(|word| word.flat_map(char::to_uppercase).collect())
-        .collect();
-    account.chars().count() >= 3
-        && (0..words.len()).any(|first| {
-            let mut left = account;
-            for word in &words[first..] {
-                match left.strip_prefix(word.as_str()) {
-                    Some("") => return true,
-                    Some(rest) => left = rest,
-                    None => return false,
-                }
-            }
-            false
-        })
-}
-
 /// Up to `most` of `postings`, and whether that is all of them and none
 /// failed to be read.
 fn read<T, E>(postings: impl Iterator<Item = Result<T, E>>, most: usize) -> (Vec<T>, bool) {
@@ -1038,19 +589,6 @@ fn read<T, E>(postings: impl Iterator<Item = Result<T, E>>, most: usize) -> (Vec
         }
     }
     (taken, true)
-}
-
-/// A round amount no more than a tenth of `money` and more than a
-/// twenty-sixth, in its smallest unit: 1, 2 or 5 with noughts. Proposals of
-/// about one size share it, and the graph it takes.
-fn size(money: Money) -> i128 {
-    let tenth = money.minor() / 10;
-    let mut round = 1;
-    while round <= tenth / 10 {
-        round *= 10;
-    }
-    let of = [5, 2, 1].map(|n| n * round);
-    of.into_iter().find(|size| *size <= tenth).unwrap_or(1)
 }
 
 impl Booked {
@@ -1222,118 +760,9 @@ impl Past {
     }
 }
 
-/// `end`, or the client where all of their banks are one party.
-fn party(end: &End, as_one: bool) -> End {
-    match end {
-        End::Client(_) if as_one => End::Client(CustodianId(0)),
-        end => end.clone(),
-    }
-}
-
-fn payment(time: u64, from: u32, to: u32, money: Money) -> Payment {
-    Payment {
-        time,
-        from,
-        to,
-        currency: Ledger::currency(money.currency()).0,
-        amount: money.minor().unsigned_abs(),
-    }
-}
-
-impl Graph {
-    /// The number of `end`, met in a payment of the call `waits` or in one
-    /// that is booked.
-    fn number(&mut self, end: &End, waits: Option<u64>) -> u32 {
-        if let Some(number) = self.ends.get(end) {
-            let only = &mut self.only[*number as usize];
-            *only = only.filter(|call| Some(*call) == waits);
-            return *number;
-        }
-        let new = self.unknown();
-        self.ends.insert(end.clone(), new);
-        self.only.push(waits);
-        new
-    }
-
-    /// The number of an end there is no payment of.
-    fn unknown(&self) -> u32 {
-        u32::try_from(self.ends.len()).unwrap_or(u32::MAX)
-    }
-
-    fn ask<'a>(
-        &mut self,
-        id: u64,
-        from: &End,
-        payees: &'a BTreeSet<End>,
-        money: Money,
-    ) -> (Vec<(&'a End, Shape, u64)>, bool) {
-        let from = self.number(from, None);
-        // Of those the client never had to do with one stands for all: no
-        // loop and no spread goes through them, and what is gathered is the
-        // same.
-        let (mut old, new): (Vec<&End>, Vec<&End>) = payees.iter().partition(|end| {
-            let number = self.ends.get(end).map(|n| self.only[*n as usize]);
-            number.is_some_and(|only| only != Some(id))
-        });
-        let mut whole = self.whole && old.len() <= PAYEES;
-        old.truncate(PAYEES);
-        old.extend(new.first());
-        let mut found = Vec::new();
-        for payee in old {
-            let to = self.ends.get(payee).copied().unwrap_or(self.unknown());
-            let Ok(seen) = self.shapes.look(payment(self.now, from, to, money)) else {
-                return (found, false);
-            };
-            whole &= seen.loops_to == RULES.longest_loop && seen.spreads_whole;
-            for shape in seen.shapes {
-                let like_it = match &shape {
-                    Shape::Loop(_) => seen.loops.iter().sum::<u64>(),
-                    Shape::Spread { .. } => seen.spreads.len() as u64,
-                    // [`Past::gathering`] looks for these.
-                    Shape::Gathering(_) => continue,
-                };
-                found.push((payee, self.renumbered(shape), like_it.saturating_sub(1)));
-            }
-        }
-        (found, whole)
-    }
-
-    /// `shape` with the payments numbered as they are in [`Past`].
-    fn renumbered(&self, shape: Shape) -> Shape {
-        let of = |n: u64| {
-            let at = usize::try_from(n).ok().and_then(|n| self.payments.get(n));
-            at.map_or(u64::MAX, |(_, at)| *at as u64)
-        };
-        match shape {
-            Shape::Loop(numbers) => Shape::Loop(numbers.into_iter().map(of).collect()),
-            Shape::Gathering(numbers) => Shape::Gathering(numbers.into_iter().map(of).collect()),
-            Shape::Spread { source, legs } => Shape::Spread {
-                source,
-                legs: legs.into_iter().map(|(a, b)| (of(a), b.map(of))).collect(),
-            },
-        }
-    }
-}
-
-/// Days since the first of March of the year 0, for a day as `yyyymmdd`.
-fn days(yyyymmdd: u32) -> u64 {
-    let (year, month, day) = (
-        u64::from(yyyymmdd / 10_000),
-        u64::from(yyyymmdd / 100 % 100),
-        u64::from(yyyymmdd % 100),
-    );
-    // Years begin in March, so that a leap day is a year's last.
-    let year = if month > 2 {
-        year
-    } else {
-        year.saturating_sub(1)
-    };
-    let month = if month > 2 { month - 3 } else { month + 9 };
-    year * 365 + year / 4 - year / 100 + year / 400 + (month * 153 + 2) / 5 + day.max(1) - 1
-}
-
 #[cfg(test)]
 mod tests {
+    use super::who::has_word;
     use super::*;
 
     #[test]

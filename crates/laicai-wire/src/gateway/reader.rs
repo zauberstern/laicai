@@ -254,7 +254,7 @@ fn written(amount: &claims::Amount, currency: Currency) -> Option<String> {
         .value
         .mantissa
         .checked_mul(10i128.checked_pow(scale.checked_sub(amount.value.exponent)?)?)?;
-    Some(super::amount(Money::from_minor(minor, currency)))
+    Some(super::say::amount(Money::from_minor(minor, currency)))
 }
 
 /// Reads `text` as a dividend notice. `known` says whether an ISIN is one

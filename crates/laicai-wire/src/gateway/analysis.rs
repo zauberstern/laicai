@@ -7,16 +7,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use laicai_core::{
     CellId, InstrumentId, IssuerId, Money, Ppb, Rounding, day_number, money::div_round,
 };
-use laicai_lens::chain::Link;
-use laicai_lens::mandate::{self, Breach};
-use laicai_lens::returns::{self, Day, Growth, Timing, Unmeasured};
-use laicai_lens::slice::{self, Hedge};
-use laicai_lens::view::{Scaled, compute_cell, to_minor};
+use laicai_lens::{
+    chain::Link,
+    mandate::{self, Breach},
+    returns::{self, Day, Growth, Timing, Unmeasured},
+    slice::{self, Hedge},
+    view::{Scaled, compute_cell, to_minor},
+};
 use laicai_seal::claims::{self, Decimal, Fact, Kind};
 use serde_json::{Value, json};
 
-use super::daily::way_name;
-use super::{Gateway, Refusal, amount, arg_u64, date, parse_date, percent};
+use super::{
+    Gateway, Refusal,
+    daily::way_name,
+    say::{amount, arg_u64, date, parse_date, percent},
+};
 use crate::world::Valuation;
 
 /// One unit of the reporting currency's minor unit, in scaled exposure.
@@ -567,7 +572,7 @@ fn more_digits(text: &str, span: &std::ops::Range<usize>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::parse_date;
+    use super::super::say::parse_date;
     use super::day_number;
 
     fn between(from: &str, to: &str) -> u32 {
