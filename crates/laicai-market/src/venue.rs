@@ -297,17 +297,39 @@ pub trait Books {
     /// Why a command could not be taken at all, as opposed to refused.
     type Error;
 
+    /// Whether [`Books::covers`] is to be asked of every order, for books
+    /// that would know beforehand what they will say.
+    const FORESEES: bool = false;
+
     /// The book, for reading.
-    fn book(&self) -> &Book;
+    fn book(&mut self) -> &Book;
 
     /// Applies one command.
     fn submit(&mut self, command: &Command) -> Result<Reply, Self::Error>;
+
+    /// The book's clock.
+    fn time(&mut self) -> u64 {
+        self.book().clock()
+    }
+
+    /// The number of the order this trader used this key for, if they did.
+    fn used(&mut self, trader: Trader, key: u64) -> Option<u64> {
+        first_use(self.book(), trader, key)
+    }
+
+    /// Whether the book would let `order` be put up whole at its own price.
+    fn covers(&mut self, market: &Market, order: &Order) -> bool {
+        covered(self.book(), market, order)
+    }
+
+    /// Told of an order that is given up, as it stood.
+    fn freed(&mut self, _: &Order) {}
 }
 
 impl Books for Book {
     type Error = Infallible;
 
-    fn book(&self) -> &Book {
+    fn book(&mut self) -> &Book {
         self
     }
 
@@ -319,7 +341,7 @@ impl Books for Book {
 impl<S: Storage> Books for DurableBook<S> {
     type Error = JournalError;
 
-    fn book(&self) -> &Book {
+    fn book(&mut self) -> &Book {
         DurableBook::book(self)
     }
 
@@ -337,7 +359,7 @@ pub struct Ahead<'a, S: Storage>(pub &'a mut DurableBook<S>);
 impl<S: Storage> Books for Ahead<'_, S> {
     type Error = Infallible;
 
-    fn book(&self) -> &Book {
+    fn book(&mut self) -> &Book {
         self.0.book()
     }
 
@@ -498,11 +520,10 @@ impl Venue {
         let Some(key) = key_id(ask.trader, ask.key) else {
             return Ok(Err(Refusal::UnknownTrader));
         };
-        if let Some(first) = books.book().transfer(key) {
-            let number = first.timestamp;
+        if let Some(number) = books.used(ask.trader, ask.key) {
             return Ok(Err(Refusal::KeyTaken { number }));
         }
-        let now = now.max(books.book().clock());
+        let now = now.max(books.time());
         let order = Order {
             number: now,
             party: ask.trader.0,
@@ -526,7 +547,8 @@ impl Venue {
         // straight away. Any other is put up first, and the book says no
         // if it must.
         let pays = !self.holds_first && !plan.fills.is_empty();
-        let (transfers, mut held) = if pays && self.covered(books.book(), &order) {
+        let covered = (pays || B::FORESEES) && books.covers(&self.market, &order);
+        let (transfers, mut held) = if pays && covered {
             self.paid(key, effective, &order, &plan, room)
         } else {
             self.chain(key, effective, &order, &plan, room)
@@ -589,7 +611,7 @@ impl Venue {
         let Some(order) = self.orders.get(number).filter(own).copied() else {
             return Ok(Err(Refusal::NoSuchOrder));
         };
-        let now = now.max(books.book().clock());
+        let now = now.max(books.time());
         let mut chain = Chain::over(now, effective, std::mem::take(&mut self.spare.transfers));
         chain.void(self.reservation(number), &self.market, &order);
         let transfers = chain.transfers;
@@ -601,6 +623,7 @@ impl Venue {
         if let Some(refusal) = refusal(&reply) {
             return Ok(Err(refusal));
         }
+        books.freed(&order);
         self.orders.cancel(number);
         self.held.remove(&number);
         Ok(Ok(order))
@@ -611,29 +634,6 @@ impl Venue {
     /// chain that names it.
     fn reservation(&self, number: u64) -> TransferId {
         self.held.get(&number).copied().unwrap_or(TransferId(0))
-    }
-
-    /// Whether the book would let `order` be put up whole at its own price.
-    /// The market is the only writer of its book, so the answer still holds
-    /// when the chain arrives.
-    fn covered(&self, book: &Book, order: &Order) -> bool {
-        let side = order.side;
-        let (Some(trader), Some(escrow)) = (
-            book.account(self.market.account(side, Trader(order.party))),
-            book.account(self.market.escrow(side)),
-        ) else {
-            return false;
-        };
-        let most = i128::MAX.unsigned_abs();
-        let wanted = amount(side, order.price, order.quantity);
-        let Some(held) = trader.debits_pending.checked_add(wanted) else {
-            return false;
-        };
-        let room = escrow
-            .credits_pending
-            .checked_add(wanted)
-            .is_some_and(|sum| sum <= most);
-        room && held <= most && held.saturating_add(trader.debits_posted) <= trader.credits_posted
     }
 
     /// The chain for an order that trades and that its trader can cover: it
@@ -766,10 +766,40 @@ impl Venue {
     }
 }
 
+/// Whether the book would let `order` be put up whole at its own price. The
+/// market is the only writer of its book, so the answer still holds when the
+/// chain arrives.
+pub(crate) fn covered(book: &Book, market: &Market, order: &Order) -> bool {
+    let wanted = amount(order.side, order.price, order.quantity);
+    wanted <= room(book, market, order.side, Trader(order.party))
+}
+
+/// The most this trader could put up on `side`: what is free, and what the
+/// totals of their account and of escrow can still count.
+pub(crate) fn room(book: &Book, market: &Market, side: Side, trader: Trader) -> u128 {
+    let (Some(own), Some(escrow)) = (
+        book.account(market.account(side, trader)),
+        book.account(market.escrow(side)),
+    ) else {
+        return 0;
+    };
+    let most = i128::MAX.unsigned_abs();
+    let spent = own.debits_posted.saturating_add(own.debits_pending);
+    own.credits_posted
+        .saturating_sub(spent)
+        .min(most.saturating_sub(own.debits_pending))
+        .min(most.saturating_sub(escrow.credits_pending))
+}
+
+/// The number of the order a trader used a key for, if they did.
+pub(crate) fn first_use(book: &Book, trader: Trader, key: u64) -> Option<u64> {
+    Some(book.transfer(key_id(trader, key)?)?.timestamp)
+}
+
 /// What `quantity` units cost an order on `side` at `price`: cash for a
 /// buyer, the units themselves for a seller. Two 64-bit numbers multiplied
 /// fit in 128 bits.
-fn amount(side: Side, price: u64, quantity: u64) -> u128 {
+pub(crate) fn amount(side: Side, price: u64, quantity: u64) -> u128 {
     match side {
         Side::Buy => u128::from(price) * u128::from(quantity),
         Side::Sell => u128::from(quantity),

@@ -1,0 +1,337 @@
+//! Two threads for one instrument: one matches, the other books.
+//!
+//! The ledger takes most of an order's time, and an order cannot be matched
+//! before those in front of it. But what the ledger will say to one is
+//! nearly always plain beforehand. So [`Tandem`] stands in for the books:
+//! what they are certain to take goes to the other thread, and the market
+//! goes on to the next order. Where anything is in doubt it fetches the
+//! books home, asks them, and has them judge that order before it goes on.
+//!
+//! Certain means that no order in front can change it:
+//!
+//! - its key was looked for before the books left, and has not come since;
+//! - its trader covers it, counting what goes out and nothing that comes in;
+//! - no total of any account can come near what the books can count.
+//!
+//! The ledger judges those too. Should it refuse one, this file is wrong,
+//! and it panics before anybody is answered.
+
+use core::convert::Infallible;
+use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
+use std::thread;
+
+use crate::orders::{Numbered, Order, Side};
+use crate::venue::{Books, Market, Trader, amount, covered, first_use, room};
+use laicai_book::{Account, Book, Command, Reply, Transfer};
+
+/// Transfers that go to the other thread together. They lie side by side,
+/// because each cache line fetched from another core by itself is waited
+/// for.
+const LOAD: usize = 1 << 10;
+
+/// Loads that may wait for the ledger. More would only push each other out
+/// of the cache.
+const WAITING: usize = 16;
+
+/// Orders judged at home before the books are sent out again. A trader who
+/// is short asks often, and going to and fro costs more than it saves.
+const HOME: usize = 1 << 8;
+
+/// Commands on their way to the ledger.
+#[derive(Debug, Default)]
+struct Load {
+    /// When each is, and how many of `transfers` are its own.
+    commands: Vec<(u64, usize)>,
+    transfers: Vec<Transfer>,
+}
+
+enum Out<'b, B> {
+    Books(&'b mut B),
+    Load(Load),
+    ComeHome,
+}
+
+enum Back<'b, B> {
+    Books(&'b mut B),
+    /// Taken by the ledger, for its room to be used again.
+    Load(Load),
+}
+
+/// What is certain about a trader.
+#[derive(Clone, Copy, Debug)]
+struct Standing {
+    /// None of the keys they were to come with was in the books.
+    fresh: bool,
+    /// The highest key they have come with since.
+    highest: Option<u64>,
+    /// At least this much cash and this many units are free.
+    free: [u128; 2],
+}
+
+/// Books that are elsewhere, being written. See [the module](self).
+pub struct Tandem<'b, B> {
+    /// The books, while they are here, and how many more orders they stay.
+    home: Option<&'b mut B>,
+    stay: usize,
+    out: SyncSender<Out<'b, B>>,
+    back: Receiver<Back<'b, B>>,
+    load: Load,
+    clock: u64,
+    standings: Numbered<Standing>,
+    /// How much may still move before a total could be too large.
+    countable: u128,
+    /// Whether the ledger is certain to take the next command.
+    certain: bool,
+}
+
+impl<B> std::fmt::Debug for Tandem<'_, B> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tandem").finish_non_exhaustive()
+    }
+}
+
+/// Does `work` with books that run ahead on another thread, and returns when
+/// all of it is booked. `coming` names the orders `work` will place, each by
+/// its trader and key.
+///
+/// # Panics
+///
+/// If `work` does, or if the ledger refuses what was certain. An order that
+/// `coming` left out, with a key used before, does that.
+pub fn in_tandem<B, T>(
+    books: &mut B,
+    market: &Market,
+    coming: impl Iterator<Item = (Trader, u64)>,
+    work: impl FnOnce(&mut Tandem<'_, B>) -> T,
+) -> T
+where
+    B: Books<Error = Infallible> + Send,
+{
+    let book = books.book();
+    let most = book.accounts().map(highest_total).max().unwrap_or(0);
+    // What waits in escrow may move besides what is still to come.
+    let countable = i128::MAX
+        .unsigned_abs()
+        .saturating_sub(most.saturating_mul(4));
+    let mut standings = Numbered::default();
+    for (trader, key) in coming {
+        let new = || Standing {
+            fresh: true,
+            highest: None,
+            free: free(book, market, trader),
+        };
+        let standing = standings.entry(trader.0).or_insert_with(new);
+        standing.fresh = standing.fresh && first_use(book, trader, key).is_none();
+    }
+    let clock = book.clock();
+    thread::scope(|scope| {
+        let (out, orders) = sync_channel(WAITING);
+        let (done, back) = channel();
+        let ledger = scope.spawn(move || keep(&orders, &done));
+        let mut tandem = Tandem {
+            home: Some(books),
+            stay: 0,
+            out,
+            back,
+            load: Load::default(),
+            clock,
+            standings,
+            countable,
+            certain: true,
+        };
+        let done = work(&mut tandem);
+        tandem.send();
+        drop(tandem);
+        if let Err(panic) = ledger.join() {
+            std::panic::resume_unwind(panic);
+        }
+        done
+    })
+}
+
+/// The other thread: books what it is sent for as long as something comes.
+fn keep<'b, B: Books<Error = Infallible>>(
+    orders: &Receiver<Out<'b, B>>,
+    done: &Sender<Back<'b, B>>,
+) {
+    let mut books = None;
+    let mut command = Command::CreateTransfers {
+        now: 0,
+        transfers: Vec::new(),
+    };
+    for order in orders {
+        let back = match order {
+            Out::Books(sent) => {
+                books = Some(sent);
+                continue;
+            }
+            Out::ComeHome => Back::Books(books.take().expect("they are here")),
+            Out::Load(mut load) => {
+                let books = books.as_mut().expect("they came first");
+                let mut left = load.transfers.as_slice();
+                for (when, count) in load.commands.drain(..) {
+                    let (its, rest) = left.split_at(count);
+                    left = rest;
+                    if let Command::CreateTransfers { now, transfers } = &mut command {
+                        *now = when;
+                        transfers.clear();
+                        transfers.extend_from_slice(its);
+                    }
+                    let Ok(reply) = books.submit(&command);
+                    let refused = &reply.transfer_errors;
+                    assert!(
+                        refused.is_empty(),
+                        "this was certain: {command:?} {refused:?}"
+                    );
+                }
+                load.transfers.clear();
+                Back::Load(load)
+            }
+        };
+        // Nobody listens once the last has been sent.
+        let _ = done.send(back);
+    }
+}
+
+fn highest_total(account: &Account) -> u128 {
+    let posted = account.debits_posted.max(account.credits_posted);
+    let pending = account.debits_pending.max(account.credits_pending);
+    posted.max(pending)
+}
+
+/// How much cash and how many units a trader could put up now.
+fn free(book: &Book, market: &Market, trader: Trader) -> [u128; 2] {
+    [Side::Buy, Side::Sell].map(|side| room(book, market, side, trader))
+}
+
+fn which(side: Side) -> usize {
+    match side {
+        Side::Buy => 0,
+        Side::Sell => 1,
+    }
+}
+
+impl<'b, B: Books<Error = Infallible>> Tandem<'b, B> {
+    /// Sends off what has gathered.
+    fn send(&mut self) {
+        if !self.load.commands.is_empty() {
+            let mut empty = Load::default();
+            while let Ok(back) = self.back.try_recv() {
+                if let Back::Load(spent) = back {
+                    empty = spent;
+                }
+            }
+            let load = std::mem::replace(&mut self.load, empty);
+            self.out(Out::Load(load));
+        }
+    }
+
+    fn out(&self, out: Out<'b, B>) {
+        assert!(
+            self.out.send(out).is_ok(),
+            "the ledger's thread has stopped"
+        );
+    }
+
+    /// The books, once they have taken all that went ahead.
+    fn home(&mut self) -> &mut B {
+        if self.home.is_none() {
+            self.send();
+            self.out(Out::ComeHome);
+            while self.home.is_none() {
+                match self.back.recv().expect("the ledger's thread has stopped") {
+                    Back::Books(books) => self.home = Some(books),
+                    Back::Load(_) => {}
+                }
+            }
+            self.stay = HOME;
+        }
+        self.home.as_mut().expect("they have come")
+    }
+}
+
+impl<B: Books<Error = Infallible>> Books for Tandem<'_, B> {
+    type Error = Infallible;
+    const FORESEES: bool = true;
+
+    fn book(&mut self) -> &Book {
+        self.home().book()
+    }
+
+    fn time(&mut self) -> u64 {
+        self.clock
+    }
+
+    fn used(&mut self, trader: Trader, key: u64) -> Option<u64> {
+        self.certain = false;
+        if let Some(standing) = self.standings.get_mut(&trader.0)
+            && standing.fresh
+            && standing.highest.is_none_or(|highest| key > highest)
+        {
+            standing.highest = Some(key);
+            return None;
+        }
+        first_use(self.book(), trader, key)
+    }
+
+    fn covers(&mut self, market: &Market, order: &Order) -> bool {
+        let Order { side, party, .. } = *order;
+        let moves = amount(Side::Buy, order.price, order.quantity)
+            .saturating_add(amount(Side::Sell, order.price, order.quantity))
+            .saturating_mul(4);
+        let wanted = amount(side, order.price, order.quantity);
+        let countable = self.countable.checked_sub(moves);
+        self.countable = countable.unwrap_or(0);
+        let known = self.standings.get_mut(&party);
+        if countable.is_some()
+            && let Some(free) = known.map(|known| &mut known.free[which(side)])
+            && let Some(left) = free.checked_sub(wanted)
+        {
+            *free = left;
+            self.certain = true;
+            return true;
+        }
+        let book = self.book();
+        let answer = covered(book, market, order);
+        // They may have more than was counted. This order is still to go off.
+        let mut now = free(book, market, Trader(party));
+        let left = &mut now[which(side)];
+        *left = left.saturating_sub(wanted);
+        if let Some(known) = self.standings.get_mut(&party) {
+            known.free = now;
+        }
+        answer
+    }
+
+    fn freed(&mut self, order: &Order) {
+        if let Some(standing) = self.standings.get_mut(&order.party) {
+            let free = &mut standing.free[which(order.side)];
+            *free = free.saturating_add(amount(order.side, order.price, order.quantity));
+        }
+    }
+
+    fn submit(&mut self, command: &Command) -> Result<Reply, Infallible> {
+        let certain = std::mem::replace(&mut self.certain, true);
+        let Command::CreateTransfers { now, transfers } = command else {
+            let reply = self.home().submit(command);
+            self.clock = self.book().clock();
+            return reply;
+        };
+        if !certain || self.stay > 0 {
+            let reply = self.home().submit(command);
+            self.stay = self.stay.saturating_sub(1);
+            self.clock = self.book().clock();
+            return reply;
+        }
+        if let Some(books) = self.home.take() {
+            self.out(Out::Books(books));
+        }
+        self.clock = now + transfers.len() as u64;
+        self.load.commands.push((*now, transfers.len()));
+        self.load.transfers.extend_from_slice(transfers);
+        if self.load.transfers.len() >= LOAD {
+            self.send();
+        }
+        Ok(Reply::default())
+    }
+}

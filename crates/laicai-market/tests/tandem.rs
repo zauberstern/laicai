@@ -1,0 +1,224 @@
+//! One instrument on two threads is the market it is on one.
+
+use laicai_book::{Book, Command, Reply};
+use laicai_core::{CellId, Currency, InstrumentId};
+use laicai_market::tandem::in_tandem;
+use laicai_market::{
+    Accepted, Books, Kind, Market, Opening, Order, Place, Refusal, Side, Trader, Venue,
+};
+use proptest::prelude::*;
+
+const DAY: u32 = 20_260_105;
+
+const MARKET: Market = Market {
+    cell: CellId(1),
+    currency: Currency::EUR,
+    instrument: InstrumentId(7),
+};
+
+#[derive(Clone, Copy, Debug)]
+enum Ask {
+    Place(Place),
+    /// The order that many places back, if it was one and waits.
+    Cancel(usize),
+}
+
+#[derive(Debug, PartialEq)]
+enum Said {
+    Placed(Result<Accepted, Refusal>),
+    Cancelled(Result<Order, Refusal>),
+}
+
+fn open(cash: u128, units: u128) -> (Book, Venue) {
+    let trader = |t| Opening {
+        trader: Trader(t),
+        cash,
+        units,
+    };
+    let mut book = Book::new();
+    for command in MARKET.open(1, DAY, &(1..=6).map(trader).collect::<Vec<_>>()) {
+        assert_eq!(book.execute(&command), Reply::default());
+    }
+    (book, Venue::new(MARKET))
+}
+
+fn work<B: Books>(books: &mut B, venue: &mut Venue, asks: &[Ask]) -> Vec<Said>
+where
+    B::Error: std::fmt::Debug,
+{
+    let mut numbers = Vec::new();
+    let mut said = Vec::new();
+    for ask in asks {
+        let mut number = (0, Trader(1));
+        said.push(match ask {
+            Ask::Place(place) => {
+                let answer = venue.place(books, 0, DAY, place).unwrap();
+                if let Ok(accepted) = &answer {
+                    number = (accepted.number, place.trader);
+                }
+                Said::Placed(answer)
+            }
+            Ask::Cancel(back) => {
+                let at = numbers.len().checked_sub(back + 1);
+                let (number, trader) = at.map_or(number, |at| numbers[at]);
+                Said::Cancelled(venue.cancel(books, 0, DAY, trader, number).unwrap())
+            }
+        });
+        numbers.push(number);
+    }
+    said
+}
+
+fn coming(asks: &[Ask]) -> impl Iterator<Item = (Trader, u64)> {
+    asks.iter().filter_map(|ask| match ask {
+        Ask::Place(place) => Some((place.trader, place.key)),
+        Ask::Cancel(_) => None,
+    })
+}
+
+/// Mostly keys that rise, some that came before, and a trader nobody knows.
+fn asks() -> impl Strategy<Value = Vec<Ask>> {
+    let kind = prop::sample::select(vec![
+        Kind::Limit,
+        Kind::Limit,
+        Kind::Limit,
+        Kind::ImmediateOrCancel,
+        Kind::PostOnly,
+    ]);
+    let rare = |one: u32| (0..one).prop_map(|n| n == 0);
+    let place = (
+        1..=7_u64,
+        any::<bool>(),
+        95..105_u64,
+        0..60_u64,
+        kind,
+        rare(400),
+        rare(50),
+    );
+    let ask = prop_oneof![
+        3 => place.prop_map(Err),
+        1 => (0..12_usize).prop_map(Ok),
+    ];
+    prop::collection::vec(ask, 1..6000).prop_map(|asks| {
+        (0..)
+            .zip(asks)
+            .map(|(n, ask)| match ask {
+                Ok(back) => Ask::Cancel(back),
+                Err((trader, buys, price, quantity, kind, again, large)) => Ask::Place(Place {
+                    trader: Trader(if trader == 7 && n % 90 > 0 { 6 } else { trader }),
+                    key: if again { n / 2 } else { n + 1 },
+                    side: if buys { Side::Buy } else { Side::Sell },
+                    price,
+                    quantity: if large { quantity * 1000 } else { quantity },
+                    kind,
+                }),
+            })
+            .collect()
+    })
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(96))]
+
+    #[test]
+    fn two_threads_leave_the_market_that_one_does(
+        asks in asks(),
+        // From always short to never.
+        wealth in prop::sample::select(vec![500_u128, 20_000, 2_000_000, 1 << 100, 1 << 124]),
+        rounds in 1..4_usize,
+    ) {
+        let (mut book, mut venue) = open(wealth, wealth / 100);
+        let (mut plain, mut alone) = open(wealth, wealth / 100);
+        for asks in asks.chunks(asks.len().div_ceil(rounds)) {
+            let said = in_tandem(&mut book, &MARKET, coming(asks), |books| {
+                work(books, &mut venue, asks)
+            });
+            prop_assert_eq!(said, work(&mut plain, &mut alone, asks));
+        }
+        prop_assert_eq!(book.digest(), plain.digest());
+        prop_assert_eq!(&venue, &alone);
+        prop_assert_eq!(venue.check(&book), Ok(()));
+    }
+}
+
+/// A book that says on which thread it was written.
+struct Seen {
+    book: Book,
+    elsewhere: usize,
+    here: std::thread::ThreadId,
+}
+
+impl Books for Seen {
+    type Error = std::convert::Infallible;
+
+    fn book(&mut self) -> &Book {
+        &self.book
+    }
+
+    fn submit(&mut self, command: &Command) -> Result<Reply, Self::Error> {
+        self.elsewhere += usize::from(std::thread::current().id() != self.here);
+        Ok(self.book.execute(command))
+    }
+}
+
+/// Orders that wait, of traders who have plenty.
+fn quiet(count: u64) -> Vec<Ask> {
+    let place = |n| Place {
+        trader: Trader(1 + n % 6),
+        key: n,
+        side: Side::Buy,
+        price: 90 + n % 7,
+        quantity: 1 + n % 5,
+        kind: Kind::Limit,
+    };
+    (1..=count).map(|n| Ask::Place(place(n))).collect()
+}
+
+fn seen(cash: u128) -> (Seen, Venue) {
+    let (book, venue) = open(cash, 1_000);
+    let here = std::thread::current().id();
+    (
+        Seen {
+            book,
+            elsewhere: 0,
+            here,
+        },
+        venue,
+    )
+}
+
+#[test]
+fn orders_that_are_covered_are_all_booked_on_the_other_thread() {
+    let (mut books, mut venue) = seen(1 << 90);
+    let asks = quiet(5_000);
+    in_tandem(&mut books, &MARKET, coming(&asks), |books| {
+        work(books, &mut venue, &asks)
+    });
+    assert_eq!(books.elsewhere, 5_000);
+}
+
+#[test]
+fn an_order_that_may_not_be_covered_is_judged_before_the_next() {
+    let (mut books, mut venue) = seen(100_000);
+    let asks = quiet(5_000);
+    let said = in_tandem(&mut books, &MARKET, coming(&asks), |books| {
+        work(books, &mut venue, &asks)
+    });
+    let refused = Said::Placed(Err(Refusal::NotEnough));
+    assert!(said.contains(&refused), "six times 100,000 is not enough");
+    assert!((1..5_000).contains(&books.elsewhere), "{}", books.elsewhere);
+    assert_eq!(venue.check(&books.book), Ok(()));
+}
+
+#[test]
+#[should_panic(expected = "this was certain")]
+fn a_ledger_that_refuses_what_was_certain_stops_the_market() {
+    let (mut book, mut venue) = open(1 << 90, 1_000);
+    let asks = quiet(100);
+    work(&mut book, &mut venue, &asks);
+    // The keys were used, and these say otherwise.
+    let other = (1..=6).map(|t| (Trader(t), 1_000));
+    in_tandem(&mut book, &MARKET, other, |books| {
+        work(books, &mut venue, &asks)
+    });
+}

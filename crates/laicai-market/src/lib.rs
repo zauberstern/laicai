@@ -7,7 +7,8 @@
 //! order book needs is on the reservations, so a replayed journal gives it
 //! back ([`Venue::rebuild`]), and the two cannot disagree after a crash.
 //!
-//! Around these, [`floor`] runs many instruments on a few threads, [`gym`]
+//! Around these, [`floor`] runs many instruments on a few threads,
+//! [`tandem`] one instrument on two, [`gym`]
 //! trains agents on recorded days, [`lag`] asks whether a slower market could
 //! have been caught, and [`replay`] keeps a strategy's account through
 //! recorded days.
@@ -17,6 +18,7 @@ pub mod gym;
 pub mod lag;
 pub mod orders;
 pub mod replay;
+pub mod tandem;
 pub mod venue;
 
 pub use orders::{ByNumber, Fill, Kind, Numbered, Order, Orders, Plan, Refused, Side, Stop};
