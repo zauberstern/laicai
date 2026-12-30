@@ -1,0 +1,22 @@
+{"time": "2026-12-23 09:00"}
+{"bring": {"party": 1, "key": 1, "asset": "EUR", "amount": "100000.00"}}
+{"bring": {"party": 4, "key": 1, "asset": "units:7001", "amount": "500"}}
+{"pay": {"party": 1, "key": 1, "to": 2, "asset": "EUR", "amount": "60000.00"}}
+{"keep": {"party": 2, "asset": "EUR", "amount": "20000.00"}}
+{"limit": {"party": 3, "asset": "EUR", "to": 4, "amount": "50000.00"}}
+{"time": "2026-12-23 09:30"}
+{"pay": {"party": 2, "key": 1, "to": 3, "asset": "EUR", "amount": "750000.00"}}
+{"pay": {"party": 3, "key": 1, "to": 1, "asset": "EUR", "amount": "730000.00"}}
+{"pay": {"party": 1, "key": 2, "to": 2, "asset": "EUR", "amount": "15000.00", "priority": 0}}
+{"time": "2026-12-23 10:15"}
+{"pay": {"party": 1, "key": 3, "to": 2, "asset": "EUR", "amount": "745000.00"}}
+{"pay": {"party": 4, "key": 1, "to": 1, "asset": "units:7001", "amount": "500", "against": {"asset": "EUR", "amount": "40000.00"}}}
+{"pay": {"party": 1, "key": 4, "to": 4, "asset": "EUR", "amount": "40000.00", "against": {"asset": "units:7001", "amount": "500"}, "till": "2026-12-23 17:00"}}
+{"time": "2026-12-23 11:00"}
+{"pay": {"party": 3, "key": 2, "to": 1, "asset": "EUR", "amount": "20000.00"}}
+{"pay": {"party": 3, "key": 3, "to": 4, "asset": "EUR", "amount": "80000.00"}}
+{"needs": true}
+{"time": "2026-12-23 14:00"}
+{"bring": {"party": 1, "key": 2, "asset": "EUR", "amount": "10000.00"}}
+{"time": "2026-12-23 18:00"}
+{"close": true}

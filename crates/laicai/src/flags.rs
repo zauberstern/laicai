@@ -105,7 +105,7 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
             ],
             &[],
         ),
-        "verify-log" => takes(1, &["--notary"], &[]),
+        "verify-log" | "verify-balance" => takes(1, &["--notary"], &[]),
         "read-log" => takes(1, &["--notary", "--agent", "--cell", "--tool"], &[]),
         "witness" => takes(1, &["--notary", "--state"], DEMO),
         "check-journal" => Takes {
@@ -173,12 +173,41 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
             ],
             &["--figures"],
         ),
+        "pay" => Takes {
+            apart: &[
+                ("--plan", "--journal"),
+                ("--plan", "--orders"),
+                ("--plan", "--show"),
+                ("--plan", "--figures"),
+                ("--plan", "--statements"),
+            ],
+            needs: &[("--on", &["--figures"]), ("--from", &["--orders"])],
+            ..takes(
+                0,
+                &[
+                    "--house",
+                    "--journal",
+                    "--orders",
+                    "--from",
+                    "--on",
+                    "--statements",
+                    "--plan",
+                ],
+                &["--show", "--figures", "--demo-keys"],
+            )
+        },
+        "sign-orders" => takes(0, &["--house", "--by", "--number", "--orders"], DEMO),
+        "order-key" => takes(0, &["--by"], DEMO),
         "net" => Takes {
+            apart: &[("--close-out", "--propose")],
             needs: &[
                 ("--party", &["--look"]),
                 ("--date", &["--approve"]),
                 ("--cash", &["--propose"]),
-                ("--token", &["--propose", "--approve", "--decline"]),
+                (
+                    "--token",
+                    &["--propose", "--close-out", "--approve", "--decline"],
+                ),
             ],
             ..takes(
                 0,
@@ -189,6 +218,7 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                     "--debts",
                     "--token",
                     "--cash",
+                    "--close-out",
                     "--look",
                     "--party",
                     "--approve",

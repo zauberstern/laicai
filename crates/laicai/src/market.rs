@@ -11,7 +11,6 @@
 //! traders' money and its own journal, and shares the work between threads
 //! ([`floor`]). How many there are shows in nothing but the time it takes.
 
-use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, ErrorKind, Write};
 use std::path::Path;
@@ -21,11 +20,10 @@ use laicai_core::{CellId, Currency, InstrumentId, Money};
 use laicai_market::{
     Accepted, Kind, Market, Opening, Order, Place, Refusal, Side, Stop, Trader, Venue, floor,
 };
-use serde::de::{Deserialize, Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
-use serde_json::{Map, Value, json};
+use laicai_wire::fields::{Fields, Read, day, json as read_json};
+use serde_json::{Value, json};
 
 use crate::flag;
-use crate::past::day;
 
 /// A venue file, read.
 struct Floor {
@@ -285,139 +283,9 @@ fn open(floor: &Floor, journal: &str) -> Result<(DurableBook<FileStorage>, Venue
     Ok((books, market))
 }
 
-pub(crate) type Read<T> = Result<T, String>;
-
-/// JSON in which no object names a field twice. A parser that keeps the
-/// last of two is a parser that lets a file say one thing to its reader
-/// and another to the market.
-pub(crate) fn json(text: &str) -> Read<Value> {
-    let not_json = |e: serde_json::Error| format!("not JSON: {e}");
-    serde_json::from_str::<NoRepeats>(text).map_err(not_json)?;
-    serde_json::from_str(text).map_err(not_json)
-}
-
-/// Reads any JSON, keeps none of it, and fails on a repeated field.
-struct NoRepeats;
-
-impl<'de> Deserialize<'de> for NoRepeats {
-    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<NoRepeats, D::Error> {
-        from.deserialize_any(NoRepeats)
-    }
-}
-
-impl<'de> Visitor<'de> for NoRepeats {
-    type Value = NoRepeats;
-
-    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("JSON")
-    }
-
-    fn visit_bool<E>(self, _: bool) -> Result<NoRepeats, E> {
-        Ok(NoRepeats)
-    }
-
-    fn visit_u64<E>(self, _: u64) -> Result<NoRepeats, E> {
-        Ok(NoRepeats)
-    }
-
-    fn visit_i64<E>(self, _: i64) -> Result<NoRepeats, E> {
-        Ok(NoRepeats)
-    }
-
-    // Passed over here so that it is refused where it stands, by the
-    // field that wanted a whole number or an amount as text.
-    fn visit_f64<E>(self, _: f64) -> Result<NoRepeats, E> {
-        Ok(NoRepeats)
-    }
-
-    fn visit_str<E>(self, _: &str) -> Result<NoRepeats, E> {
-        Ok(NoRepeats)
-    }
-
-    fn visit_unit<E>(self) -> Result<NoRepeats, E> {
-        Ok(NoRepeats)
-    }
-
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<NoRepeats, A::Error> {
-        while seq.next_element::<NoRepeats>()?.is_some() {}
-        Ok(NoRepeats)
-    }
-
-    // A number arrives here too, as a map of one field.
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<NoRepeats, A::Error> {
-        let mut seen = BTreeSet::new();
-        while let Some(key) = map.next_key::<String>()? {
-            map.next_value::<NoRepeats>()?;
-            if let Some(twice) = seen.replace(key) {
-                return Err(A::Error::custom(format!("`{twice}` is there twice")));
-            }
-        }
-        Ok(NoRepeats)
-    }
-}
-
-/// One JSON object being taken apart. Every field must be asked for:
-/// what is left over at the end is a mistake in the file.
-pub(crate) struct Fields<'a> {
-    what: &'a str,
-    left: Map<String, Value>,
-}
-
-impl<'a> Fields<'a> {
-    pub(crate) fn of(what: &'a str, value: Value) -> Read<Fields<'a>> {
-        match value {
-            Value::Object(left) => Ok(Fields { what, left }),
-            _ => Err(format!("{what} must be an object")),
-        }
-    }
-
-    pub(crate) fn take(&mut self, key: &str) -> Read<Value> {
-        self.left
-            .shift_remove(key)
-            .ok_or_else(|| format!("{} has no `{key}`", self.what))
-    }
-
-    pub(crate) fn number(&mut self, key: &str) -> Read<u64> {
-        let what = self.what;
-        let wrong = || format!("`{key}` of {what} must be a whole number, not negative");
-        self.take(key)?.as_u64().ok_or_else(wrong)
-    }
-
-    pub(crate) fn text(&mut self, key: &str) -> Read<String> {
-        match self.take(key)? {
-            Value::String(text) => Ok(text),
-            _ => Err(format!("`{key}` of {} must be text", self.what)),
-        }
-    }
-
-    /// An amount of money written as text, `"101.25"`, in minor units.
-    pub(crate) fn money(&mut self, key: &str, currency: Currency) -> Read<u128> {
-        let text = self.text(key)?;
-        let wrong = || {
-            format!(
-                "`{key}` of {} must be an amount in {currency} as text, such as \"101.25\", \
-                 got `{text}`",
-                self.what
-            )
-        };
-        let money = Money::parse(&text, currency).map_err(|_| wrong())?;
-        u128::try_from(money.minor()).map_err(|_| wrong())
-    }
-
-    pub(crate) fn done(self) -> Read<()> {
-        match self.left.keys().next() {
-            None => Ok(()),
-            Some(key) => Err(format!(
-                "{} has a field `{key}` that means nothing here",
-                self.what
-            )),
-        }
-    }
-}
-
 impl Floor {
     fn parse(text: &str) -> Read<Floor> {
-        let mut file = Fields::of("the venue", json(text)?)?;
+        let mut file = Fields::of("the venue", read_json(text)?)?;
         if file.number("laicai_venue")? != 1 {
             return Err("`laicai_venue` must be 1, the only version there is".into());
         }
@@ -494,8 +362,8 @@ impl Ask {
     /// Reads a line, and says which desk it is for. With one venue open it
     /// is for that one, and need not say so.
     fn parse(line: &str, desks: &[Desk<'_>]) -> Read<Asked> {
-        let mut line = Fields::of("a line", json(line)?)?;
-        let desk = if desks.len() == 1 && !line.left.contains_key("instrument") {
+        let mut line = Fields::of("a line", read_json(line)?)?;
+        let desk = if desks.len() == 1 && !line.has("instrument") {
             0
         } else {
             let wanted = line.number("instrument")?;
@@ -505,7 +373,7 @@ impl Ask {
                 .ok_or_else(|| format!("no venue here trades instrument {wanted}"))?
         };
         let currency = desks[desk].floor.market.currency;
-        let ask = if line.left.contains_key("place") {
+        let ask = if line.has("place") {
             let mut order = Fields::of("an order", line.take("place")?)?;
             let trader = Trader(order.number("trader")?);
             let key = order.number("key")?;
@@ -517,7 +385,7 @@ impl Ask {
             let price = order.money("price", currency)?;
             let price = u64::try_from(price).map_err(|_| "`price` is too large")?;
             let quantity = order.number("quantity")?;
-            let kind = if order.left.contains_key("kind") {
+            let kind = if order.has("kind") {
                 match order.text("kind")?.as_str() {
                     "limit" => Kind::Limit,
                     "immediate-or-cancel" => Kind::ImmediateOrCancel,
@@ -541,7 +409,7 @@ impl Ask {
                 quantity,
                 kind,
             })
-        } else if line.left.contains_key("cancel") {
+        } else if line.has("cancel") {
             let mut cancel = Fields::of("a cancellation", line.take("cancel")?)?;
             let trader = Trader(cancel.number("trader")?);
             let order = cancel.number("order")?;

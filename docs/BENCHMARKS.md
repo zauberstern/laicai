@@ -2529,6 +2529,145 @@ hand out up to 10^29 of a thing, and scaling such totals into range
 rounded nearly every ordinary debt in four currencies to nothing. Lines
 above a trillion units are left out (322 in the twelve).
 
+## A payment day
+
+How much less money does a house take if payments can wait for each other,
+and how long do they wait? First `laicai pay` by itself, then [beside three
+other programs](#the-payment-day-raced).
+
+**The payments.** USDT and USDC on Ethereum, on twenty days drawn by a
+seeded generator from January 2024 to October 2025. The rules were written
+first; two other days were looked at while the house was built. A house is
+the 10, 100 or 400 accounts that paid and were paid the most that day, and
+its payments are those among them. Nobody here waited or had to: the payers
+had the money. What is measured is what the same payments take in a house
+where they can wait. They are not a bank's payments, and a bank's may look
+different.
+
+**The money.** The *least* is what everybody has to bring for the whole day
+to settle in one instant. The *most* is what it takes for no payment to
+wait. Between them, everybody brings the least and a share of the
+difference. `laicai pay --plan` runs the day at each level.
+
+A house of 400 parties, 10,073 to 93,681 payments a day; the middle day of
+twenty, with the lowest and highest in brackets:
+
+| Share of the difference | Money used, of the most | The average dollar waited | Payments that settled at once |
+|---:|---:|---:|---:|
+| 0% | 73% (38 to 82) | 117 min (58 to 293) | 48% (33 to 65) |
+| 10% | 75% (40 to 83) | 97 min (49 to 251) | 62% (45 to 76) |
+| 25% | 78% (41 to 86) | 72 min (45 to 205) | 75% (56 to 83) |
+| 50% | 82% (44 to 90) | 39 min (24 to 125) | 86% (78 to 91) |
+| 75% | 88% (46 to 93) | 28 min (9 to 101) | 94% (90 to 96) |
+| 90% | 91% (53 to 96) | 22 min (6 to 96) | 97% (94 to 98) |
+| 100% | 100% | 0 | 100% |
+
+At every level on every day, all of it had settled by the end. With 100
+parties the least is 76% of the most and the wait 97 minutes; with 10 it is
+84% and 21 minutes, and on some of those days there is nothing to save.
+
+**Is it the letting go together, or only the waiting?** The same line, the
+same money, but each payment made by itself when its payer has enough. With
+the least money 32% of the value (7 to 72) never settles in a house of 400,
+and 40% (2 to 83) in one of 100. With half the difference on top it is still
+13% and 15%.
+
+**How fast.** In memory, on one of four shared cores of an Intel Xeon at 2.1
+GHz, the middle day of twenty:
+
+| | 10 parties | 100 | 400 |
+|---|---:|---:|---:|
+| Payments in the day | 503 | 9,664 | 24,994 |
+| Which of a whole day's payments can settle, with half the least money | 0.01 ms | 0.21 ms | 0.97 ms |
+| Proving it | 0.01 ms | 0.50 ms | 1.58 ms |
+| The day one payment at a time, with the least money, payments a second | 318,242 | 116,601 | 27,936 |
+| The same with half the difference on top | 435,782 | 426,821 | 343,144 |
+
+One at a time, every payment is booked in double entry and whatever it sets
+free is worked out, proved and booked before the next. On the day that was
+hardest for it, the house with the least money did 5,617 a second, and the
+slowest single payment of all took 5.6 ms. These are single runs of each day
+on a shared machine. Through the binary each line is flushed to a cloud disk
+before it is answered, and so is a mark of how far the house came: one day of 5,939
+lines took 0.75 s, the median of five runs.
+
+`scripts/real/payday.py` fetches the days and repeats all of it; every day's
+figures are in [`bench/payday.json`](bench/payday.json). No address is.
+
+### The payment day, raced
+
+Three open programs untie payments that wait for each other:
+[unjam](https://github.com/Fipsicipsi/unjam) (Rust),
+[tidelock](https://github.com/iMaNno7/tidelock) (Go) and
+[gridlock](https://github.com/vantacorehq/gridlock) (Rust). They got the same
+payments and the same money on the same twenty days. Every program that got
+through a day gave the same answer for every payment: whether it settled, and
+with which one. No program wrote to a disk.
+
+The rules were committed before the race. laicai alone had been timed on these
+days before, for the table above. After the race a review found that our driver
+asked unjam more often than it had to. It was mended, and laicai, unjam and
+tidelock ran all of it again; these are the second figures.
+
+**One question.** A whole day's payments wait, everybody has half of the
+least, and what can settle together does. Milliseconds, the middle day, with
+the lowest and highest:
+
+| | 10 parties | 100 | 400 |
+|---|---:|---:|---:|
+| laicai | 0.010 (0.001 to 0.041) | 0.289 (0.116 to 1.323) | 1.021 (0.386 to 7.838) |
+| unjam | 0.021 (0.003 to 0.039) | 0.441 (0.135 to 2.008) | 1.440 (0.653 to 6.751) |
+| of which its search | 0.010 | 0.252 | 0.877 |
+| tidelock | 0.482 (0.012 to 1.265) | 14.0 (4.0 to 72.2) | 42.8 (13.9 to 176.7) |
+| of which its search | 0.058 | 1.029 | 4.973 |
+| gridlock | 8.144 on 12 days | gave up | gave up |
+| laicai with its proof | 0.022 (0.002 to 0.075) | 0.911 (0.278 to 4.416) | 2.560 (0.961 to 18.824) |
+
+laicai was faster than unjam on 49 of the 60. That is with what unjam does
+before it searches, which is to build its own copy of the payments. Its search
+alone took less time than laicai's whole answer on 44 of the 60. laicai's proof
+is work the others do not do, and with it laicai is behind unjam on 52. tidelock
+takes payments in one by one and cannot be asked this question alone, so its
+search is the fairer row to look at.
+
+**A day, one payment after another.** After each payment, whatever can settle
+does. Here laicai's time includes double entry, a journal in memory and the
+proof of every release. Payments a second, the middle day:
+
+| Money | Parties | laicai | unjam | tidelock | gridlock | laicai beside whichever other was fastest that day |
+|---|---:|---:|---:|---:|---:|---|
+| The least | 10 | 310,627 | 749,006 | 618,286 | 202,315 | 0.43 times as fast (0.05 to 0.71), ahead on 0 of 20 |
+| The least | 100 | 118,644 | 52,141 | 57,390 | through no day | 1.50 times as fast (0.67 to 2.48), ahead on 19 of 20 |
+| The least | 400 | 27,595 | 7,636 | 10,566 on 18 days | through no day | 2.80 times as fast (1.20 to 5.15), ahead on 20 of 20 |
+| Half the difference on top | 10 | 491,970 | 1,896,904 | 904,243 | 456,427 | 0.25 times as fast (0.05 to 0.55), ahead on 0 of 20 |
+| Half the difference on top | 100 | 427,681 | 230,757 | 209,427 | 14,612 on 8 days | 1.49 times as fast (0.97 to 2.21), ahead on 19 of 20 |
+| Half the difference on top | 400 | 365,569 | 34,615 | 83,942 | through no day | 4.00 times as fast (2.25 to 6.21), ahead on 20 of 20 |
+
+In a house of ten laicai lost every day to both unjam and tidelock, and with
+half the difference on top about half of the days to gridlock too. There is
+little to search for there, and laicai books and proves where the others keep a
+balance. From a hundred parties on, the search is what costs, and laicai does
+it only among the payments that can have been set free.
+
+The slowest single payment of a day is not where laicai leads either. With the
+least money unjam's was shorter on 20, 19 and 13 of the twenty days with 10, 100
+and 400 parties, and with half the difference on top on 20, 18 and 4.
+
+unjam answers one question and keeps nothing for the next, so it was not made
+to be asked again and again; a small keeper of ours holds the balances and the
+queue for it. tidelock lets its user choose how often it searches. Here it was
+after every payment, because less often is another question with another answer.
+gridlock looks for the settlement worth the most by trying, and stops after a
+million steps.
+
+A program had 30 seconds for a day. tidelock ran out of them twice, with 400
+parties. Each day is the median of three runs, or one if it took more than five
+seconds. The machine is the shared one of the table above. Nothing here says
+how fast any of them is when it has to survive a loss of power. laicai and
+tidelock can write a journal to the disk; it was left out for both. The rules
+and drivers are in [`scripts/race-paying`](../scripts/race-paying/README.md),
+and every run is in [`bench/race-paying.json`](bench/race-paying.json).
+
 ## What these numbers are not
 
 - **Two small machines.** A laptop, and for the race a shared virtual

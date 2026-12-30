@@ -10,6 +10,8 @@
 //!   key, so a receipt also proves its payload was not stale.
 //! - [`log`] ties those together and issues [`Receipt`]s that anyone holding
 //!   the notary's public key can check offline.
+//! - [`total`] is a signed sum of what several parties have, in which each can
+//!   check its own part.
 //! - [`archive`] is the on-disk form an auditor replays.
 //! - [`witness`] lets a second party countersign heads, so the notary cannot
 //!   show different histories to different people.
@@ -23,6 +25,7 @@ pub mod claims;
 pub mod fresh;
 pub mod head;
 pub mod log;
+pub mod total;
 pub mod tree;
 pub mod witness;
 

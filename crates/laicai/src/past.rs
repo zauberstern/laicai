@@ -8,6 +8,7 @@ use laicai_book::{Command, Journal, MemStorage, PagedBook};
 use laicai_core::{CellId, CustodianId, Money, Units};
 use laicai_flow::Tool;
 use laicai_seal::archive;
+use laicai_wire::fields::day;
 use laicai_wire::past::{self, Again, Archived, Line, Question};
 use laicai_wire::{Keys, World};
 use serde_json::{Value, json};
@@ -254,14 +255,6 @@ fn describe(world: &World, line: &Line) -> (String, String, String) {
         .map_or("an instrument not on file", |i| i.name.as_str());
     let units = |n| Units(n).to_string();
     (format!("{name}{keeper}"), units(line.then), units(line.now))
-}
-
-/// A date that exists, `yyyy-mm-dd`, as `yyyymmdd`.
-pub(crate) fn day(text: &str) -> Option<u32> {
-    match laicai_seal::claims::dates(text).as_slice() {
-        [(span, date)] if *span == (0..text.len()) && text.contains('-') => Some(*date),
-        _ => None,
-    }
 }
 
 /// A reading of the book's clock, which a server keeps in Unix seconds:

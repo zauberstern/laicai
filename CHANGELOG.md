@@ -6,6 +6,27 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **A payment house**: `laicai pay`. A payment is final at once or waits in
+  the ledger; payments that wait for each other settle together, as many as
+  can be, with a proof; trades settle in both legs or neither; priorities,
+  times, limits and money kept back; a day that closes with nothing undone;
+  its figures, and a plan of how the day goes with less money. On twenty real
+  days a house of 400 parties settles whole with 73% of the money it takes
+  when nobody waits. Beside three other programs it gives the same answers,
+  2.8 times as fast as the fastest with 400 parties and slower with ten
+  ([why](docs/decisions/0054-a-payment-waits-or-is-final.md),
+  [figures](docs/BENCHMARKS.md#a-payment-day),
+  [race](docs/BENCHMARKS.md#the-payment-day-raced)).
+- **A total everybody can check**: `pay --statements` gives each party a
+  signed proof that its balance is counted, and `verify-balance` checks it.
+- **Signed orders**: with keys in the house file, `pay` does only what the
+  party whose money it is has signed, once. `sign-orders` and `order-key` are
+  the signer's side
+  ([why](docs/decisions/0055-an-order-is-signed-as-text.md)).
+- **The simulator runs a payment house** beside the office, with crashes,
+  damaged journals and orders nobody gave.
+- **Closing out a party that fails**: `net --close-out`.
+- **camt.053** is read from the inbox beside MT940.
 - **Whether a slow market can be caught**: `laicai lag` sends orders into
   recorded days and keeps their money in a book. On Polymarket's
   five-minute Bitcoin markets a replay says yes on the days recorded up to 13 December 2026

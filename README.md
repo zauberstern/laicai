@@ -45,7 +45,7 @@ are in the repository, and improvements to any of the engines are welcome.
 
 ## Components
 
-Eight parts, each a crate, a command or an extension, over one set of books.
+Nine parts, each a crate, a command or an extension, over one set of books.
 
 | | | |
 |---|---|---|
@@ -54,6 +54,7 @@ Eight parts, each a crate, a command or an extension, over one set of books.
 | **Look-through** | What a client owns inside their funds' funds, exactly, also where funds own each other. | [`laicai-lens`](crates/laicai-lens) |
 | **An exchange** | An order book whose waiting orders are reservations in the ledger. No second record, nothing to reconcile after a crash. | [`laicai-market`](crates/laicai-market) |
 | **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. | [`laicai net`](docs/RUNNING.md#debts-that-run-in-loops) |
+| **A payment house** | A payment is final at once or waits in the ledger, and what waits is let go together, as much as can be, with a proof. | [`laicai pay`](docs/RUNNING.md#a-payment-day) |
 | **A notary** | A log an auditor can check years later with one public key, and none of our software running. | [`laicai-seal`](crates/laicai-seal) |
 | **A payment watch** | Loops, fan-outs and gatherings, shown to the person who approves and never to the agent. | [`laicai shapes`](docs/BENCHMARKS.md#shapes-in-payments-beside-ibms) |
 | **A training ground** | Agents that learn to trade on recorded days, in the real order book, from Python. | [`extensions/gym`](extensions/gym) |
@@ -107,7 +108,7 @@ machines.
 |---|---|
 | `overview` | the first screen of a client portal in one call, showing nothing its parts would not |
 | `nav`, `transactions` | what the client has, largest first and a page at a time, now or at the close of any day at that day's prices, and what moved |
-| `custody`, `reconcile` | what each bank keeps, adding up to the whole; a bank's statement, typed in or as the file the bank sent (MT535, MT940), against the book, line by line |
+| `custody`, `reconcile` | what each bank keeps, adding up to the whole; a bank's statement, typed in or as the file the bank sent (MT535, MT940, camt.053), against the book, line by line |
 | `private_assets` | holdings with no price: promised, called, sent back, still callable, last valued and when, and a rate of return given as bounds |
 | `exposure`, `breakdown` | look-through by issuer, country, sector or currency, net of hedges |
 | `performance` | time-weighted and money-weighted returns, measured on each day's value as the book and that day's prices give it, restatements explained; the days are kept, and a correction values only what it touches |
@@ -136,7 +137,7 @@ machines.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-There are 148 of these, numbered, each with the tests that hold it, in
+There are 158 of these, numbered, each with the tests that hold it, in
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
 
 ## How it is verified
@@ -236,6 +237,18 @@ LEMON on graphs of an hour, six hours and a day, and lost none of the sixty.
 Netting pair by pair cancels 28% of such a day; loops cancel 62% ([how, and
 on real debts](docs/BENCHMARKS.md#debts-around-loops)).
 
+**Payments that wait for each other.** A waits for B, who waits for C, who
+waits for A, and nobody is paid. `laicai pay` settles all three in one
+instant, and proves after each step that nothing still waiting could have
+gone. On twenty days of real stablecoin payments among a day's 400 largest
+accounts, the day settled whole with 73% of the money it takes when nobody
+waits. With that money and payments made one by one, 32% of the value never
+settled. The price is time: the average dollar waited two hours
+([all levels between](docs/BENCHMARKS.md#a-payment-day)). Beside the open
+programs that do this, tidelock, unjam and gridlock, every finished day had
+the same answer, and laicai was 2.8 times as fast as the fastest of them,
+one payment after another ([the race](docs/BENCHMARKS.md#the-payment-day-raced)).
+
 **From question to receipt.** Asking what a client is worth takes 64 µs,
 from JSON in to signed receipt out, at the median of 200,000 calls on a
 shared cloud machine. With a disk under it no answer leaves before its
@@ -314,7 +327,8 @@ After a crash SQLite reads 2,197 balances from all over the book in 8
 milliseconds, where laicai brings back all 2.2 million in 0.28 seconds
 first. On one core SciPy looks through the funds 6% sooner. Hand LEMON a
 debt graph that somebody has already cut down to its loops and it wins the
-smaller ones. And our trained agents still [do not beat a plain
+smaller ones. In a payment house of only ten parties unjam is two to four
+times as fast and tidelock twice. And our trained agents still [do not beat a plain
 schedule](docs/BENCHMARKS.md#a-training-ground-for-agents).
 
 ## How it is built
@@ -336,7 +350,8 @@ has [a page of its own](docs/decisions), and
   [one exact page per client](https://zauberstern.github.io/laicai/sides.html).
 - **Fintechs:** a ledger to build on, or a portal backend whose every
   figure is an integer with a receipt.
-- **Venues and clearing:** a market and its books in one record.
+- **Venues, clearing and payments:** a market, a clearing house and a
+  payment day, each in one record with its books.
 - **Compliance and audit:** a record of what every agent was told.
 - **Anyone wiring agents to tools:** a proxy that shows another vendor's
   MCP server [only while its tools are the ones a person

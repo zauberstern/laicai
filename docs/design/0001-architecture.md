@@ -424,6 +424,11 @@ approves it, and the chart of accounts is `gate`'s. Who proposed and who
 approved is in the signed log and not in the book, and the log comes
 first ([0016](../decisions/0016-the-log-is-the-commit-record.md)).
 
+The payment house is in `gate` too, under `paying`. It moves money where
+the circle cancels debts: a payment is a posted transfer or an open
+reservation, and a release of several is one chain
+([0004](0004-moving-money.md)).
+
 ### market: an order book that is nothing but reservations
 
 `laicai market` lets several traders buy and sell one instrument for one
@@ -568,6 +573,9 @@ in the workspace.
   from the command line, and an agent has no tool for it yet. Cash that a
   clearing needs is booked as paid when it is approved; laicai does not
   see the money arrive.
+- **Signed payment orders, the payment house behind the server, and the house
+  in the simulator.** `laicai pay` takes its input's word for who is paying,
+  and flushes every line by itself.
 - **A vote on who takes the bookings.** Since
   [0039](../decisions/0039-kept-means-on-enough-machines.md) a record
   can be held by enough machines before it is answered, and what is
@@ -620,7 +628,7 @@ in the workspace.
   what the funds hold, and the statement lines and notices since. Turning
   a custodian's export into that file is the part most particular to each
   bank and is not here. What a bank sends afterwards as SWIFT MT535, MT536
-  or MT940 files is taken in while the server runs, with `--inbox`.
+  or MT940 files, or as camt.053, is taken in while the server runs, with `--inbox`.
 - **Zero-knowledge statements.** Jolt-style proofs could let a family
   verify its NAV calculation without seeing other clients' data. The
   receipts already prove provenance. `laicai recheck` proves the
