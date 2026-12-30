@@ -17,14 +17,13 @@ Counterparty names and account numbers are replaced by keyed pseudonyms
 (`cp:5ef7d7e6`), stable within one client so the agent can still notice
 "the same payer as last month".
 
-## Labelled
+## Marked
 
-Every value carries two labels, following
-[FIDES](https://arxiv.org/abs/2505.23643): how confidential it is, and
-whether it can be trusted. Combining values combines labels, and labels
-only tighten. A proposal that cites a sealed memo is *untrusted*, and the
-policy has one rule about that: untrusted text never posts unless the
-reviewer says they read it. It is never routed as routine.
+A proposal that cites a sealed memo is marked: a stranger's text had a part
+in it. The policy has one rule about that, after
+[FIDES](https://arxiv.org/abs/2505.23643): it never posts unless the reviewer
+says they read the text. It is never routed as routine. The mark is in the
+signed log and is there again after a restart.
 
 ## And if something slips through
 

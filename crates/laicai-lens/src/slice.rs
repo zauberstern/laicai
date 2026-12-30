@@ -1,11 +1,6 @@
-//! The same exposure, cut another way.
-//!
-//! Look-through ends at issuers. People then ask what that is by country,
-//! by sector, by currency, and for currency they want it after hedges. All
-//! of these are regroupings of the issuer figures, so they inherit its
-//! exactness: the parts of a slice add up to what was sliced, and what
-//! nobody has classified is a bucket of its own, never spread over the
-//! others to make a tidier chart.
+//! The same exposure by country, sector or currency, and for currency after
+//! hedges. The parts add up to what was sliced; what nobody has classified is
+//! a bucket of its own.
 
 use std::collections::BTreeMap;
 
@@ -30,11 +25,9 @@ impl<K: Ord + Clone> Slice<K> {
         self.parts.values().sum::<Scaled>() + self.unclassified
     }
 
-    /// The slice after hedges. A hedge moves exposure from one label to
-    /// another and changes no total: a forward selling dollars for euros
-    /// takes its notional out of the dollar bucket and puts it in the euro
-    /// one. A bucket may go negative; an over-hedged currency is a fact
-    /// worth seeing.
+    /// The slice after hedges, which move exposure from one label to another
+    /// and change no total. A bucket may go negative: an over-hedged currency
+    /// is a fact worth seeing.
     #[must_use]
     pub fn hedged(mut self, hedges: &[Hedge<K>]) -> Slice<K> {
         for hedge in hedges {

@@ -1,13 +1,11 @@
 //! What a payment house is told: the file that says who is in it, and the
 //! orders, one to a line.
 //!
-//! Where the house file has keys, every line is a signed order. Its signer
-//! wrote the order as text and signed exactly that text, together with the
-//! house it is for, who they are, and a number of their own that has to
-//! rise. So a line that was changed, that was meant for another house, or
-//! that was heard before does nothing. Parties sign what is about their own
-//! money. The house signs the rest: the time, money that came in, who is
-//! suspended, and the end of the day.
+//! Where the house file has keys, every line is a signed order. The signature
+//! covers the order's text, the house, the signer and a number of their own
+//! that has to rise, so a line that was changed, meant for another house or
+//! heard before does nothing. Parties sign what is about their own money, and
+//! the house the rest.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,7 +28,7 @@ pub const HOUSE: u32 = 0;
 /// How far above a signer's last number the next may be. Without an end to
 /// it, one slip of the hand or one stolen key could use up all there are. It
 /// is far enough for a signer who takes the time in milliseconds.
-pub const FURTHEST: u64 = 10_000_000_000_000;
+pub(crate) const FURTHEST: u64 = 10_000_000_000_000;
 
 /// A house file, read.
 pub struct Charter {
@@ -166,7 +164,7 @@ impl Charter {
 
     /// Whether orders have to be signed here.
     #[must_use]
-    pub fn is_signed(&self) -> bool {
+    pub(crate) fn is_signed(&self) -> bool {
         !self.keys.is_empty()
     }
 
@@ -208,8 +206,8 @@ impl Charter {
         self.sign_anything(by, number, order, secret)
     }
 
-    /// Signs whatever it is told to, as somebody would who does not ask
-    /// whether the house takes it. For the simulator and for tests.
+    /// Signs whatever it is told to, whether or not the house would take it.
+    /// For the simulator and for tests.
     ///
     /// # Errors
     ///
@@ -380,7 +378,7 @@ fn timed(fields: &mut Fields<'_>, key: &str) -> Read<u64> {
 impl Ask {
     /// Whether it is known again by its key when it is given again.
     #[must_use]
-    pub const fn has_key(&self) -> bool {
+    pub(crate) const fn has_key(&self) -> bool {
         matches!(self, Ask::Bring(..) | Ask::Take(..) | Ask::Pay(_))
     }
 

@@ -1,8 +1,4 @@
-//! A file of prices, as an office gets one from whoever it buys them
-//! from, or types one.
-//!
-//! There is no one format every vendor sends, so this reads the plainest:
-//! a first line that names the four columns, and a line for each price.
+//! A file of prices, in the plainest format there is:
 //!
 //! ```text
 //! date;isin;currency;price
@@ -10,20 +6,13 @@
 //! 2026-01-05;US00ATLAS005;USD;214,10
 //! ```
 //!
-//! The columns are parted by semicolons or by commas, whichever the first
-//! line uses. Between semicolons a price may have a decimal comma, as a
-//! German spreadsheet writes it; between commas it has a point. Nothing
-//! groups thousands.
+//! The first line says whether semicolons or commas part the columns. Between
+//! semicolons a price may have a decimal comma. Nothing groups thousands.
 //!
-//! A file is read whole or not at all. One line that cannot be read, one
-//! date that never was, one security with two prices for a day: nothing
-//! of the file is taken, and the reason names the line. Half a day's
-//! prices would value half a portfolio at today's and half at
-//! yesterday's, and nobody would see it in the total.
-//!
-//! What a file cannot say is finer than its currency's smallest unit: a
-//! fund price with four decimals is refused and not rounded. See
-//! `docs/design/0003-what-comes-next.md`.
+//! A file is read whole or not at all, and the reason names the line: half a
+//! day's prices would value half a portfolio at yesterday's, and nobody would
+//! see it. A price finer than the currency's smallest unit is refused and not
+//! rounded.
 
 use std::collections::BTreeMap;
 

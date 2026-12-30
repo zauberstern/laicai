@@ -1,25 +1,17 @@
-//! The most that can go from one place to another, for the least cost, and
-//! a proof that it is.
+//! The most that can go from one place to another through arcs with limited
+//! room, for the least cost, and a proof that it is.
 //!
-//! Which account should pay which bill, which line of a statement is which
-//! line of the book, how much of what somebody received can have come from
-//! a stranger: each is a question about sending something through a network
-//! whose arcs have room for only so much. [`send`] answers it exactly, in
-//! whole numbers, and what it returns carries two proofs that [`verify`]
-//! reads in one pass without trusting the search.
+//! [`send`] answers in whole numbers, and [`verify`] reads its two proofs in
+//! one pass without trusting the search:
 //!
-//! * **There is no more.** `reached` is a set of places with the source in
-//!   it and the target outside. Every arc that leaves it is full and every
-//!   arc that enters it is empty, so all that can cross has crossed (Ford
-//!   and Fulkerson, 1956).
-//! * **It costs no less.** `levels` puts a price on every place. No arc
-//!   with room left climbs more than it costs, and none in use climbs less,
-//!   so any other way of sending as much gives back on one arc what it
-//!   saves on another.
+//! - **There is no more.** `reached` is a set of places with the source in it
+//!   and the target outside. Every arc that leaves it is full and every one
+//!   that enters is empty (Ford and Fulkerson, 1956).
+//! - **It costs no less.** `levels` puts a price on every place. No arc with
+//!   room left climbs more than it costs, and none in use climbs less.
 //!
-//! The method is the primal-dual one: measure the cheapest way to every
-//! place, fill all the ways that cost exactly that, measure again. Within
-//! one price the filling is Dinic's.
+//! The method is primal-dual: measure the cheapest way to every place, fill
+//! all that cost exactly that (Dinic), measure again.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
@@ -95,19 +87,16 @@ fn fit(places: u32, arcs: &[Arc], source: u32, target: u32) -> Result<(), Fault>
 ///
 /// # Errors
 ///
-/// The question makes no sense, or without a limit on some way from the
-/// source to the target the answer would have none ([`Fault::Ends`]).
+/// The question makes no sense, or some way has no limit at all
+/// ([`Fault::Ends`]).
 pub fn send(places: u32, arcs: &[Arc], source: u32, target: u32) -> Result<Sent, Fault> {
     send_over(places, arcs, source, target, |_| false)
 }
 
-/// [`send`] for a network in which some arcs only stay with the same
-/// somebody, by their number.
-///
-/// Dinic's rounds are as many as there are lengths of a route, and through a
-/// day of a busy account a route has hundreds of steps, nearly all of them
-/// from one hour of the account to the next. If those count for nothing a
-/// route is as long as there are payments in it, which is a few.
+/// [`send`], where some arcs only stay with the same somebody and count for
+/// nothing in a route's length. Dinic's rounds are as many as there are
+/// lengths, and most steps of a route lead from one hour of an account to the
+/// next.
 pub(crate) fn send_over(
     places: u32,
     arcs: &[Arc],
@@ -194,7 +183,7 @@ pub fn verify(
 /// The cut nearest the target, for an answer whose [`Sent::reached`] is the
 /// one nearest the source. Everything is on the source's side of it from
 /// which nothing more can be sent on to the target.
-pub fn beyond_help(places: u32, arcs: &[Arc], target: u32, sent: &Sent) -> Vec<bool> {
+pub(crate) fn beyond_help(places: u32, arcs: &[Arc], target: u32, sent: &Sent) -> Vec<bool> {
     let search = Search::new(places, arcs);
     let mut beyond = vec![true; places as usize];
     beyond[target as usize] = false;
@@ -375,9 +364,8 @@ impl Search {
     }
 
     /// Fills shortest routes and says how much that was. A place is given up
-    /// once nothing leads on from it but places given up or on the route.
-    /// There is a shortest route when this begins, so it is never nothing,
-    /// and where every way is a step no shortest route is left.
+    /// once nothing leads on from it. Never nothing: there is a shortest
+    /// route when this begins.
     fn fill(&mut self, source: u32, target: u32) -> u64 {
         let mut all = 0u64;
         self.route.clear();

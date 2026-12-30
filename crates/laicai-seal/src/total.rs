@@ -1,22 +1,16 @@
-//! A signed total that everybody in it can check their own part of.
+//! A signed total in which everybody can check their own part. An auditor
+//! sees that a house has the money; only the parties can tell whether it owes
+//! more than it says. So each gets a proof that what it has is counted.
 //!
-//! A house says it holds 5,000,000 for its parties. Whoever audits it can
-//! see that the money is there. Nobody but the parties can see whether the
-//! house owes more than it says: if it left somebody out, only that party
-//! can tell. So each of them is given a proof that what it has is counted.
+//! The parties are the leaves of a tree in which every node is the sum of the
+//! two below. **A node commits to each of its two sums by itself.** With only
+//! the two added up, as first proposed, a house could answer two parties
+//! truthfully and leave the smaller out (Hu, Zhang and Guo, *Breaking the
+//! Binding*, 2018).
 //!
-//! The parties are the leaves of a tree in which every node is the sum of
-//! the two below it. **A node commits to each of its two sums by itself,**
-//! with the hash that goes with it. In the tree as it was first proposed
-//! (by Maxwell and Todd) a node committed only to the two added up, and a
-//! house could then answer both of two parties truthfully and leave the
-//! smaller of them out (Hu, Zhang and Guo, *Breaking the Binding: Attacks on
-//! the Merkle Approach to Prove Liabilities and its Applications*, 2018).
-//!
-//! What a proof gives away: the sums of the other parts on the way up, the
-//! first of which can be what one other party has. Not whose it is. Leaves
-//! stand in an order only the notary can work out, and each is salted, so
-//! no guess at a party and an amount can be tried.
+//! A proof gives away the sums of the other parts on the way up, and the
+//! first can be what one other party has, but not whose. Leaves are salted
+//! and in an order only the notary can work out.
 
 use core::fmt;
 
@@ -145,8 +139,7 @@ impl SignedTotal {
         ])
     }
 
-    /// Whether `notary` signed it and `proof` leads to it: this party is in
-    /// it, with this much.
+    /// Whether `notary` signed it and `proof` leads to it.
     ///
     /// # Errors
     ///
@@ -189,9 +182,9 @@ impl SignedTotal {
 }
 
 impl Notary {
-    /// Adds up what everybody has and signs it, with a proof for each of
-    /// them, in the sequence of `parts`. `secret` is what the salts are made
-    /// from, and nobody else's to know.
+    /// Adds up what everybody has and signs it, with a proof for each, in the
+    /// sequence of `parts`. The salts are made from `secret`, and
+    /// whoever has it can test guesses at what the others hold.
     ///
     /// # Errors
     ///

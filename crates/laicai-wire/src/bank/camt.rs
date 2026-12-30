@@ -1,12 +1,9 @@
-//! Reading camt.053, the statement of a cash account in ISO 20022, which
-//! banks send in place of MT940.
+//! Reading camt.053, the statement of a cash account in ISO 20022.
 //!
-//! The few values that are wanted are known by the whole path to them, so
-//! that an `Id` or an `Amt` somewhere else is never taken for the account
-//! or the balance. One that is written with an entity or broken by a
-//! comment is refused, because then the bytes in the file are not what
-//! the value says. The rest of the message is passed over, though its
-//! tags are still held to closing in order.
+//! A value is known by the whole path to it, so an `Id` or `Amt` somewhere
+//! else is never taken for the account or the balance. One written with an
+//! entity or broken by a comment is refused: the file's bytes would not say
+//! what the value does.
 
 use laicai_core::{Currency, Money};
 

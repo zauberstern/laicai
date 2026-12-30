@@ -1,23 +1,11 @@
-//! Of all the clearings that cancel the most, the one that cancels the
-//! oldest debts.
+//! Of all the clearings that cancel the most, the one that cancels the oldest
+//! debts, each unit times the days it has been owed.
 //!
-//! The most that can be cancelled is one number, and there are usually many
-//! ways to come to it. Which debts are gone is not all the same to those
-//! who owe them: the one that has waited for a year is the one that is in
-//! dispute, or bears interest, or is about to lapse. [`oldest_first`] takes
-//! a greatest clearing and trades what it cancels until what is cancelled,
-//! each unit times the days it has been owed, comes to the most. It cancels
-//! no less in all, and [`verify_oldest`] proves both.
-//!
-//! Which trades there are, the first proof says. In any other greatest
-//! clearing a debt that climbs more than one level is cancelled whole and
-//! one that climbs less is not touched ([`super::certificate`]). What is
-//! left to decide is about the debts that climb exactly one, and among
-//! those every fair change is as good for the sum. So the same question is
-//! asked again of them alone: which flow of debts that stay open has the
-//! least age. Its levels are the second half of the proof, and read like
-//! the first: a debt that is partly open climbs at least its age in them,
-//! one that is partly cancelled at most.
+//! The first proof ([`super::certificate`]) says what can be traded: in any
+//! greatest clearing a debt that climbs more than one level is cancelled
+//! whole and one that climbs less is untouched. Among debts that climb
+//! exactly one the same question is asked again, with ages for lengths, and
+//! its levels are the second half of the proof.
 
 use super::certificate::{Clearing, Fault, Total, verify};
 use super::flow::{Arc, Flow};
@@ -27,10 +15,9 @@ use super::{Debt, Unfit};
 /// waited for this long.
 pub const OLDEST: u32 = 3_650;
 
-/// Turns `clearing`, which is one of the most for `debts` and brings no
-/// cash, into the one of them that cancels the oldest. `days` says how much
-/// older each debt is than the newest. Returns the levels that prove it,
-/// by party.
+/// Turns `clearing`, one of the most for `debts` and without cash, into the
+/// one that cancels the oldest. `days` says how much older each debt is than
+/// the newest. Returns the levels that prove it.
 ///
 /// # Errors
 ///
@@ -74,8 +61,7 @@ pub fn oldest_first(
 }
 
 /// Whether `clearing` is fair, the most there is, and of all such the one
-/// that cancels the oldest; see [`verify`] for the first two. Like it, this
-/// believes nobody.
+/// that cancels the oldest. Like [`verify`], this believes nobody.
 ///
 /// # Errors
 ///

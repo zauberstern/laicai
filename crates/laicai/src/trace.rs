@@ -1,17 +1,12 @@
-//! `laicai trace`: how much of an account's money came from others.
+//! `laicai trace`: how much of what an account received must have come from
+//! the accounts asked about, and how much can have, whichever way everybody
+//! in between spent what they had. Both are exact. Beside them stands first
+//! in first out, which courts have used since 1816.
 //!
-//! Money that has been mixed has no colour. What can be said is how much
-//! of what an account received must have come from the accounts asked
-//! about and how much can have, whichever way everybody in between spent
-//! what they had. Both are exact: there is a way for the money to have
-//! gone that gives the one figure, a way that gives the other, and a proof
-//! that no way gives less or more. Beside them stands the figure that
-//! courts have used since 1816, first in first out, which lies between.
-//!
-//! Without `--to` every account that such money can have reached is
-//! listed, by the first-in-first-out figure and with the shortest way
-//! there. That figure has money that came to an account twice in it twice:
-//! only for one account at a time can it be known what is its own again.
+//! Without `--to` every account that such money can have reached is listed,
+//! with the shortest way there. Money that came to an account twice is then
+//! in its figure twice: only for one account at a time can it be known what
+//! is its own again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufWriter, Write};
@@ -20,7 +15,8 @@ use laicai_wire::payments::Names;
 use laicai_wire::payments::trace::{Limit, Paid, Trace, Untraceable};
 use serde_json::{Value, json};
 
-use crate::{feed, flag};
+use crate::args::Args;
+use crate::feed;
 
 /// The first line of a file of opening balances.
 const OPENING: &str = "account,currency,amount";
@@ -29,10 +25,12 @@ const OPENING: &str = "account,currency,amount";
 /// `--to` it always is.
 const WRITTEN_OUT: usize = 100;
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let marked = flag(args, "--from").ok_or("whose money? give --from <account>,...")?;
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let marked = args
+        .flag("--from")
+        .ok_or("whose money? give --from <account>,...")?;
     let mut names = Names::default();
-    let path = flag(args, "--payments");
+    let path = args.flag("--payments");
     let payments = feed::all_payments(path, &mut names)?;
     let account = |name: &str, names: &Names| {
         let missing = || format!("`{name}` neither pays nor is paid in this file");
@@ -41,12 +39,12 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let marked = marked.split(',').map(str::trim);
     let marked = marked.map(|name| account(name, &names));
     let marked = marked.collect::<Result<BTreeSet<u32>, _>>()?;
-    let target = flag(args, "--to").map(|name| account(name, &names));
+    let target = args.flag("--to").map(|name| account(name, &names));
     let target = target.transpose()?;
     if target.is_some_and(|target| marked.contains(&target)) {
         return Err("--to is one of --from: all that it has is its own".into());
     }
-    let mut opening = match flag(args, "--opening") {
+    let mut opening = match args.flag("--opening") {
         Some(path) => openings(path, &mut names).map_err(|e| format!("{path}: {e}"))?,
         None => BTreeMap::new(),
     };

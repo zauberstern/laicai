@@ -1,18 +1,10 @@
-//! Company logins: tokens a deployment's own identity provider issued.
+//! Company logins: access tokens from a deployment's own identity provider,
+//! such as Entra, Okta or Keycloak, turned into a [`Grant`].
 //!
-//! An office that runs Entra, Okta or Keycloak already knows who its people
-//! and its agents are, and does not want a second list. Here laicai is what
-//! OAuth 2.1 calls a resource server: it never sees a password and issues
-//! nothing. It takes an access token, checks that this provider signed it,
-//! for this server, and that it is in date, and then asks the deployment's
-//! own rules what the bearer may do. The result is a [`Grant`], the same
-//! thing a capability yields, and everything after this point is the same.
-//!
-//! What is checked is the short list of RFC 9068 and RFC 8725: the
-//! algorithm is one of three and fits the key it names, so a token cannot
-//! choose how it is verified; `iss` and `aud` match to the byte; `exp` is
-//! there. Being signed in is not permission: a token no rule speaks of
-//! opens nothing.
+//! laicai is what OAuth 2.1 calls a resource server: it sees no password and
+//! issues nothing. It checks what RFC 9068 and RFC 8725 ask. The key decides
+//! the algorithm, never the token; `iss` and `aud` match to the byte; `exp`
+//! is there. A token that no rule of the deployment speaks of opens nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 

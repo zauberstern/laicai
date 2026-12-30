@@ -1,19 +1,14 @@
-//! The first screen.
-//!
-//! A client opening a portal wants one page: what am I worth, where is
-//! it, what is it in, and what is about to be asked of me. Each of those
-//! is a tool already. This one asks them in turn and lays the answers
-//! side by side, so the page is one round trip and one receipt, and can
-//! show nothing its parts would not have shown on their own: every part
-//! is asked through the front door, with the session's grant and the
-//! policy deciding each.
+//! The first screen of a client portal: other tools' answers side by side, in
+//! one round trip with one receipt. Every part is asked through the front
+//! door, so it shows nothing that its parts would not have shown.
 
 use laicai_core::Money;
 use laicai_flow::Tool;
 use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
-use super::{Gateway, Refusal, amount};
+use super::say::amount;
+use super::{Gateway, Refusal};
 
 /// Issuers shown on the first screen.
 const TOP: u64 = 5;

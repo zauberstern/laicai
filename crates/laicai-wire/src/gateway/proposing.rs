@@ -1,0 +1,294 @@
+//! `propose_event`: from what an agent says to a reservation that waits.
+
+use laicai_core::{Currency, InstrumentId, Money, Units};
+use laicai_flow::{Action, Handle, Tool};
+use laicai_gate as gate;
+use laicai_gate::{Event, Proposal, Route, Second};
+use serde_json::{Value, json};
+
+use super::review::{Held, Waiting};
+use super::say::{arg_u64, describe, parse_date};
+use super::{Gateway, MAX_OPEN, Refusal, unreadable};
+
+impl Gateway {
+    pub(super) fn propose(&mut self, args: &Value) -> Result<Value, Refusal> {
+        let id = arg_u64(args, "id")?
+            .filter(|id| *id != 0)
+            .ok_or_else(|| Refusal("`id` is required and must not be zero".into()))?;
+        if self.reserved().len() >= MAX_OPEN {
+            return Err(Refusal(format!(
+                "{MAX_OPEN} proposals are waiting for review; none can be added until some are decided"
+            )));
+        }
+        if self.reserved().contains(&id) {
+            return Err(Refusal(format!(
+                "proposal {id} is already reserved; use a new id"
+            )));
+        }
+        let reading = self.event(
+            args.get("reading")
+                .ok_or_else(|| Refusal("`reading` is required".into()))?,
+        )?;
+        let second_reading = args
+            .get("second_reading")
+            .map(|e| self.event(e))
+            .transpose()?
+            // It came in the same call from the same agent, whoever the
+            // agent says it asked.
+            .map(|event| Second {
+                by: self.session.agent.clone(),
+                event,
+            });
+        // What another vendor's server said is a stranger's text, and
+        // nobody can tell which of the agent's thoughts it is behind.
+        let mut steered = self.told_outside.contains(&self.session.grant.agent);
+        steered |= self.sources(args)?;
+        let mut doubts = Vec::new();
+        let mut movement = None;
+        if let Some(evidence) = args.get("evidence") {
+            let grounding = self.ground(&args["reading"], evidence, self.custodian(args)?)?;
+            if !grounding.contradicted.is_empty() {
+                return Ok(json!({ "status": "refused", "findings": grounding.contradicted }));
+            }
+            doubts = grounding.doubts;
+            movement = grounding.movement;
+            steered = true;
+        }
+        let paid = self.where_paid(args)?;
+        let proposal = Proposal {
+            id,
+            cell: self.session.grant.cell,
+            at: self.custodian(args)?,
+            by: self.session.agent.clone(),
+            reading,
+            second_reading,
+            steered_by_untrusted: steered,
+            doubts,
+        };
+        let securities = self.securities(&proposal.reading);
+        match gate::check(self.book(), &securities, &self.config, proposal) {
+            Err(refused) => {
+                Ok(json!({ "status": "refused", "findings": describe(&refused.findings) }))
+            }
+            Ok(checked) => {
+                let findings = describe(checked.findings());
+                let legs = checked.transfers().len();
+                let route = match checked.route() {
+                    Route::Routine => "routine",
+                    Route::Review => "review",
+                };
+                if let Some(refused) = self.open_for(&checked)? {
+                    return Ok(refused);
+                }
+                let (command, reserved) = checked.reserve(self.book().clock());
+                let reply = self.execute(command).map_err(unreadable)?;
+                if !reply.transfer_errors.is_empty() {
+                    let why: Vec<String> = reply
+                        .transfer_errors
+                        .iter()
+                        .map(|(_, e)| format!("the book refused a leg: {e:?}"))
+                        .collect();
+                    return Ok(json!({ "status": "refused", "findings": why }));
+                }
+                let mut findings = findings;
+                let mut brief = json!({
+                    "reservation": id, "proposed_by": self.session.grant.agent, "route": route,
+                    "legs": legs, "reading": args["reading"],
+                    "shaped_by_untrusted_text": steered,
+                });
+                self.for_the_reviewers(id, &mut brief, &mut findings, movement, paid);
+                brief["findings"] = json!(findings);
+                self.log_proposal(id, &reserved, &brief);
+                let held = Held::Known(Box::new(reserved));
+                self.reserved
+                    .entry(self.session.grant.cell)
+                    .or_default()
+                    .insert(id, Waiting::new(held, brief));
+                Ok(
+                    json!({ "status": "reserved", "route": route, "findings": findings, "legs": legs, "reservation": id }),
+                )
+            }
+        }
+    }
+
+    /// Whether `args` names sources, each of which has to be a handle of
+    /// this client's.
+    pub(super) fn sources(&self, args: &Value) -> Result<bool, Refusal> {
+        let sources = match args.get("sources") {
+            None | Some(Value::Null) => &[][..],
+            Some(Value::Array(list)) => list,
+            Some(_) => return Err(Refusal("`sources` must be a list of handles".into())),
+        };
+        for s in sources {
+            let handle = s
+                .as_str()
+                .and_then(Handle::parse)
+                .ok_or_else(|| Refusal(format!("not a source handle: {s}")))?;
+            if !self.vault.owns(handle, self.session.grant.cell) {
+                return Err(Refusal(format!("unknown source {handle}")));
+            }
+        }
+        Ok(!sources.is_empty())
+    }
+
+    /// Opens the accounts for a security the client has not held before.
+    /// They hold nothing, whatever becomes of the proposal. Returns the
+    /// answer to give if the book would not have them.
+    fn open_for(&mut self, checked: &gate::Checked) -> Result<Option<Value>, Refusal> {
+        let Some(open) = checked.opens(self.book().clock()) else {
+            return Ok(None);
+        };
+        let reply = self.execute(open).map_err(unreadable)?;
+        if reply.account_errors.is_empty() {
+            return Ok(None);
+        }
+        let why: Vec<String> = reply
+            .account_errors
+            .iter()
+            .map(|(_, e)| format!("the book refused an account: {e:?}"))
+            .collect();
+        Ok(Some(json!({ "status": "refused", "findings": why })))
+    }
+
+    pub(super) fn event(&self, e: &Value) -> Result<Event, Refusal> {
+        let text = |k: &str| e.get(k).and_then(Value::as_str);
+        let currency = text("currency")
+            .and_then(Currency::from_code)
+            .ok_or_else(|| Refusal("unknown currency".into()))?;
+        let money = |k: &str| -> Result<Money, Refusal> {
+            let s = text(k).ok_or_else(|| Refusal(format!("`{k}` is required for this kind")))?;
+            Money::parse(s, currency).map_err(|err| Refusal(format!("`{k}`: {err}")))
+        };
+        let effective = text("effective")
+            .and_then(parse_date)
+            .ok_or_else(|| Refusal("`effective` must be a date that exists, yyyy-mm-dd".into()))?;
+        let instrument = || -> Result<InstrumentId, Refusal> {
+            let isin =
+                text("isin").ok_or_else(|| Refusal("`isin` is required for this kind".into()))?;
+            self.world
+                .by_isin(isin)
+                .map(|(id, _)| id)
+                .ok_or_else(|| Refusal(format!("unknown ISIN {isin}")))
+        };
+        let fund = || -> Result<InstrumentId, Refusal> {
+            e.get("fund")
+                .and_then(Value::as_u64)
+                .and_then(|id| u32::try_from(id).ok())
+                .map(InstrumentId)
+                .filter(|id| self.world.private.contains_key(id))
+                .ok_or_else(|| {
+                    Refusal("`fund` must be the number of a private holding on file".into())
+                })
+        };
+        let ratio = |k: &str| -> Result<u32, Refusal> {
+            e.get(k)
+                .and_then(Value::as_u64)
+                .and_then(|v| u32::try_from(v).ok())
+                .filter(|v| *v > 0)
+                .ok_or_else(|| Refusal(format!("`{k}` must be a positive integer")))
+        };
+        Ok(match text("kind") {
+            Some("dividend") => Event::Dividend {
+                instrument: instrument()?,
+                gross: money("gross")?,
+                withheld: money("withheld")?,
+                effective,
+            },
+            Some("return_of_capital") => Event::ReturnOfCapital {
+                instrument: instrument()?,
+                amount: money("amount")?,
+                effective,
+            },
+            Some("split") => Event::Split {
+                instrument: instrument()?,
+                from: ratio("from")?,
+                to: ratio("to")?,
+                price: money("price")?,
+                cash_in_lieu: money("cash_in_lieu")?,
+                effective,
+            },
+            Some("fee") => Event::Fee {
+                amount: money("amount")?,
+                effective,
+            },
+            Some("capital_call") => Event::CapitalCall {
+                fund: fund()?,
+                amount: money("amount")?,
+                effective,
+            },
+            Some("distribution") => Event::Distribution {
+                fund: fund()?,
+                amount: money("amount")?,
+                recallable: match e.get("recallable") {
+                    None | Some(Value::Null) => Money::zero(currency),
+                    Some(_) => money("recallable")?,
+                },
+                effective,
+            },
+            Some(kind @ ("purchase" | "sale")) => {
+                let costs = match e.get("costs") {
+                    None | Some(Value::Null) => Money::zero(currency),
+                    Some(_) => money("costs")?,
+                };
+                let figures = (units_of(e)?, money("amount")?, costs);
+                trade(kind == "purchase", instrument()?, figures, effective)
+            }
+            _ => {
+                return Err(Refusal(
+                    "`kind` must be dividend, return_of_capital, split, fee, capital_call, distribution, purchase or sale".into(),
+                ));
+            }
+        })
+    }
+}
+
+pub(super) fn action(tool: Tool) -> Option<Action> {
+    Some(match tool {
+        Tool::Nav => Action::ReadNav,
+        Tool::Exposure | Tool::Breakdown => Action::ReadExposure,
+        Tool::Transactions => Action::ReadTransactions,
+        Tool::ProposeBooking => Action::ProposeBooking,
+        Tool::VerifyClaims => Action::VerifyClaims,
+        Tool::Custody | Tool::Reconcile => Action::ReadCustody,
+        Tool::PrivateAssets => Action::ReadPrivate,
+        Tool::Performance => Action::ReadPerformance,
+        Tool::CheckTrade => Action::CheckTrade,
+        Tool::Calculate => Action::Calculate,
+        Tool::ReadDocument => Action::ReadDocument,
+        Tool::RunPlan | Tool::Overview => return None,
+    })
+}
+
+/// The `units` of a purchase or sale, to six decimal places.
+pub(super) fn units_of(reading: &Value) -> Result<Units, Refusal> {
+    let text = reading
+        .get("units")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Refusal("`units` is required for this kind".into()))?;
+    Units::parse(text).map_err(|err| Refusal(format!("`units`: {err}")))
+}
+
+fn trade(
+    buying: bool,
+    instrument: InstrumentId,
+    (units, amount, costs): (Units, Money, Money),
+    effective: u32,
+) -> Event {
+    if buying {
+        Event::Purchase {
+            instrument,
+            units,
+            amount,
+            costs,
+            effective,
+        }
+    } else {
+        Event::Sale {
+            instrument,
+            units,
+            amount,
+            costs,
+            effective,
+        }
+    }
+}

@@ -1,5 +1,4 @@
-//! `laicai shapes --pattern`: figures of payments that an office drew
-//! itself.
+//! `laicai shapes --pattern`: figures of payments that an office drew itself.
 //!
 //! ```json
 //! {"laicai_patterns": 1, "patterns": [{"name": "through a mule",
@@ -9,12 +8,11 @@
 //!      "share_millionths": [800000, 1000000]}]}]}
 //! ```
 //!
-//! The parties are names for this pattern only, each a different account.
-//! The payments come one after the other. `within` of a pattern is how long
-//! all of it takes at most, and of a payment how soon after the one before
-//! it comes, both in seconds; `share_millionths` is how much of the one
-//! before it is, no less and no more; `at_least` and `at_most` are in the
-//! smallest unit. Whatever is left out allows anything.
+//! Each name is a different account, and the payments come one after the
+//! other. `within` is in seconds: how long a pattern takes at most, or how
+//! soon a payment follows the one before. `share_millionths` is how much of
+//! the one before it is; `at_least` and `at_most` are in the smallest unit.
+//! What is left out allows anything.
 
 use std::io::{self, BufWriter, Write};
 
@@ -22,13 +20,14 @@ use laicai_wire::payments::Names;
 use laicai_wire::payments::pattern::{LONGEST, Paid, Pattern, Step, Unfit, Watch};
 use serde_json::{Value, json};
 
+use crate::args::read_text;
 use crate::feed;
 use laicai_wire::fields::{Fields, Read, json as read_json};
 
 /// Prints for every payment which patterns it completes, how often, and
 /// the lines of the latest.
 pub(crate) fn run(path: &str, payments: Option<&str>, steps: usize) -> Result<(), String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let text = read_text(path)?;
     let patterns = patterns(&text).map_err(|e| format!("{path}: {e}"))?;
     let mut watches: Vec<(String, Watch)> = patterns
         .into_iter()

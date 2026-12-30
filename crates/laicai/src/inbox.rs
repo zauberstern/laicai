@@ -1,18 +1,13 @@
-//! The folder the banks' files, files of prices and files of what funds
-//! hold are put in.
+//! The folder that files of banks, prices and funds are put in, looked at
+//! before a request.
 //!
-//! `serve --inbox <dir>` looks there before a request: one listing of the
-//! folder and one `stat` of each file in it. Files are never taken away, so
-//! that costs more every day, and the one thread that owns the books does
-//! it. In a folder of more than [`FEW`] files a look is therefore paid off
-//! before the next is taken, as a scapegoat tree pays for putting itself in
-//! order: looking takes a twentieth of the time at most until a look takes
-//! 50 ms, and what has come is seen [`LONGEST_REST`] later at most.
+//! Files are never taken away, so a look costs more every day on the one
+//! thread that owns the books. In a folder of more than [`FEW`] files it
+//! therefore takes a twentieth of the time at most, and what has come is seen
+//! [`LONGEST_REST`] later at the latest.
 //!
-//! A file is handed to the gateway once it has lain still for a moment,
-//! since a file still being written is not yet what the bank sent, and
-//! again whenever it has changed since. It stays where it is, as it came,
-//! and is handed over again at the next start, when the gateway knows it by
+//! A file is handed to the gateway once it has lain still for a moment, again
+//! when it changes, and again at the next start, when the gateway knows it by
 //! its digest.
 
 use std::collections::BTreeMap;

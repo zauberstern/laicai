@@ -1,10 +1,5 @@
-//! `laicai replay`: what a strategy's account would have come to on
-//! recorded days, kept in a book that can say no.
-//!
-//! A tape says what the markets did each day and what the strategy wanted
-//! at its close. The account is kept in whole numbers, its margin is a
-//! reservation, and when the book has no room for that the account is
-//! closed. Nothing is sent anywhere: this reads files.
+//! `laicai replay`: what a strategy's account would have come to on recorded
+//! days, kept in a book that can say no. This only reads files.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -16,25 +11,24 @@ use laicai_market::lag::Days;
 use laicai_market::replay::{Closed, Day, LARGEST, MILLION, Price, Replay, Terms};
 use serde_json::json;
 
-use crate::{flag, number};
+use crate::args::Args;
 
 /// The first line of a tape, which says what it is.
 const FIRST: &str = "laicai replay tape 1";
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let tapes: Vec<&String> = (args.iter().zip(args.iter().skip(1)))
-        .filter(|(a, _)| *a == "--tape")
-        .map(|(_, path)| path)
-        .collect();
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let tapes: Vec<&str> = args.every("--tape").collect();
     if tapes.is_empty() {
         return Err("what is to be replayed? give --tape <file>, once for each".into());
     }
     let shipped = Terms::default();
     let terms = Terms {
-        purse: number(args, "--purse", shipped.purse / MILLION)?.saturating_mul(MILLION),
-        fee: number(args, "--fee", shipped.fee)?,
-        margin: number(args, "--margin", shipped.margin)?,
-        worst: args.iter().any(|a| a == "--worst"),
+        purse: args
+            .number_or("--purse", shipped.purse / MILLION)?
+            .saturating_mul(MILLION),
+        fee: args.number_or("--fee", shipped.fee)?,
+        margin: args.number_or("--margin", shipped.margin)?,
+        worst: args.given("--worst"),
     };
     if !(MILLION..=LARGEST).contains(&terms.purse) {
         return Err("--purse is from 1 to 1000000000 dollars".into());
@@ -42,7 +36,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if terms.fee > MILLION || terms.margin > MILLION {
         return Err("--fee and --margin are at most 1000000 millionths".into());
     }
-    let journal = flag(args, "--journal").map(empty).transpose()?;
+    let journal = args.flag("--journal").map(empty).transpose()?;
 
     let mut replay = Replay::new(terms);
     let mut days = Vec::new();
@@ -102,13 +96,13 @@ fn number_of(yyyymmdd: u32) -> u32 {
     365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + d - 1
 }
 
-fn print(args: &[String], replay: &Replay, days: &[Closed]) -> std::io::Result<()> {
+fn print(args: &Args, replay: &Replay, days: &[Closed]) -> std::io::Result<()> {
     let mut out = std::io::stdout().lock();
     let weeks = weeks(days);
     let ((n, up), (as_good, ways)) = (weeks.days(), weeks.luck());
     let ruined = days.iter().find(|d| d.ruined).map(|d| d.date);
     let (first, last) = (days[0].before, days[days.len() - 1].after);
-    if args.iter().any(|a| a == "--json") {
+    if args.given("--json") {
         for d in days {
             let low = d.least.to_string();
             let line = json!({ "day": d.date, "before": d.before, "after": d.after, "least": low, "ruined": d.ruined });

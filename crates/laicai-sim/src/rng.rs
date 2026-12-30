@@ -1,10 +1,6 @@
-//! The simulator's only source of chance.
-//!
-//! `SplitMix64` (Steele, Lea and Flood, OOPSLA 2014): eight lines, passes
-//! `BigCrush`, and, most importantly here, the same seed gives the same run
-//! on every machine forever. Nothing in the simulator may consult a clock,
-//! a thread scheduler or a hash map's iteration order; everything that looks
-//! random comes from here.
+//! The simulator's only source of chance: `SplitMix64` (Steele, Lea and
+//! Flood, OOPSLA 2014), the same on every machine. Nothing in the simulator
+//! may ask a clock, a scheduler or a hash map's order.
 
 /// A seeded generator.
 #[derive(Clone, Debug)]

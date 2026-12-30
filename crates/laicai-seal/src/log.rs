@@ -8,12 +8,9 @@ use crate::fresh::{FreshProof, Freshness};
 use crate::head::{Notary, SignedHead, TreeHead};
 use crate::tree::{self, ProofError, Tree};
 
-/// An append-only, notarised log of `(key, payload)` entries.
-///
-/// The key names *what* an entry is about (an account balance, a tool result,
-/// a booking proposal); the payload is the canonical bytes of what was said.
-/// Payloads are not kept: the log remembers hashes, and whoever needs the
-/// bytes keeps them (the archive does, for auditors).
+/// An append-only, notarised log of `(key, payload)` entries: what an entry
+/// is about, and the canonical bytes of what was said. It keeps hashes; the
+/// archive keeps the bytes.
 #[derive(Debug)]
 pub struct Log {
     tree: Tree,
@@ -71,10 +68,9 @@ impl Log {
         }
     }
 
-    /// Continues from an archive written by an earlier run of the same
-    /// notary: audits it in full, then takes up its entries and its last
-    /// head, so the next entry extends that history and a witness sees one
-    /// log across restarts.
+    /// Continues from an archive of the same notary: audits it in full and
+    /// takes up its entries and last head, so a witness sees one log across
+    /// restarts.
     ///
     /// # Errors
     ///
@@ -89,13 +85,11 @@ impl Log {
         Ok(self.take_up(rebuilt))
     }
 
-    /// [`Log::resume`], for a notary that has logged what its archive came
-    /// to at some point ([`archive::Stretch`]): the heads up to there are
-    /// not checked again when the bytes are the same ones. `vouched` is asked
-    /// about every entry in order and reads such a word off its key and
-    /// payload; it has to be sure from the key that nobody but the notary
-    /// could have put it there. Returns also the digest of the archive, to
-    /// go on with.
+    /// [`Log::resume`], without checking again the heads up to an
+    /// [`archive::Stretch`] the notary has logged, if the bytes are the same.
+    /// `vouched` reads that off an entry, and has to be sure from the key
+    /// that only the notary could have put it there. Returns also the
+    /// archive's digest, to go on with.
     ///
     /// # Errors
     ///

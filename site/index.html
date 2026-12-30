@@ -152,7 +152,7 @@ nothing moved</pre>
   </figure>
   <div class="narrow">
     <h3>An exchange that keeps its own books</h3>
-    <p>Most exchanges have an order book in memory and a ledger beside it, and must show after a crash that the two agree. In laicai an order that waits <em>is</em> a reservation in the ledger, and a trade is written down in double entry before it is reported. On 75 sessions of CME futures, Kalshi, Hyperliquid and Polymarket, 229 million orders with every engine in memory, laicai settled 1.5 times as fast as exchange-core 0.6.0 as it comes, and level with its new experimental pipeline, which is well ahead on futures. laicai's order book alone was the fastest of eight on every session.</p>
+    <p>Most exchanges have an order book in memory and a ledger beside it, and must show after a crash that the two agree. In laicai an order that waits <em>is</em> a reservation in the ledger, and a trade is written down in double entry before it is reported. On 75 sessions of CME futures, Kalshi, Hyperliquid and Polymarket, 229 million orders with every engine in memory, laicai settled 1.5 times as fast as exchange-core 0.6.0 as it comes, and level with its new experimental pipeline. laicai's order book alone was the fastest of eight on every session.</p>
   </div>
   <figure>
     <img src="bench/race-market-fresh.svg" width="720" height="480" alt="229 million orders nobody had raced, in seven kinds of market. CME futures: settled market 0.6 times, order book 1.4 times; Kalshi: settled market 0.6 times, order book 1.5 times; Hyperliquid™, perpetuals: settled market 0.6 times, order book 1.7 times; Hyperliquid™, stocks and goods: settled market 0.9 times, order book 1.9 times; Hyperliquid™, spot: settled market 4.5 times, order book 1.9 times; Hyperliquid™, outcomes: settled market 2.8 times, order book 2.0 times; Polymarket: settled market 1.4 times, order book 1.7 times.">
@@ -179,11 +179,11 @@ nothing moved</pre>
       <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-wire">An agent gateway</a></td><td>Fifteen tools, signed capabilities, a policy a compliance officer can read, people who approve, a receipt for every answer</td></tr>
       <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-lens">Look-through</a></td><td>What a client owns inside their funds' funds, exactly, also where funds own each other</td></tr>
       <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-market">An exchange</a></td><td>An order book with nothing to reconcile after a crash</td></tr>
-      <tr><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/RUNNING.md#debts-that-run-in-loops">A clearing house</a></td><td>Debts that run in circles are cancelled, with a proof that no more could be, and the rest is settled in few payments</td></tr>
-      <tr><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/RUNNING.md#a-payment-day">A payment house</a></td><td>A payment is final at once or waits, and what waits is let go together, with a proof that no more could be</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/running/clearing.md#debts-that-run-in-loops">A clearing house</a></td><td>Debts that run in circles are cancelled, with a proof that no more could be, and the rest is settled in few payments</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/running/clearing.md#a-payment-day">A payment house</a></td><td>A payment is final at once or waits, and what waits is let go together, with a proof that no more could be</td></tr>
       <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-seal">A notary</a></td><td>A log an auditor can check years later with one public key</td></tr>
-      <tr><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/BENCHMARKS.md#shapes-in-payments-beside-ibms">A payment watch</a></td><td>Loops, fan-outs and gatherings, a payment made twice, money from an account you watch: shown to the person who approves and never to the agent</td></tr>
-      <tr><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/RUNNING.md#a-statement-against-a-book-of-your-own">A back office</a></td><td>Which line of the statement is which of the book, and which account pays which bill for the least</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/payments.md#shapes-in-payments-beside-ibms">A payment watch</a></td><td>Loops, fan-outs and gatherings, a payment made twice, money from an account you watch: shown to the person who approves and never to the agent</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/running/payments.md#a-statement-against-a-book-of-your-own">A back office</a></td><td>Which line of the statement is which of the book, and which account pays which bill for the least</td></tr>
       <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/extensions/gym">A training ground</a></td><td>Agents learn to trade on recorded days, in the real order book, from Python</td></tr>
     </tbody>
   </table>
@@ -196,7 +196,7 @@ nothing moved</pre>
     <tbody>
       <tr><td>Bookings never create or destroy money. Every amount is an integer; floating point will not compile.</td><td>Double entry on every ledger, property tests, and a check after every simulated step</td></tr>
       <tr><td>Agents propose. Only a person who is not the proposer can post.</td><td>Two-phase reservations in the book, and a Cedar policy compliance can read</td></tr>
-      <tr><td>Text from outside never steers a booking on its own.</td><td>Sealed memo handles and labels that only tighten</td></tr>
+      <tr><td>Text from outside never steers a booking on its own.</td><td>Sealed memo handles, and a reviewer who has to read the text</td></tr>
       <tr><td>One agent sees one client, through named tools, until its capability expires.</td><td>Signed capabilities, pseudonyms, and a final scan for anything sensitive</td></tr>
       <tr><td>An agent that asks a lot keeps only itself waiting, and a stranger is turned away unread.</td><td>Turns at the books, a share of seats and memory for each agent, and tests with clients that mean harm</td></tr>
       <tr><td>Every answer can be checked later by someone who trusts only a public key.</td><td>A Merkle log, signed heads, freshness proofs</td></tr>

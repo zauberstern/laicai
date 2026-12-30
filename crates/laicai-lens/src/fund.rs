@@ -1,25 +1,15 @@
-//! Which account pays which bill.
+//! Which account pays which bill: every bill on its day, at the least cost,
+//! given what is in every pot, what comes in when, and how money can be moved
+//! and how long that takes. Or why nobody could.
 //!
-//! A family with nine accounts at four banks has the money for the calls of
-//! the month, and still misses one: it is at the wrong bank on the day, or
-//! the account that has it may not be used for this. [`plan`] is given what
-//! is in every pot and what comes in when, the bills with the day each is
-//! due, which pot may pay which bill at what cost, and how money can be
-//! moved between pots and how long that takes. It pays every bill for the
-//! least cost there is, or shows why nobody could.
+//! If the bills cannot all be paid, some of them together need more than
+//! everything that can reach them in time (Gale, 1957). [`Short`] names
+//! those, what they need and what they can have.
 //!
-//! The why is a theorem of Gale (1957, the *supply and demand theorem* in
-//! Jungnickel, section 7.7): if the bills cannot all be paid, there is a
-//! set of them that together need more than everything that can reach them
-//! in time. [`Short`] names that set, what it needs and what it can have.
-//! No cleverer plan helps, and only money for those bills does.
-//!
-//! Money is laid out over the days: a pot is a place on each day, what is
-//! not used waits for the next, and a bill is paid out of the day it is
-//! due. [`crate::flow`] finds the plan and proves it. Costs are in
-//! proportion to what is moved. A fee that is the same for any amount is
-//! not, and makes this a different and much harder question; it is not
-//! answered here.
+//! A pot is a place on each day, and what is not used waits for the next;
+//! [`crate::flow`] finds the plan and proves it. Costs are in proportion to
+//! what is moved. A flat fee is a much harder question, and not answered
+//! here.
 
 use crate::flow::{self, Arc, ENDLESS, Fault};
 

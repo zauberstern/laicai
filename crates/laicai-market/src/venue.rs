@@ -1,28 +1,19 @@
-//! A market as the book sees it.
+//! A market as the book sees it. Each trader has a cash and a units account
+//! that cannot go below zero, and the market an escrow account for each.
 //!
-//! Each trader has a cash account and a units account, and neither may go
-//! below zero. The market has two escrow accounts, one for each.
+//! - **A waiting order is one open reservation** into escrow: a buyer's price
+//!   times quantity, or a seller's units. It carries the order's number and
+//!   price, so the book alone says who waits ([`Venue::rebuild`]).
+//! - **A trade settles reservations.** The waiting order's is posted for what
+//!   trades, and the rest reserved again under its old number and so in its
+//!   old place. An arriving order that its trader can cover pays each order
+//!   it meets directly, and only what waits is reserved. Any other is
+//!   reserved in full first.
+//! - **An order is one linked chain,** and the order book changes only after
+//!   the book has taken it.
 //!
-//! * **An order that is waiting is one open reservation** from the trader's
-//!   account to escrow: a buyer's cash, price times quantity, or a seller's
-//!   units. The reservation carries the order's number and price, so the
-//!   book alone says who is waiting ([`Venue::rebuild`]).
-//! * **A trade settles reservations.** The waiting order's reservation is
-//!   posted for what trades, and reserved again for what is left of it,
-//!   with its old number and so its old place in the queue. An arriving
-//!   order whose trader can cover all of it at its own price pays each
-//!   order it meets directly, is paid by escrow once, and is reserved only
-//!   for what waits. Any other arriving order is reserved in full first,
-//!   posted for what it pays, and reserved again for what waits.
-//! * **An order is one chain.** All of the above for one arriving order is
-//!   one linked chain of transfers, which the book takes whole or refuses
-//!   whole. The order book changes only after the book has said yes.
-//!
-//! The book is the only judge that refuses. The market asks whether a
-//! trader can cover an order only to choose between the two chains, and a
-//! trader short of cash is still found out by the reservation at the head
-//! of the chain, by the same rule that guards every other account in
-//! laicai.
+//! Only the book refuses. The market asks what a trader can cover to choose
+//! between the two chains, and nothing else.
 
 use core::convert::Infallible;
 use core::fmt;
@@ -59,10 +50,8 @@ pub mod code {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Trader(pub u64);
 
-/// Which market: one instrument, for one currency, in one cell.
-///
-/// Everyone trading here is in the one cell. Value never crosses cells, so
-/// a market is a cell, and its traders are accounts inside it.
+/// Which market: one instrument, for one currency, in one cell, since value
+/// never crosses cells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Market {
     /// The cell every account of the market is in.
@@ -156,7 +145,7 @@ impl Market {
         }
         // Linked: a market in which some were paid in and some were not is
         // not one anybody asked for.
-        let transfers = chain.linked();
+        let transfers = Transfer::chain(chain.transfers);
         [
             Command::CreateAccounts { now, accounts },
             Command::CreateTransfers {
@@ -167,7 +156,7 @@ impl Market {
     }
 
     /// The trader whose account on `side` this is, if it is one.
-    fn trader(&self, side: Side, account: AccountId) -> Option<Trader> {
+    pub(crate) fn trader(&self, side: Side, account: AccountId) -> Option<Trader> {
         let trader = Trader(u64::try_from(account.0 & u128::from(u64::MAX)).ok()?);
         (trader.0 > 0 && self.account(side, trader) == account).then_some(trader)
     }
@@ -288,10 +277,10 @@ impl fmt::Display for Refusal {
 /// What is wrong with a book that should hold a market and does not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Broken {
-    /// A reservation into escrow that is not an order: wrong account,
-    /// no price, an amount that is not price times a whole quantity, a
-    /// number another order has or that is later than the reservation
-    /// itself, or a time at which it lapses.
+    /// A reservation into escrow that is not an order: wrong account, no
+    /// price, an amount that is not price times a whole quantity, a number
+    /// that is taken or later than the reservation, or a time at which it
+    /// lapses.
     Reservation(TransferId),
     /// A buyer waits at a price a waiting seller accepts.
     Crossed,
@@ -302,26 +291,51 @@ pub enum Broken {
     Drift,
 }
 
-/// Something that keeps a book and takes commands for it.
-///
-/// The market is written against this, so that the same code runs on a
-/// bare [`Book`] in memory and on a [`DurableBook`] that writes each
-/// command to its journal first.
+/// Something that keeps a book and takes commands for it: a bare [`Book`] in
+/// memory, or a [`DurableBook`] with its journal.
 pub trait Books {
     /// Why a command could not be taken at all, as opposed to refused.
     type Error;
 
+    /// Whether [`Books::covers`] is to be asked of every order, for books
+    /// that would know beforehand what they will say.
+    const FORESEES: bool = false;
+
     /// The book, for reading.
-    fn book(&self) -> &Book;
+    fn book(&mut self) -> &Book;
 
     /// Applies one command.
     fn submit(&mut self, command: &Command) -> Result<Reply, Self::Error>;
+
+    /// The book's clock.
+    fn time(&mut self) -> u64 {
+        self.book().clock()
+    }
+
+    /// The number of the order this trader used this key for, if they did.
+    fn used(&mut self, trader: Trader, key: u64) -> Option<u64> {
+        first_use(self.book(), trader, key)
+    }
+
+    /// Whether the book would let `order` be put up whole at its own price.
+    fn covers(&mut self, market: &Market, order: &Order) -> bool {
+        covered(self.book(), market, order)
+    }
+
+    /// Told that the next command gives up this order, which waits.
+    fn gives_up(&mut self, _: &Order) {}
+
+    /// Applies a command that is the market's own, and that [`Books::covers`]
+    /// or [`Books::gives_up`] was just asked about, if at all.
+    fn settle(&mut self, command: &Command) -> Result<Reply, Self::Error> {
+        self.submit(command)
+    }
 }
 
 impl Books for Book {
     type Error = Infallible;
 
-    fn book(&self) -> &Book {
+    fn book(&mut self) -> &Book {
         self
     }
 
@@ -333,7 +347,7 @@ impl Books for Book {
 impl<S: Storage> Books for DurableBook<S> {
     type Error = JournalError;
 
-    fn book(&self) -> &Book {
+    fn book(&mut self) -> &Book {
         DurableBook::book(self)
     }
 
@@ -351,7 +365,7 @@ pub struct Ahead<'a, S: Storage>(pub &'a mut DurableBook<S>);
 impl<S: Storage> Books for Ahead<'_, S> {
     type Error = Infallible;
 
-    fn book(&self) -> &Book {
+    fn book(&mut self) -> &Book {
         self.0.book()
     }
 
@@ -376,11 +390,8 @@ pub struct Venue {
     spare: Spare,
 }
 
-/// Room kept from one order for the next: a plan, a chain of transfers
-/// and what the chain does to reservations. Whoever uses it clears it
-/// first; what the last order left in it means nothing and says nothing
-/// about the market, so two markets are the same market whatever room
-/// each has.
+/// Room kept from one order for the next, cleared by whoever uses it. It says
+/// nothing about the market.
 #[derive(Clone, Debug, Default)]
 struct Spare {
     plan: Plan,
@@ -419,15 +430,11 @@ impl Venue {
     }
 
     /// The same market, holding every order whole at its own price before
-    /// anything else is done with it, whether or not it trades. This is the
-    /// plain way and the slower one: an order that trades costs two
-    /// transfers more. What each trader has and holds and the orders left
-    /// waiting are the same either way, and so are the answers when both
-    /// are given the same clock; a test holds the two together. Escrow's
-    /// running totals differ, since less passes through it, and the book's
-    /// own count moves on by less, so with no clock the numbers differ. A
-    /// running total can count no further than 2^128, and holding first gets
-    /// there first: from then on it refuses what the other way still takes.
+    /// anything else. This is the plain and slower way, two transfers more
+    /// for an order that trades, and a test holds the two together.
+    ///
+    /// Balances, waiting orders and answers are the same, given the same
+    /// clock. Escrow's running totals and the book's own count differ.
     #[must_use]
     pub fn holding_first(mut self) -> Venue {
         self.holds_first = true;
@@ -479,10 +486,8 @@ impl Venue {
         Ok(venue)
     }
 
-    /// Whether the market and the book still say the same thing: the
-    /// orders in memory are the open reservations in the book, escrow holds
-    /// exactly what those orders put up, and no trade has left anything
-    /// behind in it.
+    /// Whether the orders in memory are the open reservations in the book,
+    /// and escrow holds exactly what they put up.
     pub fn check(&self, book: &Book) -> Result<(), Broken> {
         let fresh = Venue::rebuild(self.market, book)?;
         if fresh.orders != self.orders || fresh.held != self.held {
@@ -507,13 +512,10 @@ impl Venue {
     /// Takes an order: trades what trades, and leaves the rest waiting or
     /// drops it, as its kind says.
     ///
-    /// `now` is the time, and is moved up to the book's clock if it is
-    /// behind. The order's number is that time, so numbers rise with every
-    /// order. `effective` is the day the trades belong to.
-    ///
-    /// The outer result is the journal's: if the command could not be
-    /// written down, nothing happened and the market should stop. The inner
-    /// one is the market's answer.
+    /// `now` is moved up to the book's clock if it is behind, and is the
+    /// order's number. `effective` is the day the trades belong to. The outer
+    /// error is the journal's: nothing happened and the market should stop.
+    /// The inner one is the market's answer.
     pub fn place<B: Books>(
         &mut self,
         books: &mut B,
@@ -524,11 +526,10 @@ impl Venue {
         let Some(key) = key_id(ask.trader, ask.key) else {
             return Ok(Err(Refusal::UnknownTrader));
         };
-        if let Some(first) = books.book().transfer(key) {
-            let number = first.timestamp;
+        if let Some(number) = books.used(ask.trader, ask.key) {
             return Ok(Err(Refusal::KeyTaken { number }));
         }
-        let now = now.max(books.book().clock());
+        let now = now.max(books.time());
         let order = Order {
             number: now,
             party: ask.trader.0,
@@ -552,13 +553,14 @@ impl Venue {
         // straight away. Any other is put up first, and the book says no
         // if it must.
         let pays = !self.holds_first && !plan.fills.is_empty();
-        let (transfers, mut held) = if pays && self.covered(books.book(), &order) {
+        let covered = (pays || B::FORESEES) && books.covers(&self.market, &order);
+        let (transfers, mut held) = if pays && covered {
             self.paid(key, effective, &order, &plan, room)
         } else {
             self.chain(key, effective, &order, &plan, room)
         };
         let command = Command::CreateTransfers { now, transfers };
-        let reply = books.submit(&command)?;
+        let reply = books.settle(&command)?;
         if let Command::CreateTransfers { transfers, .. } = command {
             self.spare.transfers = transfers;
         }
@@ -615,12 +617,13 @@ impl Venue {
         let Some(order) = self.orders.get(number).filter(own).copied() else {
             return Ok(Err(Refusal::NoSuchOrder));
         };
-        let now = now.max(books.book().clock());
+        let now = now.max(books.time());
         let mut chain = Chain::over(now, effective, std::mem::take(&mut self.spare.transfers));
         chain.void(self.reservation(number), &self.market, &order);
         let transfers = chain.transfers;
         let command = Command::CreateTransfers { now, transfers };
-        let reply = books.submit(&command)?;
+        books.gives_up(&order);
+        let reply = books.settle(&command)?;
         if let Command::CreateTransfers { transfers, .. } = command {
             self.spare.transfers = transfers;
         }
@@ -639,34 +642,9 @@ impl Venue {
         self.held.get(&number).copied().unwrap_or(TransferId(0))
     }
 
-    /// Whether the book would let `order` be put up whole at its own
-    /// price: the question a reservation asks, asked without making one.
-    /// The market is the only writer of its book, so the answer still
-    /// holds when the chain arrives.
-    fn covered(&self, book: &Book, order: &Order) -> bool {
-        let side = order.side;
-        let (Some(trader), Some(escrow)) = (
-            book.account(self.market.account(side, Trader(order.party))),
-            book.account(self.market.escrow(side)),
-        ) else {
-            return false;
-        };
-        let most = i128::MAX.unsigned_abs();
-        let wanted = amount(side, order.price, order.quantity);
-        let Some(held) = trader.debits_pending.checked_add(wanted) else {
-            return false;
-        };
-        let room = escrow
-            .credits_pending
-            .checked_add(wanted)
-            .is_some_and(|sum| sum <= most);
-        room && held <= most && held.saturating_add(trader.debits_posted) <= trader.credits_posted
-    }
-
-    /// The chain for an order that trades and that its trader can cover,
-    /// which [`Venue::covered`] has said. What it trades it pays for at
-    /// once, to each order it meets, and nothing of its own is held unless
-    /// some of it is left to wait. The first transfer carries the key.
+    /// The chain for an order that trades and that its trader can cover: it
+    /// pays each order it meets at once, and holds only what is left to wait.
+    /// The first transfer carries the key.
     fn paid(
         &self,
         key: TransferId,
@@ -719,13 +697,12 @@ impl Venue {
             chain.reserve(again, market, order, plan.rests);
             held.push((order.number, Some(again)));
         }
-        (chain.linked(), held)
+        (Transfer::chain(chain.transfers), held)
     }
 
-    /// The chain of transfers that is `order` doing what `plan` says, and
-    /// what it does to the reservation of each order it touches. The whole
-    /// order is held first, so this is also how the book comes to refuse
-    /// an order that is not covered.
+    /// The chain that is `order` doing what `plan` says, and what it does to
+    /// each reservation it touches. The whole order is held first, which is
+    /// how the book refuses one that is not covered.
     fn chain(
         &self,
         key: TransferId,
@@ -751,7 +728,7 @@ impl Venue {
             } else {
                 held.push((order.number, Some(key)));
             }
-            return (chain.linked(), held);
+            return (Transfer::chain(chain.transfers), held);
         }
 
         // Each waiting order gives what it trades into its escrow, keeps
@@ -791,14 +768,44 @@ impl Venue {
             chain.reserve(again, market, order, plan.rests);
             held.push((order.number, Some(again)));
         }
-        (chain.linked(), held)
+        (Transfer::chain(chain.transfers), held)
     }
+}
+
+/// Whether the book would let `order` be put up whole at its own price. The
+/// market is the only writer of its book, so the answer still holds when the
+/// chain arrives.
+pub(crate) fn covered(book: &Book, market: &Market, order: &Order) -> bool {
+    let wanted = amount(order.side, order.price, order.quantity);
+    wanted <= room(book, market, order.side, Trader(order.party))
+}
+
+/// The most this trader could put up on `side`: what is free, and what the
+/// totals of their account and of escrow can still count.
+pub(crate) fn room(book: &Book, market: &Market, side: Side, trader: Trader) -> u128 {
+    let (Some(own), Some(escrow)) = (
+        book.account(market.account(side, trader)),
+        book.account(market.escrow(side)),
+    ) else {
+        return 0;
+    };
+    let most = i128::MAX.unsigned_abs();
+    let spent = own.debits_posted.saturating_add(own.debits_pending);
+    own.credits_posted
+        .saturating_sub(spent)
+        .min(most.saturating_sub(own.debits_pending))
+        .min(most.saturating_sub(escrow.credits_pending))
+}
+
+/// The number of the order a trader used a key for, if they did.
+pub(crate) fn first_use(book: &Book, trader: Trader, key: u64) -> Option<u64> {
+    Some(book.transfer(key_id(trader, key)?)?.timestamp)
 }
 
 /// What `quantity` units cost an order on `side` at `price`: cash for a
 /// buyer, the units themselves for a seller. Two 64-bit numbers multiplied
 /// fit in 128 bits.
-fn amount(side: Side, price: u64, quantity: u64) -> u128 {
+pub(crate) fn amount(side: Side, price: u64, quantity: u64) -> u128 {
     match side {
         Side::Buy => u128::from(price) * u128::from(quantity),
         Side::Sell => u128::from(quantity),
@@ -831,10 +838,9 @@ fn read(market: &Market, side: Side, t: &Transfer) -> Option<Order> {
     if t.code != code::ORDER || t.ledger != market.ledger(side) || price == 0 {
         return None;
     }
-    // An order's number is the moment it was first reserved, so it is
-    // never later than the reservation that stands for it now. And the
-    // market's reservations do not lapse: one that did would leave the
-    // order book holding an order the book had let go.
+    // An order's number is the moment it was first reserved, so never later
+    // than its reservation now. And one that lapsed would leave the order
+    // book holding an order the book had let go.
     if number == 0 || number > t.timestamp || t.timeout != 0 {
         return None;
     }
@@ -985,15 +991,5 @@ impl Chain {
             code,
             ..Transfer::new(id, from, to, amount, ledger, self.effective)
         });
-    }
-
-    /// The transfers, each but the last linked to the one after.
-    fn linked(mut self) -> Vec<Transfer> {
-        if let Some((_, rest)) = self.transfers.split_last_mut() {
-            for t in rest {
-                t.flags.linked = true;
-            }
-        }
-        self.transfers
     }
 }

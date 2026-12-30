@@ -1,14 +1,10 @@
-//! What the book keeps its rows in.
+//! What the book keeps its rows in. A standard map copies every row when it
+//! doubles, while a batch waits.
 //!
-//! The standard maps are good at everything and pay for it here twice. Their
-//! entries hold the rows, so a map that doubles copies every row it has
-//! while a batch waits. And looking a row up twice costs two walks through
-//! memory that is not in any cache.
-//!
-//! Here rows lie in the order they came, in [`Rows`], which grows by a block
-//! at a time and never moves a full one. An [`Index`] finds them: eight bytes
-//! a row, in 256 parts that grow each by itself and at different times. A
-//! row has a number, so whoever has found it once need not look again.
+//! Here rows lie in the order they came, in [`Rows`], which grows by blocks
+//! and never moves a full one. An [`Index`] finds them with eight bytes a
+//! row, in 256 parts that grow at different times. Whoever has found a row
+//! once keeps its number.
 
 use std::hash::{BuildHasher, RandomState};
 use std::num::NonZero;
@@ -187,17 +183,14 @@ pub(crate) fn shared<T: Send, U: Send>(
     all.into_iter().map(|(_, done)| done).collect()
 }
 
-/// Finds a row's number by its identifier.
+/// Finds a row's number by its identifier: open addressing with linear
+/// probing.
 ///
-/// Open addressing with linear probing. An entry is the upper half of the
-/// identifier's hash and one more than the row's number; zero is an empty
-/// place. The upper half says both where the entry belongs and, nearly
-/// always, whether it is the one looked for, so neither growing nor passing
-/// over an entry has to look at a row.
-///
-/// Identifiers are chosen by callers. The hash is keyed with a secret drawn
-/// for each process, so that nobody can choose them to collide. Nothing
-/// depends on the order the entries end up in.
+/// An entry is the upper half of the identifier's hash and one more than the
+/// row's number; zero is empty. The half says where the entry belongs and
+/// nearly always whether it is the one, so growing looks at no row. Callers
+/// choose identifiers, so the hash is keyed with a secret of this process;
+/// nothing depends on the order of entries.
 #[derive(Clone, Debug)]
 pub(crate) struct Index {
     keys: [u64; 2],
@@ -332,6 +325,11 @@ impl Index {
         }
         part.place(entry(tag, row));
         part.used += 1;
+    }
+
+    /// How many rows are in it.
+    pub(crate) fn len(&self) -> usize {
+        self.whole.used + self.parts.iter().map(|part| part.used).sum::<usize>()
     }
 
     /// Goes from one part to many, before one is so large that growing it

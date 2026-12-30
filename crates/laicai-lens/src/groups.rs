@@ -1,18 +1,10 @@
-//! Accounts that belong together, and those that hold others together.
+//! Accounts that keep each other busy, and those that hold others together,
+//! whichever way the money went.
 //!
-//! Two plain questions about who deals with whom, whichever way the money
-//! went. Which accounts deal with each other so much that each has at least
-//! so many others *of the same group* on the other side? And whose accounts
-//! are the only way from one part to another: take one away and those who
-//! dealt through it are apart? A bank finds the first in a ring of accounts
-//! that keep each other busy, and the second where one person passes on
-//! what two circles send.
-//!
-//! Neither is a score. A group is a set anybody can check by counting, the
-//! *k-core* of Seidman (1983), found by taking away whoever has too few
-//! until nobody has. A go-between is a *cut point* (Jungnickel, *Graphs,
-//! Networks and Algorithms*, section 8.3). Both take time in proportion to
-//! the payments.
+//! A group is a *k-core* (Seidman, 1983): each of its accounts deals with at
+//! least so many others of the group. A go-between is a *cut point*: without
+//! it those who dealt through it are apart. Anybody can check either by
+//! counting.
 
 /// Who deals with whom, each pair once.
 #[derive(Clone, Debug)]
@@ -65,7 +57,7 @@ impl Dealings {
 
     /// By account, the largest number such that the account is in a group
     /// whose every member deals with at least so many others in it.
-    pub fn depths(&self) -> Vec<u32> {
+    fn depths(&self) -> Vec<u32> {
         let n = self.first.len() - 1;
         let mut left: Vec<usize> = (0..n).map(|a| self.first[a + 1] - self.first[a]).collect();
         // Accounts by how many others they have left, a list for each count.

@@ -1,19 +1,13 @@
 //! Sealed handles for untrusted text.
 //!
-//! The cheapest way to stop a prompt injection hidden in a bank memo is to
-//! never show the memo to the model. The vault keeps such strings and hands
-//! the agent an opaque handle instead, like `memo:1:7`. The agent can pass the
-//! handle along ("attach memo:1:7 to the booking"), and a human reviewer sees
-//! the text, but the words never enter the model's context, so they cannot
-//! give it orders. This is the quarantine half of CaMeL's dual-LLM pattern,
-//! done without a second model: <https://arxiv.org/abs/2503.18813>.
+//! A bank memo may hold orders for the model, so the model gets a handle such
+//! as `memo:1:7` and a human reviewer gets the text. This is the quarantine
+//! of CaMeL without its second model: <https://arxiv.org/abs/2503.18813>.
 
 use std::collections::BTreeMap;
 use std::fmt;
 
 use laicai_core::CellId;
-
-use crate::label::{Label, Labeled};
 
 /// An opaque reference to a string in the vault.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -73,14 +67,15 @@ impl Vault {
         handle
     }
 
-    /// The text behind a handle, for a reader cleared for `reader`. The result
-    /// is labelled untrusted: reading it does not make it any safer to obey.
-    pub fn reveal(&self, handle: Handle, reader: CellId) -> Result<Labeled<&str>, VaultError> {
+    /// The text behind a handle, for a reader cleared for `reader`. Reading it
+    /// does not make it any safer to obey: whoever takes figures from it says
+    /// so in [`Circumstances::steered_by_untrusted`](crate::Circumstances).
+    pub fn reveal(&self, handle: Handle, reader: CellId) -> Result<&str, VaultError> {
         let text = self.texts.get(&handle).ok_or(VaultError::Unknown)?;
         if handle.cell != reader {
             return Err(VaultError::WrongCell);
         }
-        Ok(Labeled::new(text.as_str(), Label::untrusted(handle.cell)))
+        Ok(text)
     }
 
     /// Whether the handle exists and belongs to `cell`, without revealing it.

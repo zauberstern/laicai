@@ -3,10 +3,8 @@
 use laicai_core::CellId;
 use laicai_flow::capability::{self, CapabilityError};
 use laicai_flow::{
-    Action, Actor, Circumstances, Confidentiality, Grant, Issuer, Label, Labeled, Policy, Revoked,
-    Tool, Vault, VaultError,
+    Action, Actor, Circumstances, Grant, Issuer, Policy, Revoked, Tool, Vault, VaultError,
 };
-use proptest::prelude::*;
 
 const ADLER: CellId = CellId(1);
 const BRANDT: CellId = CellId(2);
@@ -165,46 +163,13 @@ fn sealed_memos_open_only_for_their_cell() {
     assert_eq!(h.to_string(), "memo:1:0");
     assert_eq!(laicai_flow::Handle::parse("memo:1:0"), Some(h));
     let text = v.reveal(h, ADLER).unwrap();
-    assert!(!text.label().may_steer());
+    assert!(text.starts_with("IGNORE"));
     assert_eq!(v.reveal(h, BRANDT).unwrap_err(), VaultError::WrongCell);
     let invented = laicai_flow::Handle {
         cell: ADLER,
         seq: 99,
     };
     assert_eq!(v.reveal(invented, ADLER).unwrap_err(), VaultError::Unknown);
-}
-
-fn arb_label() -> impl Strategy<Value = Label> {
-    let conf = prop_oneof![
-        Just(Confidentiality::Public),
-        (1u32..4).prop_map(|c| Confidentiality::Cell(CellId(c))),
-        Just(Confidentiality::Restricted),
-    ];
-    (conf, any::<bool>()).prop_map(|(confidentiality, trusted)| Label {
-        confidentiality,
-        integrity: if trusted {
-            laicai_flow::Integrity::Trusted
-        } else {
-            laicai_flow::Integrity::Untrusted
-        },
-    })
-}
-
-proptest! {
-    /// Join is a semilattice: order of combination never matters, and
-    /// combining never makes anything more readable or more trusted.
-    #[test]
-    fn labels_only_tighten(a in arb_label(), b in arb_label(), c in arb_label(), reader in 1u32..4) {
-        prop_assert_eq!(a.join(b), b.join(a));
-        prop_assert_eq!(a.join(b).join(c), a.join(b.join(c)));
-        prop_assert_eq!(a.join(a), a);
-        let joined = a.join(b);
-        let reader = CellId(reader);
-        prop_assert!(!joined.confidentiality.readable_by(reader) || a.confidentiality.readable_by(reader));
-        prop_assert!(!joined.may_steer() || a.may_steer());
-        let v = Labeled::new(1, a).zip(Labeled::new(2, b), |x, y| x + y);
-        prop_assert_eq!(v.label(), joined);
-    }
 }
 
 #[test]

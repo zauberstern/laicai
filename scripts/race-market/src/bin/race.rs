@@ -9,6 +9,7 @@ use std::time::Instant;
 use laicai_book::{Book, DurableBook, FileStorage};
 use laicai_core::{CellId, Currency, InstrumentId};
 use laicai_market::floor;
+use laicai_market::tandem::in_tandem;
 use laicai_market::{
     Kind as OrderKind, Market, Numbered, Opening, Order, Orders, Place, Plan, Side, Trader, Venue,
 };
@@ -143,39 +144,47 @@ where
 
     #[inline]
     fn run(&mut self, op: &Op, digest: &mut impl Tally) {
-        let Desk {
-            books,
-            venue,
-            numbers,
-        } = self;
-        if op.kind == Kind::Cancel {
-            let number = numbers.of.remove(&op.id).unwrap();
-            let trader = Trader(u64::from(op.trader));
-            venue
-                .cancel(books, 0, DAY, trader, number)
-                .unwrap()
-                .unwrap();
-            numbers.back.remove(&number);
-            return;
-        }
-        let done = venue.place(books, 0, DAY, &place(op)).unwrap().unwrap();
-        assert!(done.stop.is_none(), "{op:?} {done:?}");
-        for t in &done.trades {
-            let maker = numbers.back[&t.maker];
-            digest.trade(op.instrument, maker, op.id, t.price, t.quantity);
-        }
-        for t in &done.trades {
-            // A maker that is used up is forgotten.
-            if venue.orders().get(t.maker).is_none() {
-                if let Some(id) = numbers.back.remove(&t.maker) {
-                    numbers.of.remove(&id);
-                }
+        run_op(&mut self.books, &mut self.venue, &mut self.numbers, op, digest);
+    }
+}
+
+#[inline]
+fn run_op<B: laicai_market::Books>(
+    books: &mut B,
+    venue: &mut Venue,
+    numbers: &mut Numbers,
+    op: &Op,
+    digest: &mut impl Tally,
+) where
+    B::Error: std::fmt::Debug,
+{
+    if op.kind == Kind::Cancel {
+        let number = numbers.of.remove(&op.id).unwrap();
+        let trader = Trader(u64::from(op.trader));
+        venue
+            .cancel(books, 0, DAY, trader, number)
+            .unwrap()
+            .unwrap();
+        numbers.back.remove(&number);
+        return;
+    }
+    let done = venue.place(books, 0, DAY, &place(op)).unwrap().unwrap();
+    assert!(done.stop.is_none(), "{op:?} {done:?}");
+    for t in &done.trades {
+        let maker = numbers.back[&t.maker];
+        digest.trade(op.instrument, maker, op.id, t.price, t.quantity);
+    }
+    for t in &done.trades {
+        // A maker that is used up is forgotten.
+        if venue.orders().get(t.maker).is_none() {
+            if let Some(id) = numbers.back.remove(&t.maker) {
+                numbers.of.remove(&id);
             }
         }
-        if done.resting > 0 {
-            numbers.of.insert(op.id, done.number);
-            numbers.back.insert(done.number, op.id);
-        }
+    }
+    if done.resting > 0 {
+        numbers.of.insert(op.id, done.number);
+        numbers.back.insert(done.number, op.id);
     }
 }
 
@@ -457,8 +466,23 @@ fn on_a_floor(ops: &[Op], roster: &[Vec<u32>], writers: usize, size: usize) -> (
     let started = Instant::now();
     for ops in ops.chunks(size) {
         let desk_of = |op: &Op| usize::from(op.instrument);
-        floor::round(&mut desks, ops, writers, desk_of, |(desk, line), op| {
-            desk.run(op, line);
+        floor::piles(&mut desks, ops, writers, desk_of, |(desk, line), pile| {
+            if !pile.second {
+                return pile.iter().map(|op| desk.run(op, line)).collect();
+            }
+            // One thread matches and the other books.
+            let Desk {
+                books,
+                venue,
+                numbers,
+            } = desk;
+            let coming = pile.iter().filter(|op| op.kind != Kind::Cancel);
+            let coming = coming.map(|op| (Trader(u64::from(op.trader)), op.id));
+            in_tandem(books, &market(), coming, |books| {
+                pile.iter()
+                    .map(|op| run_op(books, venue, numbers, op, line))
+                    .collect()
+            })
         });
     }
     let nanos = started.elapsed().as_nanos() as u64;

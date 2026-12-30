@@ -1,0 +1,333 @@
+[
+  {
+    "name": "nav",
+    "description": "Net asset value of the client this session serves, in the client's reporting currency, with every position valued at the last price: `nav` is `cash` and `holdings`, and `held` is how many positions there are. `positions` lists the largest twenty-five; ask for more with `top`, and for the next ones with `skip`. With `on`, the value at the close of that day instead: what the book has for that day, each position at the last price given for that day or one before it, never a later one; `oldest_price` is the day of the oldest price used.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "top": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "skip": { "type": "integer", "minimum": 0 },
+        "on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+      },
+      "additionalProperties": false
+    },
+    "answers": [
+      "as_of", "cash", "currency", "held", "holdings", "isin", "name", "nav", "oldest_price", "on",
+      "positions", "units", "value"
+    ]
+  },
+  {
+    "name": "exposure",
+    "description": "Look-through exposure by issuer: funds are opened up to what they hold, all the way down. Returns the largest issuers and any above the concentration limit. If some of those funds hold each other, `funds_holding_each_other` names them: their part is solved for, exactly, and is not a sum anyone can follow down the filings.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "top": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "limit_percent": { "type": "integer", "minimum": 1, "maximum": 100 }
+      },
+      "additionalProperties": false
+    },
+    "answers": [
+      "breaches", "currency", "funds_holding_each_other", "issuer", "issuers", "limit_percent",
+      "refresh", "share_percent", "total", "unmapped", "value"
+    ]
+  },
+  {
+    "name": "transactions",
+    "description": "Recent cash movements in the reporting currency, at one custodian if you name it. Counterparties are pseudonymised and memo texts are sealed: you receive a handle such as memo:1:7, which you may cite as a source but cannot read. `documents` lists the latest notices received for the client, as handles of the same kind: nothing is booked for one until you propose it, and `read_document` tells you whether it is a kind the gateway can read.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "custodian": { "type": "integer", "minimum": 0, "maximum": 65535 }
+      },
+      "additionalProperties": false
+    },
+    "answers": [
+      "amount", "counterparty", "currency", "custodian", "date", "direction", "document",
+      "documents", "memo", "transactions"
+    ]
+  },
+  {
+    "name": "propose_booking",
+    "description": "Propose a booking for a corporate action, a fee, a purchase or sale of a security, or a private holding's capital call or distribution (name the holding by its `fund` number from private_assets). A purchase or sale gives the `units`, the `amount` they cost or fetched before the bank's charges, and those charges as `costs`; what the units sold had cost, and the gain or loss, are worked out from the book. If the client's assets are kept at more than one custodian, say which one the event happened at with `custodian`. Nothing is posted: a valid proposal is reserved for a human to approve, an invalid one is refused with reasons. Read the source document twice if you can and give the second reading as well: a disagreement is shown to the reviewer. Both readings are yours, so their agreement vouches for nothing, and the reviewer is told so. If whoever read the document recorded where each figure stands, pass that as `evidence`: byte offsets into the document and a confidence per field. A figure the document does not state at the place cited is refused. A capital call that names a document, as `evidence` or among `sources`, is held to the bank details on file for the holding: unless it cites its notice for the holding and the amount and every account the documents name is on file, it is reserved for two people.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "reading": { "$ref": "#/$defs/event" },
+        "second_reading": { "$ref": "#/$defs/event" },
+        "custodian": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "sources": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^memo:[0-9]+:[0-9]+$" }
+        },
+        "evidence": {
+          "type": "object",
+          "properties": {
+            "document": { "type": "string", "pattern": "^memo:[0-9]+:[0-9]+$" },
+            "fields": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "array",
+                    "items": { "type": "integer", "minimum": 0 },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "confidence": { "type": "integer", "minimum": 0, "maximum": 100 }
+                },
+                "required": ["at", "confidence"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["document", "fields"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "reading"],
+      "additionalProperties": false,
+      "$defs": {
+        "event": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "dividend", "return_of_capital", "split", "fee", "capital_call", "distribution",
+                "purchase", "sale"
+              ]
+            },
+            "units": { "type": "string", "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})?$" },
+            "costs": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "fund": { "type": "integer", "minimum": 0 },
+            "recallable": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "isin": { "type": "string" },
+            "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+            "gross": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "withheld": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "amount": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "price": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "cash_in_lieu": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "from": { "type": "integer", "minimum": 1 },
+            "to": { "type": "integer", "minimum": 1 },
+            "effective": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+          },
+          "required": ["kind", "currency", "effective"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "answers": ["findings", "legs", "reservation", "route", "status"]
+  },
+  {
+    "name": "verify_claims",
+    "description": "Check every number in a draft against the figures this session has served with receipts: the value at the precision written, and its kind, so a percentage must be backed by a percentage and an amount by an amount in that currency. Returns the numbers nothing supports, and separately the dates this session never served. Run it before you send a client anything with numbers in it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "text": { "type": "string", "maxLength": 20000 } },
+      "required": ["text"],
+      "additionalProperties": false
+    },
+    "answers": ["at", "checked", "dates_not_served", "text", "unsupported"]
+  },
+  {
+    "name": "breakdown",
+    "description": "Look-through exposure grouped by country, sector or currency. What nobody has classified is reported as its own figure. A currency breakdown can be shown after hedges; any breakdown can include the entities this client owns shares of, at those shares. `funds_holding_each_other` names funds that hold each other, whose part is solved for.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "by": { "enum": ["country", "currency", "sector"] },
+        "hedged": { "type": "boolean" },
+        "consolidated": { "type": "boolean" }
+      },
+      "required": ["by"],
+      "additionalProperties": false
+    },
+    "answers": [
+      "by", "consolidated", "currency", "funds_holding_each_other", "hedged", "label", "parts",
+      "share_percent", "total", "unclassified", "value"
+    ]
+  },
+  {
+    "name": "performance",
+    "description": "The client's return over a period: time-weighted (how the manager did, whatever the client paid in or took out) or modified Dietz (how the client's money did). It is measured on the value of each day a price was given for something held or money came or went, worked out from the book and the prices of that day; `carried_forward` counts the times a holding was valued at an earlier day's price. `values` lists the days. If a day the client was told of is now valued otherwise, the changed days and the return as first reported come back too. `flows_at` is needed only for a client with no convention on file.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "to": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "method": { "enum": ["time_weighted", "modified_dietz"] },
+        "flows_at": { "enum": ["open", "close"] },
+        "values": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "answers": [
+      "carried_forward", "date", "days_linked", "days_valued", "exact_to_the_last_digit", "flow",
+      "from", "method", "now", "refresh", "reported_return_percent", "restated", "return_percent",
+      "to", "valuations", "value", "values", "was", "way"
+    ]
+  },
+  {
+    "name": "check_trade",
+    "description": "Test a trade against the client's investment guidelines before anyone places it, with funds opened up to what they hold. Says which breaches the trade would cause or deepen, which exist already, and which it would cure. `funds_holding_each_other` names funds that hold each other, whose part is solved for. Places nothing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "isin": { "type": "string" },
+        "amount": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" }
+      },
+      "required": ["isin", "amount"],
+      "additionalProperties": false
+    },
+    "answers": [
+      "caused", "clear", "cured", "funds_holding_each_other", "guideline", "issuer",
+      "limit_percent", "measured_percent", "standing", "worsened"
+    ]
+  },
+  {
+    "name": "calculate",
+    "description": "Exact arithmetic on figures this session has already served: a sum, a difference (first minus second), a share (first as a percentage of second) or a change (from first to second, as a percentage). Write each figure as it was served, with its % sign if it had one. Use this instead of working a number out yourself; the result is a served figure and passes verify_claims.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "op": { "enum": ["sum", "difference", "share", "change"] },
+        "of": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 64 },
+          "minItems": 2,
+          "maxItems": 16
+        },
+        "places": { "type": "integer", "minimum": 0, "maximum": 6 }
+      },
+      "required": ["op", "of"],
+      "additionalProperties": false
+    },
+    "answers": ["of", "op", "result", "unit"]
+  },
+  {
+    "name": "read_document",
+    "description": "Have a sealed document read for you. You are told what kind of document it is and which fields were found, with a confidence for each, and none of its words or figures. It reads dividend notices and capital calls in German or English, and a bank's own statements (SWIFT MT535, MT536 and MT940, and camt.053 of ISO 20022), and refuses anything else. Of a bank's statement you are told which it is, the custodian whose account it names, its day and, for one of movements, how many it reports; hold one of holdings or of cash against the book with reconcile. Name a `movement`, counted from 1, to learn whether it is a purchase, a sale or something else, which is for a person to enter. A movement is proposed once. To book what it read, use it as a step of run_plan, and propose at the custodian it named.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "document": { "type": "string", "pattern": "^memo:[0-9]+:[0-9]+$" },
+        "movement": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["document"],
+      "additionalProperties": false
+    },
+    "answers": ["confidence", "custodian", "dated", "field", "fields", "kind", "movements"]
+  },
+  {
+    "name": "run_plan",
+    "description": "Run up to sixteen tool calls as one. Write every step before any runs; where an argument should be an earlier step's result, write {\"$from\": \"<step name>\", \"at\": \"<JSON pointer>\"} in its place. A read_document step holds `/reading` and `/evidence` for propose_booking, which is the only place they may go. A plan may propose a booking only as its last step. You are given the results of the steps named in `return`. The plan is checked whole first: if any step could not run, none does.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+              "tool": { "type": "string" },
+              "arguments": { "type": "object" }
+            },
+            "required": ["name", "tool", "arguments"],
+            "additionalProperties": false
+          }
+        },
+        "return": { "type": "array", "items": { "type": "string" }, "maxItems": 16 }
+      },
+      "required": ["steps"],
+      "additionalProperties": false
+    },
+    "answers": ["ran", "results", "step", "data"]
+  },
+  {
+    "name": "custody",
+    "description": "What the client has at each custodian: cash, holdings and their value in the reporting currency, and each custodian's share of the whole. The parts add up to `nav` exactly. `holdings` and `held` are the value and the number of everything kept there; `positions` lists the largest, five for each custodian unless `top` says otherwise. Name a `custodian` to see that one alone, twenty-five positions at a time, and `skip` to see the next ones.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "custodian": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "top": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "skip": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "answers": [
+      "as_of", "cash", "currency", "custodian", "custodians", "held", "holdings", "isin", "name",
+      "positions", "share_percent", "total", "units", "value"
+    ]
+  },
+  {
+    "name": "reconcile",
+    "description": "Hold one custodian's statement against the book. Give a `document` that is the bank's own statement of holdings or of cash, and the gateway reads it; or give the positions and cash balances the statement shows; every line that differs comes back with both figures and the difference, and a holding one side has and the other lacks is a difference too. For a `document` you are told which lines differ and the book's side of each, not the file's figures: those are for the person who opens it. Changes nothing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "custodian": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "document": { "type": "string", "pattern": "^memo:[0-9]+:[0-9]+$" },
+        "positions": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "type": "object",
+            "properties": {
+              "isin": { "type": "string", "pattern": "^[A-Z0-9]{12}$" },
+              "units": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" }
+            },
+            "required": ["isin", "units"],
+            "additionalProperties": false
+          }
+        },
+        "cash": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "type": "object",
+            "properties": {
+              "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+              "amount": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" }
+            },
+            "required": ["currency", "amount"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "answers": [
+      "agreed", "as_of", "book", "breaks", "clean", "currency", "custodian", "dated", "difference",
+      "isin", "kind", "name", "statement"
+    ]
+  },
+  {
+    "name": "private_assets",
+    "description": "The client's holdings that have no price: for each, what was promised, called and sent back, what can still be called, what the stake was last said to be worth and on which day, that figure carried forward by the money moved since, the multiples on paid-in capital, and the internal rate of return, which is named only when exactly one rate fits. Also the total still callable against the cash on hand.",
+    "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+    "answers": [
+      "as_of", "called", "carried_forward", "cash", "committed", "currency", "distributed", "dpi",
+      "exact_to_the_last_digit", "flows_since", "fund", "holdings", "name", "on", "rate_percent",
+      "rate_unmeasured", "rvpi", "stated", "tvpi", "uncovered", "unfunded", "valued"
+    ]
+  },
+  {
+    "name": "overview",
+    "description": "The first screen of a client portal in one call: total wealth with its listed and private halves, cash against commitments still callable, worth by custodian, the largest issuers looked through, guideline breaches, and each private holding with its last valuation. It shows nothing that nav, custody, exposure and private_assets would not; the session needs all four.",
+    "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+    "answers": [
+      "as_of", "breaches", "carried_forward", "cash", "currency", "custodian", "custodians",
+      "flows_since", "fund", "funds_holding_each_other", "holdings", "issuer", "issuers", "listed",
+      "name", "on", "private", "rate_percent", "share_percent", "stated", "total", "tvpi",
+      "uncovered", "unfunded", "value", "valued", "wealth"
+    ]
+  }
+]

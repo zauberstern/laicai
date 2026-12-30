@@ -1,22 +1,19 @@
 //! Holding a reading against the document it was taken from.
 //!
-//! Whoever read the notice (a person, an OCR pipeline, a quarantined
-//! model) can say where in it each figure stands and how sure they are.
-//! The gateway then checks their work without trusting it: the cited
-//! place must state the figure, exactly, in either number culture. A
-//! misread digit is refused before it is ever a reservation; a field
-//! nobody cited, or one the extractor was unsure of, goes to a person
-//! with the doubt named.
-//!
-//! The agent learns from this only whether its own figures match the
-//! document. The document's words still never reach it.
+//! Whoever read the notice says where each figure stands and how sure they
+//! are. The cited place must state the figure exactly, in either number
+//! culture, or the proposal is refused. A field nobody cited, or one the
+//! reader was unsure of, goes to a person with the doubt named. The agent
+//! learns only whether its own figures match.
 
-use super::{Gateway, Refusal, parse_date};
 use laicai_core::{Currency, CustodianId, Money, Units};
 use laicai_flow::Handle;
 use laicai_gate::Doubt;
 use laicai_seal::claims::{self, Fact};
 use serde_json::Value;
+
+use super::say::parse_date;
+use super::{Gateway, Refusal};
 
 /// The fields of a reading that a document can vouch for.
 const FIELDS: [&str; 9] = [
@@ -45,10 +42,8 @@ pub(super) struct Grounding {
 
 impl Gateway {
     /// Checks every field of `reading` against the places `evidence` cites.
-    ///
-    /// A bank's file is held to more than its places: the reading has to
-    /// be a movement the file reports, whole, and proposed `at` the bank
-    /// that sent it.
+    /// For a bank's file the reading also has to be a movement it reports,
+    /// whole, proposed `at` the bank that sent it.
     pub(super) fn ground(
         &self,
         reading: &Value,
@@ -62,11 +57,10 @@ impl Gateway {
             .ok_or_else(|| Refusal("`evidence.document` must be a source handle".into()))?;
         // Untrusted, and it stays so: nothing read here is returned, only
         // whether the reading's own figures stand where it says they do.
-        let sealed = self
+        let document = self
             .vault
             .reveal(handle, self.session.grant.cell)
             .map_err(|_| Refusal(format!("unknown source {handle}")))?;
-        let document: &str = sealed.value();
         if let Some((file, custodian)) = self.bank_file(handle)? {
             let held = self.against_file(reading, at, &file, custodian);
             return Ok(Grounding {
@@ -186,16 +180,14 @@ impl Gateway {
         Ok(())
     }
 
-    /// Where the documents behind a proposed capital call ask to be
-    /// paid, held against where the office file says the holding is
-    /// paid. `None` for any other proposal, and for a call that names no
-    /// document at all.
+    /// Where the documents behind a proposed capital call ask to be paid,
+    /// held against the holding's accounts in the office file. `None` for any
+    /// other proposal, and for a call that names no document.
     ///
     /// One person may approve only a call that cites its notice for the
-    /// holding and the amount, whose documents name at least one account,
-    /// every one of them on file, and nowhere the word IBAN without an
-    /// account after it. Every document the proposal names is searched,
-    /// as evidence or as a source.
+    /// holding and the amount, and whose documents name at least one account,
+    /// all on file, and nowhere the word IBAN without an account after it.
+    /// Every document the proposal names is searched.
     pub(super) fn where_paid(&self, args: &Value) -> Result<Option<Paid>, Refusal> {
         let reading = &args["reading"];
         if reading.get("kind").and_then(Value::as_str) != Some("capital_call") {
@@ -218,8 +210,8 @@ impl Gateway {
                 .vault
                 .reveal(handle, cell)
                 .map_err(|_| Refusal(format!("unknown source {handle}")))?;
-            let here = crate::iban::found(sealed.value());
-            for name in crate::holder::named(sealed.value()) {
+            let here = crate::iban::found(sealed);
+            for name in crate::holder::named(sealed) {
                 if !holders.contains(&name) && holders.len() <= crate::holder::MOST {
                     holders.push(name);
                 }

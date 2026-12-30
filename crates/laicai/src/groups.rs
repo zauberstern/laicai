@@ -1,12 +1,7 @@
-//! `laicai groups`: who deals with whom, seen from above.
-//!
-//! Accounts that belong to one hand keep each other busy. In a file of
-//! payments they are a group in which everybody deals with several others
-//! of the group, while a shop deals with thousands who never deal with
-//! each other. The other figure is the go-between: an account without
-//! which those on its two sides have nothing to do with each other. Both
-//! have honest reasons to exist, a group of companies and a notary, and
-//! are printed for a person to look at.
+//! `laicai groups`: accounts that each deal with several others of their
+//! group, and go-betweens, without whom two sides have nothing to do with
+//! each other. Both have honest reasons to exist, and are for a person to
+//! look at.
 
 use std::io::{self, BufWriter, Write};
 
@@ -14,19 +9,21 @@ use laicai_wire::payments::Names;
 use laicai_wire::payments::groups::Dealings;
 use serde_json::json;
 
-use crate::{feed, flag, number};
+use crate::args::Args;
+use crate::feed;
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
+pub(crate) fn run(args: &Args) -> Result<(), String> {
     let small = |name, default| {
-        let given = number(args, name, default)?;
-        let given = u32::try_from(given).ok().filter(|n| *n > 0);
-        given.ok_or_else(|| format!("{name} wants a number from 1"))
+        let given = args.number_or(name, default)?;
+        (given > 0)
+            .then_some(given)
+            .ok_or_else(|| format!("{name} wants a number from 1"))
     };
     let (least, apart) = (small("--least", 3)?, small("--apart", 3)?);
     let mut names = Names::default();
     let mut pairs = Vec::new();
     let mut accounts = 0;
-    for payment in feed::payments(flag(args, "--payments"), &mut names)? {
+    for payment in feed::payments(args.flag("--payments"), &mut names)? {
         let (_, p) = payment?;
         accounts = accounts.max(p.from + 1).max(p.to + 1);
         pairs.push((p.from, p.to));

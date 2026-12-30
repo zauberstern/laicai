@@ -1,11 +1,7 @@
-//! The little of XML that a bank's statement needs: elements that open and
-//! close in order, their attributes, and the text of those that hold no
-//! others.
-//!
-//! It follows nothing. A file that declares a document type, where XML
-//! keeps its entities and its references to other files, is refused.
-//! Text is given as it stands in the file, so whoever takes a value sees
-//! whether an entity or a comment is in it.
+//! The little of XML that a bank's statement needs: elements in order, their
+//! attributes, and the text of those that hold no others. It follows nothing,
+//! and refuses a file that declares a document type. Text is given as it
+//! stands, entities and all.
 
 use super::{NOT_ONE, Unread};
 

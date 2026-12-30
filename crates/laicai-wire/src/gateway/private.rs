@@ -1,21 +1,17 @@
-//! Holdings without a price.
-//!
-//! A listed share is worth what the market says this afternoon. A stake
-//! in a buyout fund is worth what its manager wrote in a letter last
-//! quarter, give or take everything that has happened since. The book
-//! knows exactly what was promised, called and sent back, to the cent and
-//! the day; the valuation it can only quote, with its date. This tool
-//! keeps the two apart, and says how old the quoted part is.
+//! Holdings without a price. The book knows what was promised, called and
+//! sent back; the manager's valuation it can only quote, with its date. This
+//! tool keeps the two apart.
 
 use laicai_book::code;
-use laicai_core::{AccountId, Currency, InstrumentId, Money, Ppb, Rounding, money::div_round};
+use laicai_core::money::div_round;
+use laicai_core::{AccountId, Currency, InstrumentId, Money, Ppb, Rounding, day_number};
 use laicai_gate::chart;
 use laicai_lens::private::{self, Flow, NoRate};
 use laicai_seal::claims::{Decimal, Fact};
 use serde_json::{Value, json};
 
-use super::{Gateway, Refusal, amount, date, percent};
-use laicai_core::day_number;
+use super::say::{amount, date, percent};
+use super::{Gateway, Refusal};
 
 /// A rate is shown to a hundredth of a percent.
 const SHOWN: Ppb = Ppb(100_000);

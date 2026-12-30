@@ -64,6 +64,9 @@ was used and for which order, and the journal has its trades.
 *Since [0057](0057-the-edges-are-made-as-fast-as-the-core.md) the orders
 of a round share a flush, and one venue takes rounds too.*
 
+*Since [0062](0062-the-matcher-runs-ahead-of-the-ledger.md) one instrument can
+have two threads.*
+
 ## What holds it
 
 An instrument's orders are worked in the sequence they came, by one

@@ -1,24 +1,12 @@
-//! The freshness map: for every key, which log entry is the latest.
+//! The freshness map: for every key, which log entry is the latest. Each head
+//! commits to it, so a receipt also proves that nothing newer was logged for
+//! the same thing (after `GlassDB`, Yue et al., VLDB 2023).
 //!
-//! An inclusion proof says "this entry was logged". It does not say "and
-//! nothing newer was logged for the same thing since", which is exactly what
-//! an agent quoting a position needs to know. Following `GlassDB` (Yue et
-//! al., VLDB 2023), each tree head also commits to a map of `key → latest
-//! index`; a receipt carries a proof into that map too, so a stale quote is
-//! caught by a verifier that never sees the log.
-//!
-//! The map is a binary trie over the bits of the key, with every run of
-//! bits that decides nothing left out (Morrison's PATRICIA, 1968, with a
-//! hash at each fork). Keys are digests, so the trie is as deep as the
-//! logarithm of its size, whatever the questions were. A new question
-//! touches one path from leaf to root, and the hundred-thousandth costs
-//! about what the hundredth did.
-//!
-//! The first format of the map was a Merkle tree over the sorted list of
-//! its entries. A key inserted in the middle of a list moves everything
-//! after it, so every new question rehashed the whole of it, and one agent
-//! asking many could slow all the others. [`Freshness::listed_root`] still
-//! computes that root, for auditing archives written then.
+//! It is a PATRICIA trie over the bits of the key (Morrison, 1968) with a
+//! hash at each fork. Keys are digests, so it is as deep as the logarithm of
+//! its size, and a question touches one path. The first format was a Merkle
+//! tree over a sorted list, rehashed whole for every new key;
+//! [`Freshness::listed_root`] still computes it for old archives.
 
 use laicai_core::{Digest, Domain};
 
@@ -31,10 +19,8 @@ const BITS: u16 = 256;
 /// `key → latest leaf index`, with a root that commits to all of it.
 #[derive(Clone, Debug, Default)]
 pub struct Freshness {
-    /// Leaves and forks, in the order they were made; none is ever removed.
-    /// There is a leaf for every question ever asked and for everything that
-    /// ever happened, so they are kept small: a leaf's hash is worked out
-    /// when it is wanted, which is once for each path that ends beside it.
+    /// Leaves and forks in the order they were made; none is removed. They
+    /// are many, so a leaf's hash is worked out when it is wanted.
     leaves: Vec<Leaf>,
     forks: Vec<Fork>,
     root: Option<At>,
@@ -290,10 +276,9 @@ impl Freshness {
     }
 }
 
-/// Makes the forks over `leaves`, which are in key order, and returns where
-/// the uppermost is and its hash. `first` is the place of the first of them
-/// among all the map's leaves, and so also of their forks: a trie has a fork
-/// between any two neighbours, the one where they part.
+/// Makes the forks over `leaves`, which are in key order, and returns the
+/// uppermost's place and hash. `first` is the place of the first leaf in the
+/// map, and so of its fork: there is one between any two neighbours.
 fn fork_over(leaves: &[Leaf], forks: &mut [Fork], first: usize, hands: usize) -> (At, Digest) {
     let (Leaf { key, index }, last) = (&leaves[0], &leaves[leaves.len() - 1]);
     let Some(bit) = first_difference(key, &last.key) else {

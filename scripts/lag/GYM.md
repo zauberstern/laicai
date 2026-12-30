@@ -91,7 +91,7 @@ had changed for them and are put back by that much.
 1. **They were played once**, with the sixteen networks as training left
    them. Nothing of the task or the settings changed after the push of this
    file. The results are in `docs/bench/gym-lag.txt` and
-   [`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md#agents-trained-on-it).
+   [`docs/BENCHMARKS.md`](../../docs/benchmarks/strategies.md#agents-trained-on-it).
 2. **By the rules above:** on the new engine no kind of agent wins. On the
    old engine the taught networks pass and are ahead of the rule with an
    interval above zero; the networks from nothing do not pass.

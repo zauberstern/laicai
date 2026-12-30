@@ -1,11 +1,7 @@
-//! A small, entirely fictional family office.
-//!
-//! Three clients: Familie Adler, a family with a mix of German shares and two
-//! funds, one of which holds the other; their holding company, a quarter
-//! of which belongs to someone else; and Stiftung Brandt, a foundation with
-//! energy, logistics and one American position. Every company, fund,
-//! ISIN and price below is invented. The IBANs are the ones banks publish as
-//! documentation examples, so a scrubber hit on them is unmistakable.
+//! An entirely fictional family office: Familie Adler, with German shares and
+//! two funds, one of which holds the other; their holding company, a quarter
+//! of it somebody else's; and Stiftung Brandt. Every company, ISIN and price
+//! is invented, and the IBANs are banks' documentation examples.
 
 #![allow(
     clippy::inconsistent_digit_grouping,

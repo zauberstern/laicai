@@ -1,10 +1,8 @@
-//! Machine-checked proofs about rounding and splitting, run by
-//! `cargo kani`.
+//! Proofs about rounding and splitting, run by `cargo kani`.
 //!
-//! A solver will not multiply and divide 128-bit numbers, and it does not
-//! have to: that the processor's division leaves a floor and a remainder
-//! is taken as given. What laicai decides *after* the division is proven
-//! here, for every quotient and remainder there can be.
+//! A solver will not divide 128-bit numbers, so the processor's quotient and
+//! remainder are taken as given; what is decided after them is proven for all
+//! there can be.
 
 use super::{Rounding, hand_out, settle_remainder};
 
@@ -26,8 +24,6 @@ fn rounding_goes_where_it_says() {
     let past = r != 0;
     assert!(!up(Rounding::Floor));
     assert!(up(Rounding::Ceiling) == past);
-    // Below zero, up is toward it.
-    assert!(up(Rounding::TowardZero) == (past && q < 0));
 
     // `r` against `d - r` is the distance down against the distance up.
     let (down, rest) = (r, d - r);

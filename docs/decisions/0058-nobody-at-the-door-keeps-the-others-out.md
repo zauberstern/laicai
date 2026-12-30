@@ -105,7 +105,7 @@ for much, this is the next thing to build.
 
 The build before (`0d45f82`) and after, in turn, on a four-core machine with
 the clients on it. Medians; the method and every row are in
-[BENCHMARKS](../BENCHMARKS.md#a-crowd-at-the-door).
+[BENCHMARKS](../benchmarks/server.md#a-crowd-at-the-door).
 
 | | Before | After |
 |---|---:|---:|

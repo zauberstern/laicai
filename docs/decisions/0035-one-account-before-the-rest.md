@@ -99,7 +99,7 @@ nothing while payments are posted.
 
 ## What it came to
 
-The race on the [same real payments](../BENCHMARKS.md#the-same-race-on-real-payments),
+The race on the [same real payments](../benchmarks/ledger.md#the-same-race-on-real-payments),
 all nine engines again, medians of ten rounds. Time from a kill to one
 balance:
 

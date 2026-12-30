@@ -1,28 +1,16 @@
 //! Reading what a bank sends: SWIFT statements of holdings (MT535), of
-//! movements in securities (MT536) and of cash (MT940, or camt.053 of
-//! ISO 20022, which takes its place).
+//! movements (MT536) and of cash (MT940, or camt.053 of ISO 20022).
 //!
-//! A file is read with a fixed procedure and no judgement, as a notice is
-//! (see `gateway::reader`): fields are found by their tags, and a file
-//! with a tag in the wrong place is not read at all. Nothing here books
-//! anything. A statement of holdings or cash is something to hold the
-//! book against; a movement is something an agent may propose, and every
-//! figure of it is given with the place in the file where it stands, so
-//! that the gate can hold the proposal against the file again.
+//! Fields are found by their tags, and a tag in the wrong place refuses the
+//! file. Nothing is booked: a statement is held against the book, and a
+//! movement may be proposed, each figure with its place in the file so that
+//! the gate can check it there.
 //!
-//! Only what laicai uses is read: the account, the day, positions with
-//! their units, closing balances, and settled receipts and deliveries
-//! with their units, their money and their day. The rest of a message is
-//! passed over, and its sub-sequences are told apart by the tags alone.
-//!
-//! What cannot be read whole is not read in part. A file with more than
-//! one message, a statement in several pages, one that names two
-//! accounts, a security or a currency twice, or a holding counted by face
-//! amount is refused with the reason, because half a statement held
-//! against the book would report breaks that are not there. A movement
-//! that is not a plain receipt or delivery against payment (a reversal, a
-//! corporate action, a transfer free of payment) is counted and not read:
-//! it is for a person.
+//! What cannot be read whole is not read in part, since half a statement
+//! would report breaks that are not there. So several messages or pages, two
+//! accounts, a security or currency twice, or a holding counted by face
+//! amount are refused. A movement that is not a plain receipt or delivery
+//! against payment is counted and left for a person.
 
 mod camt;
 mod xml;

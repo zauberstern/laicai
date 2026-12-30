@@ -1,11 +1,7 @@
 //! `laicai fund`: which account pays which bill, and what has to be moved
-//! first.
-//!
-//! The file says what is in every account, what comes in when, which
-//! account may pay which bill and what that costs, and how money gets from
-//! one account to another. The answer is a plan that pays every bill on
-//! its day for less than any other, or the bills that nobody could pay
-//! together, with what they need and the most that can be there in time.
+//! first. The answer is the cheapest plan that pays every bill on its day, or
+//! the bills that nobody could pay together, with what they need and what can
+//! be there in time.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufWriter, Write};
@@ -15,9 +11,11 @@ use laicai_wire::fields::{Fields, Read, day, json as read_json};
 use laicai_wire::fund::{Bill, Comes, DAYS, Move, No, Question, Way, plan};
 use serde_json::{Value, json};
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let path = args.first().ok_or("which file?")?;
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+use crate::args::{Args, read_text};
+
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let path = args.word("which file?")?;
+    let text = read_text(path)?;
     let asked = Asked::read(&text).map_err(|e| format!("{path}: {e}"))?;
     let rows = asked.answer().map_err(|e| format!("{path}: {e}"))?;
     let mut out = BufWriter::new(io::stdout().lock());

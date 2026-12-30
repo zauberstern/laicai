@@ -88,7 +88,7 @@ log. A market has none, so whoever needs that keeps a copy.
 Old build (`main` at 812fd2f) and new, in turn, the first round thrown
 away. The answers of the two were compared at every step and never
 differed. The method, all intervals and what did not change are in
-[BENCHMARKS](../BENCHMARKS.md#five-costs-that-grew-with-the-office).
+[BENCHMARKS](../benchmarks/server.md#five-costs-that-grew-with-the-office).
 
 | | Predicted | Measured | |
 |---|---|---|---|

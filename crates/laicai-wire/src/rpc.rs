@@ -1,16 +1,11 @@
-//! JSON-RPC over stdio, as MCP frames it: one message per line.
+//! JSON-RPC over stdio, as MCP frames it: one message per line, with a hard
+//! limit on its length.
 //!
-//! The gateway speaks the 2026-07-28 revision of the Model Context Protocol,
-//! which dropped the `initialize` handshake: every request carries its own
-//! protocol version in `_meta`, and clients probe with `server/discover`.
-//! Older clients that still open with `initialize` get the 2025-11-25
-//! behaviour they expect. Specification:
-//! <https://modelcontextprotocol.io/specification/2026-07-28>.
-//!
-//! Lines are read with a hard length limit. A client that sends a 2 GiB line
-//! gets an error after the first mebibyte, not an out-of-memory kill: in
-//! Nygard's terms, the frame bound is the bulkhead between a misbehaving
-//! client and everyone else's session.
+//! This speaks the 2026-07-28 revision of the protocol, in which every
+//! request carries its version in `_meta` and clients probe with
+//! `server/discover`:
+//! <https://modelcontextprotocol.io/specification/2026-07-28>. Clients that
+//! still open with `initialize` get the behaviour of 2025-11-25.
 
 use std::io::{self, BufRead, Read, Write};
 use std::sync::Arc;
@@ -219,12 +214,10 @@ impl Gateway {
         Some(Reply { value, owed })
     }
 
-    /// Serves until the input ends.
-    ///
-    /// Before each request the host's clock is consulted, so a capability
-    /// expires mid-session. Before each reply the host stores what the
-    /// request added to the archive and the journal, so an agent never holds
-    /// an answer the record lacks, and cannot lose the record by hanging up.
+    /// Serves until the input ends. The host's clock is asked before each
+    /// request, so a capability expires mid-session. The host stores each
+    /// request's records before the reply, so an agent never holds an answer
+    /// the record lacks.
     ///
     /// # Errors
     ///
@@ -297,10 +290,9 @@ pub trait Host {
     /// Any failure to store them; the session ends without replying.
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()>;
 
-    /// The banks' files and files of prices that have come and not been
-    /// handed over yet, each with a name to speak of it by. Asked before
-    /// every request; see [`Gateway::take_in`]. A host that finds looking
-    /// costly may hand a file over at a later request than the next.
+    /// Files that have come and not been handed over yet, each with a name to
+    /// speak of it by. Asked before every request; see [`Gateway::take_in`].
+    /// A host that finds looking costly may hand one over later.
     fn arrived(&mut self) -> Vec<(String, String)> {
         Vec::new()
     }

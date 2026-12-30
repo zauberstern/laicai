@@ -1,18 +1,9 @@
-//! Machine-checked proofs about the two verifiers, run by `cargo kani`.
+//! Proofs that no forgery passes the two verifiers, run by `cargo kani`.
 //!
-//! A receipt is only as good as the code that says yes to it. Tests show
-//! that honest proofs pass and that the forgeries somebody thought of
-//! fail. These show that *no* forgery passes: Kani hands the verifier
-//! every hash an attacker could put in every place of the path, and a
-//! solver looks for an assignment that breaks the claim.
-//!
-//! BLAKE3 itself is out of a solver's reach, so it is replaced by what is
-//! assumed of it: the same pair always joins to the same hash, and two
-//! different pairs never do. That is [`Hash`], and it is the whole of the
-//! assumption. The verifiers are the ones in `tree.rs`, not a copy.
-//!
-//! The bound is the size of the tree, [`LEAVES`]. Within it every size,
-//! every place and every path length is tried, and nothing is sampled.
+//! The solver may put any hash in any place of a path. BLAKE3 is replaced by
+//! [`Hash`], all that is assumed of it: the same pair always joins to the
+//! same hash and two different pairs never do. Every tree of up to [`LEAVES`]
+//! leaves, every place and every path length is tried.
 
 use super::{climb, extend, split};
 

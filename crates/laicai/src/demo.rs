@@ -1,7 +1,5 @@
-//! `laicai demo`: ten minutes in the life of a fictional office, in ten seconds.
-//!
-//! Everything here runs through the same code an agent would reach over MCP;
-//! the demo only narrates. All names, numbers and accounts are fictional.
+//! `laicai demo`: ten minutes in the life of a fictional office, in ten
+//! seconds, through the same code an agent reaches over MCP.
 
 use laicai_flow::{Actor, Grant, Issuer, Policy, Tool, capability};
 use laicai_seal::archive;
@@ -9,7 +7,7 @@ use laicai_sim::fixture::{self, ADLER};
 use laicai_wire::{Gateway, Keys, verify_result};
 use serde_json::{Value, json};
 
-use crate::{DEMO_ISSUER, DEMO_NOTARY, DEMO_PSEUDONYMS};
+use crate::args::{Args, DEMO_ISSUER, DEMO_NOTARY, DEMO_PSEUDONYMS};
 
 /// Calls a tool through the JSON-RPC path, as an agent would.
 fn ask(gateway: &mut Gateway, id: u64, tool: &str, args: &Value) -> Value {
@@ -53,7 +51,7 @@ impl Tour {
     }
 }
 
-pub(crate) fn run() -> Result<(), String> {
+pub(crate) fn run(_: &Args) -> Result<(), String> {
     println!("laicai demo · Familie Adler's books, one AI agent, one adviser named Ben");
     let mut tour = capability_scene()?;
     worth(&mut tour);

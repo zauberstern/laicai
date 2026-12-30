@@ -1,24 +1,15 @@
-//! A circle of parties who owe each other, kept in a book.
+//! A circle of parties who owe each other, kept in a book, in one cell.
 //!
-//! * **A debt that is open is one open reservation,** from what its debtor
-//!   owes to what its creditor is owed. The reservation carries the debt's
-//!   number, so the book alone says what is owed ([`Circle::open_debts`]).
-//! * **A clearing is one linked chain, or several that are each fair.** A
-//!   chain settles as much of each debt as is cancelled and reserves the
-//!   rest again under the same number. Then every party's own two sides are
-//!   set against each other: what it is let off is paid with what it lets
-//!   others off, and with cash for the difference if it said it would bring
-//!   some. A clearing too long for one chain is split into whole loops
-//!   ([`split`]), so that the book is fair after every chain of it.
-//! * **The book holds a clearing to what was settled.** Neither side of a
-//!   party may be set off for more than was settled there, so a chain that
-//!   sets off too much is refused whole. One that sets off too little
-//!   leaves a side of somebody uneven, which [`Circle::check`] sees: it is
-//!   asked on a copy of the book before a clearing is written, and again
-//!   whenever the book is opened. After a clearing both sides of everybody
-//!   stand at nought.
-//!
-//! All of a circle is in one cell, because value never crosses cells.
+//! - **An open debt is one open reservation** with the debt's number, so the
+//!   book alone says what is owed ([`Circle::open_debts`]).
+//! - **A clearing is one linked chain, or several that are each fair**
+//!   ([`split`]). A chain settles what is cancelled of each debt, reserves
+//!   the rest again, and sets every party's two sides against each other,
+//!   with cash for a difference.
+//! - **The book holds a clearing to what was settled.** It refuses a chain
+//!   that sets off too much. One that sets off too little leaves a side
+//!   uneven, which [`Circle::check`] sees on a copy before a clearing is
+//!   written, and whenever the book is opened.
 
 use core::fmt;
 use std::collections::BTreeMap;
@@ -227,8 +218,8 @@ impl Circle {
     }
 
     /// The fewest payments that would settle everything open, if everybody
-    /// agreed to pay and be paid by somebody else than they dealt with.
-    /// Nothing if one of them would be of more than can be counted.
+    /// agreed to deal with others than they did. Nothing if one of them would
+    /// be more than can be counted.
     ///
     /// # Errors
     ///
@@ -242,9 +233,8 @@ impl Circle {
         Ok(settle(&net))
     }
 
-    /// What comes of it if party `first` pays nothing of what is open.
-    /// Everybody is taken to have just enough to pay as long as everybody
-    /// pays, and `more` on top.
+    /// What comes of it if party `first` pays nothing. Everybody is taken to
+    /// have just enough as long as everybody pays, and `more` on top.
     ///
     /// # Errors
     ///
@@ -321,16 +311,13 @@ impl Circle {
         self.work_out(policy, book, by, &BTreeMap::new(), (None, true))
     }
 
-    /// Closes out a party that has failed: proposes to set what it and each
-    /// other party owe each other against each other, and touches no debt
-    /// between any two of the others. What is left between it and each of
-    /// them is owed one way.
+    /// Proposes to set off what a failed party and each other party owe each
+    /// other, and touches no debt between two others.
     ///
-    /// A clearing of the whole circle would also net the failed party's
-    /// debts around loops through others, and whoever winds it up may
-    /// contest that. Debts between the same two are what insolvency law in
-    /// many places lets them set off. Whether it does here is for a lawyer
-    /// to say, and the clearing waits for a person as any other does.
+    /// Insolvency law in many places lets the same two set off their debts;
+    /// netting around loops through others may be contested. Whether it holds
+    /// here is for a lawyer, and the clearing waits for a person like any
+    /// other.
     pub fn close_out(
         &self,
         policy: &Policy,
@@ -796,14 +783,13 @@ impl Approved {
         Ok((open, left))
     }
 
-    /// The next chain of the clearing that the book does not have, dated
-    /// `effective`. The book takes all of a chain or none, and is fair
-    /// after each. Ask again until [`Approved::is_booked`].
+    /// The next chain of the clearing that the book does not have. The book
+    /// takes all of a chain or none, and is fair after each. Ask again until
+    /// [`Approved::is_booked`].
     ///
     /// # Errors
     ///
-    /// All of it is booked, or what is owed is no longer what it was
-    /// worked out from.
+    /// All of it is booked, or what is owed has changed since.
     pub fn chain(&self, book: &Book, now: u64, effective: u32) -> Result<Command, NotApproved> {
         let booked = self.booked(book);
         let Some(part) = self.parts.get(booked) else {
@@ -815,7 +801,7 @@ impl Approved {
         let mut transfers: Vec<Transfer> = Vec::new();
         let mut add = |leg: Transfer| {
             let id = leg_id(&mark, booked, transfers.len());
-            transfers.push(Transfer { id, ..leg }.linked());
+            transfers.push(Transfer { id, ..leg });
         };
         let blank = TransferId(0);
         for (at, cancelled) in &part.cleared {
@@ -856,11 +842,10 @@ impl Approved {
             pay(circle.outside(), debtor, side.pays, code::CASH);
             pay(creditor, circle.outside(), side.is_paid, code::CASH);
         }
-        if let Some(last) = transfers.last_mut() {
-            last.flags.linked = false;
-        }
-        let now = now.max(book.clock());
-        Ok(Command::CreateTransfers { now, transfers })
+        Ok(Command::CreateTransfers {
+            now: now.max(book.clock()),
+            transfers: Transfer::chain(transfers),
+        })
     }
 }
 
@@ -881,11 +866,9 @@ fn batches<T: Clone>(book: &Book, now: u64, rows: &[T]) -> impl Iterator<Item = 
 /// The id of one transfer of a clearing: nothing else has the digest.
 fn leg_id(mark: &Digest, part: usize, leg: usize) -> TransferId {
     let mark = u128::from_le_bytes(*mark.0.first_chunk().unwrap_or(&[0; 16]));
-    // A chain has no more legs than `MAX_CHAIN`, which twenty bits count.
-    // Only the first leg of the first chain is number nought: that is how
-    // a clearing is told from its later chains. Those count from one and
-    // have the digest plus their own number, which no other clearing has
-    // either. A clearing of one chain has the ids it always had.
+    // Only the first leg of the first chain is number nought, which tells a
+    // clearing from its later chains. Those count from one, within the twenty
+    // bits `MAX_CHAIN` needs, and add their own number to the digest.
     let later = usize::from(part > 0);
     let mark = (mark >> 22).wrapping_add(part as u128) << 22 >> 22;
     TransferId(0b10 << 126 | mark << 20 | (leg + later) as u128)

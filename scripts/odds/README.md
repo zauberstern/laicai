@@ -2,7 +2,7 @@
 
 The test is in [`PROTOCOL.md`](PROTOCOL.md), committed before the record
 was read, and `frozen.json` was pushed before October was. What came of it
-is in [`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md#and-on-every-other-market).
+is in [`docs/BENCHMARKS.md`](../../docs/benchmarks/strategies.md#and-on-every-other-market).
 
 ```sh
 scripts/odds/cut.py 2026_04_03 sums      # one day of the record, cut down to sums; 269 days, 10.6 GB to fetch

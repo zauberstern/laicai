@@ -178,40 +178,6 @@ def ledger(results):
     c.save("ledger.svg")
 
 
-def lens_scale(results):
-    rows = [(n, e["median_ns"] / n) for n, e in family(results, "lens_scale")]
-    c = Chart(
-        "Look-through cost per leaf, as the portfolio grows",
-        "Flat is the goal: a million leaves should cost a thousand times a thousand leaves.",
-        right=40,
-    )
-    top = math.ceil(max(v for _, v in rows))
-    sx = c.scale(rows[0][0], rows[-1][0], c.x0 + 20, c.x1 - 20, log=True)
-    sy = c.scale(0, top, c.y0, TOP + 16, log=False)
-    c.y_axis(range(0, top + 1), sy, lambda t: f"{t}", "ns per leaf")
-    c.x_axis([n for n, _ in rows], sx, human, "leaves reached in one refresh (log scale)")
-    c.series(rows, sx, sy, COPPER, "")
-    c.save("lens-scale.svg")
-
-
-def lens_cores(results):
-    rows = family(results, "lens_many/workers")
-    base = rows[0][1]["median_ns"]
-    speedup = [(n, base / e["median_ns"]) for n, e in rows]
-    c = Chart(
-        "4,096 portfolios across cores",
-        "Speed-up over one thread, on four fast cores and four slow ones. Same bytes out at every setting.",
-    )
-    sx = c.scale(1, 8, c.x0 + 20, c.x1 - 20, log=False)
-    sy = c.scale(0, 8, c.y0, TOP + 16, log=False)
-    c.y_axis([0, 2, 4, 6, 8], sy, lambda t: f"{t}×", "speed-up")
-    c.x_axis([n for n, _ in rows], sx, str, "worker threads")
-    c.line(sx(1), sy(1), sx(8), sy(8), stroke=MUTED, width=1.5, dash="6 4")
-    c.text(sx(8) + 10, sy(8) + 4, "perfect scaling")
-    c.series(speedup, sx, sy, COPPER, "measured")
-    c.save("lens-cores.svg")
-
-
 def bars(c, rows, colour, fmt, top=None):
     """Horizontal bars, one per (label, value)."""
     top = top or max(v for _, v in rows)
@@ -248,37 +214,6 @@ def call_parts(results):
     )
     bars(c, rows, COPPER, duration)
     c.save("call-parts.svg")
-
-
-def lens_vector(results):
-    rows = []
-    for width in (8, 64, 512):
-        scalar = results[f"lens_batch/scalar/{width}"]
-        vector = results[f"lens_batch/vector/{width}"]
-        rows.append((width, per_second(scalar), per_second(vector)))
-    c = Chart(
-        "Vector kernel against the scalar kernel",
-        "Leaves per second on one thread, for portfolios that hold the same instruments.",
-        height=TOP + 18 + 3 * 62 + 44,
-        left=120,
-        right=90,
-    )
-    top = max(max(s, v) for _, s, v in rows)
-    sx = c.scale(0, top, c.x0, c.x1, log=False)
-    for i, (width, scalar, vector) in enumerate(rows):
-        y = TOP + 18 + i * 62
-        c.text(c.x0 - 10, y + 24, f"{width} portfolios", fill=INK, anchor="end")
-        for j, (value, colour) in enumerate(((scalar, COPPER), (vector, TEAL))):
-            w = sx(value) - c.x0
-            c.parts.append(
-                f'<path d="M{c.x0},{y + j * 20} h{w - 4:.1f} a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-{w - 4:.1f} z" fill="{colour}"/>'
-            )
-            c.text(c.x0 + w + 8, y + j * 20 + 13, human(value), fill=INK)
-    legend = c.h - 18
-    for x, colour, name in ((c.x0, COPPER, "scalar"), (c.x0 + 90, TEAL, "vector")):
-        c.parts.append(f'<rect x="{x}" y="{legend - 10}" width="12" height="12" rx="2" fill="{colour}"/>')
-        c.text(x + 18, legend, name, fill=INK)
-    c.save("lens-vector.svg")
 
 
 def proofs(results):
@@ -409,7 +344,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     report = {"machine": machine(), "results": results}
     (OUT / "results.json").write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
-    for draw in (ledger, lens_scale, lens_cores, lens_vector, call_parts, proofs, latency, load, scale):
+    for draw in (ledger, call_parts, proofs, latency, load, scale):
         draw(results)
     print(f"wrote {OUT.relative_to(ROOT)}/results.json and {len(list(OUT.glob('*.svg')))} charts")
 

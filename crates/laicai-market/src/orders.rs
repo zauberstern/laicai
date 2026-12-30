@@ -1,14 +1,9 @@
 //! The order book: who is waiting to trade, and what an arriving order does
-//! to them.
+//! to them, in integers and without money, accounts or time. Of two orders at
+//! one price the lower number trades first.
 //!
-//! Nothing here knows about money, accounts or time. An order is a number,
-//! a party, a side, a price and a quantity, all integers. The number says
-//! who came first: of two orders at one price, the lower number trades
-//! first.
-//!
-//! Trading is two steps. [`Orders::plan`] reads the book and says what the
-//! order would do; [`Orders::apply`] does it. In between, the caller can
-//! put the plan to whoever keeps the money, and drop it if they say no.
+//! [`Orders::plan`] says what an order would do and [`Orders::apply`] does
+//! it, so the caller can ask whoever keeps the money in between.
 
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{BuildHasherDefault, Hasher};
@@ -25,7 +20,7 @@ pub enum Side {
 impl Side {
     /// The side it trades with.
     #[must_use]
-    pub const fn opposite(self) -> Side {
+    pub(crate) const fn opposite(self) -> Side {
         match self {
             Side::Buy => Side::Sell,
             Side::Sell => Side::Buy,
@@ -258,9 +253,8 @@ impl Prices {
     }
 }
 
-/// Hashes an order number by multiplying it. The map it serves is only
-/// ever looked into, never walked, so its order shows nowhere, and the
-/// numbers are given out by whoever keeps the book, not chosen by traders
+/// Hashes an order number by multiplying it. The map is never walked, and
+/// numbers are given out by the keeper of the book, so nobody can choose them
 /// to collide.
 #[derive(Default)]
 pub struct ByNumber(u64);
@@ -285,13 +279,10 @@ impl Hasher for ByNumber {
 /// A map from order numbers that is looked into and never walked.
 pub type Numbered<T> = HashMap<u64, T, BuildHasherDefault<ByNumber>>;
 
-/// The waiting orders of one market.
-///
-/// Orders at one price are a chain, first to trade at the front, kept in
-/// one slab; the prices of a side are such chains, the best of them at
-/// hand and the others in an ordered map. An order is found by its number,
-/// taken out of its chain and trimmed in place, each without moving another
-/// order.
+/// The waiting orders of one market. Orders at one price are a chain in one
+/// slab, first to trade at the front; the best price of a side is at hand and
+/// the others in an ordered map. An order is found by its number and changed
+/// in place, without moving another.
 #[derive(Clone, Debug)]
 pub struct Orders {
     slab: Vec<Node>,
@@ -359,11 +350,9 @@ impl Orders {
         Orders::default()
     }
 
-    /// What `order` would do if it arrived now. Changes nothing.
-    ///
-    /// It meets the other side best price first and, at one price, lowest
-    /// number first, for as long as the price suits both and it still wants
-    /// units. It meets at most `max_fills` orders.
+    /// What `order` would do if it arrived now. It meets the other side best
+    /// price first and lowest number first, for as long as the price suits
+    /// both, and at most `max_fills` orders.
     pub fn plan(&self, order: &Order, kind: Kind, max_fills: usize) -> Result<Plan, Refused> {
         let mut plan = Plan::default();
         self.plan_into(order, kind, max_fills, &mut plan)?;
@@ -373,7 +362,7 @@ impl Orders {
     /// [`Orders::plan`], written over a plan the caller has already: what
     /// was in it is gone and its room is used again. If the order is
     /// refused, what `plan` then holds means nothing.
-    pub fn plan_into(
+    pub(crate) fn plan_into(
         &self,
         order: &Order,
         kind: Kind,
@@ -451,10 +440,9 @@ impl Orders {
         Ok(left)
     }
 
-    /// Does what [`Orders::plan`] said `order` would do.
-    ///
-    /// `plan` must be this book's plan for this order, with nothing done
-    /// in between. A step that does not fit the book is left out.
+    /// Does what [`Orders::plan`] said `order` would do. Nothing may have
+    /// been done to this book in between; a step that does not fit is left
+    /// out.
     pub fn apply(&mut self, order: &Order, plan: &Plan) {
         for fill in &plan.fills {
             let left = fill.left();
@@ -482,10 +470,8 @@ impl Orders {
         Ok(plan)
     }
 
-    /// [`Orders::take`], written over a plan the caller has already, as
-    /// [`Orders::plan_into`] does. A refused order changes nothing.
-    ///
-    /// The same as planning and then applying, in one walk instead of two.
+    /// [`Orders::take`] over a plan the caller has already: planning and
+    /// applying in one walk. A refused order changes nothing.
     pub fn take_into(
         &mut self,
         order: &Order,

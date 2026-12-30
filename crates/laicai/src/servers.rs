@@ -1,9 +1,7 @@
-//! `serve --servers`: a line to each of the other vendors' servers.
-//!
-//! One thread per server keeps it running and asks it every minute what
-//! it offers. Only that thread starts a server, and what a fresh one
-//! offers is checked against the pins before the first call reaches it. A
-//! server that fails is stopped, and is without tools until it is back.
+//! `serve --servers`: a line to each of the other vendors' servers. One
+//! thread per server keeps it running and asks every minute what it offers,
+//! which is checked against the pins before the first call. A server that
+//! fails is stopped, and has no tools until it is back.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15,6 +13,7 @@ use laicai_wire::hub::{Call, Servers, Unanswered};
 use laicai_wire::proxy::{self, Upstream};
 use serde_json::{Value, json};
 
+use crate::args::read_text;
 use crate::child::Child;
 use crate::listen::{HOUSE, Job};
 use crate::queue::Queue;
@@ -31,7 +30,7 @@ const FIRST: Duration = Duration::from_secs(10);
 
 /// Reads the operator's file.
 pub(crate) fn read(path: &str) -> Result<(Servers, BTreeMap<String, Vec<String>>), String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let text = read_text(path)?;
     Servers::parse(&text).map_err(|e| format!("{path}: {e}"))
 }
 

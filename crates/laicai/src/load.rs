@@ -1,24 +1,21 @@
-//! `laicai load`: a closed-loop load test against a running server.
+//! `laicai load`: a load test against a running server.
 //!
-//! Each connection sends one request, waits for the answer, and sends the
-//! next, so the figures are what that many patient agents would see. That
-//! is a closed loop, and it flatters the slow end: while the server stands
-//! still nobody asks, so one long pause is one slow request however many
-//! would have come in it. With `--per-second` every request has a time at
-//! which it is due, whether or not the last was answered, and what is
-//! measured is from then.
+//! Each connection asks again once it has its answer. That is a closed loop
+//! and flatters the slow end: while the server stands still nobody asks. With
+//! `--per-second` every request is due at a time and measured from then.
 //!
-//! A percentile of a sample is not the percentile. Beside each stands the
-//! interval between two of the measured latencies that has the true one in
-//! it 95 times in 100, whatever the latencies are distributed like, as long
-//! as the requests have nothing to do with each other. Those behind one
-//! pause or in one growing queue do, and then it is too narrow. Where there were too few requests to
-//! say where it ends, it says so.
+//! Beside each percentile stand the two measured latencies that have the true
+//! one between them 95 times in 100, if the requests have nothing to do with
+//! each other. Those in one growing queue do, and then it is too narrow.
 
 use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
+
+use laicai_flow::Tool;
+
+use crate::args::Args;
 
 /// The most requests a second that can be asked for.
 const FASTEST: u64 = 1_000_000;
@@ -31,14 +28,16 @@ struct Seen {
     failed: u64,
 }
 
-pub(crate) fn run(
-    target: &str,
-    token: &str,
-    connections: u64,
-    seconds: u64,
-    tool: &str,
-    per_second: Option<u64>,
-) -> Result<(), String> {
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let tool = args.flag("--tool").unwrap_or("nav");
+    if Tool::from_name(tool).is_none() {
+        return Err(format!("no tool named `{tool}`"));
+    }
+    let target = args.flag("--target").ok_or("--target is required")?;
+    let token = args.flag("--token").ok_or("--token is required")?;
+    let connections = args.number_or("--connections", 8)?.max(1);
+    let seconds = args.number_or("--seconds", 5)?.max(1);
+    let per_second = args.number("--per-second")?.map(|rate: u64| rate.max(1));
     if per_second.is_some_and(|rate| rate > FASTEST) {
         return Err(format!("--per-second is no more than {FASTEST}"));
     }
@@ -114,13 +113,10 @@ fn quantile(sorted: &[u64], per_mille: usize) -> String {
     }
 }
 
-/// The ranks, from 1, of the two of `n` sorted samples that have the
-/// quantile between them with at least 95 in 100, no more than 2.5 of what
-/// is left on either side. None where there is no such sample.
-///
-/// How many of `n` samples are below the quantile is a binomial count, and
-/// this adds up its tails. The weights are whole numbers, taken from the
-/// likeliest count outwards until they are nought.
+/// The ranks, from 1, of the two of `n` sorted samples that have the quantile
+/// between them with at least 95 in 100. None where there is no such sample.
+/// How many samples are below it is a binomial count; the weights are whole
+/// numbers, taken from the likeliest count outwards.
 fn ranks(n: usize, per_mille: usize) -> (Option<usize>, Option<usize>) {
     let (n, p) = (n as u128, per_mille as u128);
     let q = 1000 - p;

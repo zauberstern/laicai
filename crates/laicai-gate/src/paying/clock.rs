@@ -1,10 +1,6 @@
-//! The house's time, which is the book's.
-//!
-//! The house reads no clock. It is told the time, and tells the book, whose
-//! own count of what it has done then stands at that second. So the time is
-//! in the journal, never goes back, and is there again after a restart, and
-//! a payment that is only good until a certain second is a reservation the
-//! book itself lets go of.
+//! The house's time, which is the book's. The house is told the time and sets
+//! the book's count to that second, so it is in the journal, never goes back,
+//! and a payment good only until a certain second lapses by itself.
 
 /// How far the book counts in one second. It counts one for every transfer,
 /// so a house that does more than this in a second runs ahead of the time

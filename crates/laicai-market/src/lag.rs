@@ -1,29 +1,19 @@
 //! Whether a slow market can be caught: a recorded day of two feeds, and
 //! orders sent into it that were never sent.
 //!
-//! One market follows another. When the first moves, the quotes of the
-//! second are wrong until somebody withdraws them, and whoever is faster
-//! takes them. Whether *you* are faster is not a matter of a median. An
-//! order arrives when it arrives, and either the price it was sent for is
-//! still there or it is not. This module sends the order at the moment a
-//! machine could have known, meets it with the book as it stood when the
-//! order would have been matched, and keeps the money in a [`Book`].
+//! When the first market moves, the quotes of the second are wrong until
+//! somebody withdraws them. [`run`] sends an order the moment a machine could
+//! have known, meets it with the book as it stood when it would have been
+//! matched, and keeps the money in a [`Book`]. [`Days`] asks whether the
+//! days, taken together, could be luck.
 //!
-//! * [`Tape`] is a day: what the machine heard, on one clock.
-//! * [`Rules`] say what counts as a move and what is sent.
-//! * [`run`] sends an order for each move and says what became of it.
-//! * [`Days`] asks whether the days, taken together, could be luck.
+//! Some venues match at once and settle on a chain later, and a match can
+//! still come back. So an order's money stays reserved until its match
+//! settles, and is only then paid.
 //!
-//! **A match is a promise and settlement is a booking.** Some venues match
-//! at once and settle on a chain a little later, and a match can still come
-//! back. So an order's money is reserved when it is sent, stays reserved
-//! while its match waits to settle, and is only then paid. A match that
-//! comes back frees it, and no balance has moved.
-//!
-//! Prices are thousandths of what a winning share pays, sizes hundredths of
-//! a share, and money hundred-thousandths of a dollar, which is what a
-//! thousandth times a hundredth comes to. A result a share is in
-//! hundred-millionths of a dollar, so that nothing in it is rounded.
+//! Prices are thousandths of what a winning share pays, sizes hundredths of a
+//! share, money hundred-thousandths of a dollar, and a result a share
+//! hundred-millionths, so that nothing is rounded.
 
 use core::fmt;
 
@@ -435,12 +425,8 @@ impl Desk {
     ///
     /// If the book refuses. Every chain here is one the book has room for,
     /// and going on from a refusal would report money nobody has.
-    fn book_all(&mut self, mut transfers: Vec<Transfer>) {
-        if let Some((_, rest)) = transfers.split_last_mut() {
-            for t in rest {
-                t.flags.linked = true;
-            }
-        }
+    fn book_all(&mut self, transfers: Vec<Transfer>) {
+        let transfers = Transfer::chain(transfers);
         let now = self.book.clock() + 1;
         let reply = self
             .book
@@ -513,14 +499,13 @@ impl Desk {
 }
 
 /// Sends an order for each move of the day, matched `after` milliseconds
-/// after the move reached the machine, and `shift` milliseconds later than
-/// it should have been: with a shift it is the same trade without the
-/// reason for it, and what it makes is what luck makes.
+/// after the move reached the machine, and `shift` later than it should have
+/// been: with a shift it is the same trade without its reason, and makes what
+/// luck makes.
 ///
-/// `day` is the date of the bookings, `yyyymmdd`. What an order is sent for
-/// depends on nothing that arrived after it was sent. `owed` carries the
-/// matches that are due to come back from one day to the next, so that a
-/// few in a million are still some over many days; begin with zero.
+/// What an order is sent for depends on nothing that arrived later. `day` is
+/// the date of the bookings. `owed` carries the matches due to come back from
+/// day to day; begin with zero.
 ///
 /// # Errors
 ///
@@ -613,10 +598,8 @@ pub fn run(
     })
 }
 
-/// Days of a result, each a sum and how many orders it is of.
-///
-/// Orders of one day share its weather, so the day is the unit: a thousand
-/// orders on three days are three observations and not a thousand.
+/// Days of a result, each a sum and how many orders it is of. Orders of one
+/// day share its weather, so a thousand on three days are three observations.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Days(Vec<(i128, u64)>);
 
@@ -651,11 +634,10 @@ impl Days {
             .fold((0, 0), |(s, n), (sum, of)| (s + sum, n + of))
     }
 
-    /// How often days as good as these come of luck: if a day were as
-    /// likely to have gone the other way, the share of all such ways whose
-    /// total is no less than this one, as so many of so many. Every way is
-    /// tried up to sixteen days. Beyond that a hundred thousand are drawn,
-    /// always the same ones, and the way it did go is counted among them.
+    /// How often days as good as these come of luck, as so many of so many:
+    /// the share of all ways the days could have gone, each either way, that
+    /// total no less. Every way is tried up to sixteen days; beyond that a
+    /// hundred thousand are drawn, always the same.
     #[must_use]
     pub fn luck(&self) -> (u64, u64) {
         let sums: Vec<i128> = self.0.iter().map(|(sum, _)| *sum).collect();

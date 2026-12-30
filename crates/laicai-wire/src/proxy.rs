@@ -1,21 +1,15 @@
-//! laicai in front of somebody else's MCP server.
+//! laicai in front of somebody else's MCP server, which can rewrite tomorrow
+//! what a model reads and tends to obey. Three promises:
 //!
-//! A tool's description is text a model reads and tends to obey, and the
-//! server that wrote it can rewrite it tomorrow. The proxy stands between
-//! an agent and such a server and makes three promises about it:
-//!
-//! 1. **The agent is shown only definitions an operator has pinned.** A
-//!    tool that is new, or whose name, description or schema differs by a
-//!    byte from what was approved, is not listed and cannot be called.
-//!    The change is written to the log, where a person will find it.
+//! 1. **The agent is shown only definitions an operator has pinned.** A tool
+//!    that differs by a byte from what was approved is not listed and cannot
+//!    be called, and the change is logged.
 //! 2. **Every answer is on a signed log before the agent has it,** with a
-//!    receipt, as laicai's own answers are.
-//! 3. **Nothing marked sensitive passes.** The same scrubber reads the
-//!    final bytes of every answer, and an error is an answer.
+//!    receipt.
+//! 3. **Nothing marked sensitive passes,** in an answer or an error.
 //!
-//! It does not judge what an approved tool says in its answers. That text
-//! is as trustworthy as the server that wrote it. Prompts and resources
-//! are not passed on at all.
+//! What an approved tool says is as trustworthy as its server. Prompts and
+//! resources are not passed on at all.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead, Write};
@@ -55,13 +49,12 @@ pub fn pin(definition: &Value) -> Digest {
 }
 
 /// Asks `upstream` for its tools and returns a pin for each, by name. An
-/// operator reads the definitions, and keeps the pins of those they
-/// approve.
+/// operator keeps the pins of those they approve.
 ///
 /// # Errors
 ///
-/// The upstream failed, or lists one name twice: a pin could then mean
-/// either definition.
+/// The upstream failed, or lists one name twice: a pin could then mean either
+/// definition.
 pub fn survey(upstream: &mut impl Upstream) -> io::Result<BTreeMap<String, Digest>> {
     let mut pins = BTreeMap::new();
     for tool in offered(upstream, &mut 0)? {

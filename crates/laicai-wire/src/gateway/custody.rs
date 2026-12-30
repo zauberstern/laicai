@@ -1,9 +1,6 @@
-//! Where a client's assets are kept, and whether a bank agrees.
-//!
-//! A family with three banks has three statements and one fortune. The
-//! book keeps each holding where it is kept, so the fortune is a sum the
-//! book can show the parts of, and a bank's statement is something to
-//! hold against the book line by line.
+//! Where a client's assets are kept, and whether a bank agrees. The book
+//! keeps each holding where it is kept, so it can show the parts of the whole
+//! and hold a bank's statement against them line by line.
 
 use std::collections::BTreeMap;
 
@@ -13,7 +10,8 @@ use laicai_gate::chart;
 use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
-use super::{Gateway, Refusal, amount, arg_u64, percent};
+use super::say::{amount, arg_u64, percent};
+use super::{Gateway, Refusal};
 
 /// The most lines of a statement `reconcile` reads in one call.
 const MAX_LINES: usize = 5_000;
@@ -71,15 +69,13 @@ impl Gateway {
             .collect()
     }
 
-    /// Net asset value, custodian by custodian. The parts add up to what
-    /// `nav` says to the cent: a position's value is worked out once, for
-    /// the whole holding, and shared among its keepers by units with the
-    /// largest-remainder rule, so no rounding happens twice.
+    /// Net asset value, custodian by custodian. The parts add up to `nav` to
+    /// the cent: a position's value is worked out once and shared among its
+    /// keepers by units, with the largest-remainder rule.
     ///
-    /// Each custodian's largest positions are listed, five of them unless
-    /// `top` says otherwise; `custodian` asks for one bank alone, and then
-    /// for twenty-five. `holdings` and `held` are of everything kept
-    /// there, listed or not.
+    /// Each custodian's five largest positions are listed, or `top`; with
+    /// `custodian` that one alone, and twenty-five. `holdings` and `held`
+    /// count everything.
     pub(super) fn custody(&mut self, args: &Value) -> Result<Value, Refusal> {
         #[derive(Default)]
         struct Kept {
@@ -91,7 +87,7 @@ impl Gateway {
             None | Some(Value::Null) => None,
             Some(_) => Some(self.custodian(args)?),
         };
-        let (top, skip) = super::page(args, if only.is_some() { 25 } else { 5 })?;
+        let (top, skip) = super::say::page(args, if only.is_some() { 25 } else { 5 })?;
         let base = self.base();
         let mut by_keeper: BTreeMap<CustodianId, Kept> = BTreeMap::new();
         for ((keeper, currency), balance) in self.cash_kept() {
@@ -167,10 +163,8 @@ impl Gateway {
         }))
     }
 
-    /// Holds a custodian's statement against the book and lists every line
-    /// on which they differ. It changes nothing: a break is for a person to
-    /// explain, and the explanation, when it is a booking, goes through the
-    /// gate like any other.
+    /// Holds a custodian's statement against the book and lists every line on
+    /// which they differ. A break is for a person to explain.
     pub(super) fn reconcile(&mut self, args: &Value) -> Result<Value, Refusal> {
         if args.get("document").is_some() {
             return self.reconcile_file(args);
@@ -187,15 +181,11 @@ impl Gateway {
         }))
     }
 
-    /// A bank's own file against the book: its holdings, or its cash in
-    /// the currencies it states. A file says nothing about what it does
-    /// not cover, so cash is not a break for a statement of holdings, and
-    /// dollars are not one for a statement of the euro account.
+    /// A bank's own file against the book: its holdings, or its cash in the
+    /// currencies it states. What a file does not cover is no break.
     ///
-    /// The file is someone else's text. The answer says on which lines
-    /// the book differs and what the book has there, and none of the
-    /// file's own figures: those are for the person who opens it, and for
-    /// the gate when a movement is proposed.
+    /// The file is someone else's text, so the answer says which lines differ
+    /// and what the book has there, and none of the file's own figures.
     fn reconcile_file(&mut self, args: &Value) -> Result<Value, Refusal> {
         let (statement, file) = self.statement_from(args)?;
         let keeper = self.custodian(&statement)?;
@@ -208,7 +198,7 @@ impl Gateway {
         self.session.dates.insert(file.date);
         Ok(json!({
             "custodian": keeper.0, "name": self.keeper(keeper),
-            "kind": file.kind.name(), "dated": super::date(file.date),
+            "kind": file.kind.name(), "dated": super::say::date(file.date),
             "agreed": agreed, "clean": breaks.is_empty(), "breaks": breaks,
             "as_of": self.book().clock(),
         }))

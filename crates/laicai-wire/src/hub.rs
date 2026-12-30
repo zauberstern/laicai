@@ -1,15 +1,10 @@
-//! Many agents, one set of books.
+//! Many agents, one set of books. A hub keeps a session per agent and puts
+//! the right one in front of the [`Gateway`] before each request, so they
+//! share a ledger, a log and a vault, and none shares what it was told.
 //!
-//! A [`Gateway`] answers one session. A hub keeps a session per agent and
-//! puts the right one in front of the gateway before each request, so a
-//! hundred agents share one ledger, one log and one vault, and none of
-//! them shares what it has been told with another.
-//!
-//! There is one writer. Requests are answered one at a time, which is what
-//! lets the log be a single history and the simulator replay it. At some
-//! fifty microseconds a call for a small office that is more than two calls
-//! a second from each of the [`MAX_SESSIONS`] there can be, before the
-//! question of a second core comes up.
+//! There is one writer, which is what lets the log be a single history and
+//! the simulator replay it. At some fifty microseconds a call it is enough
+//! for the [`MAX_SESSIONS`] there can be.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -142,13 +137,13 @@ impl Hub {
         }
     }
 
-    /// Answers one JSON-RPC message on behalf of `who`.
-    /// What the request wrote is with the host before the reply exists.
+    /// Answers one JSON-RPC message on behalf of `who`. What the request
+    /// wrote is with the host before the reply exists.
     ///
     /// # Errors
     ///
-    /// Whatever the host's storage reports. The reply is then lost with
-    /// it, as it should be: an answer the record lacks was never given.
+    /// Whatever the host's storage reports. The reply is then lost with it:
+    /// an answer the record lacks was never given.
     pub fn answer(
         &mut self,
         who: &Admitted,
@@ -163,8 +158,8 @@ impl Hub {
     }
 
     /// [`Hub::answer`] for a host that has more to answer before it stores
-    /// any of it. The reply cannot be read without its receipt, and
-    /// [`Gateway::receipts`] gives that when all of it is stored.
+    /// any of it. The reply cannot be read without its receipt, which
+    /// [`Gateway::receipts`] gives once all is stored.
     ///
     /// # Errors
     ///
@@ -182,10 +177,9 @@ impl Hub {
         self.gateway.take_in(host);
         let standing = host.standing(self.gateway.grant());
         self.gateway.judge(standing);
-        // A session whose grant ran out or was taken back still goes
-        // through the gateway, which puts what it tried on the record.
-        // What comes of it is dropped: the client is told at the door that
-        // it needs another token.
+        // A session whose grant ran out or was taken back still goes through
+        // the gateway, so that what it tried is on the record. What comes of
+        // it is dropped.
         let stands = self.gateway.stands();
         let mut reply = self.gateway.reply(message);
         if message["method"] == "tools/list"
@@ -217,9 +211,9 @@ impl Hub {
         }
     }
 
-    /// Answers a person, who came with a reviewer's token: what waits in their
-    /// cell, or their decision on one reservation. A decision is on the
-    /// record, and what it posted is with the host, before the reply.
+    /// Answers a person with a reviewer's token: what waits in their cell, or
+    /// their decision on one reservation, which is with the host before the
+    /// reply.
     ///
     /// # Errors
     ///
@@ -327,8 +321,8 @@ impl Hub {
         Ok(())
     }
 
-    /// Checks a token as a server without a company's login does at its
-    /// door. For whoever has a hub and no door in front of it.
+    /// Checks a token as a server without a company's login does, for whoever
+    /// has a hub and no door in front of it.
     ///
     /// # Errors
     ///

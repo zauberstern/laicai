@@ -1,18 +1,14 @@
-//! `laicai pay`: a payment house, kept in a book.
-//!
-//! The house file says who is in it and what it deals in. Orders arrive one
-//! to a line and each is answered on one line. Everything that happens is in
-//! the journal before it is answered, and nothing else is kept: the next run
-//! reads what waits, and what everybody has said, back out of the journal.
-//! No clock is read. The time is one of the lines, so the same lines into
-//! the same house write the same journal, byte for byte.
+//! `laicai pay`: a payment house, kept in a book. Orders come one to a line
+//! and are answered one to a line, once they are in the journal; the next run
+//! reads what waits back out of it. The time is one of the lines, so the same
+//! lines write the same journal.
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, ErrorKind, Write};
 use std::path::Path;
 
 use laicai_book::{FileStorage, Ledger};
-use laicai_wire::fields::{day, json as read_json};
+use laicai_wire::fields::json as read_json;
 use laicai_wire::paying::clock::{SECOND, date_of, midnight};
 use laicai_wire::paying::day::{Figures, Unplanned, figures, plan};
 use laicai_wire::paying::desk::{Desk, dashed, done_before, fits};
@@ -20,39 +16,46 @@ use laicai_wire::paying::orders::{Ask, Charter, HOUSE, Line, public_key};
 use laicai_wire::paying::{amount_text, asset_name, check_statement, statements};
 use serde_json::{Map, Value, json};
 
-use crate::{DEMO_NOTARY, DEMO_ORDERS, flag, notary_key, seed};
+use crate::args::{Args, DEMO_NOTARY, DEMO_ORDERS, read_text};
 
 /// How much money `--plan` tries, in hundredths of the way from the least
 /// that everything settles with to the most that is ever of use.
 const LEVELS: [u8; 7] = [0, 10, 25, 50, 75, 90, 100];
 
-fn charter(args: &[String]) -> Result<Charter, String> {
-    let path = flag(args, "--house").ok_or("which house? give --house <file>")?;
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+fn charter(args: &Args) -> Result<Charter, String> {
+    let path = args
+        .flag("--house")
+        .ok_or("which house? give --house <file>")?;
+    let text = read_text(path)?;
     Charter::parse(&text).map_err(|e| format!("{path}: {e}"))
 }
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
+pub(crate) fn run(args: &Args) -> Result<(), String> {
     let charter = charter(args)?;
-    if let Some(orders) = flag(args, "--plan") {
+    if let Some(orders) = args.flag("--plan") {
         return planned(&charter, orders);
     }
-    let given = |name: &str| args.iter().any(|a| a == name);
-    let on = flag(args, "--on")
-        .map(|text| day(text).ok_or_else(|| format!("--on wants a yyyy-mm-dd date, got `{text}`")))
-        .transpose()?;
+    let given = |name: &str| args.given(name);
+    let on = args.day("--on")?;
     // Asked for before anything is done, so that a key that is not there
     // does not stop a run in the middle.
-    let secret = flag(args, "--statements")
-        .map(|path| seed(args, "LAICAI_NOTARY_SEED", DEMO_NOTARY).map(|secret| (path, secret)))
+    let secret = args
+        .flag("--statements")
+        .map(|path| {
+            args.seed("LAICAI_NOTARY_SEED", DEMO_NOTARY)
+                .map(|secret| (path, secret))
+        })
         .transpose()?;
-    let start = flag(args, "--from")
+    let start = args
+        .flag("--from")
         .map(|text| match text.parse::<usize>() {
             Ok(line) if line > 0 => Ok(line),
             _ => Err(format!("--from wants the number of a line, got `{text}`")),
         })
         .transpose()?;
-    let journal = flag(args, "--journal").ok_or("which journal? give --journal <path>")?;
+    let journal = args
+        .flag("--journal")
+        .ok_or("which journal? give --journal <path>")?;
     let mut desk = open(&charter, journal)?;
 
     let mut out = BufWriter::new(io::stdout().lock());
@@ -63,7 +66,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     };
     // With something to look at and no orders, there is nothing to wait for.
     let looks = given("--show") || given("--figures") || secret.is_some();
-    let from_file = flag(args, "--orders");
+    let from_file = args.flag("--orders");
     let orders: Option<Box<dyn io::Read>> = match from_file {
         Some(path) => Some(Box::new(
             File::open(path).map_err(|e| format!("{path}: {e}"))?,
@@ -121,13 +124,10 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 }
 
 /// `laicai verify-balance`: a party's own check of its statement.
-pub(crate) fn verify(args: &[String]) -> Result<(), String> {
-    let path = args
-        .first()
-        .filter(|a| !a.starts_with("--"))
-        .ok_or("which statement? give the file it is in")?;
-    let notary = notary_key(args)?;
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+pub(crate) fn verify(args: &Args) -> Result<(), String> {
+    let path = args.word("which statement? give the file it is in")?;
+    let notary = args.notary()?;
+    let text = read_text(path)?;
     let mut out = io::stdout().lock();
     let mut found = 0;
     for (at, line) in (1..).zip(text.lines()) {
@@ -161,41 +161,40 @@ fn open(charter: &Charter, path: &str) -> Result<Desk<FileStorage>, String> {
 }
 
 /// The number a signer goes by: a party's own, or `house`.
-fn by(args: &[String]) -> Result<u32, String> {
-    let by = flag(args, "--by").ok_or("who signs? give --by <party's number>, or --by house")?;
+fn by(args: &Args) -> Result<u32, String> {
+    let by = args
+        .flag("--by")
+        .ok_or("who signs? give --by <party's number>, or --by house")?;
     let party = by.parse().ok().filter(|party| *party != HOUSE);
     let by = if by == "house" { Some(HOUSE) } else { party };
     by.ok_or_else(|| "--by wants a party's number, or `house`".into())
 }
 
 /// A signer's secret. In a demo everybody has one that everybody knows.
-fn order_seed(args: &[String], by: u32) -> Result<[u8; 32], String> {
+fn order_seed(args: &Args, by: u32) -> Result<[u8; 32], String> {
     let mut demo = DEMO_ORDERS;
     demo[..4].copy_from_slice(&by.to_le_bytes());
-    seed(args, "LAICAI_ORDER_SEED", demo)
+    args.seed("LAICAI_ORDER_SEED", demo)
 }
 
 /// `laicai order-key`: the public half of the key that signs orders.
-pub(crate) fn order_key(args: &[String]) -> Result<(), String> {
-    let demo = args.iter().any(|a| a == "--demo-keys");
+pub(crate) fn order_key(args: &Args) -> Result<(), String> {
+    let demo = args.given("--demo-keys");
     let by = if demo { by(args)? } else { HOUSE };
     println!("{}", public_key(&order_seed(args, by)?));
     Ok(())
 }
 
 /// `laicai sign-orders`: orders in, one to a line, and the same signed out.
-pub(crate) fn sign(args: &[String]) -> Result<(), String> {
+pub(crate) fn sign(args: &Args) -> Result<(), String> {
     let charter = charter(args)?;
     let by = by(args)?;
-    let number = flag(args, "--number").ok_or(
+    let number: u64 = args.number("--number")?.ok_or(
         "which number does the first have? give --number <n>, above all that were given before; \
          `laicai pay --show` has the last one that was heard",
     )?;
-    let number: u64 = number
-        .parse()
-        .map_err(|_| format!("--number wants a number, got `{number}`"))?;
     let secret = order_seed(args, by)?;
-    let (path, orders): (_, Box<dyn io::Read>) = match flag(args, "--orders") {
+    let (path, orders): (_, Box<dyn io::Read>) = match args.flag("--orders") {
         Some(path) => {
             let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
             (path, Box::new(file))
@@ -250,7 +249,7 @@ fn said(asset: Ledger, of: &Figures) -> Value {
 /// Runs a file of orders through a house in memory, with less money and with
 /// more, and says how each goes.
 fn planned(charter: &Charter, path: &str) -> Result<(), String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let text = read_text(path)?;
     let mut second = midnight(charter.opened).unwrap_or(0);
     let mut payments = Vec::new();
     let mut lines = Vec::new();

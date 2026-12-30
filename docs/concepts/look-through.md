@@ -23,7 +23,7 @@ The graph is flattened once into
 [compressed sparse rows](https://en.wikipedia.org/wiki/Sparse_matrix#Compressed_sparse_row_(CSR,_CRS_or_Yale_format)),
 in [topological order](https://en.wikipedia.org/wiki/Topological_sorting),
 so computing a client's exposure is one pass of multiply-and-add over flat
-arrays. About 21 000 weighted leaves take 22 µs on a laptop.
+arrays. About 21 000 weighted leaves take a fifth of a millisecond.
 
 ## Incremental
 

@@ -1,12 +1,8 @@
-//! Domain-separated BLAKE3 digests.
+//! BLAKE3 digests, each for one purpose.
 //!
-//! A digest in laicai always answers two questions: *what bytes* and *for what
-//! purpose*. The purpose is a [`Domain`], fed to BLAKE3's key-derivation mode
-//! as its context string. Two digests over identical bytes in different
-//! domains are unrelated, which closes a whole family of substitution attacks
-//! (a receipt hash presented as a log leaf, a schema hash presented as a
-//! receipt, and so on). See David Wong, *Real-World Cryptography*, ch. 2, or
-//! the BLAKE3 specification §5.3 for the construction.
+//! The purpose is a [`Domain`], the context string of BLAKE3's key
+//! derivation. The same bytes in two domains have unrelated digests, so a
+//! receipt can never pass for a leaf of the log.
 
 use core::fmt;
 use std::sync::OnceLock;
@@ -142,11 +138,8 @@ impl Domain {
         Domain::SignedOrder,
     ];
 
-    /// Starts an incremental hash in this domain.
-    ///
-    /// Deriving a domain's key hashes its context string, which costs more
-    /// than hashing a tree node does. The derived hashers are made once and
-    /// copied from then on.
+    /// Starts an incremental hash in this domain. Deriving the key costs more
+    /// than hashing a tree node, so it is done once and copied.
     pub fn hasher(self) -> blake3::Hasher {
         static READY: OnceLock<[blake3::Hasher; 28]> = OnceLock::new();
         READY.get_or_init(|| Domain::ALL.map(|d| blake3::Hasher::new_derive_key(d.context())))

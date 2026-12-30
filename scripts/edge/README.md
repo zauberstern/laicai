@@ -2,7 +2,7 @@
 
 The test is in [`PROTOCOL.md`](PROTOCOL.md), committed before any resting
 order was replayed. What came of it is in
-[`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md#what-else-was-tried-on-the-days-since).
+[`docs/BENCHMARKS.md`](../../docs/benchmarks/strategies.md#what-else-was-tried-on-the-days-since).
 The days are those `scripts/lag/top.py` writes.
 
 ```sh

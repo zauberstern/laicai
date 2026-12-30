@@ -1,6 +1,7 @@
 # 0001: Two kernels for many portfolios
 
-Status: accepted (2026-12-21)
+Status: accepted (2026-12-21), superseded by
+[0061](0061-one-look-through-and-a-plain-one-to-judge-it.md) (2026-12-30)
 
 Look-through for one portfolio is one walk over its holdings. For ten
 thousand portfolios there are two ways to go faster, and we ship both.

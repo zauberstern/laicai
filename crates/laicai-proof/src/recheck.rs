@@ -1,16 +1,10 @@
-//! The recomputation.
+//! The recomputation, by the rules `nav` follows:
 //!
-//! The rules are the ones `nav` follows, written down again here because
-//! an auditor has to be able to read them:
-//!
-//! 1. A holding is its units over all accounts, times its price, rounded
-//!    half to even to the price currency's minor unit.
-//! 2. That value is converted to the reporting currency and rounded half
-//!    to even once more.
-//! 3. Each account's cash balance in each currency is converted by itself
-//!    and rounded half to even.
-//! 4. Net asset value is the sum. Nothing is left out for want of a price
-//!    or a rate: that is a refusal.
+//! 1. A holding is its units over all accounts times its price, rounded half
+//!    to even to the price currency's minor unit.
+//! 2. That is converted to the reporting currency and rounded so again.
+//! 3. Each account's cash in each currency is converted and rounded alone.
+//! 4. Net asset value is the sum. A missing price or rate is a refusal.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

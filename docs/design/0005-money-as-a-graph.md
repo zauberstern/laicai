@@ -185,9 +185,8 @@ to plan it and a walk to do it.
   next order book is 1.6 times slower and not 21, and `exchange-core` 0.6.0 with
   its new pipeline settles as fast as laicai, and futures 1.8 times as fast.
 
-The measurements: [BENCHMARKS](../BENCHMARKS.md#following-money), and
-[the race](../BENCHMARKS.md#seventy-five-sessions-nobody-had-raced).
+The measurements: [BENCHMARKS](../benchmarks/payments.md#following-money), and
+[the race](../benchmarks/market.md#seventy-five-sessions-nobody-had-raced).
 
-**What comes next** is that gap on futures. Nearly all of the time of an order there
-goes to the ledger, on the one thread that has the instrument. Matching on one
-thread and booking on another is the change to try.
+**What came next** was that gap on futures, and it is
+[nearly closed](../decisions/0062-the-matcher-runs-ahead-of-the-ledger.md).

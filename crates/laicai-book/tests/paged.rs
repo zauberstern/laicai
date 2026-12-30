@@ -610,3 +610,52 @@ fn transfers_with_low_ids_are_listed_wherever_they_are_kept() {
     assert!(below.len() > 1);
     assert_eq!(paged.transfers_below(middle).unwrap(), below);
 }
+
+#[test]
+fn a_book_with_history_on_the_disk_does_not_speak_for_all_of_it() {
+    // Reservations and their release, so that no movement is recorded.
+    let usd = Ledger::currency(laicai_core::Currency::USD);
+    let account = |id| Account::new(AccountId(id), laicai_core::CellId(1), usd, 1);
+    // The first id has this upper half, and no other.
+    let upper = 12_000_u64;
+    let sizes = Sizes {
+        stretch: 1_500,
+        ..SMALL
+    };
+    let mut paged = PagedBook::open(Arc::new(MemDisk::default()), sizes)
+        .unwrap()
+        .book;
+    let mut plain = Book::new();
+    let (mut journal, _) = Journal::open(MemStorage::default()).unwrap();
+    let mut commands = vec![Command::CreateAccounts {
+        now: 1,
+        accounts: vec![account(1), account(2)],
+    }];
+    for n in 1..=2_000 {
+        let half = if n == 1 { upper } else { 5 };
+        let id = TransferId(u128::from(half) << 64 | u128::from(n));
+        let mut reserved = Transfer::new(id, AccountId(1), AccountId(2), 1, usd, 20_260_101);
+        reserved.flags.pending = true;
+        let mut void = Transfer {
+            id: TransferId(u128::from(n)),
+            pending_id: Some(id),
+            ..reserved.clone()
+        };
+        void.flags.pending = false;
+        void.flags.void_pending = true;
+        commands.push(Command::CreateTransfers {
+            now: 2 * n + 10,
+            transfers: vec![reserved, void],
+        });
+    }
+    for command in &commands {
+        journal.append(command).unwrap();
+        assert_eq!(paged.execute(command).unwrap(), plain.execute(command));
+        paged.settle(journal.mark()).unwrap();
+        paged.publish().unwrap();
+        if let Some(highest) = paged.memory().highest_under(upper) {
+            assert!(highest >= 1, "there is a transfer with 1");
+        }
+    }
+    assert_eq!(plain.highest_under(upper), Some(1));
+}

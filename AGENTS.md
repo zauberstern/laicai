@@ -36,8 +36,8 @@ this before. `finishing-a-change` is the list.
 - Floats are a compile error. Use `Money`, `Rate`, `Units`, `Ppb`.
 - Anything the simulator drives must be deterministic: time and
   randomness are arguments, collections that are iterated are ordered.
-- Changing what laicai promises means changing `docs/INVARIANTS.md` in
-  the same change, with the test that holds the new promise.
+- Changing what laicai promises means changing its page in
+  `docs/invariants/` in the same change, with the test that holds the new promise.
 - Fixture data is fictional. Never put a real person's or company's data
   in the repository.
 - A gate is never edited to get to green. `scripts/hooks/gate-lock.sh`
@@ -48,9 +48,8 @@ this before. `finishing-a-change` is the list.
 
 - One branch, one worktree, one concern. Merge main often; never rebase a
   branch someone else has pulled.
-- Decision numbers, the CHANGELOG and `docs/INVARIANTS.md` are where
-  branches collide. Take a decision number last, just before the pull
-  request.
+- Decision numbers and the CHANGELOG are where branches collide. Take a
+  decision number last, just before the pull request.
 - A change to a crate's public types that another branch may be using goes
   to main first, alone and small.
 

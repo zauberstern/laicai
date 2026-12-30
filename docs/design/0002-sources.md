@@ -19,12 +19,12 @@ waiting for a reason.
   is outside what we stop.
 
 **FIDES, *Securing AI Agents with Information-Flow Control*** (Costa et al., 2025)
-- Took: a two-part label (confidentiality, integrity) joined on every
-  combination, and the rule that low-integrity input cannot cause a
-  consequential action without endorsement (here, a reviewer's attestation).
+- Took: the rule that low-integrity input cannot cause a consequential
+  action without endorsement (here, a reviewer's attestation). A proposal
+  carries one mark for it.
 - Left: variable hiding with a quarantined model that inspects hidden
-  values under constrained output, and dynamic label propagation through
-  the agent's own context. Our labels stop at the gateway.
+  values under constrained output, and labels joined on every combination.
+  laicai had those until 2026-12-30 and nothing read them.
 
 **AirGapAgent** (Bagdasarian et al., CCS 2024)
 - Took: data minimisation before the model sees anything. Each tool
@@ -190,6 +190,7 @@ Left: we have not yet published a profile (flame graph) of the call path.
 **Eleven books on graphs, payments and speed**, held against laicai in December
 2026, have [a page of their own](0005-money-as-a-graph.md): what each asked,
 what was built and what was set aside.
+**Fifteen on keeping code healthy** have [theirs](0006-less.md).
 
 **Rust Atomics and Locks** (Bos) and **C++ Concurrency in Action** (Williams):
 their main effect was a decision to have no shared mutable state at all.

@@ -7,7 +7,9 @@ use laicai_wire::holdings::{leans, owners, rates_apart};
 use laicai_wire::{World, past::files_before};
 use serde_json::json;
 
-use crate::{flag, notary_key, office, past};
+use crate::args::{Args, read_bytes};
+use crate::past;
+use crate::serve::office;
 
 /// How far apart rates are that are still the same. Published rates have
 /// four digits after the point, and three of them round apart by less.
@@ -15,7 +17,7 @@ const SAME: u32 = 1_000;
 
 /// Prints for every entity that somebody in the office owns part of who
 /// controls it and who owns a quarter or more.
-pub(crate) fn owned(args: &[String]) -> Result<(), String> {
+pub(crate) fn owned(args: &Args) -> Result<(), String> {
     let (world, _, _) = office(args)?;
     let name = |cell: &CellId| {
         let client = world.clients.get(cell);
@@ -39,14 +41,14 @@ pub(crate) fn owned(args: &[String]) -> Result<(), String> {
 }
 
 /// Prints for every client the funds their securities go through.
-pub(crate) fn leaning(args: &[String]) -> Result<(), String> {
-    let mut world = match flag(args, "--journal") {
+pub(crate) fn leaning(args: &Args) -> Result<(), String> {
+    let mut world = match args.flag("--journal") {
         Some(_) => past::books(args)?.0,
         None => office(args)?.0,
     };
-    if let Some(path) = flag(args, "--archive") {
-        let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-        let audit = archive::audit(&bytes, &notary_key(args)?);
+    if let Some(path) = args.flag("--archive") {
+        let bytes = read_bytes(path)?;
+        let audit = archive::audit(&bytes, &args.notary()?);
         let audit = audit.map_err(|e| format!("{path}: {e}"))?;
         files_before(&bytes, audit.entries, &mut world).map_err(|e| format!("{path}: {e}"))?;
     }

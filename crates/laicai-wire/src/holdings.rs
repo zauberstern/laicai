@@ -1,9 +1,6 @@
-//! What an office file says about its own structure, for the office itself:
-//! who is behind each entity, what every portfolio leans on, and which
-//! exchange rates contradict each other.
-//!
-//! None of it is a tool. An agent sees one client, and these are questions
-//! about all of them.
+//! What an office file says about its own structure: who is behind each
+//! entity, what every portfolio leans on, and which exchange rates contradict
+//! each other. None of it is a tool, since an agent sees one client only.
 
 use std::collections::BTreeMap;
 

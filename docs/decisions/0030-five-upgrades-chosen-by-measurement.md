@@ -4,7 +4,7 @@ Status: accepted (2026-12-23). The predictions below were written before
 any of the five was built; [What happened](#what-happened) holds them to
 account.
 
-The [race](../BENCHMARKS.md#four-ledgers-one-race) left laicai ahead on
+The [race](../benchmarks/ledger.md#four-ledgers-one-race) left laicai ahead on
 throughput for large batches, level with SQLite on hot accounts and on
 single transfers, and behind on pauses and restart. This is the choice of
 what to do about it.
@@ -102,7 +102,7 @@ every bit showed that `LCJ3` is one flipped bit from both of the formats
 before it.
 
 The race itself, with every comparison, is in the
-[benchmarks](../BENCHMARKS.md#four-ledgers-one-race).
+[benchmarks](../benchmarks/ledger.md#four-ledgers-one-race).
 
 ## What would change our minds
 

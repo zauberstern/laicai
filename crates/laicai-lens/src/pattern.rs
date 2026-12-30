@@ -1,23 +1,13 @@
-//! Payments that make a figure somebody drew.
+//! Payments that make a figure somebody drew: who pays whom, in which
+//! sequence, how soon and how much. [`Watch`] is given payments one by one
+//! and says which earlier ones each completes a [`Pattern`] with.
 //!
-//! [`crate::shapes`] knows three figures. An office that was cheated in a
-//! fourth way knows it better than laicai does, and can write it down: who
-//! pays whom, in which sequence, how soon and how much of what came in. A
-//! [`Pattern`] is that drawing. [`Watch`] is given payments one by one and
-//! says for each which earlier ones it completes the figure with.
-//!
-//! The parties of a pattern are letters and stand for different accounts.
-//! Its payments come one after the other, a later one in a later line. The
-//! new payment is always the last, so no answer depends on what comes
-//! after it. The search goes backwards from it, and every step reads the
-//! payments of an account that is already known, which is why each payment
-//! of a pattern has to share a party with one after it.
-//!
-//! Finding a drawing in a graph takes, in the worst case, time that no
-//! computer has. The drawings are small, up to [`LONGEST`] payments, and
-//! the work for one answer is bounded: where the bound was met,
-//! [`Found::whole`] is false, what was found is there, and there may be
-//! more.
+//! The parties are letters and stand for different accounts. The new payment
+//! is always the last, so nothing later changes an answer, and the search
+//! goes backwards from it: each payment of a pattern has to share a party
+//! with one after it. Patterns have up to [`LONGEST`] payments and the work
+//! for an answer is bounded. Where the bound was met, [`Found::whole`] is
+//! false.
 
 use std::collections::{HashMap, VecDeque};
 

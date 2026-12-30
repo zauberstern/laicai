@@ -1,22 +1,12 @@
-//! Which line of one list is which line of another.
+//! Which line of a bank's statement is which line of the office's book,
+//! though they differ in words and by a weekend.
 //!
-//! A bank's statement and an office's own book tell the same payments in
-//! different words, on days that differ by a weekend. Taking the lines one
-//! by one and giving each the nearest that is left makes a mistake as soon
-//! as two payments are alike: the first takes the second's partner, and two
-//! wrong pairs look as good as two right ones. [`pair`] weighs all of them
-//! together. It is given what each possible pair costs and what it costs to
-//! leave a line alone, and finds the pairing that costs the least of all
-//! there are. [`crate::flow`] finds it and proves it.
-//!
-//! A best pairing need not be the only one. Two payments of the same amount
-//! on the same day to the same payee can be swapped, and no list says which
-//! is which. Every pair is therefore told apart by whether it is in *all*
-//! best pairings or only in this one ([`Pair::sure`]).
-//!
-//! What is left over may be one line here and several there: a bank books
-//! in one sum what the office paid as five. [`split`] looks for the lines
-//! that add up to one, and answers only if one set of them does.
+//! Giving each line the nearest that is left goes wrong as soon as two
+//! payments are alike. [`pair`] weighs all pairs together and finds the
+//! pairing of least cost, with [`crate::flow`]'s proof. Payments that could
+//! be swapped have several best pairings, so each pair says whether it is in
+//! all of them ([`Pair::sure`]). [`split`] finds the lines that add up to one
+//! line of the other list, and answers only if one set does.
 
 use std::cmp::Reverse;
 

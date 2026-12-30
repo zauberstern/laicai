@@ -1,17 +1,11 @@
-//! The Merkle tree of RFC 9162 (Certificate Transparency 2.0), §2.1.
+//! The Merkle tree of RFC 9162, §2.1, with the proof algorithms transcribed
+//! and named after it: <https://www.rfc-editor.org/rfc/rfc9162#section-2.1>.
 //!
-//! Two departures from the RFC, both deliberate. Leaves and interior nodes are
-//! separated by BLAKE3 key-derivation contexts instead of the `0x00`/`0x01`
-//! prefix bytes, which gives the same second-preimage protection and lets the
-//! freshness map reuse this tree with its own leaf domain. And the tree keeps
-//! every complete, aligned subtree it has ever formed, so the root of any
-//! prefix costs O(log n) lookups rather than a rehash of the whole log. Who
-//! will not ask about old leaves again can have it forget them: what the
-//! rest of the tree needs of them is a hash or two for each level.
-//!
-//! The proof algorithms are transcribed from the RFC and named after it, so a
-//! reader can hold the two side by side:
-//! <https://www.rfc-editor.org/rfc/rfc9162#section-2.1>.
+//! Two departures. Leaves and nodes are told apart by BLAKE3 key-derivation
+//! contexts instead of prefix bytes, so the freshness map can use the tree
+//! with leaves of its own. And every complete, aligned subtree is kept, so
+//! the root of any prefix costs O(log n). Old leaves can be forgotten for a
+//! hash or two a level.
 
 use laicai_core::{Digest, Domain};
 
@@ -244,11 +238,8 @@ pub fn verify_inclusion(
     }
 }
 
-/// The root an audit path leads to.
-///
-/// Written for any hash type and any way of joining two, so that the
-/// proofs in `tree/proofs.rs` are about this very code, with the hash
-/// function replaced by the one thing assumed of it.
+/// The root an audit path leads to. Generic over the hash and the joining of
+/// two, so that `tree/proofs.rs` proves this very code.
 fn climb<H: Copy>(
     leaf: &H,
     index: u64,

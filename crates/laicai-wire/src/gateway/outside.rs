@@ -1,7 +1,6 @@
-//! What the gateway does for calls that go to other vendors' servers.
-//!
-//! The books have no part in such a call. The log, the clock and the list
-//! of what may not be repeated do, and there is one of each.
+//! What the gateway does for calls that go to other vendors' servers. The
+//! books have no part in them; the log, the clock and the list of what may
+//! not be repeated do.
 
 use std::collections::{BTreeMap, VecDeque};
 

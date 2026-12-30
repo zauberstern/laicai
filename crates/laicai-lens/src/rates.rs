@@ -1,23 +1,14 @@
-//! Exchange rates that contradict each other.
+//! Exchange rates that contradict each other: with a dollar at 0.90 euros, a
+//! pound at 1.20 euros and a pound at 1.50 dollars, one of the three is
+//! wrong.
 //!
-//! If a dollar is 0.90 euros, a pound 1.20 euros and a pound 1.50 dollars,
-//! one of the three is wrong: by the first and the last a pound is 1.35
-//! euros. Nothing in a list of rates says so, and a portfolio valued by
-//! one of them and hedged by another is out by an eighth. [`contradicting`]
-//! goes through the list and, for every rate, works out what the shortest
-//! chain of the *others* says it should be.
-//!
-//! It is all in whole numbers of any length, so a contradiction is one, and
-//! not the noise of a calculation. Real rates are rounded when they are
-//! published, so chains never meet exactly: the caller says how far apart
-//! is still the same.
-//!
-//! The shortest detour of a rate that is also given the other way round is
-//! that inverse, and says nothing about a third currency. So a tree of rates
-//! that reaches every currency is laid out as well, and the loop that each
-//! other rate closes with it is worked out. Every loop of rates is a sum of
-//! those, so if nothing is found there is no contradiction hidden in a
-//! longer loop, but for what rounding adds up to along it.
+//! [`contradicting`] works out, exactly, what the shortest chain of the
+//! *others* says each rate should be. Published rates are rounded, so the
+//! caller says how far apart is still the same. The shortest detour of a rate
+//! that is also given inverted is that inverse and says nothing about a third
+//! currency. So a tree that reaches every currency is laid out too, and the
+//! loop each other rate closes with it is checked. Every loop is a sum of
+//! those.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -48,13 +39,10 @@ pub struct Contradiction {
     pub apart: u32,
 }
 
-/// The rates that are more than `most` millionths from what the shortest
-/// chain of the others makes of them, or that are on a longer loop which is
-/// as far from closing, the furthest apart first. In a loop of three that
-/// does not hold all three are named: which of them is wrong is not in the
-/// numbers. `scale` is what `scaled` counts parts of.
-///
-/// A rate of nothing, or of a currency in itself, is passed over.
+/// The rates that are more than `most` millionths from what the others make
+/// of them, the furthest first. Of a loop that does not hold all are named:
+/// which is wrong is not in the numbers. `scale` is what `scaled` counts
+/// parts of. A rate of nothing, or of a currency in itself, is passed over.
 pub fn contradicting(rates: &[Given], scale: u64, most: u32) -> Vec<Contradiction> {
     let sound = |r: &Given| r.scaled > 0 && r.from != r.to;
     let mut near: BTreeMap<u32, Vec<(u32, usize, bool)>> = BTreeMap::new();

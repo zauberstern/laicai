@@ -1,12 +1,8 @@
 //! The Cedar policy, and the one function that asks it questions.
 //!
-//! Policies live in a `.cedar` file, not in Rust, so that the people who own
-//! the rules (compliance, not engineering) can read and change them, and so
-//! the rules can be analysed on their own: Cedar's semantics are formalised in
-//! Lean, see <https://www.amazon.science/publications/cedar-a-new-language-for-expressive-fast-safe-and-analyzable-authorization>.
-//! The default policy ships in `policies/default.cedar`, and a deployment may
-//! bring its own. Either is read together with `policies/floor.cedar`, whose
-//! `forbid`s no other file can lift.
+//! The rules are in `.cedar` files because their owners are in compliance,
+//! not engineering. A deployment may replace `policies/default.cedar`;
+//! nothing lifts what `policies/floor.cedar` forbids.
 
 use std::str::FromStr;
 
@@ -114,7 +110,7 @@ impl Action {
 pub struct Circumstances {
     /// For posting: who proposed the booking.
     pub proposer: Option<Actor>,
-    /// Whether any input to the action carries an untrusted label.
+    /// Whether untrusted text had a part in any input to the action.
     pub steered_by_untrusted: bool,
     /// Whether a human has looked at the untrusted inputs.
     pub reviewed: bool,

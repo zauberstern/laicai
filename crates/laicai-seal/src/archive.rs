@@ -1,22 +1,20 @@
-//! The archive: the log's entries and heads on disk, for auditors.
+//! The archive: the log's entries and signed heads on disk, for auditors.
+//! Replaying it recomputes each root and checks each signature, so an edited,
+//! dropped or reordered byte shows as a head that no longer matches.
 //!
-//! The log proper keeps hashes. The archive keeps the bytes, in the order
-//! they were logged, with every signed head written where it was taken. An
-//! auditor replays the archive, recomputes each root, and checks each
-//! signature; any edited, dropped or reordered byte surfaces as a head that
-//! no longer matches. `laicai verify-log` is exactly this function.
+//! ```text
+//! frame: tag u8 | len u32 LE | body
+//! entry: key [32] | payload
+//! head:  size u64 | root | fresh | issued_at u64 | sig
+//! ```
 //!
-//! Frame: `tag: u8 | len: u32 LE | body`. Entry body: `key: [u8; 32] |
-//! payload`. Head body: `size: u64 | root | fresh | issued_at: u64 | sig`.
-//! A head's tag says how its `fresh` root was computed: 4 for the trie in
-//! use now, 2 for the sorted list the first archives were written with.
+//! A head's tag says how its `fresh` root was computed: 4 for today's trie, 2
+//! for the sorted list of the first archives.
 //!
-//! Most of what an audit costs is the signatures. A notary going over its
-//! own archive again, at every restart, need not check those it has checked
-//! or made itself, as long as it can tell that they are the same bytes. So
-//! it may log a [`Stretch`]: how long its archive was, and the digest of
-//! all of it. See [`crate::Log::resume_vouched`]. An auditor does not take
-//! the notary's word for anything, and [`audit`] checks every head.
+//! Signatures cost the most, so a notary may log a [`Stretch`], how long its
+//! archive was and its digest, and at a restart skip what it has vouched for
+//! ([`crate::Log::resume_vouched`]). An auditor believes no such word:
+//! [`audit`] checks every head.
 
 use ed25519_dalek::VerifyingKey;
 use laicai_core::{Digest, Domain};
@@ -271,14 +269,9 @@ fn torn(rest: &[u8]) -> bool {
     }
 }
 
-/// How many leading bytes of `bytes` end in a complete head frame.
-///
-/// A gateway writes an entry and its head, flushes both, and only then
-/// answers. If it dies in between, the archive ends in a torn frame or in
-/// entries no head covers, and nobody was ever told about them. Cutting the
-/// archive back to this length before resuming loses nothing that was
-/// promised. Damage *before* the last head is not a torn tail and is not
-/// forgiven: the audit still has to pass on what remains.
+/// How many leading bytes of `bytes` end in a complete head frame. What a
+/// crash leaves after the last head was never answered for, so it may be cut
+/// off. Damage before it is not forgiven: the audit still has to pass.
 #[must_use]
 pub fn signed_prefix(bytes: &[u8]) -> usize {
     let mut end = 0;
@@ -295,14 +288,10 @@ pub fn signed_prefix(bytes: &[u8]) -> usize {
     end
 }
 
-/// [`signed_prefix`], for a caller about to cut off the rest: checks first
-/// that the rest is what a crash leaves.
-///
-/// A crash leaves the beginning of a write, perhaps with blocks after it
-/// that were never filled and read as zeros. A whole head the notary signed,
-/// sitting where the frames can no longer be followed, is something else: it
-/// was written, so its answer may have been given, and a byte before it has
-/// changed since.
+/// [`signed_prefix`], after checking that the rest is what a crash leaves:
+/// the beginning of a write, perhaps with zeros. A whole signed head after
+/// the point where frames can be followed is something else: its answer may
+/// have been given.
 ///
 /// # Errors
 ///
@@ -359,15 +348,10 @@ pub(crate) fn rebuild(bytes: &[u8], notary: &VerifyingKey) -> Result<Rebuilt, Au
     carry_on(Rebuilt::default(), bytes, 0, notary)
 }
 
-/// [`rebuild`], without looking again at the signatures and roots of a
-/// stretch the notary has vouched for since. `vouched` reads such a word
-/// off an entry.
-///
-/// Every byte is still accounted for. Those of the stretch are what the
-/// notary had when it vouched for them, or their digest differs. The word
-/// itself is in what comes after, and that is audited from its first byte.
-/// Whenever anything about this does not add up the whole archive is
-/// audited, so what is reported about a damaged one is what [`audit`] says.
+/// [`rebuild`], without checking again a stretch the notary has vouched for
+/// since; `vouched` reads such a word off an entry. The stretch's bytes have
+/// to match the digest, and the word itself stands in what is audited in
+/// full. If anything does not add up, the whole archive is audited.
 pub(crate) fn rebuild_vouched(
     bytes: &[u8],
     notary: &VerifyingKey,

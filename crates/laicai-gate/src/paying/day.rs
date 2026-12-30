@@ -1,9 +1,6 @@
-//! What a day came to, and what money another like it would take.
-//!
-//! A house that waits needs less money than one that pays each payment as it
-//! comes, and its payments come later. Both are in the book: when each
-//! payment was given and when it settled. The figures here are read from
-//! nothing else.
+//! What a day came to, and what money another like it would take. A house
+//! that waits needs less money and pays later; the book has when each payment
+//! was given and when it settled.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -14,10 +11,8 @@ use super::clock::{SECOND, date_of};
 use super::house::{Failed, House, Name, Order, Refusal, Sum, code, first_of};
 use crate::chart;
 
-/// How much money something takes, all parties together.
-///
-/// A party needs as much of its own money as it is ever behind: what it has
-/// paid by some moment, less what it has been paid by then.
+/// How much money something takes, all parties together: for each, the most
+/// it is ever behind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Money {
     /// If everything settled in one instant. No sequence takes less.
@@ -204,14 +199,13 @@ pub struct Level {
     pub figures: BTreeMap<Ledger, Figures>,
 }
 
-/// Runs payments, each with the second at which it is given, through a new
-/// house in memory, once for each of `percents`. Everybody brings what they
-/// need at the least, and so much of what more it would take for nothing to
-/// wait. The seconds do not go back, and are all on one day.
+/// Runs payments, each at its second, through a new house in memory, once for
+/// each of `percents`. Everybody brings the least they need and so much of
+/// what more it would take for nothing to wait. The seconds do not go back
+/// and are all on one day.
 ///
-/// What is asked is how a payment waits for money, so one that has a time
-/// to wait for is given then and is not let go again, and the first half
-/// of a trade is given with the second.
+/// A payment with a time to wait for is given then and never lapses, and the
+/// first half of a trade is given with the second.
 ///
 /// # Errors
 ///

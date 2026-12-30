@@ -1,24 +1,16 @@
-//! When enough machines hold a record for it to count as kept.
+//! When enough machines hold a record for it to count as kept. Arithmetic
+//! only: nothing here sends anything.
 //!
-//! One machine takes the bookings and writes them down. Others hold
-//! copies. A booking is acknowledged once the machines that have it on
-//! their disks are, between them, enough; and what "enough" means is one
-//! function, an [`Agreement`], so that it is a setting and not a design.
-//! More than half of all machines is the usual meaning. `FlexiRaft` (Yao et
-//! al., SIGMOD 2021) showed that it need not be the only one: with the
-//! machines in groups, one per data centre, more than half of the first
-//! machine's own group is enough to acknowledge, which keeps a booking
-//! from waiting on a line between two cities, and the price is paid when
-//! taking over, which then needs to hear from more machines.
+//! An [`Agreement`] says what is enough: more than half of all machines, or,
+//! with the machines in groups, more than half of the first machine's own
+//! (`FlexiRaft`, Yao et al., SIGMOD 2021), so that no booking waits on a line
+//! between two cities. The price is paid when taking over, which then needs
+//! to hear from more machines.
 //!
-//! That price is the other half of this module. A machine may take over
-//! only from a set of machines that every agreeing set has a member in:
-//! then whatever was acknowledged is on at least one of them, and the
-//! longest copy among them has it. [`may_take_over`] is that test, and it
-//! is made from the same function, so the two cannot drift apart.
-//!
-//! Nothing here sends anything. It is arithmetic on who holds how much,
-//! the same on every machine and in every test.
+//! A machine may take over only from a set that every agreeing set has a
+//! member in: whatever was acknowledged is then on one of them, and the
+//! longest copy has it. [`may_take_over`] is that test, made from the same
+//! function.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -170,19 +162,6 @@ impl Progress {
             .collect();
         enough(members, &have)
     }
-
-    /// The longest copy that enough machines hold. What a machine
-    /// says it holds is a state the first machine was in, its journal
-    /// and its log together, so of two copies one holds all the other
-    /// does and there is a longest.
-    #[must_use]
-    pub fn agreed(&self, members: &Members, enough: Agreement) -> Held {
-        let mut said: Vec<Held> = self.held.values().copied().collect();
-        said.sort_unstable_by(|a, b| b.cmp(a));
-        said.into_iter()
-            .find(|held| self.agreed_on(members, enough, *held))
-            .unwrap_or_default()
-    }
 }
 
 #[cfg(test)]
@@ -190,8 +169,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        Agreement, FIRST, Member, Members, Progress, everyone, majority, may_take_over, named,
-        own_group,
+        Agreement, FIRST, Held, Member, Members, Progress, everyone, majority, may_take_over,
+        named, own_group,
     };
 
     /// Three machines here and two in another city.
@@ -201,6 +180,16 @@ mod tests {
 
     fn set(of: &[Member]) -> BTreeSet<Member> {
         of.iter().copied().collect()
+    }
+
+    /// The longest copy that enough machines hold. A copy is a state the
+    /// first machine was in, so of two one holds all the other does.
+    fn agreed(progress: &Progress, members: &Members, enough: Agreement) -> Held {
+        let mut said: Vec<Held> = progress.held.values().copied().collect();
+        said.sort_unstable_by(|a, b| b.cmp(a));
+        said.into_iter()
+            .find(|held| progress.agreed_on(members, enough, *held))
+            .unwrap_or_default()
     }
 
     #[test]
@@ -234,14 +223,14 @@ mod tests {
         let three = Members::new((0..3).map(|m| (m, String::new())));
         let mut progress = Progress::new();
         progress.note(0, (900, 500));
-        assert_eq!(progress.agreed(&three, majority), (0, 0));
+        assert_eq!(agreed(&progress, &three, majority), (0, 0));
         progress.note(1, (700, 400));
-        assert_eq!(progress.agreed(&three, majority), (700, 400));
-        assert_eq!(progress.agreed(&three, everyone), (0, 0));
+        assert_eq!(agreed(&progress, &three, majority), (700, 400));
+        assert_eq!(agreed(&progress, &three, everyone), (0, 0));
         // A flush can add to the log alone.
         progress.note(2, (700, 450));
-        assert_eq!(progress.agreed(&three, majority), (700, 450));
-        assert_eq!(progress.agreed(&three, everyone), (700, 400));
+        assert_eq!(agreed(&progress, &three, majority), (700, 450));
+        assert_eq!(agreed(&progress, &three, everyone), (700, 400));
         // Old word does not take anything back.
         progress.note(2, (10, 10));
         assert_eq!(progress.of(2), (700, 450));
@@ -249,7 +238,7 @@ mod tests {
         assert!(progress.agreed_on(&three, majority, (700, 450)));
         assert!(!progress.agreed_on(&three, majority, (900, 450)));
         progress.forget(2);
-        assert_eq!(progress.agreed(&three, majority), (700, 400));
+        assert_eq!(agreed(&progress, &three, majority), (700, 400));
     }
 
     /// Every set of machines out of five.
@@ -287,7 +276,7 @@ mod tests {
                     let flushes = (dice >> 40) % 9;
                     progress.note(member, (flushes / 2 * 100, flushes * 30));
                 }
-                let agreed = progress.agreed(&all, enough);
+                let agreed = agreed(&progress, &all, enough);
                 assert!(progress.agreed_on(&all, enough, agreed));
                 for reached in sets().filter(|r| may_take_over(&all, enough, r)) {
                     let longest = reached

@@ -17,7 +17,7 @@ Eleven books on graphs, payments and speed were held against laicai.
 - `laicai shapes --pattern` finds a pattern of payments you draw in a file.
 - `laicai groups` finds accounts that keep each other busy and those without
   whom two sides have nothing between them. As a list of suspects
-  [it is worse than counting partners](docs/BENCHMARKS.md#following-money).
+  [it is worse than counting partners](docs/benchmarks/payments.md#following-money).
 
 **What a person who approves is shown**
 
@@ -52,12 +52,43 @@ Eleven books on graphs, payments and speed were held against laicai.
 - `exchange-core` 0.6.0 came out in December with a new pipeline. With it, it
   is level with laicai over those sessions and 1.8 times as fast on futures.
   As it comes, laicai is 1.5 times as fast.
-  [All of it](docs/BENCHMARKS.md#seventy-five-sessions-nobody-had-raced).
+  [All of it](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced).
+
+**Two threads for one instrument**
+
+- A ledger keeps ids that come in turn in a list and not in its index, which takes about a
+  quarter off the time of an order on futures, and less elsewhere.
+- In a program, `tandem` and `floor::piles` match one instrument on one thread and
+  book it on another ([0062](docs/decisions/0062-the-matcher-runs-ahead-of-the-ledger.md)).
+  With both, an order on futures takes half the time, and `exchange-core`'s new
+  pipeline is 1.1 times as fast there and not 1.8.
+  `laicai market` waits for the disk and does not use the second thread.
+- `Books::book` takes `&mut self`.
+
+**Less of it**
+
+Then fifteen books on keeping code healthy were held against laicai.
+[What they found](docs/design/0006-less.md).
+
+- Exposures are answered about six times faster: 0.21 ms where it was 1.23, for
+  21,381 lines ([0061](docs/decisions/0061-one-look-through-and-a-plain-one-to-judge-it.md)).
+  The 976 million leaves a second we published were those of a kernel that no
+  command used. It is gone, and so is the number.
+- What was said here about labels on every value was not so, and the labels are
+  gone. A proposal that a stranger's text had a part in is marked, as before.
+- The promises, the benchmarks and the manual are short pages that lead to one
+  for each subject.
 
 **Before you upgrade**
 
 - A reviewer has to say `"reviewed": true` for a call that may have been paid
   before. A program that approves by itself will be refused there.
+- Every command refuses a flag it does not know, and takes a file also after its
+  flags. `laicai gym` alone says how it is used, and fails.
+- For whoever builds on the crates: `laicai_lens::{batch, many}`, `Semiring`,
+  `Graph::accumulate`, `laicai_flow::label` and some seventy functions that only
+  their own crate used are not public any more, or gone. `Vault::reveal` gives
+  the text itself.
 
 ## 0.3.0, 2026-12-30
 
@@ -84,7 +115,7 @@ its digest; `gh attestation verify` tells you where it was built.
   settled whole with 73% of the money it takes when nobody waits. The average
   dollar waited two hours for that. Beside three other open programs laicai was
   2.8 times as fast as the fastest with 400 accounts. With ten it lost every
-  day ([the race](docs/BENCHMARKS.md#the-payment-day-raced)). Try it on
+  day ([the race](docs/benchmarks/clearing.md#the-payment-day-raced)). Try it on
   `examples/house.json`.
 - **The pedant learns to round.** `verify_claims` checks every figure in an
   agent's letter, and used to object to "about 409,000 euros" and to the 500 in
@@ -94,7 +125,7 @@ its digest; `gh attestation verify` tells you where it was built.
   make its neighbour wait 306 ms for an answer. Now agents take turns and the
   neighbour waits 1.7. Sixty strangers sending a megabyte each took the server
   to 3 GB of memory; now it peaks at 14 MB
-  ([how](docs/BENCHMARKS.md#a-crowd-at-the-door)).
+  ([how](docs/benchmarks/server.md#a-crowd-at-the-door)).
 - **The office that opens before the coffee is ready.** 4,000 clients with
   546,744 holdings opened in 165 seconds. Now it is 5.3. `laicai market` is 8
   to 9 times as fast when many orders for one instrument wait together.
@@ -104,8 +135,8 @@ its digest; `gh attestation verify` tells you where it was built.
   first goes broke when it trades on three of the seven weekdays. `laicai lag`
   asks whether a slow market can be caught. On Polymarket's five-minute Bitcoin
   markets it could, until 13 December. Both are replays, and no order was sent
-  ([the strategies](docs/BENCHMARKS.md#one-strategy-that-held),
-  [the lag](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught)).
+  ([the strategies](docs/benchmarks/strategies.md#one-strategy-that-held),
+  [the lag](docs/benchmarks/strategies.md#a-slow-market-and-whether-it-can-be-caught)).
 
 **Before you upgrade**
 
@@ -155,8 +186,8 @@ closely enough to notice that it let "070" pass.
   when nobody waits. Beside three other programs it gives the same answers,
   2.8 times as fast as the fastest with 400 parties and slower with ten
   ([why](docs/decisions/0054-a-payment-waits-or-is-final.md),
-  [figures](docs/BENCHMARKS.md#a-payment-day),
-  [race](docs/BENCHMARKS.md#the-payment-day-raced)).
+  [figures](docs/benchmarks/clearing.md#a-payment-day),
+  [race](docs/benchmarks/clearing.md#the-payment-day-raced)).
 - **A total everybody can check**: `pay --statements` gives each party a
   signed proof that its balance is counted, and `verify-balance` checks it.
 - **Signed orders**: with keys in the house file, `pay` does only what the
@@ -182,21 +213,21 @@ closely enough to notice that it let "070" pass.
   recorded days and keeps their money in a book. On Polymarket's
   five-minute Bitcoin markets a replay says yes on the days recorded up to 13 December 2026
   and no since the 18th; resting orders, favourites and
-  longshots were tried on the days since, and none was ahead ([how](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught)).
+  longshots were tried on the days since, and none was ahead ([how](docs/benchmarks/strategies.md#a-slow-market-and-whether-it-can-be-caught)).
   Five rules frozen on 395 million trades in all of Polymarket's markets
   made nothing that can be told from luck on the two months kept back
-  ([how](docs/BENCHMARKS.md#and-on-every-other-market)).
+  ([how](docs/benchmarks/strategies.md#and-on-every-other-market)).
 - **A strategy's account in the ledger**: `laicai replay` keeps a strategy
   through recorded days, funding and fees booked and its margin a
   reservation, and closes it when that cannot be held. One rule on crypto
   futures, of 26 judged on 2023 to 2026 after they were pushed, holds on every
-  weekday ([how](docs/BENCHMARKS.md#one-strategy-that-held)).
+  weekday ([how](docs/benchmarks/strategies.md#one-strategy-that-held)).
 - **The training ground hears another venue.** A recorded day can carry a
   price from outside its market (`says` 5 in the rows `laicai gym build`
   reads), and an agent sees it now, a second ago and at the opening. With
   it the slow market became a task: agents first taught the fixed rule beat
   it on unseen days of the old engine, and none is ahead on the new one
-  ([how](docs/BENCHMARKS.md#agents-trained-on-it)).
+  ([how](docs/benchmarks/strategies.md#agents-trained-on-it)).
 - **Nobody at the door keeps the others out.** Tokens are checked before
   bodies are read, agents take turns at the books, and each has a share of
   the connections and the memory. Clients that never read, forged tokens with
@@ -282,10 +313,10 @@ the building.
   to 2.16 times `exchange-core` in its default configuration and ahead on 267
   of 268 days and sessions; with one thread
   it is 0.58 to 0.94 times it
-  ([benchmarks](docs/BENCHMARKS.md#a-market-on-six-records-of-real-trading)).
+  ([benchmarks](docs/benchmarks/market.md#a-market-on-six-records-of-real-trading)).
   On ten million real payments the ledger posts 4.6 times as fast as
   TigerBeetle, and is faster in 237 of 252 comparisons
-  ([benchmarks](docs/BENCHMARKS.md#the-same-race-on-real-payments)).
+  ([benchmarks](docs/benchmarks/ledger.md#the-same-race-on-real-payments)).
 - A capital call or a fee that would complete a shape among the client's
   payments of thirty days says so to its reviewers: `completes`
   names the loop, the spread or the gathering and lists the payments that
@@ -304,7 +335,7 @@ the building.
   game behind, 2.20 behind to 0.63 ahead), where PPO from nothing lost to
   it by $3.70
   ([0048](docs/decisions/0048-an-agent-starts-as-a-rule.md),
-  [benchmarks](docs/BENCHMARKS.md#starting-from-the-schedule)).
+  [benchmarks](docs/benchmarks/gym.md#starting-from-the-schedule)).
 - The settled market is faster on days of thousands of instruments: 1.25
   times with four writers and 1.55 with one, over five days, and it holds
   under half the memory. Four writers are now ahead of `exchange-core` on
@@ -312,11 +343,11 @@ the building.
   when it is configured for latency. With orders taken in rounds of
   16,384 they are 1.55 times its default configuration and 1.82 times that
   one, and ahead of both on each of the five days
-  ([benchmarks](docs/BENCHMARKS.md#when-a-day-has-thousands-of-markets)).
+  ([benchmarks](docs/benchmarks/market-earlier.md#when-a-day-has-thousands-of-markets)).
   Over the busiest day of every month from 2022 to 2026 four threads are
   2.07 times `exchange-core` where they were 1.52, and ahead on all 71
   days where it was 69. One thread is 0.86 times it, and was 0.41
-  ([benchmarks](docs/BENCHMARKS.md#all-71-days-again)).
+  ([benchmarks](docs/benchmarks/market-earlier.md#all-71-days-again)).
   A transfer is kept in 64 bytes and every one is still there
   ([0046](docs/decisions/0046-a-transfer-is-one-cache-line.md)).
 - In `laicai-book`, `Book::transfer`, `open_reservations`, `postings` and
@@ -339,7 +370,7 @@ the building.
   most of the day, four threads are 1.49 times what they were with the
   instruments dealt out by number, and went from behind `exchange-core`
   to 1.09 times its default configuration
-  ([benchmarks](docs/BENCHMARKS.md#when-a-few-instruments-are-most-of-the-day)).
+  ([benchmarks](docs/benchmarks/market-earlier.md#when-a-few-instruments-are-most-of-the-day)).
 - `laicai market`: a continuous market in one instrument, settled in the
   book. An order that waits is one open reservation and is kept nowhere
   else, so a restart reads the order book back from the journal. Price
@@ -353,7 +384,7 @@ the building.
   exchange-core, with every engine held to the same trades: the order
   book is three times lobster, the settled market with a writer for each
   instrument is ahead of exchange-core, and with one writer it is behind
-  ([benchmarks](docs/BENCHMARKS.md#the-market-on-a-real-day-of-orders)).
+  ([benchmarks](docs/benchmarks/market-earlier.md#the-market-on-a-real-day-of-orders)).
   On the chain's own record of trades, where every order trades, the
   order book is ten times lobster.
 - An order that trades, and whose trader can cover all of it, pays the
@@ -395,9 +426,9 @@ the building.
   finds the most there is to cancel and proves it, an agent proposes it, a
   person approves it, and it is booked as one chain or not at all. Every
   party gets a statement with a receipt. New promises C1 to C7
-  ([invariants](docs/INVARIANTS.md#debts-around-loops)), and
+  ([invariants](docs/invariants/clearing.md#debts-around-loops)), and
   `scripts/race-netting` races it against OR-tools and LEMON on twenty
-  days of real payments ([benchmarks](docs/BENCHMARKS.md#debts-around-loops)).
+  days of real payments ([benchmarks](docs/benchmarks/clearing.md#debts-around-loops)).
 - `extensions/duckdb` is a DuckDB extension that reads a journal, and
   the settled history beside it, where they lie: `laicai.journal`,
   `laicai.accounts`, `laicai.transfers` and `laicai.postings` are

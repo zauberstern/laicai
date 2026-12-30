@@ -1,15 +1,11 @@
-//! Netting debts around loops.
+//! Netting debts around loops. If Anna owes Ben ten, Ben Clara and Clara
+//! Anna, nobody needs ten to be rid of all three debts.
 //!
-//! Anna owes Ben, Ben owes Clara and Clara owes Anna. If each owes ten,
-//! nobody needs ten to be rid of all three debts. In a larger circle nobody
-//! can see the loops, but there is a most that can be cancelled this way,
-//! and [`clear`] finds it. [`verify`] checks an answer without trusting
-//! whoever found it. [`split`] makes several small clearings of a large
-//! one. [`oldest_first`] chooses among clearings that cancel as much,
-//! [`settle`] pays what is left with the fewest payments, and [`fails`]
-//! says who can no longer pay when somebody does not. [`circle`]
-//! keeps the debts in a book and books a clearing there once a person has
-//! approved it.
+//! [`clear`] finds the most that can be cancelled so, and [`verify`] checks
+//! an answer without trusting who found it. [`oldest_first`] chooses among
+//! clearings as large, [`split`] makes several of a long one, [`settle`] pays
+//! the rest with the fewest payments, and [`fails`] says who falls when
+//! somebody does not pay. [`circle`] keeps the debts in a book.
 
 mod certificate;
 pub mod circle;

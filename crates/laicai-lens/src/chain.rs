@@ -1,38 +1,17 @@
-//! Prices, the values made from them and the returns made from those,
-//! kept and brought forward as one chain.
+//! A client's daily values and the return linked from them, kept, and brought
+//! forward when a price or a booking changes.
 //!
-//! A client's value on a day is made from the book and that day's prices,
-//! and a return is made from the values, each day linked to the one
-//! before. Worked out afresh for every question, that is every holding
-//! on every day, every time. Kept, most questions cost nothing, and a
-//! correction costs what it touches: a price replaced for one old day
-//! changes that client's value on the days until the security's next
-//! price, and the return from the first of those days on.
+//! There are three ways to do that: value the few days that may differ, one
+//! by one; value all days in one sweep of the book, and link the return again
+//! from the first that differs; or take the sweep as it is and link all of
+//! it. Changes wait until somebody asks, and the way is then chosen by what
+//! it costs for values and return together (after Enzyme, Yadav et al.,
+//! SIGMOD 2026).
 //!
-//! There are three ways to bring a client's days forward, and which is
-//! cheapest depends on what changed. The few days that may differ can be
-//! valued one at a time, each from the start of the book. All days can
-//! be valued in one sweep, which carries every balance along and so pays
-//! for the book's length once and not once per day; what comes out is
-//! then compared with what was kept, so that the return is linked again
-//! only from the first day that differs. Or the sweep's result is taken
-//! as it is and the whole return linked again, which is cheapest when
-//! the first day is among those touched and the comparison could save
-//! nothing.
-//!
-//! The choice is made for the chain and not for each view on its own,
-//! after Enzyme (Yadav et al., SIGMOD 2026): what the values pass on
-//! decides what the return has to redo, so the cost of a way is what it
-//! costs at both. Changes are not acted on as they come. They wait until
-//! somebody asks, and are then taken together, so ten corrections of one
-//! day value it once. And the estimates learn: each way's count of what
-//! valuing really took is held against what was estimated, and the next
-//! estimate is scaled by it. Work is counted, never timed, so the same
-//! history gives the same choices on every machine.
-//!
-//! Whichever way is chosen, what is kept afterwards is what working it
-//! all out afresh would give. That is the one thing this module has to
-//! be right about, and its tests hold each way against the others.
+//! Work is counted and never timed, so the same history gives the same
+//! choices everywhere, and estimates are scaled by how earlier ones turned
+//! out. Whichever way is chosen, the result is what working it all out afresh
+//! would give; the tests hold each way against the others.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -168,10 +147,9 @@ struct Seen {
 }
 
 impl Seen {
-    /// `estimate`, corrected by how estimates have turned out, and by
-    /// no more than four times either way. The history is every
-    /// client's: one whose days are refused at the first balance reads
-    /// next to nothing, and must not make valuing look free for all.
+    /// `estimate`, corrected by how estimates have turned out, by no more
+    /// than four times either way: a client refused at the first balance must
+    /// not make valuing look free for all.
     fn scale(self, estimate: u64) -> u64 {
         if self.estimated == 0 {
             return estimate;
@@ -317,10 +295,9 @@ impl Chain {
         }
     }
 
-    /// Brings `cell` forward the cheapest way that is right. `value` is
-    /// asked for the days to be valued, oldest first, and answers with
-    /// their values in that order and with how many balances and
-    /// movements it read to make them.
+    /// Brings `cell` forward the cheapest way that is right. `value` is given
+    /// the days to be valued, oldest first, and answers with their values and
+    /// with how many balances and movements it read.
     pub fn refresh(
         &mut self,
         cell: CellId,

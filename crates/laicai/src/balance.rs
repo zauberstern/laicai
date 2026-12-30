@@ -1,10 +1,7 @@
-//! `laicai balance`: what one account holds.
-//!
-//! It takes the account from the last checkpoint and looks through the
-//! journal's end for whatever has happened to it since, so it is as quick
-//! after ten million payments as after a thousand. Where that is not enough
-//! to be sure it reads the whole journal. It changes nothing, and a server
-//! can be writing to the same files.
+//! `laicai balance`: what one account holds, from the last checkpoint and
+//! what the journal's end says since, so it is as quick after ten million
+//! payments as after a thousand. Where that is not enough it reads the whole
+//! journal. It changes nothing, and a server can be writing.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -14,18 +11,15 @@ use laicai_book::store::disk::FileDisk;
 use laicai_book::{Account, Answer, Book, FileStorage, Journal, MemStorage, Starting};
 use laicai_core::AccountId;
 
-use crate::flag;
+use crate::args::{Args, read_bytes};
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let journal = args.first().ok_or("which journal?")?;
-    let id = flag(args, "--account").ok_or("--account is required")?;
-    let id = id
-        .parse()
-        .map(AccountId)
-        .map_err(|_| format!("--account wants a number, got `{id}`"))?;
-    let history = flag(args, "--history");
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let journal = args.word("which journal?")?;
+    let id = args.number("--account")?.ok_or("--account is required")?;
+    let id = AccountId(id);
+    let history = args.flag("--history");
     // To open the history would make it.
-    for path in [Some(journal.as_str()), history].into_iter().flatten() {
+    for path in [Some(journal), history].into_iter().flatten() {
         std::fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
     }
     let (account, whole) = match glance(journal, history, id)? {
@@ -73,7 +67,7 @@ fn glance(journal: &str, history: Option<&str>, id: AccountId) -> Result<Answer,
 
 /// On a copy in memory, as `check-journal` does, so that nothing is cut off.
 fn replayed(path: &str, id: AccountId) -> Result<Option<Account>, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let bytes = read_bytes(path)?;
     let (_, found) = Journal::open(MemStorage { bytes }).map_err(|e| format!("{path}: {e}"))?;
     let mut book = Book::new();
     for command in &found.commands {

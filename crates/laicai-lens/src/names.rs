@@ -1,16 +1,11 @@
-//! Whether two names are of the same somebody.
+//! Whether two names are of the same somebody: the same, close, or not, as
+//! European banks have had to tell since October 2025 before they send a euro
+//! payment.
 //!
-//! A notice is signed `Aldergate Partners GmbH & Co. KG`, the bank writes
-//! `ALDERGATE PARTNERS GMBH`, and whoever wants the money to go elsewhere
-//! writes `Aldergate Partner`. [`compare`] says which of three it is, as a
-//! European bank has had to since October 2025 before it sends a euro
-//! payment: the same, close, or not.
-//!
-//! It is done in whole steps that can be told to the person who has to
-//! decide. Names are put in small letters without accents, marks and legal
-//! forms, and what is left is compared word by word: words in any order,
-//! an initial for a word that begins with it, and the letters that have to
-//! be put in, left out, changed or swapped with their neighbour.
+//! Every step can be told to the person who decides. Names are put in small
+//! letters without accents, marks and legal forms, and compared word by word,
+//! in any order: an initial stands for its word, and letters may be put in,
+//! left out, changed or swapped.
 
 /// How two names compare.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -166,10 +161,9 @@ pub fn apart(one: &str, other: &str, most: usize) -> Option<usize> {
 /// The most slips two names may have between them.
 const SLIPS: usize = 2;
 
-/// Compares two names. A slip is a letter in a word of four or more, up to
-/// two of them in one of eight or more; an initial for a word; or a word
-/// that the other does not have where two others agree. With more than two
-/// slips, or no word in common but for them, the names are different.
+/// Compares two names, allowing two slips. A slip is a letter in a word of
+/// four or more, up to two in one of eight or more; an initial for a word; or
+/// a word the other lacks where two others agree.
 pub fn compare(one: &str, other: &str) -> Likeness {
     let (mut one, mut other) = (words(one), words(other));
     if one.is_empty() || other.is_empty() {

@@ -1,26 +1,18 @@
-//! How much of a payment can have come from an account the office watches.
+//! How much of a payment can have come from an account the office watches,
+//! such as one a court froze. If a payment that waits would go to one, or can
+//! be made of money from one, the reviewers are told, with the most it can
+//! be.
 //!
-//! The office file may list accounts somebody has to look at: one a court
-//! froze, one a bank warned of. If a payment that waits would go to one,
-//! or can be made of money that came from one, the reviewers are told, and
-//! how much of the payment that can be at most.
+//! The figure is [`laicai_lens::trace`]'s, over all of the client's cash in
+//! the payment's currency. The client is one party whatever the bank, and
+//! began with nothing the book does not have.
 //!
-//! The figure is [`laicai_lens::trace`]'s: all of the client's cash in the
-//! payment's currency, in the order it moved, and the largest amount that
-//! can have come through to this payment. The client is one party whatever
-//! the bank, and began with nothing the book does not have, so what they
-//! have spent since cannot still be there. The least it can be is nothing
-//! in all but odd cases, and is not given.
-//!
-//! Everything uncertain is taken so that the figure is no smaller for it.
-//! Of one day what came in is first and what went out last; what came
-//! through the queue came in at the very beginning and went out at the
-//! very end; other payments that wait are not taken off. What may have gone
-//! to another bank of the client's has not left. If not all of the past was
-//! read, nothing is taken to have been spent.
-//!
-//! Money that came in another currency is not followed through its
-//! exchange. The reviewers are told that it came.
+//! Whatever is uncertain is taken so that the figure is no smaller for it. Of
+//! one day what came in is first and what went out last; what came through
+//! the queue came in at the very beginning and went out at the very end;
+//! other payments that wait are not taken off; and if not all of the past was
+//! read, nothing was spent. Money that came in another currency is not
+//! followed, and the reviewers are told that it came.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,7 +20,8 @@ use laicai_core::{Currency, Money};
 use laicai_lens::trace::{Paid, Trace};
 use serde_json::{Value, json};
 
-use super::{End, Ends, amount, as_one_letter, plain, spelled};
+use super::amount;
+use super::who::{End, Ends, as_one_letter, plain, spelled};
 use crate::World;
 
 /// How many days may be between the two ends of a transfer from one of the
@@ -266,11 +259,10 @@ impl Cash {
     }
 }
 
-/// `moves` without those that only went, or may have, from one of the
-/// client's banks to another. Both ends are left out if the statements have
-/// both, also where one of them does not say so, and but for what the banks
-/// kept of it. Of one end alone, what came in is there and what went out may
-/// not have gone.
+/// `moves` without those that went, or may have, from one of the client's
+/// banks to another. If the statements have both ends, both are left out but
+/// for what the banks kept. Of one end alone, what came in is there and what
+/// went out may not have gone.
 fn without_own(mut moves: Vec<Moved>) -> Vec<Moved> {
     // What went out, by amount, each in the order it did.
     let mut out: BTreeMap<(Currency, i128), Vec<usize>> = BTreeMap::new();

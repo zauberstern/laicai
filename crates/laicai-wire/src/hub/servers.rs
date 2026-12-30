@@ -1,18 +1,13 @@
-//! Other vendors' servers behind the same door.
+//! Other vendors' servers behind the same door, under names such as
+//! `prices__quote`. An operator's file says which servers there are, for
+//! which clients and agents, and whether each approved tool may be called at
+//! once or only after a person has seen the call. A tool the file does not
+//! name does not exist.
 //!
-//! An agent that holds one capability for the books reaches the price
-//! feed and the mail server through it too, under the names
-//! `prices__quote` and `mail__send`. An operator's file says which
-//! servers there are, for which clients and agents, and what each approved
-//! tool may do: be called, or be called once a person has seen the call.
-//! A tool the file does not name does not exist.
-//!
-//! A vendor may take a second or a minute, and the books have one writer
-//! that everybody waits for. So a call is two visits to the hub with the
-//! waiting in between done by whoever holds the connection:
-//! [`Hub::send`] decides and logs what is about to be sent, and
-//! [`Hub::told`] reads and logs what came back. A question on the log
-//! without an answer behind it is one whose answer never arrived.
+//! A vendor may take a minute, and everybody waits for the one writer. So a
+//! call is two visits to the hub with the waiting in between left to the
+//! connection: [`Hub::send`] decides and logs what is about to be sent,
+//! [`Hub::told`] reads and logs what came back.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -310,9 +305,8 @@ impl Servers {
 
 impl Hub {
     /// Takes note of the tools `server` offers now; none, if it cannot be
-    /// asked. Until this is first called for a server, it has no tools.
-    /// Returns a number that is the same for as long as the tools are; see
-    /// [`Call::turn`].
+    /// asked, or before this is first called for it. Returns a number that
+    /// stays the same for as long as the tools do; see [`Call::turn`].
     ///
     /// # Errors
     ///
@@ -347,8 +341,8 @@ impl Hub {
     }
 
     /// Decides on a call to another server's tool, one that [`addressed`]
-    /// recognises. If it may go, what is about to be sent is on the record
-    /// before the call is handed out.
+    /// recognises. What is about to be sent is on the record before the call
+    /// is handed out.
     ///
     /// # Errors
     ///
@@ -579,7 +573,7 @@ impl Hub {
     }
 
     /// Reads what a server said to `call`, or why it said nothing, and
-    /// returns the reply for the agent. The answer is on the record first.
+    /// returns the reply for the agent, once it is on the record.
     ///
     /// # Errors
     ///

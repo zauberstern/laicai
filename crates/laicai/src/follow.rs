@@ -1,18 +1,12 @@
 //! `laicai follow`: keep a checked copy of a server's journal and archive.
 //!
-//! Both files only ever grow, so a copy is kept current by appending what
-//! is new. What makes this more than `cp` is that nothing is appended
-//! unchecked: the journal must replay to a book whose invariants hold, the
-//! archive must audit under the notary's key, and each must still begin
-//! with exactly what was copied before. A source that fails any of these is
-//! reported and the copy is left as it was, so the copy is always a state
-//! the server really passed through and can be served from.
+//! Nothing is appended unchecked: the journal must replay to a sound book,
+//! the archive must audit, and each must begin with what was copied before.
+//! Otherwise the copy is left as it was, so it is always a state the server
+//! was in. The log is copied first and the journal only as far as the log
+//! vouches for it.
 //!
-//! Given both files, it copies the log first and the journal only as far as
-//! the copied log vouches for it, so that the two copies open together.
-//!
-//! It copies after the fact. An answer acknowledged since the last pass is
-//! not in the copy yet, and this does not pretend otherwise.
+//! What was acknowledged since the last pass is not in the copy yet.
 
 use std::fs::File;
 use std::io::Write;
@@ -26,16 +20,24 @@ use laicai_seal::archive;
 use laicai_wire::gateway::last_position;
 
 use crate::agree::claimed;
+use crate::args::{Args, read_bytes};
 
 /// How much of `source` is good, and a line about what it holds.
 type Checked = Result<(usize, String), String>;
 
-pub(crate) fn run(
-    journal: Option<&str>,
-    log: Option<(&str, VerifyingKey)>,
-    to: &str,
-    every: Option<u64>,
-) -> Result<(), String> {
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let to = args
+        .flag("--to")
+        .ok_or("--to names the directory the copy is kept in")?;
+    let journal = args.flag("--journal");
+    let log = args
+        .flag("--archive")
+        .map(|path| args.notary().map(|key| (path, key)))
+        .transpose()?;
+    if journal.is_none() && log.is_none() {
+        return Err("follow what? give --journal, --archive, or both".into());
+    }
+    let every = args.number("--every")?;
     std::fs::create_dir_all(to).map_err(|e| format!("{to}: {e}"))?;
     let _claimed = claimed(Path::new(to))?;
     loop {
@@ -61,7 +63,7 @@ pub(crate) fn run(
 
 /// Appends to `copy` whatever `from` has gained and `check` vouches for.
 fn bring_up(from: &str, copy: &Path, check: impl FnOnce(&[u8]) -> Checked) -> Result<(), String> {
-    let source = std::fs::read(from).map_err(|e| format!("{from}: {e}"))?;
+    let source = read_bytes(from)?;
     // A server that was started on the copy has it from then on.
     let failed = |e| format!("{}: {e}", copy.display());
     let ours = match File::open(copy) {

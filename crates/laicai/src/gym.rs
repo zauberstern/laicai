@@ -1,23 +1,15 @@
 //! `laicai gym`: a training ground for agents, on recorded days.
 //!
-//! ```text
-//! laicai gym build --rows <file> --out <day>   make a day of what a venue published
-//! laicai gym serve --day <day> ...             play games over stdin and stdout
-//! laicai gym check --record <file> --day ...   play a record again and say how each game ended
-//! ```
+//! `serve` writes one line of JSON, with the rules, the days and the names of
+//! the numbers an agent sees. After that both sides speak in frames: a length
+//! in bytes (four, little-endian) and that many bytes. A request is whole
+//! numbers of eight bytes, the first saying what is asked ([`ask`]). An
+//! answer begins with a zero and goes on in numbers, or with a one and goes
+//! on in words.
 //!
-//! `serve` first writes one line of JSON: the rules, the days, and the
-//! names of the numbers an agent sees. After that both sides speak in
-//! frames: a length in bytes (four, little-endian) and that many bytes. A
-//! request is whole numbers of eight bytes, the first of them saying what
-//! is asked ([`ask`]). An answer begins with a zero and goes on in numbers,
-//! or begins with a one and goes on in words.
-//!
-//! With `--record`, every start and every step is written to a file before
-//! it is played. A server started again with that file plays it through and
-//! goes on from there, and `check` plays it through and says how each game
-//! ended. A score therefore needs nobody's word for it: the record, the
-//! day's file and laicai are enough.
+//! With `--record` every start and step is written down before it is played,
+//! so a server can go on from the file and `check` can play it again: a score
+//! needs nobody's word.
 
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
@@ -30,7 +22,7 @@ use laicai_market::gym::rebuild::{read, rebuild};
 use laicai_market::gym::{ACTION, Day, Fee, Game, GameError, Hall, Pace, Rules, Start, fields};
 use serde_json::{Value, json};
 
-use crate::flag;
+use crate::args::{Args, read_bytes};
 
 /// What a request can ask, in its first number.
 mod ask {
@@ -53,73 +45,16 @@ const MOST: usize = 1 << 26;
 /// The most games one server plays at a time.
 const MOST_GAMES: u32 = 1 << 16;
 
-/// The flags of `serve` that a value follows.
-const SERVES: &[&str] = &[
-    "--day",
-    "--games",
-    "--agents",
-    "--steps",
-    "--step-ms",
-    "--step-acts",
-    "--depth",
-    "--hold",
-    "--taker-fee",
-    "--maker-fee",
-    "--threads",
-    "--record",
-];
-
-/// Refuses what nobody reads: a flag there is none of, one given twice, one
-/// without its value, a value without a flag. A misspelt fee would
-/// otherwise be no fee. A value follows each of `valued`, none follows
-/// `bare`, and `--day` may be given as often as there are days.
-fn only(args: &[String], valued: &[&str], bare: &[&str]) -> Result<(), String> {
-    let mut rest = args.iter().map(String::as_str);
-    let mut seen = Vec::new();
-    while let Some(name) = rest.next() {
-        if valued.contains(&name) {
-            rest.next()
-                .filter(|value| !value.starts_with("--"))
-                .ok_or_else(|| format!("{name} wants a value"))?;
-        } else if !bare.contains(&name) {
-            let known = [valued, bare].concat().join(", ");
-            return Err(format!("`{name}` means nothing here; there is {known}"));
-        }
-        if name != "--day" && seen.contains(&name) {
-            return Err(format!("{name} is given twice"));
-        }
-        seen.push(name);
-    }
-    Ok(())
-}
-
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    match args.first().map(String::as_str) {
-        Some("build") => build(&args[1..]),
-        Some("serve") => serve(&args[1..]),
-        Some("check") => check(&args[1..]),
-        _ => Err("say `gym build`, `gym serve` or `gym check`".into()),
-    }
-}
-
-fn number(args: &[String], name: &str, otherwise: u32) -> Result<u32, String> {
-    match flag(args, name) {
-        None => Ok(otherwise),
-        Some(text) => text.parse().map_err(|_| {
-            format!(
-                "{name} wants a whole number up to {}, got `{text}`",
-                u32::MAX
-            )
-        }),
-    }
-}
-
-fn build(args: &[String]) -> Result<(), String> {
-    only(args, &["--rows", "--out", "--cap", "--tick"], &[])?;
-    let rows = flag(args, "--rows").ok_or("which rows? give --rows <file>")?;
-    let out = flag(args, "--out").ok_or("where to? give --out <file>")?;
-    let (cap, tick) = (number(args, "--cap", 1000)?, number(args, "--tick", 10)?);
-    let bytes = std::fs::read(rows).map_err(|e| format!("{rows}: {e}"))?;
+pub(crate) fn build(args: &Args) -> Result<(), String> {
+    let rows = args
+        .flag("--rows")
+        .ok_or("which rows? give --rows <file>")?;
+    let out = args.flag("--out").ok_or("where to? give --out <file>")?;
+    let (cap, tick) = (
+        args.number_or("--cap", 1000)?,
+        args.number_or("--tick", 10)?,
+    );
+    let bytes = read_bytes(rows)?;
     let sources = read(&bytes).map_err(|e| format!("{rows}: {e}"))?;
     drop(bytes);
     let (day, fitted) = rebuild(cap, tick, &sources).map_err(|e| format!("{rows}: {e}"))?;
@@ -143,11 +78,11 @@ fn build(args: &[String]) -> Result<(), String> {
 }
 
 /// Every file named after a `--day`.
-fn days(args: &[String]) -> Result<Vec<Day>, String> {
-    let named = args.windows(2).filter(|w| w[0] == "--day").map(|w| &w[1]);
-    let days: Result<Vec<Day>, String> = named
+fn days(args: &Args) -> Result<Vec<Day>, String> {
+    let days: Result<Vec<Day>, String> = args
+        .every("--day")
         .map(|path| {
-            let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+            let bytes = read_bytes(path)?;
             Day::from_bytes(&bytes).map_err(|e| format!("{path}: {e}"))
         })
         .collect();
@@ -158,22 +93,22 @@ fn days(args: &[String]) -> Result<Vec<Day>, String> {
     Ok(days)
 }
 
-fn rules(args: &[String]) -> Result<Rules, String> {
-    let given = |name| args.iter().any(|a| a == name);
-    let pace = match (given("--step-ms"), given("--step-acts")) {
-        (true, true) => return Err("a step is --step-ms or --step-acts long, not both".into()),
-        (_, true) => Pace::Acts(number(args, "--step-acts", 0)?),
-        _ => Pace::Millis(number(args, "--step-ms", 1000)?),
+fn rules(args: &Args) -> Result<Rules, String> {
+    let given = |name| args.given(name);
+    let pace = if given("--step-acts") {
+        Pace::Acts(args.number_or("--step-acts", 0)?)
+    } else {
+        Pace::Millis(args.number_or("--step-ms", 1000)?)
     };
     let rules = Rules {
-        agents: number(args, "--agents", 1)?,
+        agents: args.number_or("--agents", 1)?,
         pace,
-        steps: number(args, "--steps", 300)?,
-        depth: number(args, "--depth", 5)?,
-        hold: number(args, "--hold", 50_000)?,
+        steps: args.number_or("--steps", 300)?,
+        depth: args.number_or("--depth", 5)?,
+        hold: args.number_or("--hold", 50_000)?,
         fee: Fee {
-            taker: number(args, "--taker-fee", 0)?,
-            maker: number(args, "--maker-fee", 0)?,
+            taker: args.number_or("--taker-fee", 0)?,
+            maker: args.number_or("--maker-fee", 0)?,
             curved: given("--fee-curved"),
         },
     };
@@ -312,13 +247,9 @@ fn starts(words: &[i64], agents: usize) -> Result<Vec<(usize, usize, Start)>, St
         .collect()
 }
 
-/// A record: a line of heading, and then frames, each a length, the same
-/// length with every bit turned over, a request, and a digest over it and
-/// everything before it.
-///
-/// The length is there twice so that a changed one is known for what it is.
-/// It would otherwise look like the end of a record cut short, and what
-/// comes after it would be dropped.
+/// A record: a line of heading, and then frames, each a length, the length
+/// with every bit turned over, a request, and a digest of it and all before
+/// it. A single changed length would look like the end of a record cut short.
 struct Record {
     file: File,
     chain: Digest,
@@ -462,16 +393,15 @@ fn size(bytes: usize) -> u64 {
     u64::try_from(bytes).unwrap_or(u64::MAX)
 }
 
-fn threads(args: &[String]) -> Result<usize, String> {
+fn threads(args: &Args) -> Result<usize, String> {
     let there = std::thread::available_parallelism().map_or(1, usize::from);
     let there = u32::try_from(there).unwrap_or(1);
-    usize::try_from(number(args, "--threads", there)?.clamp(1, 1024)).map_err(|e| e.to_string())
+    usize::try_from(args.number_or("--threads", there)?.clamp(1, 1024)).map_err(|e| e.to_string())
 }
 
-fn serve(args: &[String]) -> Result<(), String> {
-    only(args, SERVES, &["--fee-curved"])?;
+pub(crate) fn serve(args: &Args) -> Result<(), String> {
     let rules = rules(args)?;
-    let games = number(args, "--games", 1)?;
+    let games = args.number_or("--games", 1)?;
     if games == 0 || games > MOST_GAMES {
         return Err(format!("--games runs from 1 to {MOST_GAMES}"));
     }
@@ -481,7 +411,7 @@ fn serve(args: &[String]) -> Result<(), String> {
     let mut hello = heading(&rules, games, hall.days());
     let mut record = None;
     let mut resumed = 0;
-    if let Some(path) = flag(args, "--record") {
+    if let Some(path) = args.flag("--record") {
         let (opened, played) = Record::open(path, &hello, &mut hall)?;
         (record, resumed) = (Some(opened), played);
     }
@@ -560,10 +490,11 @@ fn next(from: &mut impl Read) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(request))
 }
 
-fn check(args: &[String]) -> Result<(), String> {
-    only(args, &["--record", "--day", "--threads"], &[])?;
-    let path = flag(args, "--record").ok_or("which record? give --record <file>")?;
-    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+pub(crate) fn check(args: &Args) -> Result<(), String> {
+    let path = args
+        .flag("--record")
+        .ok_or("which record? give --record <file>")?;
+    let bytes = read_bytes(path)?;
     let found = find(&bytes).map_err(|e| format!("{path}: {e}"))?;
     if found.good < bytes.len() {
         return Err(format!(

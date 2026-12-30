@@ -1,13 +1,7 @@
-//! `laicai shapes`: which shapes each payment of a file completes among
-//! the payments before it.
-//!
-//! A bank that keeps both ends of its payments sees more of a loop than
-//! any one client's statement does. Its file is read a line at a time and
-//! each payment is answered before the next is read, so no answer knows
-//! anything that came later. Payments that complete something are printed,
-//! one JSON object to a line, with the lines of the payments that make the
-//! shape. `--figures` prints a row of whole numbers for every payment
-//! instead, for whoever trains a model on them.
+//! `laicai shapes`: which shapes each payment of a file completes among those
+//! before it. Each is answered before the next is read. `--figures` prints a
+//! row of whole numbers for every payment instead, for whoever trains a model
+//! on them.
 
 use std::io::{self, BufWriter, Write};
 use std::time::Instant;
@@ -15,7 +9,8 @@ use std::time::Instant;
 use laicai_wire::payments::{LONGEST, Names, Payment, Rules, Seen, Shape, Shapes};
 use serde_json::{Map, Value, json};
 
-use crate::{feed, flag, number};
+use crate::args::Args;
+use crate::feed;
 
 /// The columns `--figures` prints after the line: loops by their number of
 /// payments; spreads, the accounts the widest goes through and those of all
@@ -45,21 +40,17 @@ const SIDE: [&str; 6] = [
     "_last_ago",
 ];
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let size = |name, default| {
-        number(args, name, default)
-            .and_then(|n| usize::try_from(n).map_err(|_| format!("{name} is too large")))
-    };
-    if let Some(path) = flag(args, "--pattern") {
-        let steps = size("--steps", 20_000)?;
-        return crate::pattern::run(path, flag(args, "--payments"), steps);
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    if let Some(path) = args.flag("--pattern") {
+        let steps = args.number_or("--steps", 20_000)?;
+        return crate::pattern::run(path, args.flag("--payments"), steps);
     }
-    let within = number(args, "--within", 86_400)?;
+    let within = args.number_or("--within", 86_400)?;
     let rules = Rules {
         within,
-        spread_within: number(args, "--spread-within", within)?,
-        longest_loop: size("--longest-loop", 6)?,
-        steps: size("--steps", 20_000)?,
+        spread_within: args.number_or("--spread-within", within)?,
+        longest_loop: args.number_or("--longest-loop", 6)?,
+        steps: args.number_or("--steps", 20_000)?,
     };
     if !(2..=LONGEST).contains(&rules.longest_loop) {
         return Err(format!("--longest-loop is from 2 to {LONGEST}"));
@@ -68,11 +59,11 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         return Err("--spread-within is no more than --within".into());
     }
     let mut names = Names::default();
-    let payments = feed::payments(flag(args, "--payments"), &mut names)?;
+    let payments = feed::payments(args.flag("--payments"), &mut names)?;
     let shapes = Shapes::new(rules);
-    match flag(args, "--timed") {
-        Some(_) => timed(shapes, payments, size("--timed", 0)?),
-        None if args.iter().any(|a| a == "--figures") => figures(shapes, payments),
+    match args.flag("--timed") {
+        Some(_) => timed(shapes, payments, args.number_or("--timed", 0)?),
+        None if args.given("--figures") => figures(shapes, payments),
         None => print(shapes, payments),
     }
 }

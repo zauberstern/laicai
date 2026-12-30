@@ -1,20 +1,13 @@
 //! Who can no longer pay when somebody does not.
 //!
-//! A party that is not paid may not be able to pay either, and what it does
-//! not pay is missing somewhere else. Eisenberg and Noe (2001) showed that
-//! this comes to rest at one greatest set of payments: everybody pays in
-//! full or pays all they have, their creditors in proportion. [`fails`]
-//! finds it from above. It lets everybody pay in full, sees who cannot,
-//! lowers what those pay, and looks again.
+//! Everybody pays in full or pays all they have, their creditors in
+//! proportion; there is one greatest set of such payments (Eisenberg and Noe,
+//! 2001). [`fails`] finds it from above: let all pay in full, lower what
+//! those pay who cannot, look again.
 //!
-//! What a creditor gets is rounded up to a whole unit, as if whoever fails
-//! rounded in their favour. That keeps everything in whole numbers, so the
-//! end is reached exactly, and it errs on one side: whoever is said to fail
-//! does. The cents that nobody had can keep a whole loop of debtors going,
-//! though, each paying the next with what was rounded. So from there on it
-//! is done again rounding down, which errs on the other side. What is really
-//! lost lies between the two, and if they do not both come to rest it is
-//! said that more may fail.
+//! Shares are rounded up to a whole unit, so whoever is said to fail does.
+//! Cents that nobody had can keep a loop of debtors going, though, so it is
+//! done again rounding down. What is lost lies between the two.
 
 use std::collections::{BTreeMap, VecDeque};
 

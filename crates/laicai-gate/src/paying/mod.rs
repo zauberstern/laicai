@@ -1,9 +1,9 @@
-//! A payment house: money that moves for good the moment it can, and
-//! payments that wait together when it cannot.
+//! A payment house: money moves for good the moment it can, and payments wait
+//! together when it cannot.
 //!
-//! [`house`] keeps a house in a book. [`release`] says which of the payments
-//! that wait can settle together, and proves that no more can. [`day`] adds
-//! up what a day came to, and [`clock`] is how the house knows the time.
+//! [`house`] keeps it in a book, [`release`] says which waiting payments can
+//! settle together and proves that no more can, [`day`] adds up a day, and
+//! [`clock`] is how it knows the time.
 
 pub mod clock;
 pub mod day;

@@ -1,15 +1,10 @@
 //! `laicai net`: debts that run in loops, cancelled with nobody paying.
 //!
-//! The circle file says who the parties are. What they owe each other is in
-//! a journal, and who proposed and who approved a clearing is in a signed
-//! archive beside it, with a statement for every party. A clearing is
-//! proposed on one capability and approved on another, a person's. A small
-//! one is booked as one chain, all of it or none, and a large one as several
-//! that are each fair by themselves.
-//!
-//! An approval is in the archive before the clearing is in the journal. A
-//! run that dies in between leaves an approval the journal does not have,
-//! and the next run books it before it does anything else.
+//! What the parties owe each other is in a journal, and who proposed and
+//! approved a clearing in a signed archive beside it. An agent's capability
+//! proposes, a person's approves. The approval is in the archive before the
+//! clearing is in the journal, so a run that died in between is finished by
+//! the next.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -25,14 +20,23 @@ use laicai_wire::fields::{Fields, Read, day, json as read_json};
 use laicai_wire::netting::{Choice, Members, Netting, Pile, Ruling};
 use serde_json::{Value, json};
 
+use crate::args::{Args, DEMO_NOTARY, now, read_text};
+use crate::disk::LogFile;
 use crate::revoked::List;
-use crate::{DEMO_NOTARY, LogFile, flag, issuer_public, now, policy, revoked_list, seed};
+use crate::serve::{policy, revoked_list};
+use crate::token::issuer_public;
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let path = flag(args, "--circle").ok_or("which circle? give --circle <file>")?;
-    let books_path = flag(args, "--journal").ok_or("which journal? give --journal <path>")?;
-    let log_path = flag(args, "--archive").ok_or("which archive? give --archive <path>")?;
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let path = args
+        .flag("--circle")
+        .ok_or("which circle? give --circle <file>")?;
+    let books_path = args
+        .flag("--journal")
+        .ok_or("which journal? give --journal <path>")?;
+    let log_path = args
+        .flag("--archive")
+        .ok_or("which archive? give --archive <path>")?;
+    let text = read_text(path)?;
     let members = members(&text).map_err(|e| format!("{path}: {e}"))?;
     let asks = Asks::parse(args, &members)?;
     let mut revoked = revoked_list(args)?;
@@ -43,7 +47,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         .map(|file| debts(file, &members).map_err(|e| format!("{file}: {e}")))
         .transpose()?;
 
-    let notary = seed(args, "LAICAI_NOTARY_SEED", DEMO_NOTARY)?;
+    let notary = args.seed("LAICAI_NOTARY_SEED", DEMO_NOTARY)?;
     let mut netting = Netting::new(members, &notary);
     let mut log = open_log(&mut netting, log_path)?;
     let mut books = open_books(&netting, books_path)?;
@@ -128,12 +132,12 @@ struct Asks<'a> {
 }
 
 impl<'a> Asks<'a> {
-    fn parse(args: &'a [String], members: &Members) -> Read<Asks<'a>> {
-        let given = |name: &str| args.iter().any(|a| a == name);
+    fn parse(args: &'a Args, members: &Members) -> Read<Asks<'a>> {
+        let given = |name: &str| args.given(name);
         let count = |name: &str| {
             let wrong = || format!("{name} wants the number of a proposal, from 1");
             let read = |text: &str| text.parse().ok().filter(|n| *n > 0).ok_or_else(wrong);
-            match flag(args, name) {
+            match args.flag(name) {
                 Some(text) => read(text).map(Some),
                 None => Ok(None),
             }
@@ -141,28 +145,30 @@ impl<'a> Asks<'a> {
         let decide = match (count("--approve")?, count("--decline")?) {
             (Some(_), Some(_)) => return Err("approve or decline, one at a time".into()),
             (Some(number), None) => {
-                let date = flag(args, "--date").and_then(day);
-                let date = date.ok_or("--approve wants --date <yyyy-mm-dd>, when it counts")?;
+                let date = args
+                    .day("--date")?
+                    .ok_or("--approve wants --date <yyyy-mm-dd>, when it counts")?;
                 Some((number, Ruling::Approve(date)))
             }
             (None, Some(number)) => Some((number, Ruling::Decline)),
             (None, None) => None,
         };
-        let close_out = flag(args, "--close-out")
+        let close_out = args
+            .flag("--close-out")
             .map(|p| party(p, members))
             .transpose()?;
         let propose = given("--propose");
         if (propose || close_out.is_some()) && decide.is_some() {
             return Err("whoever proposes a clearing does not decide on it: run them apart".into());
         }
-        let cash = match flag(args, "--cash") {
+        let cash = match args.flag("--cash") {
             Some(list) => cash(list, members)?,
             None => BTreeMap::new(),
         };
-        let named = |name: &str| flag(args, name).map(|p| party(p, members)).transpose();
+        let named = |name: &str| args.flag(name).map(|p| party(p, members)).transpose();
         let (one, if_fails) = (named("--party")?, named("--if-fails")?);
         Ok(Asks {
-            debts: flag(args, "--debts"),
+            debts: args.flag("--debts"),
             propose: propose.then(|| {
                 if given("--oldest-first") {
                     Choice::OldestFirst
@@ -182,17 +188,14 @@ impl<'a> Asks<'a> {
 
     /// Who is asking, by the capability they give. Whatever is written in
     /// the archive is written in the name of somebody.
-    fn who(
-        &self,
-        args: &[String],
-        revoked: Option<&mut List>,
-        cell: CellId,
-    ) -> Read<Option<Actor>> {
+    fn who(&self, args: &Args, revoked: Option<&mut List>, cell: CellId) -> Read<Option<Actor>> {
         let proposes = self.propose.is_some() || self.close_out.is_some();
         if !proposes && self.decide.is_none() {
             return Ok(None);
         }
-        let token = flag(args, "--token").ok_or("in whose name? give --token <capability>")?;
+        let token = args
+            .flag("--token")
+            .ok_or("in whose name? give --token <capability>")?;
         let grant = capability::verify(token, &issuer_public(args)?, now())
             .map_err(|e| format!("--token: {e}"))?;
         if let Some(list) = revoked

@@ -1,10 +1,6 @@
-//! `laicai lag`: whether a slow market can be caught, asked of recorded
-//! days.
-//!
-//! Each tape is a day of two feeds as one machine heard them. For every
-//! move of the faster market an order is sent into the slower one, matched
-//! as many milliseconds later as it is said to take, and kept in a book of
-//! its own. Nothing is sent anywhere: this reads files.
+//! `laicai lag`: whether a slow market can be caught, asked of recorded days.
+//! Each tape is a day of two feeds as one machine heard them. This only reads
+//! files.
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -12,7 +8,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use laicai_market::lag::{Days, Heard, Outcome, Quote, Rules, Sent, Tape, run as send};
 use serde_json::json;
 
-use crate::{flag, number};
+use crate::args::Args;
 
 /// The first line of a tape, which says what it is.
 const FIRST: &str = "laicai lag tape 1";
@@ -44,18 +40,22 @@ impl Row {
     }
 }
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let tapes = every(args, "--tape");
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let tapes: Vec<&str> = args.every("--tape").collect();
     if tapes.is_empty() {
         return Err("which day? give --tape <file>, once for each".into());
     }
     let shipped = Rules::default();
     let rules = Rules {
-        move_bp: number(args, "--move", shipped.move_bp)?,
-        round: number(args, "--round", shipped.round / 1_000)?.saturating_mul(1_000),
-        most: number(args, "--most", shipped.most / 100)?.saturating_mul(100),
-        fee: number(args, "--taker-fee", shipped.fee)?,
-        reverts: number(args, "--reverts", shipped.reverts)?,
+        move_bp: args.number_or("--move", shipped.move_bp)?,
+        round: args
+            .number_or("--round", shipped.round / 1_000)?
+            .saturating_mul(1_000),
+        most: args
+            .number_or("--most", shipped.most / 100)?
+            .saturating_mul(100),
+        fee: args.number_or("--taker-fee", shipped.fee)?,
+        reverts: args.number_or("--reverts", shipped.reverts)?,
         ..shipped
     };
     if !(1..=86_400_000).contains(&rules.round) {
@@ -68,7 +68,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     {
         return Err("--taker-fee and --reverts are at most 1000000, --move from 1 to 10000".into());
     }
-    let after: Vec<u64> = flag(args, "--after")
+    let after: Vec<u64> = args
+        .flag("--after")
         .unwrap_or("0,60,110,160,260,347")
         .split(',')
         .map(|ms| {
@@ -99,7 +100,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 }
 
 fn print(
-    args: &[String],
+    args: &Args,
     after: &[u64],
     rows: &[[Row; 2]],
     answers: Vec<Option<u64>>,
@@ -109,7 +110,7 @@ fn print(
     let mut answered: Vec<u64> = answers.into_iter().flatten().collect();
     answered.sort_unstable();
     let at = |part: usize| answered.get(answered.len() * part / 4).copied();
-    if args.iter().any(|a| a == "--json") {
+    if args.given("--json") {
         let quarters = [at(1), at(2), at(3)];
         let answered = answered.len();
         writeln!(
@@ -233,14 +234,6 @@ fn share((some, of): (u64, u64)) -> String {
 
 fn count(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
-}
-
-fn every<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
-    let after = args.iter().zip(args.iter().skip(1));
-    after
-        .filter(|(a, _)| *a == name)
-        .map(|(_, value)| value.as_str())
-        .collect()
 }
 
 /// A tape: what it is, its date, and a line for each thing heard.

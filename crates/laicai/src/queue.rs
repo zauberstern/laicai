@@ -1,10 +1,6 @@
-//! Who is next at the books.
-//!
-//! Everybody waits in a line of their own, and the books take one from each
-//! line in turn. An agent with a thousand questions is a thousand deep in
-//! its own line, and the next agent's only question is second to be asked.
-//! In one line for all it would be last, and an agent would only have to ask
-//! a lot to keep the others waiting.
+//! Who is next at the books. Every agent waits in a line of its own, and the
+//! books take one from each in turn, so nobody keeps the others waiting by
+//! asking a lot.
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};

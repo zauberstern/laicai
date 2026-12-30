@@ -24,7 +24,7 @@ It also tells a trading account when it is over. `laicai replay` holds the
 margin of a strategy's positions as a reservation, and on the day the book has
 no room for it the account is closed. No rule about margin calls is needed,
 and none can be forgotten. One strategy that ranked first in a test of 26
-[ended this way](../BENCHMARKS.md#what-laicai-decided).
+[ended this way](../benchmarks/strategies.md#what-laicai-decided).
 
 ## Chains
 

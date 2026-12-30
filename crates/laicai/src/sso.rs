@@ -1,10 +1,7 @@
 //! `serve --sso`: tokens from the company's own login, beside capabilities.
-//!
-//! Two files. The rules say whom to trust and what follows from a claim;
-//! they are read once, at the start. The provider's public keys are read
-//! again whenever that file changes, because providers change keys on
-//! their own schedule. laicai does not fetch them: it makes no connections
-//! of its own, and what does the fetching can be a line of cron.
+//! The rules are read once. The provider's public keys are read again
+//! whenever their file changes; laicai makes no connections of its own, so
+//! fetching them is for cron.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -16,6 +13,7 @@ use laicai_wire::door::{Admitted, Caller, Door as Side};
 use laicai_wire::hub::Denied;
 use serde_json::json;
 
+use crate::args::read_text;
 use crate::watched::Watched;
 
 /// The company's login, as the server holds it.
@@ -72,7 +70,7 @@ impl Company {
     /// Reads the rules at `path` and the keys they name, whose own path is
     /// taken from where the rules are.
     pub(crate) fn open(path: &str) -> Result<(Company, Front), String> {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+        let text = read_text(path)?;
         let (trust, keys) = Trust::parse(&text).map_err(|e| format!("{path}: {e}"))?;
         let keys = Path::new(path).with_file_name("").join(keys);
         let keys = keys.to_str().ok_or("the path of the keys is not text")?;

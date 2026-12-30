@@ -1,11 +1,9 @@
 //! Reading JSON one way only.
 //!
-//! A pack comes from somebody the auditor does not trust, and two JSON
-//! readers can disagree about the same bytes: which of two members with
-//! one name counts, what half a surrogate pair is, how deep is too deep.
-//! So the format allows less than JSON does. There are objects, lists,
-//! strings and whole numbers; no name appears twice in an object; every
-//! string is Unicode; and nothing nests deeper than [`DEEPEST`].
+//! A pack comes from somebody the auditor does not trust, and two readers can
+//! disagree about the same bytes. So there are only objects, lists, strings
+//! and whole numbers; no name twice in an object; every string is Unicode;
+//! nothing nests deeper than [`DEEPEST`].
 
 use serde_json::{Map, Value};
 
@@ -155,10 +153,8 @@ impl Reader<'_> {
 /// The most characters of somebody else's text that are shown at once.
 const SHOWN: usize = 160;
 
-/// Text from a file somebody else wrote, fit for a terminal. What would
-/// move the cursor, turn the line around or not be seen is spelled out; a
-/// run of blanks is one space, so that nothing can be pushed to the start
-/// of a line; and a long text is cut.
+/// Somebody else's text, fit for a terminal: what moves the cursor, turns the
+/// line or hides is spelled out, blanks shrink to one, long texts are cut.
 #[must_use]
 pub fn plain(text: &str) -> String {
     let mut out = String::new();
