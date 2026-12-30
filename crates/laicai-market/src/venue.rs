@@ -364,7 +364,10 @@ impl<S: Storage> Books for Ahead<'_, S> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Venue {
     market: Market,
-    orders: Orders,
+    /// In a box, so that what the order book keeps at hand does not push
+    /// the rest of the market about in memory. Sixty-four unused bytes here
+    /// once cost a crowded market a twentieth of its time.
+    orders: Box<Orders>,
     /// The open reservation that each waiting order is.
     held: Numbered<TransferId>,
     max_fills: usize,
@@ -399,7 +402,7 @@ impl Venue {
     pub fn new(market: Market) -> Venue {
         Venue {
             market,
-            orders: Orders::new(),
+            orders: Box::new(Orders::new()),
             held: Numbered::default(),
             max_fills: MAX_FILLS,
             holds_first: false,
