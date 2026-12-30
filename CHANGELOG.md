@@ -54,10 +54,30 @@ Eleven books on graphs, payments and speed were held against laicai.
   As it comes, laicai is 1.5 times as fast.
   [All of it](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced).
 
+**Less of it**
+
+Then fifteen books on keeping code healthy were held against laicai.
+[What they found](docs/design/0006-less.md).
+
+- Exposures are answered about six times faster: 0.21 ms where it was 1.23, for
+  21,381 lines ([0061](docs/decisions/0061-one-look-through-and-a-plain-one-to-judge-it.md)).
+  The 976 million leaves a second we published were those of a kernel that no
+  command used. It is gone, and so is the number.
+- What was said here about labels on every value was not so, and the labels are
+  gone. A proposal that a stranger's text had a part in is marked, as before.
+- The promises, the benchmarks and the manual are short pages that lead to one
+  for each subject.
+
 **Before you upgrade**
 
 - A reviewer has to say `"reviewed": true` for a call that may have been paid
   before. A program that approves by itself will be refused there.
+- Every command refuses a flag it does not know, and takes a file also after its
+  flags. `laicai gym` alone says how it is used, and fails.
+- For whoever builds on the crates: `laicai_lens::{batch, many}`, `Semiring`,
+  `Graph::accumulate`, `laicai_flow::label` and some seventy functions that only
+  their own crate used are not public any more, or gone. `Vault::reveal` gives
+  the text itself.
 
 ## 0.3.0, 2026-12-30
 
