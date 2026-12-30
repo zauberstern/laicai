@@ -583,7 +583,7 @@ fn what_is_open_is_settled_in_few_payments_and_a_failure_is_followed() {
         "Papierhaus Sonntag"
     );
     let with = |cash: &str| net(&dir, &["--if-fails", "1", "--cash", cash])[0].clone();
-    assert_eq!(with("2=10000")["cannot_pay_in_full"], json!([]));
+    assert_eq!(with("2=10000,3=1000")["cannot_pay_in_full"], json!([]));
 
     // Once the loops are gone, so is most of what a failure can do.
     net(&dir, &["--propose", "--token", &agent()]);
