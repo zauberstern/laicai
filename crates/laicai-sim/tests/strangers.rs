@@ -47,6 +47,7 @@ fn samples() -> Vec<Vec<u8>> {
     for place in [
         "examples",
         "examples/inbox",
+        "examples/iso20022",
         "examples/recheck",
         "crates/laicai-book/tests/golden",
         "crates/laicai-seal/tests/golden",

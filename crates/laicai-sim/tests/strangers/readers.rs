@@ -9,8 +9,9 @@ use laicai_core::{CellId, Currency, Money, Ppb, Rate, Units, canon};
 use laicai_flow::{Door, KeySet, Policy, Revoked, Trust, capability};
 use laicai_seal::{SignedHead, archive, claims};
 use laicai_wire::hub::Servers;
+use laicai_wire::paying::orders::Charter;
 use laicai_wire::payments::Names;
-use laicai_wire::{bank, filings, http, iban, office, prices};
+use laicai_wire::{bank, filings, http, iban, office, paying, prices};
 
 /// The seed of a key that signed nothing.
 const NOBODY: [u8; 32] = *b"nobody has signed with this key.";
@@ -30,6 +31,8 @@ pub(crate) const READERS: &[Reader] = &[
     ("filings", |b| text(b, |t| drop(filings::read(t)))),
     ("payments", payments),
     ("office", |b| text(b, |t| drop(office::load(t)))),
+    ("house", house),
+    ("statement", statement),
     ("policy", |b| text(b, |t| drop(Policy::parse(t)))),
     ("servers", |b| text(b, |t| drop(Servers::parse(t)))),
     ("pack", |b| text(b, |t| drop(laicai_proof::read(t)))),
@@ -143,10 +146,38 @@ fn payments(bytes: &[u8]) {
     });
 }
 
+fn house(bytes: &[u8]) {
+    // A house file, or lines of orders for a house with keys and for one
+    // without.
+    const HOUSES: [&str; 2] = [
+        include_str!("../../../../examples/house.json"),
+        include_str!("../../../../examples/house-signed.json"),
+    ];
+    text(bytes, |all| {
+        let _ = Charter::parse(all);
+        for house in HOUSES {
+            let house = Charter::parse(house).expect("it is an example");
+            for line in all.lines() {
+                let _ = house.read(line);
+            }
+        }
+    });
+}
+
+fn statement(bytes: &[u8]) {
+    if let Ok(said) = serde_json::from_slice(bytes) {
+        let notary = SigningKey::from_bytes(&NOBODY).verifying_key();
+        assert!(paying::check_statement(&said, &notary).is_err());
+    }
+}
+
 fn prose(bytes: &[u8]) {
     text(bytes, |said| {
         // Whatever is pointed at is there to be pointed at.
         for finding in claims::check(said, &[]) {
+            assert_ne!(&said[finding.span], "");
+        }
+        for finding in claims::check_draft(said, &[], &["S&P 500 Tracker", "Issuer 0193"]) {
             assert_ne!(&said[finding.span], "");
         }
         for amount in claims::amounts(said) {

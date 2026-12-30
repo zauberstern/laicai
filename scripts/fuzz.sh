@@ -19,7 +19,7 @@ corpus=extensions/fuzz/corpus/strangers
 mkdir -p "$corpus"
 readers=$(sed -n '/READERS: /,/^\];/p' crates/laicai-sim/tests/strangers/readers.rs | grep -cE '^ *\("')
 n=0
-for file in examples/*.json* examples/inbox/* examples/recheck/* \
+for file in examples/*.json* examples/inbox/* examples/iso20022/* examples/recheck/* \
             crates/laicai-flow/policies/default.cedar \
             crates/laicai-book/tests/golden/* crates/laicai-seal/tests/golden/*; do
   for ((reader = 0; reader < readers; reader++)); do
