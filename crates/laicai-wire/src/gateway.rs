@@ -177,6 +177,8 @@ pub struct Gateway {
     /// name: neither a new token, another client nor a restart makes it
     /// forget.
     told_outside: BTreeSet<String>,
+    /// What went to other vendors' servers in the last day.
+    sent: outside::Sent,
     now: u64,
     pin: Digest,
     journal: Vec<Command>,
@@ -394,6 +396,7 @@ impl Gateway {
             logged_files: BTreeSet::new(),
             unfit: None,
             told_outside: BTreeSet::new(),
+            sent: outside::Sent::default(),
             now: 0,
             pin,
             journal: Vec::new(),

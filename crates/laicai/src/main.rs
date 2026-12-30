@@ -116,6 +116,9 @@ usage:
   laicai sim [--seeds <n> | --seed <n>] [--ticks <n>]
   laicai attacks
   laicai load --target <address:port> --token <capability> [--connections <n>] [--seconds <n>] [--tool <name>]
+               [--per-second <n>]
+               how long answers take. With --per-second requests are due at that rate and measured from
+               when they were due, as they would be if nobody waited for anybody
   laicai verify-log <archive> --notary <hex public key>
   laicai read-log <archive> --notary <hex public key> [--agent <name>] [--cell <id>] [--tool <name>]
   laicai witness <archive> --notary <hex public key> --state <path>
@@ -835,6 +838,9 @@ fn load(args: &[String]) -> Result<(), String> {
         number(args, "--connections", 8)?.max(1),
         number(args, "--seconds", 5)?.max(1),
         tool,
+        flag(args, "--per-second")
+            .map(|_| number(args, "--per-second", 1).map(|n| n.max(1)))
+            .transpose()?,
     )
 }
 

@@ -102,6 +102,7 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                 "--connections",
                 "--seconds",
                 "--tool",
+                "--per-second",
             ],
             &[],
         ),

@@ -76,6 +76,12 @@ impl Gateway {
             {
                 self.told_outside.insert(agent.to_owned());
             }
+            if memchr::memmem::find(payload, br#""event":"sent""#).is_some()
+                && let Ok(event) = serde_json::from_slice::<Value>(payload)
+                && let Some(cell) = ours(&event, b"sent")
+            {
+                self.sent.recall(cell, &event);
+            }
             if memchr::memmem::find(payload, br#""event":"received""#).is_some()
                 && let Ok(event) = serde_json::from_slice::<Value>(payload)
                 && ours(&event, super::inbox::RECEIVED).is_some()

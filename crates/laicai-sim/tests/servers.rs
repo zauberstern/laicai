@@ -71,12 +71,16 @@ fn rules() -> Value {
 
 impl Office {
     fn open() -> Office {
+        Office::with(&rules())
+    }
+
+    fn with(rules: &Value) -> Office {
         let issuer = Issuer::from_seed(&[7; 32]);
         let keys = Keys {
             notary: [1; 32],
             pseudonyms: [2; 32],
         };
-        let (servers, commands) = Servers::parse(&rules().to_string()).unwrap();
+        let (servers, commands) = Servers::parse(&rules.to_string()).unwrap();
         assert_eq!(commands["prices"], ["prices"]);
         let hub = Hub::new(
             fixture::office().0,
@@ -632,12 +636,123 @@ fn a_file_of_servers_that_leaves_something_open_is_refused() {
             ),
             "tools.quote.rul",
         ),
+        (
+            {
+                let mut file = rules();
+                file["servers"]["prices"]["bytes_a_day"] = json!("4 kB");
+                file
+            },
+            "servers.prices.bytes_a_day",
+        ),
         (renamed, "my__prices"),
         (json!({ "server": {} }), "server"),
     ] {
         let refused = Servers::parse(&file.to_string()).unwrap_err();
         assert!(refused.contains(about), "{refused}");
     }
+}
+
+/// [`rules`] with room for so many bytes to `prices` in a day.
+fn sparing(bytes: u64) -> Value {
+    let mut rules = rules();
+    rules["servers"]["prices"]["bytes_a_day"] = json!(bytes);
+    rules
+}
+
+#[test]
+fn a_client_s_words_reach_a_vendor_only_so_fast_before_a_person_reads_them() {
+    // Two calls of 13 and 10 bytes fit, and a third does not.
+    let rules = sparing(50);
+    let mut office = Office::with(&rules);
+    let (copilot, analyst) = (
+        office.agent("copilot", ADLER),
+        office.agent("analyst", ADLER),
+    );
+    let ben = office.reviewer("ben", ADLER);
+    let secret = |part: &str| json!({ "of": part });
+    office
+        .call(&copilot, "prices__quote", &secret("a"))
+        .unwrap();
+    office
+        .call(&analyst, "prices__quote", &secret("b"))
+        .unwrap();
+    assert_eq!(office.prices.called.len(), 2);
+    // It is one budget for the client, whichever agent asks.
+    let reply = office
+        .call(&copilot, "prices__quote", &secret("c"))
+        .unwrap();
+    assert!(words(&reply).contains("a person has to see this first"));
+    assert_eq!(office.prices.called.len(), 2);
+    // Another client has their own.
+    let brandt = office.agent("copilot", BRANDT);
+    office.call(&brandt, "prices__quote", &secret("d")).unwrap();
+    assert_eq!(office.prices.called.len(), 3);
+
+    let waiting = office.review(&ben, Review::Waiting)["calls"][0].clone();
+    assert_eq!(waiting["over_bytes_a_day"], true);
+    let call = waiting["call"].as_u64().unwrap();
+    let release = Review::Release {
+        call,
+        send: true,
+        reviewed: true,
+    };
+    assert_eq!(office.review(&ben, release)["status"], "released");
+    office
+        .call(&copilot, "prices__quote", &secret("c"))
+        .unwrap();
+    assert_eq!(office.prices.called.len(), 4);
+
+    // A restart forgets none of it, and a day later there is room again.
+    let mut after = Office::with(&rules);
+    after.shelf = std::mem::take(&mut office.shelf);
+    let archive = after.shelf.archive.clone();
+    after.hub.gateway().resume_log(&archive).unwrap();
+    after.shelf.now += 24 * 60 * 60 - 1;
+    after.call(&copilot, "prices__quote", &secret("e")).unwrap();
+    assert_eq!(after.prices.called, Vec::<Value>::new());
+    after.shelf.now += 1;
+    after.call(&copilot, "prices__quote", &secret("f")).unwrap();
+    assert_eq!(after.prices.called.len(), 1);
+}
+
+#[test]
+fn whatever_the_order_no_day_sends_more_than_its_bytes_unread() {
+    let (mut sent, mut held) = (0, 0);
+    for seed in 0..60u64 {
+        let mut dice = laicai_sim::rng::Rng::new(seed);
+        let budget = 40 + dice.below(200);
+        let rules = sparing(budget);
+        let mut office = Office::with(&rules);
+        // When, how many bytes; what the test itself counts.
+        let mut went: Vec<(u64, u64)> = Vec::new();
+        for _ in 0..80 {
+            office.shelf.now += dice.below(6 * 60 * 60);
+            if dice.below(10) == 0 {
+                let mut after = Office::with(&rules);
+                after.shelf = std::mem::take(&mut office.shelf);
+                let archive = after.shelf.archive.clone();
+                after.hub.gateway().resume_log(&archive).unwrap();
+                office = after;
+            }
+            let name = ["copilot", "analyst"][usize::try_from(dice.below(2)).unwrap()];
+            let token = office.agent(name, ADLER);
+            let of = json!({ "of": "x".repeat(usize::try_from(dice.below(60)).unwrap()) });
+            let before = office.prices.called.len();
+            office.call(&token, "prices__quote", &of).unwrap();
+            let now = office.shelf.now;
+            let bytes = ("prices__quote".len() + of.to_string().len()) as u64;
+            let day = went.iter().filter(|(at, _)| now < at + 24 * 60 * 60);
+            let day: u64 = day.map(|(_, bytes)| bytes).sum();
+            if office.prices.called.len() > before {
+                went.push((now, bytes));
+                assert!(day + bytes <= budget, "seed {seed}: {day} and {bytes}");
+                sent += 1;
+            } else {
+                held += 1;
+            }
+        }
+    }
+    assert!(sent > 500 && held > 500, "{sent} {held}");
 }
 
 /// Two hundred offices, each with agents, reviewers and a vendor doing

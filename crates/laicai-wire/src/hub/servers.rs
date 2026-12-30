@@ -65,6 +65,9 @@ struct Server {
     clients: Who<CellId>,
     agents: Who<String>,
     tools: BTreeMap<String, (Digest, Rule)>,
+    /// How many bytes go there in a day for one client before a person has
+    /// to see the next call.
+    bytes_a_day: Option<u64>,
     /// The approved definitions it offered when last asked.
     offers: Vec<Value>,
     /// Counts the changes of `offers`. A call let go under one count is
@@ -94,6 +97,8 @@ struct Held {
     tool: String,
     question: String,
     arguments: Value,
+    /// Whether it waits only because so much was sent already.
+    over: bool,
     since: u64,
     fate: Fate,
 }
@@ -189,7 +194,7 @@ impl Servers {
                     "{at}: a server's name is up to 32 of a-z, 0-9 and `-`"
                 ));
             }
-            let keys = ["command", "clients", "agents", "tools"];
+            let keys = ["command", "clients", "agents", "tools", "bytes_a_day"];
             let server = object(server, &at, &keys)?;
             let command = list(server, "command", &at, |v| v.as_str().map(str::to_owned))?;
             if command.is_empty() {
@@ -212,12 +217,19 @@ impl Servers {
                 };
                 tools.insert(tool.clone(), (pin, rule));
             }
+            let bytes_a_day = match server.get("bytes_a_day") {
+                None => None,
+                Some(some) => Some(some.as_u64().ok_or(format!(
+                    "{at}.bytes_a_day: expected a whole number, not negative"
+                ))?),
+            };
             let server = Server {
                 clients: who(server, "clients", &at, |v| {
                     Some(CellId(u32::try_from(v.as_u64()?).ok()?))
                 })?,
                 agents: who(server, "agents", &at, |v| v.as_str().map(str::to_owned))?,
                 tools,
+                bytes_a_day,
                 offers: Vec::new(),
                 turn: 0,
                 strayed: BTreeMap::new(),
@@ -258,13 +270,26 @@ impl Servers {
             .range((cell, 0)..=(cell, u64::MAX))
             .filter(|(_, held)| held.fate == Fate::Waiting)
             .map(|((_, number), held)| {
-                json!({
+                let mut shown = json!({
                     "call": number, "asked_by": held.agent, "tool": held.tool,
                     "arguments": held.arguments, "since": held.since,
                     "lapses": held.since.saturating_add(LAPSE),
-                })
+                });
+                if held.over {
+                    shown["over_bytes_a_day"] = json!(true);
+                }
+                shown
             })
             .collect()
+    }
+
+    /// Whether this very call was put in front of a person, whatever they
+    /// said.
+    fn holds(&mut self, grant: &Grant, name: &str, question: &str, now: u64) -> bool {
+        self.lapse(now);
+        self.held
+            .range((grant.cell, 0)..=(grant.cell, u64::MAX))
+            .any(|(_, h)| h.agent == grant.agent && h.tool == name && h.question == question)
     }
 
     fn lapse(&mut self, now: u64) {
@@ -410,10 +435,21 @@ impl Hub {
         };
         let mut more = json!({});
         let mut released = None;
-        if rule == Rule::Review {
-            let (number, held) = self.released(&grant, name, &question, &arguments, now)?;
+        // The name of the tool says something as well, and no call is free.
+        let bytes = (name.len() + question.len()) as u64;
+        let budget = self.servers.known.get(&server).and_then(|s| s.bytes_a_day);
+        let over = budget.is_some_and(|budget| {
+            let sent = self.gateway.sent_outside(grant.cell, &server, now);
+            sent.saturating_add(bytes) > budget
+        });
+        if rule == Rule::Review || over || self.servers.holds(&grant, name, &question, now) {
+            let over = over && rule == Rule::Allow;
+            let asked = (name, question.as_str(), &arguments);
+            let (number, held) = self.released(&grant, asked, over, now)?;
             more["released"] = json!(number);
             released = Some((number, held));
+        } else if budget.is_some() {
+            self.gateway.count_outside(grant.cell, &server, now, bytes);
         }
         let number = self
             .gateway
@@ -438,9 +474,8 @@ impl Hub {
     fn released(
         &mut self,
         grant: &Grant,
-        name: &str,
-        question: &str,
-        arguments: &Value,
+        (name, question, arguments): (&str, &str, &Value),
+        over: bool,
         now: u64,
     ) -> Result<(u64, Held), String> {
         self.servers.lapse(now);
@@ -484,14 +519,20 @@ impl Hub {
                 Err(why)
             }
             None => {
+                let more = if over {
+                    json!({ "over_bytes_a_day": true })
+                } else {
+                    json!({})
+                };
                 let number = self
                     .gateway
-                    .note_outside("held", grant, name, question, json!({}));
+                    .note_outside("held", grant, name, question, more);
                 let held = Held {
                     agent: grant.agent.clone(),
                     tool: name.to_owned(),
                     question: question.to_owned(),
                     arguments: arguments.clone(),
+                    over,
                     since: now,
                     fate: Fate::Waiting,
                 };
