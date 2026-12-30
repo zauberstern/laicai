@@ -156,7 +156,7 @@ impl Market {
     }
 
     /// The trader whose account on `side` this is, if it is one.
-    fn trader(&self, side: Side, account: AccountId) -> Option<Trader> {
+    pub(crate) fn trader(&self, side: Side, account: AccountId) -> Option<Trader> {
         let trader = Trader(u64::try_from(account.0 & u128::from(u64::MAX)).ok()?);
         (trader.0 > 0 && self.account(side, trader) == account).then_some(trader)
     }
@@ -324,6 +324,12 @@ pub trait Books {
 
     /// Told that the next command gives up this order, which waits.
     fn gives_up(&mut self, _: &Order) {}
+
+    /// Applies a command that is the market's own, and that [`Books::covers`]
+    /// or [`Books::gives_up`] was just asked about, if at all.
+    fn settle(&mut self, command: &Command) -> Result<Reply, Self::Error> {
+        self.submit(command)
+    }
 }
 
 impl Books for Book {
@@ -554,7 +560,7 @@ impl Venue {
             self.chain(key, effective, &order, &plan, room)
         };
         let command = Command::CreateTransfers { now, transfers };
-        let reply = books.submit(&command)?;
+        let reply = books.settle(&command)?;
         if let Command::CreateTransfers { transfers, .. } = command {
             self.spare.transfers = transfers;
         }
@@ -617,7 +623,7 @@ impl Venue {
         let transfers = chain.transfers;
         let command = Command::CreateTransfers { now, transfers };
         books.gives_up(&order);
-        let reply = books.submit(&command)?;
+        let reply = books.settle(&command)?;
         if let Command::CreateTransfers { transfers, .. } = command {
             self.spare.transfers = transfers;
         }

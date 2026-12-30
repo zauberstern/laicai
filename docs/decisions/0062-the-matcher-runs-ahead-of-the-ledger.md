@@ -22,21 +22,25 @@ puts a new transfer's id into the index. A hash sends each id to a far corner of
 upwards, and a client its orders. Theirs go to the end of a list, and are looked
 for backwards from there. An id that comes out of turn goes to the index as
 before, and so do the first thousand of a book, and those of a client whose
-number shares a list with an earlier one's. There are 1,021 lists. This helps every book, on one thread too.
+number shares a list with an earlier one's. There are 1,021 lists. This helps
+every book, on one thread too.
 
 **The matcher runs ahead, with what is certain.** `Tandem` stands in for the
 books. A command that the ledger cannot refuse goes to the other thread, and
 the market takes the next order. For any other the books come home, and judge
 it before anything else happens. Certain means: the key is new, the trader
-covers the order without counting what may still come in, and no total comes
-near what can be counted.
+covers the order without counting what may still come in, no total comes
+near what can be counted, and nobody but the market writes the book. After
+any other command, a withdrawal say, the books stay at home until the round
+is over.
 
 **The ledger still judges everything.** Should it refuse something that was
 certain, `in_tandem` panics. So whoever calls it tells nobody an answer before
 it returns.
 
-A desk with more than a thread's share of a round gets the second thread,
-which is one of those the caller allowed.
+The longest desks of a round get a second thread each, out of those the caller
+allowed, if the round should end sooner that way. Two threads count as doing a
+desk in two thirds of the time.
 
 ## What it bought
 
@@ -71,18 +75,20 @@ the speed of `exchange-core`'s fastest set-up on futures, where it had 0.56.
 - A trader whose money is all in orders is asked after at home, and then that
   market goes no faster than on one thread.
 - `laicai market` does not use the second thread. It waits for the disk every
-  1,024 orders and reads and writes JSON, about 8 microseconds an order, so there
-  would be little to gain; we have not measured it. It is for whoever has the market in a program.
+  1,024 orders and reads and writes JSON, about 8 microseconds an order, so
+  there would be little to gain; we have not measured it. It is for whoever has
+  the market in a program.
 
 ## What holds it
 
 The one-thread market is the judge. Random histories of up to 6,000 orders, with
 traders from penniless to never short, go through both, and answers, book and
-waiting orders must be the same. Nine defects were planted. Seven were caught, and
-two tests were written for the others: a key from an earlier round, and totals
-too large to count. A reviewer who had not seen the work then ran 1.2 million
-more orders through both without a difference, and found four defects at the
-edges, which have tests now.
+waiting orders must be the same. Nine defects were planted. Seven were caught,
+and two tests were written for the others: a key from an earlier round, and
+totals too large to count. Two reviewers who had not seen the work then read
+it, and one ran 1.2 million more orders through both without a difference. They
+found eight defects at the edges, most of them where somebody else writes to
+the market's book. Each has a test now.
 
 ## What would change our minds
 

@@ -8,7 +8,8 @@
 //! Which thread did what leaves no trace.
 //!
 //! A desk with more than a thread's share of the round would hold up the
-//! rest. With [`piles`] it can have two threads ([`crate::tandem`]).
+//! rest. With [`piles`] it has two threads ([`crate::tandem`]) where that
+//! should end the round sooner.
 
 use std::cmp::Reverse;
 use std::sync::{Mutex, PoisonError};
@@ -91,8 +92,9 @@ where
 }
 
 /// A [`round`] in which `work` has all of a desk's asks at once, and answers
-/// each. A desk that has more than its share of the round is told that it may
-/// use a [second](Pile::second) thread, which is then one of `threads`.
+/// each. The longest desks are told that they may use a
+/// [second](Pile::second) thread, which is then one of `threads`, if the round
+/// should end sooner that way.
 ///
 /// # Panics
 ///
@@ -110,6 +112,24 @@ where
     R: Send,
 {
     deal(desks, asks, threads, LONG, desk_of, work)
+}
+
+/// About how long a round takes, in asks, if the first `seconds` of these desks
+/// have two threads each. Two do a desk in two thirds of the time, as measured
+/// on futures.
+fn takes(lengths: &[usize], threads: usize, seconds: usize) -> usize {
+    let mut busy = vec![0; threads.max(1) - seconds];
+    for (place, length) in lengths.iter().enumerate() {
+        let time = if place < seconds {
+            length * 2 / 3
+        } else {
+            *length
+        };
+        if let Some(first) = busy.iter_mut().min() {
+            *first += time;
+        }
+    }
+    busy.into_iter().max().unwrap_or(0)
 }
 
 /// `long` is how many asks a desk must have to be given a second thread.
@@ -147,13 +167,12 @@ where
     let mut left = sorted.as_slice();
     let mut start = 0;
     let mut piles = Vec::new();
-    let share = asks.len() / threads.max(1);
     for (desk, end) in desks.iter_mut().zip(ends) {
         let (pile, rest) = left.split_at(end - start);
         (left, start) = (rest, end);
         if !pile.is_empty() {
             let places = pile;
-            let second = threads > 1 && places.len() >= long && places.len() > share;
+            let second = false;
             piles.push((
                 desk,
                 Pile {
@@ -165,10 +184,13 @@ where
         }
     }
     piles.sort_by_key(|(_, pile)| Reverse(pile.places.len()));
-    let mut seconds = 0;
-    for (_, pile) in &mut piles {
-        pile.second = pile.second && seconds < threads / 2;
-        seconds += usize::from(pile.second);
+    let lengths: Vec<_> = piles.iter().map(|(_, pile)| pile.places.len()).collect();
+    let most = lengths.iter().take_while(|length| **length >= long).count();
+    let seconds = (0..=most.min(threads / 2))
+        .min_by_key(|seconds| takes(&lengths, threads, *seconds))
+        .unwrap_or(0);
+    for (_, pile) in &mut piles[..seconds] {
+        pile.second = true;
     }
 
     let helpers = (threads - seconds).min(piles.len()).saturating_sub(1);

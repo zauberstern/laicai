@@ -11,7 +11,8 @@
 //!
 //! - its key was in no order before the books left, and has not come since;
 //! - its trader covers it, counting what goes out and nothing that comes in;
-//! - no total of any account can come near what the books can count.
+//! - no total of any account can come near what the books can count;
+//! - nobody but the market writes these books.
 //!
 //! The ledger judges those too. Should it refuse one, this file is wrong,
 //! and [`in_tandem`] panics. So nobody outside is to hear an answer before
@@ -83,18 +84,11 @@ pub struct Tandem<'b, B> {
     standings: Numbered<Standing>,
     /// How much may still move before a total could be too large.
     countable: u128,
-    next: Next,
-}
-
-/// What is known of the command to come.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Next {
-    /// Nothing: it is not the market's.
-    Unknown,
-    /// It is an order that the ledger may refuse.
-    Doubtful,
-    /// The ledger is certain to take it.
-    Certain,
+    /// Whether the ledger is certain to take the market's next command.
+    certain: bool,
+    /// Whether the books are as a market leaves them. Once they are not,
+    /// nothing is certain any more.
+    ours: bool,
 }
 
 impl<B> std::fmt::Debug for Tandem<'_, B> {
@@ -121,6 +115,7 @@ where
     B: Books<Error = Infallible> + Send,
 {
     let book = books.book();
+    let ours = laid_out(book, market);
     let most = book.accounts().map(highest_total).max().unwrap_or(0);
     // What waits in escrow may move besides what is still to come.
     let countable = i128::MAX
@@ -157,7 +152,8 @@ where
             clock,
             standings,
             countable,
-            next: Next::Unknown,
+            certain: false,
+            ours,
         };
         let done = work(&mut tandem);
         drop(tandem);
@@ -210,6 +206,31 @@ fn keep<'b, B: Books<Error = Infallible>>(
         // Nobody listens once the last has been sent.
         let _ = done.send(back);
     }
+}
+
+/// Whether both sides can be paid: escrow has its accounts, and so has every
+/// trader. A trader of another market in the same book has none here.
+fn laid_out(book: &Book, market: &Market) -> bool {
+    let there = |side: Side, id| {
+        book.account(id).is_some_and(|account| {
+            account.ledger == market.ledger(side)
+                && account.cell == market.cell
+                && !account.flags.credits_must_not_exceed_debits
+        })
+    };
+    let sides = [Side::Buy, Side::Sell];
+    let paid = |trader| {
+        let mut sides = sides.into_iter();
+        sides.all(|side| there(side, market.account(side, trader)))
+    };
+    let trader = |account: &Account| {
+        let mut sides = sides.into_iter();
+        sides.find_map(|side| market.trader(side, account.id))
+    };
+    sides
+        .into_iter()
+        .all(|side| there(side, market.escrow(side)))
+        && book.accounts().filter_map(trader).all(paid)
 }
 
 fn highest_total(account: &Account) -> u128 {
@@ -290,8 +311,8 @@ impl<B: Books<Error = Infallible>> Books for Tandem<'_, B> {
     }
 
     fn used(&mut self, trader: Trader, key: u64) -> Option<u64> {
-        self.next = Next::Doubtful;
-        if let Some(standing) = self.standings.get_mut(&trader.0)
+        if self.ours
+            && let Some(standing) = self.standings.get_mut(&trader.0)
             && standing.fresh
             && standing.highest.is_none_or(|highest| key > highest)
         {
@@ -310,12 +331,14 @@ impl<B: Books<Error = Infallible>> Books for Tandem<'_, B> {
         let countable = self.countable.checked_sub(moves);
         self.countable = countable.unwrap_or(0);
         let known = self.standings.get_mut(&party);
-        if countable.is_some()
+        self.certain = false;
+        if self.ours
+            && countable.is_some()
             && let Some(free) = known.map(|known| &mut known.free[which(side)])
             && let Some(left) = free.checked_sub(wanted)
         {
             *free = left;
-            self.next = Next::Certain;
+            self.certain = true;
             return true;
         }
         let book = self.book();
@@ -331,23 +354,23 @@ impl<B: Books<Error = Infallible>> Books for Tandem<'_, B> {
     }
 
     fn gives_up(&mut self, order: &Order) {
-        self.next = Next::Certain;
+        self.certain = self.ours;
         if let Some(standing) = self.standings.get_mut(&order.party) {
             let free = &mut standing.free[which(order.side)];
             *free = free.saturating_add(amount(order.side, order.price, order.quantity));
         }
     }
 
+    /// A command that is not the market's, and may do anything.
     fn submit(&mut self, command: &Command) -> Result<Reply, Infallible> {
-        let next = std::mem::replace(&mut self.next, Next::Unknown);
-        if next == Next::Unknown {
-            // It may do anything, so from here on nothing is certain.
-            self.standings.clear();
-        }
+        (self.ours, self.certain) = (false, false);
+        self.settle(command)
+    }
+
+    fn settle(&mut self, command: &Command) -> Result<Reply, Infallible> {
+        let certain = std::mem::take(&mut self.certain);
         let ahead = match command {
-            Command::CreateTransfers { now, transfers }
-                if next == Next::Certain && self.stay == 0 =>
-            {
+            Command::CreateTransfers { now, transfers } if certain && self.stay == 0 => {
                 let end = now.checked_add(transfers.len() as u64);
                 end.map(|end| (*now, transfers, end))
             }

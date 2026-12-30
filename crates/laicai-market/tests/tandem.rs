@@ -1,6 +1,6 @@
 //! One instrument on two threads is the market it is on one.
 
-use laicai_book::{Book, Command, Reply, Transfer, TransferError};
+use laicai_book::{Account, Book, Command, Reply, Transfer, TransferError, code};
 use laicai_core::{CellId, Currency, InstrumentId, TransferId};
 use laicai_market::tandem::in_tandem;
 use laicai_market::{
@@ -295,11 +295,13 @@ fn a_clock_at_its_end_is_refused_as_it_is_on_one_thread() {
     assert_eq!(book.digest(), plain.digest());
 }
 
-#[test]
-fn a_command_that_is_no_order_is_judged_before_the_next() {
-    // The first trader takes all of their cash out, twice, and then buys.
-    let out = |id, now| Command::CreateTransfers {
-        now,
+/// What the books say when somebody takes all of a trader's cash out.
+fn withdraw<B: Books>(books: &mut B, id: u128) -> Vec<(usize, TransferError)>
+where
+    B::Error: std::fmt::Debug,
+{
+    let command = Command::CreateTransfers {
+        now: books.time(),
         transfers: vec![Transfer::new(
             TransferId(id),
             MARKET.account(Side::Buy, Trader(1)),
@@ -309,23 +311,100 @@ fn a_command_that_is_no_order_is_judged_before_the_next() {
             DAY,
         )],
     };
-    let buys = Place {
+    books.submit(&command).unwrap().transfer_errors
+}
+
+/// A bid by the first trader.
+fn bid(key: u64, quantity: u64) -> Place {
+    Place {
         trader: Trader(1),
-        key: 9,
+        key,
         side: Side::Buy,
         price: 90,
-        quantity: 1,
+        quantity,
         kind: Kind::Limit,
-    };
+    }
+}
+
+#[test]
+fn a_command_that_is_no_order_is_judged_before_the_next() {
+    // In front of it: nothing, an order that is none, and a key used before.
+    for before in [None, Some(bid(8, 0)), Some(bid(1, 1))] {
+        let (mut book, mut venue) = open(100_090, 1_000);
+        let Ok(first) = venue.place(&mut book, 0, DAY, &bid(1, 1));
+        assert!(first.is_ok());
+        let coming = [1, 8, 9].map(|key| (Trader(1), key)).into_iter();
+        in_tandem(&mut book, &MARKET, coming, |books| {
+            if let Some(refused) = before {
+                let Ok(answer) = venue.place(books, 0, DAY, &refused);
+                assert!(answer.is_err());
+            }
+            assert_eq!(withdraw(books, 7), []);
+            assert_eq!(withdraw(books, 8), [(0, TransferError::ExceedsCredits)]);
+            let Ok(answer) = venue.place(books, 0, DAY, &bid(9, 1));
+            assert_eq!(answer, Err(Refusal::NotEnough));
+        });
+    }
+}
+
+#[test]
+fn an_order_that_somebody_else_gave_up_is_not_cancelled() {
     let (mut book, mut venue) = open(100_000, 1_000);
-    in_tandem(&mut book, &MARKET, [(Trader(1), 9)].into_iter(), |books| {
-        let now = Books::book(books).clock();
-        let Ok(first) = books.submit(&out(7, now));
-        assert_eq!(first, Reply::default());
-        let Ok(second) = books.submit(&out(8, now + 1));
-        assert_eq!(second.transfer_errors, [(0, TransferError::ExceedsCredits)]);
-        let answer = venue.place(books, 0, DAY, &buys);
-        assert_eq!(answer, Ok(Err(Refusal::NotEnough)));
+    let Ok(waits) = venue.place(&mut book, 0, DAY, &bid(1, 1));
+    let number = waits.unwrap().number;
+    let reserved = book.transfer(TransferId(1 << 64 | 1)).unwrap();
+    let mut void = Transfer {
+        id: TransferId(7),
+        pending_id: Some(reserved.id),
+        ..reserved
+    };
+    (void.flags.pending, void.flags.void_pending) = (false, true);
+    in_tandem(&mut book, &MARKET, std::iter::empty(), |books| {
+        let now = books.time();
+        let transfers = vec![void];
+        let Ok(reply) = books.submit(&Command::CreateTransfers { now, transfers });
+        assert_eq!(reply, Reply::default());
+        let Ok(answer) = venue.cancel(books, 0, DAY, Trader(1), number);
+        let gone = TransferError::PendingTransferAlreadyVoided;
+        assert_eq!(answer, Err(Refusal::Book(gone)));
+    });
+}
+
+#[test]
+fn a_trader_with_nowhere_to_put_units_is_refused_them() {
+    let (mut book, mut venue) = open(100_000, 1_000);
+    let cash = MARKET.account(Side::Buy, Trader(9));
+    let ledger = MARKET.ledger(Side::Buy);
+    let account = Account::new(cash, MARKET.cell, ledger, code::CASH).non_negative();
+    let from = MARKET.outside(Side::Buy);
+    let pay = Transfer::new(TransferId(7), from, cash, 1_000, ledger, DAY);
+    let commands = [
+        Command::CreateAccounts {
+            now: book.clock(),
+            accounts: vec![account],
+        },
+        Command::CreateTransfers {
+            now: book.clock() + 1,
+            transfers: vec![pay],
+        },
+    ];
+    for command in commands {
+        assert_eq!(book.execute(&command), Reply::default());
+    }
+    let offer = Place {
+        side: Side::Sell,
+        ..bid(1, 1)
+    };
+    let Ok(answer) = venue.place(&mut book, 0, DAY, &offer);
+    assert!(answer.is_ok());
+    let buys = Place {
+        trader: Trader(9),
+        ..bid(1, 1)
+    };
+    in_tandem(&mut book, &MARKET, [(Trader(9), 1)].into_iter(), |books| {
+        let Ok(answer) = venue.place(books, 0, DAY, &buys);
+        let nowhere = TransferError::CreditAccountNotFound;
+        assert_eq!(answer, Err(Refusal::Book(nowhere)));
     });
 }
 
