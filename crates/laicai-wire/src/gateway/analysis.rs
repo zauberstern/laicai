@@ -519,7 +519,7 @@ fn day(v: &Valuation) -> Day {
 
 /// Days from 1 March of year 0 to the date `yyyymmdd`, in the proleptic
 /// Gregorian calendar. Only differences are used.
-pub(super) fn day_number(yyyymmdd: u32) -> u32 {
+pub fn day_number(yyyymmdd: u32) -> u32 {
     let (y, m, d) = (yyyymmdd / 10_000, yyyymmdd / 100 % 100, yyyymmdd % 100);
     // Count years from March, so the leap day is the last day of the year.
     let (y, m) = if m < 3 {

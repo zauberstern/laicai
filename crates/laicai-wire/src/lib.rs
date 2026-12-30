@@ -13,6 +13,7 @@
 //! - [`restart`]: the books and the log, held to each other after a crash.
 //! - [`past`]: an earlier statement read back, an earlier answer recomputed.
 //! - [`payments`]: a file of payments, and the shapes each one completes.
+//! - [`pairing`]: a statement's lines matched to a book's, and what is left.
 //! - [`rpc`]: JSON-RPC framing, bounded.
 //! - [`proxy`]: the same log and scrubber in front of another vendor's server.
 //! - [`netting`]: debts cancelled around loops, and the record of who said so.
@@ -29,6 +30,7 @@ pub mod iban;
 pub mod metrics;
 pub mod netting;
 pub mod office;
+pub mod pairing;
 pub mod past;
 pub mod payments;
 pub mod prices;
@@ -40,7 +42,11 @@ pub mod tools;
 pub mod wait;
 pub mod world;
 
-pub use gateway::{Filed, Gateway, Keys, Priced, Received, Refusal, Session, Taken, verify_result};
+pub use laicai_lens::fund;
+
+pub use gateway::{
+    Filed, Gateway, Keys, Priced, Received, Refusal, Session, Taken, day_number, verify_result,
+};
 pub use hub::Hub;
 pub use metrics::Metrics;
 pub use rpc::{Host, Logins, Standing};

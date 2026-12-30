@@ -1,0 +1,10 @@
+time,from,to,currency,amount
+1000,Aunt,Nephew,EUR,400000
+2000,Swindle,Mule One,EUR,300000
+2600,Swindle,Mule Two,EUR,250000
+4000,Mule One,Nephew,EUR,290000
+5000,Mule Two,Kiosk,EUR,245000
+5200,Customer,Kiosk,EUR,60000
+9000,Kiosk,Nephew,EUR,200000
+9500,Nephew,Landlord,EUR,500000
+9900,Nephew,Exchange,EUR,300000

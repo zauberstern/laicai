@@ -31,6 +31,7 @@ use crate::tools;
 use crate::world::World;
 
 mod analysis;
+pub use analysis::day_number;
 mod custody;
 mod daily;
 mod evidence;

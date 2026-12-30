@@ -377,6 +377,11 @@ impl<'a> Fields<'a> {
             .ok_or_else(|| format!("{} has no `{key}`", self.what))
     }
 
+    /// A field that may be left out.
+    pub(crate) fn maybe(&mut self, key: &str) -> Option<Value> {
+        self.left.shift_remove(key)
+    }
+
     pub(crate) fn number(&mut self, key: &str) -> Read<u64> {
         let what = self.what;
         let wrong = || format!("`{key}` of {what} must be a whole number, not negative");

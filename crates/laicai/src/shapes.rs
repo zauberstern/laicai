@@ -9,14 +9,13 @@
 //! shape. `--figures` prints a row of whole numbers for every payment
 //! instead, for whoever trains a model on them.
 
-use std::fs::File;
-use std::io::{self, BufRead, BufReader, BufWriter, Read as _, Write};
+use std::io::{self, BufWriter, Write};
 use std::time::Instant;
 
-use laicai_wire::payments::{COLUMNS, LONGEST, Names, Payment, Rules, Seen, Shape, Shapes};
+use laicai_wire::payments::{LONGEST, Names, Payment, Rules, Seen, Shape, Shapes};
 use serde_json::{Map, Value, json};
 
-use crate::{flag, number};
+use crate::{feed, flag, number};
 
 /// The columns `--figures` prints after the line: loops by their number of
 /// payments; spreads, the accounts the widest goes through and those of all
@@ -46,14 +45,15 @@ const SIDE: [&str; 6] = [
     "_last_ago",
 ];
 
-/// The most bytes a line has.
-const LONGEST_LINE: u64 = 1 << 12;
-
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let size = |name, default| {
         number(args, name, default)
             .and_then(|n| usize::try_from(n).map_err(|_| format!("{name} is too large")))
     };
+    if let Some(path) = flag(args, "--pattern") {
+        let steps = size("--steps", 20_000)?;
+        return crate::pattern::run(path, flag(args, "--payments"), steps);
+    }
     let within = number(args, "--within", 86_400)?;
     let rules = Rules {
         within,
@@ -67,50 +67,14 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if rules.spread_within > rules.within {
         return Err("--spread-within is no more than --within".into());
     }
-    let mut input: Box<dyn BufRead> = match flag(args, "--payments") {
-        Some(path) => Box::new(BufReader::new(
-            File::open(path).map_err(|e| format!("{path}: {e}"))?,
-        )),
-        None => Box::new(io::stdin().lock()),
-    };
-    let mut lines = (1..).map_while(|at| line(&mut input, at).transpose());
-    let first = lines.next().transpose()?.map(|(_, line)| line);
-    let first = first.unwrap_or_default();
-    if first.trim_start_matches('\u{feff}').trim_end() != COLUMNS {
-        return Err(format!("the first line has to be `{COLUMNS}`"));
-    }
     let mut names = Names::default();
-    let payments = lines
-        .filter(|line| line.as_ref().map_or(true, |(_, l)| !l.trim().is_empty()))
-        .map(|line| {
-            let (at, line) = line?;
-            let payment = names.read(&line);
-            payment
-                .map(|payment| (at, payment))
-                .map_err(|e| format!("line {at}: {e}"))
-        });
+    let payments = feed::payments(flag(args, "--payments"), &mut names)?;
     let shapes = Shapes::new(rules);
     match flag(args, "--timed") {
         Some(_) => timed(shapes, payments, size("--timed", 0)?),
         None if args.iter().any(|a| a == "--figures") => figures(shapes, payments),
         None => print(shapes, payments),
     }
-}
-
-/// The line `at` of `input`, or nothing at its end.
-fn line(input: &mut dyn BufRead, at: usize) -> Result<Option<(usize, String)>, String> {
-    let mut line = Vec::new();
-    let mut some = input.take(LONGEST_LINE);
-    some.read_until(b'\n', &mut line)
-        .map_err(|e| format!("line {at}: {e}"))?;
-    if line.is_empty() {
-        return Ok(None);
-    }
-    if !line.ends_with(b"\n") && some.limit() == 0 {
-        return Err(format!("line {at}: too long for a payment"));
-    }
-    let line = String::from_utf8(line).map_err(|_| format!("line {at}: not UTF-8"))?;
-    Ok(Some((at, line)))
 }
 
 type Read = Result<(usize, Payment), String>;

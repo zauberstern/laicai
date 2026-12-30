@@ -161,18 +161,32 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                 &["--book"],
             )
         },
-        "shapes" => takes(
-            0,
-            &[
-                "--payments",
-                "--within",
-                "--spread-within",
-                "--longest-loop",
-                "--steps",
-                "--timed",
+        "shapes" => Takes {
+            apart: &[
+                ("--pattern", "--figures"),
+                ("--pattern", "--timed"),
+                ("--within", "--pattern"),
+                ("--spread-within", "--pattern"),
+                ("--longest-loop", "--pattern"),
             ],
-            &["--figures"],
-        ),
+            ..takes(
+                0,
+                &[
+                    "--payments",
+                    "--pattern",
+                    "--within",
+                    "--spread-within",
+                    "--longest-loop",
+                    "--steps",
+                    "--timed",
+                ],
+                &["--figures"],
+            )
+        },
+        "trace" => takes(0, &["--from", "--to", "--payments", "--opening"], &[]),
+        "groups" => takes(0, &["--payments", "--least", "--apart"], &[]),
+        "pair" => takes(0, &["--statement", "--book", "--days"], &[]),
+        "fund" => takes(1, &[], &[]),
         "net" => Takes {
             needs: &[
                 ("--party", &["--look"]),

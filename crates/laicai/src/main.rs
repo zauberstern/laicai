@@ -23,6 +23,10 @@
 //! laicai gym serve --day <file>    let agents train among a recorded day's orders
 //! laicai proxy --pins <file> -- <server>   stand in front of another MCP server
 //! laicai shapes --payments <file>   the loops, spreads and gatherings payments complete
+//! laicai trace --from <account>      how much of the money can have come from there
+//! laicai groups --payments <file>   accounts that keep each other busy, and go-betweens
+//! laicai pair --statement <file> --book <file>   which line is which
+//! laicai fund <file>                which account pays which bill, for the least cost
 //! laicai net --circle <file>        cancel debts that run in loops
 //! laicai lag --tape <file>          whether a slow market could have been caught
 //! laicai replay --tape <file>       what a strategy's account would have come to
@@ -56,8 +60,11 @@ mod agree;
 mod balance;
 mod child;
 mod demo;
+mod feed;
 mod flags;
 mod follow;
+mod fund;
+mod groups;
 mod gym;
 mod inbox;
 mod lag;
@@ -65,7 +72,9 @@ mod listen;
 mod load;
 mod market;
 mod net;
+mod pair;
 mod past;
+mod pattern;
 mod proxy;
 mod read;
 mod recheck;
@@ -74,6 +83,7 @@ mod revoked;
 mod servers;
 mod shapes;
 mod sso;
+mod trace;
 mod watched;
 
 const USAGE: &str = "\
@@ -134,6 +144,20 @@ usage:
   laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
                [--steps <n>] [--figures | --timed <n>]
                which loops, spreads and gatherings each payment completes among those before it
+  laicai shapes --pattern <file> [--payments <file>] [--steps <n>]
+               which figures of payments the office drew itself each one completes
+  laicai trace --from <account>,... [--to <account>] [--payments <file>] [--opening <file>]
+               the least and the most of what one account received that can have come from others,
+               with what proves it; without --to, everybody their money can have reached
+  laicai groups [--payments <file>] [--least <n>] [--apart <n>]
+               accounts that each deal with so many others of their group, and those without
+               which two sides of at least so many accounts have nothing between them
+  laicai pair --statement <file> --book <file> [--days <n>]
+               which line of a bank's statement is which of a book, one or several, and which
+               pairs could as well have been others
+  laicai fund <file>
+               which account pays which bill and what has to be moved first, for the least cost;
+               or which bills cannot all be paid, and by how much
   laicai lag --tape <file> [--tape <file> ...] [--after <ms>,<ms>,...] [--move <basis points>]
                [--round <seconds>] [--most <shares>] [--taker-fee <millionths>] [--reverts <millionths>] [--json]
                whether orders matched so long after each move of one market would have caught
@@ -212,6 +236,10 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("gym") => gym::run(&args[1..]),
         Some("market") => market::run(&args[1..]),
         Some("shapes") => shapes::run(&args[1..]),
+        Some("trace") => trace::run(&args[1..]),
+        Some("groups") => groups::run(&args[1..]),
+        Some("pair") => pair::run(&args[1..]),
+        Some("fund") => fund::run(&args[1..]),
         Some("net") => net::run(&args[1..]),
         Some("lag") => lag::run(&args[1..]),
         Some("replay") => replay::run(&args[1..]),
