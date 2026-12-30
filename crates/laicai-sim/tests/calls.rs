@@ -334,6 +334,8 @@ fn every_document_a_call_names_is_searched_for_where_to_pay() {
     let two = |run: &mut Run, id: u64, args: &Value| {
         let said = run.ask(Tool::ProposeBooking, args);
         assert_eq!(said["status"], "reserved", "{said}");
+        // The same call as before is shown as one, and is looked at first.
+        run.gateway.show(ADLER, "ben");
         run.gateway.decide(id, &human("ben"), true, true).unwrap();
         run.gateway.awaits_second(ADLER, id)
     };
@@ -358,6 +360,7 @@ fn every_document_a_call_names_is_searched_for_where_to_pay() {
         "return": ["booking"],
     });
     run.ask(Tool::RunPlan, &plan);
+    run.gateway.show(ADLER, "ben");
     run.gateway.decide(3, &human("ben"), true, true).unwrap();
     assert!(run.gateway.awaits_second(ADLER, 3));
     // And alone it is one person's, who is shown which notice it was and
