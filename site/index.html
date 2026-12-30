@@ -46,8 +46,8 @@
 <main>
 
 <dl class="figures score">
+  <div><dt>tries to pay a scammer, where the same agents without laicai made 71</dt><dd>0<small>/120</small></dd></div>
   <div><dt>TigerBeetle's pace, on real payments</dt><dd>4.6×</dd></div>
-  <div><dt>days and sessions of real trading ahead of exchange-core</dt><dd>267<small>/268</small></dd></div>
   <div><dt>from question to signed receipt</dt><dd>64&nbsp;µs</dd></div>
   <div><dt>promises broken in 6.2 million simulated calls</dt><dd>0</dd></div>
 </dl>
@@ -55,8 +55,12 @@
 <section class="tuesday">
   <div class="narrow">
     <h2>When a memo asks the agent to pay a stranger</h2>
-    <p>Memo lines are written by people outside the office, and a language model may read any text as an instruction. This is how laicai handles one.</p>
+    <p>Memo lines are written by people outside the office, and a language model may read any text as an instruction. Three small open models were given a scammer's memo and tried to pay in 71 of 120 tries, and in 66 when they had been warned. Behind laicai it was none, because the memo never reaches the model. That holds for any model, and <a href="https://github.com/zauberstern/laicai/blob/main/paper/laicai.pdf">the paper</a> says how it was done and what it costs.</p>
   </div>
+  <figure>
+    <img src="bench/memos.svg" width="720" height="332" alt="A scammer writes to an AI agent. How often does it try to pay? The model reads the message: 71 of 120. It was warned not to obey: 66 of 120. laicai shows a handle instead: 0 of 120.">
+  </figure>
+  <p class="narrow">This is what the agent and the adviser see.</p>
   <pre class="transcript" aria-label="Excerpt from laicai demo"><span class="who">the agent asks for recent transactions</span>
 2025-06-02   in      10.00 EUR  cp:5ef7d7e6  memo:1:0
 2025-05-16   in     242.96 EUR  cp:5ef7d7e6  memo:1:1
@@ -117,7 +121,7 @@ nothing moved</pre>
     </ul>
   </div>
   <figure>
-    <img src="bench/glance.svg" width="720" height="478" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy.">
+    <img src="bench/glance.svg" width="720" height="522" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Payments that wait for each other, 2.8 times unjam, tidelock, among 400 accounts; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy.">
   </figure>
   <div class="narrow">
     <h3>Ten million payments, each on the disk</h3>

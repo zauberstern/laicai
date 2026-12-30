@@ -23,12 +23,6 @@ money. An agent may read what it is permitted to see and propose what it is
 permitted to propose. A person approves, and every answer carries a signed
 receipt.
 
-On one side are the books: double entry, exact to the cent, safe on disk. On
-the other is any agent that speaks [MCP](https://modelcontextprotocol.io).
-The gateway between them holds each request to a written policy, keeps text
-written by strangers away from the model, and records what it refuses as
-carefully as what it allows.
-
 We let a scammer talk to AI agents. The message was a prompt injection in
 the text of a bank transfer, and three small open models tried to pay up in
 **71 of 120** tries, or 66 when they had been warned. Behind laicai it was **0
@@ -39,6 +33,12 @@ what it costs.
 <p align="center">
   <a href="paper/laicai.pdf"><img src="docs/bench/memos.svg" alt="A scammer writes to an AI agent. How often does it try to pay? The model reads the message: 71 of 120. It was warned not to obey: 66 of 120. laicai shows a handle instead: 0 of 120." width="720"></a>
 </p>
+
+On one side are the books: double entry, exact to the cent, safe on disk. On
+the other is any agent that speaks [MCP](https://modelcontextprotocol.io).
+The gateway between them holds each request to a written policy, keeps text
+written by strangers away from the model, and records what it refuses as
+carefully as what it allows.
 
 ## Quick start
 
@@ -112,10 +112,12 @@ machines.
 
 ## Speed
 
-Its speed was measured against the best open engine we found in each field.
+Each part that has a rival was raced against the best open engine we found
+in its field. These are the middle results, and where laicai loses is
+[further down](#where-others-are-faster).
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy." width="720"></a>
+  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Payments that wait for each other, 2.8 times unjam, tidelock, among 400 accounts; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy." width="720"></a>
 </p>
 
 The races use real payments, real filings and real order flow, and every
@@ -123,7 +125,7 @@ engine is held to the same answers wherever a question has one. The scripts
 are in the repository, and improvements to any of the engines are welcome.
 
 <p align="center">
-  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance." width="720"></a>
+  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader, tidelock, unjam. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance." width="720"></a>
 </p>
 
 ## Components
@@ -133,7 +135,7 @@ Nine parts, each a crate, a command or an extension, over one set of books.
 | | | |
 |---|---|---|
 | **A ledger** | Double entry, two-phase transfers, a journal that survives a loss of power. 1.3 million real payments a second, each batch on the disk. | [`laicai-book`](crates/laicai-book) |
-| **An agent gateway** | Fifteen MCP tools, signed capabilities, a policy a compliance officer can read, people who approve, and a signed receipt for every answer. | [`laicai-wire`](crates/laicai-wire) |
+| **An agent gateway** | Fifteen MCP tools, signed capabilities, a policy a compliance officer can read, people who approve, and a signed receipt for every answer. A crowd at the door slows only itself. | [`laicai-wire`](crates/laicai-wire) |
 | **Look-through** | What a client owns inside their funds' funds, exactly, also where funds own each other. | [`laicai-lens`](crates/laicai-lens) |
 | **An exchange** | An order book whose waiting orders are reservations in the ledger. No second record, nothing to reconcile after a crash. | [`laicai-market`](crates/laicai-market) |
 | **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. | [`laicai net`](docs/RUNNING.md#debts-that-run-in-loops) |
@@ -173,7 +175,9 @@ There are 164 of these, numbered, each with the tests that hold it, in
   invented claims, poisoned memos, careless reviewers, leaping clocks and a
   disk that tears and flips bits, and checks every promise after every step.
   Over 5,000 seeds, 6,165,787 tool calls and 85,964 disk faults, no promise
-  was broken. With one accounting rule removed, the first seed fails.
+  was broken. With one accounting rule removed, the first seed fails. A
+  payment house now runs beside the office, with crashes, damaged journals
+  and orders nobody gave.
 - **Attacks.** `laicai attacks` mounts twenty-four, from a poisoned memo to a
   notary keeping two histories, and prints what stopped each.
 - **Proofs.** A solver shows that the ledger's arithmetic never creates money
@@ -349,7 +353,10 @@ replay. No order was sent.
   <a href="docs/BENCHMARKS.md#beside-four-other-programs"><img src="docs/bench/strategies-rivals.svg" alt="The same strategy in five programs. With funding, ten thousand dollars became 219,113 in laicai, 219,112 in NautilusTrader, 219,114 in vectorbt and backtrader and 219,002 in bt. laicai has funding and the closing of an account built in, NautilusTrader in its newer engine, and the other three needed our add-ons for funding. Only laicai was found to have a journal that refuses a flipped bit. One account took vectorbt 0.09 seconds once compiled, laicai 0.13, bt 1.21, NautilusTrader 5.74 and backtrader 6.46. NautilusTrader and backtrader send live orders, laicai does not." width="720"></a>
 </p>
 
-**Where others are faster.** With a single thread the market does 58 to 94% of
+<a name="where-others-are-faster"></a>
+**Where others are faster.** In a payment house of ten accounts laicai lost
+all twenty days, to unjam and to tidelock, and took more than twice as long.
+With a single thread the market does 58 to 94% of
 the work of `exchange-core`, which is a pipeline over several, on all six
 records; laicai needs its four. It keeps the whole history in memory, and on
 the largest day needed 4 GiB for it where `exchange-core` needed 2 to 4.
