@@ -215,6 +215,11 @@ impl Segment {
         }
     }
 
+    /// As [`Turns::highest_under`].
+    pub(crate) fn highest_under(&self, upper: u64) -> Option<u64> {
+        self.turns.highest_under(upper)
+    }
+
     /// Enters a transfer that is not in it. `parties` are the rows of its
     /// accounts, or twice that of the reservation it ends; `before` is what
     /// [`Row::more`] says of a movement.

@@ -163,11 +163,22 @@ impl Book {
         command: &Command,
         found: BTreeMap<TransferId, Settled>,
     ) -> Reply {
-        // Nearly always there is nothing to hand in, or to clear after.
-        if !found.is_empty() {
-            self.found = found;
+        // Nearly always. The reply is then written where the caller has it:
+        // to copy one that was just written, the processor waits until all it
+        // wrote before has reached the cache.
+        if found.is_empty() {
+            return self.obey(command);
         }
-        let reply = match command {
+        self.found = found;
+        let reply = self.obey(command);
+        // They were for this command. Left here, they would pass for being
+        // in memory when the next one is looked up.
+        self.found.clear();
+        reply
+    }
+
+    fn obey(&mut self, command: &Command) -> Reply {
+        match command {
             Command::CreateAccounts { now, accounts } => self.create_accounts(*now, accounts),
             Command::CreateTransfers { now, transfers } => self.create_transfers(*now, transfers),
             Command::Expire { now } => {
@@ -177,13 +188,7 @@ impl Book {
                     ..Reply::default()
                 }
             }
-        };
-        // They were for this command. Left here, they would pass for being
-        // in memory when the next one is looked up.
-        if !self.found.is_empty() {
-            self.found.clear();
         }
-        reply
     }
 
     fn create_accounts(&mut self, now: u64, accounts: &[Account]) -> Reply {
@@ -771,6 +776,13 @@ impl Book {
     /// Looks up a transfer.
     pub fn transfer(&self, id: TransferId) -> Option<Transfer> {
         self.standing(id).map(|s| s.transfer)
+    }
+
+    /// The highest that the lower half of an id with this upper half can be,
+    /// of all transfers there are. `None` if that would take a search.
+    pub fn highest_under(&self, upper: u64) -> Option<u64> {
+        let whole = self.recent.base == 0 && self.frozen.is_none();
+        whole.then(|| self.recent.highest_under(upper))?
     }
 
     /// Where a reservation stands, if `id` names one.

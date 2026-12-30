@@ -5,6 +5,8 @@
 //! its transfers, a client its orders. Theirs are added to the end of a
 //! list, which is at hand, and looked for backwards from there.
 
+use core::cmp::Ordering;
+
 use laicai_core::TransferId;
 
 use crate::table::Rows;
@@ -74,6 +76,17 @@ impl Turns {
                 lane.find(low).map_or(Known::Elsewhere, Known::Row)
             }
             _ => Known::Elsewhere,
+        }
+    }
+
+    /// No identifier with this upper half has a greater lower half. `None` if
+    /// the lane cannot say, for another half has gone higher in it.
+    pub(crate) fn highest_under(&self, upper: u64) -> Option<u64> {
+        let (its, low) = halves(TransferId(self.lanes.get(lane(upper))?.top));
+        match its.cmp(&upper) {
+            Ordering::Less => Some(0),
+            Ordering::Equal => Some(low),
+            Ordering::Greater => None,
         }
     }
 
@@ -205,6 +218,13 @@ mod tests {
                     last.insert(upper, low);
                 }
                 for upper in [0, 1, 1 + LANES, u64::MAX] {
+                    if let Some(highest) = turns.highest_under(upper) {
+                        let greater = |id: &&TransferId| {
+                            let (its, low) = halves(**id);
+                            its == upper && low > highest
+                        };
+                        prop_assert_eq!(model.keys().find(greater), None);
+                    }
                     for low in (low.saturating_sub(5)..low + 5).chain([0, u64::MAX]) {
                         let id = TransferId(u128::from(upper) << 64 | u128::from(low));
                         let found = match turns.find(id) {

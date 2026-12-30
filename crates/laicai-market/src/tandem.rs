@@ -9,7 +9,7 @@
 //!
 //! Certain means that no order in front can change it:
 //!
-//! - its key was looked for before the books left, and has not come since;
+//! - its key was in no order before the books left, and has not come since;
 //! - its trader covers it, counting what goes out and nothing that comes in;
 //! - no total of any account can come near what the books can count.
 //!
@@ -60,9 +60,11 @@ enum Back<'b, B> {
 /// What is certain about a trader.
 #[derive(Clone, Copy, Debug)]
 struct Standing {
-    /// None of the keys they were to come with was in the books.
+    /// Whether the books had a highest key for them.
+    known: bool,
+    /// If not, whether none of the keys they come with was in the books.
     fresh: bool,
-    /// The highest key they have come with since.
+    /// The highest key they have come with.
     highest: Option<u64>,
     /// At least this much cash and this many units are free.
     free: [u128; 2],
@@ -115,13 +117,20 @@ where
         .saturating_sub(most.saturating_mul(4));
     let mut standings = Numbered::default();
     for (trader, key) in coming {
-        let new = || Standing {
-            fresh: true,
-            highest: None,
-            free: free(book, market, trader),
+        let new = || {
+            let highest = book.highest_under(trader.0);
+            Standing {
+                known: highest.is_some(),
+                fresh: true,
+                highest,
+                free: free(book, market, trader),
+            }
         };
         let standing = standings.entry(trader.0).or_insert_with(new);
-        standing.fresh = standing.fresh && first_use(book, trader, key).is_none();
+        // Without a highest, each key is looked for.
+        if !standing.known {
+            standing.fresh = standing.fresh && first_use(book, trader, key).is_none();
+        }
     }
     let clock = book.clock();
     thread::scope(|scope| {
