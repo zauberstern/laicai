@@ -143,10 +143,13 @@ usage:
                [--maker-fee <millionths>] [--fee-curved] [--threads <n>] [--record <file>]
   laicai gym check --record <file> --day <file> [--day <file> ...]
   laicai net --circle <file> --journal <path> --archive <path> [--debts <file>] [--show]
-               [--propose --token <capability> [--cash <party>=<amount>,...]]
+               [--propose --token <capability> [--cash <party>=<amount>,... | --oldest-first]]
+               [--settle] [--if-fails <id> [--cash <party>=<amount>,...]]
                [--look <n> [--party <id>]] [--policy <file>]
                [--approve <n> --date <yyyy-mm-dd> | --decline <n>, --token <reviewer's>] [--revoked <file>]
-               debts are read one JSON object to a line; a clearing once approved is booked to its end
+               debts are read one JSON object to a line; a clearing once approved is booked to its end.
+               --settle says how few payments would do for all that is open, and --if-fails who
+               could not pay any more if one party did not
   laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
                [--steps <n>] [--figures | --timed <n>]
                which loops, spreads and gatherings each payment completes among those before it

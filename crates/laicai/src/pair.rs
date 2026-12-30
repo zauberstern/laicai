@@ -7,8 +7,7 @@
 
 use std::io::{self, BufWriter, Write};
 
-use laicai_core::{Currency, Money};
-use laicai_wire::day_number;
+use laicai_core::{Currency, Money, day_number};
 use laicai_wire::pairing::{Line, reconcile};
 use serde_json::{Value, json};
 

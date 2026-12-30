@@ -5,19 +5,27 @@
 //! can see the loops, but there is a most that can be cancelled this way,
 //! and [`clear`] finds it. [`verify`] checks an answer without trusting
 //! whoever found it. [`split`] makes several small clearings of a large
-//! one. [`circle`]
+//! one. [`oldest_first`] chooses among clearings that cancel as much,
+//! [`settle`] pays what is left with the fewest payments, and [`fails`]
+//! says who can no longer pay when somebody does not. [`circle`]
 //! keeps the debts in a book and books a clearing there once a person has
 //! approved it.
 
 mod certificate;
 pub mod circle;
+mod fails;
 mod flow;
 mod loops;
+mod oldest;
 mod parts;
+mod settle;
 
 pub use certificate::{Certificate, Clearing, Fault, Total, verify};
+pub use fails::{Failed, fails, just_enough};
 pub use loops::clear;
+pub use oldest::{OLDEST, oldest_first, verify_oldest};
 pub use parts::{Part, Unsplit, split};
+pub use settle::{EXACT, Payment, Settled, settle};
 
 /// What one party owes another. Parties are numbered from nought.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

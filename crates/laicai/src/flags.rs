@@ -197,10 +197,12 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
         "pair" => takes(0, &["--statement", "--book", "--days"], &[]),
         "fund" => takes(1, &[], &[]),
         "net" => Takes {
+            apart: &[("--cash", "--oldest-first")],
             needs: &[
                 ("--party", &["--look"]),
                 ("--date", &["--approve"]),
-                ("--cash", &["--propose"]),
+                ("--cash", &["--propose", "--if-fails"]),
+                ("--oldest-first", &["--propose"]),
                 ("--token", &["--propose", "--approve", "--decline"]),
             ],
             ..takes(
@@ -214,13 +216,20 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                     "--cash",
                     "--look",
                     "--party",
+                    "--if-fails",
                     "--approve",
                     "--decline",
                     "--date",
                     "--revoked",
                     "--policy",
                 ],
-                &["--propose", "--show", "--demo-keys"],
+                &[
+                    "--propose",
+                    "--oldest-first",
+                    "--settle",
+                    "--show",
+                    "--demo-keys",
+                ],
             )
         },
         "lag" => Takes {

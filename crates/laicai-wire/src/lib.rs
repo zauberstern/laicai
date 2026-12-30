@@ -47,9 +47,7 @@ pub mod world;
 
 pub use laicai_lens::fund;
 
-pub use gateway::{
-    Filed, Gateway, Keys, Priced, Received, Refusal, Session, Taken, day_number, verify_result,
-};
+pub use gateway::{Filed, Gateway, Keys, Priced, Received, Refusal, Session, Taken, verify_result};
 pub use hub::Hub;
 pub use metrics::Metrics;
 pub use rpc::{Host, Logins, Standing};

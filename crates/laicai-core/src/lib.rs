@@ -16,11 +16,13 @@
 //! float arithmetic outright; this crate is the reason that rule is livable.
 
 pub mod canon;
+mod date;
 pub mod digest;
 pub mod hex;
 pub mod id;
 pub mod money;
 
+pub use date::day_number;
 pub use digest::{Digest, Domain};
 pub use id::{AccountId, CellId, CustodianId, InstrumentId, IssuerId, TransferId};
 pub use money::{Currency, Money, MoneyError, Ppb, Rate, Rounding, Units};

@@ -257,7 +257,7 @@ fn calendar(today: u32) -> Vec<u32> {
 
 #[cfg(test)]
 mod tests {
-    use laicai_wire::day_number;
+    use laicai_core::day_number;
 
     use super::*;
 

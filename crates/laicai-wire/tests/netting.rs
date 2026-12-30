@@ -6,7 +6,7 @@ use laicai_book::{Account, Book, Command, Ledger, Reply, Transfer};
 use laicai_core::{AccountId, CellId, Currency, TransferId, canon};
 use laicai_flow::{Actor, Policy};
 use laicai_wire::gateway::receipt_from;
-use laicai_wire::netting::{Members, Netting, Pile, Ruling};
+use laicai_wire::netting::{Choice, Members, Netting, Pile, Ruling};
 
 const CELL: CellId = CellId(12);
 const TODAY: u32 = 20_261_225;
@@ -52,7 +52,7 @@ fn cleared(netting: &mut Netting, book: &mut Book) -> Vec<u8> {
         cells: vec![CELL],
     };
     let rules = Policy::shipped();
-    let proposed = netting.propose(&rules, book, &agent, &BTreeMap::new(), 2);
+    let proposed = netting.propose(&rules, book, &agent, &Choice::Cash(BTreeMap::new()), 2);
     let (number, mut archive) = proposed.unwrap();
     let ruling = Ruling::Approve(TODAY);
     let decided = netting.decide(&rules, book, number, ruling, &person, 3);

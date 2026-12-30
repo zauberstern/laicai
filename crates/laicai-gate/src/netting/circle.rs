@@ -24,11 +24,14 @@ use core::fmt;
 use std::collections::BTreeMap;
 
 use laicai_book::{Account, Book, Command, Ledger, Transfer, code as account};
-use laicai_core::{AccountId, CellId, Currency, Digest, Domain, TransferId};
+use laicai_core::{AccountId, CellId, Currency, Digest, Domain, TransferId, day_number};
 use laicai_flow::{Action, Actor, Circumstances, Policy};
 
 use super::certificate::{Clearing, Fault, Total, verify};
-use super::{Debt, Part, Purse, Unfit, Unsplit, clear, split};
+use super::{
+    Debt, Failed, Part, Purse, Settled, Unfit, Unsplit, clear, fails, just_enough, oldest_first,
+    settle, split, verify_oldest,
+};
 use crate::chart;
 
 /// The codes a circle writes into the book.
@@ -223,6 +226,64 @@ impl Circle {
         }
     }
 
+    /// The fewest payments that would settle everything open, if everybody
+    /// agreed to pay and be paid by somebody else than they dealt with.
+    ///
+    /// # Errors
+    ///
+    /// The book does not hold a sound circle.
+    pub fn settled(&self, book: &Book) -> Result<Settled, Broken> {
+        let mut net: BTreeMap<u32, i128> = BTreeMap::new();
+        for (debt, _) in self.open_debts(book)?.values() {
+            *net.entry(debt.from).or_default() += i128::from(debt.amount);
+            *net.entry(debt.to).or_default() -= i128::from(debt.amount);
+        }
+        Ok(settle(&net).unwrap_or_default())
+    }
+
+    /// What comes of it if party `first` pays nothing of what is open.
+    /// Everybody is taken to have just enough to pay as long as everybody
+    /// pays, and `more` on top.
+    ///
+    /// # Errors
+    ///
+    /// The book does not hold a sound circle.
+    pub fn if_fails(
+        &self,
+        book: &Book,
+        first: u32,
+        more: &BTreeMap<u32, u64>,
+    ) -> Result<Failed, Broken> {
+        let open = self.open_debts(book)?.into_values();
+        let debts: Vec<Owed> = open.map(|(debt, _)| debt).collect();
+        let question = Question::of(&debts, &[]);
+        let mut own = just_enough(question.parties(), &question.debts);
+        for (own, party) in own.iter_mut().zip(&question.parties) {
+            *own = own.saturating_add(more.get(party).copied().unwrap_or(0));
+        }
+        let Ok(first) = question.parties.binary_search(&first) else {
+            return Ok(Failed {
+                whole: true,
+                ..Failed::default()
+            });
+        };
+        let first = [u32::try_from(first).unwrap_or(u32::MAX)];
+        // More than can be counted is not come to rest.
+        let found = fails(question.parties(), &question.debts, &own, &first);
+        let found = found.unwrap_or_default();
+        let name = |of: BTreeMap<u32, u64>| {
+            let named = of.into_iter();
+            named
+                .map(|(at, n)| (question.parties[at as usize], n))
+                .collect()
+        };
+        Ok(Failed {
+            cannot_pay: name(found.cannot_pay),
+            lost: name(found.lost),
+            whole: found.whole,
+        })
+    }
+
     /// Every clearing `book` has had here, oldest first; see
     /// [`Proposal::id`].
     #[must_use]
@@ -244,6 +305,28 @@ impl Circle {
         by: &Actor,
         cash: &BTreeMap<u32, u64>,
     ) -> Result<Proposal, NotProposed> {
+        self.work_out(policy, book, by, cash, false)
+    }
+
+    /// Like [`Circle::propose`], without cash: of all clearings that cancel
+    /// as much, the one that cancels the oldest debts ([`oldest_first`]).
+    pub fn propose_oldest_first(
+        &self,
+        policy: &Policy,
+        book: &Book,
+        by: &Actor,
+    ) -> Result<Proposal, NotProposed> {
+        self.work_out(policy, book, by, &BTreeMap::new(), true)
+    }
+
+    fn work_out(
+        &self,
+        policy: &Policy,
+        book: &Book,
+        by: &Actor,
+        cash: &BTreeMap<u32, u64>,
+        oldest: bool,
+    ) -> Result<Proposal, NotProposed> {
         let verdict = policy.decide(
             by,
             Action::ProposeBooking,
@@ -261,6 +344,7 @@ impl Circle {
             debts,
             cash: cash.iter().map(|(party, cash)| (*party, *cash)).collect(),
             clearing: Clearing::default(),
+            oldest: None,
         };
         let question = proposal.question();
         let unfit = |unfit| match unfit {
@@ -273,6 +357,11 @@ impl Circle {
         }
         proposal.clearing =
             clear(question.parties(), &question.debts, &question.purses).map_err(unfit)?;
+        if oldest {
+            let (parties, days) = (question.parties(), proposal.days());
+            let seconds = oldest_first(parties, &question.debts, &days, &mut proposal.clearing);
+            proposal.oldest = Some(seconds.map_err(unfit)?);
+        }
         // The checker's word and not the solver's.
         let total = proposal.verify().map_err(NotProposed::Unproven)?;
         if total.cleared == 0 {
@@ -305,6 +394,9 @@ pub struct Proposal {
     /// What is cancelled, debt by debt; who pays, in the order of `cash`;
     /// who is paid, in the order of [`Proposal::parties`].
     pub clearing: Clearing,
+    /// If it is the one that cancels the oldest debts, the levels that
+    /// prove it, by party ([`verify_oldest`]).
+    pub oldest: Option<Vec<i64>>,
 }
 
 /// The debts of a proposal with parties numbered without gaps.
@@ -314,7 +406,38 @@ struct Question {
     purses: Vec<Purse>,
 }
 
+/// Everybody who owes, is owed or brings cash, in order.
+fn parties(debts: &[Owed], cash: &[(u32, u64)]) -> Vec<u32> {
+    let ends = debts.iter().flat_map(|d| [d.from, d.to]);
+    let mut all: Vec<u32> = ends.chain(cash.iter().map(|(p, _)| *p)).collect();
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
 impl Question {
+    fn of(debts: &[Owed], cash: &[(u32, u64)]) -> Question {
+        let parties = parties(debts, cash);
+        let place = |party: u32| {
+            let at = parties.binary_search(&party).unwrap_or(usize::MAX);
+            u32::try_from(at).unwrap_or(u32::MAX)
+        };
+        let debts = debts.iter().map(|d| Debt {
+            from: place(d.from),
+            to: place(d.to),
+            amount: d.amount,
+        });
+        let purses = cash.iter().map(|(party, cash)| Purse {
+            party: place(*party),
+            cash: *cash,
+        });
+        Question {
+            debts: debts.collect(),
+            purses: purses.collect(),
+            parties,
+        }
+    }
+
     fn parties(&self) -> u32 {
         u32::try_from(self.parties.len()).unwrap_or(u32::MAX)
     }
@@ -345,41 +468,36 @@ impl Proposal {
     /// Everybody who owes, is owed or brings cash, in order.
     #[must_use]
     pub fn parties(&self) -> Vec<u32> {
-        let ends = self.debts.iter().flat_map(|d| [d.from, d.to]);
-        let mut all: Vec<u32> = ends.chain(self.cash.iter().map(|(p, _)| *p)).collect();
-        all.sort_unstable();
-        all.dedup();
-        all
+        parties(&self.debts, &self.cash)
     }
 
     fn question(&self) -> Question {
-        let parties = self.parties();
-        let place = |party: u32| {
-            let at = parties.binary_search(&party).unwrap_or(usize::MAX);
-            u32::try_from(at).unwrap_or(u32::MAX)
-        };
-        let debts = self.debts.iter().map(|d| Debt {
-            from: place(d.from),
-            to: place(d.to),
-            amount: d.amount,
-        });
-        let purses = self.cash.iter().map(|(party, cash)| Purse {
-            party: place(*party),
-            cash: *cash,
-        });
-        Question {
-            debts: debts.collect(),
-            purses: purses.collect(),
-            parties,
-        }
+        Question::of(&self.debts, &self.cash)
     }
 
-    /// Whether it is fair and the most there is; see [`verify`]. This asks
+    /// Whether it is fair and the most there is, and cancels the oldest
+    /// debts if it says so; see [`verify`] and [`verify_oldest`]. This asks
     /// nobody's word, the proposer's included.
     pub fn verify(&self) -> Result<Total, Fault> {
         let question = self.question();
         let (debts, purses) = (&question.debts, &question.purses);
-        verify(question.parties(), debts, purses, &self.clearing)
+        match &self.oldest {
+            None => verify(question.parties(), debts, purses, &self.clearing),
+            // That proof is of clearings without cash.
+            Some(_) if !purses.is_empty() => Err(Fault::Shape),
+            Some(seconds) => {
+                let (parties, days) = (question.parties(), self.days());
+                verify_oldest(parties, debts, &days, &self.clearing, seconds)
+            }
+        }
+    }
+
+    /// How many days longer than the newest of them each debt is owed.
+    fn days(&self) -> Vec<u32> {
+        let numbers = self.debts.iter().map(|d| day_number(d.since));
+        let numbers: Vec<u32> = numbers.collect();
+        let newest = numbers.iter().copied().max().unwrap_or(0);
+        numbers.into_iter().map(|n| newest - n).collect()
     }
 
     /// What it does for each party, by party.
@@ -491,6 +609,15 @@ impl Proposal {
             Actor::Agent { id, .. } => (0, id),
             Actor::Human { id, .. } => (1, id),
         };
+        if let Some(seconds) = &self.oldest {
+            // No kind of actor, so a digest without this never reads as one
+            // with it.
+            put(2);
+            put(count(seconds.len()));
+            for level in seconds {
+                put(level.cast_unsigned());
+            }
+        }
         put(kind);
         hasher.update(name.as_bytes());
         Digest(*hasher.finalize().as_bytes())
