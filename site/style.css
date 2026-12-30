@@ -89,7 +89,7 @@ main > .tenants { padding-top: 0; }
 .company img, .tally th img { width: 1.6rem; height: 1.6rem; border-radius: 0; }
 .company img.word { width: 4.6rem; height: 1.6rem; object-fit: cover; }
 .tally th img { width: 1.2em; height: 1.2em; vertical-align: -.22em; margin-right: .4em; }
-.measured figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
+.measured figure img, .tuesday figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
 
 .check label { display: block; margin: 1.25rem 0 .35rem; font-style: italic; color: var(--stone); font-size: 1rem; }
 .check textarea, .check input { display: block; width: 100%; padding: .9rem 1rem; background: #EFE8DC; color: var(--charcoal);
