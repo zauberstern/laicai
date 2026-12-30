@@ -552,12 +552,22 @@ fn large_requests_do_not_add_up_to_more_than_there_is_memory_for() {
     std::thread::scope(|scope| {
         for _ in 0..24 {
             scope.spawn(|| {
-                let mut stream = TcpStream::connect(&server.address).unwrap();
-                stream.write_all(ask.as_bytes()).unwrap();
-                stream.shutdown(std::net::Shutdown::Write).unwrap();
-                let mut heard = String::new();
-                stream.read_to_string(&mut heard).unwrap();
-                assert_eq!(responses(&heard)[0].0, 202, "{heard}");
+                loop {
+                    let asked = Instant::now();
+                    let mut stream = TcpStream::connect(&server.address).unwrap();
+                    stream.write_all(ask.as_bytes()).unwrap();
+                    stream.shutdown(std::net::Shutdown::Write).unwrap();
+                    let mut heard = String::new();
+                    stream.read_to_string(&mut heard).unwrap();
+                    if responses(&heard)[0].0 == 202 {
+                        break;
+                    }
+                    // They are read one or two at a time. On a slow machine
+                    // that is longer than one of them may wait outside, and
+                    // then it is told to come again, but not before.
+                    assert_eq!(responses(&heard)[0].0, 429, "{heard}");
+                    assert!(asked.elapsed() >= Duration::from_secs(5), "{heard}");
+                }
             });
         }
     });

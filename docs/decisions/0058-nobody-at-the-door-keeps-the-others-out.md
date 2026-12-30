@@ -63,7 +63,7 @@ Unix alone. Catching a signal needs `unsafe`, which laicai does not allow
 itself, and a stop request on the listener would have needed a token of its
 own.
 
-**Everything that reads bytes from outside is fuzzed,** seventeen readers, a
+**Everything that reads bytes from outside is fuzzed,** nineteen readers, a
 little in every test run and for as long as one likes with `make fuzz`.
 
 ## What was considered
