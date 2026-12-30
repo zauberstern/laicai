@@ -629,10 +629,10 @@ On the four shared cores of the race, where the clients sit too, 256 agents
 get 7,266 answers a second with every one on the disk, and one agent 3,191.
 
 There is one writer thread, by design, so the in-memory line is flat
-from four agents on: that is one core's worth of signing. A deployment
-that needs more than twenty thousand signed answers a second from one
-process should sign a head per batch and not per answer. Nobody has
-needed it yet.
+from four agents on: that was one core's worth of signing when each answer
+had a signature of its own. Now a flush has one for all of them. The laptop
+has not been measured again; what it changed on the shared machine is under
+[A crowd at the door](#a-crowd-at-the-door).
 
 ## The ledger
 
@@ -800,7 +800,8 @@ out by a file pattern.
 
 **What it is not.** The races keep everything in memory and write nothing
 to a disk, for every engine alike. `laicai market` as a command waits for
-the disk after every order, and then the disk sets the pace. lobster and
+the disk before it answers, once for the orders that came together, and then
+the disk sets the pace. lobster and
 orderbook-rs match and nothing else. `exchange-core` keeps one balance
 for a trader across all instruments, where here each instrument has books
 of its own; and it keeps balances and no history.
@@ -925,8 +926,8 @@ orders a second.
 
 **What this is not.** Not durable: no engine wrote to a disk, and with
 a flush for every order laicai's market did about nine thousand a
-second in one short run here, and will until it learns to share a flush
-as the ledger's server does. Not every
+second in one short run here. It has since learned to share one
+([below](#five-costs-that-grew-with-the-office)). Not every
 engine: liquibook and the commercial ones were out of reach. Not real
 orders: sizes at prices, with the orders, the trades at the best price
 and the traders rebuilt as said. And one market's flow, short-lived
@@ -2667,6 +2668,113 @@ how fast any of them is when it has to survive a loss of power. laicai and
 tidelock can write a journal to the disk; it was left out for both. The rules
 and drivers are in [`scripts/race-paying`](../scripts/race-paying/README.md),
 and every run is in [`bench/race-paying.json`](bench/race-paying.json).
+
+## Five costs that grew with the office
+
+Everything above times the core. This times what stands around it, before
+and after [0057](decisions/0057-the-edges-are-made-as-fast-as-the-core.md),
+whose predictions were written before the results.
+
+**The data.** The SEC's Form N-PORT for the second quarter of 2025, every
+fund a client: once all of it that has a CUSIP and counts in shares (4,000
+funds, 45,466 securities, 546,744 holdings), once 1,000 funds (11,348
+securities, 133,093 holdings). The prices that arrive while the server runs
+are those of the third quarter. The orders are
+Hyperliquid's fills turned into orders, from the four days described above
+(`Hydromancer/hyperliquid-reservoir`, CC BY 4.0): 20,000 in the busiest
+market of each day, and 100,000 over 190 markets. A fill always trades, so
+nobody here cancels, and no order waits long.
+
+**The method.** `main` at 812fd2f against this change, both as the binary a
+person runs, over HTTP or on a file of orders, on a four-core cloud machine.
+Thirteen rounds, nine for the inbox and three for the large office, each
+build once a round in an order drawn at random. The first round is thrown
+away, except of the three. Medians; the interval is a bootstrap of the ratio
+of medians; the test is Mann-Whitney's with Holm's correction over all
+rows that had enough rounds. Every answer, and for the markets the digest
+of every book, had to be the same from both builds.
+
+| | Before | After | Times as fast (95%) |
+|---|---:|---:|---:|
+| Open the office of 1,000 clients | 4.16 s | 1.18 s | 3.5 (3.5 to 3.6) |
+| Open it again from its journal | 5.13 s | 1.40 s | 3.7 (3.6 to 4.0) |
+| A file of 11,439 prices arrives | 367 ms | 26.8 ms | 13.7 (13.4 to 14.7) |
+| `performance`, asked again | 2.26 ms | 0.30 ms | 7.6 (7.0 to 8.4) |
+| `propose_booking` | 0.84 ms | 0.39 ms | 2.2 (2.0 to 2.4) |
+| Market, 20,000 orders, November 2025 | 1.44 s | 0.166 s | 8.7 (8.4 to 8.9) |
+| Market, 20,000 orders, January 2026 | 1.42 s | 0.163 s | 8.7 (8.3 to 9.1) |
+| Market, 20,000 orders, March 2026 | 1.48 s | 0.168 s | 8.8 (8.5 to 8.9) |
+| Market, 20,000 orders, December 2026 | 1.46 s | 0.176 s | 8.3 (8.0 to 8.7) |
+| 190 markets, 100,000 orders | 3.10 s | 1.30 s | 2.4 (2.3 to 2.4) |
+| Market, 1,500 orders, a flush made to take 4 ms | 6.47 s | 0.053 s | 121 (119 to 123) |
+| `nav` a second, 3,000 files in the inbox, 16 callers | 346 | 3,776 | 10.9 (10.8 to 11.0) |
+| its 99th percentile | 58.6 ms | 8.4 ms | 7.0 (5.9 to 7.8) |
+
+Each of these has a corrected p below 0.005. The large office, three rounds
+and so no test:
+
+| | Before | After | Times as fast |
+|---|---:|---:|---:|
+| Open the office of 4,000 clients | 165 s | 5.3 s | 31 |
+| A file of 19,444 prices arrives | 4,991 ms | 50.9 ms | 98 |
+| `performance`, asked again | 9.50 ms | 0.30 ms | 32 |
+| `propose_booking` | 1.96 ms | 0.40 ms | 4.9 |
+| Reports for the year-end: one client, before; all 4,000, after | 149 s | 10.1 s | |
+
+**What did not change.** `nav`, `exposure`, `custody` and `overview`, in both
+offices, and an inbox with one file: no difference that the test could tell
+from noise.
+
+**What it is not.** This machine's flush takes 0.1 ms, which few disks that
+keep their word do; the 4 ms were added by a shim that waits before each
+one. The orders were all waiting in a file. A market whose orders come one at
+a time gains nothing from sharing a flush. The timings are of the build
+before the reviewer's findings were mended; the final one
+was then held against the old one for two or three more rounds, with the same
+answers and much the same ratios. The raw timings are in
+[`bench/office-edges.jsonl`](bench/office-edges.jsonl).
+
+## A crowd at the door
+
+The table of many agents above has every client on its best behaviour. This
+one is before and after
+[0058](decisions/0058-nobody-at-the-door-keeps-the-others-out.md), which is
+about the others.
+
+**The method.** `0d45f82` against this change, as the release binary with the
+example office, archive and journal on disk, on a four-core cloud machine
+that the clients run on too. Both builds in every round, taking turns to go
+first: seven rounds of two seconds for the first rows, three for the slow
+disk and the neighbour, two for the rest. Medians, with the lowest and
+highest round.
+
+| | Before | After |
+|---|---:|---:|
+| `nav` a second, 1 connection | 2,851 (1,399 to 3,336) | 3,788 (1,523 to 4,675) |
+| 64 connections | 6,784 (5,158 to 6,990) | 11,361 (7,752 to 11,820) |
+| 256 connections | 7,062 (5,673 to 9,008) | 13,228 (9,135 to 16,611) |
+| their median call | 37.4 ms | 21.1 ms |
+| 1 connection, a flush made to take 4 ms | 202 | 205 |
+| 64 connections, the same | 4,377 | 6,601 |
+| 256 connections, the same | 5,843 | 9,115 |
+| One agent's median call, another on 64 connections | 37.4 ms | 1.7 ms |
+| another on 500 connections | 306 ms | 1.7 ms |
+| its 99th percentile then | 321 ms | 6.2 ms |
+| One agent's median call, beside 60 strangers who send 1 MB each | 79 ms | 5.7 ms |
+| its 99th percentile then | 1,518 ms | 29 ms |
+| the server's memory then, at its peak | 3,014 MB | 14 MB |
+| Memory kept for each call | 384 bytes | 102 bytes |
+| Of 64 calls in flight at `SIGTERM`, answered | 0 | 64 |
+| Processor used with no file left to open | 100% of a core | none |
+
+**What did not change.** The bytes of the answers, but for their receipts.
+One agent alone with a disk that takes 4 ms: that is still the disk.
+
+**What it is not.** The machine was shared and the rounds spread widely, as
+the ranges say; the ratios held in every round, the levels did not. Neighbour
+and strangers were played from the same four cores as the server, so part of
+what one agent waits for is them. The raw timings are in
+[`bench/server-edges.jsonl`](bench/server-edges.jsonl).
 
 ## What these numbers are not
 

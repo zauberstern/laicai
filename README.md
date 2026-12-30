@@ -154,7 +154,8 @@ One binary, no database, no cloud. Apache 2.0.
 3. **Untrusted text cannot steer.** Memo lines reach the agent as sealed
    handles like `memo:1:7`. A proposal that leans on one never posts unread.
 4. **One agent, one client, named tools, an expiry.** A hundred agents may
-   share a server. They share the books and nothing else.
+   share a server. They share the books and nothing else, and take turns
+   at them.
 5. **Every answer comes with a receipt,** and `verify_claims` holds the
    figures in the agent's prose to the figures it was given, whether it
    writes 4,2 Mio. or 4.2 million.
@@ -163,7 +164,7 @@ One binary, no database, no cloud. Apache 2.0.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-There are 159 of these, numbered, each with the tests that hold it, in
+There are 164 of these, numbered, each with the tests that hold it, in
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
 
 ## How it is verified
@@ -278,8 +279,11 @@ one payment after another ([the race](docs/BENCHMARKS.md#the-payment-day-raced))
 **From question to receipt.** Asking what a client is worth takes 64 µs,
 from JSON in to signed receipt out, at the median of 200,000 calls on a
 shared cloud machine. With a disk under it no answer leaves before its
-record is down, and everyone waiting [shares one
-flush](docs/BENCHMARKS.md#many-agents-one-server).
+record is down, and everyone waiting [shares one flush and one
+signature](docs/BENCHMARKS.md#many-agents-one-server): 256 connections get
+13,228 answers a second on four cores they share with the server. An agent
+with 500 connections slows itself. Another beside it has its answer in 1.7
+milliseconds, where it once waited 306 ([how](docs/BENCHMARKS.md#a-crowd-at-the-door)).
 
 **A window that closed.** Polymarket's quotes used to follow Binance late
 enough to be caught. `laicai lag` sent an order into 42 recorded days for

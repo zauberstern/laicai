@@ -1,0 +1,514 @@
+{"what": "market one-2025-11", "build": "base", "round": 0, "value": 1.4364375879999898, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 0, "value": 1.2577982110001358, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 0, "value": 1.385188712000172, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 0, "value": 1.5134524949999104, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 0, "value": 3.1457284059999893, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 0, "value": 0.18696137500000987, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 0, "value": 0.16625161799993293, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 0, "value": 0.17602226200006044, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 0, "value": 0.1880765660000634, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 0, "value": 1.407802638000021, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 1, "value": 0.18336403499984044, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 1, "value": 0.16888199899995016, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 1, "value": 0.17147805100012192, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 1, "value": 0.21776625799998328, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 1, "value": 1.7744359579999127, "unit": "s"}
+{"what": "market one-2025-11", "build": "base", "round": 1, "value": 1.6538695730000654, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 1, "value": 1.5703826760000084, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 1, "value": 1.5574496039998849, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 1, "value": 1.5983143130001736, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 1, "value": 3.316753366000057, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 2, "value": 0.1663427920000231, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 2, "value": 0.16135453899983077, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 2, "value": 0.16770873600012237, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 2, "value": 0.1820440999999846, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 2, "value": 1.3730958329999794, "unit": "s"}
+{"what": "market one-2025-11", "build": "base", "round": 2, "value": 1.4438350520001677, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 2, "value": 1.3797500119999313, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 2, "value": 1.5720344229998773, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 2, "value": 1.4117616010000802, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 2, "value": 3.143181959000003, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 3, "value": 0.15976346899992677, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 3, "value": 0.16124647900005584, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 3, "value": 0.17473476100008156, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 3, "value": 0.1795007320001787, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 3, "value": 1.335371914999996, "unit": "s"}
+{"what": "market one-2025-11", "build": "base", "round": 3, "value": 1.4278038219999871, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 3, "value": 1.3288007980002021, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 3, "value": 1.48614028399993, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 3, "value": 1.4599272540001493, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 3, "value": 2.9138772569999674, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 4, "value": 0.1634831550002218, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 4, "value": 0.15922774599994227, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 4, "value": 0.1647267189998729, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 4, "value": 0.1798104819999935, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 4, "value": 1.2979008099998737, "unit": "s"}
+{"what": "market one-2025-11", "build": "base", "round": 4, "value": 1.3799278450001111, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 4, "value": 1.310011286999952, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 4, "value": 1.4905564890000278, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 4, "value": 1.3934345850000227, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 4, "value": 3.1230333469998186, "unit": "s"}
+{"what": "market one-2025-11", "build": "base", "round": 5, "value": 1.4399895199999264, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 5, "value": 1.464339500000051, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 5, "value": 1.4468871720000607, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 5, "value": 1.5017148090000774, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 5, "value": 3.090670347000014, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 5, "value": 0.1715497319999031, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 5, "value": 0.16848567300007744, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 5, "value": 0.1698470599999382, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 5, "value": 0.17875642600006358, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 5, "value": 1.3024816470001497, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 6, "value": 0.1688094999999521, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 6, "value": 0.16501855999990767, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 6, "value": 0.17131022700004905, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 6, "value": 0.17515214099989862, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 6, "value": 1.304897215999972, "unit": "s"}
+{"what": "market one-2025-11", "build": "base", "round": 6, "value": 1.4855855040000279, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 6, "value": 1.4913562080000702, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 6, "value": 1.4667419970000992, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 6, "value": 1.5364111449998745, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 6, "value": 3.0582232310000563, "unit": "s"}
+{"what": "market one-2025-11", "build": "base", "round": 7, "value": 1.4686316530001022, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 7, "value": 1.4797012459998768, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 7, "value": 1.4793528109998988, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 7, "value": 1.4129297999998016, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 7, "value": 3.003496694999967, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 7, "value": 0.1631857970000965, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 7, "value": 0.1574419220000891, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 7, "value": 0.1620895930000188, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 7, "value": 0.16673526700014918, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 7, "value": 1.2835011789998134, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 8, "value": 0.16739354699984688, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 8, "value": 0.16431130400019356, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 8, "value": 0.16767795700002353, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 8, "value": 0.17527537199998733, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 8, "value": 1.2897215410000626, "unit": "s"}
+{"what": "market one-2025-11", "build": "base", "round": 8, "value": 1.3151901310000085, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 8, "value": 1.4106426220000685, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 8, "value": 1.482665969999971, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 8, "value": 1.4636927940000533, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 8, "value": 3.170245025999975, "unit": "s"}
+{"what": "market one-2025-11", "build": "base", "round": 9, "value": 1.4113383699998394, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 9, "value": 1.4341846719999012, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 9, "value": 1.4175168519998351, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 9, "value": 1.5169519680000576, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 9, "value": 3.016519492000043, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 9, "value": 0.1627798529998472, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 9, "value": 0.1591076320000866, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 9, "value": 0.17095153400009622, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 9, "value": 0.17265867699984483, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 9, "value": 1.3027776589999576, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 10, "value": 0.16330321600003117, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 10, "value": 0.16407575799985352, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 10, "value": 0.16814375300009488, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 10, "value": 0.17292258199995558, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 10, "value": 1.298606436, "unit": "s"}
+{"what": "market one-2025-11", "build": "base", "round": 10, "value": 1.4513752220000242, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 10, "value": 1.3342726610001137, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 10, "value": 1.2209166719999303, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 10, "value": 1.5322623710001153, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 10, "value": 3.168639682000048, "unit": "s"}
+{"what": "market one-2025-11", "build": "base", "round": 11, "value": 1.4407621519999338, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 11, "value": 1.4616004970000631, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 11, "value": 1.47386319799989, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 11, "value": 1.4374332219999815, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 11, "value": 3.1130217610000273, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 11, "value": 0.17212059199982832, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 11, "value": 0.17005703899985747, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 11, "value": 0.1680123440000898, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 11, "value": 0.17639781800016863, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 11, "value": 1.320116525000003, "unit": "s"}
+{"what": "market one-2025-11", "build": "base", "round": 12, "value": 1.4288714679998975, "unit": "s"}
+{"what": "market one-2026-01", "build": "base", "round": 12, "value": 1.4085952570001155, "unit": "s"}
+{"what": "market one-2026-03", "build": "base", "round": 12, "value": 1.4261139230000026, "unit": "s"}
+{"what": "market one-2026-12", "build": "base", "round": 12, "value": 1.347159278999925, "unit": "s"}
+{"what": "market mk", "build": "base", "round": 12, "value": 3.036347502000126, "unit": "s"}
+{"what": "market one-2025-11", "build": "new", "round": 12, "value": 0.1664397510000981, "unit": "s"}
+{"what": "market one-2026-01", "build": "new", "round": 12, "value": 0.1588719520000268, "unit": "s"}
+{"what": "market one-2026-03", "build": "new", "round": 12, "value": 0.1664100899999994, "unit": "s"}
+{"what": "market one-2026-12", "build": "new", "round": 12, "value": 0.17277766600000177, "unit": "s"}
+{"what": "market mk", "build": "new", "round": 12, "value": 1.2916096169999491, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 0, "value": 6.406208595999942, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 0, "value": 0.05236030499986555, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 1, "value": 0.05302437199998167, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 1, "value": 6.437886294999998, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 2, "value": 0.05149400200002674, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 2, "value": 6.446376895999947, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 3, "value": 0.05437489800010553, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 3, "value": 6.426751155999909, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 4, "value": 0.053288054000177, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 4, "value": 6.568110015000002, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 5, "value": 6.420871198999976, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 5, "value": 0.05258920500000386, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 6, "value": 0.05337992500017208, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 6, "value": 6.465716258999919, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 7, "value": 6.506110946000035, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 7, "value": 0.05429355100000066, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 8, "value": 0.05286033199990925, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 8, "value": 6.579331725999964, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 9, "value": 6.454769447999979, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 9, "value": 0.05463772100006281, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 10, "value": 0.056968138999991424, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 10, "value": 6.502059561000124, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 11, "value": 6.480960915999958, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 11, "value": 0.052918174000069484, "unit": "s"}
+{"what": "market 4 ms flush", "build": "base", "round": 12, "value": 6.531578164999928, "unit": "s"}
+{"what": "market 4 ms flush", "build": "new", "round": 12, "value": 0.05327541399992697, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 0, "value": 4.147584019000078, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 0, "value": 1.1558510000213573, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 0, "value": 0.3631399999903806, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 0, "value": 0.37461400006577605, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 0, "value": 0.9120410002196877, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 0, "value": 364.90591799997674, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 0, "value": 2.1595700000034412, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 0, "value": 0.7050610001897439, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 0, "value": 5.036054997000065, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 0, "value": 1.1689289860000827, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 0, "value": 1.2603440000020782, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 0, "value": 0.4726810000192927, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 0, "value": 0.43148000008841336, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 0, "value": 0.9067379999123659, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 0, "value": 26.21138900008191, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 0, "value": 0.2686529999209597, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 0, "value": 0.3272809999543824, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 0, "value": 1.3768812630000866, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 1, "value": 1.1684098260000155, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 1, "value": 0.9375529998578713, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 1, "value": 0.397391999968022, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 1, "value": 0.3572729999632429, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 1, "value": 0.7477229999039992, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 1, "value": 26.724314999910348, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 1, "value": 0.2622449999307719, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 1, "value": 0.3949609999835957, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 1, "value": 1.419194329999982, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 1, "value": 4.20413285099994, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 1, "value": 1.1003740000887774, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 1, "value": 0.3836020000562712, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 1, "value": 0.35526099986782356, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 1, "value": 0.7986830000845657, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 1, "value": 361.56404700000166, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 1, "value": 2.2015360000295914, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 1, "value": 0.7386400000086724, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 1, "value": 6.303810267000017, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 2, "value": 1.2361942020002061, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 2, "value": 1.2802129999727185, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 2, "value": 0.528082000073482, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 2, "value": 0.4221639999286708, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 2, "value": 1.0830449998593394, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 2, "value": 27.924939999820708, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 2, "value": 0.31298499993681617, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 2, "value": 0.47016500002428074, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 2, "value": 1.4344125019999865, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 2, "value": 4.295498222000106, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 2, "value": 1.3613010000881332, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 2, "value": 0.4346199998508382, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 2, "value": 0.3491519998988224, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 2, "value": 1.0139920000256097, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 2, "value": 379.0172399999392, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 2, "value": 2.3110049999104376, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 2, "value": 0.8390779998990183, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 2, "value": 5.105542564000189, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 3, "value": 1.1845835139999963, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 3, "value": 1.0496139998394938, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 3, "value": 0.42789899998751935, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 3, "value": 0.34254199999850243, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 3, "value": 0.9088700001029792, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 3, "value": 26.272978999941188, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 3, "value": 0.2899490000345395, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 3, "value": 0.36316500018074294, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 3, "value": 1.3591321009998865, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 3, "value": 4.1469819310000275, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 3, "value": 1.0778349999327475, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 3, "value": 0.3579469998840068, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 3, "value": 0.36924300002283417, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 3, "value": 0.8128320000651001, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 3, "value": 364.61047800003143, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 3, "value": 2.2603200000048673, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 3, "value": 0.906482999880609, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 3, "value": 6.894446013999868, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 4, "value": 1.1390349799999058, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 4, "value": 1.0711900001751928, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 4, "value": 0.4231010000239621, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 4, "value": 0.4656219998651068, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 4, "value": 0.9272249999412452, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 4, "value": 26.34441100008189, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 4, "value": 0.3208180000910943, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 4, "value": 0.35886000000573404, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 4, "value": 1.4082051070001853, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 4, "value": 4.143860403999952, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 4, "value": 1.0753290000593552, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 4, "value": 0.4216809998069948, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 4, "value": 0.43353500018383784, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 4, "value": 0.9464139998272003, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 4, "value": 361.51031300005343, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 4, "value": 2.27358600000116, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 4, "value": 0.8359789999303757, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 4, "value": 4.975095394999926, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 5, "value": 4.176033985999993, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 5, "value": 1.3971470000342379, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 5, "value": 0.4864699999416189, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 5, "value": 0.5321600001479965, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 5, "value": 0.959428999976808, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 5, "value": 400.92034799999965, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 5, "value": 2.2507730000143056, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 5, "value": 0.8590729999014002, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 5, "value": 5.005370649000042, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 5, "value": 1.135027121000121, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 5, "value": 1.0110949999670993, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 5, "value": 0.41577399997549946, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 5, "value": 0.3780879999339959, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 5, "value": 0.8392529998673126, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 5, "value": 25.59693500006688, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 5, "value": 0.2707510000163893, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 5, "value": 0.3647460000593128, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 5, "value": 1.3344754280001325, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 6, "value": 1.1372262720001345, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 6, "value": 1.0842179999599466, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 6, "value": 0.3766429999814136, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 6, "value": 0.37328799999158946, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 6, "value": 0.746967999930348, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 6, "value": 27.992037999865715, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 6, "value": 0.24307100011355942, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 6, "value": 0.3921850000097038, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 6, "value": 1.4525306529999398, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 6, "value": 4.1213560529999995, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 6, "value": 1.2697990000560821, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 6, "value": 0.4455040000266308, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 6, "value": 0.3525130000525678, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 6, "value": 0.9595720000561414, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 6, "value": 382.78054799980055, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 6, "value": 2.2600110000894347, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 6, "value": 0.876243999982762, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 6, "value": 5.149430278000182, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 7, "value": 4.180046888000106, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 7, "value": 1.0729400000855094, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 7, "value": 0.39165999987744726, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 7, "value": 0.3898079999089532, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 7, "value": 0.7856189999984053, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 7, "value": 361.10879299985754, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 7, "value": 2.161499000067124, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 7, "value": 0.7892779999565391, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 7, "value": 5.100506609000149, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 7, "value": 1.1738035700000182, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 7, "value": 1.1379280001619918, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 7, "value": 0.36777399986931414, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 7, "value": 0.3416010001728864, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 7, "value": 0.84506500002135, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 7, "value": 25.66633199990065, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 7, "value": 0.2524240001093858, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 7, "value": 0.3782980002142722, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 7, "value": 1.387237002999882, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 8, "value": 1.2126042900001721, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 8, "value": 1.0514160001093842, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 8, "value": 0.35160500010533724, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 8, "value": 0.38247300017246744, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 8, "value": 0.8777759999247792, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 8, "value": 26.66119099990283, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 8, "value": 0.3128340001694596, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 8, "value": 0.35187499997846317, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 8, "value": 1.506240630000093, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 8, "value": 4.311855397000045, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 8, "value": 1.0776069998428284, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 8, "value": 0.41488500005470996, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 8, "value": 0.40167899987864075, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 8, "value": 0.8701249998921412, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 8, "value": 407.0014290000472, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 8, "value": 2.19569700016109, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 8, "value": 0.7497669998883794, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 8, "value": 5.640980585000079, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 9, "value": 4.24662494800009, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 9, "value": 1.1077469998781453, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 9, "value": 0.4662119999920833, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 9, "value": 0.47209899980771297, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 9, "value": 0.8320009999351896, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 9, "value": 367.8264870000021, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 9, "value": 2.3027810000257887, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 9, "value": 0.9671180000623281, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 9, "value": 5.181525696000108, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 9, "value": 1.1862143119999473, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 9, "value": 1.0358859999541892, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 9, "value": 0.4328919999352365, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 9, "value": 0.40709599988986156, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 9, "value": 0.932163000015862, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 9, "value": 27.1791850000227, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 9, "value": 0.2954770000087592, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 9, "value": 0.388028000088525, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 9, "value": 1.4329716140000528, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 10, "value": 1.2956256120000944, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 10, "value": 1.0493019999557873, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 10, "value": 0.44161699997857795, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 10, "value": 0.4470149999633577, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 10, "value": 0.9059629999228491, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 10, "value": 26.79636700008814, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 10, "value": 0.2992079998875852, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 10, "value": 0.40481400014868996, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 10, "value": 1.378349925000066, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 10, "value": 4.105680299999904, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 10, "value": 1.1777559998336073, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 10, "value": 0.4351820000465523, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 10, "value": 0.4202200000236189, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 10, "value": 0.9158329999081616, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 10, "value": 359.21422699993855, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 10, "value": 2.199586000187992, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 10, "value": 0.845861000016157, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 10, "value": 4.938483790999953, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 11, "value": 4.132079545000124, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 11, "value": 1.3937569999598054, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 11, "value": 0.5187059998661425, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 11, "value": 0.5274380000628298, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 11, "value": 0.972792000084155, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 11, "value": 409.2121670000779, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 11, "value": 2.3484109999571956, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 11, "value": 0.9532859999126231, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 11, "value": 5.584001290999822, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 11, "value": 1.1800835740000366, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 11, "value": 1.3851190001332725, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 11, "value": 0.5399389999638515, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 11, "value": 0.556632999860085, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 11, "value": 0.8570580000650807, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 11, "value": 28.253015999780473, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 11, "value": 0.3917380001894344, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 11, "value": 0.4953620000378578, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 11, "value": 1.3718737540000348, "unit": "s"}
+{"what": "eq open", "build": "base", "round": 12, "value": 4.101151429000083, "unit": "s"}
+{"what": "eq nav", "build": "base", "round": 12, "value": 1.1980530000528233, "unit": "ms"}
+{"what": "eq exposure", "build": "base", "round": 12, "value": 0.3958320000947424, "unit": "ms"}
+{"what": "eq custody", "build": "base", "round": 12, "value": 0.39321700000982673, "unit": "ms"}
+{"what": "eq overview", "build": "base", "round": 12, "value": 0.9037070001340908, "unit": "ms"}
+{"what": "eq price file", "build": "base", "round": 12, "value": 366.83210399996824, "unit": "ms"}
+{"what": "eq performance", "build": "base", "round": 12, "value": 2.2493399999348185, "unit": "ms"}
+{"what": "eq propose", "build": "base", "round": 12, "value": 0.7445280000411003, "unit": "ms"}
+{"what": "eq reopen", "build": "base", "round": 12, "value": 5.113543676999825, "unit": "s"}
+{"what": "eq open", "build": "new", "round": 12, "value": 1.1621929800000999, "unit": "s"}
+{"what": "eq nav", "build": "new", "round": 12, "value": 1.0177080000630667, "unit": "ms"}
+{"what": "eq exposure", "build": "new", "round": 12, "value": 0.4478370001379517, "unit": "ms"}
+{"what": "eq custody", "build": "new", "round": 12, "value": 0.48304799997822556, "unit": "ms"}
+{"what": "eq overview", "build": "new", "round": 12, "value": 0.9264099999199971, "unit": "ms"}
+{"what": "eq price file", "build": "new", "round": 12, "value": 26.837268000008407, "unit": "ms"}
+{"what": "eq performance", "build": "new", "round": 12, "value": 0.32791200010251487, "unit": "ms"}
+{"what": "eq propose", "build": "new", "round": 12, "value": 0.4206149999390618, "unit": "ms"}
+{"what": "eq reopen", "build": "new", "round": 12, "value": 1.380839417000061, "unit": "s"}
+{"what": "inbox 1 per second", "build": "base", "round": 0, "value": 3913, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "base", "round": 0, "value": 6.678, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "base", "round": 0, "value": 346, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "base", "round": 0, "value": 47.805, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "new", "round": 0, "value": 3904, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "new", "round": 0, "value": 6.076, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "new", "round": 0, "value": 3779, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "new", "round": 0, "value": 8.385, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "new", "round": 1, "value": 3875, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "new", "round": 1, "value": 6.572, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "new", "round": 1, "value": 3741, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "new", "round": 1, "value": 8.504, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "base", "round": 1, "value": 3864, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "base", "round": 1, "value": 6.4, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "base", "round": 1, "value": 346, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "base", "round": 1, "value": 61.211, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "new", "round": 2, "value": 3918, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "new", "round": 2, "value": 6.597, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "new", "round": 2, "value": 3773, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "new", "round": 2, "value": 8.476, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "base", "round": 2, "value": 3898, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "base", "round": 2, "value": 6.739, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "base", "round": 2, "value": 346, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "base", "round": 2, "value": 66.477, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "new", "round": 3, "value": 3848, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "new", "round": 3, "value": 7.131, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "new", "round": 3, "value": 3775, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "new", "round": 3, "value": 8.444, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "base", "round": 3, "value": 3828, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "base", "round": 3, "value": 6.812, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "base", "round": 3, "value": 352, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "base", "round": 3, "value": 48.346, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "new", "round": 4, "value": 3931, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "new", "round": 4, "value": 6.223, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "new", "round": 4, "value": 3806, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "new", "round": 4, "value": 8.295, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "base", "round": 4, "value": 3948, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "base", "round": 4, "value": 5.951, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "base", "round": 4, "value": 346, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "base", "round": 4, "value": 48.923, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "base", "round": 5, "value": 3755, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "base", "round": 5, "value": 7.239, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "base", "round": 5, "value": 346, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "base", "round": 5, "value": 56.058, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "new", "round": 5, "value": 3784, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "new", "round": 5, "value": 6.492, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "new", "round": 5, "value": 3542, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "new", "round": 5, "value": 8.963, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "new", "round": 6, "value": 3809, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "new", "round": 6, "value": 6.677, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "new", "round": 6, "value": 3777, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "new", "round": 6, "value": 8.318, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "base", "round": 6, "value": 3831, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "base", "round": 6, "value": 6.842, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "base", "round": 6, "value": 346, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "base", "round": 6, "value": 61.247, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "base", "round": 7, "value": 3886, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "base", "round": 7, "value": 6.545, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "base", "round": 7, "value": 346, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "base", "round": 7, "value": 50.878, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "new", "round": 7, "value": 3957, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "new", "round": 7, "value": 6.384, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "new", "round": 7, "value": 3850, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "new", "round": 7, "value": 8.191, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "new", "round": 8, "value": 3917, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "new", "round": 8, "value": 5.753, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "new", "round": 8, "value": 3808, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "new", "round": 8, "value": 8.307, "unit": "ms"}
+{"what": "inbox 1 per second", "build": "base", "round": 8, "value": 3937, "unit": "/s"}
+{"what": "inbox 1 p99", "build": "base", "round": 8, "value": 5.729, "unit": "ms"}
+{"what": "inbox 3000 per second", "build": "base", "round": 8, "value": 341, "unit": "/s"}
+{"what": "inbox 3000 p99", "build": "base", "round": 8, "value": 66.733, "unit": "ms"}
+{"what": "all open", "build": "base", "round": 0, "value": 131.349868151, "unit": "s"}
+{"what": "all nav", "build": "base", "round": 0, "value": 1.2393239999255456, "unit": "ms"}
+{"what": "all exposure", "build": "base", "round": 0, "value": 0.4062609996253741, "unit": "ms"}
+{"what": "all custody", "build": "base", "round": 0, "value": 0.38977300027909223, "unit": "ms"}
+{"what": "all overview", "build": "base", "round": 0, "value": 0.8694099997228477, "unit": "ms"}
+{"what": "all price file", "build": "base", "round": 0, "value": 4990.543376000005, "unit": "ms"}
+{"what": "all performance", "build": "base", "round": 0, "value": 9.2739229999097, "unit": "ms"}
+{"what": "all propose", "build": "base", "round": 0, "value": 1.834746999975323, "unit": "ms"}
+{"what": "all open", "build": "new", "round": 0, "value": 5.302299946000403, "unit": "s"}
+{"what": "all nav", "build": "new", "round": 0, "value": 1.4099879999776022, "unit": "ms"}
+{"what": "all exposure", "build": "new", "round": 0, "value": 0.42585599976519006, "unit": "ms"}
+{"what": "all custody", "build": "new", "round": 0, "value": 0.3848930000458495, "unit": "ms"}
+{"what": "all overview", "build": "new", "round": 0, "value": 0.8674190003148396, "unit": "ms"}
+{"what": "all price file", "build": "new", "round": 0, "value": 57.57439200033332, "unit": "ms"}
+{"what": "all performance", "build": "new", "round": 0, "value": 0.2999990001626429, "unit": "ms"}
+{"what": "all propose", "build": "new", "round": 0, "value": 0.4011659998468531, "unit": "ms"}
+{"what": "all open", "build": "new", "round": 1, "value": 5.185726661999979, "unit": "s"}
+{"what": "all nav", "build": "new", "round": 1, "value": 1.4845599998807302, "unit": "ms"}
+{"what": "all exposure", "build": "new", "round": 1, "value": 0.4366849998405087, "unit": "ms"}
+{"what": "all custody", "build": "new", "round": 1, "value": 0.44923600034962874, "unit": "ms"}
+{"what": "all overview", "build": "new", "round": 1, "value": 0.9691159998510557, "unit": "ms"}
+{"what": "all price file", "build": "new", "round": 1, "value": 50.487853000049654, "unit": "ms"}
+{"what": "all performance", "build": "new", "round": 1, "value": 0.30651099996248377, "unit": "ms"}
+{"what": "all propose", "build": "new", "round": 1, "value": 0.455538000096567, "unit": "ms"}
+{"what": "all open", "build": "base", "round": 1, "value": 188.46480970600032, "unit": "s"}
+{"what": "all nav", "build": "base", "round": 1, "value": 1.5665810001337377, "unit": "ms"}
+{"what": "all exposure", "build": "base", "round": 1, "value": 0.58588999991116, "unit": "ms"}
+{"what": "all custody", "build": "base", "round": 1, "value": 0.5866179999429733, "unit": "ms"}
+{"what": "all overview", "build": "base", "round": 1, "value": 1.0154110000257788, "unit": "ms"}
+{"what": "all price file", "build": "base", "round": 1, "value": 5050.388167000165, "unit": "ms"}
+{"what": "all performance", "build": "base", "round": 1, "value": 9.833559999606223, "unit": "ms"}
+{"what": "all propose", "build": "base", "round": 1, "value": 1.956297000106133, "unit": "ms"}
+{"what": "all open", "build": "new", "round": 2, "value": 5.417439157999979, "unit": "s"}
+{"what": "all nav", "build": "new", "round": 2, "value": 1.4165280003908265, "unit": "ms"}
+{"what": "all exposure", "build": "new", "round": 2, "value": 0.42376099963803426, "unit": "ms"}
+{"what": "all custody", "build": "new", "round": 2, "value": 0.39884800025902223, "unit": "ms"}
+{"what": "all overview", "build": "new", "round": 2, "value": 1.0662720001164416, "unit": "ms"}
+{"what": "all price file", "build": "new", "round": 2, "value": 50.88615699969523, "unit": "ms"}
+{"what": "all performance", "build": "new", "round": 2, "value": 0.3001939999194292, "unit": "ms"}
+{"what": "all propose", "build": "new", "round": 2, "value": 0.36950500043531065, "unit": "ms"}
+{"what": "all open", "build": "base", "round": 2, "value": 164.97816809300002, "unit": "s"}
+{"what": "all nav", "build": "base", "round": 2, "value": 1.3406020002548757, "unit": "ms"}
+{"what": "all exposure", "build": "base", "round": 2, "value": 0.42408399986015866, "unit": "ms"}
+{"what": "all custody", "build": "base", "round": 2, "value": 0.4180359997008054, "unit": "ms"}
+{"what": "all overview", "build": "base", "round": 2, "value": 0.9894849999909638, "unit": "ms"}
+{"what": "all price file", "build": "base", "round": 2, "value": 4889.891843999976, "unit": "ms"}
+{"what": "all performance", "build": "base", "round": 2, "value": 9.503352000137966, "unit": "ms"}
+{"what": "all propose", "build": "base", "round": 2, "value": 2.1625139997922815, "unit": "ms"}
+{"what": "report every client", "build": "new", "round": 0, "value": 9.692550191999999, "unit": "s"}
+{"what": "report every client", "build": "new", "round": 1, "value": 10.375680624999859, "unit": "s"}
+{"what": "report every client", "build": "new", "round": 2, "value": 10.107587117000094, "unit": "s"}
+{"what": "report one client", "build": "base", "round": 0, "value": 148.8927930519999, "unit": "s"}

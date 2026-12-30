@@ -3,6 +3,7 @@
 //! Both read the journal and change nothing.
 
 use std::fmt::Write as _;
+use std::io::{self, BufWriter, Write as _};
 
 use laicai_book::{Command, Journal, MemStorage, PagedBook};
 use laicai_core::{CellId, CustodianId, Money, Units};
@@ -17,14 +18,23 @@ use crate::{DEMO_PSEUDONYMS, archive_and_notary, flag, number, office, seed};
 
 /// Prints a client's cash and holdings at the end of a day, as the book
 /// knew them at some moment, and marks what has been restated since.
+///
+/// A journal can only be read from its beginning, and a client's last
+/// booking may be its last. So every client is told from one reading of it,
+/// where a run for each would begin again each time.
 pub(crate) fn report(args: &[String]) -> Result<(), String> {
-    let cell = cell(args)?.ok_or("--cell is required")?;
+    let one = cell(args)?;
+    if one.is_some() == args.iter().any(|a| a == "--every-client") {
+        return Err("whose? give either --cell <id> or --every-client".into());
+    }
     let on = flag(args, "--on")
         .map(|text| day(text).ok_or_else(|| format!("--on wants a yyyy-mm-dd date, got `{text}`")))
         .transpose()?;
     let known_at = flag(args, "--known-at").map(moment).transpose()?;
     let (world, commands) = books(args)?;
-    if !world.clients.contains_key(&cell) {
+    if let Some(cell) = one
+        && !world.clients.contains_key(&cell)
+    {
         return Err(format!("this office has no client {}", cell.0));
     }
     let mut book = PagedBook::default();
@@ -35,8 +45,29 @@ pub(crate) fn report(args: &[String]) -> Result<(), String> {
         format!("the journal replays to a book that does not hold: {broken:?}")
     })?;
 
+    let cells: Vec<CellId> = match one {
+        Some(cell) => vec![cell],
+        None => world.clients.keys().copied().collect(),
+    };
+    let failed = |e: io::Error| format!("writing the report: {e}");
+    let mut to = BufWriter::new(io::stdout().lock());
+    for cell in cells {
+        let told = tell(&world, &book, cell, on, known_at)?;
+        to.write_all(told.as_bytes()).map_err(failed)?;
+    }
+    to.flush().map_err(failed)
+}
+
+/// What `book` has for `cell` at the end of `on`, as known at `known_at`.
+fn tell(
+    world: &World,
+    book: &PagedBook,
+    cell: CellId,
+    on: Option<u32>,
+    known_at: Option<u64>,
+) -> Result<String, String> {
     let lines = past::statement(
-        &book,
+        book,
         cell,
         on.unwrap_or(u32::MAX),
         known_at.unwrap_or(u64::MAX),
@@ -69,7 +100,7 @@ pub(crate) fn report(args: &[String]) -> Result<(), String> {
         "now"
     };
     for line in &lines {
-        let (what, then, now) = describe(&world, line);
+        let (what, then, now) = describe(world, line);
         let _ = write!(out, "  {what:<44} {then:>20}");
         if line.then != line.now {
             let _ = write!(out, "   {since}: {now}");
@@ -80,8 +111,7 @@ pub(crate) fn report(args: &[String]) -> Result<(), String> {
     if lines.is_empty() {
         out.push_str("  nothing\n");
     }
-    print!("{out}");
-    Ok(())
+    Ok(out)
 }
 
 /// Puts an archived question to the books as they stood, and says whether

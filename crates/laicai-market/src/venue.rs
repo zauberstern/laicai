@@ -342,6 +342,24 @@ impl<S: Storage> Books for DurableBook<S> {
     }
 }
 
+/// A [`DurableBook`] that is let run ahead of its journal, for whoever
+/// answers many orders at once and has them all on the disk first with
+/// [`DurableBook::catch_up`].
+#[derive(Debug)]
+pub struct Ahead<'a, S: Storage>(pub &'a mut DurableBook<S>);
+
+impl<S: Storage> Books for Ahead<'_, S> {
+    type Error = Infallible;
+
+    fn book(&self) -> &Book {
+        self.0.book()
+    }
+
+    fn submit(&mut self, command: &Command) -> Result<Reply, Infallible> {
+        Ok(self.0.submit_ahead(command))
+    }
+}
+
 /// A market and the orders waiting in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Venue {

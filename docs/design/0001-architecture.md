@@ -163,7 +163,8 @@ again. Prices are the exception: the book does not hold them, so both
 rely on the office file the answer was given from.
 
 The journal frames every command with its length, a digest and a link to
-the frame before it, and syncs before the command is applied. Small batches
+the frame before it, and syncs before the command is applied (in a market,
+before any order of the round is answered). Small batches
 go into space zeroed beforehand, because a sync that also records a new
 file size takes about twice as long. A crash leaves some sectors of a write
 and zeros for the others, and that is cut off. A frame that is whole and
@@ -368,8 +369,10 @@ so a client can notice if the tools it was approved to use start
 describing themselves differently.
 
 Four later decisions live here, each with its own record. Many agents
-are served over HTTP by one writer, and answers waiting on the same disk
-flush share it ([0011](../decisions/0011-one-writer-many-agents.md)). A
+are served over HTTP by one writer, in turns, and answers waiting on the
+same disk flush share it and one signature
+([0011](../decisions/0011-one-writer-many-agents.md),
+[0058](../decisions/0058-nobody-at-the-door-keeps-the-others-out.md)). A
 person decides through a door no agent's token opens
 ([0012](../decisions/0012-a-person-has-their-own-door.md)). An agent
 that must act on a document writes a plan over handles, and the gateway
@@ -563,9 +566,8 @@ in the workspace.
   reads orders from a file and answers on standard output. Traders who see
   only their own accounts, a door for orders over the network, a public
   feed of trades, and seeds that tear the market's journal are each their
-  own change. So are fees, orders that lapse at a time, one balance for
-  a trader across instruments, and syncing many orders with one flush: today
-  every order is its own flush.
+  own change. So are fees, orders that lapse at a time, and one balance for
+  a trader across instruments.
 - **Debts paid some other way, netting behind the server, and netting in
   the simulator.** A debt in a circle gets smaller only by a clearing:
   there is no way yet to say that one was paid by bank transfer, so a
@@ -635,8 +637,9 @@ in the workspace.
   computation to an auditor who may see the inputs; proving it to
   someone who may not is the next rung, and an expensive one.
 - **A faster JSON parser.** simdjson parses gigabytes per second;
-  laicai's messages are kilobytes and its JSON cost is noise beside one
-  signature.
+  laicai's messages are kilobytes. This used to say that JSON was noise
+  beside one signature. It was not: answers were written out three times and
+  copied, which cost more than signing did. Now they are written once.
 - **An analytical surface.** DuckDB, reading an export of postings and
   receipts, is the natural home for the reports a back office wants.
   The postings are already ordered and bitemporal; DuckLake's catalog

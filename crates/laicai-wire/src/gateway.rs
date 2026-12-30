@@ -26,7 +26,8 @@ use laicai_seal::{Log, Notary, Receipt};
 use serde_json::{Value, json};
 
 use crate::guard::{self, Scrubber};
-use crate::rpc::Standing;
+use crate::reply::Receipts;
+use crate::rpc::{Standing, object};
 use crate::tools;
 use crate::world::World;
 
@@ -60,6 +61,17 @@ pub struct Keys {
 /// A tool call that did not produce an answer, in words the agent can act on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal(pub String);
+
+/// A tool's answer in its parts.
+pub(crate) struct Told {
+    pub(crate) data: Value,
+    /// `data` as it was logged, letter for letter.
+    pub(crate) text: String,
+    /// Its place in the log.
+    pub(crate) place: u64,
+    key: Digest,
+    said: Digest,
+}
 
 /// What belongs to one agent rather than to the books: its grant, and
 /// the figures and dates it has been served.
@@ -101,6 +113,13 @@ impl Session {
     }
 }
 
+/// Answers to one question that were logged since the last head.
+struct Owed {
+    /// The hash of what was said, each time the same.
+    said: Digest,
+    places: Vec<u64>,
+}
+
 /// The books, the log and the rules, and the one session being served.
 pub struct Gateway {
     world: World,
@@ -120,6 +139,13 @@ pub struct Gateway {
     /// Handles of notices, by client and place in the client's file.
     filed: BTreeMap<(CellId, usize), Handle>,
     scrubber: Scrubber,
+    /// Whether the log has entries that no signed head covers.
+    unsigned: bool,
+    /// What answers are owed receipts for, since the last head: by what they
+    /// are about, what was said and where it was logged.
+    owed: BTreeMap<Digest, Owed>,
+    /// Receipts that were made and not yet collected, by the same places.
+    made: BTreeMap<u64, Receipt>,
     pseudonyms: [u8; 32],
     exposures: Exposures,
     /// Each client's days and the return linked from them, as far as
@@ -351,6 +377,9 @@ impl Gateway {
             memos: BTreeMap::new(),
             filed: BTreeMap::new(),
             scrubber,
+            unsigned: false,
+            owed: BTreeMap::new(),
+            made: BTreeMap::new(),
             pseudonyms: keys.pseudonyms,
             exposures: Exposures::new(),
             values: laicai_lens::chain::Chain::new(),
@@ -432,7 +461,11 @@ impl Gateway {
 
     /// Hands over the archive bytes written since the last call, for a host
     /// that stores them as it goes.
+    ///
+    /// They end in a signed head: what is not signed yet is signed for now,
+    /// all of it at once.
     pub fn take_archive(&mut self) -> Vec<u8> {
+        self.sign();
         self.sum_up();
         self.hashed = 0;
         std::mem::take(&mut self.archive)
@@ -461,6 +494,7 @@ impl Gateway {
             }
             found
         })?;
+        self.log.forget();
         (self.written, self.summed) = (written, summed);
         let mut last = None;
         for payload in books_events(archive) {
@@ -587,18 +621,67 @@ impl Gateway {
             self.histories = [history, self.histories[0]];
         }
         if self.sum_due() {
+            // A restart takes the log's word only for what ends in a head.
+            self.sign();
             let so_far = self.sum_up();
             event["log"] = json!({ "bytes": so_far.bytes, "digest": so_far.digest.to_hex() });
             self.summed = self.log.len();
         }
         self.write_down(books_key(), &event);
-        archive::write_head(&mut self.archive, &self.log.sign(self.now));
         self.vouched = Some(position);
     }
 
-    /// The archive auditors replay.
-    pub fn archive(&self) -> &[u8] {
+    /// The archive auditors replay. As with [`Self::take_archive`], what is
+    /// not signed yet is signed for first.
+    pub fn archive(&mut self) -> &[u8] {
+        self.sign();
         &self.archive
+    }
+
+    /// Signs for every answer logged since this was last called, has `store`
+    /// put what the gateway wrote where it is to be kept, and gives the
+    /// receipts once it has. Without them no answer can be read, so none
+    /// goes out before its record is kept.
+    ///
+    /// # Errors
+    ///
+    /// Whatever `store` reports. The answers are then lost with it.
+    pub fn receipts(
+        &mut self,
+        store: impl FnOnce(&mut Gateway) -> std::io::Result<()>,
+    ) -> std::io::Result<Receipts> {
+        self.sign();
+        store(self)?;
+        Ok(self.unstored())
+    }
+
+    /// [`Self::receipts`] for a caller of the gateway itself, who stores the
+    /// record by themselves.
+    pub(crate) fn unstored(&mut self) -> Receipts {
+        self.sign();
+        Receipts {
+            by_place: std::mem::take(&mut self.made),
+            notary: self.log.public(),
+        }
+    }
+
+    /// Signs a head over every entry that has none, and makes the receipts
+    /// owed against it. An entry can only be proven to be the latest while
+    /// it is, so this comes before a second, different answer to a question.
+    fn sign(&mut self) {
+        if !std::mem::take(&mut self.unsigned) {
+            return;
+        }
+        archive::write_head(&mut self.archive, &self.log.sign(self.now));
+        for owed in std::mem::take(&mut self.owed).into_values() {
+            let latest = owed.places.last().expect("something was logged");
+            let receipt = self.log.receipt(*latest);
+            let receipt = receipt.expect("it is the latest, and was just signed");
+            for place in owed.places {
+                self.made.insert(place, receipt.clone());
+            }
+        }
+        self.log.forget();
     }
 
     /// The notary's public key.
@@ -859,11 +942,33 @@ impl Gateway {
     /// what an agent was denied is as much a part of the record as what it
     /// was told.
     pub fn call(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
+        let told = self.tell(tool, args)?;
+        let mut receipts = self.unstored();
+        let receipt = receipts.by_place.remove(&told.place);
+        let receipt = receipt.expect("the notary signed for every answer that was logged");
+        Ok(object([
+            ("data", told.data),
+            ("receipt", receipt_json(&receipt, &receipts.notary)),
+        ]))
+    }
+
+    /// [`Self::call`], with the receipt still owed.
+    pub(crate) fn tell(&mut self, tool: Tool, args: &Value) -> Result<Told, Refusal> {
         let outcome = self.answer(tool, args);
-        if let Err(refusal) = &outcome {
-            self.record_refusal(tool, args, &refusal.0);
+        match &outcome {
+            Ok(told) => self.owe(told.key, told.said, told.place),
+            Err(refusal) => self.record_refusal(tool, args, &refusal.0),
         }
         outcome
+    }
+
+    /// Notes that whoever asked is owed a receipt for the entry at `place`.
+    /// If one like it is owed already, it was noted when it was logged.
+    fn owe(&mut self, key: Digest, said: Digest, place: u64) {
+        self.owed.entry(key).or_insert_with(|| Owed {
+            said,
+            places: vec![place],
+        });
     }
 
     /// The session being served.
@@ -911,12 +1016,6 @@ impl Gateway {
     /// Writes something that happened, as opposed to something that was
     /// asked, to the log.
     fn record(&mut self, cell: CellId, kind: &[u8], event: &Value) {
-        self.note(cell, kind, event);
-        archive::write_head(&mut self.archive, &self.log.sign(self.now));
-    }
-
-    /// [`Self::record`], leaving the signature to whatever is logged next.
-    fn note(&mut self, cell: CellId, kind: &[u8], event: &Value) {
         // Each event is its own question, so none supersedes another: its
         // place in the log is part of its key, and that never repeats, not
         // even across restarts.
@@ -930,11 +1029,16 @@ impl Gateway {
 
     fn write_down(&mut self, key: Digest, event: &Value) {
         let payload = canon::to_string(event).unwrap_or_default();
-        self.log.append(key, payload.as_bytes());
-        archive::write_entry(&mut self.archive, &key, payload.as_bytes());
+        self.append(key, payload.as_bytes());
     }
 
-    fn answer(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
+    fn append(&mut self, key: Digest, payload: &[u8]) -> u64 {
+        self.unsigned = true;
+        archive::write_entry(&mut self.archive, &key, payload);
+        self.log.append(key, payload)
+    }
+
+    fn answer(&mut self, tool: Tool, args: &Value) -> Result<Told, Refusal> {
         if self.now > self.session.grant.not_after {
             return Err(Refusal("this session's capability has expired".into()));
         }
@@ -998,28 +1102,37 @@ impl Gateway {
             ));
         }
         names_in(&data, false, &mut self.session.names);
-        let receipt = self.seal(tool, &question, payload.as_bytes());
-        Ok(json!({ "data": data, "receipt": receipt_json(&receipt, &self.log.public()) }))
+        let (place, key, said) = self.enter(tool, &question, payload.as_bytes());
+        Ok(Told {
+            data,
+            text: payload,
+            place,
+            key,
+            said,
+        })
     }
 
     /// Logs an answer and, just before it, who asked what: the receipt's
-    /// key commits to the question, but nobody can read a hash. One signed
-    /// head covers both entries.
-    fn seal(&mut self, tool: Tool, args: &str, payload: &[u8]) -> Receipt {
+    /// key commits to the question, but nobody can read a hash. Returns the
+    /// place of the answer, its key and the hash of what it says.
+    fn enter(&mut self, tool: Tool, args: &str, payload: &[u8]) -> (u64, Digest, Digest) {
+        let key = question_key(self.session.grant.cell, tool, args);
+        let said = laicai_seal::log::leaf(&key, payload);
+        if self.owed.get(&key).is_some_and(|owed| owed.said != said) {
+            self.sign();
+        }
         let asked = json!({
             "event": "asked", "agent": self.session.grant.agent,
             "cell": self.session.grant.cell.0, "tool": tool.name(),
             "question": args, "at": self.now,
         });
-        self.note(self.session.grant.cell, b"asked", &asked);
-        let key = question_key(self.session.grant.cell, tool, args);
-        let index = self.log.append(key, payload);
-        archive::write_entry(&mut self.archive, &key, payload);
-        let head = self.log.sign(self.now);
-        archive::write_head(&mut self.archive, &head);
-        self.log
-            .receipt(index)
-            .expect("the entry was just appended and signed")
+        self.record(self.session.grant.cell, b"asked", &asked);
+        let place = self.append(key, payload);
+        // Said again, it is the later one that can be proven the latest.
+        if let Some(owed) = self.owed.get_mut(&key) {
+            owed.places.push(place);
+        }
+        (place, key, said)
     }
 
     fn base(&self) -> Currency {
@@ -1354,20 +1467,20 @@ impl Gateway {
             .collect()
     }
 
-    /// What the gate needs to know of each instrument.
-    fn securities(&self) -> BTreeMap<InstrumentId, Security> {
-        self.world
-            .instruments
-            .iter()
+    /// What the gate needs to know of the security `event` is about. It
+    /// asks for no other.
+    fn securities(&self, event: &Event) -> BTreeMap<InstrumentId, Security> {
+        let known = |id| self.world.instruments.get(&id).map(|i| (id, i));
+        let known = event.instrument().and_then(known);
+        known
             .map(|(id, i)| {
-                (
-                    *id,
-                    Security {
-                        currency: i.price.currency(),
-                        withholding: i.withholding,
-                    },
-                )
+                let security = Security {
+                    currency: i.price.currency(),
+                    withholding: i.withholding,
+                };
+                (id, security)
             })
+            .into_iter()
             .collect()
     }
 
@@ -1425,7 +1538,8 @@ impl Gateway {
             steered_by_untrusted: steered,
             doubts,
         };
-        match gate::check(self.book(), &self.securities(), &self.config, proposal) {
+        let securities = self.securities(&proposal.reading);
+        match gate::check(self.book(), &securities, &self.config, proposal) {
             Err(refused) => {
                 Ok(json!({ "status": "refused", "findings": describe(&refused.findings) }))
             }

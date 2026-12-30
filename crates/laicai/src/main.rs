@@ -53,7 +53,7 @@ use laicai_seal::{SignedHead, Witness, archive};
 use laicai_sim::fixture;
 use laicai_wire::gateway::last_position;
 use laicai_wire::restart::{History, RestartError, restart};
-use laicai_wire::{Gateway, Host, Hub, Keys, Logins, Standing, World, office};
+use laicai_wire::{Gateway, Host, Hub, Keys, Standing, World, office};
 
 mod agree;
 mod balance;
@@ -71,6 +71,7 @@ mod net;
 mod past;
 mod pay;
 mod proxy;
+mod queue;
 mod read;
 mod recheck;
 mod replay;
@@ -107,8 +108,8 @@ usage:
   laicai witness <archive> --notary <hex public key> --state <path>
   laicai check-journal <journal> [--archive <path> --notary <hex public key>]
   laicai balance <journal> --account <id> [--history <dir>]
-  laicai report --journal <path> --cell <id> [--office <file>] [--on <yyyy-mm-dd>]
-                [--known-at <yyyy-mm-dd | seconds>]
+  laicai report --journal <path> (--cell <id> | --every-client) [--office <file>]
+                [--on <yyyy-mm-dd>] [--known-at <yyyy-mm-dd | seconds>]
   laicai reproduce <archive> --entry <n> --notary <hex public key> --journal <path>
                 [--office <file>] [--cell <id> --tool <name> [--arguments <json>]]
   laicai check-office <file>
@@ -520,13 +521,13 @@ fn listen(
         .transpose()?
         .unwrap_or_default();
     let mut hub = Hub::new(world, policy(args)?, keys, *issuer).with_servers(servers);
-    let mut disk = Disk::open(args, &setup, hub.gateway())?;
-    disk.company = company;
+    let disk = Disk::open(args, &setup, hub.gateway())?;
     eprintln!(
         "laicai: serving {whose} on http://{bound}/mcp; notary {}",
         laicai_core::hex::encode(hub.gateway().notary().as_bytes())
     );
-    listen::run(&listener, hub, disk, front.unwrap_or_default(), commands)
+    let door = sso::Door::new(*issuer, company, front.unwrap_or_default());
+    listen::run(&listener, hub, disk, door, commands)
 }
 
 fn revoked_list(args: &[String]) -> Result<Option<revoked::List>, String> {
@@ -584,8 +585,6 @@ struct Disk {
     journal: Option<Journal<FileStorage>>,
     /// Where to look before anyone is served.
     revoked: Option<revoked::List>,
-    /// Whose company tokens to take beside capabilities.
-    company: Option<sso::Company>,
     /// Where the banks' files are put.
     inbox: Option<inbox::Inbox>,
     /// The other machines that have to hold a record before it counts.
@@ -648,7 +647,6 @@ impl Disk {
             archive,
             journal: resumed.journal,
             revoked: revoked_list(args)?,
-            company: None,
             inbox: flag(args, "--inbox").map(inbox::Inbox::open).transpose()?,
             agreeing: agreeing(args)?,
         };
@@ -679,12 +677,6 @@ impl Host for Disk {
         self.revoked
             .as_mut()
             .map_or(Standing::Good, |list| list.standing(grant))
-    }
-
-    fn logins(&mut self) -> Logins {
-        self.company
-            .as_mut()
-            .map_or(Logins::None, sso::Company::logins)
     }
 
     fn arrived(&mut self) -> Vec<(String, String)> {
@@ -1072,7 +1064,6 @@ mod tests {
             archive: None,
             journal: resumed.journal,
             revoked: None,
-            company: None,
             inbox: None,
             agreeing: None,
         };

@@ -21,10 +21,9 @@ const TOP: u64 = 5;
 impl Gateway {
     pub(super) fn overview(&mut self) -> Result<Value, Refusal> {
         let mut part = |tool: Tool, args: Value| -> Result<Value, Refusal> {
-            let mut answer = self
-                .answer(tool, &args)
-                .map_err(|refusal| Refusal(format!("{}: {}", tool.name(), refusal.0)))?;
-            Ok(answer["data"].take())
+            self.answer(tool, &args)
+                .map(|told| told.data)
+                .map_err(|refusal| Refusal(format!("{}: {}", tool.name(), refusal.0)))
         };
         let nav = part(Tool::Nav, json!({}))?;
         let custody = part(Tool::Custody, json!({}))?;

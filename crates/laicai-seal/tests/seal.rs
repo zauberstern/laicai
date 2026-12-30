@@ -1055,3 +1055,57 @@ fn one_million_is_written_without_its_plural() {
     );
     assert_eq!(marked("rund 1 Milliarde Euro", &worth, &[]).len(), 1);
 }
+
+#[test]
+fn a_tree_that_forgets_says_the_same_about_what_it_kept() {
+    let of = |n: u64| Domain::SealLeaf.hash(&n.to_le_bytes());
+    for from in 0..=33 {
+        let (mut whole, mut brief) = (leaves(from), leaves(from));
+        brief.forget(from);
+        for n in from..70 {
+            assert_eq!(brief.root(), whole.root(), "{from} forgotten of {n}");
+            for i in 0..n {
+                let path = brief.inclusion(i, n);
+                if i < from {
+                    assert_eq!(path, Err(ProofError::OutOfRange));
+                } else {
+                    assert_eq!(path, whole.inclusion(i, n));
+                    assert_eq!(brief.root_at(i), whole.root_at(i));
+                    assert_eq!(brief.consistency(i, n), whole.consistency(i, n));
+                }
+            }
+            if 0 < from {
+                assert_eq!(brief.root_at(from - 1), None);
+            }
+            if 1 < from {
+                let old = brief.consistency(from - 1, n);
+                assert_eq!(old, Err(ProofError::OutOfRange));
+            }
+            brief.push(of(n));
+            whole.push(of(n));
+        }
+    }
+}
+
+#[test]
+fn a_log_that_forgets_signs_and_proves_the_same() {
+    let mut logs = [(); 2].map(|()| Log::new(Notary::from_seed(&[9; 32])));
+    let mut asked = 0_u64;
+    for (now, entries) in (1..).zip([1, 2, 1, 5, 3, 64, 1, 7]) {
+        let mut said = Vec::new();
+        for log in &mut logs {
+            let places: Vec<u64> = (asked..asked + entries)
+                // Every fifth question has been asked before.
+                .map(|n| log.append(key(&(n % 5 * n).to_string()), &n.to_le_bytes()))
+                .collect();
+            let head = log.sign(now);
+            let receipts: Vec<_> = places.iter().map(|place| log.receipt(*place)).collect();
+            said.push((head, receipts));
+        }
+        assert_eq!(said[0], said[1]);
+        asked += entries;
+        logs[1].forget();
+        let last = logs[1].len() - 1;
+        assert_eq!(logs[1].receipt(last), Err(ReceiptError::NoSuchEntry));
+    }
+}

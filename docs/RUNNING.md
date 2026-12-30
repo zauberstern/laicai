@@ -63,6 +63,15 @@ the certificate ([why](decisions/0011-one-writer-many-agents.md)). On any
 other address it wants `--behind-proxy`, your word that something in front
 does.
 `/metrics` is there for Prometheus and `laicai load` for curiosity.
+`laicai_request_seconds` is a request from the moment it was read to its
+answer on disk, and `laicai_wait_seconds` the part of that spent waiting for
+the books.
+
+An agent that asks for more than its share waits up to five seconds and then
+gets a 429 with `retry-after`. On `SIGTERM` or `SIGINT` the server takes no
+new requests, answers those it has, and exits with 0, after eight seconds at
+the latest; a second signal stops it at once.
+
 There is a [`Dockerfile`](../Dockerfile) and a hardened
 [systemd unit](../packaging/laicai.service) for keeping it running.
 
@@ -530,12 +539,15 @@ It reads SWIFT MT535 (statement of holdings), MT536 (statement of
 transactions) and MT940 (the closing balance of a cash account), and
 camt.053, which takes MT940's place in ISO 20022
 ([an example](../examples/iso20022/nordsee-20261223-cash.xml)); one
-message a file and one account a file. Before each request it lists the
-directory, takes every file that has lain unchanged for two seconds or
+message a file and one account a file. It lists the directory, takes
+every file that has lain unchanged for two seconds or
 has changed since it was last taken, and says on standard error what
 became of it: filed with a client, already known, or not read and why.
-It never moves or deletes a file; clearing the directory is yours, and
-every file left in it costs a look per request. A file is recognised by
+It never moves or deletes a file; clearing the directory is yours. Up
+to 256 files are looked at before every request. If there are
+more, it rests after each look for twenty times as long as the look took,
+a second at most, and an answer given meanwhile does not know of a file
+that came. Tens of thousands of files still slow it down. A file is recognised by
 its content, so a second copy under another name changes nothing, and
 after a restart the files still in the directory are read again and
 logged once. A file taken out of the directory is gone from the next
@@ -725,7 +737,9 @@ And when somebody asks about a figure from last spring, the books can be
 asked again as they stood. `reproduce` takes an archived answer, replays
 the journal to the moment it was signed and puts the same question;
 `report` gives what a client held on a day, as known then, and says what
-has been restated since. `read-log` numbers the entries:
+has been restated since. For a quarter's end, `--every-client` in place of
+`--cell` prints them all, one after another, from one reading of the
+journal. `read-log` numbers the entries:
 
 ```sh
 laicai reproduce answers.log --entry 2 --notary <public key> --journal books.journal

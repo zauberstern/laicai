@@ -32,7 +32,7 @@ you.
 | `laicai-flow/src/capability.rs`, `policies/default.cedar` | who may do what | tests; the policy is validated against a schema and has not been analysed by a solver |
 | `laicai-gate/src/gate.rs` | what a person is shown to approve | tests, mutation testing, the simulator; no proof |
 | `laicai-wire/src/gateway.rs`, `guard.rs` | what an agent can see | tests, the attack board, the simulator |
-| `laicai/src/listen.rs`, `laicai-wire/src/http.rs` | a hand-written HTTP server | tests and random bytes; no sustained fuzzing |
+| `laicai/src/listen.rs`, `laicai-wire/src/http.rs` | a hand-written HTTP server | tests with hostile clients on real sockets; a fuzzer over every reader (`make fuzz`), run for half an hour and not continuously; two readings by a model that had not written it |
 
 ## Questions we would ask
 
@@ -41,7 +41,8 @@ you.
 - Can an agent make a reviewer's brief say something that is not what
   will be posted?
 - Can one agent slow or starve the others through calls that are each
-  allowed?
+  allowed? It could; [0058](decisions/0058-nobody-at-the-door-keeps-the-others-out.md)
+  says what holds it now.
 - Can text from a sealed memo reach an agent through an error, a refusal,
   a timing or a count?
 - Is there a sentence in [`INVARIANTS.md`](INVARIANTS.md) whose named

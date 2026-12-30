@@ -22,6 +22,7 @@ use laicai_flow::Grant;
 use serde_json::{Map, Value, json};
 
 use super::{Caller, Denied, Hub};
+use crate::door::Admitted;
 use crate::gateway::receipt_json;
 use crate::proxy::{self, Said, refusal, withheld};
 use crate::rpc::{self, Host, Standing};
@@ -333,8 +334,25 @@ impl Hub {
         message: &Value,
         host: &mut impl Host,
     ) -> io::Result<Result<Step, Denied>> {
+        match self.admit(caller) {
+            Ok(who) => self.let_go(&who, message, host),
+            Err(denied) => Ok(Err(denied)),
+        }
+    }
+
+    /// [`Hub::send`] for somebody whose token was checked at the door.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the host's storage reports.
+    pub fn let_go(
+        &mut self,
+        who: &Admitted,
+        message: &Value,
+        host: &mut impl Host,
+    ) -> io::Result<Result<Step, Denied>> {
         let now = host.now();
-        if let Err(denied) = self.seat(caller.into(), now, host) {
+        if let Err(denied) = self.seat(who, now) {
             return Ok(Err(denied));
         }
         self.gateway.advance(now);

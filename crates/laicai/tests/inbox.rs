@@ -650,3 +650,23 @@ fn an_office_file_that_gains_funds_costs_no_other_fund_its_filing() {
     let (told, _) = server.stop();
     assert_eq!(before["issuers"], after["issuers"], "{told}");
 }
+
+/// A folder nobody clears. It is not looked through before every request,
+/// and what comes is found all the same.
+#[test]
+fn a_file_dropped_among_hundreds_is_found_a_moment_later() {
+    let office = Office::new("crowd");
+    for n in 0..400 {
+        office.drop_in(&format!("old-{n:03}.txt"), b"nothing laicai reads");
+    }
+    let mut server = office.serve();
+    assert_eq!(server.documents().len(), 0);
+    office.the_days_files();
+    let dropped = std::time::Instant::now();
+    while server.documents().len() < 5 {
+        assert!(dropped.elapsed() < Duration::from_secs(20), "never found");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let (_, notary) = server.stop();
+    assert_eq!(office.received(&notary), 5);
+}

@@ -116,7 +116,7 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
         "report" => takes(
             0,
             &["--journal", "--cell", "--office", "--on", "--known-at"],
-            &[],
+            &["--every-client"],
         ),
         "reproduce" => takes(
             1,

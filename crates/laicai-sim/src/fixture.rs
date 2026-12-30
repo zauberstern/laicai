@@ -108,7 +108,7 @@ pub fn office() -> (World, Vec<Command>) {
         opened: OPENED,
         accounts: BTreeMap::from([(ACCOUNT.to_owned(), (ADLER, laicai_core::CustodianId(1)))]),
         clients: clients(),
-        instruments: instruments(),
+        instruments: instruments().into(),
         prices: laicai_lens::prices::Prices::new(),
         issuers: (1..=6)
             .map(|i| (IssuerId(i), instruments()[&InstrumentId(i)].name.clone()))
