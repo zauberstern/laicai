@@ -67,6 +67,12 @@ does.
 answer on disk, and `laicai_wait_seconds` the part of that spent waiting for
 the books.
 
+`laicai load` normally asks again as soon as it is answered, and while the
+server stands still nobody asks. `--per-second 2000` has a call due every
+half a millisecond whether or not the last one was answered, and measures
+from when it was due. Those are the figures to plan with. Each comes with
+an interval.
+
 An agent that asks for more than its share waits up to five seconds and then
 gets a 429 with `retry-after`. On `SIGTERM` or `SIGINT` the server takes no
 new requests, answers those it has, and exits with 0, after eight seconds at
@@ -174,6 +180,24 @@ has asked for the list once more. Where it takes two people and the shapes
 change after the first approval, that one no longer counts and the next is
 the first. The agent is not told, and
 it is better not to tell it: it talks to the client.
+
+Two more things stand there. `paid_before` lists payments of the same amount
+to the same payee within thirty days of this one, booked or still waiting: a
+reminder of a call looks much like another call. And if a payment goes to an
+account the office watches, or can be made of money that came from one, that
+is shown, with the most of it that can have come from there. The accounts are
+listed in the office file:
+
+```json
+"watched_accounts": [
+  { "account": "DE02 1203 0000 0000 2020 51", "why": "frozen, court order of 3 December" }
+]
+```
+
+Beside the accounts a notice asks to be paid into, a reviewer reads whose
+they are said to be, and whether that is the name on file, close to it, or
+another.
+
 A payment marked `"waits_too"` is another call that waits, and
 `and_earlier_ones` counts what a long list leaves out. `others_like_it` is
 how many more loops or spreads there are than the one shown.
@@ -206,6 +230,47 @@ otherwise), `--spread-within` the same for spreads, `--longest-loop` from 2
 to 8 (6), `--steps` how many earlier payments may be read for each shape
 (20,000). `"whole":false` says that this was not enough. `--figures` prints
 a row of counts for every payment, for whoever trains a model on them.
+
+To look for something else, draw it. A pattern is a list of payments between
+names of your choosing, with limits on time and amount, and on what share of
+an earlier payment the next one carries.
+[`examples/patterns.json`](../examples/patterns.json) has a mule that passes on
+at least nine tenths within an hour:
+
+```sh
+laicai shapes --payments examples/payments.csv --pattern examples/patterns.json
+```
+
+## Following money
+
+How much of what the nephew received came from the swindler? The accounts in
+between had other money too, so there is no one answer. There is a least and
+a most, over every way the payments could have been made up:
+
+```sh
+$ laicai trace --from Swindle --to Nephew --payments examples/payments.csv
+```
+
+Here the nephew received 8,900.00, and between nothing and 4,900.00 of it can
+have come from Swindle. The answer has the payments that the most cannot get
+past, whose sum it is, so that nobody has to take our word for it. It also says
+what follows if the money that came in first went out first (4,900.00), a
+rule many courts use, and the shortest way the money can have gone. Without
+`--to` it lists everybody whom the money can have reached.
+
+What an account had before the first payment goes into `--opening`, a file of
+`account,currency,amount`. Without it an account that pays more than it
+received is taken to have had the difference.
+
+```sh
+laicai groups --payments examples/payments.csv --least 2 --apart 1
+```
+
+`groups` says which accounts each deal with at least so many others of the
+same group, and without whom two sides of the network would have nothing
+between them. This describes a network and says nothing about guilt. On
+payments whose launderers are known it [found them no better than counting
+partners does](BENCHMARKS.md#following-money).
 
 ## Debts that run in loops
 
@@ -248,6 +313,19 @@ The archive is a signed log like any other, for `laicai verify-log` and
 `laicai read-log`. Keep it and the journal together: once there has been a
 clearing, neither is taken without the other. A second `laicai net` on the
 same files does not start while the first runs.
+
+Three more questions can be asked of the same file:
+
+- `--propose --oldest-first` cancels as much as before, and where there is a
+  choice it cancels the oldest debts.
+- `--settle` says how what is left can be paid with few payments. The seven
+  debts of the example take four. Up to twenty parties that is the fewest
+  there can be. Beyond, the answer says how few there might be.
+- `--if-fails 1 --cash 2=500.00` says who could not pay any more if party 1
+  paid nothing, and what is lost altogether. Give the cash you know of:
+  whoever is not mentioned is taken to have none.
+
+The last two move nothing.
 
 A party that fails is closed out with `--close-out 3`, in place of
 `--propose`. That sets off only what party 3 and each other owe each other;
@@ -493,6 +571,12 @@ The agent repeats it, and that call goes out once. A slow vendor holds up
 only those who called it. Servers are run as commands and spoken to over
 stdio; for a remote one, give the command of a bridge.
 
+A tool with the rule `allow` is a way out: an agent that has been talked into
+it can send a client's data through it, a call at a time. `"bytes_a_day":
+100000` beside a server's `command` is how much it may be sent in a day for one client.
+What goes beyond waits for a person, like a tool with the rule `review`. What a
+person released does not count.
+
 ## Your own office
 
 Without `--office` it serves the fictional demo office. With it, it
@@ -518,6 +602,48 @@ laicai serve --listen 127.0.0.1:7878 --office examples/office.json \
 A line added at the end of a client's `transactions` is booked at the next
 start; a notice under `documents` is not booked until an agent proposes
 it and a person agrees.
+
+Three commands read an office file and serve nothing. `check-office` also names
+exchange rates that contradict each other. `owners` says who controls each
+company, through however many others, and who owns a quarter of it or more.
+`leans` says how much of each client's securities is behind one fund, at any
+depth:
+
+```sh
+laicai owners --office examples/office.json
+laicai leans --office examples/office.json
+```
+
+In the demo office, Europa Substanz Fonds turns out to be behind 65.85% of
+the Adlers' securities.
+
+## A statement against a book of your own
+
+Whoever keeps books somewhere else can have a statement compared with them.
+Both are files with a date, a currency, an amount and a text:
+
+```sh
+laicai pair --statement examples/statement.csv --book examples/book.csv
+```
+
+All lines are weighed together, by how many days apart they are and which words
+they share. That matters where the same amount comes every month: taking the
+nearest line first starts a chain of wrong pairs. Each pair says whether it is
+`sure`, which means that no other pairing would be as good. The rest is for a
+person. One line of the bank's that is several of the book's is found too, if
+only one set of lines adds up to it.
+
+## Which account pays which bill
+
+```sh
+laicai fund examples/fund.json
+```
+
+The file lists bills and their days, accounts and what they may pay, what comes
+in, and how long money takes from one account to another and at what cost. The
+answer is the cheapest plan: what to move and by when, and which account pays
+what. If there is none it names the bills that cannot all be paid, what they
+need and what can reach them. It moves nothing.
 
 ## A bank's files
 

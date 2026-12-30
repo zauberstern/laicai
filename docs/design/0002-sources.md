@@ -166,12 +166,15 @@ follow knowledge shared, and the design record states each crate's secret.
 
 **Release It!** (Nygard): bounded input (bulkhead), fail fast on policy
 errors, a cap on open reservations (back-pressure), a poisoned journal
-rather than a limping one. Left: no circuit breaker around a custodian
-feed, because there is no feed yet.
+rather than a limping one. A second reading added a limit on what a vendor's
+server is sent in a day before a person looks. Left: no circuit breaker around a
+vendor, which would add a state to explain and protect only who called it.
 
 **Managing the Risks of Payment Systems** (Turner & Wunnicke): provisional
-versus final settlement became propose versus post. Left: finality rules
-across institutions.
+versus final settlement became propose versus post. Its three mistakes of a
+payment order, the wrong beneficiary, the wrong amount and the same order
+twice, are each shown to whoever approves. Left: finality rules across
+institutions.
 
 **Distributed Ledgers** (Townsend): the framing of a ledger as an
 information and commitment device shaped why receipts matter. No mechanism
@@ -180,7 +183,13 @@ from it is implemented.
 **Systems Performance** (Gregg): method over anecdote in the benchmarks. The
 time of a batch was split into its parts before anything was optimised, and
 the part that had been suspected, the disk, was not the one.
+Its checklist for benchmarks brought `laicai load --per-second`, intervals for
+each quantile, and seven more rivals for the order book.
 Left: we have not yet published a profile (flame graph) of the call path.
+
+**Eleven books on graphs, payments and speed**, held against laicai in December
+2026, have [a page of their own](0005-money-as-a-graph.md): what each asked,
+what was built and what was set aside.
 
 **Rust Atomics and Locks** (Bos) and **C++ Concurrency in Action** (Williams):
 their main effect was a decision to have no shared mutable state at all.
