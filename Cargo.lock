@@ -973,7 +973,6 @@ dependencies = [
  "criterion",
  "ed25519-dalek",
  "laicai-core",
- "proptest",
  "ring",
  "serde_json",
 ]

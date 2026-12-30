@@ -389,10 +389,10 @@ impl Gateway {
             .vault
             .reveal(handle, cell)
             .map_err(|_| Refusal(format!("unknown source {handle}")))?;
-        if !self.received.contains(&digest_of(sealed.value())) {
+        if !self.received.contains(&digest_of(sealed)) {
             return Ok(None);
         }
-        let Ok(file) = bank::read(sealed.value()) else {
+        let Ok(file) = bank::read(sealed) else {
             return Ok(None);
         };
         match self.world.accounts.get(&file.account) {

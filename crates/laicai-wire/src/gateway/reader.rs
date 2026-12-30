@@ -163,10 +163,7 @@ impl Gateway {
             .map(|(id, holding)| (*id, holding.name.as_str()))
             .collect();
         // A text that is both is neither.
-        let read = match (
-            read(sealed.value(), known),
-            read_call(sealed.value(), &private),
-        ) {
+        let read = match (read(sealed, known), read_call(sealed, &private)) {
             (Some(notice), None) | (None, Some(notice)) => Some(notice),
             _ => None,
         };

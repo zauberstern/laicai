@@ -57,11 +57,10 @@ impl Gateway {
             .ok_or_else(|| Refusal("`evidence.document` must be a source handle".into()))?;
         // Untrusted, and it stays so: nothing read here is returned, only
         // whether the reading's own figures stand where it says they do.
-        let sealed = self
+        let document = self
             .vault
             .reveal(handle, self.session.grant.cell)
             .map_err(|_| Refusal(format!("unknown source {handle}")))?;
-        let document: &str = sealed.value();
         if let Some((file, custodian)) = self.bank_file(handle)? {
             let held = self.against_file(reading, at, &file, custodian);
             return Ok(Grounding {
@@ -211,8 +210,8 @@ impl Gateway {
                 .vault
                 .reveal(handle, cell)
                 .map_err(|_| Refusal(format!("unknown source {handle}")))?;
-            let here = crate::iban::found(sealed.value());
-            for name in crate::holder::named(sealed.value()) {
+            let here = crate::iban::found(sealed);
+            for name in crate::holder::named(sealed) {
                 if !holders.contains(&name) && holders.len() <= crate::holder::MOST {
                     holders.push(name);
                 }

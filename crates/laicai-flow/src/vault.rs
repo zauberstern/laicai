@@ -9,8 +9,6 @@ use std::fmt;
 
 use laicai_core::CellId;
 
-use crate::label::{Label, Labeled};
-
 /// An opaque reference to a string in the vault.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Handle {
@@ -69,14 +67,15 @@ impl Vault {
         handle
     }
 
-    /// The text behind a handle, for a reader cleared for `reader`. The result
-    /// is labelled untrusted: reading it does not make it any safer to obey.
-    pub fn reveal(&self, handle: Handle, reader: CellId) -> Result<Labeled<&str>, VaultError> {
+    /// The text behind a handle, for a reader cleared for `reader`. Reading it
+    /// does not make it any safer to obey: whoever takes figures from it says
+    /// so in [`Circumstances::steered_by_untrusted`](crate::Circumstances).
+    pub fn reveal(&self, handle: Handle, reader: CellId) -> Result<&str, VaultError> {
         let text = self.texts.get(&handle).ok_or(VaultError::Unknown)?;
         if handle.cell != reader {
             return Err(VaultError::WrongCell);
         }
-        Ok(Labeled::new(text.as_str(), Label::untrusted(handle.cell)))
+        Ok(text)
     }
 
     /// Whether the handle exists and belongs to `cell`, without revealing it.

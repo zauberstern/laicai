@@ -110,7 +110,7 @@ impl Action {
 pub struct Circumstances {
     /// For posting: who proposed the booking.
     pub proposer: Option<Actor>,
-    /// Whether any input to the action carries an untrusted label.
+    /// Whether untrusted text had a part in any input to the action.
     pub steered_by_untrusted: bool,
     /// Whether a human has looked at the untrusted inputs.
     pub reviewed: bool,
