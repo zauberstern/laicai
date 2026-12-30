@@ -327,6 +327,11 @@ impl Index {
         part.used += 1;
     }
 
+    /// How many rows are in it.
+    pub(crate) fn len(&self) -> usize {
+        self.whole.used + self.parts.iter().map(|part| part.used).sum::<usize>()
+    }
+
     /// Goes from one part to many, before one is so large that growing it
     /// would hold a batch up.
     fn divide(&mut self) {

@@ -11,6 +11,7 @@ use laicai_core::{AccountId, TransferId};
 use crate::book::Posting;
 use crate::model::{Account, Ledger, PendingState, Transfer, TransferFlags};
 use crate::table::{Hash, Index, Rows};
+use crate::turns::{Known, Turns};
 
 /// A transfer nothing can change any more, and how it ended if it was a
 /// reservation.
@@ -131,11 +132,10 @@ pub(crate) struct Taken {
 pub(crate) struct Segment {
     rows: Rows<Row>,
     rests: Rows<Rest>,
+    /// The rows of the ids that came in turn, once there are [`FEW`]
+    /// transfers, and of all others.
+    turns: Turns,
     index: Index,
-    /// No id in a lane is greater than this says, so new ids handed out in
-    /// turn need not be looked for. A stretch has no lanes until it has
-    /// [`FEW`] transfers.
-    tops: Vec<u128>,
     /// How many of the transfers were reservations left open by the stretch
     /// before.
     pub(crate) held: usize,
@@ -153,16 +153,8 @@ pub(crate) struct Segment {
     pub(crate) ended: bool,
 }
 
-/// Lanes that identifiers are sorted into by their upper half. A prime, so
-/// that halves that differ only far up do not share one.
-const LANES: u128 = 1021;
-
 /// Transfers a stretch has before it has lanes.
 const FEW: usize = 1 << 10;
-
-fn lane(id: TransferId) -> usize {
-    usize::try_from((id.0 >> 64) % LANES).expect("it is below the count")
-}
 
 /// A row's number as it is written in other rows.
 pub(crate) fn narrow(row: usize) -> u32 {
@@ -177,7 +169,7 @@ impl Segment {
     /// What follows this one, with nothing in it yet.
     pub(crate) fn next(&self) -> Segment {
         Segment {
-            index: self.index.another(self.rows.len()),
+            index: self.index.another(self.index.len()),
             base: self.recorded(),
             spelled: self.spelled.as_ref().map(|_| Rows::default()),
             ..Segment::default()
@@ -216,10 +208,11 @@ impl Segment {
 
     /// The row of the transfer with this id, whose hash is this.
     pub(crate) fn find(&self, hash: Hash, id: TransferId) -> Option<usize> {
-        if self.tops.get(lane(id)).is_some_and(|top| id.0 > *top) {
-            return None;
+        match self.turns.find(id) {
+            Known::Row(at) => Some(at),
+            Known::New => None,
+            Known::Elsewhere => self.index.find(hash, |at| self.rows[at].id == id),
         }
-        self.index.find(hash, |at| self.rows[at].id == id)
     }
 
     /// Enters a transfer that is not in it. `parties` are the rows of its
@@ -235,13 +228,9 @@ impl Segment {
     ) {
         let id = transfer.id;
         let at = self.rows.len();
-        if at == FEW && self.tops.is_empty() {
-            self.tops = vec![0; usize::try_from(LANES).expect("it is small")];
-            for row in 0..at {
-                self.top(self.rows[row].id);
-            }
+        if at == FEW && !self.turns.begun() {
+            self.turns.begin((0..at).map(|row| self.rows[row].id));
         }
-        self.top(id);
         if kind.moves() {
             self.history.push(narrow(at));
         }
@@ -285,7 +274,9 @@ impl Segment {
             row.more = [self.rests.push(rest) as u64, 0];
         }
         self.rows.push(row);
-        self.index.insert(hash, at);
+        if !self.turns.enter(id, narrow(at)) {
+            self.index.insert(hash, at);
+        }
     }
 
     /// Takes over a reservation that is still open.
@@ -293,13 +284,6 @@ impl Segment {
         self.held += 1;
         let open = Kind::Hold(PendingState::Open);
         self.enter(self.hash(t.id), t, open, parties, [0; 2]);
-    }
-
-    /// Notes that this id has been entered, if that is noted.
-    fn top(&mut self, id: TransferId) {
-        if let Some(top) = self.tops.get_mut(lane(id)) {
-            *top = (*top).max(id.0);
-        }
     }
 
     /// Takes the last one out again.
@@ -323,7 +307,9 @@ impl Segment {
             spelled.pop();
         }
         self.rows.pop();
-        self.index.remove(self.hash(row.id), at);
+        if !self.turns.take_back(row.id, narrow(at)) {
+            self.index.remove(self.hash(row.id), at);
+        }
         taken
     }
 
