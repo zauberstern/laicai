@@ -941,7 +941,6 @@ dependencies = [
  "laicai-seal",
  "laicai-sim",
  "laicai-wire",
- "serde",
  "serde_json",
  "signal-hook",
 ]
