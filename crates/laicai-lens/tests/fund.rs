@@ -23,7 +23,9 @@ fn tried(q: &Question) -> Option<u128> {
                 }
                 *on != day
             });
-            now.insert((pots, coming, owed), cost);
+            // What was sent at once and what took a day are the same by now.
+            let known = now.entry((pots, coming, owed)).or_insert(cost);
+            *known = (*known).min(cost);
         }
         // A move that takes no time may be followed by another.
         for _ in 0..3 {
