@@ -50,6 +50,29 @@ where
     A: Sync,
     R: Send,
 {
+    round_then(desks, asks, threads, desk_of, work, |_, _| {})
+}
+
+/// A [`round`] in which a desk that has done all its asks is given to
+/// `close`, with what it said to them, before anybody is told: to put them
+/// all on the disk at once, say, and to take back what did not get there.
+///
+/// # Panics
+///
+/// As [`round`], or if `close` panics.
+pub fn round_then<D, A, R>(
+    desks: &mut [D],
+    asks: &[A],
+    threads: usize,
+    desk_of: impl Fn(&A) -> usize,
+    work: impl Fn(&mut D, &A) -> R + Sync,
+    close: impl Fn(&mut D, &mut [R]) + Sync,
+) -> Vec<R>
+where
+    D: Send,
+    A: Sync,
+    R: Send,
+{
     // Sorted by desk, by counting: `sorted` holds places in `asks`, each
     // desk's together and in their sequence.
     let mut ends = vec![0_usize; desks.len()];
@@ -86,7 +109,8 @@ where
     let labour = || {
         let mut done = Vec::new();
         while let Some((desk, pile)) = next() {
-            let said: Vec<R> = pile.iter().map(|at| work(desk, &asks[*at])).collect();
+            let mut said: Vec<R> = pile.iter().map(|at| work(desk, &asks[*at])).collect();
+            close(desk, &mut said);
             done.push((pile, said));
         }
         done

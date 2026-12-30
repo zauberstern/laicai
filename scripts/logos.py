@@ -17,11 +17,13 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 INK, MUTED, PAPER, RULE = "#2B2724", "#6F6A63", "#F6F3EC", "#E2DCCF"
 SERIF = "'Source Serif 4', 'Iowan Old Style', Georgia, serif"
 
-# Four to a row, and in each column either every name has a mark or none has.
+# Four to a row, and in each column either every name has a mark or none has;
+# an empty name leaves its place empty.
 RACED = ["TigerBeetle", "PostgreSQL", "exchange-core", "lobster",
          "SQLite", "DuckDB", "OR-tools", "orderbook-rs",
          "SciPy", "LEMON", "Snap ML", "JaxMARL-HFT",
-         "vectorbt", "NautilusTrader", "bt", "backtrader"]
+         "vectorbt", "NautilusTrader", "bt", "backtrader",
+         "", "tidelock", "unjam"]
 # Marks that are a word say the name themselves: (file, the part of its box that is drawn, its shape).
 WORDS = {"Zenodo": ("zenodo", "0 7.8 24 8.4", 24 / 8.4)}
 DATA = ["Polymarket", "Ethereum", "Kalshi", "AWS Open Data",
@@ -67,6 +69,8 @@ def main():
     for title, names in (("Raced against", RACED), ("On data from", DATA)):
         out.append(f'<text x="28" y="{y + 38}" font-size="15" font-style="italic" fill="{MUTED}">{title}</text>')
         for i, name in enumerate(names):
+            if not name:
+                continue
             left, top = 28 + 168 * (i % columns), y + 54 + step * (i // columns)
             if name in WORDS:
                 out.append(word(name, left, top + 2, 20))
@@ -79,7 +83,7 @@ def main():
             out.append(f'<line x1="28" y1="{y + 6}" x2="692" y2="{y + 6}" stroke="{RULE}"/>')
             y += 6
     height = y + 10
-    said = f"Raced against {', '.join(RACED)}. On data from {', '.join(DATA)}."
+    said = f"Raced against {', '.join(filter(None, RACED))}. On data from {', '.join(DATA)}."
     head = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 {height}" font-family="{SERIF}" role="img" aria-label="{said}">'
     paper = f'<rect width="720" height="{height}" rx="6" fill="{PAPER}"/>'
     (ROOT / "docs" / "bench" / "company.svg").write_text("\n".join([head, paper, *filter(None, out), "</svg>"]) + "\n")

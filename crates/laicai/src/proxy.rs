@@ -53,7 +53,6 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             .transpose()?,
         journal: None,
         revoked: None,
-        company: None,
         inbox: None,
         agreeing: None,
     };

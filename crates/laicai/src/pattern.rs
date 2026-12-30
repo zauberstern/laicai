@@ -23,7 +23,7 @@ use laicai_wire::payments::pattern::{LONGEST, Paid, Pattern, Step, Unfit, Watch}
 use serde_json::{Value, json};
 
 use crate::feed;
-use crate::market::{Fields, Read, json as read_json};
+use laicai_wire::fields::{Fields, Read, json as read_json};
 
 /// Prints for every payment which patterns it completes, how often, and
 /// the lines of the latest.

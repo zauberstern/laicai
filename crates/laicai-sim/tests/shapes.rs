@@ -1275,3 +1275,101 @@ fn a_first_approval_does_not_count_for_a_shape_that_came_later() {
         assert_eq!(run.gateway.waiting(ADLER).len(), 1);
     }
 }
+
+/// The same office with an account it watches, and one of its own.
+fn watching(lines: &Value, pay_to: &str) -> Run {
+    let mut file: Value = serde_json::from_str(&office_with(lines, pay_to)).unwrap();
+    file["watched_accounts"] = json!([
+        { "account": "GB82 WEST 1234 5698 7654 32", "why": "frozen by order 7 O 12/26" },
+        { "account": "Kunde C", "why": "warned of by a bank" },
+        { "account": "NP-1", "why": "the client's own, which marks nothing" },
+    ]);
+    Run::start(file.to_string(), Vec::new(), Vec::new())
+}
+
+#[test]
+fn a_reviewer_sees_how_much_can_have_come_from_a_watched_account() {
+    // Far more than the 9000 of the call was left at all times.
+    let lines = json!([
+        received("2026-04-02", 1, "9000.00", STRANGER),
+        paid("2026-04-21", 1, "50000.00", "Kunde B"),
+        received("2026-04-22", 2, "700.00", "Kunde C"),
+        received("2026-05-02", 2, "5000.00", "Kunde D"),
+    ]);
+    let mut run = watching(&lines, ON_FILE);
+    let told = run.propose(1, 2);
+    assert!(!told.to_string().contains("watched"), "{told}");
+    let watched = run.completes()["watched"].clone();
+    let frozen = "frozen by order 7 O 12/26";
+    let expected = json!({
+        "can_have_come_from": [
+            { "account": STRANGER, "why": frozen, "no_more_than": "9000.00" },
+            { "account": "Kunde C", "why": "warned of by a bank", "no_more_than": "700.00" },
+            { "of_all_of_these": true, "no_more_than": "9000.00" },
+        ],
+        "currency": "EUR",
+    });
+    assert_eq!(watched, expected);
+
+    // It is there after a restart, has to be looked at like any shape, and
+    // is on the record.
+    let mut run = run.restart();
+    let refused = run.gateway.decide(1, &ben(), true, true).unwrap_err();
+    assert!(refused.0.contains("look at"), "{}", refused.0);
+    assert_eq!(run.completes()["watched"], expected);
+    run.gateway.decide(1, &ben(), true, true).unwrap();
+    let written = String::from_utf8_lossy(run.gateway.archive()).into_owned();
+    assert!(written.contains("no_more_than") && written.contains(frozen));
+}
+
+#[test]
+fn money_that_was_spent_cannot_have_come_from_a_watched_account() {
+    // All but 100 was gone before anything else came in.
+    let lines = json!([
+        received("2026-04-02", 1, "9000.00", STRANGER),
+        paid("2026-04-20", 2, "50000.00", "Kunde B"),
+        paid("2026-04-21", 1, "58900.00", "Kunde B"),
+        received("2026-04-28", 2, "20000.00", "Kunde D"),
+    ]);
+    let mut run = watching(&lines, ON_FILE);
+    run.propose(1, 2);
+    let from = run.completes()["watched"]["can_have_come_from"].clone();
+    assert_eq!(from[0]["no_more_than"], "100.00");
+    assert_eq!(from.as_array().unwrap().len(), 1);
+
+    // To the last cent, and there is nothing to say.
+    let mut lines = lines;
+    lines[2] = paid("2026-04-21", 1, "59000.00", "Kunde B");
+    let mut run = watching(&lines, ON_FILE);
+    run.propose(1, 2);
+    assert_eq!(run.completes(), Value::Null);
+}
+
+#[test]
+fn a_payment_to_a_watched_account_is_pointed_out() {
+    let mut run = watching(&json!([]), "GB82 WEST 1234 5698 7654 32");
+    run.propose(1, 1);
+    let watched = run.completes()["watched"].clone();
+    assert_eq!(watched["pays"][0]["account"], STRANGER);
+    assert!(watched["can_have_come_from"].is_null());
+}
+
+#[test]
+fn a_reviewer_sees_whether_the_holder_of_the_account_is_the_holding() {
+    for (holder, fits) in [
+        ("KIEFERNWEG BUYOUT FONDS III", "same"),
+        ("Kiefernweg Buyout Fond III", "close"),
+        ("Nordlicht Handels GmbH", "different"),
+    ] {
+        let file = office_with(&json!([]), &format!("{STRANGER}. Kontoinhaber: {holder}"));
+        let mut run = Run::start(file, Vec::new(), Vec::new());
+        let told = run.propose(1, 1);
+        assert!(!told.to_string().contains("notice_says"), "{told}");
+        let mut run = run.restart();
+        let shown = run.gateway.show(ADLER, "ben")[0]["account_holder"].clone();
+        let expected = json!([{
+            "notice_says": holder, "on_file": "Kiefernweg Buyout Fonds III", "names_are": fits,
+        }]);
+        assert_eq!(shown, expected);
+    }
+}

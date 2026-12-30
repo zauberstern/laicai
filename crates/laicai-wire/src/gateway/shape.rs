@@ -33,6 +33,10 @@ use serde_json::{Value, json};
 use super::{Gateway, Held, Waiting, amount, date};
 use crate::{World, iban};
 
+mod watch;
+
+use watch::Moved;
+
 /// How far back a payment is looked at, in days: the day of the latest line
 /// a bank's statement had, and this many before it, each whole.
 const DAYS: u64 = 30;
@@ -118,6 +122,8 @@ pub(super) struct Past {
     /// When each proposal that waits was reserved, by its number.
     reserved: BTreeMap<u64, u64>,
     whole: bool,
+    /// All that moved the client's cash, if the office watches accounts.
+    cash: Vec<Moved>,
     /// The graphs laid out so far. Most proposals ask of the same few.
     graphs: BTreeMap<Part, Graph>,
 }
@@ -264,9 +270,18 @@ impl Gateway {
         for shape in shapes.iter_mut().filter_map(Value::as_object_mut) {
             shape.retain(|key, value| key != "others_like_it" || *value != json!(0));
         }
-        let anything = !shapes.is_empty() || !whole;
+        let list = watch::listed(&self.world, &ends);
+        let watched = watch::look(&list, &past.cash, &payees, money);
+        let anything = !shapes.is_empty() || !whole || watched.is_some();
+        let completes = anything.then(|| {
+            let mut found = json!({ "shapes": shapes, "all_payments_read": whole });
+            if let Some(watched) = watched {
+                found["watched"] = watched;
+            }
+            found
+        });
         Found {
-            completes: anything.then(|| json!({ "shapes": shapes, "all_payments_read": whole })),
+            completes,
             unknown_payee,
             unnamed: past.unnamed.iter().filter(|(day, _)| *day >= begin).count(),
         }
@@ -341,6 +356,7 @@ impl Gateway {
             whole: true,
             ..Past::default()
         };
+        let list = watch::listed(&self.world, &ends);
         let mut movements = Vec::new();
         for (cash, currency) in accounts {
             let (read, whole) = read(self.world.book.postings_of(cash), most);
@@ -357,7 +373,13 @@ impl Gateway {
             }
             let mine = End::Client(chart::custodian_of(*cash));
             let paid = posting.debit == *cash;
-            let (mut others, said) = match self.other_end(posting, paid, *currency, &ends) {
+            let other = self.other_end(posting, paid, *currency, &ends);
+            if !list.is_empty()
+                && let Some(moved) = moved(posting, paid, *currency, &other, &list)
+            {
+                past.cash.push(moved);
+            }
+            let (mut others, said) = match other {
                 Other::Nobody => continue,
                 Other::Unsaid => {
                     past.unnamed.push((day, known));
@@ -510,6 +532,36 @@ impl Gateway {
             End::Unnamed => "fees".to_owned(),
         }
     }
+}
+
+/// A movement of cash for [`watch`], or nothing if it only went between the
+/// client's banks. Of several who may be at the other end it is with one
+/// that is on the `list`, if one is.
+fn moved(
+    posting: &Posting,
+    paid: bool,
+    currency: Currency,
+    other: &Other,
+    list: &BTreeMap<End, (String, String)>,
+) -> Option<Moved> {
+    let other = match other {
+        Other::Nobody => None,
+        Other::Unsaid => Some(End::Unnamed),
+        Other::Is(ends, _) => {
+            let mut others = ends.iter().filter(|end| !matches!(end, End::Client(_)));
+            let first = others.clone().next()?;
+            let listed = others.find(|end| list.contains_key(end));
+            Some(listed.unwrap_or(first).clone())
+        }
+    };
+    let day = (posting.transfer.0 < PROPOSED).then(|| days(posting.effective));
+    Some(Moved {
+        turn: Moved::turn(day, paid),
+        paid,
+        other,
+        minor: i128::try_from(posting.amount).unwrap_or(i128::MAX),
+        currency,
+    })
 }
 
 /// Whether two shapes are the same payments, in whatever order.

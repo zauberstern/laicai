@@ -53,7 +53,7 @@ own plan for them.
    and trade lines in the office file (a trade reaches the book as a proposal, from a bank's file since stage 3 or typed). Coupons,
    interest, currency exchange and transfers between banks follow as
    kinds of their own.
-3. camt.053, OpenWealth and Interactive Brokers Flex, each a reader of
+3. camt.053 (since built, see [0004](0004-moving-money.md)), OpenWealth and Interactive Brokers Flex, each a reader of
    its own once the first three have shown the shape. laicai does not
    turn a difference into a proposal by itself: `reconcile` names the
    difference, the file of movements explains it, and an agent proposes

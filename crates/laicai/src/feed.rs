@@ -70,7 +70,7 @@ fn line(input: &mut dyn BufRead, at: usize) -> Result<Option<(usize, String)>, S
         return Ok(None);
     }
     if !line.ends_with(b"\n") && some.limit() == 0 {
-        return Err(format!("line {at}: longer than any line here is"));
+        return Err(format!("line {at}: too long for a line here"));
     }
     let line = String::from_utf8(line).map_err(|_| format!("line {at}: not UTF-8"))?;
     Ok(Some((at, line)))

@@ -217,7 +217,7 @@ impl Gateway {
             .collect();
         said.sort_unstable();
         let digest = Domain::Receipt.hash_parts(&[b"filings", said.concat().as_bytes()]);
-        let ids = by_isin(&self.world);
+        let known = |isin: &str| self.world.by_isin(isin).map(|(id, _)| id);
         let (mut unknown, mut outdated) = (0, 0);
         let mut corrected = BTreeMap::new();
         let mut days = BTreeMap::new();
@@ -227,12 +227,12 @@ impl Gateway {
         for filing in read {
             let holds: Vec<Value> = filing.holds.iter().map(|(i, w)| json!([i, w.0])).collect();
             let logged = json!({ "fund": filing.fund, "date": date(filing.date), "holds": holds });
-            let Some(fund) = ids.get(filing.fund.as_str()) else {
+            let Some(fund) = known(&filing.fund) else {
                 unknown += filing.holds.len();
                 said.push(logged);
                 continue;
             };
-            let Some(Node::Fund(before)) = self.world.graph.node(*fund) else {
+            let Some(Node::Fund(before)) = self.world.graph.node(fund) else {
                 return Err(format!(
                     "line {}: {} is not a fund",
                     filing.line, filing.fund
@@ -240,12 +240,12 @@ impl Gateway {
             };
             let mut holds: Vec<(InstrumentId, Ppb)> = Vec::new();
             for (isin, w) in &filing.holds {
-                match ids.get(isin.as_str()) {
-                    Some(id) => holds.push((*id, *w)),
+                match known(isin) {
+                    Some(id) => holds.push((id, *w)),
                     None => unknown += 1,
                 }
             }
-            if filing.date < self.world.filed_on(*fund) {
+            if filing.date < self.world.filed_on(fund) {
                 outdated += 1;
                 continue;
             }
@@ -254,9 +254,9 @@ impl Gateway {
             let mut before = before.clone();
             before.sort_unstable();
             if holds != before {
-                corrected.insert(*fund, holds);
+                corrected.insert(fund, holds);
             }
-            days.insert(*fund, filing.date);
+            days.insert(fund, filing.date);
             said.push(logged);
         }
         let mut filed = Filed {
@@ -635,22 +635,22 @@ impl Filings {
     /// nothing but each other. Choosing between the two would give an
     /// exposure nobody filed, so nothing stands and the funds are named.
     pub(crate) fn stand(self, world: &mut World) -> Result<(), String> {
-        let ids = by_isin(world);
+        let named = |isin: &str| world.by_isin(isin).map(|(id, _)| id);
         let mut corrected = BTreeMap::new();
         let mut days = BTreeMap::new();
         for (fund, (day, lines)) in self.0 {
-            let Some(fund) = ids.get(&fund) else {
+            let Some(fund) = named(&fund) else {
                 continue;
             };
-            let is_fund = matches!(world.graph.node(*fund), Some(Node::Fund(_)));
-            if !is_fund || day < world.filed_on(*fund) {
+            let is_fund = matches!(world.graph.node(fund), Some(Node::Fund(_)));
+            if !is_fund || day < world.filed_on(fund) {
                 continue;
             }
-            let known = |(isin, w): &(String, Ppb)| Some((*ids.get(isin)?, *w));
+            let known = |(isin, w): &(String, Ppb)| Some((named(isin)?, *w));
             let mut holds: Vec<(InstrumentId, Ppb)> = lines.iter().filter_map(known).collect();
             holds.sort_unstable();
-            corrected.insert(*fund, holds);
-            days.insert(*fund, day);
+            corrected.insert(fund, holds);
+            days.insert(fund, day);
         }
         if !corrected.is_empty() {
             world.graph.amend(corrected).map_err(|why| {
@@ -663,12 +663,6 @@ impl Filings {
         world.filed.extend(days);
         Ok(())
     }
-}
-
-/// The office's securities by ISIN.
-fn by_isin(world: &World) -> BTreeMap<String, InstrumentId> {
-    let securities = world.instruments.iter();
-    securities.map(|(id, i)| (i.isin.clone(), *id)).collect()
 }
 
 /// Gives `world` what entry `index` of a log says a file of prices brought

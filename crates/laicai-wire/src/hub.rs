@@ -5,26 +5,29 @@
 //! hundred agents share one ledger, one log and one vault, and none of
 //! them shares what it has been told with another.
 //!
-//! There is one writer. Requests are answered one at a time, in the order
-//! they arrive, which is what lets the log be a single history and the
-//! simulator replay it. At forty microseconds a call that is some
-//! twenty-five thousand calls a second before the question of a second
-//! core comes up.
+//! There is one writer. Requests are answered one at a time, which is what
+//! lets the log be a single history and the simulator replay it. At some
+//! fifty microseconds a call for a small office that is more than two calls
+//! a second from each of the [`MAX_SESSIONS`] there can be, before the
+//! question of a second core comes up.
 
 use std::collections::BTreeMap;
 use std::io;
 
 use ed25519_dalek::VerifyingKey;
-use laicai_core::{CellId, Digest, Domain};
-use laicai_flow::{Actor, Door, Grant, LoginError, Policy, capability};
+use laicai_core::{CellId, Digest};
+use laicai_flow::{Actor, Grant, Policy};
 use serde_json::{Value, json};
 
+use crate::door::{Admitted, Door};
 use crate::gateway::{Gateway, Keys, Session};
+use crate::reply::Reply;
 use crate::rpc::{Host, Logins, Standing};
 use crate::world::World;
 
 mod servers;
 
+pub use crate::door::Caller;
 pub use servers::{Call, Servers, Step, Unanswered, addressed};
 
 /// Sessions a hub will hold at once. Past this, a new agent is turned
@@ -49,28 +52,6 @@ pub enum Denied {
     NotEntitled,
     /// The bearer may serve several clients and did not say which.
     WhichClient,
-}
-
-/// Who a request says it is from, and for which client.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Caller<'a> {
-    /// A capability, or a token the company's login issued.
-    pub token: &'a str,
-    /// The client, where the request names one. A capability is for one
-    /// client and need not.
-    pub cell: Option<CellId>,
-}
-
-impl<'a> From<&'a str> for Caller<'a> {
-    fn from(token: &'a str) -> Caller<'a> {
-        Caller { token, cell: None }
-    }
-}
-
-impl<'a> From<&'a String> for Caller<'a> {
-    fn from(token: &'a String) -> Caller<'a> {
-        Caller::from(token.as_str())
-    }
 }
 
 /// What a reviewer asks of the hub.
@@ -144,23 +125,59 @@ impl Hub {
         self.parked.len() + usize::from(self.active.is_some())
     }
 
-    /// Answers one JSON-RPC message on behalf of `caller`.
-    /// What the request wrote is with the host before the reply exists.
+    /// [`Hub::answer`] for whoever comes with `caller`'s token.
     ///
     /// # Errors
     ///
-    /// Whatever the host's storage reports. The reply is then lost with
-    /// it, as it should be: an answer the record lacks was never given.
+    /// Whatever the host's storage reports.
     pub fn handle<'a>(
         &mut self,
         caller: impl Into<Caller<'a>>,
         message: &Value,
         host: &mut impl Host,
     ) -> io::Result<Result<Option<Value>, Denied>> {
-        let now = host.now();
-        if let Err(denied) = self.seat(caller.into(), now, host) {
-            return Ok(Err(denied));
+        match self.admit(caller) {
+            Ok(who) => self.answer(&who, message, host),
+            Err(denied) => Ok(Err(denied)),
         }
+    }
+
+    /// Answers one JSON-RPC message on behalf of `who`.
+    /// What the request wrote is with the host before the reply exists.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the host's storage reports. The reply is then lost with
+    /// it, as it should be: an answer the record lacks was never given.
+    pub fn answer(
+        &mut self,
+        who: &Admitted,
+        message: &Value,
+        host: &mut impl Host,
+    ) -> io::Result<Result<Option<Value>, Denied>> {
+        let reply = self.reply(who, message, host);
+        let receipts = self
+            .gateway
+            .receipts(|g| host.persist(&g.take_archive(), &g.drain_commands()))?;
+        Ok(reply.map(|reply| Some(reply?.seal(&receipts).into_value())))
+    }
+
+    /// [`Hub::answer`] for a host that has more to answer before it stores
+    /// any of it. The reply cannot be read without its receipt, and
+    /// [`Gateway::receipts`] gives that when all of it is stored.
+    ///
+    /// # Errors
+    ///
+    /// Why nobody is told anything. That may be on the record, and is to be
+    /// stored like the rest.
+    pub fn reply(
+        &mut self,
+        who: &Admitted,
+        message: &Value,
+        host: &mut impl Host,
+    ) -> Result<Option<Reply>, Denied> {
+        let now = host.now();
+        self.seat(who, now)?;
         self.gateway.advance(now);
         self.gateway.take_in(host);
         let standing = host.standing(self.gateway.grant());
@@ -170,23 +187,20 @@ impl Hub {
         // What comes of it is dropped: the client is told at the door that
         // it needs another token.
         let stands = self.gateway.stands();
-        let mut reply = self.gateway.handle(message);
+        let mut reply = self.gateway.reply(message);
         if message["method"] == "tools/list"
             && let Some(reply) = &mut reply
         {
-            self.servers.list(self.gateway.grant(), reply);
+            self.servers.list(self.gateway.grant(), &mut reply.value);
         }
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
-        Ok(match standing {
+        match standing {
             Standing::Unknown => Err(Denied::Unsure),
             _ if !stands => Err(Denied::BadToken),
             _ => Ok(reply),
-        })
+        }
     }
 
-    /// Answers a person, who came with a reviewer's token: what waits in their
-    /// cell, or their decision on one reservation. A decision is on the
-    /// record, and what it posted is with the host, before the reply.
+    /// [`Hub::decide`] for whoever comes with `caller`'s token.
     ///
     /// # Errors
     ///
@@ -197,13 +211,32 @@ impl Hub {
         ask: Review,
         host: &mut impl Host,
     ) -> io::Result<Result<Value, Denied>> {
+        match self.admit(caller) {
+            Ok(who) => self.decide(&who, ask, host),
+            Err(denied) => Ok(Err(denied)),
+        }
+    }
+
+    /// Answers a person, who came with a reviewer's token: what waits in their
+    /// cell, or their decision on one reservation. A decision is on the
+    /// record, and what it posted is with the host, before the reply.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the host's storage reports.
+    pub fn decide(
+        &mut self,
+        who: &Admitted,
+        ask: Review,
+        host: &mut impl Host,
+    ) -> io::Result<Result<Value, Denied>> {
         let now = host.now();
         // A reviewer holds no session: there is nothing to remember
-        // between two decisions, so the token is checked every time.
-        let grant = match self.verify(caller.into(), Door::Review, now, host) {
-            Ok(grant) => grant,
-            Err(denied) => return Ok(Err(denied)),
-        };
+        // between two decisions.
+        let grant = who.grant.clone();
+        if now > grant.not_after {
+            return Ok(Err(Denied::BadToken));
+        }
         if !grant.reviews() {
             return Ok(Err(Denied::NotAReviewer));
         }
@@ -260,84 +293,19 @@ impl Hub {
         Ok(Ok(answer))
     }
 
-    /// What `caller` was granted, if their token is good at `door`.
-    fn verify(
-        &self,
-        caller: Caller<'_>,
-        door: Door,
-        now: u64,
-        host: &mut impl Host,
-    ) -> Result<Grant, Denied> {
-        if company(caller.token) {
-            let known = match host.logins() {
-                Logins::None => return Err(Denied::BadToken),
-                Logins::Unreadable => return Err(Denied::Unsure),
-                Logins::Known(known) => known,
-            };
-            let (trust, keys) = &*known;
-            return trust
-                .admit(keys, caller.token, door, caller.cell, now)
-                .map_err(|e| match e {
-                    LoginError::BadToken => Denied::BadToken,
-                    LoginError::NotEntitled => Denied::NotEntitled,
-                    LoginError::WhichClient => Denied::WhichClient,
-                });
-        }
-        let grant =
-            capability::verify(caller.token, &self.issuer, now).map_err(|_| Denied::BadToken)?;
-        if caller.cell.is_some_and(|cell| cell != grant.cell) {
-            return Err(Denied::NotEntitled);
-        }
-        Ok(grant)
-    }
-
-    /// Puts the session for `caller` in front of the gateway.
-    fn seat(&mut self, caller: Caller<'_>, now: u64, host: &mut impl Host) -> Result<(), Denied> {
-        // One company token may serve several clients, a session each.
-        let cell = caller.cell.map_or(0, |cell| cell.0);
-        // A capability reads the same in capitals, and is one session
-        // however it is spelled. In a company token case has a meaning.
-        // It is for one client, named in the request or not.
-        let (token, cell) = if company(caller.token) {
-            (caller.token.to_owned(), cell)
-        } else {
-            (caller.token.to_ascii_lowercase(), 0)
-        };
-        let key = Domain::Capability.hash_parts(&[token.as_bytes(), &cell.to_le_bytes()]);
-        if !company(caller.token)
-            && let Some(asked) = caller.cell
-        {
-            let known = if self.active == Some(key) {
-                Some(self.gateway.session())
-            } else {
-                self.parked.get(&key)
-            };
-            if known.is_some_and(|session| session.grant().cell != asked) {
-                return Err(Denied::NotEntitled);
-            }
-        }
-        // A capability is checked once: the key it was checked with does
-        // not change while the server runs. The company's keys and rules
-        // may, so its tokens are checked every time, and a session goes on
-        // only while they still come to the same grant.
-        let checked = if company(caller.token) {
-            Some(self.verify(caller, Door::Tools, now, host)?)
-        } else {
-            None
-        };
-        let same = |session: &Session| checked.as_ref().is_none_or(|g| g == session.grant());
-        if self.active == Some(key) && same(self.gateway.session()) {
+    /// Puts the session of `who` in front of the gateway.
+    fn seat(&mut self, who: &Admitted, now: u64) -> Result<(), Denied> {
+        // The company may have changed what a token comes to. A session goes
+        // on only while it comes to the same grant.
+        let same = |session: &Session| *session.grant() == who.grant;
+        if self.active == Some(who.session) && same(self.gateway.session()) {
             return Ok(());
         }
-        let session = if let Some(known) = self.parked.remove(&key).filter(same) {
+        let session = if let Some(known) = self.parked.remove(&who.session).filter(same) {
             known
         } else {
-            let grant = match checked {
-                Some(grant) => grant,
-                None => self.verify(caller, Door::Tools, now, host)?,
-            };
-            if grant.reviews() {
-                // A person's token at the agents' door. It opens no tool
+            if who.grant.reviews() || now > who.grant.not_after {
+                // A person's token at the agents' door opens no tool
                 // anyway; turning it away here says so sooner.
                 return Err(Denied::BadToken);
             }
@@ -348,20 +316,25 @@ impl Hub {
             if self.sessions() >= MAX_SESSIONS {
                 return Err(Denied::Full);
             }
-            Session::new(grant)
+            Session::new(who.grant.clone())
         };
         let previous = self.gateway.switch(session);
-        if let Some(previous_key) = self.active.replace(key)
-            && previous_key != key
+        if let Some(previous_key) = self.active.replace(who.session)
+            && previous_key != who.session
         {
             self.parked.insert(previous_key, previous);
         }
         Ok(())
     }
-}
 
-/// Whether `token` is for the company's login to vouch for. A capability
-/// says what it is in its first letters.
-fn company(token: &str) -> bool {
-    !token.starts_with("lcap1.")
+    /// Checks a token as a server without a company's login does at its
+    /// door. For whoever has a hub and no door in front of it.
+    ///
+    /// # Errors
+    ///
+    /// Why the token opens nothing.
+    pub fn admit<'a>(&self, caller: impl Into<Caller<'a>>) -> Result<Admitted, Denied> {
+        // Neither the door nor the time has a part in checking a capability.
+        Admitted::check(caller.into(), Door::Tools, &self.issuer, &Logins::None, 0)
+    }
 }

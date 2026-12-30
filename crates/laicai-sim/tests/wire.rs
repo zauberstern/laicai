@@ -117,6 +117,68 @@ fn every_answer_carries_a_receipt_that_checks_out() {
 }
 
 #[test]
+fn answers_given_together_share_a_signature_and_each_has_its_own_receipt() {
+    let mut g = gateway(&Tool::ALL);
+    let ask = |g: &mut Gateway, name: &str, args: &Value| {
+        let message = serde_json::from_str(&call(name, args)).unwrap();
+        g.reply(&message).unwrap()
+    };
+    let fee =
+        json!({ "kind": "fee", "amount": "90.00", "currency": "EUR", "effective": "2026-05-15" });
+    let propose = json!({ "id": 1, "reading": fee, "second_reading": fee });
+
+    // Among them one question three times, a page made of other answers,
+    // and one that is refused and needs no receipt.
+    let together = [
+        ask(&mut g, "transactions", &json!({})),
+        ask(&mut g, "nav", &json!({})),
+        ask(&mut g, "transactions", &json!({})),
+        ask(&mut g, "overview", &json!({})),
+        ask(&mut g, "check_trade", &json!({})),
+        ask(&mut g, "transactions", &json!({})),
+    ];
+    let heads = |g: &mut Gateway| {
+        let notary = g.notary();
+        laicai_seal::archive::audit(g.archive(), &notary)
+            .unwrap()
+            .heads
+    };
+    let receipts = g.receipts(|_| Ok(())).unwrap();
+    assert_eq!(heads(&mut g), 1);
+    let told = together.map(|reply| reply.seal(&receipts).into_value()["result"].take());
+    let index = |told: &Value| told["structuredContent"]["receipt"]["index"].clone();
+    for (n, told) in told.iter().enumerate() {
+        assert_eq!(told["isError"], n == 4, "{told}");
+        assert!(n == 4 || verify_result(&told["structuredContent"], &g.notary()));
+    }
+    // Said three times, it is the last that can be shown to be the latest.
+    assert_eq!(index(&told[0]), index(&told[5]));
+    assert_eq!(index(&told[2]), index(&told[5]));
+
+    // One question with two answers takes two signatures: when the second
+    // is on the record, the first cannot be shown to be the latest.
+    let early = ask(&mut g, "transactions", &json!({}));
+    let reserved = ask(&mut g, "propose_booking", &propose);
+    let person = laicai_flow::Actor::Human {
+        id: "ben".into(),
+        cells: vec![ADLER],
+    };
+    g.decide(1, &person, true, true).unwrap();
+    let late = ask(&mut g, "transactions", &json!({}));
+    let receipts = g.receipts(|_| Ok(())).unwrap();
+    assert_eq!(heads(&mut g), 3);
+    let [early, _, late] =
+        [early, reserved, late].map(|reply| reply.seal(&receipts).into_value()["result"].take());
+    assert_ne!(
+        early["structuredContent"]["data"],
+        late["structuredContent"]["data"]
+    );
+    for told in [early, late] {
+        assert!(verify_result(&told["structuredContent"], &g.notary()));
+    }
+}
+
+#[test]
 fn memos_arrive_sealed_and_counterparties_pseudonymised() {
     let mut g = gateway(&Tool::ALL);
     let reply = &exchange(
@@ -197,8 +259,8 @@ fn a_refusal_is_on_the_record_and_a_restart_keeps_it() {
     let audit = laicai_seal::archive::audit(&archive, &g.notary()).unwrap();
     assert_eq!(
         (audit.entries, audit.heads),
-        (4, 3),
-        "two refusals, a question and its answer"
+        (4, 1),
+        "two refusals, a question and its answer, signed for together"
     );
 
     // A new process with the same keys takes the archive up, and its next
@@ -208,7 +270,7 @@ fn a_refusal_is_on_the_record_and_a_restart_keeps_it() {
     assert!(again.call(Tool::Exposure, &json!({})).is_err());
     let whole = [archive, again.archive().to_vec()].concat();
     let audit = laicai_seal::archive::audit(&whole, &again.notary()).unwrap();
-    assert_eq!((audit.entries, audit.heads), (5, 4));
+    assert_eq!((audit.entries, audit.heads), (5, 2));
 }
 
 #[test]
@@ -604,6 +666,15 @@ fn the_gateway_does_the_arithmetic_and_only_on_what_it_served() {
         invested,
         json!({ "op": "difference", "of": [figure, "250252.96"], "result": "158700.00", "unit": "EUR" })
     );
+    // Not a served figure with something after it, which would be a sum
+    // over 18,000 where 18,000,000 was written.
+    for text in ["EUR 18000 000", "EUR 18 000 000", "18000.00 1"] {
+        let sum = json!({ "op": "sum", "of": [text, figure] });
+        assert_eq!(
+            refusal(&mut g, "calculate", &sum),
+            format!("`{text}` is not a figure this session has served; read it first")
+        );
+    }
     // The result is itself a served figure: it can be an operand, and it
     // passes the claim check.
     let cash_share = answer(
@@ -740,8 +811,8 @@ fn dates_in_a_draft_are_held_against_dates_served() {
 #[test]
 fn a_position_beyond_all_the_money_there_is_gets_a_refusal() {
     let (mut world, _) = fixture::office();
-    let rheinwerk = world.instruments.get_mut(&fixture::RHEINWERK).unwrap();
-    rheinwerk.price = laicai_core::Money::from_minor(10_i128.pow(25), laicai_core::Currency::EUR);
+    let price = laicai_core::Money::from_minor(10_i128.pow(25), laicai_core::Currency::EUR);
+    assert!(world.instruments.reprice(fixture::RHEINWERK, price));
     let keys = Keys {
         notary: [1; 32],
         pseudonyms: [2; 32],
@@ -869,11 +940,8 @@ fn office_with(change: impl FnOnce(&mut laicai_wire::World)) -> Gateway {
 fn a_very_large_position_still_has_its_share() {
     // Large enough that a careless share overflows, small enough to value.
     let mut g = office_with(|world| {
-        world
-            .instruments
-            .get_mut(&fixture::RHEINWERK)
-            .unwrap()
-            .price = laicai_core::Money::from_minor(10_i128.pow(20), laicai_core::Currency::EUR);
+        let price = laicai_core::Money::from_minor(10_i128.pow(20), laicai_core::Currency::EUR);
+        assert!(world.instruments.reprice(fixture::RHEINWERK, price));
     });
     let sector = answer(&mut g, "breakdown", &json!({ "by": "sector" }));
     let shares: Vec<&str> = sector["parts"]
@@ -899,6 +967,76 @@ fn a_hedge_too_large_to_count_is_refused() {
         ),
         "a hedge on file is too large to apply"
     );
+}
+
+/// Every figure in an answer, as a letter would write it, with where it
+/// stands. Dates, handles and numbers that name something are left out.
+fn figures_in(data: &Value, at: &str, out: &mut Vec<(String, String)>) {
+    const NAMES: [&str; 6] = ["as_of", "custodian", "fund", "at", "reservation", "of"];
+    match data {
+        Value::Object(fields) => {
+            for (key, value) in fields {
+                if !NAMES.contains(&key.as_str()) {
+                    figures_in(value, &format!("{at}/{key}"), out);
+                }
+            }
+        }
+        Value::Array(rows) => {
+            for (n, row) in rows.iter().enumerate() {
+                figures_in(row, &format!("{at}/{n}"), out);
+            }
+        }
+        Value::String(_) | Value::Number(_) => {
+            let text = data
+                .as_str()
+                .map_or_else(|| data.to_string(), str::to_owned);
+            let plain = text.strip_prefix('-').unwrap_or(&text);
+            if !plain.is_empty() && plain.chars().all(|c| c.is_ascii_digit() || c == '.') {
+                let percent = at.ends_with("_percent");
+                out.push((at.to_owned(), text + if percent { " %" } else { "" }));
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn every_figure_an_answer_shows_is_one_a_letter_may_quote() {
+    let buy = json!({ "isin": "DE000ALP0012", "amount": "30000.00" });
+    let statement = json!({
+        "custodian": 0,
+        "positions": [{ "isin": "DE000RHW0017", "units": "151" }],
+        "cash": [{ "currency": "EUR", "amount": "1.00" }],
+    });
+    let questions = [
+        ("nav", json!({ "top": 1 })),
+        ("exposure", json!({ "top": 1, "limit_percent": 3 })),
+        ("transactions", json!({})),
+        ("custody", json!({})),
+        ("private_assets", json!({})),
+        ("performance", json!({ "values": true })),
+        ("check_trade", buy),
+        ("overview", json!({})),
+        ("reconcile", statement),
+        ("breakdown", json!({ "by": "country" })),
+        ("breakdown", json!({ "by": "sector" })),
+        ("breakdown", json!({ "by": "currency" })),
+    ];
+    let mut forgotten = Vec::new();
+    for (tool, args) in questions {
+        // A session of its own, so that no other answer backs the figure.
+        let mut g = gateway(&Tool::ALL);
+        let mut shown = Vec::new();
+        figures_in(&answer(&mut g, tool, &args), tool, &mut shown);
+        assert!(!shown.is_empty(), "{tool} showed no figure");
+        for (at, text) in shown {
+            let checked = answer(&mut g, "verify_claims", &json!({ "text": text }));
+            if checked["unsupported"] != json!([]) {
+                forgotten.push(format!("{at}: {text}"));
+            }
+        }
+    }
+    assert_eq!(forgotten, Vec::<String>::new());
 }
 
 #[test]

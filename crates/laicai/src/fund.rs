@@ -11,11 +11,9 @@ use std::collections::BTreeMap;
 use std::io::{self, BufWriter, Write};
 
 use laicai_core::{Currency, Money};
+use laicai_wire::fields::{Fields, Read, day, json as read_json};
 use laicai_wire::fund::{Bill, Comes, DAYS, Move, No, Question, Way, plan};
 use serde_json::{Value, json};
-
-use crate::market::{Fields, Read, json as read_json};
-use crate::past::day;
 
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let path = args.first().ok_or("which file?")?;

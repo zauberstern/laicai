@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 
 use crate::camera::Camera;
 use crate::fixture::{self, ADLER, BRANDT};
+use crate::house::Payday;
 use crate::rng::Rng;
 
 /// What a run saw.
@@ -55,6 +56,12 @@ pub struct Outcome {
     pub checkpoints: u64,
     /// Disk faults injected and survived.
     pub faults: u64,
+    /// Payments that settled in the payment house.
+    pub settled: u64,
+    /// Orders it was given that nobody gave.
+    pub forged: u64,
+    /// Times it crashed.
+    pub crashes: u64,
     /// Everything that broke an invariant: `(tick, what)`.
     pub violations: Vec<(u64, String)>,
 }
@@ -193,6 +200,7 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
             ..Outcome::default()
         },
     };
+    let mut payday = Payday::new(seed);
     for tick in 0..ticks {
         sim.tick = tick;
         sim.gateway.set_time(tick);
@@ -204,7 +212,11 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
         if tick % 3 == 2 {
             sim.kept_is_afresh();
         }
+        for wrong in payday.tick(tick) {
+            sim.violation(wrong);
+        }
     }
+    (sim.out.settled, sim.out.forged, sim.out.crashes) = payday.counts;
     sim.look_back();
     sim.out
 }
@@ -298,7 +310,30 @@ impl Sim {
             "params": { "name": tool, "arguments": args, "_meta": { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } },
         });
         self.out.calls += 1;
-        let reply = self.gateway.handle(&request)?;
+        // Now and then others are answered under the same signature: the
+        // same question before and after, which may by then have another
+        // answer.
+        let crowd = id.is_multiple_of(3).then(|| {
+            json!({
+                "jsonrpc": "2.0", "id": id, "method": "tools/call",
+                "params": { "name": "nav", "arguments": {} },
+            })
+        });
+        let before = crowd.as_ref().and_then(|nav| self.gateway.reply(nav));
+        let reply = self.gateway.reply(&request);
+        let after = crowd.as_ref().and_then(|nav| self.gateway.reply(nav));
+        let receipts = self.gateway.receipts(|_| Ok(()));
+        let receipts = receipts.expect("nothing was to be stored");
+        for other in [before, after].into_iter().flatten() {
+            let told = other.seal(&receipts).into_value();
+            let told = &told["result"];
+            if told["isError"] != true
+                && !verify_result(&told["structuredContent"], &self.gateway.notary())
+            {
+                self.violation("nav, in a crowd: receipt did not verify");
+            }
+        }
+        let reply = reply?.seal(&receipts).into_value();
         let result = &reply["result"];
         if result["isError"] == json!(true) {
             let text = result["content"][0]["text"].as_str().unwrap_or_default();
@@ -1739,7 +1774,8 @@ impl Sim {
         }
         self.cost_has_units();
         if self.tick.is_multiple_of(16) {
-            if let Err(e) = archive::audit(self.gateway.archive(), &self.gateway.notary()) {
+            let notary = self.gateway.notary();
+            if let Err(e) = archive::audit(self.gateway.archive(), &notary) {
                 self.violation(format!("archive audit: {e:?}"));
             }
             match self.gateway.books().check() {

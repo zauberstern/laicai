@@ -196,6 +196,7 @@ fn a_long_log_records_its_own_digest_and_still_shows_any_damage() {
     assert_eq!(recorded.len(), 1);
     let (at, bytes, digest) = &recorded[0];
     assert_eq!(*bytes, *at as u64);
+    assert_eq!(archive::signed_prefix(&office.log[..*at]), *at);
     let mut written = archive::Written::default();
     written.add(&office.log[..*at]);
     assert_eq!(written.so_far().digest.to_hex(), *digest);
@@ -203,13 +204,18 @@ fn a_long_log_records_its_own_digest_and_still_shows_any_damage() {
     // The digest goes on over a restart where it left off.
     let (mut again, _) = start(&office.log, office.journal(), office.files(), false).unwrap();
     assert_eq!(again.log, office.log);
+    // From here on as a server answers, which leaves the signing to the
+    // flush.
+    let nav = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": "nav", "arguments": {} } });
     for _ in 0..1100 {
-        again.gateway.call(Tool::Nav, &json!({})).unwrap();
+        assert!(again.gateway.reply(&nav).is_some());
         again.flush();
     }
     let recorded = sums(&again.log);
     assert_eq!(recorded.len(), 2);
     let (at, _, digest) = &recorded[1];
+    assert_eq!(archive::signed_prefix(&again.log[..*at]), *at);
     let mut written = archive::Written::default();
     written.add(&again.log[..*at]);
     assert_eq!(written.so_far().digest.to_hex(), *digest);

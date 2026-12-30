@@ -75,7 +75,7 @@ impl Gateway {
                     within(refusal)
                 }
             };
-            let shown = self.answer(step.tool, &arguments).map_err(unsaid)?["data"].take();
+            let shown = self.answer(step.tool, &arguments).map_err(unsaid)?.data;
             let held = if step.tool == Tool::ReadDocument {
                 self.read_sealed(&arguments).map_err(within)?
             } else {

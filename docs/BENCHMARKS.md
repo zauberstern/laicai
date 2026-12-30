@@ -629,10 +629,10 @@ On the four shared cores of the race, where the clients sit too, 256 agents
 get 7,266 answers a second with every one on the disk, and one agent 3,191.
 
 There is one writer thread, by design, so the in-memory line is flat
-from four agents on: that is one core's worth of signing. A deployment
-that needs more than twenty thousand signed answers a second from one
-process should sign a head per batch and not per answer. Nobody has
-needed it yet.
+from four agents on: that was one core's worth of signing when each answer
+had a signature of its own. Now a flush has one for all of them. The laptop
+has not been measured again; what it changed on the shared machine is under
+[A crowd at the door](#a-crowd-at-the-door).
 
 ## The ledger
 
@@ -800,7 +800,8 @@ out by a file pattern.
 
 **What it is not.** The races keep everything in memory and write nothing
 to a disk, for every engine alike. `laicai market` as a command waits for
-the disk after every order, and then the disk sets the pace. lobster and
+the disk before it answers, once for the orders that came together, and then
+the disk sets the pace. lobster and
 orderbook-rs match and nothing else. `exchange-core` keeps one balance
 for a trader across all instruments, where here each instrument has books
 of its own; and it keeps balances and no history.
@@ -925,8 +926,8 @@ orders a second.
 
 **What this is not.** Not durable: no engine wrote to a disk, and with
 a flush for every order laicai's market did about nine thousand a
-second in one short run here, and will until it learns to share a flush
-as the ledger's server does. Not every
+second in one short run here. It has since learned to share one
+([below](#five-costs-that-grew-with-the-office)). Not every
 engine: liquibook and the commercial ones were out of reach. Not real
 orders: sizes at prices, with the orders, the trades at the best price
 and the traders rebuilt as said. And one market's flow, short-lived
@@ -2528,6 +2529,252 @@ the graphs' sizes were seen and before anything was netted: some issuers
 hand out up to 10^29 of a thing, and scaling such totals into range
 rounded nearly every ordinary debt in four currencies to nothing. Lines
 above a trillion units are left out (322 in the twelve).
+
+## A payment day
+
+How much less money does a house take if payments can wait for each other,
+and how long do they wait? First `laicai pay` by itself, then [beside three
+other programs](#the-payment-day-raced).
+
+**The payments.** USDT and USDC on Ethereum, on twenty days drawn by a
+seeded generator from January 2024 to October 2025. The rules were written
+first; two other days were looked at while the house was built. A house is
+the 10, 100 or 400 accounts that paid and were paid the most that day, and
+its payments are those among them. Nobody here waited or had to: the payers
+had the money. What is measured is what the same payments take in a house
+where they can wait. They are not a bank's payments, and a bank's may look
+different.
+
+**The money.** The *least* is what everybody has to bring for the whole day
+to settle in one instant. The *most* is what it takes for no payment to
+wait. Between them, everybody brings the least and a share of the
+difference. `laicai pay --plan` runs the day at each level.
+
+A house of 400 parties, 10,073 to 93,681 payments a day; the middle day of
+twenty, with the lowest and highest in brackets:
+
+| Share of the difference | Money used, of the most | The average dollar waited | Payments that settled at once |
+|---:|---:|---:|---:|
+| 0% | 73% (38 to 82) | 117 min (58 to 293) | 48% (33 to 65) |
+| 10% | 75% (40 to 83) | 97 min (49 to 251) | 62% (45 to 76) |
+| 25% | 78% (41 to 86) | 72 min (45 to 205) | 75% (56 to 83) |
+| 50% | 82% (44 to 90) | 39 min (24 to 125) | 86% (78 to 91) |
+| 75% | 88% (46 to 93) | 28 min (9 to 101) | 94% (90 to 96) |
+| 90% | 91% (53 to 96) | 22 min (6 to 96) | 97% (94 to 98) |
+| 100% | 100% | 0 | 100% |
+
+At every level on every day, all of it had settled by the end. With 100
+parties the least is 76% of the most and the wait 97 minutes; with 10 it is
+84% and 21 minutes, and on some of those days there is nothing to save.
+
+**Is it the letting go together, or only the waiting?** The same line, the
+same money, but each payment made by itself when its payer has enough. With
+the least money 32% of the value (7 to 72) never settles in a house of 400,
+and 40% (2 to 83) in one of 100. With half the difference on top it is still
+13% and 15%.
+
+**How fast.** In memory, on one of four shared cores of an Intel Xeon at 2.1
+GHz, the middle day of twenty:
+
+| | 10 parties | 100 | 400 |
+|---|---:|---:|---:|
+| Payments in the day | 503 | 9,664 | 24,994 |
+| Which of a whole day's payments can settle, with half the least money | 0.01 ms | 0.21 ms | 0.97 ms |
+| Proving it | 0.01 ms | 0.50 ms | 1.58 ms |
+| The day one payment at a time, with the least money, payments a second | 318,242 | 116,601 | 27,936 |
+| The same with half the difference on top | 435,782 | 426,821 | 343,144 |
+
+One at a time, every payment is booked in double entry and whatever it sets
+free is worked out, proved and booked before the next. On the day that was
+hardest for it, the house with the least money did 5,617 a second, and the
+slowest single payment of all took 5.6 ms. These are single runs of each day
+on a shared machine. Through the binary each line is flushed to a cloud disk
+before it is answered, and so is a mark of how far the house came: one day of 5,939
+lines took 0.75 s, the median of five runs.
+
+`scripts/real/payday.py` fetches the days and repeats all of it; every day's
+figures are in [`bench/payday.json`](bench/payday.json). No address is.
+
+### The payment day, raced
+
+Three open programs untie payments that wait for each other:
+[unjam](https://github.com/Fipsicipsi/unjam) (Rust),
+[tidelock](https://github.com/iMaNno7/tidelock) (Go) and
+[gridlock](https://github.com/vantacorehq/gridlock) (Rust). They got the same
+payments and the same money on the same twenty days. Every program that got
+through a day gave the same answer for every payment: whether it settled, and
+with which one. No program wrote to a disk.
+
+The rules were committed before the race. laicai alone had been timed on these
+days before, for the table above. After the race a review found that our driver
+asked unjam more often than it had to. It was mended, and laicai, unjam and
+tidelock ran all of it again; these are the second figures.
+
+**One question.** A whole day's payments wait, everybody has half of the
+least, and what can settle together does. Milliseconds, the middle day, with
+the lowest and highest:
+
+| | 10 parties | 100 | 400 |
+|---|---:|---:|---:|
+| laicai | 0.010 (0.001 to 0.041) | 0.289 (0.116 to 1.323) | 1.021 (0.386 to 7.838) |
+| unjam | 0.021 (0.003 to 0.039) | 0.441 (0.135 to 2.008) | 1.440 (0.653 to 6.751) |
+| of which its search | 0.010 | 0.252 | 0.877 |
+| tidelock | 0.482 (0.012 to 1.265) | 14.0 (4.0 to 72.2) | 42.8 (13.9 to 176.7) |
+| of which its search | 0.058 | 1.029 | 4.973 |
+| gridlock | 8.144 on 12 days | gave up | gave up |
+| laicai with its proof | 0.022 (0.002 to 0.075) | 0.911 (0.278 to 4.416) | 2.560 (0.961 to 18.824) |
+
+laicai was faster than unjam on 49 of the 60. That is with what unjam does
+before it searches, which is to build its own copy of the payments. Its search
+alone took less time than laicai's whole answer on 44 of the 60. laicai's proof
+is work the others do not do, and with it laicai is behind unjam on 52. tidelock
+takes payments in one by one and cannot be asked this question alone, so its
+search is the fairer row to look at.
+
+**A day, one payment after another.** After each payment, whatever can settle
+does. Here laicai's time includes double entry, a journal in memory and the
+proof of every release. Payments a second, the middle day:
+
+| Money | Parties | laicai | unjam | tidelock | gridlock | laicai beside whichever other was fastest that day |
+|---|---:|---:|---:|---:|---:|---|
+| The least | 10 | 310,627 | 749,006 | 618,286 | 202,315 | 0.43 times as fast (0.05 to 0.71), ahead on 0 of 20 |
+| The least | 100 | 118,644 | 52,141 | 57,390 | through no day | 1.50 times as fast (0.67 to 2.48), ahead on 19 of 20 |
+| The least | 400 | 27,595 | 7,636 | 10,566 on 18 days | through no day | 2.80 times as fast (1.20 to 5.15), ahead on 20 of 20 |
+| Half the difference on top | 10 | 491,970 | 1,896,904 | 904,243 | 456,427 | 0.25 times as fast (0.05 to 0.55), ahead on 0 of 20 |
+| Half the difference on top | 100 | 427,681 | 230,757 | 209,427 | 14,612 on 8 days | 1.49 times as fast (0.97 to 2.21), ahead on 19 of 20 |
+| Half the difference on top | 400 | 365,569 | 34,615 | 83,942 | through no day | 4.00 times as fast (2.25 to 6.21), ahead on 20 of 20 |
+
+In a house of ten laicai lost every day to both unjam and tidelock, and with
+half the difference on top about half of the days to gridlock too. There is
+little to search for there, and laicai books and proves where the others keep a
+balance. From a hundred parties on, the search is what costs, and laicai does
+it only among the payments that can have been set free.
+
+The slowest single payment of a day is not where laicai leads either. With the
+least money unjam's was shorter on 20, 19 and 13 of the twenty days with 10, 100
+and 400 parties, and with half the difference on top on 20, 18 and 4.
+
+unjam answers one question and keeps nothing for the next, so it was not made
+to be asked again and again; a small keeper of ours holds the balances and the
+queue for it. tidelock lets its user choose how often it searches. Here it was
+after every payment, because less often is another question with another answer.
+gridlock looks for the settlement worth the most by trying, and stops after a
+million steps.
+
+A program had 30 seconds for a day. tidelock ran out of them twice, with 400
+parties. Each day is the median of three runs, or one if it took more than five
+seconds. The machine is the shared one of the table above. Nothing here says
+how fast any of them is when it has to survive a loss of power. laicai and
+tidelock can write a journal to the disk; it was left out for both. The rules
+and drivers are in [`scripts/race-paying`](../scripts/race-paying/README.md),
+and every run is in [`bench/race-paying.json`](bench/race-paying.json).
+
+## Five costs that grew with the office
+
+Everything above times the core. This times what stands around it, before
+and after [0057](decisions/0057-the-edges-are-made-as-fast-as-the-core.md),
+whose predictions were written before the results.
+
+**The data.** The SEC's Form N-PORT for the second quarter of 2025, every
+fund a client: once all of it that has a CUSIP and counts in shares (4,000
+funds, 45,466 securities, 546,744 holdings), once 1,000 funds (11,348
+securities, 133,093 holdings). The prices that arrive while the server runs
+are those of the third quarter. The orders are
+Hyperliquid's fills turned into orders, from the four days described above
+(`Hydromancer/hyperliquid-reservoir`, CC BY 4.0): 20,000 in the busiest
+market of each day, and 100,000 over 190 markets. A fill always trades, so
+nobody here cancels, and no order waits long.
+
+**The method.** `main` at 812fd2f against this change, both as the binary a
+person runs, over HTTP or on a file of orders, on a four-core cloud machine.
+Thirteen rounds, nine for the inbox and three for the large office, each
+build once a round in an order drawn at random. The first round is thrown
+away, except of the three. Medians; the interval is a bootstrap of the ratio
+of medians; the test is Mann-Whitney's with Holm's correction over all
+rows that had enough rounds. Every answer, and for the markets the digest
+of every book, had to be the same from both builds.
+
+| | Before | After | Times as fast (95%) |
+|---|---:|---:|---:|
+| Open the office of 1,000 clients | 4.16 s | 1.18 s | 3.5 (3.5 to 3.6) |
+| Open it again from its journal | 5.13 s | 1.40 s | 3.7 (3.6 to 4.0) |
+| A file of 11,439 prices arrives | 367 ms | 26.8 ms | 13.7 (13.4 to 14.7) |
+| `performance`, asked again | 2.26 ms | 0.30 ms | 7.6 (7.0 to 8.4) |
+| `propose_booking` | 0.84 ms | 0.39 ms | 2.2 (2.0 to 2.4) |
+| Market, 20,000 orders, November 2025 | 1.44 s | 0.166 s | 8.7 (8.4 to 8.9) |
+| Market, 20,000 orders, January 2026 | 1.42 s | 0.163 s | 8.7 (8.3 to 9.1) |
+| Market, 20,000 orders, March 2026 | 1.48 s | 0.168 s | 8.8 (8.5 to 8.9) |
+| Market, 20,000 orders, December 2026 | 1.46 s | 0.176 s | 8.3 (8.0 to 8.7) |
+| 190 markets, 100,000 orders | 3.10 s | 1.30 s | 2.4 (2.3 to 2.4) |
+| Market, 1,500 orders, a flush made to take 4 ms | 6.47 s | 0.053 s | 121 (119 to 123) |
+| `nav` a second, 3,000 files in the inbox, 16 callers | 346 | 3,776 | 10.9 (10.8 to 11.0) |
+| its 99th percentile | 58.6 ms | 8.4 ms | 7.0 (5.9 to 7.8) |
+
+Each of these has a corrected p below 0.005. The large office, three rounds
+and so no test:
+
+| | Before | After | Times as fast |
+|---|---:|---:|---:|
+| Open the office of 4,000 clients | 165 s | 5.3 s | 31 |
+| A file of 19,444 prices arrives | 4,991 ms | 50.9 ms | 98 |
+| `performance`, asked again | 9.50 ms | 0.30 ms | 32 |
+| `propose_booking` | 1.96 ms | 0.40 ms | 4.9 |
+| Reports for the year-end: one client, before; all 4,000, after | 149 s | 10.1 s | |
+
+**What did not change.** `nav`, `exposure`, `custody` and `overview`, in both
+offices, and an inbox with one file: no difference that the test could tell
+from noise.
+
+**What it is not.** This machine's flush takes 0.1 ms, which few disks that
+keep their word do; the 4 ms were added by a shim that waits before each
+one. The orders were all waiting in a file. A market whose orders come one at
+a time gains nothing from sharing a flush. The timings are of the build
+before the reviewer's findings were mended; the final one
+was then held against the old one for two or three more rounds, with the same
+answers and much the same ratios. The raw timings are in
+[`bench/office-edges.jsonl`](bench/office-edges.jsonl).
+
+## A crowd at the door
+
+The table of many agents above has every client on its best behaviour. This
+one is before and after
+[0058](decisions/0058-nobody-at-the-door-keeps-the-others-out.md), which is
+about the others.
+
+**The method.** `0d45f82` against this change, as the release binary with the
+example office, archive and journal on disk, on a four-core cloud machine
+that the clients run on too. Both builds in every round, taking turns to go
+first: seven rounds of two seconds for the first rows, three for the slow
+disk and the neighbour, two for the rest. Medians, with the lowest and
+highest round.
+
+| | Before | After |
+|---|---:|---:|
+| `nav` a second, 1 connection | 2,851 (1,399 to 3,336) | 3,788 (1,523 to 4,675) |
+| 64 connections | 6,784 (5,158 to 6,990) | 11,361 (7,752 to 11,820) |
+| 256 connections | 7,062 (5,673 to 9,008) | 13,228 (9,135 to 16,611) |
+| their median call | 37.4 ms | 21.1 ms |
+| 1 connection, a flush made to take 4 ms | 202 | 205 |
+| 64 connections, the same | 4,377 | 6,601 |
+| 256 connections, the same | 5,843 | 9,115 |
+| One agent's median call, another on 64 connections | 37.4 ms | 1.7 ms |
+| another on 500 connections | 306 ms | 1.7 ms |
+| its 99th percentile then | 321 ms | 6.2 ms |
+| One agent's median call, beside 60 strangers who send 1 MB each | 79 ms | 5.7 ms |
+| its 99th percentile then | 1,518 ms | 29 ms |
+| the server's memory then, at its peak | 3,014 MB | 14 MB |
+| Memory kept for each call | 384 bytes | 102 bytes |
+| Of 64 calls in flight at `SIGTERM`, answered | 0 | 64 |
+| Processor used with no file left to open | 100% of a core | none |
+
+**What did not change.** The bytes of the answers, but for their receipts.
+One agent alone with a disk that takes 4 ms: that is still the disk.
+
+**What it is not.** The machine was shared and the rounds spread widely, as
+the ranges say; the ratios held in every round, the levels did not. Neighbour
+and strangers were played from the same four cores as the server, so part of
+what one agent waits for is them. The raw timings are in
+[`bench/server-edges.jsonl`](bench/server-edges.jsonl).
 
 ## What these numbers are not
 

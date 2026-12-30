@@ -21,11 +21,10 @@ use laicai_core::{CellId, Currency};
 use laicai_flow::{Actor, Tool, capability};
 use laicai_seal::archive;
 use laicai_wire::Standing;
+use laicai_wire::fields::{Fields, Read, day, json as read_json};
 use laicai_wire::netting::{Choice, Members, Netting, Pile, Ruling};
 use serde_json::{Value, json};
 
-use crate::market::{Fields, Read, json as read_json};
-use crate::past::day;
 use crate::revoked::List;
 use crate::{DEMO_NOTARY, LogFile, flag, issuer_public, now, policy, revoked_list, seed};
 
@@ -63,6 +62,11 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     }
     if let (Some(choice), Some(by)) = (&asks.propose, &who) {
         let (number, bytes) = netting.propose(&rules, &books.book, by, choice, now())?;
+        log.write(&bytes)?;
+        say(netting.summary(number)?)?;
+    }
+    if let (Some(party), Some(by)) = (asks.close_out, &who) {
+        let (number, bytes) = netting.close_out(&rules, &books.book, by, party, now())?;
         log.write(&bytes)?;
         say(netting.summary(number)?)?;
     }
@@ -114,6 +118,8 @@ struct Asks<'a> {
     propose: Option<Choice>,
     /// Cash that parties have.
     cash: BTreeMap<u32, u64>,
+    /// Propose to close out this party.
+    close_out: Option<u32>,
     look: Option<(usize, Option<u32>)>,
     decide: Option<(usize, Ruling)>,
     settle: bool,
@@ -142,8 +148,11 @@ impl<'a> Asks<'a> {
             (None, Some(number)) => Some((number, Ruling::Decline)),
             (None, None) => None,
         };
+        let close_out = flag(args, "--close-out")
+            .map(|p| party(p, members))
+            .transpose()?;
         let propose = given("--propose");
-        if propose && decide.is_some() {
+        if (propose || close_out.is_some()) && decide.is_some() {
             return Err("whoever proposes a clearing does not decide on it: run them apart".into());
         }
         let cash = match flag(args, "--cash") {
@@ -151,7 +160,7 @@ impl<'a> Asks<'a> {
             None => BTreeMap::new(),
         };
         let named = |name: &str| flag(args, name).map(|p| party(p, members)).transpose();
-        let (party, if_fails) = (named("--party")?, named("--if-fails")?);
+        let (one, if_fails) = (named("--party")?, named("--if-fails")?);
         Ok(Asks {
             debts: flag(args, "--debts"),
             propose: propose.then(|| {
@@ -162,7 +171,8 @@ impl<'a> Asks<'a> {
                 }
             }),
             cash,
-            look: count("--look")?.map(|number| (number, party)),
+            close_out,
+            look: count("--look")?.map(|number| (number, one)),
             decide,
             settle: given("--settle"),
             if_fails,
@@ -178,7 +188,8 @@ impl<'a> Asks<'a> {
         revoked: Option<&mut List>,
         cell: CellId,
     ) -> Read<Option<Actor>> {
-        if self.propose.is_none() && self.decide.is_none() {
+        let proposes = self.propose.is_some() || self.close_out.is_some();
+        if !proposes && self.decide.is_none() {
             return Ok(None);
         }
         let token = flag(args, "--token").ok_or("in whose name? give --token <capability>")?;
@@ -196,7 +207,7 @@ impl<'a> Asks<'a> {
             let (id, cells) = (grant.agent, vec![cell]);
             return Ok(Some(Actor::Human { id, cells }));
         }
-        if self.propose.is_some() && !grant.allows(Tool::ProposeBooking) {
+        if proposes && !grant.allows(Tool::ProposeBooking) {
             return Err("--token: it does not open `propose_booking`".into());
         }
         let id = grant.agent;

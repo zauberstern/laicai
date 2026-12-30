@@ -18,7 +18,9 @@ use ed25519_dalek::VerifyingKey;
 use laicai_book::{Book, Command, Reply, Transfer};
 use laicai_core::{CellId, Currency, Digest, Domain, Money, canon};
 use laicai_flow::{Actor, Policy};
-use laicai_gate::netting::circle::{self, Approved, Circle, NotApproved, Owed, Proposal, Side};
+use laicai_gate::netting::circle::{
+    self, Approved, Circle, NotApproved, NotProposed, Owed, Proposal, Side,
+};
 use laicai_gate::netting::{Certificate, Clearing};
 use laicai_seal::archive::{self, Frame};
 use laicai_seal::{Log, Notary};
@@ -316,6 +318,37 @@ impl Netting {
             Choice::OldestFirst => circle.propose_oldest_first(policy, book, by),
         };
         let proposal = proposal.map_err(|e| format!("not proposed: {e}"))?;
+        Ok(self.proposed(proposal, now))
+    }
+
+    /// Proposes to close out a party that has failed: what it and each other
+    /// party owe each other is set off, and nothing else is touched. Returns
+    /// what [`Netting::propose`] does.
+    ///
+    /// # Errors
+    ///
+    /// Says why there is nothing to propose.
+    pub fn close_out(
+        &mut self,
+        policy: &Policy,
+        book: &Book,
+        by: &Actor,
+        party: u32,
+        now: u64,
+    ) -> Result<(usize, Vec<u8>), String> {
+        let proposal = self.members.circle.close_out(policy, book, by, party);
+        let proposal = proposal.map_err(|e| match e {
+            NotProposed::Nothing => format!(
+                "not proposed: nobody both owes party {party} and is owed by it, so there is \
+                 nothing to set off"
+            ),
+            e => format!("not proposed: {e}"),
+        })?;
+        Ok(self.proposed(proposal, now))
+    }
+
+    /// Puts a proposal on the record.
+    fn proposed(&mut self, proposal: Proposal, now: u64) -> (usize, Vec<u8>) {
         let number = self.proposals.len() + 1;
         let (c, mark) = (&proposal.clearing, proposal.digest());
         let (role, name) = named(&proposal.by);
@@ -332,13 +365,16 @@ impl Netting {
         if let Some(seconds) = &proposal.oldest {
             event["oldest_first"] = json!(seconds);
         }
+        if let Some(party) = proposal.closes_out {
+            event["closes_out"] = json!(party);
+        }
         let bytes = self.record(&[(key(&mark, "proposed"), event)], now);
         self.proposals.push(Recorded {
             proposal,
             fate: Fate::Waiting,
             statements: BTreeMap::new(),
         });
-        Ok((number, bytes))
+        (number, bytes)
     }
 
     /// Rules on a proposal.
@@ -488,7 +524,7 @@ impl Netting {
         let sum = |amounts: &[u64]| amounts.iter().map(|a| i128::from(*a)).sum::<i128>();
         let open: i128 = proposal.debts.iter().map(|d| i128::from(d.amount)).sum();
         let (_, by) = named(&proposal.by);
-        Ok(json!({
+        let mut line = json!({
             "proposal": number,
             "state": match recorded.fate {
                 Fate::Waiting => "waiting for a person",
@@ -504,7 +540,11 @@ impl Netting {
             "most_possible": proposal.verify().is_ok(),
             "oldest_first": proposal.oldest.is_some(),
             "digest": proposal.digest().to_hex(),
-        }))
+        });
+        if let Some(party) = proposal.closes_out {
+            line["closes_out"] = json!(party);
+        }
+        Ok(line)
     }
 
     /// The payments that would settle all that is open in the fewest, one
@@ -667,8 +707,13 @@ fn proposed(event: &Value, circle: Circle) -> Option<Proposal> {
             since: small(&d[4])?,
         })
     };
+    let closes_out = match event.get("closes_out") {
+        Some(party) => Some(small(party)?),
+        None => None,
+    };
     let proposal = Proposal {
         circle,
+        closes_out,
         by,
         debts: list("debts")?.map(debt).collect::<Option<_>>()?,
         cash: list("cash")?
@@ -727,7 +772,7 @@ fn statements_of(proposal: &Proposal, number: usize, members: &Members) -> Vec<(
         let (debts, claims, net) = lines.remove(&party).unwrap_or_default();
         let after = net + i128::from(side.let_off) - i128::from(side.lets_off);
         let with_cash = after + i128::from(side.is_paid) - i128::from(side.pays);
-        let statement = json!({
+        let mut statement = json!({
             "event": "netting_statement", "proposal": number, "party": party,
             "name": members.names.get(&party), "currency": currency.code(),
             "owes": debts, "is_owed": claims,
@@ -736,6 +781,11 @@ fn statements_of(proposal: &Proposal, number: usize, members: &Members) -> Vec<(
             "net_before": money(net), "net_after": money(after),
             "net_after_with_cash": money(with_cash),
         });
+        // Then the sums above are of what this party and that one owe each
+        // other, and of nothing else.
+        if let Some(failed) = proposal.closes_out {
+            statement["closes_out"] = json!(failed);
+        }
         (party, statement)
     })
     .collect()

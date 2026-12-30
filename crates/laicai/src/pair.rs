@@ -8,10 +8,10 @@
 use std::io::{self, BufWriter, Write};
 
 use laicai_core::{Currency, Money, day_number};
+use laicai_wire::fields::day;
 use laicai_wire::pairing::{Line, reconcile};
 use serde_json::{Value, json};
 
-use crate::past::day;
 use crate::{feed, flag, number};
 
 /// The first line of either file. The text comes last and may have commas.

@@ -1,0 +1,40 @@
+# This crate is not a member of the workspace, on purpose: a fuzzer needs
+# the nightly compiler and unsafe code, and the workspace has neither. It
+# has no list of its own. What it runs, and what must hold, is what every
+# test run checks on a smaller scale: crates/laicai-sim/tests/strangers.
+[workspace]
+
+[package]
+name = "laicai-fuzz"
+description = "Every reader of outside bytes, under a fuzzer."
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+authors = ["Kartik (zauberstern)"]
+repository = "https://github.com/zauberstern/laicai"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+ed25519-dalek = "3.0"
+laicai-book = { path = "../../crates/laicai-book" }
+laicai-core = { path = "../../crates/laicai-core" }
+laicai-flow = { path = "../../crates/laicai-flow" }
+laicai-proof = { path = "../../crates/laicai-proof" }
+laicai-seal = { path = "../../crates/laicai-seal" }
+laicai-wire = { path = "../../crates/laicai-wire" }
+libfuzzer-sys = "0.4"
+serde_json = { version = "1.0", features = ["arbitrary_precision", "preserve_order"] }
+
+[[bin]]
+name = "strangers"
+path = "targets/strangers.rs"
+test = false
+doc = false
+bench = false
+
+[profile.release]
+debug = "line-tables-only"
+overflow-checks = true

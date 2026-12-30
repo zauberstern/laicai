@@ -20,6 +20,13 @@
 //! Without this, a session that has served a few hundred figures would
 //! back almost any number by coincidence.
 //!
+//! A letter is written more loosely than a calculation, and [`check_draft`]
+//! allows for it in three ways and no others. `€985,000` is read as rounded
+//! to its zeros, as `985 thousand` always was, but never to fewer than two
+//! digits and only for money of five digits or more. A share may be rounded
+//! from the hundredth of a percent it was served with. And digits inside a
+//! name the session was given, as in `S&P 500`, are part of the name.
+//!
 //! Identifiers and years are skipped on purpose: they are not quantities,
 //! and flagging them would teach operators to ignore the flags. A number
 //! beside a currency is an amount, whatever year it looks like. Dates are
@@ -181,21 +188,94 @@ pub struct Finding {
 
 /// Every quantity in `text`, each checked against `facts`.
 pub fn check(text: &str, facts: &[Fact]) -> Vec<Finding> {
-    tokens(text)
-        .into_iter()
-        .map(|t| {
-            let backed_by = t.readings.iter().find_map(|r| {
-                facts
-                    .iter()
-                    .copied()
-                    .find(|f| t.wants.agrees(f.kind) && r.admits(f.value))
-            });
-            Finding {
-                span: t.span,
-                backed_by,
+    findings(text, facts, Token::backed_by)
+}
+
+/// Every quantity in the draft of a letter, each checked against `facts`,
+/// with the allowances a letter needs. `names` are the names its writer was
+/// given; a number that is part of one is not a quantity. Nor is a number
+/// such as `0193` from a name, written the same, with other words around it.
+pub fn check_draft(text: &str, facts: &[Fact], names: &[&str]) -> Vec<Finding> {
+    let taken: Vec<Range<usize>> = names.iter().flat_map(|name| places(text, name)).collect();
+    let padded: Vec<&str> = names
+        .iter()
+        .flat_map(|name| name.split(|c: char| !c.is_alphanumeric()))
+        .filter(|word| is_padded(word))
+        .collect();
+    findings(text, facts, |token, facts| {
+        token
+            .backed_by(facts)
+            .or_else(|| token.loosely_backed_by(facts))
+    })
+    .into_iter()
+    .filter(|f| {
+        !padded.contains(&&text[f.span.clone()])
+            && !taken
+                .iter()
+                .any(|name| name.start <= f.span.start && f.span.end <= name.end)
+    })
+    .collect()
+}
+
+/// `0193`: digits with a zero in front, as names have them and quantities
+/// do not.
+fn is_padded(word: &str) -> bool {
+    word.len() > 1 && word.starts_with('0') && word.bytes().all(|c| c.is_ascii_digit())
+}
+
+fn findings(
+    text: &str,
+    facts: &[Fact],
+    backing: impl Fn(&Token, &[Fact]) -> Option<Fact>,
+) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for token in tokens(text) {
+        let backed_by = backing(&token, facts);
+        // `240 000 Euro` is one amount, and `Position 3 500 EUR` may be
+        // two numbers. Both are honest if every number in them is. Nobody
+        // begins a number with `000`, so there `EUR 10 000` stays whole.
+        if token.spaced && backed_by.is_none() && !zero_follows(&text[token.span.clone()]) {
+            let parts: Vec<Finding> = tokens_of(&text[token.span.clone()], false)
+                .iter()
+                .map(|part| Finding {
+                    span: token.span.start + part.span.start..token.span.start + part.span.end,
+                    backed_by: backing(part, facts),
+                })
+                .collect();
+            if parts.iter().all(|part| part.backed_by.is_some()) {
+                out.extend(parts);
+                continue;
             }
-        })
-        .collect()
+        }
+        out.push(Finding {
+            span: token.span,
+            backed_by,
+        });
+    }
+    out
+}
+
+/// Whether a space and then a zero stand in `text`.
+fn zero_follows(text: &str) -> bool {
+    text.split(SPACES).skip(1).any(|part| part.starts_with('0'))
+}
+
+/// Where `name` stands in `text` as a whole: not as part of a longer word
+/// or a longer number.
+fn places<'a>(text: &'a str, name: &'a str) -> impl Iterator<Item = Range<usize>> + 'a {
+    text.match_indices(name).filter_map(|(at, _)| {
+        let end = at + name.len();
+        let alone = !text[..at].ends_with(char::is_alphanumeric)
+            && !text[end..].starts_with(char::is_alphanumeric)
+            && !goes_on(&text[end..]);
+        alone.then_some(at..end)
+    })
+}
+
+/// Whether a number that seemed to end goes on: `.5`, `,000`.
+fn goes_on(rest: &str) -> bool {
+    rest.strip_prefix(['.', ',', '\''])
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// The findings no fact backs. An empty result is the only good answer.
@@ -216,7 +296,8 @@ pub fn states(text: &str, fact: Fact) -> bool {
     let text = text.trim_matches(SPACES);
     match tokens(text).as_slice() {
         [token] => {
-            token.span == (0..text.len())
+            !token.spaced
+                && token.span == (0..text.len())
                 && token.wants.agrees(fact.kind)
                 && token.readings.iter().any(|r| r.value.equals(fact.value))
         }
@@ -240,11 +321,13 @@ pub struct Amount {
 /// This is for reading a document, where a wrong guess becomes a booking.
 /// `1.234 EUR` is a thousand to a German and a little over one to an
 /// American, so it is left out, and whoever needed it finds it missing. So
-/// is `2024 USD`, which a table may mean as a year and a heading.
+/// is `2024 USD`, which a table may mean as a year and a heading, and so is
+/// `10 500,00 EUR`, which may be ten of something at five hundred, whatever
+/// kind of gap is between the two.
 pub fn amounts(text: &str) -> Vec<Amount> {
     tokens(text)
         .into_iter()
-        .filter(|token| !token.like_a_year)
+        .filter(|token| !token.like_a_year && !token.spaced && !cut_short(text, &token.span))
         .filter_map(|token| match (token.wants, token.readings.as_slice()) {
             (Wants::Money(currency), [only]) => Some(Amount {
                 span: token.span,
@@ -286,6 +369,23 @@ struct Reading {
 }
 
 impl Reading {
+    /// This reading as rounded to the zeros it ends in, if it is a whole
+    /// number of five digits or more. Two digits always count as meant.
+    fn to_its_zeros(self) -> Option<Reading> {
+        let digits = self.value.mantissa.unsigned_abs();
+        if self.value.exponent != 0 || self.ulp != Decimal::new(1, 0) || digits < 10_000 {
+            return None;
+        }
+        let mut ulp = 1;
+        while ulp <= digits / 100 && digits.is_multiple_of(ulp * 10) {
+            ulp *= 10;
+        }
+        Some(Reading {
+            ulp: Decimal::new(i128::try_from(ulp).ok()?, 0),
+            ..self
+        })
+    }
+
     /// Whether rounding `fact` to this reading's precision could yield it.
     /// Inside half a unit of the last place shown, always. Exactly on the
     /// half, only as someone would round it: away from zero, as most
@@ -318,9 +418,51 @@ struct Token {
     wants: Wants,
     /// An amount, by its currency, that could be a year all the same.
     like_a_year: bool,
+    /// No unit says how many digits are meant: `985,000`, not `0.985 million`.
+    written_out: bool,
+    /// Its thousands are set apart by spaces, or it is two numbers.
+    spaced: bool,
+}
+
+impl Token {
+    /// The fact this is an honest rendering of, at the precision shown.
+    fn backed_by(&self, facts: &[Fact]) -> Option<Fact> {
+        self.find(facts, |reading, fact| reading.admits(fact.value))
+    }
+
+    /// The same, by the allowances of [`check_draft`].
+    fn loosely_backed_by(&self, facts: &[Fact]) -> Option<Fact> {
+        let written_out = self.written_out && matches!(self.wants, Wants::Money(_));
+        self.find(facts, |reading, fact| {
+            (written_out && reading.to_its_zeros().is_some_and(|r| r.admits(fact.value)))
+                || (fact.kind == Kind::Ratio
+                    && as_served(fact.value).is_some_and(|served| reading.admits(served)))
+        })
+    }
+
+    fn find(&self, facts: &[Fact], admits: impl Fn(&Reading, Fact) -> bool) -> Option<Fact> {
+        let t = self;
+        t.readings.iter().find_map(|r| {
+            facts
+                .iter()
+                .copied()
+                .find(|f| t.wants.agrees(f.kind) && admits(r, *f))
+        })
+    }
+}
+
+/// A ratio as answers show it: to the hundredth of a percent.
+fn as_served(ratio: Decimal) -> Option<Decimal> {
+    ratio.ratio(Decimal::new(1, 0), 4)
 }
 
 fn tokens(text: &str) -> Vec<Token> {
+    tokens_of(text, true)
+}
+
+/// Every number in `text`. `grouped` says whether spaces may set the
+/// thousands of an amount apart.
+fn tokens_of(text: &str, grouped: bool) -> Vec<Token> {
     let b = text.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -352,10 +494,15 @@ fn tokens(text: &str) -> Vec<Token> {
         {
             j += 1;
         }
+        let whole = (grouped && !bare)
+            .then(|| spaced_thousands(text, start, i, j))
+            .flatten();
+        let spaced = whole.is_some();
+        j = whole.unwrap_or(j);
         let body = if bare {
             format!("0{}", &text[i - 1..j])
         } else {
-            text[i..j].to_owned()
+            text[i..j].replace(SPACES, "")
         };
         let body = body.as_str();
         let unit = unit_after(text, j);
@@ -405,11 +552,60 @@ fn tokens(text: &str) -> Vec<Token> {
                 readings,
                 wants,
                 like_a_year,
+                written_out: scale == 0,
+                spaced,
             });
         }
         i = end.max(j);
     }
     out
+}
+
+/// Where an amount at `i..j` ends if spaces set its thousands apart, as in
+/// `1 234 567,89 EUR`. Only money is read so: a row of numbers is a row.
+fn spaced_thousands(text: &str, start: usize, i: usize, j: usize) -> Option<usize> {
+    let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    if j - i > 3 || digits(&text[i..j]) != j - i {
+        return None;
+    }
+    let mut end = j;
+    while let Some(rest) = text[end..].strip_prefix(SPACES)
+        && digits(rest) == 3
+    {
+        end = text.len() - rest.len() + 3;
+    }
+    if end == j {
+        return None;
+    }
+    if let Some(cents) = text[end..].strip_prefix(['.', ','])
+        && digits(cents) > 0
+    {
+        end = text.len() - cents.len() + digits(cents);
+    }
+    if goes_on(&text[end..]) {
+        return None;
+    }
+    let unit = unit_after(text, end);
+    let money = unit.currency.is_some()
+        || currency_after(text, unit.end).is_some()
+        || currency_before(text, start).is_some();
+    money.then_some(end)
+}
+
+/// Whether the number at `span` could be the end or the beginning of one
+/// whose thousands are set apart by a gap of any kind or length.
+fn cut_short(text: &str, span: &Range<usize>) -> bool {
+    let first = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    let last = |s: &str| s.bytes().rev().take_while(u8::is_ascii_digit).count();
+    // Up to three digits, and not the end of a date or of a decimal.
+    let head = |s: &str| {
+        let n = last(s);
+        (1..=3).contains(&n) && !s[..s.len() - n].ends_with(['.', ',', '-', '/', '\''])
+    };
+    let (before, amount, after) = (&text[..span.start], &text[span.clone()], &text[span.end..]);
+    let (left, right) = (before.trim_end(), after.trim_start());
+    (left.len() < before.len() && first(amount) == 3 && head(left))
+        || (right.len() < after.len() && first(right) == 3 && head(amount))
 }
 
 struct Unit {
@@ -424,21 +620,24 @@ struct Unit {
 /// The unit written after a number, if any.
 fn unit_after(text: &str, j: usize) -> Unit {
     const EUR: Option<Currency> = Some(Currency::EUR);
-    const UNITS: [(&str, i32, Option<Currency>); 26] = [
+    const UNITS: [(&str, i32, Option<Currency>); 29] = [
         ("%", -2, None),
         ("Prozent", -2, None),
         ("percent", -2, None),
+        ("per cent", -2, None),
         ("Basispunkte", -4, None),
         ("basis points", -4, None),
         ("bps", -4, None),
         ("bp", -4, None),
         ("Bp", -4, None),
         ("Milliarden", 9, None),
+        ("Milliarde", 9, None),
         ("Mrd.", 9, None),
         ("Mrd", 9, None),
         ("billion", 9, None),
         ("bn", 9, None),
         ("Millionen", 6, None),
+        ("Million", 6, None),
         ("Mio.", 6, None),
         ("Mio", 6, None),
         ("million", 6, None),

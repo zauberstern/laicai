@@ -20,6 +20,7 @@ use laicai_flow::{Grant, KeySet, Tool, Trust};
 use serde_json::{Value, json};
 
 use crate::gateway::{Gateway, Taken};
+use crate::reply::Reply;
 use crate::tools;
 
 /// The revision this server is written against.
@@ -47,7 +48,23 @@ pub(crate) fn error(id: &Value, code: i64, message: &str, data: Option<Value>) -
 pub(crate) fn ok(id: &Value, mut result: Value) -> Value {
     result["resultType"] = json!("complete");
     result["_meta"]["io.modelcontextprotocol/serverInfo"] = server_info();
-    json!({ "jsonrpc": "2.0", "id": id, "result": result })
+    object([
+        ("jsonrpc", "2.0".into()),
+        ("id", id.clone()),
+        ("result", result),
+    ])
+}
+
+/// An object with these members. `json!` copies a value put into it by
+/// writing it out and reading it back; this one moves it, which is a third
+/// of the work of an answer.
+pub(crate) fn object<const N: usize>(members: [(&str, Value); N]) -> Value {
+    Value::Object(
+        members
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect(),
+    )
 }
 
 /// The answer to a request in a protocol revision this server does not
@@ -135,18 +152,26 @@ pub(crate) fn serve_lines(
 impl Gateway {
     /// Answers one JSON-RPC message. Notifications get no answer.
     pub fn handle(&mut self, message: &Value) -> Option<Value> {
+        let reply = self.reply(message)?;
+        Some(reply.seal(&self.unstored()).into_value())
+    }
+
+    /// [`Self::handle`], with the receipt still owed.
+    pub fn reply(&mut self, message: &Value) -> Option<Reply> {
         let id = message.get("id")?.clone();
         let Some(method) = message.get("method").and_then(Value::as_str) else {
-            return Some(error(&id, -32600, "Invalid Request", None));
+            return Some(error(&id, -32600, "Invalid Request", None).into());
         };
-        let params = message.get("params").cloned().unwrap_or_else(|| json!({}));
-        if let Some(refused) = unsupported(&id, &params) {
-            return Some(refused);
+        let none = Value::Object(serde_json::Map::new());
+        let params = message.get("params").unwrap_or(&none);
+        if let Some(refused) = unsupported(&id, params) {
+            return Some(refused.into());
         }
         if let Some(hello) = greeting(&id, method, INSTRUCTIONS) {
-            return Some(hello);
+            return Some(hello.into());
         }
-        Some(match method {
+        let mut owed = None;
+        let value = match method {
             "tools/list" => {
                 let listing = tools::listing(self.tools());
                 ok(
@@ -164,23 +189,20 @@ impl Gateway {
                     .and_then(Value::as_str)
                     .unwrap_or_default();
                 let Some(tool) = Tool::from_name(name) else {
-                    return Some(error(&id, -32602, &format!("Unknown tool: {name}"), None));
+                    return Some(error(&id, -32602, &format!("Unknown tool: {name}"), None).into());
                 };
-                let args = params
-                    .get("arguments")
-                    .cloned()
-                    .unwrap_or_else(|| json!({}));
-                match self.call(tool, &args) {
-                    Ok(result) => {
-                        let text =
-                            laicai_core::canon::to_string(&result["data"]).unwrap_or_default();
+                match self.tell(tool, params.get("arguments").unwrap_or(&none)) {
+                    Ok(told) => {
+                        owed = Some(told.place);
+                        let text = object([("type", "text".into()), ("text", told.text.into())]);
+                        let structured = object([("data", told.data)]);
                         ok(
                             &id,
-                            json!({
-                                "content": [{ "type": "text", "text": text }],
-                                "structuredContent": result,
-                                "isError": false,
-                            }),
+                            object([
+                                ("content", Value::Array(vec![text])),
+                                ("structuredContent", structured),
+                                ("isError", false.into()),
+                            ]),
                         )
                     }
                     Err(refusal) => ok(
@@ -193,7 +215,8 @@ impl Gateway {
                 }
             }
             _ => error(&id, -32601, "Method not found", None),
-        })
+        };
+        Some(Reply { value, owed })
     }
 
     /// Serves until the input ends.
@@ -266,11 +289,6 @@ pub trait Host {
     /// Wall time, in the unit capabilities expire in.
     fn now(&mut self) -> u64;
 
-    /// Whose company tokens to take. Asked whenever one is shown.
-    fn logins(&mut self) -> Logins {
-        Logins::None
-    }
-
     /// Makes one request's records durable: the archive frames it produced
     /// and the commands it applied to the book.
     ///
@@ -279,9 +297,10 @@ pub trait Host {
     /// Any failure to store them; the session ends without replying.
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()>;
 
-    /// The banks' files and files of prices that have come since this was last asked, each
-    /// with a name to speak of it by. Asked before every request; see
-    /// [`Gateway::take_in`].
+    /// The banks' files and files of prices that have come and not been
+    /// handed over yet, each with a name to speak of it by. Asked before
+    /// every request; see [`Gateway::take_in`]. A host that finds looking
+    /// costly may hand a file over at a later request than the next.
     fn arrived(&mut self) -> Vec<(String, String)> {
         Vec::new()
     }

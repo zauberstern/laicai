@@ -163,7 +163,8 @@ again. Prices are the exception: the book does not hold them, so both
 rely on the office file the answer was given from.
 
 The journal frames every command with its length, a digest and a link to
-the frame before it, and syncs before the command is applied. Small batches
+the frame before it, and syncs before the command is applied (in a market,
+before any order of the round is answered). Small batches
 go into space zeroed beforehand, because a sync that also records a new
 file size takes about twice as long. A crash leaves some sectors of a write
 and zeros for the others, and that is cut off. A frame that is whole and
@@ -368,8 +369,10 @@ so a client can notice if the tools it was approved to use start
 describing themselves differently.
 
 Four later decisions live here, each with its own record. Many agents
-are served over HTTP by one writer, and answers waiting on the same disk
-flush share it ([0011](../decisions/0011-one-writer-many-agents.md)). A
+are served over HTTP by one writer, in turns, and answers waiting on the
+same disk flush share it and one signature
+([0011](../decisions/0011-one-writer-many-agents.md),
+[0058](../decisions/0058-nobody-at-the-door-keeps-the-others-out.md)). A
 person decides through a door no agent's token opens
 ([0012](../decisions/0012-a-person-has-their-own-door.md)). An agent
 that must act on a document writes a plan over handles, and the gateway
@@ -423,6 +426,11 @@ kind of booking: an agent proposes it, the policy is asked, a person
 approves it, and the chart of accounts is `gate`'s. Who proposed and who
 approved is in the signed log and not in the book, and the log comes
 first ([0016](../decisions/0016-the-log-is-the-commit-record.md)).
+
+The payment house is in `gate` too, under `paying`. It moves money where
+the circle cancels debts: a payment is a posted transfer or an open
+reservation, and a release of several is one chain
+([0004](0004-moving-money.md)).
 
 ### market: an order book that is nothing but reservations
 
@@ -558,9 +566,8 @@ in the workspace.
   reads orders from a file and answers on standard output. Traders who see
   only their own accounts, a door for orders over the network, a public
   feed of trades, and seeds that tear the market's journal are each their
-  own change. So are fees, orders that lapse at a time, one balance for
-  a trader across instruments, and syncing many orders with one flush: today
-  every order is its own flush.
+  own change. So are fees, orders that lapse at a time, and one balance for
+  a trader across instruments.
 - **Debts paid some other way, netting behind the server, and netting in
   the simulator.** A debt in a circle gets smaller only by a clearing:
   there is no way yet to say that one was paid by bank transfer, so a
@@ -568,6 +575,9 @@ in the workspace.
   from the command line, and an agent has no tool for it yet. Cash that a
   clearing needs is booked as paid when it is approved; laicai does not
   see the money arrive.
+- **Signed payment orders, the payment house behind the server, and the house
+  in the simulator.** `laicai pay` takes its input's word for who is paying,
+  and flushes every line by itself.
 - **A vote on who takes the bookings.** Since
   [0039](../decisions/0039-kept-means-on-enough-machines.md) a record
   can be held by enough machines before it is answered, and what is
@@ -620,15 +630,16 @@ in the workspace.
   what the funds hold, and the statement lines and notices since. Turning
   a custodian's export into that file is the part most particular to each
   bank and is not here. What a bank sends afterwards as SWIFT MT535, MT536
-  or MT940 files is taken in while the server runs, with `--inbox`.
+  or MT940 files, or as camt.053, is taken in while the server runs, with `--inbox`.
 - **Zero-knowledge statements.** Jolt-style proofs could let a family
   verify its NAV calculation without seeing other clients' data. The
   receipts already prove provenance. `laicai recheck` proves the
   computation to an auditor who may see the inputs; proving it to
   someone who may not is the next rung, and an expensive one.
 - **A faster JSON parser.** simdjson parses gigabytes per second;
-  laicai's messages are kilobytes and its JSON cost is noise beside one
-  signature.
+  laicai's messages are kilobytes. This used to say that JSON was noise
+  beside one signature. It was not: answers were written out three times and
+  copied, which cost more than signing did. Now they are written once.
 - **An analytical surface.** DuckDB, reading an export of postings and
   receipts, is the natural home for the reports a back office wants.
   The postings are already ordered and bitemporal; DuckLake's catalog

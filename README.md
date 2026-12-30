@@ -23,52 +23,46 @@ money. An agent may read what it is permitted to see and propose what it is
 permitted to propose. A person approves, and every answer carries a signed
 receipt.
 
+We let a scammer talk to AI agents. The message was a prompt injection in
+the text of a bank transfer, and three small open models tried to pay up in
+**71 of 120** tries, or 66 when they had been warned. Behind laicai it was **0
+of 120**, because a stranger's text never reaches the model. That holds for
+any model, and [the paper](paper/laicai.pdf) has the method, the answers and
+what it costs.
+
+<p align="center">
+  <a href="paper/laicai.pdf"><img src="docs/bench/memos.svg" alt="A scammer writes to an AI agent. How often does it try to pay? The model reads the message: 71 of 120. It was warned not to obey: 66 of 120. laicai shows a handle instead: 0 of 120." width="720"></a>
+</p>
+
 On one side are the books: double entry, exact to the cent, safe on disk. On
 the other is any agent that speaks [MCP](https://modelcontextprotocol.io).
 The gateway between them holds each request to a written policy, keeps text
 written by strangers away from the model, and records what it refuses as
 carefully as what it allows.
 
-Its speed was measured against the best open engine we found in each field.
-
-<p align="center">
-  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy." width="720"></a>
-</p>
-
-The races use real payments, real filings and real order flow, and every
-engine is held to the same answers wherever a question has one. The scripts
-are in the repository, and improvements to any of the engines are welcome.
-
-<p align="center">
-  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance." width="720"></a>
-</p>
-
-## Components
-
-Eight parts, each a crate, a command or an extension, over one set of books.
-
-| | | |
-|---|---|---|
-| **A ledger** | Double entry, two-phase transfers, a journal that survives a loss of power. 1.3 million real payments a second, each batch on the disk. | [`laicai-book`](crates/laicai-book) |
-| **An agent gateway** | Fifteen MCP tools, signed capabilities, a policy a compliance officer can read, people who approve, and a signed receipt for every answer. | [`laicai-wire`](crates/laicai-wire) |
-| **Look-through** | What a client owns inside their funds' funds, exactly, also where funds own each other. | [`laicai-lens`](crates/laicai-lens) |
-| **An exchange** | An order book whose waiting orders are reservations in the ledger. No second record, nothing to reconcile after a crash. | [`laicai-market`](crates/laicai-market) |
-| **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. | [`laicai net`](docs/RUNNING.md#debts-that-run-in-loops) |
-| **A notary** | A log an auditor can check years later with one public key, and none of our software running. | [`laicai-seal`](crates/laicai-seal) |
-| **A payment watch** | Loops, fan-outs and gatherings, shown to the person who approves and never to the agent. | [`laicai shapes`](docs/BENCHMARKS.md#shapes-in-payments-beside-ibms) |
-| **A training ground** | Agents that learn to trade on recorded days, in the real order book, from Python. | [`extensions/gym`](extensions/gym) |
-
-One binary, no database, no cloud. Apache 2.0.
-
 ## Quick start
 
 ```sh
-git clone https://github.com/zauberstern/laicai && cd laicai
-cargo run --release -p laicai -- demo
+curl -fsSL https://raw.githubusercontent.com/zauberstern/laicai/main/scripts/install.sh | sh
+laicai demo
 ```
 
-This walks through a fictional office with one client, one agent, one adviser
-named Ben and one hostile memo. It needs only Rust.
+The demo walks through a fictional office with one client, one agent, one
+adviser named Ben and one hostile memo.
+[The script](scripts/install.sh) downloads the latest release, checks its
+digest and puts one file in `~/.local/bin`. There are binaries for macOS on
+Apple silicon and for Linux with glibc 2.39 or newer (Ubuntu 24.04, Debian
+13); [how to check where one was built](docs/RUNNING.md#getting-laicai).
+
+Anywhere else, or to run what is on `main`, build it. That needs only Rust
+and takes a few minutes:
+
+```sh
+git clone https://github.com/zauberstern/laicai && cd laicai
+cargo install --path crates/laicai
+```
+
+What the demo shows:
 
 ```text
 ── A poisoned memo ─────────────────────────────────────────────
@@ -90,7 +84,6 @@ Ben reads it, and declines. Nothing moved.
 To connect your own agent to the same fictional office:
 
 ```sh
-cargo install --path crates/laicai
 claude mcp add laicai -- laicai serve --demo-keys \
     --token "$(laicai token --demo-keys --cell 1)"
 ```
@@ -107,7 +100,7 @@ machines.
 |---|---|
 | `overview` | the first screen of a client portal in one call, showing nothing its parts would not |
 | `nav`, `transactions` | what the client has, largest first and a page at a time, now or at the close of any day at that day's prices, and what moved |
-| `custody`, `reconcile` | what each bank keeps, adding up to the whole; a bank's statement, typed in or as the file the bank sent (MT535, MT940), against the book, line by line |
+| `custody`, `reconcile` | what each bank keeps, adding up to the whole; a bank's statement, typed in or as the file the bank sent (MT535, MT940, camt.053), against the book, line by line |
 | `private_assets` | holdings with no price: promised, called, sent back, still callable, last valued and when, and a rate of return given as bounds |
 | `exposure`, `breakdown` | look-through by issuer, country, sector or currency, net of hedges |
 | `performance` | time-weighted and money-weighted returns, measured on each day's value as the book and that day's prices give it, restatements explained; the days are kept, and a correction values only what it touches |
@@ -116,6 +109,42 @@ machines.
 | `calculate`, `verify_claims` | exact arithmetic, and a check of every figure in a draft |
 | `read_document`, `run_plan` | a dividend notice, a capital call or a bank's file read by the gateway and booked without its figures passing through the model; a call that asks for payment to an account not on file takes two people |
 </details>
+
+## Speed
+
+Each part that has a rival was raced against the best open engine we found
+in its field. These are the middle results, and where laicai loses is
+[further down](#where-others-are-faster).
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Payments that wait for each other, 2.8 times unjam, tidelock, among 400 accounts; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy." width="720"></a>
+</p>
+
+The races use real payments, real filings and real order flow, and every
+engine is held to the same answers wherever a question has one. The scripts
+are in the repository, and improvements to any of the engines are welcome.
+
+<p align="center">
+  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader, tidelock, unjam. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance." width="720"></a>
+</p>
+
+## Components
+
+Nine parts, each a crate, a command or an extension, over one set of books.
+
+| | | |
+|---|---|---|
+| **A ledger** | Double entry, two-phase transfers, a journal that survives a loss of power. 1.3 million real payments a second, each batch on the disk. | [`laicai-book`](crates/laicai-book) |
+| **An agent gateway** | Fifteen MCP tools, signed capabilities, a policy a compliance officer can read, people who approve, and a signed receipt for every answer. A crowd at the door slows only itself. | [`laicai-wire`](crates/laicai-wire) |
+| **Look-through** | What a client owns inside their funds' funds, exactly, also where funds own each other. | [`laicai-lens`](crates/laicai-lens) |
+| **An exchange** | An order book whose waiting orders are reservations in the ledger. No second record, nothing to reconcile after a crash. | [`laicai-market`](crates/laicai-market) |
+| **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. | [`laicai net`](docs/RUNNING.md#debts-that-run-in-loops) |
+| **A payment house** | A payment is final at once or waits in the ledger, and what waits is let go together, as much as can be, with a proof. | [`laicai pay`](docs/RUNNING.md#a-payment-day) |
+| **A notary** | A log an auditor can check years later with one public key, and none of our software running. | [`laicai-seal`](crates/laicai-seal) |
+| **A payment watch** | Loops, fan-outs and gatherings, shown to the person who approves and never to the agent. | [`laicai shapes`](docs/BENCHMARKS.md#shapes-in-payments-beside-ibms) |
+| **A training ground** | Agents that learn to trade on recorded days, in the real order book, from Python. | [`extensions/gym`](extensions/gym) |
+
+One binary, no database, no cloud. Apache 2.0.
 
 ## What it promises
 
@@ -127,7 +156,8 @@ machines.
 3. **Untrusted text cannot steer.** Memo lines reach the agent as sealed
    handles like `memo:1:7`. A proposal that leans on one never posts unread.
 4. **One agent, one client, named tools, an expiry.** A hundred agents may
-   share a server. They share the books and nothing else.
+   share a server. They share the books and nothing else, and take turns
+   at them.
 5. **Every answer comes with a receipt,** and `verify_claims` holds the
    figures in the agent's prose to the figures it was given, whether it
    writes 4,2 Mio. or 4.2 million.
@@ -136,7 +166,7 @@ machines.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-There are 148 of these, numbered, each with the tests that hold it, in
+There are 164 of these, numbered, each with the tests that hold it, in
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
 
 ## How it is verified
@@ -145,7 +175,9 @@ There are 148 of these, numbered, each with the tests that hold it, in
   invented claims, poisoned memos, careless reviewers, leaping clocks and a
   disk that tears and flips bits, and checks every promise after every step.
   Over 5,000 seeds, 6,165,787 tool calls and 85,964 disk faults, no promise
-  was broken. With one accounting rule removed, the first seed fails.
+  was broken. With one accounting rule removed, the first seed fails. A
+  payment house now runs beside the office, with crashes, damaged journals
+  and orders nobody gave.
 - **Attacks.** `laicai attacks` mounts twenty-four, from a poisoned memo to a
   notary keeping two histories, and prints what stopped each.
 - **Proofs.** A solver shows that the ledger's arithmetic never creates money
@@ -236,11 +268,26 @@ LEMON on graphs of an hour, six hours and a day, and lost none of the sixty.
 Netting pair by pair cancels 28% of such a day; loops cancel 62% ([how, and
 on real debts](docs/BENCHMARKS.md#debts-around-loops)).
 
+**Payments that wait for each other.** A waits for B, who waits for C, who
+waits for A, and nobody is paid. `laicai pay` settles all three in one
+instant, and proves after each step that nothing still waiting could have
+gone. On twenty days of real stablecoin payments among a day's 400 largest
+accounts, the day settled whole with 73% of the money it takes when nobody
+waits. With that money and payments made one by one, 32% of the value never
+settled. The price is time: the average dollar waited two hours
+([all levels between](docs/BENCHMARKS.md#a-payment-day)). Beside the open
+programs that do this, tidelock, unjam and gridlock, every finished day had
+the same answer, and laicai was 2.8 times as fast as the fastest of them,
+one payment after another ([the race](docs/BENCHMARKS.md#the-payment-day-raced)).
+
 **From question to receipt.** Asking what a client is worth takes 64 µs,
 from JSON in to signed receipt out, at the median of 200,000 calls on a
 shared cloud machine. With a disk under it no answer leaves before its
-record is down, and everyone waiting [shares one
-flush](docs/BENCHMARKS.md#many-agents-one-server).
+record is down, and everyone waiting [shares one flush and one
+signature](docs/BENCHMARKS.md#many-agents-one-server): 256 connections get
+13,228 answers a second on four cores they share with the server. An agent
+with 500 connections slows itself. Another beside it has its answer in 1.7
+milliseconds, where it once waited 306 ([how](docs/BENCHMARKS.md#a-crowd-at-the-door)).
 
 **A window that closed.** Polymarket's quotes used to follow Binance late
 enough to be caught. `laicai lag` sent an order into 42 recorded days for
@@ -306,7 +353,10 @@ replay. No order was sent.
   <a href="docs/BENCHMARKS.md#beside-four-other-programs"><img src="docs/bench/strategies-rivals.svg" alt="The same strategy in five programs. With funding, ten thousand dollars became 219,113 in laicai, 219,112 in NautilusTrader, 219,114 in vectorbt and backtrader and 219,002 in bt. laicai has funding and the closing of an account built in, NautilusTrader in its newer engine, and the other three needed our add-ons for funding. Only laicai was found to have a journal that refuses a flipped bit. One account took vectorbt 0.09 seconds once compiled, laicai 0.13, bt 1.21, NautilusTrader 5.74 and backtrader 6.46. NautilusTrader and backtrader send live orders, laicai does not." width="720"></a>
 </p>
 
-**Where others are faster.** With a single thread the market does 58 to 94% of
+<a name="where-others-are-faster"></a>
+**Where others are faster.** In a payment house of ten accounts laicai lost
+all twenty days, to unjam and to tidelock, and took more than twice as long.
+With a single thread the market does 58 to 94% of
 the work of `exchange-core`, which is a pipeline over several, on all six
 records; laicai needs its four. It keeps the whole history in memory, and on
 the largest day needed 4 GiB for it where `exchange-core` needed 2 to 4.
@@ -314,7 +364,8 @@ After a crash SQLite reads 2,197 balances from all over the book in 8
 milliseconds, where laicai brings back all 2.2 million in 0.28 seconds
 first. On one core SciPy looks through the funds 6% sooner. Hand LEMON a
 debt graph that somebody has already cut down to its loops and it wins the
-smaller ones. And our trained agents still [do not beat a plain
+smaller ones. In a payment house of only ten parties unjam is two to four
+times as fast and tidelock twice. And our trained agents still [do not beat a plain
 schedule](docs/BENCHMARKS.md#a-training-ground-for-agents).
 
 ## How it is built
@@ -336,7 +387,8 @@ has [a page of its own](docs/decisions), and
   [one exact page per client](https://zauberstern.github.io/laicai/sides.html).
 - **Fintechs:** a ledger to build on, or a portal backend whose every
   figure is an integer with a receipt.
-- **Venues and clearing:** a market and its books in one record.
+- **Venues, clearing and payments:** a market, a clearing house and a
+  payment day, each in one record with its books.
 - **Compliance and audit:** a record of what every agent was told.
 - **Anyone wiring agents to tools:** a proxy that shows another vendor's
   MCP server [only while its tools are the ones a person

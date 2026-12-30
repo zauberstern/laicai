@@ -65,11 +65,25 @@ what stopped each one; the test suite fails if any gets through, and
 draft against figures actually served, at the precision written. It does
 not check reasoning, and it skips dates, years and identifiers on purpose.
 A right figure in a wrong sentence passes, and so does one that was served
-about something else in the same currency.
+about something else in the same currency. A round amount such as
+`980,000 EUR` is read as rounded to its zeros, so a wrong round amount
+passes when a served one happens to round to it, as `0.98 million` always
+did.
 
 **Two proposals that are each fine.** Reservations count against
 balances and cost basis, so two returns of capital that each pass alone
 cannot together exceed the basis.
+
+**A payment order nobody gave.** Where the house file has keys, `laicai pay`
+does an order only if it is signed by the party whose money it is about, for
+this house, with a number above the party's last. A line that was made up,
+changed, given again or signed by somebody else leaves nothing in the
+journal. The numbers are in the journal, so whoever can put an empty one in
+its place can have old orders done again: a house that begins anew needs a
+new `opened` day. Whoever runs the house can still keep an order back or do one
+party's before another's, and whoever can change the house file can change
+the keys. A house file without keys believes its input, as `laicai market`
+does: whoever can write to it can pay from any account, for good.
 
 **The rubber stamp.** A human can still approve something wrong. laicai
 routes only clean proposals as routine, and clean means that somebody
@@ -144,10 +158,14 @@ no statement. What it cannot show is in
 [`concepts/recheck.md`](concepts/recheck.md).
 
 **The silent crowd.** Connections cost an attacker nothing and the server
-has 512. Once they are taken, the one that has waited longest gives way
-to the next arrival, starting with those that never showed a valid token.
-Many machines at once can still crowd a server; put the TLS proxy's own
-limits in front.
+has 512. Once they are taken, whoever holds the most gives one up to the next
+arrival, and all who never showed a valid token count as one. Asking and not
+reading the answer holds a seat no better than silence. A forged token is
+turned away before what follows it is read, and one agent has only so many
+requests and so much memory at a time, so it can slow itself and not the
+others ([0058](decisions/0058-nobody-at-the-door-keeps-the-others-out.md)).
+Many machines at once, or many agents who mean it together, can still crowd a
+server; put the TLS proxy's own limits in front.
 
 ## Known gaps
 
@@ -226,7 +244,8 @@ limits in front.
 - A wrong price loaded into laicai produces a consistent, receipted,
   wrong answer. Provenance is not truth.
 - The claim checker reads German and English number conventions; Swiss
-  apostrophes too. Other conventions are not yet covered. It checks
+  apostrophes and spaces between thousands too. Other conventions are not yet
+  covered. It checks
   figures and their kinds, not the sentence around them.
 
 Found something? [`SECURITY.md`](../SECURITY.md).

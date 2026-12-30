@@ -123,7 +123,9 @@ fn groups_and_go_betweens_are_named() {
         "Join,Shop",
     ];
     for pair in pairs.iter().chain(&["x,Shop", "y,Shop", "z,Shop", "B,A"]) {
-        text += &format!("1,{pair},EUR,10\n");
+        for part in ["1,", pair, ",EUR,10\n"] {
+            text.push_str(part);
+        }
     }
     let path = file("groups", &text);
     let found = rows(&["groups", "--payments", &path]);

@@ -220,6 +220,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
             "as_of",
             "custodians",
             "private_holdings",
+            "watched_accounts",
             "issuers",
             "instruments",
             "fx",
@@ -238,24 +239,14 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
     let (issuers, labels) = read_issuers(&root)?;
     let (instruments, graph, dated) = read_instruments(&root, &issuers, as_of)?;
     let private = read_private(&root, &instruments)?;
-    let mut fx = BTreeMap::new();
-    for (at, value) in root.list("fx")? {
-        let pair = Part::of(value, at, &["from", "to", "rate"])?;
-        let rate = Rate::parse(pair.text("rate")?).or_else(|e| wrong(&pair.path("rate"), e))?;
-        let (from, to) = (pair.currency("from")?, pair.currency("to")?);
-        if from == to {
-            return wrong(&pair.at, "a rate is between two currencies");
-        }
-        if fx.insert((from, to), rate).is_some() {
-            return wrong(&pair.at, "this pair has a rate already");
-        }
-    }
+    let watched = read_watched(&root)?;
+    let fx = read_fx(&root)?;
 
     let mut world = World {
         unfunded: Vec::new(),
         opened: as_of,
         clients: BTreeMap::new(),
-        instruments,
+        instruments: instruments.into(),
         prices: Prices::new(),
         issuers,
         graph,
@@ -267,6 +258,7 @@ pub fn load(text: &str) -> Read<(World, Vec<Command>)> {
         mandates: BTreeMap::new(),
         estate: Estate::build(BTreeMap::new()).or_else(|e| wrong("office", format!("{e:?}")))?,
         private,
+        watched,
         marks: BTreeMap::new(),
         custodians,
         annotations: BTreeMap::new(),
@@ -400,6 +392,44 @@ fn read_private(
         }
     }
     Ok(private)
+}
+
+/// What a unit of one currency is in another, one way as the file has it.
+fn read_fx(root: &Part<'_>) -> Read<BTreeMap<(Currency, Currency), Rate>> {
+    let mut fx = BTreeMap::new();
+    for (at, value) in root.list("fx")? {
+        let pair = Part::of(value, at, &["from", "to", "rate"])?;
+        let rate = Rate::parse(pair.text("rate")?).or_else(|e| wrong(&pair.path("rate"), e))?;
+        let (from, to) = (pair.currency("from")?, pair.currency("to")?);
+        if from == to {
+            return wrong(&pair.at, "a rate is between two currencies");
+        }
+        if fx.insert((from, to), rate).is_some() {
+            return wrong(&pair.at, "this pair has a rate already");
+        }
+    }
+    Ok(fx)
+}
+
+/// Accounts to look out for. One is an IBAN, or whatever else statements
+/// name the other end by.
+fn read_watched(root: &Part<'_>) -> Read<BTreeMap<String, String>> {
+    let mut watched = BTreeMap::new();
+    for (at, value) in root.list("watched_accounts")? {
+        let one = Part::of(value, at, &["account", "why"])?;
+        let account = one.text("account")?;
+        let account = crate::iban::normal(account).unwrap_or_else(|| account.to_owned());
+        if !account.chars().any(char::is_alphanumeric) {
+            return wrong(&one.path("account"), "names no account");
+        }
+        if watched
+            .insert(account, one.text("why")?.to_owned())
+            .is_some()
+        {
+            return wrong(&one.path("account"), "this account is here twice");
+        }
+    }
+    Ok(watched)
 }
 
 /// Why what funds hold cannot be looked through, with the funds by `name`.
