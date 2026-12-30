@@ -1,5 +1,6 @@
 //! Reading what a bank sends: SWIFT statements of holdings (MT535), of
-//! movements in securities (MT536) and of cash (MT940).
+//! movements in securities (MT536) and of cash (MT940, or camt.053 of
+//! ISO 20022, which takes its place).
 //!
 //! A file is read with a fixed procedure and no judgement, as a notice is
 //! (see `gateway::reader`): fields are found by their tags, and a file
@@ -23,6 +24,9 @@
 //! corporate action, a transfer free of payment) is counted and not read:
 //! it is for a person.
 
+mod camt;
+mod xml;
+
 use core::ops::Range;
 
 use laicai_core::{Currency, Money, Units};
@@ -34,7 +38,7 @@ pub enum Kind {
     Holdings,
     /// MT536: what came and went.
     Movements,
-    /// MT940: cash.
+    /// MT940 or camt.053: cash.
     Cash,
 }
 
@@ -86,11 +90,24 @@ pub struct File {
     pub date: u32,
     /// MT535: each security and the units kept.
     pub positions: Vec<(String, Units)>,
-    /// MT940: the closing balance in each currency.
+    /// MT940, camt.053: the closing balance in each currency.
     pub cash: Vec<Money>,
     /// MT536: what settled, in the file's order. `None` stands for a
     /// movement that is not a purchase or a sale laicai can book.
     pub movements: Vec<Option<Movement>>,
+}
+
+impl File {
+    fn empty(kind: Kind) -> File {
+        File {
+            kind,
+            account: String::new(),
+            date: 0,
+            positions: Vec::new(),
+            cash: Vec::new(),
+            movements: Vec::new(),
+        }
+    }
 }
 
 /// One field of the text block: its tag, what follows, and where that is.
@@ -105,12 +122,21 @@ pub type Unread = &'static str;
 
 const NOT_ONE: Unread = "not a statement of holdings, movements or cash that can be read";
 
-/// Reads `text` as one of the three statements, or not at all.
+/// Reads `text` as one of the statements, or not at all.
 ///
 /// # Errors
 ///
 /// What about the file kept it from being read whole.
 pub fn read(text: &str) -> Result<File, Unread> {
+    if let Some(text) = camt::bare(text) {
+        let mut file = File::empty(Kind::Cash);
+        camt::read(text, &mut file)?;
+        return if file.account.is_empty() {
+            Err(NOT_ONE)
+        } else {
+            Ok(file)
+        };
+    }
     let kind = match message_type(text).ok_or(NOT_ONE)? {
         "535" => Kind::Holdings,
         "536" => Kind::Movements,
@@ -127,14 +153,7 @@ pub fn read(text: &str) -> Result<File, Unread> {
     {
         return Err("a statement in several pages, which laicai does not put together yet");
     }
-    let mut file = File {
-        kind,
-        account: String::new(),
-        date: 0,
-        positions: Vec::new(),
-        cash: Vec::new(),
-        movements: Vec::new(),
-    };
+    let mut file = File::empty(kind);
     match kind {
         Kind::Holdings => holdings(&fields, &mut file)?,
         Kind::Movements => movements(&fields, &mut file)?,
@@ -460,6 +479,7 @@ mod tests {
     const CASH: &str = "{1:F01NORDDEHHAXXX0000000000}{2:O9400710261223NORDDEHHAXXX00000000002612230710N}{4:\n\
         :20:C261223A\n:25:4400-118-07\n:28C:245/1\n:60F:C261222EUR12500,00\n\
         :61:2612231223D914,90NTRFK-77102\n:86:KAUF 20 ALPENBANK AG\n:62F:C261223EUR11585,10\n-}";
+    const ISO: &str = include_str!("../../../examples/iso20022/nordsee-20261223-cash.xml");
 
     #[test]
     fn a_statement_of_holdings_gives_the_account_the_day_and_the_units() {
@@ -542,6 +562,154 @@ mod tests {
         // The same account said again is one account.
         let again = HOLDINGS.replace(":16R:SUBSAFE\n", ":16R:SUBSAFE\n:97A::SAFE//4400-118-07\n");
         assert!(read(&again).is_ok());
+    }
+
+    #[test]
+    fn a_statement_in_iso_20022_reads_as_the_same_one_in_swift() {
+        assert_eq!(read(ISO), read(CASH));
+        assert!(read(ISO).is_ok());
+        // Whatever the version, the prefix, the envelope around it or the
+        // mark at its head, and whatever else it says.
+        let prefixed = ISO
+            .replace("</", "</b:")
+            .replace('<', "<b:")
+            .replace("<b:/b:", "</b:")
+            .replace("<b:?", "<?")
+            .replace("xmlns=", "xmlns:b=");
+        let (opening, rest) = ISO.split_once("?>").unwrap();
+        for same in [
+            ISO.replace("001.08", "001.02"),
+            ISO.replace("001.08", "001.14"),
+            prefixed,
+            format!("{opening}?><Msg><AppHdr><Fr/></AppHdr>{rest}</Msg>"),
+            format!("\u{feff}{}", ISO.replace('\n', "\r\n")),
+            ISO.replace("<Ntry>", "<!-- <Bal> --><Ntry a='>'>"),
+            ISO.replace("KAUF 20", "<![CDATA[</Stmt>]]> &amp;"),
+            ISO.replace(">2026-12-23<", ">2026-12-23+01:00<"),
+            ISO.replace(
+                "<Dt>2026-12-23</Dt></Dt>",
+                "<DtTm>2026-12-23T23:59:00</DtTm></Dt>",
+            ),
+            // Accounts and balances of others are not this one's.
+            ISO.replace(
+                "<Sts>",
+                "<Acct><Id><IBAN>X</IBAN></Id></Acct><Bal><Amt/></Bal><Sts>",
+            ),
+        ] {
+            assert_eq!(read(&same), read(CASH), "{same}");
+        }
+        let overdrawn = ISO.replace("CRDT", "DBIT");
+        assert_eq!(
+            read(&overdrawn).unwrap().cash,
+            [Money::from_minor(-1_158_510, Currency::EUR)]
+        );
+        let iban = ISO.replace(
+            "<Othr><Id>4400-118-07</Id></Othr>",
+            "<IBAN>DE02120300000000202051</IBAN>",
+        );
+        assert_eq!(read(&iban).unwrap().account, "DE02120300000000202051");
+    }
+
+    #[test]
+    fn a_statement_in_iso_20022_that_cannot_be_read_whole_is_refused() {
+        let (before, after) = ISO.split_once("<Stmt>").unwrap();
+        let (statement, end) = after.split_once("</Stmt>").unwrap();
+        let two = format!("{before}<Stmt>{statement}</Stmt><Stmt>{statement}</Stmt>{end}");
+        let closing = "<Bal>\n        <Tp><CdOrPrtry><Cd>CLBD";
+        for (from, to, why) in [
+            ("<LastPgInd>true", "<LastPgInd>false", "several pages"),
+            ("<PgNb>1<", "<PgNb>2<", "several pages"),
+            (
+                "CLBD</Cd></CdOrPrtry>",
+                "CLBD</Cd></CdOrPrtry><SubTp><Cd>INTM</Cd></SubTp>",
+                "several pages",
+            ),
+            (
+                "<Stmt>",
+                "<Stmt><StmtPgntn><PgNb>1</PgNb><LastPgInd>false</LastPgInd></StmtPgntn>",
+                "several pages",
+            ),
+            (
+                "CLBD</Cd></CdOrPrtry></Tp>",
+                "CLBD</Cd></CdOrPrtry></Tp><CdtLine><Incl>true</Incl><Amt Ccy=\"EUR\">9</Amt></CdtLine>",
+                "a credit line in it",
+            ),
+            (">OPBD<", ">CLBD<", "twice"),
+            (
+                "<Document",
+                "<!DOCTYPE Document [<!ENTITY a \"1\">]><Document",
+                "document type",
+            ),
+            (
+                "<Id><Othr>",
+                "<Id><IBAN>DE02120300000000202051</IBAN><Othr>",
+                "more than one account",
+            ),
+            // Not a statement, or not one that says what it must.
+            ("camt.053", "camt.052", "not a statement"),
+            (">CLBD<", ">CLAV<", "not a statement"),
+            ("4400-118-07", "4400&#45;118-07", "not a statement"),
+            ("4400-118-07", "4400<!-- -->-118-07", "not a statement"),
+            ("4400-118-07", "", "not a statement"),
+            ("11585.10", "-11585.10", "not a statement"),
+            ("11585.10", "11585,10", "not a statement"),
+            ("11585.10", "11585.105", "not a statement"),
+            ("11585.10", "", "not a statement"),
+            (
+                "11585.10</Amt>",
+                "1</Amt><Amt Ccy=\"EUR\">2</Amt>",
+                "not a statement",
+            ),
+            ("\"EUR\">11585", "\"EURO\">11585", "not a statement"),
+            (" Ccy=\"EUR\">11585", ">11585", "not a statement"),
+            (
+                " Ccy=\"EUR\">11585",
+                " Ccy=\"EUR\" Ccy=\"USD\">11585",
+                "not a statement",
+            ),
+            ("CRDT", "", "not a statement"),
+            (">2026-12-23<", ">2026-02-30<", "not a statement"),
+            (">2026-12-23<", ">2026-12-231<", "not a statement"),
+            // Not XML that opens and closes in order.
+            ("</Ntry>", "</Entry>", "not a statement"),
+            ("</Document>", "", "not a statement"),
+            ("</Document>", "</Document><Document/>", "not a statement"),
+            ("</Document>", "</Document>and more", "not a statement"),
+            ("<Sts>", "<Sts", "not a statement"),
+        ] {
+            assert!(ISO.contains(from), "{from}");
+            let file = ISO.replace(from, to);
+            let said = read(&file).unwrap_err();
+            assert!(said.contains(why), "{from} to {to}: {said}");
+        }
+        let many: Vec<String> = (0..65).map(|n| format!("a{n}=\"1\"")).collect();
+        let many = many.join(" ");
+        let laden = ISO.replacen("<Stmt>", &format!("<Stmt {many}>"), 1);
+        assert!(read(&laden).unwrap_err().contains("not a statement"));
+        assert!(read(&laden.replace(" a64=\"1\"", "")).is_ok());
+        assert!(read(&two).unwrap_err().contains("more than one statement"));
+        // Beside the document stands what somebody drafted.
+        let (head, inner) = ISO.split_once("<BkToCstmrStmt>").unwrap();
+        let (declared, opens) = head.split_once("<Document").unwrap();
+        let (inner, _) = inner.split_once("</Document>").unwrap();
+        let beside = format!(
+            "{declared}<Msg><Document{opens}</Document><Draft><BkToCstmrStmt>{inner}</Draft></Msg>"
+        );
+        assert!(read(&beside).unwrap_err().contains("not a statement"));
+        let document = ISO.split_once("<Document").unwrap().1;
+        let twice = format!("{declared}<Msg><Document{document}<Document{document}</Msg>");
+        assert!(read(&twice).unwrap_err().contains("more than one message"));
+        let days = ISO.replacen(closing, &format!("{closing}</Cd></CdOrPrtry></Tp><Amt Ccy=\"USD\">1</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-22</Dt></Dt></Bal>{closing}"), 1);
+        assert!(
+            read(&days).unwrap_err().contains("different days"),
+            "{days}"
+        );
+        // Cut anywhere, or nested without end, it is not read and nothing
+        // breaks.
+        for cut in 0..ISO.trim_end().len() {
+            assert!(read(&ISO[..cut]).is_err(), "{cut}");
+        }
+        assert!(read(&"<a>".repeat(1 << 20)).is_err());
     }
 
     #[test]

@@ -79,6 +79,12 @@ impl Notary {
         let signature = self.key.sign(&head.message().0).to_bytes();
         SignedHead { head, signature }
     }
+
+    /// Signs a digest made in a domain of its own, so that it can never pass
+    /// for anything else this key signs.
+    pub(crate) fn sign_digest(&self, message: &Digest) -> [u8; 64] {
+        self.key.sign(&message.0).to_bytes()
+    }
 }
 
 /// The first word of a head written as text.

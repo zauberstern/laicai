@@ -24,6 +24,9 @@
 //! laicai proxy --pins <file> -- <server>   stand in front of another MCP server
 //! laicai shapes --payments <file>   the loops, spreads and gatherings payments complete
 //! laicai net --circle <file>        cancel debts that run in loops
+//! laicai pay --house <file>         a payment house: settled at once, or together with others
+//! laicai sign-orders                orders for it, signed by who gives them
+//! laicai order-key                  the public half of the key that signs them
 //! laicai lag --tape <file>          whether a slow market could have been caught
 //! laicai replay --tape <file>       what a strategy's account would have come to
 //! ```
@@ -50,7 +53,7 @@ use laicai_seal::{SignedHead, Witness, archive};
 use laicai_sim::fixture;
 use laicai_wire::gateway::last_position;
 use laicai_wire::restart::{History, RestartError, restart};
-use laicai_wire::{Gateway, Host, Hub, Keys, Logins, Standing, World, office};
+use laicai_wire::{Gateway, Host, Hub, Keys, Standing, World, office};
 
 mod agree;
 mod balance;
@@ -66,7 +69,9 @@ mod load;
 mod market;
 mod net;
 mod past;
+mod pay;
 mod proxy;
+mod queue;
 mod read;
 mod recheck;
 mod replay;
@@ -103,8 +108,8 @@ usage:
   laicai witness <archive> --notary <hex public key> --state <path>
   laicai check-journal <journal> [--archive <path> --notary <hex public key>]
   laicai balance <journal> --account <id> [--history <dir>]
-  laicai report --journal <path> --cell <id> [--office <file>] [--on <yyyy-mm-dd>]
-                [--known-at <yyyy-mm-dd | seconds>]
+  laicai report --journal <path> (--cell <id> | --every-client) [--office <file>]
+                [--on <yyyy-mm-dd>] [--known-at <yyyy-mm-dd | seconds>]
   laicai reproduce <archive> --entry <n> --notary <hex public key> --journal <path>
                 [--office <file>] [--cell <id> --tool <name> [--arguments <json>]]
   laicai check-office <file>
@@ -128,9 +133,23 @@ usage:
   laicai gym check --record <file> --day <file> [--day <file> ...]
   laicai net --circle <file> --journal <path> --archive <path> [--debts <file>] [--show]
                [--propose --token <capability> [--cash <party>=<amount>,...]]
+               [--close-out <party> --token <capability>]
                [--look <n> [--party <id>]] [--policy <file>]
                [--approve <n> --date <yyyy-mm-dd> | --decline <n>, --token <reviewer's>] [--revoked <file>]
-               debts are read one JSON object to a line; a clearing once approved is booked to its end
+               debts are read one JSON object to a line; a clearing once approved is booked to its end.
+               --close-out sets off only what one party and each other owe each other
+  laicai pay --house <file> --journal <path> [--orders <file> [--from <line>]] [--show] [--figures [--on <yyyy-mm-dd>]]
+               [--statements <file>]
+               orders are read one JSON object to a line, from the file or from standard input; with
+               --show, --figures or --statements only from a file.
+               --statements writes, for every party, a signed proof that its balance is in the total
+  laicai pay --house <file> --plan <orders>   how a day of payments goes with less money and with more
+               where the house file has keys, every order has to be signed
+  laicai sign-orders --house <file> --by <party | house> --number <first> [--orders <file>]
+               orders in, signed ones out, one to a line; the numbers of a signer only rise
+  laicai order-key [--by <party | house>]
+               the public half of the key that signs them; `--by` is for the demo's keys
+  laicai verify-balance <statement> --notary <hex public key>
   laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
                [--steps <n>] [--figures | --timed <n>]
                which loops, spreads and gatherings each payment completes among those before it
@@ -147,8 +166,8 @@ capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
 serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
 signs its log with LAICAI_NOTARY_SEED and pseudonyms with
 LAICAI_PSEUDONYM_SEED, which `reproduce` needs too for transactions. A
-witness signs with LAICAI_WITNESS_SEED and `sign` with LAICAI_SIGNER_SEED
-(64 hex digits each).
+witness signs with LAICAI_WITNESS_SEED, `sign` with LAICAI_SIGNER_SEED and
+`sign-orders` with LAICAI_ORDER_SEED (64 hex digits each).
 `--demo-keys` uses fixed, public test keys instead; never in production.
 ";
 
@@ -213,6 +232,10 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("market") => market::run(&args[1..]),
         Some("shapes") => shapes::run(&args[1..]),
         Some("net") => net::run(&args[1..]),
+        Some("pay") => pay::run(&args[1..]),
+        Some("sign-orders") => pay::sign(&args[1..]),
+        Some("order-key") => pay::order_key(&args[1..]),
+        Some("verify-balance") => pay::verify(&args[1..]),
         Some("lag") => lag::run(&args[1..]),
         Some("replay") => replay::run(&args[1..]),
         Some("-h" | "--help" | "help") | None => {
@@ -262,6 +285,7 @@ fn seed(args: &[String], var: &str, demo: [u8; 32]) -> Result<[u8; 32], String> 
 const DEMO_ISSUER: [u8; 32] = [0x11; 32];
 const DEMO_NOTARY: [u8; 32] = [0x22; 32];
 const DEMO_PSEUDONYMS: [u8; 32] = [0x33; 32];
+const DEMO_ORDERS: [u8; 32] = [0x55; 32];
 
 fn now() -> u64 {
     SystemTime::now()
@@ -497,13 +521,13 @@ fn listen(
         .transpose()?
         .unwrap_or_default();
     let mut hub = Hub::new(world, policy(args)?, keys, *issuer).with_servers(servers);
-    let mut disk = Disk::open(args, &setup, hub.gateway())?;
-    disk.company = company;
+    let disk = Disk::open(args, &setup, hub.gateway())?;
     eprintln!(
         "laicai: serving {whose} on http://{bound}/mcp; notary {}",
         laicai_core::hex::encode(hub.gateway().notary().as_bytes())
     );
-    listen::run(&listener, hub, disk, front.unwrap_or_default(), commands)
+    let door = sso::Door::new(*issuer, company, front.unwrap_or_default());
+    listen::run(&listener, hub, disk, door, commands)
 }
 
 fn revoked_list(args: &[String]) -> Result<Option<revoked::List>, String> {
@@ -561,8 +585,6 @@ struct Disk {
     journal: Option<Journal<FileStorage>>,
     /// Where to look before anyone is served.
     revoked: Option<revoked::List>,
-    /// Whose company tokens to take beside capabilities.
-    company: Option<sso::Company>,
     /// Where the banks' files are put.
     inbox: Option<inbox::Inbox>,
     /// The other machines that have to hold a record before it counts.
@@ -625,7 +647,6 @@ impl Disk {
             archive,
             journal: resumed.journal,
             revoked: revoked_list(args)?,
-            company: None,
             inbox: flag(args, "--inbox").map(inbox::Inbox::open).transpose()?,
             agreeing: agreeing(args)?,
         };
@@ -656,12 +677,6 @@ impl Host for Disk {
         self.revoked
             .as_mut()
             .map_or(Standing::Good, |list| list.standing(grant))
-    }
-
-    fn logins(&mut self) -> Logins {
-        self.company
-            .as_mut()
-            .map_or(Logins::None, sso::Company::logins)
     }
 
     fn arrived(&mut self) -> Vec<(String, String)> {
@@ -1049,7 +1064,6 @@ mod tests {
             archive: None,
             journal: resumed.journal,
             revoked: None,
-            company: None,
             inbox: None,
             agreeing: None,
         };

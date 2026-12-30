@@ -4,6 +4,8 @@
 //!
 //! - [`attacks`]: every attack in the threat model, mounted.
 //! - [`fixture`]: a fictional family office with two clients.
+//! - `house`: a payment house beside the office, with forged orders and
+//!   crashes of its own.
 //! - [`rng`]: the one source of randomness.
 //! - [`mod@run`]: the agent, the human, the clock and the disk, and the
 //!   invariants checked after every tick.
@@ -15,6 +17,7 @@
 pub mod attacks;
 mod camera;
 pub mod fixture;
+mod house;
 pub mod rng;
 pub mod run;
 pub mod vendor;

@@ -220,6 +220,40 @@ fn a_report_reads_the_journal_at_a_day_and_a_moment() {
     assert_eq!(std::fs::read(&journal).unwrap(), before);
 }
 
+/// All clients from one reading say what each says alone.
+#[test]
+fn every_client_is_reported_as_it_is_alone() {
+    let left = Left::after("everyone", &[("nav", json!({}))]);
+    let (journal, office) = (left.path("books.journal"), left.path("office.json"));
+    let from = ["report", "--journal", &journal, "--office", &office];
+    let clients: Value = serde_json::from_str(OFFICE).unwrap();
+    let clients = clients["clients"].as_array().unwrap();
+    assert!(clients.len() > 1);
+    for more in [
+        &[][..],
+        &["--on", "2025-06-30"],
+        &["--on", "2025-06-30", "--known-at", "0"],
+    ] {
+        let of = |whose: &[&str]| {
+            let (good, said) = laicai(&[&from, whose, more].concat(), "");
+            assert!(good, "{said}");
+            said
+        };
+        let mut cells: Vec<u64> = clients
+            .iter()
+            .map(|c| c["cell"].as_u64().unwrap())
+            .collect();
+        cells.sort_unstable();
+        let alone = cells.iter().map(|cell| of(&["--cell", &cell.to_string()]));
+        assert_eq!(of(&["--every-client"]), alone.collect::<String>());
+    }
+    // One or the other, and not neither.
+    for whose in [&[][..], &["--cell", "1", "--every-client"]] {
+        let (good, said) = laicai(&[&from, whose].concat(), "");
+        assert!(!good && said.contains("--every-client"), "{said}");
+    }
+}
+
 #[test]
 fn an_office_that_has_grown_can_still_be_asked_about_before() {
     let left = Left::after("grown", &[("nav", json!({}))]);

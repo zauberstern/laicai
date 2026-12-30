@@ -63,6 +63,18 @@ pub enum Domain {
     GymRecord,
     /// A proposal to cancel debts around loops.
     Netting,
+    /// What one party has, under a total of what all have.
+    TotalLeaf,
+    /// Two parts of such a total, added up.
+    TotalNode,
+    /// The bytes a notary signs when it vouches for such a total.
+    Total,
+    /// What keeps a party's leaf from being guessed.
+    TotalSalt,
+    /// An order given to a payment house, with all the orders before it.
+    Orders,
+    /// The bytes a party signs when it gives a payment house an order.
+    SignedOrder,
 }
 
 impl Domain {
@@ -90,10 +102,16 @@ impl Domain {
             Domain::GymDay => "laicai 2026 gym day v1",
             Domain::GymRecord => "laicai 2026 gym record v1",
             Domain::Netting => "laicai 2026 netting v1",
+            Domain::TotalLeaf => "laicai 2026 total leaf v1",
+            Domain::TotalNode => "laicai 2026 total node v1",
+            Domain::Total => "laicai 2026 total v1",
+            Domain::TotalSalt => "laicai 2026 total salt v1",
+            Domain::Orders => "laicai 2026 orders v1",
+            Domain::SignedOrder => "laicai 2026 signed order v1",
         }
     }
 
-    const ALL: [Domain; 22] = [
+    const ALL: [Domain; 28] = [
         Domain::SealLeaf,
         Domain::SealNode,
         Domain::SealFresh,
@@ -116,6 +134,12 @@ impl Domain {
         Domain::GymDay,
         Domain::GymRecord,
         Domain::Netting,
+        Domain::TotalLeaf,
+        Domain::TotalNode,
+        Domain::Total,
+        Domain::TotalSalt,
+        Domain::Orders,
+        Domain::SignedOrder,
     ];
 
     /// Starts an incremental hash in this domain.
@@ -124,7 +148,7 @@ impl Domain {
     /// than hashing a tree node does. The derived hashers are made once and
     /// copied from then on.
     pub fn hasher(self) -> blake3::Hasher {
-        static READY: OnceLock<[blake3::Hasher; 22]> = OnceLock::new();
+        static READY: OnceLock<[blake3::Hasher; 28]> = OnceLock::new();
         READY.get_or_init(|| Domain::ALL.map(|d| blake3::Hasher::new_derive_key(d.context())))
             [self as usize]
             .clone()

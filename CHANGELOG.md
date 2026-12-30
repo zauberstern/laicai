@@ -6,6 +6,36 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **A payment house**: `laicai pay`. A payment is final at once or waits in
+  the ledger; payments that wait for each other settle together, as many as
+  can be, with a proof; trades settle in both legs or neither; priorities,
+  times, limits and money kept back; a day that closes with nothing undone;
+  its figures, and a plan of how the day goes with less money. On twenty real
+  days a house of 400 parties settles whole with 73% of the money it takes
+  when nobody waits. Beside three other programs it gives the same answers,
+  2.8 times as fast as the fastest with 400 parties and slower with ten
+  ([why](docs/decisions/0054-a-payment-waits-or-is-final.md),
+  [figures](docs/BENCHMARKS.md#a-payment-day),
+  [race](docs/BENCHMARKS.md#the-payment-day-raced)).
+- **A total everybody can check**: `pay --statements` gives each party a
+  signed proof that its balance is counted, and `verify-balance` checks it.
+- **Signed orders**: with keys in the house file, `pay` does only what the
+  party whose money it is has signed, once. `sign-orders` and `order-key` are
+  the signer's side
+  ([why](docs/decisions/0055-an-order-is-signed-as-text.md)).
+- **The simulator runs a payment house** beside the office, with crashes,
+  damaged journals and orders nobody gave.
+- **Closing out a party that fails**: `net --close-out`.
+- **camt.053** is read from the inbox beside MT940.
+- **`verify_claims` no longer marks what is right.** The paper found it
+  objecting to round amounts, to numbers inside the names of funds and
+  issuers, and to one share that `exposure` shows. On the paper's 72 letters
+  the false marks fall from 271 to 7, and every wrong figure is still marked
+  ([0056](docs/decisions/0056-a-letter-may-round.md)).
+- **An amount with spaces between its thousands is refused in a document**
+  and not read as its last part: `1 330,00 EUR` was taken for `330,00 EUR`.
+- **laicai can be installed without a compiler**: `scripts/install.sh` takes
+  the latest release and checks its digest.
 - **Whether a slow market can be caught**: `laicai lag` sends orders into
   recorded days and keeps their money in a book. On Polymarket's
   five-minute Bitcoin markets a replay says yes on the days recorded up to 13 December 2026
@@ -25,6 +55,37 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   it the slow market became a task: agents first taught the fixed rule beat
   it on unseen days of the old engine, and none is ahead on the new one
   ([how](docs/BENCHMARKS.md#agents-trained-on-it)).
+- **Nobody at the door keeps the others out.** Tokens are checked before
+  bodies are read, agents take turns at the books, and each has a share of
+  the connections and the memory. Clients that never read, forged tokens with
+  large bodies and one agent on hundreds of connections could each hold up
+  everybody else. *New:* a 429 for an agent that asks for too much at once.
+- **One signature for a flush** and answers that are moved and not copied:
+  two thirds to nine tenths more calls a second with many connections.
+  *Changed promise:* answers given together carry the same signed head, each
+  with its own receipt. Archives written before open as they are.
+- **A server that is told to stop** answers what it was asked and exits with
+  0. A container gets that far too: it used to ignore `SIGTERM`.
+- **Memory** grows by about a hundred bytes a call, and not by nearly four
+  hundred.
+- **`laicai_request_seconds`** counts from when the request was read, and so
+  is higher than it was for the same service. `laicai_wait_seconds` is new.
+- **`make fuzz`** runs every reader of outside bytes under a fuzzer.
+- **Large offices open in seconds.** Securities are found by ISIN in an
+  index: 45,466 of them with 546,744 holdings open in 5 s, where it took
+  165, and a file of prices for them holds the server up for 51 ms, where it
+  was 5 s.
+- **`laicai market` shares a flush** between orders that wait together, and
+  is 8 to 9 times as fast on one market's orders, made from real fills. *Changed promise:* the
+  same orders still write the same commands with the same digest, but no
+  longer the same bytes, since a journal records which commands shared a
+  flush. Journals written before open as they are.
+- **`laicai report --every-client`** prints everyone's report from one
+  reading of the journal.
+- **A large inbox** no longer slows every request. With more than 256 files
+  in it a new one may be seen up to a second later.
+- **`performance` and `propose_booking`** no longer take longer because the
+  office knows more securities.
 - **The paper is written anew**, as *Keeping Exact Books with Inexact Agents*
   ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
   new experiments with their raw results, and a program that prints its

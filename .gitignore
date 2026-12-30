@@ -8,3 +8,5 @@
 __pycache__/
 *.egg-info/
 /extensions/gym/build/
+/extensions/fuzz/corpus/
+/extensions/fuzz/artifacts/

@@ -431,14 +431,11 @@ impl Gateway {
     /// neither a booking nor a price.
     fn meaning(&self, cell: CellId) -> Digest {
         let mut hash = Domain::Definition.hasher();
-        hash.update(b"daily values 1");
+        hash.update(b"daily values 2");
         hash.update(&self.world.opened.to_le_bytes());
         let base = self.world.clients.get(&cell).map(|c| c.base);
         hash.update(format!("{base:?}{:?}", self.world.fx).as_bytes());
-        for (id, inst) in &self.world.instruments {
-            let line = format!("{id:?}{:?}{}\n", inst.price.currency(), inst.name);
-            hash.update(line.as_bytes());
-        }
+        hash.update(&self.world.instruments.described().0);
         // The days the client was told of are days there is a value for.
         hash.update(format!("{:?}", self.told(cell)).as_bytes());
         Digest(*hash.finalize().as_bytes())

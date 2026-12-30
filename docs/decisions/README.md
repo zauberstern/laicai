@@ -58,5 +58,10 @@ superseded by a new page, never edited into agreeing with the present.
 | [0051](0051-one-process-writes-a-file.md) | One process writes a file, and what is not understood is refused |
 | [0052](0052-a-lag-is-judged-by-orders.md) | A lag is judged by the orders that would have caught it, and laicai sends none |
 | [0053](0053-an-account-can-die.md) | A strategy's account is kept in the book, where it can die |
+| [0054](0054-a-payment-waits-or-is-final.md) | A payment waits or is final, and what waits is let go together |
+| [0055](0055-an-order-is-signed-as-text.md) | An order is signed as text, with a number that only rises |
+| [0056](0056-a-letter-may-round.md) | A letter may round, and a name is not a figure |
+| [0057](0057-the-edges-are-made-as-fast-as-the-core.md) | Five costs that grew with the office, chosen by measurement |
+| [0058](0058-nobody-at-the-door-keeps-the-others-out.md) | Nobody at the door keeps the others out, and one signature covers a flush |
 
 Numbers 0024 to 0029 were never used.

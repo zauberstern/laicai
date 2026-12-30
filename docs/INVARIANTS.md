@@ -418,9 +418,13 @@ granted, permitted and logged as if it had been called alone.
 ## Evidence
 
 **E1. Every answer has a receipt that verifies against the notary's key,
-and only for the exact bytes served.**\*
+and only for the exact bytes served.**\* Answers given together may share
+one signature. Each still has a receipt of its own, and the same question
+asked twice among them has the later one's.
 `seal`: `a_receipt_proves_the_payload_and_nothing_else` · `wire`:
-`every_answer_carries_a_receipt_that_checks_out` · `site/test`: a second
+`every_answer_carries_a_receipt_that_checks_out`,
+`answers_given_together_share_a_signature_and_each_has_its_own_receipt` ·
+`site/test`: a second
 verifier, in JavaScript, accepts every answer of the real server and
 refuses one changed digit
 
@@ -437,6 +441,13 @@ repeats itself does not slow the others.
 `the_freshness_map_is_the_one_told_plainly`,
 `a_freshness_proof_answers_for_one_key_and_one_entry`
 
+**E2b. What the log forgets changes nothing it says.** Once a head is
+signed and the receipts under it are made, the log keeps of the entries
+before it only what later heads and receipts need. Those are the ones it
+would have given with everything in memory.
+`seal`: `a_tree_that_forgets_says_the_same_about_what_it_kept`,
+`a_log_that_forgets_signs_and_proves_the_same`
+
 **E3. History cannot be rewritten unnoticed.** Every consistency proof
 between two heads verifies, and none does for an edited history; the
 archive audit catches one flipped bit.\*
@@ -452,13 +463,25 @@ beyond eight, E1 and E3 rest on the property tests.
 **E4. Numbers in prose are checked against numbers served,** in both
 German and English notation, at the precision shown, and by kind: a
 percentage is backed only by a ratio, an amount only by money in that
-currency.\*
+currency. A round amount in a letter, `985,000 EUR`, is read as rounded to
+its zeros, with two digits always meant. The digits in a name the session
+was given are not a figure. The calculator and the reader of documents
+round nothing.\*
 `seal`: `claims_are_read_in_both_number_cultures`,
-`a_figure_is_backed_only_by_a_fact_of_its_kind`, `brackets_may_mean_minus`
-· `sim`
+`a_figure_is_backed_only_by_a_fact_of_its_kind`, `brackets_may_mean_minus`,
+`a_round_amount_in_a_letter_is_read_as_rounded`,
+`the_digits_in_a_name_are_not_a_figure`,
+`a_zero_in_front_hides_no_figure`,
+`a_share_may_be_rounded_from_the_share_that_was_shown`,
+`spaces_may_set_thousands_apart_in_a_letter_and_never_in_a_document`,
+`one_million_is_written_without_its_plural` · `sim`
 
 **E4a. The gateway does arithmetic only on figures it served.**\*
 `wire`: `the_gateway_does_the_arithmetic_and_only_on_what_it_served` · `sim`
+
+**E4b. Every figure an answer shows is one a letter may quote,** the limits
+and the shares over them included.
+`wire`: `every_figure_an_answer_shows_is_one_a_letter_may_quote`
 
 **E5. A notary cannot show two histories to a witness.** A witness
 countersigns a head only when it extends the last one it accepted; a fork
@@ -507,10 +530,17 @@ the time, under the same signed head; a refusal names the same.
 `arbitrary_bytes_are_answered_or_ignored`,
 `arbitrary_requests_are_answered_in_protocol`
 
+**E8a. Bytes from outside are refused and never fatal.** Whatever reads
+what a stranger, a bank, a vendor or a disk hands over takes any bytes at
+all without a panic, and in a time that grows with their length and not its
+square.
+`sim`: `every_reader_takes_its_own_samples_and_everybody_elses`,
+`no_reader_is_slowed_down_by_repetition` · `scripts/fuzz.sh`
+
 ## A bank's files
 
 What a custodian sends while the server runs: SWIFT MT535, MT536 and
-MT940, dropped into `serve --inbox`.
+MT940, and camt.053 of ISO 20022, dropped into `serve --inbox`.
 
 **F1. A file is filed as it came, and books nothing.**\* It goes to the
 client whose account it names, as one more document that an agent sees as
@@ -524,6 +554,8 @@ The book's clock does not move when a file comes.
 `sim`: `a_days_files_are_filed_with_the_client_whose_account_they_name`,
 `a_file_about_two_accounts_is_filed_with_neither` · `wire`:
 `a_file_that_cannot_be_read_whole_is_refused_with_the_reason`,
+`a_statement_in_iso_20022_reads_as_the_same_one_in_swift`,
+`a_statement_in_iso_20022_that_cannot_be_read_whole_is_refused`,
 `a_day_that_does_not_exist_is_not_a_day` · `laicai`:
 `a_days_files_are_taken_from_the_folder_and_a_restart_changes_nothing`,
 `a_file_finished_later_under_the_same_name_is_read_then` · `sim`
@@ -844,9 +876,11 @@ combination),
 `book`: `a_failed_sync_poisons_the_journal`
 
 **D4. The server lets no reply go before its record is on disk,**
-however many replies share the sync.
+however many replies share the sync. An answer that is not signed for and
+stored cannot be read by the code that would send it: that does not compile.
 `laicai`: `no_answer_leaves_before_its_record_is_on_disk_and_waiting_answers_share_a_sync`,
-`every_answer_given_under_load_is_on_the_record` · `book`:
+`every_answer_given_under_load_is_on_the_record` · `wire`: the examples in
+`reply.rs` · `book`:
 `a_batch_of_commands_is_made_durable_with_one_sync`
 
 **D5. Two books that differ have different digests,** and replaying a
@@ -880,7 +914,8 @@ two times disagree.
 `an_answer_given_after_a_banks_file_came_reproduces_but_for_the_file` ·
 `laicai`:
 `an_archived_answer_is_reproduced_or_the_difference_is_shown`,
-`a_report_reads_the_journal_at_a_day_and_a_moment` · `sim`: a sample at
+`a_report_reads_the_journal_at_a_day_and_a_moment`,
+`every_client_is_reported_as_it_is_alone` · `sim`: a sample at
 the end of every run
 
 **D6. What an earlier laicai wrote, every later one reads.** Journals
@@ -925,10 +960,41 @@ nothing, and a file that claims the holding as its own is refused.
 `a_line_may_spend_what_a_booking_brought` · `laicai`:
 `a_proposal_that_gave_way_at_the_start_is_on_the_record_unasked`
 
-**D6b. Silence locks nobody out.** When every connection is taken, a new
-one is given the place of the one that has waited longest, those that
-never showed a valid token first.
-`laicai`: `silent_connections_lock_nobody_out`
+**D6b. Nobody locks the others out by holding connections,** whether they
+say nothing, never read their answers, wait with too many requests or have
+used up the files the process may open. When every connection is taken, a
+new one is given the place of the one that has waited longest among the
+agent with the most of them or, if they are more, among all who showed no
+valid token. An agent's call that is being answered is never cut off for it.
+`laicai`: `silent_connections_lock_nobody_out`,
+`clients_that_never_read_lock_nobody_out`,
+`an_agent_that_takes_every_seat_makes_room_itself`,
+`an_agent_with_too_much_at_once_waits_and_does_not_fill_the_room`,
+`a_full_room_shows_out_the_largest_crowd_and_nobody_at_work`,
+`whoever_waits_outside_can_be_shown_out`,
+`running_out_of_files_shuts_nobody_out`
+
+**D6c. A stranger costs a signature check.** The token is checked before
+the body is read, and nothing a stranger sends reaches the books' thread.
+`laicai`: `what_will_be_refused_is_refused_before_the_body` · `wire`: the
+examples in `reply.rs`
+
+**D6d. An agent that asks a lot keeps itself waiting and nobody else.**
+Agents take turns at the books, one request each. There is so much one agent
+may have in the server at once, in requests, in bytes on their way and in
+bytes being read, and so much for all of them.
+`laicai`: `an_agent_that_asks_a_lot_keeps_only_itself_waiting`,
+`everybody_has_a_turn_and_nobody_overtakes_themselves`,
+`there_is_room_for_so_much_altogether_and_the_large_are_not_overtaken`,
+`large_requests_do_not_add_up_to_more_than_there_is_memory_for`,
+`one_agent_has_so_much_space_for_what_it_has_begun_to_send`,
+`a_client_that_takes_an_answer_by_drops_does_not_get_all_of_it`,
+`a_large_request_counts_for_its_size`, `the_review_door_reads_nothing_long`
+
+**D6e. Told to stop, the server answers what it was asked.** It takes no
+new requests, lets the answers go once their record is on disk, and ends.
+Nothing rests on it: a server that is killed has lost only questions.
+`laicai`: `told_to_stop_it_answers_what_it_was_asked_and_ends_well`
 
 **D7. A standby copy grows only by what was checked.** `laicai follow`
 appends to its copy of a journal only what replays to a book that
@@ -1296,18 +1362,22 @@ held for it. To anyone else the order is not there.
 
 **K7. After a restart or a crash, the orders waiting are those of the
 last whole command in the journal,** with their prices, quantities and
-places in the queue. An order torn by the crash was never answered and
-can be sent again under the same key.
+places in the queue. Orders torn by the crash, one or all that shared a
+flush, were never answered and can be sent again under the same keys.
 `market`: `a_market_starts_again_from_its_journal_alone`,
 `a_crash_at_any_byte_leaves_the_orders_of_the_last_whole_command` ·
 `laicai`: `orders_wait_through_a_restart_and_trade_after_it`,
 `a_journal_cut_short_loses_only_the_order_that_was_never_answered`,
+`a_crash_in_a_shared_flush_leaves_none_of_its_orders`,
 `a_journal_is_one_venues_and_stays_untouched_by_another`
 
-**K8. The same orders into the same venue write the same journal, byte
-for byte.** An order's number is the book's own count of what it has
-done, and no clock is read.
-`laicai`: `the_same_orders_write_the_same_journal_byte_for_byte`,
+**K8. The same orders into the same venue write the same commands to its
+journal, in the same sequence, chained to the same digest.** An order's
+number is the book's own count of what it has done, and no clock is read.
+Orders that were waiting together may share a flush, and the journal marks
+which did: that mark is all that may differ between two runs, and nothing
+is read from it but what a crash left whole.
+`laicai`: `the_same_orders_write_the_same_commands_however_they_are_sent`,
 `the_journal_passes_the_checker_and_holds_the_same_state`
 
 **K9. A file says one thing.** A venue file or a line of orders with a
@@ -1321,8 +1391,8 @@ where it stands, and nothing after it runs.
 
 **K10. Who does the work changes nothing.** Several instruments may be
 worked by any number of threads. Each instrument's orders are taken in
-the sequence they came, one at a time, and leave the answers, the journal
-and the book they would have left had it been open alone. Answers are
+the sequence they came, one at a time, and leave the answers, the commands
+in the journal and the book they would have left had it been open alone. Answers are
 given in the sequence of the lines. A line that cannot be read stops
 every instrument there. If a journal fails the run ends with that round:
 the other instruments' orders in it have happened and are answered, and
@@ -1628,6 +1698,147 @@ entries the log has.
 `wire`: `a_statement_has_the_receipt_of_its_own_entry_before_and_after_a_restart` ·
 `laicai`: `a_statement_has_a_receipt_from_the_notary`,
 `debts_from_a_file_are_cleared_when_a_person_says_so`
+
+**C8. Closing out a party touches only what it owes and is owed.** Between
+it and each other party the smaller of the two sums is set off, which leaves
+each pair owing one way at most, and no debt between two others changes. It
+is proposed, proved, approved and booked as any clearing is. In a party's
+statement of a close-out, what it is worth before and after counts only the
+debts between it and the party that is closed out.
+`gate`: `closing_out_a_party_sets_off_what_two_owe_each_other_and_touches_nobody_else`,
+`after_a_close_out_each_pair_owes_one_way` ·
+`laicai`: `a_party_that_fails_is_closed_out_against_each_of_the_others`
+
+## A payment house
+
+`laicai pay` keeps money for its parties and moves it between them. The
+simulator runs one beside the office, from files of orders as the command
+does. It adds up what everybody has from the answers alone, holds the house to
+a twin that never crashes, tears and damages its journal, and slips orders
+into the file that nobody gave. What it cannot see is held by random
+histories, by a search that tries every answer, and by a journal cut at every
+byte.
+
+**H1. A payment is final or it waits.** It is made with money that is there
+and nothing undoes it: not the end of the day, not the failure of a party.
+Nobody's money goes below nothing.\*
+`gate`: `a_payment_there_is_money_for_settles_at_once_and_for_good`,
+`a_payment_there_is_no_money_for_waits_and_settles_when_there_is`,
+`a_day_that_closes_lets_go_of_what_waits_and_undoes_nothing`,
+`a_suspended_party_neither_pays_nor_is_paid_and_what_settled_stays`
+
+**H2. Nothing waits that could settle.** After every order, no set of the
+waiting payments could settle together with the money there is, in the
+sequence and within the limits their payers have set. Every release is
+proved to be the greatest before it is booked, and an answer that could go
+further is refused.\*
+`gate`: `whatever_happens_nothing_waits_that_could_settle`,
+`nothing_that_works_goes_further_down_any_queue`,
+`a_changed_proof_never_passes_a_wrong_answer`,
+`an_answer_that_could_go_further_or_cannot_be_done_is_seen_for_it`,
+`an_answer_that_goes_over_a_limit_is_seen_for_it`,
+`payments_that_wait_for_each_other_settle_together_with_no_money`
+
+**H3. Both halves of a trade settle in one instant, or neither does.**
+`gate`: `both_halves_of_a_trade_settle_in_one_instant_or_neither_does`,
+`both_halves_of_a_trade_settle_or_neither`
+
+**H4. A payer's word is kept.** Payments of one priority go in the sequence
+they were given. Money kept back is used for urgent ones only. No more goes
+to another party, or to all, than the limit allows over what came back;
+trades are not counted, because each brings its own price back. A payment
+does not settle before its time and does not wait past it, and when the clock
+jumps, whatever was to happen on the way happens in its turn.
+`gate`: `nobody_overtakes_unless_the_payer_says_so`,
+`a_small_payment_does_not_pass_a_large_one_before_it`,
+`money_kept_back_is_there_for_what_is_urgent`,
+`a_limit_holds_payments_until_enough_comes_back_or_a_day_begins`,
+`a_payment_settles_from_its_time_and_is_let_go_at_its_time`,
+`time_goes_through_what_was_to_happen_on_the_way`,
+`days_that_pass_at_once_each_have_their_limit`
+
+**H5. If everybody brings what the house asks for, everything settles** but
+what it said is held for another reason, such as a time that has not come.
+`gate`: `if_everybody_brings_what_the_house_asks_for_everything_settles`,
+`what_the_house_asks_for_is_enough`,
+`what_is_needed_leaves_out_nothing_that_waits_for_its_time`,
+`what_is_needed_may_be_more_than_one_payment_could_bring`
+
+**H6. The journal is the house.** A run that died at any byte goes on where
+it stopped. The same lines write the same journal. The file of orders that was
+done last does nothing when it is given again: the house goes on after the
+last line it wrote down as done. If other orders came since, and one of the
+lines may do more a second time because it has no key or was refused, it asks
+instead. Where orders are signed, only a line that was refused without being
+heard, for its signature or its number, may do something the next time. A
+payment given again under its key is one payment, whatever file it is in. A book that does not hold this house is
+refused untouched.\*
+`gate`: `a_crash_at_any_byte_leaves_a_house_that_can_go_on`,
+`a_payment_given_twice_is_one_payment`,
+`a_book_that_does_not_hold_a_house_is_seen_for_what_it_is` ·
+`laicai`: `the_same_lines_write_the_same_journal_and_cut_into_runs_the_same_balances`,
+`a_journal_cut_anywhere_goes_on_when_the_file_is_given_again`,
+`a_file_of_orders_given_again_does_nothing_again`,
+`a_file_given_again_after_other_orders_is_asked_about`,
+`an_order_that_was_refused_is_not_done_later_unasked`,
+`a_file_done_over_that_breaks_off_is_asked_about`,
+`a_file_that_begins_like_the_last_one_is_not_taken_for_it`,
+`a_file_that_a_crash_broke_off_is_asked_about_after_other_orders`,
+`an_order_that_broke_off_counts_as_one_that_came_since`,
+`an_answer_nobody_heard_is_given_again`,
+`a_run_that_broke_off_while_doing_a_file_over_is_named`,
+`what_was_said_without_a_key_can_be_seen`,
+`orders_through_a_pipe_are_all_done`,
+`a_file_with_a_mistake_in_it_goes_on_from_there_once_it_is_mended`,
+`a_journal_is_one_houses_and_stays_untouched_by_another`
+
+**H7. Everybody can check that the total has their balance in it.** The
+notary signs one total for each asset. Each party's proof leads from its
+balance to it, and a proof with anything changed fails. A total names its
+moment, down to how much was done within the second, so there is never more
+than one for a moment. Two parties cannot
+be shown one amount as if it were each of theirs. That the money is there is
+not in the proof.\*
+`seal`: `everybody_in_a_total_can_check_that_they_are`,
+`a_node_does_not_let_two_parties_share_one_amount`,
+`a_proof_with_anything_changed_is_not_believed`,
+`another_notary_or_another_hour_is_not_believed` ·
+`laicai`: `everybody_can_check_that_their_balance_is_in_the_total`
+
+**H8. The day's figures are read from the book,** and a plan is what the
+same payments do in a house that brings less or more: with the least money
+all of them settle, with the most none waits. A plan is about money only. A
+payment is given when its time comes and is not let go, and both halves of a
+trade are given when the second is. A half without the other is refused, and
+so is a time that goes back.
+`gate`: `a_days_figures_say_what_it_took_and_what_it_could_have_taken`,
+`a_day_goes_through_on_the_least_money_and_waits_for_none_on_the_most` ·
+`laicai`: `a_plan_says_how_much_money_a_day_takes`,
+`a_plan_is_of_money_and_not_of_time`
+
+**H9. Where orders are signed, nothing is done that its giver did not sign,
+and nothing twice in one journal.** An order names its house, the day the house
+opened, its signer and the signer's number, and is signed as the text it is.
+Changed anywhere, meant for another house, given by somebody whose it is not to
+give, or with a number that is past or absurdly far ahead, it leaves nothing in
+the journal. If it still reads as a signed order the day goes on; if not, the
+run stops there. An order that a crash broke off can be given once more, until
+another comes.\*
+`laicai`: `an_order_that_is_not_as_it_was_signed_does_nothing`,
+`nobody_gives_an_order_that_is_anothers_to_give`,
+`a_signed_order_that_was_refused_is_not_done_by_whoever_kept_it`,
+`a_signed_order_that_is_in_a_file_twice_is_done_once`,
+`a_signed_order_that_was_refused_for_an_old_key_is_done_when_its_file_comes_again`,
+`an_order_that_broke_off_is_not_lost_to_a_line_that_has_become_good`,
+`the_answer_to_an_order_that_broke_off_comes_before_a_line_that_stops_the_run`,
+`no_number_is_so_high_that_its_signer_can_give_no_other_order`,
+`an_order_that_broke_off_is_done_once_more_and_only_until_another_comes`,
+`a_signed_day_that_crashed_anywhere_goes_on_with_the_same_file`,
+`a_signed_day_goes_like_the_same_day_unsigned_and_only_once`,
+`a_signed_order_nobody_can_read_does_not_stop_the_day`,
+`a_house_has_a_key_for_everybody_or_for_nobody`,
+`orders_are_signed_all_or_none_and_only_ones_the_house_would_take`,
+`a_plan_reads_signed_orders_and_believes_no_others`
 
 ## Determinism
 

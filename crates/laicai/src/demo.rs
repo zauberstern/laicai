@@ -63,7 +63,7 @@ pub(crate) fn run() -> Result<(), String> {
     misreading(&mut tour);
     notice(&mut tour);
     homework(&mut tour);
-    audit(&tour)?;
+    audit(&mut tour)?;
     println!();
     Ok(())
 }
@@ -275,17 +275,17 @@ fn homework(tour: &mut Tour) {
     }
 }
 
-fn audit(tour: &Tour) -> Result<(), String> {
+fn audit(tour: &mut Tour) -> Result<(), String> {
     scene("The auditor's turn");
     let notary = tour.gateway.notary();
-    let found = archive::audit(tour.gateway.archive(), &notary).map_err(|e| format!("{e:?}"))?;
+    let mut whole = tour.gateway.archive().to_vec();
+    let found = archive::audit(&whole, &notary).map_err(|e| format!("{e:?}"))?;
     println!(
         "{} answers, refusals and decisions logged under {} signed tree heads; replay agrees with every one",
         found.entries, found.heads
     );
-    let mut tampered = tour.gateway.archive().to_vec();
-    tampered[40] ^= 1;
-    match archive::audit(&tampered, &notary) {
+    whole[40] ^= 1;
+    match archive::audit(&whole, &notary) {
         Err(e) => println!("flip one bit in the archive and the audit stops: {e}"),
         Ok(_) => println!("a flipped bit went unnoticed, which must never happen"),
     }

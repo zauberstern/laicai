@@ -12,6 +12,7 @@ pub mod chart;
 mod event;
 mod gate;
 pub mod netting;
+pub mod paying;
 
 pub use event::Event;
 pub use gate::{

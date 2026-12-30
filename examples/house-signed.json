@@ -1,0 +1,17 @@
+{
+  "laicai_house": 1,
+  "cell": 7,
+  "opened": "2026-12-23",
+  "key": "12701424193c01ab1df9b726dbd20ccd469014853795807b3484376b4b98e716",
+  "assets": ["EUR", "USD", "units:7001"],
+  "parties": [
+    { "id": 1, "name": "Alpenbank",
+      "key": "d0e9cbb9437772357c5ae387b9ad318f3e3eaa1e7b3df637edf0e9d4a46412fa" },
+    { "id": 2, "name": "Nordd Handelsbank",
+      "key": "609881ea38e573f414d060212e3de14711845071a9d10e0b5d9dbf398d3b1070" },
+    { "id": 3, "name": "Limmat Kantonal",
+      "key": "191502dd6c8e15bd84f3e4d243e0af88683e0c3209d66d4fb27388d10f1010c4" },
+    { "id": 4, "name": "Rheinwerk Treasury",
+      "key": "9b228136e5c7826b1b2bf2479d376a6472bc27daf9490ce52f96c0ae2d3f0e7e" }
+  ]
+}
