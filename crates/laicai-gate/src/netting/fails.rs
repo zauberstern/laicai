@@ -10,10 +10,11 @@
 //! What a creditor gets is rounded up to a whole unit, as if whoever fails
 //! rounded in their favour. That keeps everything in whole numbers, so the
 //! end is reached exactly, and it errs on one side: whoever is said to fail
-//! does. What is paid out that way beyond what there was is
-//! [`Failed::rounded`], less than a unit for every debt of whoever fails.
-//! The losses are too small by that, and if it is money that somebody needs
-//! to the last cent, somebody more may fail.
+//! does. The cents that nobody had can keep a whole loop of debtors going,
+//! though, each paying the next with what was rounded. So from there on it
+//! is done again rounding down, which errs on the other side. What is really
+//! lost lies between the two, and if they do not both come to rest it is
+//! said that more may fail.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -31,10 +32,11 @@ pub struct Failed {
     pub cannot_pay: BTreeMap<u32, u64>,
     /// What every creditor does not get of what it is owed.
     pub lost: BTreeMap<u32, u64>,
-    /// How much more is counted as paid than whoever fails has, by rounding
-    /// each payment up.
-    pub rounded: u64,
-    /// Whether it came to rest. If not, more may fail than are named.
+    /// What all creditors together lose, no less than the sum of `lost` and
+    /// no more than this. The two differ by what rounding does.
+    pub at_most: u128,
+    /// Whether it came to rest. If not, more may fail than are named, and
+    /// more may be lost than [`Failed::at_most`].
     pub whole: bool,
 }
 
@@ -64,66 +66,95 @@ pub fn fails(parties: u32, debts: &[Debt], own: &[u64], first: &[u32]) -> Result
         asked[*party as usize] = true;
         pays[*party as usize] = 0;
     }
-    // What a debtor who pays so much in all pays on one debt.
-    let part = |debt: &Debt, pays: &[u64]| {
-        let (all, pays) = (owes[debt.from as usize], pays[debt.from as usize]);
-        if pays == all {
-            return debt.amount;
-        }
-        let part = u128::from(debt.amount) * u128::from(pays);
-        u64::try_from(part.div_ceil(u128::from(all))).unwrap_or(debt.amount)
+    let books = Books {
+        debts,
+        owes: &owes,
+        debts_of: &debts_of,
+        claims_of: &claims_of,
+        own,
+        asked: &asked,
     };
-    // Somebody may be unable to pay whoever fails, so everybody is asked.
-    let mut open: VecDeque<u32> = (0..parties).collect();
-    let mut waits = vec![true; n];
-    let mut left = ROUNDS.saturating_mul(n.max(1));
-    let mut whole = true;
-    while let Some(party) = open.pop_front() {
-        let here = party as usize;
-        waits[here] = false;
-        if asked[here] {
-            continue;
-        }
-        if left == 0 {
-            whole = false;
-            break;
-        }
-        left -= 1;
-        let gets = claims_of[here].iter().map(|at| part(&debts[*at], &pays));
-        let has = gets.sum::<u64>().saturating_add(own[here]);
-        if has >= pays[here] {
-            continue;
-        }
-        pays[here] = has;
-        for at in &debts_of[here] {
-            let to = debts[*at].to;
-            if !std::mem::replace(&mut waits[to as usize], true) {
-                open.push_back(to);
-            }
-        }
-    }
-    let mut failed = Failed {
-        whole,
-        ..Failed::default()
-    };
+    let mut whole = books.come_to_rest(&mut pays, true);
+    let mut failed = Failed::default();
     for party in 0..parties {
         let here = party as usize;
         if pays[here] < owes[here] && !asked[here] {
             failed.cannot_pay.insert(party, pays[here]);
         }
     }
-    for party in 0..n {
-        let paid = debts_of[party].iter();
-        let paid = paid.map(|at| part(&debts[*at], &pays)).sum::<u64>();
-        failed.rounded += paid.saturating_sub(pays[party]);
-    }
     for debt in debts {
-        let missing = debt.amount - part(debt, &pays);
+        let missing = debt.amount - books.part(debt, &pays, true);
         if missing > 0 {
             *failed.lost.entry(debt.to).or_default() += missing;
         }
     }
+    whole &= books.come_to_rest(&mut pays, false);
+    let missing = debts
+        .iter()
+        .map(|debt| debt.amount - books.part(debt, &pays, false));
+    failed.at_most = missing.map(u128::from).sum();
+    failed.whole = whole;
     Ok(failed)
+}
+
+/// Who owes whom, and what everybody has.
+struct Books<'a> {
+    debts: &'a [Debt],
+    /// By party: all it owes, its debts and its claims.
+    owes: &'a [u64],
+    debts_of: &'a [Vec<usize>],
+    claims_of: &'a [Vec<usize>],
+    own: &'a [u64],
+    /// Those that pay nothing whatever they have.
+    asked: &'a [bool],
+}
+
+impl Books<'_> {
+    /// What a debtor who pays so much in all pays on one debt.
+    fn part(&self, debt: &Debt, pays: &[u64], up: bool) -> u64 {
+        let from = debt.from as usize;
+        let (all, pays) = (self.owes[from], pays[from]);
+        if pays == all {
+            return debt.amount;
+        }
+        let part = u128::from(debt.amount) * u128::from(pays);
+        let all = u128::from(all);
+        let part = if up { part.div_ceil(all) } else { part / all };
+        u64::try_from(part).unwrap_or(debt.amount)
+    }
+
+    /// Lowers what everybody pays to what they have, until all can, and
+    /// says whether that was reached.
+    fn come_to_rest(&self, pays: &mut [u64], up: bool) -> bool {
+        // Somebody may be unable to pay whoever fails, so everybody is asked.
+        let mut open: VecDeque<usize> = (0..pays.len()).collect();
+        let mut waits = vec![true; pays.len()];
+        let mut left = ROUNDS.saturating_mul(pays.len().max(1));
+        while let Some(here) = open.pop_front() {
+            waits[here] = false;
+            if self.asked[here] {
+                continue;
+            }
+            if left == 0 {
+                return false;
+            }
+            left -= 1;
+            let gets = self.claims_of[here].iter();
+            let gets = gets.map(|at| self.part(&self.debts[*at], pays, up));
+            let has = gets.sum::<u64>().saturating_add(self.own[here]);
+            if has >= pays[here] {
+                continue;
+            }
+            pays[here] = has;
+            for at in &self.debts_of[here] {
+                let to = self.debts[*at].to as usize;
+                if !std::mem::replace(&mut waits[to], true) {
+                    open.push_back(to);
+                }
+            }
+        }
+        true
+    }
 }
 
 /// The least money of its own each party has to have if everybody can pay

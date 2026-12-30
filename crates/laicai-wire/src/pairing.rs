@@ -25,7 +25,8 @@ const A_DAY: u64 = 10;
 /// is late more often than it has the wrong name.
 const NO_WORD: u64 = 60;
 
-/// The most lines one is looked for as.
+/// The most lines one is looked for as. That there is no other answer is
+/// asked of any number of them.
 const PARTS: usize = 12;
 
 /// The most sums tried for one line.
@@ -177,16 +178,16 @@ pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconci
     // It is sure if it is the only answer also when every guess is undone,
     // and no line like it was paired by one.
     let mut several = Vec::new();
-    let mut all = sums(statement, &theirs, book, &ours, days);
-    let undone = sums(statement, &theirs, book, &ours_maybe, days);
+    let mut all = sums(statement, &theirs, book, &ours, (days, PARTS));
+    let undone = sums(statement, &theirs, book, &ours_maybe, (days, usize::MAX));
     let guessed = like_a_guess(statement, &theirs, &theirs_maybe);
     for (one, parts, spread) in all.drain(..) {
         let sure = !guessed.contains(&money(&statement[one]))
             && undone.contains(&(one, parts.clone(), spread));
         several.push((vec![one], parts, spread, sure));
     }
-    let all = sums(book, &ours, statement, &theirs, days);
-    let undone = sums(book, &ours, statement, &theirs_maybe, days);
+    let all = sums(book, &ours, statement, &theirs, (days, PARTS));
+    let undone = sums(book, &ours, statement, &theirs_maybe, (days, usize::MAX));
     let guessed = like_a_guess(book, &ours, &ours_maybe);
     for (one, parts, spread) in all {
         let sure =
@@ -272,13 +273,14 @@ fn told_by_words(
 }
 
 /// For every line of `wholes` that is `free`, the lines of `parts` it is
-/// the sum of, if exactly one set of them is, and the most days between.
+/// the sum of, if exactly one set of no more than `most` is, and the most
+/// days between.
 fn sums(
     wholes: &[Line],
     free: &[bool],
     parts: &[Line],
     free_parts: &[bool],
-    days: u32,
+    (days, most): (u32, usize),
 ) -> Vec<(usize, Vec<usize>, u32)> {
     let mut of: HashMap<(Currency, bool), Vec<usize>> = HashMap::new();
     for (at, part) in parts.iter().enumerate().filter(|(i, _)| free_parts[*i]) {
@@ -301,7 +303,7 @@ fn sums(
         if size(whole) == 0 {
             continue;
         }
-        if let Split::Only(places) = split(size(whole), &sizes, PARTS, SUMS) {
+        if let Split::Only(places) = split(size(whole), &sizes, most, SUMS) {
             let mut lines: Vec<usize> = places.into_iter().map(|p| of[p]).collect();
             lines.sort_unstable();
             let spread = lines.iter().map(|i| parts[*i].day.abs_diff(whole.day));
@@ -406,6 +408,17 @@ mod tests {
             assert_eq!(found.matches.len(), 2);
             assert!(found.matches.iter().all(|m| !m.sure), "{found:?}");
         }
+    }
+
+    #[test]
+    fn a_sum_is_not_sure_if_very_many_lines_add_up_to_it_too() {
+        let many = [28, 165, 138, 96, 43, 141, 71, 52, 167, 139, 24, 165, 71];
+        let mut book = vec![line(1, -600, "a"), line(1, -700, "b")];
+        book.extend(many.map(|cents| line(1, -cents, "c")));
+        let bank = [line(1, -1_300, "batch")];
+        let found = reconcile(&bank, &book, 3).unwrap();
+        assert_eq!(found.matches[0].book, [0, 1]);
+        assert!(!found.matches[0].sure);
     }
 
     #[test]

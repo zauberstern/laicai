@@ -41,6 +41,9 @@ const LONGEST: usize = 70;
 /// How much of the text behind a label is read, in bytes.
 const READ: usize = 400;
 
+/// What stands where a name was cut off.
+const CUT: char = '\u{2026}';
+
 /// The most names that are taken from one text.
 pub const MOST: usize = 8;
 
@@ -63,11 +66,13 @@ pub fn named(text: &str) -> Vec<String> {
         else {
             continue;
         };
-        let from = text.len() - rest.len();
+        // Blanks count for nothing, or enough of them would push what comes
+        // after the name out of sight.
+        let from = text.len() - rest.trim_start().len();
         let until = (from..=text.len().min(from + READ)).rev();
         let until = until.into_iter().find(|at| text.is_char_boundary(*at));
         let until = until.unwrap_or(from);
-        let name = name(&text[from..until], &lower[from..until]);
+        let name = name(&text[from..until], &lower[from..until], until < text.len());
         if name.chars().any(char::is_alphanumeric) && !found.contains(&name) {
             found.push(name);
             if found.len() > MOST {
@@ -81,6 +86,8 @@ pub fn named(text: &str) -> Vec<String> {
 /// How the name of a holder fits the name on file, in a word or three.
 pub fn fits(says: &str, on_file: &str) -> &'static str {
     match compare(says, on_file) {
+        // Something was cut off, and nobody knows what.
+        Likeness::Same if says.ends_with(CUT) => "the same and more",
         Likeness::Same => "same",
         _ if goes_on(says, on_file) => "the same and more",
         Likeness::Close(_) => "close",
@@ -110,26 +117,26 @@ fn same_length(text: &str) -> String {
 }
 
 /// The name `rest` begins with, `lower` being the same in small letters.
-fn name(rest: &str, lower: &str) -> String {
-    let before = rest.len() - rest.trim_start().len();
-    let line = rest[before..].find(['\n', '\r', ';', '|']);
-    let mut end = line.map_or(rest.len(), |line| before + line);
+/// `more` text comes after it.
+fn name(rest: &str, lower: &str, more: bool) -> String {
+    let line = rest.find(['\n', '\r', ';', '|']);
+    let mut end = line.unwrap_or(rest.len());
     for word in FIELDS {
         let announces = |at: &usize| {
             let last = lower[..*at].chars().next_back();
             last.is_none_or(|c| !c.is_alphanumeric()) && number_follows(&lower[at + word.len()..])
         };
         let mut all = lower[..end].match_indices(word).map(|(at, _)| at);
-        end = all.find(announces).unwrap_or(end).max(before);
+        end = all.find(announces).unwrap_or(end);
     }
-    let name = rest[before..end].trim_matches(|c: char| c.is_whitespace() || ",.-(".contains(c));
+    let name = rest[..end].trim_matches(|c: char| c.is_whitespace() || ",.-(".contains(c));
     let mut kept: String = name
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .take(LONGEST)
         .collect();
-    if kept.len() < name.len() {
-        kept.push('\u{2026}');
+    if kept.len() < name.len() || more && end == rest.len() {
+        kept.push(CUT);
     }
     kept
 }
@@ -211,6 +218,17 @@ mod tests {
             let names = named(&format!("Kontoinhaber: {on_file}{more}"));
             assert_eq!(fits(&names[0], on_file), said, "{names:?}");
         }
+        // Not where blanks or its length push the rest out of sight either.
+        let blanks = " ".repeat(500);
+        for text in [
+            format!("Kontoinhaber:{blanks}{on_file} Bank Services Ltd"),
+            format!("Kontoinhaber: {on_file}{blanks}Bank Services Ltd"),
+        ] {
+            assert_eq!(fits(&named(&text)[0], on_file), "the same and more");
+        }
+        let long = "Fonds ".repeat(11) + "Nord";
+        let says = &named(&format!("Kontoinhaber: {long} Bank Services Ltd"))[0];
+        assert_eq!((long.len(), fits(says, &long)), (70, "the same and more"));
         assert_eq!(fits("Kiefernweg Buyout Fond III", on_file), "close");
         assert_eq!(fits("Nordlicht GmbH", on_file), "different");
     }

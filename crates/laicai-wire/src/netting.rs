@@ -609,9 +609,11 @@ impl Netting {
             ),
             "whole": found.whole,
         });
-        if found.rounded > 0 {
-            // Counted as paid, by rounding up, and not there.
-            told["too_low_by_rounding"] = json!(money(found.rounded));
+        let least: u128 = found.lost.values().map(|n| u128::from(*n)).sum();
+        if found.at_most > least {
+            // Every payment is of whole cents, rounded up above.
+            let most = i128::try_from(found.at_most).map_err(|_| "too much")?;
+            told["lost_in_all_at_most"] = json!(amount(most, circle.currency));
         }
         Ok(told)
     }

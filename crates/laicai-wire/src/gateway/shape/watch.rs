@@ -35,6 +35,14 @@ use crate::World;
 /// client's banks to another.
 const ON_ITS_WAY: u64 = 7;
 
+/// What banks may keep of such a transfer, in the smallest unit, or a
+/// hundredth of it if that is more.
+const CHARGE: i128 = 5_000;
+
+/// The most amounts, and payments of each, that are held against one that
+/// came in.
+const AMOUNTS: usize = 64;
+
 /// The most accounts that are each followed, those that sent the most. All
 /// of them together always are.
 const EACH: usize = 16;
@@ -258,32 +266,57 @@ impl Cash {
     }
 }
 
-/// `moves` without those that only went from one of the client's banks to
-/// another. Both ends are left out if the statements have both, also where
-/// one of them does not say so. Of one end alone, what came in is there and
-/// what went out may not have gone.
-fn without_own(moves: Vec<Moved>) -> Vec<Moved> {
+/// `moves` without those that only went, or may have, from one of the
+/// client's banks to another. Both ends are left out if the statements have
+/// both, also where one of them does not say so, and but for what the banks
+/// kept of it. Of one end alone, what came in is there and what went out may
+/// not have gone.
+fn without_own(mut moves: Vec<Moved>) -> Vec<Moved> {
     // What went out, by amount, each in the order it did.
     let mut out: BTreeMap<(Currency, i128), Vec<usize>> = BTreeMap::new();
     for (at, m) in moves.iter().enumerate().filter(|(_, m)| m.paid) {
         out.entry((m.currency, m.minor)).or_default().push(at);
     }
     let mut gone = vec![false; moves.len()];
-    for (at, came) in moves.iter().enumerate().filter(|(_, m)| !m.paid && m.own) {
-        let out = out.get(&(came.currency, came.minor));
-        let out = out.map_or(&[][..], Vec::as_slice);
-        let day = |at: usize| moves[at].turn.0;
-        let first = out.partition_point(|o| day(*o) < came.turn.0.saturating_sub(ON_ITS_WAY));
-        let near = out[first..].iter();
-        let near = near.take_while(|o| day(**o) <= came.turn.0.saturating_add(ON_ITS_WAY));
-        let left = near.filter(|o| !gone[**o]);
-        let best = left.min_by_key(|o| {
-            let m = &moves[**o];
-            (!m.own, !m.own_maybe, day(**o).abs_diff(came.turn.0), **o)
-        });
-        if let Some(out) = best.copied() {
-            (gone[at], gone[out]) = (true, true);
+    let mut charged = Vec::new();
+    for at in 0..moves.len() {
+        let came = &moves[at];
+        if came.paid || !came.own_maybe || !came.watched.is_empty() {
+            continue;
         }
+        let day = |at: usize| moves[at].turn.0;
+        let (first, last) = (
+            came.turn.0.saturating_sub(ON_ITS_WAY),
+            came.turn.0.saturating_add(ON_ITS_WAY),
+        );
+        let dearest = came.minor.saturating_add((came.minor / 100).max(CHARGE));
+        let amounts = (came.currency, came.minor)..=(came.currency, dearest);
+        let near = out.range(amounts).take(AMOUNTS).flat_map(|(_, out)| {
+            let begin = out.partition_point(|o| day(*o) < first);
+            let near = out[begin..].iter().copied();
+            near.take_while(|o| day(*o) <= last)
+                .filter(|o| !gone[*o])
+                .take(AMOUNTS)
+        });
+        let best = near.min_by_key(|o| {
+            let m = &moves[*o];
+            let sure = (!m.own, !m.own_maybe);
+            (m.minor, sure, day(*o).abs_diff(came.turn.0), *o)
+        });
+        if let Some(out) = best {
+            let kept = moves[out].minor - came.minor;
+            gone[at] = true;
+            gone[out] = true;
+            if kept > 0 {
+                // It is a charge now, and has left.
+                moves[out].minor = kept;
+                moves[out].own_maybe = false;
+                charged.push(out);
+            }
+        }
+    }
+    for out in charged {
+        gone[out] = false;
     }
     let kept = moves.into_iter().zip(gone);
     kept.filter(|(m, gone)| !(*gone || m.paid && m.own_maybe))
@@ -348,6 +381,7 @@ pub(super) fn look(
         }
         from.push(row);
     }
+    let unfollowed = others.len().saturating_sub(EACH);
     let others: Vec<Value> = others
         .into_iter()
         .take(EACH)
@@ -368,6 +402,9 @@ pub(super) fn look(
     }
     if !others.is_empty() {
         found["sent_in_another_currency_and_not_followed"] = json!(others);
+        if unfollowed > 0 {
+            found["and_so_many_more_in_other_currencies"] = json!(unfollowed);
+        }
     }
     let anything = found.as_object().is_some_and(|found| !found.is_empty());
     anything.then_some(found)

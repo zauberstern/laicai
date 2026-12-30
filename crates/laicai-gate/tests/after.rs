@@ -196,12 +196,33 @@ fn the_largest_amounts_are_settled_and_larger_ones_refused() {
 }
 
 #[test]
-fn what_rounding_adds_to_the_payments_of_who_fails_is_said() {
+fn what_rounding_hides_is_said() {
     // 1 owes ninety-nine others a unit each, and gets one of ninety-nine.
     let mut debts = vec![debt(0, 1, 98), debt(2, 1, 1)];
     debts.extend((3..102).map(|to| debt(1, to, 1)));
     let own = just_enough(102, &debts);
     let found = fails(102, &debts, &own, &[0]).unwrap();
     assert_eq!(found.cannot_pay, BTreeMap::from([(1, 1)]));
-    assert_eq!((found.lost[&1], found.rounded), (98, 98));
+    // The one unit there is is less than one for each of them.
+    assert_eq!(
+        (found.lost.values().sum::<u64>(), found.at_most),
+        (98, 98 + 99)
+    );
+    assert!(found.whole);
+
+    // 1 and 2 owe each other the same, and 1 a unit more that it does not
+    // get. Going round, that unit takes all of it.
+    let much = 9_999_999;
+    let debts = [
+        debt(3, 1, 1),
+        debt(1, 2, much),
+        debt(1, 0, 1),
+        debt(2, 1, much),
+    ];
+    let own = just_enough(4, &debts);
+    let found = fails(4, &debts, &own, &[3]).unwrap();
+    assert!(!found.whole);
+    let debts = [debt(3, 1, 1), debt(1, 2, 99), debt(1, 0, 1), debt(2, 1, 99)];
+    let found = fails(4, &debts, &just_enough(4, &debts), &[3]).unwrap();
+    assert_eq!((found.whole, found.at_most), (true, 200));
 }

@@ -1,5 +1,5 @@
-{"clearing": "plain", "cancelled": "242544.92", "days_old_in_the_middle_of_the_money": 166.4, "seconds": 0.018}
-{"clearing": "oldest", "cancelled": "242544.92", "days_old_in_the_middle_of_the_money": 168.6, "seconds": 0.017}
-{"settle": {"payments": 202, "instead_of": 2988, "fewest_possible": false, "at_least": 192}, "seconds": 0.011}
+{"clearing": "plain", "cancelled": "242544.92", "days_old_in_the_middle_of_the_money": 166.4, "seconds": 0.015}
+{"clearing": "oldest", "cancelled": "242544.92", "days_old_in_the_middle_of_the_money": 168.6, "seconds": 0.018}
+{"settle": {"payments": 202, "instead_of": 2988, "fewest_possible": false, "at_least": 192}, "seconds": 0.01}
 {"if_one_of_the_twenty_largest_fails": {"lost_after_a_clearing_for_each_1_before": {"least": 0.0, "median": 0.177, "most": 0.935}, "larger_after_for": 0}}
 {"settle_after_the_clearing": {"payments": 202, "instead_of": 2359, "fewest_possible": false, "at_least": 192}}

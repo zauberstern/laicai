@@ -281,7 +281,7 @@ impl Circle {
         Ok(Failed {
             cannot_pay: name(found.cannot_pay),
             lost: name(found.lost),
-            rounded: found.rounded,
+            at_most: found.at_most,
             whole: found.whole,
         })
     }

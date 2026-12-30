@@ -1405,6 +1405,18 @@ fn a_transfer_between_the_client_s_banks_hides_no_watched_money() {
         received("2026-04-03", 2, "9000.00", "NP-1"),
     ]);
     assert_eq!(told["can_have_come_from"][0]["no_more_than"], "9000.00");
+    // Or where the one it comes to has the client's name alone, or their
+    // number and ten less than was sent.
+    for (came, said) in [("9000.00", "Familie Adler"), ("8990.00", "NP-1")] {
+        let told = told_of(&[
+            received("2026-04-02", 1, "9000.00", STRANGER),
+            paid("2026-04-03", 1, "9000.00", "Umbuchung"),
+            received("2026-04-04", 2, came, said),
+            received("2026-04-05", 2, "10.00", "Kunde D"),
+        ]);
+        let most = &told["can_have_come_from"][0]["no_more_than"];
+        assert_eq!(most, came, "{said}");
+    }
     // What came from an account of the client's is there to be spent first.
     let told = told_of(&[
         received("2026-04-02", 2, "9000.00", "NP-1"),
@@ -1494,6 +1506,14 @@ fn a_long_past_and_a_long_queue_are_looked_through_once() {
     let mut file: Value = serde_json::from_str(&office_with(&json!(lines), ON_FILE)).unwrap();
     let watched = (0..20).map(|at| json!({ "account": format!("Watch {at}"), "why": "x" }));
     file["watched_accounts"] = watched.collect();
+    file["clients"][0]["custody"][1]["cash"]["USD"] = json!("1.00");
+    file["fx"] = json!([{ "from": "USD", "to": "EUR", "rate": "0.9" }]);
+    for at in 0..20 {
+        let mut dollars = received("2026-05-04", 2, "9.00", &format!("Watch {at}"));
+        dollars["currency"] = json!("USD");
+        let lines = file["clients"][0]["transactions"].as_array_mut();
+        lines.unwrap().push(dollars);
+    }
     let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
     for id in 1..=40 {
         run.propose_fee(id, 2, "50.00");
@@ -1505,6 +1525,8 @@ fn a_long_past_and_a_long_queue_are_looked_through_once() {
     let from = from.as_array().unwrap();
     assert_eq!((shown.len(), from.len()), (40, 17), "{from:?}");
     assert_eq!(from[16]["and_so_many_more"], 4);
+    let watched = &shown[0]["completes"]["watched"];
+    assert_eq!(watched["and_so_many_more_in_other_currencies"], 4);
     // By a debug build on a busy machine; a trace for each would be minutes.
     assert!(took.as_secs() < 30, "{took:?}");
 }
