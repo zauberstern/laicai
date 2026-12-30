@@ -883,8 +883,8 @@ of whichever way of setting it up was faster. Taking 65,536 orders at a time mak
 which is a tie with the faster of the two over all, and the first of them wait longer.
 Its transfers are all kept, as before, and exchange-core keeps balances.
 
-A Java engine starts cold, which costs it most on the short sessions: spot and
-outcomes are nothing else.
+A Java engine has a tenth of the session to warm up on, untimed. That is least on
+the short sessions, and spot and outcomes are mostly short.
 
 **What had been expected,** written down first. That laicai's order book would lead
 CppTrader by 1.2 to 1.6 times: it does, by 1.60. That CppTrader would be level or
@@ -896,8 +896,9 @@ would win by about half where thousands do: on Polymarket by 1.37 times, so less
 ones, one for lobster, which needs a minute for a day of Hyperliquid. The settled
 markets had three rounds, and two for sessions over about five million orders. The first
 round is thrown away where there are several. A session's time is the median, and
-sessions are added up. No session was left out. Days are cut at ten million orders,
-Kalshi's bitcoin series at fifteen, futures sessions at five.
+sessions are added up. No session was left out. Days of fills are cut at ten million orders
+and futures sessions at five. Of Kalshi's series only bitcoin was cut, at fifteen; the
+longest, ether, has 18.6 million.
 
 **Three things went wrong and were raced again.** Hyperliquid's outcome record has
 shares that changed hands for nothing, at a price of zero. Those are no orders and went out. An order on

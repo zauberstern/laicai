@@ -348,10 +348,11 @@ nothing, and nothing is made of that.
 
 **P11. A call that may have been paid already says so to whoever approves
 it.** The reviewers are shown every payment of the same amount to the same
-payee, whether a statement has it, the queue paid it or it waits as well, and
-on whatever day: when a call is due is the agent's word. The payee is the same
+payee, whether a statement has it, the queue paid it, it waits as well or the
+office file has it as called before it opened, and on whatever day: when a call is due is the agent's word. The payee is the same
 if it is the same holding, by the call, by its account or by its name where the
-statement says who was paid, also when this notice names another account. The
+statement says who was paid, also when this notice names another account. A name
+that goes on to be another fund's on file is that fund's. The
 approval has to say that they looked. A payment of another amount, or whose
 payee the books cannot tell to be the same, is not shown, and neither is a
 fee: the same fee every month is what a fee is.
@@ -359,6 +360,8 @@ fee: the same fee every month is what a fee is.
 `one_call_proposed_twice_is_shown_beside_each_of_the_two`,
 `a_call_is_known_again_without_its_notice_and_with_another_account`,
 `a_day_the_agent_made_up_hides_no_earlier_payment`,
+`a_call_paid_before_the_office_opened_is_known_too`,
+`a_payment_to_a_fund_whose_name_goes_on_is_not_one_to_this_fund`,
 `a_fee_is_never_a_payment_made_twice`
 
 ## Isolation

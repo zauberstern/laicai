@@ -29,7 +29,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::{Ledger, Posting, code};
-use laicai_core::{CellId, Currency, CustodianId, InstrumentId, Money};
+use laicai_core::{AccountId, CellId, Currency, CustodianId, InstrumentId, Money};
 use laicai_gate::{self as gate, Event, chart};
 use laicai_lens::shapes::{GATHERED_FROM, Payment, Rules, Shape, Shapes};
 use serde_json::{Value, json};
@@ -122,6 +122,8 @@ struct Booked {
 #[derive(Debug, Default)]
 pub(super) struct Past {
     payments: Vec<Booked>,
+    /// The calls that were paid before the office opened.
+    earlier: Vec<Booked>,
     /// The day of each statement line, with when the book learned of it.
     lines: Vec<(u64, u64)>,
     /// The same for the lines that name nobody.
@@ -384,6 +386,12 @@ impl Gateway {
             .filter(|a| a.code == code::CASH)
             .filter_map(|a| Some((a.id, a.ledger.as_currency()?)))
             .collect();
+        let accounts_of_holdings: Vec<_> = self
+            .book()
+            .accounts_between(chart::of(cell))
+            .filter(|a| a.code == code::PAID_IN)
+            .filter_map(|a| Some((a.id, a.ledger.as_currency()?)))
+            .collect();
         let mut past = Past {
             whole: true,
             ..Past::default()
@@ -450,6 +458,7 @@ impl Gateway {
                 });
             }
         }
+        past.earlier = self.called_earlier(&accounts_of_holdings, &ends, most, &mut past.whole);
         past.cash = Cash::of(moves, past.whole);
         past.payments.extend(self.waiting_calls(cell, &ends));
         for ((whose, id), legs) in gate::still_open(self.book()) {
@@ -460,6 +469,50 @@ impl Gateway {
             }
         }
         past
+    }
+
+    /// The calls the office file says were paid before it opened. They are in
+    /// no cash account: what the client had that day is what was left. So
+    /// they are in no shape either, and count only as paid.
+    fn called_earlier(
+        &self,
+        accounts: &[(AccountId, Currency)],
+        ends: &Ends,
+        most: usize,
+        whole: &mut bool,
+    ) -> Vec<Booked> {
+        let mut calls = Vec::new();
+        for (paid_in, currency) in accounts {
+            let (postings, all) = read(self.world.book.postings_of(*paid_in), most);
+            *whole &= all;
+            let from_capital = |id| {
+                let account = self.book().account(id);
+                account.is_some_and(|a| a.code == code::CAPITAL)
+            };
+            let fund = ends.one_holding(chart::sub_of(*paid_in));
+            for posting in postings {
+                if posting.credit != *paid_in || !from_capital(posting.debit) {
+                    continue;
+                }
+                let minor = i128::try_from(posting.amount).unwrap_or(i128::MAX);
+                calls.push(Booked {
+                    known: posting.timestamp,
+                    waits: None,
+                    stated: true,
+                    date: posting.effective,
+                    from: End::Client(chart::custodian_of(posting.debit)),
+                    to: End::Holding(fund),
+                    amount: Money::from_minor(minor, *currency),
+                    unsure: false,
+                    said: None,
+                    fund: Some(fund),
+                    // In no cash account, so no number of a line there.
+                    line: u64::MAX / 2 + calls.len() as u64,
+                });
+            }
+        }
+        calls.sort_by_key(|call| call.date);
+        calls
     }
 
     /// Who is at the other end of a movement of the client's cash. Dividends
@@ -583,7 +636,7 @@ impl Past {
     /// was paid looks like another call, and the day it is due is the
     /// proposer's word.
     fn paid_before(&self, id: u64, payee: &SamePayee, money: Money) -> Vec<&Booked> {
-        let mut found: Vec<&Booked> = (self.payments.iter())
+        let mut found: Vec<&Booked> = (self.earlier.iter().chain(&self.payments))
             .filter(|p| p.amount == money && p.waits != Some(id))
             .filter(|p| matches!(p.from, End::Client(_)) && payee.is_of(p))
             .collect();
@@ -602,6 +655,9 @@ struct SamePayee<'a> {
     fund: InstrumentId,
     /// The words of its name: statements often have nothing else.
     name: Vec<String>,
+    /// Names on file of others that have this one in them, as Fonds III has
+    /// Fonds II.
+    longer: Vec<Vec<String>>,
 }
 
 impl SamePayee<'_> {
@@ -615,19 +671,43 @@ impl SamePayee<'_> {
             .private
             .get(&fund)
             .map(|holding| spelled(&holding.name));
+        let (name, fund) = (name.unwrap_or_default(), ends.one_holding(fund));
+        let others = world.private.iter();
+        let others = others.filter(|(id, _)| ends.one_holding(**id) != fund);
+        let others = others.map(|(_, holding)| spelled(&holding.name));
         SamePayee {
             ends: payees,
-            fund: ends.one_holding(fund),
-            name: name.unwrap_or_default(),
+            fund,
+            longer: others
+                .filter(|other| names(other, &name) && !names(&name, other))
+                .collect(),
+            name,
         }
     }
 
     fn is_of(&self, payment: &Booked) -> bool {
-        let said = payment.said.as_ref();
+        // An account on file says which holding it is, and a name nothing more.
+        let known = matches!(payment.to, End::Holding(_));
+        let said = payment.said.as_ref().filter(|_| !known);
         self.ends.contains(&payment.to)
             || payment.to == End::Holding(self.fund)
             || payment.fund == Some(self.fund)
-            || said.is_some_and(|said| names(&spelled(said), &self.name))
+            || said.is_some_and(|said| self.is_named_in(&spelled(said)))
+    }
+
+    /// Whether the name stands there, and not only as a part of a longer one.
+    fn is_named_in(&self, said: &[String]) -> bool {
+        if !names(said, &self.name) {
+            return false;
+        }
+        let theirs = |other: &&Vec<String>| names(said, other);
+        let mut rest = as_one_letter(&said.concat());
+        let mut found = false;
+        for other in self.longer.iter().filter(theirs) {
+            rest = rest.replacen(&as_one_letter(&other.concat()), " ", 1);
+            found = true;
+        }
+        !found || names(&[rest], &self.name)
     }
 }
 

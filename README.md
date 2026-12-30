@@ -255,7 +255,8 @@ compiled for that very processor and laicai was not. Settling every trade is
 harder. There an order that waits is a reservation in the ledger, and every
 transfer is kept. laicai took two thirds of the time of `exchange-core` 0.6.0 as it
 comes, and is level with the experimental pipeline that came out in December:
-ahead on prediction markets and spot, and well behind on futures. No engine
+ahead on Polymarket and on Hyperliquid's spot and outcome markets, and well
+behind on futures, Kalshi's order books and Hyperliquid's perpetuals. No engine
 wrote to a disk.
 
 <p align="center">

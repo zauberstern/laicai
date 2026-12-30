@@ -1648,3 +1648,61 @@ fn a_day_the_agent_made_up_hides_no_earlier_payment() {
         assert_eq!(payments[0]["date"], "2026-04-20");
     }
 }
+
+#[test]
+fn a_call_paid_before_the_office_opened_is_known_too() {
+    let mut file: Value = serde_json::from_str(&office_with(&json!([]), ON_FILE)).unwrap();
+    file["clients"][0]["commitments"][0]["called"] = json!([
+        { "date": "2025-12-20", "amount": "9000.00" },
+        { "date": "2025-11-20", "amount": "8000.00" },
+    ]);
+    let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
+    run.propose(1, 1);
+    let mut run = run.restart();
+    let shown = run.completes();
+    assert_eq!(
+        shown["paid_before"]["payments"],
+        json!([{
+            "date": "2025-12-20", "amount": "9000.00", "currency": "EUR",
+            "from": "Familie Adler", "to": "Kiefernweg Buyout Fonds III",
+        }])
+    );
+    assert_eq!(shown["shapes"], json!([]));
+}
+
+#[test]
+fn a_payment_to_a_fund_whose_name_goes_on_is_not_one_to_this_fund() {
+    let theirs = "GB82WEST12345698765432";
+    for (this, that) in [
+        ("Kiefernweg Buyout Fonds II", "Kiefernweg Buyout Fonds III"),
+        ("Kiefernweg Buyout Fonds", "Kiefernweg Buyout Fonds III"),
+        ("Kiefernweg Buyout Fonds III", "Kiefernweg Buyout Fonds II"),
+    ] {
+        for (said, seen) in [
+            (that.to_owned(), false),
+            (format!("{that} {theirs}"), false),
+            (that.replace(' ', ""), false),
+            (this.to_owned(), true),
+            (this.replace(' ', ""), true),
+            (format!("{that} / {this}"), true),
+        ] {
+            let lines = json!([paid("2026-04-20", 1, "9000.00", &said)]);
+            let mut file: Value = serde_json::from_str(&office_with(&lines, ON_FILE)).unwrap();
+            file["private_holdings"] = json!([
+                { "id": 40, "name": this, "currency": "EUR", "pay_to": [ON_FILE] },
+                { "id": 41, "name": that, "currency": "EUR", "pay_to": [theirs] },
+            ]);
+            let notice = file["clients"][0]["documents"][0]["text"].as_str().unwrap();
+            let notice = notice.replace("Kiefernweg Buyout Fonds III", this);
+            file["clients"][0]["documents"][0]["text"] = json!(notice);
+            let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
+            let call = json!({ "id": 1, "custodian": 1, "reading": {
+                "kind": "capital_call", "fund": 40, "amount": "9000.00", "currency": "EUR",
+                "effective": "2026-05-15" } });
+            let told = run.ask(Tool::ProposeBooking, &call);
+            assert_eq!(told["status"], "reserved", "{told}");
+            let shown = run.completes();
+            assert_eq!(shown["paid_before"].is_object(), seen, "{this}: {said}");
+        }
+    }
+}
