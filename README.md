@@ -62,12 +62,13 @@ git clone https://github.com/zauberstern/laicai && cd laicai
 cargo install --path crates/laicai
 ```
 
-New in 0.3.0: a payment house, a claim checker that lets a letter round, and a
-server that a crowd cannot hold up. [The notes](CHANGELOG.md) tell it as five
-short stories. On `main` since: laicai follows money through other people's
-accounts, pairs a bank's statement with a book, plans which account pays which
-bill, and warns whoever approves of a payment that was [made
-already](docs/RUNNING.md#the-review-queue).
+New in 0.3.0: a payment house, a claim checker that lets a letter round, a
+server that a crowd cannot hold up, and an order book raced against seven
+others. laicai also follows money through other people's accounts, pairs a bank's
+statement with a book, plans which account pays which bill, and warns whoever
+approves of a payment that was [made
+already](docs/RUNNING.md#the-review-queue). [The notes](CHANGELOG.md) tell it as
+seven short stories.
 
 What the demo shows:
 
