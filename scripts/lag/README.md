@@ -1,7 +1,7 @@
 # Can Polymarket's lag be caught?
 
 The results are in
-[`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught),
+[`docs/BENCHMARKS.md`](../../docs/benchmarks/strategies.md#a-slow-market-and-whether-it-can-be-caught),
 the test they were held to in [`PROTOCOL.md`](PROTOCOL.md), which was
 committed first.
 

@@ -2,7 +2,7 @@
 
 The test is in [`PROTOCOL.md`](PROTOCOL.md), pushed before any rule was run
 on a day after 2022. What came of it is in
-[`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md#one-strategy-that-held),
+[`docs/BENCHMARKS.md`](../../docs/benchmarks/strategies.md#one-strategy-that-held),
 and the raw output in [`docs/bench/strategies`](../../docs/bench/strategies).
 
 ```sh

@@ -148,7 +148,7 @@ Ten parts, each a crate, a command or an extension, over one set of books.
 | **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. Then says how few payments settle the rest, and who falls if one party fails. | [`laicai net`](docs/RUNNING.md#debts-that-run-in-loops) |
 | **A payment house** | A payment is final at once or waits in the ledger, and what waits is let go together, as much as can be, with a proof. | [`laicai pay`](docs/RUNNING.md#a-payment-day) |
 | **A notary** | A log an auditor can check years later with one public key, and none of our software running. | [`laicai-seal`](crates/laicai-seal) |
-| **A payment watch** | Loops, fan-outs and gatherings, a payment made twice, money from an account you watch: shown to the person who approves and never to the agent. | [`laicai shapes`](docs/BENCHMARKS.md#shapes-in-payments-beside-ibms), [`trace`](docs/RUNNING.md#following-money) |
+| **A payment watch** | Loops, fan-outs and gatherings, a payment made twice, money from an account you watch: shown to the person who approves and never to the agent. | [`laicai shapes`](docs/benchmarks/payments.md#shapes-in-payments-beside-ibms), [`trace`](docs/RUNNING.md#following-money) |
 | **A back office** | Which line of the statement is which of the book, and which account pays which bill for the least. It says what it is sure of, and why if it cannot be done. | [`laicai pair`](docs/RUNNING.md#a-statement-against-a-book-of-your-own), [`fund`](docs/RUNNING.md#which-account-pays-which-bill) |
 | **A training ground** | Agents that learn to trade on recorded days, in the real order book, from Python. | [`extensions/gym`](extensions/gym) |
 
@@ -239,7 +239,7 @@ and than SQLite in 66 of 81, counting all three ways it was run, two of them
 inside the client's process (behind the socket alone: 57 of 57, and 19 of
 27)
 ([every one, and the
-method](docs/BENCHMARKS.md#the-same-race-on-real-payments)).
+method](docs/benchmarks/ledger.md#the-same-race-on-real-payments)).
 The rows of small batches are the first 200,000 payments and the first 4,000.
 TigerBeetle ran as a single copy, and it is built to be several; on another
 run it was back in 3 seconds and not 24. Its opponent here is laicai's
@@ -260,11 +260,11 @@ behind on futures, Kalshi's order books and Hyperliquid's perpetuals. No engine
 wrote to a disk.
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#seventy-five-sessions-nobody-had-raced"><img src="docs/bench/race-market-fresh.svg" alt="229 million orders nobody had raced, in seven kinds of market. CME futures: settled market 0.6 times, order book 1.4 times; Kalshi: settled market 0.6 times, order book 1.5 times; Hyperliquid™, perpetuals: settled market 0.6 times, order book 1.7 times; Hyperliquid™, stocks and goods: settled market 0.9 times, order book 1.9 times; Hyperliquid™, spot: settled market 4.5 times, order book 1.9 times; Hyperliquid™, outcomes: settled market 2.8 times, order book 2.0 times; Polymarket: settled market 1.4 times, order book 1.7 times." width="720"></a>
+  <a href="docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced"><img src="docs/bench/race-market-fresh.svg" alt="229 million orders nobody had raced, in seven kinds of market. CME futures: settled market 0.6 times, order book 1.4 times; Kalshi: settled market 0.6 times, order book 1.5 times; Hyperliquid™, perpetuals: settled market 0.6 times, order book 1.7 times; Hyperliquid™, stocks and goods: settled market 0.9 times, order book 1.9 times; Hyperliquid™, spot: settled market 4.5 times, order book 1.9 times; Hyperliquid™, outcomes: settled market 2.8 times, order book 2.0 times; Polymarket: settled market 1.4 times, order book 1.7 times." width="720"></a>
 </p>
 
 An earlier race over [six records and 424 million
-orders](docs/BENCHMARKS.md#a-market-on-six-records-of-real-trading) had laicai
+orders](docs/benchmarks/market.md#a-market-on-six-records-of-real-trading) had laicai
 ahead of `exchange-core` 0.5.3 on 267 of 268 days and sessions.
 
 **Funds inside funds.** What does a client own once every fund they hold is
@@ -273,7 +273,7 @@ opened up, and the funds inside it? On a quarter of the SEC's real filings,
 SQLite, 29 times sooner than DuckDB and 47 times sooner than PostgreSQL, to
 the cent. Some funds own each other, in 24 of the last 28 quarters; laicai
 [solves for what each holds in the
-end](docs/BENCHMARKS.md#funds-that-hold-each-other), and a second program
+end](docs/benchmarks/funds.md#funds-that-hold-each-other), and a second program
 with fractions agreed on all 199 million lines.
 
 **Debts in circles.** `laicai net` finds the most that can be cancelled
@@ -282,7 +282,7 @@ more. On twenty days of real stablecoin payments, read as if they were
 debts, it was 2.1, 3.8 and 8.5 times as fast as the fastest of OR-tools and
 LEMON on graphs of an hour, six hours and a day, and lost none of the sixty.
 Netting pair by pair cancels 28% of such a day; loops cancel 62% ([how, and
-on real debts](docs/BENCHMARKS.md#debts-around-loops)).
+on real debts](docs/benchmarks/clearing.md#debts-around-loops)).
 
 **Payments that wait for each other.** A waits for B, who waits for C, who
 waits for A, and nobody is paid. `laicai pay` settles all three in one
@@ -291,31 +291,31 @@ gone. On twenty days of real stablecoin payments among a day's 400 largest
 accounts, the day settled whole with 73% of the money it takes when nobody
 waits. With that money and payments made one by one, 32% of the value never
 settled. The price is time: the average dollar waited two hours
-([all levels between](docs/BENCHMARKS.md#a-payment-day)). Beside the open
+([all levels between](docs/benchmarks/clearing.md#a-payment-day)). Beside the open
 programs that do this, tidelock, unjam and gridlock, every finished day had
 the same answer, and laicai was 2.8 times as fast as the fastest of them,
-one payment after another ([the race](docs/BENCHMARKS.md#the-payment-day-raced)).
+one payment after another ([the race](docs/benchmarks/clearing.md#the-payment-day-raced)).
 
 **From question to receipt.** Asking what a client is worth takes 64 µs,
 from JSON in to signed receipt out, at the median of 200,000 calls on a
 shared cloud machine. With a disk under it no answer leaves before its
 record is down, and everyone waiting [shares one flush and one
-signature](docs/BENCHMARKS.md#many-agents-one-server): 256 connections get
+signature](docs/benchmarks/server.md#many-agents-one-server): 256 connections get
 13,228 answers a second on four cores they share with the server. An agent
 with 500 connections slows itself. Another beside it has its answer in 1.7
-milliseconds, where it once waited 306 ([how](docs/BENCHMARKS.md#a-crowd-at-the-door)).
+milliseconds, where it once waited 306 ([how](docs/benchmarks/server.md#a-crowd-at-the-door)).
 
 **Where did this money come from?** An account that received money from a
 swindler had other money too. `laicai trace` gives the least and the most that
 can have been passed on, with the payments that show why it is no more, and what follows by the courts'
 rule of first in, first out. Among the 463,957 stablecoin payments of a day, a question
-takes a third of a second ([how](docs/BENCHMARKS.md#following-money)).
+takes a third of a second ([how](docs/benchmarks/payments.md#following-money)).
 
 **Which line is which?** Four rents of the same amount on one statement: taking
 the nearest line first starts a chain of wrong pairs. `laicai pair` weighs all lines
 together. In a hundred invented months where the same few amounts keep coming it paired
 59% rightly, where the best simple rule managed 27%, and of the pairs it
-called sure 99.8% were ([how](docs/BENCHMARKS.md#pairing-a-statement-with-a-book)).
+called sure 99.8% were ([how](docs/benchmarks/payments.md#pairing-a-statement-with-a-book)).
 
 **A window that closed.** Polymarket's quotes used to follow Binance late
 enough to be caught. `laicai lag` sent an order into 42 recorded days for
@@ -324,21 +324,21 @@ days recorded between 17 October and 13 December 2026 those orders were 5.1
 cents a share ahead after fees half a minute later, and 4.5 by how the
 rounds ended; 26 days were up. From 14 December there is no gain to be
 shown, and since the 18th they are 0.3 cents behind ([the test, and what it cannot
-show](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught)). It is
+show](docs/benchmarks/strategies.md#a-slow-market-and-whether-it-can-be-caught)). It is
 a replay. No order was sent. Resting orders, buying favourites and selling
 longshots were then tried on the days since the change, and [none was
-ahead](docs/BENCHMARKS.md#what-else-was-tried-on-the-days-since).
+ahead](docs/benchmarks/strategies.md#what-else-was-tried-on-the-days-since).
 
 **Prices that are fair.** The same question was then put to every market
 Polymarket has decided: 395 million trades from April to September 2026 to
 explore, five rules frozen, October and November to judge them once. Buyers
 at every price were within a cent and a half a share of even. The five
 rules made 0.9 to 2.3 cents a share where they were chosen and [nothing
-that can be told from luck](docs/BENCHMARKS.md#and-on-every-other-market)
+that can be told from luck](docs/benchmarks/strategies.md#and-on-every-other-market)
 where they were not.
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#and-on-every-other-market"><img src="docs/bench/odds-fair.svg" alt="Prices that are fair. At every price from 1 to 99 cents, people who bought at the price shown were within a cent and a half a share of even. Five rules chosen on those months made 0.9 to 2.3 cents a share there, and on October and November none can be told from nothing." width="720"></a>
+  <a href="docs/benchmarks/strategies.md#and-on-every-other-market"><img src="docs/bench/odds-fair.svg" alt="Prices that are fair. At every price from 1 to 99 cents, people who bought at the price shown were within a cent and a half a share of even. Five rules chosen on those months made 0.9 to 2.3 cents a share there, and on October and November none can be told from nothing." width="720"></a>
 </p>
 
 **Agents in a slow market.** `laicai gym` can now show an agent a price
@@ -348,37 +348,37 @@ engine that no agent had seen, networks that were first taught the fixed
 rule made $1.08 a game where the rule made $0.59. On the engine that runs
 now no kind of network was ahead, and the best of them had all but
 stopped trading ([the test, written down
-first](docs/BENCHMARKS.md#agents-trained-on-it)).
+first](docs/benchmarks/strategies.md#agents-trained-on-it)).
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#agents-trained-on-it"><img src="docs/bench/gym-lag.svg" alt="Agents in a slow market. old engine, the rule: +0.59; old engine, PPO from nothing, 4 networks: -0.63; old engine, PPO taught the rule, 4 networks: +1.08; new engine, the rule: -0.09; new engine, PPO from nothing, 4 networks: -0.16; new engine, PPO taught the rule, 4 networks: -0.34." width="720"></a>
+  <a href="docs/benchmarks/strategies.md#agents-trained-on-it"><img src="docs/bench/gym-lag.svg" alt="Agents in a slow market. old engine, the rule: +0.59; old engine, PPO from nothing, 4 networks: -0.63; old engine, PPO taught the rule, 4 networks: +1.08; new engine, the rule: -0.09; new engine, PPO from nothing, 4 networks: -0.16; new engine, PPO taught the rule, 4 networks: -0.34." width="720"></a>
 </p>
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught"><img src="docs/bench/lag-window.svg" alt="A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind." width="720"></a>
+  <a href="docs/benchmarks/strategies.md#a-slow-market-and-whether-it-can-be-caught"><img src="docs/bench/lag-window.svg" alt="A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind." width="720"></a>
 </p>
 
 **A strategy that held, and proof of what it came to.** Follow the buyers:
 each week own the ten coins they take most, be short the ten they take
 least. One of 26 rules pushed before 2023 to 2026 were read, it made 99% a
 year after costs, not compounded, with falls of 38 to 59% on the way. Of [7,000 accounts that
-drew lots](docs/BENCHMARKS.md#one-strategy-that-held) instead, 4 ended as rich,
+drew lots](docs/benchmarks/strategies.md#one-strategy-that-held) instead, 4 ended as rich,
 and Bitcoin, bought and kept, made 29,741 dollars of 10,000.
 `laicai replay` books every dollar of it, counts the funding that made 56,485
 dollars into 219,113, and closes the account when [too much is
-borrowed](docs/BENCHMARKS.md#what-laicai-adds-to-it), where vectorbt keeps
+borrowed](docs/benchmarks/strategies.md#what-laicai-adds-to-it), where vectorbt keeps
 one open that is below nothing. [Four other
-programs](docs/BENCHMARKS.md#beside-four-other-programs), once we had taught
+programs](docs/benchmarks/strategies.md#beside-four-other-programs), once we had taught
 them funding, say the same to within 0.06%: NautilusTrader to 16 cents, in 44
 times the time, and vectorbt to 2 dollars, a little faster than laicai. It is a
 replay. No order was sent.
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#one-strategy-that-held"><img src="docs/bench/strategies-story.svg" alt="Ten thousand dollars that followed the buyers. Prices came from Binance through a record on Hugging Face. Every Sunday the strategy owned the ten coins bought hardest and bet against the ten bought least. laicai kept the account. 10,000 dollars became 219,113; the same money kept in Bitcoin became 29,741, and coins drawn by lot left 5,963 in the middle case. It fell by 46% on the way. Four other programs, NautilusTrader, vectorbt, bt and backtrader, came to between 219,002 and 219,114." width="720"></a>
+  <a href="docs/benchmarks/strategies.md#one-strategy-that-held"><img src="docs/bench/strategies-story.svg" alt="Ten thousand dollars that followed the buyers. Prices came from Binance through a record on Hugging Face. Every Sunday the strategy owned the ten coins bought hardest and bet against the ten bought least. laicai kept the account. 10,000 dollars became 219,113; the same money kept in Bitcoin became 29,741, and coins drawn by lot left 5,963 in the middle case. It fell by 46% on the way. Four other programs, NautilusTrader, vectorbt, bt and backtrader, came to between 219,002 and 219,114." width="720"></a>
 </p>
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#beside-four-other-programs"><img src="docs/bench/strategies-rivals.svg" alt="The same strategy in five programs. With funding, ten thousand dollars became 219,113 in laicai, 219,112 in NautilusTrader, 219,114 in vectorbt and backtrader and 219,002 in bt. laicai has funding and the closing of an account built in, NautilusTrader in its newer engine, and the other three needed our add-ons for funding. Only laicai was found to have a journal that refuses a flipped bit. One account took vectorbt 0.09 seconds once compiled, laicai 0.13, bt 1.21, NautilusTrader 5.74 and backtrader 6.46. NautilusTrader and backtrader send live orders, laicai does not." width="720"></a>
+  <a href="docs/benchmarks/strategies.md#beside-four-other-programs"><img src="docs/bench/strategies-rivals.svg" alt="The same strategy in five programs. With funding, ten thousand dollars became 219,113 in laicai, 219,112 in NautilusTrader, 219,114 in vectorbt and backtrader and 219,002 in bt. laicai has funding and the closing of an account built in, NautilusTrader in its newer engine, and the other three needed our add-ons for funding. Only laicai was found to have a journal that refuses a flipped bit. One account took vectorbt 0.09 seconds once compiled, laicai 0.13, bt 1.21, NautilusTrader 5.74 and backtrader 6.46. NautilusTrader and backtrader send live orders, laicai does not." width="720"></a>
 </p>
 
 <a name="where-others-are-faster"></a>
@@ -397,7 +397,7 @@ first. On one core SciPy looks through the funds 6% sooner. Hand LEMON a
 debt graph that somebody has already cut down to its loops and it wins the
 smaller ones. In a payment house of only ten parties unjam is two to four
 times as fast and tidelock twice. And our trained agents still [do not beat a plain
-schedule](docs/BENCHMARKS.md#a-training-ground-for-agents).
+schedule](docs/benchmarks/gym.md#a-training-ground-for-agents).
 
 ## How it is built
 

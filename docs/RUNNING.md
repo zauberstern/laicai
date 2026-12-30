@@ -269,7 +269,7 @@ laicai groups --payments examples/payments.csv --least 2 --apart 1
 same group, and without whom two sides of the network would have nothing
 between them. This describes a network and says nothing about guilt. On
 payments whose launderers are known it [found them no better than counting
-partners does](BENCHMARKS.md#following-money).
+partners does](benchmarks/payments.md#following-money).
 
 ## Debts that run in loops
 

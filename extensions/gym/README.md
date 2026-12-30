@@ -56,7 +56,7 @@ day every agent plays the same games from the same moment. An agent is
 anything that is called with what the server says, the places of its
 columns and the features, and returns a row of choices a game. How PPO and
 the simple rules came out is in
-[`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md#a-training-ground-for-agents).
+[`docs/BENCHMARKS.md`](../../docs/benchmarks/gym.md#a-training-ground-for-agents).
 
 ## An agent that starts as a rule
 

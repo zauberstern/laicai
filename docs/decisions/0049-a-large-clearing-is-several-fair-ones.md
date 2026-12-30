@@ -109,7 +109,7 @@ laicai has not. In the order it would bite:
    two in five companies of an economy to take part. Slovenia has 1% of
    its companies in ordinary years. On Italian invoices of one month, a
    tenth of the debt lies on loops. On the XRP Ledger almost none does
-   ([benchmarks](../BENCHMARKS.md#two-records-of-real-debts)). A family's
+   ([benchmarks](../benchmarks/clearing.md#two-records-of-real-debts)). A family's
    own companies and funds, which owe each other all the time and all take
    part, are where this pays first.
 4. **Which debt goes first.** The most money is cancelled; among equal

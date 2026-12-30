@@ -128,7 +128,7 @@ a bank may *receive* does the same.
 ## What it came to
 
 On twenty days of real payments, [with the method
-here](../BENCHMARKS.md#a-payment-day): in a house of 400 parties the day
+here](../benchmarks/clearing.md#a-payment-day): in a house of 400 parties the day
 settles whole with 73% of the money it takes when nobody waits. With that
 money and every payment made one by one, 32% of the value would never have
 settled.
