@@ -194,6 +194,17 @@ impl Found {
     }
 }
 
+/// Why the notice does not say who is paid, if it does not.
+fn unknown_payee(reading: &Event, brief: &Value) -> Option<&'static str> {
+    if brief["accounts_that_could_not_be_read"].is_u64() {
+        return Some("the notice names an account that cannot be read");
+    }
+    let named = brief["asks_payment_to"].as_array();
+    let is_call = matches!(reading, Event::CapitalCall { .. });
+    (is_call && named.is_none_or(Vec::is_empty))
+        .then_some("no document says where this is to be paid")
+}
+
 impl Gateway {
     /// The shapes `waiting` would complete if it were approved, `past` being
     /// what [`Gateway::past`] has of its client.
@@ -206,18 +217,7 @@ impl Gateway {
         let Some((money, payees)) = ends.payees(&proposal.reading, &waiting.brief) else {
             return Found::default();
         };
-        let is_call = matches!(proposal.reading, Event::CapitalCall { .. });
-        let unknown_payee = if waiting.brief["accounts_that_could_not_be_read"].is_u64() {
-            Some("the notice names an account that cannot be read")
-        } else if is_call
-            && waiting.brief["asks_payment_to"]
-                .as_array()
-                .is_none_or(Vec::is_empty)
-        {
-            Some("no document says where this is to be paid")
-        } else {
-            None
-        };
+        let unknown_payee = unknown_payee(&proposal.reading, &waiting.brief);
         // A reservation that is gone can only be declined.
         let Some(&then) = past.reserved.get(&proposal.id) else {
             return Found::default();
@@ -611,7 +611,10 @@ impl SamePayee<'_> {
         fund: InstrumentId,
         payees: &'a BTreeSet<End>,
     ) -> SamePayee<'a> {
-        let name = world.private.get(&fund).map(|holding| spelled(&holding.name));
+        let name = world
+            .private
+            .get(&fund)
+            .map(|holding| spelled(&holding.name));
         SamePayee {
             ends: payees,
             fund: ends.one_holding(fund),
