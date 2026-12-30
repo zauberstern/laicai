@@ -21,8 +21,9 @@ use laicai_lens::pair::{Maybe, Split, pair, split};
 /// What a day between two lines costs.
 const A_DAY: u64 = 10;
 
-/// What it costs when none of the words are the same: two days.
-const NO_WORD: u64 = 20;
+/// What it costs when none of the words are the same: six days, since a bank
+/// is late more often than it has the wrong name.
+const NO_WORD: u64 = 60;
 
 /// The most lines one is looked for as.
 const PARTS: usize = 12;
@@ -51,8 +52,10 @@ pub struct Match {
     pub statement: Vec<usize>,
     /// Lines of the book.
     pub book: Vec<usize>,
-    /// Whether the money and the days, or the words, leave no other
-    /// answer that is as good.
+    /// Whether it does not rest on a guess: it is there in every pairing
+    /// of as many lines, whatever their words and however many days apart,
+    /// or the two have words in common that no other line either could be
+    /// has as many of.
     pub sure: bool,
     /// The most days between two lines of it.
     pub days: u32,
@@ -108,6 +111,13 @@ pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconci
     let alone = (u64::from(days) * A_DAY + NO_WORD) * (u64::from(ones.min(others)) + 1);
     let alone = alone.min(laicai_lens::flow::DEAREST);
 
+    // The same without what days and words cost. A pair that is in all of
+    // those follows from the money alone.
+    let plain: Vec<Maybe> = maybes.iter().map(|m| Maybe { cost: 0, ..*m }).collect();
+    let forced = pair(ones, others, &plain, 1)?.into_iter();
+    let forced: BTreeSet<usize> = forced.filter(|p| p.sure).map(|p| p.maybe).collect();
+    let told = told_by_words(&maybes, &their_words, &our_words);
+
     let mut found = Reconciled::default();
     let (mut theirs, mut ours) = (vec![true; statement.len()], vec![true; book.len()]);
     for pair in pair(ones, others, &maybes, alone)? {
@@ -117,7 +127,7 @@ pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconci
         found.matches.push(Match {
             statement: vec![one],
             book: vec![other],
-            sure: pair.sure,
+            sure: forced.contains(&pair.maybe) || told[pair.maybe],
             days: statement[one].day.abs_diff(book[other].day),
         });
     }
@@ -161,6 +171,38 @@ pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconci
     let left = |free: &[bool]| (0..free.len()).filter(|i| free[*i]).collect();
     (found.statement_alone, found.book_alone) = (left(&theirs), left(&ours));
     Ok(found)
+}
+
+/// Whether the words of each possible pair pick the one line out for the
+/// other, both ways round.
+fn told_by_words(
+    maybes: &[Maybe],
+    theirs: &[BTreeSet<String>],
+    ours: &[BTreeSet<String>],
+) -> Vec<bool> {
+    let shared = maybes.iter().map(|m| {
+        let (one, other) = (&theirs[m.one as usize], &ours[m.other as usize]);
+        one.intersection(other).count()
+    });
+    let shared: Vec<usize> = shared.collect();
+    // By line, the most words it shares with any, and with how many so many.
+    let mut best = [BTreeMap::new(), BTreeMap::new()];
+    for (maybe, shared) in maybes.iter().zip(&shared) {
+        for (best, line) in best.iter_mut().zip([maybe.one, maybe.other]) {
+            let (most, times) = best.entry(line).or_insert((0, 0));
+            match shared.cmp(most) {
+                std::cmp::Ordering::Greater => (*most, *times) = (*shared, 1),
+                std::cmp::Ordering::Equal => *times += 1,
+                std::cmp::Ordering::Less => {}
+            }
+        }
+    }
+    let only = |line: &u32, best: &BTreeMap<u32, (usize, usize)>, shared: usize| {
+        shared > 0 && best[line] == (shared, 1)
+    };
+    let both = maybes.iter().zip(&shared);
+    both.map(|(m, shared)| only(&m.one, &best[0], *shared) && only(&m.other, &best[1], *shared))
+        .collect()
 }
 
 /// For every line of `wholes` that is `free`, the lines of `parts` it is
