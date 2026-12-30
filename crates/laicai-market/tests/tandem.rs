@@ -210,6 +210,54 @@ fn an_order_that_may_not_be_covered_is_judged_before_the_next() {
     assert_eq!(venue.check(&books.book), Ok(()));
 }
 
+/// The same on two threads as on one, a round at a time.
+fn both(mut two: (Book, Venue), mut one: (Book, Venue), rounds: &[Vec<Ask>]) -> Vec<Said> {
+    let mut all = Vec::new();
+    for asks in rounds {
+        let said = in_tandem(&mut two.0, &MARKET, coming(asks), |books| {
+            work(books, &mut two.1, asks)
+        });
+        assert_eq!(said, work(&mut one.0, &mut one.1, asks));
+        all.extend(said);
+    }
+    assert_eq!(two.0.digest(), one.0.digest());
+    all
+}
+
+#[test]
+fn a_key_used_in_an_earlier_round_is_taken() {
+    let rounds = [quiet(100), quiet(150)];
+    let said = both(open(1 << 90, 1_000), open(1 << 90, 1_000), &rounds);
+    let taken = |said: &&Said| matches!(said, Said::Placed(Err(Refusal::KeyTaken { .. })));
+    assert_eq!(said.iter().filter(taken).count(), 100);
+}
+
+#[test]
+fn totals_that_grow_too_large_are_refused_as_they_are_on_one_thread() {
+    // Two traders sell each other the same units for the same money, until
+    // what has gone through their accounts cannot be counted.
+    let rich = || open(1 << 124, 1 << 62);
+    let asks = (0..80_u64).map(|n| {
+        let buys = n % 2 == 1;
+        Ask::Place(Place {
+            trader: Trader(1 + (n / 2 + n) % 2),
+            key: n + 1,
+            side: if buys { Side::Buy } else { Side::Sell },
+            price: 1 << 62,
+            quantity: 1 << 61,
+            kind: Kind::Limit,
+        })
+    });
+    // In short rounds, so that the totals are large before the books leave.
+    let asks: Vec<Ask> = asks.collect();
+    let rounds: Vec<_> = asks.chunks(2).map(<[Ask]>::to_vec).collect();
+    let said = both(rich(), rich(), &rounds);
+    assert!(
+        said.contains(&Said::Placed(Err(Refusal::TooLarge))),
+        "{said:?}"
+    );
+}
+
 #[test]
 #[should_panic(expected = "this was certain")]
 fn a_ledger_that_refuses_what_was_certain_stops_the_market() {
