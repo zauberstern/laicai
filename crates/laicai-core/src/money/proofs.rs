@@ -24,8 +24,6 @@ fn rounding_goes_where_it_says() {
     let past = r != 0;
     assert!(!up(Rounding::Floor));
     assert!(up(Rounding::Ceiling) == past);
-    // Below zero, up is toward it.
-    assert!(up(Rounding::TowardZero) == (past && q < 0));
 
     // `r` against `d - r` is the distance down against the distance up.
     let (down, rest) = (r, d - r);

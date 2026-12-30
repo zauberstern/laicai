@@ -129,8 +129,6 @@ pub enum Rounding {
     Floor,
     /// Toward positive infinity.
     Ceiling,
-    /// Toward zero, discarding the remainder.
-    TowardZero,
 }
 
 /// Divides `n` by a positive `d`, rounding as asked.
@@ -155,11 +153,6 @@ fn settle_remainder(q: i128, r: i128, d: i128, mode: Rounding) -> i128 {
     match mode {
         Rounding::Floor => q,
         Rounding::Ceiling => q + 1,
-        Rounding::TowardZero => {
-            // Something was left over, so a negative floor is a negative
-            // number.
-            if q < 0 { q + 1 } else { q }
-        }
         Rounding::HalfEven => {
             // Compare r with d - r, not 2r with d: 2r can overflow.
             let rest = d - r;
@@ -288,18 +281,6 @@ impl Money {
             minor: self
                 .minor
                 .checked_add(other.minor)
-                .ok_or(MoneyError::Overflow)?,
-            ..self
-        })
-    }
-
-    /// Subtracts an amount of the same currency.
-    pub fn checked_sub(self, other: Money) -> Result<Money, MoneyError> {
-        self.same(other)?;
-        Ok(Money {
-            minor: self
-                .minor
-                .checked_sub(other.minor)
                 .ok_or(MoneyError::Overflow)?,
             ..self
         })
@@ -449,11 +430,6 @@ impl Ppb {
         Ppb(p.saturating_mul(10_000_000))
     }
 
-    /// Whole basis points, saturating like [`Ppb::percent`].
-    pub const fn bps(b: i64) -> Ppb {
-        Ppb(b.saturating_mul(100_000))
-    }
-
     /// Parses a fraction such as `"0.15"`.
     pub fn parse(text: &str) -> Result<Ppb, MoneyError> {
         let v = parse_scaled(text, 9)?;
@@ -533,7 +509,7 @@ mod tests {
         assert_eq!(allocate(i128::MIN, &[1]), Some(vec![i128::MIN]));
         // A percentage off the wire cannot overflow.
         assert_eq!(Ppb::percent(i64::MAX), Ppb(i64::MAX));
-        assert_eq!(Ppb::bps(i64::MIN), Ppb(i64::MIN));
+        assert_eq!(Ppb::percent(i64::MIN), Ppb(i64::MIN));
         assert_eq!(Ppb::percent(15), Ppb(150_000_000));
     }
 
@@ -595,7 +571,6 @@ mod tests {
         for (n, d, want) in cases {
             assert_eq!(div_round(n, d, Rounding::HalfEven), want, "{n}/{d}");
         }
-        assert_eq!(div_round(-15, 10, Rounding::TowardZero), -1);
         assert_eq!(div_round(-15, 10, Rounding::Floor), -2);
         assert_eq!(div_round(-15, 10, Rounding::Ceiling), -1);
     }
@@ -613,7 +588,6 @@ mod tests {
         assert!(eur(0).is_zero() && !eur(1).is_zero());
         assert!(eur(-1).is_negative() && !eur(0).is_negative() && !eur(1).is_negative());
         assert_eq!(eur(5).checked_add(eur(7)), Ok(eur(12)));
-        assert_eq!(eur(5).checked_sub(eur(7)), Ok(eur(-2)));
         assert_eq!(eur(0).to_string(), "0.00 EUR", "zero has no sign");
         // One spelling per amount: a plus sign is not part of it.
         assert_eq!(

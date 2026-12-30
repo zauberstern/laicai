@@ -10,7 +10,7 @@ use laicai_lens::chain::Link;
 use laicai_lens::mandate::{self, Breach};
 use laicai_lens::returns::{self, Day, Growth, Timing, Unmeasured};
 use laicai_lens::slice::{self, Hedge};
-use laicai_lens::view::{Scaled, compute_cell, to_minor};
+use laicai_lens::view::{Scaled, to_minor};
 use laicai_seal::claims::{self, Decimal, Fact, Kind};
 use serde_json::{Value, json};
 
@@ -25,7 +25,7 @@ const SCALED: i128 = Ppb::ONE.0 as i128;
 impl Gateway {
     /// Look-through exposure of `cell`, valued in this session's currency.
     fn exposure_of(&self, cell: CellId) -> Result<BTreeMap<IssuerId, Scaled>, Refusal> {
-        Ok(compute_cell(Some(&self.held_by(cell)?), &self.world.graph))
+        Ok(self.world.graph.look_through(&self.held_by(cell)?))
     }
 
     /// What `cell` holds, valued in this session's currency.
@@ -335,8 +335,8 @@ impl Gateway {
         let graph = &self.world.graph;
         let verdict = mandate::pre_trade(
             &rules,
-            &compute_cell(Some(&before), graph),
-            &compute_cell(Some(&after), graph),
+            &graph.look_through(&before),
+            &graph.look_through(&after),
         );
         let mut rows = |breaches: &[Breach]| -> Vec<Value> {
             breaches

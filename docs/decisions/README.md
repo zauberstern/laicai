@@ -11,7 +11,7 @@ superseded by a new page, never edited into agreeing with the present.
 
 | | |
 |---|---|
-| [0001](0001-two-kernels-for-many-portfolios.md) | Two kernels for many portfolios: cores first, vectors as an option |
+| [0001](0001-two-kernels-for-many-portfolios.md) | Two kernels for many portfolios: cores first, vectors as an option (superseded by 0061) |
 | [0002](0002-refusals-are-entries.md) | Refusals are entries in the signed log |
 | [0003](0003-policies-are-validated-against-a-schema.md) | Policies are validated against a schema at load |
 | [0004](0004-one-log-per-deployment.md) | One log per deployment, across restarts |
@@ -65,5 +65,6 @@ superseded by a new page, never edited into agreeing with the present.
 | [0058](0058-nobody-at-the-door-keeps-the-others-out.md) | Nobody at the door keeps the others out, and one signature covers a flush |
 | [0059](0059-one-flow-answers-with-its-proof.md) | One flow answers what came from where, what is which and who pays what, with its proof |
 | [0060](0060-the-best-price-is-kept-at-hand.md) | The best price is kept at hand, and an order without a ledger is matched in one walk |
+| [0061](0061-one-look-through-and-a-plain-one-to-judge-it.md) | One look-through, and a plain one to judge it |
 
 Numbers 0024 to 0029 were never used.

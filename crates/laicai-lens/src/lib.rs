@@ -2,10 +2,10 @@
 //! exactly, in integers.
 //!
 //! Holdings: [`graph`] flattens every instrument to its issuers (`ring`
-//! solves funds that hold each other), [`many`] and [`batch`] do that for
-//! many portfolios, [`view`] keeps the result current, [`mod@slice`] regroups
-//! it by country, sector or currency, [`mandate`] checks guidelines, [`lean`]
-//! says what goes through each fund, and [`estate`] follows who owns whom.
+//! solves funds that hold each other), [`view`] keeps the result current,
+//! [`mod@slice`] regroups it by country, sector or currency, [`mandate`]
+//! checks guidelines, [`lean`] says what goes through each fund, and
+//! [`estate`] follows who owns whom.
 //!
 //! Worth: [`prices`], [`rates`], [`returns`], [`chain`] (daily values, kept
 //! and brought forward) and [`private`] (holdings without a price).
@@ -17,7 +17,6 @@
 //!
 //! [`names`] says whether two names are the same, close, or different.
 
-pub mod batch;
 pub mod chain;
 pub mod estate;
 pub mod flow;
@@ -26,7 +25,6 @@ pub mod graph;
 pub mod groups;
 pub mod lean;
 pub mod mandate;
-pub mod many;
 pub mod names;
 pub mod pair;
 pub mod pattern;
@@ -40,5 +38,5 @@ pub mod slice;
 pub mod trace;
 pub mod view;
 
-pub use graph::{Graph, GraphError, Node, Reaches, Semiring, Sparse};
+pub use graph::{Graph, GraphError, Node, Sparse};
 pub use view::{ChangeSet, CostModel, Exposures, FullReason, Holdings, Refresh, Strategy};

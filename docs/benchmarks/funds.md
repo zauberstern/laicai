@@ -138,31 +138,20 @@ of that goes into moving seven million lines along and into the graph's digest.
 
 ## Looking through funds
 
-![Look-through cost per leaf](../bench/lens-scale.svg)
-
-| | size | time | rate |
+| | size | time | per leaf |
 |---|---:|---:|---:|
-| Full recomputation, one portfolio | 21,381 leaves | 25 µs | 856 M leaves/s |
-| Full recomputation, one large portfolio | 1,011,381 leaves | 1.04 ms | 976 M leaves/s |
-| One trade and its reversal, incrementally | 1,000 issuer updates | 27 µs | 37 M updates/s |
-| Building the graph | 4,000 issuers, 23 funds | 4.4 ms | |
+| One portfolio, as the gateway answers | 21,381 leaves | 0.21 ms | 10 ns |
+| Of that, the sum itself | 21,381 leaves | 0.11 ms | 5 ns |
+| The sum for one large portfolio | 1,011,381 leaves | 6.6 ms (4.7 to 8.0) | 5 to 8 ns |
+| One trade and its reversal, in the view that is kept | 1,000 issuers | 34 µs | 34 ns |
+| Building the graph | 4,000 issuers, 23 funds | 1.6 ms | |
 
-The cost per leaf is flat at about a nanosecond from twenty thousand
-leaves to a million, which is what a single pass over flat arrays
-should do.
+On a shared virtual machine with four Xeon cores at 2.8 GHz, 30 December 2026.
 
-![Vector kernel against the scalar kernel](../bench/lens-vector.svg)
-![4,096 portfolios across cores](../bench/lens-cores.svg)
+The sum walks flat arrays. The view changes a tree for each client, so a trade
+costs more per issuer than a new sum and still less in all, and a small cost
+model picks between them.
 
-The vector kernel, which lays portfolios that hold the same instruments
-side by side, is 12 to 25 per cent faster than the scalar one, not the
-several times its name might suggest: the scalar loop was already one
-the compiler vectorises. Across cores, 4,096 portfolios go 3.6 times
-faster on the four fast cores and 4.7 times on all eight, the four slow
-ones adding what slow cores add. Both kernels and every thread count
-produce the same bytes, and a test holds them to it.
-
-**The incremental view is slower per element than the full kernel.**
-The kernel walks a flat array; the incremental view updates per-client
-maps. For one large client a full recomputation competes with a delta,
-and the planner's cost model knows it.
+Until that day this page showed 976 million leaves a second. That was a kernel
+no command of laicai ran, and what did run was six times slower than what runs
+now ([0061](../decisions/0061-one-look-through-and-a-plain-one-to-judge-it.md)).

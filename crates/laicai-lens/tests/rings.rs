@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_core::{CellId, InstrumentId, IssuerId, Ppb};
 use laicai_lens::view::compute_cell;
-use laicai_lens::{ChangeSet, CostModel, Exposures, Graph, GraphError, Node, Reaches, Semiring};
+use laicai_lens::{ChangeSet, CostModel, Exposures, Graph, GraphError, Node};
 use proptest::prelude::*;
 
 const ONE: i64 = Ppb::ONE.0;
@@ -149,52 +149,6 @@ fn an_answer_can_say_which_rings_it_went_round() {
     assert_eq!(behind(&[20, 1]), [&own[..]]);
     assert_eq!(behind(&[11, 13, 20]), [pair, own]);
     assert_eq!(behind(&[21, 1, 99]), none);
-}
-
-/// The fewest funds between an instrument and an issuer: (min, +).
-struct Steps;
-
-impl Semiring for Steps {
-    type T = Option<u32>;
-    fn zero() -> Option<u32> {
-        None
-    }
-    fn add(a: Option<u32>, b: Option<u32>) -> Option<u32> {
-        a.into_iter().chain(b).min()
-    }
-    fn mul(edge: Option<u32>, child: Option<u32>) -> Option<u32> {
-        Some(edge? + child?)
-    }
-    fn edge(_: Ppb) -> Option<u32> {
-        Some(1)
-    }
-    fn star(_: Option<u32>) -> Option<u32> {
-        Some(0)
-    }
-}
-
-#[test]
-fn any_question_that_goes_down_the_graph_goes_round_a_ring() {
-    let half = ONE / 2;
-    let graph = Graph::build(world(&[
-        (10, &[(11, half)]),
-        (11, &[(12, half), (3, 0)]),
-        (12, &[(10, half), (2, half)]),
-        (13, &[(11, half), (1, half)]),
-    ]))
-    .unwrap();
-    let holds_200 = graph.propagate::<Reaches>(|issuer| issuer == IssuerId(200));
-    assert!((10..14).all(|i| holds_200[&inst(i)]));
-    let holds_100 = graph.propagate::<Reaches>(|issuer| issuer == IssuerId(100));
-    let holding: Vec<u32> = holds_100
-        .iter()
-        .filter(|(_, yes)| **yes)
-        .map(|(i, _)| i.0)
-        .collect();
-    assert_eq!(holding, [1, 13]);
-    let steps = graph.propagate::<Steps>(|issuer| (issuer == IssuerId(200)).then_some(0));
-    let steps = [10, 11, 12, 13, 3].map(|i| steps[&inst(i)]);
-    assert_eq!(steps, [Some(3), Some(2), Some(1), Some(3), None]);
 }
 
 /// Funds 8 to 14 over the shares 0 to 7 of five issuers, holding anything.
@@ -403,10 +357,6 @@ proptest! {
                     prop_assert_eq!(graph.leaves(*id), as_in.leaves(*id));
                     prop_assert_eq!(graph.dependents(&[*id]), as_in.dependents(&[*id]));
                 }
-                prop_assert_eq!(
-                    graph.propagate::<Steps>(|i| (i == IssuerId(2)).then_some(0)),
-                    as_in.propagate::<Steps>(|i| (i == IssuerId(2)).then_some(0))
-                );
                 Ok(())
             };
             match (again, fresh) {

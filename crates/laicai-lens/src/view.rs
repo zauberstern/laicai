@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_core::{CellId, Digest, InstrumentId, IssuerId, Ppb};
 
-use crate::graph::Graph;
+use crate::graph::{Graph, Sparse};
 
 /// Exposure to one issuer in minor units times parts per billion.
 pub type Scaled = i128;
@@ -218,17 +218,13 @@ impl Exposures {
                     }
                 }
                 self.move_holdings(change);
-                for cell in dirty {
-                    self.rebuild_cell(cell, new_graph);
-                }
+                self.rebuild(dirty, new_graph);
             }
             Strategy::Full(_) => {
                 self.move_holdings(change);
                 self.by_cell.clear();
                 let cells: Vec<CellId> = self.holdings.keys().copied().collect();
-                for cell in cells {
-                    self.rebuild_cell(cell, new_graph);
-                }
+                self.rebuild(cells, new_graph);
             }
         }
         self.definition = Some(change.definition);
@@ -282,12 +278,16 @@ impl Exposures {
         }
     }
 
-    fn rebuild_cell(&mut self, cell: CellId, graph: &Graph) {
-        let exp = compute_cell(self.holdings.get(&cell), graph);
-        if exp.is_empty() {
+    fn rebuild(&mut self, cells: impl IntoIterator<Item = CellId>, graph: &Graph) {
+        let mut scratch = Sparse::new(graph);
+        for cell in cells {
             self.by_cell.remove(&cell);
-        } else {
-            self.by_cell.insert(cell, exp);
+            let held = self.holdings.get(&cell).into_iter().flatten();
+            let held: Vec<_> = held.map(|(id, value)| (*id, *value)).collect();
+            let reached: BTreeMap<_, _> = graph.exposure(&held, &mut scratch).collect();
+            if !reached.is_empty() {
+                self.by_cell.insert(cell, reached);
+            }
         }
     }
 
@@ -359,8 +359,9 @@ impl Exposures {
 /// this crate overflows, and the gateway refuses anything larger.
 pub const MAX_HOLDING: i128 = 1 << 80;
 
-/// Exposure of one set of holdings, from scratch: the oracle the
-/// incremental paths are tested against.
+/// Exposure as its definition says it, one leaf at a time. The program
+/// answers with [`Graph::look_through`]; this is what the tests and the
+/// simulator hold that to.
 pub fn compute_cell(
     holdings: Option<&BTreeMap<InstrumentId, i128>>,
     graph: &Graph,

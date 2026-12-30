@@ -162,17 +162,6 @@ impl Progress {
             .collect();
         enough(members, &have)
     }
-
-    /// The longest copy that enough machines hold. A copy is a state the
-    /// first machine was in, so of two one holds all the other does.
-    #[must_use]
-    pub fn agreed(&self, members: &Members, enough: Agreement) -> Held {
-        let mut said: Vec<Held> = self.held.values().copied().collect();
-        said.sort_unstable_by(|a, b| b.cmp(a));
-        said.into_iter()
-            .find(|held| self.agreed_on(members, enough, *held))
-            .unwrap_or_default()
-    }
 }
 
 #[cfg(test)]
@@ -180,8 +169,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        Agreement, FIRST, Member, Members, Progress, everyone, majority, may_take_over, named,
-        own_group,
+        Agreement, FIRST, Held, Member, Members, Progress, everyone, majority, may_take_over,
+        named, own_group,
     };
 
     /// Three machines here and two in another city.
@@ -191,6 +180,16 @@ mod tests {
 
     fn set(of: &[Member]) -> BTreeSet<Member> {
         of.iter().copied().collect()
+    }
+
+    /// The longest copy that enough machines hold. A copy is a state the
+    /// first machine was in, so of two one holds all the other does.
+    fn agreed(progress: &Progress, members: &Members, enough: Agreement) -> Held {
+        let mut said: Vec<Held> = progress.held.values().copied().collect();
+        said.sort_unstable_by(|a, b| b.cmp(a));
+        said.into_iter()
+            .find(|held| progress.agreed_on(members, enough, *held))
+            .unwrap_or_default()
     }
 
     #[test]
@@ -224,14 +223,14 @@ mod tests {
         let three = Members::new((0..3).map(|m| (m, String::new())));
         let mut progress = Progress::new();
         progress.note(0, (900, 500));
-        assert_eq!(progress.agreed(&three, majority), (0, 0));
+        assert_eq!(agreed(&progress, &three, majority), (0, 0));
         progress.note(1, (700, 400));
-        assert_eq!(progress.agreed(&three, majority), (700, 400));
-        assert_eq!(progress.agreed(&three, everyone), (0, 0));
+        assert_eq!(agreed(&progress, &three, majority), (700, 400));
+        assert_eq!(agreed(&progress, &three, everyone), (0, 0));
         // A flush can add to the log alone.
         progress.note(2, (700, 450));
-        assert_eq!(progress.agreed(&three, majority), (700, 450));
-        assert_eq!(progress.agreed(&three, everyone), (700, 400));
+        assert_eq!(agreed(&progress, &three, majority), (700, 450));
+        assert_eq!(agreed(&progress, &three, everyone), (700, 400));
         // Old word does not take anything back.
         progress.note(2, (10, 10));
         assert_eq!(progress.of(2), (700, 450));
@@ -239,7 +238,7 @@ mod tests {
         assert!(progress.agreed_on(&three, majority, (700, 450)));
         assert!(!progress.agreed_on(&three, majority, (900, 450)));
         progress.forget(2);
-        assert_eq!(progress.agreed(&three, majority), (700, 400));
+        assert_eq!(agreed(&progress, &three, majority), (700, 400));
     }
 
     /// Every set of machines out of five.
@@ -277,7 +276,7 @@ mod tests {
                     let flushes = (dice >> 40) % 9;
                     progress.note(member, (flushes / 2 * 100, flushes * 30));
                 }
-                let agreed = progress.agreed(&all, enough);
+                let agreed = agreed(&progress, &all, enough);
                 assert!(progress.agreed_on(&all, enough, agreed));
                 for reached in sets().filter(|r| may_take_over(&all, enough, r)) {
                     let longest = reached

@@ -16,12 +16,10 @@ use laicai_core::{Digest, Domain, InstrumentId, IssuerId, Ppb};
 
 mod flatten;
 mod order;
-mod semiring;
 
 use flatten::{Flatten, SHARED, beside};
 pub(crate) use flatten::{Leaves, Sums, small};
 use order::{Edges, Order, Part, Place};
-pub use semiring::{Reaches, Semiring};
 
 /// What an instrument is, as far as look-through cares.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,9 +92,12 @@ pub struct Sparse {
 impl Sparse {
     /// Space for portfolios over `graph`.
     pub fn new(graph: &Graph) -> Sparse {
-        let mut scratch = Sparse::default();
-        scratch.clear(graph.slots.len());
-        scratch
+        // Asked for as zeros, pages that are not touched cost nothing.
+        Sparse {
+            acc: vec![0; graph.slots.len()],
+            written: vec![false; graph.slots.len()],
+            touched: Vec::new(),
+        }
     }
 
     /// Forgets the last portfolio, at the cost of the slots it touched.
@@ -419,8 +420,8 @@ impl Graph {
         }
     }
 
-    /// An instrument's leaves as the batch kernel wants them: issuer slots
-    /// and weights. `None` if the graph does not know the instrument.
+    /// An instrument's leaves, by issuer slot, with their weights.
+    /// `None` if the graph does not know the instrument.
     pub(crate) fn row(&self, id: InstrumentId) -> Option<(&[u32], &[i64])> {
         self.index.get(&id).map(|i| self.row_at(*i))
     }
@@ -434,47 +435,14 @@ impl Graph {
         (&self.flat_slots[lo..hi], &self.flat_weights[lo..hi])
     }
 
-    /// Issuers in slot order; `accumulate` writes exposure to `slots()[k]`
-    /// into `acc[k]`.
+    /// Every issuer the graph reaches, in order.
     pub fn slots(&self) -> &[IssuerId] {
         &self.slots
     }
 
-    /// The hot loop: adds `value × weight` for every leaf of every holding
-    /// into an accumulator indexed by issuer slot. Returns the total value of
-    /// instruments the graph does not know, for the caller to book as
-    /// unmapped.
-    ///
-    /// # Panics
-    ///
-    /// If `acc` is shorter than `slots()`.
-    pub fn accumulate(&self, holdings: &[(InstrumentId, i128)], acc: &mut [i128]) -> i128 {
-        assert!(
-            acc.len() >= self.slots.len(),
-            "accumulator smaller than issuer slots"
-        );
-        let mut unknown = 0;
-        for (inst, value) in holdings {
-            let Some(&i) = self.index.get(inst) else {
-                unknown += value;
-                continue;
-            };
-            let lo = self.flat_offsets[i as usize] as usize;
-            let hi = self.flat_offsets[i as usize + 1] as usize;
-            for (slot, w) in self.flat_slots[lo..hi]
-                .iter()
-                .zip(&self.flat_weights[lo..hi])
-            {
-                acc[*slot as usize] += value * i128::from(*w);
-            }
-        }
-        unknown
-    }
-
     /// One portfolio's exposure by issuer, in the order first reached,
-    /// touching only those issuers. In a graph of a whole market, reading an
-    /// accumulator as wide as [`Graph::accumulate`]'s costs more than the
-    /// arithmetic. Unknown instruments come back under
+    /// touching only those issuers: in a graph of a whole market, reading a
+    /// total for each of them costs more than the arithmetic. Unknown instruments come back under
     /// [`IssuerId::UNMAPPED`].
     pub fn exposure<'a>(
         &'a self,
@@ -507,6 +475,16 @@ impl Graph {
             .map(|slot| (self.slots[*slot as usize], acc[*slot as usize]))
             .chain(beside)
             .filter(|(_, scaled)| *scaled != 0)
+    }
+
+    /// One portfolio's exposure by issuer, as a map. For more than a few
+    /// portfolios in a row, [`Graph::exposure`] keeps its working space.
+    pub fn look_through(
+        &self,
+        holdings: &BTreeMap<InstrumentId, i128>,
+    ) -> BTreeMap<IssuerId, i128> {
+        let holdings: Vec<_> = holdings.iter().map(|(id, value)| (*id, *value)).collect();
+        self.exposure(&holdings, &mut Sparse::new(self)).collect()
     }
 
     /// Number of instruments.
@@ -590,80 +568,6 @@ impl Graph {
             })
             .map(|(named, _)| named)
             .collect()
-    }
-
-    /// Propagates a value up the graph through any semiring: a leaf gets
-    /// `leaf(issuer)`, a fund the sum over its constituents of `edge(weight)
-    /// ⊗ child`. For questions such as "does this fund contain an excluded
-    /// issuer at any depth?". A ring is an equation, solved by
-    /// [`Semiring::star`].
-    pub fn propagate<S: Semiring>(
-        &self,
-        leaf: impl Fn(IssuerId) -> S::T,
-    ) -> BTreeMap<InstrumentId, S::T> {
-        let mut values: BTreeMap<InstrumentId, S::T> = self
-            .nodes
-            .iter()
-            .filter_map(|(id, node)| match node {
-                Node::Leaf(issuer) => Some((*id, leaf(*issuer))),
-                Node::Fund(_) => None,
-            })
-            .collect();
-        let id = |fund: u32| self.ids[self.funds[fund as usize] as usize];
-        for fund in &self.order {
-            if values.contains_key(&id(*fund)) {
-                continue;
-            }
-            let ring = self.rings.iter().find(|ring| ring.contains(fund));
-            let together = ring.map_or(std::slice::from_ref(fund), Vec::as_slice);
-            let together: Vec<InstrumentId> = together.iter().map(|f| id(*f)).collect();
-            let solved = self.solve::<S>(&together, &values);
-            values.extend(together.into_iter().zip(solved));
-        }
-        values
-    }
-
-    /// The values of funds that may hold each other, given those of all
-    /// else they hold (Gauss and Jordan's elimination, with `star` where
-    /// they divide).
-    fn solve<S: Semiring>(
-        &self,
-        funds: &[InstrumentId],
-        values: &BTreeMap<InstrumentId, S::T>,
-    ) -> Vec<S::T> {
-        let n = funds.len();
-        let mut inside = vec![S::zero(); n * n];
-        let mut value = vec![S::zero(); n];
-        for (i, fund) in funds.iter().enumerate() {
-            let Node::Fund(parts) = &self.nodes[fund] else {
-                unreachable!("only funds hold anything")
-            };
-            for (child, w) in parts.iter().filter(|(_, w)| w.0 != 0) {
-                if let Some(known) = values.get(child) {
-                    let through = S::mul(S::edge(*w), known.clone());
-                    value[i] = S::add(value[i].clone(), through);
-                } else {
-                    let j = funds.binary_search(child).expect("of the ring");
-                    inside[i * n + j] = S::add(inside[i * n + j].clone(), S::edge(*w));
-                }
-            }
-        }
-        for k in 0..n {
-            let round = S::star(std::mem::replace(&mut inside[k * n + k], S::zero()));
-            for cell in &mut inside[k * n..(k + 1) * n] {
-                *cell = S::mul(round.clone(), cell.clone());
-            }
-            value[k] = S::mul(round, value[k].clone());
-            for i in (0..n).filter(|i| *i != k) {
-                let to = std::mem::replace(&mut inside[i * n + k], S::zero());
-                for j in 0..n {
-                    let through = S::mul(to.clone(), inside[k * n + j].clone());
-                    inside[i * n + j] = S::add(inside[i * n + j].clone(), through);
-                }
-                value[i] = S::add(value[i].clone(), S::mul(to, value[k].clone()));
-            }
-        }
-        value
     }
 }
 
