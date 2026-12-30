@@ -275,7 +275,7 @@ const FIRST_OF_TWO: &str = "first_of_two";
 
 /// What a person hears who approves a payment that completes something, or
 /// may, and does not say that they looked.
-const LOOK_FIRST: &str = "not allowed: look at `completes` in the list of what waits, which is what this payment would complete among the client's own as they are now, then approve it as reviewed";
+const LOOK_FIRST: &str = "not allowed: look at `completes` in the list of what waits, which is what this payment would complete or repeat among the client's own as they are now, then approve it as reviewed";
 
 /// A reservation, and what its reviewer is shown.
 struct Waiting {

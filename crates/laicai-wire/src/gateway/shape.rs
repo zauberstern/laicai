@@ -17,7 +17,11 @@
 //! time a person looks at the proposal, and nothing is logged where an
 //! agent's receipt could show it.
 //!
-//! It is laid out twice: as the book was when the proposal was reserved,
+//! A payment may also be one that was made already: a reminder of a call
+//! reads like another call. So the reviewer is shown what went to the same
+//! payee in the same amount, too, and what waits to.
+//!
+//! The graph is laid out twice: as the book was when the proposal was reserved,
 //! which nothing booked later can change, and as it is now, together with
 //! the client's other calls that wait. Two halves of a shape may have been
 //! proposed before either was approved.
@@ -275,11 +279,23 @@ impl Gateway {
         let asked = asked.into_iter().flatten().filter_map(Value::as_str);
         let asked: BTreeSet<String> = asked.map(plain).collect();
         let watched = watch::look(&list, &mut past.cash, (&payees, &asked), money);
-        let anything = !shapes.is_empty() || !whole || watched.is_some();
+        let again = past.paid_before(proposal.id, &payees, money, &proposal.reading);
+        let anything = !shapes.is_empty() || !whole || watched.is_some() || !again.is_empty();
         let completes = anything.then(|| {
             let mut found = json!({ "shapes": shapes, "all_payments_read": whole });
             if let Some(watched) = watched {
                 found["watched"] = watched;
+            }
+            if !again.is_empty() {
+                let more = again.len().saturating_sub(LISTED);
+                let listed = again[more..].iter().map(|p| self.row(cell, p));
+                found["paid_before"] = json!({
+                    "says": "the same amount went to the same payee, or waits to, within 30 days of this",
+                    "payments": listed.collect::<Vec<_>>(),
+                });
+                if more > 0 {
+                    found["paid_before"]["and_earlier_ones"] = json!(more);
+                }
             }
             found
         });
@@ -498,23 +514,27 @@ impl Gateway {
             .into_iter()
             .skip(more)
             .filter_map(|n| past.payments.get(usize::try_from(n).ok()?))
-            .map(|p| {
-                let mut row = json!({
-                    "date": date(p.date), "amount": amount(p.amount),
-                    "currency": p.amount.currency().code(),
-                    "from": self.named(cell, &p.from, p), "to": self.named(cell, &p.to, p),
-                });
-                if p.waits.is_some() {
-                    row["waits_too"] = json!(true);
-                }
-                row
-            })
+            .map(|p| self.row(cell, p))
             .collect();
         let mut shown = json!({ "shape": name, "says": says, "payments": payments });
         if more > 0 {
             shown["and_earlier_ones"] = json!(more);
         }
         shown
+    }
+
+    /// A payment as a reviewer reads it.
+    fn row(&self, cell: CellId, payment: &Booked) -> Value {
+        let mut row = json!({
+            "date": date(payment.date), "amount": amount(payment.amount),
+            "currency": payment.amount.currency().code(),
+            "from": self.named(cell, &payment.from, payment),
+            "to": self.named(cell, &payment.to, payment),
+        });
+        if payment.waits.is_some() {
+            row["waits_too"] = json!(true);
+        }
+        row
     }
 
     /// One end of a payment, in the statement's own words where it is
@@ -534,6 +554,34 @@ impl Gateway {
             End::Account(number) => payment.said.as_ref().unwrap_or(number).clone(),
             End::Unnamed => "fees".to_owned(),
         }
+    }
+}
+
+impl Past {
+    /// What went to one of `payees` already, or waits to, and may be the
+    /// payment that `reading` asks for: the same amount, not more than
+    /// [`DAYS`] days before or after it. A reminder of a call that was paid
+    /// looks like another call. Fees have no payee and are left out: the
+    /// same fee every month is what a fee is.
+    fn paid_before(
+        &self,
+        id: u64,
+        payees: &BTreeSet<End>,
+        money: Money,
+        reading: &Event,
+    ) -> Vec<&Booked> {
+        let Event::CapitalCall { effective, .. } = reading else {
+            return Vec::new();
+        };
+        let day = days(*effective);
+        let mut found: Vec<&Booked> = (self.payments.iter())
+            .filter(|p| matches!(p.from, End::Client(_)) && payees.contains(&p.to))
+            .filter(|p| p.amount == money && p.waits != Some(id))
+            .filter(|p| days(p.date).abs_diff(day) <= DAYS)
+            .collect();
+        // A line that names several accounts was one payment.
+        found.dedup_by_key(|p| p.line);
+        found
     }
 }
 

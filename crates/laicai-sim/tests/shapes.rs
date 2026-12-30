@@ -1530,3 +1530,74 @@ fn a_long_past_and_a_long_queue_are_looked_through_once() {
     // By a debug build on a busy machine; a trace for each would be minutes.
     assert!(took.as_secs() < 30, "{took:?}");
 }
+
+#[test]
+fn a_reviewer_sees_that_the_same_amount_went_to_the_same_payee_before() {
+    // The notice is of 9000, to be paid by 15 May, and this may be a
+    // reminder of what was paid already. The others are of another amount,
+    // to somebody else, or came in.
+    let lines = json!([
+        paid("2026-04-20", 1, "9000.00", ON_FILE),
+        paid("2026-04-21", 1, "8999.99", ON_FILE),
+        paid("2026-04-22", 1, "9000.00", "Kunde B"),
+        received("2026-04-23", 2, "9000.00", ON_FILE),
+    ]);
+    let mut run = Run::with(&lines, ON_FILE);
+    let told = run.propose(1, 2);
+    assert!(!told.to_string().contains("paid_before"), "{told}");
+    let before = json!([{
+        "date": "2026-04-20", "amount": "9000.00", "currency": "EUR",
+        "from": "Familie Adler at Nordsee Privatbank", "to": "Kiefernweg Buyout Fonds III",
+    }]);
+    let shown = run.completes();
+    assert_eq!(shown["paid_before"]["payments"], before);
+    assert_eq!(shown["shapes"], json!([]));
+
+    // It is there after a restart, has to be looked at before the payment
+    // is approved, and is on the record.
+    let mut run = run.restart();
+    let refused = run.gateway.decide(1, &ben(), true, true).unwrap_err();
+    assert!(refused.0.contains("look at"), "{}", refused.0);
+    assert_eq!(run.completes()["paid_before"]["payments"], before);
+    run.gateway.decide(1, &ben(), true, true).unwrap();
+    let written = String::from_utf8_lossy(run.gateway.archive()).into_owned();
+    assert!(written.contains("paid_before"));
+
+    // What was approved counts like what a statement has.
+    run.propose(2, 2);
+    let mut run = run.restart();
+    let payments = run.completes()["paid_before"]["payments"].clone();
+    let dates = payments.as_array().unwrap().iter().map(|p| &p["date"]);
+    assert_eq!(
+        dates.collect::<Vec<_>>(),
+        ["2026-04-20", "2026-05-15"],
+        "{payments}"
+    );
+}
+
+#[test]
+fn one_call_proposed_twice_is_shown_beside_each_of_the_two() {
+    let mut run = Run::with(&json!([]), ON_FILE);
+    run.propose(1, 1);
+    assert_eq!(run.completes(), Value::Null);
+    run.propose(2, 2);
+    for shown in run.gateway.show(ADLER, "ben") {
+        let payments = &shown["completes"]["paid_before"]["payments"];
+        assert_eq!(payments.as_array().map(Vec::len), Some(1), "{shown}");
+        assert_eq!(payments[0]["waits_too"], true);
+    }
+}
+
+#[test]
+fn a_payment_is_not_the_same_a_month_later_and_a_fee_never_is() {
+    // The call is to be paid on 15 May: 30 days before is 15 April.
+    for (day, seen) in [("2026-04-15", true), ("2026-04-14", false)] {
+        let mut run = Run::with(&json!([paid(day, 1, "9000.00", ON_FILE)]), ON_FILE);
+        run.propose(1, 1);
+        assert_eq!(run.completes()["paid_before"].is_object(), seen, "{day}");
+    }
+    let mut run = Run::with(&json!([]), ON_FILE);
+    run.propose_fee(1, 1, "50.00");
+    run.propose_fee(2, 1, "50.00");
+    assert_eq!(run.completes(), Value::Null);
+}
