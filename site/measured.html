@@ -103,7 +103,7 @@
 <section class="lost">
   <div class="narrow">
     <h2>Where the market loses</h2>
-    <p>On futures. exchange-core 0.6.0 with its new pipeline settles them 1.8 times as fast, and Kalshi's order books and Hyperliquid's perpetuals 1.6 times. laicai gives an instrument to one thread, and there one or a few instruments make the day.</p>
+    <p>Where a few instruments make the day. exchange-core 0.6.0 with its new pipeline settles Kalshi's order books and Hyperliquid's perpetuals 1.6 times as fast. On futures it was 1.8 times. Since laicai matches on one thread and books on another <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/market.md#futures-raced-again">it is 1.1 times</a>.</p>
     <p>On one thread. exchange-core 0.5.3 is a pipeline over several, whatever you ask of it, and laicai with a single thread does between 58% and 94% of its work over the six records. It takes four threads on the same four cores to be ahead.</p>
     <p>It also needs more memory on a large day, because it keeps the whole history where exchange-core keeps balances: 4.0 GiB for a day of 10.7 million orders, against 1.9 to 4.3 from round to round, or 1.7 when exchange-core is configured for latency (from an earlier race of that day). And a Java engine starts cold, which flatters laicai on small days. On the days of 100,000 orders or more alone, the lead over the six is 1.5 to 2.0 times.</p>
     <p>In these races nobody writes to a disk. The <code>laicai market</code> command does, after every order, and then the disk sets the pace. And each market is a book of its own, so a trader's cash in one is not their cash in another, where exchange-core holds one balance across all of them.</p>

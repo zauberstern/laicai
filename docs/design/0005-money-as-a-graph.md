@@ -188,6 +188,5 @@ to plan it and a walk to do it.
 The measurements: [BENCHMARKS](../benchmarks/payments.md#following-money), and
 [the race](../benchmarks/market.md#seventy-five-sessions-nobody-had-raced).
 
-**What comes next** is that gap on futures. Nearly all of the time of an order there
-goes to the ledger, on the one thread that has the instrument. Matching on one
-thread and booking on another is the change to try.
+**What came next** was that gap on futures, and it is
+[nearly closed](../decisions/0062-the-matcher-runs-ahead-of-the-ledger.md).

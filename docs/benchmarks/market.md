@@ -4,6 +4,34 @@ An order book, and a market that settles in the ledger, on orders of real
 venues.
 [All races at a glance](../BENCHMARKS.md), with the machines and the method.
 
+## Futures, raced again
+
+In the race [below](#seventy-five-sessions-nobody-had-raced) `exchange-core` 0.6.0
+settled futures 1.8 times as fast as laicai. Since then laicai
+[matches on one thread and books on another](../decisions/0062-the-matcher-runs-ahead-of-the-ledger.md),
+and the ledger waits less for memory. The same ten sessions, 44.1 million
+orders, by the same rules: three rounds in turn, the first thrown away, the
+median, and all added up. Every engine gave the same trades. The table says how many
+times as long `exchange-core` took, with a 95% interval.
+
+| `exchange-core` 0.6.0 | laicai with 16,384 orders in hand | won | before | with 65,536 in hand | won |
+|---|---:|---:|---:|---:|---:|
+| new pipeline, for latency | **0.90** (0.82 to 0.99) | 4 of 10 | 0.56 | 1.06 (0.95 to 1.18) | 7 of 10 |
+| new pipeline, default | 1.25 (1.09 to 1.46) | 9 of 10 | 0.61 | 1.48 (1.26 to 1.77) | 10 of 10 |
+| as it comes | 1.36 (1.26 to 1.50) | 10 of 10 | 0.89 | 1.61 (1.47 to 1.76) | 10 of 10 |
+| for latency | 1.70 (1.45 to 1.96) | 10 of 10 | 1.17 | 2.00 (1.69 to 2.38) | 10 of 10 |
+
+So laicai still loses to the fastest set-up by a tenth when both hold about as
+many orders. With 65,536 it is a tie, and the first order of a round waits longer.
+
+**What to know.** The machine is shared, and that day `exchange-core` took 13% to
+59% longer than in the first race, whichever way it was set up. So part of the
+change may be the day's. laicai before and after, on one
+machine in turns, is in the [decision](../decisions/0062-the-matcher-runs-ahead-of-the-ledger.md):
+half the time an order. We chose what to improve by looking at three of these ten
+sessions. The other records were not raced again.
+The rows: [`bench/race-market-futures.jsonl`](../bench/race-market-futures.jsonl).
+
 ## Seventy-five sessions nobody had raced
 
 ![The order book against the fastest of seven others, and the settled market against exchange-core 0.6.0](../bench/race-market-fresh.svg)

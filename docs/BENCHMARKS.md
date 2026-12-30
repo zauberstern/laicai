@@ -9,7 +9,7 @@ lost.
 |---|---|---|---|
 | [Post real payments, each batch on the disk](benchmarks/ledger.md) | TigerBeetle, PostgreSQL, SQLite | 4.6 times as fast as the next of the servers | SQLite reads a few balances sooner after a crash |
 | [Match orders](benchmarks/market.md) | CppTrader and six more order books | 1.6 times as fast as the next, ahead on 75 of 75 sessions | |
-| [Match orders and settle every trade](benchmarks/market.md) | `exchange-core` 0.6.0 | level overall with its experimental pipeline (0.9 times) | futures: 0.6 times |
+| [Match orders and settle every trade](benchmarks/market.md) | `exchange-core` 0.6.0 | level overall with its experimental pipeline (0.9 times) | Kalshi's order books: 0.6 times; [futures: 0.9](benchmarks/market.md#futures-raced-again) |
 | [See through a client's funds](benchmarks/funds.md) | SQLite, DuckDB, PostgreSQL | 4.9 times as fast as the next | |
 | [See through every fund at once](benchmarks/funds.md#funds-that-hold-each-other) | SciPy, DuckDB | 1.3 times as fast as the next | on one core SciPy is 6% sooner |
 | [Cancel debts around loops](benchmarks/clearing.md) | OR-tools, LEMON | 2.1 to 8.5 times as fast as the next | small graphs already cut to their loops |

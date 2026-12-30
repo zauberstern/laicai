@@ -54,6 +54,17 @@ Eleven books on graphs, payments and speed were held against laicai.
   As it comes, laicai is 1.5 times as fast.
   [All of it](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced).
 
+**Two threads for one instrument**
+
+- A ledger files an id that comes in turn without hashing it, which takes about a
+  quarter off the time of an order on futures, and less elsewhere.
+- In a program, `tandem` and `floor::piles` match one instrument on one thread and
+  book it on another ([0062](docs/decisions/0062-the-matcher-runs-ahead-of-the-ledger.md)).
+  With both, an order on futures takes half the time, and `exchange-core`'s new
+  pipeline is 1.1 times as fast there and not 1.8.
+  `laicai market` waits for the disk and does not use the second thread.
+- `Books::book` takes `&mut self`.
+
 **Less of it**
 
 Then fifteen books on keeping code healthy were held against laicai.

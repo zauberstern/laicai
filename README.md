@@ -241,10 +241,10 @@ beforehand held, and four other programs come to the same account.
 </p>
 
 <a name="where-others-are-faster"></a>
-**Where others are faster.** On futures the new pipeline of `exchange-core`
-settles 1.8 times as fast, and 1.6 times on Kalshi's order books and
-Hyperliquid's perpetuals: laicai gives an instrument to one thread, and there
-one or a few make the day. In a payment house of ten accounts unjam and
+**Where others are faster.** The new pipeline of `exchange-core` settles
+1.6 times as fast on Kalshi's order books and Hyperliquid's perpetuals, where a
+few instruments make the day. On futures it was 1.8 times and is
+[1.1 now](docs/benchmarks/market.md#futures-raced-again). In a payment house of ten accounts unjam and
 tidelock were about twice as fast or more. After a crash SQLite reads a few
 thousand balances in 8 milliseconds, where laicai first brings back all 2.2
 million in 0.28 seconds. On one core SciPy is through all funds 6% sooner. And

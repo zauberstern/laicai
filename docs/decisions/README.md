@@ -66,5 +66,6 @@ superseded by a new page, never edited into agreeing with the present.
 | [0059](0059-one-flow-answers-with-its-proof.md) | One flow answers what came from where, what is which and who pays what, with its proof |
 | [0060](0060-the-best-price-is-kept-at-hand.md) | The best price is kept at hand, and an order without a ledger is matched in one walk |
 | [0061](0061-one-look-through-and-a-plain-one-to-judge-it.md) | One look-through, and a plain one to judge it |
+| [0062](0062-the-matcher-runs-ahead-of-the-ledger.md) | The matcher runs ahead of the ledger, with what is certain |
 
 Numbers 0024 to 0029 were never used.

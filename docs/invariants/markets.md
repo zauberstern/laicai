@@ -150,13 +150,23 @@ given in the sequence of the lines. A line that cannot be read stops
 every instrument there. If a journal fails the run ends with that round:
 the other instruments' orders in it have happened and are answered, and
 the failed one's say they were not. Two venues for one instrument are not
-opened together.
+opened together. In a program one instrument may have two threads, one that matches
+and one that books, and leaves the same. Only what the ledger is certain to
+take goes ahead of it, and if it refuses that, the market stops before anybody
+is answered.
 
-<details><summary>8 tests</summary>
+<details><summary>15 tests</summary>
 
 `market`: `every_desk_does_its_own_asks_in_their_sequence_whoever_works`,
 `a_market_on_a_floor_is_the_market_it_is_alone`,
-`a_desk_that_panics_is_not_passed_over` ·
+`a_desk_that_panics_is_not_passed_over`,
+`a_desk_with_more_than_its_share_has_a_second_thread_and_no_other_does`,
+`two_threads_leave_the_market_that_one_does`,
+`orders_that_are_covered_are_all_booked_on_the_other_thread`,
+`an_order_that_may_not_be_covered_is_judged_before_the_next`,
+`a_key_used_in_an_earlier_round_is_taken`,
+`totals_that_grow_too_large_are_refused_as_they_are_on_one_thread`,
+`a_ledger_that_refuses_what_was_certain_stops_the_market` ·
 `laicai`:
 `several_instruments_on_any_number_of_threads_are_each_the_market_they_are_alone`,
 `an_order_is_answered_without_waiting_for_the_next`,
