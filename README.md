@@ -64,7 +64,10 @@ cargo install --path crates/laicai
 
 New in 0.3.0: a payment house, a claim checker that lets a letter round, and a
 server that a crowd cannot hold up. [The notes](CHANGELOG.md) tell it as five
-short stories.
+short stories. On `main` since: laicai follows money through other people's
+accounts, pairs a bank's statement with a book, plans which account pays which
+bill, and warns whoever approves of a payment that was [made
+already](docs/RUNNING.md#the-review-queue).
 
 What the demo shows:
 
@@ -134,7 +137,7 @@ are in the repository, and improvements to any of the engines are welcome.
 
 ## Components
 
-Nine parts, each a crate, a command or an extension, over one set of books.
+Ten parts, each a crate, a command or an extension, over one set of books.
 
 | | | |
 |---|---|---|
@@ -142,10 +145,11 @@ Nine parts, each a crate, a command or an extension, over one set of books.
 | **An agent gateway** | Fifteen MCP tools, signed capabilities, a policy a compliance officer can read, people who approve, and a signed receipt for every answer. A crowd at the door slows only itself. | [`laicai-wire`](crates/laicai-wire) |
 | **Look-through** | What a client owns inside their funds' funds, exactly, also where funds own each other. | [`laicai-lens`](crates/laicai-lens) |
 | **An exchange** | An order book whose waiting orders are reservations in the ledger. No second record, nothing to reconcile after a crash. | [`laicai-market`](crates/laicai-market) |
-| **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. | [`laicai net`](docs/RUNNING.md#debts-that-run-in-loops) |
+| **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. Then says how few payments settle the rest, and who falls if one party fails. | [`laicai net`](docs/RUNNING.md#debts-that-run-in-loops) |
 | **A payment house** | A payment is final at once or waits in the ledger, and what waits is let go together, as much as can be, with a proof. | [`laicai pay`](docs/RUNNING.md#a-payment-day) |
 | **A notary** | A log an auditor can check years later with one public key, and none of our software running. | [`laicai-seal`](crates/laicai-seal) |
-| **A payment watch** | Loops, fan-outs and gatherings, shown to the person who approves and never to the agent. | [`laicai shapes`](docs/BENCHMARKS.md#shapes-in-payments-beside-ibms) |
+| **A payment watch** | Loops, fan-outs and gatherings, a payment made twice, money from an account you watch: shown to the person who approves and never to the agent. | [`laicai shapes`](docs/BENCHMARKS.md#shapes-in-payments-beside-ibms), [`trace`](docs/RUNNING.md#following-money) |
+| **A back office** | Which line of the statement is which of the book, and which account pays which bill for the least. It says what it is sure of, and why if it cannot be done. | [`laicai pair`](docs/RUNNING.md#a-statement-against-a-book-of-your-own), [`fund`](docs/RUNNING.md#which-account-pays-which-bill) |
 | **A training ground** | Agents that learn to trade on recorded days, in the real order book, from Python. | [`extensions/gym`](extensions/gym) |
 
 One binary, no database, no cloud. Apache 2.0.
@@ -170,7 +174,7 @@ One binary, no database, no cloud. Apache 2.0.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-There are 164 of these, numbered, each with the tests that hold it, in
+There are 177 of these, numbered, each with the tests that hold it, in
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
 
 ## How it is verified
@@ -292,6 +296,18 @@ signature](docs/BENCHMARKS.md#many-agents-one-server): 256 connections get
 13,228 answers a second on four cores they share with the server. An agent
 with 500 connections slows itself. Another beside it has its answer in 1.7
 milliseconds, where it once waited 306 ([how](docs/BENCHMARKS.md#a-crowd-at-the-door)).
+
+**Where did this money come from?** An account that received money from a
+swindler had other money too. `laicai trace` gives the least and the most that
+can have been passed on, with a proof of both, and what follows by the courts'
+rule of first in, first out. Among the 463,957 stablecoin payments of a day, a question
+takes a third of a second ([how](docs/BENCHMARKS.md#following-money)).
+
+**Which line is which?** Four rents of the same amount on one statement: taking
+the nearest line first starts a chain of wrong pairs. `laicai pair` weighs all lines
+together. In a hundred invented months where the same few amounts keep coming it paired
+59% rightly, where the best simple rule managed 27%, and of the pairs it
+called sure 99.8% were ([how](docs/BENCHMARKS.md#pairing-a-statement-with-a-book)).
 
 **A window that closed.** Polymarket's quotes used to follow Binance late
 enough to be caught. `laicai lag` sent an order into 42 recorded days for

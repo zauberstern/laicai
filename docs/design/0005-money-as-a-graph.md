@@ -68,7 +68,7 @@ The last line is the one that hurt. See [below](#what-it-came-to).
 Six of the questions are one question: send so much through a network, each
 way with a limit and a price, as cheaply as possible. `laicai_lens::flow`
 answers it in whole numbers. What it returns is a flow and a level for every
-place, and `check` reads both in one pass and accepts nothing that is not the
+place, and `verify` reads both in one pass and accepts nothing that is not the
 best. So neither tracing, nor pairing, nor paying bills has to be believed.
 The clearing keeps its own solver, which is made for loops.
 

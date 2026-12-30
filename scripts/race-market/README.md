@@ -1,6 +1,6 @@
 # The market against other matching engines
 
-One day of real orders through laicai's market and through three other
+Real orders through laicai's market and through ten other
 engines, with every engine held to the same trades. The results and what
 they do and do not show are in `docs/BENCHMARKS.md`.
 
@@ -88,6 +88,36 @@ this replay's and not that day's. The orders, the cancellations and the
 traders are that day's. A fifth argument passes over rows, so a day is
 cut into sessions.
 
+## The orders of a futures exchange
+
+Four datasets on Hugging Face by ticksstart hold CME Globex market by order:
+every order added, changed, cancelled and filled, for the S&P (`es`,
+revision `b3340f386d78dd020bffefbfb78f0d18cba679d7`), micro Nasdaq (`mnq`,
+`9d28081629b7ff367388b58aecc20a803aa034f6`), gold (`gc`,
+`22e6545a2a1f2a5977f130b296bc4984921eef8a`) and micro gold (`mgc`,
+`f7a93f5f1b40ae047921cf94b6b257d19246285d`). Their page says "Free for research
+and learning. Do not resell or re-upload."
+
+    python3 -I cme.py mnq.parquet mnq.rows
+    cargo run --release --bin replay -- mnq.rows session.ops 5000000
+
+The exchange names nobody, so traders are invented.
+
+## Kalshi's order books, level by level
+
+KalshiEye (CC BY-NC 4.0) has every change to the size waiting at each price, for seven
+series on 25 October 2026. `kalshi_book.py` turns them into the rows that `flow`
+reads, so what is said of `flow` above holds: orders are rebuilt, and a
+size that shrinks at the best price is taken for a trade.
+
+## Days nobody had raced
+
+`hyperliquid-reservoir` at revision `07a48ec02af27c28c2927c880fed2dde40cf29c9`
+has later days, and Hyperliquid's outcome markets as `hip4_fills`, a file a
+month. There about one fill in a hundred has a price of zero, shares given
+away. An order has a price, so `fills.py` leaves those out, and as
+everywhere whatever is not one maker and one taker.
+
 ## The race
 
     python3 run.py day.ops --out results.jsonl --rounds 8
@@ -99,10 +129,32 @@ cut into sessions.
     python3 run.py days/*.ops --out wide.jsonl --rounds 5
     python3 across.py wide.jsonl
 
+The engines that are not Rust crates are fetched and built by
+`others/build.sh`, each at a fixed commit, with the few lines that feed it
+the file beside it:
+
+| | version | licence |
+|---|---|---|
+| [CppTrader](https://github.com/chronoxor/CppTrader) (C++) | `d9625c8` | MIT |
+| [Liquibook](https://github.com/enewhuis/liquibook) (C++) | `c2bc8e6` | its own, open |
+| [matchcore](https://crates.io/crates/matchcore) (Rust) | 0.4.1 | MIT or Apache 2.0 |
+| [CoralME](https://github.com/coralblocks/CoralME) (Java) | `dd838b3` | Apache 2.0 |
+| [orderbook](https://github.com/i25959341/orderbook) (Go) | `0d883ab` | MIT |
+
+CppTrader and Liquibook are built twice, as their makers build them and with
+`-march=native` and link-time optimisation. The faster of the two counts.
+laicai is built as it is released, for any x86-64.
+
+Looked at and left out: `brprojects/Limit-Order-Book` does not say which trades it
+made, `philipperemy` has no licence, `openexch/match` is a cluster and not an
+order book, and a few more are exercises that nobody keeps up.
+
 `src/bin/race.rs` is the one client of the Rust engines: laicai's order
 book alone, laicai's market with every trade settled in a book, `lobster`
 0.7.0 and `orderbook-rs` 0.16.1. `exchange-core/Race.java` is the same
-for `exchange-core` 0.5.3, which needs Java 11. Each engine folds its
+for `exchange-core` 0.5.3, which needs Java 11, and `exchange-core-0.6/Race.java`
+for 0.6.0 of December 2026, which needs Java 25 and has a second pipeline,
+"revelator", that its makers call experimental. Each engine folds its
 trades into a digest (`src/lib.rs`), and `run.py` stops if two digests
 differ. A trader is given money in each instrument they come to before
 the clock starts. `--writers 4` gives each of four threads its share of the

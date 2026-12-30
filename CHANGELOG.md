@@ -6,6 +6,51 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+Eleven books on graphs, payments and speed were held against laicai.
+[What they asked, and what came of it](docs/design/0005-money-as-a-graph.md).
+
+**Following money**
+
+- `laicai trace`: the least and the most of what one account received that can
+  have come from another, with a proof, and what follows if the first money in
+  is the first out.
+- `laicai shapes --pattern` finds a pattern of payments you draw in a file.
+- `laicai groups` finds accounts that keep each other busy and those without
+  whom two sides have nothing between them. As a list of suspects
+  [it is worse than counting partners](docs/BENCHMARKS.md#following-money).
+
+**What a person who approves is shown**
+
+- An earlier payment of the same amount to the same payee, booked or waiting.
+- Money that can have come from an account the office watches
+  (`watched_accounts` in the office file).
+- Whose account a notice says it is, beside the name on file.
+
+**Statements, bills, debts and holdings**
+
+- `laicai pair` finds which line of a statement is which of a book, one or
+  several, and says which pairs are sure.
+- `laicai fund` says which account pays which bill for the least cost, or
+  which bills cannot be paid and why.
+- `laicai net --propose --oldest-first`, `--settle` and `--if-fails`.
+- `laicai owners`, `laicai leans`, and exchange rates that contradict each other
+  in `check-office`.
+
+**The server**
+
+- `bytes_a_day` for a vendor's server: what goes beyond waits for a person.
+- `laicai load --per-second` measures from when a call was due, with an
+  interval for each quantile.
+
+**The order book, and a claim withdrawn**
+
+CHANGELOG-RACE
+
+**Before you upgrade**
+
+- A reviewer has to say `"reviewed": true` for a call that may have been paid
+  before. A program that approves by itself will be refused there.
+
 ## 0.3.0, 2026-12-30
 
 A waits for B to pay. B waits for C. C waits for A. Everybody is good for the

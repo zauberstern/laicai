@@ -634,6 +634,13 @@ had a signature of its own. Now a flush has one for all of them. The laptop
 has not been measured again; what it changed on the shared machine is under
 [A crowd at the door](#a-crowd-at-the-door).
 
+**When nobody waits for anybody.** All of the above has clients that ask again
+once they are answered, which hides a pause. On four shared cores, in memory, such
+clients get 9,606 answers a second, half within 0.81 ms and 99 in a hundred
+within 1.51. With a call due 2,000 times a second whatever happens, measured
+from when it was due, it is 0.43 and 0.77 ms. `laicai load --per-second` does this.
+One run each, on a machine shared with strangers.
+
 ## The ledger
 
 ![Transfers per second, by batch size](bench/ledger.svg)
@@ -2775,6 +2782,82 @@ the ranges say; the ratios held in every round, the levels did not. Neighbour
 and strangers were played from the same four cores as the server, so part of
 what one agent waits for is them. The raw timings are in
 [`bench/server-edges.jsonl`](bench/server-edges.jsonl).
+
+## Following money
+
+`laicai trace` says how much of what one account received can have come from
+another. No open program we found answers that with a proof, so there is no race
+here, only laicai before and after it was made faster.
+
+One day of USDT and USDC on Ethereum (3 June 2025, 463,957 payments among
+199,854 accounts), 24 questions drawn by a seed, half of them between two of
+the fifty busiest accounts. The day was not looked at while the code was written. Both
+builds gave the same bytes.
+
+| | before, median | after, median | times as fast, median | lowest to highest |
+|---|---:|---:|---:|---:|
+| two busy accounts | 1.49 s | 0.36 s | 3.7 | 1.4 to 8.1 |
+| any two | 0.47 s | 0.33 s | 1.4 | 1.4 to 1.8 |
+
+The whole program is timed, and most of what is left is reading the file. On
+the day it was tuned on, the slowest question went from 21.3 s to 0.73 s.
+([`scripts/race/trace.py`](../scripts/race/trace.py),
+[rounds](bench/race-trace.jsonl))
+
+**Do groups and go-betweens find launderers? No better than counting.** IBM's
+AMLworld, HI-Small, has 422,734 accounts, 6,357 of which launder. The lift is
+how much more often an account of the kind launders than any account does.
+
+| | accounts | lift | lift of as many accounts with the most partners |
+|---|---:|---:|---:|
+| in a group | 99,555 | 1.77 | **2.03** |
+| go-between | 6,444 | 2.67 | **4.58** |
+
+Whoever wants a list of suspects should count partners. `laicai groups` is for
+seeing how a network hangs together. The payments are invented, and on real
+ones it may be otherwise. ([`scripts/race/groups.py`](../scripts/race/groups.py),
+[results](bench/groups-laundering.jsonl))
+
+## Pairing a statement with a book
+
+A hundred invented months, 300 lines each, for which the true pairs are known. Dates
+are up to four days apart, and a third of the lines have lost the payee's name,
+another third part of it. The others take one line after another and give it
+the best that is free.
+
+| Lines paired rightly | the same few amounts again and again | amounts that vary |
+|---|---:|---:|
+| **laicai**, all lines together | **59.2%** | **99.99%** |
+| words first, then the nearest day | 27.1% | 96.85% |
+| the nearest day first, then words | 14.3% | 96.85% |
+| the nearest day | 10.5% | 96.85% |
+
+With amounts that repeat, laicai was ahead of each of them in all hundred months. It
+is still wrong about four lines in ten there, since nobody can tell two equal
+amounts apart whose names are gone. That is what `sure` is for. With amounts
+that vary, all the others miss is payments that went out together. Of the 8,143 lines it
+called sure, 8,129 were right; with amounts that vary, all 27,648 were. We made up these months ourselves, and a bank's
+statements will differ from them.
+([`scripts/race/pairing.py`](../scripts/race/pairing.py),
+[results](bench/race-pairing.jsonl))
+
+## What is left after a clearing
+
+The debts between the banks of 211 countries again, [as
+above](#two-records-of-real-debts), each with a day of 2026 drawn by a seed,
+since the record has none. `--oldest-first` cancelled the same sum, to the
+cent, and the debts it cancelled were 168.6 days old on average, by money,
+where the plain clearing's were 166.4. That is little: where most debts lie on
+one loop only there is hardly a choice. It took 18 ms and the plain one 15.
+
+What was left could be settled in 202 payments instead of 2,359. Fewer than
+192 cannot do it, and whether 192 can nobody knows.
+
+If one of the twenty largest debtors then paid nothing, the others lost 0.18
+times as much as without the clearing (the middle case; from 0 to 0.94). None
+lost more. No country is a party that fails, and nobody's cash is in the record.
+([`scripts/race/circle_after.py`](../scripts/race/circle_after.py),
+[results](bench/circle-after.jsonl))
 
 ## What these numbers are not
 
