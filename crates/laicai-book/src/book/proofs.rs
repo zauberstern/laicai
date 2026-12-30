@@ -1,17 +1,11 @@
-//! Machine-checked proofs about the arithmetic of the book, run by
-//! `cargo kani`.
+//! Proofs about the arithmetic of the book, run by `cargo kani`.
 //!
-//! Every change to a balance goes through [`move_value`], [`settle`] or,
-//! when a reservation lapses, [`release`]. These hand them two accounts with any totals an account can have, and
-//! any amount, all 128 bits of each: nothing is sampled and nothing is
-//! bounded. What they show is one step of an induction. A new account is
-//! [`sound`]; each step keeps two sound accounts sound and changes both
-//! sides by the same amount; so however long the history, no booking
-//! creates value and no guarded account goes below zero.
-//!
-//! That the book looks up the right two accounts, and puts both back or
-//! neither, is not covered here. `tests/exhaustive.rs` and the simulator
-//! hold that.
+//! Every change to a balance goes through [`move_value`], [`settle`] or
+//! [`release`]. For any two [`sound`] accounts and any amount, all 128 bits,
+//! each keeps both sound and changes both sides alike. A new account is
+//! sound, so by induction no booking creates value and no guarded account
+//! goes below zero. That the book picks the right two accounts is held by
+//! `tests/exhaustive.rs` and the simulator.
 
 use laicai_core::{AccountId, CellId};
 

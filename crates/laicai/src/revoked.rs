@@ -1,11 +1,6 @@
-//! The list of capabilities taken back: the file `serve --revoked` reads,
-//! and the command that adds to it.
-//!
-//! A line added by hand, by a script or by `laicai revoke` counts from the
-//! next request on. A list that is missing
-//! or cannot be read opens the door to nobody: the operator who took a
-//! capability back meant it, and a server that shrugs at the file would
-//! never say that it had missed something.
+//! The list of capabilities taken back, which `serve --revoked` reads and
+//! `laicai revoke` adds to. A line counts from the next request on. While the
+//! list is missing or cannot be read, nobody is served.
 
 use std::fs::OpenOptions;
 use std::io::{Read, Write};

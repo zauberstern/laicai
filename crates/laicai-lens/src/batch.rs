@@ -1,39 +1,19 @@
 //! Look-through for many portfolios at once, in vector instructions.
 //!
-//! The one-portfolio kernel in [`Graph::accumulate`] walks a holding's leaves
-//! and scatters `value × weight` into an accumulator: one 128-bit multiply
-//! and one random write per leaf. That is hard to vectorise, because no
-//! mainstream vector unit multiplies 64-bit integers into 128, and a scatter
-//! defeats the rest.
-//!
-//! Turning the problem on its side removes both obstacles. Put the same
-//! holding of many portfolios next to each other in memory. Then one leaf
-//! of one instrument is the same weight applied to a whole row of values,
-//! landing in a whole row of sums: `acc[k] += x[k] * w`, the textbook
-//! [axpy](https://en.wikipedia.org/wiki/Basic_Linear_Algebra_Subprograms#Level_1).
-//! To keep each multiply within what NEON (`umull`) and AVX2 (`vpmuludq`)
-//! do natively, 32 bits in and 64 out, a value is split into two limbs:
+//! The same holding of many portfolios lies side by side, so one leaf is one
+//! weight applied to a row of values: `acc[k] += x[k] * w`. To stay within
+//! the 32 × 32 → 64 bits that NEON and AVX2 multiply, a value is split:
 //!
 //! ```text
 //! value = hi · 2²⁴ + lo        0 ≤ lo < 2²⁴,   |hi| ≤ 2²³
 //! ```
 //!
-//! A weight is at most 10⁹ < 2³⁰ and one instrument's weights sum to 10⁹,
-//! so one row adds less than 2⁵⁴ to any sum. The sums are 64-bit, so they
-//! are folded into exact 128-bit totals every `FOLD_EVERY` rows, long
-//! before they could overflow. Nothing is rounded and nothing is
-//! approximated: a property test holds the result equal to the scalar
-//! kernel's, to the unit.
+//! A weight is below 2³⁰, so a row adds less than 2⁵⁴ to a sum, and sums are
+//! folded into exact 128-bit totals every `FOLD_EVERY` rows. There is no
+//! `unsafe` and no intrinsic.
 //!
-//! There is no `unsafe` and no intrinsic here. The loops are written so
-//! that LLVM's vectoriser has nothing left to prove.
-//!
-//! When to use it: when portfolios share instruments (model portfolios, a
-//! house view applied to thousands of clients) so the rows are dense. How
-//! much it buys depends on the machine. Where the scalar 64 × 64 → 128
-//! multiplier is already fast, as on Apple silicon, the gain is modest;
-//! `docs/BENCHMARKS.md` has the measurements. For portfolios with little
-//! in common, [`many`](crate::many) is the better tool.
+//! It pays where portfolios share instruments; otherwise
+//! [`many`](crate::many) is faster. `docs/BENCHMARKS.md` has both.
 
 use laicai_core::InstrumentId;
 
@@ -117,12 +97,10 @@ impl Block {
         Ok(())
     }
 
-    /// Computes every portfolio's exposure to every issuer.
-    ///
-    /// `out[slot * width + portfolio]` receives `Σ value × weight`, undivided,
-    /// for the issuer at `graph.slots()[slot]`; it is added to what is
-    /// there. Rows for instruments the graph does not know are skipped and
-    /// returned, so the caller can book them as unmapped.
+    /// Adds every portfolio's exposure to every issuer to `out`, undivided:
+    /// `Σ value × weight` for issuer `graph.slots()[slot]` is at `out[slot *
+    /// width + portfolio]`. Returns the instruments the graph does not know,
+    /// for the caller to book as unmapped.
     ///
     /// # Panics
     ///

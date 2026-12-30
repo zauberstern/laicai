@@ -1,37 +1,20 @@
-//! Checking the numbers in an agent's prose against numbers we can prove.
+//! Checks the numbers in an agent's prose against figures served to it with
+//! receipts.
 //!
-//! An agent that reads a ledger and then writes "the portfolio is up 4,2 %"
-//! has made a claim. This module finds every number in such text and asks of
-//! each one: is there a fact, served to the agent with a receipt, that this
-//! number is an honest rendering of? "Honest" means equal after rounding to
-//! the precision the text shows: `4,2 Mio. €` is an honest rendering of
-//! `4 213 775,12`; `4,3 Mio. €` is not.
+//! A number is backed if it equals a fact after rounding to the precision
+//! written: `4,2 Mio. €` renders `4 213 775,12`, `4,3 Mio. €` does not.
+//! `1.234` is read both as a German and as an American would, and either will
+//! do; `1,2,3` is skipped. The kind has to agree too: a percentage is backed
+//! only by a ratio, an amount only by one in its currency. Otherwise a few
+//! hundred figures would back almost anything.
 //!
-//! Wealth managers in Frankfurt and Zürich and their clients in London all
-//! write numbers differently, and the agent will mirror whoever it talks to.
-//! So a token like `1.234` is read *both* ways (one point two three four, and
-//! one thousand two hundred thirty-four) and passes if either reading is
-//! backed. A token neither reading can parse, such as `1,2,3`, is skipped
-//! rather than guessed at.
+//! [`check_draft`] allows a letter three things more: `€985,000` may be
+//! rounded to its zeros, down to two digits and for money of five digits or
+//! more; a share may be rounded from the hundredth of a percent; and digits
+//! in a name, as in `S&P 500`, are the name's.
 //!
-//! A figure also has a kind, and the kind must agree. A percentage is
-//! backed only by a ratio, never by an amount of money that happens to
-//! have the same digits; "4,2 Mio. USD" is not backed by 4.2 million euros.
-//! Without this, a session that has served a few hundred figures would
-//! back almost any number by coincidence.
-//!
-//! A letter is written more loosely than a calculation, and [`check_draft`]
-//! allows for it in three ways and no others. `€985,000` is read as rounded
-//! to its zeros, as `985 thousand` always was, but never to fewer than two
-//! digits and only for money of five digits or more. A share may be rounded
-//! from the hundredth of a percent it was served with. And digits inside a
-//! name the session was given, as in `S&P 500`, are part of the name.
-//!
-//! Identifiers and years are skipped on purpose: they are not quantities,
-//! and flagging them would teach operators to ignore the flags. A number
-//! beside a currency is an amount, whatever year it looks like. Dates are
-//! found separately by [`dates`], for a caller that knows which dates it
-//! served.
+//! Identifiers and years are skipped, unless a currency stands beside them.
+//! Dates are found by [`dates`].
 
 use core::ops::Range;
 
@@ -191,10 +174,9 @@ pub fn check(text: &str, facts: &[Fact]) -> Vec<Finding> {
     findings(text, facts, Token::backed_by)
 }
 
-/// Every quantity in the draft of a letter, each checked against `facts`,
-/// with the allowances a letter needs. `names` are the names its writer was
-/// given; a number that is part of one is not a quantity. Nor is a number
-/// such as `0193` from a name, written the same, with other words around it.
+/// Every quantity in the draft of a letter, checked against `facts` with the
+/// allowances a letter needs. A number that is part of one of `names`, or
+/// that comes from one, such as `0193`, is not a quantity.
 pub fn check_draft(text: &str, facts: &[Fact], names: &[&str]) -> Vec<Finding> {
     let taken: Vec<Range<usize>> = names.iter().flat_map(|name| places(text, name)).collect();
     let padded: Vec<&str> = names
@@ -287,11 +269,9 @@ pub fn unsupported(text: &str, facts: &[Fact]) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// Whether `text`, taken whole, is one figure that says exactly `fact`.
-///
-/// This is the strict sibling of [`check`], for holding a reading against
-/// the place in a document it claims to come from. There is no rounding
-/// allowance: `1.000,00` states one thousand and does not state 1000.40.
+/// Whether `text`, taken whole, is one figure that says exactly `fact`,
+/// without rounding. For holding a reading against the place in the document
+/// it claims to come from.
 pub fn states(text: &str, fact: Fact) -> bool {
     let text = text.trim_matches(SPACES);
     match tokens(text).as_slice() {
@@ -316,14 +296,10 @@ pub struct Amount {
     pub currency: Currency,
 }
 
-/// Every amount of money in `text` that can be read only one way.
-///
-/// This is for reading a document, where a wrong guess becomes a booking.
-/// `1.234 EUR` is a thousand to a German and a little over one to an
-/// American, so it is left out, and whoever needed it finds it missing. So
-/// is `2024 USD`, which a table may mean as a year and a heading, and so is
-/// `10 500,00 EUR`, which may be ten of something at five hundred, whatever
-/// kind of gap is between the two.
+/// Every amount of money in `text` that can be read only one way, since a
+/// wrong guess becomes a booking. Left out are `1.234 EUR`, which means two
+/// things in two countries, `2024 USD`, which may be a year and a heading,
+/// and `10 500,00 EUR`, which may be ten of something.
 pub fn amounts(text: &str) -> Vec<Amount> {
     tokens(text)
         .into_iter()
@@ -387,10 +363,8 @@ impl Reading {
     }
 
     /// Whether rounding `fact` to this reading's precision could yield it.
-    /// Inside half a unit of the last place shown, always. Exactly on the
-    /// half, only as someone would round it: away from zero, as most
-    /// people do, or to the even digit, as a banker does. `4,3` is an
-    /// honest 4.25 and not an honest 4.35.
+    /// Exactly on the half, only away from zero or to the even digit: `4,3`
+    /// is an honest 4.25 and not an honest 4.35.
     fn admits(&self, fact: Decimal) -> bool {
         let e = fact
             .exponent
@@ -727,10 +701,8 @@ fn currency_before(text: &str, at: usize) -> Option<(Currency, usize)> {
     whole_word.then_some((currency, start))
 }
 
-/// Every calendar date written in `text`, as `yyyymmdd`, in the two forms
-/// reports use: `30.06.2025` and `2025-06-30`. A date that never happened
-/// is not returned; neither is one with a two-digit year, which could be
-/// anything.
+/// Every calendar date in `text`, as `yyyymmdd`, written `30.06.2025` or
+/// `2025-06-30`. Left out are dates that never happened and two-digit years.
 pub fn dates(text: &str) -> Vec<(Range<usize>, u32)> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();

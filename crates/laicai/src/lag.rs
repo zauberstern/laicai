@@ -1,10 +1,6 @@
-//! `laicai lag`: whether a slow market can be caught, asked of recorded
-//! days.
-//!
-//! Each tape is a day of two feeds as one machine heard them. For every
-//! move of the faster market an order is sent into the slower one, matched
-//! as many milliseconds later as it is said to take, and kept in a book of
-//! its own. Nothing is sent anywhere: this reads files.
+//! `laicai lag`: whether a slow market can be caught, asked of recorded days.
+//! Each tape is a day of two feeds as one machine heard them. This only reads
+//! files.
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};

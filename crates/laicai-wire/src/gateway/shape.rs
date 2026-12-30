@@ -1,30 +1,19 @@
-//! What shape a payment completes among the client's payments before it.
+//! What shape a payment completes among the client's payments before it:
+//! money that goes round, spreads out or is gathered in
+//! ([`laicai_lens::shapes`]). It is a reason for the reviewer to look and no
+//! more.
 //!
-//! Money that is being laundered goes round, spreads out and is gathered
-//! in again. When a proposal would send money out, the client's booked
-//! payments are laid out as a graph and [`laicai_lens::shapes`] is asked
-//! which of those shapes this one would complete. The reviewer is shown
-//! the payments that make it. It is a reason to look, and no more: rent
-//! collected from three tenants and passed on to a bank is a gathering.
-//!
-//! The agent is not told, neither that there is a shape nor that there is
-//! none. It talks to the client, and in many places telling a client that
-//! their payment looks like laundering is an offence of its own; and that
-//! a sealed notice names an account the client has dealt with before is
-//! something the notice says.
-//!
-//! So nothing happens when the agent proposes. The graph is laid out each
-//! time a person looks at the proposal, and nothing is logged where an
+//! The agent is not told, not even that there is none. It talks to the
+//! client, and telling a client that their payment looks like laundering is
+//! an offence in many places. So nothing happens when the agent proposes: the
+//! graph is laid out each time a person looks, and nothing is logged where an
 //! agent's receipt could show it.
 //!
-//! A payment may also be one that was made already: a reminder of a call
-//! reads like another call. So the reviewer is shown what went to the same
-//! payee in the same amount, too, and what waits to.
-//!
-//! The graph is laid out twice: as the book was when the proposal was reserved,
-//! which nothing booked later can change, and as it is now, together with
-//! the client's other calls that wait. Two halves of a shape may have been
-//! proposed before either was approved.
+//! It is laid out twice: as the book was when the proposal was reserved, and
+//! as it is now, with the client's other calls that wait, since two halves of
+//! a shape may wait together. The reviewer is also shown what went or waits
+//! to go to the same payee in the same amount: a reminder of a call reads
+//! like another call.
 
 use core::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
@@ -147,10 +136,9 @@ struct Part {
     first: (usize, usize),
     /// and of those only the ones in this currency of so much or more,
     least: Option<(Currency, i128)>,
-    /// with the client one party whatever the bank. Money that came in at
-    /// one bank and leaves by another has come round and is passed on all
-    /// the same, and what went between the two is no matter. For a spread
-    /// the banks are what it goes through.
+    /// with the client one party whatever the bank, and what went between two
+    /// of their banks left out. For a spread the banks are what it goes
+    /// through.
     as_one: bool,
 }
 
@@ -375,10 +363,9 @@ impl Gateway {
         }
     }
 
-    /// The client's payments that have somebody at the other end: money
-    /// brought or taken out where the statement says who by or to, and what
-    /// private holdings called or sent. `most` movements are read of each
-    /// cash account.
+    /// The client's payments that have somebody at the other end: what a
+    /// statement says who by or to, and what private holdings called or sent.
+    /// `most` movements are read of each cash account.
     pub(super) fn past(&self, cell: CellId, most: usize) -> Past {
         let ends = Ends::of(&self.world, cell);
         let accounts: Vec<_> = self
@@ -632,10 +619,8 @@ impl Gateway {
 }
 
 impl Past {
-    /// What went to the payee of a call already, or waits to, and may be
-    /// this call: the same amount, on whatever day. A reminder of a call that
-    /// was paid looks like another call, and the day it is due is the
-    /// proposer's word.
+    /// What went or waits to go to the payee of a call in the same amount, on
+    /// whatever day: the day it is due is the proposer's word.
     fn paid_before(&self, id: u64, payee: &SamePayee, money: Money) -> Vec<&Booked> {
         let mut found: Vec<&Booked> = (self.earlier.iter().chain(&self.payments))
             .filter(|p| p.amount == money && p.waits != Some(id))
@@ -1004,9 +989,8 @@ fn as_one_letter(word: &str) -> String {
 }
 
 /// Whether `text` has every word of `name`, both as [`spelled`] writes them.
-/// Banks put blanks where there are none and leave out others. So the whole
-/// name may stand anywhere, and so may each of its words that is no shorter
-/// than four letters: a shorter one is in too much else.
+/// Banks put blanks where there are none and leave out others, so the whole
+/// name may stand anywhere, and so may each word of four letters or more.
 fn names(text: &[String], name: &[String]) -> bool {
     let run = text.concat();
     let run_as_one = as_one_letter(&run);
@@ -1079,20 +1063,17 @@ impl Booked {
 }
 
 impl Past {
-    /// Which payments `part` has, each with the time it is taken to have
-    /// been made at, in order.
+    /// Which payments `part` has, each with the time it is taken to have been
+    /// made at, in order.
     ///
-    /// A bank's statement says when a payment was made. What a proposal says
-    /// of that is the proposer's word, who also chooses when to propose. So
-    /// what came through the queue is in the window from the latest
-    /// statement line there was when it was booked, or from the next one if
-    /// the statements then skip some days, or from the day it gives. In the
-    /// window what went out is last of all, and what came in first of all.
+    /// What came through the queue has no day but the proposer's word. So it
+    /// is in the window from the latest statement line there was when it was
+    /// booked, from the next one if the statements then skip days, or from
+    /// the day it gives, whichever is first; what went out comes last of all
+    /// and what came in first of all.
     ///
-    /// Statements have no hours. Of one day, what came in from others is
-    /// taken first, then what went between the client's accounts, then what
-    /// went out, so that money passed on the same day is followed whichever
-    /// way the file lists it.
+    /// Of one day, what came in from others is taken first, then what went
+    /// between the client's accounts, then what went out.
     fn window(&self, part: Part) -> Vec<(u64, usize)> {
         let (first, lines) = part.first;
         // Each new latest day of the statements, with when it was known.
@@ -1144,16 +1125,14 @@ impl Past {
         payments
     }
 
-    /// The smaller payments in that a payment of `money` would pass on, if
-    /// at least three have paid them.
+    /// The smaller payments in that a payment of `money` would pass on, if at
+    /// least three have paid them. Asks the graph of `part`, which has to be
+    /// laid out.
     ///
     /// Of what others are sure to have paid in, the latest count, back to
-    /// where they cover it. A gathering is not there any more once another
-    /// payment covers it, so whatever may be no payment, or have come at
-    /// another time, must not count as covering anything. It is taken to be
-    /// there beside them: it can make a gathering and never hide one.
-    ///
-    /// Asks the graph of `part`, which has to be laid out.
+    /// where they cover it. What may be no payment, or have come at another
+    /// time, is taken to be there beside them: it can make a gathering and
+    /// never hide one.
     fn gathering(&self, part: Part, money: Money) -> Option<Shape> {
         if !part.as_one || part.least.is_some() {
             return None;
@@ -1219,9 +1198,9 @@ impl Past {
     }
 
     /// What a payment of `money` from one end to each of `payees` would
-    /// complete after those of `part`, with how many more of each shape
-    /// there are than the one shown, and whether all of it could be looked
-    /// at. The shapes number the payments by their place in `self`.
+    /// complete after those of `part`, how many more of each shape there are
+    /// than the one shown, and whether all could be looked at. Payments are
+    /// numbered by their place in `self`.
     fn shapes_of<'a>(
         &mut self,
         part: Part,

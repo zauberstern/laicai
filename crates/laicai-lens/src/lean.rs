@@ -1,18 +1,9 @@
-//! How much of a portfolio leans on one fund.
+//! How much of a portfolio leans on one fund. A fund of funds, a feeder and a
+//! pension product may all hold the same master fund, and look-through to the
+//! issuers does not say so.
 //!
-//! Look-through ends at the issuers, and says nothing of the way there. A
-//! family may hold a fund of funds, a feeder and a pension product that all
-//! hold the same master fund: none of the three is large, no issuer is, and
-//! if the master's books are wrong or its doors close, a third of the money
-//! is behind them. The same goes for its filing. What a fund held in March
-//! is what the look-through still says in June, for everything that goes
-//! through it.
-//!
-//! [`through`] says for each fund how much of the portfolio passes it on
-//! the way to its issuers. Money that would pass it twice, in a ring of
-//! funds that hold each other, counts once: the fund is taken out and what
-//! it held is not looked at, so what stops there has got there for the
-//! first time.
+//! Money that would pass a fund twice, in a ring, counts once: [`through`]
+//! takes the fund out, so what stops there got there for the first time.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,14 +11,13 @@ use laicai_core::{InstrumentId, IssuerId};
 
 use crate::graph::{Graph, Node, Sparse};
 
-/// For every fund that `held` reaches, at any remove, how much of it goes
-/// through that fund, in billionths of the unit the values are in. The most
-/// first. A fund held directly has all of its holding go through it.
+/// For every fund that `held` reaches, how much of it goes through that fund,
+/// in billionths of the unit the values are in, the most first. A fund held
+/// directly has all of that holding go through it.
 ///
 /// # Panics
 ///
-/// Never: whatever led out of a ring of funds still does when one of them
-/// is an end by itself, so what is left is a graph as sound as `graph`.
+/// Never: an end in the middle of a ring still leaves a sound graph.
 pub fn through(graph: &Graph, held: &[(InstrumentId, i128)]) -> Vec<(InstrumentId, i128)> {
     let reached = reached(graph, held);
     // No issuer of an office has this number: it stands for the fund.

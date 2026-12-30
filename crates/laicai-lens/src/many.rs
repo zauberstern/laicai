@@ -1,14 +1,7 @@
-//! Look-through for many portfolios at once, across cores.
-//!
-//! Portfolios do not interact, so each worker takes a contiguous run of
-//! them and writes a disjoint part of the output. The result is the same
-//! bytes whatever the number of workers, which is what lets a parallel
-//! kernel live in a deterministic system; a property test holds it to that.
-//!
-//! This is the kernel to reach for first. The vector kernel in
-//! [`batch`](crate::batch) is the other acceleration, for books where many
-//! portfolios hold the same instruments; `docs/BENCHMARKS.md` has both
-//! measured side by side.
+//! Look-through for many portfolios at once, across cores. Each worker writes
+//! its own part of the output, so the bytes do not depend on how many there
+//! are. Where many portfolios hold the same instruments, see
+//! [`batch`](crate::batch).
 
 use std::thread;
 
@@ -16,13 +9,11 @@ use laicai_core::InstrumentId;
 
 use crate::graph::Graph;
 
-/// Computes every portfolio's exposure to every issuer.
-///
-/// `out[portfolio * slots + slot]` receives `Σ value × weight`, undivided,
-/// for the issuer at `graph.slots()[slot]`, and is overwritten. Returns, per
-/// portfolio, the total value held in instruments the graph does not know.
-///
-/// `workers` is how many threads to use; zero means one per available core.
+/// Computes every portfolio's exposure to every issuer, with `workers`
+/// threads, or one per core if zero. `out[portfolio * slots + slot]` is
+/// overwritten with `Σ value × weight`, undivided, for `graph.slots()[slot]`.
+/// Returns, per portfolio, the value held in instruments the graph does not
+/// know.
 ///
 /// # Panics
 ///

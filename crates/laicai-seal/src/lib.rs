@@ -1,24 +1,14 @@
-//! # laicai-seal
+//! Everything laicai tells an agent, written down where it cannot be quietly
+//! changed.
 //!
-//! Everything laicai tells an agent, it also writes down where it cannot be
-//! quietly changed. This crate is that place.
-//!
-//! - [`tree`] is the Merkle tree of RFC 9162, with inclusion and consistency
-//!   proofs, hashed with domain-separated BLAKE3.
-//! - [`head`] signs the tree's state with ed25519.
-//! - [`fresh`] commits, with every head, to which entry is the latest for each
-//!   key, so a receipt also proves its payload was not stale.
-//! - [`log`] ties those together and issues [`Receipt`]s that anyone holding
-//!   the notary's public key can check offline.
-//! - [`total`] is a signed sum of what several parties have, in which each can
-//!   check its own part.
-//! - [`archive`] is the on-disk form an auditor replays.
-//! - [`witness`] lets a second party countersign heads, so the notary cannot
-//!   show different histories to different people.
-//! - [`claims`] checks the numbers in an agent's prose against facts that
-//!   came with receipts.
-//!
-//! The log does not decide what is true. It makes lying expensive to hide.
+//! - [`tree`], [`head`], [`fresh`]: a Merkle tree, its signed state, and
+//!   which entry is the latest for each key.
+//! - [`log`] ties them together and issues [`Receipt`]s that anyone with the
+//!   notary's public key can check offline.
+//! - [`archive`]: the log on disk, for an auditor to replay.
+//! - [`witness`]: a second party who countersigns heads.
+//! - [`total`]: a signed sum in which each party can check its own part.
+//! - [`claims`]: the numbers in an agent's prose, checked against the log.
 
 pub mod archive;
 pub mod claims;

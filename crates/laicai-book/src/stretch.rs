@@ -1,16 +1,10 @@
 //! A stretch of history in memory, one cache line a transfer.
 //!
-//! A [`Transfer`] is 144 bytes and the [`Posting`] it makes 80 more, and
-//! nearly all of that is said elsewhere already: an account's identifier and
-//! its ledger are on the account, a movement repeats its transfer, and what
-//! settles a reservation has the reservation's accounts. A busy market
-//! writes three transfers for every trade and reads next to none of them
-//! again, so what a trade costs is mostly how many cache lines it dirties.
-//!
-//! So a transfer is kept as a [`Row`] of 64 bytes that names its accounts by
-//! the numbers of their rows. One that has more to say, such as a
-//! reservation that lapses, has a second line for it. Whoever asks is given the whole thing, put together
-//! again ([`Segment::settled_at`], [`Segment::movement`]).
+//! What a trade costs is mostly how many cache lines it dirties. A
+//! [`Transfer`] and the [`Posting`] it makes are 224 bytes, nearly all of
+//! them said elsewhere. So a [`Row`] of 64 names its accounts by their
+//! places, with a second line for what few transfers have. Whoever asks is
+//! given the whole again ([`Segment::settled_at`], [`Segment::movement`]).
 
 use laicai_core::{AccountId, TransferId};
 
@@ -78,12 +72,10 @@ impl Kind {
 #[repr(align(64))]
 pub(crate) struct Row {
     id: TransferId,
-    /// For a movement, for its debit account and its credit account, where
-    /// the movement before it is (one more than the place; zero for none).
-    /// With the head each account keeps, this reads one account's past
-    /// without reading everyone's. For any other transfer, the caller's
-    /// reference, lower half first. If there is a second
-    /// line, its place among those.
+    /// For a movement, one more than the place of the one before it for its
+    /// debit account and its credit account; zero for none. Otherwise the
+    /// caller's reference, lower half first. If there is a second line, its
+    /// place.
     more: [u64; 2],
     amount: u64,
     timestamp: u64,
@@ -140,10 +132,9 @@ pub(crate) struct Segment {
     rows: Rows<Row>,
     rests: Rows<Rest>,
     index: Index,
-    /// No id entered in a lane is greater than this says. Ids handed out in
-    /// turn are above it while new, and need not be looked for. A stretch
-    /// has no lanes until it has [`FEW`] transfers: they are 16 KB, and an
-    /// index as small as that is no slower.
+    /// No id in a lane is greater than this says, so new ids handed out in
+    /// turn need not be looked for. A stretch has no lanes until it has
+    /// [`FEW`] transfers.
     tops: Vec<u128>,
     /// How many of the transfers were reservations left open by the stretch
     /// before.

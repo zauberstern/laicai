@@ -1,23 +1,19 @@
-//! The chart of accounts every cell gets, and the one convention it keeps.
+//! The chart of accounts every cell gets.
 //!
 //! **Value moves from the debit account to the credit account, and holdings
-//! are credit balances.** Cash arriving is a credit to `CASH`; the income
-//! that paid it is the debit. With that convention the book's
-//! `debits_must_not_exceed_credits` flag means "cannot go below zero", which
-//! is exactly what cash, positions and cost basis need. The book then
-//! enforces those floors on its own, behind the gate's friendlier checks.
+//! are credit balances.** Cash arriving is a credit to `CASH`. So the book's
+//! `debits_must_not_exceed_credits` means "cannot go below zero", and the
+//! book itself keeps cash, positions and cost basis above it.
 
 use laicai_book::{Account, Ledger, code};
 use laicai_core::{AccountId, CellId, Currency, CustodianId, InstrumentId};
 
-/// The account of `cell` with this ledger and purpose, where the keeper
-/// does not matter or is not recorded. `sub` separates per-instrument
-/// accounts on a currency ledger (cost basis, income), and is zero
-/// otherwise.
+/// The account of `cell` with this ledger and purpose, for no particular
+/// custodian. `sub` separates per-instrument accounts on a currency ledger,
+/// and is zero otherwise.
 ///
-/// Layout: `cell:32 | ledger:32 | sub:32 | custodian:16 | code:16`. Ids are
-/// derived rather than allocated so that every component computes the same
-/// id for the same account without asking anyone.
+/// Ids are derived, so that everybody computes the same one without asking:
+/// `cell:32 | ledger:32 | sub:32 | custodian:16 | code:16`.
 pub fn account(cell: CellId, ledger: Ledger, code: u16, sub: u32) -> AccountId {
     account_at(cell, CustodianId::HOUSE, ledger, code, sub)
 }
@@ -56,9 +52,8 @@ pub fn position_at(cell: CellId, custodian: CustodianId, i: InstrumentId) -> Acc
 }
 
 /// The accounts a cell needs at `custodian` beyond what [`open`] gives it:
-/// cash in `currency` and a position in each of `instruments`. Cost
-/// basis, income and the rest stay with the cell, whoever keeps the
-/// asset.
+/// cash in `currency` and a position in each of `instruments`. Cost basis and
+/// income stay with the cell, whoever keeps the asset.
 pub fn custody(
     cell: CellId,
     custodian: CustodianId,
@@ -86,11 +81,10 @@ pub fn sub_of(id: AccountId) -> InstrumentId {
     InstrumentId(((id.0 >> 32) & 0xffff_ffff) as u32)
 }
 
-/// The five accounts of a commitment to a private holding that calls and
-/// distributes in `currency`: what was paid in and sent back, which is
-/// money, and what was promised, drawn and is still callable, which is
-/// not money yet and is kept beside it so that a call beyond the promise
-/// is an overdraft the book itself refuses.
+/// The five accounts of a commitment to a private holding: money paid in and
+/// sent back; and what was promised, drawn and can still be called, kept
+/// apart from money so that the book refuses a call beyond the promise as an
+/// overdraft.
 pub fn commitment(cell: CellId, currency: Currency, fund: InstrumentId) -> Vec<Account> {
     let money = Ledger::currency(currency);
     [

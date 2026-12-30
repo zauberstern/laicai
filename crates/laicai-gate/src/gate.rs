@@ -1,21 +1,11 @@
-//! The gate itself.
+//! The gate. A proposal is refused with every reason, or reserved in the book
+//! until a human approves it. Only [`approve`] posts value.
 //!
-//! A proposal goes in; one of three things comes out. It is refused with the
-//! precise reason, or it is reserved in the book as a linked chain of pending
-//! transfers awaiting a human, or (when everything is routine) reserved and
-//! marked as such. Nothing the gate does posts value: posting is [`approve`],
-//! and approving needs a human the policy accepts.
-//!
-//! The checks come from two places. Accounting gives the invariants: a
-//! dividend's legs sum to its gross, capital cannot be returned beyond its
-//! basis, a split conserves value. Extraction research gives the rest:
-//! models misclassify corporate actions in characteristic ways (a return of
-//! capital read as a dividend is the classic), so a proposal can carry a
-//! second reading of the same document. The gate sends any disagreement to a
-//! person, and any reader who agrees only with itself. See Hunter, Mapper
-//! and friends in the `ExtractConf` line of work, and Tam et al., "Let Me
-//! Speak Freely?" (2024) for why the readings may reason freely before they
-//! are made to fit a form.
+//! Accounting gives the checks: a dividend's legs sum to its gross, capital
+//! is not returned beyond its basis, a split conserves value. Models misread
+//! corporate actions in ways of their own, a return of capital as a dividend
+//! above all, so a proposal can carry a second reading, and any disagreement
+//! goes to a person.
 
 use std::collections::BTreeMap;
 
@@ -84,10 +74,8 @@ pub struct Proposal {
     pub doubts: Vec<Doubt>,
 }
 
-/// A second reading, and whose it is.
-///
-/// Two readings are worth more than one because two readers rarely make
-/// the same mistake. One reader asked twice makes it twice.
+/// A second reading, and whose it is. Two readers rarely make the same
+/// mistake; one reader asked twice makes it twice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Second {
     /// Who read the source this time.
@@ -330,10 +318,8 @@ impl Checked {
     }
 
     /// The command that opens the accounts the booking needs and the cell
-    /// does not have yet: a first purchase of a security, or the first at
-    /// this custodian. `None` when there is nothing to open. It is run
-    /// before [`Checked::reserve`], and holds no value whether or not the
-    /// booking is ever approved.
+    /// lacks, as for a first purchase. It runs before [`Checked::reserve`]
+    /// and moves nothing, whether or not the booking is approved.
     pub fn opens(&self, now: u64) -> Option<Command> {
         (!self.accounts.is_empty()).then(|| Command::CreateAccounts {
             now,
@@ -381,13 +367,10 @@ impl Reserved {
     }
 }
 
-/// Turns a reservation into posted value, if `approver` may.
-///
-/// The policy hears who proposed it and whether untrusted text was involved;
-/// `reviewed` is the approver's statement that they read the findings. The
-/// default policy refuses self-approval and unreviewed untrusted input, the
-/// two Clark-Wilson rules that matter most here
-/// (<https://doi.org/10.1109/SP.1987.10001>).
+/// Turns a reservation into posted value, if the policy lets `approver`.
+/// `reviewed` is their statement that they read the findings. The default
+/// policy refuses self-approval and unreviewed untrusted input (Clark and
+/// Wilson, <https://doi.org/10.1109/SP.1987.10001>).
 pub fn approve(
     policy: &Policy,
     reserved: &Reserved,
@@ -410,10 +393,8 @@ pub fn approve(
 }
 
 impl Reserved {
-    /// Releases the reservation: the reviewer said no. Declining moves no
-    /// value, so unlike [`approve`] it asks the policy nothing; whoever holds
-    /// the reservation may let it go. The gateway reaches this from its
-    /// host-side `decide`, which is not a tool an agent can call.
+    /// Releases the reservation: the reviewer said no. No value moves, so the
+    /// policy is not asked. No tool of an agent leads here.
     pub fn decline(&self, now: u64) -> Command {
         self.resolve(now, false)
     }
@@ -428,10 +409,9 @@ impl Reserved {
         sealed(&self.legs)
     }
 
-    /// Takes up a reservation again after a restart: `legs` as the book
-    /// still holds them, the proposal as it was recorded, and the digest
-    /// recorded with it. `None` if the legs are not the ones that were
-    /// reserved then, in which case nobody should approve them now.
+    /// Takes up a reservation again after a restart, from its `legs` in the
+    /// book, the proposal and the digest recorded with it. `None` if the legs
+    /// are not the ones reserved then: nobody should approve them now.
     pub fn reopen(
         proposal: Proposal,
         route: Route,
@@ -917,8 +897,7 @@ impl Work<'_> {
     }
 
     /// Notes the accounts the cell lacks for holding `instrument` at this
-    /// custodian: the security's own, and none that the cell's currency
-    /// needs. Cash is never among them: a custodian the client has no
+    /// custodian. Cash is never among them: a custodian the client has no
     /// cash at cannot have sold them anything.
     fn open(&mut self, currency: Currency, instrument: InstrumentId) {
         let mut wanted = chart::open(self.cell, currency, &[instrument]);
@@ -985,13 +964,12 @@ impl Work<'_> {
         );
     }
 
-    /// Units out, their share of the cost out with them, and the
-    /// difference to what they fetched as a gain or a loss.
+    /// Units out, their share of the cost with them, and the difference to
+    /// what they fetched as a gain or a loss.
     ///
-    /// Cost is kept per security and not per lot, so the units sold take
-    /// the average: `cost · sold / held`, rounded half-even, where `held`
-    /// counts every custodian, since the cost does too. Selling the last
-    /// unit takes the last cent, so no cost is left behind without units.
+    /// Cost is kept per security and not per lot, so the share is `cost ·
+    /// sold / held`, rounded half-even, over every custodian. The last unit
+    /// takes the last cent.
     fn sale(
         &mut self,
         sec: Security,
@@ -1074,11 +1052,9 @@ fn available(book: &Book, account: AccountId) -> i128 {
 
 /// Whole units after the split, and the cash owed for the fraction.
 ///
-/// Units are micro-units ([`Units`]). New units are `units · to / from`,
-/// floored to the micro-unit; the dust below a micro-unit is not paid for,
-/// which no custodian does either. The fraction of a whole unit is sold at
-/// the post-split price `price · from / to`, rounded half-even to the minor
-/// unit, in one division so no intermediate rounding creeps in.
+/// `units · to / from` is floored to the micro-unit, and the dust below is
+/// not paid for. The fraction of a whole unit is sold at `price · from / to`,
+/// rounded half-even in one division.
 pub fn split(units: i128, from: u32, to: u32, price: Money) -> Option<(i128, Money)> {
     if from == 0 || to == 0 {
         return None;

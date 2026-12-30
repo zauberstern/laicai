@@ -1,25 +1,15 @@
-//! A payment house as the book sees it.
+//! A payment house as the book sees it, in one cell.
 //!
-//! Every party has money here, in as many assets as the house deals in, and
-//! what it has cannot go below nothing. The money came in first. Nobody is
-//! lent any, so nobody can fail to pay what the house has already passed on.
+//! Every party has money here that came in first and cannot go below nothing.
+//! Nobody is lent any, so nobody can fail to pay what was passed on.
 //!
-//! * **A payment that can settle does, in one transfer** from one party's
-//!   money to the other's. It is final: nothing here takes one back.
-//! * **A payment that has to wait is one open reservation,** from what its
-//!   payer has been told to pay to what its payee is to be paid. It holds
-//!   no money. The reservation carries all the terms, so the book alone
-//!   says who waits, in which sequence and for what ([`House::rebuild`]).
-//! * **Payments that settle together are one linked chain,** which the book
-//!   takes whole or refuses whole. Each is settled for its full amount, by
-//!   its own number. Then what each party pays is set against what it is
-//!   paid, and money moves only for the difference.
-//! * **What waits has to.** After everything that happens, no set of the
-//!   payments still waiting could settle. The house looks for one whenever
-//!   something has changed that could have made one possible
-//!   ([`House::check`] looks through all of them).
-//!
-//! All of a house is in one cell, because value never crosses cells.
+//! - **A payment that can settle does, in one transfer,** and is final.
+//! - **A payment that waits is one open reservation** with all its terms. It
+//!   holds no money, and the book alone says who waits ([`House::rebuild`]).
+//! - **Payments that settle together are one linked chain,** each for its
+//!   full amount; money moves only for each party's difference.
+//! - **What waits has to.** After everything that happens, no set of those
+//!   waiting could settle ([`House::check`]).
 
 use core::fmt;
 use std::collections::{BTreeMap, BTreeSet};
@@ -808,9 +798,9 @@ impl House {
         House::latest(book, name).map(|(_, t)| House::stands(book, &t))
     }
 
-    /// Gives the house a payment. It settles now if it can, by itself or
-    /// with others that wait, and waits if it cannot. One given again is
-    /// answered with where it has got to, and nothing is done.
+    /// Gives the house a payment. It settles if it can, by itself or with
+    /// others that wait, and otherwise waits. One given again only hears
+    /// where it has got to.
     ///
     /// # Errors
     ///
@@ -946,8 +936,8 @@ impl House {
             && under(used, line.limits.get(&order.to))
     }
 
-    /// Takes a payment back that still waits. Half of a trade that both
-    /// sides have agreed to is no longer one side's to take back.
+    /// Takes a payment back that still waits, unless it is half of a trade
+    /// that both sides have agreed to.
     ///
     /// # Errors
     ///
@@ -972,8 +962,8 @@ impl House {
         Ok(Ok(effects))
     }
 
-    /// Gives a payment that waits another priority. It goes behind those
-    /// that have that priority already.
+    /// Gives a payment that waits another priority, behind those that have
+    /// it.
     ///
     /// # Errors
     ///
@@ -1078,8 +1068,7 @@ impl House {
         Ok(())
     }
 
-    /// Money comes in, under a number that is the party's own. Said twice it
-    /// comes in once.
+    /// Money comes in, once for each number of the party's own.
     ///
     /// # Errors
     ///
@@ -1093,8 +1082,7 @@ impl House {
         self.over_the_door(books, name, sum, true)
     }
 
-    /// Money goes out again: any that the party has, for nothing here has a
-    /// claim on it that is not settled.
+    /// Money goes out again, any that the party has.
     ///
     /// # Errors
     ///
@@ -1173,9 +1161,8 @@ impl House {
         self.say(books, place, code::KEEPS, said(Some(kept.amount)), 0)
     }
 
-    /// A party limits how much more it pays, on one day, than it is paid: by
-    /// one other party, or by all together. `None` lifts the limit. Trades
-    /// are not counted.
+    /// Limits how much more a party pays on one day than it is paid, by one
+    /// other or by all together. `None` lifts it. Trades are not counted.
     ///
     /// # Errors
     ///
@@ -1258,9 +1245,8 @@ impl House {
         self.unfinished = Some(heard);
     }
 
-    /// Writes down where orders are, each by whatever number its giver knows
-    /// it and all before it by. If the last of them was signed, that it was
-    /// heard is written with it, in one piece.
+    /// Writes down up to which of its own numbers the house has heard each
+    /// giver, and in the same piece whether the last was signed.
     ///
     /// # Errors
     ///
@@ -1334,10 +1320,8 @@ impl House {
         answered
     }
 
-    /// Tells the house the time, in seconds since 1970. It goes through
-    /// every moment in between at which something was to happen. What was
-    /// only good until then is let go, and what was not to settle before then
-    /// may.
+    /// Tells the house the time, in seconds since 1970. It goes through every
+    /// moment in between at which something lapses or may begin to settle.
     ///
     /// # Errors
     ///
@@ -1552,11 +1536,10 @@ impl House {
         chain
     }
 
-    /// The question of what can settle, for these queues and all that can
-    /// be helped by them, one after another. Whatever can settle has to take
-    /// along a payment from one of these queues, because nothing could
-    /// before they changed; and it only takes along queues that are paid by
-    /// others it takes along.
+    /// The question of what can settle, for these queues and all they can
+    /// help in turn. Nothing could settle before they changed, so whatever
+    /// can now takes along a payment from one of them, and otherwise only
+    /// queues it pays.
     fn ask(&self, book: &Book, start: &[Place]) -> Asked {
         let mut asked = Asked::default();
         let mut numbers: BTreeMap<Place, u32> = BTreeMap::new();
@@ -1641,9 +1624,9 @@ impl House {
         busy.map(|(place, _)| *place).collect()
     }
 
-    /// Settles whatever can settle anywhere. A house does this when it
-    /// opens, in case the last run ended between a payment and what
-    /// followed from it.
+    /// Settles whatever can settle anywhere, as a house does when it opens:
+    /// the last run may have ended between a payment and what followed from
+    /// it.
     ///
     /// # Errors
     ///
@@ -1655,9 +1638,8 @@ impl House {
         Ok(effects)
     }
 
-    /// Suspends a party. Everything of its or for it that waits is let go,
-    /// and no more is taken. What has settled stays settled, and what it has
-    /// stays its own.
+    /// Suspends a party. What waits of its or for it is let go, and no more
+    /// is taken. What has settled stays settled.
     ///
     /// # Errors
     ///
@@ -1787,9 +1769,8 @@ impl House {
         }
     }
 
-    /// Closes the day. What waits is let go, with nothing undone: it had
-    /// not moved any money. Payments that are not to settle before a later
-    /// day stay.
+    /// Closes the day and lets go what waits, except payments that are not to
+    /// settle before a later day.
     ///
     /// # Errors
     ///
@@ -1820,9 +1801,9 @@ impl House {
         Ok(Ok((needs, effects)))
     }
 
-    /// Whether the book holds a sound house and this is it: every payment
-    /// that waits can be read, everything settled is paid, everybody's money
-    /// is what was brought in, and nothing waits that could settle.
+    /// Whether this is the house in the book and a sound one: every waiting
+    /// payment can be read, everything settled is paid, everybody's money is
+    /// what was brought in, and nothing waits that could settle.
     ///
     /// # Errors
     ///

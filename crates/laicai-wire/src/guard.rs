@@ -1,17 +1,12 @@
-//! The last three things every answer passes through on its way out.
+//! The last three things every answer passes through on its way out:
 //!
-//! 1. **Minimise**: drop every field the tool did not declare. A tool that
-//!    starts returning more than it promised is caught here, not in an
-//!    incident review. (`AirGapAgent`, Bagdasarian et al., CCS 2024.)
-//! 2. **Pseudonymise**: replace identifiers that are only meaningful to the
-//!    client with keyed hashes, stable within a cell and unlinkable across
-//!    cells.
-//! 3. **Scrub**: search the final bytes for every string marked sensitive
-//!    and refuse to send the answer if one is there. This should never fire;
-//!    it is the seatbelt, not the brakes. All the strings are compiled
-//!    into one automaton, so the answer is read once however many clients
-//!    the office has: searching for each string in turn cost a third of a
-//!    millisecond per answer at a thousand clients.
+//! 1. **Minimise**: drop every field the tool did not declare (`AirGapAgent`,
+//!    Bagdasarian et al., CCS 2024).
+//! 2. **Pseudonymise**: replace identifiers with keyed hashes, stable within
+//!    a cell and unlinkable across cells.
+//! 3. **Scrub**: refuse the answer if any string marked sensitive is in its
+//!    final bytes. This should never fire. All strings are in one automaton,
+//!    so an answer is read once however many clients there are.
 
 use std::collections::BTreeSet;
 

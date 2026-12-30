@@ -1,7 +1,5 @@
-//! `laicai demo`: ten minutes in the life of a fictional office, in ten seconds.
-//!
-//! Everything here runs through the same code an agent would reach over MCP;
-//! the demo only narrates. All names, numbers and accounts are fictional.
+//! `laicai demo`: ten minutes in the life of a fictional office, in ten
+//! seconds, through the same code an agent reaches over MCP.
 
 use laicai_flow::{Actor, Grant, Issuer, Policy, Tool, capability};
 use laicai_seal::archive;

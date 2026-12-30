@@ -1,16 +1,13 @@
 //! A bank's statement held against a book, line by line.
 //!
-//! Two lines can be the same when they are of one currency and one amount,
-//! the sign with it, and not more than so many days apart. Of all ways to
-//! pair them [`reconcile`] takes one that pairs as many as can be, and of
-//! those the one whose days and words are nearest together
-//! ([`laicai_lens::pair`]). Then it looks at what is left for a line that
-//! is several on the other side.
+//! Two lines can be the same when currency, amount and sign agree and they
+//! are not more than so many days apart. [`reconcile`] pairs as many as can
+//! be, and of those ways takes the one whose days and words are nearest
+//! ([`laicai_lens::pair`]). Then it looks at what is left for a line that is
+//! several on the other side.
 //!
-//! The words decide only between lines whose money agrees. A pair of which
-//! every word differs is still a pair, and says how many days and words it
-//! was off, because a bank that writes `SEPA 0099` for a payment to a baker
-//! has not made a mistake.
+//! Words decide only between lines whose money agrees. A pair of which every
+//! word differs is still a pair, and says how far it was off.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -87,11 +84,10 @@ pub struct Match {
     pub statement: Vec<usize>,
     /// Lines of the book.
     pub book: Vec<usize>,
-    /// Whether it does not rest on a guess: it is there in every pairing
-    /// of as many lines, whatever their words and however many days apart,
-    /// or the two have words in common that no other line either could be
-    /// has as many of. For several lines that are one: no others add up to
-    /// it, also not among lines that a guess has paired otherwise.
+    /// Whether it does not rest on a guess: it is in every pairing of as many
+    /// lines, or the two share more words than either does with any other
+    /// line it could be. For several lines that are one: no others add up to
+    /// it.
     pub sure: bool,
     /// The most days between two lines of it.
     pub days: u32,

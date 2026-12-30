@@ -1,12 +1,9 @@
-//! Where a restart begins.
+//! Where a restart begins: one small file that names the runs of settled
+//! history up to a place in the journal, and holds what is in no run.
 //!
-//! A checkpoint names the runs that hold settled history up to one place in
-//! the journal, and holds the little that is in no run: the clock, how many
-//! movements there were, and the reservations still open. It is one small
-//! file, written under another name, synced, and only then given its own, so
-//! there is always exactly one and it is always whole. A checkpoint that
-//! does not read is therefore damage and never a crash. Between the two
-//! steps its digest can be put on a record somewhere else.
+//! It is written under another name, synced, and then given its own. So there
+//! is always exactly one and it is whole; one that does not read is damage
+//! and never a crash.
 
 use laicai_core::{Digest, Domain};
 

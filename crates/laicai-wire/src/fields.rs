@@ -1,8 +1,5 @@
-//! Files that people write, read without guessing.
-//!
-//! An object names each field once, every field is asked for, and what is
-//! left over is a mistake. The house, the market and the clearing circle
-//! all read their files this way.
+//! Files that people write, read without guessing: an object names each field
+//! once, every field is asked for, and what is left over is a mistake.
 
 use std::collections::BTreeSet;
 
@@ -13,9 +10,8 @@ use serde_json::{Map, Value};
 /// What was read, or what is wrong with it in words for whoever wrote it.
 pub type Read<T> = Result<T, String>;
 
-/// JSON in which no object names a field twice. A parser that keeps the
-/// last of two is a parser that lets a file say one thing to its reader
-/// and another to the market.
+/// JSON in which no object names a field twice: a parser that keeps the last
+/// of two lets a file say one thing to its reader and another to the market.
 ///
 /// # Errors
 ///

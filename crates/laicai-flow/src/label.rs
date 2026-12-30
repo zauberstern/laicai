@@ -1,17 +1,9 @@
-//! Information-flow labels.
+//! Information-flow labels: who may read a value, and whether it may steer a
+//! decision.
 //!
-//! Every value that crosses the gateway carries two judgements. Its
-//! *confidentiality* says who may read it: anyone, one family's advisers, or
-//! nobody without a human in the loop. Its *integrity* says whether it may
-//! steer decisions: numbers computed from the ledger may, a memo line typed by
-//! a counterparty's back office may not. The idea and most of the vocabulary
-//! are from FIDES (Costa et al., 2025) and CaMeL (Debenedetti et al., 2025);
-//! the lattice arithmetic is the textbook one, see Denning (1976),
-//! <https://doi.org/10.1145/360051.360056>.
-//!
-//! Labels only ever get *more* restrictive as values combine ([`Label::join`]).
-//! Nothing in this crate lowers a label; declassifying is a human's act and
-//! happens outside it.
+//! Labels only get more restrictive as values combine ([`Label::join`]), and
+//! nothing here lowers one: that is a person's act. After Denning (1976),
+//! FIDES (Costa et al., 2025) and CaMeL (Debenedetti et al., 2025).
 
 use laicai_core::CellId;
 

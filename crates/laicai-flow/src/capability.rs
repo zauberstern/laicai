@@ -1,15 +1,8 @@
 //! Capability tokens: what one agent may do, for one cell, until when.
 //!
-//! An agent never holds a database credential. It holds a short-lived token
-//! naming the cell it works for and the tools it may call, signed by the
-//! deployment. The gateway checks the signature and the clock on every call
-//! and never consults anything the agent could have edited. The shape follows
-//! credential vending in Apache Polaris and, further back, the object
-//! capabilities of Miller's thesis: <http://www.erights.org/talks/thesis/>.
-//!
-//! Wire form: `lcap1.<body hex>.<signature hex>`. Hex rather than base64 to
-//! keep a dependency out and because tokens are read by humans debugging
-//! logs more often than they are sent over slow links.
+//! The gateway checks signature and clock on every call and consults nothing
+//! the agent could have edited. On the wire: `lcap1.<body hex>.<signature
+//! hex>`.
 
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use std::collections::BTreeSet;
@@ -313,11 +306,9 @@ pub fn id_of(token: &str) -> Option<Digest> {
     Some(Grant::decode(&hex::decode(body)?)?.id())
 }
 
-/// Grants taken back before they expired.
-///
-/// The list is text, one entry a line: `token <id>` for one grant,
-/// `holder <name>` for every grant made out to an agent or a person, past
-/// and future, until the line is removed. `#` begins a comment line.
+/// Grants taken back before they expired, from a text of one entry a line:
+/// `token <id>` for one grant, `holder <name>` for all of an agent's or a
+/// person's, past and future. `#` begins a comment.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Revoked {
     tokens: BTreeSet<Digest>,
@@ -329,8 +320,8 @@ impl Revoked {
     ///
     /// # Errors
     ///
-    /// Names the first line that is not an entry. The rest is not used
-    /// either: the line that cannot be read may be the one that mattered.
+    /// Names the first line that is not an entry, and uses none of the rest:
+    /// the line that cannot be read may be the one that mattered.
     pub fn parse(text: &str) -> Result<Revoked, String> {
         let mut revoked = Revoked::default();
         for (number, line) in (1..).zip(text.lines()) {

@@ -1,8 +1,5 @@
-//! Many games at once.
-//!
-//! Threads take the next game nobody has taken yet, so a slow game holds
-//! up nobody. Games share nothing but the days they read, and what comes
-//! out does not depend on how many threads there are.
+//! Many games at once. A thread takes the next game nobody has, and what
+//! comes out does not depend on how many threads there are.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -208,10 +205,9 @@ impl Hall {
         done
     }
 
-    /// Plays one step of every game. `moves` has [`ACTION`] numbers for
-    /// each agent of each table, in sequence. If a table has no game, or
-    /// one that is over, or a move is not one, no game moves and the error
-    /// says which table's it is.
+    /// Plays one step of every game, with [`ACTION`] numbers in `moves` for
+    /// each agent of each table. If a table has no running game or a move is
+    /// not one, nothing moves and the error names the table.
     pub fn step(&mut self, moves: Vec<i64>) -> Result<(), (usize, GameError)> {
         let agents = usize::try_from(self.shared.rules.agents).unwrap_or(usize::MAX);
         if moves.len() != self.games() * agents * ACTION {

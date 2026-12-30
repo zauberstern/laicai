@@ -69,16 +69,14 @@ fn known(book: &Book) -> (BTreeMap<u128, Known>, Option<(u128, Mark)>) {
 }
 
 /// Up to which line a file of orders is done, by the marks in the book: it
-/// has the same lines, from the first, up to that one. Where that cannot be
-/// known and matters, it is an error that says what to say.
-///
-/// Where orders are signed it is always the first line. Each is known by its
-/// number there, and one that was refused for its signature left no mark: it
-/// may be good by now.
+/// has the same lines, from the first, up to that one. Signed orders are
+/// known by their numbers, so for them it is always the first line; one
+/// refused for its signature may be good by now.
 ///
 /// # Errors
 ///
-/// As it says, or the file cannot be read.
+/// Where it cannot be known and matters, says what to say; or the file cannot
+/// be read.
 pub fn done_before(charter: &Charter, orders: impl BufRead, book: &Book) -> Result<usize, String> {
     if charter.is_signed() {
         return Ok(0);
@@ -139,8 +137,8 @@ pub fn done_before(charter: &Charter, orders: impl BufRead, book: &Book) -> Resu
 }
 
 /// Whether `journal` is this house's, or empty, and sound. Nothing is
-/// written: opening a file cuts a torn tail off, and a journal that is not
-/// this house's should be left as it is.
+/// written: opening a file would cut a torn tail off, also one that is not
+/// this house's.
 ///
 /// # Errors
 ///
@@ -170,9 +168,8 @@ fn unsound(broken: impl std::fmt::Display) -> String {
 
 impl<S: Storage> Desk<S> {
     /// Opens a journal that [`fits`] as this house's: a new one gets its
-    /// accounts, one that has them is read back, and what a crash kept from
-    /// happening happens. What its keeper should know of that is told to
-    /// `beside`.
+    /// accounts, another is read back, and what a crash kept from happening
+    /// happens. `beside` is told what its keeper should know.
     ///
     /// # Errors
     ///
@@ -252,10 +249,10 @@ impl<S: Storage> Desk<S> {
         self.house.mark(&mut self.books, owed.as_slice(), None)
     }
 
-    /// If the last run broke off in a signed order and it is in this file
-    /// behind line `before`, does it before anything else, and says which line
-    /// it is with the answer. A line further up that was refused then may be
-    /// good now, and once that is done, this one could not be done any more.
+    /// If the last run broke off in a signed order that is in this file
+    /// behind line `before`, does it first and says which line it is. An
+    /// order further up may be good by now, and doing that one would take
+    /// away this one's number.
     ///
     /// # Errors
     ///
@@ -326,9 +323,8 @@ impl<S: Storage> Desk<S> {
     }
 
     /// Does all orders behind line `before`. Each is marked as begun before
-    /// it is done, so that one that may have been done is known, and as done
-    /// when somebody has the answer, or that would be lost. The second mark
-    /// goes with the next order's first, or with [`Desk::rest`].
+    /// it is done, and as done with the next one's first mark or with
+    /// [`Desk::rest`], once somebody has the answer.
     ///
     /// # Errors
     ///

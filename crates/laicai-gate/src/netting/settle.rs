@@ -1,16 +1,10 @@
-//! The fewest payments that settle everything.
+//! The fewest payments that settle everything, if anybody may pay anybody.
 //!
-//! What stays owed after a clearing could be paid debt by debt. If all of
-//! them agree that somebody else than their own debtor may pay them, it
-//! takes far fewer payments: only what each party owes in the end counts.
-//! With n parties who owe or are owed something in the end, n - 1 payments
-//! always do, and every group among them that is even by itself saves one.
-//!
-//! How many such groups there are at most is a question nobody knows a
-//! quick answer to for many parties. [`settle`] answers it exactly as long
-//! as no more than [`EXACT`] are left once those with opposite amounts have
-//! paired off, which never costs a payment. Beyond that it says how many
-//! there would have to be at least.
+//! For n parties who end up owing or owed, n - 1 payments always do, and
+//! every group among them that is even by itself saves one. Nobody knows a
+//! quick way to the most groups. [`settle`] is exact while no more than
+//! [`EXACT`] parties are left after equal amounts have paired off, and beyond
+//! that says the least there would have to be.
 
 use std::collections::BTreeMap;
 
@@ -78,10 +72,9 @@ fn whole(net: i128) -> u64 {
     u64::try_from(net.unsigned_abs()).unwrap_or(u64::MAX)
 }
 
-/// Lets everybody who owes exactly what somebody is owed pay them.
-///
-/// In a best answer with the two in two groups, putting them together and
-/// everybody else of both groups together leaves as many groups.
+/// Lets everybody who owes exactly what somebody is owed pay them. It never
+/// costs a payment: if a best answer has the two in two groups, moving them
+/// together leaves as many.
 fn pair_off(open: &mut Vec<(u32, i128)>, payments: &mut Vec<Payment>) {
     let mut owed: BTreeMap<i128, Vec<u32>> = BTreeMap::new();
     for (party, net) in open.iter().rev().filter(|(_, n)| *n < 0) {

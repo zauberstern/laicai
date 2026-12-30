@@ -1,28 +1,19 @@
-//! What the banks send, taken in while the server runs.
+//! What arrives while the server runs. A file is known by its digest, and the
+//! same bytes again, under any name, change nothing. Nothing is booked for
+//! any of them.
 //!
-//! A bank's file is filed as a document of the client whose account it
-//! names, exactly as it came, and nothing is booked for it. From there it
-//! is used as a notice is: `reconcile` holds a statement of holdings or
-//! of cash against the book, `read_document` says what movements a file
-//! reports, and a plan proposes the booking for one of them without its
-//! figures passing through the agent. The gate then holds the proposal
-//! against the file once more: it has to be a movement the file reports,
-//! whole, at the bank whose account it names, and not one that was
-//! proposed before.
+//! **A bank's file** is filed as a document of the client whose account it
+//! names. `reconcile` holds it against the book, `read_document` says what
+//! movements it reports, and a plan proposes one without its figures passing
+//! through the agent. The gate then checks that it is a movement of the file,
+//! whole, at that bank, and not proposed before.
 //!
-//! A file of prices comes the same way and is another thing: it is about
-//! no one client, so it is filed with none, and what it says is taken
-//! into the office's prices at once. Nothing is booked for it either.
-//! Every price it changed is in the log with it, so that a server that
-//! starts again has the prices it had, whether or not the file is still
-//! where it was put.
+//! **A file of prices** goes into the office's prices, and every price it
+//! changed into the log, so that a restart has them without the file.
 //!
-//! A file that says what funds hold is taken the same way, into what the
-//! office looks through. Only the funds it changes and the funds that hold
-//! those are worked out again, and only for clients who hold one of them.
-//!
-//! A file is known by its digest. The same bytes arriving again, under
-//! any name, change nothing.
+//! **A file of what funds hold** goes into what the office looks through.
+//! Only those funds, the funds above them and their holders are worked out
+//! again.
 
 use std::collections::BTreeMap;
 
@@ -121,15 +112,13 @@ impl Gateway {
         }
     }
 
-    /// Takes `text`, a file of prices, into the office's prices. The
-    /// same file handed in again is recognised and changes nothing, so
-    /// an old file read again cannot undo a correction that came after
-    /// it.
+    /// Takes `text`, a file of prices, into the office's prices. One handed
+    /// in before changes nothing, so it cannot undo a later correction.
     ///
     /// # Errors
     ///
-    /// It cannot be read, or it prices a security in a currency that is
-    /// not the security's. Nothing of it is taken then.
+    /// It cannot be read, or it prices a security in another currency than
+    /// its own. Nothing of it is taken then.
     pub fn receive_prices(&mut self, text: &str) -> Result<Priced, String> {
         let mut known = Vec::new();
         let mut unknown = 0;
@@ -192,16 +181,16 @@ impl Gateway {
         Ok(took)
     }
 
-    /// Takes `text`, a file of what funds hold, in place of what those
-    /// funds held, except where that is of a later day. The same file handed
-    /// in again is recognised and changes nothing.
+    /// Takes `text`, a file of what funds hold, in place of what those funds
+    /// held, except where that is of a later day. One handed in before
+    /// changes nothing.
     ///
     /// # Errors
     ///
     /// It cannot be read, it says of a share what it holds, or it leaves
     /// funds that hold nothing but each other. Nothing of it is taken then.
-    /// The last depends on what else was filed, so that refusal is logged
-    /// and the same file is not tried again.
+    /// The last depends on what else was filed, so it is logged and the file
+    /// not tried again.
     pub fn receive_filings(&mut self, text: &str) -> Result<Filed, String> {
         let read = filings::read(text)?;
         // As with prices, a file is what it says: every line, whether or
@@ -329,7 +318,7 @@ impl Gateway {
     }
 
     /// Files `text`, a bank's file, with the client whose account it names.
-    /// The same file handed in again is recognised and changes nothing.
+    /// One handed in before changes nothing.
     ///
     /// # Errors
     ///
@@ -526,9 +515,8 @@ impl Gateway {
     }
 
     /// Holds `reading`, proposed at `at`, against `file`: it has to be a
-    /// movement the file reports, whole, and one nobody has proposed
-    /// before unless that proposal came to nothing. Gives the movement's
-    /// mark, or what the agent is told.
+    /// movement the file reports, whole, that is not proposed already. Gives
+    /// the movement's mark, or what the agent is told.
     pub(super) fn against_file(
         &self,
         reading: &Value,
@@ -596,11 +584,9 @@ fn prices_logged(world: &mut World, event: &Value) {
 }
 
 /// What the log says funds have filed: for each the latest day, and of two
-/// filings for one day the later in the log.
-///
-/// Nothing is looked through until all of it is read. The office file may
-/// have changed since, and what stood between two entries need not fit it
-/// where what stands after the last of them does.
+/// filings for one day the later. Nothing is looked through until all of it
+/// is read: the office file may have changed, and only the end result has to
+/// fit it.
 #[derive(Default)]
 pub(crate) struct Filings(BTreeMap<String, (u32, Vec<(String, Ppb)>)>);
 
@@ -624,16 +610,14 @@ impl Filings {
         }
     }
 
-    /// Has them stand in `world`. A fund the office no longer has is passed
-    /// over, and so are lines for securities it no longer has: that part is
-    /// unmapped. So is a filing for a day before the one the office file is
-    /// as of: what that file says is newer.
+    /// Has them stand in `world`. Passed over are funds the office no longer
+    /// has, and filings from before the day of the office file. Lines for
+    /// securities it no longer has are unmapped.
     ///
     /// # Errors
     ///
-    /// The office file was changed, and with it these leave funds that hold
-    /// nothing but each other. Choosing between the two would give an
-    /// exposure nobody filed, so nothing stands and the funds are named.
+    /// The office file was changed, and these now leave funds that hold
+    /// nothing but each other. Then nothing stands, and the funds are named.
     pub(crate) fn stand(self, world: &mut World) -> Result<(), String> {
         let named = |isin: &str| world.by_isin(isin).map(|(id, _)| id);
         let mut corrected = BTreeMap::new();

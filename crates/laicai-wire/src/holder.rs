@@ -1,17 +1,11 @@
-//! Whose account a notice says it is.
+//! Whose account a notice says it is, held against the name of the holding on
+//! file ([`laicai_lens::names`]). Banks in Europe compare the two before they
+//! pay, so a forger writes the true name of the account.
 //!
-//! A forged call names the holding and gives another account. Forgers who
-//! want the money to arrive write the true name of that account beside it,
-//! since banks in Europe compare the two before they pay. So the name a
-//! notice gives the holder is held against the name of the holding on file
-//! ([`laicai_lens::names`]), and the reviewers see both.
-//!
-//! It is found by the word before it, in German or English, and read to
-//! the end of its line or to the account that follows. A notice that says
-//! it in another way says nothing here. Where a name ends in the middle of
-//! a line is not guessed: `Kiefernweg Fonds III Bank Services Ltd` is not
-//! the fund with a bank behind it. So what goes on after the right name is
-//! shown with it, and told apart from the right name alone.
+//! The name is found by the word before it, in German or English, and read to
+//! the end of its line or to the account. Where a name ends in the middle of
+//! a line is not guessed: what goes on after the right name is shown with it,
+//! and told apart from the right name alone.
 
 use laicai_lens::names::{Likeness, compare};
 

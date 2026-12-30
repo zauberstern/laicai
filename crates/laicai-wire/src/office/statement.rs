@@ -1,9 +1,7 @@
 //! What came after the opening day: the lines of a client's statements,
-//! booked, and the notices that came with them, sealed.
-//!
-//! Whatever a line says beside its figures was written by somebody else.
-//! It is kept with the booking, and leaves only as a handle or a
-//! pseudonym.
+//! booked, and the notices that came with them, sealed. What a line says
+//! beside its figures was written by somebody else, and leaves only as a
+//! handle or a pseudonym.
 
 use laicai_book::{Command, Ledger, Transfer, TransferError, code};
 use laicai_core::{AccountId, CellId, Currency, CustodianId, Money, TransferId};

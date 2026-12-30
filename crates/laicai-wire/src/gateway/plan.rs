@@ -1,24 +1,16 @@
 //! Plans: several tool calls as one, written before any of them runs.
 //!
-//! An agent that calls tools one at a time decides its next call after
-//! reading the last answer. If that answer was shaped by someone else,
-//! so is the decision. A plan removes the moment where that can happen:
-//! the agent writes down every call first, and says where each call's
-//! arguments come from, by reference to an earlier step. The gateway
-//! runs the steps and carries the values across. Nothing read during the
-//! plan can change what the plan does, and a value the model has no need
-//! to see never passes through it.
+//! An agent that decides its next call after reading the last answer can be
+//! steered by whoever shaped that answer. In a plan it writes down every call
+//! first, with references to earlier steps for arguments, and the gateway
+//! carries the values across. The idea is CaMeL's (Debenedetti et al., 2025,
+//! <https://arxiv.org/abs/2503.18813>), without loops or branches.
 //!
-//! The idea is CaMeL's (Debenedetti et al., 2025,
-//! <https://arxiv.org/abs/2503.18813>), cut down to what a ledger needs:
-//! no loops, no branches, sixteen steps. What was read from a sealed
-//! document may flow into `propose_booking`, where the gate checks it,
-//! and nowhere else.
-//!
-//! Each step is an ordinary tool call: granted or not, permitted or not,
-//! and in the log with a receipt of its own. A plan is checked whole
-//! before its first step runs, and it may propose a booking only as its
-//! last step, so there is no such thing as half a plan.
+//! What was read from a sealed document may flow into `propose_booking`,
+//! which the gate checks, and nowhere else. Each step is an ordinary call,
+//! granted, permitted and logged. A plan is checked whole before its first
+//! step, and may propose a booking only as its last, so there is no half a
+//! plan.
 
 use std::collections::BTreeSet;
 

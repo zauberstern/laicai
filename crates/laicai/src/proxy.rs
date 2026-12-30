@@ -1,8 +1,5 @@
-//! `laicai proxy`: laicai in front of another MCP server.
-//!
-//! The other server runs as a child process and is spoken to over its
-//! stdin and stdout, the way an MCP client would run it. The agent is
-//! given this process in its place.
+//! `laicai proxy`: laicai in front of another MCP server, which runs as a
+//! child process. The agent is given this process in its place.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufWriter};

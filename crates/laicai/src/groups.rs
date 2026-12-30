@@ -1,12 +1,7 @@
-//! `laicai groups`: who deals with whom, seen from above.
-//!
-//! Accounts that belong to one hand keep each other busy. In a file of
-//! payments they are a group in which everybody deals with several others
-//! of the group, while a shop deals with thousands who never deal with
-//! each other. The other figure is the go-between: an account without
-//! which those on its two sides have nothing to do with each other. Both
-//! have honest reasons to exist, a group of companies and a notary, and
-//! are printed for a person to look at.
+//! `laicai groups`: accounts that each deal with several others of their
+//! group, and go-betweens, without whom two sides have nothing to do with
+//! each other. Both have honest reasons to exist, and are for a person to
+//! look at.
 
 use std::io::{self, BufWriter, Write};
 

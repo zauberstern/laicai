@@ -1,17 +1,10 @@
 //! `laicai market`: a continuous market, kept in a book for each instrument.
 //!
-//! The venue file says who trades and what they bring. Orders arrive one
-//! to a line and each is answered on one line. Everything that happens is
-//! in the journal before it is answered, and orders that are answered
-//! together go there together, for one flush of the disk. Nothing else is
-//! kept: the next run reads the waiting orders back out of the journal.
-//! Time here is the book's own count of what it has done, not a clock's, so
-//! the same orders into the same venue write the same commands to its
-//! journal.
-//!
-//! Given several venues it runs them all, each instrument with its own
-//! traders' money and its own journal, and shares the work between threads
-//! ([`floor`]). How many there are shows in nothing but the time it takes.
+//! Orders come one to a line and are answered one to a line, once they are in
+//! the journal; those answered together share one sync. Nothing else is kept:
+//! the next run reads the waiting orders back. Time is the book's own count,
+//! so the same orders write the same journal. Several venues share the work
+//! between threads ([`floor`]).
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, ErrorKind, Write};

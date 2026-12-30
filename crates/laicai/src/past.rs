@@ -17,12 +17,9 @@ use serde_json::{Value, json};
 use crate::args::{Args, DEMO_PSEUDONYMS, read_bytes};
 use crate::serve::office;
 
-/// Prints a client's cash and holdings at the end of a day, as the book
-/// knew them at some moment, and marks what has been restated since.
-///
-/// A journal can only be read from its beginning, and a client's last
-/// booking may be its last. So every client is told from one reading of it,
-/// where a run for each would begin again each time.
+/// Prints a client's cash and holdings at the end of a day, as the book knew
+/// them at some moment, and marks what has been restated since. Every client
+/// is told from one reading of the journal.
 pub(crate) fn report(args: &Args) -> Result<(), String> {
     let one = cell(args)?;
     if one.is_some() == args.given("--every-client") {

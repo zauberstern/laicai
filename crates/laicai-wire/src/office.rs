@@ -1,21 +1,15 @@
-//! Reading an office from a file.
+//! Reading an office from one JSON file: who the clients are, what they held
+//! on the opening day, what the instruments are and what the funds hold, and
+//! what came after. From it come a [`World`] and the commands that open its
+//! book.
 //!
-//! An office file is one JSON document: who the clients are, what they
-//! held on the opening day, what the instruments are and what the funds
-//! among them hold. It may go on with what came after: the lines of the
-//! custodians' statements and the notices they sent. From it comes a [`World`] and the commands that open
-//! its book, the same pair the built-in fictional office provides.
+//! An unknown key is an error, since a misspelt `withholding` would silently
+//! be zero. Amounts, weights and rates are decimal strings. Every error names
+//! the place in the file.
 //!
-//! The reader is strict because the file is about money. A key it does not
-//! know is an error and not a comment, since a misspelt `withholding` that
-//! silently became zero would be found by a tax office. Amounts, weights
-//! and rates are decimal strings; a JSON number with a fraction is refused
-//! wherever it stands. Every error names the place in the file.
-//!
-//! Once a journal exists, the journal is the book. A client added to the
-//! file since is opened in it, and a line added at the end of a client's
-//! `transactions` is booked in it; a file that tells a different story about a
-//! client already there is refused by whoever opens the journal.
+//! Once a journal exists, the journal is the book. A client or a transaction
+//! added to the file since is booked in it; a file that tells a different
+//! story about a client already there is refused.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -817,11 +811,10 @@ impl Opening {
     }
 }
 
-/// Books a client's promise to a private holding and its history so far.
-/// Calls and distributions from before the opening day were paid from and
-/// into money that is not in the opening cash, so they are booked against
-/// capital, each on its own date: the opening cash stays the figure the
-/// file gives, and the dates are there for the rate of return.
+/// Books a client's promise to a private holding and its history so far. What
+/// was called and distributed before the opening day is not in the opening
+/// cash, so it is booked against capital, on its own dates, which the rate of
+/// return needs.
 fn open_commitment(
     value: &Value,
     at: String,
@@ -903,10 +896,9 @@ fn open_commitment(
 /// what of a distribution is recallable, and its place in the file.
 type Dated = (u32, Money, Option<Money>, String);
 
-/// Calls (no third part) and distributions (with what of them is
-/// recallable), in the order they happened, so that a recallable
-/// distribution is back on the promise before the call that draws on it
-/// again.
+/// Calls (no third part) and distributions (with what of them is recallable),
+/// in the order they happened, so that what can be recalled is back on the
+/// promise before the next call draws on it.
 fn read_history_of(part: &Part<'_>, currency: Currency) -> Read<Vec<Dated>> {
     let mut events = Vec::new();
     for (at, value) in part.list("called")? {

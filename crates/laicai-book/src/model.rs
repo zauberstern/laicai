@@ -1,13 +1,8 @@
-//! The shapes the book stores: accounts, transfers, and the codes that say
-//! why a transfer was refused.
+//! What the book stores: accounts, transfers, and why a transfer was refused.
 //!
-//! The model follows TigerBeetle's closely, on purpose. Its account and
-//! transfer layouts are the result of years of work on exactly this problem,
-//! and keeping laicai's book shape-compatible means a deployment can move its
-//! books onto a TigerBeetle cluster without changing what an account *is*.
-//! The two additions are the [`CellId`] on every account (isolation is a
-//! property of the data, not of the query) and the effective date on every
-//! transfer (the second clock of a bitemporal ledger).
+//! Shaped like TigerBeetle's, so that a deployment could move its books
+//! there, with two additions: a [`CellId`] on every account, and an effective
+//! date on every transfer.
 
 use laicai_core::{AccountId, CellId, Currency, InstrumentId, TransferId};
 
@@ -25,10 +20,9 @@ impl Ledger {
         Ledger(c.numeric() as u32)
     }
 
-    /// The ledger counting units of one instrument. Instrument numbers in
-    /// the last million below `u32::MAX` have no ledger: they land on
-    /// `u32::MAX`, which [`Ledger::as_instrument`] disowns, so they can
-    /// never wrap round into a currency's ledger.
+    /// The ledger counting units of one instrument. Numbers in the last
+    /// million land on `u32::MAX`, which [`Ledger::as_instrument`] disowns,
+    /// so that they never wrap round into a currency's ledger.
     pub const fn instrument(i: InstrumentId) -> Ledger {
         Ledger(Ledger::INSTRUMENT_BASE.saturating_add(i.0))
     }
@@ -168,19 +162,14 @@ impl Account {
     }
 }
 
-/// Totals are `u128` like TigerBeetle's, but the book refuses any transfer
-/// that would take one past `i128::MAX` (`TransferError::Overflow`), so this
-/// conversion is exact for every account the book has produced. Saturating
-/// only keeps it total for an `Account` built by hand.
+/// Exact for every account of the book, which refuses to take a total past
+/// `i128::MAX`. It saturates only for an `Account` built by hand.
 pub(crate) fn signed(v: u128) -> i128 {
     i128::try_from(v).unwrap_or(i128::MAX)
 }
 
-/// Transfer flags. At most one of `pending`, `post_pending`, `void_pending`
-/// may be set.
-///
-/// Kept as plain booleans rather than an enum so the shape mirrors
-/// TigerBeetle's flag bits one for one.
+/// Transfer flags, one for one with TigerBeetle's. At most one of `pending`,
+/// `post_pending` and `void_pending` may be set.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TransferFlags {
@@ -218,10 +207,8 @@ pub struct Transfer {
     /// For `pending`: ticks until the reservation lapses by itself; zero
     /// means never.
     pub timeout: u64,
-    /// The valid-time date (`yyyymmdd`) the movement belongs to economically.
-    /// The book's own timestamp records when it was *known*; this records
-    /// when it *happened*. A restated dividend is a new transfer with an old
-    /// effective date, never an edit.
+    /// The day (`yyyymmdd`) it happened; when the book learned of it is its
+    /// timestamp. A restated dividend is a new transfer with an old day.
     pub effective: u32,
     /// Opaque reference for the caller, such as a source document id.
     pub user_data: u128,

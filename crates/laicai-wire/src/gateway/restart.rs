@@ -1,18 +1,14 @@
-//! Picking up where the last run stopped.
+//! Picking up where the last run stopped, from the journal, which is the
+//! book, and the archive, which is the log.
 //!
-//! Two files outlive the process: the journal, which is the book, and the
-//! archive, which is the log. Neither is enough for the review queue. The
-//! book knows what money is held and nothing of who asked for it; the log
-//! knows who asked and nothing of what has lapsed since. So a proposal is
-//! logged when it is reserved, with a digest of the legs it reserved, and
-//! on the way up the two are put together: what the book still holds and
-//! the log can explain waits for a person again, as it did before. What
-//! only the book knows is shown as well, and can only be let go.
+//! The book knows what money is held and not who asked for it; the log knows
+//! who asked and not what has lapsed since. A proposal is logged with a
+//! digest of the legs it reserved, so what the book still holds and the log
+//! can explain waits for a person again. What only the book knows is shown,
+//! and can only be let go.
 //!
-//! The journal also outlives the office file it was opened from. A client
-//! added to that file is opened in the book the next time it starts. A
-//! client whose opening changed is refused, because the journal has
-//! already said what they opened with and the book was built on it.
+//! A client added to the office file is opened in the book at the next start.
+//! One whose opening changed is refused: the book was built on it.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -142,13 +138,13 @@ impl Gateway {
     }
 
     /// Rebuilds the book from what a journal recorded, opens in it whatever
-    /// `setup` has and the journal does not, and puts every reservation
-    /// still open back before a person. Returns the commands the journal
-    /// lacks, in order; with nothing recorded, that is all of `setup`.
+    /// `setup` has and the journal does not, and puts every open reservation
+    /// back before a person. Returns the commands the journal lacks, in
+    /// order.
     ///
     /// What the office file says happened, happened. If the money for it is
-    /// held for proposals of that client, they give way, the latest first.
-    /// Set the time first, so that those past their deadline are gone.
+    /// held for that client's proposals, they give way, the latest first. Set
+    /// the time before, so that those past their deadline are gone.
     ///
     /// # Errors
     ///
@@ -162,9 +158,7 @@ impl Gateway {
         Ok(self.take_up(opened))
     }
 
-    /// Opens in the book, which is what the journal made it, whatever `setup`
-    /// has and it does not, and puts every reservation still open back before
-    /// a person. Returns the commands the journal lacks, in order.
+    /// [`Gateway::resume_book`] for a book the journal has made already.
     ///
     /// # Errors
     ///
@@ -250,10 +244,8 @@ pub struct Opened {
 }
 
 impl World {
-    /// Puts in place of this office's book the one `recorded` rebuilds, with
-    /// whatever `setup` has and the journal does not opened in it at `now`.
-    /// See [`Gateway::resume_book`]; this is for anyone who reads a journal
-    /// without serving from it.
+    /// [`Gateway::resume_book`], for anyone who reads a journal without
+    /// serving from it.
     ///
     /// # Errors
     ///
@@ -271,11 +263,9 @@ impl World {
         self.open_office(setup, now)
     }
 
-    /// Opens in the book whatever `setup` has and it does not, at `now`, and
-    /// returns that; see [`Gateway::open_office`].
-    ///
-    /// What was opened before is read off the book and not the journal,
-    /// whose beginning is not read when there is a checkpoint.
+    /// Opens in the book whatever `setup` has and it does not, and returns
+    /// that; see [`Gateway::open_office`]. What was opened before is read off
+    /// the book: with a checkpoint, the journal's beginning is not read.
     ///
     /// # Errors
     ///
@@ -409,19 +399,15 @@ enum Next {
 }
 
 impl Openings {
-    /// Nothing an agent or a reviewer does creates a transfer with so low
-    /// an id, or an account, but for one case: a first purchase of a
-    /// security opens the accounts that hold it. Those are bookings and
-    /// not openings, and are left out here.
+    /// Only an opening has transfers with so low an id. A first purchase also
+    /// opens the accounts that hold a security, and those are left out here,
+    /// or the office file could later claim a bought holding as an opening of
+    /// its own.
     ///
-    /// The book tells them apart. An office opens a security with
-    /// transfers of its cost and its units, and no purchase has so low an
-    /// id. An opening that a crash cut short has its accounts and not yet
-    /// a transfer; `setup` names those, and nothing has moved through them.
-    /// So accounts of a security without an opening transfer are left out
-    /// if anything has moved through them or `setup` does not name them,
-    /// and the office file cannot later claim a bought holding as an
-    /// opening of its own.
+    /// They are told apart so: accounts of a security without an opening
+    /// transfer are left out if anything has moved through them or `setup`
+    /// does not name them. An opening that a crash cut short is named by
+    /// `setup` and has nothing moved.
     fn of(book: &PagedBook, setup: &[Command]) -> Result<Openings, String> {
         let named: BTreeSet<AccountId> = setup
             .iter()

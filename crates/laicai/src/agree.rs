@@ -1,42 +1,22 @@
 //! `serve --replicas` and `laicai replica`: a record counts as kept once
-//! enough machines hold it.
+//! enough machines hold it, as `--agree` says ([`laicai_wire::quorum`]).
 //!
-//! The server writes each flush to its own journal and log, as it always
-//! did, and syncs. Then the same bytes go to the machines named with
-//! `--replicas`, each of which appends them to its copies, syncs, notes
-//! how much it now holds, and says so. Only when the machines that hold
-//! the flush are enough between them does `persist` return, and nothing
-//! is answered before it does. What "enough" means is `--agree`: see
-//! [`laicai_wire::quorum`].
+//! The server syncs a flush to its own journal and log and sends the same
+//! bytes to every replica, which appends, syncs, notes how much it holds and
+//! says so. `persist` returns, and anything is answered, only once enough
+//! hold it. Each replica has a worker of its own, so a slow or dead one holds
+//! up nobody.
 //!
-//! Each replica has a worker of its own here, so one that is slow, far
-//! behind or gone is in nobody's way: the flush waits for enough of
-//! them, not for all. A worker with nothing to send asks its replica
-//! every second whether it is still there, so a line that died in a
-//! quiet hour is found and mended before the next booking needs it.
+//! A replica's copies are the two files as `laicai follow` names them, and a
+//! note. Only what the note says counts, so a copy is always a state the
+//! server was in, journal and log together. One that was away is sent the
+//! rest. One whose copies are not the beginning of this server's files holds
+//! another history: it is not written to and does not count.
 //!
-//! A replica's copies are the two files under the names `laicai follow`
-//! gives them, and beside them a note of how much of both it last said
-//! it holds. Only that much counts. The server sends a flush in pieces
-//! and a replica can be cut off between two of them; what lies beyond
-//! the note is kept, since it is the beginning of what comes next, but
-//! it is no part of the copy until the flush is whole, and it is cut
-//! away when a server is started there. So what a replica holds is
-//! always a state the server was in, journal and log together.
-//!
-//! A replica that was away says what it has when it comes back and is
-//! sent the rest. One whose copies are not the beginning of this
-//! server's files, or are longer than them, is not written to and does
-//! not count: it holds another history, and the operator has to say
-//! which is the true one.
-//!
-//! There is no vote here. Which machine takes the bookings is the
-//! operator's word, and so is the moment another takes over; what the
-//! rule gives the operator is which copies they may take over from.
-//! A server that cannot reach enough machines stops without answering,
-//! as it does when its own disk fails: the flush is on its disk, nobody
-//! was told of it, and whether it stands is settled when the machines
-//! meet again.
+//! There is no vote. The operator says which machine takes the bookings and
+//! when another takes over. A server that cannot reach enough machines stops
+//! without answering, and whether that flush stands is settled when they meet
+//! again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -142,10 +122,9 @@ fn part(path: &Path, from: u64, most: u64) -> io::Result<Vec<u8>> {
     }
 }
 
-/// One digest that stands for the first `has` bytes of both files, of
-/// which the first `held` are known to be on the disk: their lengths,
-/// and the end of each, as much of it as a power cut can have damaged.
-/// A replica syncs after each piece, so that is the last piece.
+/// One digest for the first `has` bytes of both files, of which `held` are
+/// known to be on the disk: their lengths, and as much of each end as a power
+/// cut can have damaged, which is the last piece sent.
 fn digest_since(journal: &Path, log: &Path, held: Held, has: Held) -> io::Result<Digest> {
     let end = |path: &Path, held: u64, has: u64| {
         let much = has.saturating_sub(held).clamp(END, PIECE).min(has);
@@ -214,10 +193,8 @@ impl Agreeing {
                     "--replicas wants host:port[@group],..., got `{named}`"
                 ));
             }
-            // One machine named twice would count as two, under one
-            // name or under two that lead to the same place.
-            // A name can lead to several places, in an order that is
-            // the machine's own: any one of them shared is the same.
+            // One machine named twice would count as two. A name can lead to
+            // several places, and any one of them shared is the same machine.
             let leads: Vec<String> = address
                 .to_socket_addrs()
                 .map(|found| found.map(|to| to.to_string()).collect())
@@ -629,11 +606,10 @@ fn note_down(note: &mut File, at: &Path, held: Held, anew: bool) -> io::Result<(
     note.sync_data()
 }
 
-/// What the copies in `to` hold, and what they have: the first is what
-/// was last said and counts, the second is all that lies there.
-/// Nothing is changed. Copies without a note are a server's own files,
-/// or new: they count as far as their journal's last whole record, and
-/// have no more than that.
+/// What the copies in `to` hold, which the note says and which counts, and
+/// what they have, which is all that lies there. Copies without a note are a
+/// server's own files, or new, and count up to their journal's last whole
+/// record.
 fn look(to: &Path) -> Result<(Held, Held), String> {
     let [journal, log, note] = kept(to);
     // The note first: a replica that is writing meanwhile adds to the
@@ -897,11 +873,10 @@ fn greet(mut stream: &TcpStream, to: &Path, who: Who) -> Result<Option<Greeted>,
     }
 }
 
-/// Says what is held to whoever knocked, and if that is a server that
-/// will write here, takes what it sends for as long as it sends. One
-/// server is written for at a time: one that is taken up takes the
-/// place of the one before, which may be gone without having said so.
-/// Whoever only knocks, or is refused, takes nobody's place.
+/// Says what is held to whoever knocked, and takes what a server sends for as
+/// long as it sends. A server that is taken up replaces the one before, which
+/// may be gone without having said so. Whoever only knocks, or is refused,
+/// replaces nobody.
 fn keep(mut stream: &TcpStream, to: &Path, place: &Place) -> Result<(), String> {
     let wire = |e: io::Error| e.to_string();
     let [journal, log, note] = kept(to);

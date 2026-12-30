@@ -1,44 +1,22 @@
-//! The write-ahead journal.
+//! The write-ahead journal: every command is on the disk before anybody is
+//! told what it did, and replaying them rebuilds the book.
 //!
-//! Every command is written, checksummed and made durable *before* the book
-//! applies it. After a crash, replaying the journal rebuilds the book.
+//! **A crash leaves gaps; anything else is damage.** A batch cut short, or
+//! with sectors still zero, was never acknowledged and is dropped. A frame
+//! that is all there and fails its checksum may have been acknowledged, so
+//! the journal refuses to open, also if it is the last (Alagappan et al.,
+//! *Protocol-Aware Recovery*, FAST 2018).
 //!
-//! Three failure stories shape the design.
+//! **A lost end looks like a crash.** Whoever acknowledges commands keeps the
+//! [`Position`] elsewhere, and [`Journal::open_vouched`] holds the file to
+//! it. `laicai serve` keeps it in the signed log.
 //!
-//! **A crash leaves gaps; anything else is damage.** If the machine dies
-//! mid-append, the file ends early, or some sectors of what was being
-//! written still hold the zeros that were there before. That record was
-//! never acknowledged and dropping it is safe. A record that is all there and fails its checksum is
-//! a different thing: it was written whole and has changed since, so it may
-//! well have been acknowledged, and dropping it would silently discard
-//! committed history. The journal refuses to open, wherever in the file the
-//! record is. That includes the last one, where "nothing follows it" is
-//! tempting to read as "it was never finished". A gap is no excuse either
-//! once a later batch follows it: that one was only begun when this one was
-//! finished. This is the
-//! crash/corruption disentanglement of Alagappan et al., *Protocol-Aware
-//! Recovery for Consensus-Based Storage* (FAST 2018), applied to a single
-//! node.
+//! **A failed `fsync` is not retried**, since Linux may already have marked
+//! the pages clean. The journal takes nothing more and the process restarts
+//! from what is on the disk (Rebello et al., ATC 2020).
 //!
-//! **A file can lose its end and look like a crash.** No journal can tell
-//! that from its own bytes. So whoever acknowledges a command can keep the
-//! journal's [`Position`] somewhere else, and [`Journal::open_vouched`]
-//! holds the file to it. `laicai serve` keeps it in the signed log.
-//!
-//! **A failed `fsync` is not retried.** After `fsync` reports an error, Linux
-//! may already have marked the dirty pages clean; a retry can "succeed"
-//! without the data ever reaching the disk. The journal therefore poisons
-//! itself on the first sync error and the process must restart and recover
-//! from what is actually on disk. See Rebello et al., *Can Applications
-//! Recover from fsync Failures?* (ATC 2020).
-//!
-//! **Space ahead.** A sync that also has to record a new file size costs
-//! about twice one that does not. So when a small batch reaches the end of
-//! the file, [`FileStorage`] writes a stretch of zeros along with it, and the
-//! batches after it fall into that stretch. Since their sectors reach the
-//! disk in any order, a crash can then leave a later one without an earlier.
-//!
-//! Frame layout, little-endian:
+//! **Space ahead.** A sync that records a new file size costs twice one that
+//! does not, so [`FileStorage`] writes zeros ahead for later batches.
 //!
 //! ```text
 //! magic "LCJ4" | length u32 | left u32 | nth u32 | before [32] | sum [32] | payload [length] | end 0xA5
@@ -47,17 +25,11 @@
 //! sum   = BLAKE3(length ‖ left ‖ nth ‖ before ‖ after)
 //! ```
 //!
-//! `left` counts the frames still to come in the same batch: a batch is
-//! recovered whole or not at all. `nth` counts those that came before, which
-//! tells the rest of a torn batch from the batch after a damaged one.
-//! `before` chains the frames, so one taken out, moved or repeated is
-//! noticed. The last byte is never zero, so a frame whose final sector did
-//! not arrive cannot pass for a damaged one.
-//!
-//! There was no third format: its number is one flipped bit from either of
-//! the others. The second had no `nth`, and the first was `"LCJ1" | length u32 |
-//! BLAKE3(length ‖ payload) | payload`. Both are still read, and such a
-//! journal is carried on in the new one.
+//! Numbers are little-endian. `left` and `nth` count the frames of the batch
+//! after and before this one. The last byte is never zero, so a frame whose
+//! last sector is missing does not pass for a damaged one. Formats 1 and 2
+//! are still read, and carried on in this one; there was no 3, one flipped
+//! bit from either.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -258,12 +230,9 @@ impl FileStorage {
     }
 }
 
-/// Makes this process the only one to write `file`, for as long as it is
-/// open. Two at once would write over each other, and each would have
-/// answered for what the other wrote away. Whoever only reads is not
-/// stopped, and a process that dies gives it up.
-///
-/// A file system that knows no locks is taken as it is.
+/// Makes this process the only one to write `file`, until it closes it or
+/// dies. Readers are not stopped, and a file system without locks is taken as
+/// it is.
 ///
 /// # Errors
 ///
@@ -279,11 +248,9 @@ pub fn claim(file: &File) -> io::Result<()> {
     }
 }
 
-/// Opens a file for reading and appending, creating it if need be, and makes
-/// its *name* durable. Syncing a file makes its bytes safe and says nothing
-/// about the directory that lists it: after a power cut a new file whose
-/// directory was never synced can be gone, with everything acknowledged
-/// from it.
+/// Opens a file to read and append, creating it if need be, and syncs its
+/// directory: after a power cut a new file whose name was never synced can be
+/// gone with all that was in it.
 pub fn open_appendable(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     let file = options.read(true).append(true).create(true).open(path)?;
@@ -473,18 +440,15 @@ impl<S: Storage> Journal<S> {
         Journal::open_from(storage, Mark::START, None)
     }
 
-    /// Opens a journal and holds it to a position somebody kept elsewhere,
-    /// written after the journal was synced and before anything in it was
-    /// acknowledged.
-    ///
-    /// One batch may follow that position: the machine died between the two
-    /// writes, nobody was told, and the batch is dropped.
+    /// Opens a journal and holds it to a position kept elsewhere, noted after
+    /// the journal was synced and before anything in it was acknowledged. One
+    /// batch past it is dropped: the machine died between the two writes.
     ///
     /// # Errors
     ///
-    /// Whatever [`Journal::open`] refuses, and a journal that has lost
-    /// commands, holds others, or goes on for more than that one batch. The
-    /// storage is then left untouched.
+    /// What [`Journal::open`] refuses, and a journal that has lost commands,
+    /// holds others, or goes on for more than one batch. The storage is then
+    /// untouched.
     pub fn open_vouched(
         storage: S,
         vouched: Position,
@@ -492,15 +456,13 @@ impl<S: Storage> Journal<S> {
         Journal::open_from(storage, Mark::START, Some(vouched))
     }
 
-    /// Opens a journal and reads it from `from` on, for a caller who has
-    /// what the commands before that led to. What comes before is not
-    /// looked at, except that the first command after it must say that it
-    /// follows it.
+    /// Opens a journal and reads it from `from` on. Of what comes before,
+    /// only its digest is checked, by the first command after it.
     ///
     /// # Errors
     ///
-    /// As [`Journal::open`], or as [`Journal::open_vouched`] if there is a
-    /// position to hold it to, and if the journal does not reach `from`.
+    /// As [`Journal::open`] or [`Journal::open_vouched`], and if the journal
+    /// does not reach `from`.
     pub fn open_from(
         mut storage: S,
         from: Mark,
@@ -566,12 +528,8 @@ impl<S: Storage> Journal<S> {
         self.append_all(core::slice::from_ref(command))
     }
 
-    /// Writes several commands and makes them durable together: one write
-    /// and one sync, however many there are. A server that answers many
-    /// requests between two syncs pays for the disk once.
-    ///
-    /// They are one batch: after a crash either all of them are found or
-    /// none is.
+    /// Writes several commands with one write and one sync. After a crash
+    /// either all of them are found or none is.
     pub fn append_all(&mut self, commands: &[Command]) -> Result<(), JournalError> {
         if self.poisoned {
             return Err(JournalError::Poisoned);
@@ -620,14 +578,13 @@ impl<S: Storage> Journal<S> {
     }
 }
 
-/// How many bytes of `bytes` a reader may take: whole batches, and none
-/// past `vouched` if somebody vouches for the journal. For a copy that must
-/// open wherever the original would.
+/// How many bytes of `bytes` a copy may take and still open: whole batches,
+/// and none past `vouched`.
 ///
 /// # Errors
 ///
-/// As [`Journal::open_vouched`], except that any number of batches may
-/// follow the position: the original has moved on since it was noted.
+/// As [`Journal::open_vouched`], except that any number of batches may follow
+/// the position: the original has moved on.
 pub fn whole_len(bytes: &[u8], vouched: Option<Position>) -> Result<usize, JournalError> {
     let found = scan(bytes, Mark::START)?;
     vouched
@@ -798,10 +755,9 @@ fn used(bytes: &[u8]) -> usize {
     last.map_or(0, |last| last + 1)
 }
 
-/// Whether the bytes from `at` on, which do not begin with an intact frame,
-/// are what a crash leaves of a batch being written. `base` is where in the
-/// file `bytes` begin, and `size` how many frames the batch has, if one of
-/// them was read.
+/// Whether the bytes from `at` on, which begin with no intact frame, are what
+/// a crash leaves of a batch. They begin at `base` in the file, and the batch
+/// has `size` frames if one of them was read.
 fn is_torn(bytes: &[u8], at: usize, base: u64, size: Option<u32>) -> bool {
     let used = used(bytes);
     if used <= at {
@@ -952,10 +908,8 @@ const SHARE: usize = 64 << 10;
 /// Hardly a frame is smaller, so there is room for all of them at once.
 const SMALLEST: usize = 200;
 
-/// The frames from the start of `bytes` on, with where each begins and what
-/// it holds, up to the first that is not intact. Checking one takes nothing
-/// from the one before, so every core takes some. Whether they follow each
-/// other is still to be seen.
+/// The frames of `bytes` up to the first that is not intact, checked on every
+/// core. Whether they follow each other is still to be seen.
 fn intact(bytes: &[u8]) -> impl Iterator<Item = (usize, Frame<'_>, Held)> {
     // Their lengths say where they begin. If one is wrong, so is its sum.
     let mut shares = Vec::new();
@@ -1062,11 +1016,8 @@ fn scan(bytes: &[u8], from: Mark) -> Result<Scan, JournalError> {
     Ok(found)
 }
 
-// --- encoding -------------------------------------------------------------
-//
-// Hand-written and fixed-width so the format is stable, obvious in a hex
-// dump, and free of any serialisation framework's versioning surprises.
-// Batches of transfers have the same rows, turned on their side.
+// Written by hand and of fixed width, so that no library's new version
+// changes the format.
 
 pub(crate) struct W(pub(crate) Vec<u8>);
 

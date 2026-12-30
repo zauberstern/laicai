@@ -1,16 +1,6 @@
-//! Exact money.
+//! Exact money: an `i128` count of a currency's minor units, 38 digits.
 //!
-//! An amount is an `i128` count of a currency's minor units (cents for EUR,
-//! yen for JPY). That gives us 38 decimal digits, enough to hold the world's
-//! wealth in Zimbabwean dollars with room to spare, and it means addition is
-//! associative, which floating point never is. Conversions between currencies
-//! are the only place rounding happens, and the caller names the rounding mode
-//! every time.
-//!
-//! Further reading: Carl Bacon, *Practical Portfolio Performance Measurement
-//! and Attribution*, on why reported figures must reconcile to the cent; and
-//! the ECB's euro foreign exchange reference rates, which are published as
-//! decimal strings precisely so nobody has to trust a float.
+//! Rounding happens only between currencies, and the caller names how.
 
 use core::fmt;
 
@@ -331,12 +321,9 @@ impl Money {
         }
     }
 
-    /// Converts into another currency at `rate` units of `to` per unit of
-    /// this currency, rounding the final minor unit as asked.
-    ///
-    /// The arithmetic is done once, in full precision, and rounded once at the
-    /// end. Chained conversions should go through a cross rate, not through
-    /// repeated calls, or each hop adds its own rounding.
+    /// Converts at `rate` units of `to` for one unit of this currency,
+    /// rounding once at the end. A chain of conversions goes through a cross
+    /// rate, or each hop adds a rounding of its own.
     pub fn convert(self, rate: Rate, to: Currency, mode: Rounding) -> Result<Money, MoneyError> {
         let numerator = self
             .minor
@@ -460,11 +447,9 @@ impl fmt::Display for Units {
     }
 }
 
-/// A fraction in parts per billion: `Ppb::ONE` is 100%.
-///
-/// Fund weights, tax rates and concentration limits all live here. Nine
-/// digits keep a three-level fund-of-funds product (`10^27`) comfortably
-/// inside `i128`, which is what lets look-through stay exact.
+/// A fraction in parts per billion: `Ppb::ONE` is 100%. The product of three
+/// levels of funds (`10^27`) still fits an `i128`, which keeps look-through
+/// exact.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Ppb(pub i64);
 
@@ -506,17 +491,12 @@ impl fmt::Display for Ppb {
     }
 }
 
-/// Splits `total` in proportion to `weights` so that the parts add up to
-/// `total` exactly, using the largest-remainder method.
+/// Splits `total` in proportion to `weights` into parts that add up to it
+/// exactly: each is rounded down, and the units left over go one each to the
+/// largest remainders, the earliest first among equals.
 ///
-/// Each part is first rounded down; the units left over go, one each, to the
-/// parts whose discarded remainders were largest (ties to the earliest part,
-/// so the result is deterministic). This is how a dividend is shared across
-/// sub-accounts, or a split's fractional shares become cash in lieu, without
-/// a cent appearing or vanishing.
-///
-/// Returns `None` if the weights are empty, any weight is negative, they
-/// sum to zero, or the total is too close to the edge of `i128` to split.
+/// `None` if the weights are empty, negative or sum to zero, or `total` is
+/// too near the edge of `i128`.
 pub fn allocate(total: i128, weights: &[i64]) -> Option<Vec<i128>> {
     if weights.is_empty() || weights.iter().any(|w| *w < 0) {
         return None;

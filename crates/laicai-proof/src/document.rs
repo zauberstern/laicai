@@ -6,10 +6,9 @@ use serde_json::{Map, Value, json};
 
 use crate::Refused;
 
-/// What stands before a document's canonical JSON when it is signed. The
-/// signed bytes are plain text, so that a bank can produce the signature
-/// with any Ed25519 tool and nothing of laicai's. The other things laicai
-/// signs are 32-byte digests, which these bytes never are.
+/// Stands before a document's canonical JSON when it is signed. Plain text,
+/// so that a bank can sign with any Ed25519 tool; never one of the 32-byte
+/// digests that laicai signs otherwise.
 const PREFIX: &str = "laicai-signed-v1\n";
 
 /// A document and one signature over it.

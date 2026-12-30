@@ -1,14 +1,11 @@
-//! The least that must stay owed, as a flow of least length.
+//! The least that must stay owed, as a flow of least length from parties with
+//! a surplus to those with a shortfall, by the primal-dual method of Ford and
+//! Fulkerson: measure how far everybody is, fill shortest routes, measure
+//! again.
 //!
-//! Some parties have a surplus and some a shortfall, and every unit of
-//! surplus has to find a way to a shortfall along arcs with room. An arc
-//! has a length, and the flow found is the one of least total length. The
-//! method is the primal-dual one of Ford and Fulkerson: measure how far
-//! everybody is, fill shortest routes, measure again.
-//!
-//! What is kept from round to round is a level for every party, such that
-//! no way with room climbs more levels than it is long. Such levels are what
-//! proves the flow least, and they never stop holding from the first round.
+//! Every party keeps a level, such that no way with room climbs more levels
+//! than it is long. That holds from the first round on, and proves the flow
+//! least.
 
 /// Not a party, not an arc, or further than anybody.
 pub(super) const NONE: u32 = u32::MAX;
@@ -163,15 +160,12 @@ impl Flow {
         self.first[party as usize]..self.first[party as usize + 1]
     }
 
-    /// Moves everybody by how far they are from the nearest surplus, or
-    /// from the nearest shortfall if there are fewer of those (Dijkstra,
-    /// with a shell of parties for every distance). A shortest route from
-    /// the one to the other then climbs by exactly the length of each way
-    /// it takes. Says whether there is any.
+    /// Moves everybody by how far they are from the nearest surplus, or from
+    /// the nearest shortfall if those are fewer (Dijkstra, with a shell of
+    /// parties for every distance). Says whether any route is left, and
+    /// numbers whoever was reached in `order`.
     ///
-    /// Leaves everyone who was reached numbered in `order`. With a party
-    /// that is `closed`, nobody goes through it and no level moves, so only
-    /// ways that climb by their length already are used.
+    /// Nobody goes through a `closed` party, and then no level moves.
     fn search(&mut self, closed: Option<u32>) -> bool {
         // Every sum below is of what it costs to go with the flow. Seen
         // from the shortfalls, one goes against it.
@@ -235,11 +229,9 @@ impl Flow {
         found
     }
 
-    /// Fills routes from everybody the search was looking for back to
-    /// where it began, each step to somebody it reached earlier. It reached
-    /// everybody from somebody, so a route hardly ever has to turn round
-    /// before the arcs it uses are full. What this leaves for want of a
-    /// step to somebody reached later, the next round finds.
+    /// Fills routes back to where the search began, each step to somebody it
+    /// reached earlier. Everybody was reached from somebody, so a route
+    /// hardly ever turns round. What is left over, the next round finds.
     fn fill(&mut self) {
         let ends = self.first.len() - 1;
         self.next.copy_from_slice(&self.first[..ends]);
@@ -355,11 +347,11 @@ impl Flow {
         *far = *far & !3 | (back * OUT) | (out * IN);
     }
 
-    /// Arcs to `outside` bring cash in and arcs from it pay cash out. Of
-    /// all the flows of least length, finds one that needs the least cash:
-    /// takes back what came in at one party and went out at another
-    /// wherever other arcs can do its work. Returns, by party, whether one
-    /// more unit of cash asked of it would have to come from outside.
+    /// Of all the flows of least length, finds one that needs the least cash,
+    /// which comes in by arcs to `outside` and goes out by arcs from it:
+    /// takes back what came in at one party and went out at another wherever
+    /// other arcs can do its work. Returns, by party, whether one more unit
+    /// asked of it would have to come from outside.
     pub(super) fn spare_cash(&mut self, outside: u32) -> Vec<bool> {
         // Cash between unequal levels is worth more than it costs. Only
         // the rest may change.

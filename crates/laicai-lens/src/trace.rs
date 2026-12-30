@@ -1,33 +1,23 @@
 //! How much of what somebody received came from somebody else.
 //!
-//! Money has no name on it. If an account held 100 of its own, received 50
-//! from a thief and paid 60 on, nobody can say how much of the 60 was
-//! stolen: it is anything from nothing to 50. Every method that gives one
-//! figure has chosen it by a convention, and a different one gives another.
-//! What can be said without a convention is the least and the most, and
-//! [`Trace::bounds`] says both. It takes the payments in their sequence, so
-//! nothing is passed on before it came in, and where an account's opening
-//! balance is known, nobody passes on more than they had.
+//! Money has no name on it. An account that held 100, received 50 from a
+//! thief and paid 60 on passed on anything from nothing to 50 of the stolen
+//! money. Any one figure is a convention; [`Trace::bounds`] says the least
+//! and the most, taking payments in their sequence.
 //!
-//! Both are the value of a largest flow through the payments, laid out in
-//! time, and each comes with the cut that shows there is no larger one. A
-//! bound is met: some way of telling the money apart that fits every
-//! payment gives exactly that figure.
-//!
-//! * The **most** is what of the marked accounts' payments can reach the
+//! - The **most** is what of the marked accounts' payments can reach the
 //!   target.
-//! * The **least** is what is left of the receipts once as much of them as
-//!   possible is explained by money that is not marked: opening balances,
-//!   and money the target itself had already had and paid out.
+//! - The **least** is what is left of the receipts once as much of them as
+//!   possible is explained by money that is not marked: opening balances, and
+//!   money the target had already had and paid out.
 //!
-//! Money is counted once. What comes back to the target after it paid it
-//! out is not received a second time.
+//! Both are largest flows through the payments, laid out in time, and come
+//! with the cut that proves them. Each is met by some way of telling the
+//! money apart. What comes back to the target is not counted again.
 //!
-//! [`Trace::in_turn`] gives the one figure of the convention an English
-//! court settled on in 1816 (*Devaynes v Noble*, Clayton's case): what
-//! came in first goes out first. It always lies between the two bounds.
-//! [`Trace::ways`] finds, for every account, the fewest payments that lead
-//! there from a marked one, each later than the one before.
+//! [`Trace::in_turn`] gives the one figure of Clayton's case (1816), first
+//! in, first out. [`Trace::ways`] finds the fewest payments that lead to
+//! every account from a marked one.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -208,9 +198,8 @@ impl Network {
 }
 
 impl Trace {
-    /// Lays out `payments` in the sequence they were made. `opening` has
-    /// what accounts began with. One that is not in it may have had any
-    /// amount.
+    /// Lays out `payments` in the sequence they were made. An account that is
+    /// not in `opening` may have begun with any amount.
     ///
     /// # Errors
     ///
@@ -253,14 +242,13 @@ impl Trace {
         })
     }
 
-    /// The payments laid out in time. An account is one place for as long
-    /// as it only receives and then only pays; when it receives again it is
-    /// the next, and may bring along what it still held. That loses
-    /// nothing: money that fits the end of such a stretch fits every moment
-    /// in it.
+    /// The payments laid out in time. An account is one place while it only
+    /// receives and then only pays, and the next when it receives again, with
+    /// whatever it still held. Money that fits the end of such a stretch fits
+    /// every moment in it.
     ///
-    /// `marked` says which money is followed: that of the marked accounts,
-    /// or everything that is known not to be theirs.
+    /// Followed is the money of the `marked` accounts, or all that is known
+    /// not to be theirs.
     fn network(&self, marked: &BTreeSet<u32>, target: u32, theirs: bool) -> Network {
         const NOWHERE: u32 = u32::MAX;
         let mut net = Network {
@@ -328,15 +316,14 @@ impl Trace {
         net
     }
 
-    /// How much of what `target` received came from the `marked` accounts:
-    /// no less than this, and no more than that. Everything a marked
-    /// account pays counts as marked. A target that is marked itself has
-    /// had it all from itself, and is told what the others sent.
+    /// How much of what `target` received came from the `marked` accounts, at
+    /// the least and at the most. All that a marked account pays counts as
+    /// marked. A target that is marked itself is told what the others sent.
     ///
     /// # Errors
     ///
-    /// A bound did not pass its own proof. That would be a mistake in this
-    /// code and not in the payments.
+    /// A bound did not pass its own proof, which would be a mistake in this
+    /// code.
     pub fn bounds(&self, marked: &BTreeSet<u32>, target: u32) -> Result<Bounds, Fault> {
         let mut marked = marked.clone();
         marked.remove(&target);
@@ -377,10 +364,10 @@ impl Trace {
         Ok((net, sent))
     }
 
-    /// How much marked money each account received if what came in first
-    /// goes out first, by account. An account whose opening balance is not
-    /// known is taken to have begun with the least that covers what it paid.
-    /// With a `target`, what comes back to it is not counted again.
+    /// How much marked money each account received if what came in first goes
+    /// out first. An unknown opening balance is taken as the least that
+    /// covers what was paid. With a `target`, what comes back to it is not
+    /// counted again.
     pub fn in_turn(&self, marked: &BTreeSet<u32>, target: Option<u32>) -> Vec<u64> {
         let mut held: Vec<VecDeque<(bool, u64)>> = vec![VecDeque::new(); self.accounts as usize];
         for (account, opening) in self.least_openings().into_iter().enumerate() {

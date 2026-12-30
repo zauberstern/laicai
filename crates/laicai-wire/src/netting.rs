@@ -1,16 +1,11 @@
 //! Netting debts around loops, with a signed record of who decided what.
 //!
-//! [`laicai_gate::netting`] finds a clearing, proves it and books it. This
-//! keeps the record: every proposal, every decision on one and a statement
-//! for every party are entries of a signed log. It touches no file. What it
-//! returns is to be written in the order it is given:
-//!
-//! 1. the bytes for the archive, which have to be on the disk before
-//! 2. the command for the journal is.
-//!
-//! So an approval is on the record before its clearing is booked. A process
-//! that dies in between leaves an approval the book does not have, and
-//! [`Netting::unfinished`] gives the command that carries it out.
+//! [`laicai_gate::netting`] finds a clearing, proves it and books it. Here
+//! every proposal, every decision and a statement for every party become
+//! entries of a signed log. The bytes for the archive have to be on the disk
+//! before the command for the journal is, so an approval is recorded before
+//! its clearing is booked, and [`Netting::unfinished`] carries out one that a
+//! crash cut short.
 
 use std::collections::BTreeMap;
 
@@ -227,8 +222,7 @@ impl Netting {
     }
 
     /// Holds `book` to the record, and returns the next chain of a clearing
-    /// that was approved and is not all in it, if there is one. A large
-    /// clearing is several chains: ask again after each.
+    /// that was approved and is not all in it. Ask again after each.
     ///
     /// # Errors
     ///
@@ -259,13 +253,13 @@ impl Netting {
         Ok(None)
     }
 
-    /// The commands that put `pile` into the book, and how many debts are in
-    /// them. Debts the book has are left out.
+    /// The commands that put `pile` into the book, without the debts it has,
+    /// and how many debts are in them.
     ///
     /// # Errors
     ///
-    /// The book has one of them, and it says something else there; or they
-    /// add up to more than can be counted.
+    /// The book has one of them and says something else there, or they add up
+    /// to more than can be counted.
     pub fn owe(&self, book: &Book, pile: &Pile, now: u64) -> Result<(Vec<Command>, usize), String> {
         let circle = &self.members.circle;
         let mut new = Vec::new();
@@ -298,8 +292,8 @@ impl Netting {
     }
 
     /// Proposes to cancel the most that can be cancelled of what `book` says
-    /// is owed, with cash from whoever offers some or the oldest first. Returns the number of
-    /// the proposal, and what to write to the archive.
+    /// is owed, with cash from whoever offers some or the oldest first.
+    /// Returns the proposal's number and what to write to the archive.
     ///
     /// # Errors
     ///
@@ -321,9 +315,9 @@ impl Netting {
         Ok(self.proposed(proposal, now))
     }
 
-    /// Proposes to close out a party that has failed: what it and each other
-    /// party owe each other is set off, and nothing else is touched. Returns
-    /// what [`Netting::propose`] does.
+    /// Proposes to set off what a failed party and each other party owe each
+    /// other, and touches nothing else. Returns what [`Netting::propose`]
+    /// does.
     ///
     /// # Errors
     ///
@@ -432,10 +426,9 @@ impl Netting {
             return Err("not approved: --date is before one of the debts it cancels".into());
         }
         let refused = |e| format!("not approved: {e}");
-        // On a copy first: what is on the record as approved has to be
-        // something that can be carried out, and that leaves the circle
-        // sound after every chain of it. The book refuses a set-off that is
-        // too large; one that is too small only shows afterwards.
+        // On a copy first: what is approved has to be something that can be
+        // carried out, and that leaves the circle sound after every chain. A
+        // set-off that is too small only shows afterwards.
         let mut trial = book.clone();
         let mut chain = None;
         while !ready.is_booked(&trial) {
@@ -487,8 +480,8 @@ impl Netting {
     }
 
     /// The statement of every party a proposal touches, or of one. Those of
-    /// a clearing that was approved come with a receipt, which the party can
-    /// check with the notary's key and without seeing what others owe.
+    /// an approved clearing come with a receipt the party can check without
+    /// seeing what others owe.
     ///
     /// # Errors
     ///
@@ -547,8 +540,8 @@ impl Netting {
         Ok(line)
     }
 
-    /// The payments that would settle all that is open in the fewest, one
-    /// to a line, and how many there are.
+    /// The fewest payments that would settle all that is open, one to a line,
+    /// and how many there are.
     ///
     /// # Errors
     ///
@@ -577,8 +570,8 @@ impl Netting {
     }
 
     /// Who could no longer pay if `party` paid nothing, and what everybody
-    /// would lose. Everybody is taken to have just enough of their own to
-    /// pay while all others pay, and `more` on top.
+    /// would lose. Everybody is taken to have just enough while all others
+    /// pay, and `more` on top.
     ///
     /// # Errors
     ///

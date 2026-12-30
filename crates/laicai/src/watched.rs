@@ -1,10 +1,6 @@
-//! A file the server reads again whenever it has changed.
-//!
-//! Looking costs one `stat`, so it is done before every request, and what
-//! an operator or a script writes counts from the next one on. A file that
-//! is gone or cannot be read has no old meaning to fall back on: whoever
-//! changed it meant something, and the server that carried on as before
-//! would be the only one not to know.
+//! A file the server reads again whenever it has changed, which one `stat`
+//! before every request tells. A file that is gone or cannot be read has no
+//! old meaning to fall back on: whoever changed it meant something.
 
 use std::fs::{File, Metadata};
 use std::io::Read;

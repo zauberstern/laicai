@@ -1,11 +1,7 @@
 //! `laicai fund`: which account pays which bill, and what has to be moved
-//! first.
-//!
-//! The file says what is in every account, what comes in when, which
-//! account may pay which bill and what that costs, and how money gets from
-//! one account to another. The answer is a plan that pays every bill on
-//! its day for less than any other, or the bills that nobody could pay
-//! together, with what they need and the most that can be there in time.
+//! first. The answer is the cheapest plan that pays every bill on its day, or
+//! the bills that nobody could pay together, with what they need and what can
+//! be there in time.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufWriter, Write};

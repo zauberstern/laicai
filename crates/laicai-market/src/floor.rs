@@ -1,21 +1,11 @@
-//! Many instruments, a few threads.
+//! Many instruments, a few threads. A desk is one instrument, its venue and
+//! its book, and desks share nothing.
 //!
-//! A desk is one instrument: its venue and the book it settles in. Desks
-//! share nothing, so any number of them can work at once. What decides how
-//! fast a floor is, is who works on which. Dealing the desks out by number
-//! gives one thread two busy instruments and another none, and the day is
-//! as long as the longest share of it.
-//!
-//! So nobody has a desk of their own. Orders are taken a [`round`] at a
-//! time, sorted by desk, and the desk with the most to do goes to the first
-//! thread that is free, then the next. That is Graham's longest-first rule
-//! (*Bounds on Multiprocessing Timing Anomalies*, 1969): with `m` threads it
-//! never takes more than 4/3 - 1/(3m) of the shortest time there could be.
-//! A desk does all of its round in one go, with its accounts and its orders
-//! still in the processor's cache, which makes even one thread faster.
-//!
-//! Which thread did what leaves no trace. A desk sees its own orders, all
-//! of them, in the sequence they came, from one thread at a time.
+//! Orders are taken a [`round`] at a time and sorted by desk. The desk with
+//! the most to do goes to the first free thread, then the next: Graham's
+//! longest-first rule (1969), at most 4/3 of the shortest time there could
+//! be. A desk does its round in one go, with everything still in the cache.
+//! Which thread did what leaves no trace.
 
 use std::cmp::Reverse;
 use std::sync::{Mutex, PoisonError};
@@ -27,12 +17,8 @@ use std::thread;
 pub const ROUND: usize = 1 << 16;
 
 /// Gives each of `asks` to the desk that `desk_of` names, and returns what
-/// `work` said to each, in the sequence of `asks`.
-///
-/// Asks for one desk are worked in their sequence and never two at once.
-/// Between desks there is no sequence. At most `threads` threads work,
-/// this one among them, and never more than there are desks with something
-/// to do.
+/// `work` said to each, in the sequence of `asks`. One desk's asks are worked
+/// in sequence. At most `threads` threads work, this one among them.
 ///
 /// # Panics
 ///
@@ -53,9 +39,9 @@ where
     round_then(desks, asks, threads, desk_of, work, |_, _| {})
 }
 
-/// A [`round`] in which a desk that has done all its asks is given to
-/// `close`, with what it said to them, before anybody is told: to put them
-/// all on the disk at once, say, and to take back what did not get there.
+/// A [`round`] in which a desk that is done goes to `close` with its answers
+/// before anybody is told, so that it can put all on the disk at once and
+/// take back what did not get there.
 ///
 /// # Panics
 ///

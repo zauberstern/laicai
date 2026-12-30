@@ -1,14 +1,9 @@
-//! A quick look through the end of a journal, for whoever wants a few rows
-//! of it and cannot wait for the rest.
+//! A quick look through the end of a journal, for a few rows of it.
 //!
-//! [`Journal::open_from`](super::Journal::open_from) reads all there is into
-//! memory, finds each frame by the length of the one before, and has to make
-//! sense of whatever a crash left. Here several threads each read a stretch
-//! that begins anywhere, look for the first frame in it, and keep nothing but
-//! what they were asked for. That no frame was missed or made up shows when
-//! the stretches are put side by side: each has to begin where the last
-//! ended, and with the digest that one ended with. If anything at all is out
-//! of the ordinary there is no answer, and opening the journal will tell.
+//! Several threads each read a stretch that begins anywhere and look for the
+//! first frame in it. None was missed or made up if each stretch begins where
+//! the last ended, with the digest that one ended with. Otherwise there is no
+//! answer, and opening the journal will tell why.
 
 use std::io;
 use std::ops::Range;
@@ -81,13 +76,10 @@ struct Found<T> {
     used: Option<u64>,
 }
 
-/// Goes through the commands from `from` on with as many `hands` as there are.
-/// Each stretch begins with a `T` of its own, which `keep` is given with every
-/// command in it, and they are returned in order.
-///
-/// `None` if `keep` says so once, and unless there are whole batches in
-/// today's format, each frame written after the one before it, and then
-/// nothing.
+/// Gives `keep` every command from `from` on, in as many stretches as there
+/// are `hands`, each with a `T` of its own; returns those in order. `None` if
+/// `keep` says so, or if anything but whole batches of today's format is
+/// found.
 pub(crate) fn skim<T: Default + Send + 'static>(
     journal: &Arc<dyn Peek>,
     from: Mark,

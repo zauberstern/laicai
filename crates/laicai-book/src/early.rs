@@ -1,29 +1,15 @@
-//! Answers before the book is back.
+//! Answers about one account while the rest of the book still comes back, on
+//! another thread (Graefe, Guy and Sauer, *Instant Recovery with Write-Ahead
+//! Logging*, 2015).
 //!
-//! A restart reads every account and replays what the journal holds beyond
-//! the last checkpoint. For one account that is far more than its balance
-//! depends on: what the runs last said of it, and the few commands since
-//! then that name it. So whoever cannot wait can ask for that much. The rest
-//! comes back behind it, on another thread. This is the restart on demand of
-//! Graefe, Guy and Sauer, *Instant Recovery with Write-Ahead Logging*
-//! (2015), for a book that lives in memory.
+//! What the runs last said of the account and the few commands since that
+//! name it go into a small book, which answers. Where the whole book could
+//! answer otherwise there is no early answer, and the caller waits:
 //!
-//! The answer is worked out by a small book, made of the accounts those
-//! commands name and given those commands. It has to be the answer the whole
-//! book will give, so where it could be another there is none, and the
-//! caller waits:
-//!
-//! * if a reservation is open or being made or settled, or transfers are
-//!   linked, for then a transfer can depend on others that name neither of
-//!   its accounts;
-//! * if an account on the other side has a limit, which its own balance
-//!   decides about;
-//! * if an identifier came before;
-//! * if any total could overflow.
-//!
-//! The pages and the frames an answer comes from are checked like all others.
-//! The rest of history is not yet, and if it turns out to be damaged the book
-//! will not open.
+//! - a reservation is open, made or settled, or transfers are linked;
+//! - an account on the other side has a limit;
+//! - an identifier came before;
+//! - a total could overflow.
 
 use std::io::ErrorKind;
 use std::iter::Peekable;
@@ -156,9 +142,8 @@ impl<B: Send + 'static> Starting<B> {
         };
     }
 
-    /// What can be said of an account now. The rest begins to come back once
-    /// the first has been asked for, and not before: that one should not have
-    /// to share the cores and the memory.
+    /// What can be said of an account now. The rest begins to come back only
+    /// after the first question, which then need not share the machine.
     ///
     /// # Errors
     ///
@@ -170,7 +155,7 @@ impl<B: Send + 'static> Starting<B> {
     }
 
     /// The same for whoever wants no more than that: nothing begins to come
-    /// back, and nothing is written. Another process may have the book open.
+    /// back or is written, and another process may have the book open.
     ///
     /// # Errors
     ///

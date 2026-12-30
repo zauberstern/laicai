@@ -1,41 +1,23 @@
 //! `laicai serve --listen`: MCP over HTTP, for many agents at once.
 //!
-//! Connections are cheap threads that read and write; they hold no state
-//! worth protecting. Every request crosses to the one thread that owns the
-//! books, which has each answer on disk before it leaves. Agents take turns
-//! there ([`crate::queue`]), however many requests one of them has. What
-//! one has beyond half the connections waits outside, and is refused with a
-//! 429 if that takes long.
+//! One thread owns the books. Connections are threads that only read and
+//! write, and every request crosses to it through [`crate::queue`], where
+//! agents take turns. A sync takes milliseconds and an answer microseconds,
+//! so it answers what is waiting, syncs once for all, and only then lets the
+//! replies go.
 //!
-//! The disk is the slow part: a sync takes milliseconds and an answer
-//! takes microseconds. So the books thread answers whatever is already
-//! waiting, signs and syncs once for all of it, and only then lets the
-//! replies go. One agent alone waits for one sync, as before. A hundred
-//! wait for one between them. When there are several, those answered first
-//! are not made to wait for all the questions of another.
+//! Seats and space are shared out by agent. When every connection is taken,
+//! the next gets the seat of whoever has kept the server waiting longest, in
+//! the largest crowd. Bodies arriving and answers leaving may take so much
+//! for one agent and so much for all. What one agent has beyond half the
+//! connections waits, and in the end gets a 429.
 //!
-//! Seats are for those with something to say. When every connection is
-//! taken, the next one gets the seat of whoever has kept the server
-//! waiting longest, among the agent that has the most of them or, if those
-//! are more, among all who have not proved a capability. Not listening to an
-//! answer keeps the server waiting as much as not asking does. Opening
-//! connections therefore shuts nobody out.
+//! A token is checked by its connection, once the head of the request is
+//! there. A stranger's body is not read and costs the books nothing.
 //!
-//! Space is shared out like seats. A large request counts for its size among
-//! those that are worked on, and the bodies still arriving and the answers
-//! still leaving may take so much for one agent and so much for all.
-//!
-//! A token is checked by the connection it came on, as soon as the head of
-//! the request is there. A stranger's body is not read, and nothing a
-//! stranger sends costs the books thread anything.
-//!
-//! A call to another vendor's server crosses the queue twice, once to be
-//! let go and once with the answer. The vendor is waited for in between, by
-//! the connection that asked, while the books go on serving everyone else.
-//!
-//! Told to stop, the server answers what it has been asked, takes nothing
-//! more and ends. Nothing depends on that: everything promised is already
-//! synced, and a server that is killed instead has lost only questions.
+//! A call to another vendor's server crosses the queue twice, and its
+//! connection waits in between. Told to stop, the server answers what it was
+//! asked and ends; one that is killed loses only questions.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -467,15 +449,10 @@ impl Room {
 }
 
 impl Seats {
-    /// Shows out one of the crowd with the most seats, so that whoever takes
-    /// them all makes room itself, and not the agent that has kept a single
-    /// seat all day. Those who have not proved a capability are one crowd
-    /// however many they are, and the first to go between equals. They must
-    /// have some seats: everybody begins as one of them.
-    ///
-    /// Of a crowd, whoever has kept the server waiting longest goes. An
-    /// agent's call that is being answered is let finish. A stranger's is
-    /// not, since nothing they can ask for matters.
+    /// Shows out one of the crowd with the most seats. Those without a proven
+    /// capability are one crowd, and the first to go between equals. Of a
+    /// crowd, whoever has kept the server waiting longest goes; an agent's
+    /// call that is being answered is let finish, a stranger's is not.
     fn show_out(&mut self) -> bool {
         let mut seats_of = BTreeMap::new();
         for seat in self.taken.values() {

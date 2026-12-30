@@ -1,18 +1,12 @@
 //! `laicai follow`: keep a checked copy of a server's journal and archive.
 //!
-//! Both files only ever grow, so a copy is kept current by appending what
-//! is new. What makes this more than `cp` is that nothing is appended
-//! unchecked: the journal must replay to a book whose invariants hold, the
-//! archive must audit under the notary's key, and each must still begin
-//! with exactly what was copied before. A source that fails any of these is
-//! reported and the copy is left as it was, so the copy is always a state
-//! the server really passed through and can be served from.
+//! Nothing is appended unchecked: the journal must replay to a sound book,
+//! the archive must audit, and each must begin with what was copied before.
+//! Otherwise the copy is left as it was, so it is always a state the server
+//! was in. The log is copied first and the journal only as far as the log
+//! vouches for it.
 //!
-//! Given both files, it copies the log first and the journal only as far as
-//! the copied log vouches for it, so that the two copies open together.
-//!
-//! It copies after the fact. An answer acknowledged since the last pass is
-//! not in the copy yet, and this does not pretend otherwise.
+//! What was acknowledged since the last pass is not in the copy yet.
 
 use std::fs::File;
 use std::io::Write;

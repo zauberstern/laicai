@@ -1,13 +1,6 @@
-//! Who owns what, through whom.
-//!
-//! A family rarely holds its wealth in one name. There is a holding
-//! company, a foundation, a trust for each child, and the holding company
-//! owns sixty percent of a partnership the foundation owns the rest of.
-//! Asked "what is the family's exposure to one bank", the honest answer
-//! follows every ownership path and takes the right share along each.
-//!
-//! An [`Estate`] is that structure, validated: no entity owns itself at any
-//! remove, and no entity is owned more than once over.
+//! Who owns what, through whom: a family's holding company, foundation and
+//! trusts, and the shares they hold of each other. No entity owns itself at
+//! any remove, and none is owned more than once over.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -100,14 +93,12 @@ impl Estate {
             .collect()
     }
 
-    /// Exposure of every entity including what it holds through others,
-    /// given each entity's `own` exposure.
+    /// Exposure of every entity including what it holds through others, given
+    /// each entity's `own`.
     ///
-    /// Each stake is applied with one rounding, half to even, of a figure
-    /// already a billion times finer than a cent, so an entity's
-    /// consolidated exposure is within one scaled unit per issuer per level
-    /// of the exact figure. Totals at the top of a wholly owned structure
-    /// equal the sum of the parts exactly.
+    /// Each stake rounds once, half to even, at a billionth of a cent, so a
+    /// figure is within one such unit per issuer and level. Where everything
+    /// is wholly owned the parts add up exactly.
     #[must_use]
     pub fn consolidated(
         &self,
@@ -129,13 +120,10 @@ impl Estate {
         all
     }
 
-    /// For every entity somebody controls, who does: whoever, with the
-    /// entities they already control, holds more than half of it. A holding
-    /// company with 60 percent of a firm that has 60 percent of another
-    /// controls both, though its share of the second is only 36 percent.
-    ///
-    /// The other half of the question who is behind an entity is
-    /// [`Estate::effective`]. The two do not agree, and neither contains
+    /// For every entity, whoever controls it: together with the entities they
+    /// already control, they hold more than half. Sixty percent of a firm
+    /// with sixty percent of another controls both, though the share of the
+    /// second is 36. [`Estate::effective`] has the shares; neither contains
     /// the other.
     pub fn controllers(&self) -> BTreeMap<CellId, Vec<CellId>> {
         let half = Ppb::ONE.0 / 2;

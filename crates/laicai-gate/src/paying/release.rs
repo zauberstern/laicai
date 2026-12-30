@@ -1,25 +1,17 @@
-//! Which of the payments that wait can settle together.
+//! Which of the payments that wait can settle together. If Anna waits for
+//! Clara, Clara for Ben and Ben for Anna, one at a time nobody can pay, and
+//! all at once everybody can without any money.
 //!
-//! Anna waits for Ben's money to pay Clara, Clara for Anna's to pay Ben, and
-//! Ben for Clara's to pay Anna. One at a time nobody can. All at once
-//! everybody can, and nobody needs any money. A payment house that looks at
-//! one payment at a time stands still there; this looks at all of them.
+//! **There is one best answer.** Payments go in their own sequence, so an
+//! answer says how far to go down each queue. A queue is only ever helped by
+//! others going further. So of two answers that work, the further of them in
+//! every queue works too (Bech and Soramäki, *Gridlock Resolution in
+//! Interbank Payment Systems*, 2001, without limits and trades).
 //!
-//! **There is one best answer.** Everybody's payments are taken in their own
-//! sequence, so an answer says how far to go down each queue. What stops a
-//! queue is only ever helped by others going further down theirs: they bring
-//! money in, or the other half of a trade. So of two answers that both work,
-//! going as far as the further of them in every queue works too, and there
-//! is one that goes furthest everywhere. No other settles a payment that it
-//! does not (Bech and Soramäki, *Gridlock Resolution in Interbank Payment
-//! Systems*, 2001, for the case without limits and trades).
-//!
-//! **And it can be shown to be the best.** [`release`] starts with everything
-//! and takes the last payment out of any queue that cannot go that far. What
-//! it returns is the sequence in which it took them out. [`verify`] goes
-//! through that sequence and asks each time whether the queue was short even
-//! with everything still in that was in. If it was, no answer goes that far
-//! down that queue, and what is left at the end is the most there is.
+//! **It can be shown to be the best.** [`release`] starts with everything and
+//! takes the last payment out of any queue that cannot go that far.
+//! [`verify`] goes through that sequence and asks each time whether the queue
+//! was short even with everything still in.
 
 use std::collections::BTreeMap;
 

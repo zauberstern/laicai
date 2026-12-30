@@ -1,10 +1,7 @@
-//! `laicai balance`: what one account holds.
-//!
-//! It takes the account from the last checkpoint and looks through the
-//! journal's end for whatever has happened to it since, so it is as quick
-//! after ten million payments as after a thousand. Where that is not enough
-//! to be sure it reads the whole journal. It changes nothing, and a server
-//! can be writing to the same files.
+//! `laicai balance`: what one account holds, from the last checkpoint and
+//! what the journal's end says since, so it is as quick after ten million
+//! payments as after a thousand. Where that is not enough it reads the whole
+//! journal. It changes nothing, and a server can be writing.
 
 use std::path::Path;
 use std::sync::Arc;

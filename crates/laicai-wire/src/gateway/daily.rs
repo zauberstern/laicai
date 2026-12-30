@@ -1,25 +1,16 @@
-//! What a client's portfolio was worth at the close of a day.
+//! What a client's portfolio was worth at the close of a day: what the book
+//! has for that day, at the last price given for it or one before. It is the
+//! same whenever it is asked for, until the book or a price is corrected.
 //!
-//! The book says for any day what the client held: every movement
-//! carries the day it belongs to. The prices say what each security cost
-//! that day, or on the last day before it that a price was given for. A
-//! day's value is the one multiplied by the other, with the cash, and it
-//! comes out the same whenever it is asked for, until the book or a
-//! price of that day or before is corrected.
+//! A return is measured on the days something is known: a price was given for
+//! something held, money came from or went to the client, or the client was
+//! told a figure. Money of private holdings counts as come or gone too, since
+//! a value here does not include them: a capital call is no loss.
 //!
-//! The days a return is measured on are kept, with the return linked
-//! from them, and brought forward when somebody asks: see
-//! [`laicai_lens::chain`]. What is kept is never anything but what
-//! [`Gateway::daily_afresh`] makes of the book and the prices as they
-//! are, and [`Gateway::kept_values_hold`] says so or says where not.
-//!
-//! A return is measured on these values. The days it is measured on are
-//! the days something is known: a price was given for something held,
-//! money came from or went to the client, or the client was told a
-//! figure. Money that came or went is what the book has against the
-//! client's capital and against their private holdings, which a value
-//! here does not include: a capital call takes cash out of what is
-//! valued, and is no loss.
+//! The days and the return linked from them are kept, and brought forward
+//! when somebody asks ([`laicai_lens::chain`]). They are always what
+//! [`Gateway::daily_afresh`] would make, and [`Gateway::kept_values_hold`]
+//! checks that.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -106,10 +97,9 @@ fn first_parted<K: Ord, V: PartialEq>(
 
 impl Moves {
     /// The earliest day from which `self` and `later` say something
-    /// different, if they do. Money that came or went, and the days of
-    /// splits, are looked at for themselves: two bookings of one day can
-    /// leave a balance where it was and still change what came from
-    /// outside.
+    /// different. Flows and splits are looked at for themselves: two bookings
+    /// of one day can leave a balance where it was and still change what came
+    /// from outside.
     fn parts_from(&self, later: &Moves) -> Option<u32> {
         let days = |splits: &BTreeMap<InstrumentId, BTreeSet<u32>>| -> BTreeMap<_, _> {
             splits
@@ -259,13 +249,13 @@ impl Gateway {
         Ok(said == code::SPLIT)
     }
 
-    /// What `moves` come to at the close of `day`, each holding at the
-    /// last price given for that day or one before it.
+    /// What `moves` come to at the close of `day`, each holding at the last
+    /// price given for that day or before.
     ///
     /// # Errors
     ///
-    /// The day is before the books open, or something held that day
-    /// cannot be valued.
+    /// The day is before the books open, or something held that day cannot be
+    /// valued.
     pub(super) fn worth(&self, moves: &Moves, day: u32) -> Result<Worth, Refusal> {
         self.worth_with(moves, day, &mut |_, changes| up_to(changes, day))
     }
@@ -384,10 +374,9 @@ impl Gateway {
         })
     }
 
-    /// The value of each of `days`, oldest first, and how many balances
-    /// and movements were read for them. Each day by itself reads every
-    /// balance from its beginning; a sweep carries the balances from
-    /// one day to the next. Both give the same.
+    /// The value of each of `days`, oldest first, and how many balances and
+    /// movements were read. Each day by itself reads every balance from its
+    /// beginning; a sweep carries them from day to day. Both give the same.
     fn values(&self, moves: &Moves, method: Method, days: &[u32]) -> (Vec<Valued>, u64) {
         let mut work = 0u64;
         let mut out = Vec::with_capacity(days.len());
@@ -539,9 +528,9 @@ impl Gateway {
         Ok(refreshed)
     }
 
-    /// The value of this session's client at the close of each day there
-    /// is one for from `from` to `to`, with the money that came or went
-    /// that day, read from the kept days once they are brought forward.
+    /// The value of this session's client at the close of each day there is
+    /// one for from `from` to `to`, with the money that came or went that
+    /// day.
     ///
     /// # Errors
     ///
@@ -583,14 +572,13 @@ impl Gateway {
             .collect())
     }
 
-    /// Whether the days and the return kept for this session's client are
-    /// what the book and the prices give when worked out afresh; if not,
-    /// the first thing that differs. For the simulator and for tests:
+    /// Whether what is kept for this session's client is what the book and
+    /// the prices give when worked out afresh. For the simulator and tests:
     /// no answer depends on it.
     ///
     /// # Errors
     ///
-    /// What differs, in words.
+    /// The first thing that differs, in words.
     pub fn kept_values_hold(&mut self) -> Result<(), String> {
         let cell = self.session.grant.cell;
         let timing = self

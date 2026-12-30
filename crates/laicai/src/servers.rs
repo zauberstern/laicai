@@ -1,9 +1,7 @@
-//! `serve --servers`: a line to each of the other vendors' servers.
-//!
-//! One thread per server keeps it running and asks it every minute what
-//! it offers. Only that thread starts a server, and what a fresh one
-//! offers is checked against the pins before the first call reaches it. A
-//! server that fails is stopped, and is without tools until it is back.
+//! `serve --servers`: a line to each of the other vendors' servers. One
+//! thread per server keeps it running and asks every minute what it offers,
+//! which is checked against the pins before the first call. A server that
+//! fails is stopped, and has no tools until it is back.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -1,10 +1,5 @@
-//! `laicai replay`: what a strategy's account would have come to on
-//! recorded days, kept in a book that can say no.
-//!
-//! A tape says what the markets did each day and what the strategy wanted
-//! at its close. The account is kept in whole numbers, its margin is a
-//! reservation, and when the book has no room for that the account is
-//! closed. Nothing is sent anywhere: this reads files.
+//! `laicai replay`: what a strategy's account would have come to on recorded
+//! days, kept in a book that can say no. This only reads files.
 
 use std::collections::BTreeMap;
 use std::fs::File;

@@ -1,9 +1,6 @@
-//! A recorded day: the orders of each market, in sequence.
-//!
-//! In memory and in its file a day is the same: a table of markets and one
-//! run of sixteen-byte acts. The file ends in a digest of all of it, and a
-//! day is named by that digest: two people who trained on the same digest
-//! trained on the same orders.
+//! A recorded day: a table of markets and one run of sixteen-byte acts, the
+//! same in memory and in its file. The file ends in a digest of all of it,
+//! which names the day.
 
 use core::fmt;
 use std::sync::OnceLock;

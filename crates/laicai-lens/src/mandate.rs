@@ -1,15 +1,8 @@
-//! What a portfolio is allowed to look like, checked before the trade.
+//! Investment guidelines, checked with look-through on a proposed trade,
+//! before it is placed.
 //!
-//! An investment guideline is a sentence in a contract: no more than ten
-//! percent in any one issuer, at most thirty in financials, nothing in
-//! tobacco at any depth. Checked after the fact, a breach is a letter to
-//! the client. Checked on a proposed trade, with look-through, it is a
-//! trade that was not placed.
-//!
-//! A [`Verdict`] separates the breaches a trade *causes* from the ones
-//! that were already there, and credits the ones it cures. A portfolio
-//! that drifted over a limit should still be allowed to trade back toward
-//! it.
+//! A [`Verdict`] separates the breaches a trade causes from those already
+//! there and those it cures: a portfolio over a limit may still trade back.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,10 +51,9 @@ impl Breach {
     }
 }
 
-/// Every rule in `mandate` that `exposure` breaks.
-///
-/// Shares are of the total exposure, rounded half to even at a billionth.
-/// A portfolio with no positive total breaks nothing and holds nothing.
+/// Every rule in `mandate` that `exposure` breaks. Shares are of the total,
+/// rounded half to even at a billionth. Without a positive total nothing is
+/// broken.
 #[must_use]
 pub fn check(mandate: &[Rule], exposure: &BTreeMap<IssuerId, Scaled>) -> Vec<Breach> {
     let total: Scaled = exposure.values().sum();

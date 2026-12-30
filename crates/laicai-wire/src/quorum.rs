@@ -1,24 +1,16 @@
-//! When enough machines hold a record for it to count as kept.
+//! When enough machines hold a record for it to count as kept. Arithmetic
+//! only: nothing here sends anything.
 //!
-//! One machine takes the bookings and writes them down. Others hold
-//! copies. A booking is acknowledged once the machines that have it on
-//! their disks are, between them, enough; and what "enough" means is one
-//! function, an [`Agreement`], so that it is a setting and not a design.
-//! More than half of all machines is the usual meaning. `FlexiRaft` (Yao et
-//! al., SIGMOD 2021) showed that it need not be the only one: with the
-//! machines in groups, one per data centre, more than half of the first
-//! machine's own group is enough to acknowledge, which keeps a booking
-//! from waiting on a line between two cities, and the price is paid when
-//! taking over, which then needs to hear from more machines.
+//! An [`Agreement`] says what is enough: more than half of all machines, or,
+//! with the machines in groups, more than half of the first machine's own
+//! (`FlexiRaft`, Yao et al., SIGMOD 2021), so that no booking waits on a line
+//! between two cities. The price is paid when taking over, which then needs
+//! to hear from more machines.
 //!
-//! That price is the other half of this module. A machine may take over
-//! only from a set of machines that every agreeing set has a member in:
-//! then whatever was acknowledged is on at least one of them, and the
-//! longest copy among them has it. [`may_take_over`] is that test, and it
-//! is made from the same function, so the two cannot drift apart.
-//!
-//! Nothing here sends anything. It is arithmetic on who holds how much,
-//! the same on every machine and in every test.
+//! A machine may take over only from a set that every agreeing set has a
+//! member in: whatever was acknowledged is then on one of them, and the
+//! longest copy has it. [`may_take_over`] is that test, made from the same
+//! function.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -171,10 +163,8 @@ impl Progress {
         enough(members, &have)
     }
 
-    /// The longest copy that enough machines hold. What a machine
-    /// says it holds is a state the first machine was in, its journal
-    /// and its log together, so of two copies one holds all the other
-    /// does and there is a longest.
+    /// The longest copy that enough machines hold. A copy is a state the
+    /// first machine was in, so of two one holds all the other does.
     #[must_use]
     pub fn agreed(&self, members: &Members, enough: Agreement) -> Held {
         let mut said: Vec<Held> = self.held.values().copied().collect();

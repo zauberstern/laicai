@@ -1,7 +1,5 @@
-//! Threads that are there before there is something for them to do.
-//!
-//! Starting one takes about as long as reading a hundred kilobytes, and an
-//! early answer has two short pieces of work for them, one after the other.
+//! Threads that are there before there is work. Starting one takes as long as
+//! reading a hundred kilobytes, and an early answer needs them twice.
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};

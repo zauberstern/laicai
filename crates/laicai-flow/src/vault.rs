@@ -1,12 +1,8 @@
 //! Sealed handles for untrusted text.
 //!
-//! The cheapest way to stop a prompt injection hidden in a bank memo is to
-//! never show the memo to the model. The vault keeps such strings and hands
-//! the agent an opaque handle instead, like `memo:1:7`. The agent can pass the
-//! handle along ("attach memo:1:7 to the booking"), and a human reviewer sees
-//! the text, but the words never enter the model's context, so they cannot
-//! give it orders. This is the quarantine half of CaMeL's dual-LLM pattern,
-//! done without a second model: <https://arxiv.org/abs/2503.18813>.
+//! A bank memo may hold orders for the model, so the model gets a handle such
+//! as `memo:1:7` and a human reviewer gets the text. This is the quarantine
+//! of CaMeL without its second model: <https://arxiv.org/abs/2503.18813>.
 
 use std::collections::BTreeMap;
 use std::fmt;

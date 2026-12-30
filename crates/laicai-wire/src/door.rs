@@ -1,13 +1,10 @@
 //! Who is let in, before anything they sent is read.
 //!
-//! Checking a token takes no books, so it is not done by the thread that
-//! has them, and it is done first: what a stranger sent after a bad token
-//! is never read. What comes of the check is an [`Admitted`], which
-//! nothing else can make, and a [`Hub`](crate::Hub) answers nobody without
-//! one.
-//!
-//! Whether a grant was taken back is not asked here. That can change
-//! between two requests, and the hub asks the host before each.
+//! A token is checked by the connection it came on, not by the thread that
+//! has the books. The check gives an [`Admitted`], which nothing else can
+//! make, and a [`Hub`](crate::Hub) answers nobody without one. Whether a
+//! grant was taken back can change between two requests, so the hub asks the
+//! host that each time.
 
 use ed25519_dalek::VerifyingKey;
 use laicai_core::{CellId, Digest, Domain};
@@ -41,22 +38,19 @@ impl<'a> From<&'a String> for Caller<'a> {
 }
 
 impl Caller<'_> {
-    /// Whether the token is for the company's login to vouch for. A
-    /// capability says what it is in its first letters.
+    /// Whether the token is the company login's to vouch for; a capability
+    /// says what it is in its first letters.
     ///
-    /// The issuer's key does not change while a server runs, and who
-    /// showed a capability once has shown it. The company's keys and rules
-    /// may change, so its tokens are checked every time.
+    /// The company's keys and rules may change while a server runs, so its
+    /// tokens are checked every time. The issuer's key does not.
     pub fn by_company(&self) -> bool {
         !self.token.starts_with("lcap1.")
     }
 }
 
-/// Somebody whose token was checked, and what it grants them.
-///
-/// The token was signed by whoever may sign one. A capability may be out of
-/// date all the same: the hub turns it away, and puts on the record what a
-/// session it already knew went on to try.
+/// Somebody whose token was checked, and what it grants. It may be out of
+/// date all the same: the hub turns it away, and records what a session it
+/// knew went on to try.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Admitted {
     pub(crate) session: Digest,
@@ -123,9 +117,8 @@ impl Admitted {
     }
 
     /// Who this is, whichever of their tokens they came with. The company's
-    /// login gives a name to one agent only, who may serve several clients.
-    /// A capability's name need not be anybody's in particular, so there it
-    /// is one agent at one client.
+    /// login gives a name to one agent only. A capability's name need not be
+    /// anybody's in particular, so there it is one agent at one client.
     pub fn holder(&self) -> Digest {
         self.holder
     }

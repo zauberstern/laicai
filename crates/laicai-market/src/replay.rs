@@ -1,22 +1,15 @@
 //! A strategy replayed in a real ledger: what it would have been left with,
 //! and whether it would have been left at all.
 //!
-//! A backtest that multiplies weights by returns cannot go bankrupt. It
-//! can lose more than everything on one day and win it back the next, and
-//! what it prints then is a number and not a result. Here the account
-//! begins with a sum and every gain, loss, fee and funding payment is a
-//! booking in a [`Book`] whose cash cannot go below nothing. The margin of
-//! what is held is a reservation: money that is there but cannot be spent.
-//! When the book has no room for it, the account is closed, and it stays
-//! closed.
+//! A backtest that multiplies weights by returns can lose more than
+//! everything and win it back. Here every gain, loss, fee and funding payment
+//! is a booking in a [`Book`] whose cash cannot go below nothing, and the
+//! margin is a reservation. When there is no room for it the account is
+//! closed for good.
 //!
-//! * [`Day`] is what the markets did, and what the strategy then wants.
-//! * [`Replay`] keeps the account, day by day.
-//!
-//! What is held are contracts settled in cash every day, as perpetual
-//! futures are. Prices are billionths of a dollar, what is held is counted
-//! in millionths of a coin or a share, and money is in millionths of a
-//! dollar.
+//! Contracts are settled in cash every day, as perpetual futures are. Prices
+//! are billionths of a dollar, holdings millionths of a coin or share, money
+//! millionths of a dollar.
 
 use core::fmt;
 use std::collections::BTreeMap;
@@ -73,10 +66,9 @@ pub struct Terms {
     pub fee: u64,
     /// The margin, in millionths of what is held, long and short added.
     pub margin: u64,
-    /// Whether the margin is also asked for at the worst moment of a day:
-    /// everything long at its low and everything short at its high, at once.
-    /// It never was as bad as that, so an account that lives through it
-    /// would have lived.
+    /// Whether the margin is also asked for with everything long at its low
+    /// of the day and everything short at its high, at once. It never was as
+    /// bad as that, so an account that lives through it would have lived.
     pub worst: bool,
 }
 
@@ -270,11 +262,9 @@ impl Replay {
         &self.log
     }
 
-    /// Lives through a day: settles what is held at its prices, pays or
-    /// receives funding, and at the close trades to what is wanted.
-    ///
-    /// What is held of a contract that did not trade that day is given up
-    /// at its last price, for the fee: it has ended.
+    /// Lives through a day: settles what is held, pays or receives funding,
+    /// and at the close trades to what is wanted. A contract that did not
+    /// trade that day has ended, and is given up at its last price.
     ///
     /// # Errors
     ///
@@ -418,9 +408,9 @@ impl Replay {
     }
 
     /// Gives the margin back and books the day's gains, then its losses, then
-    /// the fee, so that a loss a gain pays for is never refused. An account
-    /// cannot lose more than it has; what is missing is counted as unpaid.
-    /// Returns what is left, below zero if something was missing.
+    /// the fee, so that a loss a gain pays for is never refused. What an
+    /// account cannot pay is counted as unpaid. Returns what is left, below
+    /// zero if something was missing.
     fn settle(&mut self, moves: &[(u16, i128)], fee: u128) -> i128 {
         let mut chain: Vec<Transfer> = self.free().into_iter().collect();
         let mut left = i128::from(self.equity());

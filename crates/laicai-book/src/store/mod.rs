@@ -1,27 +1,20 @@
-//! Settled history, on the disk.
+//! Settled history on the disk: a log-structured merge tree (O'Neil et al.,
+//! 1996) in which nothing depends on a clock or on chance.
 //!
-//! The book in memory is small and changes; what is settled is large and
-//! does not. This is the second half. It is a log-structured merge tree
-//! (O'Neil et al., 1996) with nothing in it that depends on a clock or on
-//! chance.
+//! **Runs.** After a fixed number of transfers what has settled becomes three
+//! sorted runs: transfers, movements, and the accounts that changed. Eight
+//! runs of one level merge into one of the next.
 //!
-//! **Runs.** After a fixed number of transfers the book lets go of what has
-//! settled, and that becomes sorted runs: one of transfers, one of movements
-//! and one of the accounts that changed. Eight runs of one level are
-//! merged into one of the next. So a transfer is written once a level, and
-//! the number of levels grows with the logarithm of history.
+//! **No pauses.** A thread writes a run while transfers come in, and it takes
+//! its place after a fixed number of them. So what is in which run follows
+//! from the commands alone, and only a disk that cannot keep up makes anybody
+//! wait.
 //!
-//! **No pauses.** A run is written while transfers come in, by a thread of
-//! its own, and takes its place after a fixed number of them, by when it has
-//! long been done. So what is in which run is a function of the commands
-//! alone, and only a disk that cannot keep up makes anybody wait.
-//!
-//! **Checkpoints.** Each time the book's latest stretch is on the disk, a
-//! checkpoint names all runs and the place in the journal they reach. A
-//! restart reads the accounts from the runs and replays the journal from
-//! there. It is written first and named second, so that its digest can go on
-//! the record in between, and a restart need trust no other. The journal stays the truth: a directory lost or damaged can be
-//! moved away, and the next start builds another.
+//! **Checkpoints.** A checkpoint names all runs and the place in the journal
+//! they reach; a restart replays the journal from there. It is written first
+//! and named second, so that its digest can go on the signed record in
+//! between. The journal stays the truth: this directory can be lost and built
+//! again.
 
 use std::io;
 use std::sync::{Arc, Mutex};
@@ -114,9 +107,8 @@ impl Default for Sizes {
 }
 
 /// Rows an unfinished run gets for each transfer that comes in, if it has no
-/// thread. A transfer is at most five rows (itself, a movement and an
-/// account on either side), and a run has as many transfers' time as
-/// it holds.
+/// thread. A transfer is at most five: itself, and a movement and an account
+/// on either side.
 const ROWS_EACH: u64 = 6;
 
 /// A run being written, and when it has to be done.
@@ -321,11 +313,10 @@ impl Store {
                 digest,
             });
         }
-        // What the checkpoint does not name was being written when the
-        // machine died, or was about to be removed. Runs of an earlier format
-        // are still named by theirs. Should the journal turn out not to be
-        // readable, the laicai that wrote them can go on from there, so they
-        // stay until a checkpoint takes the place of that one.
+        // What the checkpoint does not name was half written or about to go.
+        // Runs of an earlier format stay until a new checkpoint replaces
+        // theirs: if the journal cannot be read, the laicai that wrote them
+        // can still go on.
         let mut spent = Vec::new();
         for file in disk.names()? {
             if outdated && let Some(id) = run::number(&file) {
@@ -561,11 +552,9 @@ impl Store {
         Ok(())
     }
 
-    /// Makes one run of the last few that hold accounts whenever those after
-    /// the first of them have as many rows as it does. Each run then has
-    /// more rows than all after it together, so there are few of them, and
-    /// what a restart reads is in proportion to the accounts there are and
-    /// not to how often they changed.
+    /// Merges the last few runs of accounts whenever those after the first of
+    /// them have as many rows as it. So there are few, and what a restart
+    /// reads grows with the accounts and not with how often they changed.
     fn condense(&mut self, transfers: u64) -> Result<(), StoreError> {
         if self.condensing.is_none() {
             let rows = |run: &Run| run.accounts.rows;

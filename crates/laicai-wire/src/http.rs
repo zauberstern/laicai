@@ -1,15 +1,8 @@
-//! Just enough HTTP/1.1 to carry MCP.
-//!
-//! MCP's streamable HTTP transport is a POST of one JSON-RPC message and
-//! a JSON reply. That needs a request line, a handful of headers and a
-//! body with a declared length, and this module reads exactly that and
-//! refuses everything else: chunked bodies, a second `Content-Length`,
-//! header blocks or bodies past their limits. What a parser accepts in
-//! two ways, two parsers will sooner or later accept differently, and
-//! that difference is where request smuggling lives.
-//!
-//! No sockets here. Bytes in, a verdict out, so the parser can be tested
-//! and fuzzed like any other function.
+//! Just enough HTTP/1.1 to carry MCP: a request line, a handful of headers
+//! and a body with a declared length. Everything else is refused, such as
+//! chunked bodies or a second `Content-Length`: what two parsers read
+//! differently is where request smuggling lives. Bytes in, a verdict out, and
+//! no sockets, so it can be fuzzed.
 
 use std::io::Write as _;
 

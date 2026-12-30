@@ -1,11 +1,10 @@
 //! One agent's session with the books of one client.
 //!
-//! Every tool call takes the same road: the capability must name the tool,
-//! the policy must allow it, the tool runs against the book, and its answer
-//! is minimised, scrubbed, written to the log and handed back with a receipt.
-//! There is no second road. The order matters and is tested: a call the
-//! policy refuses never touches the book, and an answer the scrubber refuses
-//! never reaches the log or the agent.
+//! Every tool call takes the same road, in this order: the capability names
+//! the tool, the policy allows it, the tool runs against the book, and its
+//! answer is minimised, scrubbed, logged and handed back with a receipt. A
+//! refused call never touches the book, and an answer the scrubber refuses
+//! never reaches log or agent.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -191,10 +190,9 @@ pub struct Gateway {
     histories: [Option<Digest>; 2],
 }
 
-/// What the entries that hold the journal's position are about. It is one
-/// question with a latest answer, so they share a key, and the freshness
-/// map stays as small as the questions asked. No client is numbered zero,
-/// so no answer has this key.
+/// The key of the entries that hold the journal's position: one question with
+/// a latest answer, so the freshness map stays small. No client is numbered
+/// zero, so no answer has this key.
 fn books_key() -> Digest {
     Domain::Receipt.hash_parts(&[&0u32.to_le_bytes(), b"books"])
 }
@@ -353,10 +351,9 @@ impl Gateway {
     /// A gateway for a verified grant. Verify the token first, with
     /// [`laicai_flow::capability::verify`]; this constructor trusts its input.
     pub fn new(world: World, grant: Grant, policy: Policy, keys: &Keys) -> Gateway {
-        // No client's name or account number leaves in anyone's answer,
-        // their own session's included. Counterparties are not on the
-        // list: a payer chooses what they are called, and one called `EUR`
-        // would have every answer withheld. They leave as pseudonyms.
+        // No client's name or account number leaves in anyone's answer.
+        // Counterparties are not on the list, since a payer called `EUR`
+        // would have every answer withheld; they leave as pseudonyms.
         let sensitive: Vec<&str> = world
             .clients
             .values()
@@ -424,10 +421,8 @@ impl Gateway {
         self.session.grant.cell
     }
 
-    /// The ledger, for the human side of the house: every account and every
-    /// open reservation, and as much of the past as is in memory. That is
-    /// all of it unless history is kept on the disk; see
-    /// [`Gateway::books`].
+    /// The ledger, for the human side of the house, with as much of the past
+    /// as is in memory. All of it is in [`Gateway::books`].
     pub fn book(&self) -> &Book {
         self.world.book.memory()
     }
@@ -462,11 +457,8 @@ impl Gateway {
         }
     }
 
-    /// Hands over the archive bytes written since the last call, for a host
-    /// that stores them as it goes.
-    ///
-    /// They end in a signed head: what is not signed yet is signed for now,
-    /// all of it at once.
+    /// Hands over the archive bytes written since the last call. They end in
+    /// a signed head: what is not signed yet is signed now, all at once.
     pub fn take_archive(&mut self) -> Vec<u8> {
         self.sign();
         self.sum_up();
@@ -474,14 +466,11 @@ impl Gateway {
         std::mem::take(&mut self.archive)
     }
 
-    /// Continues the log of an earlier session from its archive, so one
-    /// deployment keeps one history however often it restarts. Call it
-    /// before the first request; the archive must be this notary's and
-    /// must check out in full. Do it before [`Gateway::resume_book`],
-    /// which asks the log who proposed what is still waiting.
-    ///
-    /// Signatures the log has vouched for since are not checked again, as
-    /// long as every byte is the one it was ([`Log::resume_vouched`]).
+    /// Continues the log of an earlier session from its archive, which must
+    /// be this notary's and check out in full. Call it before the first
+    /// request and before [`Gateway::resume_book`], which asks the log who
+    /// proposed what still waits. Signatures vouched for since are not
+    /// checked again ([`Log::resume_vouched`]).
     ///
     /// # Errors
     ///
@@ -532,9 +521,9 @@ impl Gateway {
     }
 
     /// From now on the log keeps the journal's position, starting from
-    /// `position`. Goes on the record at once if it is news: the journal is
-    /// new, `dropped` commands were taken off its end, or an operator chose
-    /// it over what the log said.
+    /// `position`. It is recorded at once if it is news: the journal is new,
+    /// `dropped` commands were taken off its end, or an operator chose it
+    /// over what the log said.
     pub(crate) fn keep(&mut self, position: Position, dropped: usize, adopted: bool) {
         self.position = Some(position);
         let news = self.vouched != Some(position);
@@ -544,13 +533,11 @@ impl Gateway {
         }
     }
 
-    /// Puts the journal's position on the record, if commands were applied
-    /// since it last was, and now and then the log's own digest. A host
-    /// calls this last before it takes the archive
-    /// and the commands of one flush, and stores the commands first: the
-    /// signed position then says that every one of them was on the disk.
-    ///
-    /// Does nothing for a deployment that does not keep both files.
+    /// Puts the journal's position on the record if commands were applied
+    /// since it last was, and now and then the log's own digest. A host calls
+    /// this before it takes the archive and commands of a flush, and stores
+    /// the commands first: the signed position then says that they were on
+    /// the disk. Without both files it does nothing.
     pub fn vouch(&mut self) {
         if let Some(position) = self.position
             && (self.vouched != Some(position)
@@ -562,20 +549,18 @@ impl Gateway {
     }
 
     /// Whether the log names this checkpoint of the books' history as one of
-    /// the last two, or there is none to name. The last may have been
-    /// written down and, for a crash, never have come to count; then the one
-    /// before it still does.
+    /// the last two, or there is none to name. After a crash the last may
+    /// never have come to count, and then the one before it still does.
     pub(crate) fn names(&self, checkpoint: Option<Digest>) -> bool {
         checkpoint.is_none() || self.histories.contains(&checkpoint)
     }
 
-    /// Moves the books' history towards the disk, if that is where it is
-    /// kept. A host calls this after it has stored a flush, with the place
-    /// its journal has got to.
+    /// Moves the books' history towards the disk. A host calls this after it
+    /// has stored a flush, with the place its journal has got to.
     ///
-    /// A checkpoint counts from when the log that names it is on the disk,
-    /// so it is written after one flush, named in the next, and put in its
-    /// place after that. Without a log it counts at once.
+    /// A checkpoint counts once the log that names it is on the disk: it is
+    /// written after one flush, named in the next, and put in place after
+    /// that. Without a log it counts at once.
     ///
     /// # Errors
     ///
@@ -641,10 +626,9 @@ impl Gateway {
         &self.archive
     }
 
-    /// Signs for every answer logged since this was last called, has `store`
-    /// put what the gateway wrote where it is to be kept, and gives the
-    /// receipts once it has. Without them no answer can be read, so none
-    /// goes out before its record is kept.
+    /// Signs for every answer logged since the last call, has `store` keep
+    /// what the gateway wrote, and only then gives the receipts, without
+    /// which no answer can be read.
     ///
     /// # Errors
     ///
@@ -813,9 +797,9 @@ impl Gateway {
             event["reason"] = json!(refusal.0.chars().take(MAX_REASON).collect::<String>());
         }
         // What the reviewer was shown is on the record, and so is what they
-        // never listed, as that. An agent holds the
-        // hashes of entries beside its own and could try what it guesses
-        // against them, so there is something in here nobody can guess.
+        // never listed. An agent holds the hashes of entries beside its own
+        // and could try guesses against them, so something nobody can guess
+        // is in here.
         found.add_to(&mut event);
         if !seen && let Some(completes) = event.as_object_mut().and_then(|e| e.remove("completes"))
         {
@@ -926,8 +910,8 @@ impl Gateway {
         std::mem::take(&mut self.journal)
     }
 
-    /// Applies a command on the human side of the house (expiries, opening
-    /// balances, statements arriving), recording it like any other.
+    /// Applies and records a command of the human side of the house:
+    /// expiries, opening balances, statements arriving.
     ///
     /// # Errors
     ///
@@ -940,10 +924,8 @@ impl Gateway {
         Ok(reply)
     }
 
-    /// Runs one tool call end to end and returns the structured result with
-    /// its receipt, or a refusal. A refusal is written to the log as well:
-    /// what an agent was denied is as much a part of the record as what it
-    /// was told.
+    /// Runs one tool call end to end and returns the result with its receipt,
+    /// or a refusal, which is logged as well.
     pub fn call(&mut self, tool: Tool, args: &Value) -> Result<Value, Refusal> {
         let told = self.tell(tool, args)?;
         let mut receipts = self.unstored();

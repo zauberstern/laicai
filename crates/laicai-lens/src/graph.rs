@@ -1,22 +1,12 @@
-//! The holdings graph and its flattening.
+//! The holdings graph and its flattening. "How much Apple do we *really*
+//! own?" is a walk from each holding down to the issuers, and total exposure
+//! is `x = p + Wᵀx`, solved in one pass in topological order.
 //!
-//! A fund holds instruments; some of those instruments are funds again. The
-//! question every wealth report asks ("how much Apple do we *really* own?")
-//! is a walk down that graph from each holding to the issuers at its leaves.
-//! Written as linear algebra, with `W` the weighted adjacency matrix and `p`
-//! the direct holdings, total exposure is `x = p + Wᵀx`, solved exactly by
-//! one pass in topological order (Kepner and Gilbert, *Graph Algorithms in
-//! the Language of Linear Algebra*, ch. 1-3).
-//!
-//! We precompute that pass once per graph: every instrument is *flattened*
-//! into its list of `(issuer, weight)` leaves. Weights stay integers in parts
-//! per billion, and each instrument's flattened weights are apportioned with
-//! the largest-remainder method so they sum to exactly one billion. Nothing
-//! is lost to rounding: weight a fund does not account for is assigned to
-//! [`IssuerId::UNMAPPED`], visibly, instead of being dropped.
-//!
-//! Storage is compressed sparse row in structure-of-arrays form, so the hot
-//! loop over a holding's leaves reads two flat, contiguous arrays.
+//! That pass is made once per graph: every instrument is flattened to its
+//! `(issuer, weight)` leaves, integers in parts per billion apportioned to
+//! sum to exactly one billion. What a fund does not account for goes to
+//! [`IssuerId::UNMAPPED`]. Leaves lie in two flat arrays, which is all the
+//! hot loop reads.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -270,11 +260,9 @@ impl Graph {
         }
     }
 
-    /// Replaces what some funds hold, as a corrected filing does, and works
-    /// out again those funds and the ones that hold them, at any remove.
-    /// Every other fund's leaves are carried over as they are. The graph is
-    /// then the one [`Graph::build`] would give. Returns the funds that were
-    /// worked out again.
+    /// Replaces what some funds hold and works out again those and the funds
+    /// above them. The graph is then the one [`Graph::build`] would give.
+    /// Returns the funds that were worked out again.
     ///
     /// # Errors
     ///
@@ -447,11 +435,9 @@ impl Graph {
     }
 
     /// The hot loop: adds `value × weight` for every leaf of every holding
-    /// into a dense accumulator indexed by issuer slot. No allocation, no
-    /// hashing, two sequential reads per leaf; the accumulator for a few
-    /// thousand issuers sits in L1/L2. Holdings of instruments the graph
-    /// does not know are skipped, and returned as their total value so the
-    /// caller can book them as unmapped.
+    /// into an accumulator indexed by issuer slot. Returns the total value of
+    /// instruments the graph does not know, for the caller to book as
+    /// unmapped.
     ///
     /// # Panics
     ///
@@ -479,16 +465,11 @@ impl Graph {
         unknown
     }
 
-    /// One portfolio's exposure by issuer, touching only the issuers it
-    /// reaches.
-    ///
-    /// `accumulate` leaves its caller to read an accumulator as wide as
-    /// the graph. That is the right trade for a few thousand issuers and
-    /// the wrong one for a market of them, where a client reaches a few
-    /// thousand out of hundreds of thousands and reading the rest costs
-    /// more than the arithmetic. This remembers which slots it wrote and
-    /// yields those, in the order first reached. Holdings of instruments
-    /// the graph does not know come back under [`IssuerId::UNMAPPED`].
+    /// One portfolio's exposure by issuer, in the order first reached,
+    /// touching only those issuers. In a graph of a whole market, reading an
+    /// accumulator as wide as [`Graph::accumulate`]'s costs more than the
+    /// arithmetic. Unknown instruments come back under
+    /// [`IssuerId::UNMAPPED`].
     pub fn exposure<'a>(
         &'a self,
         holdings: &[(InstrumentId, i128)],
@@ -605,12 +586,11 @@ impl Graph {
             .collect()
     }
 
-    /// Propagates a value up the graph through any semiring: each leaf gets
-    /// `leaf(issuer)`, and each fund the semiring sum over its constituents
-    /// of `edge(weight) ⊗ child`. Exposure is the (+, ×) case, done by
-    /// [`Graph::leaves`]; this is for the others, such as "does this fund
-    /// contain an excluded issuer at any depth?" (Boolean or, and). In a
-    /// ring that is an equation, and [`Semiring::star`] solves it.
+    /// Propagates a value up the graph through any semiring: a leaf gets
+    /// `leaf(issuer)`, a fund the sum over its constituents of `edge(weight)
+    /// ⊗ child`. For questions such as "does this fund contain an excluded
+    /// issuer at any depth?". A ring is an equation, solved by
+    /// [`Semiring::star`].
     pub fn propagate<S: Semiring>(
         &self,
         leaf: impl Fn(IssuerId) -> S::T,
@@ -930,9 +910,8 @@ struct Order {
 }
 
 impl Order {
-    /// Kahn's algorithm, a level at a time. What it leaves behind is stuck
-    /// on a ring; then the rings are found and each is taken as one. Funds
-    /// `edges` names and does not have are known already.
+    /// Kahn's algorithm, a level at a time. What it leaves behind is stuck on
+    /// a ring; each ring is then taken as one.
     ///
     /// The error is every fund of a ring that holds nothing else.
     fn of(edges: &Edges) -> Result<Order, Vec<u32>> {
@@ -1268,10 +1247,9 @@ impl Flatten<'_> {
         }
     }
 
-    /// Adds up what `fund` holds outside the ring it is in, if it is in
-    /// one, at scale 10^18: a weight times a child's weight. A child's come
-    /// to 10^9 and so do the fund's own, with what it leaves out, so all of
-    /// it comes to 10^18 exactly. What it holds inside goes to `within`.
+    /// Adds up what `fund` holds outside its ring, if it is in one, at scale
+    /// 10^18: its weights and a child's each come to 10^9, so all of it is
+    /// exact. What it holds inside goes to `within`.
     fn add_up(&self, fund: u32, sums: &mut Sums<u64>, mut within: impl FnMut(u32, u64)) {
         let mut left_out = ONE;
         for (part, weight) in self.edges.of(fund) {

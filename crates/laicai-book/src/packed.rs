@@ -1,20 +1,15 @@
 //! Rows packed by field, to the bit, any one of which can be read alone.
 //!
-//! The rows of a ledger are wide so that any of them can say anything, and
-//! next to each other they say much the same: numbers of the same size, one
-//! currency, no deadline. So a group of rows keeps, for each field, the
-//! least value there is, and for each row how far above that it lies, in as
-//! many bits as the greatest needs (frame of reference; Goldstein et al.,
-//! ICDE 1998). A field that is the same in all of them takes no room at
-//! all. Every value of a field has the same width, so where the hundredth is
-//! follows from arithmetic, and reading it does not mean unpacking the rest.
+//! A group of rows keeps for each field the least value, and for each row how
+//! far above it lies, in as many bits as the greatest needs (frame of
+//! reference; Goldstein et al., ICDE 1998). A field that never varies takes
+//! no room. All values of a field are equally wide, so where the hundredth is
+//! follows from arithmetic.
 //!
-//! Two things are particular to a ledger. Identifiers and times mostly rise
-//! with the place a movement has in history, so they may be kept as how far
-//! they lie from it. And where rows are movements by account, the account is
-//! written once for each stretch of them, along with where in history the
-//! one before the first is. Between those, each row's predecessor is the row
-//! before it, which need not be said.
+//! Identifiers and times may be kept as the distance from their place in
+//! history, which they mostly rise with. Movements by account come in
+//! threads: the account once, with the place of the movement before the
+//! first.
 //!
 //! ```text
 //! threads, if any | each field's width and least value | threads | rows, field by field
@@ -51,11 +46,9 @@ pub(crate) struct Field {
     per: Per,
 }
 
-/// What rows are made of. A row is as many numbers as there are fields, the
-/// first `keys` of which it is sorted by.
-///
-/// Where rows come in threads the first field is an account, the second a
-/// place in history and the last one more than the place before it.
+/// What rows are made of: that many numbers, sorted by the first `keys`. In
+/// threads the first field is an account, the second a place in history and
+/// the last one more than the place before it.
 #[derive(Debug)]
 pub(crate) struct Layout {
     pub(crate) keys: usize,

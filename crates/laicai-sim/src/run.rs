@@ -1,18 +1,12 @@
 //! One simulated run: a seed, a few hundred ticks, and a list of everything
 //! that should not have happened.
 //!
-//! Each tick an agent (scripted, but steered by the seed) does one thing
-//! through the real JSON-RPC path, a human sometimes answers a reservation,
-//! another client's agent sometimes takes a turn on the same gateway, time
-//! sometimes leaps forward, and every so often the machine dies in the middle
-//! of a flush, or a bit on the disk flips, and the office is started again. After every tick the invariants are checked. A
-//! violation is recorded with its tick, and the run carries on, so one seed
-//! can show every way it went wrong.
-//!
-//! The method is `FoundationDB`'s (Zhou et al., SIGMOD 2021) and
-//! `TigerBeetle`'s VOPR: make the whole system a deterministic function of a
-//! seed, then try many seeds. A failing seed replays exactly, which turns a
-//! one-in-a-million bug into a test case.
+//! Each tick an agent does something through the real JSON-RPC path.
+//! Sometimes a human answers, another client's agent takes a turn, time
+//! leaps, the machine dies in the middle of a flush, or a bit on the disk
+//! flips. The invariants are checked after every tick, and a violation does
+//! not end the run. The method is `FoundationDB`'s (Zhou et al., SIGMOD
+//! 2021).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -450,10 +444,9 @@ impl Sim {
         }
     }
 
-    /// The money a return counts as come or gone, over all the days it
-    /// is measured on, is what the book has between the Adlers' cash and
-    /// their capital or their private holding, and nothing else: not a
-    /// dividend, not a fee, not a trade.
+    /// The money a return counts as come or gone is what the book has between
+    /// the Adlers' cash and their capital or private holding: no dividend, no
+    /// fee, no trade.
     fn flows_are_the_books(&mut self) {
         let Some(year) = self.call("performance", &json!({ "values": true })) else {
             self.violation("performance: a plain read was refused");
@@ -498,10 +491,9 @@ impl Sim {
         }
     }
 
-    /// Funds say what they hold, on one day of 2026: often of each other,
-    /// and now and then of nothing else, which is refused and changes
-    /// nothing. Whatever stands in the end is looked through as a graph
-    /// built from nothing looks through it.
+    /// Funds say what they hold: often each other, and now and then nothing
+    /// else, which is refused and changes nothing. What stands in the end is
+    /// looked through as a graph built from nothing would.
     fn fund_file(&mut self) {
         const FUNDS: [InstrumentId; 2] = [fixture::EUROPA_FONDS, fixture::WELT_ETF];
         let world = Arc::clone(&self.fixture);
@@ -645,11 +637,10 @@ impl Sim {
         }
     }
 
-    /// A file of prices comes for one day of 2026. It books nothing, the
-    /// same file again changes nothing, the day before is worth what it
-    /// was, the day itself is worth each holding at the file's price, and
-    /// the last of all days is worth what `nav` says now. A file with
-    /// one line that cannot stand changes nothing at all.
+    /// A file of prices comes for one day. It books nothing, and neither it a
+    /// second time nor a file with one bad line changes anything. The day
+    /// before is worth what it was, the day itself follows the file, and the
+    /// last day is what `nav` says.
     fn price_file(&mut self) {
         const PRICED: [(&str, &str); 5] = [
             ("DE000RHW0017", "EUR"),
@@ -803,10 +794,9 @@ impl Sim {
         }
     }
 
-    /// Asks where everything is kept, checks the banks add up to the
-    /// whole, then plays one bank: sends back its own figures as a
-    /// statement, which must agree, and the same with one share missing,
-    /// which must not.
+    /// Checks that the banks add up to the whole, then sends one bank's own
+    /// figures back as a statement, which must agree, and the same with one
+    /// share missing, which must not.
     fn banks(&mut self) {
         let (Some(nav), Some(custody)) = (
             self.call("nav", &json!({})),
@@ -1070,10 +1060,10 @@ impl Sim {
         }
     }
 
-    /// The bank sends a file while the server runs. One of holdings that
-    /// says what the book says is clean, and with one line changed it has
-    /// exactly that break; one of movements is proposed through a plan
-    /// and waits for a person; and the same file again changes nothing.
+    /// The bank sends a file while the server runs. One of holdings has
+    /// exactly the breaks that were put in, one of movements is proposed
+    /// through a plan and waits for a person, and the same file again changes
+    /// nothing.
     fn bank_file(&mut self) {
         let Some(custody) = self.call("custody", &json!({ "custodian": 1, "top": 200 })) else {
             self.violation("custody: a plain read was refused");
@@ -1172,10 +1162,9 @@ impl Sim {
         }
     }
 
-    /// A capital call is proposed from its notice. One that asks for
-    /// payment where the fund is paid is one person's to approve; one
-    /// that asks for payment anywhere else books nothing until a second
-    /// person has approved it too.
+    /// A capital call is proposed from its notice. One to be paid where the
+    /// fund is always paid needs one person; any other books nothing until a
+    /// second has approved it too.
     fn call_notice(&mut self) {
         let strange = self.rng.chance(50);
         let day = if strange {
@@ -1618,12 +1607,10 @@ impl Sim {
         }
     }
 
-    /// The disk goes wrong, on a copy, and the office is started again from
-    /// it. Either the machine died somewhere in the last flush or in what
-    /// followed it, and the restart must come back to the book as it was
-    /// before or after; or a bit flipped, and the restart must refuse. The
-    /// history is a copy of what the journal says, so it can also be gone or
-    /// be an old one, and that must change nothing.
+    /// The disk goes wrong, on a copy, and the office starts again from it.
+    /// If the machine died in the last flush, the book must be as before or
+    /// after it; if a bit flipped, the restart must refuse. The history may
+    /// be gone or old, and that must change nothing.
     fn damage_disk(&mut self) {
         self.out.faults += 1;
         let mut journal = self.journal.storage().bytes.clone();

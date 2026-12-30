@@ -1,11 +1,8 @@
-//! Signed tree heads: a notary's promise about the log at one moment.
-//!
-//! A head commits to three things at once: how long the log is, the Merkle
-//! root of its entries, and the root of the freshness map (which entry is the
-//! latest for each key). An auditor who keeps the heads it has seen can later
-//! demand a consistency proof between any two of them; a log that rewrote
-//! history cannot produce one. That is the whole trick of Certificate
-//! Transparency, and it travels well: <https://certificate.transparency.dev/howctworks/>.
+//! Signed tree heads: a notary's promise about how long the log is, its
+//! Merkle root, and the root of the freshness map. Between any two heads an
+//! auditor can demand a consistency proof, which a rewritten log cannot give.
+//! After Certificate Transparency:
+//! <https://certificate.transparency.dev/howctworks/>.
 
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use laicai_core::{Digest, Domain, hex};

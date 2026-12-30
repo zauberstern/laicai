@@ -1,9 +1,6 @@
-//! `laicai pair`: a bank's statement held against a book.
-//!
-//! Every line of the one that can be a line of the other is weighed
-//! against all the rest at once, not taken in turn, and a pair that could
-//! as well have been another says so. What nobody has is printed last: the
-//! lines somebody has to look into.
+//! `laicai pair`: a bank's statement held against a book. All lines are
+//! weighed together, a pair that could as well have been another says so, and
+//! what nobody has is printed last.
 
 use std::io::{self, BufWriter, Write};
 

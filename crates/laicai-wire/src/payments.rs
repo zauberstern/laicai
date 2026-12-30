@@ -1,16 +1,15 @@
-//! A file of payments between any accounts, as a bank that keeps them all
-//! has it.
+//! A file of payments between any accounts, as a bank that keeps them all has
+//! it.
 //!
 //! ```text
 //! time,from,to,currency,amount
 //! 1662000000,DE89370400440532013000,GB82WEST12345698765432,EUR,12500
 //! ```
 //!
-//! The time is a whole number of seconds from any beginning, and never less
-//! than on the line before; the amount is a whole number of the currency's
-//! smallest unit. Accounts and currencies are names, compared as they are
-//! written. A line that cannot be read stops the reading, and the reason
-//! names it: an answer about a later payment would be wrong without it.
+//! The time is in seconds from any beginning and never goes back; the amount
+//! is in the currency's smallest unit. Accounts and currencies are names,
+//! compared as written. A line that cannot be read stops the reading: an
+//! answer about a later payment would be wrong without it.
 
 use std::collections::HashMap;
 

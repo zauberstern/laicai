@@ -1,34 +1,21 @@
-//! The shapes a payment completes among the payments before it.
+//! The shapes a payment completes among those before it in a sliding window.
+//! Each also has honest reasons to exist, so this is for a person to look at.
 //!
-//! Laundered money moves in shapes that single payments do not show. It
-//! comes back round a loop, it is spread through several accounts to one,
-//! or it arrives in many small payments and leaves as one. [`Shapes`] keeps
-//! the payments of a sliding window and says, for the next one, which such
-//! shapes it completes and which payments make them. Every shape here also
-//! has honest reasons to exist: this is something for a person to look at.
-//!
-//! What is counted, within the window and in the order of time:
-//!
-//! * a **loop** is a sequence of accounts, none of them twice, along which
-//!   each payment is later than the one before and the last comes back to
-//!   where the first began. Several payments between the same two accounts
-//!   do not make several loops;
-//! * a **spread** is one source that paid several accounts, each of which
-//!   later paid the same target, this payment being the latest to do so;
-//! * a **gathering** is a payment covered by the latest payments its payer
+//! - A **loop** is a sequence of accounts, none twice, along which each
+//!   payment is later than the one before and the last comes back to the
+//!   first. Several payments between the same two accounts do not make
+//!   several loops.
+//! - A **spread** is one source that paid several accounts, each of which
+//!   later paid the same target, this payment being the latest.
+//! - A **gathering** is a payment covered by the latest payments its payer
 //!   received, each at most half as large, from three payers or more.
 //!
-//! An answer depends on earlier payments only, so nothing that comes later
-//! can change it. The work for one answer is bounded by [`Rules::steps`],
-//! however busy an account is. Where the bound is met, [`Seen`] says so:
-//! what it counts is there, and there may be more.
+//! Nothing later changes an answer. The work for one is bounded by
+//! [`Rules::steps`], and [`Seen`] says where the bound was met.
 //!
-//! Loops are looked for from both ends. The latest time at which money
-//! could leave an account and still come round is worked out backwards from
-//! the payer, the earliest at which it could arrive forwards from the
-//! payee, always on the side with fewer payments to read. The loops are
-//! then walked along accounts from which the way back is known to be open,
-//! an idea of Kumar and Calders' 2SCENT (VLDB 2018).
+//! Loops are looked for from both ends, on the side with fewer payments to
+//! read, and then walked along accounts from which the way back is known to
+//! be open (after 2SCENT, Kumar and Calders, VLDB 2018).
 
 use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasherDefault, Hasher};
@@ -474,8 +461,8 @@ impl Shapes {
         self.added
     }
 
-    /// What `payment` would complete, and then adds it. A payment from an
-    /// account to itself completes nothing and is only counted.
+    /// What `payment` completes, and adds it. A payment from an account to
+    /// itself completes nothing.
     ///
     /// # Errors
     ///
@@ -509,7 +496,7 @@ impl Shapes {
     }
 
     /// What `payment` would complete if it were made now. It is not added,
-    /// but its time has come: what is older than its window is let go.
+    /// but what is older than its window is let go.
     ///
     /// # Errors
     ///
@@ -729,10 +716,10 @@ impl Shapes {
         }
     }
 
-    /// Works out how early money can arrive going forward from the payee
-    /// and how late it can leave going back from the payer, one payment
-    /// further each time on the side with less to read, until the two
-    /// together reach as far as a loop may be long or the steps run out.
+    /// Works out how early money can arrive going forward from the payee and
+    /// how late it can leave going back from the payer, a payment at a time
+    /// on the side with less to read, until both reach as far as a loop may
+    /// be long.
     fn lay_out(&self, payment: Payment, oldest: u64, desk: &mut Desk, steps: &mut usize) -> Plan {
         let far = self.rules.longest_loop - 1;
         let start = desk.place(payment.to);

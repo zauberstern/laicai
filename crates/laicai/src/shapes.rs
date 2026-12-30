@@ -1,13 +1,7 @@
-//! `laicai shapes`: which shapes each payment of a file completes among
-//! the payments before it.
-//!
-//! A bank that keeps both ends of its payments sees more of a loop than
-//! any one client's statement does. Its file is read a line at a time and
-//! each payment is answered before the next is read, so no answer knows
-//! anything that came later. Payments that complete something are printed,
-//! one JSON object to a line, with the lines of the payments that make the
-//! shape. `--figures` prints a row of whole numbers for every payment
-//! instead, for whoever trains a model on them.
+//! `laicai shapes`: which shapes each payment of a file completes among those
+//! before it. Each is answered before the next is read. `--figures` prints a
+//! row of whole numbers for every payment instead, for whoever trains a model
+//! on them.
 
 use std::io::{self, BufWriter, Write};
 use std::time::Instant;

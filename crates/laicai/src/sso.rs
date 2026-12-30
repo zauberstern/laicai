@@ -1,10 +1,7 @@
 //! `serve --sso`: tokens from the company's own login, beside capabilities.
-//!
-//! Two files. The rules say whom to trust and what follows from a claim;
-//! they are read once, at the start. The provider's public keys are read
-//! again whenever that file changes, because providers change keys on
-//! their own schedule. laicai does not fetch them: it makes no connections
-//! of its own, and what does the fetching can be a line of cron.
+//! The rules are read once. The provider's public keys are read again
+//! whenever their file changes; laicai makes no connections of its own, so
+//! fetching them is for cron.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};

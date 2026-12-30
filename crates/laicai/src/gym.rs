@@ -1,23 +1,15 @@
 //! `laicai gym`: a training ground for agents, on recorded days.
 //!
-//! ```text
-//! laicai gym build --rows <file> --out <day>   make a day of what a venue published
-//! laicai gym serve --day <day> ...             play games over stdin and stdout
-//! laicai gym check --record <file> --day ...   play a record again and say how each game ended
-//! ```
+//! `serve` writes one line of JSON, with the rules, the days and the names of
+//! the numbers an agent sees. After that both sides speak in frames: a length
+//! in bytes (four, little-endian) and that many bytes. A request is whole
+//! numbers of eight bytes, the first saying what is asked ([`ask`]). An
+//! answer begins with a zero and goes on in numbers, or with a one and goes
+//! on in words.
 //!
-//! `serve` first writes one line of JSON: the rules, the days, and the
-//! names of the numbers an agent sees. After that both sides speak in
-//! frames: a length in bytes (four, little-endian) and that many bytes. A
-//! request is whole numbers of eight bytes, the first of them saying what
-//! is asked ([`ask`]). An answer begins with a zero and goes on in numbers,
-//! or begins with a one and goes on in words.
-//!
-//! With `--record`, every start and every step is written to a file before
-//! it is played. A server started again with that file plays it through and
-//! goes on from there, and `check` plays it through and says how each game
-//! ended. A score therefore needs nobody's word for it: the record, the
-//! day's file and laicai are enough.
+//! With `--record` every start and step is written down before it is played,
+//! so a server can go on from the file and `check` can play it again: a score
+//! needs nobody's word.
 
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
@@ -255,13 +247,9 @@ fn starts(words: &[i64], agents: usize) -> Result<Vec<(usize, usize, Start)>, St
         .collect()
 }
 
-/// A record: a line of heading, and then frames, each a length, the same
-/// length with every bit turned over, a request, and a digest over it and
-/// everything before it.
-///
-/// The length is there twice so that a changed one is known for what it is.
-/// It would otherwise look like the end of a record cut short, and what
-/// comes after it would be dropped.
+/// A record: a line of heading, and then frames, each a length, the length
+/// with every bit turned over, a request, and a digest of it and all before
+/// it. A single changed length would look like the end of a record cut short.
 struct Record {
     file: File,
     chain: Digest,

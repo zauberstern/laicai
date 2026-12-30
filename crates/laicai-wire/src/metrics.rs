@@ -1,9 +1,6 @@
-//! What the gateway has been doing, in numbers a monitoring system reads.
-//!
-//! Counters by method and outcome, and two latency histograms: how long
-//! requests took, and how much of that they spent waiting their turn. The text
-//! format is Prometheus's, which everything scrapes. Nothing here reads
-//! a clock: the host measures and tells.
+//! What the gateway has been doing, in Prometheus's text format: counters by
+//! method and outcome, and how long requests took and waited. The host
+//! measures; nothing here reads a clock.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -103,8 +100,7 @@ impl Histogram {
 
 impl Metrics {
     /// Counts one request, which took `micros` from when it was read until
-    /// its answer could go out, and `waited` of them for its turn. `what`
-    /// is the tool for a tool call and the method for anything else; see
+    /// its answer could go out, `waited` of them for its turn. For `what` see
     /// [`what`].
     pub fn observe(&mut self, what: &'static str, outcome: Outcome, micros: u64, waited: u64) {
         *self.requests.entry((what, outcome)).or_default() += 1;

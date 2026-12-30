@@ -1,11 +1,7 @@
-//! `laicai pay`: a payment house, kept in a book.
-//!
-//! The house file says who is in it and what it deals in. Orders arrive one
-//! to a line and each is answered on one line. Everything that happens is in
-//! the journal before it is answered, and nothing else is kept: the next run
-//! reads what waits, and what everybody has said, back out of the journal.
-//! No clock is read. The time is one of the lines, so the same lines into
-//! the same house write the same journal, byte for byte.
+//! `laicai pay`: a payment house, kept in a book. Orders come one to a line
+//! and are answered one to a line, once they are in the journal; the next run
+//! reads what waits back out of it. The time is one of the lines, so the same
+//! lines write the same journal.
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, ErrorKind, Write};

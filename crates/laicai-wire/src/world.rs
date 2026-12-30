@@ -102,9 +102,8 @@ pub struct Valuation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct History {
     /// The valuations behind the last report the client received, oldest
-    /// first. Where laicai's own value for one of these days differs,
-    /// something was restated, and the client is owed the difference in
-    /// words.
+    /// first. Where laicai's own value for such a day differs, something was
+    /// restated and the client is told.
     pub reported: Vec<Valuation>,
     /// Whether flows count from the open or the close of their day.
     pub flows_at: Timing,
@@ -140,10 +139,9 @@ pub struct World {
     pub clients: BTreeMap<CellId, Client>,
     /// Securities, by id and by ISIN.
     pub instruments: Securities,
-    /// What each security cost at the close of each day a price was
-    /// given for, in minor units of its currency. Filled in through
-    /// [`World::price_given`], which keeps [`Instrument::price`] the
-    /// latest of them.
+    /// What each security cost at the close of each day a price was given
+    /// for, in minor units. Filled in through [`World::price_given`], which
+    /// keeps [`Instrument::price`] the latest.
     pub prices: Prices,
     /// Issuer names for exposure reports.
     pub issuers: BTreeMap<IssuerId, String>,
@@ -189,10 +187,9 @@ pub struct World {
     pub accounts: BTreeMap<String, (CellId, CustodianId)>,
     /// The ledger.
     pub book: PagedBook,
-    /// Lines of the office file, by their place in it, that spend more than
-    /// the file accounts for. They are in the commands that came with this
-    /// and not in `book`: only a journal can know of a booking that paid
-    /// for them, and without one this is an office that cannot be served.
+    /// Lines of the office file that spend more than the file accounts for.
+    /// They are in the commands that came with this and not in `book`: only a
+    /// journal can know of a booking that paid for them.
     pub unfunded: Vec<String>,
 }
 

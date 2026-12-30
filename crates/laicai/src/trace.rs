@@ -1,17 +1,12 @@
-//! `laicai trace`: how much of an account's money came from others.
+//! `laicai trace`: how much of what an account received must have come from
+//! the accounts asked about, and how much can have, whichever way everybody
+//! in between spent what they had. Both are exact. Beside them stands first
+//! in first out, which courts have used since 1816.
 //!
-//! Money that has been mixed has no colour. What can be said is how much
-//! of what an account received must have come from the accounts asked
-//! about and how much can have, whichever way everybody in between spent
-//! what they had. Both are exact: there is a way for the money to have
-//! gone that gives the one figure, a way that gives the other, and a proof
-//! that no way gives less or more. Beside them stands the figure that
-//! courts have used since 1816, first in first out, which lies between.
-//!
-//! Without `--to` every account that such money can have reached is
-//! listed, by the first-in-first-out figure and with the shortest way
-//! there. That figure has money that came to an account twice in it twice:
-//! only for one account at a time can it be known what is its own again.
+//! Without `--to` every account that such money can have reached is listed,
+//! with the shortest way there. Money that came to an account twice is then
+//! in its figure twice: only for one account at a time can it be known what
+//! is its own again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufWriter, Write};

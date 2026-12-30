@@ -1,12 +1,9 @@
 //! An answer on its way out.
 //!
-//! What an agent is told is in the log before it is told, under a head the
-//! notary signed. Signing costs more than all else in most answers, and one
-//! head covers however many entries came before it. So an answer is first a
-//! [`Reply`], which is logged and not yet signed for and cannot be read;
-//! then the notary signs once for all of them and the record is stored,
-//! which makes the [`Receipts`]; and with its receipt a reply is [`Sealed`]
-//! and can be sent. There is no other way from the one to the other:
+//! A [`Reply`] is logged but not signed for, and cannot be read. The notary
+//! signs once for all that wait and the record is stored, which gives the
+//! [`Receipts`]; with its receipt a reply is [`Sealed`] and can be sent. The
+//! types allow no other way:
 //!
 //! ```
 //! # use {laicai_wire::{Host, Hub, door::Admitted}, serde_json::Value, std::io};
@@ -29,7 +26,7 @@
 //! }
 //! ```
 //!
-//! nor one whose record was to be stored and may not have been:
+//! nor one whose record may not have been stored:
 //!
 //! ```compile_fail,E0308
 //! # use {laicai_wire::{Host, Hub, door::Admitted}, serde_json::Value, std::io};

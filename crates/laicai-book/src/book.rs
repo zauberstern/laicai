@@ -1,12 +1,6 @@
-//! The state machine.
-//!
-//! A [`Book`] is a pure function of the commands it has been given: same
-//! commands, same order, same book, on any machine. There is no wall clock,
-//! no randomness and no iteration over hash-ordered collections anywhere in
-//! here. That single property is what lets the simulator replay a failure
-//! from a seed, lets the journal rebuild the book after a crash, and would
-//! let a replicated deployment keep many copies in lockstep (state machine
-//! replication; see Liskov and Cowling, *Viewstamped Replication Revisited*).
+//! The state machine. A [`Book`] is a function of the commands it was given
+//! and nothing else: no clock, no chance, no hash order. So a journal
+//! rebuilds it and the simulator replays a failure from a seed.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -126,12 +120,8 @@ fn near(id: AccountId) -> usize {
     usize::try_from(mixed % NEAR).expect("it is less than NEAR")
 }
 
-/// The book.
-///
-/// By itself it keeps everything it was ever told in memory. Under a
-/// [`PagedBook`](crate::PagedBook) it hands what is settled over to the disk
-/// from time to time, and what it says about transfers and movements is then
-/// about the rest: ask the `PagedBook`.
+/// The book, all of it in memory. Under a [`PagedBook`](crate::PagedBook) it
+/// hands what is settled to the disk, and then speaks only for the rest.
 #[derive(Clone, Debug, Default)]
 pub struct Book {
     accounts: Accounts,
@@ -338,8 +328,8 @@ impl Book {
     ///
     /// # Panics
     ///
-    /// If the book has handed history to the disk: it cannot then tell by
-    /// itself whether a transfer is new.
+    /// If history has gone to the disk: the book cannot then tell by itself
+    /// whether a transfer is new.
     pub fn execute(&mut self, command: &Command) -> Reply {
         assert!(
             self.recent.base == 0 && self.frozen.is_none(),
@@ -654,10 +644,8 @@ impl Book {
             Kind::Hold(PendingState::Open) => {}
         }
         let at = held.expect("it is open");
-        // Deadlines are enforced at batch boundaries, when `expire` runs: a
-        // reservation open at the start of a batch stays resolvable for the
-        // whole batch. Every replica draws the line in the same place, which
-        // is all that determinism needs.
+        // Deadlines count only here, between batches: a reservation open when
+        // a batch starts stays open for all of it, on every replica.
         let parties = self.recent.parties_at(at);
         let [Some(debit), Some(credit)] = [debit, credit] else {
             return Err(TransferError::PendingTransferHasDifferentAccounts);
@@ -778,12 +766,8 @@ impl Book {
         }
     }
 
-    /// A digest of everything the book holds: the clock, every account and
-    /// its totals, every transfer and how it stands, every reservation that
-    /// can lapse, and every movement, account by account and oldest first.
-    /// Two books that answer any question differently have different
-    /// digests, so two copies of a journal can be compared by replaying each
-    /// and reading out one line.
+    /// A digest of everything the book holds. Two books that would answer any
+    /// question differently have different digests.
     pub fn digest(&self) -> Digest {
         let mut transfers: Vec<Settled> = self.recent.settled(&self.accounts).collect();
         transfers.sort_unstable_by_key(|s| s.transfer.id);
@@ -1061,14 +1045,10 @@ impl Book {
             })
     }
 
-    /// An account's posted credit balance as it stood on `effective`
-    /// (valid time), counting only what the book knew by `known_at`
-    /// (transaction time).
-    ///
-    /// The two clocks answer the two questions an auditor asks after a
-    /// restatement: "what did you report for March 31 on April 1?" is
-    /// `(20260331, t_april_1)`; "what is the truth about March 31 today?" is
-    /// `(20260331, u64::MAX)`. See Tom Johnston, *Bitemporal Data*, ch. 1-3.
+    /// An account's posted credit balance at the end of `effective`, by what
+    /// the book knew at `known_at`. "What did you report for March 31 on
+    /// April 1?" is `(20260331, t_april_1)`; the truth about it today is
+    /// `(20260331, u64::MAX)`.
     pub fn credit_balance_as_of(&self, account: AccountId, effective: u32, known_at: u64) -> i128 {
         self.postings_of(account)
             .map(|p| p.toward(account, effective, known_at))

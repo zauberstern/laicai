@@ -1,16 +1,13 @@
 //! One game: agents trading among the recorded orders of one market.
 //!
-//! A game opens a book and puts into it whoever was waiting at its start.
-//! Then, step by step, the agents say what they want to have waiting, the
-//! recorded orders play on, and each agent is told what it can see. After
-//! the last step every agent's orders are withdrawn and whatever it holds
-//! above or below its goal is traded away at the prices there are, with
-//! the fee for it. What it has made is then cash, and is read off its
-//! accounts.
+//! It opens a book with whoever was waiting at its start. Step by step the
+//! agents say what they want waiting, the recorded orders play on, and each
+//! agent is told what it can see. At the end their orders are withdrawn, and
+//! whatever they hold beyond their goal is traded away at the prices there
+//! are.
 //!
-//! Money is counted in price units times size units. If prices are in
-//! thousandths of a dollar and sizes in hundredths of a share, that is a
-//! hundred-thousandth of a dollar.
+//! Money is price units times size units: with thousandths of a dollar and
+//! hundredths of a share, hundred-thousandths of a dollar.
 
 use core::convert::Infallible;
 use core::fmt;
@@ -31,9 +28,8 @@ pub const ACTION: usize = 5;
 /// ones.
 const FIRST: u64 = 10;
 /// What everybody brings: more than a day of any market moves. How far an
-/// agent may go is for [`Rules::hold`] to say and not for its purse: one that
-/// has lost money would otherwise be refused orders the rules allow it, and
-/// one that has made some could go further.
+/// agent may go is for [`Rules::hold`], not for its purse, which would change
+/// with what it has made.
 pub(super) const PLENTY: u128 = 1 << 80;
 /// The number under which the game itself writes fees. No trader has it.
 const CLERK: u128 = (u64::MAX >> 1) as u128;
@@ -60,11 +56,9 @@ pub enum Pace {
     Acts(u32),
 }
 
-/// What a trade costs, in millionths.
-///
-/// With `curved`, as prediction markets do it, a rate applies to size
-/// times price times what is left of the cap above the price, over the
-/// cap. Otherwise it applies to size times price. Rounded up.
+/// What a trade costs, in millionths of size times price, rounded up; with
+/// `curved`, as prediction markets do it, also times what is left of the cap
+/// above the price, over the cap.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Fee {
     /// For the order that arrived.
@@ -988,11 +982,9 @@ impl Game {
         whole(self.gained(Side::Sell, agent))
     }
 
-    /// Twice what an agent is worth. While the game runs, what it holds
-    /// beyond its goal is worth the middle price. Afterwards anything it
-    /// still has too much is worth nothing and anything it still lacks
-    /// costs the most there is, with the fee on it, because nobody was left
-    /// to trade with.
+    /// Twice what an agent is worth. During the game what it holds beyond its
+    /// goal counts at the middle price; afterwards too much is worth nothing,
+    /// and too little costs the most there is, with the fee.
     fn worth(&self, agent: &Agent, middle: i64) -> i128 {
         let off = i128::from(self.position(agent) - agent.goal);
         let each = match (self.closed, off < 0) {

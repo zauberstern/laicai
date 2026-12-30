@@ -1,14 +1,7 @@
-//! The office's securities, found by id and by ISIN.
-//!
-//! Everything that comes from outside names a security by its ISIN: each
-//! line of the office file, each row of a price file, each balance on a
-//! bank's statement, each trade an agent asks about. The list is walked
-//! for none of them. A second map says which id an ISIN is, and the two
-//! are made together and cannot come apart: what a security is called and
-//! what its ISIN is are fixed here, and only its price moves.
-//!
-//! What they are taken together, which every value kept for a client rests
-//! on, is worked out here too, once, and not again for each question.
+//! The office's securities, found by id and by ISIN. The two maps are made
+//! together: what a security is called and its ISIN are fixed here, and only
+//! its price moves. The digest of all, which every kept value rests on, is
+//! worked out once.
 
 use std::collections::BTreeMap;
 use std::ops::Deref;

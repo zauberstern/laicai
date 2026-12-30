@@ -1,15 +1,10 @@
 //! `laicai net`: debts that run in loops, cancelled with nobody paying.
 //!
-//! The circle file says who the parties are. What they owe each other is in
-//! a journal, and who proposed and who approved a clearing is in a signed
-//! archive beside it, with a statement for every party. A clearing is
-//! proposed on one capability and approved on another, a person's. A small
-//! one is booked as one chain, all of it or none, and a large one as several
-//! that are each fair by themselves.
-//!
-//! An approval is in the archive before the clearing is in the journal. A
-//! run that dies in between leaves an approval the journal does not have,
-//! and the next run books it before it does anything else.
+//! What the parties owe each other is in a journal, and who proposed and
+//! approved a clearing in a signed archive beside it. An agent's capability
+//! proposes, a person's approves. The approval is in the archive before the
+//! clearing is in the journal, so a run that died in between is finished by
+//! the next.
 
 use std::collections::BTreeMap;
 use std::fs::File;

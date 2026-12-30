@@ -1,10 +1,8 @@
-//! A payment house, and the signed total of what is in it.
-//!
-//! [`laicai_gate::paying`] is the house. This is what it says to those
-//! outside: how amounts and assets are written, and a statement for every
-//! party that what it has is counted in the total ([`statements`]), which
-//! the party can check by itself ([`check_statement`]). What it is told is
-//! read in [`orders`] and done in [`desk`].
+//! What a payment house ([`laicai_gate::paying`]) says to those outside: how
+//! amounts and assets are written, and a statement for every party that what
+//! it has is in the total ([`statements`]), which it can check by itself
+//! ([`check_statement`]). What the house is told is read in [`orders`] and
+//! done in [`desk`].
 
 pub mod desk;
 pub mod orders;
@@ -130,13 +128,12 @@ fn statement(total: &SignedTotal, proof: &Proof) -> Value {
     })
 }
 
-/// Checks a statement of [`statements`] and says what it comes to: who has
-/// how much, in a total of how much. All that has to be trusted is the
-/// notary's key.
+/// Checks a statement of [`statements`], trusting only the notary's key, and
+/// says who has how much in a total of how much.
 ///
 /// A house can do more within a second, so a moment is the second and its
-/// `count`. Two parties who are shown different totals for the same moment
-/// have caught the house, and do well to compare.
+/// `count`. Two parties who are shown different totals for one moment have
+/// caught the house.
 ///
 /// # Errors
 ///

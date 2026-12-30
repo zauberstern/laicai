@@ -1,11 +1,6 @@
 //! A payment house within a run: honest orders, orders nobody gave, and a
-//! disk that fails.
-//!
-//! The house under test is run as `laicai pay` runs it, from files of orders
-//! through [`Desk`]. Beside it stands a twin that gets the honest orders
-//! only, one by one, and never crashes. Whatever else was tried, the two have
-//! to show the same. What everybody has is also added up here, from the
-//! answers alone.
+//! disk that fails, through [`Desk`] as `laicai pay` runs it. A twin that
+//! gets only the honest orders and never crashes has to show the same.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;

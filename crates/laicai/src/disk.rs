@@ -77,9 +77,8 @@ pub(crate) struct Disk {
 
 impl Disk {
     /// Opens what `--archive` and `--journal` name, brings the gateway up to
-    /// what they record and holds the two to each other. New files start a
-    /// new history; existing ones are checked in full and carried on, less
-    /// whatever a crash left behind that nobody was told about.
+    /// them and holds the two to each other. Existing files are checked and
+    /// carried on, less what a crash left that nobody was told about.
     pub(crate) fn open(
         args: &Args,
         setup: &[Command],

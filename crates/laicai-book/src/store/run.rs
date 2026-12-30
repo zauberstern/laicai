@@ -1,14 +1,9 @@
 //! A run: one stretch of settled history, sorted, in one file.
 //!
-//! It holds one table: transfers by identifier with a filter over them,
-//! movements by account and age, or the accounts that changed with what they
-//! had become. A run is written either from a stretch the book has let go of
-//! or by merging older runs, a bounded number of rows at a time.
-//!
-//! A movement knows the place in history of the one before it for the same
-//! account, and a run of movements knows which places it holds. So whoever
-//! reads an account's past goes from run to run without asking those that
-//! have none of it.
+//! It holds transfers by identifier with a filter over them, movements by
+//! account and age, or the accounts that changed. A movement knows the place
+//! of the one before it, and a run which places it holds, so reading an
+//! account's past skips the runs that have none of it.
 
 use std::cmp::Reverse;
 use std::sync::Arc;

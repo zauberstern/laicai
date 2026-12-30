@@ -1,21 +1,16 @@
-//! A recorded day out of what a venue publishes.
+//! A recorded day out of what a venue publishes: how much waits at each
+//! price, and which trades there were. This makes orders that would have
+//! looked the same from outside:
 //!
-//! Most venues say how much waits at each price and which trades there
-//! were, and not whose order was whose. From that this makes orders that
-//! would have looked the same from outside:
+//! - more at a price is a new order for the difference;
+//! - a trade is an order from the other side that takes it;
+//! - less at a price without a trade is a cancel: the newest order of exactly
+//!   that size, or else the newest ones, and one cut in part goes to the
+//!   back;
+//! - an order across a new one's price was gone already, and is cancelled.
 //!
-//! * more at a price: a new order for the difference;
-//! * a trade: an order from the other side that takes it;
-//! * less at a price, and no trade that explains it: a cancel. If one
-//!   order there is exactly as large as what went, the newest such order
-//!   is the one that went. Otherwise the newest orders go first, and an
-//!   order cut in part goes to the back of its price;
-//! * an order lying across a new one's price: the source was late to say
-//!   that it had gone, and it is cancelled.
-//!
-//! Which order was cancelled is a guess. Where the sizes do not settle it,
-//! the orders ahead of an agent's are left where they are, so that an agent
-//! waits longer here than it might have, and not less long.
+//! Which order was cancelled is a guess, made so that an agent waits longer
+//! here than it might have, and never less long.
 
 use core::fmt;
 use std::collections::BTreeMap;
@@ -114,12 +109,11 @@ impl fmt::Display for RowsError {
     }
 }
 
-/// Reads a file of rows: sixteen bytes of name, how many markets, for each
-/// its name, opening and closing, and then rows of twenty-four bytes:
-/// when, which market, price, quantity, and what the row says (0 a bid
-/// waits, 1 an offer waits, 2 one of them, 3 a buyer traded, 4 a seller
-/// traded, 5 the price was heard from outside the market and the quantity
-/// means nothing). Everything is little-endian.
+/// Reads a file of rows, little-endian: sixteen bytes of name, how many
+/// markets, for each its name, opening and closing, and then rows of
+/// twenty-four bytes: when, which market, price, quantity, and what it says
+/// (0 a bid waits, 1 an offer waits, 2 one of them, 3 a buyer traded, 4 a
+/// seller traded, 5 a price from outside the market, without a quantity).
 pub fn read(bytes: &[u8]) -> Result<Vec<Source>, RowsError> {
     let not = RowsError::NotRows;
     let rest = bytes.strip_prefix(MAGIC).ok_or(not)?;

@@ -1,9 +1,6 @@
-//! `laicai read-log`: the archive as an auditor reads it.
-//!
-//! `verify-log` says that a log is whole. This says what is in it: who
-//! asked, on behalf of which client, through which tool, in what words,
-//! and what they were told. The audit runs first, so nothing is shown
-//! that the notary's signature does not cover.
+//! `laicai read-log`: who asked, for which client, through which tool, in
+//! what words, and what they were told. The audit runs first, so nothing is
+//! shown that the notary's signature does not cover.
 
 use std::io::Write;
 
