@@ -20,6 +20,9 @@ several instruments give a venue and a journal for each; the work is shared
 between as many threads as there are cores, or `--writers`, and how many
 there are changes no answer. `check-journal` reads these journals too.
 
+There are no fees, no order lapses at a set time, and a trader's money is
+kept apart for each instrument.
+
 ## Whether a slow market can be caught
 
 `laicai lag` reads recorded days of two markets and says whether orders sent

@@ -18,7 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # (what is broken, crate, file, the code, what it becomes, the proof)
 DEFECTS = [
-    ("a settlement credits more than it debits", "laicai-book", "src/book.rs",
+    ("a settlement credits more than it debits", "laicai-book", "src/book/moving.rs",
      "cr.credits_posted = grow(cr.credits_posted, settled)?",
      "cr.credits_posted = grow(cr.credits_posted, held)?",
      "settling_moves_what_was_settled_and_frees_the_rest"),
@@ -26,7 +26,7 @@ DEFECTS = [
      "r < rest || (r == rest && q % 2 == 0)",
      "r <= rest",
      "rounding_goes_where_it_says"),
-    ("a lapsed reservation posts what it held", "laicai-book", "src/book.rs",
+    ("a lapsed reservation posts what it held", "laicai-book", "src/book/moving.rs",
      "    cr.credits_pending -= held;\n",
      "    cr.credits_pending -= held;\n    cr.credits_posted += held;\n",
      "a_reservation_can_always_be_released"),

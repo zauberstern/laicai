@@ -383,7 +383,8 @@ impl Ties {
         (root, above)
     }
 
-    /// Stands `one` and whoever stands with them so many levels above
+    /// Stands `one`, who must not have been tied before, and whoever stands
+    /// with them so many levels above
     /// `other`, or says no if they are together already.
     ///
     /// `other`'s group keeps its level. Whatever comes to a group comes no

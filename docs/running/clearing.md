@@ -31,7 +31,9 @@ laicai net $CIRCLE --approve 1 --date 2026-12-25 --token $MARA
 proposed again. Afterwards `--look 1 --party 2` gives party 2 its
 statement with a receipt and nothing about the others, and `--show` says what is still owed. Taking in
 the same file of debts twice does nothing the second time. If a clearing
-needs cash, approve it when the cash is there: it is booked as paid.
+needs cash, approve it when the cash is there: it is booked as paid, and laicai does
+not see the money arrive. Nor is there a way to say that a debt was paid by
+bank transfer, so give a circle only debts that are still open.
 
 A clearing of more than 70,000 transfers is booked as several chains of
 them, and the answer to `--propose` says how many under `chains`. The

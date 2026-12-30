@@ -7,9 +7,10 @@
 //! be zero. Amounts, weights and rates are decimal strings. Every error names
 //! the place in the file.
 //!
-//! Once a journal exists, the journal is the book. A client or a transaction
-//! added to the file since is booked in it; a file that tells a different
-//! story about a client already there is refused.
+//! Once a journal exists, the journal is the book. A client added to the
+//! file since, or a line added at the end of a client's `transactions`, is
+//! booked in it; a file that tells a different story about a client already
+//! there is refused.
 
 use std::collections::BTreeMap;
 

@@ -201,8 +201,8 @@ pub struct Level {
 
 /// Runs payments, each at its second, through a new house in memory, once for
 /// each of `percents`. Everybody brings the least they need and so much of
-/// the money with which nothing would wait. The seconds do not go back and
-/// are all on one day.
+/// what more it would take for nothing to wait. The seconds do not go back
+/// and are all on one day.
 ///
 /// A payment with a time to wait for is given then and never lapses, and the
 /// first half of a trade is given with the second.

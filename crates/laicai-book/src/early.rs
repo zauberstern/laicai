@@ -10,6 +10,9 @@
 //! - an account on the other side has a limit;
 //! - an identifier came before;
 //! - a total could overflow.
+//!
+//! The rest of history has not been checked by then. If it is damaged, the
+//! book will not open, whatever was answered.
 
 use std::io::ErrorKind;
 use std::iter::Peekable;

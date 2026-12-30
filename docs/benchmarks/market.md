@@ -106,9 +106,8 @@ faster: [0060](../decisions/0060-the-best-price-is-kept-at-hand.md).
 
 ![Six records of real trading](../bench/race-market-six.svg)
 
-The sections further down race the market as it was built, one record and
-one improvement at a time, and say so where a record had not been raced since.
-Here all six were raced again with the code of 0.2.0 and `exchange-core` 0.5.3: 268 days and sessions,
+[Earlier races](market-earlier.md) follow the market as it was built, one
+record and one improvement at a time. Here all six were raced again with the code of 0.2.0 and `exchange-core` 0.5.3: 268 days and sessions,
 423.7 million orders, the same versions of the other engines, on the same
 kind of machine, four cores of a shared Xeon at 2.3 GHz. Every engine that
 finished a day gave the trades that were published for it before, to the

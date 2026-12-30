@@ -49,6 +49,8 @@ MAY_CHANGE = {
     "crates/laicai-market/src/orders.rs",
     "crates/laicai-market/src/venue.rs",
     "crates/laicai-book/src/book.rs",
+    "crates/laicai-book/src/book/accounts.rs",
+    "crates/laicai-book/src/book/moving.rs",
     "crates/laicai-book/src/table.rs",
 }
 # What says whether the rest is right is not for the rest to change.

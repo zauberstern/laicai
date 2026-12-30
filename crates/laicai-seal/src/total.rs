@@ -183,7 +183,8 @@ impl SignedTotal {
 
 impl Notary {
     /// Adds up what everybody has and signs it, with a proof for each, in the
-    /// sequence of `parts`. The salts are made from `secret`.
+    /// sequence of `parts`. The salts are made from `secret`, and
+    /// whoever has it can test guesses at what the others hold.
     ///
     /// # Errors
     ///

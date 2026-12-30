@@ -13,14 +13,15 @@ lost.
 | [See through a client's funds](benchmarks/funds.md) | SQLite, DuckDB, PostgreSQL | 4.9 times as fast as the next | |
 | [See through every fund at once](benchmarks/funds.md#funds-that-hold-each-other) | SciPy, DuckDB | 1.3 times as fast as the next | on one core SciPy is 6% sooner |
 | [Cancel debts around loops](benchmarks/clearing.md) | OR-tools, LEMON | 2.1 to 8.5 times as fast as the next | small graphs already cut to their loops |
-| [Settle payments that wait for each other](benchmarks/clearing.md#the-payment-day-raced) | tidelock, unjam, gridlock | 2.8 times as fast as the next | houses of ten accounts |
+| [Settle payments that wait for each other](benchmarks/clearing.md#the-payment-day-raced) | tidelock, unjam, gridlock | 2.8 times as fast as the next, for 400 accounts | houses of ten accounts, and one question at a time (to unjam) |
 | [Find loops and spreads in payments](benchmarks/payments.md) | IBM's Snap ML | 14 times as fast | |
 | [Train a trading agent, without a GPU](benchmarks/gym.md) | JaxMARL-HFT | 20.7 times as fast | its agents do not beat a plain schedule |
 
 Three things were measured without a rival:
 
 - [The server](benchmarks/server.md): 64 µs from question to signed receipt at
-  the median, and 13,228 answers a second for 256 connections.
+  the median, and 13,228 answers a second for 256 connections, on four shared
+  cores.
 - [Following money and pairing statements](benchmarks/payments.md#following-money).
 - [Trading, replayed](benchmarks/strategies.md): a slow market that closed, fair
   prices, and one strategy that held. No order was sent.
@@ -36,7 +37,9 @@ are from one laptop unless they say otherwise: Apple M2, 16 GiB, macOS 27.2, on
 mains power with nothing else running. `rustc 1.100.1`, release profile, thin
 LTO, one codegen unit, overflow checks left on in laicai's own code.
 
-**Method.** Rounds are interleaved, engine after engine, and the first is
+**Method.** Small parts are timed with Criterion, one second to warm up and
+three to measure, and the median is given; a load test runs five seconds a
+point. In a race, rounds are interleaved, engine after engine, and the first is
 thrown away. Every engine is held to the same answers wherever a question has
 one. Ratios have 95% bootstrap intervals, and p values are corrected for how
 many were asked. Latency is read off the sorted list of every call, not an

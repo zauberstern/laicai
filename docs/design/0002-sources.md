@@ -190,6 +190,7 @@ Left: we have not yet published a profile (flame graph) of the call path.
 **Eleven books on graphs, payments and speed**, held against laicai in December
 2026, have [a page of their own](0005-money-as-a-graph.md): what each asked,
 what was built and what was set aside.
+**Fifteen on keeping code healthy** have [theirs](0006-less.md).
 
 **Rust Atomics and Locks** (Bos) and **C++ Concurrency in Action** (Williams):
 their main effect was a decision to have no shared mutable state at all.

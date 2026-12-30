@@ -131,7 +131,7 @@ gym ([0044](../decisions/0044-agents-train-in-the-real-book.md)), the lag
 ([0052](../decisions/0052-a-lag-is-judged-by-orders.md)) and the replay of a
 strategy ([0053](../decisions/0053-an-account-can-die.md)) use the same book.
 
-**sim.** The whole system as a function of a seed, after FoundationDB and
+**sim.** The gateway and its records as a function of a seed, after FoundationDB and
 TigerBeetle: honest and invented claims, poisoned memos, careless reviewers, a
 clock that leaps, a disk that tears and flips bits. After every tick it checks
 the starred promises. A failing seed replays exactly.
@@ -148,7 +148,8 @@ reader. None holds a rule of its own.
 | A writer for each core | One writer is held up by the disk long before the processor. Clients share nothing, so the book could be split without changing a rule. |
 | A vote on who takes the bookings | Records can be held by enough machines before anyone is answered ([0039](../decisions/0039-kept-means-on-enough-machines.md)). Who serves next is a person's word. |
 | `io_uring` | The limit is the flush, and no way of asking for it makes it shorter. Sharing it does. |
-| The market, clearing and payment house behind the server | They run from the command line. Doors for traders and parties are changes of their own. |
+| The market, clearing and payment house behind the server | They run from the command line, and the market and the clearing are not in the simulator yet. Doors for traders and parties are changes of their own. |
+| Fees in the market, orders that lapse at a time, one balance for a trader in several instruments | Each is a change of its own. |
 | Proofs of the gate's rules | The arithmetic is proven, the rules are tested. They are the next candidates. |
 | Reading each bank's own export | The part most particular to each bank. SWIFT MT535, MT536, MT940 and camt.053 are read. |
 | Proof of a figure to someone who may not see the inputs | `laicai recheck` proves it to whoever may. |
@@ -160,3 +161,4 @@ reader. None holds a rule of its own.
 - The operator keeps the notary's and the issuer's seeds safe.
 - Withholding rates on file are the statutory ones. Another rate may be a
   treaty's, so it goes to a person and is not refused.
+- Fractions of a micro-unit after a split are not paid for.

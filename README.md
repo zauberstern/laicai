@@ -176,9 +176,9 @@ with the tests that hold it.
 
 ## How it is verified
 
-- **Simulation.** The whole system runs from a seed, with invented claims,
-  poisoned memos, careless reviewers and a disk that tears. Every promise is
-  checked after every step. Over 5,000 seeds and 85,964 disk faults none was
+- **Simulation.** The gateway and its records run from a seed, with invented
+  claims, poisoned memos, careless reviewers and a disk that tears. The fifty
+  starred promises are checked after every step. Over 5,000 seeds and 85,964 disk faults none was
   broken; with one accounting rule taken out, the first seed fails.
 - **Attacks.** `laicai attacks` mounts twenty-four and prints what stopped each.
 - **Proofs.** A solver shows that the ledger's arithmetic never creates money or
@@ -221,8 +221,8 @@ Every figure has its method, its script and the rounds we lost behind it, in
   accounts settled whole with 73% of the money. The price is time: the average
   dollar waited two hours.
 - **[From question to signed receipt](docs/benchmarks/server.md)** in 64 µs, and
-  13,228 answers a second for 256 connections. An agent with 500 connections
-  slows only itself.
+  13,228 answers a second for 256 connections, on four shared cores. An agent
+  with 500 connections slows only itself.
 - **[Where did this money come from?](docs/benchmarks/payments.md#following-money)**
   The least and the most that can have been passed on, among a day's 463,957
   payments, in a third of a second.
@@ -328,7 +328,8 @@ and [FIDES](https://arxiv.org/abs/2505.23643). Storage recovery is shaped by
 recovery](https://www.usenix.org/conference/fast18/presentation/alagappan)
 and the [fsync
 study](https://www.usenix.org/conference/atc20/presentation/rebello).
-The full reading list, with what each one changed, is in the design document.
+The full reading list, with what each one changed, is
+[here](docs/design/0002-sources.md).
 
 ## License
 Copyright 2026 Kartik ([zauberstern](https://github.com/zauberstern)).

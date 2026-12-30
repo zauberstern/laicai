@@ -4,8 +4,8 @@
 //! every proposal, every decision and a statement for every party become
 //! entries of a signed log. The bytes for the archive have to be on the disk
 //! before the command for the journal is, so an approval is recorded before
-//! its clearing is booked, and [`Netting::unfinished`] carries out one that a
-//! crash cut short.
+//! its clearing is booked, and [`Netting::unfinished`] gives the command that
+//! carries out one that a crash cut short.
 
 use std::collections::BTreeMap;
 

@@ -3,9 +3,10 @@
 //! A flush syncs the journal, then the log, and only then lets answers go.
 //! The last thing it puts in the log is the journal's position
 //! ([`Gateway::vouch`]), so the log is the commit record for both. What the
-//! journal holds beyond that was never acknowledged and is dropped: a booking
-//! could otherwise stand without its approval. A journal that falls short of
-//! it has lost something that was acknowledged, and nothing starts.
+//! journal holds beyond that is one flush that was cut short and never
+//! acknowledged. It is dropped: a booking could otherwise stand without its
+//! approval. If there is more than one flush, if the journal falls short of
+//! the position, or if the two files are not of one history, nothing starts.
 
 use std::sync::Arc;
 

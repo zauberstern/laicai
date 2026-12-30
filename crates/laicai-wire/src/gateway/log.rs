@@ -147,9 +147,10 @@ impl Gateway {
 
     /// Puts the journal's position on the record if commands were applied
     /// since it last was, and now and then the log's own digest. A host calls
-    /// this before it takes the archive and commands of a flush, and stores
-    /// the commands first: the signed position then says that they were on
-    /// the disk. Without both files it does nothing.
+    /// this last before it takes the archive and commands of a flush, and
+    /// stores the commands first: the signed position then says that they
+    /// were on the disk. A command applied in between would be dropped at the
+    /// next start. Without both files it does nothing.
     pub fn vouch(&mut self) {
         if let Some(position) = self.position
             && (self.vouched != Some(position)

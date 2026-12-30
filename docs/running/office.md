@@ -86,7 +86,9 @@ book and says which lines differ and what the book has there; the
 file's own figures are for the person who opens it. `read_document`
 with `movement` reads one movement of an MT536 so that a plan can hand
 it to `propose_booking`. A purchase or a sale read this way waits for a
-person, and each movement can be proposed once. A reversal, a corporate
+person, and a movement that is booked or waits is not proposed again. With
+`--history` one that was booked long ago can be: compare it with the
+[limits](../../README.md#current-limits). A reversal, a corporate
 action, a transfer free of payment or a bond counted by face amount is
 not read yet: enter those by hand.
 

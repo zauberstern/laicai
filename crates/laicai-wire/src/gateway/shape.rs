@@ -616,8 +616,8 @@ impl Past {
     /// What came through the queue has no day but the proposer's word. So it
     /// is in the window from the latest statement line there was when it was
     /// booked, from the next one if the statements then skip days, or from
-    /// the day it gives, whichever is first; what went out comes last of all
-    /// and what came in first of all.
+    /// the day it gives: it is in if any of these is. What went out comes
+    /// last of all and what came in first of all.
     ///
     /// Of one day, what came in from others is taken first, then what went
     /// between the client's accounts, then what went out.
