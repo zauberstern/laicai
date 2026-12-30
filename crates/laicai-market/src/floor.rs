@@ -6,6 +6,9 @@
 //! longest-first rule (1969), at most 4/3 of the shortest time there could
 //! be. A desk does its round in one go, with everything still in the cache.
 //! Which thread did what leaves no trace.
+//!
+//! A desk with more than a thread's share of the round would hold up the
+//! rest. With [`piles`] it can have two threads ([`crate::tandem`]).
 
 use std::cmp::Reverse;
 use std::sync::{Mutex, PoisonError};
@@ -15,6 +18,27 @@ use std::thread;
 /// A longer round is faster, up to the whole day, and the first order in it
 /// waits longer to be answered.
 pub const ROUND: usize = 1 << 16;
+
+/// How many asks a desk must have for a second thread to be worth starting.
+const LONG: usize = 1 << 11;
+
+/// All that one desk is asked in a round.
+#[derive(Debug)]
+pub struct Pile<'a, A> {
+    asks: &'a [A],
+    /// Which of them are this desk's.
+    places: &'a [usize],
+    /// Whether a second thread is free for this desk.
+    pub second: bool,
+}
+
+impl<'a, A> Pile<'a, A> {
+    /// The desk's asks, in their sequence.
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = &'a A> + use<'a, A> {
+        let asks = self.asks;
+        self.places.iter().map(|at| &asks[*at])
+    }
+}
 
 /// Gives each of `asks` to the desk that `desk_of` names, and returns what
 /// `work` said to each, in the sequence of `asks`. One desk's asks are worked
@@ -59,6 +83,49 @@ where
     A: Sync,
     R: Send,
 {
+    deal(desks, asks, threads, usize::MAX, desk_of, |desk, pile| {
+        let mut said = pile.iter().map(|ask| work(desk, ask)).collect::<Vec<_>>();
+        close(desk, &mut said);
+        said
+    })
+}
+
+/// A [`round`] in which `work` has all of a desk's asks at once, and answers
+/// each. A desk that has more than its share of the round is told that it may
+/// use a [second](Pile::second) thread, which is then one of `threads`.
+///
+/// # Panics
+///
+/// As [`round`], or if `work` does not answer every ask.
+pub fn piles<D, A, R>(
+    desks: &mut [D],
+    asks: &[A],
+    threads: usize,
+    desk_of: impl Fn(&A) -> usize,
+    work: impl Fn(&mut D, &Pile<'_, A>) -> Vec<R> + Sync,
+) -> Vec<R>
+where
+    D: Send,
+    A: Sync,
+    R: Send,
+{
+    deal(desks, asks, threads, LONG, desk_of, work)
+}
+
+/// `long` is how many asks a desk must have to be given a second thread.
+fn deal<D, A, R>(
+    desks: &mut [D],
+    asks: &[A],
+    threads: usize,
+    long: usize,
+    desk_of: impl Fn(&A) -> usize,
+    work: impl Fn(&mut D, &Pile<'_, A>) -> Vec<R> + Sync,
+) -> Vec<R>
+where
+    D: Send,
+    A: Sync,
+    R: Send,
+{
     // Sorted by desk, by counting: `sorted` holds places in `asks`, each
     // desk's together and in their sequence.
     let mut ends = vec![0_usize; desks.len()];
@@ -80,24 +147,39 @@ where
     let mut left = sorted.as_slice();
     let mut start = 0;
     let mut piles = Vec::new();
+    let share = asks.len() / threads.max(1);
     for (desk, end) in desks.iter_mut().zip(ends) {
         let (pile, rest) = left.split_at(end - start);
         (left, start) = (rest, end);
         if !pile.is_empty() {
-            piles.push((desk, pile));
+            let places = pile;
+            let second = threads > 1 && places.len() >= long && places.len() > share;
+            piles.push((
+                desk,
+                Pile {
+                    asks,
+                    places,
+                    second,
+                },
+            ));
         }
     }
-    piles.sort_by_key(|(_, pile)| Reverse(pile.len()));
+    piles.sort_by_key(|(_, pile)| Reverse(pile.places.len()));
+    let mut seconds = 0;
+    for (_, pile) in &mut piles {
+        pile.second = pile.second && seconds < threads / 2;
+        seconds += usize::from(pile.second);
+    }
 
-    let helpers = threads.min(piles.len()).saturating_sub(1);
+    let helpers = (threads - seconds).min(piles.len()).saturating_sub(1);
     let piles = Mutex::new(piles.into_iter());
     let next = || piles.lock().unwrap_or_else(PoisonError::into_inner).next();
     let labour = || {
         let mut done = Vec::new();
         while let Some((desk, pile)) = next() {
-            let mut said: Vec<R> = pile.iter().map(|at| work(desk, &asks[*at])).collect();
-            close(desk, &mut said);
-            done.push((pile, said));
+            let said = work(desk, &pile);
+            assert_eq!(said.len(), pile.places.len(), "every ask has an answer");
+            done.push((pile.places, said));
         }
         done
     };
