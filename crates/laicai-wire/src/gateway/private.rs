@@ -3,17 +3,15 @@
 //! tool keeps the two apart.
 
 use laicai_book::code;
-use laicai_core::{AccountId, Currency, InstrumentId, Money, Ppb, Rounding, money::div_round};
+use laicai_core::money::div_round;
+use laicai_core::{AccountId, Currency, InstrumentId, Money, Ppb, Rounding, day_number};
 use laicai_gate::chart;
 use laicai_lens::private::{self, Flow, NoRate};
 use laicai_seal::claims::{Decimal, Fact};
 use serde_json::{Value, json};
 
-use super::{
-    Gateway, Refusal,
-    say::{amount, date, percent},
-};
-use laicai_core::day_number;
+use super::say::{amount, date, percent};
+use super::{Gateway, Refusal};
 
 /// A rate is shown to a hundredth of a percent.
 const SHOWN: Ppb = Ppb(100_000);

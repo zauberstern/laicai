@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::guard;
 use laicai_book::{Book, PendingState, Transfer};
 use laicai_core::{CellId, Digest};
 use laicai_flow::Actor;
@@ -11,6 +10,7 @@ use laicai_gate::Reserved;
 use serde_json::{Value, json};
 
 use super::{Gateway, MAX_REASON, Refusal, evidence, same_person, shape, unreadable};
+use crate::guard;
 
 /// What became of a person's decision.
 pub(super) enum Settled {

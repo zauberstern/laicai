@@ -24,11 +24,9 @@ use laicai_gate::{Event, chart};
 use laicai_lens::shapes::{GATHERED_FROM, Shape, Shapes};
 use serde_json::{Value, json};
 
-use super::{
-    Gateway,
-    review::{Held, Waiting},
-    say::{amount, date},
-};
+use super::Gateway;
+use super::review::{Held, Waiting};
+use super::say::{amount, date};
 
 mod watch;
 

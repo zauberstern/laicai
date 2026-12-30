@@ -5,11 +5,9 @@ use std::collections::BTreeSet;
 use laicai_book::{Book, DurableBook, Ledger, Storage, Transfer};
 use laicai_core::Digest;
 
-use super::{
-    House, Place, code,
-    fault::Failed,
-    record::{low_u32, own_id},
-};
+use super::fault::Failed;
+use super::record::{low_u32, own_id};
+use super::{House, Place, code};
 
 impl House {
     /// The number of the last signed order that was heard of a signer, or

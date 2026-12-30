@@ -2,19 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use crate::{
-    chart,
-    paying::{
-        clock::date_of,
-        release::{release, verify},
-    },
-};
 use laicai_book::{Book, DurableBook, Ledger, Storage, code as account};
 
-use super::{
-    Answer, Effects, House, Name, Place, Waiting, code,
-    fault::{Broken, Failed, Refusal},
-    record::{own_id, said},
+use super::fault::{Broken, Failed, Refusal};
+use super::record::{own_id, said};
+use super::{Answer, Effects, House, Name, Place, Waiting, code};
+use crate::chart;
+use crate::paying::{
+    clock::date_of,
+    release::{release, verify},
 };
 
 impl House {

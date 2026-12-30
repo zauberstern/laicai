@@ -15,7 +15,9 @@ use std::collections::BTreeMap;
 
 use laicai_book::{Book, Command};
 use laicai_core::{Currency, CustodianId, InstrumentId, IssuerId, Rate};
-use laicai_lens::{Graph, GraphError, Node, estate::Estate, prices::Prices};
+use laicai_lens::estate::Estate;
+use laicai_lens::prices::Prices;
+use laicai_lens::{Graph, GraphError, Node};
 use serde_json::Value;
 
 use crate::world::{Instrument, PrivateHolding, World};

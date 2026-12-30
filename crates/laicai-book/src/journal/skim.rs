@@ -11,11 +11,13 @@ use std::sync::Arc;
 
 use laicai_core::{AccountId, Digest, TransferId};
 
-use super::{
-    ACCOUNT_ROW, ACCOUNTS, AMOUNT, CREDIT, Claim, Command, DEBIT, END, FLAGS, GROUP, HEADER,
-    IDENTIFIER, MAGIC, Mark, PENDING, R, ROW, TAG_PACKED_ACCOUNTS, TAG_PACKED_TRANSFERS, TRANSFERS,
-    claim_of, decode, length_at, packed_rows, read_account, read_transfer, used, without_ends,
+use super::codec::{
+    ACCOUNT_ROW, ACCOUNTS, AMOUNT, CREDIT, DEBIT, FLAGS, GROUP, IDENTIFIER, PENDING, R, ROW,
+    TAG_PACKED_ACCOUNTS, TAG_PACKED_TRANSFERS, TRANSFERS, decode, packed_rows, read_account,
+    read_transfer, without_ends,
 };
+use super::frame::{Claim, END, HEADER, MAGIC, claim_of, length_at, used};
+use super::{Command, Mark};
 use crate::hands::Hands;
 use crate::model::{Account, Transfer, TransferFlags};
 use crate::packed::{Layout, View};
@@ -26,7 +28,7 @@ const STRETCH: usize = 32 << 10;
 /// stretch is nearly always there whole.
 const BEYOND: usize = 2 << 10;
 
-/// Looks at what a [`Storage`](super::Storage) holds, from any thread and at
+/// Looks at what a [`Storage`](super::storage::Storage) holds, from any thread and at
 /// any place.
 pub trait Peek: Send + Sync {
     /// How long it is.

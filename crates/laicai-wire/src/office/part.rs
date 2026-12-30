@@ -1,9 +1,7 @@
 //! One part of the file, and saying what is wrong with it and where.
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt,
-};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use laicai_core::{Currency, IssuerId, Money, Ppb};
 use serde_json::{Map, Value};

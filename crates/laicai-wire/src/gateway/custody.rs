@@ -10,10 +10,8 @@ use laicai_gate::chart;
 use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
-use super::{
-    Gateway, Refusal,
-    say::{amount, arg_u64, percent},
-};
+use super::say::{amount, arg_u64, percent};
+use super::{Gateway, Refusal};
 
 /// The most lines of a statement `reconcile` reads in one call.
 const MAX_LINES: usize = 5_000;

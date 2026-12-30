@@ -2,17 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use crate::paying::{
-    clock::{SECOND, date_of},
-    release::{Half, Pair, Payment, Question, Queue, release, verify},
-};
 use laicai_book::{Book, Command, DurableBook, Reply, Storage, Transfer};
 use laicai_core::TransferId;
 
-use super::{
-    Answer, Effects, House, Line, Place, Trade, Waiting, code,
-    fault::{Failed, Refusal},
-    record::{own_id, read},
+use super::fault::{Failed, Refusal};
+use super::record::{own_id, read};
+use super::{Answer, Effects, House, Line, Place, Trade, Waiting, code};
+use crate::paying::{
+    clock::{SECOND, date_of},
+    release::{Half, Pair, Payment, Question, Queue, release, verify},
 };
 
 /// A payment's place among its payer's: its priority, then when it came.

@@ -15,16 +15,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::code;
-use laicai_core::{
-    AccountId, CellId, Currency, Digest, InstrumentId, Money, TransferId, digest::Domain,
-};
+use laicai_core::digest::Domain;
+use laicai_core::{AccountId, CellId, Currency, Digest, InstrumentId, Money, TransferId};
 use laicai_gate::chart;
-use laicai_lens::{
-    chain::{Change, Costs, Method, Point, Refreshed, Valued, Way, Why},
-    returns::Timing,
-};
+use laicai_lens::chain::{Change, Costs, Method, Point, Refreshed, Valued, Way, Why};
+use laicai_lens::returns::Timing;
 
-use super::{Gateway, Refusal, say::date};
+use super::say::date;
+use super::{Gateway, Refusal};
 use crate::world::Valuation;
 
 /// A balance's changes, by the day each belongs to.

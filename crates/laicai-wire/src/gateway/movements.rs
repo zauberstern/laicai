@@ -2,17 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use crate::guard;
 use laicai_core::{InstrumentId, Money};
 use laicai_gate::{Event, Security, chart};
 use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
-use super::{
-    Gateway, Refusal,
-    say::{amount, arg_u64, date},
-    unreadable,
-};
+use super::say::{amount, arg_u64, date};
+use super::{Gateway, Refusal, unreadable};
+use crate::guard;
 
 impl Gateway {
     pub(super) fn transactions(&mut self, args: &Value) -> Result<Value, Refusal> {

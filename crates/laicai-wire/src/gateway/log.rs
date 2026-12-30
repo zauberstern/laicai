@@ -1,14 +1,15 @@
 //! The signed log beside the book: what is written in it, who signs for it, and the journal's position in it.
 
-use crate::reply::Receipts;
 use ed25519_dalek::VerifyingKey;
-use laicai_book::{Mark, Position, store::StoreError};
+use laicai_book::store::StoreError;
+use laicai_book::{Mark, Position};
 use laicai_core::{CellId, Digest, Domain, canon};
 use laicai_flow::Tool;
 use laicai_seal::archive::{self, AuditError, Frame, Stretch};
 use serde_json::{Value, json};
 
 use super::{Gateway, MAX_QUESTION, MAX_REASON};
+use crate::reply::Receipts;
 
 /// Answers to one question that were logged since the last head.
 pub(super) struct Owed {

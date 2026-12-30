@@ -6,12 +6,9 @@ use laicai_gate as gate;
 use laicai_gate::{Event, Proposal, Route, Second};
 use serde_json::{Value, json};
 
-use super::{
-    Gateway, MAX_OPEN, Refusal,
-    review::{Held, Waiting},
-    say::{arg_u64, describe, parse_date},
-    unreadable,
-};
+use super::review::{Held, Waiting};
+use super::say::{arg_u64, describe, parse_date};
+use super::{Gateway, MAX_OPEN, Refusal, unreadable};
 
 impl Gateway {
     pub(super) fn propose(&mut self, args: &Value) -> Result<Value, Refusal> {

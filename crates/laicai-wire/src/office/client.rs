@@ -2,19 +2,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::world::{Client, CurrencyHedge, Guideline, History, Mark, Valuation, World};
 use laicai_book::{Book, Command, Ledger, Transfer, code};
 use laicai_core::{
     CellId, Currency, CustodianId, InstrumentId, IssuerId, Money, Ppb, TransferId, Units,
 };
 use laicai_gate::chart;
-use laicai_lens::{mandate::Rule, returns::Timing};
+use laicai_lens::mandate::Rule;
+use laicai_lens::returns::Timing;
 use serde_json::Value;
 
-use super::{
-    part::{Part, Read, currency, issuer_set, wrong},
-    statement,
-};
+use super::part::{Part, Read, currency, issuer_set, wrong};
+use super::statement;
+use crate::world::{Client, CurrencyHedge, Guideline, History, Mark, Valuation, World};
 
 pub(super) fn read_client(
     value: &Value,

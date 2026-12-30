@@ -8,24 +8,21 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use laicai_book::{Book, Command, PagedBook, Position, store::StoreError};
+use laicai_book::store::StoreError;
+use laicai_book::{Book, Command, PagedBook, Position};
 use laicai_core::{CellId, Digest, InstrumentId, TransferId, canon};
 use laicai_flow::{Actor, Grant, Handle, Policy, Tool, Vault};
 use laicai_gate as gate;
 use laicai_lens::Exposures;
-use laicai_seal::{
-    Log, Notary, Receipt,
-    archive::Written,
-    claims::{self, Fact},
-};
+use laicai_seal::archive::Written;
+use laicai_seal::claims::{self, Fact};
+use laicai_seal::{Log, Notary, Receipt};
 use serde_json::{Value, json};
 
-use crate::{
-    guard::{self, Scrubber},
-    rpc::{Standing, object},
-    tools,
-    world::World,
-};
+use crate::guard::{self, Scrubber};
+use crate::rpc::{Standing, object};
+use crate::tools;
+use crate::world::World;
 
 mod analysis;
 mod custody;

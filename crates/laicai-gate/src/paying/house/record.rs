@@ -1,15 +1,13 @@
 //! How orders and what a party says are written as transfers, and read back.
 
-use crate::{
-    chart,
-    paying::clock::{SECOND, date_of},
-};
 use laicai_book::{Book, Ledger, Transfer};
 use laicai_core::{AccountId, TransferId};
 
-use super::{
-    House, LAST, Line, Name, Order, Place, Sum, Waiting, code, fault::Broken, marks::Heard,
-};
+use super::fault::Broken;
+use super::marks::Heard;
+use super::{House, LAST, Line, Name, Order, Place, Sum, Waiting, code};
+use crate::chart;
+use crate::paying::clock::{SECOND, date_of};
 
 /// The top byte of the ids a house gives, by what they name.
 pub(super) mod kind {

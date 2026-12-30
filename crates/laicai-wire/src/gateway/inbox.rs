@@ -22,21 +22,16 @@ use laicai_core::{
     CellId, Currency, CustodianId, Digest, Domain, InstrumentId, Money, Ppb, TransferId, Units,
 };
 use laicai_flow::Handle;
+use laicai_lens::Node;
+use laicai_lens::prices::Given;
 use serde_json::{Value, json};
 
-use laicai_lens::{Node, prices::Given};
-
-use super::{
-    Gateway, Refusal,
-    say::{amount, date, parse_date},
-};
-use crate::{
-    bank::{self, File, Kind, Movement},
-    filings,
-    office::refused_graph,
-    prices,
-    world::{Document, World},
-};
+use super::say::{amount, date, parse_date};
+use super::{Gateway, Refusal};
+use crate::bank::{self, File, Kind, Movement};
+use crate::office::refused_graph;
+use crate::world::{Document, World};
+use crate::{filings, prices};
 
 /// How sure the reader is of a figure under its own tag.
 const TAGGED: u8 = 100;

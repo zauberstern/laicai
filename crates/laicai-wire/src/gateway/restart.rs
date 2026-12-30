@@ -20,11 +20,9 @@ use laicai_gate::{Proposal, Reserved, Route, chart};
 use laicai_seal::archive::{self, Frame};
 use serde_json::{Value, json};
 
-use super::{
-    Gateway,
-    inbox::Filings,
-    review::{Held, Waiting},
-};
+use super::Gateway;
+use super::inbox::Filings;
+use super::review::{Held, Waiting};
 use crate::World;
 
 /// The kind of log entry a reservation leaves.

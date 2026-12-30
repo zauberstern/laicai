@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::world::World;
 use laicai_book::code;
 use laicai_core::{CellId, Currency, InstrumentId, Money, Ppb, Rounding, Units};
 use laicai_gate::chart;
@@ -10,10 +9,9 @@ use laicai_lens::{ChangeSet, CostModel, Graph};
 use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
-use super::{
-    Gateway, LOOK_THROUGH, Refusal, analysis,
-    say::{amount, arg_u64, date, page, parse_date, percent, strategy_name},
-};
+use super::say::{amount, arg_u64, date, page, parse_date, percent, strategy_name};
+use super::{Gateway, LOOK_THROUGH, Refusal, analysis};
+use crate::world::World;
 
 impl Gateway {
     pub(super) fn base(&self) -> Currency {

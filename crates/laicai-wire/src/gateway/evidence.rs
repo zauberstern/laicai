@@ -6,12 +6,14 @@
 //! reader was unsure of, goes to a person with the doubt named. The agent
 //! learns only whether its own figures match.
 
-use super::{Gateway, Refusal, say::parse_date};
 use laicai_core::{Currency, CustodianId, Money, Units};
 use laicai_flow::Handle;
 use laicai_gate::Doubt;
 use laicai_seal::claims::{self, Fact};
 use serde_json::Value;
+
+use super::say::parse_date;
+use super::{Gateway, Refusal};
 
 /// The fields of a reading that a document can vouch for.
 const FIELDS: [&str; 9] = [

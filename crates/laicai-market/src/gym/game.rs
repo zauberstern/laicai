@@ -10,19 +10,21 @@
 //! hundredths of a share, hundred-thousandths of a dollar.
 
 use core::convert::Infallible;
-use core::fmt;
 use core::ops::RangeInclusive;
 use std::collections::VecDeque;
 
-use laicai_book::{Account, Book, Command, Reply, Transfer, Violation, code as account};
+use laicai_book::{Account, Book, Command, Reply, Transfer, code as account};
 use laicai_core::{AccountId, CellId, Currency, Digest, InstrumentId, TransferId};
 
 use super::day::{Act, BUYERS, Day, Heard, Listing, SELLERS, TAKERS, index, waiting};
 use crate::orders::{Kind, Order, Side};
-use crate::venue::{Accepted, Broken, Market, Opening, Place, Refusal, Trader, Venue};
+use crate::venue::{Accepted, Market, Opening, Place, Refusal, Trader, Venue};
 
-/// How many numbers an agent's move is; see [`Move::read`].
-pub const ACTION: usize = 5;
+mod rules;
+mod sight;
+
+pub use rules::{ACTION, Fee, GameError, Move, Pace, Rules, Start, Unsound};
+pub use sight::fields;
 
 /// The first agent's number as a trader. The recorded orders have lower
 /// ones.
@@ -47,71 +49,6 @@ const MARKET: Market = Market {
     instrument: InstrumentId(1),
 };
 
-/// How long a step is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pace {
-    /// This many milliseconds of the recorded day.
-    Millis(u32),
-    /// This many recorded acts.
-    Acts(u32),
-}
-
-/// What a trade costs, in millionths of size times price, rounded up; with
-/// `curved`, as prediction markets do it, also times what is left of the cap
-/// above the price, over the cap.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Fee {
-    /// For the order that arrived.
-    pub taker: u32,
-    /// For the order that was waiting.
-    pub maker: u32,
-    /// Whether the fee falls towards both ends of the price.
-    pub curved: bool,
-}
-
-impl Fee {
-    fn on(&self, rate: u32, price: u64, quantity: u64, cap: u32) -> u128 {
-        let paid = u128::from(price) * u128::from(quantity) * u128::from(rate);
-        if self.curved {
-            let left = u128::from(u64::from(cap).saturating_sub(price));
-            (paid * left).div_ceil(1_000_000 * u128::from(cap))
-        } else {
-            paid.div_ceil(1_000_000)
-        }
-    }
-}
-
-/// What does not change from game to game.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Rules {
-    /// How many agents share one market.
-    pub agents: u32,
-    /// How long a step is.
-    pub pace: Pace,
-    /// How many steps a game has.
-    pub steps: u32,
-    /// How many prices of each side an agent sees.
-    pub depth: u32,
-    /// How far an agent may be from nothing and from its goal, in size
-    /// units.
-    pub hold: u32,
-    /// What trading costs an agent. The recorded orders pay nothing.
-    pub fee: Fee,
-}
-
-/// Where a game begins.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Start {
-    /// Which market of the day.
-    pub listing: usize,
-    /// When, in milliseconds after the market's first act.
-    pub at: u32,
-    /// Who goes first when several agents move at once.
-    pub seed: u64,
-    /// How much each agent is to have bought by the end; below zero, sold.
-    pub goals: Vec<i64>,
-}
-
 /// What an agent wants to have waiting on one side.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Quote {
@@ -120,169 +57,6 @@ struct Quote {
     better: i64,
     /// How much. Zero is nothing.
     quantity: i64,
-}
-
-/// An agent's move for one step.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Move {
-    bid: Quote,
-    ask: Quote,
-    /// Whether an order may trade on arriving. If not, a price that would
-    /// is moved back to one that waits.
-    takes: bool,
-}
-
-impl Move {
-    /// Reads a move from its five numbers: how many ticks better than the
-    /// best bid to bid, how much, how many ticks better than the best offer
-    /// to offer, how much, and whether it may trade on arriving (0 or 1).
-    #[must_use]
-    pub fn read(words: &[i64]) -> Option<Move> {
-        let &[bid, bids, ask, asks, takes] = words else {
-            return None;
-        };
-        let good = bids >= 0 && asks >= 0 && (0..=1).contains(&takes);
-        good.then_some(Move {
-            bid: Quote {
-                better: bid,
-                quantity: bids,
-            },
-            ask: Quote {
-                better: ask,
-                quantity: asks,
-            },
-            takes: takes == 1,
-        })
-    }
-}
-
-/// Why there is no game, or no more of one.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum GameError {
-    /// The rules allow for no agents, no steps, steps of no length, or
-    /// more of something than there is room for.
-    Rules,
-    /// The start names a market the day does not have, a time outside it,
-    /// or not one goal for each agent.
-    Start,
-    /// The game has had all its steps.
-    Over,
-    /// Not one move for each agent, or a move no agent can make.
-    Move,
-    /// The market refused one of the recorded orders or a withdrawal,
-    /// which it has no reason to. This is a defect.
-    Market(Refusal),
-    /// The book refused a fee or the opening of the game. This is a defect.
-    Book,
-}
-
-impl fmt::Display for GameError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            GameError::Rules => f.write_str("no game has these rules"),
-            GameError::Start => f.write_str("no game can start there"),
-            GameError::Over => f.write_str("the game is over; start another"),
-            GameError::Move => f.write_str("not one move of five numbers for each agent"),
-            GameError::Market(refusal) => {
-                write!(f, "the market refused what it should not have: {refusal}")
-            }
-            GameError::Book => f.write_str("the book refused what it should not have"),
-        }
-    }
-}
-
-/// What is wrong with a game's books.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Unsound {
-    /// The book does not add up.
-    Book(Violation),
-    /// The market and its book disagree.
-    Market(Broken),
-    /// The agents owe fees that nobody is owed, or the other way round.
-    Fees,
-}
-
-/// The largest number of each thing that rules may ask for.
-const MOST_AGENTS: u32 = 1_000;
-const MOST_DEPTH: u32 = 100;
-const MOST_STEPS: u32 = 1_000_000;
-
-impl Rules {
-    /// Whether there can be a game with these rules.
-    #[must_use]
-    pub const fn sound(&self) -> bool {
-        let pace = match self.pace {
-            Pace::Millis(n) | Pace::Acts(n) => n,
-        };
-        self.agents > 0
-            && self.agents <= MOST_AGENTS
-            && pace > 0
-            && self.steps > 0
-            && self.steps <= MOST_STEPS
-            && self.depth > 0
-            && self.depth <= MOST_DEPTH
-            && self.fee.taker <= 1_000_000
-            && self.fee.maker <= 1_000_000
-    }
-
-    /// How many numbers one agent sees.
-    #[must_use]
-    pub fn sees(&self) -> usize {
-        fields(self.depth).len()
-    }
-}
-
-/// The names of what an agent sees, in order. Sizes and prices are in the
-/// day's units, and a price of zero is no price.
-#[must_use]
-pub fn fields(depth: u32) -> Vec<String> {
-    let mut names: Vec<String> = [
-        // Steps left in the game, zero when it is over.
-        "left",
-        // Milliseconds until the market closes.
-        "closes_in",
-        // Twice the middle price; with one side empty, twice the edge of
-        // that side is used in place of its best price.
-        "middle",
-        // Bought less sold, and what that should come to.
-        "position",
-        "goal",
-        // Cash gained since the start, fees taken off; and the fees.
-        "cash",
-        "fees",
-        // Twice what the agent is worth now: cash, what it holds beyond
-        // its goal at the middle price, its goal at the first middle price.
-        "worth",
-        // The agent's orders: price, what is left of them, and how much
-        // waits ahead of the first of them at that price.
-        "bid_price",
-        "bid_left",
-        "bid_ahead",
-        "ask_price",
-        "ask_left",
-        "ask_ahead",
-        // In the last step: what the agent bought and sold, what everybody
-        // who arrived bought and sold, and the last price anybody traded at.
-        "bought",
-        "sold",
-        "all_bought",
-        "all_sold",
-        "last",
-        // How many of the agent's orders the market has refused so far.
-        "refused",
-    ]
-    .map(String::from)
-    .into();
-    for side in ["bid", "ask"] {
-        for level in 0..depth {
-            names.push(format!("{side}{level}_price"));
-            names.push(format!("{side}{level}_size"));
-        }
-    }
-    // A price from outside the market, if the day has one: the last heard,
-    // what it was a second ago, and what it was when the market opened.
-    names.extend(["heard", "heard_second", "heard_open"].map(String::from));
-    names
 }
 
 /// One agent in a game.
@@ -573,91 +347,6 @@ impl Game {
         self.charge()
     }
 
-    /// Writes what each agent sees, one after another, in the sequence of
-    /// [`fields`].
-    pub fn see(&self, day: &Day, out: &mut Vec<i64>) {
-        let depth = index(self.rules.depth);
-        let mut levels: [Vec<(u64, u64)>; 2] = [Vec::new(), Vec::new()];
-        for side in [Side::Buy, Side::Sell] {
-            let seen = &mut levels[at(side)];
-            for order in self.venue.orders().waiting(side) {
-                let full = seen.len() == depth;
-                match seen.last_mut() {
-                    Some((price, size)) if *price == order.price => *size += order.quantity,
-                    _ if full => break,
-                    _ => seen.push((order.price, order.quantity)),
-                }
-            }
-        }
-        let listing = day.listings().get(self.start.listing);
-        let now = match self.rules.pace {
-            Pace::Millis(n) => u64::from(self.start.at) + u64::from(n) * u64::from(self.step),
-            Pace::Acts(_) => listing
-                .and_then(|l| l.acts.get(self.played.checked_sub(1)?))
-                .map_or(self.start.at, |m| m.at.max(self.start.at))
-                .into(),
-        };
-        let closes = listing.map_or(0, |l| u64::from(l.closes));
-        let middle = self.middle();
-        let then = now.saturating_sub(u64::from(SECOND));
-        let before = self
-            .lately
-            .iter()
-            .rev()
-            .find(|(at, _)| u64::from(*at) <= then);
-        let heard = [
-            self.heard.last,
-            before.map_or(0, |(_, price)| *price),
-            self.heard.open,
-        ];
-        for agent in &self.agents {
-            let (bid, ask) = (self.waits(agent, Side::Buy), self.waits(agent, Side::Sell));
-            let position = self.position(agent);
-            let cash = self.cash(agent);
-            out.extend([
-                i64::from(if self.closed {
-                    0
-                } else {
-                    self.rules.steps - self.step
-                }),
-                whole(closes) - whole(now),
-                middle,
-                position,
-                agent.goal,
-                whole(cash),
-                whole(self.paid(agent)),
-                whole(self.worth(agent, middle)),
-            ]);
-            out.extend(bid.into_iter().chain(ask));
-            out.extend(
-                [
-                    agent.bought,
-                    agent.sold,
-                    self.flow[at(Side::Buy)],
-                    self.flow[at(Side::Sell)],
-                    self.last,
-                ]
-                .map(whole),
-            );
-            out.push(agent.refused);
-            for seen in &levels {
-                for level in 0..depth {
-                    let (price, size) = seen.get(level).copied().unwrap_or_default();
-                    out.extend([whole(price), whole(size)]);
-                }
-            }
-            out.extend(heard.map(i64::from));
-        }
-    }
-
-    /// Twice what each agent has made: when the game is over, in cash.
-    #[must_use]
-    pub fn scores(&self) -> Vec<i64> {
-        let middle = self.middle();
-        let score = |a| whole(self.worth(a, middle));
-        self.agents.iter().map(score).collect()
-    }
-
     /// The agents in the sequence they move this time.
     fn sequence(&mut self) -> Vec<usize> {
         let mut who: Vec<usize> = (0..self.agents.len()).collect();
@@ -944,80 +633,6 @@ impl Game {
         } else {
             Err(GameError::Book)
         }
-    }
-
-    /// Twice the middle price.
-    fn middle(&self) -> i64 {
-        let best = |side| self.venue.orders().best(side).map(|o| whole(o.price));
-        best(Side::Buy).unwrap_or(0) + best(Side::Sell).unwrap_or(i64::from(self.cap))
-    }
-
-    /// What is in an account, less what has gone out of it.
-    fn holds(&self, id: AccountId) -> i128 {
-        let side = |n: u128| i128::try_from(n).unwrap_or(i128::MAX);
-        self.book
-            .account(id)
-            .map_or(0, |a| side(a.credits_posted) - side(a.debits_posted))
-    }
-
-    /// What an agent has more of than at the start, in the account it buys
-    /// from (cash) or sells from (units).
-    fn gained(&self, side: Side, agent: &Agent) -> i128 {
-        let had = i128::try_from(PLENTY).unwrap_or(i128::MAX);
-        self.holds(MARKET.account(side, agent.trader)) - had
-    }
-
-    /// The fees an agent has paid.
-    fn paid(&self, agent: &Agent) -> i128 {
-        -self.holds(owed(agent.trader))
-    }
-
-    /// The cash an agent has gained, its fees taken off.
-    fn cash(&self, agent: &Agent) -> i128 {
-        self.gained(Side::Buy, agent) - self.paid(agent)
-    }
-
-    /// What an agent has bought, less what it has sold.
-    fn position(&self, agent: &Agent) -> i64 {
-        whole(self.gained(Side::Sell, agent))
-    }
-
-    /// Twice what an agent is worth. During the game what it holds beyond its
-    /// goal counts at the middle price; afterwards too much is worth nothing,
-    /// and too little costs the most there is, with the fee.
-    fn worth(&self, agent: &Agent, middle: i64) -> i128 {
-        let off = i128::from(self.position(agent) - agent.goal);
-        let each = match (self.closed, off < 0) {
-            (false, _) => middle,
-            (true, true) => 2 * i64::from(self.cap),
-            (true, false) => 0,
-        };
-        let lacks = if self.closed { off.min(0) } else { 0 };
-        let lacks = u64::try_from(-lacks).unwrap_or(u64::MAX);
-        let fee = &self.rules.fee;
-        let fee = fee.on(fee.taker, self.cap.into(), lacks, self.cap);
-        2 * (self.cash(agent) - i128::try_from(fee).unwrap_or(i128::MAX))
-            + off * i128::from(each)
-            + i128::from(agent.goal) * i128::from(self.first)
-    }
-
-    /// An agent's orders on one side: their price, what is left of them,
-    /// and how much waits ahead of the first at that price.
-    fn waits(&self, agent: &Agent, side: Side) -> [i64; 3] {
-        let orders = self.venue.orders();
-        let mine = |n: &u64| orders.get(*n);
-        let mut own = agent.waits[at(side)].iter().filter_map(mine).peekable();
-        let Some(first) = own.peek().copied() else {
-            return [0; 3];
-        };
-        let left: u64 = own.map(|o| o.quantity).sum();
-        let ahead: u64 = orders
-            .waiting(side)
-            .skip_while(|o| o.price != first.price)
-            .take_while(|o| o.number != first.number)
-            .map(|o| o.quantity)
-            .sum();
-        [first.price, left, ahead].map(whole)
     }
 }
 
