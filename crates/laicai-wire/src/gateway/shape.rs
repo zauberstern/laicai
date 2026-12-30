@@ -17,21 +17,30 @@
 //! time a person looks at the proposal, and nothing is logged where an
 //! agent's receipt could show it.
 //!
-//! It is laid out twice: as the book was when the proposal was reserved,
+//! A payment may also be one that was made already: a reminder of a call
+//! reads like another call. So the reviewer is shown what went to the same
+//! payee in the same amount, too, and what waits to.
+//!
+//! The graph is laid out twice: as the book was when the proposal was reserved,
 //! which nothing booked later can change, and as it is now, together with
 //! the client's other calls that wait. Two halves of a shape may have been
 //! proposed before either was approved.
 
+use core::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::{Ledger, Posting, code};
-use laicai_core::{CellId, Currency, CustodianId, InstrumentId, Money};
+use laicai_core::{AccountId, CellId, Currency, CustodianId, InstrumentId, Money};
 use laicai_gate::{self as gate, Event, chart};
 use laicai_lens::shapes::{GATHERED_FROM, Payment, Rules, Shape, Shapes};
 use serde_json::{Value, json};
 
 use super::{Gateway, Held, Waiting, amount, date};
 use crate::{World, iban};
+
+mod watch;
+
+use watch::{Cash, List, Moved};
 
 /// How far back a payment is looked at, in days: the day of the latest line
 /// a bank's statement had, and this many before it, each whole.
@@ -101,6 +110,9 @@ struct Booked {
     unsure: bool,
     /// Who the statement says is at the other end, in its own words.
     said: Option<String>,
+    /// The holding that called it, whatever account it was paid to, if it
+    /// came through the queue.
+    fund: Option<InstrumentId>,
     /// The line or the call it comes from. One that names several others is
     /// a payment with each of them here, and only one was made.
     line: u64,
@@ -111,6 +123,8 @@ struct Booked {
 #[derive(Debug, Default)]
 pub(super) struct Past {
     payments: Vec<Booked>,
+    /// The calls that were paid before the office opened.
+    earlier: Vec<Booked>,
     /// The day of each statement line, with when the book learned of it.
     lines: Vec<(u64, u64)>,
     /// The same for the lines that name nobody.
@@ -118,6 +132,8 @@ pub(super) struct Past {
     /// When each proposal that waits was reserved, by its number.
     reserved: BTreeMap<u64, u64>,
     whole: bool,
+    /// All that moved the client's cash, if the office watches accounts.
+    cash: Cash,
     /// The graphs laid out so far. Most proposals ask of the same few.
     graphs: BTreeMap<Part, Graph>,
 }
@@ -181,6 +197,17 @@ impl Found {
     }
 }
 
+/// Why the notice does not say who is paid, if it does not.
+fn unknown_payee(reading: &Event, brief: &Value) -> Option<&'static str> {
+    if brief["accounts_that_could_not_be_read"].is_u64() {
+        return Some("the notice names an account that cannot be read");
+    }
+    let named = brief["asks_payment_to"].as_array();
+    let is_call = matches!(reading, Event::CapitalCall { .. });
+    (is_call && named.is_none_or(Vec::is_empty))
+        .then_some("no document says where this is to be paid")
+}
+
 impl Gateway {
     /// The shapes `waiting` would complete if it were approved, `past` being
     /// what [`Gateway::past`] has of its client.
@@ -193,18 +220,7 @@ impl Gateway {
         let Some((money, payees)) = ends.payees(&proposal.reading, &waiting.brief) else {
             return Found::default();
         };
-        let is_call = matches!(proposal.reading, Event::CapitalCall { .. });
-        let unknown_payee = if waiting.brief["accounts_that_could_not_be_read"].is_u64() {
-            Some("the notice names an account that cannot be read")
-        } else if is_call
-            && waiting.brief["asks_payment_to"]
-                .as_array()
-                .is_none_or(Vec::is_empty)
-        {
-            Some("no document says where this is to be paid")
-        } else {
-            None
-        };
+        let unknown_payee = unknown_payee(&proposal.reading, &waiting.brief);
         // A reservation that is gone can only be declined.
         let Some(&then) = past.reserved.get(&proposal.id) else {
             return Found::default();
@@ -264,9 +280,39 @@ impl Gateway {
         for shape in shapes.iter_mut().filter_map(Value::as_object_mut) {
             shape.retain(|key, value| key != "others_like_it" || *value != json!(0));
         }
-        let anything = !shapes.is_empty() || !whole;
+        let list = List::of(&self.world, &ends);
+        let asked = waiting.brief["asks_payment_to"].as_array();
+        let asked = asked.into_iter().flatten().filter_map(Value::as_str);
+        let asked: BTreeSet<String> = asked.map(plain).collect();
+        let watched = watch::look(&list, &mut past.cash, (&payees, &asked), money);
+        let again = match &proposal.reading {
+            Event::CapitalCall { fund, .. } => {
+                let same = SamePayee::of(&self.world, &ends, *fund, &payees);
+                past.paid_before(proposal.id, &same, money)
+            }
+            _ => Vec::new(),
+        };
+        let anything = !shapes.is_empty() || !whole || watched.is_some() || !again.is_empty();
+        let completes = anything.then(|| {
+            let mut found = json!({ "shapes": shapes, "all_payments_read": whole });
+            if let Some(watched) = watched {
+                found["watched"] = watched;
+            }
+            if !again.is_empty() {
+                let more = again.len().saturating_sub(LISTED);
+                let listed = again[more..].iter().map(|p| self.row(cell, p));
+                found["paid_before"] = json!({
+                    "says": "the same amount went to the same payee before, or waits to",
+                    "payments": listed.collect::<Vec<_>>(),
+                });
+                if more > 0 {
+                    found["paid_before"]["and_earlier_ones"] = json!(more);
+                }
+            }
+            found
+        });
         Found {
-            completes: anything.then(|| json!({ "shapes": shapes, "all_payments_read": whole })),
+            completes,
             unknown_payee,
             unnamed: past.unnamed.iter().filter(|(day, _)| *day >= begin).count(),
         }
@@ -283,7 +329,10 @@ impl Gateway {
                 continue;
             };
             let proposal = reserved.proposal();
-            let Event::CapitalCall { effective, .. } = &proposal.reading else {
+            let Event::CapitalCall {
+                fund, effective, ..
+            } = &proposal.reading
+            else {
                 continue;
             };
             let Some((amount, payees)) = ends.payees(&proposal.reading, &w.brief) else {
@@ -302,6 +351,7 @@ impl Gateway {
                     amount,
                     unsure: false,
                     said: None,
+                    fund: Some(ends.one_holding(*fund)),
                     line,
                 }));
             }
@@ -337,10 +387,18 @@ impl Gateway {
             .filter(|a| a.code == code::CASH)
             .filter_map(|a| Some((a.id, a.ledger.as_currency()?)))
             .collect();
+        let accounts_of_holdings: Vec<_> = self
+            .book()
+            .accounts_between(chart::of(cell))
+            .filter(|a| a.code == code::PAID_IN)
+            .filter_map(|a| Some((a.id, a.ledger.as_currency()?)))
+            .collect();
         let mut past = Past {
             whole: true,
             ..Past::default()
         };
+        let list = List::of(&self.world, &ends);
+        let mut moves = Vec::new();
         let mut movements = Vec::new();
         for (cash, currency) in accounts {
             let (read, whole) = read(self.world.book.postings_of(cash), most);
@@ -357,7 +415,11 @@ impl Gateway {
             }
             let mine = End::Client(chart::custodian_of(*cash));
             let paid = posting.debit == *cash;
-            let (mut others, said) = match self.other_end(posting, paid, *currency, &ends) {
+            let other = self.other_end(posting, paid, *currency, &ends);
+            if !list.is_empty() {
+                moves.push(moved(posting, paid, *currency, &other, (&list, &ends)));
+            }
+            let (mut others, said) = match other {
                 Other::Nobody => continue,
                 Other::Unsaid => {
                     past.unnamed.push((day, known));
@@ -392,10 +454,13 @@ impl Gateway {
                     to,
                     unsure,
                     said: said.clone(),
+                    fund: self.called_by(posting, paid, &ends),
                     line,
                 });
             }
         }
+        past.earlier = self.called_earlier(&accounts_of_holdings, &ends, most, &mut past.whole);
+        past.cash = Cash::of(moves, past.whole);
         past.payments.extend(self.waiting_calls(cell, &ends));
         for ((whose, id), legs) in gate::still_open(self.book()) {
             if let Some(first) = legs.iter().map(|leg| leg.timestamp).min()
@@ -405,6 +470,50 @@ impl Gateway {
             }
         }
         past
+    }
+
+    /// The calls the office file says were paid before it opened. They are in
+    /// no cash account: what the client had that day is what was left. So
+    /// they are in no shape either, and count only as paid.
+    fn called_earlier(
+        &self,
+        accounts: &[(AccountId, Currency)],
+        ends: &Ends,
+        most: usize,
+        whole: &mut bool,
+    ) -> Vec<Booked> {
+        let mut calls = Vec::new();
+        for (paid_in, currency) in accounts {
+            let (postings, all) = read(self.world.book.postings_of(*paid_in), most);
+            *whole &= all;
+            let from_capital = |id| {
+                let account = self.book().account(id);
+                account.is_some_and(|a| a.code == code::CAPITAL)
+            };
+            let fund = ends.one_holding(chart::sub_of(*paid_in));
+            for posting in postings {
+                if posting.credit != *paid_in || !from_capital(posting.debit) {
+                    continue;
+                }
+                let minor = i128::try_from(posting.amount).unwrap_or(i128::MAX);
+                calls.push(Booked {
+                    known: posting.timestamp,
+                    waits: None,
+                    stated: true,
+                    date: posting.effective,
+                    from: End::Client(chart::custodian_of(posting.debit)),
+                    to: End::Holding(fund),
+                    amount: Money::from_minor(minor, *currency),
+                    unsure: false,
+                    said: None,
+                    fund: Some(fund),
+                    // In no cash account, so no number of a line there.
+                    line: u64::MAX / 2 + calls.len() as u64,
+                });
+            }
+        }
+        calls.sort_by_key(|call| call.date);
+        calls
     }
 
     /// Who is at the other end of a movement of the client's cash. Dividends
@@ -443,6 +552,12 @@ impl Gateway {
         }
     }
 
+    /// The holding a payment was made for, if the book says so.
+    fn called_by(&self, posting: &Posting, paid: bool, ends: &Ends) -> Option<InstrumentId> {
+        let account = self.book().account(posting.credit).filter(|_| paid)?;
+        (account.code == code::PAID_IN).then(|| ends.one_holding(chart::sub_of(posting.credit)))
+    }
+
     /// A shape as a reviewer reads it.
     fn shown(&self, cell: CellId, shape: &Shape, past: &Past) -> Value {
         let (name, says, numbers) = match shape {
@@ -473,23 +588,27 @@ impl Gateway {
             .into_iter()
             .skip(more)
             .filter_map(|n| past.payments.get(usize::try_from(n).ok()?))
-            .map(|p| {
-                let mut row = json!({
-                    "date": date(p.date), "amount": amount(p.amount),
-                    "currency": p.amount.currency().code(),
-                    "from": self.named(cell, &p.from, p), "to": self.named(cell, &p.to, p),
-                });
-                if p.waits.is_some() {
-                    row["waits_too"] = json!(true);
-                }
-                row
-            })
+            .map(|p| self.row(cell, p))
             .collect();
         let mut shown = json!({ "shape": name, "says": says, "payments": payments });
         if more > 0 {
             shown["and_earlier_ones"] = json!(more);
         }
         shown
+    }
+
+    /// A payment as a reviewer reads it.
+    fn row(&self, cell: CellId, payment: &Booked) -> Value {
+        let mut row = json!({
+            "date": date(payment.date), "amount": amount(payment.amount),
+            "currency": payment.amount.currency().code(),
+            "from": self.named(cell, &payment.from, payment),
+            "to": self.named(cell, &payment.to, payment),
+        });
+        if payment.waits.is_some() {
+            row["waits_too"] = json!(true);
+        }
+        row
     }
 
     /// One end of a payment, in the statement's own words where it is
@@ -509,6 +628,138 @@ impl Gateway {
             End::Account(number) => payment.said.as_ref().unwrap_or(number).clone(),
             End::Unnamed => "fees".to_owned(),
         }
+    }
+}
+
+impl Past {
+    /// What went to the payee of a call already, or waits to, and may be
+    /// this call: the same amount, on whatever day. A reminder of a call that
+    /// was paid looks like another call, and the day it is due is the
+    /// proposer's word.
+    fn paid_before(&self, id: u64, payee: &SamePayee, money: Money) -> Vec<&Booked> {
+        let mut found: Vec<&Booked> = (self.earlier.iter().chain(&self.payments))
+            .filter(|p| p.amount == money && p.waits != Some(id))
+            .filter(|p| matches!(p.from, End::Client(_)) && payee.is_of(p))
+            .collect();
+        // A line that names several accounts was one payment.
+        found.dedup_by_key(|p| p.line);
+        found
+    }
+}
+
+/// Whom a call would pay, in all the ways the books may have them.
+struct SamePayee<'a> {
+    /// The accounts its notice asks to be paid to.
+    ends: &'a BTreeSet<End>,
+    /// The holding that calls. A second notice with another account is
+    /// from the same one.
+    fund: InstrumentId,
+    /// The words of its name: statements often have nothing else.
+    name: Vec<String>,
+    /// Names on file of others that have this one in them, as Fonds III has
+    /// Fonds II.
+    longer: Vec<Vec<String>>,
+}
+
+impl SamePayee<'_> {
+    fn of<'a>(
+        world: &World,
+        ends: &Ends,
+        fund: InstrumentId,
+        payees: &'a BTreeSet<End>,
+    ) -> SamePayee<'a> {
+        let name = world
+            .private
+            .get(&fund)
+            .map(|holding| spelled(&holding.name));
+        let (name, fund) = (name.unwrap_or_default(), ends.one_holding(fund));
+        let others = world.private.iter();
+        let others = others.filter(|(id, _)| ends.one_holding(**id) != fund);
+        let others = others.map(|(_, holding)| spelled(&holding.name));
+        SamePayee {
+            ends: payees,
+            fund,
+            longer: others
+                .filter(|other| names(other, &name) && !names(&name, other))
+                .collect(),
+            name,
+        }
+    }
+
+    fn is_of(&self, payment: &Booked) -> bool {
+        let said = payment.said.as_ref();
+        self.ends.contains(&payment.to)
+            || payment.to == End::Holding(self.fund)
+            || payment.fund == Some(self.fund)
+            || said.is_some_and(|said| self.is_named_in(&spelled(said)))
+    }
+
+    /// Whether the name stands there, once the longer names that do are taken
+    /// out. In doubt it does: a payment shown for nothing costs a look.
+    fn is_named_in(&self, said: &[String]) -> bool {
+        let mut rest = said.to_vec();
+        for other in &self.longer {
+            while let Some(at) = stands_at(&rest, other) {
+                rest.splice(at, [" ".to_owned()]);
+            }
+        }
+        names(&rest, &self.name)
+    }
+}
+
+/// Which words of `text` are `name`, one after the other. Blanks may be
+/// missing, also before the first, but there are none within a word of the
+/// name: "Fonds 1 2. Abruf" is not of Fonds 12, nor "Fonds II IBAN" of Fonds III.
+fn stands_at(text: &[String], name: &[String]) -> Option<Range<usize>> {
+    let name: Vec<String> = name.iter().map(|word| as_one_letter(word)).collect();
+    // How many of the name's words from `from` on are together `word`.
+    let joined = |from: usize, fits: &dyn Fn(&str) -> bool| {
+        (from + 1..=name.len())
+            .rev()
+            .find(|to| fits(&name[from..*to].concat()))
+    };
+    (0..text.len()).find_map(|first| {
+        let begins = as_one_letter(&text[first]);
+        let mut had = joined(0, &|words| begins.ends_with(words))?;
+        let mut end = first + 1;
+        while had < name.len() {
+            let word = as_one_letter(text.get(end)?);
+            had = joined(had, &|words| word == words)?;
+            end += 1;
+        }
+        Some(first..end)
+    })
+}
+
+/// A movement of cash for [`watch`].
+fn moved(
+    posting: &Posting,
+    paid: bool,
+    currency: Currency,
+    other: &Other,
+    (list, ends): (&List, &Ends),
+) -> Moved {
+    let (others, said) = match other {
+        Other::Nobody => (&[][..], None),
+        Other::Unsaid => (&[End::Unnamed][..], None),
+        Other::Is(others, said) => (&others[..], said.as_deref()),
+    };
+    let not_client = |end: &&End| !matches!(end, End::Client(_));
+    let own = !others.is_empty() && !others.iter().any(|end| not_client(&end));
+    let day = (posting.transfer.0 < PROPOSED).then(|| days(posting.effective));
+    Moved {
+        turn: Moved::turn(day, paid),
+        paid,
+        watched: if paid {
+            BTreeSet::new()
+        } else {
+            list.named(others, said)
+        },
+        own,
+        own_maybe: own || said.is_some_and(|said| ends.mentions(said)),
+        other: others.iter().find(not_client).cloned(),
+        minor: i128::try_from(posting.amount).unwrap_or(i128::MAX),
+        currency,
     }
 }
 

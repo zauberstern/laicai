@@ -123,6 +123,11 @@ impl<'a> Fields<'a> {
             .ok_or_else(|| format!("{} has no `{key}`", self.what))
     }
 
+    /// A field that may be left out.
+    pub fn maybe(&mut self, key: &str) -> Option<Value> {
+        self.left.shift_remove(key)
+    }
+
     /// A whole number.
     ///
     /// # Errors

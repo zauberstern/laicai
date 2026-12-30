@@ -4,7 +4,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use laicai_core::{CellId, InstrumentId, IssuerId, Money, Ppb, Rounding, money::div_round};
+use laicai_core::{
+    CellId, InstrumentId, IssuerId, Money, Ppb, Rounding, day_number, money::div_round,
+};
 use laicai_lens::chain::Link;
 use laicai_lens::mandate::{self, Breach};
 use laicai_lens::returns::{self, Day, Growth, Timing, Unmeasured};
@@ -520,19 +522,6 @@ fn day(v: &Valuation) -> Day {
         value: v.value.minor(),
         flow: v.flow.minor(),
     }
-}
-
-/// Days from 1 March of year 0 to the date `yyyymmdd`, in the proleptic
-/// Gregorian calendar. Only differences are used.
-pub(super) fn day_number(yyyymmdd: u32) -> u32 {
-    let (y, m, d) = (yyyymmdd / 10_000, yyyymmdd / 100 % 100, yyyymmdd % 100);
-    // Count years from March, so the leap day is the last day of the year.
-    let (y, m) = if m < 3 {
-        (y.saturating_sub(1), m + 9)
-    } else {
-        (y, m.saturating_sub(3))
-    };
-    y * 365 + y / 4 - y / 100 + y / 400 + (m * 153 + 2) / 5 + d
 }
 
 /// A reason kept with its day as a date, with the day as a number, as

@@ -104,6 +104,7 @@ const DE_WITHHOLDING: i64 = 263_750_000;
 pub fn office() -> (World, Vec<Command>) {
     let (book, commands, annotations) = ledger();
     let mut world = World {
+        watched: BTreeMap::new(),
         unfunded: Vec::new(),
         opened: OPENED,
         accounts: BTreeMap::from([(ACCOUNT.to_owned(), (ADLER, laicai_core::CustodianId(1)))]),

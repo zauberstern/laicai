@@ -10,7 +10,7 @@ use laicai_book::{Book, DurableBook, FileStorage};
 use laicai_core::{CellId, Currency, InstrumentId};
 use laicai_market::floor;
 use laicai_market::{
-    Kind as OrderKind, Market, Numbered, Opening, Order, Orders, Place, Side, Trader, Venue,
+    Kind as OrderKind, Market, Numbered, Opening, Order, Orders, Place, Plan, Side, Trader, Venue,
 };
 use race_market::{Digest, Kind, Line, Op, Tally, Times, load};
 
@@ -31,6 +31,7 @@ fn side(buy: bool) -> Side {
 #[derive(Default)]
 struct LaicaiOrders {
     books: Vec<Orders>,
+    plan: Plan,
 }
 
 impl Engine for LaicaiOrders {
@@ -55,8 +56,9 @@ impl Engine for LaicaiOrders {
             price: u64::from(op.price),
             quantity: op.quantity,
         };
-        let plan = book.take(&order, kind, usize::MAX).unwrap();
-        for fill in &plan.fills {
+        book.take_into(&order, kind, usize::MAX, &mut self.plan)
+            .unwrap();
+        for fill in &self.plan.fills {
             digest.trade(
                 op.instrument,
                 fill.maker.number,
@@ -293,6 +295,86 @@ impl Engine for OrderbookRs {
     }
 }
 
+/// matchcore 0.4: price levels in maps over slabs, one thread. It numbers a
+/// book's commands itself, one after the other, and an order after the
+/// command that brought it, so the file's numbers are kept beside it in
+/// plain arrays.
+#[derive(Default)]
+struct Matchcore {
+    /// Each book, and the file's number for each of its commands.
+    books: Vec<(matchcore::OrderBook, Vec<u64>)>,
+    /// The book's number for each of the file's orders.
+    of: Vec<u64>,
+}
+
+impl Engine for Matchcore {
+    fn run(&mut self, op: &Op, digest: &mut Digest) {
+        use matchcore::{
+            CancelCmd, Command, CommandKind, CommandMeta, CommandOutcome, CommandReport,
+            LimitOrder, NewOrder, OrderFlags, OrderId, OrderKind as K, Price, Quantity,
+            QuantityPolicy, SequenceNumber, Side as S, SubmitCmd, TimeInForce, Timestamp,
+        };
+        let at = usize::from(op.instrument);
+        while self.books.len() <= at {
+            self.books.push((matchcore::OrderBook::new("UP"), Vec::new()));
+        }
+        let (book, ids) = &mut self.books[at];
+        let number = ids.len() as u64;
+        ids.push(op.id);
+        let id = usize::try_from(op.id).unwrap();
+        let kind = if op.kind == Kind::Cancel {
+            CommandKind::Cancel(CancelCmd {
+                order_id: OrderId(self.of[id]),
+                order_kind: K::Limit,
+            })
+        } else {
+            if self.of.len() <= id {
+                self.of.resize(id + 1, 0);
+            }
+            self.of[id] = number;
+            let side = if op.buy { S::Buy } else { S::Sell };
+            let stays = if op.kind == Kind::Take {
+                TimeInForce::Ioc
+            } else {
+                TimeInForce::Gtc
+            };
+            CommandKind::Submit(SubmitCmd {
+                order: NewOrder::Limit(LimitOrder::new(
+                    Price(u64::from(op.price)),
+                    QuantityPolicy::Standard {
+                        quantity: Quantity(op.quantity),
+                    },
+                    OrderFlags::new(side, false, stays),
+                )),
+            })
+        };
+        let outcome = book.execute(&Command {
+            meta: CommandMeta {
+                sequence_number: SequenceNumber(number),
+                timestamp: Timestamp(0),
+            },
+            kind,
+        });
+        match outcome {
+            CommandOutcome::Applied(CommandReport::Submit(done)) => {
+                if let Some(met) = done.target_order().match_result() {
+                    for t in met.trades() {
+                        digest.trade(
+                            op.instrument,
+                            ids[t.maker_order_id().0 as usize],
+                            op.id,
+                            t.price().0,
+                            t.quantity().0,
+                        );
+                    }
+                }
+            }
+            CommandOutcome::Applied(_) => {}
+            CommandOutcome::Rejected(why) => panic!("{op:?} {why:?}"),
+        }
+    }
+}
+
 fn engine(name: &str, dir: &str) -> Box<dyn Engine> {
     match name {
         "laicai-orders" => Box::new(LaicaiOrders::default()),
@@ -306,6 +388,7 @@ fn engine(name: &str, dir: &str) -> Box<dyn Engine> {
         }),
         "lobster" => Box::new(Lobster::default()),
         "orderbook-rs" => Box::new(OrderbookRs::default()),
+        "matchcore" => Box::new(Matchcore::default()),
         other => panic!("no engine called {other}"),
     }
 }

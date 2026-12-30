@@ -319,6 +319,51 @@ before the last one is refused.
 `a_line_in_another_encoding_is_named`,
 `a_line_without_end_is_not_read_to_its_end`
 
+**P9. A reviewer is told when a payment touches an account the office
+watches, and an agent is not.** The office file may list accounts that a
+court froze or a bank warned of. If a call or a fee that waits would go to
+one, or can be made of money that came from one, the reviewers are shown which, and
+the most of this payment that can have come from there. That figure is no
+smaller than the truth: whatever is not known, such as the hour of a line or
+which of two others paid it, is taken so that it is larger. Money that came
+in another currency is named with its sum, and not how much of this
+payment it can be.
+`sim`: `a_reviewer_sees_how_much_can_have_come_from_a_watched_account`,
+`money_that_was_spent_cannot_have_come_from_a_watched_account`,
+`a_payment_to_a_watched_account_is_pointed_out`,
+`a_transfer_between_the_client_s_banks_hides_no_watched_money`,
+`a_watched_name_is_found_in_whatever_else_the_line_says`,
+`watched_money_in_another_currency_is_said_to_have_come`,
+`the_other_account_of_a_holding_is_not_the_one_that_is_paid`
+
+**P10. A reviewer sees whose account a notice says it is, beside the name on
+file,** and whether the two are the same, close or different. A name with
+anything after it is not the same name. A notice that names no holder says
+nothing, and nothing is made of that.
+`wire`: `a_holder_is_found_by_the_word_before_the_name`,
+`what_goes_on_after_the_right_name_is_not_the_right_name` · `lens`:
+`a_name_is_the_same_however_a_bank_writes_it`,
+`a_slip_is_counted_and_more_than_two_are_another_name` · `sim`:
+`a_reviewer_sees_whether_the_holder_of_the_account_is_the_holding`
+
+**P11. A call that may have been paid already says so to whoever approves
+it.** The reviewers are shown every payment of the same amount to the same
+payee, whether a statement has it, the queue paid it, it waits as well or the
+office file has it as called before it opened, and on whatever day: when a call is due is the agent's word. The payee is the same
+if it is the same holding, by the call, by its account or by its name where the
+statement says who was paid, also when this notice names another account. A name
+that goes on to be another fund's on file is that fund's. The
+approval has to say that they looked. A payment of another amount, or whose
+payee the books cannot tell to be the same, is not shown, and neither is a
+fee: the same fee every month is what a fee is.
+`sim`: `a_reviewer_sees_that_the_same_amount_went_to_the_same_payee_before`,
+`one_call_proposed_twice_is_shown_beside_each_of_the_two`,
+`a_call_is_known_again_without_its_notice_and_with_another_account`,
+`a_day_the_agent_made_up_hides_no_earlier_payment`,
+`a_call_paid_before_the_office_opened_is_known_too`,
+`a_payment_to_a_fund_whose_name_goes_on_is_not_one_to_this_fund`,
+`a_fee_is_never_a_payment_made_twice`
+
 ## Isolation
 
 **I1. Value never crosses cells.**
@@ -846,6 +891,78 @@ everything, still reproduces.
 `paging_shows_every_holding_once_and_the_largest_first`,
 `an_answer_from_before_the_short_ones_still_reproduces`
 
+**A10. How much of an account's money can have come from another has two
+ends, and both are proved.** `laicai trace` gives the least and the most
+over every way the payments could have been made up, in the order they were
+made. The most comes with the payments it cannot get past, which add up to
+it. Taking the money that came in first to go out first gives a figure
+between the two.
+`lens`: `the_bounds_are_the_least_and_the_most_of_every_way`,
+`a_way_is_as_short_as_any_and_goes_forward`,
+`a_mixed_account_is_told_apart_no_further_than_it_can_be`,
+`money_that_goes_round_is_counted_once`,
+`what_nobody_can_have_done_is_refused` · `laicai`:
+`what_came_from_an_account_has_two_ends_and_what_proves_the_upper_one`,
+`a_long_chain_is_traced_and_money_that_came_twice_is_named_so`,
+`a_euro_does_not_come_out_as_a_dollar`
+
+**A11. A pattern somebody drew is found exactly as often as it is there,**
+with its payments in the order and within the time the drawing asks for; and
+a group or a go-between is what the definition says and nothing vaguer.
+`lens`: `a_figure_is_found_as_often_as_it_is_there`,
+`a_group_is_what_is_left_when_the_lonely_go`,
+`a_go_between_is_one_without_whom_others_are_apart`,
+`a_pattern_that_cannot_be_looked_for_is_refused` · `laicai`:
+`groups_and_go_betweens_are_named`,
+`a_pattern_from_a_file_is_found_where_it_is_completed`
+
+**A12. A statement is paired with a book as well as it can be, and a pair is
+called sure only if it rests on no guess.** All lines are weighed
+together, and no pairing costs less than the one given. A pair is sure if every
+way to pair as many lines has it, whatever the days and words, or if the two
+have words in common that no other line either could be has as many of. One line is given as
+several only if one set of lines adds up to it.
+`lens`: `no_pairing_costs_less_and_a_sure_pair_is_in_every_best`,
+`a_split_is_the_only_one_or_it_is_not_given`,
+`taking_the_nearest_first_would_be_wrong` · `wire`:
+`the_nearest_first_is_not_the_best_together`,
+`words_decide_between_two_of_one_amount_and_nothing_else_does`,
+`one_line_is_found_as_several_on_either_side_unless_two_want_it`,
+`a_sum_that_rests_on_a_guess_is_not_sure`,
+`a_sum_is_not_sure_if_very_many_lines_add_up_to_it_too`,
+`too_many_that_are_alike_are_refused` · `laicai`:
+`a_statement_is_paired_with_a_book_and_the_rest_is_named`
+
+**A13. A plan of which account pays which bill costs the least there is, or
+names the bills that nobody could pay.** Those need more together than all
+that can reach them in time, and both sums are given.
+`lens`: `a_plan_is_the_cheapest_and_no_means_no`,
+`money_is_moved_early_enough_and_no_more_than_needed`,
+`who_is_short_is_named_and_nobody_else`,
+`nothing_sends_more_or_for_less`, `what_passes_is_the_best` · `laicai`:
+`bills_are_paid_for_the_least_or_it_is_said_which_cannot_be`
+
+**A14. Who controls whom, and what a client leans on, go through every
+holding between.** Somebody controls a company if they and those they
+control hold more than half of it. What passes a fund on the way to its
+issuers counts once, also in a ring of funds.
+`lens`: `control_is_the_least_set_that_holds_more_than_half`,
+`a_small_share_can_be_control_and_a_large_one_none`,
+`what_goes_through_a_fund_is_what_every_way_down_brings_there`,
+`a_ring_is_passed_once` · `laicai`:
+`an_office_is_told_who_is_behind_whom_and_what_it_leans_on`
+
+**A15. Exchange rates that contradict each other are noticed.** If money
+taken round a loop of an office's rates comes back as more than rounding
+explains, `check-office` names the loop and by how much. It does not say
+which of the rates is wrong.
+`lens`: `three_rates_that_do_not_meet_are_all_named`,
+`a_rate_and_its_inverse_are_held_against_each_other`,
+`a_wrong_loop_is_found_though_every_rate_has_a_shorter_one`,
+`nothing_is_found_only_if_every_loop_closes`,
+`rates_from_one_price_list_hold_and_a_wrong_one_is_noticed` · `laicai`:
+`a_rate_that_contradicts_two_others_is_noticed`
+
 ## Durability
 
 **D1. Replaying the journal rebuilds the book exactly.**\*
@@ -1297,6 +1414,12 @@ seeds.
 `what_a_wrapper_started_ends_with_it`,
 `a_server_that_cannot_be_ended_is_not_started_for_ever`
 
+**V9. A server with `bytes_a_day` is sent no more than that in a day for
+one client without a person having read it.** What a person let go does not count. The
+count is taken from the signed log and outlives a restart.
+`sim`: `a_client_s_words_reach_a_vendor_only_so_fast_before_a_person_reads_them`,
+`whatever_the_order_no_day_sends_more_than_its_bytes_unread`
+
 ## Markets
 
 `laicai market` runs a continuous market in each instrument it is given. The simulator
@@ -1711,6 +1834,33 @@ debts between it and the party that is closed out.
 `gate`: `closing_out_a_party_sets_off_what_two_owe_each_other_and_touches_nobody_else`,
 `after_a_close_out_each_pair_owes_one_way` ·
 `laicai`: `a_party_that_fails_is_closed_out_against_each_of_the_others`
+
+**C9. Asked for the oldest debts first, a clearing still cancels the most,**
+and of all the clearings that do, no other cancels debts that are older on
+the whole. The proof covers that too, is checked before anything is approved,
+and is the same after a restart.
+`gate`: `no_other_way_to_cancel_the_most_cancels_older_debts`,
+`the_older_of_two_loops_goes_and_a_worse_choice_is_not_believed` ·
+`laicai`: `the_oldest_debts_go_first_when_that_is_asked_for_and_still_do_after_a_restart`
+
+**C10. Settling everything that is open leaves everybody where their debts
+would have,** in at most one payment fewer than there are parties. Up to a
+number of parties the plan has the fewest payments there can be, and beyond
+it the answer says how few there might be.
+`gate`: `nobody_settles_with_fewer_payments`,
+`what_does_not_add_up_is_not_settled_and_many_have_a_bound`,
+`the_largest_amounts_are_settled_and_larger_ones_refused` · `laicai`:
+`what_is_open_is_settled_in_few_payments_and_a_failure_is_followed`,
+`more_than_one_payment_can_be_of_is_not_called_settled`
+
+**C11. Whoever is said to fail with somebody else does.** Given who cannot pay,
+what everybody has on top of just enough to pay while all others do, each party named as failing
+cannot pay in full whatever the others do. Where rounding hides whether more
+do, the answer says that more may. It moves nothing in the book.
+`gate`: `whoever_is_said_to_fail_does_and_nobody_else`,
+`a_failure_goes_as_far_as_the_money_was_only_passing_through`,
+`what_rounding_hides_is_said` · `laicai`:
+`what_is_open_is_settled_in_few_payments_and_a_failure_is_followed`
 
 ## A payment house
 

@@ -22,7 +22,7 @@ use laicai_flow::{Actor, Tool, capability};
 use laicai_seal::archive;
 use laicai_wire::Standing;
 use laicai_wire::fields::{Fields, Read, day, json as read_json};
-use laicai_wire::netting::{Members, Netting, Pile, Ruling};
+use laicai_wire::netting::{Choice, Members, Netting, Pile, Ruling};
 use serde_json::{Value, json};
 
 use crate::revoked::List;
@@ -60,8 +60,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         books.submit(&batches).map_err(failed)?;
         say(json!({ "new_debts": new }))?;
     }
-    if let (Some(cash), Some(by)) = (&asks.propose, &who) {
-        let (number, bytes) = netting.propose(&rules, &books.book, by, cash, now())?;
+    if let (Some(choice), Some(by)) = (&asks.propose, &who) {
+        let (number, bytes) = netting.propose(&rules, &books.book, by, choice, now())?;
         log.write(&bytes)?;
         say(netting.summary(number)?)?;
     }
@@ -95,6 +95,16 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         }
         say(netting.summary(number)?)?;
     }
+    if asks.settle {
+        for line in netting.settle(&books.book).map_err(failed)? {
+            say(line)?;
+        }
+    }
+    if let Some(party) = asks.if_fails {
+        say(netting
+            .if_fails(&books.book, party, &asks.cash)
+            .map_err(failed)?)?;
+    }
     if asks.show {
         say(netting.show(&books.book).map_err(failed)?)?;
     }
@@ -104,12 +114,16 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 /// What the command line asks for.
 struct Asks<'a> {
     debts: Option<&'a str>,
-    /// Propose, with this cash.
-    propose: Option<BTreeMap<u32, u64>>,
+    /// Propose this one of those that cancel the most.
+    propose: Option<Choice>,
+    /// Cash that parties have.
+    cash: BTreeMap<u32, u64>,
     /// Propose to close out this party.
     close_out: Option<u32>,
     look: Option<(usize, Option<u32>)>,
     decide: Option<(usize, Ruling)>,
+    settle: bool,
+    if_fails: Option<u32>,
     show: bool,
 }
 
@@ -145,15 +159,23 @@ impl<'a> Asks<'a> {
             Some(list) => cash(list, members)?,
             None => BTreeMap::new(),
         };
-        let one = flag(args, "--party")
-            .map(|p| party(p, members))
-            .transpose()?;
+        let named = |name: &str| flag(args, name).map(|p| party(p, members)).transpose();
+        let (one, if_fails) = (named("--party")?, named("--if-fails")?);
         Ok(Asks {
             debts: flag(args, "--debts"),
-            propose: propose.then_some(cash),
+            propose: propose.then(|| {
+                if given("--oldest-first") {
+                    Choice::OldestFirst
+                } else {
+                    Choice::Cash(cash.clone())
+                }
+            }),
+            cash,
             close_out,
             look: count("--look")?.map(|number| (number, one)),
             decide,
+            settle: given("--settle"),
+            if_fails,
             show: given("--show"),
         })
     }

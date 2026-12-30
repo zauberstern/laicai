@@ -306,14 +306,14 @@ dependencies = [
 
 [[package]]
 name = "laicai-book"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "laicai-core",
 ]
 
 [[package]]
 name = "laicai-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "serde_json",
@@ -321,7 +321,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-market"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "laicai-book",
  "laicai-core",
@@ -359,6 +359,16 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "matchcore"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1a1af1ae089d183e46347bccc14474fc3789c6b4fc7c9fa64a01255893d9e5e7"
+dependencies = [
+ "rustc-hash",
+ "slab",
+]
 
 [[package]]
 name = "memchr"
@@ -477,6 +487,7 @@ dependencies = [
  "laicai-core",
  "laicai-market",
  "lobster",
+ "matchcore",
  "orderbook-rs",
 ]
 
@@ -505,6 +516,12 @@ checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
 dependencies = [
  "bitflags",
 ]
+
+[[package]]
+name = "rustc-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "rustversion"

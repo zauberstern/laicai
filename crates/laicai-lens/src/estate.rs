@@ -76,6 +76,14 @@ impl Estate {
     /// exact fraction would give it, rounded once per level.
     #[must_use]
     pub fn effective(&self, owner: CellId, target: CellId) -> Ppb {
+        let all = self.effective_in_all(owner);
+        all.get(&target).copied().unwrap_or(Ppb(0))
+    }
+
+    /// What `owner` owns in the end of itself, which is all, and of every
+    /// entity it holds something of, through whichever chains.
+    #[must_use]
+    pub fn effective_in_all(&self, owner: CellId) -> BTreeMap<CellId, Ppb> {
         let mut share: BTreeMap<CellId, i128> = BTreeMap::from([(owner, i128::from(Ppb::ONE.0))]);
         // Owners come after what they own in `order`, so walk it backwards.
         for entity in self.order.iter().rev() {
@@ -86,8 +94,10 @@ impl Estate {
                 *share.entry(*child).or_default() += scale(of_entity, *stake);
             }
         }
-        let held = share.get(&target).copied().unwrap_or(0);
-        Ppb(i64::try_from(held).unwrap_or(i64::MAX))
+        share
+            .into_iter()
+            .map(|(entity, held)| (entity, Ppb(i64::try_from(held).unwrap_or(i64::MAX))))
+            .collect()
     }
 
     /// Exposure of every entity including what it holds through others,
@@ -117,6 +127,54 @@ impl Estate {
             all.insert(*entity, total);
         }
         all
+    }
+
+    /// For every entity somebody controls, who does: whoever, with the
+    /// entities they already control, holds more than half of it. A holding
+    /// company with 60 percent of a firm that has 60 percent of another
+    /// controls both, though its share of the second is only 36 percent.
+    ///
+    /// The other half of the question who is behind an entity is
+    /// [`Estate::effective`]. The two do not agree, and neither contains
+    /// the other.
+    pub fn controllers(&self) -> BTreeMap<CellId, Vec<CellId>> {
+        let half = Ppb::ONE.0 / 2;
+        let mut all: BTreeMap<CellId, Vec<CellId>> = BTreeMap::new();
+        for owner in self.stakes.keys() {
+            // What they have a say over in each entity, until nothing is
+            // added. Each entity is taken in once.
+            let mut say: BTreeMap<CellId, i64> = BTreeMap::new();
+            let mut theirs = BTreeSet::from([*owner]);
+            let mut open = vec![*owner];
+            while let Some(entity) = open.pop() {
+                for (child, stake) in self.stakes.get(&entity).into_iter().flatten() {
+                    let say = say.entry(*child).or_default();
+                    *say += stake.0;
+                    if *say > half && theirs.insert(*child) {
+                        open.push(*child);
+                    }
+                }
+            }
+            theirs.remove(owner);
+            for entity in theirs {
+                all.entry(entity).or_default().push(*owner);
+            }
+        }
+        all
+    }
+
+    /// Every entity that somebody holds part of, and the part that is held.
+    pub fn held(&self) -> BTreeMap<CellId, Ppb> {
+        let mut all: BTreeMap<CellId, Ppb> = BTreeMap::new();
+        for (child, stake) in self.stakes.values().flatten() {
+            all.entry(*child).or_insert(Ppb::ZERO).0 += stake.0;
+        }
+        all
+    }
+
+    /// Who holds any part of an entity directly.
+    pub fn owners(&self) -> impl Iterator<Item = CellId> + '_ {
+        self.stakes.keys().copied()
     }
 }
 

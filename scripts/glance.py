@@ -48,7 +48,7 @@ def main():
         out.append(f'<text x="{42 if theirs else 24}" y="{y + 15:.1f}" font-size="11.5" fill="{MUTED}">against {row["against"]}</text>')
         out.append(f'<line x1="{x(1):.1f}" y1="{y:.1f}" x2="{at:.1f}" y2="{y:.1f}" stroke="{OURS}" stroke-width="7" stroke-linecap="butt"/>')
         out.append(f'<circle cx="{at:.1f}" cy="{y:.1f}" r="7" fill="{OURS}" stroke="{PAPER}" stroke-width="2"/>')
-        out.append(f'<text x="{at + 14:.1f}" y="{y + 5:.1f}" font-size="16" font-weight="600" fill="{INK}" stroke="{PAPER}" stroke-width="5" paint-order="stroke">{row["times"]:g}×</text>')
+        out.append(f'<text x="{max(at, x(1)) + 14:.1f}" y="{y + 5:.1f}" font-size="16" font-weight="600" fill="{INK}" stroke="{PAPER}" stroke-width="5" paint-order="stroke">{row["times"]:g}×</text>')
     out.append("</svg>")
     (HERE / "glance.svg").write_text("\n".join(filter(None, out)) + "\n")
 

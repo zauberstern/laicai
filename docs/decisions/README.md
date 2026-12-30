@@ -63,5 +63,7 @@ superseded by a new page, never edited into agreeing with the present.
 | [0056](0056-a-letter-may-round.md) | A letter may round, and a name is not a figure |
 | [0057](0057-the-edges-are-made-as-fast-as-the-core.md) | Five costs that grew with the office, chosen by measurement |
 | [0058](0058-nobody-at-the-door-keeps-the-others-out.md) | Nobody at the door keeps the others out, and one signature covers a flush |
+| [0059](0059-one-flow-answers-with-its-proof.md) | One flow answers what came from where, what is which and who pays what, with its proof |
+| [0060](0060-the-best-price-is-kept-at-hand.md) | The best price is kept at hand, and an order without a ledger is matched in one walk |
 
 Numbers 0024 to 0029 were never used.

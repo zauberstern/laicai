@@ -1,0 +1,20 @@
+{
+  "laicai_fund": 1,
+  "currency": "EUR",
+  "today": "2026-12-30",
+  "bills": [
+    { "name": "call of Alder Growth III", "amount": "250000.00", "due": "2027-01-08" },
+    { "name": "school fees", "amount": "18000.00", "due": "2027-01-04" },
+    { "name": "roof", "amount": "42000.00", "due": "2027-01-15" }
+  ],
+  "accounts": [
+    { "name": "Everyday", "balance": "35000.00", "cost_millionths": 0, "pays": "all" },
+    { "name": "Savings", "balance": "180000.00", "cost_millionths": 0, "pays": [] },
+    { "name": "Holding", "balance": "90000.00", "cost_millionths": 500, "pays": ["call of Alder Growth III", "roof"] }
+  ],
+  "comes": [{ "to": "Holding", "on": "2027-01-12", "amount": "60000.00" }],
+  "moves": [
+    { "from": "Savings", "to": "Everyday", "days": 2, "cost_millionths": 0 },
+    { "from": "Holding", "to": "Everyday", "days": 1, "cost_millionths": 200 }
+  ]
+}

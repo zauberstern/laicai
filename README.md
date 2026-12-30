@@ -64,7 +64,10 @@ cargo install --path crates/laicai
 
 New in 0.3.0: a payment house, a claim checker that lets a letter round, and a
 server that a crowd cannot hold up. [The notes](CHANGELOG.md) tell it as five
-short stories.
+short stories. On `main` since: laicai follows money through other people's
+accounts, pairs a bank's statement with a book, plans which account pays which
+bill, and warns whoever approves of a payment that was [made
+already](docs/RUNNING.md#the-review-queue).
 
 What the demo shows:
 
@@ -121,7 +124,7 @@ in its field. These are the middle results, and where laicai loses is
 [further down](#where-others-are-faster).
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="laicai beside the best open engine found in each field, in times as fast. Matching orders, 21 times lobster, orderbook-rs; Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Payments that wait for each other, 2.8 times unjam, tidelock, among 400 accounts; Matching orders and settling them, 1.6 times exchange-core; Every fund at once, 1.3 times SciPy." width="720"></a>
+  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="Beside the best open engine we found in each field. Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Payments that wait for each other, 2.8 times unjam, tidelock, among 400 accounts; Matching orders, 1.6 times CppTrader, tuned for the machine, and six more; Every fund at once, 1.3 times SciPy; Matching orders and settling them, 0.9 times exchange-core 0.6.0, its experimental pipeline." width="720"></a>
 </p>
 
 The races use real payments, real filings and real order flow, and every
@@ -129,12 +132,12 @@ engine is held to the same answers wherever a question has one. The scripts
 are in the repository, and improvements to any of the engines are welcome.
 
 <p align="center">
-  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader, tidelock, unjam. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance." width="720"></a>
+  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader, tidelock, unjam, gridlock, CppTrader, Liquibook, matchcore, CoralME, orderbook in Go. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance, CME futures." width="720"></a>
 </p>
 
 ## Components
 
-Nine parts, each a crate, a command or an extension, over one set of books.
+Ten parts, each a crate, a command or an extension, over one set of books.
 
 | | | |
 |---|---|---|
@@ -142,10 +145,11 @@ Nine parts, each a crate, a command or an extension, over one set of books.
 | **An agent gateway** | Fifteen MCP tools, signed capabilities, a policy a compliance officer can read, people who approve, and a signed receipt for every answer. A crowd at the door slows only itself. | [`laicai-wire`](crates/laicai-wire) |
 | **Look-through** | What a client owns inside their funds' funds, exactly, also where funds own each other. | [`laicai-lens`](crates/laicai-lens) |
 | **An exchange** | An order book whose waiting orders are reservations in the ledger. No second record, nothing to reconcile after a crash. | [`laicai-market`](crates/laicai-market) |
-| **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. | [`laicai net`](docs/RUNNING.md#debts-that-run-in-loops) |
+| **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. Then says how few payments settle the rest, and who falls if one party fails. | [`laicai net`](docs/RUNNING.md#debts-that-run-in-loops) |
 | **A payment house** | A payment is final at once or waits in the ledger, and what waits is let go together, as much as can be, with a proof. | [`laicai pay`](docs/RUNNING.md#a-payment-day) |
 | **A notary** | A log an auditor can check years later with one public key, and none of our software running. | [`laicai-seal`](crates/laicai-seal) |
-| **A payment watch** | Loops, fan-outs and gatherings, shown to the person who approves and never to the agent. | [`laicai shapes`](docs/BENCHMARKS.md#shapes-in-payments-beside-ibms) |
+| **A payment watch** | Loops, fan-outs and gatherings, a payment made twice, money from an account you watch: shown to the person who approves and never to the agent. | [`laicai shapes`](docs/BENCHMARKS.md#shapes-in-payments-beside-ibms), [`trace`](docs/RUNNING.md#following-money) |
+| **A back office** | Which line of the statement is which of the book, and which account pays which bill for the least. It says what it is sure of, and why if it cannot be done. | [`laicai pair`](docs/RUNNING.md#a-statement-against-a-book-of-your-own), [`fund`](docs/RUNNING.md#which-account-pays-which-bill) |
 | **A training ground** | Agents that learn to trade on recorded days, in the real order book, from Python. | [`extensions/gym`](extensions/gym) |
 
 One binary, no database, no cloud. Apache 2.0.
@@ -170,7 +174,7 @@ One binary, no database, no cloud. Apache 2.0.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-There are 164 of these, numbered, each with the tests that hold it, in
+There are 177 of these, numbered, each with the tests that hold it, in
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
 
 ## How it is verified
@@ -243,17 +247,25 @@ book behind a small server made for the race, where `laicai serve` also signs
 and logs each answer. The disk was a cloud machine's, which acknowledges a
 write sooner than a disk of your own would, for every engine alike.
 
-**Six records of real trading.** Polymarket, Kalshi and Hyperliquid,
-424 million orders over 268 days and sessions: one record of orders as
-they were sent, and five of trades with the orders rebuilt from them. Every
-engine had to report the same trades. In laicai an order that waits is a
-reservation in the ledger, so there is no second record to reconcile, and it
-keeps every transfer. It leads `exchange-core` on all six records, and on 267
-of the 268 days and sessions. No engine wrote to a disk in this race.
+**Seventy-five sessions of real trading.** CME futures, Kalshi, Hyperliquid and
+Polymarket: 229 million orders that none of the engines had seen, with every
+engine held to the same trades. laicai's order book was ahead of seven others
+on all 75. The next fastest, CppTrader, took 1.6 times as long, though it was
+compiled for that very processor and laicai was not. Settling every trade is
+harder. There an order that waits is a reservation in the ledger, and every
+transfer is kept. laicai took two thirds of the time of `exchange-core` 0.6.0 as it
+comes, and is level with the experimental pipeline that came out in December:
+ahead on Polymarket and on Hyperliquid's spot and outcome markets, and well
+behind on futures, Kalshi's order books and Hyperliquid's perpetuals. No engine
+wrote to a disk.
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md#a-market-on-six-records-of-real-trading"><img src="docs/bench/race-market-six.svg" alt="424 million orders, six records of real trading. Polymarket, 2022 to 2026: settled 2.1 times exchange-core, order book 15.2 times the next; Polymarket's second exchange: settled 1.7 times exchange-core, order book 20.6 times the next; Polymarket, another party's record: settled 1.5 times exchange-core, order book 29.1 times the next; Kalshi, every month since 2021: settled 2.2 times exchange-core, order book 21.3 times the next; Hyperliquid™, eleven venues: settled 1.5 times exchange-core, order book 23.4 times the next; Hyperliquid™, orders as they were sent: settled 1.6 times exchange-core, order book 13.8 times the next." width="720"></a>
+  <a href="docs/BENCHMARKS.md#seventy-five-sessions-nobody-had-raced"><img src="docs/bench/race-market-fresh.svg" alt="229 million orders nobody had raced, in seven kinds of market. CME futures: settled market 0.6 times, order book 1.4 times; Kalshi: settled market 0.6 times, order book 1.5 times; Hyperliquid™, perpetuals: settled market 0.6 times, order book 1.7 times; Hyperliquid™, stocks and goods: settled market 0.9 times, order book 1.9 times; Hyperliquid™, spot: settled market 4.5 times, order book 1.9 times; Hyperliquid™, outcomes: settled market 2.8 times, order book 2.0 times; Polymarket: settled market 1.4 times, order book 1.7 times." width="720"></a>
 </p>
+
+An earlier race over [six records and 424 million
+orders](docs/BENCHMARKS.md#a-market-on-six-records-of-real-trading) had laicai
+ahead of `exchange-core` 0.5.3 on 267 of 268 days and sessions.
 
 **Funds inside funds.** What does a client own once every fund they hold is
 opened up, and the funds inside it? On a quarter of the SEC's real filings,
@@ -292,6 +304,18 @@ signature](docs/BENCHMARKS.md#many-agents-one-server): 256 connections get
 13,228 answers a second on four cores they share with the server. An agent
 with 500 connections slows itself. Another beside it has its answer in 1.7
 milliseconds, where it once waited 306 ([how](docs/BENCHMARKS.md#a-crowd-at-the-door)).
+
+**Where did this money come from?** An account that received money from a
+swindler had other money too. `laicai trace` gives the least and the most that
+can have been passed on, with the payments that show why it is no more, and what follows by the courts'
+rule of first in, first out. Among the 463,957 stablecoin payments of a day, a question
+takes a third of a second ([how](docs/BENCHMARKS.md#following-money)).
+
+**Which line is which?** Four rents of the same amount on one statement: taking
+the nearest line first starts a chain of wrong pairs. `laicai pair` weighs all lines
+together. In a hundred invented months where the same few amounts keep coming it paired
+59% rightly, where the best simple rule managed 27%, and of the pairs it
+called sure 99.8% were ([how](docs/BENCHMARKS.md#pairing-a-statement-with-a-book)).
 
 **A window that closed.** Polymarket's quotes used to follow Binance late
 enough to be caught. `laicai lag` sent an order into 42 recorded days for
@@ -360,8 +384,11 @@ replay. No order was sent.
 <a name="where-others-are-faster"></a>
 **Where others are faster.** In a payment house of ten accounts laicai lost
 all twenty days, to unjam and to tidelock, and took more than twice as long.
+On futures the new pipeline of `exchange-core` 0.6.0 settles 1.8 times as fast,
+and on Kalshi's order books and Hyperliquid's perpetuals 1.6 times: laicai gives an
+instrument to one thread, and there one or a few make the day.
 With a single thread the market does 58 to 94% of
-the work of `exchange-core`, which is a pipeline over several, on all six
+the work of `exchange-core` 0.5.3, which is a pipeline over several, on all six
 records; laicai needs its four. It keeps the whole history in memory, and on
 the largest day needed 4 GiB for it where `exchange-core` needed 2 to 4.
 After a crash SQLite reads 2,197 balances from all over the book in 8

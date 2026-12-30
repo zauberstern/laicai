@@ -212,7 +212,7 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
 }
 
 /// The office and the whole journal, which must be of that office.
-fn books(args: &[String]) -> Result<(World, Vec<Command>), String> {
+pub(crate) fn books(args: &[String]) -> Result<(World, Vec<Command>), String> {
     let path = flag(args, "--journal").ok_or("--journal is required")?;
     let (mut world, setup, whose) = office(args)?;
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
@@ -256,7 +256,7 @@ fn question(
         .find(|question| question.is(key)))
 }
 
-fn cell(args: &[String]) -> Result<Option<CellId>, String> {
+pub(crate) fn cell(args: &[String]) -> Result<Option<CellId>, String> {
     flag(args, "--cell")
         .map(|_| {
             u32::try_from(number(args, "--cell", 0)?)

@@ -14,8 +14,8 @@ use laicai_lens::private::{self, Flow, NoRate};
 use laicai_seal::claims::{Decimal, Fact};
 use serde_json::{Value, json};
 
-use super::analysis::day_number;
 use super::{Gateway, Refusal, amount, date, percent};
+use laicai_core::day_number;
 
 /// A rate is shown to a hundredth of a percent.
 const SHOWN: Ppb = Ppb(100_000);

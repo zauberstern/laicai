@@ -10,7 +10,9 @@
 //! * less at the best price: somebody traded. An order from the other
 //!   side takes the difference and drops what is left;
 //! * less at a price behind the best: the newest orders there are
-//!   cancelled, and what was cancelled too much is sent again.
+//!   cancelled, and what was cancelled too much is sent again;
+//! * an order that would meet more than a thousand others goes in as two
+//!   or more, since laicai's market stops an order at a thousand.
 //!
 //! Which reductions at the best price were trades and which were
 //! cancellations the feed does not say. All of them are trades here: the
@@ -22,6 +24,9 @@ use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufWriter, Read, Write};
 
 use race_market::{Digest, Kind, Op, maker, taker};
+
+/// The most orders one order meets.
+const MOST_MET: usize = 1_000;
 
 #[derive(Default)]
 struct Book {
@@ -45,6 +50,16 @@ impl Book {
     fn at(&self, buy: bool, price: u32) -> u64 {
         let side = if buy { &self.bids } else { &self.asks };
         side.get(&price).map_or(0, |q| q.iter().map(|o| o.1).sum())
+    }
+
+    /// How much waits in the first `most` orders of a side.
+    fn first(&self, buy: bool, most: usize) -> u64 {
+        let sum = |q: &mut dyn Iterator<Item = &(u64, u64)>| q.take(most).map(|o| o.1).sum();
+        if buy {
+            sum(&mut self.bids.values().rev().flatten())
+        } else {
+            sum(&mut self.asks.values().flatten())
+        }
     }
 
     /// How much an order on `buy`'s side at `price` would meet.
@@ -95,8 +110,17 @@ impl<W: Write> Flow<W> {
     }
 
     /// An order that takes `quantity` from the other side at `price` or
-    /// better and leaves.
+    /// better and leaves, or several that do so together.
     fn take(&mut self, book: &mut Book, inst: u16, buy: bool, price: u32, quantity: u64) {
+        let mut left = quantity;
+        while left > 0 {
+            let met = book.first(!buy, MOST_MET).min(left);
+            self.take_one(book, inst, buy, price, met);
+            left -= met;
+        }
+    }
+
+    fn take_one(&mut self, book: &mut Book, inst: u16, buy: bool, price: u32, quantity: u64) {
         let id = self.id();
         let trader = taker(id);
         self.send(Op {

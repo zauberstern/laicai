@@ -98,10 +98,17 @@ and whose approval the policy denied.
 **A payment that fits a pattern.** Each payment can be in order and the
 series of them not. The reviewers of a call or a fee are shown the loop,
 the spread or the gathering it would complete among the client's own
-payments of thirty days. It is an observation and not a finding, and it
-stays from the agent, who might tell the client. Whoever waits longer than
+payments of thirty days. They also see how much of it can have come from an account
+the office watches. These are observations and not findings, and they
+stay from the agent, who might tell the client. Whoever waits longer than
 that, or goes through accounts the client has nothing to do with, is not
-seen.
+seen. The watch list is the office's own: laicai fetches none.
+
+**The same call twice.** A reminder, or a copy of an old call with a new
+date, asks for money that has been paid. Whoever approves a call is shown every
+payment of the same amount to the same holding, booked or waiting, also if
+this notice names another account or the agent another day. A copy with another amount is held to the notice and to what was
+promised to the fund, and nothing else.
 
 **Rewriting history.** Every head commits to everything before it; any
 two heads have a consistency proof; `laicai verify-log` replays the
@@ -189,17 +196,20 @@ server; put the TLS proxy's own limits in front.
   text the agent may not read, and attempts are logged. `read_document`
   tells it which documents are notices it can read, and which fields
   each one has.
-- Nothing notices that a document has been booked before. A notice stays
-  listed after its proposal is posted, and a statement line may be the
-  same dividend. The reviewer has to know what was booked.
+- Nothing notices that a document has been booked before, except a call: its
+  reviewer sees earlier payments of the same amount to the same payee. A
+  notice stays listed after its proposal is posted, and a statement line may
+  be the same dividend. For those the reviewer has to know what was booked.
 - A forged notice is read like a true one. The reader checks that a
   document says what it is taken to say, not that the document is
-  honest; what it leads to waits for a person either way.
+  honest; what it leads to waits for a person either way. The person sees
+  whose account the notice says it is. A forger can write the right name.
 - A vendor's tool that is allowed without review is a way out. An agent
   holds figures, and may have read text that wants them sent somewhere;
   arguments are searched for names and account numbers and not for
   figures. Give `review` to every tool that sends, writes or takes free
-  text.
+  text, and `bytes_a_day` to the server, so that what gets out by the others
+  before a person looks is small.
 - Vendors' servers run as child processes of the same user. They are not
   given laicai's environment, which does not stop a hostile program from
   looking for it. Run one you do not trust that far as another user, by

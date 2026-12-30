@@ -170,6 +170,10 @@ pub struct World {
     /// Holdings without a price. Their ids share a space with
     /// `instruments` and never collide with one.
     pub private: BTreeMap<InstrumentId, PrivateHolding>,
+    /// Accounts somebody has to look at when a client's money goes there or
+    /// can have come from there, as the office file writes them, each with
+    /// why. Agents are never told of them.
+    pub watched: BTreeMap<String, String>,
     /// What each client's private holdings were last said to be worth,
     /// oldest first.
     pub marks: BTreeMap<(CellId, InstrumentId), Vec<Mark>>,

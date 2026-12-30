@@ -1,7 +1,7 @@
 //! Turns real orders and cancellations into the race's asks.
 //!
-//! `orders.py` writes one row for each order an exchange accepted and one
-//! for each order that left without being filled. This sends them, in
+//! `orders.py` and `cme.py` write one row for each order an exchange accepted
+//! and one for each order that left without being filled. This sends them, in
 //! their order, to a book of its own that starts empty, and writes what
 //! every engine in the race can be asked to do and must then agree on:
 //!
@@ -295,7 +295,7 @@ fn main() {
             leaving: b[0] == 1,
             buy: b[1] == 1,
             tif: b[2],
-            inst: u16::from(b[3]),
+            inst: u16::from_le_bytes([b[3], b[28]]),
             price: u32::from_le_bytes(b[4..8].try_into().unwrap()),
             size: u64::from_le_bytes(b[8..16].try_into().unwrap()),
             oid: u64::from_le_bytes(b[16..24].try_into().unwrap()),

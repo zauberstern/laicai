@@ -1,0 +1,27 @@
+{"payments": 463957, "accounts": 199854, "seed": 1}
+{"question": 0, "kind": "busy", "before": 2.247, "after": 0.462, "some_can_have": true}
+{"question": 1, "kind": "any", "before": 0.459, "after": 0.298, "some_can_have": false}
+{"question": 2, "kind": "busy", "after": 0.907, "before": 2.802, "some_can_have": true}
+{"question": 3, "kind": "any", "after": 0.354, "before": 0.486, "some_can_have": false}
+{"question": 4, "kind": "busy", "before": 0.727, "after": 0.413, "some_can_have": false}
+{"question": 5, "kind": "any", "before": 0.46, "after": 0.318, "some_can_have": false}
+{"question": 6, "kind": "busy", "after": 0.363, "before": 1.562, "some_can_have": false}
+{"question": 7, "kind": "any", "after": 0.336, "before": 0.526, "some_can_have": false}
+{"question": 8, "kind": "busy", "before": 1.909, "after": 0.355, "some_can_have": false}
+{"question": 9, "kind": "any", "before": 0.466, "after": 0.333, "some_can_have": false}
+{"question": 10, "kind": "busy", "after": 0.353, "before": 0.481, "some_can_have": false}
+{"question": 11, "kind": "any", "after": 0.318, "before": 0.444, "some_can_have": false}
+{"question": 12, "kind": "busy", "before": 2.382, "after": 0.353, "some_can_have": false}
+{"question": 13, "kind": "any", "before": 0.439, "after": 0.293, "some_can_have": false}
+{"question": 14, "kind": "busy", "after": 0.483, "before": 1.02, "some_can_have": true}
+{"question": 15, "kind": "any", "after": 0.356, "before": 0.627, "some_can_have": true}
+{"question": 16, "kind": "busy", "before": 1.229, "after": 0.355, "some_can_have": false}
+{"question": 17, "kind": "any", "before": 0.464, "after": 0.321, "some_can_have": false}
+{"question": 18, "kind": "busy", "after": 0.365, "before": 1.424, "some_can_have": false}
+{"question": 19, "kind": "any", "after": 0.344, "before": 0.481, "some_can_have": false}
+{"question": 20, "kind": "busy", "before": 3.215, "after": 0.398, "some_can_have": true}
+{"question": 21, "kind": "any", "before": 0.544, "after": 0.361, "some_can_have": false}
+{"question": 22, "kind": "busy", "after": 0.365, "before": 0.737, "some_can_have": false}
+{"question": 23, "kind": "any", "after": 0.31, "before": 0.444, "some_can_have": false}
+{"kind": "busy", "times_as_fast": {"least": 1.4, "median": 3.7, "most": 8.1}, "slowest_before": 3.215, "slowest_after": 0.907}
+{"kind": "any", "times_as_fast": {"least": 1.4, "median": 1.4, "most": 1.8}, "slowest_before": 0.627, "slowest_after": 0.361}

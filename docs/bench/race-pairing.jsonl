@@ -1,0 +1,8 @@
+{"amounts": "repeating", "by": "laicai", "months": 100, "paired_rightly": 0.5924, "wrong_pairs_a_month": 117.91, "called_sure": 8143, "of_those_right": 8129}
+{"amounts": "repeating", "by": "nearest", "months": 100, "paired_rightly": 0.105, "wrong_pairs_a_month": 233.28, "months_laicai_is_ahead": 100}
+{"amounts": "repeating", "by": "nearest, then words", "months": 100, "paired_rightly": 0.1433, "wrong_pairs_a_month": 222.55, "months_laicai_is_ahead": 100}
+{"amounts": "repeating", "by": "words, then nearest", "months": 100, "paired_rightly": 0.2714, "wrong_pairs_a_month": 189.08, "months_laicai_is_ahead": 100}
+{"amounts": "varied", "by": "laicai", "months": 100, "paired_rightly": 0.9999, "wrong_pairs_a_month": 0, "called_sure": 27648, "of_those_right": 27648}
+{"amounts": "varied", "by": "nearest", "months": 100, "paired_rightly": 0.9685, "wrong_pairs_a_month": 0, "months_laicai_is_ahead": 100}
+{"amounts": "varied", "by": "nearest, then words", "months": 100, "paired_rightly": 0.9685, "wrong_pairs_a_month": 0, "months_laicai_is_ahead": 100}
+{"amounts": "varied", "by": "words, then nearest", "months": 100, "paired_rightly": 0.9685, "wrong_pairs_a_month": 0, "months_laicai_is_ahead": 100}

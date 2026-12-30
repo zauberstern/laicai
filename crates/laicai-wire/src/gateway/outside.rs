@@ -3,6 +3,8 @@
 //! The books have no part in such a call. The log, the clock and the list
 //! of what may not be repeated do, and there is one of each.
 
+use std::collections::{BTreeMap, VecDeque};
+
 use laicai_core::{CellId, Domain};
 use laicai_flow::Grant;
 use laicai_seal::Receipt;
@@ -11,7 +13,59 @@ use serde_json::{Value, json};
 use super::{Gateway, MAX_QUESTION};
 use crate::guard::Scrubber;
 
+/// What a day is, in the unit of the host's clock.
+const DAY: u64 = 24 * 60 * 60;
+
+/// What went to each server for each client in the last day and nobody saw
+/// first: when, and how many bytes. A call counts from the moment it is let
+/// go, whether or not it arrived.
+#[derive(Debug, Default)]
+pub(super) struct Sent(BTreeMap<(CellId, String), VecDeque<(u64, u64)>>);
+
+impl Sent {
+    fn add(&mut self, cell: CellId, server: &str, at: u64, bytes: u64) {
+        let sent = self.0.entry((cell, server.to_owned())).or_default();
+        sent.push_back((at, bytes));
+        while sent
+            .front()
+            .is_some_and(|(then, _)| at >= then.saturating_add(DAY))
+        {
+            sent.pop_front();
+        }
+    }
+
+    fn since(&self, cell: CellId, server: &str, now: u64) -> u64 {
+        let sent = self.0.get(&(cell, server.to_owned())).into_iter().flatten();
+        sent.filter(|(then, _)| now < then.saturating_add(DAY))
+            .map(|(_, bytes)| *bytes)
+            .fold(0, u64::saturating_add)
+    }
+
+    /// Counts what the log says was sent, unless a person had let it go.
+    pub(super) fn recall(&mut self, cell: CellId, event: &Value) {
+        if let (Some(tool), Some(question), Some(at), None) = (
+            event["tool"].as_str(),
+            event["question"].as_str(),
+            event["at"].as_u64(),
+            event.get("released"),
+        ) && let Some((server, _)) = tool.split_once("__")
+        {
+            self.add(cell, server, at, (tool.len() + question.len()) as u64);
+        }
+    }
+}
+
 impl Gateway {
+    /// How many bytes went to `server` for `cell` in the day before `now`
+    /// that no person saw first.
+    pub(crate) fn sent_outside(&self, cell: CellId, server: &str, now: u64) -> u64 {
+        self.sent.since(cell, server, now)
+    }
+
+    pub(crate) fn count_outside(&mut self, cell: CellId, server: &str, now: u64, bytes: u64) {
+        self.sent.add(cell, server, now, bytes);
+    }
+
     pub(crate) fn scrubber(&self) -> &Scrubber {
         &self.scrubber
     }

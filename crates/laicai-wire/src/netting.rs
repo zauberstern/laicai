@@ -39,6 +39,15 @@ pub struct Members {
 #[derive(Clone, Debug, Default)]
 pub struct Pile(BTreeMap<u64, Owed>);
 
+/// Which of the clearings that cancel the most is proposed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Choice {
+    /// Any, with what these parties said they would bring.
+    Cash(BTreeMap<u32, u64>),
+    /// The one that cancels the oldest debts. Nobody brings cash.
+    OldestFirst,
+}
+
 /// What a person says to a proposal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ruling {
@@ -289,7 +298,7 @@ impl Netting {
     }
 
     /// Proposes to cancel the most that can be cancelled of what `book` says
-    /// is owed, with cash from whoever offers some. Returns the number of
+    /// is owed, with cash from whoever offers some or the oldest first. Returns the number of
     /// the proposal, and what to write to the archive.
     ///
     /// # Errors
@@ -300,10 +309,14 @@ impl Netting {
         policy: &Policy,
         book: &Book,
         by: &Actor,
-        cash: &BTreeMap<u32, u64>,
+        with: &Choice,
         now: u64,
     ) -> Result<(usize, Vec<u8>), String> {
-        let proposal = self.members.circle.propose(policy, book, by, cash);
+        let circle = &self.members.circle;
+        let proposal = match with {
+            Choice::Cash(cash) => circle.propose(policy, book, by, cash),
+            Choice::OldestFirst => circle.propose_oldest_first(policy, book, by),
+        };
         let proposal = proposal.map_err(|e| format!("not proposed: {e}"))?;
         Ok(self.proposed(proposal, now))
     }
@@ -349,6 +362,9 @@ impl Netting {
             "raised": c.certificate.raised, "outside": c.certificate.outside,
             "digest": mark.to_hex(),
         });
+        if let Some(seconds) = &proposal.oldest {
+            event["oldest_first"] = json!(seconds);
+        }
         if let Some(party) = proposal.closes_out {
             event["closes_out"] = json!(party);
         }
@@ -522,12 +538,84 @@ impl Netting {
             "debts_reduced": proposal.clearing.cleared.iter().filter(|c| **c > 0).count(),
             "chains": proposal.chains(),
             "most_possible": proposal.verify().is_ok(),
+            "oldest_first": proposal.oldest.is_some(),
             "digest": proposal.digest().to_hex(),
         });
         if let Some(party) = proposal.closes_out {
             line["closes_out"] = json!(party);
         }
         Ok(line)
+    }
+
+    /// The payments that would settle all that is open in the fewest, one
+    /// to a line, and how many there are.
+    ///
+    /// # Errors
+    ///
+    /// The book does not hold a sound circle, or a payment would be of more
+    /// than can be counted.
+    pub fn settle(&self, book: &Book) -> Result<Vec<Value>, String> {
+        let circle = &self.members.circle;
+        let settled = circle.settled(book).map_err(|e| e.to_string())?;
+        let settled = settled.ok_or("somebody owes more in the end than one payment can be of")?;
+        let open = circle.open_debts(book).map_err(|e| e.to_string())?.len();
+        let payments = settled.payments.iter();
+        let mut lines: Vec<Value> = payments
+            .map(|p| {
+                json!({
+                    "from": p.from, "to": p.to,
+                    "amount": amount(p.amount.into(), circle.currency),
+                })
+            })
+            .collect();
+        lines.push(json!({
+            "payments": settled.payments.len(), "instead_of": open,
+            "fewest_possible": settled.at_least == settled.payments.len(),
+            "at_least": settled.at_least,
+        }));
+        Ok(lines)
+    }
+
+    /// Who could no longer pay if `party` paid nothing, and what everybody
+    /// would lose. Everybody is taken to have just enough of their own to
+    /// pay while all others pay, and `more` on top.
+    ///
+    /// # Errors
+    ///
+    /// The book does not hold a sound circle.
+    pub fn if_fails(
+        &self,
+        book: &Book,
+        party: u32,
+        more: &BTreeMap<u32, u64>,
+    ) -> Result<Value, String> {
+        let circle = &self.members.circle;
+        let found = circle.if_fails(book, party, more);
+        let found = found.map_err(|e| e.to_string())?;
+        let money = |n: u64| amount(n.into(), circle.currency);
+        let each = |of: &BTreeMap<u32, u64>, what: &str| -> Vec<Value> {
+            let each = of.iter().map(|(party, n)| {
+                let name = self.members.names.get(party);
+                json!({ "party": party, "name": name, what: money(*n) })
+            });
+            each.collect()
+        };
+        let mut told = json!({
+            "if_fails": party,
+            "cannot_pay_in_full": each(&found.cannot_pay, "can_pay"),
+            "lose": each(&found.lost, "loses"),
+            "lost_in_all": amount(
+                found.lost.values().map(|n| i128::from(*n)).sum(), circle.currency,
+            ),
+            "whole": found.whole,
+        });
+        let least: u128 = found.lost.values().map(|n| u128::from(*n)).sum();
+        if found.at_most > least {
+            // Every payment is of whole cents, rounded up above.
+            let most = i128::try_from(found.at_most).map_err(|_| "too much")?;
+            told["lost_in_all_at_most"] = json!(amount(most, circle.currency));
+        }
+        Ok(told)
     }
 
     /// What is owed, and what waits for a person.
@@ -649,6 +737,13 @@ fn proposed(event: &Value, circle: Circle) -> Option<Proposal> {
                 raised: list("raised")?.map(Value::as_bool).collect::<Option<_>>()?,
                 outside: event["outside"].as_i64()?,
             },
+        },
+        oldest: match event.get("oldest_first") {
+            None => None,
+            Some(levels) => {
+                let levels = levels.as_array()?.iter().map(Value::as_i64);
+                Some(levels.collect::<Option<_>>()?)
+            }
         },
     };
     Some(proposal)

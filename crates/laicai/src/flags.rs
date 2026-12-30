@@ -53,7 +53,7 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
         },
         "issuer-key" => takes(0, &[], DEMO),
         "revoke" => takes(0, &["--revoked", "--token", "--holder"], &[]),
-        "check-policy" | "check-office" => takes(1, &[], &[]),
+        "check-policy" | "check-office" | "fund" => takes(1, &[], &[]),
         "serve" => Takes {
             apart: &[("--token", "--listen")],
             needs: &[
@@ -102,6 +102,7 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                 "--connections",
                 "--seconds",
                 "--tool",
+                "--per-second",
             ],
             &[],
         ),
@@ -161,18 +162,40 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                 &["--book"],
             )
         },
-        "shapes" => takes(
-            0,
-            &[
-                "--payments",
-                "--within",
-                "--spread-within",
-                "--longest-loop",
-                "--steps",
-                "--timed",
+        "shapes" => Takes {
+            apart: &[
+                ("--pattern", "--figures"),
+                ("--pattern", "--timed"),
+                ("--within", "--pattern"),
+                ("--spread-within", "--pattern"),
+                ("--longest-loop", "--pattern"),
             ],
-            &["--figures"],
-        ),
+            ..takes(
+                0,
+                &[
+                    "--payments",
+                    "--pattern",
+                    "--within",
+                    "--spread-within",
+                    "--longest-loop",
+                    "--steps",
+                    "--timed",
+                ],
+                &["--figures"],
+            )
+        },
+        "owners" => takes(0, &["--office"], &[]),
+        "leans" => Takes {
+            needs: &[("--archive", &["--notary"]), ("--notary", &["--archive"])],
+            ..takes(
+                0,
+                &["--office", "--cell", "--journal", "--archive", "--notary"],
+                &[],
+            )
+        },
+        "trace" => takes(0, &["--from", "--to", "--payments", "--opening"], &[]),
+        "groups" => takes(0, &["--payments", "--least", "--apart"], &[]),
+        "pair" => takes(0, &["--statement", "--book", "--days"], &[]),
         "pay" => Takes {
             apart: &[
                 ("--plan", "--journal"),
@@ -199,11 +222,12 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
         "sign-orders" => takes(0, &["--house", "--by", "--number", "--orders"], DEMO),
         "order-key" => takes(0, &["--by"], DEMO),
         "net" => Takes {
-            apart: &[("--close-out", "--propose")],
+            apart: &[("--close-out", "--propose"), ("--cash", "--oldest-first")],
             needs: &[
                 ("--party", &["--look"]),
                 ("--date", &["--approve"]),
-                ("--cash", &["--propose"]),
+                ("--cash", &["--propose", "--if-fails"]),
+                ("--oldest-first", &["--propose"]),
                 (
                     "--token",
                     &["--propose", "--close-out", "--approve", "--decline"],
@@ -221,13 +245,20 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                     "--close-out",
                     "--look",
                     "--party",
+                    "--if-fails",
                     "--approve",
                     "--decline",
                     "--date",
                     "--revoked",
                     "--policy",
                 ],
-                &["--propose", "--show", "--demo-keys"],
+                &[
+                    "--propose",
+                    "--oldest-first",
+                    "--settle",
+                    "--show",
+                    "--demo-keys",
+                ],
             )
         },
         "lag" => Takes {

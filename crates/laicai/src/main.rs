@@ -18,11 +18,17 @@
 //! laicai report --journal <file>    a client's balances on a day, as known then
 //! laicai reproduce <archive>        ask an archived question again, and compare
 //! laicai check-office <file>        read an office file and say what is in it
+//! laicai owners --office <file>     who controls each entity, and who owns much of it
+//! laicai leans --office <file>      how much of a portfolio goes through each fund
 //! laicai follow --to <directory>    keep a checked copy of a journal and archive
 //! laicai recheck <pack> --trust <file>     work a net asset value out again
 //! laicai gym serve --day <file>    let agents train among a recorded day's orders
 //! laicai proxy --pins <file> -- <server>   stand in front of another MCP server
 //! laicai shapes --payments <file>   the loops, spreads and gatherings payments complete
+//! laicai trace --from <account>      how much of the money can have come from there
+//! laicai groups --payments <file>   accounts that keep each other busy, and go-betweens
+//! laicai pair --statement <file> --book <file>   which line is which
+//! laicai fund <file>                which account pays which bill, for the least cost
 //! laicai net --circle <file>        cancel debts that run in loops
 //! laicai pay --house <file>         a payment house: settled at once, or together with others
 //! laicai sign-orders                orders for it, signed by who gives them
@@ -59,16 +65,22 @@ mod agree;
 mod balance;
 mod child;
 mod demo;
+mod feed;
 mod flags;
 mod follow;
+mod fund;
+mod groups;
 mod gym;
+mod holdings;
 mod inbox;
 mod lag;
 mod listen;
 mod load;
 mod market;
 mod net;
+mod pair;
 mod past;
+mod pattern;
 mod pay;
 mod proxy;
 mod queue;
@@ -79,6 +91,7 @@ mod revoked;
 mod servers;
 mod shapes;
 mod sso;
+mod trace;
 mod watched;
 
 const USAGE: &str = "\
@@ -103,6 +116,9 @@ usage:
   laicai sim [--seeds <n> | --seed <n>] [--ticks <n>]
   laicai attacks
   laicai load --target <address:port> --token <capability> [--connections <n>] [--seconds <n>] [--tool <name>]
+               [--per-second <n>]
+               how long answers take. With --per-second requests are due at that rate and measured from
+               when they were due, as they would be if nobody waited for anybody
   laicai verify-log <archive> --notary <hex public key>
   laicai read-log <archive> --notary <hex public key> [--agent <name>] [--cell <id>] [--tool <name>]
   laicai witness <archive> --notary <hex public key> --state <path>
@@ -113,6 +129,9 @@ usage:
   laicai reproduce <archive> --entry <n> --notary <hex public key> --journal <path>
                 [--office <file>] [--cell <id> --tool <name> [--arguments <json>]]
   laicai check-office <file>
+  laicai owners --office <file>      who controls each entity, and who owns a quarter of it or more
+  laicai leans --office <file> [--cell <id>] [--journal <path>] [--archive <path> --notary <hex public key>]
+               how much of each client's securities goes through each fund, at any depth
   laicai follow --to <directory> [--journal <path>] [--archive <path> --notary <hex public key>]
                 [--every <seconds>]
   laicai replica --to <directory> [--listen <address>]   without an address: say what it holds
@@ -132,12 +151,15 @@ usage:
                [--maker-fee <millionths>] [--fee-curved] [--threads <n>] [--record <file>]
   laicai gym check --record <file> --day <file> [--day <file> ...]
   laicai net --circle <file> --journal <path> --archive <path> [--debts <file>] [--show]
-               [--propose --token <capability> [--cash <party>=<amount>,...]]
+               [--propose --token <capability> [--cash <party>=<amount>,... | --oldest-first]]
                [--close-out <party> --token <capability>]
+               [--settle] [--if-fails <id> [--cash <party>=<amount>,...]]
                [--look <n> [--party <id>]] [--policy <file>]
                [--approve <n> --date <yyyy-mm-dd> | --decline <n>, --token <reviewer's>] [--revoked <file>]
                debts are read one JSON object to a line; a clearing once approved is booked to its end.
-               --close-out sets off only what one party and each other owe each other
+               --close-out sets off only what one party and each other owe each other.
+               --settle says how few payments would do for all that is open, and --if-fails who
+               could not pay any more if one party did not
   laicai pay --house <file> --journal <path> [--orders <file> [--from <line>]] [--show] [--figures [--on <yyyy-mm-dd>]]
                [--statements <file>]
                orders are read one JSON object to a line, from the file or from standard input; with
@@ -153,6 +175,20 @@ usage:
   laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
                [--steps <n>] [--figures | --timed <n>]
                which loops, spreads and gatherings each payment completes among those before it
+  laicai shapes --pattern <file> [--payments <file>] [--steps <n>]
+               which figures of payments the office drew itself each one completes
+  laicai trace --from <account>,... [--to <account>] [--payments <file>] [--opening <file>]
+               the least and the most of what one account received that can have come from others,
+               with what proves it; without --to, everybody their money can have reached
+  laicai groups [--payments <file>] [--least <n>] [--apart <n>]
+               accounts that each deal with so many others of their group, and those without
+               which two sides of at least so many accounts have nothing between them
+  laicai pair --statement <file> --book <file> [--days <n>]
+               which line of a bank's statement is which of a book, one or several, and which
+               pairs could as well have been others
+  laicai fund <file>
+               which account pays which bill and what has to be moved first, for the least cost;
+               or which bills cannot all be paid, and by how much
   laicai lag --tape <file> [--tape <file> ...] [--after <ms>,<ms>,...] [--move <basis points>]
                [--round <seconds>] [--most <shares>] [--taker-fee <millionths>] [--reverts <millionths>] [--json]
                whether orders matched so long after each move of one market would have caught
@@ -231,6 +267,12 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("gym") => gym::run(&args[1..]),
         Some("market") => market::run(&args[1..]),
         Some("shapes") => shapes::run(&args[1..]),
+        Some("owners") => holdings::owned(&args[1..]),
+        Some("leans") => holdings::leaning(&args[1..]),
+        Some("trace") => trace::run(&args[1..]),
+        Some("groups") => groups::run(&args[1..]),
+        Some("pair") => pair::run(&args[1..]),
+        Some("fund") => fund::run(&args[1..]),
         Some("net") => net::run(&args[1..]),
         Some("pay") => pay::run(&args[1..]),
         Some("sign-orders") => pay::sign(&args[1..]),
@@ -796,6 +838,9 @@ fn load(args: &[String]) -> Result<(), String> {
         number(args, "--connections", 8)?.max(1),
         number(args, "--seconds", 5)?.max(1),
         tool,
+        flag(args, "--per-second")
+            .map(|_| number(args, "--per-second", 1).map(|n| n.max(1)))
+            .transpose()?,
     )
 }
 
@@ -1015,6 +1060,7 @@ fn check_office(args: &[String]) -> Result<(), String> {
              journal of the bookings that paid for it"
         );
     }
+    holdings::check_rates(path, &world);
     println!("state {}", book.digest().to_hex());
     Ok(())
 }

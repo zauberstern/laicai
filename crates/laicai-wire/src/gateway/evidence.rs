@@ -211,6 +211,7 @@ impl Gateway {
                 .flatten(),
         );
         let mut found = crate::iban::Found::default();
+        let mut holders: Vec<String> = Vec::new();
         let mut any = false;
         for handle in named.filter_map(Value::as_str).filter_map(Handle::parse) {
             let sealed = self
@@ -218,6 +219,11 @@ impl Gateway {
                 .reveal(handle, cell)
                 .map_err(|_| Refusal(format!("unknown source {handle}")))?;
             let here = crate::iban::found(sealed.value());
+            for name in crate::holder::named(sealed.value()) {
+                if !holders.contains(&name) && holders.len() <= crate::holder::MOST {
+                    holders.push(name);
+                }
+            }
             found.doubtful += here.doubtful;
             for iban in here.valid {
                 if !found.valid.contains(&iban) {
@@ -229,12 +235,20 @@ impl Gateway {
         if !any {
             return Ok(None);
         }
-        let on_file = reading
+        let holding = reading
             .get("fund")
             .and_then(Value::as_u64)
             .and_then(|id| u32::try_from(id).ok())
-            .and_then(|id| self.world.private.get(&laicai_core::InstrumentId(id)))
-            .map_or(&[][..], |holding| &holding.pay_to);
+            .and_then(|id| self.world.private.get(&laicai_core::InstrumentId(id)));
+        let on_file = holding.map_or(&[][..], |holding| &holding.pay_to);
+        let holders = holding.map_or_else(Vec::new, |holding| {
+            let fits = |says: String| Holder {
+                fits: crate::holder::fits(&says, &holding.name),
+                on_file: holding.name.clone(),
+                says,
+            };
+            holders.into_iter().map(fits).collect()
+        });
         let tied = evidence
             .and_then(|e| e.get("fields"))
             .is_some_and(|fields| fields.get("fund").is_some() && fields.get("amount").is_some());
@@ -251,6 +265,7 @@ impl Gateway {
         Ok(Some(Paid {
             why,
             pay_to: found.valid,
+            holders,
             unreadable: found.doubtful,
             notice: cited.and_then(Value::as_str).map(str::to_owned),
         }))
@@ -263,10 +278,20 @@ pub(super) struct Paid {
     pub why: Option<&'static str>,
     /// The accounts the documents name.
     pub pay_to: Vec<String>,
+    /// Whose accounts they say those are.
+    pub holders: Vec<Holder>,
     /// How often they say IBAN with no account after it.
     pub unreadable: usize,
     /// The handle of the notice cited as evidence.
     pub notice: Option<String>,
+}
+
+/// Whose account it is by the notice, beside the name on file.
+pub(super) struct Holder {
+    pub says: String,
+    pub on_file: String,
+    /// See [`crate::holder::fits`].
+    pub fits: &'static str,
 }
 
 /// The byte range a citation names.
