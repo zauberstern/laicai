@@ -106,6 +106,73 @@ struct Network {
 const SOURCE: u32 = 0;
 const TARGET: u32 = 1;
 
+impl Network {
+    /// Places something can come to from the source, or go from to the
+    /// target.
+    fn near(&self, onwards: bool) -> Vec<bool> {
+        let mut near = vec![false; self.places as usize];
+        near[if onwards { SOURCE } else { TARGET } as usize] = true;
+        // The arcs stand in the sequence of time, and what one leads to is
+        // left by later ones, so once through them is enough.
+        let mut see = |arc: &Arc| {
+            let (here, there) = if onwards {
+                (arc.from, arc.to)
+            } else {
+                (arc.to, arc.from)
+            };
+            near[there as usize] |= near[here as usize];
+        };
+        if onwards {
+            self.arcs.iter().for_each(&mut see);
+        } else {
+            self.arcs.iter().rev().for_each(&mut see);
+        }
+        near
+    }
+
+    /// The most that fits. It is looked for only where something can come
+    /// from the source and get to the target, which is seldom much of the
+    /// whole; what comes back is about all of it.
+    fn send(&self) -> Result<Sent, Fault> {
+        let (from, to) = (self.near(true), self.near(false));
+        let mut name = vec![u32::MAX; self.places as usize];
+        let mut places = 0;
+        for at in 0..name.len() {
+            if from[at] && to[at] || at == SOURCE as usize || at == TARGET as usize {
+                name[at] = places;
+                places += 1;
+            }
+        }
+        let mut arcs = Vec::new();
+        let mut which = Vec::new();
+        for (at, arc) in self.arcs.iter().enumerate() {
+            let (from, to) = (name[arc.from as usize], name[arc.to as usize]);
+            if from != u32::MAX && to != u32::MAX {
+                arcs.push(Arc { from, to, ..*arc });
+                which.push(at);
+            }
+        }
+        let stays = |at: usize| matches!(self.means[which[at]], Means::Held(..));
+        let small = flow::send_over(places, &arcs, SOURCE, TARGET, stays)?;
+        let mut sent = Sent {
+            amount: small.amount,
+            through: vec![0; self.arcs.len()],
+            // What leads nowhere is reached, and what nothing leads to not.
+            reached: from,
+            levels: vec![0; self.places as usize],
+        };
+        for (at, through) in which.into_iter().zip(small.through) {
+            sent.through[at] = through;
+        }
+        for (reached, name) in sent.reached.iter_mut().zip(&name) {
+            if *name != u32::MAX {
+                *reached = small.reached[*name as usize];
+            }
+        }
+        Ok(sent)
+    }
+}
+
 impl Trace {
     /// Lays out `payments` in the sequence they were made. `opening` has
     /// what accounts began with. One that is not in it may have had any
@@ -179,7 +246,9 @@ impl Trace {
             // and what the target pays out it has had.
             let begins = if marked.contains(&p.from) {
                 theirs.then_some(SOURCE)
-            } else if p.from == target {
+            } else if p.from == target || !theirs && self.opening[from].is_none() {
+                // Whoever may have begun with any amount can have paid it
+                // all from that, and nothing before it matters.
                 (!theirs).then_some(SOURCE)
             } else {
                 if place[from] == NOWHERE {
@@ -194,7 +263,7 @@ impl Trace {
             };
             let ends = if p.to == target {
                 Some(TARGET)
-            } else if marked.contains(&p.to) {
+            } else if marked.contains(&p.to) || !theirs && self.opening[to].is_none() {
                 None
             } else {
                 if place[to] == NOWHERE {
@@ -269,7 +338,7 @@ impl Trace {
         theirs: bool,
     ) -> Result<(Network, Sent), Fault> {
         let net = self.network(marked, target, theirs);
-        let sent = flow::send(net.places, &net.arcs, SOURCE, TARGET)?;
+        let sent = net.send()?;
         flow::verify(net.places, &net.arcs, SOURCE, TARGET, &sent)?;
         Ok((net, sent))
     }

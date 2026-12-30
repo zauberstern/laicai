@@ -11,7 +11,8 @@
 //! A percentile of a sample is not the percentile. Beside each stands the
 //! interval between two of the measured latencies that has the true one in
 //! it 95 times in 100, whatever the latencies are distributed like, as long
-//! as the requests are a fair sample. Where there were too few requests to
+//! as the requests have nothing to do with each other. Those behind one
+//! pause or in one growing queue do, and then it is too narrow. Where there were too few requests to
 //! say where it ends, it says so.
 
 use std::fmt::Write as _;
@@ -43,6 +44,7 @@ pub(crate) fn run(
         body.len()
     );
     let length = Duration::from_secs(seconds);
+    let started = Instant::now();
     let workers: Vec<_> = (0..connections)
         .map(|n| {
             let (target, request) = (target.to_owned(), request.clone());
@@ -63,6 +65,9 @@ pub(crate) fn run(
         micros.extend(seen.micros);
         failed += seen.failed;
     }
+    // With requests due faster than they are answered this is longer than
+    // was asked for.
+    let whole = started.elapsed().as_millis().max(1);
     if micros.is_empty() {
         return Err("no request was answered".into());
     }
@@ -79,7 +84,7 @@ pub(crate) fn run(
          {} requests, {failed} not answered with 200, {} per second\n\
          latency in µs, with 95% intervals: {spread}max {}",
         micros.len(),
-        micros.len() as u64 / seconds.max(1),
+        micros.len() as u128 * 1000 / whole,
         micros[micros.len() - 1],
     );
     Ok(())

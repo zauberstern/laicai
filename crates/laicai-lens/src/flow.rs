@@ -22,7 +22,7 @@
 //! one price the filling is Dinic's.
 
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, VecDeque};
 
 /// Room without a limit.
 pub const ENDLESS: u64 = u64::MAX;
@@ -98,8 +98,26 @@ fn fit(places: u32, arcs: &[Arc], source: u32, target: u32) -> Result<(), Fault>
 /// The question makes no sense, or without a limit on some way from the
 /// source to the target the answer would have none ([`Fault::Ends`]).
 pub fn send(places: u32, arcs: &[Arc], source: u32, target: u32) -> Result<Sent, Fault> {
+    send_over(places, arcs, source, target, |_| false)
+}
+
+/// [`send`] for a network in which some arcs only stay with the same
+/// somebody, by their number.
+///
+/// Dinic's rounds are as many as there are lengths of a route, and through a
+/// day of a busy account a route has hundreds of steps, nearly all of them
+/// from one hour of the account to the next. If those count for nothing a
+/// route is as long as there are payments in it, which is a few.
+pub(crate) fn send_over(
+    places: u32,
+    arcs: &[Arc],
+    source: u32,
+    target: u32,
+    stays: impl Fn(usize) -> bool,
+) -> Result<Sent, Fault> {
     fit(places, arcs, source, target)?;
     let mut search = Search::new(places, arcs);
+    search.stays = (0..arcs.len()).map(stays).collect();
     let costly = arcs.iter().any(|a| a.cost > 0);
     let mut amount = 0u64;
     while !costly || search.price(source, target) {
@@ -216,10 +234,14 @@ struct Search {
     left: Vec<u64>,
     cost: Vec<i64>,
     level: Vec<i64>,
+    /// By arc: whether it counts for no step.
+    stays: Vec<bool>,
     /// How many steps from the source, along ways of the least price.
     steps: Vec<u32>,
     next: Vec<u32>,
-    open: Vec<u32>,
+    open: VecDeque<u32>,
+    /// By place: whether it is on the route or was given up.
+    shut: Vec<bool>,
     route: Vec<Way>,
 }
 
@@ -259,7 +281,9 @@ impl Search {
             level: vec![0; n],
             steps: vec![FAR; n],
             next,
-            open: Vec::new(),
+            stays: Vec::new(),
+            open: VecDeque::new(),
+            shut: vec![false; n],
             route: Vec::new(),
         }
     }
@@ -315,34 +339,49 @@ impl Search {
     fn lay_out(&mut self, source: u32, target: u32) -> bool {
         self.steps.fill(FAR);
         self.open.clear();
-        self.open.push(source);
+        self.open.push_back(source);
         self.steps[source as usize] = 0;
-        let mut at = 0;
-        while let Some(place) = self.open.get(at).copied() {
-            at += 1;
-            if place == target {
+        // Whoever is no step further goes before all who are one, so places
+        // come up in the sequence of their steps.
+        while let Some(place) = self.open.pop_front() {
+            let here = self.steps[place as usize];
+            if here >= self.steps[target as usize] {
                 break;
             }
-            let range = self.first[place as usize]..self.first[place as usize + 1];
-            for i in range {
+            for i in self.first[place as usize]..self.first[place as usize + 1] {
                 let way = self.ways[i as usize];
-                if self.left[way.way as usize] > 0
-                    && self.steps[way.to as usize] == FAR
+                let there = here + self.length(way);
+                if there < self.steps[way.to as usize]
+                    && self.left[way.way as usize] > 0
                     && self.beyond(place, way) == 0
                 {
-                    self.steps[way.to as usize] = self.steps[place as usize] + 1;
-                    self.open.push(way.to);
+                    self.steps[way.to as usize] = there;
+                    if there == here {
+                        self.open.push_front(way.to);
+                    } else {
+                        self.open.push_back(way.to);
+                    }
                 }
             }
         }
         self.next.copy_from_slice(&self.first);
+        self.shut.fill(false);
         self.steps[target as usize] != FAR
     }
 
-    /// Fills shortest routes until none is left, and says how much that was.
+    /// How many steps a way is.
+    fn length(&self, way: Way) -> u32 {
+        u32::from(!self.stays[way.way as usize / 2])
+    }
+
+    /// Fills shortest routes and says how much that was. A place is given up
+    /// once nothing leads on from it but places given up or on the route.
+    /// There is a shortest route when this begins, so it is never nothing,
+    /// and where every way is a step no shortest route is left.
     fn fill(&mut self, source: u32, target: u32) -> u64 {
         let mut all = 0u64;
         self.route.clear();
+        self.shut[source as usize] = true;
         let mut here = source;
         loop {
             if here == target {
@@ -364,7 +403,9 @@ impl Search {
                 if all == ENDLESS {
                     return all;
                 }
-                self.route.truncate(full);
+                for way in self.route.drain(full..) {
+                    self.shut[way.to as usize] = false;
+                }
                 here = self.route.last().map_or(source, |w| w.to);
                 continue;
             }
@@ -373,7 +414,9 @@ impl Search {
             while self.next[here as usize] < end {
                 let way = self.ways[self.next[here as usize] as usize];
                 if self.left[way.way as usize] > 0
-                    && self.steps[way.to as usize] == self.steps[here as usize] + 1
+                    && !self.shut[way.to as usize]
+                    && self.steps[way.to as usize]
+                        == self.steps[here as usize].saturating_add(self.length(way))
                     && self.beyond(here, way) == 0
                 {
                     step = Some(way);
@@ -384,9 +427,9 @@ impl Search {
             if let Some(way) = step {
                 self.route.push(way);
                 here = way.to;
+                self.shut[here as usize] = true;
             } else if self.route.pop().is_some() {
                 here = self.route.last().map_or(source, |w| w.to);
-                self.next[here as usize] += 1;
             } else {
                 return all;
             }
