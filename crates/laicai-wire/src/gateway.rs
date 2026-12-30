@@ -1096,7 +1096,7 @@ impl Gateway {
             Tool::PrivateAssets => self.private_assets()?,
             Tool::Overview => self.overview()?,
         };
-        guard::minimise(&mut data, &tools::allowed_fields(tool));
+        guard::minimise(&mut data, tools::allowed_fields(tool));
         let payload = canon::to_string(&data)
             .map_err(|_| Refusal("internal: non-canonical answer".into()))?;
         if !self.scrubber.clean(&payload) {
