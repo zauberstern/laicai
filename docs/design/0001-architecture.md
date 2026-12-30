@@ -131,9 +131,9 @@ gym ([0044](../decisions/0044-agents-train-in-the-real-book.md)), the lag
 ([0052](../decisions/0052-a-lag-is-judged-by-orders.md)) and the replay of a
 strategy ([0053](../decisions/0053-an-account-can-die.md)) use the same book.
 
-**sim.** The gateway and its records as a function of a seed, after FoundationDB and
+**sim.** The gateway, its records and a payment house as a function of a seed, after FoundationDB and
 TigerBeetle: honest and invented claims, poisoned memos, careless reviewers, a
-clock that leaps, a disk that tears and flips bits. After every tick it checks
+clock that leaps, a disk that tears and flips bits. As it goes it checks
 the starred promises. A failing seed replays exactly.
 
 **Outside the workspace.** `extensions/duckdb` shows the records as tables

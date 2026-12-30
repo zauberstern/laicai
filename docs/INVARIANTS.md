@@ -14,7 +14,7 @@ most valuable report this project can receive (see
 | [Markets and trading](invariants/markets.md) | The order book, the gym, a slow market, a strategy's account. | K, T, Q, S | 28 |
 | [Clearing and payments](invariants/clearing.md) | Debts around loops, and a payment house. | C, H | 20 |
 
-A star means that the simulator checks the promise after every tick of every
-seed. A test
+A star means that the simulator checks the promise in every run, mostly after
+every tick and the dearest checks every few. A test
 ([`documents.rs`](../crates/laicai/tests/documents.rs)) holds these pages to
 the code: every test they name exists.

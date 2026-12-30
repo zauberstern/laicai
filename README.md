@@ -176,10 +176,11 @@ with the tests that hold it.
 
 ## How it is verified
 
-- **Simulation.** The gateway and its records run from a seed, with invented
-  claims, poisoned memos, careless reviewers and a disk that tears. The fifty
-  starred promises are checked after every step. Over 5,000 seeds and 85,964 disk faults none was
-  broken; with one accounting rule taken out, the first seed fails.
+- **Simulation.** The gateway, its records and a payment house run from a
+  seed, with invented claims, poisoned memos, careless reviewers and a disk that
+  tears. Fifty of the promises are checked throughout every run. Over
+  5,000 seeds and 85,964 disk faults none was broken; with one accounting rule
+  taken out, the first seed fails.
 - **Attacks.** `laicai attacks` mounts twenty-four and prints what stopped each.
 - **Proofs.** A solver shows that the ledger's arithmetic never creates money or
   overdraws a guarded account, for every 128-bit balance, on the code that
@@ -244,7 +245,7 @@ beforehand held, and four other programs come to the same account.
 settles 1.8 times as fast, and 1.6 times on Kalshi's order books and
 Hyperliquid's perpetuals: laicai gives an instrument to one thread, and there
 one or a few make the day. In a payment house of ten accounts unjam and
-tidelock took less than half the time. After a crash SQLite reads a few
+tidelock were about twice as fast or more. After a crash SQLite reads a few
 thousand balances in 8 milliseconds, where laicai first brings back all 2.2
 million in 0.28 seconds. On one core SciPy is through all funds 6% sooner. And
 our trained agents [do not beat a plain
