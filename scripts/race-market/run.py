@@ -109,7 +109,8 @@ def run(name, ops, extra, limit=None):
     elif kind == "built":
         cmd, where, env = [str(BUILT / rest[0]), ops], None, None
     elif kind == "coral":
-        cmd = [f"{JAVA21}/java", "-Xms6g", "-Xmx6g", "-cp", str(BUILT / "coralme"), "Race", ops]
+        heap = os.environ.get("CORAL_HEAP", "6g")
+        cmd = [f"{JAVA21}/java", f"-Xms{heap}", f"-Xmx{heap}", "-cp", str(BUILT / "coralme"), "Race", ops]
         where, env = None, clean()
     elif kind == "java25":
         cmd = [f"{JAVA25}/java", *OPENED, "-Xms6g", "-Xmx6g", "-cp", "classes:lib/*", "Race"]

@@ -23,13 +23,14 @@ RACED = ["TigerBeetle", "PostgreSQL", "exchange-core", "lobster",
          "SQLite", "DuckDB", "OR-tools", "orderbook-rs",
          "SciPy", "LEMON", "Snap ML", "JaxMARL-HFT",
          "vectorbt", "NautilusTrader", "bt", "backtrader",
-         "", "tidelock", "unjam"]
+         "", "tidelock", "unjam", "CppTrader",
+         "Liquibook", "matchcore", "CoralME", "orderbook in Go"]
 # Marks that are a word say the name themselves: (file, the part of its box that is drawn, its shape).
 WORDS = {"Zenodo": ("zenodo", "0 7.8 24 8.4", 24 / 8.4)}
 DATA = ["Polymarket", "Ethereum", "Kalshi", "AWS Open Data",
         "Hyperliquid", "XRP Ledger", "SEC filings", "IBM AMLworld",
         "Hugging Face", "Zenodo", "BIS", "Elliptic",
-        "Binance"]
+        "Binance", "CME futures"]
 FILES = {"TigerBeetle": "tigerbeetle", "SQLite": "sqlite", "SciPy": "scipy", "Polymarket": "polymarket",
          "Hyperliquid": "hyperliquid", "Ethereum": "ethereum", "XRP Ledger": "xrp", "Hugging Face": "huggingface",
          "vectorbt": "vectorbt", "Binance": "binance"}

@@ -789,6 +789,9 @@ laicai's one thread against those: 58 to 94% of their work.
 | Hyperliquid, fills of eleven venues | 17.5M | 330, one run a day | 23.4 (23.0 to 23.9) |
 | Polymarket, another party's record | 14.4M | did not finish | 29.1 (26.8 to 31.5) |
 
+These two were the open Rust libraries we knew. [Faster ones have been raced
+since](#seventy-five-sessions-nobody-had-raced).
+
 The order book is ahead on every day the others finished. lobster ran out
 of memory on thirteen of the largest days and out of the 180 seconds it had on
 twelve; such a day counts for nobody in its column.
@@ -935,7 +938,7 @@ orders a second.
 a flush for every order laicai's market did about nine thousand a
 second in one short run here. It has since learned to share one
 ([below](#five-costs-that-grew-with-the-office)). Not every
-engine: liquibook and the commercial ones were out of reach. Not real
+engine: the commercial ones are out of reach, and Liquibook came [later](#seventy-five-sessions-nobody-had-raced). Not real
 orders: sizes at prices, with the orders, the trades at the best price
 and the traders rebuilt as said. And one market's flow, short-lived
 binary markets with prices between one and 999, says little about a
@@ -1685,7 +1688,9 @@ The order book is the plain result: never less than 12 times either
 of the two other Rust books over a record, and ahead on every day and
 session of the 197 that either of them finished, on flows as unlike as
 a market maker's cancellations and an election night's takers. lobster
-did not finish 24 of them at all. Nothing in any record came near it.
+did not finish 24 of them at all. (Those two were the only rivals then. [Since raced
+against seven more](#seventy-five-sessions-nobody-had-raced), it leads the next by
+much less.)
 
 The settled market is a narrower one, and it is the same on every
 record. It does more than `exchange-core` does, since every order's

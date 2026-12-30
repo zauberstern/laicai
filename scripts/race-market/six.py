@@ -114,12 +114,12 @@ def main():
             body.append(f'<line x1="{x(got[1]):.1f}" y1="{y:.1f}" x2="{x(got[2]):.1f}" y2="{y:.1f}" stroke="{colour}" stroke-width="2.5"/>')
             body.append(f'<circle cx="{x(got[0]):.1f}" cy="{y:.1f}" r="7" fill="{colour}" stroke="{PAPER}" stroke-width="2"/>')
             body.append(f'<text x="{x(got[0]):.1f}" y="{y - 12:.1f}" font-size="12.5" font-weight="600" fill="{INK}" stroke="{PAPER}" stroke-width="4" paint-order="stroke" text-anchor="middle">{got[0]:.1f}×</text>')
-        said.append(f"{label}: settled {settled[0]:.1f} times exchange-core, order book {book[0]:.1f} times the next")
+        said.append(f"{label}: settled {settled[0]:.1f} times exchange-core 0.5.3, order book {book[0]:.1f} times lobster or orderbook-rs")
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 {bottom + 40:.0f}" font-family="\'Source Serif 4\', \'Iowan Old Style\', Georgia, serif" role="img" aria-label="{title}. {"; ".join(said)}.">',
         f'<rect width="720" height="{bottom + 40:.0f}" rx="6" fill="{PAPER}"/>',
         f'<text x="24" y="32" font-size="18" font-weight="600" fill="{INK}">{title}</text>',
-        f'<circle cx="30" cy="51" r="5" fill="{DEEP}"/><text x="42" y="55" font-size="12.5" fill="{MUTED}">matching and settling every trade, four threads, against exchange-core</text>',
+        f'<circle cx="30" cy="51" r="5" fill="{DEEP}"/><text x="42" y="55" font-size="12.5" fill="{MUTED}">matching and settling every trade, four threads, against exchange-core 0.5.3</text>',
         f'<circle cx="30" cy="69" r="5" fill="{OURS}"/><text x="42" y="73" font-size="12.5" fill="{MUTED}">the order book alone, against the faster of lobster and orderbook-rs</text>',
     ]
     for tick in (1, 2, 5, 10, 20):
