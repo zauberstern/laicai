@@ -43,7 +43,7 @@ impl Securities {
     /// What each is called and priced in, all of them in one digest. No
     /// price is in it, so it stays what it was for as long as this lives.
     #[must_use]
-    pub fn described(&self) -> Digest {
+    pub(crate) fn described(&self) -> Digest {
         self.described
     }
 }

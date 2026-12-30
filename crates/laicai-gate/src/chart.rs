@@ -19,7 +19,7 @@ pub fn account(cell: CellId, ledger: Ledger, code: u16, sub: u32) -> AccountId {
 }
 
 /// [`account`], at one custodian.
-pub fn account_at(
+fn account_at(
     cell: CellId,
     custodian: CustodianId,
     ledger: Ledger,

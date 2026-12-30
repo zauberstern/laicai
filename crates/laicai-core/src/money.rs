@@ -25,7 +25,7 @@ impl Currency {
     /// Japanese yen, which has no minor unit.
     pub const JPY: Currency = Currency::new(*b"JPY", 392, 0);
     /// Swedish krona.
-    pub const SEK: Currency = Currency::new(*b"SEK", 752, 2);
+    const SEK: Currency = Currency::new(*b"SEK", 752, 2);
 
     const ALL: [Currency; 6] = [
         Currency::EUR,
@@ -72,7 +72,7 @@ impl Currency {
     }
 
     /// Minor units per major unit: 100 for EUR, 1 for JPY.
-    pub const fn minor_per_major(&self) -> i128 {
+    const fn minor_per_major(self) -> i128 {
         pow10(self.exponent)
     }
 }
@@ -281,14 +281,6 @@ impl Money {
         self.minor < 0
     }
 
-    /// The same amount with the sign flipped.
-    pub fn checked_neg(self) -> Result<Money, MoneyError> {
-        Ok(Money {
-            minor: self.minor.checked_neg().ok_or(MoneyError::Overflow)?,
-            ..self
-        })
-    }
-
     /// Adds two amounts of the same currency.
     pub fn checked_add(self, other: Money) -> Result<Money, MoneyError> {
         self.same(other)?;
@@ -382,14 +374,6 @@ impl Rate {
     /// Parses `"1.0835"`. The rate must be positive.
     pub fn parse(text: &str) -> Result<Rate, MoneyError> {
         let scaled = parse_scaled(text, 10)?;
-        if scaled <= 0 {
-            return Err(MoneyError::NonPositive);
-        }
-        Ok(Rate { scaled })
-    }
-
-    /// A rate from its raw scaled integer.
-    pub fn from_scaled(scaled: i128) -> Result<Rate, MoneyError> {
         if scaled <= 0 {
             return Err(MoneyError::NonPositive);
         }
@@ -628,7 +612,6 @@ mod tests {
         let eur = |minor| Money::from_minor(minor, Currency::EUR);
         assert!(eur(0).is_zero() && !eur(1).is_zero());
         assert!(eur(-1).is_negative() && !eur(0).is_negative() && !eur(1).is_negative());
-        assert_eq!(eur(5).checked_neg(), Ok(eur(-5)));
         assert_eq!(eur(5).checked_add(eur(7)), Ok(eur(12)));
         assert_eq!(eur(5).checked_sub(eur(7)), Ok(eur(-2)));
         assert_eq!(eur(0).to_string(), "0.00 EUR", "zero has no sign");
@@ -660,9 +643,8 @@ mod tests {
     fn the_small_types_keep_their_scales() {
         assert_eq!(Units::whole(3), Units(3_000_000));
         assert_eq!(Ppb::parse("0.15"), Ok(Ppb(150_000_000)));
-        assert_eq!(Rate::from_scaled(0), Err(MoneyError::NonPositive));
-        let rate = Rate::from_scaled(10_835_000_000).unwrap();
-        assert_eq!(rate, Rate::parse("1.0835").unwrap());
+        assert_eq!(Rate::parse("0"), Err(MoneyError::NonPositive));
+        let rate = Rate::parse("1.0835").unwrap();
         assert_eq!(
             (rate.scaled(), rate.to_string().as_str()),
             (10_835_000_000, "1.0835000000")

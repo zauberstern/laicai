@@ -33,7 +33,7 @@ use crate::world::{
 mod statement;
 
 /// The format this reader understands, as the file's `laicai_office`.
-pub const VERSION: u64 = 1;
+const VERSION: u64 = 1;
 
 /// What is wrong with an office file, and where.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -191,7 +191,7 @@ impl Gateway {
     /// funds that hold nothing but each other. Nothing of it is taken then.
     /// The last depends on what else was filed, so it is logged and the file
     /// not tried again.
-    pub fn receive_filings(&mut self, text: &str) -> Result<Filed, String> {
+    fn receive_filings(&mut self, text: &str) -> Result<Filed, String> {
         let read = filings::read(text)?;
         // As with prices, a file is what it says: every line, whether or
         // not the office knows what it is about.

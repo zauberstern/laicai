@@ -28,7 +28,7 @@ pub const HOUSE: u32 = 0;
 /// How far above a signer's last number the next may be. Without an end to
 /// it, one slip of the hand or one stolen key could use up all there are. It
 /// is far enough for a signer who takes the time in milliseconds.
-pub const FURTHEST: u64 = 10_000_000_000_000;
+pub(crate) const FURTHEST: u64 = 10_000_000_000_000;
 
 /// A house file, read.
 pub struct Charter {
@@ -164,7 +164,7 @@ impl Charter {
 
     /// Whether orders have to be signed here.
     #[must_use]
-    pub fn is_signed(&self) -> bool {
+    pub(crate) fn is_signed(&self) -> bool {
         !self.keys.is_empty()
     }
 
@@ -378,7 +378,7 @@ fn timed(fields: &mut Fields<'_>, key: &str) -> Read<u64> {
 impl Ask {
     /// Whether it is known again by its key when it is given again.
     #[must_use]
-    pub const fn has_key(&self) -> bool {
+    pub(crate) const fn has_key(&self) -> bool {
         matches!(self, Ask::Bring(..) | Ask::Take(..) | Ask::Pay(_))
     }
 

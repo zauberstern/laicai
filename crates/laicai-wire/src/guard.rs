@@ -15,7 +15,7 @@ use laicai_core::{CellId, Digest, Domain};
 use serde_json::Value;
 
 /// Removes, at every depth, object keys not in `allowed`.
-pub fn minimise(value: &mut Value, allowed: &BTreeSet<String>) {
+pub(crate) fn minimise(value: &mut Value, allowed: &BTreeSet<String>) {
     match value {
         Value::Object(map) => {
             map.retain(|k, _| allowed.contains(k.as_str()));

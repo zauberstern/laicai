@@ -61,12 +61,6 @@ impl Confidentiality {
 }
 
 impl Label {
-    /// Public, trusted reference data.
-    pub const PUBLIC: Label = Label {
-        confidentiality: Confidentiality::Public,
-        integrity: Integrity::Trusted,
-    };
-
     /// Trusted data belonging to one cell.
     pub const fn cell(cell: CellId) -> Label {
         Label {

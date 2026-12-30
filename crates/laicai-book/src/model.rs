@@ -155,11 +155,6 @@ impl Account {
     pub fn credit_balance(&self) -> i128 {
         signed(self.credits_posted) - signed(self.debits_posted)
     }
-
-    /// Posted debits minus posted credits, as a signed number.
-    pub fn debit_balance(&self) -> i128 {
-        -self.credit_balance()
-    }
 }
 
 /// Exact for every account of the book, which refuses to take a total past

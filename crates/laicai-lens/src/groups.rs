@@ -57,7 +57,7 @@ impl Dealings {
 
     /// By account, the largest number such that the account is in a group
     /// whose every member deals with at least so many others in it.
-    pub fn depths(&self) -> Vec<u32> {
+    fn depths(&self) -> Vec<u32> {
         let n = self.first.len() - 1;
         let mut left: Vec<usize> = (0..n).map(|a| self.first[a + 1] - self.first[a]).collect();
         // Accounts by how many others they have left, a list for each count.

@@ -27,7 +27,7 @@ pub const LONGEST: usize = 8;
 pub const GATHERED_FROM: usize = 3;
 
 /// The fewest accounts a spread goes through.
-pub const SPREAD_THROUGH: usize = 2;
+const SPREAD_THROUGH: usize = 2;
 
 /// A payment from one account to another. Accounts are numbered from zero,
 /// best without gaps: memory is kept for the highest.

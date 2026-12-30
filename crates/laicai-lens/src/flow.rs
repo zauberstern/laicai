@@ -183,7 +183,7 @@ pub fn verify(
 /// The cut nearest the target, for an answer whose [`Sent::reached`] is the
 /// one nearest the source. Everything is on the source's side of it from
 /// which nothing more can be sent on to the target.
-pub fn beyond_help(places: u32, arcs: &[Arc], target: u32, sent: &Sent) -> Vec<bool> {
+pub(crate) fn beyond_help(places: u32, arcs: &[Arc], target: u32, sent: &Sent) -> Vec<bool> {
     let search = Search::new(places, arcs);
     let mut beyond = vec![true; places as usize];
     beyond[target as usize] = false;

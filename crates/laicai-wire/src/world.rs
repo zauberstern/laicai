@@ -225,7 +225,7 @@ impl World {
     }
 
     /// The day `fund` last said what it holds.
-    pub fn filed_on(&self, fund: InstrumentId) -> u32 {
+    pub(crate) fn filed_on(&self, fund: InstrumentId) -> u32 {
         self.filed.get(&fund).copied().unwrap_or(self.opened)
     }
 

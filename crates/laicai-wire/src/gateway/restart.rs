@@ -163,7 +163,7 @@ impl Gateway {
     /// # Errors
     ///
     /// The book and `setup` tell different stories about a client.
-    pub fn open_office(&mut self, setup: &[Command]) -> Result<Vec<Command>, String> {
+    pub(crate) fn open_office(&mut self, setup: &[Command]) -> Result<Vec<Command>, String> {
         let opened = self.world.open_office(setup, self.now)?;
         Ok(self.take_up(opened))
     }
@@ -270,7 +270,7 @@ impl World {
     /// # Errors
     ///
     /// The book and `setup` tell different stories about a client.
-    pub fn open_office(&mut self, setup: &[Command], now: u64) -> Result<Opened, String> {
+    pub(crate) fn open_office(&mut self, setup: &[Command], now: u64) -> Result<Opened, String> {
         let mut before = Openings::of(&self.book, setup)?;
         let mut renamed = BTreeMap::new();
         let mut next = before.highest;

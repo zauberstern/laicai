@@ -750,7 +750,7 @@ impl Gateway {
     /// A human approves or declines reservation `id` of `cell`. Whatever
     /// comes of it goes on the signed record with the approver's name: a
     /// booking posted, one declined, and an approval the policy denied.
-    pub fn decide_in(
+    pub(crate) fn decide_in(
         &mut self,
         cell: CellId,
         id: u64,
@@ -1899,7 +1899,7 @@ fn hex(d: &Digest) -> String {
 }
 
 /// A receipt as JSON, for the wire.
-pub fn receipt_json(r: &Receipt, notary: &VerifyingKey) -> Value {
+pub(crate) fn receipt_json(r: &Receipt, notary: &VerifyingKey) -> Value {
     let h = &r.head.head;
     json!({
         "key": hex(&r.key), "index": r.index,
@@ -1914,7 +1914,7 @@ pub fn receipt_json(r: &Receipt, notary: &VerifyingKey) -> Value {
     })
 }
 
-/// Reads a receipt back out of the JSON [`receipt_json`] wrote.
+/// Reads a receipt back out of an answer's JSON.
 pub fn receipt_from(r: &Value) -> Option<Receipt> {
     let digest = |v: &Value| v.as_str().and_then(Digest::from_hex);
     let digests = |v: &Value| -> Option<Vec<Digest>> { v.as_array()?.iter().map(digest).collect() };

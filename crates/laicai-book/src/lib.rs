@@ -200,10 +200,3 @@ impl From<store::StoreError> for PagesError {
     }
 }
 
-impl DurableBook<FileStorage> {
-    /// Opens a journal file on disk.
-    pub fn open_file(path: &std::path::Path) -> Result<(Self, u64), JournalError> {
-        let storage = FileStorage::open(path).map_err(JournalError::Io)?;
-        DurableBook::open(storage)
-    }
-}

@@ -20,7 +20,7 @@ pub enum Side {
 impl Side {
     /// The side it trades with.
     #[must_use]
-    pub const fn opposite(self) -> Side {
+    pub(crate) const fn opposite(self) -> Side {
         match self {
             Side::Buy => Side::Sell,
             Side::Sell => Side::Buy,
@@ -362,7 +362,7 @@ impl Orders {
     /// [`Orders::plan`], written over a plan the caller has already: what
     /// was in it is gone and its room is used again. If the order is
     /// refused, what `plan` then holds means nothing.
-    pub fn plan_into(
+    pub(crate) fn plan_into(
         &self,
         order: &Order,
         kind: Kind,
