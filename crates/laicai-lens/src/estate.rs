@@ -118,6 +118,45 @@ impl Estate {
         }
         all
     }
+
+    /// For every entity somebody controls, who does: whoever, with the
+    /// entities they already control, holds more than half of it. A holding
+    /// company with 60 percent of a firm that has 60 percent of another
+    /// controls both, though its share of the second is only 36 percent.
+    ///
+    /// The other half of the question who is behind an entity is
+    /// [`Estate::effective`]. The two do not agree, and neither contains
+    /// the other.
+    pub fn controllers(&self) -> BTreeMap<CellId, Vec<CellId>> {
+        let half = Ppb::ONE.0 / 2;
+        let mut all: BTreeMap<CellId, Vec<CellId>> = BTreeMap::new();
+        for owner in self.stakes.keys() {
+            // What they have a say over in each entity, until nothing is
+            // added. Each entity is taken in once.
+            let mut say: BTreeMap<CellId, i64> = BTreeMap::new();
+            let mut theirs = BTreeSet::from([*owner]);
+            let mut open = vec![*owner];
+            while let Some(entity) = open.pop() {
+                for (child, stake) in self.stakes.get(&entity).into_iter().flatten() {
+                    let say = say.entry(*child).or_default();
+                    *say += stake.0;
+                    if *say > half && theirs.insert(*child) {
+                        open.push(*child);
+                    }
+                }
+            }
+            theirs.remove(owner);
+            for entity in theirs {
+                all.entry(entity).or_default().push(*owner);
+            }
+        }
+        all
+    }
+
+    /// Who holds any part of an entity directly.
+    pub fn owners(&self) -> impl Iterator<Item = CellId> + '_ {
+        self.stakes.keys().copied()
+    }
 }
 
 fn scale(amount: i128, stake: Ppb) -> i128 {
