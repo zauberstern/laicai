@@ -1678,6 +1678,12 @@ fn a_payment_to_a_fund_whose_name_goes_on_is_not_one_to_this_fund() {
         ("Kiefernweg Buyout Fonds", "Kiefernweg Buyout Fonds III"),
         ("Kiefernweg Buyout Fonds III", "Kiefernweg Buyout Fonds II"),
         ("Kiefernweg Buyout Fonds 1", "Kiefernweg Buyout Fonds 10"),
+        ("Kiefernweg Buyout Fonds 1", "Kiefernweg Buyout Fonds 12"),
+        ("Kiefernweg Buyout Fonds I", "Kiefernweg Buyout Fonds IV"),
+        (
+            "Kiefernweg Buyout Fonds II",
+            "Kiefernweg Buyout Fonds II KG",
+        ),
     ] {
         for (said, seen) in [
             (that.to_owned(), false),
@@ -1691,6 +1697,15 @@ fn a_payment_to_a_fund_whose_name_goes_on_is_not_one_to_this_fund() {
             // account of another fund does not hide which one is named.
             (format!("{this} IBAN FR1420041010050500013M02606"), true),
             (format!("{this} Investition"), true),
+            (format!("{this} 2. Kapitalabruf"), true),
+            (format!("{this} I. Kapitalabruf"), true),
+            (format!("{this} V. Kapitalabruf"), true),
+            (
+                format!("SEPA-UEBERWEISUNG{this} IBAN FR1420041010050500013M02606"),
+                true,
+            ),
+            (format!("SEPA-UEBERWEISUNG{that}"), false),
+            (this.replace("Fonds", "GmbH + Co KG Fonds"), true),
             (format!("{this} 01.04.2026"), true),
             (format!("{this} {theirs}"), true),
         ] {

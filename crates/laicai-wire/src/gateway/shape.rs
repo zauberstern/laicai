@@ -694,53 +694,40 @@ impl SamePayee<'_> {
             || said.is_some_and(|said| self.is_named_in(&spelled(said)))
     }
 
-    /// Whether the name stands there, and not only as a part of a longer one.
+    /// Whether the name stands there, once the longer names that do are taken
+    /// out. In doubt it does: a payment shown for nothing costs a look.
     fn is_named_in(&self, said: &[String]) -> bool {
-        if !names(said, &self.name) {
-            return false;
-        }
-        // Whole words first: in "Fonds II Investition" there is no Fonds III,
-        // though the letters are there in a row.
         let mut rest = said.to_vec();
         for other in &self.longer {
             while let Some(at) = stands_at(&rest, other) {
                 rest.splice(at, [" ".to_owned()]);
             }
         }
-        if stands_at(&rest, &self.name).is_some()
-            || !self.longer.iter().any(|other| names(said, other))
-        {
-            return true;
-        }
-        // A bank that leaves out every blank has only the letters.
-        let mut run = as_one_letter(&rest.concat());
-        for other in &self.longer {
-            run = run.replace(&as_one_letter(&other.concat()), " ");
-        }
-        names(&[run], &self.name)
+        names(&rest, &self.name)
     }
 }
 
-/// Which whole words of `text`, one after the other, are `name`, wherever
-/// either has its blanks.
+/// Which words of `text` are `name`, one after the other. Blanks may be
+/// missing, also before the first, but there are none within a word of the
+/// name: "Fonds 1 2. Abruf" is not of Fonds 12, nor "Fonds II IBAN" of Fonds III.
 fn stands_at(text: &[String], name: &[String]) -> Option<Range<usize>> {
-    let name = as_one_letter(&name.concat());
-    if name.is_empty() {
-        return None;
-    }
+    let name: Vec<String> = name.iter().map(|word| as_one_letter(word)).collect();
+    // How many of the name's words from `from` on are together `word`.
+    let joined = |from: usize, fits: &dyn Fn(&str) -> bool| {
+        (from + 1..=name.len())
+            .rev()
+            .find(|to| fits(&name[from..*to].concat()))
+    };
     (0..text.len()).find_map(|first| {
-        let mut run = String::new();
-        for (at, word) in text.iter().enumerate().skip(first) {
-            run.push_str(word);
-            let so_far = as_one_letter(&run);
-            if so_far == name {
-                return Some(first..at + 1);
-            }
-            if so_far.len() > name.len() {
-                break;
-            }
+        let begins = as_one_letter(&text[first]);
+        let mut had = joined(0, &|words| begins.ends_with(words))?;
+        let mut end = first + 1;
+        while had < name.len() {
+            let word = as_one_letter(text.get(end)?);
+            had = joined(had, &|words| word == words)?;
+            end += 1;
         }
-        None
+        Some(first..end)
     })
 }
 
