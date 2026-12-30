@@ -759,14 +759,14 @@ dependencies = [
 
 [[package]]
 name = "laicai-book"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "laicai-core",
 ]
 
 [[package]]
 name = "laicai-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "serde_json",
@@ -774,7 +774,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-flow"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cedar-policy",
  "ed25519-dalek",
@@ -800,7 +800,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-gate"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "laicai-book",
  "laicai-core",
@@ -809,14 +809,14 @@ dependencies = [
 
 [[package]]
 name = "laicai-lens"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "laicai-core",
 ]
 
 [[package]]
 name = "laicai-proof"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ed25519-dalek",
  "laicai-core",
@@ -825,7 +825,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-seal"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "ed25519-dalek",
@@ -834,7 +834,7 @@ dependencies = [
 
 [[package]]
 name = "laicai-wire"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aho-corasick",
  "blake3",

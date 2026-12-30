@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/zauberstern/laicai/main/scripts/install.sh | sh
 #
 # LAICAI_FROM is another place to download from, such as a release of its own:
-# https://github.com/zauberstern/laicai/releases/download/v0.2.0
+# https://github.com/zauberstern/laicai/releases/download/v0.3.0
 set -eu
 
 # In a function, so that a download of this script that breaks off does nothing.

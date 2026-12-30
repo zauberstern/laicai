@@ -62,6 +62,10 @@ git clone https://github.com/zauberstern/laicai && cd laicai
 cargo install --path crates/laicai
 ```
 
+New in 0.3.0: a payment house, a claim checker that lets a letter round, and a
+server that a crowd cannot hold up. [The notes](CHANGELOG.md) tell it as five
+short stories.
+
 What the demo shows:
 
 ```text
@@ -402,7 +406,9 @@ One process writes the books. Copies on other machines can be made to
 [agree before anyone is answered](docs/RUNNING.md#machines-that-must-agree),
 but when the server is lost a person starts the next one. laicai does not
 fetch from your custodian, does not price anything, does not terminate TLS,
-and has a review queue without a screen in front of it. The [threat
+and has a review queue without a screen in front of it. With `--history`, a
+bank's movement booked long ago can be proposed a second time, and the
+reviewer is not warned ([#56](https://github.com/zauberstern/laicai/pull/56)). The [threat
 model](docs/THREAT_MODEL.md) says what is left to you. The project is
 young: nobody has yet run it on a real client's books, and we would be glad to
 help the first who does.
@@ -424,7 +430,8 @@ would help most:
   and not yet with Entra, Okta or Keycloak.
 - **Promises.** One we overlooked, or one you can break.
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) has the details.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) has the details, and a first hour planned
+for you.
 [Discussions](https://github.com/zauberstern/laicai/discussions) is open for
 questions, and to anyone who keeps books for other people and would like to
 try laicai on a copy of theirs. Security issues go to [`SECURITY.md`](SECURITY.md).

@@ -6,6 +6,93 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+## 0.3.0, 2026-12-30
+
+A waits for B to pay. B waits for C. C waits for A. Everybody is good for the
+money and nobody is paid. Release 0.3.0 is for them, and for whoever stands
+behind the agent that opened five hundred connections.
+
+**Get it**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zauberstern/laicai/main/scripts/install.sh | sh
+laicai demo
+```
+
+One file for macOS on Apple silicon or Linux with glibc 2.39. The script checks
+its digest; `gh attestation verify` tells you where it was built.
+
+**What is new, as five short stories**
+
+- **Three debtors walk into a bank.** `laicai pay` is a payment house. A
+  payment is final at once, or it waits, and those who wait for each other are
+  let go in one instant, with a proof that nobody left waiting could have gone
+  too. On twenty real days of stablecoin payments among 400 accounts, a day
+  settled whole with 73% of the money it takes when nobody waits. The average
+  dollar waited two hours for that. Beside three other open programs laicai was
+  2.8 times as fast as the fastest with 400 accounts. With ten it lost every
+  day ([the race](docs/BENCHMARKS.md#the-payment-day-raced)). Try it on
+  `examples/house.json`.
+- **The pedant learns to round.** `verify_claims` checks every figure in an
+  agent's letter, and used to object to "about 409,000 euros" and to the 500 in
+  "S&P 500". On the paper's 72 letters its false alarms fell from 271 to 7. It
+  still marked every wrong figure.
+- **The guest who ordered everything.** One agent on 500 connections used to
+  make its neighbour wait 306 ms for an answer. Now agents take turns and the
+  neighbour waits 1.7. Sixty strangers sending a megabyte each took the server
+  to 3 GB of memory; now it peaks at 14 MB
+  ([how](docs/BENCHMARKS.md#a-crowd-at-the-door)).
+- **The office that opens before the coffee is ready.** 4,000 clients with
+  546,744 holdings opened in 165 seconds. Now it is 5.3. `laicai market` is 8
+  to 9 times as fast when many orders for one instrument wait together.
+- **The strategy that looked rich and was broke.** `laicai replay` keeps a
+  trading strategy's account through recorded days, with every fee booked, and
+  closes it when it cannot pay. Of 26 rules, two passed, and the one ranked
+  first goes broke when it trades on three of the seven weekdays. `laicai lag`
+  asks whether a slow market can be caught. On Polymarket's five-minute Bitcoin
+  markets it could, until 13 December. Both are replays, and no order was sent
+  ([the strategies](docs/BENCHMARKS.md#one-strategy-that-held),
+  [the lag](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught)).
+
+**Before you upgrade**
+
+- Journals and archives of 0.2.0 open as they are. We made some with the
+  0.2.0 binary and went on with this one. Keep a copy of yours all the same.
+- An agent that asks for far too much at once waits up to five seconds and
+  then gets a `429` with `retry-after`. Clients should come again.
+- Answers given together carry the same signed head, each with its own
+  receipt. A program that took a head for one answer's alone has to change.
+- `laicai market` writes the same commands with the same digest, but not the
+  same bytes. Compare digests and not files.
+- `laicai_request_seconds` starts earlier and reads higher for the same
+  service. `laicai_wait_seconds` is new.
+- A document that writes `1 330,00 EUR` with a space is no longer read as
+  330,00. It is refused.
+
+**What to know before using it**
+
+- **A known bug.** With `serve --history`, a movement from a bank's file can be
+  proposed again long after it was booked, because the check does not look at
+  what has moved to the disk. It still waits for a person, who is not warned.
+  Without `--history` it is refused as promised. Found by
+  [@kirillspv](https://github.com/kirillspv), with a fix in
+  [#56](https://github.com/zauberstern/laicai/pull/56).
+- Nobody outside the project has audited it, and it has not yet run on a real
+  client's books. [`docs/AUDIT.md`](docs/AUDIT.md) says where to attack first.
+- One process writes. When its machine is lost, a person starts the next one.
+
+**Come and break something**
+
+Every promise has a number, and there are 164. A failing simulator seed replays
+exactly, and `make fuzz` throws spoiled files at every reader. The
+[contributing guide](CONTRIBUTING.md) now has a first hour planned for you, and
+the [good first issues](https://github.com/zauberstern/laicai/labels/good%20first%20issue)
+have finish lines. Thank you to
+[@cschanhniem](https://github.com/cschanhniem), who read the claim checker
+closely enough to notice that it let "070" pass.
+
+**Everything, newest first**
+
 - **A payment house**: `laicai pay`. A payment is final at once or waits in
   the ledger; payments that wait for each other settle together, as many as
   can be, with a proof; trades settle in both legs or neither; priorities,
@@ -27,6 +114,8 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   damaged journals and orders nobody gave.
 - **Closing out a party that fails**: `net --close-out`.
 - **camt.053** is read from the inbox beside MT940.
+- **The README and the site** open with the scammer who wrote to an agent, and
+  the pictures show the payment race.
 - **`verify_claims` no longer marks what is right.** The paper found it
   objecting to round amounts, to numbers inside the names of funds and
   issuers, and to one share that `exposure` shows. On the paper's 72 letters
@@ -40,7 +129,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   recorded days and keeps their money in a book. On Polymarket's
   five-minute Bitcoin markets a replay says yes on the days recorded up to 13 December 2026
   and no since the 18th; resting orders, favourites and
-  longshots were tried on the days since, and none was ahead ([how](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught))
+  longshots were tried on the days since, and none was ahead ([how](docs/BENCHMARKS.md#a-slow-market-and-whether-it-can-be-caught)).
   Five rules frozen on 395 million trades in all of Polymarket's markets
   made nothing that can be told from luck on the two months kept back
   ([how](docs/BENCHMARKS.md#and-on-every-other-market)).
