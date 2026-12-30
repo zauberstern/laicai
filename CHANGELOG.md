@@ -27,6 +27,15 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   damaged journals and orders nobody gave.
 - **Closing out a party that fails**: `net --close-out`.
 - **camt.053** is read from the inbox beside MT940.
+- **`verify_claims` no longer marks what is right.** The paper found it
+  objecting to round amounts, to numbers inside the names of funds and
+  issuers, and to one share that `exposure` shows. On the paper's 72 letters
+  the false marks fall from 271 to 7, and every wrong figure is still marked
+  ([0056](docs/decisions/0056-a-letter-may-round.md)).
+- **An amount with spaces between its thousands is refused in a document**
+  and not read as its last part: `1 330,00 EUR` was taken for `330,00 EUR`.
+- **laicai can be installed without a compiler**: `scripts/install.sh` takes
+  the latest release and checks its digest.
 - **Whether a slow market can be caught**: `laicai lag` sends orders into
   recorded days and keeps their money in a book. On Polymarket's
   five-minute Bitcoin markets a replay says yes on the days recorded up to 13 December 2026

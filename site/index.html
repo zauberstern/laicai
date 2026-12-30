@@ -69,7 +69,7 @@ not allowed: untrusted text never posts on its own
 
 <span class="who">Ben reads it, and declines</span>
 nothing moved</pre>
-  <p class="narrow after">From the demo: <code>cargo run --release -p laicai -- demo</code></p>
+  <p class="narrow after">From the demo: <code>laicai demo</code></p>
 </section>
 
 <section class="measured" aria-labelledby="measured-heading">
@@ -304,11 +304,11 @@ nothing moved</pre>
 
 <section class="begin narrow" id="begin">
   <h2>Quick start</h2>
-  <p>laicai needs only Rust, with no keys, database or account. The demo walks through a fictional office with one client, one agent and one hostile memo.</p>
-<pre><code>git clone https://github.com/zauberstern/laicai
-cd laicai
-cargo run --release -p laicai -- demo
-cargo run --release -p laicai -- sim --seeds 1000</code></pre>
+  <p>One file, with no keys, database or account. The demo walks through a fictional office with one client, one agent and one hostile memo.</p>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/zauberstern/laicai/main/scripts/install.sh | sh
+laicai demo
+laicai sim --seeds 1000</code></pre>
+  <p>There are binaries for macOS on Apple silicon and for Linux with glibc 2.39 or newer. Anywhere else it builds with Rust alone, from a clone: <code>cargo install --path crates/laicai</code>.</p>
   <p>Then read the <a href="https://github.com/zauberstern/laicai/tree/main/docs/concepts">concept guides</a>, short pieces on money without floats, two-phase transfers, look-through, receipts and sealed memos.</p>
   <h2 id="join">Contributing</h2>
   <p>One command checks a change within a few minutes, a failing simulator seed replays exactly, and every promise has a name you can search for. Work that would help most:</p>

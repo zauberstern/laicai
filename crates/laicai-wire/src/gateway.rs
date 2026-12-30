@@ -71,6 +71,9 @@ pub struct Session {
     facts: BTreeSet<Fact>,
     /// Every date served this session, as `yyyymmdd`.
     dates: BTreeSet<u32>,
+    /// Every name served this session that has a digit in it: the digits
+    /// of `Fund 0193` are no figure.
+    names: BTreeSet<String>,
     /// What the host said of the grant, last it was asked.
     standing: Standing,
 }
@@ -87,6 +90,7 @@ impl Session {
             grant,
             facts: BTreeSet::new(),
             dates: BTreeSet::new(),
+            names: BTreeSet::new(),
             standing: Standing::Good,
         }
     }
@@ -993,6 +997,7 @@ impl Gateway {
                 "answer withheld: it contained a value marked sensitive".into(),
             ));
         }
+        names_in(&data, false, &mut self.session.names);
         let receipt = self.seal(tool, &question, payload.as_bytes());
         Ok(json!({ "data": data, "receipt": receipt_json(&receipt, &self.log.public()) }))
     }
@@ -1260,16 +1265,24 @@ impl Gateway {
             .exposures
             .concentration_breaches(cell, Ppb::percent(limit))
             .into_iter()
-            .map(|(issuer, s)| json!({
-                "issuer": self.world.issuers.get(&issuer).cloned().unwrap_or_else(|| issuer.to_string()),
-                "share_percent": percent(s),
-            }))
+            .map(|(issuer, s)| {
+                // One may stand further down than `top` reaches.
+                self.session.facts.insert(Fact::from(s));
+                json!({
+                    "issuer": self.world.issuers.get(&issuer).cloned().unwrap_or_else(|| issuer.to_string()),
+                    "share_percent": percent(s),
+                })
+            })
             .collect();
-        let total_money = Money::from_minor(total, base);
-        self.session.facts.insert(Fact::from(total_money));
+        let [total_money, unmapped] = [total, unmapped].map(|m| Money::from_minor(m, base));
+        self.session.facts.extend([
+            Fact::from(total_money),
+            Fact::from(unmapped),
+            Fact::from(Ppb::percent(limit)),
+        ]);
         let mut out = json!({
             "total": amount(total_money), "currency": base.code(), "issuers": issuers,
-            "breaches": breaches, "limit_percent": limit, "unmapped": amount(Money::from_minor(unmapped, base)),
+            "breaches": breaches, "limit_percent": limit, "unmapped": amount(unmapped),
             "refresh": strategy_name(refresh.strategy),
         });
         self.say_rings(&mut out, held);
@@ -1629,7 +1642,8 @@ impl Gateway {
             )));
         }
         let facts: Vec<Fact> = self.session.facts.iter().copied().collect();
-        let findings = claims::check(text, &facts);
+        let names: Vec<&str> = self.session.names.iter().map(String::as_str).collect();
+        let findings = claims::check_draft(text, &facts, &names);
         let unsupported: Vec<Value> = findings
             .iter()
             .filter(|f| f.backed_by.is_none())
@@ -1656,6 +1670,37 @@ pub(crate) fn question_key(cell: CellId, tool: Tool, args: &str) -> Digest {
         tool.name().as_bytes(),
         args.as_bytes(),
     ])
+}
+
+/// The fields of an answer that hold a name, as the office file gives it.
+const NAMED: [&str; 5] = [
+    "name",
+    "issuer",
+    "label",
+    "guideline",
+    "funds_holding_each_other",
+];
+
+/// Adds to `out` every name in `data` with a digit in it. `named` says
+/// whether `data` stands under one of the fields in [`NAMED`].
+fn names_in(data: &Value, named: bool, out: &mut BTreeSet<String>) {
+    match data {
+        Value::Object(fields) => {
+            for (key, value) in fields {
+                names_in(value, NAMED.contains(&key.as_str()), out);
+            }
+        }
+        Value::Array(rows) => rows.iter().for_each(|row| names_in(row, named, out)),
+        // A name that is a number and no more would let that number pass.
+        Value::String(name)
+            if named
+                && name.contains(|c: char| c.is_ascii_digit())
+                && name.contains(char::is_alphabetic) =>
+        {
+            out.insert(name.clone());
+        }
+        _ => {}
+    }
 }
 
 /// How much of a refusal's reason the log keeps, in characters.

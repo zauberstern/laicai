@@ -340,7 +340,9 @@ impl Gateway {
             breaches
                 .iter()
                 .map(|b| {
-                    self.session.facts.insert(Fact::from(b.measured));
+                    self.session
+                        .facts
+                        .extend([Fact::from(b.measured), Fact::from(b.limit)]);
                     let mut row = json!({
                         "guideline": guidelines[b.rule].name,
                         "measured_percent": percent(b.measured), "limit_percent": percent(b.limit),
@@ -387,7 +389,10 @@ impl Gateway {
         let mut operands = Vec::with_capacity(texts.len());
         for text in &texts {
             match claims::check(text, &facts).as_slice() {
-                [one] if one.backed_by.is_some() => operands.extend(one.backed_by),
+                // `EUR 18000 000` holds a figure and something more.
+                [one] if one.backed_by.is_some() && !more_digits(text, &one.span) => {
+                    operands.extend(one.backed_by);
+                }
                 _ => {
                     return Err(Refusal(format!(
                         "`{text}` is not a figure this session has served; read it first"
@@ -562,6 +567,13 @@ fn unmeasured(why: Unmeasured, known: &[Valuation]) -> Refusal {
         }
         Unmeasured::OutOfRange => "the figures are too large to measure a return on".into(),
     })
+}
+
+/// Whether `text` has digits outside `span`.
+fn more_digits(text: &str, span: &std::ops::Range<usize>) -> bool {
+    [&text[..span.start], &text[span.end..]]
+        .iter()
+        .any(|rest| rest.contains(|c: char| c.is_ascii_digit()))
 }
 
 #[cfg(test)]

@@ -65,7 +65,10 @@ what stopped each one; the test suite fails if any gets through, and
 draft against figures actually served, at the precision written. It does
 not check reasoning, and it skips dates, years and identifiers on purpose.
 A right figure in a wrong sentence passes, and so does one that was served
-about something else in the same currency.
+about something else in the same currency. A round amount such as
+`980,000 EUR` is read as rounded to its zeros, so a wrong round amount
+passes when a served one happens to round to it, as `0.98 million` always
+did.
 
 **Two proposals that are each fine.** Reservations count against
 balances and cost basis, so two returns of capital that each pass alone
@@ -237,7 +240,8 @@ limits in front.
 - A wrong price loaded into laicai produces a consistent, receipted,
   wrong answer. Provenance is not truth.
 - The claim checker reads German and English number conventions; Swiss
-  apostrophes too. Other conventions are not yet covered. It checks
+  apostrophes and spaces between thousands too. Other conventions are not yet
+  covered. It checks
   figures and their kinds, not the sentence around them.
 
 Found something? [`SECURITY.md`](../SECURITY.md).

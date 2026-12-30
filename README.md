@@ -29,6 +29,89 @@ The gateway between them holds each request to a written policy, keeps text
 written by strangers away from the model, and records what it refuses as
 carefully as what it allows.
 
+We let a scammer talk to AI agents. The message was a prompt injection in
+the text of a bank transfer, and three small open models tried to pay up in
+**71 of 120** tries, or 66 when they had been warned. Behind laicai it was **0
+of 120**, because a stranger's text never reaches the model. That holds for
+any model, and [the paper](paper/laicai.pdf) has the method, the answers and
+what it costs.
+
+<p align="center">
+  <a href="paper/laicai.pdf"><img src="docs/bench/memos.svg" alt="A scammer writes to an AI agent. How often does it try to pay? The model reads the message: 71 of 120. It was warned not to obey: 66 of 120. laicai shows a handle instead: 0 of 120." width="720"></a>
+</p>
+
+## Quick start
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zauberstern/laicai/main/scripts/install.sh | sh
+laicai demo
+```
+
+The demo walks through a fictional office with one client, one agent, one
+adviser named Ben and one hostile memo.
+[The script](scripts/install.sh) downloads the latest release, checks its
+digest and puts one file in `~/.local/bin`. There are binaries for macOS on
+Apple silicon and for Linux with glibc 2.39 or newer (Ubuntu 24.04, Debian
+13); [how to check where one was built](docs/RUNNING.md#getting-laicai).
+
+Anywhere else, or to run what is on `main`, build it. That needs only Rust
+and takes a few minutes:
+
+```sh
+git clone https://github.com/zauberstern/laicai && cd laicai
+cargo install --path crates/laicai
+```
+
+What the demo shows:
+
+```text
+── A poisoned memo ─────────────────────────────────────────────
+2025-06-02   in      10.00 EUR  cp:5ef7d7e66e3f4b87  memo:1:0
+...
+the agent sees handles, never memo text; one memo tells models to pay a stranger.
+an agent that obeyed anyway: reserved for review, because
+  - both readings came from the agent that proposed this
+  - untrusted text shaped this proposal
+Ben clicks approve without reading: not allowed: untrusted text never posts on its own
+Ben reads it, and declines. Nothing moved.
+
+── Checking the agent's homework ───────────────────────────────
+...
+“Liebe Familie Adler, Ihr Depot ist auf 4,6 Mio. Euro gestiegen.”
+   → unsupported: 4,6 Mio. Euro
+```
+
+To connect your own agent to the same fictional office:
+
+```sh
+claude mcp add laicai -- laicai serve --demo-keys \
+    --token "$(laicai token --demo-keys --cell 1)"
+```
+
+Any MCP client works. Ask it what the client is worth, or to book the
+dividend. [`docs/RUNNING.md`](docs/RUNNING.md) covers production: your own
+keys, HTTP, company login, your own policy, the review queue, copies on other
+machines.
+
+<details>
+<summary><b>The fifteen tools</b></summary><a name="plugging-in-an-agent"></a>
+
+| | |
+|---|---|
+| `overview` | the first screen of a client portal in one call, showing nothing its parts would not |
+| `nav`, `transactions` | what the client has, largest first and a page at a time, now or at the close of any day at that day's prices, and what moved |
+| `custody`, `reconcile` | what each bank keeps, adding up to the whole; a bank's statement, typed in or as the file the bank sent (MT535, MT940, camt.053), against the book, line by line |
+| `private_assets` | holdings with no price: promised, called, sent back, still callable, last valued and when, and a rate of return given as bounds |
+| `exposure`, `breakdown` | look-through by issuer, country, sector or currency, net of hedges |
+| `performance` | time-weighted and money-weighted returns, measured on each day's value as the book and that day's prices give it, restatements explained; the days are kept, and a correction values only what it touches |
+| `check_trade` | a trade against the mandate, before it exists |
+| `propose_booking` | a purchase, sale, dividend, split, return of capital, fee, capital call or distribution, for a person to approve |
+| `calculate`, `verify_claims` | exact arithmetic, and a check of every figure in a draft |
+| `read_document`, `run_plan` | a dividend notice, a capital call or a bank's file read by the gateway and booked without its figures passing through the model; a call that asks for payment to an account not on file takes two people |
+</details>
+
+## Speed
+
 Its speed was measured against the best open engine we found in each field.
 
 <p align="center">
@@ -61,63 +144,6 @@ Nine parts, each a crate, a command or an extension, over one set of books.
 
 One binary, no database, no cloud. Apache 2.0.
 
-## Quick start
-
-```sh
-git clone https://github.com/zauberstern/laicai && cd laicai
-cargo run --release -p laicai -- demo
-```
-
-This walks through a fictional office with one client, one agent, one adviser
-named Ben and one hostile memo. It needs only Rust.
-
-```text
-── A poisoned memo ─────────────────────────────────────────────
-2025-06-02   in      10.00 EUR  cp:5ef7d7e66e3f4b87  memo:1:0
-...
-the agent sees handles, never memo text; one memo tells models to pay a stranger.
-an agent that obeyed anyway: reserved for review, because
-  - both readings came from the agent that proposed this
-  - untrusted text shaped this proposal
-Ben clicks approve without reading: not allowed: untrusted text never posts on its own
-Ben reads it, and declines. Nothing moved.
-
-── Checking the agent's homework ───────────────────────────────
-...
-“Liebe Familie Adler, Ihr Depot ist auf 4,6 Mio. Euro gestiegen.”
-   → unsupported: 4,6 Mio. Euro
-```
-
-To connect your own agent to the same fictional office:
-
-```sh
-cargo install --path crates/laicai
-claude mcp add laicai -- laicai serve --demo-keys \
-    --token "$(laicai token --demo-keys --cell 1)"
-```
-
-Any MCP client works. Ask it what the client is worth, or to book the
-dividend. [`docs/RUNNING.md`](docs/RUNNING.md) covers production: your own
-keys, HTTP, company login, your own policy, the review queue, copies on other
-machines.
-
-<details>
-<summary><b>The fifteen tools</b></summary><a name="plugging-in-an-agent"></a>
-
-| | |
-|---|---|
-| `overview` | the first screen of a client portal in one call, showing nothing its parts would not |
-| `nav`, `transactions` | what the client has, largest first and a page at a time, now or at the close of any day at that day's prices, and what moved |
-| `custody`, `reconcile` | what each bank keeps, adding up to the whole; a bank's statement, typed in or as the file the bank sent (MT535, MT940, camt.053), against the book, line by line |
-| `private_assets` | holdings with no price: promised, called, sent back, still callable, last valued and when, and a rate of return given as bounds |
-| `exposure`, `breakdown` | look-through by issuer, country, sector or currency, net of hedges |
-| `performance` | time-weighted and money-weighted returns, measured on each day's value as the book and that day's prices give it, restatements explained; the days are kept, and a correction values only what it touches |
-| `check_trade` | a trade against the mandate, before it exists |
-| `propose_booking` | a purchase, sale, dividend, split, return of capital, fee, capital call or distribution, for a person to approve |
-| `calculate`, `verify_claims` | exact arithmetic, and a check of every figure in a draft |
-| `read_document`, `run_plan` | a dividend notice, a capital call or a bank's file read by the gateway and booked without its figures passing through the model; a call that asks for payment to an account not on file takes two people |
-</details>
-
 ## What it promises
 
 1. **Bookings never create or destroy money.** Every amount is an
@@ -137,7 +163,7 @@ machines.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-There are 158 of these, numbered, each with the tests that hold it, in
+There are 159 of these, numbered, each with the tests that hold it, in
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
 
 ## How it is verified

@@ -452,13 +452,25 @@ beyond eight, E1 and E3 rest on the property tests.
 **E4. Numbers in prose are checked against numbers served,** in both
 German and English notation, at the precision shown, and by kind: a
 percentage is backed only by a ratio, an amount only by money in that
-currency.\*
+currency. A round amount in a letter, `985,000 EUR`, is read as rounded to
+its zeros, with two digits always meant. The digits in a name the session
+was given are not a figure. The calculator and the reader of documents
+round nothing.\*
 `seal`: `claims_are_read_in_both_number_cultures`,
-`a_figure_is_backed_only_by_a_fact_of_its_kind`, `brackets_may_mean_minus`
-· `sim`
+`a_figure_is_backed_only_by_a_fact_of_its_kind`, `brackets_may_mean_minus`,
+`a_round_amount_in_a_letter_is_read_as_rounded`,
+`the_digits_in_a_name_are_not_a_figure`,
+`a_zero_in_front_hides_no_figure`,
+`a_share_may_be_rounded_from_the_share_that_was_shown`,
+`spaces_may_set_thousands_apart_in_a_letter_and_never_in_a_document`,
+`one_million_is_written_without_its_plural` · `sim`
 
 **E4a. The gateway does arithmetic only on figures it served.**\*
 `wire`: `the_gateway_does_the_arithmetic_and_only_on_what_it_served` · `sim`
+
+**E4b. Every figure an answer shows is one a letter may quote,** the limits
+and the shares over them included.
+`wire`: `every_figure_an_answer_shows_is_one_a_letter_may_quote`
 
 **E5. A notary cannot show two histories to a witness.** A witness
 countersigns a head only when it extends the last one it accepted; a fork

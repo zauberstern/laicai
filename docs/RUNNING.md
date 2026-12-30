@@ -4,11 +4,34 @@ What an operator does, roughly in the order they do it. The
 [README](../README.md) says what for, and the
 [threat model](THREAT_MODEL.md) what is left to you.
 
+## Getting laicai
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zauberstern/laicai/main/scripts/install.sh | sh
+```
+
+[The script](../scripts/install.sh) takes the binary of the latest
+[release](https://github.com/zauberstern/laicai/releases) for your machine,
+refuses it if its SHA-256 is not the published one, and puts it in
+`~/.local/bin`, or where `LAICAI_DIR` says. `LAICAI_FROM` names one release
+to stay on. Running it again upgrades.
+
+The digest comes from the same place as the binary, so it catches a broken
+download and no more. That the binary was built from this repository, by its
+own workflow, is a second check, with GitHub's `gh`:
+
+```sh
+gh attestation verify ~/.local/bin/laicai --repo zauberstern/laicai
+```
+
+There are binaries for macOS on Apple silicon and for Linux on x86-64 and
+arm64, with glibc 2.39 or newer. Elsewhere, build it from a clone with
+`cargo install --path crates/laicai`; [`Dockerfile`](../Dockerfile) builds an
+image.
+
 ## Keys and a first agent
 
 ```sh
-cargo install --path crates/laicai
-
 # where capabilities are made: the seed that signs them, 64 hex digits
 export LAICAI_ISSUER_SEED=…
 laicai issuer-key              # the public half, for the server

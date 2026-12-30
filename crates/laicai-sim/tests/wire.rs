@@ -604,6 +604,15 @@ fn the_gateway_does_the_arithmetic_and_only_on_what_it_served() {
         invested,
         json!({ "op": "difference", "of": [figure, "250252.96"], "result": "158700.00", "unit": "EUR" })
     );
+    // Not a served figure with something after it, which would be a sum
+    // over 18,000 where 18,000,000 was written.
+    for text in ["EUR 18000 000", "EUR 18 000 000", "18000.00 1"] {
+        let sum = json!({ "op": "sum", "of": [text, figure] });
+        assert_eq!(
+            refusal(&mut g, "calculate", &sum),
+            format!("`{text}` is not a figure this session has served; read it first")
+        );
+    }
     // The result is itself a served figure: it can be an operand, and it
     // passes the claim check.
     let cash_share = answer(
@@ -899,6 +908,76 @@ fn a_hedge_too_large_to_count_is_refused() {
         ),
         "a hedge on file is too large to apply"
     );
+}
+
+/// Every figure in an answer, as a letter would write it, with where it
+/// stands. Dates, handles and numbers that name something are left out.
+fn figures_in(data: &Value, at: &str, out: &mut Vec<(String, String)>) {
+    const NAMES: [&str; 6] = ["as_of", "custodian", "fund", "at", "reservation", "of"];
+    match data {
+        Value::Object(fields) => {
+            for (key, value) in fields {
+                if !NAMES.contains(&key.as_str()) {
+                    figures_in(value, &format!("{at}/{key}"), out);
+                }
+            }
+        }
+        Value::Array(rows) => {
+            for (n, row) in rows.iter().enumerate() {
+                figures_in(row, &format!("{at}/{n}"), out);
+            }
+        }
+        Value::String(_) | Value::Number(_) => {
+            let text = data
+                .as_str()
+                .map_or_else(|| data.to_string(), str::to_owned);
+            let plain = text.strip_prefix('-').unwrap_or(&text);
+            if !plain.is_empty() && plain.chars().all(|c| c.is_ascii_digit() || c == '.') {
+                let percent = at.ends_with("_percent");
+                out.push((at.to_owned(), text + if percent { " %" } else { "" }));
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn every_figure_an_answer_shows_is_one_a_letter_may_quote() {
+    let buy = json!({ "isin": "DE000ALP0012", "amount": "30000.00" });
+    let statement = json!({
+        "custodian": 0,
+        "positions": [{ "isin": "DE000RHW0017", "units": "151" }],
+        "cash": [{ "currency": "EUR", "amount": "1.00" }],
+    });
+    let questions = [
+        ("nav", json!({ "top": 1 })),
+        ("exposure", json!({ "top": 1, "limit_percent": 3 })),
+        ("transactions", json!({})),
+        ("custody", json!({})),
+        ("private_assets", json!({})),
+        ("performance", json!({ "values": true })),
+        ("check_trade", buy),
+        ("overview", json!({})),
+        ("reconcile", statement),
+        ("breakdown", json!({ "by": "country" })),
+        ("breakdown", json!({ "by": "sector" })),
+        ("breakdown", json!({ "by": "currency" })),
+    ];
+    let mut forgotten = Vec::new();
+    for (tool, args) in questions {
+        // A session of its own, so that no other answer backs the figure.
+        let mut g = gateway(&Tool::ALL);
+        let mut shown = Vec::new();
+        figures_in(&answer(&mut g, tool, &args), tool, &mut shown);
+        assert!(!shown.is_empty(), "{tool} showed no figure");
+        for (at, text) in shown {
+            let checked = answer(&mut g, "verify_claims", &json!({ "text": text }));
+            if checked["unsupported"] != json!([]) {
+                forgotten.push(format!("{at}: {text}"));
+            }
+        }
+    }
+    assert_eq!(forgotten, Vec::<String>::new());
 }
 
 #[test]
