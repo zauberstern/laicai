@@ -13,6 +13,8 @@
 //! - [`restart`]: the books and the log, held to each other after a crash.
 //! - [`past`]: an earlier statement read back, an earlier answer recomputed.
 //! - [`payments`]: a file of payments, and the shapes each one completes.
+//! - [`holdings`]: who is behind each entity, what a portfolio leans on, and
+//!   exchange rates that contradict each other.
 //! - [`pairing`]: a statement's lines matched to a book's, and what is left.
 //! - [`rpc`]: JSON-RPC framing, bounded.
 //! - [`proxy`]: the same log and scrubber in front of another vendor's server.
@@ -24,6 +26,7 @@ pub mod bank;
 pub mod filings;
 pub mod gateway;
 pub mod guard;
+pub mod holdings;
 pub mod http;
 pub mod hub;
 pub mod iban;

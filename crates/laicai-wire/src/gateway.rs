@@ -1029,32 +1029,13 @@ impl Gateway {
     /// file is a refusal: a position silently valued at zero is a wrong
     /// figure with a receipt.
     fn in_base(&self, m: Money, of: &str) -> Result<Money, Refusal> {
-        let base = self.base();
-        if m.currency() == base {
-            return Ok(m);
-        }
-        let rate = self.world.fx.get(&(m.currency(), base)).ok_or_else(|| {
-            Refusal(format!(
-                "there is no exchange rate from {} to {base} on file, so {of} cannot be valued",
-                m.currency()
-            ))
-        })?;
-        m.convert(*rate, base, Rounding::HalfEven)
-            .map_err(|_| Refusal(format!("{of} is too large to value")))
+        in_currency(&self.world, self.base(), m, of)
     }
 
     /// What `units` of a security called `name` are worth at `price`, in
     /// this session's reporting currency.
     fn valued(&self, name: &str, units: i128, price: Money) -> Result<Money, Refusal> {
-        let value = units
-            .checked_mul(price.minor())
-            .map(|v| laicai_core::money::div_round(v, Units::ONE.0, Rounding::HalfEven))
-            .ok_or_else(|| Refusal(format!("{name} is too large to value")))?;
-        let value = self.in_base(Money::from_minor(value, price.currency()), name)?;
-        if value.minor().unsigned_abs() > laicai_lens::view::MAX_HOLDING.unsigned_abs() {
-            return Err(Refusal(format!("{name} is too large to value")));
-        }
-        Ok(value)
+        valued_in(&self.world, self.base(), name, units, price)
     }
 
     fn holdings(&self) -> Result<Vec<(InstrumentId, i128, Money)>, Refusal> {
@@ -1064,29 +1045,7 @@ impl Gateway {
     /// What `cell` holds: instrument, units, and value in this session's
     /// reporting currency.
     fn holdings_of(&self, cell: CellId) -> Result<Vec<(InstrumentId, i128, Money)>, Refusal> {
-        // The cell's own accounts, and not every instrument the office
-        // knows: a client holds dozens of thousands. One instrument kept
-        // at two custodians is one holding here, valued once.
-        let mut units_of: BTreeMap<InstrumentId, i128> = BTreeMap::new();
-        for account in self.book().accounts_between(chart::of(cell)) {
-            if account.code == code::POSITION
-                && let Some(id) = account.ledger.as_instrument()
-            {
-                *units_of.entry(id).or_default() += account.credit_balance();
-            }
-        }
-        let mut held = Vec::new();
-        for (id, units) in units_of {
-            let Some(inst) = self.world.instruments.get(&id) else {
-                continue;
-            };
-            if units == 0 {
-                continue;
-            }
-            let value = self.valued(&inst.name, units, inst.price)?;
-            held.push((id, units, value));
-        }
-        Ok(held)
+        holdings_in(&self.world, cell, self.base())
     }
 
     /// Cash in every currency the client holds, not only the one they
@@ -1884,4 +1843,75 @@ fn trade(
             effective,
         }
     }
+}
+
+/// `m` in `base`, by the rates on file.
+fn in_currency(world: &World, base: Currency, m: Money, of: &str) -> Result<Money, Refusal> {
+    if m.currency() == base {
+        return Ok(m);
+    }
+    let rate = world.fx.get(&(m.currency(), base)).ok_or_else(|| {
+        Refusal(format!(
+            "there is no exchange rate from {} to {base} on file, so {of} cannot be valued",
+            m.currency()
+        ))
+    })?;
+    m.convert(*rate, base, Rounding::HalfEven)
+        .map_err(|_| Refusal(format!("{of} is too large to value")))
+}
+
+/// What `units` of a security called `name` are worth in `base` at `price`.
+fn valued_in(
+    world: &World,
+    base: Currency,
+    name: &str,
+    units: i128,
+    price: Money,
+) -> Result<Money, Refusal> {
+    let value = units
+        .checked_mul(price.minor())
+        .map(|v| laicai_core::money::div_round(v, Units::ONE.0, Rounding::HalfEven))
+        .ok_or_else(|| Refusal(format!("{name} is too large to value")))?;
+    let value = in_currency(
+        world,
+        base,
+        Money::from_minor(value, price.currency()),
+        name,
+    )?;
+    if value.minor().unsigned_abs() > laicai_lens::view::MAX_HOLDING.unsigned_abs() {
+        return Err(Refusal(format!("{name} is too large to value")));
+    }
+    Ok(value)
+}
+
+/// What `cell` holds by the book of `world`: instrument, units, and value
+/// in `base`.
+pub(crate) fn holdings_in(
+    world: &World,
+    cell: CellId,
+    base: Currency,
+) -> Result<Vec<(InstrumentId, i128, Money)>, Refusal> {
+    // The cell's own accounts, and not every instrument the office
+    // knows: a client holds dozens of thousands. One instrument kept
+    // at two custodians is one holding here, valued once.
+    let mut units_of: BTreeMap<InstrumentId, i128> = BTreeMap::new();
+    for account in world.book.memory().accounts_between(chart::of(cell)) {
+        if account.code == code::POSITION
+            && let Some(id) = account.ledger.as_instrument()
+        {
+            *units_of.entry(id).or_default() += account.credit_balance();
+        }
+    }
+    let mut held = Vec::new();
+    for (id, units) in units_of {
+        let Some(inst) = world.instruments.get(&id) else {
+            continue;
+        };
+        if units == 0 {
+            continue;
+        }
+        let value = valued_in(world, base, &inst.name, units, inst.price)?;
+        held.push((id, units, value));
+    }
+    Ok(held)
 }

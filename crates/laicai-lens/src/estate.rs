@@ -153,6 +153,15 @@ impl Estate {
         all
     }
 
+    /// Every entity that somebody holds part of, and the part that is held.
+    pub fn held(&self) -> BTreeMap<CellId, Ppb> {
+        let mut all: BTreeMap<CellId, Ppb> = BTreeMap::new();
+        for (child, stake) in self.stakes.values().flatten() {
+            all.entry(*child).or_insert(Ppb::ZERO).0 += stake.0;
+        }
+        all
+    }
+
     /// Who holds any part of an entity directly.
     pub fn owners(&self) -> impl Iterator<Item = CellId> + '_ {
         self.stakes.keys().copied()

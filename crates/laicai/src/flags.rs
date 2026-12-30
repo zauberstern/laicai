@@ -183,6 +183,15 @@ pub(crate) fn of(command: &str) -> Option<Takes> {
                 &["--figures"],
             )
         },
+        "owners" => takes(0, &["--office"], &[]),
+        "leans" => Takes {
+            needs: &[("--archive", &["--notary"]), ("--notary", &["--archive"])],
+            ..takes(
+                0,
+                &["--office", "--cell", "--journal", "--archive", "--notary"],
+                &[],
+            )
+        },
         "trace" => takes(0, &["--from", "--to", "--payments", "--opening"], &[]),
         "groups" => takes(0, &["--payments", "--least", "--apart"], &[]),
         "pair" => takes(0, &["--statement", "--book", "--days"], &[]),

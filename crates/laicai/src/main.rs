@@ -18,6 +18,8 @@
 //! laicai report --journal <file>    a client's balances on a day, as known then
 //! laicai reproduce <archive>        ask an archived question again, and compare
 //! laicai check-office <file>        read an office file and say what is in it
+//! laicai owners --office <file>     who controls each entity, and who owns much of it
+//! laicai leans --office <file>      how much of a portfolio goes through each fund
 //! laicai follow --to <directory>    keep a checked copy of a journal and archive
 //! laicai recheck <pack> --trust <file>     work a net asset value out again
 //! laicai gym serve --day <file>    let agents train among a recorded day's orders
@@ -66,6 +68,7 @@ mod follow;
 mod fund;
 mod groups;
 mod gym;
+mod holdings;
 mod inbox;
 mod lag;
 mod listen;
@@ -118,6 +121,9 @@ usage:
   laicai reproduce <archive> --entry <n> --notary <hex public key> --journal <path>
                 [--office <file>] [--cell <id> --tool <name> [--arguments <json>]]
   laicai check-office <file>
+  laicai owners --office <file>      who controls each entity, and who owns a quarter of it or more
+  laicai leans --office <file> [--cell <id>] [--journal <path>] [--archive <path> --notary <hex public key>]
+               how much of each client's securities goes through each fund, at any depth
   laicai follow --to <directory> [--journal <path>] [--archive <path> --notary <hex public key>]
                 [--every <seconds>]
   laicai replica --to <directory> [--listen <address>]   without an address: say what it holds
@@ -236,6 +242,8 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("gym") => gym::run(&args[1..]),
         Some("market") => market::run(&args[1..]),
         Some("shapes") => shapes::run(&args[1..]),
+        Some("owners") => holdings::owned(&args[1..]),
+        Some("leans") => holdings::leaning(&args[1..]),
         Some("trace") => trace::run(&args[1..]),
         Some("groups") => groups::run(&args[1..]),
         Some("pair") => pair::run(&args[1..]),
@@ -1028,6 +1036,7 @@ fn check_office(args: &[String]) -> Result<(), String> {
              journal of the bookings that paid for it"
         );
     }
+    holdings::check_rates(path, &world);
     println!("state {}", book.digest().to_hex());
     Ok(())
 }
