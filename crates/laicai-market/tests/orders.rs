@@ -1,7 +1,7 @@
 //! The order book by itself: who trades with whom, at what price, in
 //! what order.
 
-use laicai_market::{Kind, Order, Orders, Refused, Side, Stop};
+use laicai_market::{Kind, Order, Orders, Plan, Refused, Side, Stop};
 use proptest::prelude::*;
 
 const NO_LIMIT: usize = usize::MAX;
@@ -300,6 +300,7 @@ proptest! {
     ) {
         let mut orders = Orders::new();
         let mut plain = Plain::default();
+        let mut reused = Plan::default();
         for (i, step) in steps.into_iter().enumerate() {
             match step {
                 Step::Take(mut o, kind) => {
@@ -310,9 +311,20 @@ proptest! {
                     prop_assert_eq!(&orders, &before);
                     let said = plain.take(&o, kind, max_fills);
                     match (planned, said) {
-                        (Err(_), None) => {}
+                        (Err(why), None) => {
+                            let mut at_once = before.clone();
+                            let refused = at_once.take_into(&o, kind, max_fills, &mut reused);
+                            prop_assert_eq!(refused, Err(why));
+                            prop_assert_eq!(&at_once, &before);
+                        }
                         (Ok(plan), Some((met, rests, dropped))) => {
+                            // Taken in one walk it is the same, into
+                            // whatever plan was there.
+                            let mut at_once = before.clone();
+                            at_once.take_into(&o, kind, max_fills, &mut reused).unwrap();
+                            prop_assert_eq!(&reused, &plan);
                             orders.apply(&o, &plan);
+                            prop_assert_eq!(&at_once, &orders);
                             let fills: Vec<(u64, u64, u64)> = plan
                                 .fills
                                 .iter()
