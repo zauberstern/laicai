@@ -256,3 +256,45 @@ fn a_rate_that_contradicts_two_others_is_noticed() {
     assert_eq!(said.matches("one of them is wrong").count(), 3);
     assert!(said.contains("from USD to EUR is 4.34%"), "{said}");
 }
+
+#[test]
+fn a_long_chain_is_traced_and_money_that_came_twice_is_named_so() {
+    let step = |at: u32| format!("{at},a{at},a{},EUR,1", at + 1);
+    let mut chain = vec!["time,from,to,currency,amount".to_owned()];
+    chain.extend((0..30_000).map(step));
+    let chain = chain.join("\n");
+    let chain = file("chain", &chain);
+    let all = rows(&["trace", "--payments", &chain, "--from", "a0"]);
+    assert_eq!(all.len(), 30_000);
+    assert_eq!(all[99]["shortest_way"].as_array().unwrap().len(), 100);
+    assert_eq!(all[29_999]["payments_on_the_shortest_way"], 30_000);
+
+    let text = "time,from,to,currency,amount\n1,S,X,EUR,100\n2,X,Y,EUR,100\n3,Y,X,EUR,100\n";
+    let round = file("round", text);
+    let ask = ["trace", "--payments", &round, "--from", "S"];
+    assert_eq!(rows(&ask)[0]["first_in_first_out_each_time_it_came"], 200);
+    let one = rows(&[&ask[..], &["--to", "X"]].concat());
+    assert_eq!(one[0]["first_in_first_out"], 100);
+}
+
+#[test]
+fn what_cannot_be_asked_is_refused_with_the_reason() {
+    let first = r#"{"laicai_patterns": 1, "patterns": [{"name": "p", "within": 9,
+        "payments": [{"from": "a", "to": "b", "within": 3}]}]}"#;
+    let first = file("first", first);
+    let payments = example("payments.csv");
+    let said = refused(&["shapes", "--pattern", &first, "--payments", &payments]);
+    assert!(said.contains("the first has none"), "{said}");
+
+    let load = ["load", "--target", "127.0.0.1:9", "--token", "x"];
+    let said = refused(&[&load[..], &["--per-second", "1000000001"]].concat());
+    assert!(said.contains("no more than"), "{said}");
+
+    let same = format!(
+        "date,currency,amount,text\n{}",
+        "2026-12-01,EUR,-1.00,x\n".repeat(2_001)
+    );
+    let same = file("same", &same);
+    let said = refused(&["pair", "--statement", &same, "--book", &same]);
+    assert!(said.contains("allow fewer days"), "{said}");
+}

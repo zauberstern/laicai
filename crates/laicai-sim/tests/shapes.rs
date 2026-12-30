@@ -1373,3 +1373,138 @@ fn a_reviewer_sees_whether_the_holder_of_the_account_is_the_holding() {
         assert_eq!(shown, expected);
     }
 }
+
+/// What the reviewer is told of the watched accounts before `lines`, with
+/// all the client began with spent.
+fn told_of(more: &[Value]) -> Value {
+    let mut lines = vec![
+        paid("2026-04-01", 1, "50000.00", "Kunde B"),
+        paid("2026-04-01", 2, "50000.00", "Kunde B"),
+    ];
+    lines.extend_from_slice(more);
+    let mut run = watching(&json!(lines), ON_FILE);
+    run.propose(1, 2);
+    run.completes()["watched"].clone()
+}
+
+#[test]
+fn a_transfer_between_the_client_s_banks_hides_no_watched_money() {
+    // One bank writes the client's name and the other their account.
+    let told = told_of(&[
+        received("2026-04-02", 1, "9000.00", STRANGER),
+        paid("2026-04-03", 1, "9000.00", "Familie Adler Isarbank"),
+        received("2026-04-03", 2, "9000.00", "NP-1"),
+        received("2026-04-04", 2, "9000.00", "Kunde D"),
+    ]);
+    assert_eq!(told["can_have_come_from"][0]["no_more_than"], "9000.00");
+    // The same where the one that sends it does not say so, and dates it a
+    // day after it came.
+    let told = told_of(&[
+        received("2026-04-02", 1, "9000.00", STRANGER),
+        paid("2026-04-04", 1, "9000.00", "Umbuchung"),
+        received("2026-04-03", 2, "9000.00", "NP-1"),
+    ]);
+    assert_eq!(told["can_have_come_from"][0]["no_more_than"], "9000.00");
+    // What came from an account of the client's is there to be spent first.
+    let told = told_of(&[
+        received("2026-04-02", 2, "9000.00", "NP-1"),
+        received("2026-04-03", 2, "9000.00", STRANGER),
+        paid("2026-04-04", 2, "9000.00", "Kunde B"),
+        received("2026-04-05", 2, "9000.00", "Kunde D"),
+    ]);
+    assert_eq!(told["can_have_come_from"][0]["no_more_than"], "9000.00");
+}
+
+#[test]
+fn a_watched_name_is_found_in_whatever_else_the_line_says() {
+    for said in [
+        "KUNDE C, Hamburg",
+        "Kunde C, auf Konto IB-2",
+        "Kunde-C DE75 5121 0800 1245 1261 99",
+    ] {
+        let told = told_of(&[received("2026-04-02", 2, "9000.00", said)]);
+        assert_eq!(
+            told["can_have_come_from"][0]["account"], "Kunde C",
+            "{said}"
+        );
+    }
+    let told = told_of(&[received("2026-04-02", 2, "9000.00", "Kunde Carl")]);
+    assert_eq!(told, Value::Null);
+    // A line that names two is for both.
+    let both = format!("Kunde C {STRANGER}");
+    let told = told_of(&[received("2026-04-02", 2, "9000.00", &both)]);
+    assert_eq!(told["can_have_come_from"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn watched_money_in_another_currency_is_said_to_have_come() {
+    let mut dollars = received("2026-04-02", 2, "9000.00", STRANGER);
+    dollars["currency"] = json!("USD");
+    let mut file: Value = serde_json::from_str(&office_with(&json!([dollars]), ON_FILE)).unwrap();
+    file["watched_accounts"] = json!([{ "account": STRANGER, "why": "frozen" }]);
+    file["fx"] = json!([{ "from": "USD", "to": "EUR", "rate": "0.9" }]);
+    file["clients"][0]["custody"][1]["cash"]["USD"] = json!("1.00");
+    let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
+    run.propose(1, 2);
+    let expected = json!({ "sent_in_another_currency_and_not_followed": [
+        { "account": STRANGER, "why": "frozen", "sent": "9000.00 USD" },
+    ] });
+    assert_eq!(run.completes()["watched"], expected);
+}
+
+#[test]
+fn the_other_account_of_a_holding_is_not_the_one_that_is_paid() {
+    const OTHER: &str = "DE75512108001245126199";
+    let mut file: Value = serde_json::from_str(&office_with(&json!([]), ON_FILE)).unwrap();
+    file["private_holdings"][0]["pay_to"] = json!([ON_FILE, OTHER]);
+    file["watched_accounts"] = json!([
+        { "account": ON_FILE, "why": "warned of" }, { "account": OTHER, "why": "frozen" },
+    ]);
+    let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
+    run.propose(1, 2);
+    let pays = run.completes()["watched"]["pays"].clone();
+    let of = |why: &str| {
+        let mut rows = pays.as_array().unwrap().iter();
+        rows.find(|row| row["why"] == why).unwrap().clone()
+    };
+    assert_eq!(
+        of("warned of")["another_account_of_the_same_holding"],
+        Value::Null
+    );
+    assert_eq!(of("frozen")["another_account_of_the_same_holding"], true);
+}
+
+#[test]
+fn a_long_past_and_a_long_queue_are_looked_through_once() {
+    let count = 6_000;
+    let lines: Vec<Value> = (0..count)
+        .map(|at| {
+            let day = format!(
+                "2026-{:02}-{:02}",
+                2 + at * 3 / count,
+                1 + at * 84 / count % 28
+            );
+            if at % 2 == 0 {
+                received(&day, 2, "10.00", &format!("Watch {}", at / 2 % 20))
+            } else {
+                paid(&day, 2, "10.00", &format!("Kunde {at}"))
+            }
+        })
+        .collect();
+    let mut file: Value = serde_json::from_str(&office_with(&json!(lines), ON_FILE)).unwrap();
+    let watched = (0..20).map(|at| json!({ "account": format!("Watch {at}"), "why": "x" }));
+    file["watched_accounts"] = watched.collect();
+    let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
+    for id in 1..=40 {
+        run.propose_fee(id, 2, "50.00");
+    }
+    let began = std::time::Instant::now();
+    let shown = run.gateway.show(ADLER, "ben");
+    let took = began.elapsed();
+    let from = shown[0]["completes"]["watched"]["can_have_come_from"].clone();
+    let from = from.as_array().unwrap();
+    assert_eq!((shown.len(), from.len()), (40, 17), "{from:?}");
+    assert_eq!(from[16]["and_so_many_more"], 4);
+    // By a debug build on a busy machine; a trace for each would be minutes.
+    assert!(took.as_secs() < 30, "{took:?}");
+}

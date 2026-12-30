@@ -12,11 +12,14 @@
 //! published, so chains never meet exactly: the caller says how far apart
 //! is still the same.
 //!
-//! Every loop of rates is a sum of such shortest detours, so rates among
-//! which none of them contradicts have no contradiction hidden in a longer
-//! loop, but for what rounding adds up to along it.
+//! The shortest detour of a rate that is also given the other way round is
+//! that inverse, and says nothing about a third currency. So a tree of rates
+//! that reaches every currency is laid out as well, and the loop that each
+//! other rate closes with it is worked out. Every loop of rates is a sum of
+//! those, so if nothing is found there is no contradiction hidden in a
+//! longer loop, but for what rounding adds up to along it.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// A million, in which differences are told.
 const WHOLE: u32 = 1_000_000;
@@ -46,9 +49,10 @@ pub struct Contradiction {
 }
 
 /// The rates that are more than `most` millionths from what the shortest
-/// chain of the others makes of them, the furthest apart first. In a loop
-/// of three that does not hold all three are named: which of them is wrong
-/// is not in the numbers. `scale` is what `scaled` counts parts of.
+/// chain of the others makes of them, or that are on a longer loop which is
+/// as far from closing, the furthest apart first. In a loop of three that
+/// does not hold all three are named: which of them is wrong is not in the
+/// numbers. `scale` is what `scaled` counts parts of.
 ///
 /// A rate of nothing, or of a currency in itself, is passed over.
 pub fn contradicting(rates: &[Given], scale: u64, most: u32) -> Vec<Contradiction> {
@@ -58,41 +62,90 @@ pub fn contradicting(rates: &[Given], scale: u64, most: u32) -> Vec<Contradictio
         near.entry(r.from).or_default().push((r.to, at, true));
         near.entry(r.to).or_default().push((r.from, at, false));
     }
-    let mut found = Vec::new();
-    for (at, r) in rates.iter().enumerate().filter(|(_, r)| sound(r)) {
-        let Some(by) = chain(&near, r.from, r.to, at) else {
-            continue;
-        };
-        // rate / scale against the product of the chain, both sides
-        // multiplied out: `ours` is what this rate says and `theirs` what
-        // the others do.
-        let (mut ours, mut theirs) = (Long::from(r.scaled), Long::from(scale));
-        for (other, forth) in &by {
+    // rate / scale against the product of the chain, both sides multiplied
+    // out: `ours` is what this rate says and `theirs` what the others do.
+    let off = |at: usize, by: &[(usize, bool)]| {
+        let (mut ours, mut theirs) = (Long::from(rates[at].scaled), Long::from(scale));
+        for (other, forth) in by {
             let (over, under) = (rates[*other].scaled, scale);
             let (over, under) = if *forth { (over, under) } else { (under, over) };
             theirs.times(over);
             ours.times(under);
         }
-        let apart = apart(&ours, &theirs);
+        apart(&ours, &theirs)
+    };
+    let mut found = BTreeMap::new();
+    for (at, r) in rates.iter().enumerate().filter(|(_, r)| sound(r)) {
+        let Some(by) = chain(&near, r.from, r.to, |rate| rate != at) else {
+            continue;
+        };
+        let apart = off(at, &by);
         if apart > most {
-            found.push(Contradiction {
-                rate: at,
-                by,
-                apart,
-            });
+            found.insert(at, (by, apart));
         }
     }
+    let tree = tree(&near);
+    for (at, r) in rates.iter().enumerate().filter(|(_, r)| sound(r)) {
+        if tree.contains(&at) {
+            continue;
+        }
+        let by = chain(&near, r.from, r.to, |rate| tree.contains(&rate));
+        let by = by.unwrap_or_default();
+        if off(at, &by) <= most {
+            continue;
+        }
+        // Once round: along the chain, and back by this rate.
+        let mut round = by;
+        round.push((at, false));
+        for (place, (rate, forth)) in round.iter().enumerate() {
+            let rest = round[place + 1..].iter().chain(&round[..place]).copied();
+            // The rest leads from where this one ends to where it begins.
+            let rest: Vec<(usize, bool)> = if *forth {
+                rest.rev().map(|(rate, forth)| (rate, !forth)).collect()
+            } else {
+                rest.collect()
+            };
+            let apart = off(*rate, &rest);
+            found.entry(*rate).or_insert((rest, apart));
+        }
+    }
+    let found = found.into_iter();
+    let mut found: Vec<Contradiction> = found
+        .map(|(rate, (by, apart))| Contradiction { rate, by, apart })
+        .collect();
     found.sort_by_key(|c| (std::cmp::Reverse(c.apart), c.rate));
     found
 }
 
-/// The fewest rates that lead from one currency to another without rate
-/// `but`, the first of the list among as few.
+/// Rates that lead from every currency to every other there is a way to, by
+/// one way each.
+fn tree(near: &BTreeMap<u32, Vec<(u32, usize, bool)>>) -> BTreeSet<usize> {
+    let mut tree = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    for root in near.keys() {
+        if !seen.insert(*root) {
+            continue;
+        }
+        let mut open = VecDeque::from([*root]);
+        while let Some(here) = open.pop_front() {
+            for (there, rate, _) in &near[&here] {
+                if seen.insert(*there) {
+                    tree.insert(*rate);
+                    open.push_back(*there);
+                }
+            }
+        }
+    }
+    tree
+}
+
+/// The fewest of the rates that `may` be used that lead from one currency
+/// to another, the first of the list among as few.
 fn chain(
     near: &BTreeMap<u32, Vec<(u32, usize, bool)>>,
     from: u32,
     to: u32,
-    but: usize,
+    may: impl Fn(usize) -> bool,
 ) -> Option<Vec<(usize, bool)>> {
     let mut came: BTreeMap<u32, (u32, usize, bool)> = BTreeMap::new();
     let mut open = VecDeque::from([from]);
@@ -109,7 +162,7 @@ fn chain(
             return Some(chain);
         }
         for (there, rate, forth) in near.get(&here).into_iter().flatten() {
-            if *rate != but && *there != from && !came.contains_key(there) {
+            if may(*rate) && *there != from && !came.contains_key(there) {
                 came.insert(*there, (here, *rate, *forth));
                 open.push_back(*there);
             }
@@ -214,7 +267,69 @@ mod tests {
         assert_eq!(contradicting(&far, 1, 0)[0].apart, u32::MAX);
     }
 
+    #[test]
+    fn a_wrong_loop_is_found_though_every_rate_has_a_shorter_one() {
+        // Each rate and its exact inverse, and the three do not meet.
+        let (a, b, c) = ([800, 1_250], [1_250, 800], [2_000, 500]);
+        let rates = [
+            given(1, 0, a[0]),
+            given(0, 1, a[1]),
+            given(2, 0, b[0]),
+            given(0, 2, b[1]),
+            given(2, 1, c[0]),
+            given(1, 2, c[1]),
+        ];
+        let found = contradicting(&rates, 1_000, 1_000);
+        assert!(found.len() >= 3);
+        assert!(found.iter().all(|c| c.apart == 280_000 && c.by.len() == 2));
+    }
+
     proptest! {
+        /// There is something to report exactly if no one price for each
+        /// currency fits all the rates.
+        #[test]
+        fn nothing_is_found_only_if_every_loop_closes(
+            rates in prop::collection::vec((0u32..5, 0u32..5, 0u32..3), 0..9),
+        ) {
+            let rates: Vec<Given> = rates.into_iter().filter(|(a, b, _)| a != b)
+                .map(|(a, b, power)| given(a, b, 1 << (20 + power))).collect();
+            let found = contradicting(&rates, 1 << 20, 0);
+            // A price for each currency, from the first one's on.
+            let consistent = {
+                let mut at = [None::<i64>; 5];
+                let mut good = true;
+                for root in 0..5 {
+                    if at[root].is_none() { at[root] = Some(0); }
+                    for _ in 0..5 {
+                        for r in &rates {
+                            let (f, t) = (r.from as usize, r.to as usize);
+                            let step = i64::from(r.scaled.trailing_zeros()) - 20;
+                            match (at[f], at[t]) {
+                                (Some(x), None) => at[t] = Some(x - step),
+                                (None, Some(x)) => at[f] = Some(x + step),
+                                (Some(x), Some(y)) => good &= x - y == step,
+                                (None, None) => {}
+                            }
+                        }
+                    }
+                }
+                good
+            };
+            prop_assert_eq!(consistent, found.is_empty());
+            for c in found {
+                // What it is said to contradict leads from its one end to
+                // its other.
+                let mut here = rates[c.rate].from;
+                for (rate, forth) in c.by {
+                    let r = rates[rate];
+                    let (from, to) = if forth { (r.from, r.to) } else { (r.to, r.from) };
+                    prop_assert_eq!(here, from);
+                    here = to;
+                }
+                prop_assert_eq!(here, rates[c.rate].to);
+            }
+        }
+
         /// Currencies with one price each never contradict, and one rate
         /// that is moved is always noticed.
         #[test]
@@ -241,7 +356,7 @@ mod tests {
                     near.entry(r.to).or_insert_with(Vec::new).push((r.from, at, false));
                 }
                 let r = rates[wrong];
-                prop_assert_eq!(on_a_loop, chain(&near, r.from, r.to, wrong).is_some());
+                prop_assert_eq!(on_a_loop, chain(&near, r.from, r.to, |at| at != wrong).is_some());
             }
         }
     }

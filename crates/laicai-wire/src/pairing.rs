@@ -31,6 +31,40 @@ const PARTS: usize = 12;
 /// The most sums tried for one line.
 const SUMS: usize = 200_000;
 
+/// The most pairs that are weighed. Two thousand lines of one amount on
+/// either side are as many as this.
+const PAIRS: usize = 4_000_000;
+
+/// Why a statement could not be paired.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unpaired {
+    /// Too many lines could be too many others, this one of the statement
+    /// among them.
+    TooAlike(usize),
+    /// The pairing did not pass its own proof, or there are more lines than
+    /// can be numbered.
+    Unproven(Fault),
+}
+
+impl From<Fault> for Unpaired {
+    fn from(why: Fault) -> Unpaired {
+        Unpaired::Unproven(why)
+    }
+}
+
+impl core::fmt::Display for Unpaired {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Unpaired::TooAlike(_) => write!(
+                f,
+                "there are more than {PAIRS} pairs of lines with the same amount near each \
+                 other; allow fewer days, or take a shorter time at once"
+            ),
+            Unpaired::Unproven(why) => write!(f, "a pairing without its proof: {why:?}"),
+        }
+    }
+}
+
 /// A line of a statement or of a book.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Line {
@@ -55,7 +89,8 @@ pub struct Match {
     /// Whether it does not rest on a guess: it is there in every pairing
     /// of as many lines, whatever their words and however many days apart,
     /// or the two have words in common that no other line either could be
-    /// has as many of.
+    /// has as many of. For several lines that are one: no others add up to
+    /// it, also not among lines that a guess has paired otherwise.
     pub sure: bool,
     /// The most days between two lines of it.
     pub days: u32,
@@ -77,9 +112,8 @@ pub struct Reconciled {
 ///
 /// # Errors
 ///
-/// The pairing did not pass its own proof, or there are more lines than can
-/// be numbered.
-pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconciled, Fault> {
+/// See [`Unpaired`].
+pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconciled, Unpaired> {
     let count = |lines: &[Line]| u32::try_from(lines.len()).map_err(|_| Fault::Shape);
     let (ones, others) = (count(statement)?, count(book)?);
     let said = |lines: &[Line]| -> Vec<BTreeSet<String>> {
@@ -102,6 +136,9 @@ pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconci
             if apart <= days {
                 let cost = u64::from(apart) * A_DAY + unlike(&their_words[a], &our_words[b]);
                 let other = *other;
+                if maybes.len() == PAIRS {
+                    return Err(Unpaired::TooAlike(a));
+                }
                 maybes.push(Maybe { one, other, cost });
             }
         }
@@ -120,29 +157,45 @@ pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconci
 
     let mut found = Reconciled::default();
     let (mut theirs, mut ours) = (vec![true; statement.len()], vec![true; book.len()]);
+    // The same, but for lines that are paired by a guess: they are free too.
+    let (mut theirs_maybe, mut ours_maybe) = (theirs.clone(), ours.clone());
     for pair in pair(ones, others, &maybes, alone)? {
         let maybe = maybes[pair.maybe];
         let (one, other) = (maybe.one as usize, maybe.other as usize);
+        let sure = forced.contains(&pair.maybe) || told[pair.maybe];
         (theirs[one], ours[other]) = (false, false);
+        (theirs_maybe[one], ours_maybe[other]) = (!sure, !sure);
         found.matches.push(Match {
             statement: vec![one],
             book: vec![other],
-            sure: forced.contains(&pair.maybe) || told[pair.maybe],
+            sure,
             days: statement[one].day.abs_diff(book[other].day),
         });
     }
 
     // One of theirs that is several of ours, and the other way round.
+    // It is sure if it is the only answer also when every guess is undone,
+    // and no line like it was paired by one.
     let mut several = Vec::new();
-    for (one, parts, spread) in sums(statement, &theirs, book, &ours, days) {
-        several.push((vec![one], parts, spread));
+    let mut all = sums(statement, &theirs, book, &ours, days);
+    let undone = sums(statement, &theirs, book, &ours_maybe, days);
+    let guessed = like_a_guess(statement, &theirs, &theirs_maybe);
+    for (one, parts, spread) in all.drain(..) {
+        let sure = !guessed.contains(&money(&statement[one]))
+            && undone.contains(&(one, parts.clone(), spread));
+        several.push((vec![one], parts, spread, sure));
     }
-    for (one, parts, spread) in sums(book, &ours, statement, &theirs, days) {
-        several.push((parts, vec![one], spread));
+    let all = sums(book, &ours, statement, &theirs, days);
+    let undone = sums(book, &ours, statement, &theirs_maybe, days);
+    let guessed = like_a_guess(book, &ours, &ours_maybe);
+    for (one, parts, spread) in all {
+        let sure =
+            !guessed.contains(&money(&book[one])) && undone.contains(&(one, parts.clone(), spread));
+        several.push((parts, vec![one], spread, sure));
     }
     // A line that two answers claim belongs to neither.
     let (mut in_theirs, mut in_ours) = (BTreeMap::new(), BTreeMap::new());
-    for (a, b, _) in &several {
+    for (a, b, ..) in &several {
         for l in a {
             *in_theirs.entry(*l).or_insert(0) += 1;
         }
@@ -150,10 +203,10 @@ pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconci
             *in_ours.entry(*l).or_insert(0) += 1;
         }
     }
-    several.retain(|(a, b, _)| {
+    several.retain(|(a, b, ..)| {
         a.iter().all(|l| in_theirs[l] == 1) && b.iter().all(|l| in_ours[l] == 1)
     });
-    for (a, b, days) in several {
+    for (a, b, days, sure) in several {
         for l in &a {
             theirs[*l] = false;
         }
@@ -163,7 +216,7 @@ pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconci
         found.matches.push(Match {
             statement: a,
             book: b,
-            sure: true,
+            sure,
             days,
         });
     }
@@ -171,6 +224,19 @@ pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconci
     let left = |free: &[bool]| (0..free.len()).filter(|i| free[*i]).collect();
     (found.statement_alone, found.book_alone) = (left(&theirs), left(&ours));
     Ok(found)
+}
+
+/// What two lines have to have in common to be the same.
+fn money(line: &Line) -> (Currency, i128) {
+    (line.currency, line.amount)
+}
+
+/// The amounts of the lines that a guess has paired: those that are not
+/// `free` and `maybe` would be.
+fn like_a_guess(lines: &[Line], free: &[bool], maybe: &[bool]) -> BTreeSet<(Currency, i128)> {
+    let guessed = lines.iter().zip(free.iter().zip(maybe));
+    let guessed = guessed.filter(|(_, (free, maybe))| !**free && **maybe);
+    guessed.map(|(line, _)| money(line)).collect()
 }
 
 /// Whether the words of each possible pair pick the one line out for the
@@ -317,10 +383,35 @@ mod tests {
         let all: Vec<_> = found.matches.iter().map(of).collect();
         assert_eq!(all, [(vec![0], vec![0, 1], 1), (vec![1, 2], vec![2], 2)]);
         assert_eq!((found.statement_alone, found.book_alone), (vec![], vec![3]));
+        assert!(found.matches.iter().all(|m| m.sure));
         // Two lines of 600 and one set that makes it up: neither gets it.
         let bank = [line(5, -600, "one"), line(5, -600, "two")];
         let found = reconcile(&bank, &book[..2], 3).unwrap();
         assert_eq!(found.matches, []);
         assert_eq!(found.statement_alone, [0, 1]);
+    }
+
+    #[test]
+    fn a_sum_that_rests_on_a_guess_is_not_sure() {
+        // Whichever of the two of 100 the card paid, the other is in the
+        // batch.
+        let bank = [line(1, -100, "card"), line(1, -300, "batch")];
+        let book = [
+            line(1, -100, "Baker"),
+            line(1, -100, "Florist"),
+            line(1, -200, "Gardener"),
+        ];
+        for (bank, book) in [(&bank[..], &book[..]), (&book[..], &bank[..])] {
+            let found = reconcile(bank, book, 3).unwrap();
+            assert_eq!(found.matches.len(), 2);
+            assert!(found.matches.iter().all(|m| !m.sure), "{found:?}");
+        }
+    }
+
+    #[test]
+    fn too_many_that_are_alike_are_refused() {
+        let same = vec![line(1, -100, ""); 2_001];
+        let refused = reconcile(&same, &same, 3);
+        assert_eq!(refused, Err(Unpaired::TooAlike(1_999)));
     }
 }

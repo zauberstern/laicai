@@ -228,17 +228,18 @@ impl Circle {
 
     /// The fewest payments that would settle everything open, if everybody
     /// agreed to pay and be paid by somebody else than they dealt with.
+    /// Nothing if one of them would be of more than can be counted.
     ///
     /// # Errors
     ///
     /// The book does not hold a sound circle.
-    pub fn settled(&self, book: &Book) -> Result<Settled, Broken> {
+    pub fn settled(&self, book: &Book) -> Result<Option<Settled>, Broken> {
         let mut net: BTreeMap<u32, i128> = BTreeMap::new();
         for (debt, _) in self.open_debts(book)?.values() {
             *net.entry(debt.from).or_default() += i128::from(debt.amount);
             *net.entry(debt.to).or_default() -= i128::from(debt.amount);
         }
-        Ok(settle(&net).unwrap_or_default())
+        Ok(settle(&net))
     }
 
     /// What comes of it if party `first` pays nothing of what is open.
@@ -280,6 +281,7 @@ impl Circle {
         Ok(Failed {
             cannot_pay: name(found.cannot_pay),
             lost: name(found.lost),
+            rounded: found.rounded,
             whole: found.whole,
         })
     }

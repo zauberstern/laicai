@@ -20,6 +20,9 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
+/// The most requests a second that can be asked for.
+const FASTEST: u64 = 1_000_000;
+
 /// What one connection saw.
 struct Seen {
     /// Microseconds from request written to reply read, per request.
@@ -36,6 +39,9 @@ pub(crate) fn run(
     tool: &str,
     per_second: Option<u64>,
 ) -> Result<(), String> {
+    if per_second.is_some_and(|rate| rate > FASTEST) {
+        return Err(format!("--per-second is no more than {FASTEST}"));
+    }
     let body = format!(
         r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{tool}","arguments":{{}}}}}}"#
     );
@@ -99,7 +105,7 @@ struct Due {
 
 /// A quantile of `sorted` with its interval, for people.
 fn quantile(sorted: &[u64], per_mille: usize) -> String {
-    let at = sorted[(sorted.len() - 1) * per_mille / 1000];
+    let at = sorted[(sorted.len() * per_mille).div_ceil(1000).max(1) - 1];
     let (low, high) = ranks(sorted.len(), per_mille);
     let low = low.map_or("0".to_owned(), |rank| sorted[rank - 1].to_string());
     match high {

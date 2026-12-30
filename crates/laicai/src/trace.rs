@@ -10,7 +10,8 @@
 //!
 //! Without `--to` every account that such money can have reached is
 //! listed, by the first-in-first-out figure and with the shortest way
-//! there.
+//! there. That figure has money that came to an account twice in it twice:
+//! only for one account at a time can it be known what is its own again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufWriter, Write};
@@ -23,6 +24,10 @@ use crate::{feed, flag};
 
 /// The first line of a file of opening balances.
 const OPENING: &str = "account,currency,amount";
+
+/// The longest way that is written out for each of all accounts. With
+/// `--to` it always is.
+const WRITTEN_OUT: usize = 100;
 
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let marked = flag(args, "--from").ok_or("whose money? give --from <account>,...")?;
@@ -112,7 +117,6 @@ impl Ask<'_> {
                 "opening_of": self.names.account(*who), "amount": amount,
             }),
         });
-        let way = trace.ways(self.marked).remove(&target);
         Ok(Some(json!({
             "currency": self.currency,
             "to": self.names.account(target),
@@ -121,25 +125,31 @@ impl Ask<'_> {
             "most": bounds.most,
             "first_in_first_out": trace.in_turn(self.marked, Some(target))[target as usize],
             "nothing_more_past": limits.collect::<Vec<_>>(),
-            "shortest_way": self.way(way.as_deref().unwrap_or_default()),
+            "shortest_way": self.way(&trace.ways(self.marked).to(target)),
         })))
     }
 
     /// Everybody it can have reached, those with the most first.
     fn everybody(&self, trace: &Trace) -> Vec<Value> {
         let in_turn = trace.in_turn(self.marked, None);
-        let mut reached: Vec<_> = trace.ways(self.marked).into_iter().collect();
-        reached.sort_by_key(|(who, way)| {
+        let ways = trace.ways(self.marked);
+        let mut reached: Vec<_> = ways.reached().collect();
+        reached.sort_by_key(|(who, far)| {
             let most = std::cmp::Reverse(in_turn[*who as usize]);
-            (most, way.len(), *who)
+            (most, *far, *who)
         });
-        let row = |(who, way): (u32, Vec<usize>)| {
-            json!({
+        let row = |(who, far): (u32, usize)| {
+            let mut row = json!({
                 "currency": self.currency,
                 "to": self.names.account(who),
-                "first_in_first_out": in_turn[who as usize],
-                "shortest_way": self.way(&way),
-            })
+                "first_in_first_out_each_time_it_came": in_turn[who as usize],
+            });
+            if far <= WRITTEN_OUT {
+                row["shortest_way"] = json!(self.way(&ways.to(who)));
+            } else {
+                row["payments_on_the_shortest_way"] = json!(far);
+            }
+            row
         };
         reached.into_iter().map(row).collect()
     }

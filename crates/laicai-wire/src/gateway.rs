@@ -1563,10 +1563,13 @@ impl Gateway {
             brief["asks_payment_to"] = json!(paid.pay_to);
             brief["notice"] = json!(paid.notice);
             if !paid.holders.is_empty() {
-                let holders = paid.holders.iter().map(
+                let holders = paid.holders.iter().take(crate::holder::MOST).map(
                     |h| json!({ "notice_says": h.says, "on_file": h.on_file, "names_are": h.fits }),
                 );
                 brief["account_holder"] = holders.collect();
+                if paid.holders.len() > crate::holder::MOST {
+                    brief["more_account_holders_than_these"] = json!(true);
+                }
             }
             if paid.unreadable > 0 {
                 brief["accounts_that_could_not_be_read"] = json!(paid.unreadable);

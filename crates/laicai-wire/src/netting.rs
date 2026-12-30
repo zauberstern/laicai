@@ -552,10 +552,12 @@ impl Netting {
     ///
     /// # Errors
     ///
-    /// The book does not hold a sound circle.
+    /// The book does not hold a sound circle, or a payment would be of more
+    /// than can be counted.
     pub fn settle(&self, book: &Book) -> Result<Vec<Value>, String> {
         let circle = &self.members.circle;
         let settled = circle.settled(book).map_err(|e| e.to_string())?;
+        let settled = settled.ok_or("somebody owes more in the end than one payment can be of")?;
         let open = circle.open_debts(book).map_err(|e| e.to_string())?.len();
         let payments = settled.payments.iter();
         let mut lines: Vec<Value> = payments
@@ -598,7 +600,7 @@ impl Netting {
             });
             each.collect()
         };
-        Ok(json!({
+        let mut told = json!({
             "if_fails": party,
             "cannot_pay_in_full": each(&found.cannot_pay, "can_pay"),
             "lose": each(&found.lost, "loses"),
@@ -606,7 +608,12 @@ impl Netting {
                 found.lost.values().map(|n| i128::from(*n)).sum(), circle.currency,
             ),
             "whole": found.whole,
-        }))
+        });
+        if found.rounded > 0 {
+            // Counted as paid, by rounding up, and not there.
+            told["too_low_by_rounding"] = json!(money(found.rounded));
+        }
+        Ok(told)
     }
 
     /// What is owed, and what waits for a person.

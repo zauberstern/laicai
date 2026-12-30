@@ -7,8 +7,11 @@
 //! ([`laicai_lens::names`]), and the reviewers see both.
 //!
 //! It is found by the word before it, in German or English, and read to
-//! the end of its line or sentence or to the account. A notice that says
-//! it in another way says nothing here.
+//! the end of its line or to the account that follows. A notice that says
+//! it in another way says nothing here. Where a name ends in the middle of
+//! a line is not guessed: `Kiefernweg Fonds III Bank Services Ltd` is not
+//! the fund with a bank behind it. So what goes on after the right name is
+//! shown with it, and told apart from the right name alone.
 
 use laicai_lens::names::{Likeness, compare};
 
@@ -28,48 +31,68 @@ const LABELS: [&str; 12] = [
     "beneficiary",
 ];
 
-/// What a name ends before, in small letters.
-const ENDS: [&str; 9] = [
-    "iban",
-    "bic",
-    "swift",
-    "konto",
-    "kontonummer",
-    "account",
-    "bank",
-    "bei der",
-    "zahlbar",
-];
+/// What an account is announced with, in small letters. A name ends before
+/// one of these if an account number does follow.
+const FIELDS: [&str; 5] = ["iban", "bic", "konto", "kontonummer", "account"];
 
 /// The most characters of a name that are kept.
 const LONGEST: usize = 70;
 
-/// The names `text` gives the holders of accounts, each once.
+/// How much of the text behind a label is read, in bytes.
+const READ: usize = 400;
+
+/// The most names that are taken from one text.
+pub const MOST: usize = 8;
+
+/// The names `text` gives the holders of accounts, each once. Of more than
+/// [`MOST`] there is one more, for the caller to see that there are.
 pub fn named(text: &str) -> Vec<String> {
     let lower = same_length(text);
+    let mut labels: Vec<(usize, usize)> = LABELS
+        .iter()
+        .flat_map(|label| lower.match_indices(label))
+        .map(|(at, label)| (at, at + label.len()))
+        .collect();
+    // Of two that begin together the longer one, which has the colon.
+    labels.sort_unstable();
     let mut found: Vec<String> = Vec::new();
-    let mut at = 0;
-    while let Some((start, label)) = next_label(&lower, at) {
-        at = start + label.len();
-        let Some(rest) = text[at..].trim_start_matches([' ', '\t']).strip_prefix(':') else {
+    for (_, end) in labels {
+        let Some(rest) = text[end..]
+            .trim_start_matches([' ', '\t'])
+            .strip_prefix(':')
+        else {
             continue;
         };
         let from = text.len() - rest.len();
-        let name = name(rest, &lower[from..]);
+        let until = (from..=text.len().min(from + READ)).rev();
+        let until = until.into_iter().find(|at| text.is_char_boundary(*at));
+        let until = until.unwrap_or(from);
+        let name = name(&text[from..until], &lower[from..until]);
         if name.chars().any(char::is_alphanumeric) && !found.contains(&name) {
             found.push(name);
+            if found.len() > MOST {
+                break;
+            }
         }
     }
     found
 }
 
-/// How the name of a holder fits the name on file, in a word.
+/// How the name of a holder fits the name on file, in a word or three.
 pub fn fits(says: &str, on_file: &str) -> &'static str {
     match compare(says, on_file) {
         Likeness::Same => "same",
+        _ if goes_on(says, on_file) => "the same and more",
         Likeness::Close(_) => "close",
         Likeness::Different => "different",
     }
+}
+
+/// Whether `says` begins with the name on file and has other words after.
+fn goes_on(says: &str, on_file: &str) -> bool {
+    let ends = says.char_indices().filter(|(_, c)| !c.is_alphanumeric());
+    ends.map(|(at, _)| &says[..at])
+        .any(|first| compare(first, on_file) == Likeness::Same)
 }
 
 /// `text` in small letters with every letter where it was. One whose small
@@ -86,45 +109,49 @@ fn same_length(text: &str) -> String {
         .collect()
 }
 
-/// The first label at or after `at` that is a word of its own, the longest
-/// where one begins with another.
-fn next_label(lower: &str, at: usize) -> Option<(usize, &'static str)> {
-    let all = LABELS.iter().filter_map(|label| {
-        let start = at + lower[at..].find(label)?;
-        Some((start, *label))
-    });
-    all.min_by_key(|(start, label)| (*start, usize::MAX - label.len()))
-}
-
 /// The name `rest` begins with, `lower` being the same in small letters.
 fn name(rest: &str, lower: &str) -> String {
     let before = rest.len() - rest.trim_start().len();
     let line = rest[before..].find(['\n', '\r', ';', '|']);
     let mut end = line.map_or(rest.len(), |line| before + line);
-    for word in ENDS {
-        let apart = |at: &usize| {
+    for word in FIELDS {
+        let announces = |at: &usize| {
             let last = lower[..*at].chars().next_back();
-            let next = lower[at + word.len()..].chars().next();
-            let alone = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
-            *at > before && alone(last) && alone(next)
+            last.is_none_or(|c| !c.is_alphanumeric()) && number_follows(&lower[at + word.len()..])
         };
-        let mut all = lower.match_indices(word).map(|(at, _)| at);
-        end = end.min(all.find(apart).unwrap_or(end));
+        let mut all = lower[..end].match_indices(word).map(|(at, _)| at);
+        end = all.find(announces).unwrap_or(end).max(before);
     }
-    // A full stop ends the sentence after a word, and not after "Dr" or a
-    // letter of "S.A.".
-    let stop = rest[..end].match_indices(". ").map(|(at, _)| at);
-    let stop = stop.into_iter().find(|at| {
-        let word = rest[..*at].rsplit([' ', '.']).next().unwrap_or("");
-        let capitals = word.chars().count() > 1 && !word.chars().any(char::is_lowercase);
-        capitals || word.chars().count() >= 4
-    });
-    let name = &rest[before..stop.unwrap_or(end).max(before)];
-    let name = name.trim_matches(|c: char| c.is_whitespace() || ",.-(".contains(c));
-    name.chars()
+    let name = rest[before..end].trim_matches(|c: char| c.is_whitespace() || ",.-(".contains(c));
+    let mut kept: String = name
+        .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .take(LONGEST)
-        .collect()
+        .collect();
+    if kept.len() < name.len() {
+        kept.push('\u{2026}');
+    }
+    kept
+}
+
+/// Whether an account number comes next: after a colon, or two letters and
+/// two digits, or five digits.
+fn number_follows(lower: &str) -> bool {
+    let next = lower.trim_start_matches([' ', '\t', '.']);
+    if lower.starts_with(char::is_alphanumeric) {
+        return false;
+    }
+    if next.starts_with(':') {
+        return true;
+    }
+    let bytes = next.as_bytes();
+    let digits = |from: usize, count: usize| {
+        let some = bytes.get(from..from + count);
+        some.is_some_and(|some| some.iter().all(u8::is_ascii_digit))
+    };
+    let letters = bytes.get(..2);
+    let letters = letters.is_some_and(|two| two.iter().all(u8::is_ascii_lowercase));
+    letters && digits(2, 2) || digits(0, 5)
 }
 
 #[cfg(test)]
@@ -143,11 +170,13 @@ mod tests {
                 "Dr. A. Moor S.A",
             ),
             (
-                "Zahlungsempf\u{c4}nger : M\u{fc}ller Bau, zahlbar sofort",
+                "Zahlungsempf\u{c4}nger : M\u{fc}ller Bau, Konto: 12",
                 "M\u{fc}ller Bau",
             ),
-            ("Account name: Fund III. Please pay at once.", "Fund III"),
-            ("Beneficiary: Kontor Nord AG. Thank you", "Kontor Nord AG"),
+            ("Account name: Fund III, account 7654321", "Fund III"),
+            ("Beneficiary: Kontor Nord AG", "Kontor Nord AG"),
+            ("Kontoinhaber: Deutsche Bank AG", "Deutsche Bank AG"),
+            ("Beneficiary name: Berlin Bank Fund", "Berlin Bank Fund"),
         ] {
             assert_eq!(named(text), [name], "{text}");
         }
@@ -157,11 +186,42 @@ mod tests {
         );
         let two = named("Beneficiary: A Ltd; Account holder: B Ltd; Beneficiary: A Ltd");
         assert_eq!(two, ["A Ltd", "B Ltd"]);
+        let long = &named(&format!("Beneficiary: {}", "x".repeat(999)))[0];
         assert_eq!(
-            named(&format!("Beneficiary: {}", "x".repeat(999)))[0].len(),
-            70
+            (long.chars().count(), long.ends_with('\u{2026}')),
+            (71, true)
         );
         // Letters whose small form is longer do not move the others.
         assert_eq!(named("\u{130}\u{130} Beneficiary: Moor Ltd"), ["Moor Ltd"]);
+    }
+
+    #[test]
+    fn what_goes_on_after_the_right_name_is_not_the_right_name() {
+        let on_file = "Kiefernweg Buyout Fonds III";
+        for (more, said) in [
+            ("", "same"),
+            (" GmbH & Co. KG", "same"),
+            (", IBAN DE89 3704", "same"),
+            (" Bank Services Ltd", "the same and more"),
+            (" Konto Nordlicht GmbH", "the same and more"),
+            (" IBAN Services Ltd", "the same and more"),
+            (". Zahlbar sofort", "the same and more"),
+            (" II", "the same and more"),
+        ] {
+            let names = named(&format!("Kontoinhaber: {on_file}{more}"));
+            assert_eq!(fits(&names[0], on_file), said, "{names:?}");
+        }
+        assert_eq!(fits("Kiefernweg Buyout Fond III", on_file), "close");
+        assert_eq!(fits("Nordlicht GmbH", on_file), "different");
+    }
+
+    #[test]
+    fn a_text_of_nothing_but_labels_is_read_once() {
+        let lines = (0..50_000).map(|n| format!("beneficiary:{n}"));
+        let text = lines.collect::<Vec<_>>().join("\n");
+        assert_eq!(named(&text).len(), MOST + 1);
+        let began = std::time::Instant::now();
+        assert_eq!(named(&"beneficiary:x\n".repeat(50_000)), ["x"]);
+        assert!(began.elapsed().as_secs() < 5);
     }
 }

@@ -76,6 +76,14 @@ impl Estate {
     /// exact fraction would give it, rounded once per level.
     #[must_use]
     pub fn effective(&self, owner: CellId, target: CellId) -> Ppb {
+        let all = self.effective_in_all(owner);
+        all.get(&target).copied().unwrap_or(Ppb(0))
+    }
+
+    /// What `owner` owns in the end of itself, which is all, and of every
+    /// entity it holds something of, through whichever chains.
+    #[must_use]
+    pub fn effective_in_all(&self, owner: CellId) -> BTreeMap<CellId, Ppb> {
         let mut share: BTreeMap<CellId, i128> = BTreeMap::from([(owner, i128::from(Ppb::ONE.0))]);
         // Owners come after what they own in `order`, so walk it backwards.
         for entity in self.order.iter().rev() {
@@ -86,8 +94,10 @@ impl Estate {
                 *share.entry(*child).or_default() += scale(of_entity, *stake);
             }
         }
-        let held = share.get(&target).copied().unwrap_or(0);
-        Ppb(i64::try_from(held).unwrap_or(i64::MAX))
+        share
+            .into_iter()
+            .map(|(entity, held)| (entity, Ppb(i64::try_from(held).unwrap_or(i64::MAX))))
+            .collect()
     }
 
     /// Exposure of every entity including what it holds through others,

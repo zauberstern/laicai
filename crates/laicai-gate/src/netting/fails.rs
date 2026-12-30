@@ -10,7 +10,10 @@
 //! What a creditor gets is rounded up to a whole unit, as if whoever fails
 //! rounded in their favour. That keeps everything in whole numbers, so the
 //! end is reached exactly, and it errs on one side: whoever is said to fail
-//! does.
+//! does. What is paid out that way beyond what there was is
+//! [`Failed::rounded`], less than a unit for every debt of whoever fails.
+//! The losses are too small by that, and if it is money that somebody needs
+//! to the last cent, somebody more may fail.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -28,6 +31,9 @@ pub struct Failed {
     pub cannot_pay: BTreeMap<u32, u64>,
     /// What every creditor does not get of what it is owed.
     pub lost: BTreeMap<u32, u64>,
+    /// How much more is counted as paid than whoever fails has, by rounding
+    /// each payment up.
+    pub rounded: u64,
     /// Whether it came to rest. If not, more may fail than are named.
     pub whole: bool,
 }
@@ -105,6 +111,11 @@ pub fn fails(parties: u32, debts: &[Debt], own: &[u64], first: &[u32]) -> Result
         if pays[here] < owes[here] && !asked[here] {
             failed.cannot_pay.insert(party, pays[here]);
         }
+    }
+    for party in 0..n {
+        let paid = debts_of[party].iter();
+        let paid = paid.map(|at| part(&debts[*at], &pays)).sum::<u64>();
+        failed.rounded += paid.saturating_sub(pays[party]);
     }
     for debt in debts {
         let missing = debt.amount - part(debt, &pays);

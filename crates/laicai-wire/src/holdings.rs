@@ -36,13 +36,18 @@ pub struct Behind {
 pub fn owners(world: &World) -> Vec<Behind> {
     let mut controllers = world.estate.controllers();
     let direct = world.estate.held();
-    let owners: Vec<CellId> = world.estate.owners().collect();
+    let mut notable: BTreeMap<CellId, Vec<(CellId, Ppb)>> = BTreeMap::new();
+    for owner in world.estate.owners() {
+        for (entity, share) in world.estate.effective_in_all(owner) {
+            if entity != owner && share >= NOTABLE {
+                notable.entry(entity).or_default().push((owner, share));
+            }
+        }
+    }
     direct
         .into_iter()
         .map(|(entity, held)| {
-            let share = |owner: &CellId| (*owner, world.estate.effective(*owner, entity));
-            let others = owners.iter().filter(|o| **o != entity);
-            let mut owned_by: Vec<_> = others.map(share).filter(|(_, s)| *s >= NOTABLE).collect();
+            let mut owned_by = notable.remove(&entity).unwrap_or_default();
             owned_by.sort_by_key(|(owner, share)| (std::cmp::Reverse(*share), *owner));
             Behind {
                 entity,

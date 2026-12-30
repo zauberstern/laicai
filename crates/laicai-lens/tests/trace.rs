@@ -94,9 +94,11 @@ proptest! {
                 }
             }
         }
-        let found = ways.iter().map(|(who, way)| (*who, way.len())).collect();
+        let found = ways.reached().collect();
         prop_assert_eq!(&reached, &found);
-        for (who, way) in &ways {
+        for who in reached.keys() {
+            let way = ways.to(*who);
+            prop_assert_eq!(way.len(), reached[who]);
             prop_assert!(marked.contains(&payments[way[0]].from));
             prop_assert_eq!(payments[way[way.len() - 1]].to, *who);
             for step in way.windows(2) {

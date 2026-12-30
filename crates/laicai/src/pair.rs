@@ -26,8 +26,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let days = number(args, "--days", 5)?;
     let days = u32::try_from(days).ok().filter(|d| *d <= 366);
     let days = days.ok_or("--days is no more than 366")?;
-    let found = reconcile(&statement.1, &book.1, days)
-        .map_err(|e| format!("a pairing without its proof: {e:?}"))?;
+    let found = reconcile(&statement.1, &book.1, days).map_err(|e| e.to_string())?;
 
     let mut out = BufWriter::new(io::stdout().lock());
     let mut say = |row: Value| writeln!(out, "{row}").map_err(|e| format!("writing answers: {e}"));

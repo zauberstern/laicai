@@ -43,11 +43,12 @@ pub struct Settled {
 /// not fit.
 #[must_use]
 pub fn settle(net: &BTreeMap<u32, i128>) -> Option<Settled> {
-    let mut open: Vec<(u32, i64)> = Vec::new();
+    let mut open: Vec<(u32, i128)> = Vec::new();
     for (party, net) in net.iter().filter(|(_, net)| **net != 0) {
-        open.push((*party, i64::try_from(*net).ok()?));
+        u64::try_from(net.unsigned_abs()).ok()?;
+        open.push((*party, *net));
     }
-    if open.iter().map(|(_, n)| i128::from(*n)).sum::<i128>() != 0 {
+    if open.iter().map(|(_, n)| *n).sum::<i128>() != 0 {
         return None;
     }
     let mut payments = Vec::new();
@@ -72,12 +73,17 @@ pub fn settle(net: &BTreeMap<u32, i128>) -> Option<Settled> {
     Some(Settled { payments, at_least })
 }
 
+/// The size of a net amount, which [`settle`] has seen to fit.
+fn whole(net: i128) -> u64 {
+    u64::try_from(net.unsigned_abs()).unwrap_or(u64::MAX)
+}
+
 /// Lets everybody who owes exactly what somebody is owed pay them.
 ///
 /// In a best answer with the two in two groups, putting them together and
 /// everybody else of both groups together leaves as many groups.
-fn pair_off(open: &mut Vec<(u32, i64)>, payments: &mut Vec<Payment>) {
-    let mut owed: BTreeMap<i64, Vec<u32>> = BTreeMap::new();
+fn pair_off(open: &mut Vec<(u32, i128)>, payments: &mut Vec<Payment>) {
+    let mut owed: BTreeMap<i128, Vec<u32>> = BTreeMap::new();
     for (party, net) in open.iter().rev().filter(|(_, n)| *n < 0) {
         owed.entry(-net).or_default().push(*party);
     }
@@ -89,7 +95,7 @@ fn pair_off(open: &mut Vec<(u32, i64)>, payments: &mut Vec<Payment>) {
         payments.push(Payment {
             from: *from,
             to,
-            amount: net.unsigned_abs(),
+            amount: whole(*net),
         });
         paid.push(to);
         false
@@ -100,9 +106,9 @@ fn pair_off(open: &mut Vec<(u32, i64)>, payments: &mut Vec<Payment>) {
 
 /// The most groups of `open` that are each even by themselves, by looking
 /// at every set of them.
-fn even_groups(open: &[(u32, i64)]) -> Vec<Vec<(u32, i64)>> {
+fn even_groups(open: &[(u32, i128)]) -> Vec<Vec<(u32, i128)>> {
     let n = open.len();
-    let mut sum = vec![0i64; 1 << n];
+    let mut sum = vec![0i128; 1 << n];
     // By set: how many groups can be taken off at most, one party after
     // another, and which party goes last.
     let mut most = vec![(0u8, 0u8); 1 << n];
@@ -141,13 +147,13 @@ fn even_groups(open: &[(u32, i64)]) -> Vec<Vec<(u32, i64)>> {
 /// Settles a group with one payment fewer than it has parties, or less if
 /// it happens to come out even on the way: whoever owes the most pays
 /// whoever is owed the most.
-fn among(group: Vec<(u32, i64)>, payments: &mut Vec<Payment>) {
+fn among(group: Vec<(u32, i128)>, payments: &mut Vec<Payment>) {
     use std::collections::BinaryHeap;
     let mut owe: BinaryHeap<(u64, u32)> = BinaryHeap::new();
     let mut owed: BinaryHeap<(u64, u32)> = BinaryHeap::new();
     for (party, net) in group {
         let side = if net > 0 { &mut owe } else { &mut owed };
-        side.push((net.unsigned_abs(), party));
+        side.push((whole(net), party));
     }
     while let (Some((has, from)), Some((wants, to))) = (owe.pop(), owed.pop()) {
         let amount = has.min(wants);

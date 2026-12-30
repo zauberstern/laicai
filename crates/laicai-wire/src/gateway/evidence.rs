@@ -220,7 +220,7 @@ impl Gateway {
                 .map_err(|_| Refusal(format!("unknown source {handle}")))?;
             let here = crate::iban::found(sealed.value());
             for name in crate::holder::named(sealed.value()) {
-                if !holders.contains(&name) {
+                if !holders.contains(&name) && holders.len() <= crate::holder::MOST {
                     holders.push(name);
                 }
             }
@@ -290,7 +290,7 @@ pub(super) struct Paid {
 pub(super) struct Holder {
     pub says: String,
     pub on_file: String,
-    /// `same`, `close` or `different`.
+    /// See [`crate::holder::fits`].
     pub fits: &'static str,
 }
 

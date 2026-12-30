@@ -212,9 +212,13 @@ impl Asked {
         }
         rows.sort_by_key(|(day, kind, _)| (*day, *kind));
         let mut rows: Vec<Value> = rows.into_iter().map(|(_, _, row)| row).collect();
-        // Costs are in millionths of the smallest unit. What is charged is
-        // rounded by whoever charges it.
-        let cost = u64::try_from(plan.cost.div_ceil(1_000_000)).map_err(|_| "too much")?;
+        // Costs are in millionths of the smallest unit, and whoever charges
+        // one may round it up.
+        let moved = plan.moved.iter().map(|(at, _, n)| (*n, q.moves[*at].cost));
+        let paid = plan.pays.iter().map(|(at, n)| (*n, q.ways[*at].cost));
+        let charge = |(n, cost)| (u128::from(n) * u128::from(cost)).div_ceil(1_000_000);
+        let cost = moved.chain(paid).map(charge).sum::<u128>();
+        let cost = u64::try_from(cost).map_err(|_| "too much")?;
         rows.push(json!({ "possible": true, "costs_no_more_than": money(cost) }));
         Ok(rows)
     }

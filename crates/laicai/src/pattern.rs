@@ -92,7 +92,8 @@ fn patterns(text: &str) -> Read<Vec<(String, Pattern)>> {
         };
         one.done()?;
         let mut parties = Vec::new();
-        let steps = payments.into_iter().map(|p| step(p, &mut parties));
+        let steps = (0usize..).zip(payments);
+        let steps = steps.map(|(at, p)| step(p, at == 0, &mut parties));
         let steps = steps.collect::<Read<Vec<Step>>>();
         let steps = steps.map_err(|e| format!("`{name}`: {e}"))?;
         let pattern = Pattern::new(steps, within).map_err(|why| match why {
@@ -111,8 +112,15 @@ fn patterns(text: &str) -> Read<Vec<(String, Pattern)>> {
     listed.into_iter().map(read).collect()
 }
 
-fn step(value: Value, parties: &mut Vec<String>) -> Read<Step> {
+fn step(value: Value, first: bool, parties: &mut Vec<String>) -> Read<Step> {
     let mut step = Fields::of("a payment", value)?;
+    for key in ["within", "share_millionths"] {
+        if first && step.maybe(key).is_some() {
+            return Err(format!(
+                "`{key}` is about the payment before, and the first has none"
+            ));
+        }
+    }
     let mut party = |name: String| {
         let known = parties.iter().position(|p| *p == name);
         let at = known.unwrap_or_else(|| {

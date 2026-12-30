@@ -181,3 +181,27 @@ fn a_failure_goes_as_far_as_the_money_was_only_passing_through() {
     assert_eq!(found.cannot_pay, BTreeMap::from([(1, 0), (2, 60)]));
     assert_eq!(found.lost, BTreeMap::from([(1, 100), (2, 100), (3, 40)]));
 }
+
+#[test]
+fn the_largest_amounts_are_settled_and_larger_ones_refused() {
+    // Each fits by itself, and no two of a side do together.
+    let e = |n: i128| n * 1_000_000_000_000_000_000;
+    let net = BTreeMap::from([(1, e(6)), (2, e(7)), (3, e(-5)), (4, e(-4)), (5, e(-4))]);
+    let settled = settle(&net).unwrap();
+    assert_eq!((settled.payments.len(), settled.at_least), (4, 4));
+    let max = i128::from(u64::MAX);
+    let two = settle(&BTreeMap::from([(1, max), (2, -max)])).unwrap();
+    assert_eq!(two.payments[0].amount, u64::MAX);
+    assert_eq!(settle(&BTreeMap::from([(1, max + 1), (2, -max - 1)])), None);
+}
+
+#[test]
+fn what_rounding_adds_to_the_payments_of_who_fails_is_said() {
+    // 1 owes ninety-nine others a unit each, and gets one of ninety-nine.
+    let mut debts = vec![debt(0, 1, 98), debt(2, 1, 1)];
+    debts.extend((3..102).map(|to| debt(1, to, 1)));
+    let own = just_enough(102, &debts);
+    let found = fails(102, &debts, &own, &[0]).unwrap();
+    assert_eq!(found.cannot_pay, BTreeMap::from([(1, 1)]));
+    assert_eq!((found.lost[&1], found.rounded), (98, 98));
+}

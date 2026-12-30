@@ -618,3 +618,17 @@ fn a_party_that_fails_is_closed_out_against_each_of_the_others() {
     refused(&dir, &["--close-out", "9", "--token", &token]);
     refused(&dir, &["--close-out", "1"]);
 }
+
+#[test]
+fn more_than_one_payment_can_be_of_is_not_called_settled() {
+    let dir = room("too-much");
+    let debts = dir.join("debts");
+    let row = |debt: u32, to: u32| {
+        json!({ "debt": debt, "from": 1, "to": to, "amount": "100000000000000000.00",
+            "since": "2026-10-02" })
+    };
+    std::fs::write(&debts, format!("{}\n{}\n", row(1, 2), row(2, 3))).unwrap();
+    let ask = ["--debts", debts.to_str().unwrap(), "--settle"];
+    let said = net_in(CIRCLE, &dir, &ask).unwrap_err();
+    assert!(said.contains("more in the end than one payment"), "{said}");
+}

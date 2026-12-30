@@ -97,6 +97,40 @@ enum Means {
     Opening(u32),
 }
 
+/// No payment.
+const NEVER: u32 = u32::MAX;
+
+/// The shortest ways to every account that something can have reached. They
+/// share their beginnings, and one is written out when it is asked for: all
+/// of them together can be as long as the payments squared.
+#[derive(Clone, Debug)]
+pub struct Ways {
+    /// By payment, the one before it on the way.
+    before: Vec<u32>,
+    /// By account, how far it is and the payment that got there.
+    known: BTreeMap<u32, (u32, u32)>,
+}
+
+impl Ways {
+    /// Every account that was reached, and in how many payments.
+    pub fn reached(&self) -> impl Iterator<Item = (u32, usize)> + '_ {
+        let known = self.known.iter();
+        known.map(|(who, (far, _))| (*who, *far as usize))
+    }
+
+    /// The payments that lead to `who`, or none if nothing can have.
+    pub fn to(&self, who: u32) -> Vec<usize> {
+        let mut last = self.known.get(&who).map_or(NEVER, |(_, last)| *last);
+        let mut way = Vec::new();
+        while last != NEVER {
+            way.push(last as usize);
+            last = self.before[last as usize];
+        }
+        way.reverse();
+        way
+    }
+}
+
 struct Network {
     places: u32,
     arcs: Vec<Arc>,
@@ -413,8 +447,7 @@ impl Trace {
     /// For every account that marked money can have reached, the fewest
     /// payments that lead there, each made after the one before. Of two as
     /// short, the one that got there first. A marked account has none.
-    pub fn ways(&self, marked: &BTreeSet<u32>) -> BTreeMap<u32, Vec<usize>> {
-        const NEVER: u32 = u32::MAX;
+    pub fn ways(&self, marked: &BTreeSet<u32>) -> Ways {
         // By payment, the one before it on the way; by account, how far it
         // is and the payment that got there.
         let mut before = vec![NEVER; self.payments.len()];
@@ -435,19 +468,7 @@ impl Trace {
                 known.insert(p.to, (far + 1, at));
             }
         }
-        let way = |mut last: u32| {
-            let mut way = Vec::new();
-            while last != NEVER {
-                way.push(last as usize);
-                last = before[last as usize];
-            }
-            way.reverse();
-            way
-        };
-        known
-            .into_iter()
-            .map(|(who, (_, last))| (who, way(last)))
-            .collect()
+        Ways { before, known }
     }
 
     /// The payments, in their sequence.
