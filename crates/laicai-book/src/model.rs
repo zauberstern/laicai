@@ -244,6 +244,18 @@ impl Transfer {
         self
     }
 
+    /// These transfers as one chain: the book carries out all or none.
+    #[must_use]
+    pub fn chain(mut transfers: Vec<Transfer>) -> Vec<Transfer> {
+        if let Some((last, rest)) = transfers.split_last_mut() {
+            for t in rest {
+                t.flags.linked = true;
+            }
+            last.flags.linked = false;
+        }
+        transfers
+    }
+
     /// Marks it as a reservation that lapses after `timeout` ticks.
     #[must_use]
     pub fn pending(mut self, timeout: u64) -> Transfer {

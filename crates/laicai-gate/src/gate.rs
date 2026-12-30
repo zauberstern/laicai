@@ -257,11 +257,9 @@ pub fn check(
     } else {
         Route::Review
     };
-    let last = transfers.len().saturating_sub(1);
-    for (i, t) in transfers.iter_mut().enumerate() {
+    for t in &mut transfers {
         t.flags.pending = true;
         t.timeout = config.reservation_timeout;
-        t.flags.linked = i < last;
         t.user_data = u128::from(proposal.id);
     }
     Ok(Checked {
@@ -269,7 +267,7 @@ pub fn check(
         route,
         findings,
         accounts,
-        transfers,
+        transfers: Transfer::chain(transfers),
     })
 }
 

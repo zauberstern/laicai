@@ -672,8 +672,8 @@ impl House {
         let mut again = self.reservation(id, &order);
         // Counted from the second of the two transfers of this chain.
         again.timeout = w.due.map_or(0, |due| (due - clock - 1).max(1));
-        let chain = vec![self.end(&w, code::CHANGED).linked(), again];
-        House::submit(books, chain)?;
+        let chain = vec![self.end(&w, code::CHANGED), again];
+        House::submit(books, Transfer::chain(chain))?;
         self.leave(&w);
         self.enter(
             Waiting {
@@ -729,11 +729,8 @@ impl House {
         if these.is_empty() {
             return Ok(());
         }
-        let mut chain: Vec<Transfer> = these.iter().map(|w| self.end(w, code).linked()).collect();
-        if let Some(last) = chain.last_mut() {
-            last.flags.linked = false;
-        }
-        House::submit(books, chain)?;
+        let chain = these.iter().map(|w| self.end(w, code)).collect();
+        House::submit(books, Transfer::chain(chain))?;
         for w in these {
             self.leave(w);
             effects.let_go.push(w.order.name);

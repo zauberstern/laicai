@@ -506,13 +506,11 @@ impl Replay {
     ///
     /// If the book refuses. Every chain here is one it has room for, and
     /// going on from a refusal would report money nobody has.
-    fn book_all(&mut self, mut transfers: Vec<Transfer>) {
-        let Some((_, rest)) = transfers.split_last_mut() else {
+    fn book_all(&mut self, transfers: Vec<Transfer>) {
+        if transfers.is_empty() {
             return;
-        };
-        for t in rest {
-            t.flags.linked = true;
         }
+        let transfers = Transfer::chain(transfers);
         let now = self.book.clock() + 1;
         assert!(
             self.submit(Command::CreateTransfers { now, transfers }),

@@ -192,30 +192,41 @@ impl Gateway {
             }
             _ => Vec::new(),
         };
-        let anything = !shapes.is_empty() || !whole || watched.is_some() || !again.is_empty();
-        let completes = anything.then(|| {
-            let mut found = json!({ "shapes": shapes, "all_payments_read": whole });
-            if let Some(watched) = watched {
-                found["watched"] = watched;
-            }
-            if !again.is_empty() {
-                let more = again.len().saturating_sub(LISTED);
-                let listed = again[more..].iter().map(|p| self.row(cell, p));
-                found["paid_before"] = json!({
-                    "says": "the same amount went to the same payee before, or waits to",
-                    "payments": listed.collect::<Vec<_>>(),
-                });
-                if more > 0 {
-                    found["paid_before"]["and_earlier_ones"] = json!(more);
-                }
-            }
-            found
-        });
+        let completes = self.completes(cell, (shapes, whole), watched, &again);
         Found {
             completes,
             unknown_payee,
             unnamed: past.unnamed.iter().filter(|(day, _)| *day >= begin).count(),
         }
+    }
+
+    /// What was found, as the reviewer is shown it, if there is anything.
+    fn completes(
+        &self,
+        cell: CellId,
+        (shapes, whole): (Vec<Value>, bool),
+        watched: Option<Value>,
+        again: &[&Booked],
+    ) -> Option<Value> {
+        if shapes.is_empty() && whole && watched.is_none() && again.is_empty() {
+            return None;
+        }
+        let mut found = json!({ "shapes": shapes, "all_payments_read": whole });
+        if let Some(watched) = watched {
+            found["watched"] = watched;
+        }
+        if !again.is_empty() {
+            let more = again.len().saturating_sub(LISTED);
+            let listed = again[more..].iter().map(|p| self.row(cell, p));
+            found["paid_before"] = json!({
+                "says": "the same amount went to the same payee before, or waits to",
+                "payments": listed.collect::<Vec<_>>(),
+            });
+            if more > 0 {
+                found["paid_before"]["and_earlier_ones"] = json!(more);
+            }
+        }
+        Some(found)
     }
 
     /// The client's calls that wait for a person, as if they were paid. A

@@ -801,7 +801,7 @@ impl Approved {
         let mut transfers: Vec<Transfer> = Vec::new();
         let mut add = |leg: Transfer| {
             let id = leg_id(&mark, booked, transfers.len());
-            transfers.push(Transfer { id, ..leg }.linked());
+            transfers.push(Transfer { id, ..leg });
         };
         let blank = TransferId(0);
         for (at, cancelled) in &part.cleared {
@@ -842,11 +842,10 @@ impl Approved {
             pay(circle.outside(), debtor, side.pays, code::CASH);
             pay(creditor, circle.outside(), side.is_paid, code::CASH);
         }
-        if let Some(last) = transfers.last_mut() {
-            last.flags.linked = false;
-        }
-        let now = now.max(book.clock());
-        Ok(Command::CreateTransfers { now, transfers })
+        Ok(Command::CreateTransfers {
+            now: now.max(book.clock()),
+            transfers: Transfer::chain(transfers),
+        })
     }
 }
 

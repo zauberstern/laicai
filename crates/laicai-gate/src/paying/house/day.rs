@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use laicai_book::{Book, DurableBook, Ledger, Storage, code as account};
+use laicai_book::{Book, DurableBook, Ledger, Storage, Transfer, code as account};
 
 use super::fault::{Broken, Failed, Refusal};
 use super::record::{own_id, said};
@@ -88,12 +88,9 @@ impl House {
         effects: &mut Effects,
     ) -> Result<(), Failed> {
         let id = own_id(books.book().clock(), 0);
-        let mut chain = vec![self.noted(id, place, code, amount, about).linked()];
-        chain.extend(these.iter().map(|w| self.end(w, why).linked()));
-        if let Some(last) = chain.last_mut() {
-            last.flags.linked = false;
-        }
-        House::submit(books, chain)?;
+        let mut chain = vec![self.noted(id, place, code, amount, about)];
+        chain.extend(these.iter().map(|w| self.end(w, why)));
+        House::submit(books, Transfer::chain(chain))?;
         for w in these {
             self.leave(w);
             effects.let_go.push(w.order.name);

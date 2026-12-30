@@ -201,11 +201,9 @@ fn sealed(legs: &[Transfer]) -> Digest {
 }
 
 fn resolve(legs: &[Transfer], now: u64, post: bool) -> Command {
-    let last = legs.len().saturating_sub(1);
     let transfers = legs
         .iter()
-        .enumerate()
-        .map(|(i, leg)| {
+        .map(|leg| {
             // The resolving transfer names the same accounts and ledger as
             // the reservation; the book checks that they match.
             let mut t = Transfer::new(
@@ -221,9 +219,11 @@ fn resolve(legs: &[Transfer], now: u64, post: bool) -> Command {
             t.pending_id = Some(leg.id);
             t.flags.post_pending = post;
             t.flags.void_pending = !post;
-            t.flags.linked = i < last;
             t
         })
         .collect();
-    Command::CreateTransfers { now, transfers }
+    Command::CreateTransfers {
+        now,
+        transfers: Transfer::chain(transfers),
+    }
 }

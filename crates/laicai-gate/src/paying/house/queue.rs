@@ -291,7 +291,7 @@ impl House {
         let mut chain: Vec<Transfer> = Vec::with_capacity(these.len() * 2);
         let mut add = |t: Transfer| {
             let id = own_id(clock, chain.len());
-            chain.push(Transfer { id, ..t }.linked());
+            chain.push(Transfer { id, ..t });
         };
         let mut sides: BTreeMap<Place, [u128; 2]> = BTreeMap::new();
         for w in these {
@@ -319,10 +319,7 @@ impl House {
             set(money, of(code::PAYS), less, code::DIFFERENCE);
             set(of(code::IS_PAID), money, more, code::DIFFERENCE);
         }
-        if let Some(last) = chain.last_mut() {
-            last.flags.linked = false;
-        }
-        chain
+        Transfer::chain(chain)
     }
 
     /// The question of what can settle, for these queues and all they can

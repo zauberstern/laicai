@@ -145,7 +145,7 @@ impl Market {
         }
         // Linked: a market in which some were paid in and some were not is
         // not one anybody asked for.
-        let transfers = chain.linked();
+        let transfers = Transfer::chain(chain.transfers);
         [
             Command::CreateAccounts { now, accounts },
             Command::CreateTransfers {
@@ -691,7 +691,7 @@ impl Venue {
             chain.reserve(again, market, order, plan.rests);
             held.push((order.number, Some(again)));
         }
-        (chain.linked(), held)
+        (Transfer::chain(chain.transfers), held)
     }
 
     /// The chain that is `order` doing what `plan` says, and what it does to
@@ -722,7 +722,7 @@ impl Venue {
             } else {
                 held.push((order.number, Some(key)));
             }
-            return (chain.linked(), held);
+            return (Transfer::chain(chain.transfers), held);
         }
 
         // Each waiting order gives what it trades into its escrow, keeps
@@ -762,7 +762,7 @@ impl Venue {
             chain.reserve(again, market, order, plan.rests);
             held.push((order.number, Some(again)));
         }
-        (chain.linked(), held)
+        (Transfer::chain(chain.transfers), held)
     }
 }
 
@@ -955,15 +955,5 @@ impl Chain {
             code,
             ..Transfer::new(id, from, to, amount, ledger, self.effective)
         });
-    }
-
-    /// The transfers, each but the last linked to the one after.
-    fn linked(mut self) -> Vec<Transfer> {
-        if let Some((_, rest)) = self.transfers.split_last_mut() {
-            for t in rest {
-                t.flags.linked = true;
-            }
-        }
-        self.transfers
     }
 }

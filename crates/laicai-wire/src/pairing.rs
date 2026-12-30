@@ -170,39 +170,17 @@ pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconci
         });
     }
 
-    // One of theirs that is several of ours, and the other way round.
-    // It is sure if it is the only answer also when every guess is undone,
-    // and no line like it was paired by one.
-    let mut several = Vec::new();
-    let mut all = sums(statement, &theirs, book, &ours, (days, PARTS));
-    let undone = sums(statement, &theirs, book, &ours_maybe, (days, usize::MAX));
-    let guessed = like_a_guess(statement, &theirs, &theirs_maybe);
-    for (one, parts, spread) in all.drain(..) {
-        let sure = !guessed.contains(&money(&statement[one]))
-            && undone.contains(&(one, parts.clone(), spread));
-        several.push((vec![one], parts, spread, sure));
-    }
-    let all = sums(book, &ours, statement, &theirs, (days, PARTS));
-    let undone = sums(book, &ours, statement, &theirs_maybe, (days, usize::MAX));
-    let guessed = like_a_guess(book, &ours, &ours_maybe);
-    for (one, parts, spread) in all {
-        let sure =
-            !guessed.contains(&money(&book[one])) && undone.contains(&(one, parts.clone(), spread));
-        several.push((parts, vec![one], spread, sure));
-    }
-    // A line that two answers claim belongs to neither.
-    let (mut in_theirs, mut in_ours) = (BTreeMap::new(), BTreeMap::new());
-    for (a, b, ..) in &several {
-        for l in a {
-            *in_theirs.entry(*l).or_insert(0) += 1;
-        }
-        for l in b {
-            *in_ours.entry(*l).or_insert(0) += 1;
-        }
-    }
-    several.retain(|(a, b, ..)| {
-        a.iter().all(|l| in_theirs[l] == 1) && b.iter().all(|l| in_ours[l] == 1)
-    });
+    let theirs_too = Side {
+        lines: statement,
+        free: &theirs,
+        guessed: &theirs_maybe,
+    };
+    let ours_too = Side {
+        lines: book,
+        free: &ours,
+        guessed: &ours_maybe,
+    };
+    let several = several(&theirs_too, &ours_too, days);
     for (a, b, days, sure) in several {
         for l in &a {
             theirs[*l] = false;
@@ -221,6 +199,69 @@ pub fn reconcile(statement: &[Line], book: &[Line], days: u32) -> Result<Reconci
     let left = |free: &[bool]| (0..free.len()).filter(|i| free[*i]).collect();
     (found.statement_alone, found.book_alone) = (left(&theirs), left(&ours));
     Ok(found)
+}
+
+/// The lines of one side, those that are in no pair, and those that are in
+/// none or in one by a guess.
+struct Side<'a> {
+    lines: &'a [Line],
+    free: &'a [bool],
+    guessed: &'a [bool],
+}
+
+impl Side<'_> {
+    /// Each free line that is several of the other side's, those, the most
+    /// days between, and whether it is sure: it is the only answer also when
+    /// every guess is undone, and no line like it was paired by one.
+    fn made_of(&self, parts: &Side<'_>, days: u32) -> Vec<(usize, Vec<usize>, u32, bool)> {
+        let all = sums(
+            self.lines,
+            self.free,
+            parts.lines,
+            parts.free,
+            (days, PARTS),
+        );
+        let undone = (days, usize::MAX);
+        let undone = sums(self.lines, self.free, parts.lines, parts.guessed, undone);
+        let guessed = like_a_guess(self.lines, self.free, self.guessed);
+        let sure = |found: &(usize, Vec<usize>, u32)| {
+            !guessed.contains(&money(&self.lines[found.0])) && undone.contains(found)
+        };
+        all.into_iter()
+            .map(|found| {
+                let sure = sure(&found);
+                (found.0, found.1, found.2, sure)
+            })
+            .collect()
+    }
+}
+
+/// One line of theirs that is several of ours, and the other way round:
+/// their lines, ours, the days between and whether it is sure. A line that
+/// two answers claim belongs to neither.
+fn several(
+    theirs: &Side<'_>,
+    ours: &Side<'_>,
+    days: u32,
+) -> Vec<(Vec<usize>, Vec<usize>, u32, bool)> {
+    let one = theirs.made_of(ours, days).into_iter();
+    let one = one.map(|(one, parts, spread, sure)| (vec![one], parts, spread, sure));
+    let other = ours.made_of(theirs, days).into_iter();
+    let other = other.map(|(one, parts, spread, sure)| (parts, vec![one], spread, sure));
+    let mut several: Vec<_> = one.chain(other).collect();
+    let (mut in_theirs, mut in_ours) = (BTreeMap::new(), BTreeMap::new());
+    for (a, b, ..) in &several {
+        for l in a {
+            *in_theirs.entry(*l).or_insert(0) += 1;
+        }
+        for l in b {
+            *in_ours.entry(*l).or_insert(0) += 1;
+        }
+    }
+    several.retain(|(a, b, ..)| {
+        a.iter().all(|l| in_theirs[l] == 1) && b.iter().all(|l| in_ours[l] == 1)
+    });
+    several
 }
 
 /// What two lines have to have in common to be the same.

@@ -425,12 +425,8 @@ impl Desk {
     ///
     /// If the book refuses. Every chain here is one the book has room for,
     /// and going on from a refusal would report money nobody has.
-    fn book_all(&mut self, mut transfers: Vec<Transfer>) {
-        if let Some((_, rest)) = transfers.split_last_mut() {
-            for t in rest {
-                t.flags.linked = true;
-            }
-        }
+    fn book_all(&mut self, transfers: Vec<Transfer>) {
+        let transfers = Transfer::chain(transfers);
         let now = self.book.clock() + 1;
         let reply = self
             .book

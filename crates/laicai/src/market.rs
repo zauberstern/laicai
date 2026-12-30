@@ -64,11 +64,42 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
     if writers == 0 {
         return Err("--writers wants a number from 1".into());
     }
-    let date = args.day("--date")?;
-
     // Every file is read before any journal is touched.
+    let floors = read_floors(&venues, args)?;
+    let mut desks = Vec::with_capacity(floors.len());
+    for ((floor, date), journal) in floors.into_iter().zip(journals) {
+        let (books, market) = open(&floor, journal)?;
+        desks.push(Desk {
+            floor,
+            journal,
+            books,
+            market,
+            date,
+            stopped: None,
+            unsure: 0,
+        });
+    }
+
+    let orders: Box<dyn io::Read> = match args.flag("--orders") {
+        Some(path) => Box::new(File::open(path).map_err(|e| format!("{path}: {e}"))?),
+        None => Box::new(io::stdin().lock()),
+    };
+    let mut out = io::stdout().lock();
+    trade(&mut desks, orders, writers, &mut out)?;
+    if args.given("--book") {
+        for desk in &desks {
+            let shown = show(&desk.floor, &desk.market, desk.books.book());
+            writeln!(out, "{shown}").map_err(|e| format!("writing answers: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// The venues of these files, each with the day its trades are booked on.
+fn read_floors(venues: &[&str], args: &Args) -> Result<Vec<(Floor, u32)>, String> {
+    let date = args.day("--date")?;
     let mut floors: Vec<(Floor, u32)> = Vec::with_capacity(venues.len());
-    for venue in &venues {
+    for venue in venues {
         let text = read_text(venue)?;
         let floor = Floor::parse(&text).map_err(|e| format!("{venue}: {e}"))?;
         let date = date.unwrap_or(floor.opened);
@@ -91,32 +122,23 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
         try_opening(&floor).map_err(|e| format!("{venue}: {e}"))?;
         floors.push((floor, date));
     }
-    let mut desks = Vec::with_capacity(floors.len());
-    for ((floor, date), journal) in floors.into_iter().zip(journals) {
-        let (books, market) = open(&floor, journal)?;
-        desks.push(Desk {
-            floor,
-            journal,
-            books,
-            market,
-            date,
-            stopped: None,
-            unsure: 0,
-        });
-    }
+    Ok(floors)
+}
 
-    let orders: Box<dyn io::Read> = match args.flag("--orders") {
-        Some(path) => Box::new(File::open(path).map_err(|e| format!("{path}: {e}"))?),
-        None => Box::new(io::stdin().lock()),
-    };
+/// Answers every order there is, round by round.
+fn trade(
+    desks: &mut [Desk<'_>],
+    orders: Box<dyn io::Read + '_>,
+    writers: usize,
+    out: &mut impl Write,
+) -> Result<(), String> {
     let mut orders = BufReader::with_capacity(1 << 17, orders);
-    let mut out = io::stdout().lock();
     let mut at = 0;
     loop {
-        let (asks, end) = waiting(&mut orders, AT_ONCE, &mut at, &desks);
+        let (asks, end) = waiting(&mut orders, AT_ONCE, &mut at, desks);
         let (lines, asks): (Vec<usize>, Vec<Asked>) = asks.into_iter().unzip();
         let of = |(desk, _): &Asked| *desk;
-        let answers = floor::round_then(&mut desks, &asks, writers, of, answer, settle);
+        let answers = floor::round_then(desks, &asks, writers, of, answer, settle);
         // When a journal fails the run ends, but not before every line of
         // the round has its line: other desks did what theirs asked.
         let mut failed = None;
@@ -134,17 +156,9 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
         if let Some(end) = end {
             // Lines before a bad one have happened and are in the journal.
             // Their keys are taken, so the file can be mended and run again.
-            end?;
-            break;
+            return end;
         }
     }
-    if args.given("--book") {
-        for desk in &desks {
-            let shown = show(&desk.floor, &desk.market, desk.books.book());
-            writeln!(out, "{shown}").map_err(|e| format!("writing answers: {e}"))?;
-        }
-    }
-    Ok(())
 }
 
 /// The most orders taken in one round. All are on the disk before any is
