@@ -87,7 +87,7 @@ waiting orders must be the same. Nine defects were planted. Seven were caught,
 and two tests were written for the others: a key from an earlier round, and
 totals too large to count. Two reviewers who had not seen the work then read
 it, and one ran 1.2 million more orders through both without a difference. They
-found eight defects at the edges, most of them where somebody else writes to
+found eight defects at the edges, four of them where somebody else writes to
 the market's book. Each has a test now.
 
 ## What would change our minds
