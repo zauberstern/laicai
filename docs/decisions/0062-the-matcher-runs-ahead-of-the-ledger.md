@@ -75,7 +75,7 @@ the speed of `exchange-core`'s fastest set-up on futures, where it had 0.56.
 - A trader whose money is all in orders is asked after at home, and then that
   market goes no faster than on one thread.
 - `laicai market` does not use the second thread. It waits for the disk every
-  1,024 orders and reads and writes JSON, about 8 microseconds an order, so
+  256 commands and reads and writes JSON, about 8 microseconds an order, so
   there would be little to gain; we have not measured it. It is for whoever has
   the market in a program.
 

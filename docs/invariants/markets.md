@@ -153,8 +153,10 @@ the failed one's say they were not. Two venues for one instrument are not
 opened together. In a program one instrument may have two threads, one that matches
 and one that books, and leaves the same. Only what the ledger is certain to
 take goes ahead of it, and nothing does once anybody but the market has
-written to its book. If the ledger refuses what was certain, the round ends in
-a panic, so the caller is to answer nobody before the round is over.
+written to its book in that round. If the ledger refuses what was certain, the
+round ends in a panic, so the caller is to answer nobody before the round is
+over. That happens if orders were taken out of the book behind the market's
+back before the round; `Venue::check` finds that.
 
 <details><summary>20 tests</summary>
 

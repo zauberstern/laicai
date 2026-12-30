@@ -101,10 +101,14 @@ impl<B> std::fmt::Debug for Tandem<'_, B> {
 /// all of it is booked. `coming` names the orders `work` will place, each by
 /// its trader and key.
 ///
+/// The orders waiting in `work`'s market must be the ones in `books`, as
+/// [`Venue::check`](crate::Venue::check) tells.
+///
 /// # Panics
 ///
 /// If `work` does, or if the ledger refuses what was certain. An order that
-/// `coming` left out, with a key used before, does that.
+/// `coming` left out, with a key used before, does that, and so does a market
+/// that is not the one in `books`.
 pub fn in_tandem<B, T>(
     books: &mut B,
     market: &Market,
