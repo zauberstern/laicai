@@ -20,6 +20,10 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
+use laicai_flow::Tool;
+
+use crate::args::Args;
+
 /// The most requests a second that can be asked for.
 const FASTEST: u64 = 1_000_000;
 
@@ -31,14 +35,16 @@ struct Seen {
     failed: u64,
 }
 
-pub(crate) fn run(
-    target: &str,
-    token: &str,
-    connections: u64,
-    seconds: u64,
-    tool: &str,
-    per_second: Option<u64>,
-) -> Result<(), String> {
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let tool = args.flag("--tool").unwrap_or("nav");
+    if Tool::from_name(tool).is_none() {
+        return Err(format!("no tool named `{tool}`"));
+    }
+    let target = args.flag("--target").ok_or("--target is required")?;
+    let token = args.flag("--token").ok_or("--token is required")?;
+    let connections = args.number_or("--connections", 8)?.max(1);
+    let seconds = args.number_or("--seconds", 5)?.max(1);
+    let per_second = args.number("--per-second")?.map(|rate: u64| rate.max(1));
     if per_second.is_some_and(|rate| rate > FASTEST) {
         return Err(format!("--per-second is no more than {FASTEST}"));
     }

@@ -26,16 +26,24 @@ use laicai_seal::archive;
 use laicai_wire::gateway::last_position;
 
 use crate::agree::claimed;
+use crate::args::{Args, read_bytes};
 
 /// How much of `source` is good, and a line about what it holds.
 type Checked = Result<(usize, String), String>;
 
-pub(crate) fn run(
-    journal: Option<&str>,
-    log: Option<(&str, VerifyingKey)>,
-    to: &str,
-    every: Option<u64>,
-) -> Result<(), String> {
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let to = args
+        .flag("--to")
+        .ok_or("--to names the directory the copy is kept in")?;
+    let journal = args.flag("--journal");
+    let log = args
+        .flag("--archive")
+        .map(|path| args.notary().map(|key| (path, key)))
+        .transpose()?;
+    if journal.is_none() && log.is_none() {
+        return Err("follow what? give --journal, --archive, or both".into());
+    }
+    let every = args.number("--every")?;
     std::fs::create_dir_all(to).map_err(|e| format!("{to}: {e}"))?;
     let _claimed = claimed(Path::new(to))?;
     loop {
@@ -61,7 +69,7 @@ pub(crate) fn run(
 
 /// Appends to `copy` whatever `from` has gained and `check` vouches for.
 fn bring_up(from: &str, copy: &Path, check: impl FnOnce(&[u8]) -> Checked) -> Result<(), String> {
-    let source = std::fs::read(from).map_err(|e| format!("{from}: {e}"))?;
+    let source = read_bytes(from)?;
     // A server that was started on the copy has it from then on.
     let failed = |e| format!("{}: {e}", copy.display());
     let ours = match File::open(copy) {

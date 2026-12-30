@@ -15,9 +15,11 @@ use laicai_wire::fields::{Fields, Read, day, json as read_json};
 use laicai_wire::fund::{Bill, Comes, DAYS, Move, No, Question, Way, plan};
 use serde_json::{Value, json};
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let path = args.first().ok_or("which file?")?;
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+use crate::args::{Args, read_text};
+
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let path = args.word("which file?")?;
+    let text = read_text(path)?;
     let asked = Asked::read(&text).map_err(|e| format!("{path}: {e}"))?;
     let rows = asked.answer().map_err(|e| format!("{path}: {e}"))?;
     let mut out = BufWriter::new(io::stdout().lock());

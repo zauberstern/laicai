@@ -52,6 +52,8 @@ use laicai_core::Digest;
 use laicai_core::digest::Domain;
 use laicai_wire::quorum::{self, Agreement, FIRST, Held, Member, Members, Progress};
 
+use crate::args::Args;
+
 /// What a replica says first, before its lengths.
 const HELLO: &[u8; 12] = b"laicai-rep-4";
 /// All a replica says first: the word, then what it holds and what it
@@ -796,8 +798,11 @@ fn settle(to: &Path, held: Held) -> Result<(), String> {
 /// `laicai replica`: holds copies of a server's journal and log in `to`,
 /// and takes what the server at the other end of `listen` sends. With
 /// no address, says what the copies hold, changes nothing, and ends.
-pub(crate) fn replica(listen: Option<&str>, to: &str) -> Result<(), String> {
-    let Some(listen) = listen else {
+pub(crate) fn replica(args: &Args) -> Result<(), String> {
+    let to = args
+        .flag("--to")
+        .ok_or("replica of what? give --to <directory>")?;
+    let Some(listen) = args.flag("--listen") else {
         std::fs::metadata(to).map_err(|e| format!("{to}: {e}"))?;
         let (held, _) = look(Path::new(to))?;
         println!(

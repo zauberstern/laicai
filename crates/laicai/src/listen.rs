@@ -901,7 +901,7 @@ impl Shown<'_> {
             return Ok(Arc::clone(who));
         }
         let caller = Caller { token, cell };
-        let who = Arc::new(door.admit(caller, side, crate::now())?);
+        let who = Arc::new(door.admit(caller, side, crate::args::now())?);
         self.room.proved(self.number, who.holder());
         self.holder = Some(who.holder());
         if !caller.by_company() {
@@ -1251,7 +1251,7 @@ mod tests {
     use laicai_wire::Keys;
 
     use super::*;
-    use crate::{DEMO_ISSUER, DEMO_NOTARY, DEMO_PSEUDONYMS};
+    use crate::args::{DEMO_ISSUER, DEMO_NOTARY, DEMO_PSEUDONYMS};
 
     #[test]
     fn a_full_room_shows_out_the_largest_crowd_and_nobody_at_work() {

@@ -14,7 +14,7 @@ use laicai_core::Digest;
 use laicai_flow::{Grant, Revoked, capability};
 use laicai_wire::Standing;
 
-use crate::flag;
+use crate::args::Args;
 use crate::watched::Watched;
 
 /// The list as the server holds it.
@@ -42,9 +42,11 @@ impl List {
 }
 
 /// `laicai revoke`: adds one line to the list, creating it if need be.
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let path = flag(args, "--revoked").ok_or("--revoked names the list to add to")?;
-    let entry = match (flag(args, "--token"), flag(args, "--holder")) {
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let path = args
+        .flag("--revoked")
+        .ok_or("--revoked names the list to add to")?;
+    let entry = match (args.flag("--token"), args.flag("--holder")) {
         (Some(token), None) => {
             let id = Digest::from_hex(token)
                 .or_else(|| capability::id_of(token))

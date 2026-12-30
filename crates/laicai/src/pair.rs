@@ -12,18 +12,21 @@ use laicai_wire::fields::day;
 use laicai_wire::pairing::{Line, reconcile};
 use serde_json::{Value, json};
 
-use crate::{feed, flag, number};
+use crate::args::Args;
+use crate::feed;
 
 /// The first line of either file. The text comes last and may have commas.
 const COLUMNS: &str = "date,currency,amount,text";
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
+pub(crate) fn run(args: &Args) -> Result<(), String> {
     let read = |name: &str| {
-        let path = flag(args, name).ok_or_else(|| format!("give {name} <file>"))?;
+        let path = args
+            .flag(name)
+            .ok_or_else(|| format!("give {name} <file>"))?;
         lines(path).map_err(|e| format!("{path}: {e}"))
     };
     let (statement, book) = (read("--statement")?, read("--book")?);
-    let days = number(args, "--days", 5)?;
+    let days = args.number_or("--days", 5)?;
     let days = u32::try_from(days).ok().filter(|d| *d <= 366);
     let days = days.ok_or("--days is no more than 366")?;
     let found = reconcile(&statement.1, &book.1, days).map_err(|e| e.to_string())?;

@@ -13,15 +13,15 @@ use laicai_seal::archive;
 use laicai_wire::proxy::{self, Proxy};
 use serde_json::{Value, json};
 
+use crate::args::{Args, DEMO_NOTARY, read_text};
 use crate::child::Child;
-use crate::{DEMO_NOTARY, Disk, LogFile, flag, seed};
+use crate::disk::{Disk, LogFile};
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let split = args.iter().position(|a| a == "--").unwrap_or(args.len());
-    let (args, command) = (&args[..split], args.get(split + 1..).unwrap_or_default());
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let command = &args.beyond[..];
     let mut upstream = Child::start(command, &Arc::new(()))?;
 
-    if args.iter().any(|a| a == "--pin") {
+    if args.given("--pin") {
         let pins: BTreeMap<String, String> = proxy::survey(&mut upstream)
             .map_err(|e| e.to_string())?
             .into_iter()
@@ -32,17 +32,21 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
-    let path = flag(args, "--pins").ok_or("--pins <file> is required (make one with --pin)")?;
+    let path = args
+        .flag("--pins")
+        .ok_or("--pins <file> is required (make one with --pin)")?;
     let pins = read_pins(path)?;
-    let sensitive = flag(args, "--sensitive")
-        .map(|path| std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}")))
+    let sensitive = args
+        .flag("--sensitive")
+        .map(read_text)
         .transpose()?
         .unwrap_or_default();
-    let notary = seed(args, "LAICAI_NOTARY_SEED", DEMO_NOTARY)?;
+    let notary = args.seed("LAICAI_NOTARY_SEED", DEMO_NOTARY)?;
     let mut proxy = Proxy::new(upstream, pins, sensitive.lines().map(str::trim), &notary)
-        .serving(flag(args, "--agent").unwrap_or("agent"));
+        .serving(args.flag("--agent").unwrap_or("agent"));
     let mut disk = Disk {
-        archive: flag(args, "--archive")
+        archive: args
+            .flag("--archive")
             .map(|path| {
                 let log = LogFile::open(path)?;
                 let refused = |e| format!("{path}: not a log this notary can continue: {e}");
@@ -51,10 +55,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 log.carry_on(keep, entries)
             })
             .transpose()?,
-        journal: None,
-        revoked: None,
-        inbox: None,
-        agreeing: None,
+        ..Disk::default()
     };
     eprintln!(
         "laicai: proxying `{}`; notary {}",
@@ -70,7 +71,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 
 /// Reads a pin file: `{ "tools": { "<name>": "<64 hex digits>" } }`.
 fn read_pins(path: &str) -> Result<BTreeMap<String, Digest>, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let text = read_text(path)?;
     let file: Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
     let tools = file["tools"]
         .as_object()

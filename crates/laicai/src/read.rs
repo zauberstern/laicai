@@ -10,7 +10,7 @@ use std::io::Write;
 use laicai_seal::archive::{self, Frame};
 use serde_json::{Value, json};
 
-use crate::{archive_and_notary, flag};
+use crate::args::{Args, read_bytes};
 
 /// Which entries to show; an absent field takes all.
 struct Wanted<'a> {
@@ -34,17 +34,14 @@ impl Wanted<'_> {
     }
 }
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let (path, notary) = archive_and_notary(args)?;
-    let cell = flag(args, "--cell")
-        .map(|c| c.parse().map_err(|_| "--cell wants a number"))
-        .transpose()?;
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let (path, notary) = (args.word("which archive?")?, args.notary()?);
     let wanted = Wanted {
-        agent: flag(args, "--agent"),
-        cell,
-        tool: flag(args, "--tool"),
+        agent: args.flag("--agent"),
+        cell: args.number("--cell")?,
+        tool: args.flag("--tool"),
     };
-    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let bytes = read_bytes(path)?;
     archive::audit(&bytes, &notary).map_err(|e| format!("{path}: {e}"))?;
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
     lines(&bytes, &wanted, |line| {

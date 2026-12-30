@@ -14,19 +14,21 @@ use laicai_wire::payments::Names;
 use laicai_wire::payments::groups::Dealings;
 use serde_json::json;
 
-use crate::{feed, flag, number};
+use crate::args::Args;
+use crate::feed;
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
+pub(crate) fn run(args: &Args) -> Result<(), String> {
     let small = |name, default| {
-        let given = number(args, name, default)?;
-        let given = u32::try_from(given).ok().filter(|n| *n > 0);
-        given.ok_or_else(|| format!("{name} wants a number from 1"))
+        let given = args.number_or(name, default)?;
+        (given > 0)
+            .then_some(given)
+            .ok_or_else(|| format!("{name} wants a number from 1"))
     };
     let (least, apart) = (small("--least", 3)?, small("--apart", 3)?);
     let mut names = Names::default();
     let mut pairs = Vec::new();
     let mut accounts = 0;
-    for payment in feed::payments(flag(args, "--payments"), &mut names)? {
+    for payment in feed::payments(args.flag("--payments"), &mut names)? {
         let (_, p) = payment?;
         accounts = accounts.max(p.from + 1).max(p.to + 1);
         pairs.push((p.from, p.to));

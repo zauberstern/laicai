@@ -16,6 +16,7 @@ use laicai_wire::door::{Admitted, Caller, Door as Side};
 use laicai_wire::hub::Denied;
 use serde_json::json;
 
+use crate::args::read_text;
 use crate::watched::Watched;
 
 /// The company's login, as the server holds it.
@@ -72,7 +73,7 @@ impl Company {
     /// Reads the rules at `path` and the keys they name, whose own path is
     /// taken from where the rules are.
     pub(crate) fn open(path: &str) -> Result<(Company, Front), String> {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+        let text = read_text(path)?;
         let (trust, keys) = Trust::parse(&text).map_err(|e| format!("{path}: {e}"))?;
         let keys = Path::new(path).with_file_name("").join(keys);
         let keys = keys.to_str().ok_or("the path of the keys is not text")?;

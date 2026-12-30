@@ -25,7 +25,7 @@ use laicai_market::{
 use laicai_wire::fields::{Fields, Read, day, json as read_json};
 use serde_json::{Value, json};
 
-use crate::flag;
+use crate::args::{Args, read_text};
 
 /// A venue file, read.
 struct Floor {
@@ -50,9 +50,9 @@ struct Desk<'a> {
 /// The desk an ask is for, by its place, and the ask.
 type Asked = (usize, Ask);
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let venues = every(args, "--venue");
-    let journals = every(args, "--journal");
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let venues: Vec<&str> = args.every("--venue").collect();
+    let journals: Vec<&str> = args.every("--journal").collect();
     if venues.is_empty() {
         return Err("which venue? give --venue <file>".into());
     }
@@ -66,27 +66,23 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             journals.len()
         ));
     }
-    let writers = match flag(args, "--writers") {
-        Some(text) => (text.parse::<usize>().ok().filter(|n| *n > 0))
-            .ok_or_else(|| format!("--writers wants a whole number from 1, got `{text}`"))?,
-        None => std::thread::available_parallelism().map_or(1, usize::from),
-    };
-    let date = flag(args, "--date")
-        .map(|text| {
-            day(text).ok_or_else(|| format!("--date wants a yyyy-mm-dd date, got `{text}`"))
-        })
-        .transpose()?;
+    let there = || std::thread::available_parallelism().map_or(1, usize::from);
+    let writers = args.number("--writers")?.unwrap_or_else(there);
+    if writers == 0 {
+        return Err("--writers wants a number from 1".into());
+    }
+    let date = args.day("--date")?;
 
     // Every file is read before any journal is touched.
     let mut floors: Vec<(Floor, u32)> = Vec::with_capacity(venues.len());
     for venue in &venues {
-        let text = std::fs::read_to_string(venue).map_err(|e| format!("{venue}: {e}"))?;
+        let text = read_text(venue)?;
         let floor = Floor::parse(&text).map_err(|e| format!("{venue}: {e}"))?;
         let date = date.unwrap_or(floor.opened);
         if date < floor.opened {
             return Err(format!(
                 "{venue}: --date {} is before the venue opened",
-                flag(args, "--date").unwrap_or_default()
+                args.flag("--date").unwrap_or_default()
             ));
         }
         let instrument = floor.market.instrument;
@@ -116,7 +112,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         });
     }
 
-    let orders: Box<dyn io::Read> = match flag(args, "--orders") {
+    let orders: Box<dyn io::Read> = match args.flag("--orders") {
         Some(path) => Box::new(File::open(path).map_err(|e| format!("{path}: {e}"))?),
         None => Box::new(io::stdin().lock()),
     };
@@ -149,19 +145,13 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             break;
         }
     }
-    if args.iter().any(|a| a == "--book") {
+    if args.given("--book") {
         for desk in &desks {
             let shown = show(&desk.floor, &desk.market, desk.books.book());
             writeln!(out, "{shown}").map_err(|e| format!("writing answers: {e}"))?;
         }
     }
     Ok(())
-}
-
-/// The value after each time a flag is given.
-fn every<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
-    let given = args.windows(2).filter(|pair| pair[0] == name);
-    given.map(|pair| pair[1].as_str()).collect()
 }
 
 /// The most orders taken in one round. All are on the disk before any is

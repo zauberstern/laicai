@@ -15,6 +15,7 @@ use laicai_wire::hub::{Call, Servers, Unanswered};
 use laicai_wire::proxy::{self, Upstream};
 use serde_json::{Value, json};
 
+use crate::args::read_text;
 use crate::child::Child;
 use crate::listen::{HOUSE, Job};
 use crate::queue::Queue;
@@ -31,7 +32,7 @@ const FIRST: Duration = Duration::from_secs(10);
 
 /// Reads the operator's file.
 pub(crate) fn read(path: &str) -> Result<(Servers, BTreeMap<String, Vec<String>>), String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let text = read_text(path)?;
     Servers::parse(&text).map_err(|e| format!("{path}: {e}"))
 }
 

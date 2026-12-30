@@ -22,13 +22,14 @@ use laicai_wire::payments::Names;
 use laicai_wire::payments::pattern::{LONGEST, Paid, Pattern, Step, Unfit, Watch};
 use serde_json::{Value, json};
 
+use crate::args::read_text;
 use crate::feed;
 use laicai_wire::fields::{Fields, Read, json as read_json};
 
 /// Prints for every payment which patterns it completes, how often, and
 /// the lines of the latest.
 pub(crate) fn run(path: &str, payments: Option<&str>, steps: usize) -> Result<(), String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let text = read_text(path)?;
     let patterns = patterns(&text).map_err(|e| format!("{path}: {e}"))?;
     let mut watches: Vec<(String, Watch)> = patterns
         .into_iter()
