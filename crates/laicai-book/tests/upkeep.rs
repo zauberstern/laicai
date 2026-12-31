@@ -256,3 +256,30 @@ fn accounts_that_keep_changing_do_not_pile_up_on_disk() {
     }
     assert!(book.account_rows() <= 64, "{}", book.account_rows());
 }
+
+#[test]
+fn no_stretch_ends_before_the_journal_is_known_to_hold_it() {
+    let disk = MemDisk::default();
+    let mut book = open(&disk, SMALL);
+    book.execute(&accounts(2)).unwrap();
+    for n in 1..40 {
+        send(&mut book, vec![t(n, 1, 2)]);
+        book.settle_meanwhile().unwrap();
+        book.publish().unwrap();
+        assert_eq!(book.ends_next(), n >= 4);
+    }
+    let runs = |disk: &MemDisk| {
+        let files = disk.files().files.clone();
+        files.keys().filter(|name| name.starts_with("run-")).count()
+    };
+    assert_eq!(runs(&disk), 0);
+    keep(&mut book);
+    assert!(!book.ends_next());
+    // What has begun is finished without a mark.
+    for n in 40..44 {
+        send(&mut book, vec![t(n, 1, 2)]);
+        book.settle_meanwhile().unwrap();
+        book.publish().unwrap();
+    }
+    assert!(runs(&disk) > 0 && book.published().is_some());
+}

@@ -62,15 +62,19 @@ sides alike and leaves both accounts within their constraints, and an
 open reservation can always be released. Rounding goes the way its name
 says for every quotient and remainder. Checked by Kani on the code that
 runs. A split between two or three parts gives each leftover unit to the
-largest remainder. What is assumed and what is left out is in
-[decision 0018](../decisions/0018-proofs-are-about-the-code-that-runs.md).
+largest remainder. The gate's arithmetic is proven too: a dividend's legs
+are its gross, a sale accounts for every cent, and what the gate finds free
+the book can reserve. What is assumed and what is left out is in decisions
+[0018](../decisions/0018-proofs-are-about-the-code-that-runs.md) and
+[0068](../decisions/0068-what-a-stranger-can-check.md).
 
-<details><summary>5 tests</summary>
+<details><summary>8 tests</summary>
 
 `scripts/prove.sh`: `a_movement_creates_nothing_and_overdraws_nobody`,
 `settling_moves_what_was_settled_and_frees_the_rest`,
 `a_reservation_can_always_be_released`, `rounding_goes_where_it_says`,
-`leftovers_between_three_all_go_out`
+`leftovers_between_three_all_go_out`, `a_dividends_legs_are_its_gross`,
+`a_sale_accounts_for_every_cent`, `what_the_gate_finds_free_the_book_reserves`
 
 </details>
 
@@ -221,12 +225,16 @@ combination),
 </details>
 
 **D4. The server lets no reply go before its record is on disk,**
-however many replies share the sync. An answer that is not signed for and
+however many replies share the sync. The books go on during a sync, so an
+answer may be worked out from what is not stored yet. It leaves after that
+is, and after its own record. If the disk fails the process ends, and nobody has
+heard. An answer that is not signed for and
 stored cannot be read by the code that would send it: that does not compile.
 
-<details><summary>3 tests</summary>
+<details><summary>4 tests</summary>
 
-`laicai`: `no_answer_leaves_before_its_record_is_on_disk_and_waiting_answers_share_a_sync`,
+`laicai`: `answers_are_worked_out_during_a_sync_and_none_leaves_before_its_own`,
+`everything_is_kept_once_in_its_sequence_and_one_flush_at_a_time`,
 `every_answer_given_under_load_is_on_the_record` · `wire`: the examples in
 `reply.rs` · `book`:
 `a_batch_of_commands_is_made_durable_with_one_sync`
@@ -289,7 +297,7 @@ exception: it can be made from the journal, so what an earlier format has
 is not read but built again. The old files stay until the new ones count, and
 if the journal does not read, nothing of them has been touched.
 
-<details><summary>11 tests</summary>
+<details><summary>12 tests</summary>
 
 `book`: `a_journal_from_the_first_release_opens_to_the_same_book`,
 `all_formats_of_one_history_are_at_one_position`,
@@ -301,7 +309,8 @@ if the journal does not read, nothing of them has been touched.
 `a_journal_of_an_earlier_release_is_carried_on_in_todays_format` · `seal`:
 `an_archive_from_the_first_release_still_audits`,
 `todays_writer_still_writes_the_second_formats_bytes`,
-`a_log_begun_in_the_first_format_goes_on_in_the_second`
+`a_log_begun_in_the_first_format_goes_on_in_the_second` ·
+`laicai`: `what_the_version_before_left_on_disk_is_gone_on_with`
 
 </details>
 
@@ -440,9 +449,10 @@ checkpoint's, so a damaged one is an error and never an answer. What a
 restart reads to have the accounts is in proportion to the accounts, and
 not to how often they changed.
 
-<details><summary>11 tests</summary>
+<details><summary>13 tests</summary>
 
 `book`: `it_answers_as_the_book_in_memory_does`,
+`every_batch_waits_for_its_share_of_a_run`,
 `every_field_of_a_transfer_comes_back`,
 `a_crash_at_any_step_leaves_the_same_book`,
 `no_flipped_bit_is_answered_from`,
@@ -451,7 +461,8 @@ not to how often they changed.
 `plain_rows_come_back`, `threaded_rows_come_back`,
 `no_bytes_are_too_strange_to_look_at`,
 `history_being_cleared_when_the_machine_dies_still_opens` · `laicai`:
-`a_running_server_moves_its_history_to_the_disk` · `sim`
+`a_running_server_moves_its_history_to_the_disk`,
+`the_books_move_their_history_to_the_disk_between_two_flushes` · `sim`
 
 </details>
 
@@ -465,9 +476,10 @@ not read at a restart, so damage there does not stop one;
 `laicai check-journal` reads all of it. The first start after an upgrade
 that changes the format of history does read it, and stops at such damage.
 
-<details><summary>10 tests</summary>
+<details><summary>11 tests</summary>
 
 `book`: `a_checkpoint_counts_from_when_it_is_published`,
+`no_stretch_ends_before_the_journal_is_known_to_hold_it`,
 `zeros_where_the_journal_was_are_not_where_a_checkpoint_left_it` · `sim`:
 `what_the_log_named_before_a_journal_was_adopted_no_longer_counts`,
 `a_restart_begins_at_the_last_checkpoint_the_log_names`,
@@ -481,8 +493,9 @@ that changes the format of history does read it, and stops at such damage.
 </details>
 
 **D12. With `--replicas`, nothing is answered that too few machines
-hold.** A flush is on the server's disk, then sent to the machines named;
-the answer leaves when those that hold it are enough by `--agree`: more
+hold.** A flush goes to the machines named while the server's own disk
+is at it, and counts there only once the server's disk has it. The
+answer leaves when those that hold it are enough by `--agree`: more
 than half of all, more than half of the server's own group, or all. One
 machine away is not in the way where the rest are enough. Where they are
 not, the server stops and nobody is told. A machine that comes back is
@@ -499,7 +512,7 @@ knocks at a replica takes nobody's place, and a line that broke while
 nothing was sent is mended before the next record needs it. A replica
 reached under two addresses counts once.
 
-<details><summary>20 tests</summary>
+<details><summary>22 tests</summary>
 
 `laicai`: `what_is_answered_is_on_the_other_machines_and_a_server_starts_from_any`,
 `one_machine_away_is_not_in_the_way_and_is_sent_what_it_missed`,
@@ -520,7 +533,9 @@ reached under two addresses counts once.
 `a_machine_that_takes_connections_and_says_nothing_is_not_in_the_way`,
 `a_server_whose_records_the_others_do_not_hold_serves_nobody`,
 `the_settings_are_checked_before_anything_is_served`,
-`a_replica_reached_under_two_addresses_counts_once`
+`a_replica_reached_under_two_addresses_counts_once`,
+`a_flush_goes_out_before_this_disk_has_it_and_counts_only_after`,
+`a_replica_that_is_behind_and_a_flush_too_large_wait_for_the_files`
 
 </details>
 
@@ -621,6 +636,21 @@ the others and a word too many are errors before any file is opened.
 `laicai`: `what_a_command_would_pass_over_is_refused`,
 `the_usage_says_what_is_taken`,
 `what_is_not_understood_is_refused_before_anything_is_done`
+
+</details>
+
+**D18. Whatever many people are told at once, one order of one book explains it.**
+An answer never contradicts one that somebody else already had, two people
+never both decide a proposal, and nothing that was confirmed is gone after the server
+is killed, also when it takes over from a machine that is lost.
+
+<details><summary>5 tests</summary>
+
+`laicai`: `one_book_explains_what_a_crowd_was_told_across_every_death`,
+`it_does_with_settled_transfers_in_files_of_their_own`,
+`it_does_when_each_death_takes_the_machine_with_it`,
+`a_server_that_forgets_is_found_out`,
+`the_search_takes_what_can_be_and_nothing_else` · `scripts/crowd_gates.py`
 
 </details>
 

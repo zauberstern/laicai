@@ -1,6 +1,8 @@
 # 0019: A new question touches one path
 
-Status: accepted (2026-12-23)
+Status: accepted (2026-12-23). Since
+[0072](0072-the-freshness-map-is-hashed-once-for-each-head.md) the path is
+hashed when a head is signed.
 
 Every signed head commits to a map from question to latest answer. The
 map was a Merkle tree over the sorted list of its entries, rebuilt when a

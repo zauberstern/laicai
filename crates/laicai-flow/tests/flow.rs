@@ -3,7 +3,8 @@
 use laicai_core::CellId;
 use laicai_flow::capability::{self, CapabilityError};
 use laicai_flow::{
-    Action, Actor, Circumstances, Grant, Issuer, Policy, Revoked, Tool, Vault, VaultError,
+    Action, Actor, Circumstances, Grant, Influence, Issuer, Policy, Revoked, Tool, Vault,
+    VaultError,
 };
 
 const ADLER: CellId = CellId(1);
@@ -79,7 +80,7 @@ fn untrusted_inputs_need_a_reviewer_before_posting() {
     let p = Policy::shipped();
     let steered = Circumstances {
         proposer: Some(agent(ADLER)),
-        steered_by_untrusted: true,
+        shaped_by: [Influence::Unnamed].into(),
         reviewed: false,
     };
     let v = p.decide(&adviser("ben"), Action::PostBooking, ADLER, &steered);
@@ -92,6 +93,48 @@ fn untrusted_inputs_need_a_reviewer_before_posting() {
         p.decide(&adviser("ben"), Action::PostBooking, ADLER, &reviewed)
             .allowed
     );
+}
+
+#[test]
+fn a_policy_can_name_the_vendor_that_shaped_a_proposal() {
+    let rules = r#"permit (principal is Laicai::Human, action, resource);
+        @id("nothing on the word of quotes")
+        forbid (principal, action == Laicai::Action::"post_booking", resource)
+        when { context.servers.contains("quotes") };"#;
+    let p = Policy::with_rules(rules).unwrap();
+    let after = |heard: &[Influence]| {
+        let why = Circumstances {
+            proposer: Some(agent(ADLER)),
+            shaped_by: heard.iter().cloned().collect(),
+            reviewed: true,
+        };
+        p.decide(&adviser("ben"), Action::PostBooking, ADLER, &why)
+    };
+    let server = |name: &str| Influence::Server(name.into());
+    assert!(after(&[]).allowed);
+    assert!(after(&[server("news"), Influence::Text("quotes".into())]).allowed);
+    let denied = after(&[server("news"), server("quotes")]);
+    assert_eq!(denied.because, ["nothing on the word of quotes"]);
+}
+
+#[test]
+fn servers_are_named_before_the_texts_an_agent_chose_to_cite() {
+    let text = Influence::Text("a memo".into());
+    let server = Influence::Server("zebra".into());
+    let by = std::collections::BTreeSet::from([Influence::Unnamed, text.clone(), server.clone()]);
+    assert_eq!(Vec::from_iter(by), [server, text, Influence::Unnamed]);
+}
+
+#[test]
+fn an_influence_is_read_as_it_was_written() {
+    for by in [
+        Influence::Text("document of 2026-06-02 (text:0123)".into()),
+        Influence::Server("prices".into()),
+        Influence::Server(String::new()),
+        Influence::Unnamed,
+    ] {
+        assert_eq!(Influence::read(&by.to_string()), by);
+    }
 }
 
 #[test]
@@ -278,7 +321,7 @@ fn a_deployments_own_policy_cannot_lower_the_floor() {
     assert!(!allowed(&ben, Action::PostBooking, mine, &own));
     let unread = Circumstances {
         proposer: Some(agent.clone()),
-        steered_by_untrusted: true,
+        shaped_by: [Influence::Unnamed].into(),
         reviewed: false,
     };
     assert!(!allowed(&ben, Action::PostBooking, mine, &unread));

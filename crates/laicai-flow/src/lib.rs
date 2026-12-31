@@ -6,10 +6,12 @@
 
 pub mod capability;
 pub mod company;
+pub mod influence;
 pub mod policy;
 pub mod vault;
 
 pub use capability::{CapabilityError, Grant, Issuer, Revoked, Tool};
 pub use company::{Door, KeySet, LoginError, Trust};
+pub use influence::Influence;
 pub use policy::{Action, Actor, Circumstances, Policy, Verdict};
 pub use vault::{Handle, Vault, VaultError};

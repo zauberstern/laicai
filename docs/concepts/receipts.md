@@ -40,3 +40,7 @@ finds every number in it, and asks whether some figure the agent was
 actually served is that number at the precision written. It reads
 `1.234,56` the German way and `1,234.56` the English way, understands
 `Mio.`, `Mrd.`, `bps` and friends, and ignores dates, years and ISINs.
+
+A true figure can still be the wrong one. If the agent was given 2,100.00 for the
+tenth and writes that this was the value on the fifteenth, the answer lists it
+under `for_another_day`, with the day it was given for.

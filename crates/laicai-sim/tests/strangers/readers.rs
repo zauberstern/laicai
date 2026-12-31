@@ -7,10 +7,14 @@ use ed25519_dalek::SigningKey;
 use laicai_book::{Journal, MemStorage, journal};
 use laicai_core::{CellId, Currency, Money, Ppb, Rate, Units, canon};
 use laicai_flow::{Door, KeySet, Policy, Revoked, Trust, capability};
+use laicai_market::gym::Day;
+use laicai_market::gym::measure::{self, measure};
+use laicai_market::gym::rebuild::{self, Guess, rebuild};
 use laicai_seal::{SignedHead, archive, claims};
 use laicai_wire::hub::Servers;
 use laicai_wire::paying::orders::Charter;
 use laicai_wire::payments::Names;
+use laicai_wire::trail::Story;
 use laicai_wire::{bank, filings, http, iban, office, paying, prices};
 
 /// The seed of a key that signed nothing.
@@ -33,12 +37,14 @@ pub(crate) const READERS: &[Reader] = &[
     ("office", |b| text(b, |t| drop(office::load(t)))),
     ("house", house),
     ("statement", statement),
+    ("history", history),
     ("policy", |b| text(b, |t| drop(Policy::parse(t)))),
     ("servers", |b| text(b, |t| drop(Servers::parse(t)))),
     ("pack", |b| text(b, |t| drop(laicai_proof::read(t)))),
     ("prose", prose),
     ("figure", figure),
     ("json", json),
+    ("gym", gym),
 ];
 
 fn text(bytes: &[u8], read: impl Fn(&str)) {
@@ -137,6 +143,28 @@ fn log(bytes: &[u8]) {
     });
 }
 
+fn gym(bytes: &[u8]) {
+    // A recorded day, what one is built from, and orders to measure by.
+    if let Ok(day) = Day::from_bytes(bytes) {
+        assert_eq!(day.to_bytes(), bytes);
+    }
+    let guesses = [Guess::Newest, Guess::Drawn(1)];
+    if let Ok(sources) = rebuild::read(bytes) {
+        for guess in guesses {
+            if let Ok((day, _)) = rebuild(1000, 10, &sources, guess) {
+                assert!(Day::from_bytes(&day.to_bytes()).is_ok());
+            }
+        }
+    }
+    if let Ok(events) = measure::read(bytes) {
+        let found = measure(&events, 2, 10, &guesses);
+        assert!(found.waited <= found.agents && found.agents <= found.rows);
+        for judged in &found.guesses {
+            assert_eq!(judged.traded + judged.missed, found.traded + judged.wrongly);
+        }
+    }
+}
+
 fn payments(bytes: &[u8]) {
     text(bytes, |all| {
         let mut names = Names::default();
@@ -171,6 +199,17 @@ fn statement(bytes: &[u8]) {
     }
 }
 
+fn history(bytes: &[u8]) {
+    if let Ok(said) = serde_json::from_slice(bytes)
+        && let Some(story) = Story::from_json(&said)
+    {
+        let notary = SigningKey::from_bytes(&NOBODY).verifying_key();
+        assert!(story.check(&notary).is_err());
+        // It is written as it was read.
+        assert_eq!(Story::from_json(&story.to_json()), Some(story));
+    }
+}
+
 fn prose(bytes: &[u8]) {
     text(bytes, |said| {
         // Whatever is pointed at is there to be pointed at.
@@ -183,7 +222,12 @@ fn prose(bytes: &[u8]) {
         for amount in claims::amounts(said) {
             assert_ne!(&said[amount.span], "");
         }
-        for (span, _) in claims::dates(said) {
+        // Everything is backed and nothing fits its day.
+        let any = claims::Fact::from(5_i64);
+        for (span, _) in claims::out_of_place(said, &[any], &[], |_, _| false) {
+            assert!(claims::states(&said[span.clone()], any) || !said[span].is_empty());
+        }
+        for (span, _) in claims::letter_dates(said) {
             assert_ne!(&said[span], "");
         }
         for found in iban::found(said).valid {

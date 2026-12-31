@@ -13,6 +13,7 @@ pub(crate) const USAGE: &str = include_str!("usage.txt");
 const APART: &[(&str, &str, &str)] = &[
     ("gym serve", "--step-ms", "--step-acts"),
     ("net", "--cash", "--oldest-first"),
+    ("net", "--cash", "--lend"),
     ("net", "--close-out", "--propose"),
     ("pay", "--plan", "--figures"),
     ("pay", "--plan", "--journal"),
@@ -29,7 +30,10 @@ const APART: &[(&str, &str, &str)] = &[
     ("shapes", "--pattern", "--timed"),
     ("shapes", "--spread-within", "--pattern"),
     ("shapes", "--within", "--pattern"),
+    ("sim", "--seed", "--tape"),
     ("sim", "--seeds", "--seed"),
+    ("sim", "--seeds", "--tape"),
+    ("sim", "--ticks", "--tape"),
     ("token", "--agent", "--reviewer"),
     ("token", "--tools", "--reviewer"),
 ];
@@ -37,11 +41,19 @@ const APART: &[(&str, &str, &str)] = &[
 /// Command, flag, and those of which it needs one beside it.
 const NEEDS: &[(&str, &str, &[&str])] = &[
     ("check-journal", "--notary", &["--archive"]),
+    ("deleverage", "--even", &["--against"]),
     ("follow", "--notary", &["--archive"]),
+    ("gym build", "--seed", &["--cancels"]),
+    ("gym serve", "--impact-fades", &["--impact"]),
     ("leans", "--archive", &["--notary"]),
     ("leans", "--notary", &["--archive"]),
-    ("net", "--cash", &["--propose", "--if-fails"]),
+    (
+        "net",
+        "--cash",
+        &["--propose", "--if-fails", "--cash-helps"],
+    ),
     ("net", "--date", &["--approve"]),
+    ("net", "--lend", &["--cash-helps"]),
     ("net", "--oldest-first", &["--propose"]),
     ("net", "--party", &["--look"]),
     (

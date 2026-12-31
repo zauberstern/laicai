@@ -8,8 +8,10 @@ use laicai_core::{Currency, InstrumentId, IssuerId, Money};
 use laicai_flow::{Actor, Grant, Tool};
 use laicai_lens::Graph;
 use laicai_lens::view::{compute_cell, to_minor};
+use laicai_seal::archive::{self, Frame};
 use laicai_wire::Session;
 use laicai_wire::past::{self, Again, Line, Question};
+use laicai_wire::trail;
 use serde_json::{Value, json};
 
 use super::disk::entries;
@@ -48,6 +50,7 @@ impl Sim {
         match tool {
             "nav" => self.nav = data["nav"].as_str().map(str::to_owned),
             "transactions" => {
+                self.learn_names(&data);
                 for d in data["documents"].as_array().into_iter().flatten() {
                     match d["document"].as_str() {
                         Some(handle) if handle.starts_with("memo:") => {
@@ -72,6 +75,21 @@ impl Sim {
         self.remember(tool, args, data);
     }
 
+    /// How a reviewer will know each memo and document that was `listed`.
+    pub(super) fn learn_names(&mut self, listed: &Value) {
+        let text = |row: &Value, field: &str| row[field].as_str().unwrap_or("?").to_owned();
+        for d in listed["documents"].as_array().into_iter().flatten() {
+            let name = format!("document of {}", text(d, "date"));
+            self.named.insert(text(d, "document"), name);
+        }
+        for t in listed["transactions"].as_array().into_iter().flatten() {
+            let [date, amount, currency, way] =
+                ["date", "amount", "currency", "direction"].map(|field| text(t, field));
+            let name = format!("memo of {date}, {amount} {currency} {way} ");
+            self.named.insert(text(t, "memo"), name);
+        }
+    }
+
     fn remember(&mut self, tool: &str, args: &Value, answer: Value) {
         if self
             .given
@@ -91,6 +109,7 @@ impl Sim {
                 cell: ADLER,
                 tool,
                 arguments: args.clone(),
+                salt: None,
             },
             answer,
             at,
@@ -124,6 +143,7 @@ impl Sim {
                     "{tool}: the answer of tick {tick} does not reproduce"
                 ));
             }
+            self.nothing_is_missing(logged - 1);
             let now = past::statement(self.gateway.books(), ADLER, BOOKED_FOR, at)
                 .expect("the disk is whole");
             let told = |lines: &[Line]| -> Vec<_> {
@@ -136,6 +156,29 @@ impl Sim {
             if told(&statement) != told(&now) {
                 self.violation(format!("the statement of tick {tick} was rewritten"));
             }
+        }
+    }
+
+    /// The history of the question that entry `at` answers has as many
+    /// answers as the log, whatever crashed in between.
+    fn nothing_is_missing(&mut self, at: u64) {
+        let notary = self.gateway.notary();
+        let archive = self.gateway.archive();
+        let of = |frame| match frame {
+            Ok((_, Frame::Entry { key, .. })) => Some(key),
+            _ => None,
+        };
+        let keys: Vec<_> = archive::frames(archive).filter_map(of).collect();
+        let sought = usize::try_from(at).ok().and_then(|at| keys.get(at));
+        let logged = keys.iter().filter(|key| Some(*key) == sought).count();
+        let story = trail::story(archive, &notary, at, 0).and_then(|story| story.check(&notary));
+        match story {
+            Ok(story) if story.told.len() == logged => {}
+            Ok(story) => {
+                let told = story.told.len();
+                self.violation(format!("a history has {told} of {logged} answers"));
+            }
+            Err(e) => self.violation(format!("the history of entry {at}: {e}")),
         }
     }
 
@@ -266,6 +309,22 @@ impl Sim {
                 "breakdown by {by}: parts make {sum}, total says {}",
                 cut["total"]
             ));
+        }
+        // The first screen, by itself or as a step, is made of other calls.
+        let first = if self.rng.chance(50) {
+            self.call("overview", &json!({}))
+        } else {
+            let step =
+                |name: &str, tool: &str| json!({ "name": name, "tool": tool, "arguments": {} });
+            let steps = [step("worth", "nav"), step("first", "overview")];
+            let plan = json!({ "steps": steps, "return": ["first"] });
+            let ran = self.call("run_plan", &plan);
+            ran.map(|ran| ran["results"][0]["data"].clone())
+        };
+        let worth = self.call("nav", &json!({}));
+        if first.is_none() || first.map(|f| f["listed"].clone()) != worth.map(|w| w["nav"].clone())
+        {
+            self.violation("the first screen and nav disagree on what is listed");
         }
         if let Some(whole) = self.call("exposure", &json!({}))
             && whole["total"] != cut["total"]
@@ -418,11 +477,15 @@ impl Sim {
         self.neighbour = self.gateway.switch(copilot);
     }
 
-    /// A human looks at a reservation, perhaps.
-    pub(super) fn answer(&mut self, data: &Value, untrusted: bool) {
+    /// A human looks at a reservation, perhaps. `read` is the untrusted text
+    /// behind it, if there is any.
+    pub(super) fn answer(&mut self, data: &Value, read: Option<&str>) {
         let Some(id) = data["reservation"].as_u64() else {
             return;
         };
+        if let Some(text) = read {
+            self.influence_is_named(id, text);
+        }
         let ben = Actor::Human {
             id: "ben".into(),
             cells: vec![ADLER],
@@ -439,22 +502,40 @@ impl Sim {
             }
             1 => {
                 let approved = self.gateway.decide(id, &ben, false, true);
-                if untrusted && approved.is_ok() {
+                if read.is_some() && approved.is_ok() {
                     self.violation("untrusted input was posted without review");
                 } else if approved.is_ok() {
                     self.out.posted += 1;
+                    self.promise_kept(id);
                 }
             }
             2 => {
                 self.gateway.show(ADLER, "ben");
                 if self.gateway.decide(id, &ben, true, true).is_ok() {
                     self.out.posted += 1;
+                    self.promise_kept(id);
                 }
             }
             3 => {
                 let _ = self.gateway.decide(id, &ben, true, false);
             }
             _ => {} // left to lapse
+        }
+    }
+
+    /// Whoever decides on `id` is told that `text` is behind it, by what the
+    /// list of transactions says of it.
+    fn influence_is_named(&mut self, id: u64, text: &str) {
+        let waiting = self.gateway.waiting(ADLER);
+        let brief = waiting.iter().find(|w| w["reservation"] == id);
+        let by = brief.and_then(|b| b["shaped_by"].as_array());
+        let name = self.named.get(text);
+        let told = name.zip(by).is_some_and(|(name, by)| {
+            by.iter()
+                .any(|by| by.as_str().is_some_and(|by| by.starts_with(name)))
+        });
+        if !told {
+            self.violation("a reviewer was not told whose words shaped a proposal");
         }
     }
 }

@@ -10,8 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
-use std::thread;
 
+use laicai_core::share::cores;
 use laicai_core::{Digest, Domain, InstrumentId, IssuerId, Ppb};
 
 mod flatten;
@@ -149,7 +149,7 @@ impl Graph {
         slots.dedup();
 
         let workers = match workers {
-            0 => thread::available_parallelism().map_or(1, usize::from),
+            0 => cores(),
             n => n,
         };
         let mut funds = Vec::new();

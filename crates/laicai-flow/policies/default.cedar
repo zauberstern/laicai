@@ -18,6 +18,7 @@ permit (
     Laicai::Action::"read_transactions",
     Laicai::Action::"read_performance",
     Laicai::Action::"check_trade",
+    Laicai::Action::"what_if",
     Laicai::Action::"calculate",
     Laicai::Action::"verify_claims"
   ],

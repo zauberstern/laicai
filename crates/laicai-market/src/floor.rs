@@ -12,8 +12,9 @@
 //! should end the round sooner.
 
 use std::cmp::Reverse;
-use std::sync::{Mutex, PoisonError};
-use std::thread;
+
+use crate::threads::sync::{Mutex, PoisonError};
+use crate::threads::thread;
 
 /// How many orders to take in one round when more than that are waiting.
 /// A longer round is faster, up to the whole day, and the first order in it
@@ -225,4 +226,36 @@ where
     }
     // Every ask is in one pile, so none is missing.
     answers.into_iter().flatten().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::threads::in_many_orders;
+
+    #[test]
+    fn whichever_thread_is_free_first_every_desk_works_its_asks_in_sequence() {
+        in_many_orders(400, || {
+            let mut desks = vec![Vec::new(); 5];
+            // Longest first is desk 0; desk 4 has nothing to do.
+            let asks: Vec<usize> = (0..24).map(|n| [0, 1, 0, 2, 0, 1, 3, 2][n % 8]).collect();
+            let numbered: Vec<_> = asks.iter().copied().enumerate().collect();
+            let said = round(
+                &mut desks,
+                &numbered,
+                3,
+                |(_, desk)| *desk,
+                |desk, (n, _)| {
+                    thread::yield_now();
+                    desk.push(*n);
+                    *n * 10
+                },
+            );
+            assert_eq!(said, (0..24).map(|n| n * 10).collect::<Vec<_>>());
+            for (at, desk) in desks.iter().enumerate() {
+                let its = numbered.iter().filter(|(_, to)| *to == at).map(|(n, _)| *n);
+                assert_eq!(*desk, its.collect::<Vec<_>>());
+            }
+        });
+    }
 }

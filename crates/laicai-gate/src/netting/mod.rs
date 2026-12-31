@@ -4,8 +4,8 @@
 //! [`clear`] finds the most that can be cancelled so, and [`verify`] checks
 //! an answer without trusting who found it. [`oldest_first`] chooses among
 //! clearings as large, [`split`] makes several of a long one, [`settle`] pays
-//! the rest with the fewest payments, and [`fails`] says who falls when
-//! somebody does not pay. [`circle`] keeps the debts in a book.
+//! the rest with the fewest payments, [`reach`] says where cash from outside
+//! does the most, and [`fails`] who falls when somebody does not pay. [`circle`] keeps the debts in a book.
 
 mod certificate;
 pub mod circle;
@@ -14,6 +14,7 @@ mod flow;
 mod loops;
 mod oldest;
 mod parts;
+mod reach;
 mod settle;
 
 pub use certificate::{Certificate, Clearing, Fault, Total, verify};
@@ -21,6 +22,7 @@ pub use fails::{Failed, fails, just_enough};
 pub use loops::clear;
 pub use oldest::{OLDEST, oldest_first, verify_oldest};
 pub use parts::{Part, Unsplit, split};
+pub use reach::{lend, reach};
 pub use settle::{EXACT, Payment, Settled, settle};
 
 /// What one party owes another. Parties are numbered from nought.

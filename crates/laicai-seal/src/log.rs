@@ -133,6 +133,11 @@ impl Log {
         self.keys.forget(self.keys.len());
     }
 
+    /// The latest entry for `key`, signed for or not.
+    pub fn latest(&self, key: &Digest) -> Option<u64> {
+        self.fresh.latest(key)
+    }
+
     /// Number of entries.
     pub fn len(&self) -> u64 {
         self.tree.len()

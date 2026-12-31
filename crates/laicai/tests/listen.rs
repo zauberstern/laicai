@@ -810,12 +810,13 @@ fn every_answer_given_under_load_is_on_the_record() {
         "{}",
         String::from_utf8_lossy(&audit.stderr)
     );
-    // Each answer follows its question, and the log also notes how far the journal has got.
+    // Each answer follows its question. The log also notes how far the journal has got,
+    // and where a signature stands in the middle of a flush: one question had two answers.
     let log = std::fs::read(archive).unwrap();
-    let notes = String::from_utf8_lossy(&log)
-        .matches(r#""event":"books""#)
-        .count();
+    let log = String::from_utf8_lossy(&log);
+    let notes = log.matches(r#""event":"books""#).count();
+    let midway = log.matches(r#"{"event":"more"}"#).count();
     assert!(notes > 0);
-    let entries = format!("{} entries", 2 * answered + notes);
+    let entries = format!("{} entries", 2 * answered + notes + midway);
     assert!(said.contains(&entries), "{said}");
 }

@@ -6,31 +6,86 @@ venues.
 
 ## Futures, raced again
 
-In the race [below](#seventy-five-sessions-nobody-had-raced) `exchange-core` 0.6.0
-settled futures 1.8 times as fast as laicai. Since then laicai
-[matches on one thread and books on another](../decisions/0062-the-matcher-runs-ahead-of-the-ledger.md),
-and the ledger waits less for memory. The same ten sessions, 44.1 million
-orders, by the same rules: three rounds in turn, the first thrown away, the
-median, and all added up. Every engine gave the same trades. The table says how many
-times as long `exchange-core` took, with a 95% interval.
+When `exchange-core` 0.6.0 came out, it settled futures 1.8 times as fast as laicai.
+Since then laicai [matches on one thread and books on another](../decisions/0062-the-matcher-runs-ahead-of-the-ledger.md),
+and the ledger waits less for memory. The ten sessions of futures, 44.1 million
+orders, have now been raced three times. laicai's speed as a multiple of
+`exchange-core`'s, with a 95% interval:
 
-| `exchange-core` 0.6.0 | laicai with 16,384 orders in hand | won | before | with 65,536 in hand | won |
+| `exchange-core` 0.6.0 | before | first try after, another machine | **31 December 2026** | won | with 65,536 orders in hand |
 |---|---:|---:|---:|---:|---:|
-| new pipeline, for latency | **0.90** (0.82 to 0.99) | 4 of 10 | 0.56 | 1.06 (0.95 to 1.18) | 7 of 10 |
-| new pipeline, default | 1.25 (1.09 to 1.46) | 9 of 10 | 0.61 | 1.48 (1.26 to 1.77) | 10 of 10 |
-| as it comes | 1.36 (1.26 to 1.50) | 10 of 10 | 0.89 | 1.61 (1.47 to 1.76) | 10 of 10 |
-| for latency | 1.70 (1.45 to 1.96) | 10 of 10 | 1.17 | 2.00 (1.69 to 2.38) | 10 of 10 |
+| new pipeline, for latency | 0.56 | 0.90 | **0.72** (0.67 to 0.79) | 0 of 10 | 0.85 (0.76 to 1.00) |
+| new pipeline, default | 0.61 | 1.25 | **0.92** (0.84 to 1.01) | 4 of 10 | 1.08 (0.93 to 1.30) |
+| for latency | 1.17 | 1.70 | 1.74 (1.59 to 1.92) | 10 of 10 | 2.05 (1.78 to 2.43) |
+| as it comes | 0.89 | 1.36 | 1.26 (1.16 to 1.38) | 10 of 10 | 1.48 (1.29 to 1.78) |
 
-So laicai still loses to the fastest set-up by a tenth when both hold about as
-many orders. With 65,536 it is a tie, and the first order of a round waits longer.
+**laicai still loses on futures: its rival's fastest set-up is 1.4 times as fast.** The race
+in the middle said 1.1, on a day when `exchange-core` ran 13% to 59% slower than
+before. We go by the last, which had all 75 sessions in it.
 
-**What to know.** The machine is shared, and that day `exchange-core` took 13% to
-59% longer than in the first race, whichever way it was set up. So part of the
-change may be the day's. laicai before and after, on one
-machine in turns, is in the [decision](../decisions/0062-the-matcher-runs-ahead-of-the-ledger.md):
-half the time an order. We chose what to improve by looking at three of these ten
-sessions. The other records were not raced again.
-The rows: [`bench/race-market-futures.jsonl`](../bench/race-market-futures.jsonl).
+What we changed is worth more than the two columns show. Our old code, on this
+same machine on the same day, took 1.58 times as long as the new on futures (1.46 to
+1.69), and won none of the ten.
+
+We chose what to improve by looking at three of these ten sessions. The rows of
+the race in the middle: [`bench/race-market-futures.jsonl`](../bench/race-market-futures.jsonl).
+
+## The public benchmark, where laicai comes last
+
+The paper [The World's Fastest Matching Engine](https://arxiv.org/abs/2606.01183)
+keeps its engine to itself and publishes the test: five made-up scenarios of one
+instrument, a C interface for whoever wants to enter, and a hash of the right
+answers. We gave it laicai's order book, unchanged. No money moves in this one.
+
+**The answers are right:** every scenario's hash, the 192 looks into the book
+that its audit takes on the way, and 125 more runs on 25 other seeds.
+
+**The speed is the last of four.** Ten rounds in turn on two cores of a rented
+Xeon at 2.3 GHz, each engine built for that processor; millions of messages a second,
+the middle of ten. The benchmark ranks by the slowest scenario:
+
+| | static | normal | swing 25 | swing 40 | flash crash | slowest |
+|---|---:|---:|---:|---:|---:|---:|
+| lcv3 (C++) | 11.99 | 9.39 | 9.18 | 9.01 | 9.66 | **9.01** |
+| llc993 (Rust) | 8.62 | 7.37 | 7.28 | 7.46 | 7.67 | **7.28** |
+| CppTrader (C++) | 6.90 | 6.59 | 6.51 | 6.78 | 7.06 | **6.51** |
+| laicai | 7.96 | 6.74 | 7.02 | 6.48 | 6.95 | **6.48** |
+
+CppTrader and laicai are level.
+
+**A faster queue helps us, and everybody else.** A good part of each message's
+time, two fifths or more, is not the book's at all. It goes into the benchmark's own queue, through which an engine hands
+its answers over, and an engine may bring its own. We wrote one, in which the two
+threads never write to the same counter, and put it under all four. Three
+rounds on another day and a slower machine, at 2.1 GHz; the slowest scenario, in
+millions a second:
+
+| | the benchmark's queue | ours |
+|---|---:|---:|
+| lcv3 (C++) | 5.47 | **9.68** |
+| llc993 (Rust) | 4.65 | **8.63** |
+| CppTrader (C++) | 4.50 | **7.45** |
+| laicai | 4.03 | **6.82** |
+
+Every one of them is 1.7 to 1.9 times as fast with it, and laicai is still last. So the
+queue was never why. Whoever enters this benchmark is welcome to
+[take it](../../scripts/race-market/challenge/queue/src/lib.rs).
+
+Below, laicai is 1.6 times as fast as CppTrader on real orders, and here level
+with it. The orders here are made up and the answers go out one at a time; which of
+the two makes the difference we have not found out, so both results stand.
+
+Four changes were tried to do better: orders found by a table instead of a hash map,
+prices in blocks of 32, a wider field for the side, and reading a cancelled
+order later. The best was worth 0.4% on a real day of futures where a change has
+to be worth 1% to stay, so none did.
+
+The runs are in [`bench/race-market-challenge.jsonl`](../bench/race-market-challenge.jsonl)
+and, with our queue, [`race-market-challenge-queue.jsonl`](../bench/race-market-challenge-queue.jsonl),
+the entry in [`scripts/race-market/challenge`](../../scripts/race-market/README.md#the-public-benchmark).
+
+A third thread for one instrument won 1.16 and 1.26 times in a trial that had
+every advantage, and [was not built](../decisions/0067-an-instrument-has-two-threads-at-the-most.md).
 
 ## Seventy-five sessions nobody had raced
 
@@ -52,56 +107,70 @@ So all of it was raced again, on orders none of these engines had seen:
 
 229 million orders. Every engine that finished gave the same trades.
 
+They were raced on 30 December 2026, and again on the 31st with the code of
+commit b29b59b, after laicai had learned a few things. The second time, on a
+slower machine of the same kind (2.1 GHz, before 2.3), gives the figures below.
+
 **Matching alone.** The tables give laicai's lead: how many times as long the other
 engine took.
 
-| | all together | 95% interval | sessions laicai won | closest session |
-|---|---:|---:|---:|---:|
-| CppTrader (C++), tuned for this machine | **1.60** | 1.55 to 1.66 | 75 of 75 | 1.18 |
-| CppTrader, as its makers build it | 1.80 | 1.73 to 1.89 | 75 of 75 | 1.29 |
-| Liquibook (C++) | 2.63 | 2.41 to 2.84 | 75 of 75 | 1.84 |
-| matchcore (Rust) | 2.77 | 2.44 to 3.22 | 75 of 75 | 1.61 |
-| CoralME (Java) | 4.35 | 3.75 to 5.18 | 75 of 75 | 2.38 |
-| orderbook (Go) | 25.9 | 21.9 to 31.6 | 75 of 75 | 12.1 |
-| orderbook-rs (Rust) | 36.3 | 30.7 to 44.3 | 75 of 75 | 17.9 |
-| lobster (Rust), one run each | 83.6 | 49.9 to 134.4 | 75 of 75 | 3.3 |
+| | all together | 95% interval | sessions laicai won | closest session | the first time |
+|---|---:|---:|---:|---:|---:|
+| CppTrader (C++), tuned for this machine | **1.58** | 1.50 to 1.65 | 75 of 75 | 1.12 | 1.60 |
+| CppTrader, as its makers build it | 1.79 | 1.72 to 1.86 | 75 of 75 | 1.29 | 1.80 |
+| Liquibook (C++) | 2.55 | 2.32 to 2.77 | 75 of 75 | 1.91 | 2.63 |
+| matchcore (Rust) | 2.78 | 2.48 to 3.17 | 75 of 75 | 1.65 | 2.77 |
+| CoralME (Java) | 4.53 | 3.92 to 5.36 | 75 of 75 | 2.40 | 4.35 |
+| orderbook (Go) | not raced again | | | | 25.9 |
+| orderbook-rs (Rust) | not raced again | | | | 36.3 |
+| lobster (Rust) | not raced again | | | | 83.6 |
 
-laicai did 24.0 million orders a second over all of them, on one core and as it
+laicai did 27.4 million orders a second over all of them (24.0 the first time), on one core and as it
 is released, for any x86-64. CppTrader got the instructions of this very processor
-and link-time optimisation. After Holm's correction p is below 10⁻¹² for each.
+and link-time optimisation. After Holm's correction p is below 10⁻¹² for each. The
+last three were so far behind the first time,
+by 26 to 84 times, that we did not race them again.
 
 **Matching, and settling every trade.** laicai has four threads and 16,384 orders in
 hand, as in the race on six records.
 
 | | asks | exchange-core 0.6.0, new pipeline, for latency | new pipeline, default | as it comes | for latency |
 |---|---:|---:|---:|---:|---:|
-| CME futures | 44.1M | **0.56** | **0.61** | **0.89** | 1.17 |
-| Kalshi, whole order books | 53.9M | **0.62** | **0.78** | 1.02 | 1.28 |
-| Hyperliquid, perpetuals | 28.4M | **0.62** | **0.85** | 1.39 | 1.61 |
-| Hyperliquid, stocks and commodities | 23.1M | **0.88** | 1.12 | 1.65 | 1.83 |
-| Hyperliquid, spot | 2.6M | 4.46 | 2.34 | 6.40 | 6.17 |
-| Hyperliquid, outcomes | 15.4M | 2.82 | 2.30 | 3.76 | 4.00 |
-| Polymarket | 61.5M | 1.37 | 1.69 | 2.04 | 2.45 |
-| **All together** | 228.9M | **0.92** (0.79 to 1.11) | 1.07 (0.91 to 1.27) | 1.48 (1.28 to 1.76) | 1.77 (1.54 to 2.07) |
-| Sessions laicai won | | 46 of 75 | 52 of 75 | 66 of 75 | 73 of 75 |
+| CME futures | 44.1M | **0.72** | **0.92** | 1.26 | 1.74 |
+| Kalshi, whole order books | 53.9M | **0.72** | 1.08 | 1.34 | 1.98 |
+| Hyperliquid, perpetuals | 28.4M | **0.72** | **0.98** | 1.58 | 1.99 |
+| Hyperliquid, stocks and commodities | 23.1M | 1.15 | 1.60 | 2.32 | 2.91 |
+| Hyperliquid, spot | 2.6M | 5.62 | 3.32 | 7.90 | 6.98 |
+| Hyperliquid, outcomes | 15.4M | 3.59 | 2.86 | 5.67 | 6.16 |
+| Polymarket | 61.5M | 1.44 | 1.97 | 2.22 | 2.50 |
+| **All together** | 228.9M | **1.08** (0.93 to 1.28) | 1.39 (1.20 to 1.62) | 1.86 (1.63 to 2.16) | 2.32 (2.12 to 2.59) |
+| Sessions laicai won | | 53 of 75 | 63 of 75 | 74 of 75 | 75 of 75 |
+| The first time, all together | | 0.92 (0.79 to 1.11) | 1.07 (0.91 to 1.27) | 1.48 (1.28 to 1.76) | 1.77 (1.54 to 2.07) |
 
-Bold is where laicai lost. **With its new pipeline exchange-core is level with laicai
-over the whole and 1.8 times as fast on futures.** One or two instruments are most of
-such a session. laicai gave each instrument to one thread, which matched and
-booked, so three of its four had little to do. exchange-core splits the work of one
-instrument over several. On Polymarket, and on Hyperliquid's
-spot and outcomes, where many trade at once, laicai is ahead by 1.4 to 2.3 times
-of whichever way of setting it up was faster. Taking 65,536 orders at a time makes it 8% faster,
-which is a tie with the faster of the two over all, and the first of them wait longer.
+Bold in the rows of markets is where laicai lost. **With its new pipeline exchange-core is
+still level with laicai over the whole, and 1.4 times as fast where one or two
+instruments make the day:** futures, Kalshi and Hyperliquid's perpetuals. The first
+time that was 1.6 to 1.8 times. On Polymarket, and on Hyperliquid's
+spot and outcomes, where many trade at once, laicai is ahead by 1.4 to 3.3 times
+of whichever way of setting it up was faster. Taking 65,536 orders at a time puts it ahead
+over the whole, by 1.27 times (1.07 to 1.53), still not on those three, and the first
+orders of a round wait longer.
 Its transfers are all kept, as before, and exchange-core keeps balances.
+
+**How much of that is ours?** Another machine can favour one engine over another. So
+the old code of commit e2d1676 ran on this one too, over all 75 sessions, the
+same afternoon and by itself. It settled at 0.81 times the speed of the new pipeline (0.69
+to 0.97) and took 1.33 times as long as the new code (1.26 to 1.41), on every one of
+the 75. The order book alone took 1.10 times as long (1.06 to 1.15). So the gain is
+the code's, and this machine if anything suits exchange-core better.
 
 A Java engine has a tenth of the session to warm up on, untimed. That is least on
 the short sessions, and spot and outcomes are mostly short.
 
-**What had been expected,** written down first. That laicai's order book would lead
-CppTrader by 1.2 to 1.6 times: it does, by 1.60. That CppTrader would be level or
+**What had been expected,** written down before the first time. That laicai's order book would lead
+CppTrader by 1.2 to 1.6 times: it did, by 1.60. That CppTrader would be level or
 ahead on some gold sessions: it never was. That laicai's settled market would lose by
-about a third where one or two instruments trade: it loses by nearly half. That it
+about a third where one or two instruments trade: it lost by nearly half. That it
 would win by about half where thousands do: on Polymarket by 1.37 times, so less.
 
 **The rules,** also first. Five rounds for the order books, three for the slow
@@ -112,11 +181,11 @@ sessions are added up. No session was left out. Days of fills are cut at ten mil
 and futures sessions at five. Of Kalshi's series only bitcoin was cut, at fifteen; the
 longest, ether, has 18.6 million.
 
-**Three things went wrong and were raced again.** Hyperliquid's outcome record has
+**Three things went wrong the first time and were raced again.** Hyperliquid's outcome record has
 shares that changed hands for nothing, at a price of zero. Those are no orders and went out. An order on
 Kalshi's football session met more than a thousand others, which laicai's market
 refuses, so it goes in as two for everybody. And CoralME ran out of the 6 GB we
-give Java on five days of Polymarket. It got 12 for those.
+give Java on five days of Polymarket. It got 12 for those, both times.
 
 **What it does not show.** Kalshi's orders are rebuilt from sizes at prices, and
 Hyperliquid's and Polymarket's from fills, where every order trades. Only the
@@ -124,7 +193,9 @@ futures are orders as they were sent, with invented traders. Nothing was written
 a disk. Commercial engines cannot be had. Polymarket's third exchange has a record
 that asks for its terms to be accepted, which nobody here had done.
 
-The rows are in [`bench/race-market-fresh.jsonl`](../bench/race-market-fresh.jsonl),
+The rows are in [`bench/race-market-again.jsonl`](../bench/race-market-again.jsonl),
+the old code in [`race-market-before.jsonl`](../bench/race-market-before.jsonl) and the
+first time in [`race-market-fresh.jsonl`](../bench/race-market-fresh.jsonl),
 and [`fresh.py`](../../scripts/race-market/fresh.py) makes the tables and the picture.
 Where the data comes from, and which engines were left out:
 [`scripts/race-market`](../../scripts/race-market/README.md). What made the order book
@@ -210,3 +281,39 @@ of its own; and it keeps balances and no history.
 The runs are in [`bench/campaign`](../bench/campaign). `scripts/race-market/six.py
 docs/bench/campaign docs/bench/race-market-six.svg` makes the tables and the
 picture from them, and `across.py` the tests.
+
+## When an account could not pay
+
+When a trader's account is empty and nobody takes the position over, the venue
+takes it out of the winners' positions. Hyperliquid™ publishes every such cut,
+every fill, and on some days what everybody held and was worth. Three events cut
+500,000 dollars or more within two days after such a snapshot. We gave
+`laicai deleverage` the same accounts and the same number of units to cut:
+
+| | XPL, 2 April 2026 | Crude oil, 1 March 2026 | South Korea fund, 15 December 2026 |
+|---|---:|---:|---:|
+| Cut, in dollars | 16.2 million | 3.1 million | 0.6 million |
+| Accounts on the winning side | 839 | 428 | 222 |
+| **Touched** by the venue | 657 | 157 | 4 |
+| by leverage | 476 | 149 | 4 |
+| evenly | 839 | 428 | |
+| **Highest leverage left** by the venue | 1.05 | 185 | 15.9 |
+| by leverage | 0.11 | 3.93 | 12.7 |
+| evenly | 99.0 | 16.5 | |
+| **Not paid** a day later, at the worst: venue | $0 | $2,779 | the price went the other way |
+| by leverage, and evenly | $0 | $0 | |
+
+By leverage, fewer accounts gave something up in two events and as many in the
+third, and those that were left stood safer in all three. **It is a comparison of
+two rules on one estimate, and no audit of the venue.** What people held is exact.
+What they were worth is a day or two old, brought forward by this contract only,
+and money set aside for one contract is not known; the venue knew both. An
+account the venue left at 185 times its worth by our estimate may have had more.
+53 accounts whose worth we could not tell are left out, with 0.8% of the first
+event's cut. Next to 3.1 million dollars the $2,779 is little, and three events
+prove nothing about the next.
+
+The rules were written before the first event was run and are in
+[`scripts/real/deleverage.py`](../../scripts/real/deleverage.py), which fetches
+the days and repeats it; [the figures](../bench/deleverage.json). The data is
+Hydromancer's `hyperliquid-reservoir`, CC BY 4.0. No address is kept.

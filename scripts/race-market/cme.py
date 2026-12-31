@@ -30,6 +30,7 @@ be under zero, are moved up by one amount for the whole day.
 import argparse
 
 import numpy as np
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 ROW = np.dtype([("kind", "u1"), ("buy", "u1"), ("tif", "u1"), ("inst", "u1"), ("price", "<u4"), ("size", "<u8"), ("oid", "<u8"), ("user", "<u4"), ("inst_high", "<u4")])  # fmt: skip
@@ -45,12 +46,14 @@ def main():
     p.add_argument("record")
     p.add_argument("out")
     a = p.parse_args()
-    t = pq.read_table(a.record, columns=["instrument_id", "action", "side", "price", "size", "order_id"])
+    # One column at a time and as small as it goes: micro Nasdaq's day has to fit 16 GB.
+    pa.set_memory_pool(pa.system_memory_pool())
+    read = lambda name: pq.read_table(a.record, columns=[name])[name]  # noqa: E731
     names = {b: i for i, b in enumerate("ACFMNRT")}
 
     def letters(column):
-        d = t[column].combine_chunks().dictionary_encode()
-        return d.indices.to_numpy(zero_copy_only=False), d.dictionary.to_pylist()
+        d = read(column).cast(pa.string()).combine_chunks().dictionary_encode()
+        return d.indices.to_numpy(zero_copy_only=False).astype(np.uint8), d.dictionary.to_pylist()
 
     codes, said = letters("action")
     action = np.array([names[s] for s in said], np.uint8)[codes]
@@ -59,20 +62,21 @@ def main():
     del codes
     # The second time every contract's book is cleared, a full snapshot follows.
     cleared = np.flatnonzero(action == names["R"])
-    contracts = len(np.unique(t["instrument_id"].to_numpy()[cleared]))
+    contracts = len(np.unique(read("instrument_id").to_numpy()[cleared]))
     keep = np.isin(action, [names[c] for c in "ACFMT"])
     keep[: cleared[contracts]] = False
     keep &= (action != names["T"]) | sided
     action, buy = action[keep], buy[keep]
-    column = lambda c: t[c].to_numpy()[keep]  # noqa: E731
-    inst_id, price, size, oid = column("instrument_id"), column("price"), column("size").astype(np.int64), column("order_id")
-    del t, keep, sided
+    column = lambda name: read(name).to_numpy()[keep]  # noqa: E731
+    inst_id, price, size, oid = column("instrument_id"), column("price"), column("size").astype(np.int32), column("order_id")
+    del keep, sided
     assert (price % CENT == 0).all(), "a price finer than a hundredth"
     price = price // CENT
-    _, inst = np.unique(inst_id, return_inverse=True)
+    inst = np.searchsorted(np.unique(inst_id), inst_id).astype(np.int32)
     lowest = np.full(inst.max() + 1, 1, np.int64)
     np.minimum.at(lowest, inst, price)
-    price = price + (1 - lowest)[inst]
+    price = (price + (1 - lowest)[inst]).astype(np.int32)
+    del inst_id
 
     A, C, F, M, T = (names[c] for c in "ACFMT")
     # What each change of an order says that its fills had not said already.

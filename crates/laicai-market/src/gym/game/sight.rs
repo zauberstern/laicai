@@ -2,7 +2,6 @@
 
 use laicai_core::AccountId;
 
-use super::rules::Pace;
 use super::{Agent, Game, MARKET, PLENTY, SECOND, at, owed, whole};
 use crate::gym::day::{Day, index};
 use crate::orders::Side;
@@ -78,13 +77,7 @@ impl Game {
             }
         }
         let listing = day.listings().get(self.start.listing);
-        let now = match self.rules.pace {
-            Pace::Millis(n) => u64::from(self.start.at) + u64::from(n) * u64::from(self.step),
-            Pace::Acts(_) => listing
-                .and_then(|l| l.acts.get(self.played.checked_sub(1)?))
-                .map_or(self.start.at, |m| m.at.max(self.start.at))
-                .into(),
-        };
+        let now = listing.map_or(0, |l| self.now(l));
         let closes = listing.map_or(0, |l| u64::from(l.closes));
         let middle = self.middle();
         let then = now.saturating_sub(u64::from(SECOND));

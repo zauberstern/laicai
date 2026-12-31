@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.89"
 license = "Apache-2.0"
@@ -24,16 +24,21 @@ laicai-sim = { path = "crates/laicai-sim" }
 
 blake3 = "1.8"
 cedar-policy = "4.16"
+cedar-policy-symcc = "0.10"
 ed25519-dalek = "3.0"
 memchr = "2.8"
 aho-corasick = "1.1"
 ring = "0.17"
 signal-hook = "0.4"
+tokio = { version = "1.52", default-features = false, features = ["rt"] }
 serde = "1.0"
 serde_json = { version = "1.0", features = ["arbitrary_precision", "preserve_order"] }
 
 criterion = { version = "0.8", default-features = false }
 proptest = "1.12"
+# Runs a test's threads in an order drawn from a seed; see decision 0064.
+shuttle = "0.9"
+stacker = "0.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -22,9 +22,9 @@ and forty of them.
 hold most of, looking through every fund to the bottom. It is the
 question a portal asks when a client opens it.
 
-**The answer.** laicai takes 0.49 ms for the median client, on four shared
-cores in the cloud. SQLite takes 4.9 times as long, DuckDB 29 times,
-PostgreSQL 47 times. On the laptop, with an earlier build, it was 0.28 ms and
+**The answer.** laicai takes 0.47 ms for the median client, on four shared
+cores in the cloud. SQLite takes 5.3 times as long, DuckDB 30 times,
+PostgreSQL 49 times. On the laptop, with an earlier build, it was 0.28 ms and
 8, 17 and 33 times. All four return
 the same ten issuers with the same amounts for every client; the widest
 gap on any line is one cent, which is the databases' floating point.
@@ -34,21 +34,23 @@ gap on any line is one cent, which is the databases' floating point.
 laptop DuckDB did the whole quarter in 0.80 s and laicai in 1.30 s, on one
 core of eight. laicai now goes through the graph a level at a time on every
 core, with the same result to the bit ([decision
-0032](../decisions/0032-where-laicai-still-lost.md)), and takes 0.12 s.
+0032](../decisions/0032-where-laicai-still-lost.md)), and takes 0.13 s.
 
 Do not quote the ×13 in the table's last row. There each database writes the result
 into an indexed table for the questions that follow, by one plain recursive
 query. Given the best of several ways to do it, and nothing to write, DuckDB
-takes 341 ms, which is 2.6 times laicai: that race is [the next
+takes 384 ms, which is 2.9 times laicai: that race is [the next
 section](#funds-that-hold-each-other).
 
 | | laicai | DuckDB | SQLite | PostgreSQL |
 |---|---:|---:|---:|---:|
-| One client, median | 489 µs | 14.3 ms · ×29.19 (23.34 to 31.54) | 2.39 ms · ×4.89 (3.95 to 7.01) | 23.2 ms · ×47.35 (37.73 to 52.21) |
-| One client, 99th percentile | 2.02 ms | 19.2 ms · ×9.48 (8.11 to 10.83) | 9.26 ms · ×4.57 (3.81 to 6.63) | 88.4 ms · ×43.69 (37.17 to 50.26) |
-| Flatten the quarter, into a table | 124 ms | 1.63 s · ×13.11 (11.59 to 13.86) | 11.3 s · ×91.24 (72.74 to 110.92) | 25.1 s · ×202.51 (175.43 to 220.98) |
+| One client, median | 474 µs | 14.3 ms · ×30.13 (26.29 to 32.68) | 2.49 ms · ×5.25 (4.56 to 5.85) | 23.5 ms · ×49.47 (42.39 to 54.23) |
+| One client, 99th percentile | 1.84 ms | 20.3 ms · ×11.03 (8.60 to 12.35) | 10.5 ms · ×5.69 (4.26 to 6.68) | 89.3 ms · ×48.57 (39.14 to 54.91) |
+| Flatten the quarter, into a table | 130 ms | 1.65 s · ×12.67 (11.96 to 13.78) | 10.3 s · ×78.77 (73.56 to 93.74) | 24.3 s · ×186.75 (173.17 to 207.49) |
 
-Medians over ten measured rounds. A ratio is the other engine's time over
+Medians over ten measured rounds, of `e6b6dff`, on 31 December 2026. The run
+before, on 0.2.0, had the same three medians within 6%, and nothing on this path became
+faster since. A ratio is the other engine's time over
 laicai's, with the 95% interval of that ratio from ten thousand bootstrap
 resamples of the rounds. Every comparison separates completely: no round
 of one engine overlaps any round of the other, which for ten rounds a
@@ -103,14 +105,16 @@ SciPy. Each engine had two to four ways to do it, and runs its fastest.
 
 | | laicai | SciPy | DuckDB | SQLite | PostgreSQL |
 |---|---:|---:|---:|---:|---:|
-| 2025 Q2, as filed | 129 ms | 168 ms · ×1.30 (1.20 to 1.38) | 341 ms · ×2.64 (2.39 to 2.92) | 3.70 s · ×29 (27 to 31) | 7.46 s · ×58 (53 to 62) |
-| 2026 Q3, as filed (no ring) | 122 ms | 174 ms · ×1.43 (1.31 to 1.59) | 346 ms · ×2.84 (2.59 to 3.04) | 3.50 s · ×29 (28 to 30) | 6.65 s · ×55 (54 to 57) |
-| 30 funds in a ring | 197 ms | 248 ms · ×1.26 | 474 ms · ×2.41 | over 60 s | 13.4 s · ×68 |
-| 100 | 295 ms | 329 ms · ×1.12 | 930 ms · ×3.16 | over 60 s | 25.9 s · ×88 |
-| 300 | 860 ms | 1.06 s · ×1.24 | 3.37 s · ×3.92 | over 60 s | over 60 s |
+| 2025 Q2, as filed | 133 ms | 190 ms · ×1.43 (1.32 to 1.70) | 384 ms · ×2.88 (2.74 to 3.09) | 4.71 s · ×35 (32 to 38) | 8.73 s · ×66 (61 to 70) |
+| 2026 Q3, as filed (no ring) | 128 ms | 180 ms · ×1.41 (1.28 to 1.68) | 353 ms · ×2.75 (2.61 to 2.91) | 3.99 s · ×31 (28 to 32) | 7.68 s · ×60 (57 to 66) |
+| 30 funds in a ring | 168 ms | 229 ms · ×1.36 | 453 ms · ×2.70 | over 60 s | 12.4 s · ×74 |
+| 100 | 300 ms | 393 ms · ×1.31 | 922 ms · ×3.07 | over 60 s | 28.3 s · ×94 |
+| 300 | 977 ms | 1.31 s · ×1.34 | 3.67 s · ×3.76 | over 60 s | over 60 s |
 
 Medians of ten interleaved rounds after one thrown away, with 95%
-bootstrap intervals. Every difference holds with p below 0.003, exact
+bootstrap intervals, of `e6b6dff` on 31 December 2026. The first two rows were run twice,
+because something else was using a core the first time; that run gave ×1.33 and
+×1.36 for SciPy. Every difference holds with p below 0.003, exact
 Mann-Whitney, corrected (Holm) for all 32 comparisons. On both quarters
 no round of a rival overlaps one of laicai's.
 
@@ -132,8 +136,8 @@ with its ring cut, by turns, 40 rounds each: 107 ms and 381 ms, a
 ratio of 0.28 (0.27 to 0.29).
 
 **One filing corrected.** For 200 funds drawn at random and both in the
-ring, bringing the graph forward took 77 ms (median) and building it
-again 144 ms, and the two were equal in every line. Only one fund is worked out again as a rule; most
+ring, bringing the graph forward took 74 ms (median) and building it
+again 137 ms, and the two were equal in every line. Only one fund is worked out again as a rule; most
 of that goes into moving seven million lines along and into the graph's digest.
 
 ## Looking through funds

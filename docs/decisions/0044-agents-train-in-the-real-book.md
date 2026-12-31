@@ -63,8 +63,8 @@ those two can be the simulator.
 - A record is not locked against a second server. A second one is noticed
   when it writes and stops the first; two that write in the same instant
   spoil the record, and both stop.
-- The recorded orders do not react. No simulator that replays a recording
-  gets round that.
+- The recorded orders do not react, unless they are asked to by one plain
+  rule ([0063](0063-the-market-answers-if-asked.md)).
 
 ## What would change our minds
 

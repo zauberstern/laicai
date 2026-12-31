@@ -1,5 +1,8 @@
 //! Behaviour of the book, one promise per test.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use laicai_book::{
     Account, Book, Command, DurableBook, Journal, JournalError, Ledger, MemStorage, PendingState,
     Reply, Storage, Transfer, TransferError, code,
@@ -484,6 +487,52 @@ fn the_audit_can_add_up_a_ledger_larger_than_any_one_account() {
     assert_eq!(post(&mut b, vec![t(1, 2, 3, most)]), []);
     assert_eq!(post(&mut b, vec![t(2, 3, 1, most)]), []);
     assert_eq!(post(&mut b, vec![t(3, 1, 2, most)]), []);
+}
+
+#[test]
+fn what_a_batch_wrote_is_shown_before_the_disk_is_waited_for() {
+    // It reads the file as somebody else would, and says when it was synced.
+    struct Watched(MemStorage, Rc<RefCell<Vec<&'static str>>>);
+    impl Storage for Watched {
+        fn append(&mut self, b: &[u8]) -> std::io::Result<()> {
+            self.1.borrow_mut().push("written");
+            self.0.append(b)
+        }
+        fn sync(&mut self) -> std::io::Result<()> {
+            self.1.borrow_mut().push("synced");
+            self.0.sync()
+        }
+        fn read_from(&mut self, _: u64) -> std::io::Result<Vec<u8>> {
+            self.0.read_all()
+        }
+        fn truncate(&mut self, len: u64) -> std::io::Result<()> {
+            self.0.truncate(len)
+        }
+    }
+    let command = Command::CreateAccounts {
+        now: 1,
+        accounts: vec![acct(1, ADLER, EUR)],
+    };
+    let seen = Rc::default();
+    let watched = Watched(MemStorage::default(), Rc::clone(&seen));
+    let (mut journal, _) = Journal::open(watched).unwrap();
+    seen.borrow_mut().clear();
+    let mut shown = Vec::new();
+    let show = |bytes: &[u8]| {
+        seen.borrow_mut().push("shown");
+        shown.extend_from_slice(bytes);
+    };
+    journal.append_showing(&[command], show).unwrap();
+    assert_eq!(*seen.borrow(), ["written", "shown", "synced"]);
+    let bytes = &journal.storage().0.bytes;
+    assert!(!shown.is_empty() && bytes.ends_with(&shown));
+
+    // Nothing written is nothing to wait for, and is said as well.
+    let mut told = None;
+    journal
+        .append_showing(&[], |b| told = Some(b.len()))
+        .unwrap();
+    assert_eq!(told, Some(0));
 }
 
 #[test]

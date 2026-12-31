@@ -20,8 +20,8 @@ use laicai_flow::{Action, Actor, Circumstances, Policy};
 
 use super::certificate::{Clearing, Fault, Total, verify};
 use super::{
-    Debt, Failed, Part, Purse, Settled, Unfit, Unsplit, clear, fails, just_enough, oldest_first,
-    settle, split, verify_oldest,
+    Debt, Failed, Part, Purse, Settled, Unfit, Unsplit, clear, fails, just_enough, lend,
+    oldest_first, reach, settle, split, verify_oldest,
 };
 use crate::chart;
 
@@ -74,6 +74,23 @@ pub struct Owed {
     pub amount: u64,
     /// Since when (`yyyymmdd`).
     pub since: u32,
+}
+
+/// What cash from outside would do; see [`Circle::helps`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Helps {
+    /// By party: how many debts the first unit it brings would go through.
+    /// The cash of whoever is not here would cancel nothing.
+    pub first: BTreeMap<u32, u32>,
+    /// What is cancelled if nobody brings any.
+    pub without: Total,
+    /// What is cancelled if everybody asked about does.
+    pub with: Total,
+    /// Who brings how much, or is lent how much.
+    pub cash: BTreeMap<u32, u64>,
+    /// By party that brings its own: what is cancelled if only all the
+    /// others do.
+    pub beside: BTreeMap<u32, Total>,
 }
 
 /// What is wrong with a book that should hold a circle.
@@ -273,6 +290,68 @@ impl Circle {
             lost: name(found.lost),
             at_most: found.at_most,
             whole: found.whole,
+        })
+    }
+
+    /// What cash from outside would add to the most that can be cancelled:
+    /// for everybody the first unit of it, and what these parties would bring,
+    /// together and each beside the others; or whom to lend a sum so that it
+    /// cancels the most. Nothing is proposed.
+    ///
+    /// # Errors
+    ///
+    /// The book does not hold a sound circle, the debts are too large to
+    /// count, or somebody in `cash` is a stranger or brings none.
+    pub fn helps(
+        &self,
+        book: &Book,
+        cash: &BTreeMap<u32, u64>,
+        lent: Option<u64>,
+    ) -> Result<Helps, NotProposed> {
+        let stranger = |party: &&u32| book.account(self.owes(**party)).is_none();
+        if let Some(party) = cash.keys().find(stranger) {
+            return Err(NotProposed::Cash(*party));
+        }
+        let open = self.open_debts(book).map_err(NotProposed::Broken)?;
+        let debts: Vec<Owed> = open.into_values().map(|(debt, _)| debt).collect();
+        let with = |cash: &[(u32, u64)]| {
+            let question = Question::of(&debts, cash);
+            let (parties, purses) = (question.parties(), &question.purses);
+            let unfit = |unfit| match unfit {
+                Unfit::Purse(at) => NotProposed::Cash(cash[at].0),
+                Unfit::Debt(_) | Unfit::TooMuch => NotProposed::TooMuch,
+            };
+            let clearing = clear(parties, &question.debts, purses).map_err(unfit)?;
+            let total = verify(parties, &question.debts, purses, &clearing);
+            let total = total.map_err(NotProposed::Unproven)?;
+            Ok((question, clearing, total))
+        };
+        let (question, clearing, without) = with(&[])?;
+        let first = reach(question.parties(), &question.debts, &clearing);
+        let first = first.map_err(NotProposed::Unproven)?;
+        let first = question.parties.iter().copied().zip(first);
+        let mut all: Vec<(u32, u64)> = cash.iter().map(|(p, cash)| (*p, *cash)).collect();
+        if let Some(sum) = lent {
+            let hands = lend(question.parties(), &question.debts, sum);
+            let hands = hands.map_err(|unfit| match unfit {
+                Unfit::Purse(_) => NotProposed::NothingLent,
+                Unfit::Debt(_) | Unfit::TooMuch => NotProposed::TooMuch,
+            })?;
+            all = question.parties.iter().copied().zip(hands).collect();
+            all.retain(|(_, cash)| *cash > 0);
+        }
+        let mut beside = BTreeMap::new();
+        // Whoever is lent to would not be if another were not there.
+        for (party, _) in all.iter().filter(|_| lent.is_none()) {
+            let others: Vec<_> = all.iter().filter(|(p, _)| p != party).copied().collect();
+            beside.insert(*party, with(&others)?.2);
+        }
+        Ok(Helps {
+            first: first.filter(|(_, debts)| *debts > 0).collect(),
+            without,
+            with: with(&all)?.2,
+            beside,
+            cash: all.into_iter().collect(),
         })
     }
 
@@ -661,6 +740,8 @@ pub enum NotProposed {
     Broken(Broken),
     /// This party is not in the circle, or offers nothing.
     Cash(u32),
+    /// A sum to lend is nothing.
+    NothingLent,
     /// This party is not in the circle, and cannot be closed out.
     Stranger(u32),
     /// The debts add up to more than can be cleared at once.
@@ -708,7 +789,7 @@ pub fn approve(
 ) -> Result<Approved, NotApproved> {
     let why = Circumstances {
         proposer: Some(proposal.by.clone()),
-        steered_by_untrusted: false,
+        shaped_by: [].into(),
         reviewed: true,
     };
     let verdict = policy.decide(approver, Action::PostBooking, proposal.circle.cell, &why);
@@ -893,6 +974,7 @@ impl fmt::Display for NotProposed {
             NotProposed::Cash(party) => {
                 write!(f, "party {party} is not in the circle, or offers no cash")
             }
+            NotProposed::NothingLent => f.write_str("there is nothing to lend"),
             NotProposed::Stranger(party) => write!(f, "there is no party {party} in the circle"),
             NotProposed::TooMuch => f.write_str("the debts add up to more than can be counted"),
             NotProposed::TooLong(n) => write!(

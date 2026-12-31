@@ -2,11 +2,15 @@
 
 use std::io::{self, Write};
 
+use laicai_core::share::{cores, shared};
 use laicai_sim::attacks::BOARD;
 
-use crate::args::Args;
+use crate::args::{Args, read_bytes};
 
 pub(crate) fn sim(args: &Args) -> Result<(), String> {
+    if args.given("--tape") {
+        return tapes(args);
+    }
     let ticks = args.number_or("--ticks", 500)?;
     let seeds: Vec<u64> = match args.number("--seed")? {
         Some(seed) => vec![seed],
@@ -17,19 +21,7 @@ pub(crate) fn sim(args: &Args) -> Result<(), String> {
     let (mut calls, mut faults) = (0, 0);
     // A seed is a world of its own, so each core can have one. What is
     // printed does not depend on how many there are.
-    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let outcomes = seeds.chunks(cores).flat_map(|some| {
-        std::thread::scope(|scope| {
-            let running: Vec<_> = some
-                .iter()
-                .map(|&s| scope.spawn(move || laicai_sim::run(s, ticks)))
-                .collect();
-            running
-                .into_iter()
-                .map(|run| run.join().expect("a panic in the simulator is a finding"))
-                .collect::<Vec<_>>()
-        })
-    });
+    let outcomes = shared(seeds.clone(), cores(), |seed| laicai_sim::run(seed, ticks));
     for o in outcomes {
         let s = o.seed;
         calls += o.calls;
@@ -49,6 +41,33 @@ pub(crate) fn sim(args: &Args) -> Result<(), String> {
     } else {
         Ok(())
     }
+}
+
+/// Plays the runs that somebody, or a fuzzer, wrote down.
+fn tapes(args: &Args) -> Result<(), String> {
+    let mut failed = 0;
+    for path in args.every("--tape") {
+        let out = laicai_sim::run_tape(&read_bytes(path)?);
+        for (tick, what) in &out.violations {
+            println!("{path} tick {tick}: {what}");
+        }
+        failed += out.violations.len();
+        println!(
+            "{path}: {} tool calls, {} reserved, {} posted, {} disk faults, {} payments, \
+             {} crashes of their house, {} violations",
+            out.calls,
+            out.reserved,
+            out.posted,
+            out.faults,
+            out.settled,
+            out.crashes,
+            out.violations.len()
+        );
+    }
+    if failed > 0 {
+        return Err("a tape plays the same every time, so this can be looked into".into());
+    }
+    Ok(())
 }
 
 /// Mounts every attack on the board and says how each one ended.

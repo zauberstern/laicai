@@ -1,0 +1,304 @@
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 1, "per_second": 3080, "p50_us": 309, "p99_us": 608}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 1, "per_second": 2855, "p50_us": 334, "p99_us": 671}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 1, "per_second": 2974, "p50_us": 318, "p99_us": 650}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 1, "per_second": 2859, "p50_us": 328, "p99_us": 627}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 1, "per_second": 3281, "p50_us": 282, "p99_us": 565}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 1, "per_second": 2867, "p50_us": 331, "p99_us": 642}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 1, "per_second": 2660, "p50_us": 355, "p99_us": 733}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 1, "per_second": 2746, "p50_us": 344, "p99_us": 714}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 1, "per_second": 2842, "p50_us": 327, "p99_us": 705}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 1, "per_second": 2956, "p50_us": 323, "p99_us": 585}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 8, "per_second": 7626, "p50_us": 1015, "p99_us": 1834}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 8, "per_second": 7410, "p50_us": 1052, "p99_us": 1826}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 8, "per_second": 7360, "p50_us": 1048, "p99_us": 1988}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 8, "per_second": 6718, "p50_us": 1152, "p99_us": 2100}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 8, "per_second": 7023, "p50_us": 1104, "p99_us": 2013}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 8, "per_second": 7073, "p50_us": 1097, "p99_us": 2038}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 8, "per_second": 7052, "p50_us": 1095, "p99_us": 2019}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 8, "per_second": 7027, "p50_us": 1096, "p99_us": 2093}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 8, "per_second": 7085, "p50_us": 1094, "p99_us": 2028}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 8, "per_second": 7315, "p50_us": 1053, "p99_us": 1994}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 13453, "p50_us": 4672, "p99_us": 7092}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 12651, "p50_us": 5037, "p99_us": 6971}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 13960, "p50_us": 4527, "p99_us": 6493}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 13137, "p50_us": 4834, "p99_us": 6532}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 12477, "p50_us": 5089, "p99_us": 7131}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 13100, "p50_us": 4796, "p99_us": 7159}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 11407, "p50_us": 5503, "p99_us": 7920}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 14130, "p50_us": 4461, "p99_us": 6412}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 14089, "p50_us": 4435, "p99_us": 6963}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 12795, "p50_us": 4961, "p99_us": 6767}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 19686, "p50_us": 17253, "p99_us": 23408}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 15173, "p50_us": 16801, "p99_us": 30492}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 14640, "p50_us": 17841, "p99_us": 22515}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 15720, "p50_us": 16388, "p99_us": 22442}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 16238, "p50_us": 16004, "p99_us": 23447}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 19326, "p50_us": 17066, "p99_us": 25890}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 19019, "p50_us": 17659, "p99_us": 21045}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 20195, "p50_us": 16074, "p99_us": 21768}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 19052, "p50_us": 18012, "p99_us": 23814}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 15318, "p50_us": 16896, "p99_us": 22395}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 1, "per_second": 553, "p50_us": 1783, "p99_us": 2187}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 1, "per_second": 585, "p50_us": 1663, "p99_us": 2264}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 1, "per_second": 592, "p50_us": 1650, "p99_us": 2310}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 1, "per_second": 616, "p50_us": 1589, "p99_us": 2185}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 1, "per_second": 596, "p50_us": 1644, "p99_us": 2642}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 1, "per_second": 572, "p50_us": 1715, "p99_us": 2195}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 1, "per_second": 576, "p50_us": 1686, "p99_us": 2471}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 1, "per_second": 568, "p50_us": 1732, "p99_us": 2223}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 1, "per_second": 593, "p50_us": 1651, "p99_us": 2390}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 1, "per_second": 578, "p50_us": 1701, "p99_us": 2238}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 8, "per_second": 3299, "p50_us": 2399, "p99_us": 3561}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 8, "per_second": 3430, "p50_us": 2236, "p99_us": 4213}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 8, "per_second": 3366, "p50_us": 2337, "p99_us": 3094}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 8, "per_second": 2963, "p50_us": 2332, "p99_us": 5376}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 8, "per_second": 3415, "p50_us": 2236, "p99_us": 4213}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 8, "per_second": 3413, "p50_us": 2323, "p99_us": 2972}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 8, "per_second": 3477, "p50_us": 2200, "p99_us": 4180}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 8, "per_second": 3435, "p50_us": 2293, "p99_us": 3176}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 8, "per_second": 3392, "p50_us": 2333, "p99_us": 3116}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 8, "per_second": 3431, "p50_us": 2235, "p99_us": 4216}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 64, "per_second": 10726, "p50_us": 5852, "p99_us": 8286}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 64, "per_second": 9476, "p50_us": 6675, "p99_us": 9040}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 64, "per_second": 9858, "p50_us": 6404, "p99_us": 9242}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 64, "per_second": 10200, "p50_us": 6146, "p99_us": 9043}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 64, "per_second": 10154, "p50_us": 6227, "p99_us": 8735}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 64, "per_second": 10565, "p50_us": 5988, "p99_us": 8341}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 64, "per_second": 9954, "p50_us": 6389, "p99_us": 8769}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 64, "per_second": 11028, "p50_us": 5726, "p99_us": 8083}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 64, "per_second": 10092, "p50_us": 6273, "p99_us": 8583}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 64, "per_second": 10609, "p50_us": 5935, "p99_us": 8548}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 256, "per_second": 12472, "p50_us": 19585, "p99_us": 68739}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 256, "per_second": 13075, "p50_us": 20035, "p99_us": 23798}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 256, "per_second": 14440, "p50_us": 17944, "p99_us": 23514}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 256, "per_second": 12802, "p50_us": 20644, "p99_us": 25653}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 256, "per_second": 14232, "p50_us": 18158, "p99_us": 25287}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 256, "per_second": 13560, "p50_us": 19328, "p99_us": 22822}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 256, "per_second": 13572, "p50_us": 19403, "p99_us": 23188}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 256, "per_second": 14275, "p50_us": 18180, "p99_us": 23309}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 1000, "clients": 256, "per_second": 13255, "p50_us": 19728, "p99_us": 24130}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 1000, "clients": 256, "per_second": 14202, "p50_us": 18191, "p99_us": 24708}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 1, "per_second": 167, "p50_us": 5860, "p99_us": 11201}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 1, "per_second": 139, "p50_us": 5862, "p99_us": 48052}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 1, "per_second": 167, "p50_us": 5884, "p99_us": 11495}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 1, "per_second": 167, "p50_us": 5853, "p99_us": 11753}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 1, "per_second": 166, "p50_us": 5903, "p99_us": 11644}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 1, "per_second": 168, "p50_us": 5866, "p99_us": 11753}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 1, "per_second": 161, "p50_us": 6028, "p99_us": 16240}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 1, "per_second": 142, "p50_us": 6026, "p99_us": 37219}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 1, "per_second": 141, "p50_us": 5948, "p99_us": 39422}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 1, "per_second": 164, "p50_us": 5972, "p99_us": 11527}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 8, "per_second": 1167, "p50_us": 6454, "p99_us": 12926}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 8, "per_second": 1208, "p50_us": 6502, "p99_us": 12067}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 8, "per_second": 1195, "p50_us": 6381, "p99_us": 12867}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 8, "per_second": 1183, "p50_us": 6586, "p99_us": 12373}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 8, "per_second": 1139, "p50_us": 6535, "p99_us": 13294}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 8, "per_second": 1184, "p50_us": 6661, "p99_us": 12564}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 8, "per_second": 1168, "p50_us": 6524, "p99_us": 13052}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 8, "per_second": 1184, "p50_us": 6622, "p99_us": 12374}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 8, "per_second": 1202, "p50_us": 6545, "p99_us": 12408}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 8, "per_second": 1173, "p50_us": 6459, "p99_us": 12863}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 64, "per_second": 6358, "p50_us": 9846, "p99_us": 18668}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 64, "per_second": 6001, "p50_us": 10424, "p99_us": 19309}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 64, "per_second": 6161, "p50_us": 10132, "p99_us": 18824}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 64, "per_second": 6058, "p50_us": 10346, "p99_us": 19137}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 64, "per_second": 6062, "p50_us": 10362, "p99_us": 19966}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 64, "per_second": 5852, "p50_us": 10676, "p99_us": 18256}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 64, "per_second": 6148, "p50_us": 10206, "p99_us": 19704}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 64, "per_second": 5816, "p50_us": 10727, "p99_us": 19738}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 64, "per_second": 6019, "p50_us": 10380, "p99_us": 19324}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 64, "per_second": 6249, "p50_us": 10067, "p99_us": 18365}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 256, "per_second": 10831, "p50_us": 23819, "p99_us": 31151}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 256, "per_second": 11168, "p50_us": 23024, "p99_us": 31321}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 256, "per_second": 11002, "p50_us": 24300, "p99_us": 31833}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 256, "per_second": 11266, "p50_us": 22433, "p99_us": 68681}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 256, "per_second": 12273, "p50_us": 21673, "p99_us": 30868}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 256, "per_second": 10962, "p50_us": 24476, "p99_us": 31744}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 256, "per_second": 10285, "p50_us": 25062, "p99_us": 53819}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 256, "per_second": 12023, "p50_us": 22009, "p99_us": 34047}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 5000, "clients": 256, "per_second": 11629, "p50_us": 22268, "p99_us": 28943}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 5000, "clients": 256, "per_second": 11220, "p50_us": 23718, "p99_us": 31168}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 0, "agents": 8, "clients": 1, "per_second": 6521, "p50_us": 1174, "p99_us": 2445}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 0, "agents": 8, "clients": 1, "per_second": 6671, "p50_us": 1116, "p99_us": 2393}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 0, "agents": 8, "clients": 1, "per_second": 7031, "p50_us": 1099, "p99_us": 2191}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 0, "agents": 8, "clients": 1, "per_second": 7135, "p50_us": 1095, "p99_us": 2116}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 0, "agents": 8, "clients": 1, "per_second": 7386, "p50_us": 1050, "p99_us": 2039}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 0, "agents": 8, "clients": 1, "per_second": 6969, "p50_us": 1119, "p99_us": 2098}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 0, "agents": 8, "clients": 1, "per_second": 7400, "p50_us": 1052, "p99_us": 1973}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 0, "agents": 8, "clients": 1, "per_second": 7102, "p50_us": 1098, "p99_us": 2026}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 0, "agents": 8, "clients": 1, "per_second": 6628, "p50_us": 1172, "p99_us": 2324}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 0, "agents": 8, "clients": 1, "per_second": 6866, "p50_us": 1133, "p99_us": 2074}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 0, "agents": 16, "clients": 4, "per_second": 8529, "p50_us": 7550, "p99_us": 11931}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 0, "agents": 16, "clients": 4, "per_second": 13348, "p50_us": 4436, "p99_us": 8289}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 0, "agents": 16, "clients": 4, "per_second": 9507, "p50_us": 6813, "p99_us": 10419}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 0, "agents": 16, "clients": 4, "per_second": 13980, "p50_us": 4377, "p99_us": 8042}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 0, "agents": 16, "clients": 4, "per_second": 13333, "p50_us": 4580, "p99_us": 8317}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 0, "agents": 16, "clients": 4, "per_second": 8619, "p50_us": 7456, "p99_us": 11656}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 0, "agents": 16, "clients": 4, "per_second": 12507, "p50_us": 5095, "p99_us": 10228}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 0, "agents": 16, "clients": 4, "per_second": 7844, "p50_us": 8280, "p99_us": 13453}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 0, "agents": 16, "clients": 4, "per_second": 12024, "p50_us": 5356, "p99_us": 9835}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 0, "agents": 16, "clients": 4, "per_second": 8464, "p50_us": 7697, "p99_us": 11181}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 1000, "agents": 8, "clients": 1, "per_second": 3068, "p50_us": 2554, "p99_us": 4553}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 1000, "agents": 8, "clients": 1, "per_second": 2727, "p50_us": 2532, "p99_us": 17211}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 1000, "agents": 8, "clients": 1, "per_second": 2020, "p50_us": 2973, "p99_us": 47598}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 1000, "agents": 8, "clients": 1, "per_second": 2483, "p50_us": 2805, "p99_us": 19124}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 1000, "agents": 8, "clients": 1, "per_second": 2760, "p50_us": 2844, "p99_us": 4472}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 1000, "agents": 8, "clients": 1, "per_second": 2812, "p50_us": 2694, "p99_us": 5329}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 1000, "agents": 8, "clients": 1, "per_second": 2759, "p50_us": 2858, "p99_us": 4120}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 1000, "agents": 8, "clients": 1, "per_second": 2930, "p50_us": 2581, "p99_us": 5491}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 1000, "agents": 8, "clients": 1, "per_second": 2881, "p50_us": 2652, "p99_us": 5086}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 1000, "agents": 8, "clients": 1, "per_second": 2510, "p50_us": 2902, "p99_us": 14617}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 1000, "agents": 16, "clients": 4, "per_second": 7528, "p50_us": 9119, "p99_us": 18281}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 1000, "agents": 16, "clients": 4, "per_second": 9351, "p50_us": 6326, "p99_us": 13072}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 1000, "agents": 16, "clients": 4, "per_second": 9410, "p50_us": 6247, "p99_us": 14117}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 1000, "agents": 16, "clients": 4, "per_second": 7511, "p50_us": 8949, "p99_us": 15647}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 1000, "agents": 16, "clients": 4, "per_second": 7122, "p50_us": 9290, "p99_us": 16521}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 1000, "agents": 16, "clients": 4, "per_second": 9272, "p50_us": 6382, "p99_us": 13705}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 1000, "agents": 16, "clients": 4, "per_second": 9061, "p50_us": 6442, "p99_us": 14526}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 1000, "agents": 16, "clients": 4, "per_second": 7291, "p50_us": 9222, "p99_us": 17786}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 1000, "agents": 16, "clients": 4, "per_second": 9694, "p50_us": 6032, "p99_us": 12403}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 1000, "agents": 16, "clients": 4, "per_second": 7994, "p50_us": 8616, "p99_us": 13826}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 5000, "agents": 8, "clients": 1, "per_second": 1006, "p50_us": 6942, "p99_us": 51151}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 5000, "agents": 8, "clients": 1, "per_second": 1100, "p50_us": 6826, "p99_us": 14251}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 5000, "agents": 8, "clients": 1, "per_second": 1121, "p50_us": 7048, "p99_us": 13306}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 5000, "agents": 8, "clients": 1, "per_second": 1072, "p50_us": 6932, "p99_us": 14003}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 5000, "agents": 8, "clients": 1, "per_second": 1107, "p50_us": 6796, "p99_us": 16473}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 5000, "agents": 8, "clients": 1, "per_second": 1136, "p50_us": 6901, "p99_us": 13713}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 5000, "agents": 8, "clients": 1, "per_second": 1145, "p50_us": 6880, "p99_us": 12615}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 5000, "agents": 8, "clients": 1, "per_second": 1114, "p50_us": 6736, "p99_us": 14205}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 5000, "agents": 8, "clients": 1, "per_second": 1112, "p50_us": 6770, "p99_us": 13638}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 5000, "agents": 8, "clients": 1, "per_second": 1140, "p50_us": 6888, "p99_us": 13415}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 5000, "agents": 16, "clients": 4, "per_second": 5809, "p50_us": 10927, "p99_us": 23999}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 5000, "agents": 16, "clients": 4, "per_second": 5542, "p50_us": 11408, "p99_us": 21535}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 5000, "agents": 16, "clients": 4, "per_second": 5747, "p50_us": 10902, "p99_us": 29701}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 5000, "agents": 16, "clients": 4, "per_second": 5465, "p50_us": 11614, "p99_us": 21924}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 5000, "agents": 16, "clients": 4, "per_second": 5459, "p50_us": 11014, "p99_us": 63501}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 5000, "agents": 16, "clients": 4, "per_second": 5548, "p50_us": 11394, "p99_us": 22048}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 5000, "agents": 16, "clients": 4, "per_second": 5559, "p50_us": 11354, "p99_us": 23145}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 5000, "agents": 16, "clients": 4, "per_second": 5687, "p50_us": 11075, "p99_us": 20346}
+{"what": "agents", "build": "0.3.0", "sync_us_more": 5000, "agents": 16, "clients": 4, "per_second": 5694, "p50_us": 11120, "p99_us": 23041}
+{"what": "agents", "build": "0.4.0", "sync_us_more": 5000, "agents": 16, "clients": 4, "per_second": 5734, "p50_us": 11040, "p99_us": 21974}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 16934, "p50_us": 17864, "p99_us": 26007}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 17568, "p50_us": 19574, "p99_us": 24723}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 13647, "p50_us": 19160, "p99_us": 24822}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 12661, "p50_us": 20629, "p99_us": 26230}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 14227, "p50_us": 18308, "p99_us": 24402}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 13172, "p50_us": 19944, "p99_us": 32823}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 12548, "p50_us": 20312, "p99_us": 30298}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 13495, "p50_us": 19080, "p99_us": 27885}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 18181, "p50_us": 17839, "p99_us": 27242}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 12442, "p50_us": 20709, "p99_us": 30199}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 12901, "p50_us": 20001, "p99_us": 27980}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 18444, "p50_us": 17573, "p99_us": 24914}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 17818, "p50_us": 19103, "p99_us": 28903}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 17723, "p50_us": 18834, "p99_us": 30770}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 12609, "p50_us": 20345, "p99_us": 28712}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 12719, "p50_us": 19267, "p99_us": 67184}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 13283, "p50_us": 18856, "p99_us": 32463}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 15199, "p50_us": 20021, "p99_us": 26602}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 12762, "p50_us": 20688, "p99_us": 25782}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 18409, "p50_us": 17718, "p99_us": 26399}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 256, "per_second": 13323, "p50_us": 19658, "p99_us": 24899}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 256, "per_second": 18877, "p50_us": 17356, "p99_us": 25602}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 11337, "p50_us": 5540, "p99_us": 9173}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 11199, "p50_us": 5662, "p99_us": 8152}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 11835, "p50_us": 5301, "p99_us": 8322}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 10372, "p50_us": 6074, "p99_us": 8912}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 12459, "p50_us": 5006, "p99_us": 7764}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 11086, "p50_us": 5249, "p99_us": 30832}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 10900, "p50_us": 5449, "p99_us": 31747}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 12836, "p50_us": 4894, "p99_us": 7463}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 12127, "p50_us": 5172, "p99_us": 7935}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 10952, "p50_us": 5739, "p99_us": 8206}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 11832, "p50_us": 5268, "p99_us": 8425}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 10856, "p50_us": 5838, "p99_us": 8753}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 10609, "p50_us": 5957, "p99_us": 8697}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 11527, "p50_us": 5457, "p99_us": 8332}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 10620, "p50_us": 5933, "p99_us": 8880}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 11287, "p50_us": 5546, "p99_us": 8645}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 10526, "p50_us": 5987, "p99_us": 9058}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 11211, "p50_us": 5579, "p99_us": 8821}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 10296, "p50_us": 6104, "p99_us": 9257}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 11209, "p50_us": 5609, "p99_us": 8624}
+{"what": "crowd", "build": "0.4.0", "sync_us_more": 0, "clients": 64, "per_second": 11432, "p50_us": 5502, "p99_us": 8360}
+{"what": "crowd", "build": "0.3.0", "sync_us_more": 0, "clients": 64, "per_second": 9672, "p50_us": 6520, "p99_us": 9939}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 1, "per_second": 971, "p50_us": 978, "p99_us": 1973}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 1, "per_second": 929, "p50_us": 1002, "p99_us": 1994}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 1, "per_second": 1083, "p50_us": 873, "p99_us": 1716}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 1, "per_second": 972, "p50_us": 937, "p99_us": 1957}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 1, "per_second": 1007, "p50_us": 815, "p99_us": 1862}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 1, "per_second": 822, "p50_us": 1010, "p99_us": 2320}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 1, "per_second": 963, "p50_us": 951, "p99_us": 2322}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 1, "per_second": 1126, "p50_us": 844, "p99_us": 1789}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 1, "per_second": 1155, "p50_us": 834, "p99_us": 1628}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 1, "per_second": 959, "p50_us": 961, "p99_us": 2206}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 8, "per_second": 3364, "p50_us": 2248, "p99_us": 4553}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 8, "per_second": 4197, "p50_us": 1837, "p99_us": 3478}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 8, "per_second": 3413, "p50_us": 2220, "p99_us": 4745}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 8, "per_second": 4262, "p50_us": 1804, "p99_us": 3448}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 8, "per_second": 3592, "p50_us": 2115, "p99_us": 4480}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 8, "per_second": 4542, "p50_us": 1679, "p99_us": 3367}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 8, "per_second": 4586, "p50_us": 1672, "p99_us": 3272}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 8, "per_second": 3811, "p50_us": 2014, "p99_us": 4076}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 8, "per_second": 3369, "p50_us": 2228, "p99_us": 5398}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 8, "per_second": 4180, "p50_us": 1841, "p99_us": 3493}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 64, "per_second": 9237, "p50_us": 6744, "p99_us": 10497}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 64, "per_second": 11366, "p50_us": 5558, "p99_us": 7978}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 64, "per_second": 11039, "p50_us": 5694, "p99_us": 9076}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 64, "per_second": 9110, "p50_us": 6921, "p99_us": 10415}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 64, "per_second": 10855, "p50_us": 5816, "p99_us": 8554}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 64, "per_second": 9854, "p50_us": 6363, "p99_us": 9201}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 64, "per_second": 10946, "p50_us": 5786, "p99_us": 8608}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 64, "per_second": 9235, "p50_us": 6825, "p99_us": 10236}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 64, "per_second": 9507, "p50_us": 6550, "p99_us": 10937}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 64, "per_second": 11187, "p50_us": 5603, "p99_us": 8602}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 256, "per_second": 12930, "p50_us": 20096, "p99_us": 26889}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 256, "per_second": 12572, "p50_us": 22119, "p99_us": 34570}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 256, "per_second": 13515, "p50_us": 19120, "p99_us": 28058}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 256, "per_second": 12014, "p50_us": 21240, "p99_us": 34030}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 256, "per_second": 11609, "p50_us": 21887, "p99_us": 32858}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 256, "per_second": 17894, "p50_us": 18299, "p99_us": 31302}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 256, "per_second": 14303, "p50_us": 21379, "p99_us": 44348}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 256, "per_second": 12389, "p50_us": 19196, "p99_us": 65831}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 0, "replicas": 2, "clients": 256, "per_second": 11498, "p50_us": 22184, "p99_us": 36199}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 0, "replicas": 2, "clients": 256, "per_second": 13370, "p50_us": 19249, "p99_us": 25742}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 1, "per_second": 41, "p50_us": 22952, "p99_us": 95379}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 1, "per_second": 77, "p50_us": 12055, "p99_us": 86605}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 1, "per_second": 77, "p50_us": 12040, "p99_us": 87756}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 1, "per_second": 41, "p50_us": 22645, "p99_us": 95056}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 1, "per_second": 40, "p50_us": 23060, "p99_us": 99650}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 1, "per_second": 75, "p50_us": 12266, "p99_us": 85975}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 1, "per_second": 40, "p50_us": 23029, "p99_us": 97318}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 1, "per_second": 76, "p50_us": 12129, "p99_us": 84349}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 1, "per_second": 41, "p50_us": 22858, "p99_us": 98750}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 1, "per_second": 75, "p50_us": 12364, "p99_us": 86445}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 8, "per_second": 299, "p50_us": 24333, "p99_us": 98814}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 8, "per_second": 564, "p50_us": 12986, "p99_us": 91699}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 8, "per_second": 568, "p50_us": 13036, "p99_us": 89015}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 8, "per_second": 309, "p50_us": 23710, "p99_us": 95830}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 8, "per_second": 576, "p50_us": 12918, "p99_us": 86364}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 8, "per_second": 288, "p50_us": 24309, "p99_us": 98453}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 8, "per_second": 301, "p50_us": 24106, "p99_us": 121925}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 8, "per_second": 498, "p50_us": 12802, "p99_us": 97618}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 8, "per_second": 287, "p50_us": 23984, "p99_us": 151409}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 8, "per_second": 583, "p50_us": 12871, "p99_us": 83080}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 64, "per_second": 2062, "p50_us": 28157, "p99_us": 119768}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 64, "per_second": 3516, "p50_us": 16728, "p99_us": 100159}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 64, "per_second": 2054, "p50_us": 28362, "p99_us": 120729}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 64, "per_second": 3227, "p50_us": 17056, "p99_us": 132648}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 64, "per_second": 3457, "p50_us": 17055, "p99_us": 98516}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 64, "per_second": 2087, "p50_us": 28344, "p99_us": 103326}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 64, "per_second": 3449, "p50_us": 17009, "p99_us": 94776}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 64, "per_second": 2069, "p50_us": 27978, "p99_us": 129353}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 64, "per_second": 3408, "p50_us": 17241, "p99_us": 97451}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 64, "per_second": 2050, "p50_us": 27947, "p99_us": 133379}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 256, "per_second": 11600, "p50_us": 21290, "p99_us": 91040}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 256, "per_second": 7399, "p50_us": 32755, "p99_us": 113068}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 256, "per_second": 11378, "p50_us": 21400, "p99_us": 87025}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 256, "per_second": 7628, "p50_us": 32379, "p99_us": 105874}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 256, "per_second": 11969, "p50_us": 20315, "p99_us": 84970}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 256, "per_second": 7581, "p50_us": 32370, "p99_us": 118146}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 256, "per_second": 11803, "p50_us": 20826, "p99_us": 85975}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 256, "per_second": 7271, "p50_us": 33447, "p99_us": 114827}
+{"what": "replicas", "build": "0.4.0", "sync_us_more": 5000, "replicas": 2, "clients": 256, "per_second": 11656, "p50_us": 20962, "p99_us": 94632}
+{"what": "replicas", "build": "0.3.0", "sync_us_more": 5000, "replicas": 2, "clients": 256, "per_second": 7190, "p50_us": 33560, "p99_us": 109898}

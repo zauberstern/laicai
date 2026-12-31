@@ -15,7 +15,7 @@ use laicai_flow::{Grant, KeySet, Tool, Trust};
 use serde_json::{Value, json};
 
 use crate::gateway::{Gateway, Taken};
-use crate::reply::Reply;
+use crate::reply::{Reply, Shown};
 use crate::tools;
 
 /// The revision this server is written against.
@@ -211,7 +211,10 @@ impl Gateway {
             }
             _ => error(&id, -32601, "Method not found", None),
         };
-        Some(Reply { value, owed })
+        Some(Reply {
+            value,
+            owed: owed.map(|place| (place, Shown::Beside)),
+        })
     }
 
     /// Serves until the input ends. The host's clock is asked before each
@@ -233,13 +236,14 @@ impl Gateway {
             self.take_in(host);
             let standing = host.standing(self.grant());
             self.judge(standing);
-            let reply = self.handle(message);
+            let reply = self.reply(message);
+            // Before anything is signed, so that one head covers it all.
             self.vouch();
-            host.persist(&self.take_archive(), &self.drain_commands())?;
+            let receipts = self.receipts(|gateway| host.store(gateway))?;
             if let Some(mark) = host.mark() {
                 self.settle(mark).map_err(io::Error::other)?;
             }
-            Ok(reply)
+            Ok(reply.map(|reply| reply.seal(&receipts).into_value()))
         })
     }
 }
@@ -289,6 +293,17 @@ pub trait Host {
     ///
     /// Any failure to store them; the session ends without replying.
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()>;
+
+    /// Has [`Self::persist`] keep what `gateway` has written. A host that
+    /// stores several requests at once does nothing here and takes it all when
+    /// it is time for the flush, which then has one signed head at its end.
+    ///
+    /// # Errors
+    ///
+    /// Whatever [`Self::persist`] reports.
+    fn store(&mut self, gateway: &mut Gateway) -> io::Result<()> {
+        self.persist(&gateway.take_archive(), &gateway.drain_commands())
+    }
 
     /// Files that have come and not been handed over yet, each with a name to
     /// speak of it by. Asked before every request; see [`Gateway::take_in`].

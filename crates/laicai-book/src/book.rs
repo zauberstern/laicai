@@ -832,10 +832,36 @@ impl Book {
         self.accounts.between(ids)
     }
 
+    /// A book of its own that begins with these accounts as they are settled
+    /// now: without what is reserved, and without a past. What is done to it
+    /// reaches nobody else's.
+    #[must_use]
+    pub fn fork(&self, ids: core::ops::RangeInclusive<AccountId>) -> Book {
+        let mut fork = Book {
+            clock: self.clock,
+            ..Book::default()
+        };
+        for account in self.accounts_between(ids) {
+            fork.accounts.open(Account {
+                debits_pending: 0,
+                credits_pending: 0,
+                latest: 0,
+                ..account.clone()
+            });
+        }
+        fork
+    }
+
     /// Every account, in id order.
     pub fn accounts(&self) -> impl Iterator<Item = &Account> {
         self.accounts
             .between(AccountId(u128::MIN)..=AccountId(u128::MAX))
+    }
+
+    /// Every transfer there is, whether it settled, waits or was let go, in
+    /// the order the book learned of them.
+    pub fn transfers(&self) -> impl Iterator<Item = Transfer> {
+        self.recent.settled(&self.accounts).map(|s| s.transfer)
     }
 
     /// Settled movements, in the order the book learned of them.
@@ -965,4 +991,4 @@ impl Iterator for Chain<'_> {
 }
 
 #[cfg(kani)]
-mod proofs;
+pub(crate) mod proofs;

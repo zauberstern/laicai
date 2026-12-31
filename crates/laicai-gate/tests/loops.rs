@@ -1,7 +1,8 @@
 //! Clearing around loops, held to a search that tries everything.
 
 use laicai_gate::netting::{
-    Certificate, Clearing, Debt, Fault, Part, Purse, Total, Unfit, Unsplit, clear, split, verify,
+    Certificate, Clearing, Debt, Fault, Part, Purse, Total, Unfit, Unsplit, clear, lend, reach,
+    split, verify,
 };
 use proptest::prelude::*;
 
@@ -488,4 +489,67 @@ fn a_part_is_as_full_as_whole_loops_make_it() {
     assert_eq!(clearing.cleared, [2, 1, 1, 1]);
     assert_eq!(split(3, &debts, &[], &clearing, 7).unwrap().len(), 1);
     assert_eq!(split(3, &debts, &[], &clearing, 6).unwrap().len(), 2);
+}
+
+proptest! {
+    #[test]
+    fn the_first_cent_goes_as_far_as_it_is_said_to(
+        debts in prop::collection::vec((0..7_u32, 0..7_u32, 1..5_u64), 0..16),
+    ) {
+        let debts: Vec<Debt> = debts.into_iter().filter(|d| d.0 != d.1)
+            .map(|(from, to, amount)| debt(from, to, amount)).collect();
+        let (clearing, without) = cleared(7, &debts, &[]);
+        let said = reach(7, &debts, &clearing).unwrap();
+        for party in 0..7 {
+            let (_, with) = cleared(7, &debts, &[purse(party, 1)]);
+            prop_assert_eq!(u64::from(said[party as usize]), with.cleared - without.cleared);
+        }
+        // Not said of a clearing that is not the most.
+        let mut worse = clearing;
+        if let Some(some) = worse.cleared.iter_mut().find(|c| **c > 0) {
+            *some -= 1;
+            prop_assert!(reach(7, &debts, &worse).is_err());
+        }
+    }
+}
+
+#[test]
+fn a_cent_cancels_every_debt_it_passes() {
+    // A line of four, with a loop on the way that is cancelled without.
+    let debts = [
+        debt(0, 1, 5),
+        debt(1, 2, 5),
+        debt(2, 3, 5),
+        debt(1, 4, 9),
+        debt(4, 1, 9),
+    ];
+    let (clearing, _) = cleared(5, &debts, &[]);
+    // The fifth is owed again by the second, who pays the third with it: two
+    // debts cancelled and one that comes back.
+    assert_eq!(reach(5, &debts, &clearing), Ok(vec![3, 2, 1, 0, 1]));
+}
+
+proptest! {
+    #[test]
+    fn no_other_way_to_lend_a_sum_cancels_more(
+        debts in prop::collection::vec((0..4_u32, 0..4_u32, 1..4_u64), 1..9), sum in 1..5_u64,
+    ) {
+        let debts: Vec<Debt> = debts.into_iter().filter(|d| d.0 != d.1)
+            .map(|(from, to, amount)| debt(from, to, amount)).collect();
+        let with = |hands: &[u64]| {
+            let some = (0..).zip(hands).filter(|(_, cash)| **cash > 0);
+            let purses: Vec<Purse> = some.map(|(party, cash)| purse(party, *cash)).collect();
+            cleared(4, &debts, &purses).1
+        };
+        let hands = lend(4, &debts, sum).unwrap();
+        let ours = with(&hands);
+        prop_assert!(hands.iter().sum::<u64>() <= sum);
+        // Nobody is handed what is not used.
+        prop_assert_eq!(hands.iter().sum::<u64>(), ours.cash);
+        // Every way there is to hand it out.
+        for a in 0..=sum { for b in 0..=sum - a { for c in 0..=sum - a - b {
+            let other = with(&[a, b, c, sum - a - b - c]);
+            prop_assert!(other.cleared <= ours.cleared);
+        }}}
+    }
 }

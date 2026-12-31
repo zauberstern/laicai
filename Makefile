@@ -1,7 +1,7 @@
 # One name for each thing you might want to check. `make verify` is the
 # whole list; a change is done when it is green.
 
-.PHONY: verify quick fmt lint arch test hooks doc site sim gates audit bench demo reproduce tables gym fuzz
+.PHONY: verify quick fmt lint arch test hooks doc site sim gates audit bench demo reproduce tables gym fuzz crowd
 
 verify: fmt lint arch hooks test doc site sim gates audit
 	@echo "verify: every gate green"
@@ -42,8 +42,11 @@ gym:    ## the Python side of `laicai gym`; not part of verify. PYTHON names an 
 	cargo build --release --quiet -p laicai
 	cd extensions/gym && LAICAI=$(CURDIR)/target/release/laicai PYTHONPATH=. $(or $(PYTHON),python3) -m pytest -q tests
 
-fuzz:   ## every reader of outside bytes under a fuzzer, for SECONDS; not part of verify
-	scripts/fuzz.sh $(or $(SECONDS),60)
+crowd:  ## many people at one server that keeps being killed, for SECONDS; a short run is part of test
+	scripts/crowd.sh $(or $(SECONDS),60)
+
+fuzz:   ## a fuzzer for SECONDS, on every reader of outside bytes or, with TARGET=runs, the simulator; not part of verify
+	scripts/fuzz.sh $(or $(SECONDS),60) $(or $(TARGET),strangers)
 
 sim:    ## a thousand seeds of the deterministic simulator
 	scripts/sim.sh 1000

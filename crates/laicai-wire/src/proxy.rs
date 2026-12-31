@@ -156,6 +156,8 @@ pub struct Proxy<U> {
     scrubber: Scrubber,
     log: Log,
     archive: Vec<u8>,
+    /// Whether something was logged since the last signed head.
+    unsigned: bool,
     now: u64,
     asked: u64,
 }
@@ -177,6 +179,7 @@ impl<U: Upstream> Proxy<U> {
             scrubber: Scrubber::new(sensitive),
             log: Log::new(Notary::from_seed(notary)),
             archive: Vec::new(),
+            unsigned: false,
             now: 0,
             asked: 0,
         }
@@ -208,8 +211,11 @@ impl<U: Upstream> Proxy<U> {
         self.now = self.now.max(now);
     }
 
-    /// What the log has gained since this was last called.
+    /// What the log has gained since this was last called, up to a signed head.
     pub fn take_archive(&mut self) -> Vec<u8> {
+        if self.unsigned {
+            self.sign();
+        }
         std::mem::take(&mut self.archive)
     }
 
@@ -356,7 +362,6 @@ impl<U: Upstream> Proxy<U> {
         self.note(&json!({
             "event": event, "agent": self.agent, "tool": tool, "at": self.now,
         }));
-        self.sign();
     }
 
     fn note(&mut self, event: &Value) {
@@ -365,11 +370,13 @@ impl<U: Upstream> Proxy<U> {
     }
 
     fn append(&mut self, key: Digest, payload: &[u8]) -> u64 {
+        self.unsigned = true;
         archive::write_entry(&mut self.archive, &key, payload);
         self.log.append(key, payload)
     }
 
     fn sign(&mut self) {
+        self.unsigned = false;
         archive::write_head(&mut self.archive, &self.log.sign(self.now));
     }
 }

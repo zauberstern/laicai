@@ -23,6 +23,9 @@ mod stretch;
 mod table;
 mod turns;
 
+/// The book's own arithmetic, for proofs in other crates to run.
+#[cfg(kani)]
+pub use book::proofs::{moves, resolves};
 pub use book::{Book, Command, Posting, Reply, Violation};
 pub use early::{Answer, Starting};
 pub use journal::{FileStorage, Journal, JournalError, Mark, MemStorage, Position, Storage};

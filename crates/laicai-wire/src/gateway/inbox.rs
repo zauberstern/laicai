@@ -26,6 +26,7 @@ use laicai_lens::Node;
 use laicai_lens::prices::Given;
 use serde_json::{Value, json};
 
+use super::log::event_key;
 use super::say::{amount, date, parse_date};
 use super::{Gateway, Refusal};
 use crate::bank::{self, File, Kind, Movement};
@@ -175,7 +176,7 @@ impl Gateway {
             "event": "prices", "cell": OFFICE.0, "file": digest.to_hex(), "at": self.now,
             "prices": changed, "corrected": corrections, "unknown": unknown,
         });
-        self.record(OFFICE, PRICES, &event);
+        self.record(OFFICE, PRICES, event);
         Ok(took)
     }
 
@@ -271,7 +272,7 @@ impl Gateway {
                         "event": "filings", "cell": OFFICE.0, "file": digest.to_hex(),
                         "at": self.now, "funds": [], "refused": why,
                     });
-                    self.record(OFFICE, FILINGS, &event);
+                    self.record(OFFICE, FILINGS, event);
                     return Err(why);
                 }
             };
@@ -285,7 +286,7 @@ impl Gateway {
             "event": "filings", "cell": OFFICE.0, "file": digest.to_hex(), "at": self.now,
             "funds": said, "looked_through_again": filed.again, "outdated": outdated, "unknown": unknown,
         });
-        self.record(OFFICE, FILINGS, &event);
+        self.record(OFFICE, FILINGS, event);
         Ok(filed)
     }
 
@@ -348,7 +349,7 @@ impl Gateway {
                 "kind": file.kind.name(), "dated": date(file.date),
                 "file": digest.to_hex(), "at": self.now,
             });
-            self.record(cell, RECEIVED, &event);
+            self.record(cell, RECEIVED, event);
         }
         Ok(Received {
             cell,
@@ -524,7 +525,7 @@ impl Gateway {
     ) -> Result<Digest, String> {
         if at != custodian {
             return Err(format!(
-                "the file is from custodian {}, and the booking is proposed at another",
+                "{FROM_ANOTHER} {}, and the booking is proposed at another",
                 custodian.0
             ));
         }
@@ -534,10 +535,41 @@ impl Gateway {
         let cell = self.session.grant.cell;
         let mark = mark_of(cell, custodian, movement);
         match self.proposed_from.get(&mark) {
-            Some(earlier) if self.still_proposed(cell, *earlier) => Err(format!(
-                "the bank reports this movement once, and proposal {earlier} is of it"
-            )),
+            Some(earlier) if self.still_proposed(cell, *earlier) => {
+                Err(format!("{REPORTED_ONCE}, and proposal {earlier} is of it"))
+            }
             _ => Ok(mark),
+        }
+    }
+
+    /// [`Gateway::against_file`] for `sources`, which are not the evidence: a
+    /// source may be cited for any reason. `NoneSuch` if a bank reports
+    /// trades there and this is not one of them.
+    pub(super) fn reported(
+        &self,
+        reading: &Value,
+        sources: &[Handle],
+        at: CustodianId,
+    ) -> Reported {
+        if !matches!(reading["kind"].as_str(), Some("purchase" | "sale")) {
+            return Reported::Nothing;
+        }
+        let files = sources.iter().filter_map(|s| self.bank_file(*s).ok()?);
+        let (its, others): (Vec<_>, Vec<_>) = files
+            .filter(|(file, _)| file.kind == bank::Kind::Movements)
+            .partition(|(_, custodian)| *custodian == at);
+        let has = |(file, _): &&(File, CustodianId)| {
+            let mut movements = file.movements.iter().flatten();
+            movements.any(|m| same(reading, m))
+        };
+        // Two banks can report the same trade, each its own.
+        match its.iter().find(has).or_else(|| others.iter().find(has)) {
+            Some((file, custodian)) => match self.against_file(reading, at, file, *custodian) {
+                Ok(mark) => Reported::Movement(mark),
+                Err(why) => Reported::Refused(why),
+            },
+            None if its.is_empty() && others.is_empty() => Reported::Nothing,
+            None => Reported::NoneSuch,
         }
     }
 
@@ -555,6 +587,22 @@ impl Gateway {
     pub(super) fn proposed_of(&mut self, mark: Digest, id: u64) {
         self.proposed_from.insert(mark, id);
     }
+}
+
+/// How two refusals begin.
+pub(super) const REPORTED_ONCE: &str = "the bank reports this movement once";
+pub(super) const FROM_ANOTHER: &str = "the file is from custodian";
+
+/// What the bank's files among a proposal's sources say about it.
+pub(super) enum Reported {
+    /// There are none, or it is no trade.
+    Nothing,
+    /// They report trades, and not this one.
+    NoneSuch,
+    /// They report it, and it may be proposed.
+    Movement(Digest),
+    /// They report it, and it may not.
+    Refused(String),
 }
 
 /// The kind of log entry a file leaves.
@@ -657,15 +705,17 @@ pub(crate) fn file_logged(
     index: u64,
     payload: &[u8],
 ) {
-    let is = |kind: &[u8]| {
-        let parts = [&OFFICE.0.to_le_bytes()[..], kind, &index.to_le_bytes()];
-        *key == Domain::Receipt.hash_parts(&parts)
-    };
-    let event = || serde_json::from_slice(payload).unwrap_or_default();
+    // Cheaper than parsing every answer ever given.
+    let says = |event: &str| memchr::memmem::find(payload, event.as_bytes()).is_some();
+    if !says(r#""event":"prices""#) && !says(r#""event":"filings""#) {
+        return;
+    }
+    let event: Value = serde_json::from_slice(payload).unwrap_or_default();
+    let is = |kind: &[u8]| *key == event_key(OFFICE, kind, index, event["salt"].as_str());
     if is(PRICES) {
-        prices_logged(world, &event());
+        prices_logged(world, &event);
     } else if is(FILINGS) {
-        filings.note(&event());
+        filings.note(&event);
     }
 }
 
@@ -680,7 +730,7 @@ pub(super) const FILINGS: &[u8] = b"filings";
 /// loses nothing by it.
 const OFFICE: CellId = CellId(0);
 
-fn digest_of(text: &str) -> Digest {
+pub(super) fn digest_of(text: &str) -> Digest {
     Domain::Receipt.hash_parts(&[b"bank file", text.as_bytes()])
 }
 

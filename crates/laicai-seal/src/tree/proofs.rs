@@ -5,7 +5,7 @@
 //! same hash and two different pairs never do. Every tree of up to [`LEAVES`]
 //! leaves, every place and every path length is tried.
 
-use super::{climb, extend, split};
+use super::{climb, extend, joined, split};
 
 /// Trees of up to this many leaves are covered.
 const LEAVES: usize = 8;
@@ -79,6 +79,7 @@ fn inclusion_is_sound(size: usize) {
         let claimed: u8 = kani::any();
         let path: [u8; PATH] = kani::any();
         let reached = climb(&claimed, at, of, &path[..len], |l, r| hash.join(*l, *r));
+        kani::cover!(reached == Ok(root), "a leaf is accepted");
         if reached == Ok(root) {
             assert!(claimed == leaves[index]);
         }
@@ -99,10 +100,52 @@ fn consistency_is_sound(new: usize) {
         let claimed: u8 = kani::any();
         let proof: [u8; PATH] = kani::any();
         let reached = extend(from, &claimed, to, &proof[..len], |l, r| hash.join(*l, *r));
+        kani::cover!(reached == Ok((claimed, new_root)), "a root is accepted");
         if reached == Ok((claimed, new_root)) {
             assert!(claimed == honest);
         }
     }
+}
+
+/// If one proof is accepted for several leaves, each of them is what stands
+/// at its place in a tree of `size`.
+fn joined_is_sound<const COUNT: usize>(size: usize, places: [u64; COUNT]) {
+    let leaves: [u8; LEAVES] = kani::any();
+    let of = size as u64;
+    let blank = places.map(|at| (at, ()));
+    let len = only_length(|len| joined(&blank, of, &[(); PATH][..len], &mut |(), ()| ()).is_ok());
+    let mut hash = Hash::new();
+    let root = hash.root(&leaves[..size]);
+    let claimed = places.map(|at| (at, kani::any()));
+    let proof: [u8; PATH] = kani::any();
+    let reached = joined(&claimed, of, &proof[..len], &mut |l, r| hash.join(*l, *r));
+    kani::cover!(reached == Ok(root), "the leaves are accepted");
+    if reached == Ok(root) {
+        for (at, leaf) in claimed {
+            assert!(leaf == leaves[usize::try_from(at).unwrap()]);
+        }
+    }
+}
+
+macro_rules! for_each_choice {
+    ($($name:ident: $size:literal, $places:expr;)*) => {$(
+        #[kani::proof]
+        #[kani::unwind(25)]
+        fn $name() {
+            joined_is_sound($size, $places);
+        }
+    )*};
+}
+
+// A question and its answer stand side by side, so pairs are what matters:
+// two under one node, two under different ones, and two of those.
+for_each_choice! {
+    joined_is_sound_for_neighbours: 5, [2, 3];
+    joined_is_sound_across_a_node: 5, [1, 2];
+    joined_is_sound_for_the_lopsided_end: 5, [3, 4];
+    joined_is_sound_for_two_pairs: 6, [0, 1, 4, 5];
+    joined_is_sound_for_all: 4, [0, 1, 2, 3];
+    joined_is_sound_for_pairs_out_of_step: 7, [1, 2, 5, 6];
 }
 
 macro_rules! for_each_size {
@@ -150,6 +193,7 @@ fn an_honest_path_is_accepted() {
     assert!(to(leaves[2], 2, &[pair], &mut hash) == Ok(root));
     let grown = extend(2, &pair, 3, &[leaves[2]], |l, r| hash.join(*l, *r));
     assert!(grown == Ok((pair, root)));
+    kani::cover!(pair != root);
 }
 
 /// No index or size, out of all there are, makes a verifier panic,
@@ -158,7 +202,9 @@ fn an_honest_path_is_accepted() {
 #[kani::unwind(66)]
 fn following_a_path_never_panics() {
     let path: [u8; 2] = kani::any();
-    let _ = climb(&0u8, kani::any(), kani::any(), &path, |l, r| l ^ r);
+    let reached = climb(&0u8, kani::any(), kani::any(), &path, |l, r| l ^ r);
+    kani::cover!(reached.is_ok());
+    kani::cover!(reached.is_err());
 }
 
 /// The same for the consistency verifier.
@@ -168,5 +214,7 @@ fn following_a_consistency_proof_never_panics() {
     let proof: [u8; 2] = kani::any();
     let (old, new): (u64, u64) = (kani::any(), kani::any());
     kani::assume(0 < old && old < new);
-    let _ = extend(old, &0u8, new, &proof, |l, r| l ^ r);
+    let reached = extend(old, &0u8, new, &proof, |l, r| l ^ r);
+    kani::cover!(reached.is_ok());
+    kani::cover!(reached.is_err());
 }

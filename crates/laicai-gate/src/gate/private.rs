@@ -3,6 +3,7 @@
 use laicai_book::{Ledger, code};
 use laicai_core::{Currency, InstrumentId, Money};
 
+use super::rules::{self, Not};
 use super::trades::available;
 use super::{Finding, Work};
 use crate::chart;
@@ -35,10 +36,10 @@ impl Work<'_> {
         let money = Ledger::currency(currency);
         let of = |code| chart::account(self.cell, money, code, fund.0);
         let unfunded = Money::from_minor(available(self.book, of(code::UNFUNDED)), currency);
-        if amount.minor() <= 0 {
-            self.findings.push(Finding::NotPositive);
-        } else if amount.minor() > unfunded.minor() {
-            self.findings.push(Finding::BeyondCommitment { unfunded });
+        match rules::taken(amount.minor(), unfunded.minor()) {
+            Ok(_) => {}
+            Err(Not::Positive) => self.findings.push(Finding::NotPositive),
+            Err(Not::Covered) => self.findings.push(Finding::BeyondCommitment { unfunded }),
         }
         let (paid_in, promise, drawn) = (of(code::PAID_IN), of(code::UNFUNDED), of(code::DRAWN));
         let cash = chart::cash_at(self.cell, self.at, currency);

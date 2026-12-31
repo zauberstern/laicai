@@ -11,7 +11,8 @@ has a page each:
 - [Keeping it](running/keeping.md): a long history, an auditor, a standby copy, and machines that must agree.
 - [Payments and statements](running/payments.md): commands that read a file and answer, with no server.
 - [Clearing debts and settling a day](running/clearing.md): `laicai net` and `laicai pay`.
-- [Markets](running/markets.md): `laicai market`, `laicai lag` and `laicai replay`.
+- [Markets](running/markets.md): `laicai market`, `laicai lag`, `laicai replay`,
+  `laicai deleverage` and `laicai odds`.
 
 ## Getting laicai
 
@@ -132,7 +133,21 @@ reaches a client who is not theirs:
 ```sh
 laicai policy > rules.cedar           # the shipped rules, to start from
 laicai check-policy rules.cedar       # who may do what under them
+laicai check-policy rules.cedar --prove  # the same, for every name there could be
 laicai serve --listen 127.0.0.1:7878 --policy rules.cedar …
+```
+
+`--prove` needs the solver [cvc5](https://github.com/cvc5/cvc5/releases) on
+the path, or where the variable `CVC5` says. It fails if a promise does not
+hold or a rule ends in an error for some request, and names the request.
+
+A policy can also refuse to post what one server behind `--servers` had a
+part in:
+
+```cedar
+@id("nothing posts on what prices said")
+forbid (principal, action == Laicai::Action::"post_booking", resource)
+when { context.servers.contains("prices") };
 ```
 
 ## The review queue
@@ -156,8 +171,9 @@ office file lists for that holding, and into no other:
   "pay_to": ["DE89 3704 0044 0532 0130 00"] }
 ```
 
-Every such call shows its reviewers the `notice` that was searched and
-`asks_payment_to`, the accounts it names; one that takes two also shows
+Every such call shows its reviewers the `notice` it cites as evidence, or
+the only document it names, and `asks_payment_to`, the accounts that any
+document it names asks for; one that takes two also shows
 `second_person` with the reason and, once it has one, `first_approval_by`.
 The first approval answers `waits_for_a_second_person` and books
 nothing; the second has to come with a token for another login name.

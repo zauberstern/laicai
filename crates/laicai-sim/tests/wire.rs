@@ -1,7 +1,9 @@
 //! The gateway as an MCP client sees it: framing, versions, pins, refusals.
 
 use laicai_flow::{Grant, Policy, Tool};
+use laicai_seal::archive::{self, Frame};
 use laicai_sim::fixture::{self, ADLER};
+use laicai_wire::past::Question;
 use laicai_wire::{Gateway, Keys, rpc, verify_result};
 use serde_json::{Value, json};
 
@@ -157,6 +159,7 @@ fn answers_given_together_share_a_signature_and_each_has_its_own_receipt() {
 
     // One question with two answers takes two signatures: when the second
     // is on the record, the first cannot be shown to be the latest.
+    let from = g.archive().len();
     let early = ask(&mut g, "transactions", &json!({}));
     let reserved = ask(&mut g, "propose_booking", &propose);
     let person = laicai_flow::Actor::Human {
@@ -175,6 +178,19 @@ fn answers_given_together_share_a_signature_and_each_has_its_own_receipt() {
     );
     for told in [early, late] {
         assert!(verify_result(&told["structuredContent"], &g.notary()));
+    }
+    // What is written around the signature in the middle is no lie to an audit.
+    let agreed = laicai_wire::trail::entries_agree(g.archive());
+    assert!(agreed.unwrap().answers >= 7);
+    // And a disk that had not got to all of it when the power went stops no
+    // restart, whichever part is missing.
+    let (log, notary) = (g.archive().to_vec(), g.notary());
+    for hole in (from..log.len()).step_by(512) {
+        let mut left = log.clone();
+        let sector = hole / 512 * 512;
+        left[sector.max(from)..log.len().min(sector + 512)].fill(0);
+        let kept = laicai_seal::archive::recover(&left, &notary);
+        assert!(kept.is_ok_and(|kept| kept >= from), "{sector}: {kept:?}");
     }
 }
 
@@ -1142,6 +1158,245 @@ fn a_plan_books_a_notice_the_model_never_saw() {
 }
 
 #[test]
+fn a_plan_that_keeps_its_document_to_itself_is_found_out() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let read =
+        json!({ "name": "notice", "tool": "read_document", "arguments": { "document": notice } });
+    let whole = json!({ "$from": "notice", "at": "/reading" });
+    let part = |field: &str| json!({ "$from": "notice", "at": format!("/reading/{field}") });
+    let parts = json!({
+        "kind": "dividend", "currency": "EUR", "effective": "2025-05-16",
+        "isin": part("isin"), "gross": part("gross"), "withheld": part("withheld"),
+    });
+    for (id, reading) in [(41, whole), (42, parts)] {
+        let booking = json!({ "name": "booking", "tool": "propose_booking",
+            "arguments": { "id": id, "reading": reading } });
+        let done = answer(
+            &mut g,
+            "run_plan",
+            &plan(&json!([read, booking]), &["booking"]),
+        );
+        assert_eq!(done["results"][0]["data"]["status"], "reserved");
+        let waiting = g.waiting(ADLER);
+        let brief = waiting.iter().find(|w| w["reservation"] == id).unwrap();
+        let by = brief["shaped_by"][0].as_str().unwrap();
+        assert!(by.starts_with("memo of 2025-05-16, 242.96"), "{by}");
+        let ben = laicai_flow::Actor::Human {
+            id: "ben".into(),
+            cells: vec![ADLER],
+        };
+        assert!(g.decide(id, &ben, false, true).is_err());
+    }
+}
+
+#[test]
+fn a_plan_whose_arguments_come_to_no_object_is_refused() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let read =
+        json!({ "name": "notice", "tool": "read_document", "arguments": { "document": notice } });
+    let nav = json!({ "name": "books", "tool": "nav", "arguments": {} });
+    for (step, at) in [
+        ("notice", "/reading/isin"),
+        ("books", "/positions"),
+        ("books", "/nav"),
+    ] {
+        let booking = json!({ "name": "booking", "tool": "propose_booking",
+            "arguments": { "$from": step, "at": at } });
+        let steps = json!([read, nav, booking]);
+        let refused = g.call(Tool::RunPlan, &plan(&steps, &["booking"]));
+        assert_eq!(
+            refused.unwrap_err().0,
+            "step `booking`: its `arguments` came to no object"
+        );
+    }
+}
+
+#[test]
+fn a_plan_that_refers_to_everything_before_it_stays_small() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let mut steps = vec![
+        json!({ "name": "s0", "tool": "read_document", "arguments": { "document": notice } }),
+        json!({ "name": "s1", "tool": "nav", "arguments": { "document": "A".repeat(100_000) } }),
+    ];
+    // Each step takes something from all before it but the sealed one.
+    for n in 2..15 {
+        let of = |m| json!({ "$from": format!("s{m}"), "at": "/as_of" });
+        let all: Vec<Value> = (1..n).map(of).collect();
+        steps.push(
+            json!({ "name": format!("s{n}"), "tool": "nav", "arguments": { "top": 1, "x": all } }),
+        );
+    }
+    let mut reading = json!({ "kind": "fee", "currency": "EUR", "amount": "10.00" });
+    reading["effective"] = json!({ "$from": "s0", "at": "/reading/effective" });
+    steps.push(
+        json!({ "name": "booking", "tool": "propose_booking", "arguments": {
+        "id": { "$from": "s14", "at": "/held" }, "reading": reading } }),
+    );
+    let began = std::time::Instant::now();
+    let done = answer(&mut g, "run_plan", &plan(&json!(steps), &["booking"]));
+    assert_eq!(done["results"][0]["data"]["status"], "reserved", "{done}");
+    assert!(began.elapsed().as_secs() < 5);
+    let by = &g.waiting(ADLER)[0]["shaped_by"];
+    assert_eq!(by.as_array().map(Vec::len), Some(1), "{by}");
+}
+
+#[test]
+fn what_the_gate_has_against_a_sealed_figure_is_not_told_with_the_figure() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let from = |at: &str| json!({ "$from": "read", "at": format!("/reading/{at}") });
+    let mut book = |id: u64, gross: Value, withheld: Value| {
+        let steps = json!([
+            { "name": "read", "tool": "read_document",
+              "arguments": { "document": notice } },
+            { "name": "booking", "tool": "propose_booking", "arguments": { "id": id, "reading": {
+                "kind": "dividend", "currency": "EUR", "isin": from("isin"),
+                "effective": from("effective"), "gross": gross, "withheld": withheld,
+            } } },
+        ]);
+        let told = answer(&mut g, "run_plan", &plan(&steps, &["booking"]));
+        told["results"][0]["data"].clone()
+    };
+    let hidden = "a figure read off the document does not fit; the reason is in the log";
+    for (id, status, gross, withheld) in [
+        (1, "refused", from("gross"), json!("0.00")),
+        (2, "refused", from("withheld"), json!("0.00")),
+        (3, "reserved", from("gross"), json!("90.00")),
+    ] {
+        let told = book(id, gross, withheld);
+        assert_eq!(told["status"], status, "{told}");
+        let findings = told["findings"].as_array().unwrap();
+        assert!(findings.contains(&json!(hidden)), "{told}");
+        assert!(
+            !told["findings"]
+                .to_string()
+                .contains(|c: char| c.is_ascii_digit())
+        );
+    }
+    // The reviewer is told all of it.
+    let brief = &g.waiting(laicai_core::CellId(1))[0];
+    assert!(
+        brief["findings"]
+            .to_string()
+            .contains("statutory 87.04 EUR"),
+        "{brief}"
+    );
+}
+
+#[test]
+fn a_sealed_number_does_not_come_back_as_the_name_of_a_booking() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let steps = json!([
+        { "name": "read", "tool": "read_document", "arguments": { "document": notice } },
+        { "name": "booking", "tool": "propose_booking", "arguments": {
+            "id": { "$from": "read", "at": "/evidence/fields/gross/at/0" },
+            "reading": { "$from": "read", "at": "/reading" } } },
+    ]);
+    assert_eq!(
+        refusal(&mut g, "run_plan", &plan(&steps, &["booking"])),
+        "step `booking`: a booking's `id` is not read off a document"
+    );
+}
+
+/// An agent has the hashes of the entries beside its own on its receipt. It
+/// knows all of a plan but the figure, and would soon guess that.
+#[test]
+fn a_sealed_figure_cannot_be_guessed_from_the_hashes_of_the_log() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    for reading in ["/reading", "/reading/gross"] {
+        let steps = json!([
+            { "name": "read", "tool": "read_document", "arguments": { "document": notice } },
+            { "name": "booking", "tool": "propose_booking", "arguments": {
+                "id": 1, "reading": { "$from": "read", "at": reading } } },
+        ]);
+        let _ = g.call(Tool::RunPlan, &plan(&steps, &["booking"]));
+    }
+    let entries = archive::frames(g.archive()).filter_map(|frame| match frame.unwrap().1 {
+        Frame::Entry { key, payload } => Some((key, payload)),
+        Frame::Head { .. } => None,
+    });
+    let mut asked: Option<Question> = None;
+    let mut answers = 0;
+    for (key, payload) in entries {
+        if let Some(question) = asked.take() {
+            assert!(question.is(&key));
+            answers += usize::from(question.tool == Tool::ProposeBooking);
+            let guess = Question {
+                salt: None,
+                ..question
+            };
+            assert!(!guess.is(&key));
+            continue;
+        }
+        let event: Value = serde_json::from_slice(payload).unwrap();
+        assert_eq!(event["salt"].as_str().map(str::len), Some(32), "{event}");
+        asked = Question::logged(payload);
+    }
+    assert_eq!(answers, 1);
+    // Why the second was refused is there for whoever may read the log.
+    let log = String::from_utf8_lossy(g.archive()).into_owned();
+    assert!(log.contains("proposal 1 is already reserved"));
+}
+
+#[test]
+fn a_plan_carries_no_more_than_an_agent_could_write_out() {
+    let mut g = gateway(&Tool::ALL);
+    let ask = |times: usize| {
+        plan(
+            &json!([
+                { "name": "t", "tool": "transactions", "arguments": { "limit": 200 } },
+                { "name": "n", "tool": "nav", "arguments": { "x": vec![json!({ "$from": "t" }); times] } },
+            ]),
+            &[],
+        )
+    };
+    let one = answer(&mut g, "transactions", &json!({ "limit": 200 }));
+    let most = (1 << 20) / one.to_string().len();
+    assert_eq!(answer(&mut g, "run_plan", &ask(most / 2))["ran"], 2);
+    let refused = g.call(Tool::RunPlan, &ask(most * 2)).unwrap_err();
+    assert_eq!(
+        refused.0,
+        "step `n`: the plan carries too much between its steps"
+    );
+}
+
+#[test]
+fn a_plan_says_when_its_document_is_one_source_too_many() {
+    let mut g = gateway(&Tool::ALL);
+    let rows = answer(&mut g, "transactions", &json!({ "limit": 200 }));
+    let of = |list: &str, field: &str| rows[list][0][field].clone();
+    let (memo, document) = (of("transactions", "memo"), of("documents", "document"));
+    let steps = json!([
+        { "name": "read", "tool": "read_document", "arguments": { "document": document } },
+        { "name": "booking", "tool": "propose_booking", "arguments": {
+            "id": 1, "sources": vec![memo; 16], "reading": { "$from": "read", "at": "/reading" } } },
+    ]);
+    let refused = g.call(Tool::RunPlan, &plan(&steps, &[])).unwrap_err();
+    assert!(refused.0.contains("at most 16 sources"), "{refused:?}");
+}
+
+#[test]
+fn a_reviewer_is_not_buried_in_names() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let fee = |id: u64, many: usize| {
+        json!({ "id": id, "sources": vec![&notice; many],
+            "reading": { "kind": "fee", "currency": "EUR", "amount": "10.00", "effective": "2026-06-02" } })
+    };
+    let refused = g.call(Tool::ProposeBooking, &fee(1, 17)).unwrap_err();
+    assert_eq!(refused.0, "a proposal has at most 16 sources");
+    assert_eq!(
+        answer(&mut g, "propose_booking", &fee(1, 16))["status"],
+        "reserved"
+    );
+}
+
+#[test]
 fn a_plan_passes_figures_between_tools_without_the_model_retyping_them() {
     let mut g = gateway(&Tool::ALL);
     let steps = json!([
@@ -1221,4 +1476,41 @@ fn a_plan_is_checked_whole_before_any_of_it_runs() {
         refusal(&mut narrow, "run_plan", &plan(&steps, &[])),
         "step `rows`: this session is not granted `transactions`"
     );
+}
+
+#[test]
+fn a_typing_error_in_a_plan_with_a_sealed_document_is_in_the_log() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let steps = json!([
+        { "name": "read", "tool": "read_document", "arguments": { "document": notice } },
+        { "name": "booking", "tool": "propose_booking", "arguments": {
+            "id": 1, "reading": { "$from": "read", "at": "/raeding" } } },
+    ]);
+    let told = g.call(Tool::RunPlan, &plan(&steps, &["booking"]));
+    let told = told.unwrap_err().0;
+    assert!(told.contains("the reason is in the log"), "{told}");
+    let log = String::from_utf8_lossy(g.archive()).into_owned();
+    assert!(
+        log.contains("`read` returned nothing at `/raeding`"),
+        "{log}"
+    );
+}
+
+#[test]
+fn when_another_client_asked_something_cannot_be_worked_out_either() {
+    let mut g = gateway(&Tool::ALL);
+    g.call(Tool::Nav, &json!({})).unwrap();
+    let mut events = 0;
+    let frames = archive::frames(g.archive()).map(|frame| frame.unwrap().1);
+    let entries = frames.filter_map(|frame| match frame {
+        Frame::Entry { key, .. } => Some(key),
+        Frame::Head { .. } => None,
+    });
+    for (index, key) in (0u64..).zip(entries) {
+        let parts = [&ADLER.0.to_le_bytes()[..], b"asked", &index.to_le_bytes()];
+        assert_ne!(key, laicai_core::Domain::Receipt.hash_parts(&parts));
+        events += 1;
+    }
+    assert_eq!(events, 2);
 }

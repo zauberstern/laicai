@@ -17,12 +17,16 @@ use laicai_book::{Account, Book, Command, Reply, Transfer, code as account};
 use laicai_core::{AccountId, CellId, Currency, Digest, InstrumentId, TransferId};
 
 use super::day::{Act, BUYERS, Day, Heard, Listing, SELLERS, TAKERS, index, waiting};
+use super::roll;
 use crate::orders::{Kind, Order, Side};
 use crate::venue::{Accepted, Market, Opening, Place, Refusal, Trader, Venue};
 
+mod reaction;
 mod rules;
 mod sight;
 
+use reaction::Pushed;
+pub use reaction::Reacts;
 pub use rules::{ACTION, Fee, GameError, Move, Pace, Rules, Start, Unsound};
 pub use sight::fields;
 
@@ -99,6 +103,8 @@ pub struct Game {
     /// When each outside price of the last second was heard, and the one
     /// before those.
     lately: VecDeque<(u32, u32)>,
+    /// How far the agents have pushed the market, if it reacts.
+    pushed: Option<Pushed>,
 }
 
 /// How long ago `heard_second` is, in milliseconds.
@@ -220,6 +226,9 @@ impl Game {
             } else {
                 lately(listing, tape.played, start.at)
             },
+            pushed: rules
+                .reacts
+                .map(|by| Pushed::new(by, tape.slots.len(), start.at.into())),
             start,
         };
         // Everybody who was waiting, oldest first, so that each has the
@@ -230,9 +239,9 @@ impl Game {
             let Some(order) = tape.orders.get(number) else {
                 continue;
             };
-            let trader = Trader(order.party);
-            let done = game.send(trader, order.side, order.price, order.quantity, Kind::Limit);
-            game.slots[slot] = done.map_err(GameError::Market)?.number;
+            let slot = u32::try_from(slot).map_err(|_| GameError::Start)?;
+            let price = u32::try_from(order.price).map_err(|_| GameError::Start)?;
+            game.put(slot, order.side, price, order.quantity)?;
         }
         game.first = game.middle();
         Ok(game)
@@ -308,10 +317,11 @@ impl Game {
         for who in self.sequence() {
             self.settle(who, &moves[who])?;
         }
+        self.follow()?;
 
         self.step += 1;
         let until = match self.rules.pace {
-            Pace::Millis(n) => u64::from(self.start.at) + u64::from(n) * u64::from(self.step),
+            Pace::Millis(_) => self.now(listing),
             Pace::Acts(_) => u64::MAX,
         };
         let most = match self.rules.pace {
@@ -334,17 +344,34 @@ impl Game {
             self.played += 1;
         }
 
+        // What an agent sees next is what its next order meets.
+        self.fade(self.now(listing));
+        self.follow()?;
         if self.step == self.rules.steps {
             for who in 0..self.agents.len() {
                 self.withdraw(who, Side::Buy, 0)?;
                 self.withdraw(who, Side::Sell, 0)?;
             }
+            self.follow()?;
             for who in self.sequence() {
-                self.close(who);
+                self.close(who)?;
             }
             self.closed = true;
         }
         self.charge()
+    }
+
+    /// The time it is in the recording, after the steps so far.
+    fn now(&self, listing: &Listing) -> u64 {
+        match self.rules.pace {
+            Pace::Millis(n) => u64::from(self.start.at) + u64::from(n) * u64::from(self.step),
+            Pace::Acts(_) => {
+                let last = self.played.checked_sub(1);
+                let last = last.and_then(|n| listing.acts.get(n));
+                last.map_or(self.start.at, |m| m.at.max(self.start.at))
+                    .into()
+            }
+        }
     }
 
     /// The agents in the sequence they move this time.
@@ -352,19 +379,10 @@ impl Game {
         let mut who: Vec<usize> = (0..self.agents.len()).collect();
         for i in (1..who.len()).rev() {
             let below = u64::try_from(i).unwrap_or(0) + 1;
-            let j = usize::try_from(self.roll() % below).unwrap_or(0);
+            let j = usize::try_from(roll(&mut self.dice) % below).unwrap_or(0);
             who.swap(i, j);
         }
         who
-    }
-
-    /// The next number of the game's own dice (splitmix64).
-    fn roll(&mut self) -> u64 {
-        self.dice = self.dice.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.dice;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
     }
 
     /// Sends one order to the market and notes who traded.
@@ -389,6 +407,7 @@ impl Game {
         for trade in &done.trades {
             self.last = trade.price;
             self.flow[at(side)] += trade.quantity;
+            self.push(trade, trader);
             for (party, bought) in [(trade.buyer, true), (trade.seller, false)] {
                 let Some(agent) = agent(&mut self.agents, party) else {
                     continue;
@@ -419,27 +438,15 @@ impl Game {
                 side,
                 price,
                 quantity,
-            } => {
-                let (price, mut left) = (u64::from(price), u64::from(quantity));
-                let trader = Trader(waiting(side));
-                self.slots[index(slot)] = 0;
-                // One order meets only so many others. If agents have put
-                // more in its way, the rest of it comes in behind.
-                while left > 0 {
-                    let done = self.send(trader, side, price, left, Kind::Limit);
-                    let done = done.map_err(wrong)?;
-                    if done.resting > 0 {
-                        self.slots[index(slot)] = done.number;
-                    }
-                    left = done.stop.map_or(0, |_| done.dropped);
-                }
-            }
+            } => self.put(slot, side, price, quantity.into())?,
             Act::Take {
                 side,
                 price,
                 quantity,
             } => {
-                let (price, mut left) = (u64::from(price), u64::from(quantity));
+                let last = i64::from(self.cap) - 1;
+                let price = self.moved(price).clamp(1, last).unsigned_abs();
+                let mut left = u64::from(quantity);
                 let kind = Kind::ImmediateOrCancel;
                 // One order meets only so many others. The recorded one may
                 // have met more.
@@ -450,6 +457,7 @@ impl Game {
                 }
             }
             Act::Gone { slot } => {
+                self.forget(slot);
                 let number = std::mem::take(&mut self.slots[index(slot)]);
                 if let Some(order) = self.venue.orders().get(number) {
                     let trader = Trader(order.party);
@@ -504,13 +512,11 @@ impl Game {
             let Some((price, quantity)) = comes[at(side)] else {
                 continue;
             };
-            let trader = self.agents[who].trader;
-            match self.send(trader, side, price, quantity, Kind::Limit) {
-                Ok(done) if done.resting > 0 => {
-                    self.agents[who].waits[at(side)].push(done.number);
-                }
-                Ok(_) => {}
-                Err(_) => self.agents[who].refused += 1,
+            if self
+                .trade(who, side, price, quantity, Kind::Limit)?
+                .is_err()
+            {
+                self.agents[who].refused += 1;
             }
         }
         Ok(())
@@ -587,9 +593,9 @@ impl Game {
 
     /// Trades an agent from where it is to its goal, at whatever prices
     /// there are. If the other side runs out, it stays where it is.
-    fn close(&mut self, who: usize) {
+    fn close(&mut self, who: usize) -> Result<(), GameError> {
         let agent = &self.agents[who];
-        let (trader, off) = (agent.trader, agent.goal - self.position(agent));
+        let off = agent.goal - self.position(agent);
         let side = if off > 0 { Side::Buy } else { Side::Sell };
         let price = match side {
             Side::Buy => u64::from(self.cap) - 1,
@@ -597,7 +603,7 @@ impl Game {
         };
         let mut left = off.unsigned_abs();
         while left > 0 {
-            match self.send(trader, side, price, left, Kind::ImmediateOrCancel) {
+            match self.trade(who, side, price, left, Kind::ImmediateOrCancel)? {
                 Ok(done) if !done.trades.is_empty() => left = done.dropped,
                 Ok(_) => break,
                 Err(_) => {
@@ -606,6 +612,7 @@ impl Game {
                 }
             }
         }
+        Ok(())
     }
 
     /// Writes the step's fees into the book.

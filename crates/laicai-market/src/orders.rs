@@ -5,8 +5,12 @@
 //! [`Orders::plan`] says what an order would do and [`Orders::apply`] does
 //! it, so the caller can ask whoever keeps the money in between.
 
-use std::collections::{BTreeMap, HashMap};
+mod maps;
+
+use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
+
+use maps::{BTreeMap, Places};
 
 /// Which way an order trades.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -291,7 +295,7 @@ pub struct Orders {
     bids: Prices,
     asks: Prices,
     /// Where each waiting order is.
-    places: Numbered<At>,
+    places: Places,
     /// No order that ever waited here had a higher number. A new order's
     /// is above it, and need not be looked for.
     highest: u64,
@@ -304,7 +308,7 @@ impl Default for Orders {
             free: Vec::new(),
             bids: Prices::new(Side::Buy),
             asks: Prices::new(Side::Sell),
-            places: Numbered::default(),
+            places: Places::default(),
             highest: 0,
         }
     }
@@ -718,3 +722,6 @@ impl Orders {
         Some(&mut self.slab[at as usize].order)
     }
 }
+
+#[cfg(kani)]
+mod proofs;

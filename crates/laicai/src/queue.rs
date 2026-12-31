@@ -4,13 +4,15 @@
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
-use std::thread::{self, Thread};
 use std::time::{Duration, Instant};
 
 use laicai_core::Digest;
 use laicai_wire::wait::Wait;
+
+use crate::threads::sync::atomic::{AtomicUsize, Ordering};
+use crate::threads::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use crate::threads::thread::{self, Thread};
+use crate::threads::{now, wait_within};
 
 /// The lines, one for each that anybody stands in.
 #[derive(Debug)]
@@ -92,6 +94,53 @@ impl<T> Queue<T> {
                 }
             },
         )
+    }
+
+    /// The next one and whose it is, or `None` once `busy` says no. Whoever
+    /// makes it say no then calls [`Self::nudge`].
+    pub(crate) fn next_while(
+        &self,
+        busy: impl Fn() -> bool,
+        wait: &mut Wait<'_>,
+    ) -> Option<(Digest, T)> {
+        let look = |(): &mut ()| match self.try_next() {
+            Some(next) => Some(Some(next)),
+            None => (!busy()).then_some(None),
+        };
+        wait.until(&mut (), look, |()| {
+            let mut lines = self.lock();
+            loop {
+                let next = self.take(&mut lines);
+                if next.is_some() || !busy() {
+                    return next;
+                }
+                lines = self
+                    .more
+                    .wait(lines)
+                    .unwrap_or_else(PoisonError::into_inner);
+            }
+        })
+    }
+
+    /// The next one and whose it is, if one comes within `patience`.
+    pub(crate) fn next_within(&self, patience: Duration) -> Option<(Digest, T)> {
+        let until = now() + patience;
+        let mut lines = self.lock();
+        loop {
+            let next = self.take(&mut lines);
+            let left = until.saturating_duration_since(now());
+            if next.is_some() || left.is_zero() {
+                return next;
+            }
+            lines = wait_within(&self.lines, &self.more, lines, left);
+        }
+    }
+
+    /// Has whoever is in [`Self::next_while`] ask again.
+    pub(crate) fn nudge(&self) {
+        // Between asking and falling asleep they have the lock.
+        drop(self.lock());
+        self.more.notify_all();
     }
 
     /// Whoever waits is still served, and then nobody.
@@ -283,11 +332,11 @@ impl Drop for Place<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::AtomicBool;
-
     use laicai_wire::wait::Watchers;
 
     use super::*;
+    use crate::threads::in_many_orders;
+    use crate::threads::sync::atomic::AtomicBool;
 
     const A: Digest = Digest([1; 32]);
     const B: Digest = Digest([2; 32]);
@@ -295,49 +344,86 @@ mod tests {
 
     #[test]
     fn everybody_has_a_turn_and_nobody_overtakes_themselves() {
-        let queue = Queue::default();
-        for n in 0..4 {
-            queue.push(A, n);
-        }
-        assert_eq!(queue.try_next(), Some((A, 0)));
-        queue.push(B, 10);
-        queue.push(B, 11);
-        queue.push(C, 20);
-        let rest: Vec<_> = std::iter::from_fn(|| queue.try_next()).collect();
-        let expected = [(A, 1), (B, 10), (C, 20), (A, 2), (B, 11), (A, 3)];
-        assert_eq!(rest, expected);
-        assert!(queue.lock().of.is_empty() && queue.lock().turns.is_empty());
+        in_many_orders(1, || {
+            let queue = Queue::default();
+            for n in 0..4 {
+                queue.push(A, n);
+            }
+            assert_eq!(queue.try_next(), Some((A, 0)));
+            queue.push(B, 10);
+            queue.push(B, 11);
+            queue.push(C, 20);
+            let rest: Vec<_> = std::iter::from_fn(|| queue.try_next()).collect();
+            let expected = [(A, 1), (B, 10), (C, 20), (A, 2), (B, 11), (A, 3)];
+            assert_eq!(rest, expected);
+            assert!(queue.lock().of.is_empty() && queue.lock().turns.is_empty());
+        });
     }
 
     #[test]
     fn whoever_waits_is_woken_and_a_closed_queue_is_emptied_first() {
-        let queue = Queue::default();
-        let all = Watchers::new(1);
-        std::thread::scope(|scope| {
-            let taken = scope.spawn(|| {
-                let mut wait = Wait::new(&all);
-                let mut taken = 0;
-                while queue.next(&mut wait).is_some() {
-                    taken += 1;
+        in_many_orders(3_000, || {
+            let queue = Queue::default();
+            // Nobody watches, which would go by the clock.
+            let all = Watchers::new(1);
+            let taken = thread::scope(|scope| {
+                let takers = [0, 1].map(|_| {
+                    scope.spawn(|| {
+                        let mut wait = Wait::new(&all);
+                        std::iter::from_fn(|| queue.next(&mut wait)).collect::<Vec<_>>()
+                    })
+                });
+                // One who looks now and then, and does not wait.
+                let looks = scope.spawn(|| {
+                    let looks = (0..3).filter_map(|_| {
+                        thread::yield_now();
+                        queue.try_next()
+                    });
+                    looks.collect::<Vec<_>>()
+                });
+                let givers = [A, B, C].map(|who| {
+                    let queue = &queue;
+                    scope.spawn(move || (0..3).for_each(|n| queue.push(who, n)))
+                });
+                for giver in givers {
+                    giver.join().unwrap();
                 }
-                taken
+                queue.close();
+                let [one, two] = takers.map(|taker| taker.join().unwrap());
+                [one, two, looks.join().unwrap()]
             });
-            for who in [A, B, C] {
-                let queue = &queue;
-                scope.spawn(move || (0..500).for_each(|n| queue.push(who, n)));
+            for one in &taken {
+                for who in [A, B, C] {
+                    let its = one.iter().filter(|(whose, _)| *whose == who);
+                    assert!(its.is_sorted(), "nobody overtakes themselves");
+                }
             }
-            while queue.waiting.load(Ordering::Relaxed) > 0 {
-                std::thread::yield_now();
-            }
-            queue.push(A, 1);
-            // The three may not be done; they are before the scope is.
-            std::thread::sleep(Duration::from_millis(50));
-            queue.close();
-            assert_eq!(taken.join().unwrap(), 1501);
+            let mut all = taken.concat();
+            all.sort_unstable();
+            let given = [A, B, C].into_iter();
+            let given = given.flat_map(|who| (0..3).map(move |n| (who, n)));
+            assert!(all.into_iter().eq(given), "each is taken once");
+            assert_eq!(queue.waiting.load(Ordering::Relaxed), 0);
         });
     }
 
-    const LONG: Duration = Duration::from_secs(60);
+    #[test]
+    fn each_that_comes_wakes_somebody_who_sleeps() {
+        in_many_orders(2_000, || {
+            let queue = Queue::default();
+            let all = Watchers::new(1);
+            // Nobody closes it, so a taker who is not woken sleeps for good.
+            thread::scope(|scope| {
+                for _ in 0..2 {
+                    scope.spawn(|| assert!(queue.next(&mut Wait::new(&all)).is_some()));
+                }
+                scope.spawn(|| (0..2).for_each(|n| queue.push(A, n)));
+            });
+        });
+    }
+
+    /// Longer than any test takes. The clock does not decide in these.
+    const LONG: Duration = Duration::from_secs(600);
 
     /// Runs `then` while somebody of `who` waits for `size`, and says
     /// whether they got it.
@@ -355,60 +441,110 @@ mod tests {
 
     #[test]
     fn a_place_is_given_back() {
-        let crowd = Crowd::new(2, 100);
-        let two = (crowd.join(A, 1), crowd.join(A, 1));
-        assert!(two.0.is_some() && two.1.is_some());
-        assert!(crowd.join(A, 1).is_none());
-        assert!(crowd.join(B, 1).is_some());
-        let brief = Duration::from_millis(20);
-        assert!(crowd.wait(A, 1, brief, || true).is_none(), "nobody left");
-        assert!(waits(&crowd, A, 1, || drop(two)));
-        // What asks for more than there can be gets all there is.
-        assert!(crowd.join(A, 1_000).is_some());
-        let inside = crowd.lock();
-        assert!(inside.of.is_empty(), "nobody is remembered for nothing");
-        assert_eq!((inside.all, inside.outside.len()), (0, 0));
+        in_many_orders(500, || {
+            let crowd = Crowd::new(2, 100);
+            let two = (crowd.join(A, 1), crowd.join(A, 1));
+            assert!(two.0.is_some() && two.1.is_some());
+            assert!(crowd.join(A, 1).is_none());
+            assert!(crowd.join(B, 1).is_some());
+            let late = crowd.wait(A, 1, Duration::ZERO, || true);
+            assert!(late.is_none(), "nobody left");
+            assert!(waits(&crowd, A, 1, || drop(two)));
+            // What asks for more than there can be gets all there is.
+            assert!(crowd.join(A, 1_000).is_some());
+            let inside = crowd.lock();
+            assert!(inside.of.is_empty(), "nobody is remembered for nothing");
+            assert_eq!((inside.all, inside.outside.len()), (0, 0));
+        });
     }
 
     #[test]
     fn there_is_room_for_so_much_altogether_and_the_large_are_not_overtaken() {
-        let crowd = Crowd::new(6, 10);
-        let (six, three) = (crowd.join(A, 6).unwrap(), crowd.join(B, 3).unwrap());
-        assert!(crowd.join(C, 2).is_none());
-        let large = waits(&crowd, C, 5, || {
-            // One of A's waits for A, and holds nobody up. C waits for room.
-            assert!(crowd.join(B, 1).is_none(), "C was first");
-            drop(three);
-            assert!(crowd.join(B, 1).is_none(), "and still is");
-            drop(six);
+        in_many_orders(500, || {
+            let crowd = Crowd::new(6, 10);
+            let (six, three) = (crowd.join(A, 6).unwrap(), crowd.join(B, 3).unwrap());
+            assert!(crowd.join(C, 2).is_none());
+            let large = waits(&crowd, C, 5, || {
+                // One of A's waits for A, and holds nobody up. C waits for room.
+                assert!(crowd.join(B, 1).is_none(), "C was first");
+                drop(three);
+                assert!(crowd.join(B, 1).is_none(), "and still is");
+                drop(six);
+            });
+            assert!(large);
+            let six = crowd.join(A, 6).unwrap();
+            let own = waits(&crowd, A, 1, || {
+                assert!(crowd.join(B, 4).is_some());
+                drop(six);
+            });
+            assert!(own);
         });
-        assert!(large);
-        let six = crowd.join(A, 6).unwrap();
-        let own = waits(&crowd, A, 1, || {
-            assert!(crowd.join(B, 4).is_some());
-            drop(six);
+    }
+
+    #[test]
+    fn everybody_in_a_full_crowd_gets_in_and_never_too_many_at_once() {
+        in_many_orders(3_000, || {
+            let crowd = Crowd::new(2, 3);
+            let inside = AtomicUsize::new(0);
+            thread::scope(|scope| {
+                for (who, size) in [(A, 2), (A, 1), (B, 2), (C, 1)] {
+                    let (crowd, inside) = (&crowd, &inside);
+                    scope.spawn(move || {
+                        let place = crowd.wait(who, size, LONG, || true).unwrap();
+                        assert!(inside.fetch_add(size, Ordering::SeqCst) + size <= 3);
+                        thread::yield_now();
+                        inside.fetch_sub(size, Ordering::SeqCst);
+                        drop(place);
+                    });
+                }
+            });
+            let left = crowd.lock();
+            assert!(left.of.is_empty() && left.outside.is_empty() && left.all == 0);
         });
-        assert!(own);
+    }
+
+    #[test]
+    fn whoever_gives_up_lets_in_those_behind() {
+        in_many_orders(1_000, || {
+            let crowd = Crowd::new(3, 3);
+            let _one = crowd.join(A, 1).unwrap();
+            let wanted = AtomicBool::new(true);
+            thread::scope(|scope| {
+                let (crowd, wanted) = (&crowd, &wanted);
+                let large = scope.spawn(move || {
+                    let wanted = || wanted.load(Ordering::SeqCst);
+                    crowd.wait(B, 3, LONG, wanted).is_some()
+                });
+                while crowd.lock().outside.is_empty() {
+                    thread::yield_now();
+                }
+                let small = scope.spawn(|| crowd.wait(C, 1, LONG, || true).is_some());
+                wanted.store(false, Ordering::SeqCst);
+                large.thread().unpark();
+                assert!(!large.join().unwrap());
+                assert!(small.join().unwrap());
+            });
+        });
     }
 
     #[test]
     fn who_is_no_longer_wanted_stops_waiting_at_once() {
-        let crowd = Crowd::new(1, 1);
-        let _one = crowd.join(A, 1).unwrap();
-        let wanted = AtomicBool::new(true);
-        thread::scope(|scope| {
-            let waiting = scope.spawn(|| {
-                crowd
-                    .wait(B, 1, LONG, || wanted.load(Ordering::Relaxed))
-                    .is_some()
+        in_many_orders(1_000, || {
+            let crowd = Crowd::new(1, 1);
+            let one = crowd.join(A, 1).unwrap();
+            let wanted = AtomicBool::new(true);
+            thread::scope(|scope| {
+                let wanted = &wanted;
+                let waiting = scope.spawn(|| {
+                    let wanted = || wanted.load(Ordering::SeqCst);
+                    crowd.wait(B, 1, LONG, wanted).is_some()
+                });
+                wanted.store(false, Ordering::SeqCst);
+                waiting.thread().unpark();
+                assert!(!waiting.join().unwrap());
             });
-            while crowd.lock().outside.is_empty() {
-                thread::yield_now();
-            }
-            wanted.store(false, Ordering::Relaxed);
-            waiting.thread().unpark();
-            assert!(!waiting.join().unwrap());
+            assert!(crowd.lock().outside.is_empty());
+            drop(one);
         });
-        assert!(crowd.lock().outside.is_empty());
     }
 }

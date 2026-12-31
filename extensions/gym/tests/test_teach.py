@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pytest
 
@@ -6,8 +8,9 @@ pytest.importorskip("optax")
 
 from laicai_gym.benchmark import games, play  # noqa: E402
 from laicai_gym.envs import Games  # noqa: E402
+from laicai_gym.gate import chances  # noqa: E402
 from laicai_gym.tasks import SHARE, Execution, Nothing, Patient, Twap  # noqa: E402
-from laicai_gym.teach import JUDGED, Ahead, Kept, Paced, asked, fit, fitted, found, gains, load, save, surely, worth  # noqa: E402
+from laicai_gym.teach import JUDGED, Ahead, Kept, Paced, asked, daily, fit, fitted, found, gains, gate, load, save, worth  # noqa: E402
 
 
 def _columns():
@@ -129,26 +132,6 @@ def test_what_leaving_was_worth_is_counted_only_where_the_agent_leaves():
     assert error == pytest.approx(np.std([4, 0, -1, 7]) / 2)
 
 
-def test_what_is_surely_gained_is_below_the_mean_and_below_zero_for_noise():
-    dice = np.random.default_rng(0)
-    assert surely(np.full(40, 2.0)) == 2.0
-    won = 1 + dice.normal(0, 1, 100)
-    assert 0.7 < surely(won) < won.mean()
-    assert surely(dice.normal(0, 1, 100)) < 0
-    # Of the numbers 0 to 99 the mean of a resampling is 49.5 give or take
-    # 2.89, and 95 of 100 are above 1.645 of those less.
-    assert surely(np.arange(100.0)) == pytest.approx(49.5 - 1.645 * 2.887, abs=0.15)
-    # One market that went well is not enough.
-    assert surely(np.array([30.0] + [-0.1] * 29)) < 0
-
-
-def test_an_agent_that_did_not_surely_gain_gives_way_to_its_rule():
-    agent, rule = (lambda seen, at, x: "agent"), (lambda seen, at, x: "rule")
-    assert Kept(agent, rule, 1.0, 0.01)(0, 0, 0) == "agent"
-    assert Kept(agent, rule, 1.0, 0.0)(0, 0, 0) == "rule"
-    assert Kept(agent, rule, 3.0, -0.5)(0, 0, 0) == "rule"
-
-
 def test_gains_are_one_number_a_market_from_the_same_games(day):
     task = Paced()
     scores = play(task, day, [Twap(), Nothing()])
@@ -177,27 +160,169 @@ def test_the_judging_plays_six_games_a_market_that_do_not_overlap(day):
     np.testing.assert_allclose(won, (scores[0] - scores[1]).reshape(3, 12).mean(1))
 
 
-def test_a_seed_is_fitted_judged_saved_and_plays_the_same_when_read_back(day, tmp_path):
-    task, rule = Paced(), Twap()
+def test_asking_with_copies_is_asking_with_whole_replays(day):
+    """Every game played from its start once for each choice, as `asked` did
+    it before a running game could be copied, says the same to the bit."""
+    task, rule = Paced(), Leaves(Twap())
+    rounds, moments, seed = 4, 3, 11
+    shown, gained, played = asked(task, [day], rule, games=rounds, rounds=rounds, moments=moments, seed=seed, threads=2)
+    copies = 1 + 8 * moments
+    env = Games(task, [day], games=rounds * copies, seed=seed, threads=2)
+    first = env.anywhere()[:rounds]
+    dice = np.random.default_rng(seed)
+    when = np.array([dice.choice(120, moments, replace=False) for _ in range(rounds)])
+    x = env.reset([(g * copies + c, *start[1:]) for g, start in enumerate(first) for c in range(copies)])
+    env.reset = lambda: None
+    for step in range(120):
+        said = rule(env.seen, env.at, x)
+        for game, moment in zip(*np.nonzero(when == step)):
+            tables = game * copies + 1 + 8 * moment + np.arange(8)
+            assert (x[tables] == shown[game, moment]).all() and (said[tables, 0] == played[game, moment]).all()
+            said[tables, 0] = np.arange(8)
+        x, _, _ = env.step(said)
+    env.close()
+    ended = env.ended.reshape(rounds, copies)
+    assert (gained.reshape(rounds, -1) == ended[:, 1:] - ended[:, :1]).all() and (gained != 0).any()
+
+
+class Leaves:
+    """A rule that goes by what the price did, so that a copy has to be
+    shown the past of the game it was copied from."""
+
+    def __init__(self, rule):
+        self.rule = rule
+
+    def __call__(self, seen, at, features):
+        said = np.array(self.rule(seen, at, features))[:, :1]
+        return np.where(features[:, 11:12] + features[:, 12:13] > 0, 4, said)
+
+
+def test_asking_draws_no_games_but_those_it_asks_about(day, monkeypatch):
+    drawn = []
+    anywhere = Games.anywhere
+    monkeypatch.setattr(Games, "anywhere", lambda self: drawn.append(anywhere(self)) or drawn[-1])
+    monkeypatch.setattr(Games, "reset", None)
+    asked(Paced(), [day], Twap(), games=6, rounds=3, moments=2, seed=1, threads=1)
+    assert len(drawn) == 2 and len({str(start[1:]) for starts in drawn for start in starts[:3]}) == 6
+
+
+def test_an_agent_the_gate_did_not_let_through_gives_way_to_its_rule():
+    agent, rule = (lambda seen, at, x: "agent"), (lambda seen, at, x: "rule")
+    assert Kept(agent, rule, 3.0)(0, 0, 0) == "rule"
+    assert Kept(agent, rule, 3.0, 0.051)(0, 0, 0) == "rule"
+    assert Kept(agent, rule, -1.0, 0.05)(0, 0, 0) == "agent"
+
+
+def small(day, seed, rule=None, **more):
+    """An agent fitted to a few games, which leaves its rule often."""
+    task, rule = Paced(), rule or Twap()
     shown, gained, _ = asked(task, [day], rule, games=24, rounds=12, moments=3, seed=1, threads=2)
-    kept = fit(task, [day], rule, shown, gained, seed=3, nets=2, hidden=8, epochs=3, margin=0.0)
-    assert len(kept.agent.nets) == 2 and kept.kept == (kept.surely > 0)
-    # With no margin at all it leaves the schedule, and the judging sees it:
-    # six games a market, the agent's score less the rule's.
-    assert kept.gain != 0
-    won = gains(task, [day], kept.agent, rule, JUDGED)
-    assert (kept.gain, kept.surely) == (float(won.mean()), surely(won))
-    again = fit(task, [day], rule, shown, gained, seed=3, nets=2, hidden=8, epochs=3, margin=0.0)
-    other = fit(task, [day], rule, shown, gained, seed=4, nets=2, hidden=8, epochs=3, margin=0.0)
-    assert (again.gain, again.surely) == (kept.gain, kept.surely) and other.gain != kept.gain
+    return fit(task, [day], rule, shown, gained, **{**dict(seed=seed, nets=2, hidden=8, epochs=3, margin=0.0), **more})
+
+
+def test_a_seed_is_fitted_saved_and_plays_the_same_when_read_back(day, tmp_path):
+    task, rule = Paced(), Twap()
+    kept = small(day, 3)
+    assert len(kept.agent.nets) == 2 and not kept.kept and kept.gain != 0
+    assert kept.gain == float(gains(task, [day], kept.agent, rule, JUDGED).mean())
+    assert small(day, 3).gain == kept.gain != small(day, 4).gain
     save(tmp_path / "agent.npz", kept)
     back = load(tmp_path / "agent.npz", rule)
-    assert (back.gain, back.surely, back.kept, back.agent.margin) == (kept.gain, kept.surely, kept.kept, 0.0)
-    first, second, twap = play(task, day, [kept.agent, back.agent, rule])
-    assert (first == second).all() and (first != twap).any()
-    # A margin nothing reaches: the agent is its rule.
+    assert (back.gain, back.chance, back.kept, back.agent.margin) == (kept.gain, 1.0, False, 0.0)
+    first, second, twap, through = play(task, day, [kept.agent, back.agent, rule, back])
+    # Until the gate has let it through, what is read back plays as the rule.
+    assert (first == second).all() and (first != twap).any() and (through == twap).all()
     far = Ahead(kept.agent.nets, rule, margin=1e9)
     assert (play(task, day, [far])[0] == twap).all()
+
+
+def test_a_second_round_has_the_first_as_its_rule_and_is_saved_with_it(day, tmp_path):
+    task, twap = Paced(), Twap()
+    first = small(day, 3)
+    shown, gained, played = asked(task, [day], first.agent, games=24, rounds=12, moments=3, seed=2, threads=2)
+    assert (np.take_along_axis(gained, played[..., None], 2) == 0).all() and not set(played.ravel().tolist()) <= {0, 5}
+    second = fit(task, [day], first.agent, shown, gained, seed=5, nets=3, hidden=4, epochs=2, margin=0.01)
+    assert second.gain == float(gains(task, [day], second.agent, first.agent, JUDGED).mean())
+    save(tmp_path / "second.npz", second)
+    back = load(tmp_path / "second.npz", twap)
+    assert (back.agent.margin, back.agent.rule.margin, len(back.agent.nets), len(back.agent.rule.nets)) == (0.01, 0.0, 3, 2)
+    one, two, both = play(task, day, [first.agent, second.agent, back.agent])
+    assert (two == both).all() and (one != two).any()
+
+
+def test_a_file_from_before_the_gate_is_an_agent_that_has_not_passed_it(day, tmp_path):
+    kept = small(day, 3)
+    layers = {f"net{n}layer{i}{name}": v for n, net in enumerate(kept.agent.nets) for i, layer in enumerate(net) for name, v in layer.items()}
+    np.savez(tmp_path / "old.npz", **layers, judged=np.array([1.78, 0.37]), plays=np.array([0.0, 0.1]))
+    old = load(tmp_path / "old.npz", Twap())
+    assert not old.kept
+    a, b = play(Paced(), day, [old.agent, kept.agent])
+    assert (a == b).all()
+
+
+class Wastes:
+    """Takes all it can in the first two steps, which eats deep into the
+    book: a rule that is known to pay more than it has to."""
+
+    def __call__(self, seen, at, features):
+        return np.where(seen[:, at["left"]] > 118, 7, 0)[:, None]
+
+
+def test_the_gate_knows_a_planted_edge_and_an_agent_that_is_its_rule(day, tmp_path, monkeypatch):
+    """The agent is the schedule and its rule one that is known to waste
+    money, on five days that are not alike; and the same agent again with
+    the schedule for a rule."""
+    from conftest import write
+
+    days = [write(tmp_path / f"day-{seed}.day", seed=seed, markets=2, date=seed) for seed in range(5)]
+    task, afters = Paced(), [60_000, 300_000]
+    tried = [Kept(Twap(), Wastes(), 0.0), Kept(Wastes(), Wastes(), 0.0)]
+    found = gate(task, days, tried, Wastes(), afters)
+    assert (found[0] > 0).all() and (found[1] == 0).all()
+    assert [one.kept for one in tried] == [True, False] and tried[0].chance == chances(found)[0] <= 1 / 16
+    # A day is the mean of all its games, against the rule's of the same.
+    one, two = play(task, days[3], [Twap(), Wastes()], afters)
+    assert found[0, 3] == pytest.approx((one - two).mean())
+    assert (daily(task, days[3:4], [Twap()], Wastes(), afters) == found[:1, 3:4]).all()
+
+
+def test_the_gate_from_the_command_line_writes_its_word_into_each_file(day, tmp_path, monkeypatch, capsys):
+    from conftest import write
+    from laicai_gym import teach
+
+    (tmp_path / "days").mkdir()
+    for seed in range(5):
+        write(tmp_path / "days" / f"2027-01-0{seed + 1}.day", seed=seed, markets=1, date=seed)
+    names = [str(tmp_path / f"{n}.npz") for n in range(2)]
+    for name, seed in zip(names, (3, 4)):
+        save(name, small(day, seed))
+    run = lambda *words: (monkeypatch.setattr("sys.argv", ["teach", *map(str, words)]), teach.main())
+    run("gate", tmp_path / "days", *names, "--after", 60)
+    said = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [line["agent"] for line in said] == names and all(line["days"] == 5 for line in said)
+    for name, line in zip(names, said):
+        back = load(name, Twap())
+        assert (round(back.chance, 5), round(back.gain, 4)) == (line["chance"], line["gain"]) and back.kept == line["kept"]
+    # Under another name, and with another trader's orders in it, a day is
+    # still the same day.
+    again = tmp_path / "again"
+    again.mkdir()
+    for seed, name in enumerate(("one", "two")):
+        write(again / f"{name}.day", seed=seed, markets=1)
+    with pytest.raises(SystemExit):
+        run("gate", again, *names)
+    assert "given twice" in capsys.readouterr().err
+    # A day of the benchmark is one by when its markets opened, too. The
+    # made-up ones opened in 1970.
+    with monkeypatch.context() as patch:
+        patch.setitem(teach.SPLITS, "test", ["1970-01-01"])
+        with pytest.raises(SystemExit):
+            run("gate", tmp_path / "days", *names)
+    assert "1970-01-01" in capsys.readouterr().err
+    # The benchmark's days are used, and so is a gate held on them.
+    write(tmp_path / "days" / "2026-04-10.day", markets=1, date=9)
+    with pytest.raises(SystemExit):
+        run("gate", tmp_path / "days", *names)
 
 
 def test_a_seeds_networks_are_fitted_to_resamplings_of_their_own(day, monkeypatch):
@@ -210,7 +335,7 @@ def test_a_seeds_networks_are_fitted_to_resamplings_of_their_own(day, monkeypatc
     shown = np.arange(40, dtype=np.float32).reshape(40, 1, 1)
     for seed in (3, 4):
         teach.fit(Paced(), [day, "another"], Twap(), shown, shown, seed=seed, nets=2)
-    # Judged on all the days it was given, six games a market.
+    # Scored on all the days it was given, six games a market.
     assert judged == [([day, "another"], JUDGED)] * 2
     # Drawn from all the games, the last ones too.
     assert max(max(games) for _, games in fits) > 35
@@ -219,18 +344,3 @@ def test_a_seeds_networks_are_fitted_to_resamplings_of_their_own(day, monkeypatc
     assert len({seed for seed, _ in fits}) == 4
     drawn = [tuple(games) for _, games in fits]
     assert len(set(drawn)) == 4 and all(len(set(games)) < 40 and set(games) <= set(range(40)) for games in drawn)
-
-
-def test_asking_starts_no_games_but_those_it_asks_about(day, monkeypatch):
-    starts = []
-    reset = Games.reset
-    monkeypatch.setattr(Games, "reset", lambda self, given=None: starts.append(given) or reset(self, given))
-    asked(Paced(), [day], Twap(), games=6, rounds=3, moments=2, seed=1, threads=1)
-    # Two rounds, each started where it was told to; a game that started
-    # itself would also move on the dice that the next round is drawn with.
-    assert len(starts) == 2 and all(given and len(given) == 3 * 17 for given in starts)
-    # Three games a round, each played 17 times from one start, and no two
-    # of the six the same.
-    began = [[start[1:] for start in given] for given in starts]
-    assert all(len({str(start) for start in given}) == 3 and given[0] == given[16] != given[17] for given in began)
-    assert len({str(start) for given in began for start in given}) == 6

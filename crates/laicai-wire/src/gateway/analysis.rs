@@ -10,14 +10,16 @@ use laicai_lens::chain::Link;
 use laicai_lens::mandate::{self, Breach};
 use laicai_lens::returns::{self, Day, Growth, Timing, Unmeasured};
 use laicai_lens::slice::{self, Hedge};
-use laicai_lens::view::{Scaled, to_minor};
+use laicai_lens::view::{MAX_HOLDING, Scaled, to_minor};
 use laicai_seal::claims::{self, Decimal, Fact, Kind};
 use serde_json::{Value, json};
 
 use super::daily::way_name;
 use super::say::{amount, arg_u64, date, parse_date, percent};
+use super::served::When;
+use super::worth::too_large;
 use super::{Gateway, Refusal};
-use crate::world::Valuation;
+use crate::world::{Guideline, Valuation, World};
 
 /// One unit of the reporting currency's minor unit, in scaled exposure.
 const SCALED: i128 = Ppb::ONE.0 as i128;
@@ -208,7 +210,8 @@ impl Gateway {
             returns::modified_dietz(open.value, close.value, &flows, open.day, close.day)
                 .map_err(|e| unmeasured(e, &known))?
         };
-        self.session.facts.insert(Fact::from(rate));
+        let known_as = [(first.date, last.date), (from, to)];
+        self.session.facts.over(known_as, Fact::from(rate));
         out["return_percent"] = json!(percent(rate));
         if args.get("values").and_then(Value::as_bool) == Some(true) {
             if known.len() > MOST_VALUES {
@@ -219,9 +222,8 @@ impl Gateway {
             }
             let mut rows = Vec::new();
             for v in &known {
-                self.session
-                    .facts
-                    .extend([Fact::from(v.value), Fact::from(v.flow)]);
+                let figures = [Fact::from(v.value), Fact::from(v.flow)];
+                self.session.facts.dated(When::Day(v.date), figures);
                 rows.push(json!({
                     "date": date(v.date), "value": amount(v.value), "flow": amount(v.flow),
                 }));
@@ -289,9 +291,8 @@ impl Gateway {
                 }));
             }
             for v in same_days.iter().chain(reported) {
-                self.session
-                    .facts
-                    .extend([Fact::from(v.value), Fact::from(v.flow)]);
+                let figures = [Fact::from(v.value), Fact::from(v.flow)];
+                self.session.facts.dated(When::Day(v.date), figures);
             }
             out["restated"] = json!(rows);
             if linked && let Ok(was) = restated.reported.as_ref().map(Growth::rate) {
@@ -328,8 +329,12 @@ impl Gateway {
         let position = after.entry(instrument).or_default();
         *position = position
             .checked_add(change.minor())
-            .filter(|held| *held >= 0)
-            .ok_or_else(|| Refusal("that would sell more of it than the client holds".into()))?;
+            .filter(|held| *held <= MAX_HOLDING)
+            .ok_or_else(too_large)?;
+        if *position < 0 {
+            let why = "that would sell more of it than the client holds";
+            return Err(Refusal(why.into()));
+        }
 
         let rules: Vec<_> = guidelines.iter().map(|g| g.rule.clone()).collect();
         let graph = &self.world.graph;
@@ -339,28 +344,11 @@ impl Gateway {
             &graph.look_through(&after),
         );
         let mut rows = |breaches: &[Breach]| -> Vec<Value> {
-            breaches
-                .iter()
-                .map(|b| {
-                    self.session
-                        .facts
-                        .extend([Fact::from(b.measured), Fact::from(b.limit)]);
-                    let mut row = json!({
-                        "guideline": guidelines[b.rule].name,
-                        "measured_percent": percent(b.measured), "limit_percent": percent(b.limit),
-                    });
-                    if let Some(issuer) = b.issuer {
-                        row["issuer"] = json!(
-                            self.world
-                                .issuers
-                                .get(&issuer)
-                                .cloned()
-                                .unwrap_or_else(|| issuer.to_string())
-                        );
-                    }
-                    row
-                })
-                .collect()
+            for b in breaches {
+                let figures = [Fact::from(b.measured), Fact::from(b.limit)];
+                self.session.facts.extend(figures);
+            }
+            breach_rows(&self.world, &guidelines, breaches)
         };
         let mut out = json!({
             "clear": verdict.clear(),
@@ -387,7 +375,7 @@ impl Gateway {
         // An operand is a figure this session served, written as it was
         // served. The arithmetic runs on the exact value behind it, not on
         // the rounded text.
-        let facts: Vec<Fact> = self.session.facts.iter().copied().collect();
+        let facts = self.session.facts.all();
         let mut operands = Vec::with_capacity(texts.len());
         for text in &texts {
             match claims::check(text, &facts).as_slice() {
@@ -452,7 +440,7 @@ impl Gateway {
             Kind::Ratio => "ratio".to_owned(),
             Kind::Plain => "number".to_owned(),
         };
-        self.session.facts.insert(Fact { value, kind });
+        self.session.facts.derived(Fact { value, kind }, &operands);
         Ok(json!({ "op": op, "of": texts, "result": shown.to_string(), "unit": unit }))
     }
 }
@@ -565,6 +553,25 @@ fn more_digits(text: &str, span: &std::ops::Range<usize>) -> bool {
         .any(|rest| rest.contains(|c: char| c.is_ascii_digit()))
 }
 
+/// `breaches` of `guidelines`, as an answer lists them.
+pub(super) fn breach_rows(
+    world: &World,
+    guidelines: &[Guideline],
+    breaches: &[Breach],
+) -> Vec<Value> {
+    let row = |b: &Breach| {
+        let mut row = json!({
+            "guideline": guidelines[b.rule].name,
+            "measured_percent": percent(b.measured), "limit_percent": percent(b.limit),
+        });
+        if let Some(issuer) = b.issuer {
+            let name = world.issuers.get(&issuer).cloned();
+            row["issuer"] = json!(name.unwrap_or_else(|| issuer.to_string()));
+        }
+        row
+    };
+    breaches.iter().map(row).collect()
+}
 #[cfg(test)]
 mod tests {
     use super::super::say::parse_date;

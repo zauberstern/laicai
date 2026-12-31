@@ -214,10 +214,17 @@ fn a_long_log_records_its_own_digest_and_still_shows_any_damage() {
     }
     let recorded = sums(&again.log);
     assert_eq!(recorded.len(), 2);
-    let (at, _, digest) = &recorded[1];
-    assert_eq!(archive::signed_prefix(&again.log[..*at]), *at);
+    // Here it stands in the middle of a flush, behind a head and the entry
+    // that says so.
+    let (at, bytes, digest) = &recorded[1];
+    let summed = usize::try_from(*bytes).unwrap();
+    assert_eq!(archive::signed_prefix(&again.log[..summed]), summed);
+    let (key, more) = archive::more();
+    let mut between = Vec::new();
+    archive::write_entry(&mut between, &key, more);
+    assert_eq!(again.log[summed..*at], between);
     let mut written = archive::Written::default();
-    written.add(&again.log[..*at]);
+    written.add(&again.log[..summed]);
     assert_eq!(written.so_far().digest.to_hex(), *digest);
 
     for at in (0..again.log.len()).step_by(again.log.len() / 40) {

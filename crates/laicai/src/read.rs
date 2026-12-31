@@ -14,6 +14,8 @@ struct Wanted<'a> {
     agent: Option<&'a str>,
     cell: Option<u64>,
     tool: Option<&'a str>,
+    /// Any entry of what happened together, or of what came of it.
+    flow: Option<u64>,
 }
 
 impl Wanted<'_> {
@@ -37,22 +39,46 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
         agent: args.flag("--agent"),
         cell: args.number("--cell")?,
         tool: args.flag("--tool"),
+        flow: args.number("--flow")?,
     };
     let bytes = read_bytes(path)?;
     archive::audit(&bytes, &notary).map_err(|e| format!("{path}: {e}"))?;
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
-    lines(&bytes, &wanted, |line| {
-        writeln!(out, "{line}").map_err(|e| e.to_string())
+    let began = match wanted.flow {
+        None => None,
+        Some(entry) => Some(flow_of(&bytes, entry)?),
+    };
+    lines(&bytes, |entry, flow, line| {
+        if began.is_some_and(|began| began != flow) || !wanted.takes(&line) {
+            return Ok(());
+        }
+        let mut numbered = json!({ "entry": entry });
+        if let (Some(to), Value::Object(from)) = (numbered.as_object_mut(), line) {
+            to.extend(from);
+        }
+        writeln!(out, "{numbered}").map_err(|e| e.to_string())
     })?;
     out.flush().map_err(|e| e.to_string())
 }
 
-/// One JSON object per event, in order. An answer is folded into the
-/// question logged just before it.
+/// The entry that the flow `entry` is part of began with.
+fn flow_of(bytes: &[u8], entry: u64) -> Result<u64, String> {
+    let mut found = None;
+    lines(bytes, |at, flow, _| {
+        // A question and its answer are shown as one, under the later number.
+        if found.is_none() && (at == entry || at == entry + 1) {
+            found = Some(flow);
+        }
+        Ok(())
+    })?;
+    found.ok_or_else(|| format!("the log has no entry {entry}"))
+}
+
+/// Every event in order, with its number and that of the entry it began
+/// with. An answer is folded into the question logged just before it.
 fn lines(
     bytes: &[u8],
-    wanted: &Wanted<'_>,
-    mut show: impl FnMut(&Value) -> Result<(), String>,
+    mut show: impl FnMut(u64, u64, Value) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut asked: Option<Value> = None;
     let mut index = 0u64;
@@ -62,10 +88,12 @@ fn lines(
         };
         let said = serde_json::from_slice(payload)
             .unwrap_or_else(|_| json!(String::from_utf8_lossy(payload)));
+        let mut began = index;
         let line = if let Some(mut question) = asked.take() {
             // Whatever follows a question is its answer, also when a
             // vendor words an answer like one of our own events.
             question["answer"] = said;
+            began -= 1;
             question
         } else if said["event"] == "asked" {
             asked = Some(said);
@@ -77,13 +105,7 @@ fn lines(
             // Written before questions were logged beside their answers.
             json!({ "event": "asked", "answer": said })
         };
-        if wanted.takes(&line) {
-            let mut numbered = json!({ "entry": index });
-            if let (Some(to), Value::Object(from)) = (numbered.as_object_mut(), line) {
-                to.extend(from);
-            }
-            show(&numbered)?;
-        }
+        show(index, line["flow"].as_u64().unwrap_or(began), line)?;
         index += 1;
     }
     Ok(())

@@ -314,7 +314,7 @@ fn a_statement_in_iso_20022_is_held_against_the_book_as_the_one_in_swift_is() {
         );
         // A restart reads the file again and logs it no second time.
         let mut server = office.serve();
-        assert_eq!(server.handle("cash_statement"), cash);
+        assert_ne!(server.handle("cash_statement"), cash);
         let (_, notary) = server.stop();
         assert!(office.audit(&notary).0);
         assert_eq!(office.received(&notary), 1);

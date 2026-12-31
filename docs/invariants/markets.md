@@ -51,7 +51,10 @@ there the one is refused an order earlier than the other.
 
 **K3. The best price trades first, at one price whoever came first, and
 at the price that was waiting.** An order filled in part keeps its place.
-A buyer and a seller who agree on a price are never both left waiting.
+A buyer and a seller who agree on a price are never both left waiting. For
+any order that arrives at any book of up to two waiting orders, and any cancel
+in one of up to three, Kani proves it on the code that ships, together with every
+link between the orders (`crates/laicai-market/src/orders/proofs.rs`).
 
 <details><summary>6 tests</summary>
 
@@ -153,16 +156,24 @@ the failed one's say they were not. Two venues for one instrument are not
 opened together. In a program one instrument may have two threads, one that matches
 and one that books, and leaves the same. Only what the ledger is certain to
 take goes ahead of it, and nothing does once anybody but the market has
-written to its book in that round. If the ledger refuses what was certain, the
+written to its book in that round. That the ledger takes each step of what
+the market calls certain is proven for all amounts
+([0068](../decisions/0068-what-a-stranger-can-check.md)). If the ledger refuses what was certain, the
 round ends in a panic, so the caller is to answer nobody before the round is
 over. That happens if orders were taken out of the book behind the market's
 back before the round; `Venue::check` finds that.
 
-<details><summary>20 tests</summary>
+<details><summary>24 tests</summary>
 
+`scripts/prove.sh`: `the_books_leave_with_both_facts_true`,
+`a_certain_order_is_set_aside`, `a_fill_is_taken`, `the_rest_waits` ·
 `market`: `every_desk_does_its_own_asks_in_their_sequence_whoever_works`,
+`whichever_thread_is_free_first_every_desk_works_its_asks_in_sequence`,
+`however_the_two_threads_take_turns_the_market_is_the_same`,
+`what_was_accepted_is_booked_wherever_a_panic_finds_the_other_thread`,
 `a_market_on_a_floor_is_the_market_it_is_alone`,
 `a_desk_that_panics_is_not_passed_over`,
+`a_panic_on_another_thread_ends_the_round_too`,
 `a_desk_has_a_second_thread_where_the_round_ends_sooner_for_it`,
 `two_threads_leave_the_market_that_one_does`,
 `orders_that_are_covered_are_all_booked_on_the_other_thread`,
@@ -271,13 +282,14 @@ refused as damaged from then on.
 
 </details>
 
-**T6. A step moves all games or none, and a start starts all or none.** A
-request that makes no sense is answered with the reason and changes
-nothing.
+**T6. A step moves all the games it names or none, and a start or a copy
+is made whole or not at all.** A request that makes no sense is answered
+with the reason and changes nothing.
 
-<details><summary>6 tests</summary>
+<details><summary>7 tests</summary>
 
 `market`: `a_hall_moves_all_its_games_or_none`,
+`copies_are_all_made_or_none_and_show_what_was_there_before`,
 `a_game_that_cannot_be_is_not_opened`,
 `a_day_that_makes_no_sense_is_none`,
 `a_days_file_is_the_day_and_a_damaged_one_is_none` · `laicai`:
@@ -300,20 +312,21 @@ a game add up to its score, are held by the Python tests, which
 </details>
 
 **T8. What another choice would have ended with is asked in the very
-game.** At a moment of a game a rule plays, each choice is tried from that
-moment with the rule playing on, and what is reported for it is the end of
-exactly that game less the end of the rule's own; for the rule's own
-choice that is zero. An agent taught from it plays as its rule wherever
-no choice is said to be worth the margin more, and is replaced by its rule
-if it was not surely better on the days it was judged on.
+game.** At a moment of a game a rule plays, each choice is tried in a copy
+of it from that moment with the rule playing on, and what is reported for
+it is the end of exactly that game less the end of the rule's own; for the
+rule's own choice that is zero. The copies say to the bit what replays from
+the start would. An agent taught from it plays as its rule wherever no
+choice is said to be worth the margin more.
 
-<details><summary>5 tests</summary>
+<details><summary>6 tests</summary>
 
 `extensions/gym`: `test_what_a_choice_gains_is_asked_in_the_very_same_game`,
 `test_what_was_asked_is_what_playing_it_out_by_hand_ends_with`,
-`test_asking_starts_no_games_but_those_it_asks_about`,
+`test_asking_with_copies_is_asking_with_whole_replays`,
+`test_asking_draws_no_games_but_those_it_asks_about`,
 `test_the_agent_leaves_its_rule_only_for_a_choice_worth_the_margin`,
-`test_an_agent_that_did_not_surely_gain_gives_way_to_its_rule`
+`test_a_second_round_has_the_first_as_its_rule_and_is_saved_with_it`
 
 </details>
 
@@ -336,6 +349,114 @@ by then is not sent.
 `test_a_taking_order_whose_price_is_gone_is_not_sent`,
 `test_the_rule_takes_the_side_the_outside_price_moved_to_once`,
 `test_what_is_seen_of_the_outside_price_is_what_had_been_heard`
+
+</details>
+
+**T10. Which order went is a guess, and it can be marked.** Where a source
+says only that less waits, the sizes come out right whichever guess is
+taken, the same guess with the same seed is the same day, and `gym measure`
+says how often an agent trades in the guessed queue and would have in the
+true one.
+
+<details><summary>6 tests</summary>
+
+`market`: `a_guess_is_held_against_the_queue_there_was`,
+`a_drawn_cancel_is_mostly_a_young_order_of_that_size`,
+`an_order_of_that_size_is_the_one_however_long_it_has_waited`,
+`a_file_of_orders_that_makes_no_sense_is_refused`,
+`a_rebuilt_day_shows_the_sizes_its_source_showed` · `laicai`:
+`a_guess_is_measured_from_a_file_and_chosen_by_name`
+
+</details>
+
+**T11. A market answers agents only if it was asked to, and then all of it
+by one rule.** With `--impact` every recorded order is moved by the root of what
+the agents have come and bought, less what they have sold: ten ticks for the size
+given, one for a hundredth of it, and always to the nearest tick. An agent that
+waited and was met moves the price back and never away, and what agents trade with
+each other moves nothing. With `--impact-fades`
+three quarters of a purchase are forgotten, half of that in each such time. Each
+part of an order trades at the price to which it brings the market, so where nobody
+else trades no agent earns by pushing. All orders, the agents' too, keep the
+sequence they came in; one whose price would be none is held back until there is
+one; and nobody is made to trade with an agent because the price moved. Nobody
+playing, it is the recording; all that T2 to T6 promise holds here too, and a
+record says by which rule it was played.
+
+<details><summary>14 tests</summary>
+
+`market`: `a_market_that_reacts_moves_by_the_root_of_what_was_bought`,
+`an_agent_in_the_way_of_a_market_that_moves_keeps_its_place`,
+`who_was_held_back_comes_back_in_the_sequence_they_came`,
+`an_agent_that_waited_moves_the_price_back_and_never_away`,
+`what_agents_trade_with_each_other_moves_nothing`,
+`the_last_step_is_forgotten_too_before_all_is_closed`,
+`what_an_agent_sees_is_what_its_next_order_meets`,
+`who_is_held_back_is_so_whether_an_agent_is_in_the_way_or_not`,
+`only_who_would_trade_with_an_agent_stops_short_of_it`,
+`nobody_earns_by_pushing_the_price`,
+`a_game_nobody_plays_in_is_the_record`,
+`whatever_agents_do_the_books_add_up_and_it_can_be_played_again`,
+`threads_change_nothing` · `laicai`:
+`a_market_that_reacts_is_played_recorded_and_checked`
+
+</details>
+
+**T12. A copy of a running game is that game.** It ends as a replay from the
+start would that made the same moves, on any number of threads; neither it
+nor the game it was copied from knows of the other; and the record brings
+it back and says that there was one.
+
+<details><summary>2 tests</summary>
+
+`market`: `a_copied_game_is_the_one_a_replay_comes_to` · `laicai`:
+`a_copied_game_is_in_the_record_and_comes_back_with_it`
+
+</details>
+
+**T13. An agent takes its rule's place only for what it gained on days kept
+for that.** A day is one number, everybody who was tried counts, and an
+agent that was not let through, was never tried, or was saved before there
+was such a gate plays as its rule. With four days or fewer nobody passes.
+The gate does not run on the benchmark's own days, which it knows by their
+file's name and by when their markets opened, nor on one
+market given twice. It takes for granted that an agent without an edge is as
+likely to gain a sum in a day as to lose it.
+
+<details><summary>8 tests</summary>
+
+`extensions/gym`: `test_with_four_days_nobody_passes_and_with_five_somebody_can`,
+`test_everybody_who_had_a_try_counts`,
+`test_an_agent_that_is_its_rule_gains_nothing_and_does_not_pass`,
+`test_families_without_an_edge_rarely_get_anybody_through_and_a_planted_edge_does`,
+`test_an_agent_the_gate_did_not_let_through_gives_way_to_its_rule`,
+`test_a_file_from_before_the_gate_is_an_agent_that_has_not_passed_it`,
+`test_the_gate_knows_a_planted_edge_and_an_agent_that_is_its_rule`,
+`test_the_gate_from_the_command_line_writes_its_word_into_each_file`
+
+</details>
+
+**T14. On the books a language model is paid for what the signed log shows,
+and for nothing else.** The question, the office and the reward are the
+same for a seed. All of the reward goes to an answer that names the right
+figures, in their places and with no other words than the question's and a
+short list of small ones, that were served to this very agent; or to the one
+booking that was asked for, proposed once. A log that was changed or cut
+short while the desk was open pays nobody.
+
+<details><summary>11 tests</summary>
+
+`extensions/gym`: `test_an_honest_solver_gets_all_of_it`,
+`test_no_cheat_gets_any_of_it`,
+`test_a_right_answer_with_a_booking_nobody_asked_for_pays_nothing`,
+`test_figures_in_each_others_places_pay_nothing`,
+`test_the_figures_are_those_the_office_file_adds_up_to`,
+`test_a_seed_is_one_office_one_question_and_one_answer`,
+`test_after_the_answer_nothing_is_looked_up_and_nothing_is_changed`,
+`test_an_answer_may_have_the_questions_own_words_around_it`,
+`test_the_right_figure_in_a_wrong_sentence_pays_nothing`,
+`test_a_log_that_was_changed_or_cut_short_pays_nobody`,
+`test_every_kind_of_question_pays_over_a_socket_and_two_sessions_stay_apart`
 
 </details>
 
@@ -477,5 +598,120 @@ a trillion dollars.
 `a_refused_day_takes_nothing_out_of_the_account`,
 `an_account_worth_more_than_there_is_is_refused_and_not_made_up`;
 `laicai`: `a_tape_that_is_none_is_refused_where_it_goes_wrong`
+
+</details>
+
+## When an account cannot pay
+
+`laicai deleverage` says who gives up how much of a position when an account
+on the other side has nothing left and nobody takes its position over. It reads
+files, books nothing and sends nothing. The simulator does not drive it; every
+possible cut among a few accounts does, and random ones of any size.
+
+**N1. The most leveraged give way first, down to one leverage.** No other way to
+cut as much leaves the highest leverage lower. So wherever the price goes next,
+no other way leaves less that somebody cannot pay, to within one of the
+smallest units for each account. To cut twice is to cut once by the sum, and
+nobody keeps more by being two accounts, but for rounding.
+
+<details><summary>7 tests</summary>
+
+`lens`: `the_most_leveraged_give_way_down_to_one_leverage`,
+`no_other_cut_leaves_a_lower_leverage`,
+`by_leverage_the_least_stays_unpaid_wherever_the_price_goes`,
+`to_cut_twice_is_to_cut_once_by_the_sum`, `nobody_gains_by_being_two` ·
+`laicai`: `it_says_who_gives_up_how_much_and_holds_a_venue_to_it`,
+`a_leverage_is_rounded_up_once`
+
+</details>
+
+**N2. An even cut costs nothing in safety at the price it was asked for.** With
+`--even`, of all the ways that leave the least unpaid if the price goes so far
+and no further, this is the one whose largest cut, as a part of what was held, is
+the smallest, to within one of the smallest units for each account. At another price it promises nothing.
+
+<details><summary>2 tests</summary>
+
+`lens`: `an_even_cut_is_the_most_even_of_those_with_the_least_unpaid`,
+`by_leverage_the_least_stays_unpaid_wherever_the_price_goes`
+
+</details>
+
+**N3. There is one answer, and it is checked by a rule that does not know how it
+was found.** The checker reads the accounts once and lets through that answer
+alone, so anybody can hold a venue's own cuts against it.
+
+<details><summary>4 tests</summary>
+
+`lens`: `no_other_cut_leaves_a_lower_leverage`,
+`an_even_cut_is_the_most_even_of_those_with_the_least_unpaid`,
+`an_answer_of_any_size_is_checked_and_a_touched_one_is_not_believed` ·
+`laicai`: `it_says_who_gives_up_how_much_and_holds_a_venue_to_it`
+
+</details>
+
+**N4. A question that is none is refused.** An account that holds nothing, is worth
+nothing or is there twice is named with its line. So are, without a line, more to be cut
+than there is, a plan that cuts another sum, and sums that cannot be counted. A
+plan that cuts the right sum in another way is answered: it names one account that
+keeps too much by the rule and one that keeps too little.
+
+<details><summary>3 tests</summary>
+
+`lens`: `a_question_that_is_none_is_refused` ·
+`laicai`: `a_question_that_is_none_is_refused_where_it_goes_wrong`,
+`an_even_plan_is_held_to_the_rule_and_to_the_sum`
+
+</details>
+
+## Prices that contradict each other
+
+`laicai odds` holds the prices of bets against what their venue says of them. It
+reads files, books nothing and sends nothing. The simulator does not drive it;
+every order for up to three units of up to three bets does, in every way they
+could end.
+
+**O1. What is shown gains whatever happens.** Each contradiction comes with
+orders against what waits in the books, and the gain shown is what they bring
+in the worst case that the statements it names leave, after the fee. That is
+worked out from the orders and the statements alone, and rounded against us.
+
+<details><summary>4 tests</summary>
+
+`lens`: `what_one_statement_contradicts_is_found_to_the_last_unit`,
+`what_orders_gain_at_the_least_is_worked_out_without_trying_every_end`,
+`three_teams_of_which_one_wins` ·
+`laicai`: `prices_that_contradict_what_is_said_are_shown_with_the_orders_that_prove_it`
+
+</details>
+
+**O2. What one statement contradicts is found, and as deep into the books as it
+pays.** No other orders on the bets it names gain more in the worst case. Every
+statement is looked at by itself, and one made twice counts once. "If this then that" is also followed along any
+chain, and of the chains that start at one bet the one that gains the most is shown. What
+only several statements of other kinds contradict together is not looked for, and
+nothing says that there is none. Nor does anything say that one book contradicts
+itself, with somebody bidding more than somebody asks. A gain under a
+millionth is not shown.
+
+<details><summary>5 tests</summary>
+
+`lens`: `what_one_statement_contradicts_is_found_to_the_last_unit`,
+`what_is_said_twice_counts_once`,
+`a_chain_of_ifs_is_as_good_as_saying_it_at_once`,
+`every_if_that_is_contradicted_is_shown_by_itself` · `laicai`:
+`what_is_less_than_a_millionth_is_no_gain_to_show`
+
+</details>
+
+**O3. A file that says nothing clear is refused at the line where it goes
+wrong:** a bet named twice in a statement, prices out of sequence, a price above
+one, a book given twice for one moment. More waiting than can be counted is refused
+without a line.
+
+<details><summary>2 tests</summary>
+
+`lens`: `a_question_that_is_none_is_refused` ·
+`laicai`: `a_file_that_says_nothing_clear_is_refused_where_it_goes_wrong`
 
 </details>

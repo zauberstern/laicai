@@ -67,5 +67,27 @@ superseded by a new page, never edited into agreeing with the present.
 | [0060](0060-the-best-price-is-kept-at-hand.md) | The best price is kept at hand, and an order without a ledger is matched in one walk |
 | [0061](0061-one-look-through-and-a-plain-one-to-judge-it.md) | One look-through, and a plain one to judge it |
 | [0062](0062-the-matcher-runs-ahead-of-the-ledger.md) | The matcher runs ahead of the ledger, with what is certain |
+| [0063](0063-the-market-answers-if-asked.md) | The market answers an agent, if asked |
+| [0064](0064-threads-take-turns-as-a-seed-says.md) | In tests, threads take turns as a seed says |
+| [0065](0065-the-books-go-on-while-the-disk-syncs.md) | The books go on while the disk syncs, and nobody hears before it has |
+| [0066](0066-everybody-waits-a-little-for-history.md) | Everybody waits a little for history, and not one batch for all of it |
+| [0067](0067-an-instrument-has-two-threads-at-the-most.md) | An instrument has two threads at the most, because a third wins little |
+| [0068](0068-what-a-stranger-can-check.md) | What a stranger can check: a policy, the gate's arithmetic and the two-thread market are proved |
+| [0069](0069-a-reviewer-hears-whose-words.md) | A reviewer hears whose words shaped a proposal |
+| [0070](0070-a-run-can-be-written-down.md) | A simulated run can be written down, and a fuzzer can write it |
+| [0071](0071-a-flush-goes-out-before-this-disk-has-it.md) | A flush goes to the other machines before this disk has it, and counts only after |
+| [0072](0072-the-freshness-map-is-hashed-once-for-each-head.md) | The freshness map is hashed once for each head |
+| [0073](0073-one-helper-shares-work-out.md) | One helper shares work out, and two ideas stay on paper |
+| [0074](0074-a-hole-in-the-last-flush-is-a-crash.md) | A hole in the last flush is a crash, and anywhere else it is damage |
+| [0075](0075-bookings-are-tried-on-a-copy.md) | Bookings are tried on a copy, and a copy is never promoted |
+| [0076](0076-an-entry-names-what-came-before.md) | An entry names what came before it, and that proves a history whole |
+| [0077](0077-some-things-have-one-door.md) | Some things are done in one place, and the build says which |
+| [0078](0078-one-book-explains-what-a-crowd-was-told.md) | One book has to explain what a crowd was told |
+| [0079](0079-the-most-leveraged-give-way-first.md) | The most leveraged give way first, and an even cut is there for who asks |
+| [0080](0080-odds-are-held-to-what-the-venue-says.md) | Odds are held to what the venue says, never to a guess |
+| [0081](0081-a-lender-is-one-more-party.md) | A lender is one more party in the circle |
+| [0082](0082-a-figure-belongs-to-its-day.md) | A figure belongs to the day it was served for |
+| [0083](0083-judges-that-share-nothing.md) | Judges that share nothing with what they judge |
+| [0084](0084-a-game-is-copied.md) | A game is copied, a gate counts every try, and the books can teach |
 
 Numbers 0024 to 0029 were never used.

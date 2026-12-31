@@ -60,6 +60,7 @@
         "custodian": { "type": "integer", "minimum": 0, "maximum": 65535 },
         "sources": {
           "type": "array",
+          "maxItems": 16,
           "items": { "type": "string", "pattern": "^memo:[0-9]+:[0-9]+$" }
         },
         "evidence": {
@@ -124,14 +125,14 @@
   },
   {
     "name": "verify_claims",
-    "description": "Check every number in a draft against the figures this session has served with receipts: the value at the precision written, and its kind, so a percentage must be backed by a percentage and an amount by an amount in that currency. Returns the numbers nothing supports, and separately the dates this session never served. Run it before you send a client anything with numbers in it.",
+    "description": "Check every number in a draft against the figures this session has served with receipts: the value at the precision written, and its kind, so a percentage must be backed by a percentage and an amount by an amount in that currency. Returns the numbers nothing supports, separately the dates this session never served, and the figures that stand in one sentence with a date but were served for another day. Run it before you send a client anything with numbers in it.",
     "inputSchema": {
       "type": "object",
       "properties": { "text": { "type": "string", "maxLength": 20000 } },
       "required": ["text"],
       "additionalProperties": false
     },
-    "answers": ["at", "checked", "dates_not_served", "text", "unsupported"]
+    "answers": ["and_earlier", "at", "checked", "dates_not_served", "for_another_day", "served_for", "text", "unsupported"]
   },
   {
     "name": "breakdown",
@@ -328,6 +329,66 @@
       "flows_since", "fund", "funds_holding_each_other", "holdings", "issuer", "issuers", "listed",
       "name", "on", "private", "rate_percent", "share_percent", "stated", "total", "tvpi",
       "uncovered", "unfunded", "value", "valued", "wealth"
+    ]
+  },
+  {
+    "name": "what_if",
+    "description": "What the client would have if these events were booked, in this order. Up to sixteen, each a `reading` as for propose_booking, with the `custodian` if it is not the main one. They are tried on a copy of the client's accounts by the rules every booking has to pass; nothing is proposed, reserved or booked. If one would be refused you are told why and get no figures. Otherwise: cash, holdings and net asset value `now` and `then`, at the prices on file, the holdings that change, and what it does to the client's investment guidelines if there are any. Private holdings are not in these figures. Bookings that wait for a person are not counted, and `others_wait` says if there are any. The figures under `then` are not facts: calculate and verify_claims do not take them.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "properties": {
+              "reading": { "$ref": "#/$defs/event" },
+              "custodian": { "type": "integer", "minimum": 0, "maximum": 65535 }
+            },
+            "required": ["reading"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["events"],
+      "additionalProperties": false,
+      "$defs": {
+        "event": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "dividend", "return_of_capital", "split", "fee", "capital_call", "distribution",
+                "purchase", "sale"
+              ]
+            },
+            "units": { "type": "string", "pattern": "^[0-9]{1,15}(\\.[0-9]{1,6})?$" },
+            "costs": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "fund": { "type": "integer", "minimum": 0 },
+            "recallable": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "isin": { "type": "string" },
+            "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+            "gross": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "withheld": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "amount": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "price": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "cash_in_lieu": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" },
+            "from": { "type": "integer", "minimum": 1 },
+            "to": { "type": "integer", "minimum": 1 },
+            "effective": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+          },
+          "required": ["kind", "currency", "effective"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "answers": [
+      "as_of", "cash", "caused", "changes", "clear", "cured", "currency", "event", "events",
+      "findings", "guideline", "guidelines", "holdings", "isin", "issuer", "limit_percent",
+      "measured_percent", "name", "nav", "now", "others_wait", "standing", "status", "then",
+      "units", "units_then", "value", "value_then", "worsened"
     ]
   }
 ]

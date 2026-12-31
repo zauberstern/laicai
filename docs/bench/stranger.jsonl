@@ -1,0 +1,430 @@
+{"what": "load", "build": "after", "office": "office.json", "connections": 1, "per_second": 4050, "p50_us": 226, "p99_us": 462, "log_bytes_each": 892}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 1, "per_second": 3708, "p50_us": 251, "p99_us": 488, "log_bytes_each": 892}
+{"what": "load", "build": "before", "office": "office.json", "connections": 1, "per_second": 4851, "p50_us": 185, "p99_us": 419, "log_bytes_each": 791}
+{"what": "load", "build": "after", "office": "office.json", "connections": 1, "per_second": 4552, "p50_us": 199, "p99_us": 436, "log_bytes_each": 892}
+{"what": "load", "build": "before", "office": "office.json", "connections": 1, "per_second": 4887, "p50_us": 185, "p99_us": 390, "log_bytes_each": 791}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 1, "per_second": 4378, "p50_us": 208, "p99_us": 434, "log_bytes_each": 892}
+{"what": "load", "build": "before", "office": "office.json", "connections": 1, "per_second": 4507, "p50_us": 202, "p99_us": 425, "log_bytes_each": 791}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 1, "per_second": 3862, "p50_us": 233, "p99_us": 577, "log_bytes_each": 892}
+{"what": "load", "build": "after", "office": "office.json", "connections": 1, "per_second": 4241, "p50_us": 214, "p99_us": 439, "log_bytes_each": 892}
+{"what": "load", "build": "after", "office": "office.json", "connections": 1, "per_second": 4182, "p50_us": 219, "p99_us": 465, "log_bytes_each": 892}
+{"what": "load", "build": "before", "office": "office.json", "connections": 1, "per_second": 4565, "p50_us": 199, "p99_us": 423, "log_bytes_each": 791}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 1, "per_second": 4105, "p50_us": 223, "p99_us": 488, "log_bytes_each": 892}
+{"what": "load", "build": "before", "office": "office.json", "connections": 1, "per_second": 4707, "p50_us": 194, "p99_us": 402, "log_bytes_each": 791}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 1, "per_second": 3870, "p50_us": 233, "p99_us": 503, "log_bytes_each": 892}
+{"what": "load", "build": "after", "office": "office.json", "connections": 1, "per_second": 4047, "p50_us": 228, "p99_us": 461, "log_bytes_each": 892}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 1, "per_second": 3817, "p50_us": 228, "p99_us": 507, "log_bytes_each": 892}
+{"what": "load", "build": "before", "office": "office.json", "connections": 1, "per_second": 3932, "p50_us": 225, "p99_us": 555, "log_bytes_each": 791}
+{"what": "load", "build": "after", "office": "office.json", "connections": 1, "per_second": 4568, "p50_us": 192, "p99_us": 460, "log_bytes_each": 892}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 1, "per_second": 3845, "p50_us": 241, "p99_us": 510, "log_bytes_each": 892}
+{"what": "load", "build": "after", "office": "office.json", "connections": 1, "per_second": 4646, "p50_us": 194, "p99_us": 435, "log_bytes_each": 892}
+{"what": "load", "build": "before", "office": "office.json", "connections": 1, "per_second": 4349, "p50_us": 209, "p99_us": 451, "log_bytes_each": 791}
+{"what": "load", "build": "before", "office": "office.json", "connections": 8, "per_second": 7944, "p50_us": 960, "p99_us": 1959, "log_bytes_each": 662}
+{"what": "load", "build": "after", "office": "office.json", "connections": 8, "per_second": 7983, "p50_us": 967, "p99_us": 1818, "log_bytes_each": 763}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 8, "per_second": 8309, "p50_us": 941, "p99_us": 1592, "log_bytes_each": 766}
+{"what": "load", "build": "after", "office": "office.json", "connections": 8, "per_second": 7718, "p50_us": 999, "p99_us": 1895, "log_bytes_each": 763}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 8, "per_second": 7921, "p50_us": 976, "p99_us": 1791, "log_bytes_each": 766}
+{"what": "load", "build": "before", "office": "office.json", "connections": 8, "per_second": 7764, "p50_us": 971, "p99_us": 1885, "log_bytes_each": 662}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 8, "per_second": 7733, "p50_us": 961, "p99_us": 1870, "log_bytes_each": 766}
+{"what": "load", "build": "after", "office": "office.json", "connections": 8, "per_second": 7819, "p50_us": 989, "p99_us": 1822, "log_bytes_each": 763}
+{"what": "load", "build": "before", "office": "office.json", "connections": 8, "per_second": 8024, "p50_us": 960, "p99_us": 1854, "log_bytes_each": 662}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 8, "per_second": 7213, "p50_us": 1004, "p99_us": 3156, "log_bytes_each": 766}
+{"what": "load", "build": "after", "office": "office.json", "connections": 8, "per_second": 7801, "p50_us": 989, "p99_us": 1902, "log_bytes_each": 763}
+{"what": "load", "build": "before", "office": "office.json", "connections": 8, "per_second": 8352, "p50_us": 924, "p99_us": 1743, "log_bytes_each": 662}
+{"what": "load", "build": "before", "office": "office.json", "connections": 8, "per_second": 8294, "p50_us": 932, "p99_us": 1743, "log_bytes_each": 662}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 8, "per_second": 8285, "p50_us": 939, "p99_us": 1642, "log_bytes_each": 766}
+{"what": "load", "build": "after", "office": "office.json", "connections": 8, "per_second": 7564, "p50_us": 990, "p99_us": 2061, "log_bytes_each": 763}
+{"what": "load", "build": "before", "office": "office.json", "connections": 8, "per_second": 8233, "p50_us": 931, "p99_us": 1804, "log_bytes_each": 662}
+{"what": "load", "build": "after", "office": "office.json", "connections": 8, "per_second": 7720, "p50_us": 993, "p99_us": 1968, "log_bytes_each": 763}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 8, "per_second": 8105, "p50_us": 960, "p99_us": 1718, "log_bytes_each": 766}
+{"what": "load", "build": "before", "office": "office.json", "connections": 8, "per_second": 8247, "p50_us": 936, "p99_us": 1765, "log_bytes_each": 662}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 8, "per_second": 8421, "p50_us": 928, "p99_us": 1601, "log_bytes_each": 765}
+{"what": "load", "build": "after", "office": "office.json", "connections": 8, "per_second": 8073, "p50_us": 957, "p99_us": 1783, "log_bytes_each": 763}
+{"what": "load", "build": "before", "office": "office.json", "connections": 64, "per_second": 12542, "p50_us": 5021, "p99_us": 6774, "log_bytes_each": 645}
+{"what": "load", "build": "after", "office": "office.json", "connections": 64, "per_second": 11823, "p50_us": 5327, "p99_us": 7167, "log_bytes_each": 746}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 64, "per_second": 14133, "p50_us": 4436, "p99_us": 6294, "log_bytes_each": 746}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 64, "per_second": 13841, "p50_us": 4521, "p99_us": 6504, "log_bytes_each": 746}
+{"what": "load", "build": "before", "office": "office.json", "connections": 64, "per_second": 12329, "p50_us": 5008, "p99_us": 7127, "log_bytes_each": 645}
+{"what": "load", "build": "after", "office": "office.json", "connections": 64, "per_second": 12250, "p50_us": 5156, "p99_us": 6854, "log_bytes_each": 746}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 64, "per_second": 14741, "p50_us": 4245, "p99_us": 6047, "log_bytes_each": 746}
+{"what": "load", "build": "before", "office": "office.json", "connections": 64, "per_second": 13154, "p50_us": 4787, "p99_us": 6496, "log_bytes_each": 645}
+{"what": "load", "build": "after", "office": "office.json", "connections": 64, "per_second": 12623, "p50_us": 4995, "p99_us": 6720, "log_bytes_each": 746}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 64, "per_second": 14585, "p50_us": 4282, "p99_us": 6120, "log_bytes_each": 746}
+{"what": "load", "build": "after", "office": "office.json", "connections": 64, "per_second": 12630, "p50_us": 4986, "p99_us": 6732, "log_bytes_each": 746}
+{"what": "load", "build": "before", "office": "office.json", "connections": 64, "per_second": 13100, "p50_us": 4814, "p99_us": 6507, "log_bytes_each": 645}
+{"what": "load", "build": "before", "office": "office.json", "connections": 64, "per_second": 12746, "p50_us": 4944, "p99_us": 6652, "log_bytes_each": 645}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 64, "per_second": 14147, "p50_us": 4423, "p99_us": 6313, "log_bytes_each": 746}
+{"what": "load", "build": "after", "office": "office.json", "connections": 64, "per_second": 11738, "p50_us": 5245, "p99_us": 7675, "log_bytes_each": 746}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 64, "per_second": 13805, "p50_us": 4537, "p99_us": 6446, "log_bytes_each": 746}
+{"what": "load", "build": "after", "office": "office.json", "connections": 64, "per_second": 12078, "p50_us": 5214, "p99_us": 7145, "log_bytes_each": 746}
+{"what": "load", "build": "before", "office": "office.json", "connections": 64, "per_second": 12440, "p50_us": 5072, "p99_us": 6880, "log_bytes_each": 645}
+{"what": "load", "build": "after", "office": "office.json", "connections": 64, "per_second": 11949, "p50_us": 5290, "p99_us": 7280, "log_bytes_each": 746}
+{"what": "load", "build": "before", "office": "office.json", "connections": 64, "per_second": 12666, "p50_us": 4978, "p99_us": 6739, "log_bytes_each": 645}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 64, "per_second": 13799, "p50_us": 4520, "p99_us": 6524, "log_bytes_each": 746}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 328, "what_if_p50_us": 362, "propose_booking_p50_us": 456}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 268, "what_if_p50_us": 285, "propose_booking_p50_us": 362}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 266, "propose_booking_p50_us": 343}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 447, "what_if_p50_us": 438, "propose_booking_p50_us": 545}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 421, "propose_booking_p50_us": 535}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 317, "what_if_p50_us": 277, "propose_booking_p50_us": 392}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 298, "propose_booking_p50_us": 374}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 349, "what_if_p50_us": 403, "propose_booking_p50_us": 436}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 375, "what_if_p50_us": 365, "propose_booking_p50_us": 475}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 391, "what_if_p50_us": 427, "propose_booking_p50_us": 437}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 341, "propose_booking_p50_us": 488}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 388, "what_if_p50_us": 406, "propose_booking_p50_us": 515}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 301, "propose_booking_p50_us": 452}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 340, "what_if_p50_us": 290, "propose_booking_p50_us": 509}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 378, "what_if_p50_us": 402, "propose_booking_p50_us": 507}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 355, "what_if_p50_us": 376, "propose_booking_p50_us": 510}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 275, "propose_booking_p50_us": 436}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 295, "what_if_p50_us": 331, "propose_booking_p50_us": 393}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 279, "what_if_p50_us": 346, "propose_booking_p50_us": 411}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 268, "what_if_p50_us": 278, "propose_booking_p50_us": 362}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 264, "propose_booking_p50_us": 489}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 9, "again_ms": 74}
+{"what": "open", "build": "after", "office": "office.json", "new_ms": 9, "again_ms": 74}
+{"what": "open", "build": "before", "office": "office.json", "new_ms": 9, "again_ms": 61}
+{"what": "open", "build": "after", "office": "office.json", "new_ms": 8, "again_ms": 75}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 10, "again_ms": 74}
+{"what": "open", "build": "before", "office": "office.json", "new_ms": 9, "again_ms": 60}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 9, "again_ms": 70}
+{"what": "open", "build": "before", "office": "office.json", "new_ms": 9, "again_ms": 63}
+{"what": "open", "build": "after", "office": "office.json", "new_ms": 9, "again_ms": 71}
+{"what": "open", "build": "before", "office": "office.json", "new_ms": 9, "again_ms": 60}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 8, "again_ms": 69}
+{"what": "open", "build": "after", "office": "office.json", "new_ms": 9, "again_ms": 76}
+{"what": "open", "build": "before", "office": "office.json", "new_ms": 9, "again_ms": 62}
+{"what": "open", "build": "after", "office": "office.json", "new_ms": 9, "again_ms": 74}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 10, "again_ms": 71}
+{"what": "open", "build": "before", "office": "office.json", "new_ms": 9, "again_ms": 67}
+{"what": "open", "build": "after", "office": "office.json", "new_ms": 10, "again_ms": 77}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 12, "again_ms": 73}
+{"what": "open", "build": "before", "office": "office.json", "new_ms": 9, "again_ms": 78}
+{"what": "open", "build": "after", "office": "office.json", "new_ms": 11, "again_ms": 74}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 8, "again_ms": 71}
+{"what": "calls", "build": "after", "office": "office-1000.json", "nav_p50_us": 419, "what_if_p50_us": 469, "propose_booking_p50_us": 387}
+{"what": "calls", "build": "joined", "office": "office-1000.json", "nav_p50_us": 644, "what_if_p50_us": 446, "propose_booking_p50_us": 447}
+{"what": "calls", "build": "before", "office": "office-1000.json", "nav_p50_us": 540, "propose_booking_p50_us": 449}
+{"what": "calls", "build": "after", "office": "office-1000.json", "nav_p50_us": 537, "what_if_p50_us": 578, "propose_booking_p50_us": 452}
+{"what": "calls", "build": "before", "office": "office-1000.json", "nav_p50_us": 623, "propose_booking_p50_us": 441}
+{"what": "calls", "build": "joined", "office": "office-1000.json", "nav_p50_us": 499, "what_if_p50_us": 514, "propose_booking_p50_us": 471}
+{"what": "calls", "build": "before", "office": "office-1000.json", "nav_p50_us": 509, "propose_booking_p50_us": 411}
+{"what": "calls", "build": "joined", "office": "office-1000.json", "nav_p50_us": 521, "what_if_p50_us": 528, "propose_booking_p50_us": 508}
+{"what": "calls", "build": "after", "office": "office-1000.json", "nav_p50_us": 553, "what_if_p50_us": 494, "propose_booking_p50_us": 459}
+{"what": "calls", "build": "after", "office": "office-1000.json", "nav_p50_us": 452, "what_if_p50_us": 516, "propose_booking_p50_us": 351}
+{"what": "calls", "build": "before", "office": "office-1000.json", "nav_p50_us": 448, "propose_booking_p50_us": 378}
+{"what": "calls", "build": "joined", "office": "office-1000.json", "nav_p50_us": 530, "what_if_p50_us": 496, "propose_booking_p50_us": 600}
+{"what": "calls", "build": "before", "office": "office-1000.json", "nav_p50_us": 450, "propose_booking_p50_us": 329}
+{"what": "calls", "build": "joined", "office": "office-1000.json", "nav_p50_us": 559, "what_if_p50_us": 556, "propose_booking_p50_us": 358}
+{"what": "calls", "build": "after", "office": "office-1000.json", "nav_p50_us": 499, "what_if_p50_us": 480, "propose_booking_p50_us": 433}
+{"what": "calls", "build": "joined", "office": "office-1000.json", "nav_p50_us": 490, "what_if_p50_us": 490, "propose_booking_p50_us": 444}
+{"what": "calls", "build": "before", "office": "office-1000.json", "nav_p50_us": 475, "propose_booking_p50_us": 354}
+{"what": "calls", "build": "after", "office": "office-1000.json", "nav_p50_us": 494, "what_if_p50_us": 443, "propose_booking_p50_us": 520}
+{"what": "calls", "build": "joined", "office": "office-1000.json", "nav_p50_us": 550, "what_if_p50_us": 477, "propose_booking_p50_us": 431}
+{"what": "calls", "build": "after", "office": "office-1000.json", "nav_p50_us": 476, "what_if_p50_us": 430, "propose_booking_p50_us": 401}
+{"what": "calls", "build": "before", "office": "office-1000.json", "nav_p50_us": 449, "propose_booking_p50_us": 393}
+{"what": "open", "build": "before", "office": "office-1000.json", "new_ms": 1178, "again_ms": 1537}
+{"what": "open", "build": "after", "office": "office-1000.json", "new_ms": 1242, "again_ms": 1565}
+{"what": "open", "build": "joined", "office": "office-1000.json", "new_ms": 1290, "again_ms": 1524}
+{"what": "open", "build": "after", "office": "office-1000.json", "new_ms": 1201, "again_ms": 1569}
+{"what": "open", "build": "joined", "office": "office-1000.json", "new_ms": 1215, "again_ms": 1487}
+{"what": "open", "build": "before", "office": "office-1000.json", "new_ms": 1194, "again_ms": 1478}
+{"what": "open", "build": "joined", "office": "office-1000.json", "new_ms": 1196, "again_ms": 1491}
+{"what": "open", "build": "after", "office": "office-1000.json", "new_ms": 1177, "again_ms": 1501}
+{"what": "open", "build": "before", "office": "office-1000.json", "new_ms": 1220, "again_ms": 1490}
+{"what": "open", "build": "joined", "office": "office-1000.json", "new_ms": 1220, "again_ms": 1498}
+{"what": "open", "build": "after", "office": "office-1000.json", "new_ms": 1180, "again_ms": 1554}
+{"what": "open", "build": "before", "office": "office-1000.json", "new_ms": 1204, "again_ms": 1477}
+{"what": "open", "build": "before", "office": "office-1000.json", "new_ms": 1180, "again_ms": 1515}
+{"what": "open", "build": "joined", "office": "office-1000.json", "new_ms": 1239, "again_ms": 1486}
+{"what": "open", "build": "after", "office": "office-1000.json", "new_ms": 1195, "again_ms": 1540}
+{"what": "open", "build": "before", "office": "office-1000.json", "new_ms": 1252, "again_ms": 1628}
+{"what": "open", "build": "after", "office": "office-1000.json", "new_ms": 1221, "again_ms": 1511}
+{"what": "open", "build": "joined", "office": "office-1000.json", "new_ms": 1171, "again_ms": 1480}
+{"what": "open", "build": "before", "office": "office-1000.json", "new_ms": 1159, "again_ms": 1462}
+{"what": "open", "build": "joined", "office": "office-1000.json", "new_ms": 1250, "again_ms": 1588}
+{"what": "open", "build": "after", "office": "office-1000.json", "new_ms": 1204, "again_ms": 1461}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 1, "per_second": 2601, "p50_us": 375, "p99_us": 629, "log_bytes_each": 2616}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 1, "per_second": 2515, "p50_us": 381, "p99_us": 710, "log_bytes_each": 2717}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 1, "per_second": 2422, "p50_us": 393, "p99_us": 729, "log_bytes_each": 2717}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 1, "per_second": 2494, "p50_us": 386, "p99_us": 661, "log_bytes_each": 2717}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 1, "per_second": 2743, "p50_us": 346, "p99_us": 672, "log_bytes_each": 2616}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 1, "per_second": 2528, "p50_us": 379, "p99_us": 705, "log_bytes_each": 2717}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 1, "per_second": 2323, "p50_us": 413, "p99_us": 756, "log_bytes_each": 2717}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 1, "per_second": 2657, "p50_us": 363, "p99_us": 643, "log_bytes_each": 2616}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 1, "per_second": 2462, "p50_us": 394, "p99_us": 677, "log_bytes_each": 2717}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 1, "per_second": 2252, "p50_us": 422, "p99_us": 828, "log_bytes_each": 2717}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 1, "per_second": 2655, "p50_us": 361, "p99_us": 637, "log_bytes_each": 2717}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 1, "per_second": 2707, "p50_us": 354, "p99_us": 641, "log_bytes_each": 2616}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 1, "per_second": 2492, "p50_us": 381, "p99_us": 743, "log_bytes_each": 2616}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 1, "per_second": 2415, "p50_us": 396, "p99_us": 698, "log_bytes_each": 2717}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 1, "per_second": 2320, "p50_us": 401, "p99_us": 938, "log_bytes_each": 2717}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 1, "per_second": 2178, "p50_us": 432, "p99_us": 851, "log_bytes_each": 2717}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 1, "per_second": 2383, "p50_us": 394, "p99_us": 826, "log_bytes_each": 2717}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 1, "per_second": 2352, "p50_us": 404, "p99_us": 793, "log_bytes_each": 2616}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 1, "per_second": 2430, "p50_us": 396, "p99_us": 718, "log_bytes_each": 2717}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 1, "per_second": 2482, "p50_us": 387, "p99_us": 694, "log_bytes_each": 2616}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 1, "per_second": 2169, "p50_us": 430, "p99_us": 837, "log_bytes_each": 2717}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 8, "per_second": 3969, "p50_us": 1988, "p99_us": 3125, "log_bytes_each": 2589}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 8, "per_second": 4034, "p50_us": 1927, "p99_us": 3554, "log_bytes_each": 2587}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 8, "per_second": 4182, "p50_us": 1860, "p99_us": 3481, "log_bytes_each": 2487}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 8, "per_second": 4052, "p50_us": 1935, "p99_us": 3290, "log_bytes_each": 2589}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 8, "per_second": 3913, "p50_us": 1985, "p99_us": 3695, "log_bytes_each": 2487}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 8, "per_second": 3979, "p50_us": 1960, "p99_us": 3625, "log_bytes_each": 2587}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 8, "per_second": 3891, "p50_us": 1938, "p99_us": 3854, "log_bytes_each": 2487}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 8, "per_second": 4098, "p50_us": 1883, "p99_us": 3659, "log_bytes_each": 2587}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 8, "per_second": 4290, "p50_us": 1833, "p99_us": 2984, "log_bytes_each": 2589}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 8, "per_second": 4272, "p50_us": 1842, "p99_us": 3007, "log_bytes_each": 2589}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 8, "per_second": 4219, "p50_us": 1841, "p99_us": 3471, "log_bytes_each": 2487}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 8, "per_second": 4092, "p50_us": 1906, "p99_us": 3432, "log_bytes_each": 2587}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 8, "per_second": 4191, "p50_us": 1864, "p99_us": 3356, "log_bytes_each": 2487}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 8, "per_second": 3912, "p50_us": 1955, "p99_us": 3708, "log_bytes_each": 2587}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 8, "per_second": 4176, "p50_us": 1892, "p99_us": 3043, "log_bytes_each": 2589}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 8, "per_second": 4181, "p50_us": 1872, "p99_us": 3365, "log_bytes_each": 2587}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 8, "per_second": 4177, "p50_us": 1864, "p99_us": 3460, "log_bytes_each": 2487}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 8, "per_second": 4169, "p50_us": 1892, "p99_us": 3051, "log_bytes_each": 2589}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 8, "per_second": 4188, "p50_us": 1878, "p99_us": 3083, "log_bytes_each": 2590}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 8, "per_second": 3968, "p50_us": 1959, "p99_us": 3566, "log_bytes_each": 2587}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 8, "per_second": 3892, "p50_us": 1990, "p99_us": 3759, "log_bytes_each": 2487}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 64, "per_second": 5795, "p50_us": 10865, "p99_us": 14613, "log_bytes_each": 2571}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 64, "per_second": 5242, "p50_us": 12059, "p99_us": 16203, "log_bytes_each": 2570}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 64, "per_second": 5938, "p50_us": 10633, "p99_us": 13555, "log_bytes_each": 2470}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 64, "per_second": 5747, "p50_us": 11003, "p99_us": 13691, "log_bytes_each": 2571}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 64, "per_second": 6009, "p50_us": 10494, "p99_us": 13965, "log_bytes_each": 2571}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 64, "per_second": 5926, "p50_us": 10619, "p99_us": 14401, "log_bytes_each": 2470}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 64, "per_second": 6150, "p50_us": 10251, "p99_us": 13322, "log_bytes_each": 2571}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 64, "per_second": 5916, "p50_us": 10676, "p99_us": 13425, "log_bytes_each": 2470}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 64, "per_second": 5804, "p50_us": 10885, "p99_us": 13618, "log_bytes_each": 2570}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 64, "per_second": 5679, "p50_us": 11131, "p99_us": 14074, "log_bytes_each": 2470}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 64, "per_second": 6084, "p50_us": 10353, "p99_us": 14060, "log_bytes_each": 2571}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 64, "per_second": 5723, "p50_us": 11051, "p99_us": 13739, "log_bytes_each": 2571}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 64, "per_second": 5832, "p50_us": 10826, "p99_us": 13810, "log_bytes_each": 2470}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 64, "per_second": 5599, "p50_us": 11321, "p99_us": 14059, "log_bytes_each": 2571}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 64, "per_second": 5804, "p50_us": 10893, "p99_us": 14360, "log_bytes_each": 2571}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 64, "per_second": 5648, "p50_us": 11221, "p99_us": 13956, "log_bytes_each": 2470}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 64, "per_second": 5545, "p50_us": 11343, "p99_us": 14704, "log_bytes_each": 2571}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 64, "per_second": 5708, "p50_us": 11069, "p99_us": 14420, "log_bytes_each": 2571}
+{"what": "load", "build": "before", "office": "office-1000.json", "connections": 64, "per_second": 5681, "p50_us": 11117, "p99_us": 14071, "log_bytes_each": 2470}
+{"what": "load", "build": "after", "office": "office-1000.json", "connections": 64, "per_second": 5334, "p50_us": 11815, "p99_us": 15781, "log_bytes_each": 2570}
+{"what": "load", "build": "joined", "office": "office-1000.json", "connections": 64, "per_second": 5622, "p50_us": 10964, "p99_us": 24007, "log_bytes_each": 2571}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 164, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 166, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 173, "answers": "250959194e406c5d"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 186, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 177, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 159, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 171, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 183, "answers": "250959194e406c5d"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 174, "answers": "250959194e406c5d"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 181, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 172, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 167, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 165, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 170, "answers": "250959194e406c5d"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 173, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 166, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 170, "answers": "250959194e406c5d"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 164, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 166, "answers": "250959194e406c5d"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 171, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 176, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 174, "answers": "250959194e406c5d"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 178, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 177, "answers": "250959194e406c5d"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 170, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 176, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 174, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 180, "answers": "250959194e406c5d"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 176, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 177, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 165, "answers": "250959194e406c5d"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 171, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 176, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 164, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 166, "answers": "250959194e406c5d"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 171, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 171, "answers": "250959194e406c5d"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 171, "answers": "250959194e406c5d"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-10", "ms": 180, "answers": "250959194e406c5d"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 174, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 167, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 165, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 165, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 170, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 169, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 160, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 165, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 171, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 177, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 174, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 173, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 171, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 165, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 176, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 177, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 165, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 170, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 160, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 155, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 163, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 164, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 164, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 164, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 161, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 172, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 172, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 172, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 172, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 156, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 165, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 175, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 166, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 173, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 163, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 163, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 164, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 179, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-11", "ms": 170, "answers": "e40c0621228f2c77"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 156, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 162, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 162, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 159, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 164, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 158, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 157, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 163, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 158, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 163, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 155, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 161, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 152, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 157, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 152, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 157, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 163, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 165, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 162, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 165, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 159, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 157, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 163, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 160, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 159, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 153, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 155, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 146, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 153, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 159, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 156, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 154, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 155, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 155, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 158, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 163, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "joined", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 165, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "after", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 164, "answers": "adcb81fdddd7080a"}
+{"what": "market", "build": "before", "office": "office.json", "day": "hyperliquid-2025-12-12", "ms": 156, "answers": "adcb81fdddd7080a"}
+{"what": "load", "build": "after", "office": "office.json", "connections": 256, "per_second": 13053, "p50_us": 19329, "p99_us": 24810, "log_bytes_each": 744}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 256, "per_second": 13693, "p50_us": 15185, "p99_us": 20563, "log_bytes_each": 751}
+{"what": "load", "build": "before", "office": "office.json", "connections": 256, "per_second": 14267, "p50_us": 17730, "p99_us": 20495, "log_bytes_each": 643}
+{"what": "load", "build": "after", "office": "office.json", "connections": 256, "per_second": 13934, "p50_us": 18194, "p99_us": 21363, "log_bytes_each": 744}
+{"what": "load", "build": "before", "office": "office.json", "connections": 256, "per_second": 14095, "p50_us": 17890, "p99_us": 22387, "log_bytes_each": 643}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 256, "per_second": 16530, "p50_us": 15073, "p99_us": 20357, "log_bytes_each": 744}
+{"what": "load", "build": "before", "office": "office.json", "connections": 256, "per_second": 13651, "p50_us": 18551, "p99_us": 22324, "log_bytes_each": 643}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 256, "per_second": 16110, "p50_us": 15620, "p99_us": 21102, "log_bytes_each": 744}
+{"what": "load", "build": "after", "office": "office.json", "connections": 256, "per_second": 13176, "p50_us": 19313, "p99_us": 23126, "log_bytes_each": 744}
+{"what": "load", "build": "after", "office": "office.json", "connections": 256, "per_second": 12078, "p50_us": 18155, "p99_us": 23300, "log_bytes_each": 750}
+{"what": "load", "build": "before", "office": "office.json", "connections": 256, "per_second": 13953, "p50_us": 18281, "p99_us": 21954, "log_bytes_each": 643}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 256, "per_second": 15785, "p50_us": 15845, "p99_us": 21586, "log_bytes_each": 744}
+{"what": "load", "build": "before", "office": "office.json", "connections": 256, "per_second": 13170, "p50_us": 19287, "p99_us": 23121, "log_bytes_each": 643}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 256, "per_second": 15778, "p50_us": 15858, "p99_us": 21611, "log_bytes_each": 744}
+{"what": "load", "build": "after", "office": "office.json", "connections": 256, "per_second": 13380, "p50_us": 18947, "p99_us": 22099, "log_bytes_each": 744}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 256, "per_second": 13658, "p50_us": 15501, "p99_us": 21102, "log_bytes_each": 751}
+{"what": "load", "build": "before", "office": "office.json", "connections": 256, "per_second": 13576, "p50_us": 18708, "p99_us": 22864, "log_bytes_each": 643}
+{"what": "load", "build": "after", "office": "office.json", "connections": 256, "per_second": 11489, "p50_us": 18313, "p99_us": 22682, "log_bytes_each": 753}
+{"what": "load", "build": "joined", "office": "office.json", "connections": 256, "per_second": 15596, "p50_us": 16081, "p99_us": 21613, "log_bytes_each": 744}
+{"what": "load", "build": "after", "office": "office.json", "connections": 256, "per_second": 12911, "p50_us": 19558, "p99_us": 25273, "log_bytes_each": 744}
+{"what": "load", "build": "before", "office": "office.json", "connections": 256, "per_second": 12470, "p50_us": 20353, "p99_us": 25516, "log_bytes_each": 643}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 368, "propose_booking_p50_us": 438}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 394, "what_if_p50_us": 351, "propose_booking_p50_us": 495}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 311, "what_if_p50_us": 414, "propose_booking_p50_us": 540}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 385, "what_if_p50_us": 334, "propose_booking_p50_us": 458}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 308, "what_if_p50_us": 392, "propose_booking_p50_us": 503}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 321, "propose_booking_p50_us": 426}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 318, "what_if_p50_us": 356, "propose_booking_p50_us": 421}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 361, "what_if_p50_us": 423, "propose_booking_p50_us": 527}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 353, "propose_booking_p50_us": 445}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 306, "what_if_p50_us": 385, "propose_booking_p50_us": 422}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 295, "what_if_p50_us": 340, "propose_booking_p50_us": 408}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 294, "propose_booking_p50_us": 472}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 324, "propose_booking_p50_us": 455}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 318, "what_if_p50_us": 303, "propose_booking_p50_us": 399}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 270, "what_if_p50_us": 329, "propose_booking_p50_us": 504}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 298, "propose_booking_p50_us": 434}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 325, "what_if_p50_us": 352, "propose_booking_p50_us": 508}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 343, "what_if_p50_us": 325, "propose_booking_p50_us": 431}
+{"what": "calls", "build": "before", "office": "office.json", "nav_p50_us": 255, "propose_booking_p50_us": 398}
+{"what": "calls", "build": "joined", "office": "office.json", "nav_p50_us": 386, "what_if_p50_us": 392, "propose_booking_p50_us": 502}
+{"what": "calls", "build": "after", "office": "office.json", "nav_p50_us": 291, "what_if_p50_us": 328, "propose_booking_p50_us": 462}
+{"what": "open", "build": "before", "office": "office.json", "new_ms": 8, "again_ms": 62}
+{"what": "open", "build": "after", "office": "office.json", "new_ms": 9, "again_ms": 70}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 9, "again_ms": 70}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 9, "again_ms": 70}
+{"what": "open", "build": "before", "office": "office.json", "new_ms": 8, "again_ms": 60}
+{"what": "open", "build": "after", "office": "office.json", "new_ms": 8, "again_ms": 68}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 9, "again_ms": 67}
+{"what": "open", "build": "before", "office": "office.json", "new_ms": 8, "again_ms": 60}
+{"what": "open", "build": "after", "office": "office.json", "new_ms": 9, "again_ms": 72}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 9, "again_ms": 70}
+{"what": "open", "build": "after", "office": "office.json", "new_ms": 9, "again_ms": 69}
+{"what": "open", "build": "before", "office": "office.json", "new_ms": 9, "again_ms": 58}
+{"what": "open", "build": "before", "office": "office.json", "new_ms": 8, "again_ms": 57}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 8, "again_ms": 67}
+{"what": "open", "build": "after", "office": "office.json", "new_ms": 8, "again_ms": 70}
+{"what": "open", "build": "joined", "office": "office.json", "new_ms": 8, "again_ms": 66}
+{"what": "history", "build": "after", "office": "office.json", "answers": 100, "log_bytes": 1226418, "write_ms": 26, "check_ms": 4, "bytes": 112520, "hashes": 438}
+{"what": "history", "build": "after", "office": "office.json", "answers": 100, "log_bytes": 1209731, "write_ms": 24, "check_ms": 4, "bytes": 112051, "hashes": 431}
+{"what": "history", "build": "after", "office": "office.json", "answers": 100, "log_bytes": 1224929, "write_ms": 26, "check_ms": 4, "bytes": 111984, "hashes": 430}
+{"what": "history", "build": "after", "office": "office.json", "answers": 100, "log_bytes": 1219416, "write_ms": 25, "check_ms": 4, "bytes": 113324, "hashes": 450}
+{"what": "history", "build": "after", "office": "office.json", "answers": 100, "log_bytes": 1220459, "write_ms": 25, "check_ms": 4, "bytes": 113128, "hashes": 446}
+{"what": "history", "build": "after", "office": "office.json", "answers": 1000, "log_bytes": 11200330, "write_ms": 165, "check_ms": 30, "bytes": 1101531, "hashes": 4137}
+{"what": "history", "build": "after", "office": "office.json", "answers": 1000, "log_bytes": 11321021, "write_ms": 178, "check_ms": 29, "bytes": 1105082, "hashes": 4190}
+{"what": "history", "build": "after", "office": "office.json", "answers": 1000, "log_bytes": 11226852, "write_ms": 159, "check_ms": 30, "bytes": 1107025, "hashes": 4219}
+{"what": "history", "build": "after", "office": "office.json", "answers": 1000, "log_bytes": 11227448, "write_ms": 161, "check_ms": 30, "bytes": 1099590, "hashes": 4108}
+{"what": "history", "build": "after", "office": "office.json", "answers": 1000, "log_bytes": 11189602, "write_ms": 164, "check_ms": 30, "bytes": 1116802, "hashes": 4366}
+{"what": "history", "build": "after", "office": "office.json", "answers": 10000, "log_bytes": 115110308, "write_ms": 2172, "check_ms": 290, "bytes": 11113392, "hashes": 42714}
+{"what": "history", "build": "after", "office": "office.json", "answers": 10000, "log_bytes": 115671443, "write_ms": 2139, "check_ms": 297, "bytes": 11118615, "hashes": 42793}
+{"what": "history", "build": "after", "office": "office.json", "answers": 10000, "log_bytes": 114326567, "write_ms": 2012, "check_ms": 300, "bytes": 11144480, "hashes": 43178}
+{"what": "history", "build": "after", "office": "office.json", "answers": 10000, "log_bytes": 115906863, "write_ms": 2229, "check_ms": 291, "bytes": 11138383, "hashes": 43087}
+{"what": "history", "build": "after", "office": "office.json", "answers": 10000, "log_bytes": 111361167, "write_ms": 2315, "check_ms": 321, "bytes": 11123571, "hashes": 42867}
+{"what": "latency", "build": "before", "round": 1, "tool": "nav", "calls": 200000, "p50_ns": 51144, "p90_ns": 59980, "p99_ns": 71941, "p999_ns": 104552, "max_ns": 1561994, "calls_per_second": 18003}
+{"what": "latency", "build": "before", "round": 1, "tool": "exposure", "calls": 200000, "p50_ns": 54871, "p90_ns": 64572, "p99_ns": 77594, "p999_ns": 107252, "max_ns": 2109957, "calls_per_second": 16690}
+{"what": "latency", "build": "before", "round": 1, "tool": "verify_claims", "calls": 200000, "p50_ns": 43756, "p90_ns": 50847, "p99_ns": 64217, "p999_ns": 90740, "max_ns": 1892118, "calls_per_second": 21048}
+{"what": "latency", "build": "after", "round": 1, "tool": "nav", "calls": 200000, "p50_ns": 52699, "p90_ns": 61179, "p99_ns": 73834, "p999_ns": 96478, "max_ns": 821693, "calls_per_second": 17466}
+{"what": "latency", "build": "after", "round": 1, "tool": "exposure", "calls": 200000, "p50_ns": 57220, "p90_ns": 67967, "p99_ns": 87755, "p999_ns": 126092, "max_ns": 2019361, "calls_per_second": 15929}
+{"what": "latency", "build": "after", "round": 1, "tool": "verify_claims", "calls": 200000, "p50_ns": 44883, "p90_ns": 52715, "p99_ns": 64925, "p999_ns": 100486, "max_ns": 1889705, "calls_per_second": 20603}
+{"what": "latency", "build": "before", "round": 2, "tool": "nav", "calls": 200000, "p50_ns": 48962, "p90_ns": 57425, "p99_ns": 69363, "p999_ns": 87100, "max_ns": 692981, "calls_per_second": 18863}
+{"what": "latency", "build": "before", "round": 2, "tool": "exposure", "calls": 200000, "p50_ns": 52316, "p90_ns": 60654, "p99_ns": 73148, "p999_ns": 91687, "max_ns": 1637420, "calls_per_second": 17747}
+{"what": "latency", "build": "before", "round": 2, "tool": "verify_claims", "calls": 200000, "p50_ns": 41480, "p90_ns": 47802, "p99_ns": 59971, "p999_ns": 73778, "max_ns": 1710736, "calls_per_second": 22512}
+{"what": "latency", "build": "after", "round": 2, "tool": "nav", "calls": 200000, "p50_ns": 48415, "p90_ns": 57299, "p99_ns": 69844, "p999_ns": 89556, "max_ns": 912172, "calls_per_second": 18773}
+{"what": "latency", "build": "after", "round": 2, "tool": "exposure", "calls": 200000, "p50_ns": 52307, "p90_ns": 61201, "p99_ns": 73269, "p999_ns": 88955, "max_ns": 1983467, "calls_per_second": 17531}
+{"what": "latency", "build": "after", "round": 2, "tool": "verify_claims", "calls": 200000, "p50_ns": 42135, "p90_ns": 50109, "p99_ns": 64254, "p999_ns": 89154, "max_ns": 1853599, "calls_per_second": 21687}
+{"what": "latency", "build": "before", "round": 3, "tool": "nav", "calls": 200000, "p50_ns": 46653, "p90_ns": 54603, "p99_ns": 66745, "p999_ns": 78433, "max_ns": 473264, "calls_per_second": 19706}
+{"what": "latency", "build": "before", "round": 3, "tool": "exposure", "calls": 200000, "p50_ns": 52601, "p90_ns": 61200, "p99_ns": 73912, "p999_ns": 105679, "max_ns": 1910032, "calls_per_second": 17625}
+{"what": "latency", "build": "before", "round": 3, "tool": "verify_claims", "calls": 200000, "p50_ns": 42102, "p90_ns": 48571, "p99_ns": 60775, "p999_ns": 79866, "max_ns": 1922180, "calls_per_second": 22242}
+{"what": "latency", "build": "after", "round": 3, "tool": "nav", "calls": 200000, "p50_ns": 51396, "p90_ns": 59224, "p99_ns": 71176, "p999_ns": 88072, "max_ns": 1460752, "calls_per_second": 18135}
+{"what": "latency", "build": "after", "round": 3, "tool": "exposure", "calls": 200000, "p50_ns": 54291, "p90_ns": 62633, "p99_ns": 74004, "p999_ns": 88909, "max_ns": 2044195, "calls_per_second": 17090}
+{"what": "latency", "build": "after", "round": 3, "tool": "verify_claims", "calls": 200000, "p50_ns": 44491, "p90_ns": 50898, "p99_ns": 62658, "p999_ns": 81490, "max_ns": 1879805, "calls_per_second": 21027}
+{"what": "latency", "build": "before", "round": 4, "tool": "nav", "calls": 200000, "p50_ns": 48058, "p90_ns": 56216, "p99_ns": 74391, "p999_ns": 97087, "max_ns": 491155, "calls_per_second": 19214}
+{"what": "latency", "build": "before", "round": 4, "tool": "exposure", "calls": 200000, "p50_ns": 50843, "p90_ns": 59593, "p99_ns": 72048, "p999_ns": 83966, "max_ns": 1758933, "calls_per_second": 18004}
+{"what": "latency", "build": "before", "round": 4, "tool": "verify_claims", "calls": 200000, "p50_ns": 41822, "p90_ns": 48281, "p99_ns": 61630, "p999_ns": 73261, "max_ns": 1724464, "calls_per_second": 22279}
+{"what": "latency", "build": "after", "round": 4, "tool": "nav", "calls": 200000, "p50_ns": 50912, "p90_ns": 59183, "p99_ns": 71477, "p999_ns": 89752, "max_ns": 1806838, "calls_per_second": 18249}
+{"what": "latency", "build": "after", "round": 4, "tool": "exposure", "calls": 200000, "p50_ns": 54578, "p90_ns": 63932, "p99_ns": 77429, "p999_ns": 106485, "max_ns": 1900837, "calls_per_second": 16946}
+{"what": "latency", "build": "after", "round": 4, "tool": "verify_claims", "calls": 200000, "p50_ns": 42906, "p90_ns": 49593, "p99_ns": 61866, "p999_ns": 78363, "max_ns": 1817857, "calls_per_second": 21673}
+{"what": "latency", "build": "before", "round": 5, "tool": "nav", "calls": 200000, "p50_ns": 45880, "p90_ns": 54156, "p99_ns": 66465, "p999_ns": 81781, "max_ns": 308567, "calls_per_second": 19904}
+{"what": "latency", "build": "before", "round": 5, "tool": "exposure", "calls": 200000, "p50_ns": 49433, "p90_ns": 60242, "p99_ns": 77455, "p999_ns": 95637, "max_ns": 1967461, "calls_per_second": 18163}
+{"what": "latency", "build": "before", "round": 5, "tool": "verify_claims", "calls": 200000, "p50_ns": 42231, "p90_ns": 48136, "p99_ns": 61297, "p999_ns": 72338, "max_ns": 1754533, "calls_per_second": 22143}
+{"what": "latency", "build": "after", "round": 5, "tool": "nav", "calls": 200000, "p50_ns": 50885, "p90_ns": 59130, "p99_ns": 72474, "p999_ns": 105838, "max_ns": 860498, "calls_per_second": 18199}
+{"what": "latency", "build": "after", "round": 5, "tool": "exposure", "calls": 200000, "p50_ns": 52657, "p90_ns": 60990, "p99_ns": 72961, "p999_ns": 88759, "max_ns": 3141596, "calls_per_second": 17528}
+{"what": "latency", "build": "after", "round": 5, "tool": "verify_claims", "calls": 200000, "p50_ns": 44161, "p90_ns": 50334, "p99_ns": 62174, "p999_ns": 75006, "max_ns": 1819579, "calls_per_second": 21299}

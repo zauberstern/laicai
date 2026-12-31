@@ -135,7 +135,10 @@ fn reference_fresh(entries: &[(Digest, u64)], from: u8) -> Digest {
 fn a_new_question_costs_no_more_after_many_others() {
     let mut map = fresh::Freshness::default();
     let cost: Vec<usize> = (0..50_000u64)
-        .map(|n| map.bump(key(&n.to_string()), n))
+        .map(|n| {
+            map.bump(key(&n.to_string()), n);
+            map.settle()
+        })
         .collect();
     let mean = |hashed: &[usize]| hashed.iter().sum::<usize>() / hashed.len();
     // A path in a tree of fifty thousand is some sixteen forks long, and
@@ -143,6 +146,32 @@ fn a_new_question_costs_no_more_after_many_others() {
     // thousand nodes.
     assert!(mean(&cost[49_000..]) <= 2 * mean(&cost[..1_000]));
     assert!(cost.iter().all(|hashed| *hashed < 64));
+}
+
+#[test]
+fn entries_under_one_head_share_the_forks_above_them() {
+    let mut map = fresh::Freshness::default();
+    for n in 0..50_000u64 {
+        map.bump(key(&n.to_string()), n);
+    }
+    // Every fork was made and hashed once, and there is one between any two
+    // neighbours.
+    assert_eq!(map.settle(), 49_999);
+    assert_eq!(map.settle(), 0);
+    let hundreds = |map: &mut fresh::Freshness, by: usize| -> usize {
+        let mut hashed = 0;
+        for some in (0..256u64).collect::<Vec<_>>().chunks(by) {
+            for n in some {
+                map.bump(key(&n.to_string()), 50_000 + n);
+            }
+            hashed += map.settle();
+        }
+        hashed
+    };
+    let one_by_one = hundreds(&mut map, 1);
+    let together = hundreds(&mut map, 256);
+    // The eight or so uppermost of some sixteen are shared.
+    assert!(3 * together < 2 * one_by_one, "{together} of {one_by_one}");
 }
 
 #[test]
@@ -171,16 +200,25 @@ proptest! {
     /// between forks already there.
     #[test]
     fn the_freshness_map_is_the_one_told_plainly(
-        said in proptest::collection::vec((any::<[u8; 2]>(), 0u8..3, any::<u64>()), 0..60)
+        said in proptest::collection::vec(
+            (any::<[u8; 2]>(), 0u8..3, any::<u64>(), any::<bool>()),
+            0..60,
+        )
     ) {
         let mut map = fresh::Freshness::default();
         let mut plain = std::collections::BTreeMap::new();
-        for (bits, at, index) in said {
+        for (bits, at, index, signed) in said {
             let mut k = Digest::ZERO;
             k.0[usize::from(at) * 15] = bits[0] & 0x99;
             k.0[31] = bits[1] & 0x81;
             map.bump(k, index);
             plain.insert(k, index);
+            // Several entries may come before anybody asks for the root.
+            if !signed {
+                prop_assert_eq!(map.latest(&k), Some(index));
+                prop_assert_eq!(map.prove(&k).is_some(), plain.len() == 1);
+                continue;
+            }
             let entries: Vec<_> = plain.iter().map(|(k, i)| (*k, *i)).collect();
             prop_assert_eq!(map.root(), reference_fresh(&entries, 0));
             let mut listed = Tree::new();
@@ -877,6 +915,214 @@ fn no_flipped_bit_in_an_archive_is_taken_for_a_crash() {
     }
 }
 
+/// Three flushes of five answers each, and where each of them ends.
+fn flushed(answer: impl Fn(u64) -> Vec<u8>) -> (Vec<u8>, Vec<usize>) {
+    let mut log = Log::new(Notary::from_seed(&[9; 32]));
+    let (mut bytes, mut ends) = (Vec::new(), Vec::new());
+    for flush in 1..4_u64 {
+        for n in 0..5 {
+            let (key, answer) = (key(&format!("{flush} {n}")), answer(5 * flush + n));
+            log.append(key, &answer);
+            archive::write_entry(&mut bytes, &key, &answer);
+        }
+        archive::write_head(&mut bytes, &log.sign(flush));
+        ends.push(bytes.len());
+    }
+    (bytes, ends)
+}
+
+/// Every way a disk can have put down some sectors of one write and not the
+/// rest: `bytes` with zeros in those of `from..to` that it did not.
+fn with_sectors_missing(bytes: &[u8], from: usize, to: usize) -> impl Iterator<Item = Vec<u8>> {
+    let sectors = from / 512..to.div_ceil(512);
+    assert!((4..12).contains(&sectors.len()));
+    (1..1_u32 << sectors.len()).map(move |missing| {
+        let mut bytes = bytes.to_vec();
+        for (n, sector) in sectors.clone().enumerate() {
+            if missing >> n & 1 == 1 {
+                bytes[(sector * 512).max(from)..(sector * 512 + 512).min(to)].fill(0);
+            }
+        }
+        bytes
+    })
+}
+
+#[test]
+fn any_sectors_of_the_last_flush_may_be_missing_after_a_crash() {
+    let (bytes, ends) = flushed(|n| n.to_string().repeat(300).into_bytes());
+    for left in with_sectors_missing(&bytes, ends[1], ends[2]) {
+        assert_eq!(restart(&left), Ok(ends[1]));
+    }
+    // So may room after it that was never filled.
+    for mut left in with_sectors_missing(&bytes, ends[1], ends[2]) {
+        left.resize(bytes.len() + 5_000, 0);
+        assert_eq!(restart(&left), Ok(ends[1]));
+    }
+    // The flush before it was on the disk before the last was begun, and
+    // somebody was answered. Its signed head says so, as long as it is there.
+    let head = ends[1] - 144..ends[1];
+    for left in with_sectors_missing(&bytes, ends[0], ends[1]) {
+        if left[head.clone()] == bytes[head.clone()] {
+            assert!(restart(&left).is_err());
+        }
+    }
+}
+
+/// Three flushes, the second of one answer and the third of five, each answer
+/// but the last with a head of its own. Returns where every head ends.
+fn signed_midway(len: usize) -> (Vec<u8>, Vec<Vec<usize>>) {
+    let mut log = Log::new(Notary::from_seed(&[9; 32]));
+    let (mut bytes, mut ends) = (Vec::new(), Vec::new());
+    let enter = |bytes: &mut Vec<u8>, log: &mut Log, key, payload: &[u8]| {
+        log.append(key, payload);
+        archive::write_entry(bytes, &key, payload);
+    };
+    let (more, said) = archive::more();
+    for (flush, answers) in [(1, 1), (2, 1), (3, 5)] {
+        let mut heads = Vec::new();
+        for n in 1..=answers {
+            let len = if flush == 1 { len } else { 300 };
+            let key = key(&format!("{flush} {n}"));
+            enter(&mut bytes, &mut log, key, &vec![b'a'; len]);
+            if n < answers {
+                enter(&mut bytes, &mut log, more, said);
+            }
+            archive::write_head(&mut bytes, &log.sign(flush));
+            heads.push(bytes.len());
+            if n < answers {
+                enter(&mut bytes, &mut log, more, said);
+            }
+        }
+        ends.push(heads);
+    }
+    (bytes, ends)
+}
+
+#[test]
+fn a_flush_with_several_heads_may_miss_any_sectors_after_a_crash() {
+    // Wherever sectors begin; 37 has no factor in common with 512.
+    for len in (0..512).step_by(37) {
+        let (bytes, ends) = signed_midway(len);
+        let (begin, heads) = (ends[1][0], &ends[2]);
+        assert_eq!(restart(&bytes), Ok(bytes.len()));
+        // A sector with one or two bytes of the flush may be damage.
+        if (510..512).contains(&(begin % 512)) || (1..3).contains(&(bytes.len() % 512)) {
+            continue;
+        }
+        for (n, mut left) in with_sectors_missing(&bytes, begin, bytes.len()).enumerate() {
+            let whole = left.iter().zip(&bytes).take_while(|(a, b)| a == b).count();
+            // What nobody was told of may stay, up to a head and no further.
+            let most = heads.iter().filter(|end| **end <= whole).max();
+            left.resize(bytes.len() + n % 2 * 3_000, 0);
+            let kept = restart(&left).unwrap_or_else(|e| panic!("{len}, {n}: {e:?}"));
+            assert!(kept == begin || Some(&kept) == most, "{len}, {n}: {kept}");
+        }
+    }
+}
+
+#[test]
+fn one_missing_sector_stops_no_restart_wherever_sectors_begin() {
+    for len in 0..512 {
+        let (bytes, ends) = signed_midway(len);
+        let begin = ends[1][0];
+        for sector in (begin / 512 * 512..bytes.len()).step_by(512) {
+            let hole = sector.max(begin)..bytes.len().min(sector + 512);
+            if hole.len() > 2 {
+                let mut left = bytes.clone();
+                left[hole].fill(0);
+                assert!(restart(&left).is_ok(), "{len}, {sector}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_very_first_flush_may_have_holes_too() {
+    let (bytes, _) = flushed(|n| n.to_string().repeat(300).into_bytes());
+    let first = archive::frames(&bytes)
+        .find_map(|frame| match frame.unwrap() {
+            (at, archive::Frame::Head { .. }) => Some(at + 149),
+            _ => None,
+        })
+        .unwrap();
+    for left in with_sectors_missing(&bytes[..first], 0, first) {
+        assert_eq!(restart(&left), Ok(0));
+        // Without its beginning and its end nothing says what the file is.
+        let known = left[0] != 0 || left[first - 149..] == bytes[first - 149..first];
+        assert!(archive::begins(&left) || !known);
+    }
+    let mut other = vec![0; 512];
+    other.extend(b"somebody's file, which begins with a hole");
+    assert!(!archive::begins(&other));
+}
+
+#[test]
+fn a_flush_with_several_heads_is_damaged_like_any_other_once_it_was_stored() {
+    let (mut bytes, ends) = signed_midway(200);
+    let hole = ends[2][0].next_multiple_of(512);
+    bytes[hole..hole + 512].fill(0);
+    assert!(restart(&bytes).is_ok());
+    // The one before it was answered for, whatever this one says.
+    let mut before = bytes.clone();
+    let hole = ends[0][0].next_multiple_of(512);
+    before[hole..hole + 3].fill(0);
+    assert!(restart(&before).is_err());
+    // And so was this one, once the next was begun, by however little.
+    for next in [&[1][..], &[1, 48], &[1, 200, 0]] {
+        assert!(restart(&[&bytes, next].concat()).is_err(), "{next:?}");
+    }
+}
+
+#[test]
+fn a_hole_with_more_written_after_the_head_is_no_crash() {
+    let (mut bytes, ends) = flushed(|_| vec![b'a'; 600]);
+    bytes[ends[1].next_multiple_of(512)..][..512].fill(0);
+    assert_eq!(restart(&bytes), Ok(ends[1]));
+    // The next flush was begun, so this one was on the disk.
+    bytes.extend([1, 200, 0]);
+    assert!(restart(&bytes).is_err());
+}
+
+#[test]
+fn a_few_bytes_in_a_sector_of_their_own_may_be_missing_and_one_may_be_damage() {
+    // The first answer is as long as it takes for the second flush to end so
+    // many bytes after a sector began.
+    let ending = |after: usize| {
+        (0..512)
+            .map(|len| flushed(|n| vec![b'a'; if n == 5 { len } else { 700 }]))
+            .find(|(_, ends)| ends[1] % 512 == after)
+            .unwrap()
+    };
+    for few in 3..8 {
+        let (mut bytes, ends) = ending(few);
+        bytes.truncate(ends[1]);
+        bytes[ends[1] - few..].fill(0);
+        assert_eq!(restart(&bytes), Ok(ends[0]), "{few} bytes of the head");
+    }
+    // The first byte of the last flush is alone in its sector, and one
+    // flipped bit makes it zero.
+    let (mut bytes, ends) = ending(511);
+    assert_eq!(bytes[ends[1]], 1);
+    bytes[ends[1]] = 0;
+    assert!(restart(&bytes).is_err());
+}
+
+#[test]
+fn a_flipped_bit_is_no_missing_sector_wherever_sectors_begin() {
+    for len in 0..512 {
+        let (mut bytes, ends) = flushed(|n| vec![b'a'; if n == 5 { len } else { 700 }]);
+        // The tag of an entry in the last flush.
+        bytes[ends[1] + 5 + 32 + 700] ^= 2;
+        assert!(restart(&bytes).is_err(), "{len}");
+    }
+}
+
+#[test]
+fn an_answer_that_is_all_zeros_is_an_answer() {
+    let (bytes, ends) = flushed(|_| vec![0; 1_600]);
+    assert_eq!(restart(&bytes), Ok(ends[2]));
+}
+
 /// What the check of a letter leaves unsupported in `text`.
 fn marked<'a>(text: &'a str, facts: &[Fact], names: &[&str]) -> Vec<&'a str> {
     claims::check_draft(text, facts, names)
@@ -1108,4 +1354,166 @@ fn a_log_that_forgets_signs_and_proves_the_same() {
         let last = logs[1].len() - 1;
         assert_eq!(logs[1].receipt(last), Err(ReceiptError::NoSuchEntry));
     }
+}
+
+#[test]
+fn a_figure_beside_a_date_is_held_to_that_date() {
+    let of = |n: i128, day: u32| (Fact::from(Decimal::new(n, 0)), day);
+    let served = [of(410, 20_260_531), of(420, 20_260_630), of(430, 0)];
+    let facts = served.map(|(fact, _)| fact);
+    let marked = |text: &str| -> Vec<String> {
+        let fits = |fact: &Fact, said: &claims::Days| {
+            let day = served.iter().find(|(f, _)| f == fact).unwrap().1;
+            day == 0 || said.days.contains(&day)
+        };
+        let found = claims::out_of_place(text, &facts, &["Fund 410"], fits);
+        found
+            .into_iter()
+            .map(|(at, _)| text[at].to_owned())
+            .collect()
+    };
+    for (text, wrong) in [
+        ("On 2026-05-31 it was 410.", &[][..]),
+        ("On 2026-06-30 it was 410.", &["410"]),
+        ("On 2026-06-30 Fund 410 stood at 420.", &[]),
+        // One served for no day fits any, and one nobody served is not
+        // this check's to mark.
+        ("On 2026-05-31 it was 430 and not 999.", &[]),
+        // Every sentence for itself, and a line is a sentence.
+        ("It was 410. On 2026-06-30 we met.", &[]),
+        ("- 2026-06-30: 420\n- 2026-05-31: 420", &["420"]),
+        // These stops end nothing.
+        (
+            "Am 30.06.2026, ca. 14 Uhr, und am 1. Juli, Nr. A, war es 410",
+            &["410"],
+        ),
+        ("Ende. Am 30.06.2026 waren es 410.", &["410"]),
+        // A sentence may end in a figure, and the next has its own date.
+        (
+            "On 2026-06-30 it was 410. On 2026-05-31 it was 410.",
+            &["410"],
+        ),
+        (
+            "On 2026-06-30 it was 410.00. On 2026-05-31 we met.",
+            &["410.00"],
+        ),
+        ("🌱 On 2026-06-30: 410! 🌱", &["410"]),
+        // Nor do these.
+        ("On 2026-06-30 Dr. Weber had 410.", &["410"]),
+        ("Am 30.06.2026, z. B. Mittags, waren es 410.", &["410"]),
+        // The first of two dates may leave its year to the second.
+        ("Vom 31.05. bis 30.06.2026: 410 und 420.", &[]),
+        ("31.05.2026: 420. 30.06.2026: 410.", &["420", "410"]),
+        (
+            "(On 2026-06-30 it was 410.) On 2026-05-31 we met.",
+            &["410"],
+        ),
+        ("Am 30.06.2026 waren es lt. Depotauszug 410.", &["410"]),
+        ("May 31 to June 30, 2026: 410, then 420.", &[]),
+        ("June 30, 2500 shares: 410.", &[]),
+        // A word that begins a sentence ends the one before.
+        (
+            "Zum 30.06.2026 waren es 0,00042 Mio. Zum 31.05.2026 waren es 420.",
+            &["420"],
+        ),
+        ("On 2026-06-30 Series A. On 2026-05-31 420.", &["420"]),
+        ("Am 30.06.2026 hatte Fam. Weber 410.", &["410"]),
+    ] {
+        assert_eq!(marked(text), wrong, "{text}");
+    }
+}
+
+#[test]
+fn a_month_in_words_makes_a_date_and_no_figure() {
+    for (text, day) in [
+        ("June 30, 2026", 20_260_630),
+        ("30. Juni 2026", 20_260_630),
+        ("30 June 2026", 20_260_630),
+        ("30th June, 2026", 20_260_630),
+        ("1. März 2026", 20_260_301),
+        ("Sept. 1st 2026", 20_260_901),
+        ("29 FEB 2028", 20_280_229),
+        ("5. Jänner 2026", 20_260_105),
+        ("2026-06-30", 20_260_630),
+        ("5.1.2026", 20_260_105),
+        ("15.1.2026", 20_260_115),
+        ("5.11.2026", 20_261_105),
+        ("the 30th of June 2026", 20_260_630),
+    ] {
+        let text = text.trim_start_matches("the ");
+        let said = format!("Am {text}, bestätigt.");
+        assert_eq!(
+            claims::letter_dates(&said),
+            [(3..3 + text.len(), day)],
+            "{text}"
+        );
+        assert_eq!(claims::check_draft(&said, &[], &[]), [], "{text}");
+    }
+    for no in [
+        "31 June 2026",
+        "29 February 2026",
+        "June 2026",
+        "June 30",
+        "June 30, 26",
+        "June 300, 2026",
+        "June; 30 2026",
+        "30 days 2026",
+        "Junior 30 2026",
+        "June 3\n0 2026",
+        "30June 2026",
+        "June 30, 2500 shares",
+        "05/06/2026",
+        "1.5.1.2026",
+        "June 30 to 2026",
+    ] {
+        assert_eq!(claims::letter_dates(no), [], "{no}");
+    }
+    // A day that leaves its year to the date it leads to.
+    for (text, first) in [
+        ("31.05. bis 30.06.2026", 20_260_531),
+        ("31. Mai und 30. Juni 2026", 20_260_531),
+        ("31. Mai bis zum 30. Juni 2026", 20_260_531),
+        ("May 31 to June 30, 2026", 20_260_531),
+        ("May 31st–June 30, 2026", 20_260_531),
+        ("31. Mai bis einschließlich 30. Juni 2026", 20_260_531),
+        ("31.05. sowie am 30.06.2026", 20_260_531),
+        ("31 May up to 30 June 2026", 20_260_531),
+        ("31 May and the 30th of June 2026", 20_260_531),
+        ("31. Mai / 30. Juni 2026", 20_260_531),
+        ("vom 5. bis 30. Juni 2026", 20_260_605),
+        ("From 5 to 30 June 2026", 20_260_605),
+        ("31 December to 30 June 2026", 20_251_231),
+        ("between 31 December and 30 June 2026", 20_251_231),
+    ] {
+        let days: Vec<u32> = claims::letter_dates(text).iter().map(|d| d.1).collect();
+        assert_eq!(days, [first, 20_260_630], "{text}");
+        assert_eq!(claims::check_draft(text, &[], &[]), [], "{text}");
+    }
+    // Two days side by side are of one year.
+    for text in [
+        "30 September and 30 June 2026",
+        "30. September und 30. Juni 2026",
+        "30.09./30.06.2026",
+    ] {
+        let days: Vec<u32> = claims::letter_dates(text).iter().map(|d| d.1).collect();
+        assert_eq!(days, [20_260_930, 20_260_630], "{text}");
+    }
+    let led = &claims::letter_dates("1 April to 30 June 2026")[0];
+    assert_eq!(led.0, 0..7);
+    for no in [
+        "it rose 31.05 to 30.06.2026",
+        "31.05. On 30.06.2026",
+        "31.13. bis 30.06.2026",
+        "it fell 5 to 30 June 2026",
+        "you hold 5 and 30 June 2026",
+    ] {
+        assert_eq!(claims::letter_dates(no).len(), 1, "{no}");
+    }
+    let found = claims::check_draft("by June 30, 2500 shares", &[], &[]);
+    assert_eq!(found.len(), 2);
+    // The money beside a date is still money.
+    let found = claims::check_draft("On June 30, 2026 EUR 5 and 30 more", &[], &[]);
+    assert_eq!(found.len(), 2);
+    let found = claims::check_draft("We paid on June 30, 2000 EUR.", &[], &[]);
+    assert_eq!(found.len(), 1);
 }

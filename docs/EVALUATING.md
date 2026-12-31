@@ -96,8 +96,8 @@ where.
 
 | If your day is about… | Try | What we measured |
 |---|---|---|
-| clients with money in many places | [describe your own office](running/office.md#your-own-office) | An office of 4,000 clients opens in [5.3 seconds](benchmarks/server.md#five-costs-that-grew-with-the-office). Seeing the ten companies a client owns most of, through all their funds, takes half a thousandth of a second, [4.9 times as fast as SQLite](benchmarks/funds.md). |
-| moving payments | [the ledger](../crates/laicai-book), for Rust programs | 1.3 million real payments a second, saved to disk as they go. That is [4.6 times TigerBeetle](benchmarks/ledger.md) running on its own. |
+| clients with money in many places | [describe your own office](running/office.md#your-own-office) | An office of 4,000 clients opens in [5.3 seconds](benchmarks/server.md#five-costs-that-grew-with-the-office). Seeing the ten companies a client owns most of, through all their funds, takes half a thousandth of a second, [5.3 times as fast as SQLite](benchmarks/funds.md). |
+| moving payments | [the ledger](../crates/laicai-book), for Rust programs | 1.1 million real payments a second, saved to disk as they go. That is [4.8 times TigerBeetle](benchmarks/ledger.md) running on its own. |
 | payments stuck waiting for each other | [`laicai pay`](running/clearing.md#a-payment-day) | 400 accounts got through a whole day with [73% of the cash](benchmarks/clearing.md#a-payment-day). The catch: the average dollar waited two hours. |
 | companies that owe each other | [`laicai net`](running/clearing.md#debts-that-run-in-loops) | A owes B, B owes C, C owes A. Cancelling such circles wiped out [62% of a day's debts](benchmarks/clearing.md). Cancelling only between pairs managed 28%. |
 | running a market | [`laicai market`](running/markets.md) | Eight programs matched buyers with sellers on 75 real trading sessions. laicai was [the fastest in all 75](benchmarks/market.md). |

@@ -632,3 +632,74 @@ fn more_than_one_payment_can_be_of_is_not_called_settled() {
     let said = net_in(CIRCLE, &dir, &ask).unwrap_err();
     assert!(said.contains("more in the end than one payment"), "{said}");
 }
+
+#[test]
+fn it_says_whose_cash_would_cancel_how_much_and_books_nothing() {
+    let dir = room("cash-helps");
+    net(&dir, &["--debts", DEBTS]);
+    let before = journal(&dir);
+    let first = |party: u32, name: &str, debts: u32| json!({ "party": party, "name": name, "first_cent_cancels": debts });
+    let whose = [
+        first(3, "Spedition Vier Tore", 3),
+        first(1, "Mühlbach Druckerei", 2),
+        first(2, "Papierhaus Sonntag", 1),
+    ];
+    let lines = net(&dir, &["--cash-helps"]);
+    assert_eq!(lines[..3], whose);
+    assert_eq!(
+        lines[3..],
+        [json!({ "cancelled_without_cash": "19100.00" })]
+    );
+
+    let lines = net(&dir, &["--cash-helps", "--cash", "1=100,3=500"]);
+    assert_eq!(lines[..3], whose);
+    let adds = |line: &Value| (line["party"].clone(), line["it_adds"].clone());
+    assert_eq!(adds(&lines[3]), (json!(1), json!("100.00")));
+    assert_eq!(adds(&lines[4]), (json!(3), json!("1250.50")));
+    assert_eq!(
+        lines[5],
+        json!({
+            "cancelled_without_cash": "19100.00", "cancelled_with_it": "20550.50",
+            "cash_used": "600.00", "each_cent_cancels": "2.41",
+        })
+    );
+    assert!(journal(&dir) == before);
+    // What a proposal with that cash would then say.
+    let agent = agent();
+    let proposed = &net(
+        &dir,
+        &["--propose", "--token", &agent, "--cash", "1=100,3=500"],
+    )[0];
+    assert_eq!(proposed["cancelled"], "20550.50");
+    assert_eq!(proposed["cash_needed"], "600.00");
+
+    let why = refused(&dir, &["--cash-helps", "--cash", "9=100"]);
+    assert!(
+        why.contains("there is no party 9") || why.contains("party 9"),
+        "{why}"
+    );
+    let why = refused(&dir, &["--cash-helps", "--cash", "1=0"]);
+    assert!(why.contains("offers no cash"), "{why}");
+}
+
+#[test]
+fn a_sum_is_lent_where_it_cancels_the_most() {
+    let dir = room("lend");
+    net(&dir, &["--debts", DEBTS]);
+    let before = journal(&dir);
+    let lines = net(&dir, &["--cash-helps", "--lend", "2000"]);
+    let lend =
+        |party: u32, name: &str, sum: &str| json!({ "party": party, "name": name, "lend": sum });
+    assert_eq!(lines[3], lend(1, "Mühlbach Druckerei", "1300.00"));
+    assert_eq!(lines[4], lend(3, "Spedition Vier Tore", "700.00"));
+    assert_eq!(lines[5]["cancelled_with_it"], "22150.50");
+    // More than is of use is not lent.
+    let lines = net(&dir, &["--cash-helps", "--lend", "99999"]);
+    assert_eq!(lines[5]["cash_used"], "4400.00");
+    assert_eq!(lines[5]["cancelled_with_it"], "24550.50");
+    let more = net(&dir, &["--cash-helps", "--lend", "90000000000000000"]);
+    assert_eq!(more, lines);
+    let why = refused(&dir, &["--cash-helps", "--lend", "0"]);
+    assert!(why.contains("nothing to lend"), "{why}");
+    assert!(journal(&dir) == before);
+}

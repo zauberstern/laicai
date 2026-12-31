@@ -148,6 +148,49 @@ fn a_killed_server_starts_again_with_everything_it_acknowledged() {
     let _ = std::fs::remove_dir_all(files.0);
 }
 
+/// Sectors are written in any order. Whichever is missing when the power goes,
+/// nobody was answered yet, and the server starts as if nobody had asked.
+#[test]
+fn a_power_cut_while_a_booking_is_approved_stops_no_restart() {
+    let files = Files::new("sectors");
+    let server = files.serve(&[]).unwrap();
+    let (agent, person) = (token(&[]), token(&["--reviewer", "ben"]));
+    let mut tried = 0;
+    // Each time the flush begins somewhere else in a sector.
+    for id in 7..12 {
+        let fee = r#"{"kind":"fee","currency":"EUR","amount":"10.00","effective":"2026-06-02"}"#;
+        let propose = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"propose_booking","arguments":{{"id":{id},"reading":{fee},"second_reading":{fee}}}}}}}"#
+        );
+        assert!(send(&server, "/mcp", &agent, &propose).contains("reserved"));
+        let from = std::fs::read(files.log()).unwrap().len();
+        let approve = format!(r#"{{"reservation":{id},"decision":"approve","reviewed":true}}"#);
+        assert!(send(&server, "/review", &person, &approve).contains("posted"));
+        let (log, journal) = (files.log(), files.journal());
+        let (log, journal) = (std::fs::read(log).unwrap(), std::fs::read(journal).unwrap());
+        let mut begin = from;
+        while begin < log.len() {
+            let end = log.len().min((begin / 512 + 1) * 512);
+            // One flipped bit can look the same as a hole of two bytes.
+            if end - begin > 2 {
+                let cut = Files::new("sectors-cut");
+                let mut holed = log.clone();
+                holed[begin..end].fill(0);
+                std::fs::write(cut.log(), holed).unwrap();
+                std::fs::write(cut.journal(), &journal).unwrap();
+                let started = cut.serve(&[]).map(drop);
+                assert_eq!(started, Ok(()), "{begin} to {end}, of {from} on");
+                let _ = std::fs::remove_dir_all(cut.0);
+                tried += 1;
+            }
+            begin = end;
+        }
+    }
+    assert!(tried >= 10, "{tried} sectors");
+    drop(server);
+    let _ = std::fs::remove_dir_all(files.0);
+}
+
 #[test]
 fn one_flipped_bit_in_the_last_booking_is_not_shrugged_off() {
     let files = Files::new("flipped");
@@ -298,4 +341,30 @@ fn the_first_of_two_approvals_survives_the_server() {
     drop(server);
     let (sound, said) = files.check(Some(&notary));
     assert!(sound, "{said}");
+}
+
+/// Made by the 0.3.0 binary: one fee booked, one still waiting, two answers.
+#[test]
+fn what_the_version_before_left_on_disk_is_gone_on_with() {
+    let files = Files::new("before");
+    std::fs::write(files.log(), include_bytes!("golden/answers-0.3.0.log")).unwrap();
+    let journal = include_bytes!("golden/books-0.3.0.journal");
+    std::fs::write(files.journal(), journal).unwrap();
+    let (agent, person) = (token(&[]), token(&["--reviewer", "ben"]));
+    let nav =
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nav","arguments":{}}}"#;
+    let approve = r#"{"reservation":2,"decision":"approve","reviewed":true}"#;
+    let server = files.serve(&[]).unwrap();
+    assert!(send(&server, "/mcp", &agent, nav).contains(r#""cash":"250240.46""#));
+    assert!(send(&server, "/review", &person, approve).contains("posted"));
+    drop(server);
+    let server = files.serve(&[]).unwrap();
+    assert!(send(&server, "/mcp", &agent, nav).contains(r#""cash":"250226.96""#));
+    let notary = server.notary.clone();
+    drop(server);
+    let (log, log_holds) = (files.log(), files.check(Some(&notary)));
+    assert!(log_holds.0, "{}", log_holds.1);
+    let (whole, said) = run(&["verify-log", log.to_str().unwrap(), "--notary", &notary]);
+    assert!(whole, "{said}");
+    let _ = std::fs::remove_dir_all(files.0);
 }

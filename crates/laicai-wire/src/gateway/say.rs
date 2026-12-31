@@ -103,6 +103,44 @@ pub(super) fn strategy_name(s: Strategy) -> &'static str {
     }
 }
 
+/// `findings` without what is left of the client's cash, holdings and
+/// promises. That tells how much waits for a person, to an agent that may not
+/// know it.
+pub(super) fn describe_no_rest(findings: &[Finding]) -> Vec<String> {
+    let mut told = describe(findings);
+    for (finding, told) in findings.iter().zip(&mut told) {
+        let less = match finding {
+            Finding::BasisExceeded { .. } => {
+                "return of capital exceeds the remaining cost basis; book the excess as a gain"
+            }
+            Finding::BeyondCommitment { .. } => "the call exceeds what is still uncalled",
+            Finding::RecallExceeds { .. } => "not all of this could be called again",
+            Finding::CashShort { .. } => "this costs more than the cash kept there",
+            Finding::BeyondPosition { .. } => "fewer units of this are kept there",
+            Finding::UnknownInstrument(_)
+            | Finding::WrongCurrency { .. }
+            | Finding::NotPositive
+            | Finding::NoPosition(_)
+            | Finding::WithholdingMissing { .. }
+            | Finding::WithholdingDiffers { .. }
+            | Finding::WithholdingExceedsGross
+            | Finding::BadRatio
+            | Finding::CashInLieuWrong { .. }
+            | Finding::NoCommitment(_)
+            | Finding::CostsExceedProceeds
+            | Finding::AnotherWaits(_)
+            | Finding::ReadingsDisagree
+            | Finding::SingleReading
+            | Finding::SameReader
+            | Finding::UntrustedInfluence
+            | Finding::Material
+            | Finding::Doubtful(_) => continue,
+        };
+        less.clone_into(told);
+    }
+    told
+}
+
 pub(super) fn describe(findings: &[Finding]) -> Vec<String> {
     findings
         .iter()
@@ -137,4 +175,28 @@ pub(super) fn describe(findings: &[Finding]) -> Vec<String> {
 
 pub(super) fn hex(d: &Digest) -> String {
     d.to_hex()
+}
+
+#[cfg(test)]
+mod tests {
+    use laicai_core::{Currency, Units};
+
+    use super::*;
+
+    #[test]
+    fn what_is_left_is_said_in_no_objection_that_leaves_it_out() {
+        let ten = Money::from_minor(1_000, Currency::EUR);
+        let rest = [
+            Finding::BasisExceeded { available: ten },
+            Finding::BeyondCommitment { unfunded: ten },
+            Finding::RecallExceeds { most: ten },
+            Finding::CashShort { available: ten },
+            Finding::BeyondPosition {
+                held: Units::parse("10").unwrap(),
+            },
+        ];
+        let digits = |said: &String| said.contains(|c: char| c.is_ascii_digit());
+        assert!(describe(&rest).iter().all(digits));
+        assert!(!describe_no_rest(&rest).iter().any(digits));
+    }
 }

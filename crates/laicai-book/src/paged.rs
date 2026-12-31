@@ -128,6 +128,28 @@ impl PagedBook {
     /// If the disk fails. The book in memory is still right but settles
     /// nothing further, and the process should restart.
     pub fn settle(&mut self, mark: Mark) -> Result<(), StoreError> {
+        self.move_on(Some(mark))
+    }
+
+    /// [`PagedBook::settle`] while the journal is still being synced. Runs
+    /// that are being written are written further, and nothing begins that
+    /// needs to know how far the journal has got: see [`PagedBook::ends_next`].
+    ///
+    /// # Errors
+    ///
+    /// As [`PagedBook::settle`].
+    pub fn settle_meanwhile(&mut self) -> Result<(), StoreError> {
+        self.move_on(None)
+    }
+
+    /// Whether history goes no further before a [`PagedBook::settle`] that
+    /// knows how far the journal has got.
+    pub fn ends_next(&self) -> bool {
+        let ends = |store: &Store| store.ends_next(&self.book);
+        self.store.as_ref().is_some_and(ends)
+    }
+
+    fn move_on(&mut self, mark: Option<Mark>) -> Result<(), StoreError> {
         let owed = std::mem::take(&mut self.owed);
         match &mut self.store {
             Some(store) => store.settle(&mut self.book, owed, mark),

@@ -18,8 +18,8 @@ use serde_json::{Map, Value, json};
 
 use super::{Caller, Denied, Hub};
 use crate::door::Admitted;
-use crate::gateway::receipt_json;
 use crate::proxy::{self, Said, refusal, withheld};
+use crate::reply::{Reply, Shown};
 use crate::rpc::{self, Host, Standing};
 
 /// What stands between a server's name and its tool's. A server's name has
@@ -336,7 +336,7 @@ impl Hub {
             }
         }
         known.strayed = changed.into_iter().collect();
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+        host.store(&mut self.gateway)?;
         Ok(turn)
     }
 
@@ -402,11 +402,16 @@ impl Hub {
             } else {
                 ""
             };
-            self.gateway
-                .refuse_outside(&grant, name, question, "this capability no longer stands");
+            self.gateway.refuse_outside(
+                &grant,
+                name,
+                question,
+                None,
+                "this capability no longer stands",
+            );
             Err(ended(standing))
         };
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+        host.store(&mut self.gateway)?;
         Ok(step)
     }
 
@@ -417,14 +422,15 @@ impl Hub {
         if !self.gateway.scrubber().clean(&question) {
             // It would be on the log if the question were.
             let why = "the arguments hold something marked sensitive, which does not leave";
-            self.gateway.refuse_outside(&grant, name, "", why);
+            self.gateway.refuse_outside(&grant, name, "", None, why);
             return Err(why.into());
         }
         let Some((server, tool, rule, turn)) = self.servers.find(&grant, name) else {
             // Whether it exists for somebody else is not this agent's
             // business.
             let why = "there is no such tool here";
-            self.gateway.refuse_outside(&grant, name, &question, why);
+            self.gateway
+                .refuse_outside(&grant, name, &question, None, why);
             return Err(why.into());
         };
         let mut more = json!({});
@@ -445,9 +451,10 @@ impl Hub {
         } else if budget.is_some() {
             self.gateway.count_outside(grant.cell, &server, now, bytes);
         }
+        let began = released.as_ref().map(|(number, _)| *number);
         let number = self
             .gateway
-            .note_outside("sent", &grant, name, &question, more);
+            .note_outside("sent", &grant, name, &question, began, more);
         Ok(Call {
             id: Value::Null,
             grant,
@@ -492,7 +499,8 @@ impl Hub {
                 let why = format!(
                     "call {number} is still waiting for a person; repeat it unchanged once they have decided"
                 );
-                self.gateway.refuse_outside(grant, name, question, &why);
+                self.gateway
+                    .refuse_outside(grant, name, question, Some(number), &why);
                 Err(why)
             }
             Some((number, Fate::Released)) => self
@@ -504,12 +512,14 @@ impl Hub {
             Some((number, Fate::Declined)) => {
                 self.servers.held.remove(&place(number));
                 let why = format!("a person declined call {number}");
-                self.gateway.refuse_outside(grant, name, question, &why);
+                self.gateway
+                    .refuse_outside(grant, name, question, Some(number), &why);
                 Err(why)
             }
             None if mine >= MAX_HELD => {
                 let why = format!("{MAX_HELD} of your calls are waiting for a person already");
-                self.gateway.refuse_outside(grant, name, question, &why);
+                self.gateway
+                    .refuse_outside(grant, name, question, None, &why);
                 Err(why)
             }
             None => {
@@ -520,7 +530,7 @@ impl Hub {
                 };
                 let number = self
                     .gateway
-                    .note_outside("held", grant, name, question, more);
+                    .note_outside("held", grant, name, question, None, more);
                 let held = Held {
                     agent: grant.agent.clone(),
                     tool: name.to_owned(),
@@ -568,7 +578,7 @@ impl Hub {
         let more =
             json!({ "call": call, "reviewed": reviewed, "decision": decision, "by": by.agent });
         self.gateway
-            .note_outside("decision", by, &tool, &question, more);
+            .note_outside("decision", by, &tool, &question, Some(call), more);
         answer
     }
 
@@ -584,6 +594,24 @@ impl Hub {
         said: Result<Value, Unanswered>,
         host: &mut impl Host,
     ) -> io::Result<Result<Value, Denied>> {
+        let reply = self.heard(call, said, host);
+        let receipts = self.gateway.receipts(|gateway| host.store(gateway))?;
+        Ok(reply.map(|reply| reply.seal(&receipts).into_value()))
+    }
+
+    /// [`Hub::told`] for a host that has more to answer before it stores any
+    /// of it, as [`Hub::reply`] is to [`Hub::answer`].
+    ///
+    /// # Errors
+    ///
+    /// Why the agent is told nothing. That is on the record, and is to be
+    /// stored like the rest.
+    pub fn heard(
+        &mut self,
+        call: Call,
+        said: Result<Value, Unanswered>,
+        host: &mut impl Host,
+    ) -> Result<Reply, Denied> {
         self.gateway.advance(host.now());
         let Call {
             id,
@@ -603,12 +631,14 @@ impl Hub {
             Ok(reply) => Ok(proxy::read(&reply, self.gateway.scrubber())),
             Err(why) => Err(why),
         };
+        let began = released.as_ref().map_or(number, |(held, _)| *held);
         let mut unanswered = |event: &str, why: &str| {
             let more = json!({ "call": number, "reason": why });
             self.gateway
-                .note_outside(event, &grant, &name, &question, more);
+                .note_outside(event, &grant, &name, &question, Some(began), more);
         };
-        let reply = match said {
+        let mut owed = None;
+        let value = match said {
             Err(Unanswered::NotSent(why)) => {
                 unanswered("not sent", &why);
                 if let Some((number, held)) = released {
@@ -634,35 +664,28 @@ impl Hub {
                 withheld(&id)
             }
             Ok(Said::Error(error, payload)) => {
-                self.hear(&grant, &name, &question, number, &payload);
+                self.gateway
+                    .seal_outside(&grant, &name, &question, (began, number), &payload);
                 json!({ "jsonrpc": "2.0", "id": id, "error": error })
             }
-            Ok(Said::Answer(mut result, payload)) => {
-                let receipt = self.hear(&grant, &name, &question, number, &payload);
-                result["_meta"][proxy::RECEIPT] = receipt;
+            Ok(Said::Answer(result, payload)) => {
+                owed = Some(self.gateway.seal_outside(
+                    &grant,
+                    &name,
+                    &question,
+                    (began, number),
+                    &payload,
+                ));
                 json!({ "jsonrpc": "2.0", "id": id, "result": result })
             }
         };
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
-        Ok(if gone {
-            Err(ended(standing))
-        } else {
-            Ok(reply)
+        if gone {
+            return Err(ended(standing));
+        }
+        Ok(Reply {
+            value,
+            owed: owed.map(|place| (place, Shown::Meta)),
         })
-    }
-
-    fn hear(
-        &mut self,
-        grant: &Grant,
-        name: &str,
-        question: &str,
-        number: u64,
-        payload: &str,
-    ) -> Value {
-        let receipt = self
-            .gateway
-            .seal_outside(grant, name, question, number, payload);
-        receipt_json(&receipt, &self.gateway.notary())
     }
 }
 
