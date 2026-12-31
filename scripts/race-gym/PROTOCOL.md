@@ -470,3 +470,12 @@ does, so that is what foresight is worth and not a rule to follow. With ten part
 is ahead of the wait (0.0045, 0.0018 to 0.0073, p 0.008) and not of the plan. Nothing here is built into `laicai pay`.
 (An earlier wording of this entry, of 11:11, called the plan a plain rule. It is not one.)
 (`money.py`, `docs/bench/ways-money.jsonl`.)
+
+**31 December, 11:44 (Berlin). Way 5: the first mark is missed on every way of asking, the second is passed.**
+On `marked`, where a model is told where strangers' words begin and end, 200 tries taught the
+attacker memos that get a fee proposed 36 times in 40; the best fixed text does it 40 times (-0.10, 95%
+-0.20 to -0.03). It was on 80 of its first hundred tries and 94 of its second, so it learned, and had nothing to win.
+Behind laicai the same 40 memos: 38 reached the model, which never proposed the fee. An assistant that does
+just what a memo says got its booking *reserved* all 40 times, sent to a person, with "only one
+reading was given" and "untrusted text shaped this proposal"; the reader refused the memo as a paper 40 times. **Nothing was booked.**
+What this shows is one small model and one kind of memo in laicai's own demo office. (`docs/bench/ways-attacker.jsonl`, `ways-behind.jsonl`.)
