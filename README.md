@@ -272,8 +272,8 @@ laicai's order book came last of four. In a payment house of ten accounts unjam 
 tidelock were about twice as fast or more. After a crash SQLite reads a few
 thousand balances in 10 milliseconds, where laicai first brings back all 2.2
 million in 0.35 seconds. On one core SciPy is through all funds 6% sooner. And
-our trained agents [do not beat a plain
-schedule](docs/benchmarks/gym.md).
+in the newest week we have, our trained agents were [no better than a plain
+schedule](docs/benchmarks/gym.md#ten-ideas-from-the-literature).
 
 ## How it is built
 

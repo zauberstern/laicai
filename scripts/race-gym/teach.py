@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Does an agent that starts as the schedule come to beat it? Ten seeds, twenty days.
 
-    teach.py fit DAYS ASKED NETS   ten agents from the replays in ASKED, judged on the tuning days
+    teach.py fit DAYS ASKED NETS   ten agents from the replays in ASKED, scored on the tuning days
     teach.py test DAYS NETS OUT    every agent on the test days and on 10 April, once
     teach.py table OUT [LEARN]     the comparisons; with LEARN, what `learn.py test` wrote, against its PPO too
 
 ASKED is what `python -m laicai_gym.teach ask DAYS ASKED --seed 1` wrote. OUT has a line
 for each day with the mean score of every agent, in dollars: `ahead-N` is seed N's agent
 whether or not it passed the gate, and `kept-N` is what the gate let through, the
-schedule itself where the agent did not pass.
+schedule itself where the agent did not pass. Between `fit` and `test` all ten go through
+`python -m laicai_gym.teach gate OTHER_DAYS NETS/ahead-*.npz`; none of them plays otherwise.
+The published run was gated on the tuning days, by the gate of before (decision 0048).
 """
 
 import concurrent.futures
@@ -21,7 +23,7 @@ import sys
 import numpy as np
 
 SEEDS = range(10)
-CORES = 2  # The judging holds twelve games of every market of a day twice over: about 5 GB each.
+CORES = 2  # The scoring holds twelve games of every market of a day twice over: about 5 GB each.
 RULES = ("nothing", "twap", "patient")
 ALONE = "2026-04-10"  # No agent had been scored on it. One day decides nothing.
 DRAWS = 10_000
@@ -52,7 +54,7 @@ def test(days, nets, out):
     agents |= {f"ahead-{seed}": kept[seed].agent for seed in SEEDS}
     passed = [seed for seed in SEEDS if kept[seed].kept]
     with open(out, "x") as file:
-        print(json.dumps({"passed": passed, "judged": {seed: [round(kept[seed].gain, 4), round(kept[seed].surely, 4)] for seed in SEEDS}}), file=file, flush=True)
+        print(json.dumps({"passed": passed, "judged": {seed: [round(kept[seed].gain, 4), round(kept[seed].chance, 4)] for seed in SEEDS}}), file=file, flush=True)
         for day in files(days, "test") + [pathlib.Path(days) / f"{ALONE}.day"]:
             scores = play(task, day, list(agents.values()))
             row = {"day": day.stem, "games": scores.shape[1], "scores": {name: round(float(own.mean()), 4) for name, own in zip(agents, scores)}}
@@ -66,7 +68,7 @@ def table(out, learn=None):
     alone = [row for row in rows if row["day"] == ALONE]
     rows = [row for row in rows if row["day"] != ALONE]
     dice = np.random.default_rng(0)
-    print(f"passed the gate on the tuning days: {len(first['passed'])} of {len(SEEDS)} (seeds {first['passed']})")
+    print(f"let through by the gate: {len(first['passed'])} of {len(SEEDS)} (seeds {first['passed']})")
     rules = {name: np.array([row["scores"][name] for row in rows]) for name in RULES}
     print(f"\n{len(rows)} days, dollars a game")
     for name, scores in rules.items():

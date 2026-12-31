@@ -88,5 +88,6 @@ superseded by a new page, never edited into agreeing with the present.
 | [0081](0081-a-lender-is-one-more-party.md) | A lender is one more party in the circle |
 | [0082](0082-a-figure-belongs-to-its-day.md) | A figure belongs to the day it was served for |
 | [0083](0083-judges-that-share-nothing.md) | Judges that share nothing with what they judge |
+| [0084](0084-a-game-is-copied.md) | A game is copied, a gate counts every try, and the books can teach |
 
 Numbers 0024 to 0029 were never used.

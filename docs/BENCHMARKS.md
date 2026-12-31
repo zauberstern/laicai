@@ -15,7 +15,7 @@ lost.
 | [Cancel debts around loops](benchmarks/clearing.md) | OR-tools, LEMON | 2.2 to 9.0 times as fast as the next | small graphs already cut to their loops |
 | [Settle payments that wait for each other](benchmarks/clearing.md#the-payment-day-raced) | tidelock, unjam, gridlock | 2.9 times as fast as the next, for 400 accounts | houses of ten accounts, and one question at a time (to unjam) |
 | [Find loops and spreads in payments](benchmarks/payments.md) | IBM's Snap ML | 18 times as fast | |
-| [Train a trading agent, without a GPU](benchmarks/gym.md) | JaxMARL-HFT | 20.7 times as fast | its agents do not beat a plain schedule |
+| [Train a trading agent, without a GPU](benchmarks/gym.md) | JaxMARL-HFT | 20.7 times as fast | in the newest week its agents are [no better than a plain schedule](benchmarks/gym.md#ten-ideas-from-the-literature) |
 
 Three things were measured without a rival:
 

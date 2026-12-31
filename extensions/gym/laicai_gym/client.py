@@ -7,7 +7,7 @@ import subprocess
 
 import numpy as np
 
-START, STEP, LOOK, CHECK = 1, 2, 3, 4
+START, STEP, LOOK, CHECK, FORK, SOME = 1, 2, 3, 4, 5, 6
 
 
 class Refused(Exception):
@@ -84,6 +84,20 @@ class Server:
         offer, how much, and whether it may trade on arriving."""
         self.send(np.concatenate([[STEP], np.asarray(moves, "<i8").ravel()]))
         return self._seen(self.games)
+
+    def fork(self, copies):
+        """Copies running games. Each copy is (the table it is at, the table
+        it goes to); whatever was there is gone. Returns what the agents at
+        the copies see."""
+        copies = np.asarray(copies, "<i8").reshape(-1, 2)
+        self.send(np.concatenate([[FORK, len(copies)], copies.ravel()]))
+        return self._seen(len(copies))
+
+    def step_at(self, tables, moves):
+        """Plays a step at these tables and leaves the others as they are.
+        `moves` is as in `step`, for these tables in this order."""
+        self.send(np.concatenate([[SOME, len(tables)], tables, np.asarray(moves, "<i8").ravel()]))
+        return self._seen(len(tables))
 
     def look(self):
         """What every agent sees now."""

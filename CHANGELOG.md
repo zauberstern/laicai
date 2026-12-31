@@ -121,6 +121,15 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - A proposal cites at most sixteen sources beside its evidence, so that a reviewer can
   read their names. This changes the definition of `propose_booking`, and with it
   the pin of the tools.
+- **A training ground that can branch.** `laicai gym` copies a running game to the byte and
+  plays a step at some tables only, so an agent can ask what another choice would have been
+  worth. Records with copies are of a second kind, which an older laicai refuses.
+- **Luck gets an agent through less often.** An agent takes a rule's place only for what it gained on days
+  kept for that. Without an edge one gets through in 3.7 of 100 cases, where it was 24.7.
+- **Language models can practise on made-up books,** and are paid for what the signed log shows. A small model
+  that had made a client's wealth up learned to look it up.
+- **What ten ideas for agents that learn came to:** [four are in, six missed](docs/benchmarks/gym.md#ten-ideas-from-the-literature)
+  and are left out.
 
 ## 0.3.0, 2026-12-31
 
