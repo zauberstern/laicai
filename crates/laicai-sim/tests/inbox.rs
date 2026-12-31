@@ -360,6 +360,40 @@ fn a_movement_the_bank_reports_once_is_booked_once() {
 }
 
 #[test]
+fn a_movement_is_known_by_its_figures_whatever_the_agent_says_it_read() {
+    let mut g = gateway();
+    g.receive(MOVEMENTS).unwrap();
+    g.receive(HOLDINGS).unwrap();
+    let moved = handle(&mut g, "movements_statement", 2);
+    let holdings = handle(&mut g, "holdings_statement", 2);
+    let mut plan = |id: u64, custodian: u64, more: Value| {
+        let mut booking = json!({
+            "id": id, "custodian": custodian, "reading": { "$from": "file", "at": "/reading" },
+        });
+        let more = more.as_object().unwrap().clone();
+        booking.as_object_mut().unwrap().extend(more);
+        let args = json!({ "return": ["booking"], "steps": [
+            { "name": "file", "tool": "read_document",
+              "arguments": { "document": moved, "movement": 1 } },
+            { "name": "booking", "tool": "propose_booking", "arguments": booking },
+        ] });
+        let done = ask(&mut g, Tool::RunPlan, &args);
+        done["results"][0]["data"].clone()
+    };
+    let elsewhere = plan(1, 1, json!({}));
+    assert_eq!(elsewhere["status"], "refused", "{elsewhere}");
+    assert_eq!(plan(2, 2, json!({}))["status"], "reserved");
+    let once = json!(["the bank reports this movement once, and proposal 2 is of it"]);
+    assert_eq!(plan(3, 2, json!({}))["findings"], once);
+    // Another file as the evidence, or none of them named at all.
+    let other = json!({ "evidence": { "document": holdings, "fields": {} } });
+    assert_eq!(plan(4, 2, other)["status"], "refused");
+    let own = json!({ "evidence": { "$from": "file", "at": "/evidence" } });
+    assert_eq!(plan(5, 2, own)["findings"], once);
+    assert!(g.waiting(FAMILY)[0]["bank_movement"].is_string());
+}
+
+#[test]
 fn what_a_plan_learned_from_a_reconciled_file_is_marked_as_that() {
     let mut g = gateway();
     g.receive(HOLDINGS).unwrap();
@@ -384,7 +418,7 @@ fn what_a_plan_learned_from_a_reconciled_file_is_marked_as_that() {
         let brief = waiting.iter().find(|w| w["reservation"] == id).unwrap();
         let by = brief["shaped_by"][0].as_str().unwrap();
         assert!(
-            by.starts_with("document of 2026-12-23 from custodian 2"),
+            by.starts_with("document of 2026-12-23 from custodian 2, holdings_statement ("),
             "{by}"
         );
     }

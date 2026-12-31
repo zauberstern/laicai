@@ -23,13 +23,14 @@ const PROMISES: &str = include_str!("../../policies/promises.cedar");
 
 /// Requests to post that the gateway cannot make are of no interest to
 /// anybody. A server that was heard is untrusted text, and somebody proposed
-/// what is to be posted, an agent or a person.
+/// what is to be posted, an agent for its own client or a person.
 const POSSIBLE: &str = r#"
 @id("no such request")
 forbid (principal, action == Laicai::Action::"post_booking", resource)
 unless {
   (context.steered_by_untrusted || context.servers.isEmpty()) &&
-  ((context has agent_proposer && !(context has human_proposer)) ||
+  ((context has agent_proposer && !(context has human_proposer) &&
+    context.agent_proposer.cell == resource) ||
    (context has human_proposer && !(context has agent_proposer)))
 };
 "#;

@@ -541,6 +541,25 @@ impl Gateway {
         }
     }
 
+    /// [`Gateway::against_file`] for `sources`, which are not the evidence.
+    /// `None` if none of them is a bank's file that reports `reading`: a
+    /// source may be cited for any reason.
+    pub(super) fn reported(
+        &self,
+        reading: &Value,
+        sources: &[Handle],
+        at: CustodianId,
+    ) -> Result<Option<Result<Digest, String>>, Refusal> {
+        for source in sources {
+            if let Some((file, custodian)) = self.bank_file(*source)?
+                && file.movements.iter().flatten().any(|m| same(reading, m))
+            {
+                return Ok(Some(self.against_file(reading, at, &file, custodian)));
+            }
+        }
+        Ok(None)
+    }
+
     /// Whether proposal `id` of `cell` still waits or was booked: not
     /// declined and not lapsed.
     fn still_proposed(&self, cell: CellId, id: u64) -> bool {

@@ -5,13 +5,16 @@
     scripts/prove_crate.py laicai-gate a_split    the proofs with that in their name
 
 A proof can succeed and say nothing: its assumptions contradict each other,
-or it returns before it asserts, or it was told what to conclude. Kani calls
-all of these successful. So here
+or it returns before it asserts, or what it is about was stubbed out. Kani
+calls all of these successful. So here
 
 - every proof has to say, with `kani::cover!`, what it means to reach, and
   one that does not reach all of it fails;
 - so does one with an assertion that nothing ever gets to;
 - nothing may be stubbed out or expected to panic.
+
+What a proof assumes is for a person to read: one that assumes its own
+conclusion reaches everything and passes.
 
 (After the cheating that VeruSAGE found in proofs written by models,
 https://arxiv.org/abs/2512.18436.)

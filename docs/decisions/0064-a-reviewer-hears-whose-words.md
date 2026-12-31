@@ -13,8 +13,8 @@ A proposal carries the names of all whose text may have shaped it, after
 Conflux ([arXiv 2611.08768](https://arxiv.org/abs/2611.08768)).
 
 - **The reviewer** finds them in `shaped_by`, beside the old mark: `memo of
-  2026-05-03, 12.00 EUR in (text:…)`, `document of 2025-05-16 from custodian 2
-  (text:…)` or `server prices`. These are names a person can look up, and the
+  2026-05-03, 12.00 EUR in (text:…)`, `document of 2025-05-16 from custodian 2,
+  holdings_statement (text:…)` or `server prices`. These are names a person can look up, and the
   same after a restart. The handles an agent uses are not.
 - **The signed log** has the same names beside the decision.
 - **A policy** can ask after a server by name:
@@ -26,7 +26,9 @@ servers come first.
 The mark is worked out from the names, so the two cannot disagree. Logs from
 before have the mark and no names. From those the servers are worked out,
 since each call to one is in the log, and beside them stands "somebody the log
-does not name", for a memo there may have been.
+does not name", for a memo there may have been. A plan's proposal that an older
+version did not mark cannot be told from an honest one. Decline or read
+what waits before upgrading.
 
 **A plan names its documents itself.** In a plan the gateway carries figures
 from a sealed document into a proposal, unseen by the agent. It used to be up

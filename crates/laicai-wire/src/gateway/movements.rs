@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::say::{amount, arg_u64, date};
 use super::{Gateway, Refusal, unreadable};
-use crate::guard;
+use crate::{bank, guard};
 
 impl Gateway {
     pub(super) fn transactions(&mut self, args: &Value) -> Result<Value, Refusal> {
@@ -84,7 +84,11 @@ impl Gateway {
                         .custodian
                         .map(|bank| format!(" from custodian {}", bank.0));
                     let day = date(document.date);
-                    format!("document of {day}{} ({mark})", from.unwrap_or_default())
+                    // As the log calls it, where it says what was received.
+                    let file = document.custodian.and(bank::read(&document.text).ok());
+                    let kind = file.map(|file| format!(", {}", file.kind.name()));
+                    let [from, kind] = [from, kind].map(Option::unwrap_or_default);
+                    format!("document of {day}{from}{kind} ({mark})")
                 });
                 row
             })

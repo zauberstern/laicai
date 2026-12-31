@@ -13,6 +13,11 @@ use super::{Gateway, MAX_OPEN, Refusal, unreadable};
 /// The most memos and documents one proposal may cite as its sources.
 pub(super) const MAX_SOURCES: usize = 16;
 
+/// The answer to a proposal that was not reserved.
+fn refused(findings: &[String]) -> Value {
+    json!({ "status": "refused", "findings": findings })
+}
+
 impl Gateway {
     pub(super) fn propose(&mut self, args: &Value) -> Result<Value, Refusal> {
         let id = arg_u64(args, "id")?
@@ -47,16 +52,20 @@ impl Gateway {
         let heard = self.told_outside.get(&self.session.grant.agent);
         let mut shaped_by = heard.cloned().unwrap_or_default();
         let sources = self.sources(args)?;
+        let at = self.custodian(args)?;
+        let mut movement = match self.reported(&args["reading"], &sources, at)? {
+            Some(Err(why)) => return Ok(refused(&[why])),
+            reported => reported.and_then(Result::ok),
+        };
         shaped_by.extend(sources.into_iter().map(|text| self.written(text)));
         let mut doubts = Vec::new();
-        let mut movement = None;
         if let Some(evidence) = args.get("evidence") {
-            let grounding = self.ground(&args["reading"], evidence, self.custodian(args)?)?;
+            let grounding = self.ground(&args["reading"], evidence, at)?;
             if !grounding.contradicted.is_empty() {
-                return Ok(json!({ "status": "refused", "findings": grounding.contradicted }));
+                return Ok(refused(&grounding.contradicted));
             }
             doubts = grounding.doubts;
-            movement = grounding.movement;
+            movement = grounding.movement.or(movement);
             shaped_by.insert(self.written(grounding.document));
         }
         let paid = self.where_paid(args)?;
@@ -64,7 +73,7 @@ impl Gateway {
         let proposal = Proposal {
             id,
             cell: self.session.grant.cell,
-            at: self.custodian(args)?,
+            at,
             by: self.session.agent.clone(),
             reading,
             second_reading,
@@ -73,11 +82,9 @@ impl Gateway {
         };
         let securities = self.securities(&proposal.reading);
         match gate::check(self.book(), &securities, &self.config, proposal) {
-            Err(refused) => {
-                Ok(json!({ "status": "refused", "findings": describe(&refused.findings) }))
-            }
+            Err(why) => Ok(refused(&describe(&why.findings))),
             Ok(checked) => {
-                let findings = describe(checked.findings());
+                let mut findings = describe(checked.findings());
                 let legs = checked.transfers().len();
                 let route = match checked.route() {
                     Route::Routine => "routine",
@@ -94,9 +101,8 @@ impl Gateway {
                         .iter()
                         .map(|(_, e)| format!("the book refused a leg: {e:?}"))
                         .collect();
-                    return Ok(json!({ "status": "refused", "findings": why }));
+                    return Ok(refused(&why));
                 }
-                let mut findings = findings;
                 let mut brief = json!({
                     "reservation": id, "proposed_by": self.session.grant.agent, "route": route,
                     "legs": legs, "reading": args["reading"],
@@ -170,7 +176,7 @@ impl Gateway {
             .iter()
             .map(|(_, e)| format!("the book refused an account: {e:?}"))
             .collect();
-        Ok(Some(json!({ "status": "refused", "findings": why })))
+        Ok(Some(refused(&why)))
     }
 
     pub(super) fn event(&self, e: &Value) -> Result<Event, Refusal> {

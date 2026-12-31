@@ -21,7 +21,7 @@ request that breaks a promise. The promises are in
 always, never or sometimes, with a request for each answer, and it finds rules
 that end in an error for some request. Each request the solver finds is put to
 Cedar's ordinary authorizer before it is shown. Requests the gateway cannot make,
-such as a server's words marked as trusted, are left out. Without cvc5 the command fails.
+such as a server's words marked as trusted or an agent proposing for another client, are left out. Without cvc5 the command fails.
 
 **What the market calls certain is proved to be taken.** The arithmetic of
 "certain" moved out of `tandem.rs` into `tandem/certain.rs`, unchanged. Kani
@@ -39,7 +39,7 @@ book can reserve, for any account a proposal is booked to.
 cheat at them. Kani calls a proof successful whose assumptions contradict
 each other. So each proof says with `kani::cover!` what it means to reach,
 `scripts/prove_crate.py` fails one that does not reach it or has an assertion nothing gets
-to, and refuses stubs. That
+to, and refuses stubs. What a proof assumes a person still has to read. That
 holds for the older proofs too. `scripts/prove_gates.py` plants sixteen
 defects, three of them in a proof itself, and expects an objection to each.
 

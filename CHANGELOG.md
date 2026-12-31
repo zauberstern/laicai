@@ -21,7 +21,10 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   two-thread market calls certain. A proof that reaches nothing now fails.
 - Fixed: an agent could have a plan book the figures of a sealed document and not
   say so. The reviewer was not told, and could approve it as if nobody else had
-  a hand in it.
+  a hand in it. Decline or read what waits before you upgrade: an older log does
+  not say which proposals these were.
+- Fixed: a movement that the bank reported could be booked twice, if the agent
+  did not give the bank's file as its evidence.
 - Fixed: a plan with thousands of references to one long answer could use up the
   server's memory. A plan now carries at most a megabyte between its steps.
 - A proposal cites at most sixteen memos and documents, so that a reviewer can
