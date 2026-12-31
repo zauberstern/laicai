@@ -66,6 +66,14 @@ pub fn write_head(out: &mut Vec<u8>, head: &SignedHead) {
     out.extend_from_slice(&head.signature);
 }
 
+/// The entry a notary logs right before and right after a head that does not
+/// end what it writes at once, so that [`recover`] knows it from one that
+/// does. The key is a hash that no question has.
+#[must_use]
+pub fn more() -> (Digest, &'static [u8]) {
+    (Domain::Archive.hash(b"more"), br#"{"event":"more"}"#)
+}
+
 /// The beginning of an archive: how much of it, and the digest of that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stretch {
@@ -303,57 +311,85 @@ fn sector_missing(bytes: &[u8], from: usize, to: usize) -> bool {
     })
 }
 
+/// Whether the head at `at` stands in the middle of a flush: [`more`] follows
+/// it. Where that is in a sector that is missing, the one before the head
+/// tells. No sector has room for a head and for neither of them.
+fn midway(bytes: &[u8], at: usize) -> bool {
+    let (key, payload) = more();
+    let mut more = Vec::new();
+    write_entry(&mut more, &key, payload);
+    let after = at + HEAD_FRAME;
+    let there = bytes.len().min(after + more.len());
+    let sectors = bytes.len().min(there.next_multiple_of(SECTOR));
+    more.starts_with(&bytes[after..there])
+        || bytes[..at].ends_with(&more) && sector_missing(bytes, after, sectors)
+}
+
 /// [`signed_prefix`], less what a crash left of the last flush: some of the
 /// sectors it was written in, in any order, perhaps with room after it that
 /// was never filled. Nobody was answered before all of it was on the disk. If
-/// a whole signed head stands after the point where frames can be followed,
-/// and no sector is missing before it or more was written after it, that is
-/// something else: its answer may have been given.
+/// the signed head that ends a flush stands after the point where frames can
+/// be followed, and no sector is missing before it or more was written after
+/// it, that is something else: its answer may have been given.
 ///
 /// # Errors
 ///
 /// [`AuditError::Malformed`] at the first byte that cannot be followed.
 pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError> {
-    let mut end = signed_prefix(bytes);
-    if let Some(last) = end.checked_sub(HEAD_FRAME)
-        && let Ok((Frame::Head { head, .. }, _)) = frame(bytes, last)
+    let mut heads: Vec<usize> = frames(bytes)
+        .map_while(Result::ok)
+        .filter_map(|(at, frame)| matches!(frame, Frame::Head { .. }).then_some(at))
+        .collect();
+    let after = |head: Option<&usize>| head.map_or(0, |at| at + HEAD_FRAME);
+    if let Some(&last) = heads.last()
+        && let Ok((Frame::Head { head, .. }, end)) = frame(bytes, last)
     {
-        let before = signed_prefix(&bytes[..last]);
         let zeros = bytes.iter().rev().take_while(|b| **b == 0).count();
         // Framed like a head, and its signature never arrived.
-        let unsigned =
-            (zeros >= UNFILLED || sector_missing(bytes, last, end)) && !head.verify(notary);
-        // Everything is framed and signed, and an answer never arrived. An
-        // answer can also have so many zeros in it, and then the head fits.
-        let holed = || {
-            sector_missing(bytes, before, last)
-                && audit(&bytes[..end], notary) == Err(AuditError::Mismatch { offset: last })
-        };
-        if unsigned || holed() {
-            end = before;
+        if (zeros >= UNFILLED || sector_missing(bytes, last, end)) && !head.verify(notary) {
+            heads.pop();
         }
     }
+    // Where the last flush begins that has a head left.
+    let end = after(heads.last());
+    let ended = |at: &usize| *at + HEAD_FRAME < end && !midway(bytes, *at);
+    let flush = heads.iter().rposition(ended).map_or(0, |n| n + 1);
+    // Everything is framed and signed, and an answer never arrived. An answer
+    // can also have so many zeros in it, and then the heads fit.
+    if sector_missing(bytes, after(heads[..flush].last()), end)
+        && let Err(AuditError::Mismatch { offset } | AuditError::BadSignature { offset }) =
+            audit(&bytes[..end], notary)
+        && let Some(first) = heads.iter().position(|at| *at == offset)
+        && first >= flush
+        && sector_missing(bytes, after(heads[..first].last()), offset + HEAD_FRAME)
+    {
+        heads.truncate(first);
+    }
+    let end = after(heads.last());
     let tail = &bytes[end..];
-    let covered = match end.checked_sub(HEAD_FRAME).map(|at| frame(bytes, at)) {
+    let covered = match heads.last().map(|at| frame(bytes, *at)) {
         Some(Ok((Frame::Head { head, .. }, _))) => head.head.size,
         _ => 0,
     };
     let possible = covered..=covered.saturating_add(tail.len() as u64);
     let (header, body) = (5, HEAD_FRAME - 5);
-    let mut whole = (end..).zip(tail.windows(body)).filter(|(_, bytes)| {
-        parse_head(bytes)
-            .is_some_and(|head| possible.contains(&head.head.size) && head.verify(notary))
-    });
-    match whole.next() {
-        Some((at, _))
-            // The length of a head has three zeros in it that are no hole.
-            if !sector_missing(bytes, end, end.max(at.saturating_sub(header)))
-                || bytes[at + body..].iter().any(|b| *b != 0) =>
-        {
-            Err(AuditError::Malformed { offset: end })
+    let whole = (end..)
+        .zip(tail.windows(body))
+        .skip(header)
+        .filter(|(_, bytes)| {
+            parse_head(bytes)
+                .is_some_and(|head| possible.contains(&head.head.size) && head.verify(notary))
+        });
+    for (n, (at, _)) in whole.enumerate() {
+        // The length of a head has three zeros in it that are no hole.
+        let at = at - header;
+        let holed = n > 0 || sector_missing(bytes, end, at);
+        let last = || bytes[at + HEAD_FRAME..].iter().all(|b| *b == 0);
+        if !holed || !(midway(bytes, at) || last()) {
+            return Err(AuditError::Malformed { offset: end });
         }
-        _ => Ok(end),
     }
+    Ok(end)
 }
 
 /// Replays an archive and checks every head in it.

@@ -15,19 +15,19 @@
 <text x="320.0" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">1,000</text>
 <text x="550.0" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">4,000</text>
 <text x="320.0" y="386.0" font-size="11" fill="#6F6A63" text-anchor="middle" font-weight="400">clients in the office (log scale)</text>
-<path d="M90.0,212.2 L320.0,214.9 L550.0,209.5" fill="none" stroke="#0A8AA0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="90.0" cy="212.2" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="320.0" cy="214.9" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="550.0" cy="209.5" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
-<text x="560.0" y="213.5" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">exposure</text>
-<path d="M90.0,223.8 L320.0,228.3 L550.0,224.7" fill="none" stroke="#B8693F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="90.0" cy="223.8" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="320.0" cy="228.3" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="550.0" cy="224.7" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
-<text x="560.0" y="228.7" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">net asset value</text>
-<path d="M90.0,258.7 L320.0,252.4 L550.0,264.0" fill="none" stroke="#8A4FBF" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="90.0" cy="258.7" r="4" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="320.0" cy="252.4" r="4" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="550.0" cy="264.0" r="4" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
-<text x="560.0" y="268.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">transactions</text>
+<path d="M90.0,201.5 L320.0,200.6 L550.0,196.1" fill="none" stroke="#0A8AA0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="90.0" cy="201.5" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="320.0" cy="200.6" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="550.0" cy="196.1" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<text x="560.0" y="200.1" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">exposure</text>
+<path d="M90.0,205.1 L320.0,206.0 L550.0,203.3" fill="none" stroke="#B8693F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="90.0" cy="205.1" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="320.0" cy="206.0" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="550.0" cy="203.3" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="560.0" y="214.1" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">net asset value</text>
+<path d="M90.0,237.2 L320.0,231.9 L550.0,231.0" fill="none" stroke="#8A4FBF" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="90.0" cy="237.2" r="4" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="320.0" cy="231.9" r="4" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="550.0" cy="231.0" r="4" fill="#8A4FBF" stroke="#F6F3EC" stroke-width="2"/>
+<text x="560.0" y="235.0" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">transactions</text>
 </svg>

@@ -9,9 +9,7 @@
 //! # use {laicai_wire::{Host, Hub, door::Admitted}, serde_json::Value, std::io};
 //! fn answer(hub: &mut Hub, who: &Admitted, host: &mut impl Host) -> io::Result<Value> {
 //!     let reply = hub.reply(who, &Value::Null, host).unwrap().unwrap();
-//!     let receipts = hub
-//!         .gateway()
-//!         .receipts(|g| host.persist(&g.take_archive(), &g.drain_commands()))?;
+//!     let receipts = hub.gateway().receipts(|g| host.store(g))?;
 //!     Ok(reply.seal(&receipts).into_value())
 //! }
 //! ```
@@ -32,9 +30,7 @@
 //! # use {laicai_wire::{Host, Hub, door::Admitted}, serde_json::Value, std::io};
 //! fn answer(hub: &mut Hub, who: &Admitted, host: &mut impl Host) -> io::Result<Value> {
 //!     let reply = hub.reply(who, &Value::Null, host).unwrap().unwrap();
-//!     let receipts = hub
-//!         .gateway()
-//!         .receipts(|g| host.persist(&g.take_archive(), &g.drain_commands()));
+//!     let receipts = hub.gateway().receipts(|g| host.store(g));
 //!     Ok(reply.seal(&receipts).into_value())
 //! }
 //! ```
@@ -56,9 +52,7 @@
 //! # use {laicai_wire::{Host, Hub}, serde_json::Value, std::io};
 //! fn answer(hub: &mut Hub, token: &str, host: &mut impl Host) -> io::Result<Value> {
 //!     let reply = hub.reply(token, &Value::Null, host).unwrap().unwrap();
-//!     let receipts = hub
-//!         .gateway()
-//!         .receipts(|g| host.persist(&g.take_archive(), &g.drain_commands()))?;
+//!     let receipts = hub.gateway().receipts(|g| host.store(g))?;
 //!     Ok(reply.seal(&receipts).into_value())
 //! }
 //! ```
@@ -71,14 +65,25 @@ use serde_json::Value;
 
 use crate::gateway::receipt_json;
 use crate::metrics::Outcome;
+use crate::proxy::RECEIPT;
 
 /// An answer that is logged, before the notary has signed for it.
 #[derive(Debug)]
 #[must_use = "an answer nobody signs for is not given"]
 pub struct Reply {
     pub(crate) value: Value,
-    /// The place in the log of what a receipt is owed for.
-    pub(crate) owed: Option<u64>,
+    /// The place in the log of what a receipt is owed for, and where in the
+    /// answer it goes.
+    pub(crate) owed: Option<(u64, Shown)>,
+}
+
+/// Where in an answer its receipt stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Shown {
+    /// Beside the data: the answer is laicai's own.
+    Beside,
+    /// In `_meta`: another vendor's answer, handed on as it came.
+    Meta,
 }
 
 /// The receipts for what was logged up to one signed head.
@@ -113,7 +118,7 @@ impl Pledge {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sealed {
     value: Value,
-    receipt: Option<(Receipt, VerifyingKey)>,
+    receipt: Option<(Receipt, VerifyingKey, Shown)>,
 }
 
 impl From<Value> for Reply {
@@ -135,10 +140,10 @@ impl Reply {
     ///
     /// If `receipts` are not those that were made after it was logged.
     pub fn seal(self, receipts: &Receipts) -> Sealed {
-        let receipt = self.owed.map(|place| {
+        let receipt = self.owed.map(|(place, shown)| {
             let receipt = receipts.by_place.get(&place);
             let receipt = receipt.expect("the notary signed for every answer that was logged");
-            (receipt.clone(), receipts.notary)
+            (receipt.clone(), receipts.notary, shown)
         });
         Sealed {
             value: self.value,
@@ -152,10 +157,16 @@ impl Sealed {
     /// can be left to whoever sends it.
     pub fn into_value(self) -> Value {
         let mut value = self.value;
-        if let Some((receipt, notary)) = &self.receipt
-            && let Some(Value::Object(told)) = value.pointer_mut("/result/structuredContent")
-        {
-            told.insert("receipt".into(), receipt_json(receipt, notary));
+        if let Some((receipt, notary, shown)) = &self.receipt {
+            let receipt = receipt_json(receipt, notary);
+            match shown {
+                Shown::Meta => value["result"]["_meta"][RECEIPT] = receipt,
+                Shown::Beside => {
+                    if let Some(told) = value["result"]["structuredContent"].as_object_mut() {
+                        told.insert("receipt".into(), receipt);
+                    }
+                }
+            }
         }
         value
     }

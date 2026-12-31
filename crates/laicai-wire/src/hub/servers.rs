@@ -18,8 +18,8 @@ use serde_json::{Map, Value, json};
 
 use super::{Caller, Denied, Hub};
 use crate::door::Admitted;
-use crate::gateway::receipt_json;
 use crate::proxy::{self, Said, refusal, withheld};
+use crate::reply::{Reply, Shown};
 use crate::rpc::{self, Host, Standing};
 
 /// What stands between a server's name and its tool's. A server's name has
@@ -336,7 +336,7 @@ impl Hub {
             }
         }
         known.strayed = changed.into_iter().collect();
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+        host.store(&mut self.gateway)?;
         Ok(turn)
     }
 
@@ -411,7 +411,7 @@ impl Hub {
             );
             Err(ended(standing))
         };
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+        host.store(&mut self.gateway)?;
         Ok(step)
     }
 
@@ -594,6 +594,24 @@ impl Hub {
         said: Result<Value, Unanswered>,
         host: &mut impl Host,
     ) -> io::Result<Result<Value, Denied>> {
+        let reply = self.heard(call, said, host);
+        let receipts = self.gateway.receipts(|gateway| host.store(gateway))?;
+        Ok(reply.map(|reply| reply.seal(&receipts).into_value()))
+    }
+
+    /// [`Hub::told`] for a host that has more to answer before it stores any
+    /// of it, as [`Hub::reply`] is to [`Hub::answer`].
+    ///
+    /// # Errors
+    ///
+    /// Why the agent is told nothing. That is on the record, and is to be
+    /// stored like the rest.
+    pub fn heard(
+        &mut self,
+        call: Call,
+        said: Result<Value, Unanswered>,
+        host: &mut impl Host,
+    ) -> Result<Reply, Denied> {
         self.gateway.advance(host.now());
         let Call {
             id,
@@ -619,7 +637,8 @@ impl Hub {
             self.gateway
                 .note_outside(event, &grant, &name, &question, Some(began), more);
         };
-        let reply = match said {
+        let mut owed = None;
+        let value = match said {
             Err(Unanswered::NotSent(why)) => {
                 unanswered("not sent", &why);
                 if let Some((number, held)) = released {
@@ -645,35 +664,28 @@ impl Hub {
                 withheld(&id)
             }
             Ok(Said::Error(error, payload)) => {
-                self.hear(&grant, &name, &question, (began, number), &payload);
+                self.gateway
+                    .seal_outside(&grant, &name, &question, (began, number), &payload);
                 json!({ "jsonrpc": "2.0", "id": id, "error": error })
             }
-            Ok(Said::Answer(mut result, payload)) => {
-                let receipt = self.hear(&grant, &name, &question, (began, number), &payload);
-                result["_meta"][proxy::RECEIPT] = receipt;
+            Ok(Said::Answer(result, payload)) => {
+                owed = Some(self.gateway.seal_outside(
+                    &grant,
+                    &name,
+                    &question,
+                    (began, number),
+                    &payload,
+                ));
                 json!({ "jsonrpc": "2.0", "id": id, "result": result })
             }
         };
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
-        Ok(if gone {
-            Err(ended(standing))
-        } else {
-            Ok(reply)
+        if gone {
+            return Err(ended(standing));
+        }
+        Ok(Reply {
+            value,
+            owed: owed.map(|place| (place, Shown::Meta)),
         })
-    }
-
-    fn hear(
-        &mut self,
-        grant: &Grant,
-        name: &str,
-        question: &str,
-        places: (u64, u64),
-        payload: &str,
-    ) -> Value {
-        let receipt = self
-            .gateway
-            .seal_outside(grant, name, question, places, payload);
-        receipt_json(&receipt, &self.gateway.notary())
     }
 }
 

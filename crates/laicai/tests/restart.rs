@@ -148,6 +148,49 @@ fn a_killed_server_starts_again_with_everything_it_acknowledged() {
     let _ = std::fs::remove_dir_all(files.0);
 }
 
+/// Sectors are written in any order. Whichever is missing when the power goes,
+/// nobody was answered yet, and the server starts as if nobody had asked.
+#[test]
+fn a_power_cut_while_a_booking_is_approved_stops_no_restart() {
+    let files = Files::new("sectors");
+    let server = files.serve(&[]).unwrap();
+    let (agent, person) = (token(&[]), token(&["--reviewer", "ben"]));
+    let mut tried = 0;
+    // Each time the flush begins somewhere else in a sector.
+    for id in 7..12 {
+        let fee = r#"{"kind":"fee","currency":"EUR","amount":"10.00","effective":"2026-06-02"}"#;
+        let propose = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"propose_booking","arguments":{{"id":{id},"reading":{fee},"second_reading":{fee}}}}}}}"#
+        );
+        assert!(send(&server, "/mcp", &agent, &propose).contains("reserved"));
+        let from = std::fs::read(files.log()).unwrap().len();
+        let approve = format!(r#"{{"reservation":{id},"decision":"approve","reviewed":true}}"#);
+        assert!(send(&server, "/review", &person, &approve).contains("posted"));
+        let (log, journal) = (files.log(), files.journal());
+        let (log, journal) = (std::fs::read(log).unwrap(), std::fs::read(journal).unwrap());
+        let mut begin = from;
+        while begin < log.len() {
+            let end = log.len().min((begin / 512 + 1) * 512);
+            // One flipped bit can look the same as a hole of two bytes.
+            if end - begin > 2 {
+                let cut = Files::new("sectors-cut");
+                let mut holed = log.clone();
+                holed[begin..end].fill(0);
+                std::fs::write(cut.log(), holed).unwrap();
+                std::fs::write(cut.journal(), &journal).unwrap();
+                let started = cut.serve(&[]).map(drop);
+                assert_eq!(started, Ok(()), "{begin} to {end}, of {from} on");
+                let _ = std::fs::remove_dir_all(cut.0);
+                tried += 1;
+            }
+            begin = end;
+        }
+    }
+    assert!(tried >= 10, "{tried} sectors");
+    drop(server);
+    let _ = std::fs::remove_dir_all(files.0);
+}
+
 #[test]
 fn one_flipped_bit_in_the_last_booking_is_not_shrugged_off() {
     let files = Files::new("flipped");

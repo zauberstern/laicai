@@ -244,7 +244,7 @@ Every figure has its method, its script and the rounds we lost behind it, in
 - **[A payment day](docs/benchmarks/clearing.md#a-payment-day)** among 400
   accounts settled whole with 73% of the money. The price is time: the average
   dollar waited two hours.
-- **[From question to signed receipt](docs/benchmarks/server.md)** in 64 µs, and
+- **[From question to signed receipt](docs/benchmarks/server.md)** in 40 µs, and
   18,819 answers a second for 256 connections, on four shared cores. An agent
   with 500 connections slows only itself.
 - **[Where did this money come from?](docs/benchmarks/payments.md#following-money)**

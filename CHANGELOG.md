@@ -59,7 +59,9 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   server has it.
 - **A power cut that leaves a hole is only a power cut.** If a disk had stored the
   end of the last flush and not its middle, the server refused to start. Now it drops that flush,
-  which nobody was answered from. Damage anywhere else still stops it.
+  which nobody was answered from. Damage anywhere else still stops it. The log
+  says `{"event":"more"}` around a signature in the middle of a flush, so that this
+  also works for those.
 - **Less to hash for each signature,** when many answers share one. 256 clients get
   about 9% more answers from it.
 - **Every race of the ledger, the funds, the payments and the server was run again.**

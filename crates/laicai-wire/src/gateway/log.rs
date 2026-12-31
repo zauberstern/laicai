@@ -320,8 +320,7 @@ impl Gateway {
         }
         if self.sum_due() {
             // A restart takes the log's word only for what ends in a head.
-            self.sign();
-            let so_far = self.sum_up();
+            let so_far = self.sign_midway();
             event["log"] = json!({ "bytes": so_far.bytes, "digest": so_far.digest.to_hex() });
             self.summed = self.log.len();
         }
@@ -385,6 +384,27 @@ impl Gateway {
             }
         }
         self.log.forget();
+    }
+
+    /// [`Self::sign`] with more to come before anything is stored, and the
+    /// digest up to there. Should the power go while that is written, the
+    /// restart has to know that nobody was answered at this head.
+    fn sign_midway(&mut self) -> Stretch {
+        let (within, from) = (self.unsigned, self.log.len());
+        let (key, more) = archive::more();
+        if within {
+            self.append(key, more);
+        }
+        self.sign();
+        let so_far = self.sum_up();
+        if within {
+            self.append(key, more);
+            // The call at hand begins after that, if it has logged nothing.
+            if self.flow == Some(from) {
+                self.flow = Some(self.log.len());
+            }
+        }
+        so_far
     }
 
     /// The notary's public key.
@@ -474,10 +494,6 @@ impl Gateway {
         let cell = self.session.grant.cell;
         let salt = guard::client_salt(&self.pseudonyms, cell);
         let key = question_key(cell, tool, args, Some(&salt));
-        let said = laicai_seal::log::leaf(&key, payload);
-        if self.owed.get(&key).is_some_and(|owed| owed.said != said) {
-            self.sign();
-        }
         // Before there were salts, the question was filed without one.
         let unsalted = || self.log.latest(&question_key(cell, tool, args, None));
         let earlier = self.log.latest(&key).or_else(unsalted);
@@ -486,13 +502,37 @@ impl Gateway {
             "cell": cell.0, "tool": tool.name(), "question": args, "at": self.now,
             "under": salt, "earlier": earlier,
         });
-        self.record(cell, b"asked", asked);
+        let (place, said) = self.quote(cell, key, None, asked, payload);
+        (place, key, said)
+    }
+
+    /// Logs what `key` was answered with, behind the event that says who
+    /// `asked` and names the entry that this `began` with, if that was not in
+    /// the call at hand. Returns the place of the answer and the hash of what
+    /// it says.
+    pub(super) fn quote(
+        &mut self,
+        cell: CellId,
+        key: Digest,
+        began: Option<u64>,
+        asked: Value,
+        payload: &[u8],
+    ) -> (u64, Digest) {
+        let said = laicai_seal::log::leaf(&key, payload);
+        if self.owed.get(&key).is_some_and(|owed| owed.said != said) {
+            self.sign_midway();
+        }
+        if began.is_some() {
+            self.record_part(began, cell, b"asked", asked);
+        } else {
+            self.record(cell, b"asked", asked);
+        }
         let place = self.append(key, payload);
         // Said again, it is the later one that can be proven the latest.
         if let Some(owed) = self.owed.get_mut(&key) {
             owed.places.push(place);
         }
-        (place, key, said)
+        (place, said)
     }
 }
 

@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use ed25519_dalek::VerifyingKey;
 use laicai_core::{CellId, Digest};
 use laicai_flow::Tool;
-use laicai_seal::archive::{Frame, frames};
+use laicai_seal::archive::{self, Frame, frames};
 use laicai_seal::fresh::FreshProof;
 use laicai_seal::log::leaf;
 use laicai_seal::together::{self, Together};
@@ -388,6 +388,9 @@ pub fn entries_agree(archive: &[u8]) -> Result<Agreed, String> {
             }
         }
         latest.insert(key, at);
+        if (key, payload) == archive::more() {
+            continue;
+        }
         let Some((cell, event)) = event(at, &key, payload) else {
             match position(&key, payload) {
                 Some(event) if event["adopted"] == true || event["dropped"].is_u64() => {

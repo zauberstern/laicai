@@ -111,7 +111,7 @@ pub(crate) enum Job {
         asked: Box<Call>,
         said: Result<Value, Unanswered>,
         at: Instant,
-        reply: Sender<Result<Value, Denied>>,
+        reply: Sender<Result<Sealed, Denied>>,
     },
     /// The tools another server offers now.
     Learn {

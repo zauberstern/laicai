@@ -253,7 +253,7 @@ fn elsewhere(doors: Doors<'_>, from: Asked) -> Option<Result<Option<Value>, Deni
         reply,
     };
     doors.jobs.push(who, job);
-    Some(answer.recv().ok()?.map(Some))
+    Some(answer.recv().ok()?.map(|said| Some(said.into_value())))
 }
 
 /// A person at the review door: what waits, or a decision on it.

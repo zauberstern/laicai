@@ -15,13 +15,15 @@ list). Then:
   neither of them may be left standing as one with another history;
 - every fifth round one replica's copy is served instead, the longer of
   the two, and has to know everything that was answered;
-- a person approves bookings that were reserved before the cut.
+- a person approves bookings that were reserved before the cut. One is
+  approving when the power goes, too.
 
 At the end the log and the journal are audited. Ends with 1 if anything was
 lost. Linux and a C compiler.
 """
 
 import argparse
+import contextlib
 import http.client
 import json
 import os
@@ -134,7 +136,9 @@ class Office:
 
         self.agent, self.person = token(), token("--reviewer", "ben")
         self.number, self.lock = 0, threading.Lock()
-        self.heads, self.reserved, self.approved = set(), [], set()
+        self.heads, self.reserved, self.approved, self.failed = set(), [], set(), []
+        # Approvals the power went during. They may count or not.
+        self.unsure = set()
 
     @staticmethod
     def ask(line, path, token, body):
@@ -168,13 +172,22 @@ class Office:
         except (OSError, http.client.HTTPException):
             pass
 
+    def person_at_work(self, at, chance):
+        """Approves one booking after another, until the power goes."""
+        with contextlib.suppress(OSError, http.client.HTTPException):
+            while True:
+                self.failed += self.approve(at, chance, 1)
+                time.sleep(0.001)
+
     def approve(self, at, chance, most):
         """Approves some of what was reserved, and returns what could not be."""
         line = http.client.HTTPConnection("127.0.0.1", at, timeout=30)
-        open_ones = [n for n in self.reserved if n not in self.approved]
+        open_ones = [n for n in self.reserved if n not in self.approved | self.unsure]
         failed = []
         for number in chance.sample(open_ones, min(most, len(open_ones))):
+            self.unsure.add(number)
             status, said = self.ask(line, "/review", self.person, {"reservation": number, "decision": "approve", "reviewed": True})
+            self.unsure.remove(number)
             if b"posted" in said:
                 self.approved.add(number)
             else:
@@ -220,6 +233,7 @@ def main():
         serve(server, "--replicas", ",".join(f"127.0.0.1:{each.port}" for each in replicas))
         failed = office.approve(server.port, chance, 10)
         crowd = [threading.Thread(target=office.client, args=(server.port, n % 2 == 1)) for n in range(CLIENTS)]
+        crowd.append(threading.Thread(target=office.person_at_work, args=(server.port, random.Random(chance.random()))))
         for one in crowd:
             one.start()
         # Sometimes a replica goes first, and the server goes on without it.
@@ -268,6 +282,8 @@ def main():
                 replica(each)
         said = "".join(each.said.read_text(encoding="utf-8")[before[each.name]:] for each in (server, *replicas))
         refused = [line for line in said.splitlines() if "another history" in line or "one never had" in line or "less than it said" in line]
+        failed += office.failed
+        office.failed = []
         if failed or few or refused:
             wrong.append((number, failed, len(few), refused))
         print(

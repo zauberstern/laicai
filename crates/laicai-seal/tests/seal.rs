@@ -968,6 +968,74 @@ fn any_sectors_of_the_last_flush_may_be_missing_after_a_crash() {
     }
 }
 
+/// Three flushes, the second of one answer and the third of five, each answer
+/// but the last with a head of its own. Returns where every head ends.
+fn signed_midway(len: usize) -> (Vec<u8>, Vec<Vec<usize>>) {
+    let mut log = Log::new(Notary::from_seed(&[9; 32]));
+    let (mut bytes, mut ends) = (Vec::new(), Vec::new());
+    let enter = |bytes: &mut Vec<u8>, log: &mut Log, key, payload: &[u8]| {
+        log.append(key, payload);
+        archive::write_entry(bytes, &key, payload);
+    };
+    let (more, said) = archive::more();
+    for (flush, answers) in [(1, 1), (2, 1), (3, 5)] {
+        let mut heads = Vec::new();
+        for n in 1..=answers {
+            let len = if flush == 1 { len } else { 300 };
+            let key = key(&format!("{flush} {n}"));
+            enter(&mut bytes, &mut log, key, &vec![b'a'; len]);
+            if n < answers {
+                enter(&mut bytes, &mut log, more, said);
+            }
+            archive::write_head(&mut bytes, &log.sign(flush));
+            heads.push(bytes.len());
+            if n < answers {
+                enter(&mut bytes, &mut log, more, said);
+            }
+        }
+        ends.push(heads);
+    }
+    (bytes, ends)
+}
+
+#[test]
+fn a_flush_with_several_heads_may_miss_any_sectors_after_a_crash() {
+    // Wherever sectors begin; 37 has no factor in common with 512.
+    for len in (0..512).step_by(37) {
+        let (bytes, ends) = signed_midway(len);
+        let (begin, heads) = (ends[1][0], &ends[2]);
+        assert_eq!(restart(&bytes), Ok(bytes.len()));
+        // A sector with one or two bytes of the flush may be damage.
+        if (510..512).contains(&(begin % 512)) || (1..3).contains(&(bytes.len() % 512)) {
+            continue;
+        }
+        for (n, mut left) in with_sectors_missing(&bytes, begin, bytes.len()).enumerate() {
+            let whole = left.iter().zip(&bytes).take_while(|(a, b)| a == b).count();
+            // What nobody was told of may stay, up to a head and no further.
+            let most = heads.iter().filter(|end| **end <= whole).max();
+            left.resize(bytes.len() + n % 2 * 3_000, 0);
+            let kept = restart(&left).unwrap_or_else(|e| panic!("{len}, {n}: {e:?}"));
+            assert!(kept == begin || Some(&kept) == most, "{len}, {n}: {kept}");
+        }
+    }
+}
+
+#[test]
+fn a_flush_with_several_heads_is_damaged_like_any_other_once_it_was_stored() {
+    let (mut bytes, ends) = signed_midway(200);
+    let hole = ends[2][0].next_multiple_of(512);
+    bytes[hole..hole + 512].fill(0);
+    assert!(restart(&bytes).is_ok());
+    // The one before it was answered for, whatever this one says.
+    let mut before = bytes.clone();
+    let hole = ends[0][0].next_multiple_of(512);
+    before[hole..hole + 3].fill(0);
+    assert!(restart(&before).is_err());
+    // And so was this one, once the next was begun.
+    bytes.extend([1, 200, 0]);
+    assert!(restart(&bytes).is_err());
+}
+
 #[test]
 fn a_hole_with_more_written_after_the_head_is_no_crash() {
     let (mut bytes, ends) = flushed(|_| vec![b'a'; 600]);

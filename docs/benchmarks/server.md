@@ -5,46 +5,6 @@ From question to signed receipt, alone, among many, and beside a crowd.
 
 ## What an agent waits for
 
-**Calls cost more than the tables below say.** Since those runs, the log
-also records who asked and what, a second entry for every call. We
-measured what that costs by building the code before and after it on one
-machine, a shared virtual one with four Intel Xeon cores, 200,000 calls
-per tool:
-
-| Tool | median, before → now | 99th | 99.9th |
-|---|---|---|---|
-| `nav` | 38 → 57 µs | 62 → 89 µs | 79 → 122 µs |
-| `exposure` | 48 → 67 µs | 72 → 160 µs | 83 → 194 µs |
-| `verify_claims` | 31 → 50 µs | 52 → 80 µs | 60 → 119 µs |
-
-Over HTTP the same machine answers about a sixth fewer requests with 16
-agents and a fifth fewer with 256. The machine was shared and each tool
-ran once at this length, so trust the medians more than the tails. The
-laptop has not been measured again. Its figures, in the rest of this
-section, in the next and in the paper, are for the code without the
-second entry.
-
-The build that became 0.1.0 was timed three times more on a machine of the
-same kind (`cargo run --release -p laicai-sim --example latency -- 200000`).
-The medians agree to within 3%, the tails do not, so the middle run of three
-stands here with the range beside it:
-
-| Tool | median | 99.9th |
-|---|---|---|
-| `nav` | 58 µs (57 to 58) | 114 µs (89 to 145) |
-| `exposure` | 67 µs (67 to 68) | 130 µs (114 to 150) |
-| `verify_claims` | 50 µs (49 to 50) | 86 µs (79 to 125) |
-
-And three times again on the code of 0.2.0, on another machine of that kind,
-a slower one: the same ledgers and databases ran 10 to 20% behind their last
-race on it.
-
-| Tool | median | 99.9th |
-|---|---|---|
-| `nav` | 64 µs (61 to 66) | 200 µs (153 to 250) |
-| `exposure` | 73 µs (70 to 84) | 261 µs (208 to 309) |
-| `verify_claims` | 52 µs (52 to 62) | 241 µs (139 to 275) |
-
 ![Latency of a whole call](../bench/latency.svg)
 
 A whole call is a line of JSON in and a signed, receipted answer out,
@@ -52,24 +12,28 @@ through policy, look-through, minimisation, scrubbing, canonical JSON,
 the Merkle log and an Ed25519 signature.
 
 | Tool | median | 99th | 99.9th | worst of 200,000 |
-|---|---|---|---|---|
-| `nav` | 35 µs | 48 µs | 91 µs | 6.6 ms |
-| `exposure` | 40 µs | 51 µs | 78 µs | 3.5 ms |
-| `verify_claims` | 28 µs | 38 µs | 52 µs | 0.3 ms |
+|---|---:|---:|---:|---:|
+| `nav` | 40 µs | 62 µs (59 to 63) | 82 µs (69 to 89) | 0.4 ms (0.4 to 1.2) |
+| `exposure` | 43 µs | 65 µs (62 to 66) | 94 µs (72 to 98) | 1.6 ms (1.5 to 2.0) |
+| `verify_claims` | 34 µs | 54 µs (52 to 62) | 69 µs (63 to 158) | 1.6 ms (1.6 to 1.8) |
+
+The middle of three runs of `cargo run --release -p laicai-sim --example latency -- 200000`
+on `e6b6dff`, with the lowest and the highest beside it, on four shared cores in the cloud, 31
+December 2026. The three medians agree to within 2%. The code of 0.2.0 took 64 µs for `nav` on
+another machine of this kind, a slow one that day. How much of that is the machine we do not know.
 
 The worst calls are the operating system taking the core away, not
-laicai: they do not grow with the log. The median of the first 25,000
-`nav` calls and of the last 25,000, with 175,000 entries already in the
-log, is the same 34 to 35 µs.
+laicai. A long log costs a little: the median of the first 25,000 `nav` calls is 36 µs and that of the
+last 25,000, with 175,000 calls in the log before them, 41.
 
 ![Where one call's time goes](../bench/call-parts.svg)
 
 Most of a call is not arithmetic on the books. Signing the tree head
-costs 11 µs and canonical JSON 8.5 µs. Evaluating the Cedar policy costs
-21 µs the first time a session asks a question and 71 ns every time
+costs 14 µs and canonical JSON 9.7 µs. Evaluating the Cedar policy costs
+55 µs the first time a session asks a question and 58 ns every time
 after, because the decision for a given question is remembered for the
 life of the session and of the policy. Checking a capability's signature
-costs 31 µs and is paid once per session over stdio, once per request
+costs 51 µs and is paid once per session over stdio, once per request
 over HTTP.
 
 ## Many agents, one server
@@ -78,33 +42,26 @@ over HTTP.
 
 | Agents | In memory | p99 | Synced to disk | p50 | p99 |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 12,661 /s | 0.10 ms | 329 /s | 3.0 ms | 5.0 ms |
-| 4 | 19,392 /s | 0.24 ms | 1,079 /s | 4.0 ms | 6.2 ms |
-| 16 | 19,361 /s | 0.98 ms | 3,324 /s | 5.0 ms | 7.1 ms |
-| 64 | 21,237 /s | 3.3 ms | 10,214 /s | 6.0 ms | 9.0 ms |
-| 256 | 23,357 /s | 12.0 ms | 18,958 /s | 13.1 ms | 18.1 ms |
+| 1 | 8,912 /s | 0.15 ms | 3,541 /s | 0.26 ms | 0.59 ms |
+| 4 | 11,839 /s | 0.58 ms | 6,426 /s | 0.58 ms | 1.30 ms |
+| 16 | 14,311 /s | 1.91 ms | 11,761 /s | 1.32 ms | 2.27 ms |
+| 64 | 18,287 /s | 5.17 ms | 16,180 /s | 3.77 ms | 5.60 ms |
+| 256 | 19,168 /s | 18.4 ms | 16,473 /s | 14.0 ms | 44.6 ms |
 
-Two things to read off this.
+Four shared cores in the cloud, which the agents use too; five seconds for each row, one run, 31 December 2026.
 
-**One agent with a disk gets 329 answers a second, and that is the
-disk.** A flush that survives a power cut takes about three
-milliseconds on this SSD, and laicai does not let an answer leave before
-the record of it is down. No amount of cleverness in the server changes
-that number; a disk with a capacitor does.
+**The disk is a fast one.** It acknowledges a sync in 0.1 ms. On a laptop
+whose disk takes three milliseconds to be safe from a power cut, one agent got 329 answers a
+second, and that was the disk. laicai does not let an answer leave before
+the record of it is down, and no cleverness in the server changes that.
 
 **The flush is shared.** The server answers everything that is waiting,
-flushes once, and then releases the replies, so 256 agents get within a
-fifth of what they would get with no disk at all. Before this was built
-the durable server did about 340 requests a second with four agents.
+flushes once, and then releases the replies, so 64 agents or more get within a
+seventh of what they would get with no disk at all. Before this was built, the
+durable server on that laptop did about 340 requests a second with four agents.
 
-On the four shared cores of the race, where the clients sit too, 256 agents
-get 7,266 answers a second with every one on the disk, and one agent 3,191.
-
-There is one writer thread, by design, so the in-memory line is flat
-from four agents on: that was one core's worth of signing when each answer
-had a signature of its own. Now a flush has one for all of them. The laptop
-has not been measured again; what it changed on the shared machine is under
-[A crowd at the door](#a-crowd-at-the-door).
+One thread has the books, by design, and the agents sit on the same four cores, so the line
+flattens from 64 agents on.
 
 **When nobody waits for anybody.** All of the above has clients that ask again
 once they are answered, which hides a pause. On four shared cores, in memory, such
@@ -279,7 +236,9 @@ Requests that are due at a fixed rate from 256 connections, timed from when each
 
 **What it costs.** One client alone gets about as much as before, or a few percent less. It
 has nobody to share a flush with, and a second thread to wait for. At a light load a typical answer
-comes up to 6% later.
+comes up to 6% later. At 9,000 a second on the disk as it is, the typical answer came 26% later and
+the slowest in a hundred a third sooner. An [earlier race](../decisions/0065-the-books-go-on-while-the-disk-syncs.md) had
+that typical answer 28% sooner, so it is not settled.
 
 We ran this twice. The first time the rate also counted the seconds that some
 connections took to be made, for both builds, and at times said half of what was
@@ -309,7 +268,8 @@ in the same race, with two replicas that run on the same four cores and disk:
 | | 256 | 7,688 → 12,399 | 32.2 → 19.9 | 113.3 → 82.3 |
 
 On a disk that takes its time, one client now waits half as long. On this
-machine, with one very fast disk for all three, there are 15 to 30% more answers.
+machine, with one very fast disk for all three, there are 13 to 31% more answers. With
+64 clients the slowest in a hundred waited longer there, 11.9 ms and not 9.0.
 There is no network in this. Between real machines each flush also takes the way there and
 back, as it did before.
 
@@ -323,17 +283,15 @@ and the same client is asked the same questions in three of them.
 
 | Clients | Accounts | Office file | Opened in | `nav` | `exposure` | `transactions` |
 |---:|---:|---:|---:|---:|---:|---:|
-| 250 | 36,216 | 3.0 MB | 0.2 s | 139 µs | 152 µs | 100 µs |
-| 1,000 | 145,201 | 4.9 MB | 0.6 s | 134 µs | 149 µs | 107 µs |
-| 4,000 | 581,834 | 12.7 MB | 2.4 s | 138 µs | 155 µs | 94 µs |
+| 250 | 36,216 | 3.0 MB | 0.1 s | 160 µs | 164 µs | 124 µs |
+| 1,000 | 145,201 | 4.9 MB | 0.3 s | 159 µs | 165 µs | 130 µs |
+| 4,000 | 581,834 | 12.7 MB | 1.1 s | 162 µs | 170 µs | 131 µs |
 
 Medians over HTTP with one agent. This client holds about thirty
 positions, several of them funds of funds, over 4,250 instruments, so
-the answers are four times the size of the demo's and cost about twice
-as much. What matters is that the lines are flat: sixteen times the
-office, the same call. This sweep was run with other programs busy on
-the machine, so read the level with a pinch of salt and the flatness
-without one.
+the answers are four times the size of the demo's and cost about half
+as much again. What matters is that the lines are flat: sixteen times the
+office, the same call.
 
 They were not flat the first time. See [what benchmarking
 found](#what-benchmarking-found-that-was-not-a-number).
