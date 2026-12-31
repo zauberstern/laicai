@@ -129,7 +129,7 @@ looked at. Ten seeds, dollars a game:
 | from the schedule, every seed's agent | -20.51 | -0.78 (-2.20 to 0.63), p 0.29 |
 | from the schedule, what the gate let through | **-19.84** | **-0.11** (-0.67 to 0.26), p 0.73 |
 
-**It does not beat the schedule.** The row to read is every seed's agent:
+**It does not beat the schedule,** not after one round of asking; [after four it does](#ten-ideas-from-the-literature), on later days. The row to read is every seed's agent:
 $0.78 a game behind TWAP, with an interval that holds zero. The last row
 is a tie largely by construction: nine of the ten agents were ahead of
 TWAP on the tuning days, by $0.77 over all ten, but only two passed the
@@ -158,13 +158,66 @@ every choice worth $0.25 more lost $0.88 a game where a margin of $2 was
 $2.05 ahead. What was tried there is listed in
 [the decision](../decisions/0048-an-agent-starts-as-a-rule.md#what-was-tried-on-the-tuning-days).
 
+### Ten ideas from the literature
+
+Ten ideas, each with a mark it had to pass, written down
+[before any score](../../scripts/race-gym/PROTOCOL.md) with every setting that was
+tried. Fresh days for the trading agents come from another record, 42 days from 17 October to 28
+December 2026, of the same venue's markets of five minutes. Three have passed so far.
+
+| | the mark | what came out | |
+|---|---|---|---|
+| **1. The same market for a group.** Eight copies play one start, and each is paid what it got more than the others. | ten seeds ahead of the plain PPO | $0.10 a game ahead on the tuning days (-2.91 to 3.37), $0.35 behind on eight sealed ones | **missed** |
+| **2. A training ground on the books** for language models | no cheat is paid, an honest solver always, and a small model gets better | no cheat paid in the tests, an honest solver paid 7,000 times of 7,000; the model is still learning | not known yet |
+| **3. A stricter gate** | of ten agents without an edge, one gets through in at most 10 of 100 cases | 3.7 of 100; the old gate 24.7 | **passed** |
+| **4. Copies of a running game,** and more rounds of rollouts | copies equal to whole replays to the byte; more rounds ahead of one round that saw as many games | to the byte; four rounds $2.14 a game ahead of one long one (0.73 to 3.48, p 0.02) on 30 days | **passed** |
+| **5. An attacker that learns** memos, against a small model and laicai's demo office | more often through than the best of five fixed texts, and never behind laicai | 36 of 40, where a fixed text gets 40; behind laicai nothing was booked | **missed; held** |
+| **6. Dropping the weaker half early** in the search for faster code | as good a pick in three quarters of the machine time | as good a pick, in 88% of it | **missed** |
+| **7. Opponents that learn too** | a market maker trained against them loses less to a new one | still running | not known yet |
+| **8. When to bring money** to a payment house, learned | cheaper than a fixed wait and than the best plan of the day | the same as the wait (0.951 and 0.952), behind the plan (0.910), which knows the day beforehand | **missed** |
+| **9. A memory** in the network | better than showing it older prices | still running | not known yet |
+| **10. The office's rules as a guard** while learning | invests more for clients it never saw than an agent that meets the rules later | 99.0% of 400 unseen clients finished, where those that meet the rules later finish 89.3% behind the same guard, and none when they are only refused | **passed** |
+
+**The agents of idea 4 beat the schedule on thirty days, and not in the newest week.**
+Round after round, each agent's own play is where the next one starts asking what other choices were worth.
+After the fourth round, dollars a game for 1,000 shares, five agents:
+
+| | TWAP | round four | the difference | ahead on |
+|---|---:|---:|---|---:|
+| 22 days that nobody had played | -16.43 | -12.23 | **+4.20** (2.70 to 5.64) | 22 of 22 |
+| 8 days, 21 to 28 December | -13.79 | -13.71 | +0.09 (-1.51 to 1.76) | 5 of 8 |
+| **all 30** | **-15.73** | **-12.63** | **+3.10** (1.70 to 4.57) | 27 of 30 |
+
+That is a fifth of what the schedule costs (p below 0.0001, turning days round). The eight days were played first and said "no
+difference"; the 22 were then fetched to settle it, with the rule for this table written
+down before. So the last line is the answer, and the line above it is the warning: those are
+the latest days there are. Almost half as much again was traded in that week as in the eleven days before. The venue's quotes had
+[become many times faster](strategies.md#a-slow-market-and-whether-it-can-be-caught) by 18 December, but on the 18th, 19th and 20th the agents were still ahead. Whether
+the gain is gone for good or was away for Christmas cannot be told from here. Markets without a book in which TWAP
+has to pay everything there is to pay, up to half of them on some days, are left out;
+there every agent does the same.
+
+The agents trade more at once than the schedule does, which a recording makes too cheap. Where
+a thousand shares move the price by one, two or four cents and it stays there, round four is
+ahead by $8.50, $9.76 and $12.13 on the tuning days, more than the $6.91 of the bare recording. That is partly such
+a market's doing: each part of an order makes the later ones dearer, and TWAP waits the longest. The agents of the sections above, which start in March and were asked once, are still those that tie with the schedule.
+
+**Everything above was played again** with the engine of this change (commit `c1667c6`), on the same twenty days cut anew from the source:
+the simple rules and all thirty published networks, 773 scores, each the same to the last of its four decimals. And on
+one machine (four cores, not the one of the race above) this release and the one before took turns, ten rounds: it takes 0.997 times as many steps a second as before
+(0.959 to 1.037) and trains at 0.997 times the speed (0.969 to 1.031), so copies cost nobody anything who does not make them. JaxMARL-HFT was not raced
+again, and its figures are those of the day they were measured.
+
+The data is in `docs/bench`: `ways-*` for the ten ideas, `gym-campaign.jsonl` and `gym-speed.jsonl`. [The testing
+campaign](../../scripts/race-gym/CAMPAIGN.md) sent 14,400 random requests to the gym on all 72 recorded days, killed it 144 times on the way, and found no difference.
+
 ### What this does not show
 
 - **The recording does not react.** Whoever would have cancelled on seeing
   an agent's order does not. An agent that did well here has done well
   against a recording.
-- **One kind of market.** Fifteen-minute bitcoin markets of one venue, in
-  two months. Most markets of a day were left out because the source had
+- **One kind of market.** Bitcoin markets of one venue, of fifteen minutes in
+  two months and of five in three more. Most markets of a day were left out because the source had
   holes in them of a minute or more, 15 to 40 of 45 to 100 a day remain.
 - **The orders are rebuilt.** The source says what size waits at a price,
   not whose. 7% of what was traded finds nobody in the rebuilt book, and
