@@ -223,7 +223,7 @@ as no law at all. Twenty starts in six hours of 9 November 2026:
 |---|---:|---:|---:|---|
 | S&P 500, 100 s, the recording | no law | 0.002 | 0 | |
 | reacts | 0.50 | 0.75 | 5 | all |
-| reacts and forgets | 0.46 | 0.73 | 5 | 80, 60, 60, 60% |
+| reacts and forgets | 0.46 | 0.72 | 5 | 80, 60, 60, 60% |
 | S&P 500, 300 s, the recording | no law | 0.001 | 0 | |
 | reacts | 0.51 | 0.74 | 9 | all |
 | reacts and forgets | 0.47 | 0.72 | 8 | 88, 75, 62, 62% |

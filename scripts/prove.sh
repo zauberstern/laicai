@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 # Two solvers at a time: each can take a few gigabytes.
 [ $# -gt 0 ] || set -- laicai-core laicai-book laicai-seal laicai-market
 for crate; do
-  # The order book's each take most of a small machine's memory.
+  # The order book's take up to 13 GB each. Run nothing beside them.
   [ "$crate" = laicai-market ] && jobs=1 || jobs=2
   cargo kani -p "$crate" -j "$jobs" --output-format terse
 done
