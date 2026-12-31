@@ -348,10 +348,11 @@ taken, the same guess with the same seed is the same day, and `gym measure`
 says how often an agent trades in the guessed queue and would have in the
 true one.
 
-<details><summary>5 tests</summary>
+<details><summary>6 tests</summary>
 
 `market`: `a_guess_is_held_against_the_queue_there_was`,
 `a_drawn_cancel_is_mostly_a_young_order_of_that_size`,
+`an_order_of_that_size_is_the_one_however_long_it_has_waited`,
 `a_file_of_orders_that_makes_no_sense_is_refused`,
 `a_rebuilt_day_shows_the_sizes_its_source_showed` · `laicai`:
 `a_guess_is_measured_from_a_file_and_chosen_by_name`
@@ -372,7 +373,7 @@ one; and nobody is made to trade with an agent because the price moved. Nobody
 playing, it is the recording; all that T2 to T6 promise holds here too, and a
 record says by which rule it was played.
 
-<details><summary>13 tests</summary>
+<details><summary>14 tests</summary>
 
 `market`: `a_market_that_reacts_moves_by_the_root_of_what_was_bought`,
 `an_agent_in_the_way_of_a_market_that_moves_keeps_its_place`,
@@ -382,6 +383,7 @@ record says by which rule it was played.
 `the_last_step_is_forgotten_too_before_all_is_closed`,
 `what_an_agent_sees_is_what_its_next_order_meets`,
 `who_is_held_back_is_so_whether_an_agent_is_in_the_way_or_not`,
+`only_who_would_trade_with_an_agent_stops_short_of_it`,
 `nobody_earns_by_pushing_the_price`,
 `a_game_nobody_plays_in_is_the_record`,
 `whatever_agents_do_the_books_add_up_and_it_can_be_played_again`,

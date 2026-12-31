@@ -183,8 +183,9 @@ it gives), and it withholds a quarter to a half of the trades there were.
 
 **Drawn by lot** takes an order of the right size at random, and the longer
 one has waited the less likely it is: the chance falls with the square of its
-age plus a tenth of a second. If none has that size, the newest go. That gets the number of trades about right, and
-some of them go to the wrong agent. Trades wrongly given and wrongly withheld
+age plus a tenth of a second. If none has that size, the newest goes, and what is
+then still missing is looked for again in the same way. That gets the number of
+trades about right, and some of them go to the wrong agent. Trades wrongly given and wrongly withheld
 together are fewer than with the newest on all four days, by between 5% and
 32%.
 

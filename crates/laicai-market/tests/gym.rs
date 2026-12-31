@@ -743,6 +743,21 @@ fn an_agent_at_the_end_of_time_is_looked_at_too() {
 }
 
 #[test]
+fn an_order_of_that_size_is_the_one_however_long_it_has_waited() {
+    let bid = Says::Waits(Some(Side::Buy));
+    // Of 5, 3 and 9 the 5 go, 40 days later.
+    let mut rows = source(vec![
+        says(1000, bid, 500, 5),
+        says(1001, bid, 500, 8),
+        says(1002, bid, 500, 17),
+        says(1000 + 40 * 86_400_000, bid, 500, 12),
+    ]);
+    rows[0].closes = 1000 + 41 * 86_400_000;
+    let made = |guess| rebuild(1000, 10, &rows, guess).unwrap().0.digest();
+    assert_eq!(made(Guess::Drawn(3)), made(Guess::Newest));
+}
+
+#[test]
 fn one_of_a_crowd_that_came_at_once_can_be_drawn() {
     let row = |quantity| Row {
         at: 1000,
@@ -1284,6 +1299,33 @@ fn who_is_held_back_is_so_whether_an_agent_is_in_the_way_or_not() {
     // Two ticks up the hundred would still bid 1000, and so do not bid.
     game.step(&day, &[0, 0, 0, 1, 0, 0, 0, 9, 4, 1]).unwrap();
     assert_eq!(sizes(&game, Side::Buy), [(520, 1)]);
+}
+
+#[test]
+fn only_who_would_trade_with_an_agent_stops_short_of_it() {
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 505, 100),
+        rest(1, 1, Side::Sell, 520, 100),
+        gone(90_000, 0),
+    ]);
+    let rules = Rules {
+        agents: 2,
+        reacts: Some(Reacts {
+            for_ten: 150,
+            fades: 1,
+        }),
+        ..rules(3)
+    };
+    let mut game = Game::new(&day, rules, start(1000, vec![0, 0])).unwrap();
+    // One offers five at 510. The other sells one, which takes the price down
+    // a tick until that is forgotten. Then the bid at 505 is back.
+    let offers = [0, 0, 1, 5, 0];
+    game.step(&day, &[offers, [0; 5]].concat()).unwrap();
+    assert_eq!(best(&game), [505, 510]);
+    game.step(&day, &[offers, [0, 0, 40, 1, 1]].concat())
+        .unwrap();
+    assert_eq!(seen(&day, &game, 1, "sold"), 1);
+    assert_eq!(best(&game), [505, 510]);
 }
 
 #[test]

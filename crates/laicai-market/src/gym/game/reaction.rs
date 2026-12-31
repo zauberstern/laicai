@@ -335,8 +335,8 @@ impl Game {
                     // Whoever is held back is so with or without the agent.
                     let to = match meant.side {
                         _ if !self.is_price(far) => far,
-                        Side::Buy => offer.map_or(far, |offer| far.min(offer - tick)),
-                        Side::Sell => bid.map_or(far, |bid| far.max(bid + tick)),
+                        Side::Buy => offer.filter(|o| far >= *o).map_or(far, |o| o - tick),
+                        Side::Sell => bid.filter(|b| far <= *b).map_or(far, |b| b + tick),
                     };
                     if let Some(pushed) = self.pushed.as_mut().filter(|_| to != far) {
                         pushed.short = Some([bid, offer]);

@@ -69,7 +69,7 @@ pub enum Guess {
     Newest,
     /// One of exactly that size, by lot with this seed: the longer an order
     /// has waited, the less likely it is the one. If there is none, the
-    /// newest ones. About as many of an agent's orders trade as would have.
+    /// newest, and what is then still missing is looked for again. About as many of an agent's orders trade as would have.
     Drawn(u64),
 }
 
@@ -418,7 +418,7 @@ impl Rebuilt {
             let came = acts.get(order.came).map_or(now, |m| m.at);
             let age = u64::from(now.saturating_sub(came)) + 100;
             if order.quantity == less {
-                (1 << 62) / age.saturating_mul(age)
+                ((1 << 62) / age.saturating_mul(age)).max(1)
             } else {
                 0
             }
