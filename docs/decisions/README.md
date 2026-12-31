@@ -71,5 +71,9 @@ superseded by a new page, never edited into agreeing with the present.
 | [0065](0065-the-books-go-on-while-the-disk-syncs.md) | The books go on while the disk syncs, and nobody hears before it has |
 | [0066](0066-everybody-waits-a-little-for-history.md) | Everybody waits a little for history, and not one batch for all of it |
 | [0067](0067-an-instrument-has-two-threads-at-the-most.md) | An instrument has two threads at the most, because a third wins little |
+| [0071](0071-a-flush-goes-out-before-this-disk-has-it.md) | A flush goes to the other machines before this disk has it, and counts only after |
+| [0072](0072-the-freshness-map-is-hashed-once-for-each-head.md) | The freshness map is hashed once for each head |
+| [0073](0073-one-helper-shares-work-out.md) | One helper shares work out, and two ideas stay on paper |
+| [0074](0074-a-hole-in-the-last-flush-is-a-crash.md) | A hole in the last flush is a crash, and anywhere else it is damage |
 
 Numbers 0024 to 0029 were never used.

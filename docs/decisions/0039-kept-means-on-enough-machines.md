@@ -1,6 +1,8 @@
 # 0039: A record is kept once enough machines hold it, and what is enough is one function
 
-Status: accepted (2026-12-24), and built.
+Status: accepted (2026-12-24), and built. Since
+[0071](0071-a-flush-goes-out-before-this-disk-has-it.md) a flush is sent while
+the server's disk is still at it.
 
 A server answered once its records were on its own disk. `laicai follow`
 kept a standby copy, after the fact: whatever was answered since its

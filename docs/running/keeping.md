@@ -132,9 +132,9 @@ rest are enough. A server also waits for enough machines before it
 serves anyone: one started alone, with the others away, does not start.
 
 A replica keeps the two files and a note, `replica.held`, of how much
-of both it last told the server it holds. Only that much counts; what
-a broken line left beyond it is the beginning of the next flush and
-no part of the copy yet. To see what a copy holds:
+of both it last told the server it holds. Only that much counts. What
+lies beyond it is the next flush, sent while the server's own disk was still
+at work, and no part of the copy yet. To see what a copy holds:
 
 ```sh
 laicai replica --to /var/lib/laicai

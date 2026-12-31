@@ -131,15 +131,22 @@ nor a stranger's log is countersigned.
 
 **E6. A log is one history across restarts.** A restarted gateway audits
 its archive and extends it; what a crash left after the last signed head
-is dropped, and nothing before it is forgiven. One flipped bit anywhere
-in the file, its last entry included, stops the restart.
+is dropped, and nothing before it is forgiven. What was
+written for the last signed head is dropped too if whole sectors of it never
+reached the disk, because nobody was answered before all of it had. A hole
+anywhere else stops the restart, and so does one flipped bit anywhere in the file, its last entry included.
 
-<details><summary>4 tests</summary>
+<details><summary>9 tests</summary>
 
 `seal`: `a_restarted_log_carries_on_where_the_archive_ends`,
 `a_log_does_not_resume_someone_elses_archive_or_a_damaged_one`,
 `a_torn_tail_is_cut_back_to_the_last_promise`,
-`no_flipped_bit_in_an_archive_is_taken_for_a_crash`
+`no_flipped_bit_in_an_archive_is_taken_for_a_crash`,
+`any_sectors_of_the_last_flush_may_be_missing_after_a_crash`,
+`a_hole_with_more_written_after_the_head_is_no_crash`,
+`a_few_bytes_in_a_sector_of_their_own_may_be_missing_and_one_may_be_damage`,
+`a_flipped_bit_is_no_missing_sector_wherever_sectors_begin`,
+`an_answer_that_is_all_zeros_is_an_answer`
 
 </details>
 

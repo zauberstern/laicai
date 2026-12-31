@@ -488,8 +488,9 @@ that changes the format of history does read it, and stops at such damage.
 </details>
 
 **D12. With `--replicas`, nothing is answered that too few machines
-hold.** A flush is on the server's disk, then sent to the machines named;
-the answer leaves when those that hold it are enough by `--agree`: more
+hold.** A flush goes to the machines named while the server's own disk
+is at it, and counts there only once the server's disk has it. The
+answer leaves when those that hold it are enough by `--agree`: more
 than half of all, more than half of the server's own group, or all. One
 machine away is not in the way where the rest are enough. Where they are
 not, the server stops and nobody is told. A machine that comes back is
@@ -506,7 +507,7 @@ knocks at a replica takes nobody's place, and a line that broke while
 nothing was sent is mended before the next record needs it. A replica
 reached under two addresses counts once.
 
-<details><summary>20 tests</summary>
+<details><summary>22 tests</summary>
 
 `laicai`: `what_is_answered_is_on_the_other_machines_and_a_server_starts_from_any`,
 `one_machine_away_is_not_in_the_way_and_is_sent_what_it_missed`,
@@ -527,7 +528,9 @@ reached under two addresses counts once.
 `a_machine_that_takes_connections_and_says_nothing_is_not_in_the_way`,
 `a_server_whose_records_the_others_do_not_hold_serves_nobody`,
 `the_settings_are_checked_before_anything_is_served`,
-`a_replica_reached_under_two_addresses_counts_once`
+`a_replica_reached_under_two_addresses_counts_once`,
+`a_flush_goes_out_before_this_disk_has_it_and_counts_only_after`,
+`a_replica_that_is_behind_and_a_flush_too_large_wait_for_the_files`
 
 </details>
 
