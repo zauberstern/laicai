@@ -846,7 +846,9 @@ fn guessed_day(rows: Vec<Row>, guess: Guess) -> Day {
 }
 
 fn any_reacts() -> impl Strategy<Value = Option<Reacts>> {
-    prop::option::of((1u32..60, 0u32..5000).prop_map(|(each, fades)| Reacts { each, fades }))
+    prop::option::of(
+        (1u32..6000, 0u32..5000).prop_map(|(for_ten, fades)| Reacts { for_ten, fades }),
+    )
 }
 
 fn any_move() -> impl Strategy<Value = Vec<i64>> {
@@ -1013,7 +1015,10 @@ fn a_market_that_reacts_moves_by_the_root_of_what_was_bought() {
         take(7500, Side::Sell, 500, 10),
     ]);
     let reacting = |fades| Rules {
-        reacts: Some(Reacts { each: 10, fades }),
+        reacts: Some(Reacts {
+            for_ten: 1000,
+            fades,
+        }),
         ..rules(90)
     };
     let sizes = |game: &Game, side| -> Vec<_> {
@@ -1065,7 +1070,10 @@ fn an_agent_in_the_way_of_a_market_that_moves_is_met() {
     ]);
     let rules = Rules {
         agents: 2,
-        reacts: Some(Reacts { each: 1, fades: 0 }),
+        reacts: Some(Reacts {
+            for_ten: 100,
+            fades: 0,
+        }),
         ..rules(9)
     };
     let mut game = Game::new(&day, rules, start(1000, vec![0, 0])).unwrap();

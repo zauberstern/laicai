@@ -175,7 +175,7 @@ impl Rules {
             Pace::Millis(n) | Pace::Acts(n) => n,
         };
         let answers = match self.reacts {
-            Some(by) => by.each > 0,
+            Some(by) => by.for_ten > 0,
             None => true,
         };
         answers

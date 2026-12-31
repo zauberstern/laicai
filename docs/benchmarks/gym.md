@@ -198,11 +198,57 @@ held on both. These are single days of futures: how a prediction market
 cancels, which is what the agents above were trained on, is not measured,
 because its source does not say whose orders are whose.
 
+### A market that answers
+
+Buy a lot and the price goes up. In real markets it goes up by about the
+square root of what was bought, half as much again needing more than twice the
+size, and about half of the move stays. A recording cannot do that, and an
+agent trained on one learns that size is free.
+
+`laicai gym serve --impact <size>` has the recorded orders move by that rule: ten
+ticks when agents have bought the size given, one tick for a hundredth of it.
+`--impact-fades <ms>` lets the price come back halfway. Without the flag nothing
+changes.
+
+The test is that of the
+[LOB-Impact Benchmark](../design/0002-sources.md#markets-and-payments): an agent
+buys, or sells, a hundred times in a row, a tenth of what the market trades. Then it
+does nothing for ten times as long. The same stretch with nobody in it says what
+the agent did. A line is put through move and size. The exponent should be
+within 0.1 of a half, the factor between 0.5 and 1, and a factor under 0.05 counts
+as no law at all. Twenty starts in six hours of 9 November 2026:
+
+| | exponent | factor | highest, in ticks | left after 1, 2, 5 and 10 times as long |
+|---|---:|---:|---:|---|
+| S&P 500, 100 s, the recording | no law | 0.002 | 0 | |
+| reacts | 0.50 | 0.75 | 5 | all |
+| reacts and forgets | 0.46 | 0.73 | 5 | 80, 60, 60, 60% |
+| S&P 500, 300 s, the recording | no law | 0.001 | 0 | |
+| reacts | 0.51 | 0.74 | 9 | all |
+| reacts and forgets | 0.47 | 0.72 | 8 | 88, 75, 62, 62% |
+| gold, 500 s, the recording | no law | 0.002 | 0 | |
+| reacts | 0.50 | 0.75 | 9 | all |
+| reacts and forgets | 0.46 | 0.73 | 8 | 88, 75, 62, 62% |
+| gold, 1,000 s, the recording | no law | 0.000 | 0 | |
+| reacts | 0.51 | 0.74 | 13 | all |
+| reacts and forgets | 0.47 | 0.72 | 11 | 82, 73, 64, 55% |
+
+**The law is in there because we put it there.** The size to give was worked out
+from the day's volume and its high and low, for a factor of 0.75. What the test
+shows is that the law survives orders that meet, wait and cancel in the real book,
+in whole ticks, and that the plain recording has none of it. It does not show that
+this market would have moved so. How a real one answers this very agent, nobody
+can know from a recording.
+
+Whole ticks are coarse: a move of five ticks that should end at 2.5 ends at 3.
+Whoever would see an order and cancel still does not, and other prices than the
+one traded do not move.
+
 ### What this does not show
 
-- **The recording does not react.** Whoever would have cancelled on seeing
-  an agent's order does not. An agent that did well here has done well
-  against a recording.
+- **The recording does not react, unless it is asked to,** and then only by the
+  one rule above. Everything about learning on this page was measured without it.
+  An agent that did well here has done well against a recording.
 - **One kind of market.** Fifteen-minute bitcoin markets of one venue, in
   two months. Most markets of a day were left out because the source had
   holes in them of a minute or more, 15 to 40 of 45 to 100 a day remain.
@@ -212,6 +258,7 @@ because its source does not say whose orders are whose.
   reported gone.
 
 The measurements are in [`bench/gym-places.jsonl`](../bench/gym-places.jsonl),
+[`bench/gym-impact.jsonl`](../bench/gym-impact.jsonl),
 [`bench/race-gym.jsonl`](../bench/race-gym.jsonl),
 [`bench/learn-gym.jsonl`](../bench/learn-gym.jsonl) and
 [`bench/teach-gym.jsonl`](../bench/teach-gym.jsonl), and how to repeat them is

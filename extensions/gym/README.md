@@ -122,7 +122,10 @@ than ended, whoever shows the record has not shown how the rest went.
 
 The recorded orders do not react to an agent. Whoever would have cancelled
 on seeing its order does not, so what an agent earns here is not what it
-would have earned. The source's own clocks disagree a little, too: about
+would have earned. `Server(days, impact=20_000, impact_fades=60_000)` has them
+answer by [one plain rule](../../docs/benchmarks/gym.md#a-market-that-answers): the
+price moves one tick when agents have bought 200, two when 800 and ten when
+20,000. The source's own clocks disagree a little, too: about
 an eighth of what was traded meets, in a game, an order at a better price
 that the source had not yet reported gone, and 7% finds nobody at all.
 The days are fifteen-minute bitcoin markets of one

@@ -51,7 +51,10 @@ there the one is refused an order earlier than the other.
 
 **K3. The best price trades first, at one price whoever came first, and
 at the price that was waiting.** An order filled in part keeps its place.
-A buyer and a seller who agree on a price are never both left waiting.
+A buyer and a seller who agree on a price are never both left waiting. For
+any order that arrives at any book of up to two waiting orders, and any cancel
+in one of up to three, Kani proves it on the code that ships, together with every
+link between the orders (`crates/laicai-market/src/orders/proofs.rs`).
 
 <details><summary>6 tests</summary>
 
@@ -352,6 +355,27 @@ true one.
 `a_file_of_orders_that_makes_no_sense_is_refused`,
 `a_rebuilt_day_shows_the_sizes_its_source_showed` · `laicai`:
 `a_guess_is_measured_from_a_file_and_chosen_by_name`
+
+</details>
+
+**T11. A market answers agents only if it was asked to, and then all of it
+by one rule.** With `--impact` every recorded order is moved by the root of what
+the agents have bought, less what they have sold: ten ticks for the size given,
+one for a hundredth of it, and always to the nearest tick. With `--impact-fades` three quarters
+of a purchase are forgotten, half of that in each such time. Recorded orders keep
+their sequence, one whose price would be none is held back until there is one,
+and an agent's order that stands in the way is met. Nobody playing, it is
+the recording; all that T2 to T6 promise holds here too, and a record says by
+which rule it was played.
+
+<details><summary>6 tests</summary>
+
+`market`: `a_market_that_reacts_moves_by_the_root_of_what_was_bought`,
+`an_agent_in_the_way_of_a_market_that_moves_is_met`,
+`a_game_nobody_plays_in_is_the_record`,
+`whatever_agents_do_the_books_add_up_and_it_can_be_played_again`,
+`threads_change_nothing` · `laicai`:
+`a_market_that_reacts_is_played_recorded_and_checked`
 
 </details>
 

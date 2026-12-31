@@ -109,7 +109,10 @@ are text.
 `--show` says what everybody has, what waits, and what was said of limits,
 money kept back, suspended parties and closed days. `--figures` says what
 the day came to: what settled and when, how long it waited, and how much
-money it took beside the least and the most it could have. `--plan <orders>`
+money it took beside the least and the most it could have. `at_most_by_hour`
+is what could have settled by each hour with this money if payments could be
+split and limits did not count, so what lies between the two is the price of
+settling payments whole and in their sequence. `--plan <orders>`
 runs a day's payments with less money and with more and says how each goes,
 and writes no journal. It asks about money only: `till` is ignored there,
 and both halves of a trade count from when the second is due. With `--show`,

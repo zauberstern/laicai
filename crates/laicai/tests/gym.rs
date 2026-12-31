@@ -485,10 +485,10 @@ fn a_guess_is_measured_from_a_file_and_chosen_by_name() {
 fn a_market_that_reacts_is_played_recorded_and_checked() {
     let dir = scratch("reacts");
     let (day, record) = (day(&dir), dir.join("record"));
-    let flags = ["--record", text(&record), "--impact", "10"];
+    let flags = ["--record", text(&record), "--impact", "1000"];
     let flags = [&flags[..], &["--impact-fades", "5000"]].concat();
     let mut server = Server::start(&day, &flags);
-    assert_eq!(server.hello["impact"], 10);
+    assert_eq!(server.hello["impact"], 1000);
     let ask = server.column("ask0_price");
     server
         .ask(&[1, 2, 0, 0, 0, 500, 1, 0, 1, 0, 0, 500, 1, 0])

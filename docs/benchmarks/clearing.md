@@ -211,6 +211,26 @@ the least money 32% of the value (7 to 72) never settles in a house of 400,
 and 40% (2 to 83) in one of 100. With half the difference on top it is still
 13% and 15%.
 
+**How close to what could be done?** A house settles payments whole, and each
+payer's in their sequence. If it could split them it would settle more. How much
+more is a question with an exact answer: the most that can be cancelled among
+everything sent so far, given the money there is. `--plan` works it out for every
+hour, with a proof. Of the day's value, by noon:
+
+| Share of the difference | Settled, 100 parties | Could have | Settled, 400 parties | Could have |
+|---:|---:|---:|---:|---:|
+| 0% | 39.0% | 44.6% | 36.8% | 45.1% |
+| 10% | 43.0% | 45.3% | 38.1% | 45.9% |
+| 25% | 44.1% | 46.3% | 40.0% | 46.9% |
+| 50% | 44.4% | 47.7% | 42.7% | 47.7% |
+
+Each figure is the middle day of twenty. On the middle day a house of 400 with
+the least money had settled 83% (52 to 97) of what could have been, and with half
+the difference on top 93% (85 to 99). At no hour of any day did a house settle more than
+could have been. So splitting payments, which is what
+[Duffie, Singh and Wang](../design/0002-sources.md) propose, has at most that
+much to gain here while the money is short, and less the more of it there is.
+
 **How fast.** In memory, on one of four shared cores of an Intel Xeon at 2.1
 GHz, the middle day of twenty:
 

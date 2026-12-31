@@ -8,10 +8,10 @@ use super::{Game, GameError, Kind, Side, Trader, index, waiting};
 /// How the recorded orders answer what agents trade.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reacts {
-    /// How much agents buy to move the price by a tick. Four times as much
-    /// moves it two, nine times three, and what is between goes to the
-    /// nearest tick.
-    pub each: u32,
+    /// How much agents buy to move the price by ten ticks. A hundredth of it
+    /// moves the price one tick, four hundredths two, and what is between goes
+    /// to the nearest tick.
+    pub for_ten: u32,
     /// In how many milliseconds half of what is forgotten is. Three quarters
     /// of a purchase are forgotten in the end, so that half of its move
     /// stays. With zero nothing is.
@@ -90,7 +90,7 @@ impl Pushed {
         self.stays += new;
         self.fades += 3 * new;
         let push = self.stays + self.fades;
-        let halves = ((push.unsigned_abs() >> 14) / u128::from(self.by.each)).isqrt();
+        let halves = (((push.unsigned_abs() * 100) >> 14) / u128::from(self.by.for_ten)).isqrt();
         let ticks = i64::try_from(halves.div_ceil(2)).unwrap_or(i64::MAX);
         if push < 0 { -ticks } else { ticks }
     }

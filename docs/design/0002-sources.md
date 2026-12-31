@@ -159,6 +159,44 @@ as told in Tarjan & Zwick's *Optimal resizable arrays* (2022)
 - Left: its bound on wasted space. Our blocks double until they are 4,096
   rows and stay that size, which finds a row with one shift.
 
+## Markets and payments
+
+**The LOB-Impact Benchmark** (arXiv 2610.27100, 2026)
+- Took: its test. An agent buys in a hundred steps and the price is
+  followed until long after. The recorded days in `laicai gym` fail it, as the
+  paper says a replay must, and the market that reacts (`--impact`) was added
+  for that.
+- Left: its neural markets. All of its generative models fail their own test,
+  and one would bring floats and a graphics card into a game that replays to
+  the byte.
+
+**Online Queue-Position Estimation** (arXiv 2612.36065, 2026)
+- Took: that a guess of who cancelled can be marked where every order is
+  published, and that a cancel's size against what came lately is the best
+  sign there is. `laicai gym measure` marks our two guesses.
+- Left: its trained estimator, which does better there than a fixed rule.
+  We have not tried one: a fixed rule needs no training day of each venue.
+
+**An Efficient Liquidity Savings Mechanism** (Duffie, Singh & Wang, 2026), as
+told in its slides
+- Took: the question what a day could have settled at best. We answer it with
+  the netting solver there was, and its proof.
+- Left: its mechanism, which splits payments. A house here settles each whole
+  and in its sequence, as whoever sent it expects.
+
+**The Verified Limit Order Book** (arXiv 2612.29770, 2026)
+- Took: the claim worth proving, that the book does what a plain list of
+  orders would. [`orders/proofs.rs`](../../crates/laicai-market/src/orders/proofs.rs)
+  proves it with Kani of the Rust that ships, for any book of up to two or
+  three waiting orders.
+- Left: its prover, Rocq, and with it proofs for any number of orders. That
+  would be a second order book, written to be proved.
+
+**The World's Fastest Matching Engine** (arXiv 2606.01183, 2026)
+- Took: its public benchmark, in which laicai is right and
+  [last of four](../benchmarks/market.md#the-public-benchmark-where-laicai-comes-last).
+- Left: its engine, which is not published.
+
 ## The books
 
 **Balancing Coupling in Software Design** (Khononov): crate boundaries

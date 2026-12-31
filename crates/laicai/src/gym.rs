@@ -173,8 +173,8 @@ fn rules(args: &Args) -> Result<Rules, String> {
             curved: given("--fee-curved"),
         },
         reacts: match args.number("--impact")? {
-            Some(each) => Some(Reacts {
-                each,
+            Some(for_ten) => Some(Reacts {
+                for_ten,
                 fades: args.number_or("--impact-fades", 0)?,
             }),
             None => None,
@@ -210,7 +210,7 @@ fn heading(rules: &Rules, games: usize, days: &[Day]) -> Value {
     // Not there at all in a market that does not react, so that records
     // from before there was one that does are still what they were.
     if let Some(by) = rules.reacts {
-        heading["impact"] = by.each.into();
+        heading["impact"] = by.for_ten.into();
         heading["impact_fades"] = by.fades.into();
     }
     heading
@@ -240,7 +240,7 @@ fn headed(line: &Value) -> Option<(Rules, usize)> {
         },
         reacts: match line.get("impact") {
             Some(_) => Some(Reacts {
-                each: small("impact")?,
+                for_ten: small("impact")?,
                 fades: small("impact_fades")?,
             }),
             None => None,

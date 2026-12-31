@@ -208,6 +208,13 @@ def middle(values, form="{:,.0f}"):
     return f"{form.format(statistics.median(values))} ({form.format(min(values))} to {form.format(max(values))})"
 
 
+def by_noon(level):
+    """What share of a day's value had settled by noon, and what share could
+    have, by any house with these payments and this money."""
+    by = lambda hours: max((float(v) for h, v in hours.items() if h < "12"), default=0)
+    return [100 * by(level[k]) / float(level["value"]) for k in ("settled_by_hour", "at_most_by_hour")]
+
+
 def report(root):
     for size in SIZES:
         days = [planned(root, day, size) for day in drawn()]
@@ -220,6 +227,9 @@ def report(root):
             at_once = middle((100 * level["at_once"] / level["settled"] for level in levels), "{:.1f}%")
             assert not any(level["waiting"] for level in levels)
             print(f"  {levels[0]['percent']:3}: used {used} of the most, waited {waited} minutes, at once {at_once}")
+            did, could = zip(*map(by_noon, levels))
+            of_that = middle((100 * a / b for a, b in zip(did, could) if b), "{:.1f}%")
+            print(f"       by noon settled {middle(did, '{:.1f}%')}, could have {middle(could, '{:.1f}%')}, so {of_that} of what could")
         for percent in (0, 50):
             stuck = (alone(payments(root, day, size), size, 100 + percent) for day in drawn())
             print(f"  {percent:3}: made one by one, {middle(stuck, '{:.1f}%')} of the value never settles")
@@ -242,7 +252,7 @@ def save(root):
         {
             "day": day, "size": size,
             "never_settles_one_by_one": {str(level): round(alone(payments(root, day, size), size, 100 + level), 2) for level in (0, 50)},
-            "levels": [{k: level[k] for k in keep} for level in planned(root, day, size)],
+            "levels": [{k: level[k] for k in keep} | {"by_noon": dict(zip(("settled", "could"), (round(s, 2) for s in by_noon(level))))} for level in planned(root, day, size)],
         }
         for day in drawn() for size in SIZES
     ]

@@ -11,7 +11,7 @@ average. Three markets: the recording as it is, which cannot answer, and two
 that react with `--impact`, one that forgets and one that does not.
 
 What was traded, and between which prices, is read from the rows the day was
-built from. The size that moves the price a tick follows from both, so that
+built from. The size that moves the price ten ticks follows from both, so that
 the law's factor should come out as `--aim`.
 """
 
@@ -81,6 +81,7 @@ def main():
     parser.add_argument("--part", type=float, default=0.1, help="of what is traded")
     parser.add_argument("--aim", type=float, default=0.75)
     parser.add_argument("--games", type=int, default=60)
+    parser.add_argument("--steps", type=int, nargs="+", default=[1000, 3000], metavar="MS")
     asked = parser.parse_args()
     head = np.fromfile(asked.rows, "<u8", count=3, offset=20)
     rows = np.fromfile(asked.rows, ROW, offset=44)
@@ -90,16 +91,18 @@ def main():
     low, high = np.quantile(trades["price"], [0.0001, 0.9999])
     # Parkinson's estimate of the volatility, from high and low.
     sigma = (high - low) / math.sqrt(4 * math.log(2))
-    each = round(volume * (asked.tick / (asked.aim * sigma)) ** 2)
+    ten = max(1, round(volume * (10 * asked.tick / (asked.aim * sigma)) ** 2))
     with open(asked.out, "a") as out:
-        for step_ms in (1000, 3000):
+        for step_ms in asked.steps:
             child = round(volume / whole * step_ms * asked.part)
+            if child == 0:
+                parser.error("too little is traded here for a hundred steps")
             last = whole - step_ms * (CHILDREN * (1 + AFTER) + 2)
             starts = np.linspace(60_000, last, asked.games).astype(int).tolist()
             markets = {
                 "recording": {},
-                "reacts": {"impact": each},
-                "reacts and forgets": {"impact": each, "impact_fades": 100 * step_ms},
+                "reacts": {"impact": ten},
+                "reacts and forgets": {"impact": ten, "impact_fades": 100 * step_ms},
             }
             for name, flags in markets.items():
                 paths, traded = play(asked.day, flags, step_ms, starts, child)
@@ -116,7 +119,7 @@ def main():
                 peak = path[CHILDREN]
                 said = {
                     "market": name, "step_ms": step_ms, "games": len(starts), "child": child,
-                    "each": each, "filled": float(traded[:, :2].mean() / (child * CHILDREN)),
+                    "for_ten": ten, "filled": float(traded[:, :2].mean() / (child * CHILDREN)),
                     "law": found, "delta": delta, "factor": factor,
                     "between": np.quantile(again, [0.025, 0.975], axis=0).T.tolist() if len(again) else None,
                     "peak_in_ticks": float(peak * sigma / asked.tick),

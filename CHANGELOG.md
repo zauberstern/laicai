@@ -6,6 +6,21 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **The market in the gym can answer.** With `laicai gym serve --impact` the price
+  moves when an agent buys, by the square root of how much, and comes halfway
+  back. A plain recording fails the public test for that and this passes it
+  ([how](docs/benchmarks/gym.md#a-market-that-answers)).
+- **Whose order went?** `laicai gym measure` marks the gym's guess against real
+  queues. It withheld a quarter to a half of an agent's trades. `gym build
+  --cancels drawn` withholds or gives fewer wrongly; the old guess stays the default.
+- **What could have settled.** `laicai pay --plan` and `--figures` say for each
+  hour the most any house could have settled with that money, with a proof. By noon a
+  house of 400 got to between 83% and 93% of it
+  ([twenty real days](docs/benchmarks/clearing.md#a-payment-day)).
+- **The order book is proven,** for any order that meets up to two others.
+- **It was put to the public matching benchmark** and gives every answer right. On
+  speed it came [last of four](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last).
+
 ## 0.3.0, 2026-12-31
 
 A waits for B to pay. B waits for C. C waits for A. Everybody is good for the
