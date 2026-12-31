@@ -267,3 +267,9 @@ TWAP again on the tuning days, in markets where a thousand shares move the
 price by 1, 2 and 4 cents and it stays there. It has no mark to pass, because
 nobody knows which of the three is true of these markets. It is told beside the
 win whatever it says, with the first of the three at which the win is gone.
+
+**31 December, 08:12 (Berlin). Rounds three and four,** on the tuning days, dollars a
+game more than TWAP: round three +6.03 (3.76 to 8.34), round four +6.91
+(5.01 to 8.93). Three less two is +1.69 (0.10 to 3.49) and four less three
++0.88 (-0.48 to 2.26). So the last round is four, by the rule above. Neither
+the gate days nor the judged days have seen a round yet.
