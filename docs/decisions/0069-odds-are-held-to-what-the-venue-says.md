@@ -17,8 +17,8 @@ gain that rests on a guess is a wager.
 worst case that the sentences leave. That sum is worked out from the orders
 alone.
 
-**One sentence at a time.** For one, the best orders are found exactly and to
-the last unit, and "if" is followed along any chain. What only several sentences
+**One sentence at a time.** For each, the best orders are found exactly and to
+the last unit, and "if" is also followed along any chain. What only several sentences
 contradict together is not looked for, and the manual says so.
 
 ## What it costs

@@ -131,7 +131,7 @@
       "required": ["text"],
       "additionalProperties": false
     },
-    "answers": ["at", "checked", "dates_not_served", "for_another_day", "served_for", "text", "unsupported"]
+    "answers": ["and_earlier", "at", "checked", "dates_not_served", "for_another_day", "served_for", "text", "unsupported"]
   },
   {
     "name": "breakdown",

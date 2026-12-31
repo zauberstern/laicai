@@ -184,14 +184,15 @@ pub fn check(held: &[Held], cut: u64, rule: Rule, kept: &[u64]) -> Result<(), Fa
     if kept.len() != held.len() {
         return Err(Fault::Shape);
     }
+    if kept.iter().map(|k| u128::from(*k)).sum::<u128>() != u128::from(left) {
+        return Err(Fault::Sum);
+    }
     // The last unit that was given out, and the first that was not.
     let (mut last, mut first): (Option<Turn>, Option<Turn>) = (None, None);
-    let mut sum = 0_u128;
     for (at, (room, kept)) in rooms.iter().zip(kept).enumerate() {
         if !(room.least..=room.most).contains(kept) {
             return Err(Fault::Bounds(at));
         }
-        sum += u128::from(*kept);
         let weight = room.weight;
         if *kept > room.least {
             let units = *kept;
@@ -202,9 +203,6 @@ pub fn check(held: &[Held], cut: u64, rule: Rule, kept: &[u64]) -> Result<(), Fa
             let turn = Turn { units, weight, at };
             first = Some(first.map_or(turn, |f| f.min(turn)));
         }
-    }
-    if sum != u128::from(left) {
-        return Err(Fault::Sum);
     }
     match (last, first) {
         (Some(last), Some(first)) if last > first => Err(Fault::Order(last.at, first.at)),

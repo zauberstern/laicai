@@ -697,6 +697,8 @@ fn a_sum_is_lent_where_it_cancels_the_most() {
     let lines = net(&dir, &["--cash-helps", "--lend", "99999"]);
     assert_eq!(lines[5]["cash_used"], "4400.00");
     assert_eq!(lines[5]["cancelled_with_it"], "24550.50");
+    let more = net(&dir, &["--cash-helps", "--lend", "90000000000000000"]);
+    assert_eq!(more, lines);
     let why = refused(&dir, &["--cash-helps", "--lend", "0"]);
     assert!(why.contains("nothing to lend"), "{why}");
     assert!(journal(&dir) == before);

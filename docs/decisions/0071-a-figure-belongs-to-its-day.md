@@ -17,6 +17,11 @@ under `for_another_day`, with the days it was.
 **It is pointed out, not refused.** "On the fifteenth we wrote that the value was
 2,100" is right, and only a reader can tell.
 
+**Two dates with no figure between them are a period.** `From the tenth to the
+twentieth it returned 4 %` holds the return to both ends, and `4 % by the tenth
+and 5 % by the twentieth` each to its own. A payment may be named with a period it
+fell in, and what the client is worth now with an old date if the sentence says "now".
+
 **Only days.** "In June" and "last quarter" say too little to hold a figure to.
 
 ## What was not taken
@@ -27,5 +32,6 @@ something to sign. So a wrong definition ("net" for "gross") still passes.
 ## What it costs
 
 A sentence has to be told from the next, in German and in English, where a full stop
-also ends a day's number. The [campaign](../design/0007-the-campaign.md) found
+also ends a day's number. "On the tenth and the twentieth it returned 4 % and 5 %" is
+read as one period, and marked though it is right. The [campaign](../design/0007-the-campaign.md) found
 that wrong on its first evening.

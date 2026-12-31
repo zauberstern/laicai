@@ -1116,9 +1116,9 @@ fn a_figure_beside_a_date_is_held_to_that_date() {
     let served = [of(410, 20_260_531), of(420, 20_260_630), of(430, 0)];
     let facts = served.map(|(fact, _)| fact);
     let marked = |text: &str| -> Vec<String> {
-        let fits = |fact: &Fact, days: &[u32]| {
+        let fits = |fact: &Fact, said: &claims::Days| {
             let day = served.iter().find(|(f, _)| f == fact).unwrap().1;
-            day == 0 || days.contains(&day)
+            day == 0 || said.days.contains(&day)
         };
         let found = claims::out_of_place(text, &facts, &["Fund 410"], fits);
         found
@@ -1152,6 +1152,13 @@ fn a_figure_beside_a_date_is_held_to_that_date() {
             &["410.00"],
         ),
         ("🌱 On 2026-06-30: 410! 🌱", &["410"]),
+        // Nor do these.
+        ("On 2026-06-30 Dr. Weber had 410.", &["410"]),
+        ("Am 30.06.2026, z. B. Mittags, waren es 410.", &["410"]),
+        // The first of two dates may leave its year to the second.
+        ("Vom 31.05. bis 30.06.2026: 410 und 420.", &[]),
+        ("May 31 to June 30, 2026: 410, then 420.", &[]),
+        ("June 30, 2500 shares: 410.", &[]),
     ] {
         assert_eq!(marked(text), wrong, "{text}");
     }
@@ -1169,7 +1176,12 @@ fn a_month_in_words_makes_a_date_and_no_figure() {
         ("29 FEB 2028", 20_280_229),
         ("5. Jänner 2026", 20_260_105),
         ("2026-06-30", 20_260_630),
+        ("5.1.2026", 20_260_105),
+        ("15.1.2026", 20_260_115),
+        ("5.11.2026", 20_261_105),
+        ("the 30th of June 2026", 20_260_630),
     ] {
+        let text = text.trim_start_matches("the ");
         let said = format!("Am {text}, bestätigt.");
         assert_eq!(
             claims::letter_dates(&said),
@@ -1190,9 +1202,35 @@ fn a_month_in_words_makes_a_date_and_no_figure() {
         "Junior 30 2026",
         "June 3\n0 2026",
         "30June 2026",
+        "June 30, 2500 shares",
+        "05/06/2026",
+        "1.5.1.2026",
+        "June 30 to 2026",
     ] {
         assert_eq!(claims::letter_dates(no), [], "{no}");
     }
+    // A day that leaves its year to the date it leads to.
+    for (text, first) in [
+        ("31.05. bis 30.06.2026", 20_260_531),
+        ("31. Mai und 30. Juni 2026", 20_260_531),
+        ("31. Mai bis zum 30. Juni 2026", 20_260_531),
+        ("May 31 to June 30, 2026", 20_260_531),
+        ("May 31st–June 30, 2026", 20_260_531),
+        ("31 December to 30 June 2026", 20_251_231),
+    ] {
+        let days: Vec<u32> = claims::letter_dates(text).iter().map(|d| d.1).collect();
+        assert_eq!(days, [first, 20_260_630], "{text}");
+        assert_eq!(claims::check_draft(text, &[], &[]), [], "{text}");
+    }
+    for no in [
+        "it rose 31.05 to 30.06.2026",
+        "31.05. On 30.06.2026",
+        "31.13. bis 30.06.2026",
+    ] {
+        assert_eq!(claims::letter_dates(no).len(), 1, "{no}");
+    }
+    let found = claims::check_draft("by June 30, 2500 shares", &[], &[]);
+    assert_eq!(found.len(), 2);
     // The money beside a date is still money.
     let found = claims::check_draft("On June 30, 2026 EUR 5 and 30 more", &[], &[]);
     assert_eq!(found.len(), 2);

@@ -129,7 +129,7 @@ price goes, the second is gentler and safe only up to there.
 To judge what a venue did, give its cuts as `{"account":"ann","cut":"600"}`, one
 to a line, with `--check cuts.jsonl`. The answer sets both side by side, says
 whether the venue's cuts are the rule's, and if not names one account that
-keeps too much and one that should have come before it. An account worth nothing
+keeps too much and one that keeps too little. An account worth nothing
 cannot be cut and is refused; close it instead.
 
 ## Prices of bets that contradict each other
@@ -167,5 +167,6 @@ millionths of what is paid or received. Each answer names the lines of
 what they gain at the least. Where a bet can be both YES and NO in books of their
 own, name them as two bets and say `exactly_one`. To sell a bet you do not have,
 most venues let you buy a whole set first; whether yours does is for you to know.
+A statement gets an answer of its own, and a chain of "if" another if it gains more.
 Several answers may want the same waiting orders, and by the time you have read
 them somebody else may have been there.

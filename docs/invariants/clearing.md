@@ -181,7 +181,7 @@ do, the answer says that more may. It moves nothing in the book.
 
 **C12. No other way to lend a sum to a circle cancels more, and the first cent
 goes exactly as far as it is said to.** What is lent is all used. Asking moves
-nothing and writes nothing.
+no money. Like every other `net`, it gives parties that are new their accounts in the journal.
 
 <details><summary>5 tests</summary>
 

@@ -117,19 +117,23 @@ and the shares over them included.
 
 **E4c. A figure beside a date is held to that date.** If a sentence of a draft
 names a day, and its figure was served only for others, the draft is told which
-ones. What the client is worth now counts as another day once the day itself was
-asked for. A return belongs to its whole period, and a figure worked out from
-others to the time they share. It is pointed out and not refused, because the
+ones, the last five if there are more. What the client is worth now counts as another
+day once the day itself was asked for, unless the sentence says "now", "today",
+"heute" or the like. A return belongs to its whole period, a payment to its day and any
+period around it, and a figure worked out from others to the time they share. It is pointed out and not refused, because the
 date in a sentence may be about something else. Figures that belong to no day,
 such as limits and shares of an issuer, are left alone, and so is a sentence
 that says only `in June` or `last quarter`. In a letter a date may have its month
-in words, in German or English.
+in words, in German or English, and leave its year to the date it leads to, `31.05. bis
+30.06.2026`. `05/06/2026` is read as no date, since it is one day in London and
+another in New York.
 
-<details><summary>4 tests</summary>
+<details><summary>5 tests</summary>
 
 `seal`: `a_figure_beside_a_date_is_held_to_that_date`,
 `a_month_in_words_makes_a_date_and_no_figure` · `sim`:
 `a_figure_is_held_to_the_day_it_was_served_for`,
+`a_figure_served_for_many_days_names_the_last_few`,
 `a_return_is_held_to_its_period_and_a_sum_to_the_days_of_its_parts`
 
 </details>

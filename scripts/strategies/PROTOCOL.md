@@ -18,7 +18,7 @@ market it was in gave anyway?
 |---|---|---|
 | `takashi-doyle/binance-futures-daily-every-coin` | Binance's USDT perpetuals by the day, November 2020 to 26 December 2026, 680 contracts of which 168 have ended; funding paid | `c2ceac7e` |
 | `linxy/USDT-M_Perpetual_Futures` | Bitcoin by the hour; the spot index of Bitcoin and Ether by the day | `8b26060e` |
-| `defeatbeta/yahoo-finance-data` | American shares and funds by the day to 28 December 2026, dividends, dates of earnings since 2023, Treasury bills | `08b1f8e4` |
+| `defeatbeta/yahoo-finance-data` | American shares and funds by the day to 28 December 2026, dividends, dates of earnings since 2023, Treasury bills | `08b1f8e4`, since gone from the server; `7384fb04` gives the same figures |
 | `ironflow/hyperliquid-outcomes` | every fill on Hyperliquid's outcome contracts, August and September 2026; not for commercial use | `eb98f9e6` |
 
 `fetch.sh` names them in full. Only sums and daily results of rules are kept

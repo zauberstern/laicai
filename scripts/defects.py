@@ -193,18 +193,24 @@ def describe(sites, defect):
 
 
 def survey(files):
+    here = {str(pathlib.Path(f).resolve().relative_to(ROOT)) for f in files}
+    if lost := sorted(f for f in here if not (ROOT / f).is_file()):
+        raise SystemExit("no such file: " + ", ".join(lost))
     WORK.mkdir(parents=True, exist_ok=True)
     copy_tree()
     code = sources(TREE)
     sites = plant()
+    if lost := sorted(here - {site["file"] for site in sites}):
+        raise SystemExit("no defect fits into " + ", ".join(lost))
     programs = build()
+    # What is built now, for whoever switches a defect on without this script.
+    (WORK / "sites.json").write_text(json.dumps({"code": code, "sites": sites}))
     print(f"{2 * len(sites)} defects at {len(sites)} places, {len(programs)} test programs", flush=True)
     with concurrent.futures.ThreadPoolExecutor(CORES) as pool:
         known = dict(zip(programs, pool.map(notes_of, programs, programs.values())))
         broken = [name for name, k in known.items() if not k["passed"]]
         if broken:
             raise SystemExit("fails before any defect is in: " + ", ".join(broken))
-        here = {str(pathlib.Path(f).resolve().relative_to(ROOT)) for f in files}
         defects = [d for d in range(2 * len(sites)) if not here or sites[d // 2]["file"] in here]
         reached = set().union(*(k["reach"] for k in known.values()))
     caught = catches(defects, known)

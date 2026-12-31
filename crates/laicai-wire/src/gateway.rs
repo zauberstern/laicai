@@ -520,14 +520,20 @@ impl Gateway {
             .map(|(span, _)| json!({ "text": &text[span.clone()], "at": span.start }))
             .collect();
         // Nor is a figure beside another day than its own always wrong.
-        let elsewhere = claims::out_of_place(text, &facts, &names, |fact, dates| {
-            served.fits(*fact, dates)
-        });
+        let elsewhere =
+            claims::out_of_place(text, &facts, &names, |fact, said| served.fits(*fact, said));
         let elsewhere: Vec<Value> = elsewhere
             .into_iter()
             .map(|(span, fact)| {
-                let whens: Vec<String> = served.whens(fact).map(|when| when.to_string()).collect();
-                json!({ "text": &text[span.clone()], "at": span.start, "served_for": whens })
+                let mut whens: Vec<String> = served.whens(fact).map(|w| w.to_string()).collect();
+                let more = whens.len().saturating_sub(MAX_SERVED_FOR);
+                let whens = whens.split_off(more);
+                let mut one =
+                    json!({ "text": &text[span.clone()], "at": span.start, "served_for": whens });
+                if more > 0 {
+                    one["and_earlier"] = more.into();
+                }
+                one
             })
             .collect();
         Ok(json!({
@@ -546,6 +552,10 @@ const MAX_QUESTION: usize = 2_000;
 
 /// How many proposals may wait for review at once. Each one holds money.
 pub const MAX_OPEN: usize = 64;
+
+/// How many of the times a figure was served for `verify_claims` names. A sum
+/// that never changes was served for every day there is.
+const MAX_SERVED_FOR: usize = 5;
 
 /// The longest draft `verify_claims` reads in one call, as its schema says.
 const MAX_CLAIM_TEXT: usize = 20_000;

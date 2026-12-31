@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use laicai_seal::claims::Fact;
+use laicai_seal::claims::{Days, Fact};
 
 use super::say::date;
 
@@ -19,6 +19,8 @@ pub(super) enum When {
     Now,
     /// The close of a day.
     Day(u32),
+    /// Some time on a day, when money or units moved.
+    Moved(u32),
     /// A period between two days.
     Between(u32, u32),
 }
@@ -27,7 +29,7 @@ impl std::fmt::Display for When {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             When::Now => f.write_str("now"),
-            When::Day(day) => f.write_str(&date(*day)),
+            When::Day(day) | When::Moved(day) => f.write_str(&date(*day)),
             When::Between(from, to) => write!(f, "{} to {}", date(*from), date(*to)),
         }
     }
@@ -99,7 +101,10 @@ impl Served {
                     self.dated(when, [fact]);
                 }
             }
-            [Some(When::Day(a)), Some(When::Day(b))] if alone => {
+            [
+                Some(When::Day(a) | When::Moved(a)),
+                Some(When::Day(b) | When::Moved(b)),
+            ] if alone => {
                 self.dated(When::Between(*a.min(b), *a.max(b)), [fact]);
             }
             _ => self.insert(fact),
@@ -121,17 +126,29 @@ impl Served {
         self.facts.get(&fact).into_iter().flatten().copied()
     }
 
-    /// Whether `fact` may stand in one sentence with `dates`.
-    pub(super) fn fits(&self, fact: Fact, dates: &[u32]) -> bool {
-        let has = |day: &u32| dates.contains(day);
+    /// Whether `fact` may stand in a sentence that says this of time.
+    pub(super) fn fits(&self, fact: Fact, said: &Days) -> bool {
+        let has = |day: &u32| said.days.contains(day);
+        let ends = |day: &u32| {
+            said.periods
+                .iter()
+                .any(|(from, to)| day == from || day == to)
+        };
+        let mut periods = said.periods.iter();
         let mut whens = self.whens(fact).peekable();
         whens.peek().is_none()
             || whens.any(|when| match when {
                 // Whoever never asked for the day may mean today by it.
-                When::Now => !dates.iter().any(|day| self.valued.contains(day)),
+                When::Now => said.now || !said.days.iter().any(|day| self.valued.contains(day)),
                 When::Day(day) => has(&day),
-                When::Between(from, to) if dates.len() > 1 => has(&from) && has(&to),
-                When::Between(from, to) => has(&from) || has(&to),
+                // A payment may be named with the period it fell in.
+                When::Moved(day) => {
+                    has(&day) || periods.any(|(from, to)| (from..=to).contains(&&day))
+                }
+                // `By the twentieth it had returned 4 %` leaves out the start.
+                When::Between(from, to) => {
+                    has(&from) && has(&to) || [from, to].iter().any(|day| has(day) && !ends(day))
+                }
             })
     }
 }

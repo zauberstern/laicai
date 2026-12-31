@@ -16,7 +16,7 @@
 //! Identifiers and years are skipped, unless a currency stands beside them.
 //! Dates are found by [`dates`].
 
-use core::ops::Range;
+use core::ops::{Range, RangeInclusive};
 
 use laicai_core::money::div_round;
 use laicai_core::{Currency, Money, Ppb, Rounding, Units};
@@ -203,20 +203,72 @@ pub fn check_draft(text: &str, facts: &[Fact], names: &[&str]) -> Vec<Finding> {
     .collect()
 }
 
-/// The figures in a draft that a fact backs, but none that `fits` the dates in
-/// the same sentence, each with a fact it would be. Dates are `yyyymmdd`; a
-/// sentence without one is passed over, and so is a figure nothing backs.
+/// What a sentence says of time. Dates are `yyyymmdd`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Days {
+    /// The dates in it, each once, in sequence.
+    pub days: Vec<u32>,
+    /// Two dates with no figure between them, the earlier first: `from the
+    /// tenth to the twentieth it returned 4 %`, but not `on the tenth it was 4 %
+    /// and on the twentieth 5 %`.
+    pub periods: Vec<(u32, u32)>,
+    /// Whether it speaks of today without a date.
+    pub now: bool,
+}
+
+impl Days {
+    fn of(said: &str, names: &[&str]) -> Days {
+        const NOW: [&str; 11] = [
+            "now",
+            "today",
+            "current",
+            "currently",
+            "present",
+            "heute",
+            "jetzt",
+            "aktuell",
+            "derzeit",
+            "inzwischen",
+            "mittlerweile",
+        ];
+        let dates = letter_dates(said);
+        let mut all = Days {
+            days: dates.iter().map(|(_, day)| *day).collect(),
+            ..Days::default()
+        };
+        if all.days.is_empty() {
+            return all;
+        }
+        all.days.sort_unstable();
+        all.days.dedup();
+        for two in dates.windows(2) {
+            if let [(one, from), (other, to)] = two
+                && from != to
+                && check_draft(&said[one.end..other.start], &[], names).is_empty()
+            {
+                all.periods.push((*from.min(to), *from.max(to)));
+            }
+        }
+        let mut words = said.split(|c: char| !c.is_alphanumeric());
+        all.now = words.any(|word| NOW.contains(&word.to_lowercase().as_str()));
+        all
+    }
+}
+
+/// The figures in a draft that a fact backs, but none that `fits` what the same
+/// sentence says of time, each with a fact it would be. A sentence without a
+/// date is passed over, and so is a figure nothing backs.
 pub fn out_of_place(
     text: &str,
     facts: &[Fact],
     names: &[&str],
-    fits: impl Fn(&Fact, &[u32]) -> bool,
+    fits: impl Fn(&Fact, &Days) -> bool,
 ) -> Vec<(Range<usize>, Fact)> {
     let mut out = Vec::new();
     for sentence in sentences(text) {
         let said = &text[sentence.clone()];
-        let days: Vec<u32> = letter_dates(said).into_iter().map(|(_, day)| day).collect();
-        if days.is_empty() {
+        let days = Days::of(said, names);
+        if days.days.is_empty() {
             continue;
         }
         let fitting: Vec<Fact> = facts.iter().filter(|f| fits(f, &days)).copied().collect();
@@ -239,8 +291,7 @@ pub fn out_of_place(
 
 /// Where the sentences of `text` are, roughly: up to a line's end, or a stop
 /// with a space and a capital after it. `Mio.` and its like stop nothing, nor
-/// does a day before its month. Two sentences taken for one make a figure fit
-/// more dates and not fewer.
+/// does one letter, as in `z. B.`, or a day before its month.
 fn sentences(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut start = 0;
@@ -254,7 +305,7 @@ fn sentences(text: &str) -> Vec<Range<usize>> {
                     .next();
                 next.len() < rest.len()
                     && next.starts_with(|c: char| c.is_uppercase())
-                    && !word.is_some_and(|w| SHORT.contains(&w))
+                    && !word.is_some_and(is_short)
                     && !starts_with_a_month(next)
             };
         if ends {
@@ -267,9 +318,16 @@ fn sentences(text: &str) -> Vec<Range<usize>> {
 }
 
 /// Words that end in a stop and no sentence.
-const SHORT: [&str; 9] = [
-    "Mio", "Mrd", "Tsd", "Mill", "ca", "approx", "Nr", "No", "bzw",
+const SHORT: [&str; 21] = [
+    "Mio", "Mrd", "Tsd", "Mill", "ca", "approx", "Nr", "No", "bzw", "Dr", "Prof", "Mr", "Mrs",
+    "Ms", "Hr", "Fr", "Co", "Inc", "Ltd", "St", "inkl",
 ];
+
+fn is_short(word: &str) -> bool {
+    let mut letters = word.chars();
+    let one = letters.next().is_some_and(char::is_alphabetic) && letters.next().is_none();
+    one || SHORT.contains(&word)
+}
 
 /// `Juni` after `am 30.`, where the stop belongs to the day.
 fn starts_with_a_month(text: &str) -> bool {
@@ -799,11 +857,26 @@ pub fn dates(text: &str) -> Vec<(Range<usize>, u32)> {
     out
 }
 
-/// Every calendar date in the draft of a letter: what [`dates`] finds, and
-/// dates with the month in words, `30. Juni 2026` or `June 30, 2026`.
+/// Every calendar date in the draft of a letter: what [`dates`] finds, `5.1.2026`,
+/// dates with the month in words, `30. Juni 2026` or `June 30, 2026`, and a day
+/// that leaves its year to the date it leads to, `31.05. bis 30.06.2026`.
+/// `05/06/2026` is left out: it is one day in London and another in New York.
 pub fn letter_dates(text: &str) -> Vec<(Range<usize>, u32)> {
     let mut out = dates(text);
     let mut words: Vec<(usize, &str)> = Vec::new();
+    // `5.1.2026`, one digit or two.
+    for (at, _) in text.match_indices(|c: char| c.is_ascii_digit()) {
+        for widths in [[1, 1, 4], [1, 2, 4], [2, 1, 4]] {
+            let date = date_at(text.as_bytes(), at, widths, b'.');
+            let goes_on_from = |s: &str| s.ends_with(|c: char| c.is_ascii_digit() || c == '.');
+            if let Some((end, date)) = date
+                && years().contains(&(date / 10_000))
+                && !goes_on_from(&text[..at])
+            {
+                out.push((at..end, date));
+            }
+        }
+    }
     for (at, _) in text.match_indices(|c: char| c.is_alphanumeric()) {
         let begins = !text[..at].ends_with(char::is_alphanumeric);
         if begins {
@@ -812,6 +885,8 @@ pub fn letter_dates(text: &str) -> Vec<(Range<usize>, u32)> {
             words.push((at, &rest[..end.unwrap_or(rest.len())]));
         }
     }
+    // `the 30th of June`
+    words.retain(|(_, word)| *word != "of");
     let between = |a: &(usize, &str), b: &(usize, &str), stops: &[&str]| {
         let gap = text[a.0 + a.1.len()..b.0].trim_end_matches(SPACES);
         gap.len() < b.0 - a.0 - a.1.len() && stops.contains(&gap)
@@ -820,8 +895,11 @@ pub fn letter_dates(text: &str) -> Vec<(Range<usize>, u32)> {
         let [first, second, last] = three else {
             continue;
         };
+        // `June 30, 2500 shares` has no year in it.
         let year = (last.1.len() == 4).then(|| number(last.1)).flatten();
-        let found = if between(first, second, &["", "."]) && between(second, last, &["", ".", ","])
+        let year = year.filter(|year| years().contains(year));
+        let found = if between(first, second, &["", ".", " of"])
+            && between(second, last, &["", ".", ","])
         {
             match (month(first.1), month(second.1)) {
                 (Some(month), None) => day_of(second.1).map(|day| (month, day)),
@@ -838,8 +916,71 @@ pub fn letter_dates(text: &str) -> Vec<(Range<usize>, u32)> {
             out.push((span, year * 10_000 + month * 100 + day));
         }
     }
+    let mut led_to = 0;
+    while let Some((span, date)) = out.get(led_to) {
+        if let Some((start, month, day)) = leads_to(&text[..span.start]) {
+            // `31 December to 30 June 2026` begins the year before.
+            let after = month * 100 + day > date % 10_000;
+            let year = date / 10_000 - u32::from(after);
+            let end = text[..span.start].trim_end_matches(SPACES).len();
+            if exists(year, month, day) {
+                out.push((start..end, year * 10_000 + month * 100 + day));
+            }
+        }
+        led_to += 1;
+    }
     out.sort_by_key(|(span, _)| span.start);
     out
+}
+
+/// A day without a year at the end of `text`, with a word after it that leads
+/// to another date: where it starts, its month and its day.
+fn leads_to(text: &str) -> Option<(usize, u32, u32)> {
+    const LEADS: [&str; 15] = [
+        "bis zum", "bis", "und dem", "und am", "und", "to the", "to", "until", "through", "and on",
+        "and", "–", "-", ",", "&",
+    ];
+    let text = text.trim_end_matches(SPACES);
+    let before = LEADS.iter().find_map(|lead| text.strip_suffix(lead))?;
+    let day = before.trim_end_matches(SPACES);
+    let start_of = |s: &str| {
+        let cut = s.trim_end_matches(char::is_alphanumeric);
+        (cut.len() < s.len()).then_some(cut.len())
+    };
+    if let Some(numbers) = day.strip_suffix('.') {
+        // `31.05.`
+        let month = start_of(numbers)?;
+        if let Some(first) = numbers[..month].strip_suffix('.')
+            && let Some(start) = start_of(first)
+            && let (Some(d), Some(m)) = (day_of(&first[start..]), number(&numbers[month..]))
+            && numbers.len() - month < 3
+            && !text[..start].ends_with(['.', ','])
+        {
+            return Some((start, m, d));
+        }
+    }
+    if before.len() == day.len() && !text.ends_with([',', '–', '-']) {
+        return None;
+    }
+    let second = start_of(day)?;
+    let gap = day[..second].trim_end_matches(SPACES);
+    let first_end = gap
+        .strip_suffix(" of")
+        .or(gap.strip_suffix('.'))
+        .unwrap_or(gap);
+    let first = start_of(first_end)?;
+    let (one, other) = (&first_end[first..], &day[second..]);
+    let (m, d) = match (month(one), month(other)) {
+        (Some(m), None) => (m, day_of(other)?),
+        (None, Some(m)) => (m, day_of(one)?),
+        _ => return None,
+    };
+    Some((first, m, d))
+}
+
+/// The years a letter may speak of.
+fn years() -> RangeInclusive<u32> {
+    1900..=2100
 }
 
 fn number(word: &str) -> Option<u32> {
@@ -1050,7 +1191,5 @@ fn is_year(body: &str, scale: i32, has_unit: bool) -> bool {
     !has_unit
         && scale == 0
         && body.len() == 4
-        && body
-            .parse::<u32>()
-            .is_ok_and(|y| (1900..=2100).contains(&y))
+        && body.parse::<u32>().is_ok_and(|y| years().contains(&y))
 }

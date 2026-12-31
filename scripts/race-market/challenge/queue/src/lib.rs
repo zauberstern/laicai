@@ -1,5 +1,5 @@
 //! A queue for the answers of the public matching benchmark, in place of the
-//! one its program brings. `run.py queue` puts it under any engine, so that
+//! one its program brings. `run.py --queue` puts it under any engine, so that
 //! engines can be raced over the same one.
 //!
 //! One thread puts answers in and one takes them out. Each answer fills a cache

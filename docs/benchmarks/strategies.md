@@ -455,9 +455,9 @@ pictures, 3.5 million books, and 660 things the venue itself says of its bets.
 |---|---:|---:|---:|---:|---:|---:|
 | At most one outcome of a match or tournament wins | 97 | 532 times | 10,999 | $0.04 | $165 | $375 |
 | One of the ranges of a price is hit | 44 | 4 | 45 | $0.43 | $4 | $5 |
-| Above the higher mark means above the lower | 519 | 28 | 259 | $0.81 | $375 | $615 |
-| **All of them, without a fee** | 660 | **564** | 11,303 | | | **$995** |
-| With 0.2% on every order | | 181 | 2,484 | | | $914 |
+| Above the higher mark means above the lower | 519 | 28 | 280 | $0.81 | $375 | $615 |
+| **All of them, without a fee** | 660 | **564** | 11,324 | | | **$995** |
+| With 0.2% on every order | | 181 | 2,505 | | | $914 |
 
 **There is hardly anything in it.** A thousand dollars in two months, over half of it in
 two moments, and most of the rest is cents. Of the 564, 185 are in one picture

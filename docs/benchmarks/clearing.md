@@ -191,7 +191,7 @@ what loops cancel without any; the middle day, with the lowest and highest:
 
 No other way to lend the sum cancels more: small cases are tried in every way
 there is, and the answer is a clearing itself, with the lender as one more
-party. On the days it took one to four seconds beside other work.
+party. On the days it took between a third of a second and four, beside other work.
 
 These payments were never debts, so nobody would have been let off anything,
 and nothing here says whether the lender gets their money back. Whoever is owed the last

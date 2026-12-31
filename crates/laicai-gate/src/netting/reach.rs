@@ -76,7 +76,11 @@ pub fn lend(parties: u32, debts: &[Debt], cash: u64) -> Result<Vec<u64>, Unfit> 
         *sum = sum.checked_add(debt.amount).ok_or(Unfit::TooMuch)?;
         all.push(*debt);
     }
-    // Nobody has a use for more than they owe.
+    // Nobody has a use for more than they owe, nor all of them together.
+    let owed = owing
+        .iter()
+        .fold(0_u64, |all, owed| all.saturating_add(*owed));
+    let cash = cash.min(owed.max(1));
     let lender = parties;
     all.extend(
         (0..)

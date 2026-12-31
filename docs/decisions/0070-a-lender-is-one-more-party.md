@@ -16,7 +16,7 @@ nothing better can be done, and the same checker.
 way along which debts are still open, so every party's figure comes from one pass and
 needs no clearing of its own.
 
-**Asking moves nothing.** `--cash-helps` writes no journal entry. Whoever then
+**Asking moves nothing.** `--cash-helps` books no payment and proposes none. Whoever then
 brings the money says so with `--cash`, and a person approves it as ever.
 
 ## What was not taken

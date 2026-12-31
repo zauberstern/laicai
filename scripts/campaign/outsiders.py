@@ -114,8 +114,8 @@ def odds(laicai, room, seed):
     said = lines([laicai, "odds", "--says", room / "says", "--book", room / "book", "--fee", fee])
     found = [row for row in said if "orders" in row]
 
-    def most(those):
-        """The largest gain in the worst end, with any orders on `those`."""
+    def most(those, says=says):
+        """The largest gain in the worst end that `says` leaves, with any orders on `those`."""
         moves, top = [], []
         for name in those:
             for p, n in book[name]["asks"]:
@@ -139,6 +139,11 @@ def odds(laicai, room, seed):
         assert float(row["gain"]) <= limit + 1e-4, (row, limit)
         if "if" not in says[0]:
             assert float(row["gain"]) >= most(names) - 1e-3, (row, most(names))
+    # Every "if" that the prices contradict is there by itself, for all it is worth.
+    for at, one in enumerate(says, 1):
+        if "if" in one:
+            shown = [float(row["gain"]) for row in found if row["says"] == [at]]
+            assert abs(sum(shown) - most([one["if"], one["then"]], [one])) < 1e-3, (one, shown)
     if not found:
         assert most(names) < 1e-3, (says, book, fee, most(names))
 
@@ -160,12 +165,35 @@ def deleverage(laicai, room, seed):
     level = -best([0] * n + [-1], A_ub=np.column_stack([np.diag(price / worth), -everybody]), b_ub=np.zeros(n), bounds=[*tops, (0, None)], **keep)
     rows = lines(asks)
     end, rows = rows[-1], rows[:-1]
-    left = np.array([float(row["left"]) for row in rows])
-    assert abs(left.sum() + cut - units.sum()) < 1e-4
+
+    def kept(rows):
+        """What each keeps, if the rows are about everybody and add up."""
+        assert [row["account"] for row in rows] == [str(n) for n in range(len(units))], rows
+        left, off = (np.array([float(row[what]) for row in rows]) for what in ("left", "cut"))
+        assert (left >= 0).all() and (off >= 0).all() and abs(left + off - units).max() < 1e-6, rows
+        assert abs(off.sum() - cut) < 1e-4, rows
+        return left
+
+    left = kept(rows)
     assert abs((left * price / worth).max() - level) < 1e-3 + level * 1e-6, (end, level)
+    assert abs(float(end["highest_leverage_after"]) - level) < 0.0101 + level * 1e-6, (end, level)
     # What nobody could pay: each keeps x, loses `against` on each unit.
     lose = np.column_stack([np.diag(against * everybody), -np.eye(n)])
     unpaid = -best([0] * n + [-1] * n, A_ub=lose, b_ub=worth, A_eq=[[*everybody, *([0] * n)]], b_eq=keep["b_eq"], bounds=tops + [(0, None)] * n)
-    for how in (end, lines([*asks, "--even"])[-1]):
+    slack = 1 + n * against * 1e-6 + unpaid * 1e-6
+    *evenly, even = lines([*asks, "--even"])
+    evenly = kept(evenly)
+    for how, what in ((end, left), (even, evenly)):
         told = money(how["unpaid_if_it_goes_against"].split()[0])
-        assert abs(told - unpaid) <= 1 + n * against * 1e-6 + unpaid * 1e-6, (how, unpaid)
+        assert abs(told - unpaid) <= slack, (how, unpaid)
+        assert abs(np.maximum(what * against - worth, 0).sum() - unpaid) <= slack, (how, unpaid)
+    # Of the ways that leave no more unpaid, the one whose largest cut is smallest.
+    most = np.column_stack([-np.eye(n), np.zeros((n, n)), -units])
+    room_for = np.array([[0] * n + [1] * n + [0]])
+    least = -best(
+        [0] * 2 * n + [-1],
+        A_ub=np.vstack([most, np.column_stack([lose, np.zeros(n)]), room_for]),
+        b_ub=[*-units, *worth, unpaid + 1e-6 * (1 + unpaid)],
+        A_eq=[[*everybody, *([0] * (n + 1))]], b_eq=keep["b_eq"], bounds=tops + [(0, None)] * (n + 1),
+    )
+    assert abs(((units - evenly) / units).max() - least) < 1e-4, (even, least)

@@ -2,7 +2,7 @@
 
 The telling below is a list of orders and a table of purses, written from
 docs/invariants/markets.md and docs/running/markets.md and not from the code.
-A random day of orders goes to the binary in handfuls. At random moments the
+A random day of orders, drawn before any is sent, goes to the binary in handfuls. At random moments the
 process is killed, started again on the same journal and sent everything it had
 not answered. At the end every answer, every purse and both queues have to be
 what the telling says.
@@ -94,12 +94,14 @@ class Told:
 
 
 def ask(draw, told, key):
-    """Something a trader might send, sensible or not."""
+    """Something a trader might send, sensible or not. A cancel names the order
+    by its trader and key, since the number is laicai's to give."""
     trader = draw.randint(1, 5)
     if draw.random() < 0.3 and told.waiting:
         some = draw.choice(told.waiting)
         owner = some[1] if draw.random() < 0.9 else trader
-        return {"cancel": {"trader": owner, "order": some[0] if draw.random() < 0.95 else some[0] + 1}}
+        named = next(k for k, number in told.keys.items() if number == some[0])
+        return {"cancel": {"trader": owner, "of": named, "off": int(draw.random() < 0.05)}}
     side = draw.choice(["buy", "sell"])
     middle = 10_000 + (-1 if side == "buy" else 1) * draw.randint(-6, 12)
     order = {
@@ -112,6 +114,30 @@ def ask(draw, told, key):
     if draw.random() < 0.3:
         order["kind"] = draw.choice(["immediate-or-cancel", "post-only", "limit"])
     return {"place": order}
+
+
+def a_day(draw, traders, lines):
+    """Handfuls of lines, each drawn from a book that never lost its power."""
+    told, handfuls, number = Told(traders), [], 0
+    while number < lines:
+        handful = [ask(draw, told, number + n + 1) for n in range(draw.randint(1, 25))]
+        for line in handful:
+            number += 1
+            if "place" in line:
+                told.place(line["place"], number)
+            else:
+                told.cancel({"trader": line["cancel"]["trader"], "order": told.keys[line["cancel"]["of"]] + line["cancel"]["off"]})
+        handfuls.append(handful)
+    return handfuls
+
+
+def numbered(line, told):
+    """The same line with the number laicai gave the order. A kill can leave
+    nobody knowing it; then the cancel names an order there never was."""
+    if "place" in line:
+        return line
+    real = told.keys.get(line["cancel"]["of"])
+    return {"cancel": {"trader": line["cancel"]["trader"], "order": real + line["cancel"]["off"] if real else 10**9}}
 
 
 def as_it_was(told, unsure, shown):
@@ -157,7 +183,9 @@ def one(laicai, room, seed, lines=300):
     venue, journal = room / "venue.json", room / "journal"
     venue.write_text(json.dumps({"laicai_venue": 1, "cell": 9, "currency": "EUR", "instrument": 7, "opened": "2026-01-05", "traders": traders}))
     command = [laicai, "market", "--venue", venue, "--journal", journal]
-    told, sent, kills = Told(traders), 0, 0
+    # What is sent is the same for the same number. When the power goes is
+    # drawn apart, and how far laicai got by then is the machine's to say.
+    told, kills, day, fate = Told(traders), 0, a_day(draw, traders, lines), random.Random(seed + 1)
 
     def held(line, answer, unsure):
         """Holds one answer to the telling; says whether it had been done before the kill."""
@@ -193,20 +221,22 @@ def one(laicai, room, seed, lines=300):
         return shown
 
     unsure = []
-    while sent < lines or unsure:
+    while day or unsure:
         running = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        life = draw.randint(1, 12)
+        life = fate.randint(1, 12)
         # Of what comes again after a kill, a first few may have been done and
         # have left no trace but their key.
         batch, may = unsure, bool(unsure)
         for turn in range(life):
             if not batch:
-                batch = [ask(draw, told, sent + n + 1) for n in range(draw.randint(1, 25))]
-                sent += len(batch)
+                if not day:
+                    unsure = []
+                    break
+                batch = [numbered(line, told) for line in day.pop(0)]
             running.stdin.write("".join(json.dumps(line) + "\n" for line in batch))
             running.stdin.flush()
-            dies = turn == life - 1 and draw.random() < 0.8
-            wait_for = draw.randint(0, len(batch)) if dies else len(batch)
+            dies = turn == life - 1 and fate.random() < 0.8
+            wait_for = fate.randint(0, len(batch)) if dies else len(batch)
             for line in batch[:wait_for]:
                 text = running.stdout.readline()
                 assert text, running.stderr.read()
@@ -227,7 +257,7 @@ def one(laicai, room, seed, lines=300):
             batch, may = [], False
         else:
             unsure = []
-            running.stdin.close()
+        running.stdin.close()
         running.stdin = None
         assert running.wait() in (0, -9), running.stderr.read()
     assert told.shown() == book()

@@ -60,10 +60,16 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
         }
         let mut row = asked.comes_to("theirs", &theirs)?;
         row.insert("is_the_rule".into(), said.is_ok().into());
-        if let Err(Fault::Order(more, less)) = said {
-            let name = |at: usize| side.names[at].as_str();
-            row.insert("keeps_too_much".into(), name(more).into());
-            row.insert("before".into(), name(less).into());
+        if said.is_err() {
+            // The same sum is cut, so if one keeps more than by the rule,
+            // another keeps less.
+            let mut name = |what: &str, wrong: fn(&u64, &u64) -> bool| {
+                if let Some(at) = theirs.iter().zip(&kept).position(|(t, k)| wrong(t, k)) {
+                    row.insert(what.into(), side.names[at].as_str().into());
+                }
+            };
+            name("keeps_too_much", |theirs, rule| theirs > rule);
+            name("before", |theirs, rule| theirs < rule);
         }
         rows.push(Value::Object(row));
     } else {
@@ -199,8 +205,9 @@ impl Asked<'_> {
     fn leverage(&self, kept: &[u64]) -> String {
         let (lost, parts) = (u128::from(self.price.lost), u128::from(self.price.parts));
         let each = self.side.held.iter().zip(kept).map(|(h, kept)| {
-            let value = (u128::from(*kept) * lost).div_ceil(parts);
-            (value * 100).div_ceil(u128::from(h.worth))
+            // In two steps, because a hundred times the value may not fit.
+            let (value, worth) = (u128::from(*kept) * lost, u128::from(h.worth) * parts);
+            value / worth * 100 + (value % worth * 100).div_ceil(worth)
         });
         let highest = each.max().unwrap_or(0);
         format!("{}.{:02}", highest / 100, highest % 100)

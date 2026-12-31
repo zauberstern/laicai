@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Who judges the judges: spoils laicai on purpose and counts what the campaign notices.
 
-    python3 scripts/defects.py survey       once, forty minutes
+    python3 scripts/defects.py survey       once, for every state of the code
     scripts/campaign/judges.py [--cases 40] [--only market,net,...]
 
 The survey leaves a laicai with every small defect in it and none switched on.
@@ -51,9 +51,15 @@ def noticed(kind, defect, seeds):
 def main():
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     args.add_argument("--cases", type=int, default=40)
-    args.add_argument("--only", default="market,net,odds,deleverage,drafts")
+    args.add_argument("--only", default="market,net,odds,deleverage,pay,owners,drafts")
     args = args.parse_args()
-    sites = json.loads((defects.WORK / "survey.json").read_text())["sites"]
+    planted = defects.WORK / "sites.json"
+    if not planted.exists():
+        sys.exit("run scripts/defects.py survey first")
+    planted = json.loads(planted.read_text())
+    if planted["code"] != defects.sources(defects.ROOT):
+        sys.exit("the code has changed since the survey: run it again")
+    sites = planted["sites"]
     with concurrent.futures.ProcessPoolExecutor(os.cpu_count(), mp_context=multiprocessing.get_context("spawn")) as pool:
         for kind in args.only.split(","):
             met = {}

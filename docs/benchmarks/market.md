@@ -55,8 +55,8 @@ the middle of ten. The benchmark ranks by the slowest scenario:
 
 CppTrader and laicai are level.
 
-**A faster queue helps us, and everybody else.** Most of each message's time is not
-the book's at all. It is the benchmark's own queue, through which an engine hands
+**A faster queue helps us, and everybody else.** A good part of each message's
+time, two fifths or more, is not the book's at all. It goes into the benchmark's own queue, through which an engine hands
 its answers over, and an engine may bring its own. We wrote one, in which the two
 threads never write to the same counter, and put it under all four. Three
 rounds on another day and a slower machine, at 2.1 GHz; the slowest scenario, in
@@ -281,7 +281,7 @@ every fill, and on some days what everybody held and was worth. Three events cut
 | by leverage | 476 | 149 | 4 |
 | evenly | 839 | 428 | |
 | **Highest leverage left** by the venue | 1.05 | 185 | 15.9 |
-| by leverage | 0.11 | 3.94 | 12.7 |
+| by leverage | 0.11 | 3.93 | 12.7 |
 | evenly | 99.0 | 16.5 | |
 | **Not paid** a day later, at the worst: venue | $0 | $2,779 | the price went the other way |
 | by leverage, and evenly | $0 | $0 | |

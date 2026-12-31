@@ -546,20 +546,21 @@ no other way leaves less that somebody cannot pay, to within one of the
 smallest units for each account. To cut twice is to cut once by the sum, and
 nobody keeps more by being two accounts, but for rounding.
 
-<details><summary>6 tests</summary>
+<details><summary>7 tests</summary>
 
 `lens`: `the_most_leveraged_give_way_down_to_one_leverage`,
 `no_other_cut_leaves_a_lower_leverage`,
 `by_leverage_the_least_stays_unpaid_wherever_the_price_goes`,
 `to_cut_twice_is_to_cut_once_by_the_sum`, `nobody_gains_by_being_two` ·
-`laicai`: `it_says_who_gives_up_how_much_and_holds_a_venue_to_it`
+`laicai`: `it_says_who_gives_up_how_much_and_holds_a_venue_to_it`,
+`a_leverage_is_rounded_up_once`
 
 </details>
 
 **N2. An even cut costs nothing in safety at the price it was asked for.** With
 `--even`, of all the ways that leave the least unpaid if the price goes so far
-and no further, no other lets anybody keep a larger part of what they held. At
-another price it promises nothing.
+and no further, this is the one whose largest cut, as a part of what was held, is
+the smallest. At another price it promises nothing.
 
 <details><summary>2 tests</summary>
 
@@ -581,14 +582,17 @@ alone, so anybody can hold a venue's own cuts against it.
 
 </details>
 
-**N4. A question that is none is refused,** at the line where it goes wrong: an
-account that holds nothing, is worth nothing or is there twice, more to be cut
-than there is, a plan that cuts another sum, sums that cannot be counted.
+**N4. A question that is none is refused.** An account that holds nothing, is worth
+nothing or is there twice is named with its line. So are, without a line, more to be cut
+than there is, a plan that cuts another sum, and sums that cannot be counted. A
+plan that cuts the right sum in another way is answered: it names one account that
+keeps too much by the rule and one that keeps too little.
 
-<details><summary>2 tests</summary>
+<details><summary>3 tests</summary>
 
 `lens`: `a_question_that_is_none_is_refused` ·
-`laicai`: `a_question_that_is_none_is_refused_where_it_goes_wrong`
+`laicai`: `a_question_that_is_none_is_refused_where_it_goes_wrong`,
+`an_even_plan_is_held_to_the_rule_and_to_the_sum`
 
 </details>
 
@@ -614,21 +618,27 @@ worked out from the orders and the statements alone, and rounded against us.
 </details>
 
 **O2. What one statement contradicts is found, and as deep into the books as it
-pays.** No other orders on the bets it names gain more in the worst case. "If
-this then that" is followed along any chain. What only several statements of
-other kinds contradict together is not looked for, and nothing says that there
-is none.
+pays.** No other orders on the bets it names gain more in the worst case. Every
+statement is looked at by itself. "If this then that" is also followed along any
+chain, and of the chains that start at one bet the one that gains the most is shown. What
+only several statements of other kinds contradict together is not looked for, and
+nothing says that there is none. Nor does anything say that one book contradicts
+itself, with somebody bidding more than somebody asks. A gain under a
+millionth is not shown.
 
-<details><summary>2 tests</summary>
+<details><summary>4 tests</summary>
 
 `lens`: `what_one_statement_contradicts_is_found_to_the_last_unit`,
-`a_chain_of_ifs_is_as_good_as_saying_it_at_once`
+`a_chain_of_ifs_is_as_good_as_saying_it_at_once`,
+`every_if_that_is_contradicted_is_shown_by_itself` · `laicai`:
+`what_is_less_than_a_millionth_is_no_gain_to_show`
 
 </details>
 
 **O3. A file that says nothing clear is refused at the line where it goes
 wrong:** a bet named twice in a statement, prices out of sequence, a price above
-one, a book given twice for one moment.
+one, a book given twice for one moment. More waiting than can be counted is refused
+without a line.
 
 <details><summary>2 tests</summary>
 

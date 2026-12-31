@@ -176,7 +176,8 @@ pub fn contradicting(
         }
     }
     // Whoever has what follows and sold what it follows from never pays more
-    // than they are paid. Of all that follows from a bet, what gains the most.
+    // than they are paid. Every statement counts by itself, and of all that
+    // follows from a bet, what gains the most.
     let mut leads: BTreeMap<u32, Vec<(u32, usize)>> = BTreeMap::new();
     for (at, one) in says.iter().enumerate() {
         if let Says::If(this, that) = one {
@@ -184,18 +185,28 @@ pub fn contradicting(
         }
     }
     for from in leads.keys() {
+        if quotes[*from as usize].bids.is_empty() {
+            continue;
+        }
         let mut best: Option<(u128, Vec<usize>, Vec<Order>)> = None;
-        for (to, chain) in follows(&leads, *from) {
+        let steps = follows(&leads, *from);
+        for (to, (before, at)) in &steps {
+            let to = *to;
             let pair = vec![Leg::new(*from, false, quotes), Leg::new(to, true, quotes)];
             let Some(orders) = sweep(pair, Pays::Nobody, fee) else {
                 continue;
             };
             let gain = net(&orders).max(0).unsigned_abs();
+            if before == from {
+                found.push((vec![*at], orders.clone()));
+            }
             if best.as_ref().is_none_or(|b| b.0 < gain) {
-                best = Some((gain, chain, orders));
+                best = Some((gain, chain(&steps, *from, to), orders));
             }
         }
-        found.extend(best.map(|(_, chain, orders)| (chain, orders)));
+        // By one statement it is there already.
+        let longer = best.filter(|(_, chain, _)| chain.len() > 1);
+        found.extend(longer.map(|(_, chain, orders)| (chain, orders)));
     }
     let mut found: Vec<Contradiction> = found
         .into_iter()
@@ -264,22 +275,35 @@ fn sweep(mut legs: Vec<Leg<'_>>, pays: Pays, fee: u32) -> Option<Vec<Order>> {
     (!orders.is_empty()).then_some(orders)
 }
 
+/// For a bet, the one it follows from and the statement that says so.
+type Steps = BTreeMap<u32, (u32, usize)>;
+
 /// Every bet that follows from one, by the shortest chain.
-fn follows(leads: &BTreeMap<u32, Vec<(u32, usize)>>, from: u32) -> BTreeMap<u32, Vec<usize>> {
-    let mut chains = BTreeMap::from([(from, Vec::new())]);
+fn follows(leads: &BTreeMap<u32, Vec<(u32, usize)>>, from: u32) -> Steps {
+    let mut steps = Steps::new();
     let mut open = VecDeque::from([from]);
     while let Some(here) = open.pop_front() {
         for (there, at) in leads.get(&here).into_iter().flatten() {
-            if !chains.contains_key(there) {
-                let mut chain = chains[&here].clone();
-                chain.push(*at);
-                chains.insert(*there, chain);
+            if *there != from && !steps.contains_key(there) {
+                steps.insert(*there, (here, *at));
                 open.push_back(*there);
             }
         }
     }
-    chains.remove(&from);
-    chains
+    steps
+}
+
+/// The statements that lead from one bet to another, in that sequence.
+fn chain(steps: &Steps, from: u32, to: u32) -> Vec<usize> {
+    let (mut chain, mut here) = (Vec::new(), to);
+    while here != from
+        && let Some((before, at)) = steps.get(&here)
+    {
+        chain.push(*at);
+        here = *before;
+    }
+    chain.reverse();
+    chain
 }
 
 /// What orders bring before any bet is decided, less what they cost.

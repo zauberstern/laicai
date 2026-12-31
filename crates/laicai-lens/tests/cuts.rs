@@ -134,7 +134,8 @@ proptest! {
         }
         touched = kept.clone();
         touched[to] += 1;
-        prop_assert!(check(&held, off, rule, &touched).is_err());
+        // It cuts another sum, whatever else is wrong with it.
+        prop_assert_eq!(check(&held, off, rule, &touched), Err(Fault::Sum));
         prop_assert_eq!(check(&held, off, rule, &kept[1..]), Err(Fault::Shape));
     }
 

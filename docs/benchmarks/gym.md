@@ -245,7 +245,8 @@ can know from a recording.
 the venue do it in small parts and in public, so whole orders are on record and
 not only their parts. We took all that counted by rules written first: 30,065 in
 November 2026 to fit a curve, 18,212 in December to test it, in 222 contracts,
-half of them done within 31 minutes. In days' volatility, the price had moved by
+half of them done within 31 minutes. In days' volatility, the price had moved by this
+much; these are five of the twelve groups by size, and the results have all:
 
 | The order, of a day's trade | November | the curve | December |
 |---:|---:|---:|---:|

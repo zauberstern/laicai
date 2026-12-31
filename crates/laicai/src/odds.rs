@@ -17,6 +17,9 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
         .flag("--says")
         .ok_or("what is said? give --says <file>")?;
     let fee = args.number_or("--fee", 0)?;
+    if fee > 1_000_000 {
+        return Err("--fee: no more than 1000000 millionths, which is all of it".into());
+    }
     let mut asked = Asked {
         fee,
         ..Asked::default()
@@ -198,7 +201,9 @@ impl Asked {
             .map(Option::unwrap_or_default)
             .collect();
         let found = contradicting(&quotes, &self.says, self.fee);
-        let found = found.map_err(|e| self.in_words(e, &now))?;
+        let mut found = found.map_err(|e| self.in_words(e, &now))?;
+        // What is less than can be written down is no gain to show.
+        found.retain(|one| one.gain >= WON);
         self.moments += 1;
         self.contradicted += usize::from(!found.is_empty());
         for one in found {
@@ -240,9 +245,7 @@ impl Asked {
                 "line {}: a statement names a bet or more, and none of them twice",
                 self.lines.get(at).copied().unwrap_or(0)
             ),
-            Unfit::TooMuch => {
-                "more waits there than can be counted, or --fee is more than 1000000".into()
-            }
+            Unfit::TooMuch => "more waits there than can be counted".into(),
         }
     }
 }

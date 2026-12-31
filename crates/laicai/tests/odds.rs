@@ -92,6 +92,18 @@ fn prices_that_contradict_what_is_said_are_shown_with_the_orders_that_prove_it()
 }
 
 #[test]
+fn what_is_less_than_a_millionth_is_no_gain_to_show() {
+    let book = "{\"bet\":\"red\",\"bids\":[],\"asks\":[[\"0.9\",\"0.000009\"]]}\n";
+    let says = "{\"exactly_one\":[\"red\"]}\n";
+    let (rows, _) = laicai("little", says, book, &[]).unwrap();
+    assert_eq!(rows, [json!({ "moments": 1, "contradicted": 0 })]);
+    let (rows, _) = laicai("more", says, &book.replace("09", "10"), &[]).unwrap();
+    assert_eq!(rows[0]["gain"], "0.000001");
+    let why = laicai("all", says, book, &["--fee", "1000001"]).unwrap_err();
+    assert!(why.contains("--fee: no more than 1000000"), "{why}");
+}
+
+#[test]
 fn a_file_that_says_nothing_clear_is_refused_where_it_goes_wrong() {
     let same = |s: &str| s.to_owned();
     for (name, says, book, about) in [
@@ -178,6 +190,4 @@ fn a_file_that_says_nothing_clear_is_refused_where_it_goes_wrong() {
         let said = laicai(name, &says, &book, &[]).unwrap_err();
         assert!(said.contains(about), "{name}: {said}");
     }
-    let said = laicai("fees", SAYS, BOOK, &["--fee", "1000001"]).unwrap_err();
-    assert!(said.contains("--fee is more than 1000000"), "{said}");
 }

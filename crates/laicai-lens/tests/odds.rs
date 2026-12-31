@@ -246,6 +246,34 @@ fn three_teams_of_which_one_wins() {
 }
 
 #[test]
+fn every_if_that_is_contradicted_is_shown_by_itself() {
+    // Whoever wins by three wins, and whoever wins by three wins by two.
+    let quotes = [
+        quote(&[(50, 10)], &[]),
+        quote(&[], &[(40, 10)]),
+        quote(&[], &[(45, 10)]),
+        quote(&[], &[(10, 10)]),
+    ];
+    let says = [
+        Says::If(0, 1),
+        Says::If(0, 2),
+        Says::If(2, 3),
+        Says::If(3, 0),
+    ];
+    let found = contradicting(&quotes, &says, 0).unwrap();
+    let by: Vec<(&[usize], i128)> = found
+        .iter()
+        .map(|f| (&f.says[..], f.gain.cast_signed()))
+        .collect();
+    let gains = [
+        (&[1, 2][..], cents(400)),
+        (&[0], cents(100)),
+        (&[1], cents(50)),
+    ];
+    assert_eq!(by, gains);
+}
+
+#[test]
 fn a_question_that_is_none_is_refused() {
     let good = quote(&[(20, 1), (10, 1)], &[(30, 1), (40, 1)]);
     let two = [good.clone(), good.clone()];

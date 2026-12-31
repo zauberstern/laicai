@@ -715,6 +715,9 @@ fn a_figure_is_held_to_the_day_it_was_served_for() {
     assert_eq!(elsewhere(&mut g, today), []);
     let wrong = "On 2025-01-15 the portfolio was worth 2,815.00 EUR.";
     marked(&mut g, wrong, "2,815.00 EUR", "now");
+    // Unless the sentence itself says that it speaks of today.
+    let both = "On 2025-01-15 it was 3,205.00 EUR, and now it is 2,815.00 EUR.";
+    assert_eq!(elsewhere(&mut g, both), []);
     // The same figure for two days is right for both.
     assert_eq!(nav_on(&mut g, "2025-01-25")["nav"], "2815.00");
     assert_eq!(elsewhere(&mut g, today), []);
@@ -724,6 +727,28 @@ fn a_figure_is_held_to_the_day_it_was_served_for() {
     assert_eq!(elsewhere(&mut g, "Paid out on 2025-01-25: 500.00 EUR."), []);
     let wrong = "Paid out on 2025-01-15: 500.00 EUR.";
     marked(&mut g, wrong, "500.00 EUR", "2025-01-25");
+    // Or of the period it fell in, which what the whole was worth is not.
+    let fine = "Between 2025-01-10 and 2025-01-31 you were paid 500.00 EUR.";
+    assert_eq!(elsewhere(&mut g, fine), []);
+    let wrong = "From 2025-01-10 to 2025-01-31 it was 3,205.00 EUR.";
+    marked(&mut g, wrong, "3,205.00 EUR", "2025-01-15");
+    let wrong = "From 2025-01-01 to 2025-01-10 you were paid 500.00 EUR.";
+    marked(&mut g, wrong, "500.00 EUR", "2025-01-25");
+}
+
+#[test]
+fn a_figure_served_for_many_days_names_the_last_few() {
+    let mut g = gateway(&small());
+    for day in 25..=31 {
+        nav_on(&mut g, &format!("2025-01-{day}"));
+    }
+    let worth = nav_on(&mut g, "2025-01-31")["nav"].clone();
+    let draft = format!("On 2025-01-02 it was {} EUR.", worth.as_str().unwrap());
+    let said = ask(&mut g, Tool::VerifyClaims, &json!({ "text": draft }));
+    let found = &said["for_another_day"][0];
+    assert_eq!(found["served_for"].as_array().unwrap().len(), 5, "{said}");
+    assert_eq!(found["served_for"][4], "2025-01-31");
+    assert_eq!(found["and_earlier"], 2);
 }
 
 #[test]
@@ -740,6 +765,15 @@ fn a_return_is_held_to_its_period_and_a_sum_to_the_days_of_its_parts() {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].1, json!(["2025-01-02 to 2025-01-20"]));
     }
+
+    // Two returns in one sentence, each by its own end.
+    let shorter = json!({ "from": "2025-01-02", "to": "2025-01-10", "flows_at": "close" });
+    let other = ask(&mut g, Tool::Performance, &shorter)["return_percent"].clone();
+    let other = other.as_str().unwrap();
+    let two = format!("By 2025-01-10 it was {other} % and by 2025-01-20 {rate} %.");
+    assert_eq!(elsewhere(&mut g, &two), []);
+    let twice = format!("By 20.01.2025 (January 20, 2025) it was {rate} %.");
+    assert_eq!(elsewhere(&mut g, &twice), []);
 
     nav_on(&mut g, "2025-01-10");
     nav_on(&mut g, "2025-01-15");

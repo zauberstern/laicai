@@ -102,6 +102,51 @@ fn it_says_who_gives_up_how_much_and_holds_a_venue_to_it() {
 }
 
 #[test]
+fn an_even_plan_is_held_to_the_rule_and_to_the_sum() {
+    let four = file("evenly", FOUR);
+    let asked = [
+        &four,
+        "--cut",
+        "700",
+        "--price",
+        "1",
+        "--against",
+        "0.4",
+        "--even",
+    ];
+    let check = |name: &str, plan: &str| {
+        let plan = file(name, plan);
+        laicai(&[&asked[..], &["--check", &plan]].concat())
+    };
+    // More than ann can hold if she is to pay, and another sum.
+    let wrong = check("other-sum", "{\"account\":\"ann\",\"cut\":\"1\"}\n");
+    assert!(
+        wrong
+            .unwrap_err()
+            .contains("does not cut 700.000000 in all")
+    );
+    // The sum is right. By the rule ann keeps more, and dan too, and ben less.
+    let plan = "{\"account\":\"ann\",\"cut\":\"600\"}\n{\"account\":\"dan\",\"cut\":\"100\"}\n";
+    let said = check("not-even", plan).unwrap();
+    assert_eq!(said[0]["is_the_rule"], false);
+    assert_eq!(
+        (&said[0]["keeps_too_much"], &said[0]["before"]),
+        (&json!("ben"), &json!("ann"))
+    );
+}
+
+#[test]
+fn a_leverage_is_rounded_up_once() {
+    // A third of a cent for half a cent's worth of nothing: 0.0034 of 0.01.
+    let one = file(
+        "small",
+        "{\"account\":\"ann\",\"units\":\"1\",\"worth\":\"0.01\"}\n",
+    );
+    let said = laicai(&[&one, "--cut", "0", "--price", "0.0034"]).unwrap();
+    assert_eq!(said[1]["highest_leverage_before"], "0.34");
+}
+
+#[test]
 fn a_question_that_is_none_is_refused_where_it_goes_wrong() {
     let four = file("again", FOUR);
     let plain = [&four[..], "--cut", "700", "--price", "1"];
