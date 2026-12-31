@@ -949,7 +949,7 @@ fn with_sectors_missing(bytes: &[u8], from: usize, to: usize) -> impl Iterator<I
 
 #[test]
 fn any_sectors_of_the_last_flush_may_be_missing_after_a_crash() {
-    let (bytes, ends) = flushed(|n| vec![b'a' + n as u8; 600]);
+    let (bytes, ends) = flushed(|n| n.to_string().repeat(300).into_bytes());
     for left in with_sectors_missing(&bytes, ends[1], ends[2]) {
         assert_eq!(restart(&left), Ok(ends[1]));
     }
@@ -966,6 +966,40 @@ fn any_sectors_of_the_last_flush_may_be_missing_after_a_crash() {
             assert!(restart(&left).is_err());
         }
     }
+}
+
+#[test]
+fn a_hole_with_more_written_after_the_head_is_no_crash() {
+    let (mut bytes, ends) = flushed(|_| vec![b'a'; 600]);
+    bytes[ends[1].next_multiple_of(512)..][..512].fill(0);
+    assert_eq!(restart(&bytes), Ok(ends[1]));
+    // The next flush was begun, so this one was on the disk.
+    bytes.extend([1, 200, 0]);
+    assert!(restart(&bytes).is_err());
+}
+
+#[test]
+fn a_few_bytes_in_a_sector_of_their_own_may_be_missing_and_one_may_be_damage() {
+    // The first answer is as long as it takes for the second flush to end so
+    // many bytes after a sector began.
+    let ending = |after: usize| {
+        (0..512)
+            .map(|len| flushed(|n| vec![b'a'; if n == 5 { len } else { 700 }]))
+            .find(|(_, ends)| ends[1] % 512 == after)
+            .unwrap()
+    };
+    for few in 3..8 {
+        let (mut bytes, ends) = ending(few);
+        bytes.truncate(ends[1]);
+        bytes[ends[1] - few..].fill(0);
+        assert_eq!(restart(&bytes), Ok(ends[0]), "{few} bytes of the head");
+    }
+    // The first byte of the last flush is alone in its sector, and one
+    // flipped bit makes it zero.
+    let (mut bytes, ends) = ending(511);
+    assert_eq!(bytes[ends[1]], 1);
+    bytes[ends[1]] = 0;
+    assert!(restart(&bytes).is_err());
 }
 
 #[test]

@@ -306,8 +306,8 @@ fn sector_missing(bytes: &[u8], from: usize, to: usize) -> bool {
 /// [`signed_prefix`], less what a crash left of the last flush: some of the
 /// sectors it was written in, in any order, perhaps with room after it that
 /// was never filled. Nobody was answered before all of it was on the disk. If
-/// a whole signed head stands after the point where frames can be followed
-/// and no sector is missing before it, or another stands between them, that is
+/// a whole signed head stands after the point where frames can be followed,
+/// and no sector is missing before it or more was written after it, that is
 /// something else: its answer may have been given.
 ///
 /// # Errors
@@ -344,14 +344,13 @@ pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError>
         parse_head(bytes)
             .is_some_and(|head| possible.contains(&head.head.size) && head.verify(notary))
     });
-    match (whole.next(), whole.next()) {
-        (None, _) => Ok(end),
-        (Some((at, _)), None)
-            if sector_missing(bytes, end, at) && bytes[at + body..].iter().all(|b| *b == 0) =>
+    match whole.next() {
+        Some((at, _))
+            if !sector_missing(bytes, end, at) || bytes[at + body..].iter().any(|b| *b != 0) =>
         {
-            Ok(end)
+            Err(AuditError::Malformed { offset: end })
         }
-        _ => Err(AuditError::Malformed { offset: end }),
+        _ => Ok(end),
     }
 }
 
