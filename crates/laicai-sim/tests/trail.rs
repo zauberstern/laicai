@@ -239,10 +239,13 @@ fn a_log_of_a_version_that_did_not_link_its_answers_is_not_said_to_be_whole() {
     });
     entries_agree(&older).unwrap();
     let public = notary().public();
-    // It cannot tell the first two apart from two that hide a third.
-    let whole = story(&older, &public, 1, 0).unwrap();
-    assert!(whole.check(&public).unwrap_err().contains("does not say"));
-    let since = story(&older, &public, 1, 1_002).unwrap();
+    let since = story(&older, &public, 1, 0).unwrap();
+    // Two of the older kind cannot be told apart from two that hide a third.
+    let mut both = since.to_json();
+    let first = both["answers"][0].clone();
+    both["answers"].as_array_mut().unwrap().insert(0, first);
+    let why = Story::from_json(&both).unwrap().check(&public).unwrap_err();
+    assert!(why.contains("does not say which"), "{why}");
     let since = since.check(&public).unwrap();
     assert_eq!(since.begins, Begins::Unsaid);
     assert_eq!(since.told.len(), 2);
@@ -420,8 +423,8 @@ fn what_was_answered_before_an_update_is_not_missing_from_a_history() {
     said.push(office.ask(1_005, Tool::Nav, &json!({})));
     office.keep();
     entries_agree(&office.archive).unwrap();
-    let old = story(&office.archive, &public, 1, 1_001).unwrap();
-    let new = story(&office.archive, &public, 7, 1_001).unwrap();
+    let old = story(&office.archive, &public, 1, 0).unwrap();
+    let new = story(&office.archive, &public, 7, 0).unwrap();
     assert_eq!(old, new);
     let checked = new.check(&public).unwrap();
     let told: Vec<_> = checked.told.iter().map(|t| t.answer.clone()).collect();

@@ -155,7 +155,8 @@ fn entries(archive: &[u8]) -> impl Iterator<Item = (u64, Digest, &[u8])> {
 }
 
 /// Tells the story of the question that entry `entry` of `archive` answers,
-/// from the first answer at `since` or later, by the server's clock.
+/// from the first answer at `since` or later, by the server's clock, or from
+/// the last one that an older version logged, if that is later.
 ///
 /// # Errors
 ///
@@ -188,6 +189,11 @@ pub fn story(
             && question.same_question(&sought)
             && (question.at >= since || !found.is_empty())
         {
+            // One that does not name the answer before it shows that none is
+            // missing after it, and nothing about what came before.
+            if question.begins == Begins::Unsaid {
+                found.clear();
+            }
             let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).map_err(|e| e.to_string());
             found.push((at, text(words)?, text(payload)?));
             last = Some(question);
@@ -465,7 +471,12 @@ impl Flows {
             let id = event["reservation"].as_u64();
             id.and_then(|id| self.proposed.get(&(cell, id)).copied())
         };
-        if flow != began && (must || flow.is_some()) {
+        // Whoever decides on what no longer waits is told so, and the server
+        // has nothing left that says what it began with.
+        let gone = kind == "decision"
+            && (event["reservation"].as_u64())
+                .is_some_and(|id| event["reason"] == format!("no reservation {id}"));
+        if flow != began && ((must && !gone) || flow.is_some()) {
             return Err(format!(
                 "entry {at} says that it is part of what began with {}, and that was {}",
                 entry_or_none(flow),
@@ -477,10 +488,10 @@ impl Flows {
             "held" | "sent" => drop(self.outside.insert(at, start)),
             // With the number of a call it is about another vendor's server.
             _ if event["call"].is_u64() => {}
-            "refused" => self.nothing_more(),
-            // A plan is the last entry of its own call.
-            "asked" if event["tool"] == Tool::RunPlan.name() => self.nothing_more(),
-            "asked" => {
+            // A plan is the last entry of its own call, also when one of its
+            // steps was refused, and the plan with it.
+            "asked" | "refused" if event["tool"] == Tool::RunPlan.name() => self.nothing_more(),
+            "asked" | "refused" => {
                 self.in_a_plan |= self.answered;
                 (self.call, self.answered) = (Some(start), true);
             }

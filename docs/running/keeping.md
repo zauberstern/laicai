@@ -67,7 +67,8 @@ laicai check-history worth.json --notary <public key>
 ```
 
 If the last answer is from version 0.3.0 or older, ask the question once more
-first: only a newer entry can show that none came after it.
+first: only a newer entry can show that none came after it. The file then begins with
+that last one, since older entries do not say what came before them.
 
 `--since <seconds>`, in Unix time, begins later, and the check then says that
 there was an earlier answer. A question is a tool with its arguments, so `nav` and
