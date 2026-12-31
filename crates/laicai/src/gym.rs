@@ -7,7 +7,7 @@
 //! answer begins with a zero and goes on in numbers, or with a one and goes
 //! on in words.
 //!
-//! With `--record` every start and step is written down before it is played,
+//! With `--record` every start, copy and step is written down before it is played,
 //! so a server can go on from the file and `check` can play it again: a score
 //! needs nobody's word.
 
@@ -38,6 +38,18 @@ mod ask {
     /// Check the books of the game at a table. Answered with the digest of
     /// its book, as four numbers.
     pub(super) const CHECK: i64 = 4;
+    /// Copy running games. How many, and for each: the table it is at and
+    /// the table the copy goes to. Answered with what the agents at the
+    /// copies see.
+    pub(super) const FORK: i64 = 5;
+    /// Play a step at some tables. How many, the tables, and their agents'
+    /// moves in that order. Answered with what the agents there see.
+    pub(super) const SOME: i64 = 6;
+
+    /// Whether a request changes a game, so that a record has to have it.
+    pub(super) fn plays(what: i64) -> bool {
+        matches!(what, START | STEP | FORK | SOME)
+    }
 }
 
 /// The most bytes one request may have.
@@ -194,6 +206,17 @@ fn answer(hall: &mut Hall, words: &[i64]) -> Result<Vec<i64>, String> {
             hall.step(moves.to_vec()).map_err(told)?;
             hall.see(0..hall.games(), &mut out);
         }
+        [ask::FORK, ref rest @ ..] => {
+            let copies = copies(rest)?;
+            let tables: Vec<usize> = copies.iter().map(|c| c.1).collect();
+            hall.fork(copies).map_err(told)?;
+            hall.see(tables, &mut out);
+        }
+        [ask::SOME, ref rest @ ..] => {
+            let (tables, moves) = some(rest)?;
+            hall.step_at(tables.clone(), moves.to_vec()).map_err(told)?;
+            hall.see(tables, &mut out);
+        }
         [ask::LOOK] => {
             for table in 0..hall.games() {
                 let from = out.len();
@@ -245,6 +268,30 @@ fn starts(words: &[i64], agents: usize) -> Result<Vec<(usize, usize, Start)>, St
             Ok((index(w[0])?, index(w[1])?, start))
         })
         .collect()
+}
+
+fn copies(words: &[i64]) -> Result<Vec<(usize, usize)>, String> {
+    let wrong = "a copy is a count, and for each game the table it is at and the table it goes to";
+    let (count, rest) = words.split_first().ok_or(wrong)?;
+    let (pairs, left) = rest.as_chunks();
+    if !left.is_empty() || usize::try_from(*count) != Ok(pairs.len()) {
+        return Err(wrong.into());
+    }
+    let index = |n: i64| usize::try_from(n).map_err(|_| wrong.to_owned());
+    pairs
+        .iter()
+        .map(|[from, to]| Ok((index(*from)?, index(*to)?)))
+        .collect()
+}
+
+/// The tables that take a step, and what is left of the request: the moves.
+fn some(words: &[i64]) -> Result<(Vec<usize>, &[i64]), String> {
+    let wrong = "a step at some tables is a count, the tables, and their agents' moves";
+    let (count, rest) = words.split_first().ok_or(wrong)?;
+    let count = usize::try_from(*count).map_err(|_| wrong)?;
+    let (tables, moves) = rest.split_at_checked(count).ok_or(wrong)?;
+    let tables: Result<Vec<usize>, _> = tables.iter().map(|t| usize::try_from(*t)).collect();
+    Ok((tables.map_err(|_| wrong)?, moves))
 }
 
 /// A record: a line of heading, and then frames, each a length, the length
@@ -445,7 +492,9 @@ pub(crate) fn serve(args: &Args) -> Result<(), String> {
         .map_err(gone)?;
     while let Some(request) = next(&mut requests)? {
         let done = words(&request).and_then(|words| {
-            if let (Some(record), Some(&(ask::START | ask::STEP))) = (&mut record, words.first()) {
+            if let Some(record) = &mut record
+                && words.first().is_some_and(|what| ask::plays(*what))
+            {
                 // Not an answer to the asker: a server that cannot keep the
                 // record it was told to keep does not go on.
                 record.add(&request).map_err(|e| format!("\0{e}"))?;
@@ -512,20 +561,25 @@ pub(crate) fn check(args: &Args) -> Result<(), String> {
     }
     let mut hall = Hall::new(days, rules, games, threads(args)?).map_err(|e| e.to_string())?;
     let mut out = BufWriter::new(io::stdout().lock());
-    let (mut started, mut ended, mut refused) = (0, 0u64, 0u64);
+    let (mut started, mut forked, mut ended, mut refused) = (0, 0, 0u64, 0u64);
     for request in &found.requests {
         let words = words(request)?;
         let done = answer(&mut hall, &words);
         refused += u64::from(done.is_err());
-        match *words {
+        let moved = match *words {
             [ask::START, count, ..] if done.is_ok() => {
                 started += count;
                 continue;
             }
-            [ask::STEP, ..] if done.is_ok() => {}
+            [ask::FORK, count, ..] if done.is_ok() => {
+                forked += count;
+                continue;
+            }
+            [ask::STEP, ..] if done.is_ok() => (0..hall.games()).collect(),
+            [ask::SOME, ref rest @ ..] if done.is_ok() => some(rest)?.0,
             _ => continue,
-        }
-        for table in 0..hall.games() {
+        };
+        for table in moved {
             let day = hall.day(table).map(Day::digest).unwrap_or_default();
             let end = |g: &Game| g.over().then(|| ending(table, day, g));
             let Some(Some(line)) = hall.look(table, end) else {
@@ -535,11 +589,13 @@ pub(crate) fn check(args: &Args) -> Result<(), String> {
             writeln!(out, "{}", line?).map_err(|e| format!("writing answers: {e}"))?;
         }
     }
-    // Whoever started more games than ended has not shown how the rest went.
+    // Whoever started or copied more games than ended has not shown how the
+    // rest went, and a game that was copied was tried in more ways than one.
     let said = json!({
         "requests": found.requests.len(),
         "refused": refused,
         "started": started,
+        "forked": forked,
         "ended": ended,
     });
     writeln!(out, "{said}")

@@ -852,6 +852,101 @@ proptest! {
         };
         prop_assert_eq!(play(1), play(4));
     }
+
+    /// A copy of a game that is running is the game a replay from its start
+    /// comes to, and neither knows of the other.
+    #[test]
+    fn a_copied_game_is_the_one_a_replay_comes_to(
+        rows in any_rows(),
+        first in prop::collection::vec(any_move(), 1..4),
+        one in prop::collection::vec(any_move(), 3),
+        other in prop::collection::vec(any_move(), 3),
+        threads in 1usize..5,
+    ) {
+        let steps = u32::try_from(first.len() + 3).unwrap();
+        let hall = || Hall::new(vec![any_day(rows.clone())], rules(steps), 3, threads).unwrap();
+        let begin = |t| (t, 0, start(500, vec![40]));
+        let mut whole = hall();
+        whole.start(vec![begin(0), begin(1)]).unwrap();
+        for moves in &first {
+            whole.step_at(vec![0, 1], [moves.clone(), moves.clone()].concat()).unwrap();
+        }
+        let mut copied = hall();
+        copied.start(vec![begin(0)]).unwrap();
+        for moves in &first {
+            copied.step_at(vec![0], moves.clone()).unwrap();
+        }
+        copied.fork(vec![(0, 2)]).unwrap();
+        for (one, other) in one.iter().zip(&other) {
+            whole.step_at(vec![0, 1], [one.clone(), other.clone()].concat()).unwrap();
+            // The copy is named first and has its own moves all the same.
+            copied.step_at(vec![2, 0], [other.clone(), one.clone()].concat()).unwrap();
+            let (mut a, mut b) = (Vec::new(), Vec::new());
+            whole.see([0, 1], &mut a);
+            copied.see([0, 2], &mut b);
+            prop_assert_eq!(a, b);
+        }
+        for (table, copy) in [(0, 0), (1, 2)] {
+            prop_assert_eq!(whole.look(table, Game::digest), copied.look(copy, Game::digest));
+            prop_assert_eq!(whole.look(table, |g| g.scores().to_vec()), copied.look(copy, |g| g.scores().to_vec()));
+            prop_assert_eq!(copied.look(copy, |g| g.check().is_ok()), Some(true));
+        }
+    }
+}
+
+#[test]
+fn copies_are_all_made_or_none_and_show_what_was_there_before() {
+    let mut hall = Hall::new(vec![quiet_day()], rules(2), 4, 3).unwrap();
+    let begin = |t, goal| (t, 0, start(1000, vec![goal]));
+    hall.start(vec![begin(0, 0), begin(1, 30)]).unwrap();
+    let all = |hall: &Hall| [0, 1, 2, 3].map(|t| hall.look(t, Game::digest));
+    let sees = |hall: &Hall| {
+        let mut out = Vec::new();
+        hall.see(0..4, &mut out);
+        out
+    };
+    let moves = vec![1, 10, 0, 0, 0];
+    hall.step_at(vec![1], moves.clone()).unwrap();
+    let (before, seen) = (all(&hall), sees(&hall));
+    assert_ne!(before[0], before[1]);
+    assert_eq!(hall.fork(vec![(0, 2), (3, 1)]), Err((3, GameError::Over)));
+    assert_eq!(hall.fork(vec![(0, 2), (9, 1)]), Err((9, GameError::Over)));
+    assert_eq!(hall.fork(vec![(0, 2), (1, 4)]), Err((4, GameError::Start)));
+    assert_eq!(hall.fork(vec![(0, 2), (1, 2)]), Err((2, GameError::Start)));
+    assert_eq!((all(&hall), sees(&hall)), (before, seen));
+
+    // Two that change places, and one of them to a third as it was.
+    hall.fork(vec![(0, 1), (1, 0), (0, 3)]).unwrap();
+    let after = [before[1], before[0], None, before[0]];
+    assert_eq!(all(&hall), after);
+    // What is shown at a table is what the game now there shows.
+    let wide = sees(&hall).len() / 3;
+    assert_eq!(sees(&hall)[wide..2 * wide], sees(&hall)[2 * wide..]);
+    assert_ne!(sees(&hall)[..wide], sees(&hall)[wide..2 * wide]);
+
+    // Some tables step and the others stay, or nobody does.
+    let two = [moves.clone(), moves.clone()].concat();
+    assert_eq!(
+        hall.step_at(vec![0, 2], two.clone()),
+        Err((2, GameError::Over))
+    );
+    assert_eq!(
+        hall.step_at(vec![3, 3], two.clone()),
+        Err((3, GameError::Move))
+    );
+    assert_eq!(
+        hall.step_at(vec![0], two.clone()),
+        Err((0, GameError::Move))
+    );
+    let bad = [moves.clone(), vec![0, -1, 0, 0, 0]].concat();
+    assert_eq!(hall.step_at(vec![0, 3], bad), Err((3, GameError::Move)));
+    assert_eq!(all(&hall), after);
+    hall.step_at(vec![3, 0], two).unwrap();
+    assert_eq!([all(&hall)[1], all(&hall)[2]], [after[1], after[2]]);
+    assert!(all(&hall)[0] != after[0] && all(&hall)[3] != after[3]);
+    // That was the last of the game at table 0: it is not copied, nor played on.
+    assert_eq!(hall.fork(vec![(0, 2)]), Err((0, GameError::Over)));
+    assert_eq!(hall.step_at(vec![0], moves), Err((0, GameError::Over)));
 }
 
 #[test]
