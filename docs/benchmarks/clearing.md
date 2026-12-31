@@ -130,8 +130,8 @@ only make more loops.
 |---|---:|---:|
 | Each pair by itself | 47.7% | under 0.01% |
 | Around loops | **56.7%** | **under 0.01%** |
-| Fastest rival over laicai, whole graph | 1.24 | 1.09 to 1.80 |
-| The same, given only what is on loops | **0.46** | **0.55, 0.84**, 1.03 |
+| Fastest rival over laicai, whole graph | 1.31 | 1.09 to 1.80 |
+| The same, given only what is on loops | **0.51** | **0.55, 0.84**, 1.03 |
 
 **On the XRP Ledger netting is worth nothing.** A few issuers owe
 everybody and hardly anybody owes them, so nine of the twelve have no loop
@@ -143,8 +143,8 @@ already there pair by pair; loops add nine points.
 laicai was the fastest on all thirteen whole graphs, by less than on the
 payments, and slower on three of the four that have loops once somebody
 has cut them down. Those take a few thousandths of a millisecond on the
-XRP Ledger, and 0.12 against 0.05 ms for the banks. (The banks were run again for 0.2.0,
-the XRP Ledger was not.)
+XRP Ledger, and 0.16 against 0.08 ms for the banks. (The banks were run again on 31
+December 2026 with commit b29b59b, the XRP Ledger was not.)
 
 How the ledger was read was written down first, and changed once, after
 the graphs' sizes were seen and before anything was netted: some issuers
