@@ -27,6 +27,9 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
     was left.
   - A plan could use a figure from a sealed notice as the number of its booking,
     which the answer repeats.
+- **Security, fixed.** One `check_trade` with an amount of forty digits stopped the
+  server for everybody, if the client has investment guidelines. A number
+  larger than about 10²⁷, its decimals counted in, is now refused wherever one is read.
 - **A plan that books what a document said is marked as that,** whether or not the
   agent names the document. Before, a reviewer was not told, and approved it as if
   the agent had typed it. An older log does not say which proposals these were, so

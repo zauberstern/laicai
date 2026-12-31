@@ -290,6 +290,11 @@ fn valued_in(
     Ok(value)
 }
 
+/// Nobody has as much as this, and an agent can ask about it all the same.
+pub(super) fn too_large() -> Refusal {
+    Refusal("these amounts are too large to add up".into())
+}
+
 /// What `cell` holds by the book of `world`: instrument, units, and value
 /// in `base`.
 pub(crate) fn holdings_in(
