@@ -38,6 +38,8 @@ const APART: &[(&str, &str, &str)] = &[
 const NEEDS: &[(&str, &str, &[&str])] = &[
     ("check-journal", "--notary", &["--archive"]),
     ("follow", "--notary", &["--archive"]),
+    ("gym build", "--seed", &["--cancels"]),
+    ("gym serve", "--impact-fades", &["--impact"]),
     ("leans", "--archive", &["--notary"]),
     ("leans", "--notary", &["--archive"]),
     ("net", "--cash", &["--propose", "--if-fails"]),

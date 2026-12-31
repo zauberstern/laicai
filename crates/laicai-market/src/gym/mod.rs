@@ -7,8 +7,9 @@
 //! the same [`Venue`](crate::Venue) as the recorded ones, so they have a
 //! place in the queue and settle in the book.
 //!
-//! The recorded orders do not react to the agents. That is the largest thing
-//! a result from here leaves out.
+//! The recorded orders do not react to the agents unless
+//! [`Rules::reacts`] says how. That is the largest thing a result from here
+//! leaves out.
 
 pub mod day;
 pub mod game;
@@ -17,7 +18,7 @@ pub mod measure;
 pub mod rebuild;
 
 pub use day::{Act, Day, DayError, Heard, Listing, Moved};
-pub use game::{ACTION, Fee, Game, GameError, Move, Pace, Rules, Start, fields};
+pub use game::{ACTION, Fee, Game, GameError, Move, Pace, Reacts, Rules, Start, fields};
 pub use hall::Hall;
 
 /// The next number of a dice (splitmix64).

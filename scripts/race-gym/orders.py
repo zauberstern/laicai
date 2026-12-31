@@ -1,6 +1,7 @@
-"""Makes a file for `laicai gym measure` of a day of CME orders.
+"""Makes a file for `laicai gym measure` of a day of CME orders, and with two
+hours of the day (UTC) the rows of that time for `laicai gym build`.
 
-    python orders.py day.parquet day.orders
+    python orders.py day.parquet day.orders [day.rows 14 20]
 
 The day is in the "market by order" shape: one row for every order that is
 added (A), changed (M), cancelled (C) or filled (F). README.md says where to
@@ -24,7 +25,46 @@ def letters(column):
     return names[held.indices.to_numpy(zero_copy_only=False)]
 
 
-def main(day, out):
+def sizes_only(made, out, opens, closes):
+    """What the same venue would say if it only published sizes: how much
+    waits at each price from `opens` to `closes`, and who came to trade."""
+    midnight = int(made["at"][-1]) // 86_400_000 * 86_400_000
+    opens, closes = (midnight + int(hour) * 3_600_000 for hour in (opens, closes))
+    waits, sizes, said = {}, {}, []
+    columns = [made[name].tolist() for name in ("at", "order", "price", "quantity", "did")]
+    opened = False
+    for at, order, price, quantity, did in zip(*columns):
+        if at >= closes:
+            break
+        if at >= opens and not opened:
+            opened = True
+            said += [(opens, 0, price, size, side) for (side, price), size in sizes.items() if size]
+        touched = []
+        if order in waits:
+            place, had = waits.pop(order)
+            left = {TRADED: max(had - quantity, 0), CUT: quantity}.get(did, 0)
+            sizes[place] -= had - left
+            touched.append(place)
+            if left:
+                waits[order] = place, left
+            if did == TRADED and opened:
+                said.append((at, 0, place[1], quantity, 4 - place[0]))
+        if did in (BUY, SELL):
+            place = did, price
+            waits[order] = place, quantity
+            sizes[place] = sizes.get(place, 0) + quantity
+            if place not in touched:
+                touched.append(place)
+        if opened:
+            said += [(at, 0, price, sizes[side, price], side) for side, price in touched]
+    with open(out, "wb") as file:
+        file.write(b"laicai gym rows1" + (1).to_bytes(4, "little"))
+        np.array([1, opens, closes], "<u8").tofile(file)
+        names = ("market", "price", "quantity", "says")
+        np.array(said, [("at", "<u8")] + [(name, "<u4") for name in names]).tofile(file)
+
+
+def main(day, out, *more):
     names = ["instrument_id", "action", "side", "price", "size", "order_id", "ts_event"]
     table = parquet.read_table(day, columns=names)
     contract = table["instrument_id"].to_numpy()
@@ -72,6 +112,8 @@ def main(day, out):
         file.write(b"laicai gym order")
         made.tofile(file)
     print(f"{len(made)} rows, {int((~good).sum())} said nothing new")
+    if more:
+        sizes_only(made, *more)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ use core::fmt;
 use laicai_book::Violation;
 
 use super::Quote;
+use super::reaction::Reacts;
 use super::sight::fields;
 use crate::venue::{Broken, Refusal};
 
@@ -61,6 +62,9 @@ pub struct Rules {
     pub hold: u32,
     /// What trading costs an agent. The recorded orders pay nothing.
     pub fee: Fee,
+    /// How the recorded orders answer what agents trade. Without it they do
+    /// not.
+    pub reacts: Option<Reacts>,
 }
 
 /// Where a game begins.
@@ -170,7 +174,12 @@ impl Rules {
         let pace = match self.pace {
             Pace::Millis(n) | Pace::Acts(n) => n,
         };
-        self.agents > 0
+        let answers = match self.reacts {
+            Some(by) => by.each > 0,
+            None => true,
+        };
+        answers
+            && self.agents > 0
             && self.agents <= MOST_AGENTS
             && pace > 0
             && self.steps > 0

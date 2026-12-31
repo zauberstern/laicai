@@ -21,9 +21,12 @@ use super::roll;
 use crate::orders::{Kind, Order, Side};
 use crate::venue::{Accepted, Market, Opening, Place, Refusal, Trader, Venue};
 
+mod reaction;
 mod rules;
 mod sight;
 
+use reaction::Pushed;
+pub use reaction::Reacts;
 pub use rules::{ACTION, Fee, GameError, Move, Pace, Rules, Start, Unsound};
 pub use sight::fields;
 
@@ -100,6 +103,8 @@ pub struct Game {
     /// When each outside price of the last second was heard, and the one
     /// before those.
     lately: VecDeque<(u32, u32)>,
+    /// How far the agents have pushed the market, if it reacts.
+    pushed: Option<Pushed>,
 }
 
 /// How long ago `heard_second` is, in milliseconds.
@@ -221,6 +226,9 @@ impl Game {
             } else {
                 lately(listing, tape.played, start.at)
             },
+            pushed: rules
+                .reacts
+                .map(|by| Pushed::new(by, tape.slots.len(), start.at.into())),
             start,
         };
         // Everybody who was waiting, oldest first, so that each has the
@@ -231,9 +239,9 @@ impl Game {
             let Some(order) = tape.orders.get(number) else {
                 continue;
             };
-            let trader = Trader(order.party);
-            let done = game.send(trader, order.side, order.price, order.quantity, Kind::Limit);
-            game.slots[slot] = done.map_err(GameError::Market)?.number;
+            let slot = u32::try_from(slot).map_err(|_| GameError::Start)?;
+            let price = u32::try_from(order.price).map_err(|_| GameError::Start)?;
+            game.put(slot, order.side, price, order.quantity)?;
         }
         game.first = game.middle();
         Ok(game)
@@ -309,10 +317,11 @@ impl Game {
         for who in self.sequence() {
             self.settle(who, &moves[who])?;
         }
+        self.react(self.now(listing))?;
 
         self.step += 1;
         let until = match self.rules.pace {
-            Pace::Millis(n) => u64::from(self.start.at) + u64::from(n) * u64::from(self.step),
+            Pace::Millis(_) => self.now(listing),
             Pace::Acts(_) => u64::MAX,
         };
         let most = match self.rules.pace {
@@ -346,6 +355,19 @@ impl Game {
             self.closed = true;
         }
         self.charge()
+    }
+
+    /// The time it is in the recording, after the steps so far.
+    fn now(&self, listing: &Listing) -> u64 {
+        match self.rules.pace {
+            Pace::Millis(n) => u64::from(self.start.at) + u64::from(n) * u64::from(self.step),
+            Pace::Acts(_) => {
+                let last = self.played.checked_sub(1);
+                let last = last.and_then(|n| listing.acts.get(n));
+                last.map_or(self.start.at, |m| m.at.max(self.start.at))
+                    .into()
+            }
+        }
     }
 
     /// The agents in the sequence they move this time.
@@ -392,10 +414,15 @@ impl Game {
                 };
                 let fee = &self.rules.fee;
                 agent.owes += fee.on(rate, trade.price, trade.quantity, self.cap);
+                let mut net = whole(trade.quantity);
                 if bought {
                     agent.bought += trade.quantity;
                 } else {
                     agent.sold += trade.quantity;
+                    net = -net;
+                }
+                if let Some(pushed) = &mut self.pushed {
+                    pushed.new += net;
                 }
             }
         }
@@ -411,27 +438,15 @@ impl Game {
                 side,
                 price,
                 quantity,
-            } => {
-                let (price, mut left) = (u64::from(price), u64::from(quantity));
-                let trader = Trader(waiting(side));
-                self.slots[index(slot)] = 0;
-                // One order meets only so many others. If agents have put
-                // more in its way, the rest of it comes in behind.
-                while left > 0 {
-                    let done = self.send(trader, side, price, left, Kind::Limit);
-                    let done = done.map_err(wrong)?;
-                    if done.resting > 0 {
-                        self.slots[index(slot)] = done.number;
-                    }
-                    left = done.stop.map_or(0, |_| done.dropped);
-                }
-            }
+            } => self.put(slot, side, price, quantity.into())?,
             Act::Take {
                 side,
                 price,
                 quantity,
             } => {
-                let (price, mut left) = (u64::from(price), u64::from(quantity));
+                let last = i64::from(self.cap) - 1;
+                let price = self.moved(price).clamp(1, last).unsigned_abs();
+                let mut left = u64::from(quantity);
                 let kind = Kind::ImmediateOrCancel;
                 // One order meets only so many others. The recorded one may
                 // have met more.
@@ -442,6 +457,7 @@ impl Game {
                 }
             }
             Act::Gone { slot } => {
+                self.forget(slot);
                 let number = std::mem::take(&mut self.slots[index(slot)]);
                 if let Some(order) = self.venue.orders().get(number) {
                     let trader = Trader(order.party);

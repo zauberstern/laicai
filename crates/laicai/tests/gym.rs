@@ -478,3 +478,54 @@ fn a_guess_is_measured_from_a_file_and_chosen_by_name() {
     assert!(!build(&["--cancels", "oldest"]));
     assert!(!build(&["--seed", "4"]));
 }
+
+/// A market that reacts is asked for by a flag, is in the record, and goes
+/// on from it; a record made with other rules is refused.
+#[test]
+fn a_market_that_reacts_is_played_recorded_and_checked() {
+    let dir = scratch("reacts");
+    let (day, record) = (day(&dir), dir.join("record"));
+    let flags = ["--record", text(&record), "--impact", "10"];
+    let flags = [&flags[..], &["--impact-fades", "5000"]].concat();
+    let mut server = Server::start(&day, &flags);
+    assert_eq!(server.hello["impact"], 10);
+    let ask = server.column("ask0_price");
+    server
+        .ask(&[1, 2, 0, 0, 0, 500, 1, 0, 1, 0, 0, 500, 1, 0])
+        .unwrap();
+    // At one table 40 are bought, at the other nothing.
+    let step = [2, 2, 40, 0, 0, 1, 0, 0, 0, 0, 0];
+    let seen = server.ask(&step).unwrap();
+    let there = seen.len() / 2;
+    assert_eq!((seen[ask], seen[there + ask]), (540, 520));
+    server.stop();
+    let mut again = Server::start(&day, &flags);
+    assert_eq!(again.hello["resumed"], 2);
+    assert_eq!(again.ask(&[3]).unwrap(), seen);
+    again.stop();
+    let check = [
+        "gym",
+        "check",
+        "--record",
+        text(&record),
+        "--day",
+        text(&day),
+    ];
+    assert!(laicai(&check).status.success());
+
+    let serve = ["gym", "serve", "--day", text(&day), "--games", "2"];
+    assert!(
+        !laicai(&[&serve[..], &["--impact", "0"]].concat())
+            .status
+            .success()
+    );
+    assert!(
+        !laicai(&[&serve[..], &["--impact-fades", "9"]].concat())
+            .status
+            .success()
+    );
+    // The hello of a market that does not says nothing of it.
+    let still = Server::start(&day, &[]);
+    assert_eq!(still.hello.get("impact"), None);
+    still.stop();
+}

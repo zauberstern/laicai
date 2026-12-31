@@ -20,7 +20,9 @@ use laicai_core::Digest;
 use laicai_core::digest::Domain;
 use laicai_market::gym::measure::{self, Measured};
 use laicai_market::gym::rebuild::{Guess, read, rebuild};
-use laicai_market::gym::{ACTION, Day, Fee, Game, GameError, Hall, Pace, Rules, Start, fields};
+use laicai_market::gym::{
+    ACTION, Day, Fee, Game, GameError, Hall, Pace, Reacts, Rules, Start, fields,
+};
 use serde_json::{Value, json};
 
 use crate::args::{Args, read_bytes};
@@ -170,6 +172,13 @@ fn rules(args: &Args) -> Result<Rules, String> {
             maker: args.number_or("--maker-fee", 0)?,
             curved: given("--fee-curved"),
         },
+        reacts: match args.number("--impact")? {
+            Some(each) => Some(Reacts {
+                each,
+                fades: args.number_or("--impact-fades", 0)?,
+            }),
+            None => None,
+        },
     };
     if rules.sound() {
         Ok(rules)
@@ -184,7 +193,7 @@ fn heading(rules: &Rules, games: usize, days: &[Day]) -> Value {
         Pace::Millis(n) => ("ms", n),
         Pace::Acts(n) => ("acts", n),
     };
-    json!({
+    let mut heading = json!({
         "laicai_gym": 1,
         "games": games,
         "agents": rules.agents,
@@ -197,7 +206,14 @@ fn heading(rules: &Rules, games: usize, days: &[Day]) -> Value {
         "maker_fee": rules.fee.maker,
         "fee_curved": rules.fee.curved,
         "days": days.iter().map(|d| d.digest().to_hex()).collect::<Vec<_>>(),
-    })
+    });
+    // Not there at all in a market that does not react, so that records
+    // from before there was one that does are still what they were.
+    if let Some(by) = rules.reacts {
+        heading["impact"] = by.each.into();
+        heading["impact_fades"] = by.fades.into();
+    }
+    heading
 }
 
 /// Reads a heading back: the rules and how many games.
@@ -221,6 +237,13 @@ fn headed(line: &Value) -> Option<(Rules, usize)> {
             taker: small("taker_fee")?,
             maker: small("maker_fee")?,
             curved: line.get("fee_curved")?.as_bool()?,
+        },
+        reacts: match line.get("impact") {
+            Some(_) => Some(Reacts {
+                each: small("impact")?,
+                fades: small("impact_fades")?,
+            }),
+            None => None,
         },
     };
     let games = small("games").filter(|n| (1..=MOST_GAMES).contains(n))?;

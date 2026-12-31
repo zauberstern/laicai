@@ -6,8 +6,8 @@ use laicai_market::Side;
 use laicai_market::gym::measure::{self, Did, Event, measure};
 use laicai_market::gym::rebuild::{Guess, Row, RowsError, Says, Source, read, rebuild};
 use laicai_market::gym::{
-    ACTION, Act, Day, DayError, Fee, Game, GameError, Hall, Listing, Moved, Pace, Rules, Start,
-    fields,
+    ACTION, Act, Day, DayError, Fee, Game, GameError, Hall, Listing, Moved, Pace, Reacts, Rules,
+    Start, fields,
 };
 use proptest::prelude::*;
 
@@ -81,6 +81,7 @@ fn rules(steps: u32) -> Rules {
             maker: 0,
             curved: true,
         },
+        reacts: None,
     }
 }
 
@@ -844,6 +845,10 @@ fn guessed_day(rows: Vec<Row>, guess: Guess) -> Day {
     rebuild(1000, 10, &[source], guess).unwrap().0
 }
 
+fn any_reacts() -> impl Strategy<Value = Option<Reacts>> {
+    prop::option::of((1u32..60, 0u32..5000).prop_map(|(each, fades)| Reacts { each, fades }))
+}
+
 fn any_move() -> impl Strategy<Value = Vec<i64>> {
     (-3i64..8, 0i64..90, -3i64..8, 0i64..90, 0i64..2)
         .prop_map(|(a, b, c, d, e)| vec![a, b, c, d, e])
@@ -904,10 +909,15 @@ proptest! {
     /// A game nobody plays in is the recorded market, order by order and
     /// queue by queue, wherever in it the game began.
     #[test]
-    fn a_game_nobody_plays_in_is_the_record(rows in any_rows(), at in 0u32..4000, steps in 1u32..9) {
+    fn a_game_nobody_plays_in_is_the_record(
+        rows in any_rows(),
+        at in 0u32..4000,
+        steps in 1u32..9,
+        reacts in any_reacts(),
+    ) {
         let day = any_day(rows);
         let at = at.min(day.listings()[0].closes);
-        let mut game = Game::new(&day, rules(steps), start(at, vec![0])).unwrap();
+        let mut game = Game::new(&day, Rules { reacts, ..rules(steps) }, start(at, vec![0])).unwrap();
         prop_assert_eq!(queue(game.venue().orders()), queue(&day.tape(0, at).unwrap().orders));
         for step in 1..=steps {
             game.step(&day, &NOTHING).unwrap();
@@ -927,9 +937,10 @@ proptest! {
         goals in prop::collection::vec(-60i64..60, 3),
         moves in prop::collection::vec(prop::collection::vec(any_move(), 3), 6),
         seed: u64,
+        reacts in any_reacts(),
     ) {
         let day = any_day(rows);
-        let rules = Rules { agents: 3, hold: 100, ..rules(6) };
+        let rules = Rules { agents: 3, hold: 100, reacts, ..rules(6) };
         let begin = Start { seed, ..start(500, goals.clone()) };
         let play = |watch: bool| {
             let mut game = Game::new(&day, rules, begin.clone()).unwrap();
@@ -967,9 +978,11 @@ proptest! {
     fn threads_change_nothing(
         rows in any_rows(),
         moves in prop::collection::vec(prop::collection::vec(any_move(), 5), 3),
+        reacts in any_reacts(),
     ) {
         let play = |threads| {
-            let mut hall = Hall::new(vec![any_day(rows.clone())], rules(3), 5, threads).unwrap();
+            let rules = Rules { reacts, ..rules(3) };
+            let mut hall = Hall::new(vec![any_day(rows.clone())], rules, 5, threads).unwrap();
             hall.start((0..5).zip(0..).map(|(t, goal)| (t, 0, start(500, vec![goal]))).collect()).unwrap();
             let mut out = Vec::new();
             for moves in &moves {
@@ -980,6 +993,95 @@ proptest! {
         };
         prop_assert_eq!(play(1), play(4));
     }
+}
+
+/// The best bid and offer of anybody.
+fn best(game: &Game) -> [u64; 2] {
+    let best = |side| game.venue().orders().best(side).unwrap().price;
+    [best(Side::Buy), best(Side::Sell)]
+}
+
+#[test]
+fn a_market_that_reacts_moves_by_the_root_of_what_was_bought() {
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 500, 30),
+        rest(1, 1, Side::Buy, 500, 70),
+        rest(2, 2, Side::Sell, 520, 1000),
+        rest(3, 3, Side::Sell, 990, 40),
+        rest(5500, 4, Side::Buy, 510, 5),
+        gone(6500, 3),
+        take(7500, Side::Sell, 500, 10),
+    ]);
+    let reacting = |fades| Rules {
+        reacts: Some(Reacts { each: 10, fades }),
+        ..rules(90)
+    };
+    let sizes = |game: &Game, side| -> Vec<_> {
+        let waiting = game.venue().orders().waiting(side);
+        waiting.map(|o| (o.price, o.quantity)).collect()
+    };
+    let mut game = Game::new(&day, reacting(0), start(1000, vec![0])).unwrap();
+    let buy = |quantity| [2, quantity, 0, 0, 1];
+    // The root of a tenth, to the nearest tick: 2 are not enough for one, 3
+    // are, and 22 not for two.
+    for (bought, moved) in [(2, 0), (1, 10), (19, 10)] {
+        game.step(&day, &buy(bought)).unwrap();
+        assert_eq!(best(&game), [500 + moved, 520 + moved], "{bought}");
+    }
+    // The fourth step brings 23, and two ticks. Whoever waited first at a
+    // price still does. The far offer has no price left and is held back.
+    game.step(&day, &buy(1)).unwrap();
+    assert_eq!(sizes(&game, Side::Buy), [(520, 30), (520, 70)]);
+    assert_eq!(sizes(&game, Side::Sell), [(540, 977)]);
+    // What comes later comes to where the price is now.
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(sizes(&game, Side::Buy)[0], (530, 5));
+    // Sold again: it all goes back, but for the offer that has gone.
+    game.step(&day, &[0, 0, 2, 23, 1]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "position"), 0);
+    assert_eq!(sizes(&game, Side::Sell), [(520, 977)]);
+    assert_eq!(best(&game)[0], 500);
+    game.check().unwrap();
+
+    // 160 move it four ticks. Three quarters of them are forgotten, half of
+    // that in the first second, and two ticks stay.
+    let mut game = Game::new(&day, reacting(1000), start(1000, vec![0])).unwrap();
+    game.step(&day, &buy(160)).unwrap();
+    let mut path = vec![best(&game)[1] - 520];
+    for _ in 0..40 {
+        game.step(&day, &NOTHING).unwrap();
+        path.push(best(&game)[1] - 520);
+    }
+    // 160, 100, 70, 55, 47.5, ... and the roots of a tenth of that.
+    assert_eq!(path[..5], [40, 30, 30, 20, 20]);
+    assert_eq!(path[40], 20);
+}
+
+#[test]
+fn an_agent_in_the_way_of_a_market_that_moves_is_met() {
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 500, 100),
+        rest(1, 1, Side::Sell, 520, 100),
+    ]);
+    let rules = Rules {
+        agents: 2,
+        reacts: Some(Reacts { each: 1, fades: 0 }),
+        ..rules(9)
+    };
+    let mut game = Game::new(&day, rules, start(1000, vec![0, 0])).unwrap();
+    // One offers 7 at 530. The other buys 9, which moves the bids by three
+    // ticks: to 530, where they meet that offer.
+    let mut moves = [0, 0, -1, 7, 0, 0, 0, 0, 0, 0];
+    game.step(&day, &moves).unwrap();
+    moves[5..].copy_from_slice(&[2, 9, 0, 0, 1]);
+    game.step(&day, &moves).unwrap();
+    assert_eq!(seen(&day, &game, 0, "sold"), 7);
+    assert_eq!(seen(&day, &game, 0, "ask_left"), 0);
+    // What the first sold is only felt with the next step.
+    assert_eq!(best(&game), [530, 550]);
+    game.step(&day, &[0; 10]).unwrap();
+    assert_eq!(best(&game), [510, 530]);
+    game.check().unwrap();
 }
 
 #[test]
