@@ -1,6 +1,8 @@
 //! What the entries of a log say about each other: every answer to one
 //! question, with none left out, and what each entry is part of.
 
+use std::collections::BTreeMap;
+
 use ed25519_dalek::VerifyingKey;
 use laicai_book::Command;
 use laicai_core::{Digest, Domain};
@@ -657,6 +659,121 @@ fn what_nobody_can_explain_after_a_restart_still_leads_back() {
     let why = office.gateway.decide(7, &ben, true, true).unwrap_err().0;
     assert!(why.contains("only be declined"), "{why}");
     office.decide(7, false);
+    office.keep();
+    entries_agree(&office.archive).unwrap();
+}
+
+/// [`refiled`], with every `earlier` made to fit what the entries now ask.
+/// Only what they say about each other can give them away.
+fn retold(archive: &[u8], change: impl Fn(u64, &mut Value)) -> Vec<u8> {
+    let changed = refiled(archive, change);
+    let mut latest = BTreeMap::new();
+    let mut links = BTreeMap::new();
+    for (at, (_, payload)) in (0_u64..).zip(entries(&changed)) {
+        let said: Value = serde_json::from_slice(&payload).unwrap();
+        if said["event"] == "asked" {
+            let what = [&said["cell"], &said["tool"], &said["question"]].map(Value::to_string);
+            links.insert(at, latest.insert(what, at + 1));
+        }
+    }
+    refiled(&changed, |at, said| {
+        if let Some(earlier) = links.get(&at) {
+            said["earlier"] = json!(earlier);
+        }
+    })
+}
+
+/// What a call made of others says that it asked was asked, by the same agent
+/// for the same client.
+#[test]
+fn a_part_of_a_call_cannot_be_passed_off_as_another_question() {
+    let step = |name: &str, tool: &str| json!({ "name": name, "tool": tool, "arguments": {} });
+    let plan = json!({ "steps": [step("a", "nav"), step("b", "custody")] });
+    for (tool, args) in [(Tool::RunPlan, &plan), (Tool::Overview, &json!({}))] {
+        let mut office = Office::open();
+        office.ask(1_000, Tool::Nav, &json!({}));
+        office.ask(1_001, tool, args);
+        office.ask(1_002, Tool::Nav, &json!({}));
+        office.keep();
+        entries_agree(&retold(&office.archive, |_, _| {})).unwrap();
+        for (field, instead) in [
+            ("question", json!("{\"top\":200}")),
+            ("cell", json!(99)),
+            ("agent", json!("mallory")),
+        ] {
+            let forged = retold(&office.archive, |at, said| {
+                if at == 2 {
+                    assert_eq!(said["tool"], "nav");
+                    said[field] = instead.clone();
+                }
+            });
+            entries_agree(&forged).expect_err(field);
+        }
+    }
+}
+
+#[test]
+fn a_booking_is_posted_once_and_not_without_a_proposal() {
+    let mut office = Office::open();
+    office.ask(1_000, Tool::Nav, &json!({}));
+    for id in [7, 8] {
+        office.propose(1_001, id);
+        office.decide(id, true);
+    }
+    office.keep();
+    entries_agree(&office.archive).unwrap();
+    let mut first = Value::Null;
+    for (_, payload) in entries(&office.archive) {
+        let said: Value = serde_json::from_slice(&payload).unwrap();
+        if said["event"] == "decision" && said["reservation"] == 7 {
+            first = said["flow"].clone();
+        }
+    }
+    let of_8 = |said: &Value| said["event"] == "decision" && said["reservation"] == 8;
+    let unheard = retold(&office.archive, |_, said| {
+        if of_8(said) {
+            said["reservation"] = json!(77);
+            said.as_object_mut().unwrap().remove("flow");
+        }
+    });
+    entries_agree(&unheard).expect_err("nobody proposed 77");
+    let twice = retold(&office.archive, |_, said| {
+        if of_8(said) {
+            (said["reservation"], said["flow"]) = (json!(7), first.clone());
+        }
+    });
+    let why = entries_agree(&twice).unwrap_err();
+    assert!(why.contains("decided before"), "{why}");
+}
+
+/// Version 0.3.0 could go down between a proposal and its answer, and did not
+/// write that down. Its log is still an honest one after an update.
+#[test]
+fn what_an_older_version_left_half_done_is_not_held_against_it() {
+    let mut office = Office::open();
+    office.ask(1_000, Tool::Nav, &json!({}));
+    office.propose(1_001, 7);
+    office.keep();
+    office.archive = again(&office.archive, |at, key, payload| {
+        (at < 3).then_some((key, payload))
+    });
+    let mut office = office.restarted("copilot");
+    office.decide(7, false);
+    office.keep();
+    let cut_short = |payload: &[u8]| has(payload, b"cut short");
+    let without = again(&office.archive, |_, key, payload| {
+        (!cut_short(&payload)).then_some((key, payload))
+    });
+    office.archive = refiled(&without, |_, said| {
+        if let Some(event) = said.as_object_mut() {
+            for new in ["salt", "under", "earlier", "flow"] {
+                event.remove(new);
+            }
+        }
+    });
+    let mut office = office.restarted("copilot");
+    office.ask(1_002, Tool::Nav, &json!({}));
+    office.ask(1_003, Tool::Custody, &json!({}));
     office.keep();
     entries_agree(&office.archive).unwrap();
 }

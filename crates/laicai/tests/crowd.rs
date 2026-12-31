@@ -234,6 +234,8 @@ struct Receipt {
 /// Somebody with a token, and all they asked and were told.
 struct Person<'a> {
     office: &'a Office,
+    cell: u64,
+    name: String,
     token: String,
     reviews: bool,
     /// What a reviewer saw waiting last.
@@ -242,7 +244,12 @@ struct Person<'a> {
     line: Option<(usize, BufReader<TcpStream>)>,
     calls: Vec<Call>,
     receipts: Vec<Receipt>,
+    decided: Vec<Decided>,
 }
+
+/// What the log has to have about a decision: the client, the proposal, who
+/// decided and how.
+type Decided = (u64, u64, String, String);
 
 fn token(cell: u64, more: &[&str]) -> String {
     let mut command = Command::new(LAICAI);
@@ -399,9 +406,13 @@ impl Person<'_> {
     }
 
     fn read(&mut self, ask: Ask, status: u16, reply: &Value, (from, to): (u64, u64)) -> Told {
-        if let Ask::Decide(..) = ask {
+        if let Ask::Decide(id, _) = ask {
             return match (status, reply["status"].as_str()) {
-                (200, Some("posted" | "declined")) => Told::Done,
+                (200, Some(how @ ("posted" | "declined"))) => {
+                    let name = self.name.clone();
+                    self.decided.push((self.cell, id, name, how.to_owned()));
+                    Told::Done
+                }
                 (409, Some("refused")) => Told::Refused,
                 _ => panic!("{ask:?}: {status} {reply}"),
             };
@@ -462,6 +473,7 @@ struct Outcome {
     /// For each client, every call there was.
     calls: Vec<Vec<Call>>,
     receipts: Vec<Receipt>,
+    decided: Vec<Decided>,
     deaths: usize,
     notary: String,
     /// Where the last server kept its files.
@@ -493,6 +505,8 @@ fn run(dir: &Path, keeps: Keeps, seed: u64, length: Duration) -> Outcome {
             };
             let person = Person {
                 office: &office,
+                cell,
+                name,
                 token,
                 reviews,
                 waiting: Vec::new(),
@@ -500,12 +514,13 @@ fn run(dir: &Path, keeps: Keeps, seed: u64, length: Duration) -> Outcome {
                 line: None,
                 calls: Vec::new(),
                 receipts: Vec::new(),
+                decided: Vec::new(),
             };
             people.push((cell, person));
         }
     }
     let mut calls = vec![Vec::new(); usize::try_from(CELLS).unwrap()];
-    let mut receipts = Vec::new();
+    let (mut receipts, mut decided) = (Vec::new(), Vec::new());
     let mut deaths = 0;
     std::thread::scope(|scope| {
         let office = &office;
@@ -516,7 +531,7 @@ fn run(dir: &Path, keeps: Keeps, seed: u64, length: Duration) -> Outcome {
                     while !office.over.load(SeqCst) {
                         person.ask();
                     }
-                    (cell, person.calls, person.receipts)
+                    (cell, person.calls, person.receipts, person.decided)
                 })
             })
             .collect();
@@ -541,9 +556,10 @@ fn run(dir: &Path, keeps: Keeps, seed: u64, length: Duration) -> Outcome {
         }
         office.over.store(true, SeqCst);
         for one in at_work {
-            let (cell, said, kept) = one.join().expect("nobody was told nonsense");
+            let (cell, said, kept, settled) = one.join().expect("nobody was told nonsense");
             calls[usize::try_from(cell - 1).unwrap()].extend(said);
             receipts.extend(kept);
+            decided.extend(settled);
         }
         drop(server);
     });
@@ -555,6 +571,7 @@ fn run(dir: &Path, keeps: Keeps, seed: u64, length: Duration) -> Outcome {
     Outcome {
         calls,
         receipts,
+        decided,
         deaths,
         notary,
         files: dir.join(format!("machine-{machine}")),
@@ -569,7 +586,8 @@ fn laicai(args: &[&str]) -> String {
     String::from_utf8(done.stdout).unwrap()
 }
 
-/// The log has every answer anybody got where its receipt says, and an answer
+/// The log has every answer anybody got where its receipt says, every decision
+/// that a reviewer was told of under their name, and an answer
 /// that was there before a question was asked stands before the next one's.
 fn the_log_agrees(outcome: &Outcome) {
     let log = outcome.files.join("answers.log");
@@ -586,9 +604,22 @@ fn the_log_agrees(outcome: &Outcome) {
         notary,
     ]);
     let read = laicai(&["read-log", log, "--notary", notary]);
+    let read = read.lines();
+    let read: Vec<Value> = read.map(|l| serde_json::from_str(l).unwrap()).collect();
+    let decisions = read.iter().filter(|line| line["event"] == "decision");
+    let decisions: BTreeSet<Decided> = decisions
+        .map(|line| {
+            let number = |name: &str| line[name].as_u64().unwrap();
+            let word = |name: &str| line[name].as_str().unwrap().to_owned();
+            let who = (number("cell"), number("reservation"));
+            (who.0, who.1, word("by"), word("decision"))
+        })
+        .collect();
+    for decided in &outcome.decided {
+        assert!(decisions.contains(decided), "not in the log: {decided:?}");
+    }
     let logged: BTreeMap<u64, Value> = read
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .into_iter()
         .map(|mut line| (line["entry"].as_u64().unwrap(), line["answer"].take()))
         .collect();
     let mut moments = BTreeMap::new();

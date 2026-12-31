@@ -187,10 +187,11 @@ proposal made for it, a person's decision the proposal it decides, also when
 a restart lies between, and the answer of another vendor's server the call that a
 person let go. `laicai read-log --flow` prints the whole of it from any of its
 entries, and `laicai verify-log` refuses a log whose entries contradict each other
-about it. If the machine goes down in the middle of a call, the next start
-writes that down.
+about it ([what it compares](../decisions/0076-an-entry-names-what-came-before.md)).
+If the machine goes down when part of a call is in the log, the next start
+writes that down, unless that part could have been a call of its own.
 
-<details><summary>8 tests</summary>
+<details><summary>12 tests</summary>
 
 `sim`: `a_released_call_leads_back_to_where_it_was_held`,
 `a_log_that_is_silent_about_a_link_is_refused_like_one_that_lies`,
@@ -198,6 +199,10 @@ writes that down.
 `an_overview_and_a_plan_with_one_in_it_agree`,
 `a_call_that_a_crash_cut_short_is_said_to_be_so`,
 `what_nobody_can_explain_after_a_restart_still_leads_back`,
+`a_booking_is_posted_once_and_not_without_a_proposal`,
+`a_call_that_is_not_the_one_let_go_is_found_in_the_log`,
+`a_part_of_a_call_cannot_be_passed_off_as_another_question`,
+`what_an_older_version_left_half_done_is_not_held_against_it`,
 `a_decision_names_what_led_to_the_booking_across_a_restart` · `laicai`:
 `a_booking_and_a_history_can_be_read_out_of_the_log` · every simulator run
 
@@ -235,7 +240,7 @@ a version that did not write this down. A server that hides an answer from the n
 has signed a log that `verify-log` refuses, and one with another secret for its
 questions does not go on with the log.
 
-<details><summary>12 tests</summary>
+<details><summary>13 tests</summary>
 
 `sim`: `a_history_somebody_kept_is_still_confirmed`,
 `a_history_has_every_answer_and_shows_that_none_is_missing`,
@@ -243,6 +248,7 @@ questions does not go on with the log.
 `a_server_that_hides_an_answer_from_the_next_is_found_in_its_log`,
 `a_log_that_is_silent_about_a_link_is_refused_like_one_that_lies`,
 `an_answer_cannot_be_filed_where_nobody_looks_for_it`,
+`a_part_of_a_call_cannot_be_passed_off_as_another_question`,
 `the_words_of_another_server_do_not_keep_the_log_from_going_on`,
 `what_was_answered_before_an_update_is_not_missing_from_a_history`,
 `a_log_is_not_gone_on_with_under_another_secret`,

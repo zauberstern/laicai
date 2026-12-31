@@ -17,7 +17,8 @@ few securities and proposals, and the server is killed every third of a second. 
 search looks for one order of all calls in which
 [a model of 100 lines](../../crates/laicai/tests/crowd/model.rs) would have given the same
 answers. A call that was cut off may have happened or not, but not after the
-server had died. The log is held against the same answers.
+server had died. The log is held against the same
+answers, and has to have every decision that a reviewer was told of.
 
 It runs with files, with settled history in files of its own, and with two machines of
 which one is lost at each death. A server without files has to be found out, and

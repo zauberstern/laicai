@@ -11,29 +11,31 @@ use super::say::amount;
 use super::worth::too_large;
 use super::{Gateway, Refusal};
 
-/// What it is made of, in the order in which it is asked.
-pub(crate) const PARTS: [Tool; 4] = [
-    Tool::Nav,
-    Tool::Custody,
-    Tool::Exposure,
-    Tool::PrivateAssets,
-];
-
 /// Issuers shown on the first screen.
 const TOP: u64 = 5;
 
+/// What it is made of, in the order in which it is asked.
+pub(crate) fn parts() -> [(Tool, Value); 4] {
+    [
+        (Tool::Nav, json!({})),
+        (Tool::Custody, json!({})),
+        (Tool::Exposure, json!({ "top": TOP })),
+        (Tool::PrivateAssets, json!({})),
+    ]
+}
+
 impl Gateway {
     pub(super) fn overview(&mut self) -> Result<Value, Refusal> {
-        let mut part = |tool: Tool, args: Value| -> Result<Value, Refusal> {
+        let mut part = |(tool, args): (Tool, Value)| -> Result<Value, Refusal> {
             self.answer(tool, &args)
                 .map(|told| told.data)
                 .map_err(|refusal| Refusal(format!("{}: {}", tool.name(), refusal.0)))
         };
-        let [first, second, third, last] = PARTS;
-        let nav = part(first, json!({}))?;
-        let custody = part(second, json!({}))?;
-        let exposure = part(third, json!({ "top": TOP }))?;
-        let private = part(last, json!({}))?;
+        let [nav, custody, exposure, private] = parts();
+        let nav = part(nav)?;
+        let custody = part(custody)?;
+        let exposure = part(exposure)?;
+        let private = part(private)?;
 
         let base = self.base();
         // A total can be more than what is read as a figure.

@@ -28,14 +28,23 @@ leaves an answer out, or says nothing where it should, has signed the evidence
 against itself. Only a log that never names an earlier answer passes, as one of an
 older version. Then no history is called whole.
 
-It can check `flow` only against the rest of the log: a plan has to end with its own
-entry and to have run the steps it lists, and a decision has to name what its proposal
-began with. That a call stood alone and was not a step of a plan that was then
-refused is the server's word. So is that there was a call at all: who was told
-something that the log does not have can show the receipt.
+It can check `flow` only against the rest of the log:
+
+- A plan or an overview ends with its own entry, and before that stand the
+  steps it is made of, asked by the same agent for the same client. Of an argument that
+  refers to an earlier step, or a source that the gateway added, the log
+  does not say more than what it became.
+- A booking is posted or declined once, and what is posted was proposed.
+- What went to another vendor's server is what was let go.
+
+The rest is the server's word: that a call stood alone and was not a step of a plan
+that was then refused, that a reviewer was told a proposal no longer waits, or
+that there was a call at all. Who was told something that the log does not have can
+show the receipt.
 
 A crash can leave the first half of a plan on the disk. The next start finds that
-and writes `cut short`, with the entry that the plan began with.
+and writes `cut short`, with the entry that the plan began with. If only the first
+step is there, it reads like a call of its own.
 
 ## What it costs
 

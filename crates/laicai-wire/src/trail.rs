@@ -9,6 +9,8 @@
 //! hide an answer has to leave it out of the next one's entry then and there,
 //! and [`entries_agree`] finds that in the log for ever after.
 
+mod flows;
+
 use std::collections::BTreeMap;
 
 use ed25519_dalek::VerifyingKey;
@@ -21,7 +23,10 @@ use laicai_seal::together::{self, Together};
 use laicai_seal::{ReceiptError, SignedHead};
 use serde_json::{Value, json};
 
-use crate::gateway::{PARTS, books_key, event_key, outside_key, question_key};
+use flows::Flows;
+pub(crate) use flows::{CUT_SHORT, cut_short};
+
+use crate::gateway::{books_key, event_key, outside_key, question_key};
 
 /// Names the format, and its version.
 const FORMAT: &str = "laicai-history-v1";
@@ -113,9 +118,13 @@ impl Asked {
 pub(crate) fn event(at: u64, key: &Digest, payload: &[u8]) -> Option<(CellId, Value)> {
     memchr::memmem::find(payload, br#""event":"#)?;
     let event: Value = serde_json::from_slice(payload).ok()?;
-    // What is about no client in particular is filed under one there is not.
-    let cell = event["cell"].as_u64().unwrap_or(u32::MAX.into());
-    let cell = CellId(u32::try_from(cell).ok()?);
+    let cell = match event["cell"].as_u64() {
+        Some(cell) => u32::try_from(cell).ok()?,
+        // What is about no client is filed under one there is not.
+        None if event["event"] == "changed" => u32::MAX,
+        None => return None,
+    };
+    let cell = CellId(cell);
     let kind = event["event"].as_str()?.as_bytes();
     (event_key(cell, kind, at, event["salt"].as_str()) == *key).then_some((cell, event))
 }
@@ -352,7 +361,7 @@ pub struct Agreed {
 
 /// Goes through an audited archive and checks what its entries say about
 /// each other: which answer came before, and what they are part of. From the
-/// first entry on that names an earlier answer, all have to, and to say
+/// first entry on that names an earlier one, all have to, and to say
 /// nothing is as wrong as to say what is not so.
 ///
 /// # Errors
@@ -380,13 +389,18 @@ pub fn entries_agree(archive: &[u8]) -> Result<Agreed, String> {
         }
         latest.insert(key, at);
         let Some((cell, event)) = event(at, &key, payload) else {
-            if says && !(key == books_key() && is_position(payload)) {
-                return Err(format!("entry {at} does not say what it is"));
+            match position(&key, payload) {
+                Some(event) if event["adopted"] == true => flows.older_books(),
+                None if says => return Err(format!("entry {at} does not say what it is")),
+                _ => {}
             }
             continue;
         };
+        if !says && ["earlier", "flow"].iter().any(|l| event.get(l).is_some()) {
+            says = true;
+            flows.newer_version(&event);
+        }
         if let Some(question) = asked(cell, &event) {
-            says |= question.begins != Begins::Unsaid;
             if says {
                 let last = latest.get(&question.key);
                 let last = last.or_else(|| latest.get(&question.unsalted()));
@@ -436,197 +450,14 @@ fn outside(cell: CellId, event: &Value) -> Option<Digest> {
     Some(outside_key(cell, tool, question, event["under"].as_str()))
 }
 
-/// Whether this says how far the journal had got.
-fn is_position(payload: &[u8]) -> bool {
-    serde_json::from_slice(payload).is_ok_and(|event: Value| event["event"] == "books")
+/// What an entry about the journal says, if it is one.
+fn position(key: &Digest, payload: &[u8]) -> Option<Value> {
+    let event: Value = (*key == books_key())
+        .then(|| serde_json::from_slice(payload).ok())
+        .flatten()?;
+    (event["event"] == "books").then_some(event)
 }
 
 fn entry_or_none(entry: Option<u64>) -> String {
     entry.map_or("none".into(), |entry| format!("entry {entry}"))
-}
-
-/// The calls that are made of others, and end with an entry of their own.
-fn is_composed(event: &Value) -> bool {
-    let of_others = [Tool::RunPlan, Tool::Overview].map(Tool::name);
-    event["tool"]
-        .as_str()
-        .is_some_and(|tool| of_others.contains(&tool))
-}
-
-/// What began with what, as far as a log has been read.
-#[derive(Default)]
-struct Flows {
-    /// The entry that the last call began with, unless nothing more can
-    /// belong to it. Calls do not overlap.
-    call: Option<u64>,
-    /// Whether that has had an answer. More can only follow in a call that
-    /// is made of others.
-    answered: bool,
-    /// Whether more did follow, so that the entry of the whole has yet to
-    /// come.
-    in_a_plan: bool,
-    /// The tools that have answered since the call began. One made of
-    /// others is one, once it is whole.
-    ran: Vec<String>,
-    /// What each client's proposals began with, by their numbers.
-    proposed: BTreeMap<(CellId, u64), u64>,
-    /// The same for calls to other vendors' servers, by the number of the
-    /// entry that held or sent them.
-    outside: BTreeMap<u64, u64>,
-}
-
-impl Flows {
-    /// Checks the entry that `event` says it is part of, and says if it
-    /// names one. It `must` where it is part of one.
-    fn agree(&mut self, at: u64, cell: CellId, event: &Value, must: bool) -> Result<bool, String> {
-        let flow = event["flow"].as_u64();
-        let kind = event["event"].as_str().unwrap_or_default();
-        let earlier = |name: &str| self.outside.get(&event[name].as_u64()?).copied();
-        let began = if event["call"].is_u64() {
-            earlier("call")
-        } else if event["released"].is_u64() {
-            earlier("released")
-        } else if matches!(kind, "asked" | "refused" | "proposed") {
-            if self.answered && flow.is_none() {
-                if must && self.in_a_plan {
-                    return Err(format!(
-                        "what began with {} says that it is a plan, and there is none \
-                         before entry {at}",
-                        entry_or_none(self.call)
-                    ));
-                }
-                self.nothing_more();
-            }
-            self.call
-        } else if kind == CUT_SHORT {
-            self.unfinished()
-        } else {
-            let id = event["reservation"].as_u64();
-            id.and_then(|id| self.proposed.get(&(cell, id)).copied())
-        };
-        // Whoever decides on what no longer waits is told so, and the server
-        // has nothing left that says what it began with.
-        let gone = kind == "decision"
-            && event["decision"] == "denied"
-            && (event["reservation"].as_u64())
-                .is_some_and(|id| event["reason"] == format!("no reservation {id}"));
-        if flow != began && ((must && !gone) || flow.is_some()) {
-            return Err(format!(
-                "entry {at} says that it is part of what began with {}, and that was {}",
-                entry_or_none(flow),
-                entry_or_none(began)
-            ));
-        }
-        let answers = kind == "asked" && (is_composed(event) || event["call"].is_u64());
-        let needs_one = answers || kind == CUT_SHORT;
-        if must && needs_one && flow.is_none() {
-            return Err(format!(
-                "entry {at} does not say, or not rightly, what it is the end of"
-            ));
-        }
-        self.step(at, cell, event);
-        // The question of a plan has its steps in it.
-        if must && kind == "asked" && event["tool"] == Tool::RunPlan.name() {
-            let plan: Value = event["question"]
-                .as_str()
-                .and_then(|text| serde_json::from_str(text).ok())
-                .unwrap_or_default();
-            let steps = plan["steps"].as_array().into_iter().flatten();
-            if !steps.map(|step| &step["tool"]).eq(&self.ran) {
-                return Err(format!("entry {at} is a plan of other steps than ran"));
-            }
-        }
-        Ok(flow.is_some())
-    }
-
-    /// Takes note of an entry, whether or not it says what it should.
-    fn step(&mut self, at: u64, cell: CellId, event: &Value) {
-        let flow = event["flow"].as_u64();
-        let start = flow.unwrap_or(at);
-        let kind = event["event"].as_str().unwrap_or_default();
-        // With the number of a call it is about another vendor's server.
-        let of_a_call = matches!(kind, "asked" | "refused" | "proposed")
-            && !event["call"].is_u64()
-            && !event["released"].is_u64();
-        if of_a_call && flow.is_none() {
-            self.nothing_more();
-        }
-        match kind {
-            "held" | "sent" => drop(self.outside.insert(at, start)),
-            CUT_SHORT => self.nothing_more(),
-            _ if !of_a_call => {}
-            "proposed" => {
-                self.in_a_plan |= self.answered;
-                (self.call, self.answered) = (Some(start), false);
-                if let Some(id) = event["reservation"].as_u64() {
-                    self.proposed.insert((cell, id), start);
-                }
-            }
-            // It is the last entry of its own call, also when a step was
-            // refused, and the whole with it. What ran is still to be read.
-            _ if event["tool"] == Tool::RunPlan.name() => {
-                (self.call, self.answered, self.in_a_plan) = (None, false, false);
-            }
-            // The other one ends its parts, and can be a step itself.
-            "refused" if is_composed(event) => {
-                (self.call, self.answered, self.in_a_plan) = (Some(start), true, false);
-                self.ran.push("refused".into());
-            }
-            _ if is_composed(event) => {
-                let parts = PARTS.map(Tool::name);
-                if self.ran.ends_with(&parts.map(str::to_owned)) {
-                    self.ran.truncate(self.ran.len() - parts.len());
-                }
-                self.ran.push(Tool::Overview.name().to_owned());
-                self.in_a_plan = self.ran.len() > 1;
-            }
-            _ => {
-                self.in_a_plan |= self.answered;
-                (self.call, self.answered) = (Some(start), true);
-                let tool = event["tool"].as_str().unwrap_or_default();
-                self.ran
-                    .push(if kind == "refused" { kind } else { tool }.to_owned());
-            }
-        }
-    }
-
-    /// The entry that the last call began with, if it cannot have been all
-    /// of that call.
-    fn unfinished(&self) -> Option<u64> {
-        self.call.filter(|_| self.in_a_plan || !self.answered)
-    }
-
-    fn nothing_more(&mut self) {
-        (self.call, self.answered, self.in_a_plan) = (None, false, false);
-        self.ran.clear();
-    }
-}
-
-/// Written at a start after the machine went down in the middle of a call
-/// that had more than one entry, when only some of them were kept.
-pub(crate) const CUT_SHORT: &str = "cut short";
-
-/// The client and the entry with which the last call in `archive` began, if
-/// the archive has only part of it.
-pub(crate) fn cut_short(archive: &[u8]) -> Option<(CellId, u64)> {
-    let all: Vec<_> = entries(archive).collect();
-    let mut tail = Vec::new();
-    for (at, key, payload) in all.into_iter().rev() {
-        if let Some((cell, event)) = event(at, &key, payload) {
-            let first = event["flow"].is_null();
-            tail.push((at, cell, event));
-            if first {
-                break;
-            }
-        }
-    }
-    let mut flows = Flows::default();
-    let mut whose = None;
-    for (at, cell, event) in tail.iter().rev() {
-        flows.step(*at, *cell, event);
-        if flows.call.is_some() {
-            whose = Some(*cell);
-        }
-    }
-    whose.zip(flows.unfinished())
 }

@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use laicai_flow::{Grant, Issuer, Policy, Revoked, Tool};
 use laicai_seal::archive::{self, Frame};
+use laicai_seal::{Log, Notary};
 use laicai_sim::fixture::{self, ADLER, BRANDT};
 use laicai_sim::vendor::Vendor;
 use laicai_wire::hub::{Caller, Denied, Hub, Review, Servers, Step, Unanswered};
@@ -957,4 +958,34 @@ fn the_words_of_another_server_do_not_keep_the_log_from_going_on() {
     let mut next = Office::open();
     let resumed = next.hub.gateway().resume_log(&office.shelf.archive);
     assert!(resumed.is_ok(), "{resumed:?}");
+}
+
+/// A person let one thing go, and the log is to say if another went out.
+#[test]
+fn a_call_that_is_not_the_one_let_go_is_found_in_the_log() {
+    let mut office = Office::open();
+    let copilot = office.agent("copilot", ADLER);
+    office.call(&copilot, "nav", &json!({})).unwrap();
+    let args = json!({ "of": "x" });
+    office.call(&copilot, "prices__quote", &args).unwrap();
+    let agree = laicai_wire::trail::entries_agree;
+    agree(&office.shelf.archive).unwrap();
+    // What it is filed under does not depend on the question.
+    let (mut log, mut forged) = (Log::new(Notary::from_seed(&[1; 32])), Vec::new());
+    for (_, frame) in archive::frames(&office.shelf.archive).flatten() {
+        if let Frame::Entry { key, payload } = frame {
+            let said = String::from_utf8(payload.to_vec()).unwrap();
+            let said = if said.contains(r#""event":"sent""#) {
+                assert!(said.contains(r#"\"x\""#), "{said}");
+                said.replace(r#"\"x\""#, r#"\"y\""#)
+            } else {
+                said
+            };
+            log.append(key, said.as_bytes());
+            archive::write_entry(&mut forged, &key, said.as_bytes());
+        }
+    }
+    archive::write_head(&mut forged, &log.sign(9));
+    let why = agree(&forged).unwrap_err();
+    assert!(why.contains("another call"), "{why}");
 }
