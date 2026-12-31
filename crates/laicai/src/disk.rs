@@ -151,8 +151,8 @@ impl Disk {
             .map_err(|e| format!("{}: {e}", log.unwrap_or_default()))?;
         // Nobody is served by a machine whose records the others do not
         // hold, also when it has nothing new to say.
+        let journal = disk.files.journal_len();
         if let Some(others) = &mut disk.files.agreeing {
-            let journal = disk.files.journal.as_ref().map_or(0, |j| j.mark().offset);
             others.agree(journal).map_err(|e| e.to_string())?;
         }
         Ok(disk)
@@ -196,12 +196,21 @@ impl Files {
     }
 
     /// Makes one flush durable: the commands, and then the log with its word
-    /// on them.
+    /// on them. Where others have to hold it too, they are sent it while this
+    /// machine's disk is still at it.
     pub(crate) fn keep(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()> {
-        if let Some(journal) = &mut self.journal {
-            journal
-                .append_all(commands)
-                .map_err(|e| io::Error::other(format!("journal: {e}")))?;
+        let before = self.journal_len();
+        let agreeing = self.agreeing.as_ref();
+        let ahead = |journal: &[u8]| {
+            if let Some(others) = agreeing {
+                others.ahead(before, journal, archive);
+            }
+        };
+        match &mut self.journal {
+            Some(journal) => journal
+                .append_showing(commands, ahead)
+                .map_err(|e| io::Error::other(format!("journal: {e}")))?,
+            None => ahead(&[]),
         }
         if let Some(file) = &mut self.archive
             && !archive.is_empty()
@@ -211,13 +220,19 @@ impl Files {
         }
         // On this machine's disk is not yet kept, where others have to
         // hold it too.
+        let journal = self.journal_len();
         if let Some(others) = &mut self.agreeing
             && !(archive.is_empty() && commands.is_empty())
         {
-            let journal = self.journal.as_ref().map_or(0, |j| j.mark().offset);
             others.agree(journal)?;
         }
         Ok(())
+    }
+
+    /// How much the journal holds. Its file has room at its end that is not
+    /// written yet, so the file's length is not it.
+    fn journal_len(&self) -> u64 {
+        self.journal.as_ref().map_or(0, |j| j.mark().offset)
     }
 }
 

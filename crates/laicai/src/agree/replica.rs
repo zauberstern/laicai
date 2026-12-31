@@ -208,15 +208,15 @@ fn keep(mut stream: &TcpStream, to: &Path, place: &Place) -> Result<(), String> 
         }
         // Each piece is on the disk before the next is taken, so that
         // after a power cut only the last can be damaged.
-        if sizes != [0, 0] {
-            for (file, path) in files.iter().zip([&journal, &log]) {
-                if let Err(e) = file.sync_data() {
-                    // What a failed sync leaves may never reach the
-                    // disk and still read back well: it is taken away,
-                    // and sent again.
-                    cut(to, held)?;
-                    return Err(named(path)(e));
-                }
+        for ((file, size), path) in files.iter().zip(sizes).zip([&journal, &log]) {
+            if size > 0
+                && let Err(e) = file.sync_data()
+            {
+                // What a failed sync leaves may never reach the
+                // disk and still read back well: it is taken away,
+                // and sent again.
+                cut(to, held)?;
+                return Err(named(path)(e));
             }
         }
         has = (has.0 + sizes[0], has.1 + sizes[1]);
