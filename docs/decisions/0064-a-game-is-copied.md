@@ -47,8 +47,7 @@ What each had to show was written down before any score, in
   it sees an edge of $2 a game two times in three. And it let ten agents through on
   twelve days who on the next eight were level with the rule: it bounds how often luck passes, and
   says nothing about tomorrow's market.
-- Copying saves less than was hoped: a quarter of the time of whole replays,
-  not half, since most of what a game costs comes after the moment that is
+- Copying saves less time than was hoped, since most of what a game costs comes after the moment that is
   asked about.
 
 ## What was considered

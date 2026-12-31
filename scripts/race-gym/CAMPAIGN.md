@@ -34,4 +34,8 @@ here; if not, its figures stay those of the day they were measured, and the page
 - **72 recorded days, 5,031 markets.** 14,400 requests, 1,486 of them refused; 5,236 games started and
   5,385 copied; 144 kills, half of them with a torn record; 30,371 times the books of a table
   added up. Nothing differed. (`docs/bench/gym-campaign.jsonl`.)
-- **7,000 made-up clients.** The honest solver was paid 7,000 times, a guess without looking never.
+- **7,000 made-up clients.** The honest solver was paid 7,000 times, a guess without looking never (`docs/bench/gym-campaign-books.jsonl`).
+- **Old numbers again.** The simple rules and the thirty published networks on the twenty test days, and the ten of
+  them that start as the schedule on 10 April too: 773 scores, all the same to the last digit (`docs/bench/gym-again-learn.jsonl`, `gym-again-teach.jsonl`). In the second file the
+  42 scores of what the gate lets through differ from the published ones where they should: agents judged by the old gate are not let through by the new one.
+- **Speed.** 0.997 times the steps of the release before (0.959 to 1.037), and 0.997 times its training (0.969 to 1.031) (`docs/bench/gym-speed.jsonl`).

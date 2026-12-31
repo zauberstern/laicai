@@ -551,10 +551,11 @@ is known is that in this market nobody at this table has a reason to play. (`doc
 Neither a memory nor more of the past helps in two minutes of this market, so nothing more was played. The setting `memory` stays, off, with
 its test. (`docs/bench/ways-memory.json`.)
 
-**31 December, 15:50 (Berlin). Two passes that were too kind, and what is played to put it right. Written before it is played.** A
+**31 December, 15:44 (Berlin). Two passes that were too kind, and what is played to put it right. Written before it is played.** A
 fourth fresh reader held the marks at the top of this file against what is said to have passed.
 
-- *Way 4.* Its mark asks for more rounds against one round *that saw as many games*. Round two and the long round one
+- *Way 4.* The mark at the top asks this on the tuning days, and was passed there. The benchmark page called it passed for
+  four rounds on the 30 days, against one round. But the mark is about a round *that saw as many games*. Round two and the long round one
   saw 9,600 each; round four saw 19,200. On the eight judged days round two was behind, and nothing since then has
   asked again. Round two has not been played on the 22 days. It is now, with the same agents, once, and compared as there. **Way 4
   passes if over the 30 days round two less long is above zero with its interval, p below 0.05,** and otherwise it does not,

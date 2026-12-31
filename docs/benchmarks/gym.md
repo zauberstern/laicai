@@ -176,7 +176,7 @@ December 2026, of the same venue's markets of five minutes. Three have passed so
 | **7. Opponents that learn too** | a market maker trained against them loses less to a new one | every opponent learned not to trade, so the two makers are the same to the bit | **missed** |
 | **8. When to bring money** to a payment house, learned | cheaper than a fixed wait and than the best plan of the day | the same as the wait (0.951 and 0.952), behind the plan (0.910), which knows the day beforehand | **missed** |
 | **9. A memory** in the network | better than showing it older prices | $0.25 a game behind (-2.85 to 2.09), and neither is better than the plain PPO | **missed** |
-| **10. The office's rules as a guard** while learning | invests more for clients it never saw than an agent that meets the rules later | 99.0% of 400 unseen clients finished, where those that meet the rules later finish 89.3% behind the same guard, and none when they are only refused | **passed** |
+| **10. The office's rules as a guard** while learning | invests more for clients it never saw than an agent that meets the rules later | 99.0% of 400 unseen clients finished, where those that meet the rules later finish 89.3% behind the same guard (p 0.048, with five networks a side), and none when they are only refused | **passed** |
 
 **The agents of idea 4 beat the schedule on thirty days, and not in the newest week.**
 Round after round, each agent's own play is where the next one starts asking what other choices were worth.
@@ -194,7 +194,7 @@ down before. So the last line is the answer, and the line above it is the warnin
 the latest days there are. Almost half as much again was traded in that week as in the eleven days before. The venue's quotes had
 [become many times faster](strategies.md#a-slow-market-and-whether-it-can-be-caught) by 18 December, but on the 18th, 19th and 20th the agents were still ahead. Whether
 the gain is gone for good or was away for Christmas cannot be told from here. Markets without a book in which TWAP
-has to pay everything there is to pay, up to half of them on some days, are left out;
+has to pay everything there is to pay, up to 27 of a day's 96, are left out;
 there every agent does the same.
 
 The agents trade more at once than the schedule does, which a recording makes too cheap. Where
@@ -202,8 +202,8 @@ a thousand shares move the price by one, two or four cents and it stays there, r
 ahead by $8.50, $9.76 and $12.13 on the tuning days, more than the $6.91 of the bare recording. That is partly such
 a market's doing: each part of an order makes the later ones dearer, and TWAP waits the longest. The agents of the sections above, which start in March and were asked once, are still those that tie with the schedule.
 
-**Everything above was played again** with the engine of this change (commit `c1667c6`), on the same twenty days cut anew from the source:
-the simple rules and all thirty published networks, 773 scores, each the same to the last of its four decimals. And on
+**Everything above was played again** with the engine of this change (commit `c1667c6`), on the same twenty days and 10 April, cut anew from the source:
+the simple rules and all thirty published networks, 773 scores, each the same to the last of its four decimals (`docs/bench/gym-again-*.jsonl`). And on
 one machine (four cores, not the one of the race above) this release and the one before took turns, ten rounds: it takes 0.997 times as many steps a second as before
 (0.959 to 1.037) and trains at 0.997 times the speed (0.969 to 1.031), so copies cost nobody anything who does not make them. JaxMARL-HFT was not raced
 again, and its figures are those of the day they were measured.

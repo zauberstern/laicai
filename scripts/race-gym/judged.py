@@ -5,7 +5,7 @@
     judged.py table OUT
     judged.py more DAYS ROUNDS MORE       the 22 days of 31 December, 10:35
     judged.py settled MORE OUT            those, the eight, and both together
-    judged.py rest DAYS ROUNDS MORE       round two and doing nothing, on every day of DAYS (15:50)
+    judged.py rest DAYS ROUNDS MORE       round two and doing nothing, on every day of DAYS (15:44)
     judged.py rested REST MORE OUT        what they say beside the others
 
 PPO is what `groups.py train` wrote, ROUNDS what `rounds.py fit` and `more` wrote, LAST the name of
@@ -113,11 +113,11 @@ def rested(rest_, more_, judged_):
             own = found.setdefault(row["day"], {})
             assert own.get("twap", row["scores"]["twap"]) == row["scores"]["twap"], "TWAP plays the same games everywhere"
             own.update({name.replace("last", "four"): one for name, one in row["scores"].items()})
-    parts = {"the 22 days": SETTLING, "the 8 judged days": JUDGED, "all 30": SETTLING + JUDGED}
+    dice, parts = np.random.default_rng(0), {"the 22 days": SETTLING, "the 8 judged days": JUDGED, "all 30": SETTLING + JUDGED}
     for part, days in parts.items():
         print(part)
         rows = [{"day": day, "scores": found[day]} for day in days]
-        compare(alive(rows, ("nothing", "twap", "long", "two", "four")), (("two", "long"), ("two", "twap"), ("twap", "nothing"), ("four", "nothing")))
+        compare(alive(rows, ("nothing", "twap", "long", "two", "four")), (("two", "long"), ("two", "twap"), ("twap", "nothing"), ("four", "nothing")), dice)
 
 
 def more(days, rounds, out, named=None, which=SETTLING):
@@ -143,8 +143,7 @@ def alive(rows, kinds=("four", "long", "twap")):
     return {kind: np.array(own).T for kind, own in out.items()}
 
 
-def compare(kinds, pairs):
-    dice = np.random.default_rng(0)
+def compare(kinds, pairs, dice):
     for ours, theirs in pairs:
         a, b = kinds[ours], kinds[theirs]
         gap, many = a.mean(0) - b.mean(0), a.shape[1]
@@ -163,9 +162,10 @@ def compare(kinds, pairs):
 def settled(more, judged):
     new, old = ([json.loads(line) for line in open(path)] for path in (more, judged))
     assert sorted(row["day"] for row in new) == sorted(SETTLING), "the days are not all there"
+    dice = np.random.default_rng(0)
     for name, rows in (("the 22 days", new), ("the 8 judged days", old), ("all 30", new + old)):
         print(name)
-        compare(alive(rows), (("four", "twap"), ("four", "long"), ("long", "twap")))
+        compare(alive(rows), (("four", "twap"), ("four", "long"), ("long", "twap")), dice)
 
 
 if __name__ == "__main__":
