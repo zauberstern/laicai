@@ -49,7 +49,7 @@ the middle of ten. The benchmark ranks by the slowest scenario:
 | | static | normal | swing 25 | swing 40 | flash crash | slowest |
 |---|---:|---:|---:|---:|---:|---:|
 | lcv3 (C++) | 11.99 | 9.39 | 9.18 | 9.01 | 9.66 | **9.01** |
-| llc993 (C++) | 8.62 | 7.37 | 7.28 | 7.46 | 7.67 | **7.28** |
+| llc993 (Rust) | 8.62 | 7.37 | 7.28 | 7.46 | 7.67 | **7.28** |
 | CppTrader (C++) | 6.90 | 6.59 | 6.51 | 6.78 | 7.06 | **6.51** |
 | laicai | 7.96 | 6.74 | 7.02 | 6.48 | 6.95 | **6.48** |
 

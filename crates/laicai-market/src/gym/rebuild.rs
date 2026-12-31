@@ -116,7 +116,7 @@ pub enum RowsError {
 impl fmt::Display for RowsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RowsError::NotRows => f.write_str("not a file of rows, or cut short"),
+            RowsError::NotRows => f.write_str("not a file of that kind, or cut short"),
             RowsError::Row(at) => write!(f, "row {at} says something no row can"),
             RowsError::Market(at) => write!(f, "the times of market {at} do not make sense"),
             RowsError::Day(e) => write!(f, "{e}"),

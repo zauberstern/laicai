@@ -176,15 +176,23 @@ a patch still says what the code said before
 
 `challenge/` puts laicai's order book behind the C interface of
 [flash1-dev/matching-engine-benchmark](https://github.com/flash1-dev/matching-engine-benchmark)
-(MIT), used at `424e4e5649652febb5b0c4c80859d74c4654131e`. Build the benchmark and the engines it
-comes with as its README says. CppTrader also wants the headers of fmt 11.1.4 and
-`-DFMT_HEADER_ONLY`. Then:
+(MIT), used at `424e4e5649652febb5b0c4c80859d74c4654131e`. In its folder, here called `BENCH`, build
+the benchmark, the two engines it checks answers with, and the three that were raced.
+CppTrader also wants the headers of fmt 11.1.4 and `-DFMT_HEADER_ONLY` in its
+`build.sh`:
+
+```sh
+make && scripts/build_baselines.sh liquibook quantcup
+for engine in lcv3 llc993 cpptrader; do additional_references/${engine}_adapter/build.sh; done
+```
+
+Then, from here:
 
 ```sh
 RUSTFLAGS="-C target-cpu=native" cargo build --release --manifest-path challenge/Cargo.toml
 SO=$PWD/challenge/target/release/liblaicai_challenge.so
 (cd BENCH && ./harness --engine $SO --scenario normal --mode audit)   # are the answers right?
-python3 challenge/run.py BENCH out.jsonl $SO BENCH/engines/lcv3.so ...        # needs two quiet cores
+python3 challenge/run.py BENCH out.jsonl $SO BENCH/{lcv3,llc993,cpptrader}_adapter.so   # needs two quiet cores
 python3 challenge/run.py BENCH out.jsonl --report
 ```
 

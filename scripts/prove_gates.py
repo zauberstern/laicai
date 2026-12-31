@@ -45,7 +45,7 @@ DEFECTS = [
     ("whoever comes first in line now still stands behind the one that traded", "laicai-market", "src/orders.rs",
      "                facing.front.first = behind;\n                self.slab[behind as usize].ahead = NONE;\n",
      "                facing.front.first = behind;\n",
-     "a_buyer_meets_the_best_and_then_the_first_of_2"),
+     "a_buyer_meets_the_best_and_then_the_first_of_2_beside_a_free_place"),
     ("when the last in line is cancelled its price loses the end of the line", "laicai-market", "src/orders.rs",
      "level.last = ahead;",
      "level.last = behind;",
@@ -53,7 +53,15 @@ DEFECTS = [
     ("an order put back goes behind those that came after it", "laicai-market", "src/orders.rs",
      "self.slab[ahead as usize].order.number > order.number {",
      "self.slab[ahead as usize].order.number < order.number {",
-     "an_order_put_back_stands_by_its_number_among_1"),
+     "an_order_put_back_stands_by_its_number_among_1_beside_a_free_place"),
+    ("of an order that traded in part all of it waits, and not what is left", "laicai-market", "src/orders.rs",
+     "!self.taken(order.number) {\n            self.insert(Order {\n                quantity: plan.rests,\n                ..*order",
+     "!self.taken(order.number) {\n            self.insert(Order {\n                quantity: order.quantity,\n                ..*order",
+     "a_planned_rest_of_a_buyer_is_done_among_0_beside_a_free_place"),
+    ("an order for nothing is taken", "laicai-market", "src/orders.rs",
+     "        if order.quantity == 0 {\n            return Err(Refused::NoQuantity);\n        }\n        if order.price == 0 {\n            return Err(Refused::NoPrice);\n        }\n        if self.taken(order.number) {\n            return Err(Refused::NumberTaken);\n        }\n        self.insert(order);",
+     "        if self.taken(order.number) {\n            return Err(Refused::NumberTaken);\n        }\n        self.insert(order);",
+     "who_asks_for_nothing_or_names_no_price_is_refused"),
 ]
 
 
@@ -77,8 +85,9 @@ def main():
             )
             path.write_text(original)
             # Not any failure will do: a defect that does not compile was
-            # not caught by the proof.
-            caught = done.returncode != 0 and "VERIFICATION:- FAILED" in done.stdout
+            # not caught by the proof, nor was one it had no memory for.
+            caught = (done.returncode != 0 and "VERIFICATION:- FAILED" in done.stdout
+                      and "out of memory" not in done.stdout)
             survived += not caught
             print(f"  {'ok  ' if caught else 'FAIL'}  {what}: {proof}", flush=True)
             if not caught:

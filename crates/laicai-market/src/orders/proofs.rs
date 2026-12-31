@@ -533,16 +533,37 @@ fn a_planned_fill_is_done(waiting: usize, side: Side) {
     kani::cover!(true, "there is such a plan");
 }
 
-/// The other half: an order that meets nobody and waits.
+/// The other half: what is left of an order, or all of it, meets nobody and
+/// waits.
 fn a_planned_rest_is_done(waiting: usize, spare: bool, side: Side) {
     let (mut told, mut orders) = Told::any(waiting, spare);
     let (order, kind, most, mut plan) = arriving(side);
-    plan.rests = order.quantity;
-    kani::assume(told.takes(&order, kind, most, Ok(()), &plan));
+    plan.rests = kani::any();
+    kani::assume(plan.rests > 0 && plan.rests <= order.quantity);
+    let quantity = plan.rests;
+    let left = Order { quantity, ..order };
+    kani::assume(told.takes(&left, kind, most, Ok(()), &plan));
     orders.apply(&order, &plan);
-    told.put(order, &orders);
+    told.put(left, &orders);
     told.holds(&orders);
     kani::cover!(true, "there is such a plan");
+}
+
+/// An order for nothing, or at no price, is refused before anything is done
+/// to the book: `begin` is where trading and planning both begin.
+fn nothing_is_refused() {
+    let (told, mut orders) = Told::any(0, false);
+    let (mut order, _, _, mut plan) = arriving(any_side());
+    let said = if kani::any() {
+        order.quantity = 0;
+        Refused::NoQuantity
+    } else {
+        order.price = 0;
+        Refused::NoPrice
+    };
+    assert!(orders.begin(&order, &mut plan) == Err(said));
+    assert!(orders.rest(order) == Err(said));
+    told.holds(&orders);
 }
 
 fn any_stop() -> Option<Stop> {
@@ -652,6 +673,7 @@ proofs! {
     a_planned_rest_of_a_seller_is_done_among_1_beside_a_free_place = a_planned_rest_is_done(1, true, Side::Sell);
     a_planned_rest_of_a_seller_is_done_among_2 = a_planned_rest_is_done(2, false, Side::Sell);
     a_planned_rest_of_a_seller_is_done_among_2_beside_a_free_place = a_planned_rest_is_done(2, true, Side::Sell);
+    who_asks_for_nothing_or_names_no_price_is_refused = nothing_is_refused();
     a_cancel_moves_nobody_else_of_1 = a_cancel_moves_nobody_else(1);
     a_cancel_moves_nobody_else_of_2 = a_cancel_moves_nobody_else(2);
     a_cancel_moves_nobody_else_of_3 = a_cancel_moves_nobody_else(3);
