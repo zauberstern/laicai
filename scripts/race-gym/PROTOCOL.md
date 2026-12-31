@@ -483,3 +483,21 @@ What this shows is one small model and one kind of memo in laicai's own demo off
 **31 December, 12:07 (Berlin). Way 2, a batch that fits.** The first try at training was stopped
 for want of memory after one step, in which none of the eight answers was right. It starts over with the same eight answers a
 step, worked through one at a time and not two. Everything else stays. The untrained model, scored before that, gets 26 of the 60 questions right.
+
+**31 December, 12:24 (Berlin). The 22 days: round four beats the schedule.** All 22
+played once with `judged.py more`, looked at when the last was in. Dollars a game,
+in markets that have a book, five agents of each kind:
+
+| | round four less TWAP | ahead on | round four less the long round one |
+|---|---|---:|---|
+| the 22 days | **+4.20** (2.70 to 5.64), p below 0.0001 | 22 of 22 | +3.00 (1.50 to 4.36), p below 0.0001 |
+| the 8 judged days | +0.09 (-1.51 to 1.76), p 0.86 | 5 of 8 | -0.21 (-2.23 to 1.57), p 0.64 |
+| **all 30** | **+3.10** (1.70 to 4.57), p below 0.0001 | 27 of 30 | +2.14 (0.73 to 3.48), p below 0.0001 |
+
+So the 8 days were the exception and not the 12 gate days, and the figure for the documents is that of the last line:
+TWAP costs $15.73 a game and round four $12.63, a fifth less. What is not to be left out: the eight days are
+the *latest* eight, 21 to 28 December. Until the 20th the agents are ahead on every single day,
+from the 21st on they are level. In that week a fifth more is traded than
+before and the schedule costs less. Whether that is Christmas or a market that has changed nobody can say from
+here, so nothing is said about how these agents would do today. (`docs/bench/ways-more-days.jsonl`,
+`ways-judged-days.jsonl`; `judged.py settled` prints this table.)
