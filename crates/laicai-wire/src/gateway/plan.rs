@@ -58,7 +58,6 @@ impl Gateway {
         let mut room = MAX_CARRIED;
         for step in &steps {
             let within = |refusal: Refusal| Refusal(format!("step `{}`: {}", step.name, refusal.0));
-            let mut arguments = resolve(step.arguments, &done, &mut room).map_err(within)?;
             // A refusal may quote what it was given, and what this step
             // was given may be what a document said. The log has the
             // reason; the agent is told that there is one.
@@ -80,6 +79,7 @@ impl Gateway {
                     within(refusal)
                 }
             };
+            let mut arguments = resolve(step.arguments, &done, &mut room).map_err(unsaid)?;
             if !arguments.is_object() {
                 return Err(within(Refusal("its `arguments` came to no object".into())));
             }

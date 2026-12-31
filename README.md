@@ -206,7 +206,7 @@ with the tests that hold it.
   overdraws a guarded account, for every 128-bit balance, on the code that
   ships ([their limits](docs/decisions/0018-proofs-are-about-the-code-that-runs.md)).
   Another proves of any policy file that no agent can post under it
-  ([what else, and what not](docs/decisions/0063-what-a-stranger-can-check.md)).
+  ([what else, and what not](docs/decisions/0068-what-a-stranger-can-check.md)).
 - **Broken on purpose.** The money core is broken a line at a time and a test has
   to object. So are the gates in CI.
 - **Worked out again.** [Two separate programs](docs/concepts/recheck.md) can

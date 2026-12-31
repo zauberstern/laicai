@@ -48,12 +48,12 @@ waiting for a reason.
 - Took: Cedar's symbolic compiler with a solver behind it. `laicai
   check-policy --prove` shows that a policy keeps the floor for every name
   there could be, and each counterexample is asked of Cedar again
-  ([0063](../decisions/0063-what-a-stranger-can-check.md)).
+  ([0068](../decisions/0068-what-a-stranger-can-check.md)).
 - Left: checking the solver's proof when it finds nothing. We trust cvc5 there.
 
 **Conflux** ([arXiv 2611.08768](https://arxiv.org/abs/2611.08768))
 - Took: a proposal carries the names of whoever influenced it, not one
-  mark ([0064](../decisions/0064-a-reviewer-hears-whose-words.md)).
+  mark ([0069](../decisions/0069-a-reviewer-hears-whose-words.md)).
 - Left: names that are dropped again when a task ends.
 
 **Let Me Speak Freely?** (Tam et al., EMNLP 2024) and **ExtractConf** (Kumar, 2026)
@@ -93,7 +93,7 @@ waiting for a reason.
 **Tamias** (SOSP 2026)
 - Took: one tape for every choice of a run, that a fuzzer changes by the code
   it reached. In our simulator that reached 0.2% more than chance did
-  ([0065](../decisions/0065-a-run-can-be-written-down.md)).
+  ([0070](../decisions/0070-a-run-can-be-written-down.md)).
 - Left: steering the order in which real threads run.
 
 **High-Performance DBMSs with io_uring** (Jasny et al., PVLDB 2026)
@@ -137,7 +137,7 @@ waiting for a reason.
 **VeruSAGE** ([arXiv 2512.18436](https://arxiv.org/abs/2512.18436))
 - Took: the gate's arithmetic proven, and its list of how models cheat at
   proofs. Every proof says what it means to reach, and one that does not
-  reach it fails ([0063](../decisions/0063-what-a-stranger-can-check.md)).
+  reach it fails ([0068](../decisions/0068-what-a-stranger-can-check.md)).
 - Left: its benchmark of proofs written by models, and Verus.
 
 **DeterV** (PLOS 2026)

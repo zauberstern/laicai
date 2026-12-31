@@ -176,3 +176,27 @@ pub(super) fn describe(findings: &[Finding]) -> Vec<String> {
 pub(super) fn hex(d: &Digest) -> String {
     d.to_hex()
 }
+
+#[cfg(test)]
+mod tests {
+    use laicai_core::{Currency, Units};
+
+    use super::*;
+
+    #[test]
+    fn what_is_left_is_said_in_no_objection_that_leaves_it_out() {
+        let ten = Money::from_minor(1_000, Currency::EUR);
+        let rest = [
+            Finding::BasisExceeded { available: ten },
+            Finding::BeyondCommitment { unfunded: ten },
+            Finding::RecallExceeds { most: ten },
+            Finding::CashShort { available: ten },
+            Finding::BeyondPosition {
+                held: Units::parse("10").unwrap(),
+            },
+        ];
+        let digits = |said: &String| said.contains(|c: char| c.is_ascii_digit());
+        assert!(describe(&rest).iter().all(digits));
+        assert!(!describe_no_rest(&rest).iter().any(digits));
+    }
+}

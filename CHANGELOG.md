@@ -29,7 +29,9 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   A booking of an older version made that way is not recognised.
 - Fixed: when the gate objected to a plan, it told the agent why, down to the tax
   there should have been. That gave away the amount in a sealed notice. So did
-  the cash it said was left while such a proposal waited.
+  the cash it said was left while such a proposal waited. Trying amounts
+  until one fits still finds it, and leaves a trail
+  ([threat model](docs/THREAT_MODEL.md)).
 - With `--archive`, handles are not used again after a restart. One that an agent remembers from
   before is refused, and no longer stands for another text.
 - Fixed: a plan with thousands of references to one long answer could use up the

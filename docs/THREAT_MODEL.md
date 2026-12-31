@@ -195,7 +195,10 @@ server; put the TLS proxy's own limits in front.
   document at a place it names. That is one bit per attempt out of a
   text the agent may not read, and attempts are logged. So does a plan
   that sets its own figure beside a sealed one: it is told that the gate
-  objects, and not to what amount. `read_document`
+  objects, and not to what amount. While one waits, whether another
+  proposal can still be reserved is a bit about what is left. Twenty-odd
+  attempts find an amount that way, and the reviewer sees them in the
+  queue. `read_document`
   tells it which documents are notices it can read, and which fields
   each one has.
 - Nothing notices that a document has been booked before, except a call: its

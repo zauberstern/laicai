@@ -1,6 +1,6 @@
 # 0018: Proofs are about the code that runs
 
-Status: accepted (2026-12-23). [0063](0063-what-a-stranger-can-check.md) adds proofs of the
+Status: accepted (2026-12-23). [0068](0068-what-a-stranger-can-check.md) adds proofs of the
 gate's arithmetic, of a policy and of the two-thread market.
 
 The first design named Verus and promised proofs later. They are here

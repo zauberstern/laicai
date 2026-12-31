@@ -66,7 +66,7 @@ largest remainder. The gate's arithmetic is proven too: a dividend's legs
 are its gross, a sale accounts for every cent, and what the gate finds free
 the book can reserve. What is assumed and what is left out is in decisions
 [0018](../decisions/0018-proofs-are-about-the-code-that-runs.md) and
-[0063](../decisions/0063-what-a-stranger-can-check.md).
+[0068](../decisions/0068-what-a-stranger-can-check.md).
 
 <details><summary>8 tests</summary>
 

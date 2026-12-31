@@ -1,4 +1,4 @@
-# 0063: What a stranger can check without taking our word
+# 0068: What a stranger can check without taking our word
 
 Status: accepted (2026-12-31), and built. It goes on from
 [0018](0018-proofs-are-about-the-code-that-runs.md), which left the gate's

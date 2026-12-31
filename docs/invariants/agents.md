@@ -473,8 +473,8 @@ go to the accounting gate by reference, inside a plan, and to no tool
 whose answer the agent sees. When a step that was given such figures is
 refused, the reason goes to the log and the agent is told only that
 there is one. If the gate has something against them the agent hears what, but
-no finding with a number in it. While such a proposal waits, it is not told what
-is left of the client's cash either. Of a bank's file the agent also learns the bank whose
+no finding with a number in it. While such a proposal waits, it is not told how
+much is left of the client's cash either, only whether a proposal fits. Of a bank's file the agent also learns the bank whose
 account it names, the day it is of, how many movements it reports and,
 from `reconcile`, on which of the book's own lines it differs: never a
 figure of the file, nor the name of a security the office does not know.

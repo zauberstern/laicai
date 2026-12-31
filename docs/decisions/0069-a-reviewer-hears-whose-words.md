@@ -1,4 +1,4 @@
-# 0064: A reviewer hears whose words shaped a proposal
+# 0069: A reviewer hears whose words shaped a proposal
 
 Status: accepted (2026-12-31), and built.
 

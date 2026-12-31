@@ -1,4 +1,4 @@
-# 0065: A simulated run can be written down
+# 0070: A simulated run can be written down
 
 Status: accepted (2026-12-31), and built. Steering it by coverage is a
 trial, see below.

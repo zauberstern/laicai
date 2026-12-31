@@ -155,7 +155,7 @@ and one that books, and leaves the same. Only what the ledger is certain to
 take goes ahead of it, and nothing does once anybody but the market has
 written to its book in that round. That the ledger takes each step of what
 the market calls certain is proven for all amounts
-([0063](../decisions/0063-what-a-stranger-can-check.md)). If the ledger refuses what was certain, the
+([0068](../decisions/0068-what-a-stranger-can-check.md)). If the ledger refuses what was certain, the
 round ends in a panic, so the caller is to answer nobody before the round is
 over. That happens if orders were taken out of the book behind the market's
 back before the round; `Venue::check` finds that.

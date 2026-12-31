@@ -122,6 +122,30 @@ fn a_handle_from_before_a_restart_never_stands_for_another_text() {
 }
 
 #[test]
+fn the_log_says_whose_words_it_was_whatever_was_decided() {
+    let mut run = Run::start(Vec::new(), Vec::new());
+    let args = json!({ "limit": 1 });
+    let seen = run.gateway.call(Tool::Transactions, &args).unwrap();
+    let mut fee = fee(1, "10.00");
+    fee["sources"] = json!([seen["data"]["transactions"][0]["memo"]]);
+    run.gateway.call(Tool::ProposeBooking, &fee).unwrap();
+    let by = run.gateway.waiting(ADLER)[0]["shaped_by"].clone();
+    assert!(run.gateway.decide(1, &ben(), false, true).is_err());
+    run.gateway.decide(1, &ben(), false, false).unwrap();
+    let (archive, _) = run.stop();
+    let entries =
+        laicai_seal::archive::frames(&archive).filter_map(|frame| match frame.unwrap().1 {
+            laicai_seal::archive::Frame::Entry { payload, .. } => {
+                serde_json::from_slice::<Value>(payload).ok()
+            }
+            laicai_seal::archive::Frame::Head { .. } => None,
+        });
+    let decided: Vec<Value> = entries.filter(|e| e["event"] == "decision").collect();
+    assert_eq!(decided.len(), 2);
+    assert!(decided.iter().all(|e| e["shaped_by"] == by), "{decided:?}");
+}
+
+#[test]
 fn whose_words_shaped_a_proposal_is_said_so_that_a_restart_does_not_change_it() {
     let propose = |run: &mut Run, id, source: &Value| {
         let mut fee = fee(id, "10.00");
@@ -192,6 +216,13 @@ fn what_the_log_cannot_explain_can_only_be_let_go() {
         let waiting = second.gateway.waiting(ADLER);
         assert_eq!(waiting[0]["reservation"], 1);
         assert!(waiting[0].get("proposed_by").is_none());
+        // Whose amount it holds nobody knows, so what is left is not said.
+        let dear = json!({ "id": 2, "reading": {
+            "kind": "purchase", "isin": "DE000RHW0017", "units": "1",
+            "amount": "99999999.00", "currency": "EUR", "effective": "2026-05-15" } });
+        let told = second.gateway.call(Tool::ProposeBooking, &dear).unwrap();
+        let said = "this costs more than the cash kept there";
+        assert_eq!(told["data"]["findings"][0], said);
         let posted = second.gateway.decide(1, &ben(), true, true);
         assert!(posted.unwrap_err().0.contains("only be declined"));
         assert_eq!(second.gateway.decide(1, &ben(), true, false), Ok(()));
