@@ -19,6 +19,7 @@ pub mod lag;
 pub mod orders;
 pub mod replay;
 pub mod tandem;
+mod threads;
 pub mod venue;
 
 pub use orders::{ByNumber, Fill, Kind, Numbered, Order, Orders, Plan, Refused, Side, Stop};

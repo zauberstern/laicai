@@ -39,6 +39,7 @@ mod serve;
 mod servers;
 mod shapes;
 mod sso;
+mod threads;
 mod token;
 mod trace;
 mod trial;
