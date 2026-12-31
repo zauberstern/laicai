@@ -289,3 +289,20 @@ of an order makes every later part dearer for good, and TWAP waits the
 longest. A rule that takes everything at once is $5 a game behind TWAP in the recording
 and level with it at 2 cents (two of the days, half of the games). Round
 four's first seed is ahead of both in either market.
+
+**31 December, 08:50 (Berlin). All through the gate together:** the ten published agents
+and five each of round one, the long round one, and rounds two, three and four, 35 in
+all, on the twelve gate days, by `laicai_gym.teach gate`.
+
+| | dollars a game more than TWAP, each seed | let through |
+|---|---|---:|
+| the ten published | +0.91 +0.43 +0.15 +0.15 +0.49 +2.26 -2.37 -0.26 -0.39 +1.43 | 0 |
+| round one | +1.27 -0.49 +0.96 -0.95 +0.74 | 0 |
+| round one, long | +0.91 +0.43 +0.15 +0.15 +0.49 | 0 |
+| round two | +2.80 +2.60 +3.20 -0.08 +4.82 | 2 |
+| round three | +3.80 +4.77 +4.92 +0.19 +3.13 | 4 |
+| round four | +4.78 +4.54 +6.32 +1.15 +4.02 | 4 |
+
+The long round one is the published fitting done again, and came out as the
+same five agents. Seed 5 of the published ones, which passed among ten, no
+longer passes among 35. The ten that are let through go to the judged days.

@@ -51,7 +51,8 @@ def wasted(day):
     from laicai_gym.tasks import Nothing, Twap
     from laicai_gym.teach import Paced
 
-    return play(Paced(), day, [Nothing(), Twap(), Nothing()], AFTER, threads=1).mean(1).tolist()
+    # One after another: a day's games for one agent take about 2 GB.
+    return [play(Paced(), day, [agent], AFTER, threads=1)[0].mean() for agent in (Nothing(), Twap(), Nothing())]
 
 
 def known(days, out):
