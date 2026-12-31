@@ -23,10 +23,19 @@ answer under the old secret would pass for the last of all. So a server refuses 
 with a log whose secret it does not have.
 
 `laicai history` puts the answers in a file with one proof for all.
-`laicai verify-log` checks that every number is right, so a server that
+`laicai verify-log` works out what every `earlier` has to be, so a server that
 leaves an answer out, or says nothing where it should, has signed the evidence
 against itself. Only a log that never names an earlier answer passes, as one of an
 older version. Then no history is called whole.
+
+It can check `flow` only against the rest of the log: a plan has to end with its own
+entry and to have run the steps it lists, and a decision has to name what its proposal
+began with. That a call stood alone and was not a step of a plan that was then
+refused is the server's word. So is that there was a call at all: who was told
+something that the log does not have can show the receipt.
+
+A crash can leave the first half of a plan on the disk. The next start finds that
+and writes `cut short`, with the entry that the plan began with.
 
 ## What it costs
 

@@ -430,6 +430,9 @@ pub fn entries_agree(archive: &[u8]) -> Result<Agreed, String> {
 fn outside(cell: CellId, event: &Value) -> Option<Digest> {
     event["call"].as_u64()?;
     let (tool, question) = (event["tool"].as_str()?, event["question"].as_str()?);
+    if Tool::from_name(tool).is_some() {
+        return None;
+    }
     Some(outside_key(cell, tool, question, event["under"].as_str()))
 }
 
@@ -514,9 +517,12 @@ impl Flows {
                 entry_or_none(began)
             ));
         }
-        let needs_one = kind == CUT_SHORT || (kind == "asked" && is_composed(event));
+        let answers = kind == "asked" && (is_composed(event) || event["call"].is_u64());
+        let needs_one = answers || kind == CUT_SHORT;
         if must && needs_one && flow.is_none() {
-            return Err(format!("entry {at} does not say what it is the end of"));
+            return Err(format!(
+                "entry {at} does not say, or not rightly, what it is the end of"
+            ));
         }
         self.step(at, cell, event);
         // The question of a plan has its steps in it.

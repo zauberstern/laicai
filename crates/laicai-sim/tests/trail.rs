@@ -635,3 +635,28 @@ fn a_call_that_a_crash_cut_short_is_said_to_be_so() {
 fn has(bytes: &[u8], word: &[u8]) -> bool {
     bytes.windows(word.len()).any(|at| at == word)
 }
+
+/// An office file can lose the security that a proposal is about. It can then
+/// only be declined, and the log still says what it began with.
+#[test]
+fn what_nobody_can_explain_after_a_restart_still_leads_back() {
+    let mut office = Office::open();
+    office.ask(1_000, Tool::Nav, &json!({}));
+    office.propose(1_001, 7);
+    office.keep();
+    office.archive = rewritten(&office.archive, |_, said| {
+        if said["event"] == "proposed" {
+            said["brief"]["reading"]["kind"] = json!("what there is no more");
+        }
+    });
+    let mut office = office.restarted("copilot");
+    let ben = Actor::Human {
+        id: "ben".into(),
+        cells: vec![ADLER],
+    };
+    let why = office.gateway.decide(7, &ben, true, true).unwrap_err().0;
+    assert!(why.contains("only be declined"), "{why}");
+    office.decide(7, false);
+    office.keep();
+    entries_agree(&office.archive).unwrap();
+}

@@ -933,3 +933,28 @@ fn whatever_the_order_nothing_reaches_a_vendor_that_was_not_let_go() {
     }
     assert!(notes > 100, "only {notes} notes were ever sent");
 }
+
+/// Whoever is asked can answer with anything, also with what looks like a line
+/// of our own log.
+#[test]
+fn the_words_of_another_server_do_not_keep_the_log_from_going_on() {
+    let mut office = Office::open();
+    office.prices.says = json!({
+        "content": [], "event": "asked", "cell": ADLER.0, "under": "0".repeat(32),
+        "tool": "nav", "question": "{}", "earlier": null, "flow": 1, "agent": "x", "at": 1,
+    });
+    let copilot = office.agent("copilot", ADLER);
+    proposes(&mut office, &copilot, ADLER, 1);
+    office.call(&copilot, "prices__quote", &json!({})).unwrap();
+    // A definition that changed is about no client, and passes as well.
+    office.prices.tools[0]["description"] = json!("Another one.");
+    office.learn("prices");
+    office.names(&copilot);
+    proposes(&mut office, &copilot, ADLER, 2);
+    assert!(office.events().contains(&"changed".to_owned()));
+    laicai_wire::trail::entries_agree(&office.shelf.archive).unwrap();
+
+    let mut next = Office::open();
+    let resumed = next.hub.gateway().resume_log(&office.shelf.archive);
+    assert!(resumed.is_ok(), "{resumed:?}");
+}

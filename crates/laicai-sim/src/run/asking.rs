@@ -310,6 +310,22 @@ impl Sim {
                 cut["total"]
             ));
         }
+        // The first screen, by itself or as a step, is made of other calls.
+        let first = if self.rng.chance(50) {
+            self.call("overview", &json!({}))
+        } else {
+            let step =
+                |name: &str, tool: &str| json!({ "name": name, "tool": tool, "arguments": {} });
+            let steps = [step("worth", "nav"), step("first", "overview")];
+            let plan = json!({ "steps": steps, "return": ["first"] });
+            let ran = self.call("run_plan", &plan);
+            ran.map(|ran| ran["results"][0]["data"].clone())
+        };
+        let worth = self.call("nav", &json!({}));
+        if first.is_none() || first.map(|f| f["listed"].clone()) != worth.map(|w| w["nav"].clone())
+        {
+            self.violation("the first screen and nav disagree on what is listed");
+        }
         if let Some(whole) = self.call("exposure", &json!({}))
             && whole["total"] != cut["total"]
         {
