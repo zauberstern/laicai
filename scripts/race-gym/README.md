@@ -66,7 +66,7 @@ compares with its PPO networks too. `other-days` are days used for nothing
 else, which is what the gate asks for; the published run was judged on the
 tuning days by a gate that was too kind.
 
-## Five ways to make the training better
+## Ten ideas from the literature
 
 What each was meant to do, what would count as success and every setting
 that was tried are in [PROTOCOL.md](PROTOCOL.md), written before the scores.
@@ -80,6 +80,12 @@ that was tried are in [PROTOCOL.md](PROTOCOL.md), written before the scores.
 | `rounds.py` | way 4: a second round of asking against a longer first |
 | `attacker.py` | way 5: memos that learn to fool a model, against laicai's demo office |
 | `judged.py` | what came out of ways 1, 3 and 4, on eight days played once |
+| `money.py` | way 8: when a party of a payment house should bring money |
+| `guard.py` | way 10: agents who learn behind a client's guidelines, and agents who meet them later |
+| `memory.py` | way 9: PPO that remembers, against PPO that is shown more of the past |
+| `rivals.py` | way 7: makers and a trader who learn against each other, in one book |
+| `looks.py` | way 6: the search for faster code, had it dropped the weaker half early |
+| `campaign.py` | the testing campaign: random requests, kills and replays on every recorded day |
 
 `OMP_NUM_THREADS=1` first, for all of them but `desk.py` and `attacker.py`. Each says in
 its own first lines what it takes.
