@@ -48,6 +48,7 @@ const BOOK: &str = r#"{"at":"noon"}
 {"bet":"blue","bids":[],"asks":[["0.35","10"]]}
 {"at":"one"}
 {"bet":"red","bids":[["0.28","10"]],"asks":[["0.40","5"]]}
+
 {"at":"two"}
 {"bet":"above 1","bids":[],"asks":[["0.31","10"]]}
 {"bet":"above 3","bids":[["0.4","2.5"]],"asks":[]}

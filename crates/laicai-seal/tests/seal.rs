@@ -1157,6 +1157,12 @@ fn a_figure_beside_a_date_is_held_to_that_date() {
         ("Am 30.06.2026, z. B. Mittags, waren es 410.", &["410"]),
         // The first of two dates may leave its year to the second.
         ("Vom 31.05. bis 30.06.2026: 410 und 420.", &[]),
+        ("31.05.2026: 420. 30.06.2026: 410.", &["420", "410"]),
+        (
+            "(On 2026-06-30 it was 410.) On 2026-05-31 we met.",
+            &["410"],
+        ),
+        ("Am 30.06.2026 waren es lt. Depotauszug 410.", &["410"]),
         ("May 31 to June 30, 2026: 410, then 420.", &[]),
         ("June 30, 2500 shares: 410.", &[]),
     ] {
@@ -1216,6 +1222,13 @@ fn a_month_in_words_makes_a_date_and_no_figure() {
         ("31. Mai bis zum 30. Juni 2026", 20_260_531),
         ("May 31 to June 30, 2026", 20_260_531),
         ("May 31st–June 30, 2026", 20_260_531),
+        ("31. Mai bis einschließlich 30. Juni 2026", 20_260_531),
+        ("31.05. sowie am 30.06.2026", 20_260_531),
+        ("31 May up to 30 June 2026", 20_260_531),
+        ("31 May and the 30th of June 2026", 20_260_531),
+        ("31. Mai / 30. Juni 2026", 20_260_531),
+        ("vom 5. bis 30. Juni 2026", 20_260_605),
+        ("From 5 to 30 June 2026", 20_260_605),
         ("31 December to 30 June 2026", 20_251_231),
     ] {
         let days: Vec<u32> = claims::letter_dates(text).iter().map(|d| d.1).collect();
@@ -1226,6 +1239,8 @@ fn a_month_in_words_makes_a_date_and_no_figure() {
         "it rose 31.05 to 30.06.2026",
         "31.05. On 30.06.2026",
         "31.13. bis 30.06.2026",
+        "it fell 5 to 30 June 2026",
+        "you hold 5 and 30 June 2026",
     ] {
         assert_eq!(claims::letter_dates(no).len(), 1, "{no}");
     }

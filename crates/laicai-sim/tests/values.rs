@@ -715,7 +715,11 @@ fn a_figure_is_held_to_the_day_it_was_served_for() {
     assert_eq!(elsewhere(&mut g, today), []);
     let wrong = "On 2025-01-15 the portfolio was worth 2,815.00 EUR.";
     marked(&mut g, wrong, "2,815.00 EUR", "now");
+    let wrong = "We present: on 2025-01-15 it was 2,815.00 EUR.";
+    marked(&mut g, wrong, "2,815.00 EUR", "now");
     // Unless the sentence itself says that it speaks of today.
+    let both = "Der aktuelle Wert ist 2.815 Euro, am 15.01.2025 waren es 3.205 Euro.";
+    assert_eq!(elsewhere(&mut g, both), []);
     let both = "On 2025-01-15 it was 3,205.00 EUR, and now it is 2,815.00 EUR.";
     assert_eq!(elsewhere(&mut g, both), []);
     // The same figure for two days is right for both.
@@ -752,6 +756,17 @@ fn a_figure_served_for_many_days_names_the_last_few() {
 }
 
 #[test]
+fn a_figure_once_served_for_no_day_fits_any() {
+    let mut g = gateway(&small());
+    let known = ask(&mut g, Tool::Overview, &json!({}));
+    assert!(known.to_string().contains("2815.00"), "{known}");
+    assert_eq!(nav_on(&mut g, "2025-01-15")["nav"], "3205.00");
+    assert_eq!(nav_on(&mut g, "2025-01-25")["nav"], "2815.00");
+    let draft = "On 2025-01-15 it was 2,815.00 EUR.";
+    assert_eq!(elsewhere(&mut g, draft), []);
+}
+
+#[test]
 fn a_return_is_held_to_its_period_and_a_sum_to_the_days_of_its_parts() {
     let mut g = gateway(&small());
     let january = json!({ "from": "2025-01-02", "to": "2025-01-20", "flows_at": "close" });
@@ -766,6 +781,12 @@ fn a_return_is_held_to_its_period_and_a_sum_to_the_days_of_its_parts() {
         assert_eq!(found[0].1, json!(["2025-01-02 to 2025-01-20"]));
     }
 
+    for wrong in [
+        format!("From 2025-01-02 it returned {rate} % until 2025-01-10."),
+        format!("Seit dem 02.01.2025 waren es {rate} %, Stand 10.01.2025."),
+    ] {
+        assert_eq!(elsewhere(&mut g, &wrong).len(), 1, "{wrong}");
+    }
     // Two returns in one sentence, each by its own end.
     let shorter = json!({ "from": "2025-01-02", "to": "2025-01-10", "flows_at": "close" });
     let other = ask(&mut g, Tool::Performance, &shorter)["return_percent"].clone();

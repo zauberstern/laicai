@@ -756,6 +756,22 @@ fn what_could_have_settled_counts_payments_that_could_have_been_split() {
 }
 
 #[test]
+fn what_settled_is_not_counted_as_money_that_was_there_too() {
+    let mut desk = Desk::open(3);
+    desk.bring(1, 1, 50);
+    desk.pay(&eur(1, 1, 2, 50));
+    desk.pay(&eur(2, 1, 3, 200));
+    let at_most = |desk: &Desk, day| {
+        let all = figures(desk.books.book(), &desk.house, day);
+        all.get(&EUR).map(|f| f.at_most.clone()).unwrap_or_default()
+    };
+    // Party 2 has the fifty of party 1, once.
+    assert_eq!(at_most(&desk, DAY), [(9, 100)]);
+    // What waits is not yet tomorrow's.
+    assert_eq!(at_most(&desk, DAY + 1), []);
+}
+
+#[test]
 fn what_could_have_settled_is_still_told_when_the_day_is_over() {
     let mut desk = Desk::open(2);
     desk.bring(1, 1, 50);

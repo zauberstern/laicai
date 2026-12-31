@@ -1115,6 +1115,15 @@ fn a_market_that_reacts_moves_by_the_root_of_what_was_bought() {
     // 100, 70, 55, 47.5, ... and the roots of a tenth of that.
     assert_eq!(path[..4], [30, 30, 20, 20]);
     assert_eq!(path[40], 20);
+    // With half gone in four seconds, there is less after each: 141, 125, 111.
+    let mut game = Game::new(&day, reacting(4000), start(1000, vec![0])).unwrap();
+    game.step(&day, &buy(160)).unwrap();
+    let mut path = vec![best(&game)[1] - 520];
+    for _ in 0..2 {
+        game.step(&day, &NOTHING).unwrap();
+        path.push(best(&game)[1] - 520);
+    }
+    assert_eq!(path, [40, 40, 30]);
 }
 
 /// A game on `day` in which one bought moves the price by a tick, or so many

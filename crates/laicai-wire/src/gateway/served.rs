@@ -146,8 +146,9 @@ impl Served {
                     has(&day) || periods.any(|(from, to)| (from..=to).contains(&&day))
                 }
                 // `By the twentieth it had returned 4 %` leaves out the start.
+                // With other dates about, no start is left to be the end.
                 When::Between(from, to) => {
-                    has(&from) && has(&to) || [from, to].iter().any(|day| has(day) && !ends(day))
+                    has(&from) && has(&to) || has(&to) && !ends(&to) || said.days == [from]
                 }
             })
     }

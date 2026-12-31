@@ -128,12 +128,19 @@ in words, in German or English, and leave its year to the date it leads to, `31.
 30.06.2026`. `05/06/2026` is read as no date, since it is one day in London and
 another in New York.
 
-<details><summary>5 tests</summary>
+It is a reader of plain sentences and can be led astray. A line is a sentence, so a
+date in the heading above a figure does not count, nor one before a line break.
+`30 June 2026 futures` is read as a date though it may be thirty of them. "Now"
+anywhere in a sentence lets today's worth stand. In `from the tenth it returned
+4 % until the twentieth` only the end is held, because of the figure between.
+
+<details><summary>6 tests</summary>
 
 `seal`: `a_figure_beside_a_date_is_held_to_that_date`,
 `a_month_in_words_makes_a_date_and_no_figure` · `sim`:
 `a_figure_is_held_to_the_day_it_was_served_for`,
 `a_figure_served_for_many_days_names_the_last_few`,
+`a_figure_once_served_for_no_day_fits_any`,
 `a_return_is_held_to_its_period_and_a_sum_to_the_days_of_its_parts`
 
 </details>

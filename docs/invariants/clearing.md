@@ -335,9 +335,10 @@ counts, also one that was let go later, and so does money that was taken out lat
 No hour of any house is above it, nothing that happens afterwards makes it less, and
 that the netting behind it cannot be beaten is proved each time it is said.
 
-<details><summary>9 tests</summary>
+<details><summary>10 tests</summary>
 
-`gate`: `what_could_have_settled_counts_payments_that_could_have_been_split`,
+`gate`: `what_settled_is_not_counted_as_money_that_was_there_too`,
+`what_could_have_settled_counts_payments_that_could_have_been_split`,
 `what_could_never_have_settled_is_not_counted`,
 `no_house_settles_more_than_could_have_settled`,
 `what_could_have_settled_is_still_told_when_the_day_is_over`,

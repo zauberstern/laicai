@@ -125,6 +125,12 @@ fn an_even_plan_is_held_to_the_rule_and_to_the_sum() {
             .unwrap_err()
             .contains("does not cut 700.000000 in all")
     );
+    let twice = "{\"account\":\"ann\",\"cut\":\"350\"}\n".repeat(2);
+    assert!(
+        check("twice-cut", &twice)
+            .unwrap_err()
+            .contains("line 2: `ann` is cut twice")
+    );
     // The sum is right. By the rule ann keeps more, and dan too, and ben less.
     let plan = "{\"account\":\"ann\",\"cut\":\"600\"}\n{\"account\":\"dan\",\"cut\":\"100\"}\n";
     let said = check("not-even", plan).unwrap();

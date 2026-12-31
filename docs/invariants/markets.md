@@ -560,7 +560,7 @@ nobody keeps more by being two accounts, but for rounding.
 **N2. An even cut costs nothing in safety at the price it was asked for.** With
 `--even`, of all the ways that leave the least unpaid if the price goes so far
 and no further, this is the one whose largest cut, as a part of what was held, is
-the smallest. At another price it promises nothing.
+the smallest, to within one of the smallest units for each account. At another price it promises nothing.
 
 <details><summary>2 tests</summary>
 
@@ -619,7 +619,7 @@ worked out from the orders and the statements alone, and rounded against us.
 
 **O2. What one statement contradicts is found, and as deep into the books as it
 pays.** No other orders on the bets it names gain more in the worst case. Every
-statement is looked at by itself. "If this then that" is also followed along any
+statement is looked at by itself, and one made twice counts once. "If this then that" is also followed along any
 chain, and of the chains that start at one bet the one that gains the most is shown. What
 only several statements of other kinds contradict together is not looked for, and
 nothing says that there is none. Nor does anything say that one book contradicts

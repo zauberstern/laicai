@@ -218,18 +218,19 @@ pub struct Days {
 
 impl Days {
     fn of(said: &str, names: &[&str]) -> Days {
+        // Or longer: `aktuelle`, `heutigen`.
         const NOW: [&str; 11] = [
             "now",
             "today",
             "current",
-            "currently",
-            "present",
-            "heute",
+            "heut",
             "jetzt",
             "aktuell",
             "derzeit",
+            "zurzeit",
             "inzwischen",
             "mittlerweile",
+            "gegenwärtig",
         ];
         let dates = letter_dates(said);
         let mut all = Days {
@@ -250,7 +251,10 @@ impl Days {
             }
         }
         let mut words = said.split(|c: char| !c.is_alphanumeric());
-        all.now = words.any(|word| NOW.contains(&word.to_lowercase().as_str()));
+        all.now = words.any(|word| {
+            let word = word.to_lowercase();
+            NOW.iter().any(|now| word.starts_with(now))
+        });
         all
     }
 }
@@ -298,13 +302,15 @@ fn sentences(text: &str) -> Vec<Range<usize>> {
     for (at, c) in text.char_indices() {
         let ends = c == '\n'
             || matches!(c, '.' | '!' | '?') && {
+                // `(It was 410.) On`, `**410.** On`
                 let rest = &text[at + c.len_utf8()..];
+                let rest = rest.trim_start_matches([')', '*', '"', '”', '“', '»', '\'']);
                 let next = rest.trim_start_matches(SPACES);
                 let word = text[start..at]
                     .rsplit(|c: char| !c.is_alphanumeric())
                     .next();
                 next.len() < rest.len()
-                    && next.starts_with(|c: char| c.is_uppercase())
+                    && (next.starts_with(|c: char| c.is_uppercase()) || starts_with_a_date(next))
                     && !word.is_some_and(is_short)
                     && !starts_with_a_month(next)
             };
@@ -318,9 +324,9 @@ fn sentences(text: &str) -> Vec<Range<usize>> {
 }
 
 /// Words that end in a stop and no sentence.
-const SHORT: [&str; 21] = [
+const SHORT: [&str; 26] = [
     "Mio", "Mrd", "Tsd", "Mill", "ca", "approx", "Nr", "No", "bzw", "Dr", "Prof", "Mr", "Mrs",
-    "Ms", "Hr", "Fr", "Co", "Inc", "Ltd", "St", "inkl",
+    "Ms", "Hr", "Fr", "Co", "Inc", "Ltd", "St", "inkl", "exkl", "zzgl", "abzgl", "lt", "gem",
 ];
 
 fn is_short(word: &str) -> bool {
@@ -333,6 +339,13 @@ fn is_short(word: &str) -> bool {
 fn starts_with_a_month(text: &str) -> bool {
     let end = text.find(|c: char| !c.is_alphanumeric());
     month(&text[..end.unwrap_or(text.len())]).is_some()
+}
+
+/// `30.06.2026: 420`, where a sentence begins with its date.
+fn starts_with_a_date(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let iso = date_at(bytes, 0, [4, 2, 2], b'-');
+    iso.or_else(|| date_at(bytes, 0, [2, 2, 4], b'.')).is_some()
 }
 
 /// `0193`: digits with a zero in front, as names have them and quantities
@@ -918,7 +931,7 @@ pub fn letter_dates(text: &str) -> Vec<(Range<usize>, u32)> {
     }
     let mut led_to = 0;
     while let Some((span, date)) = out.get(led_to) {
-        if let Some((start, month, day)) = leads_to(&text[..span.start]) {
+        if let Some((start, month, day)) = leads_to(&text[..span.start], date / 100 % 100) {
             // `31 December to 30 June 2026` begins the year before.
             let after = month * 100 + day > date % 10_000;
             let year = date / 10_000 - u32::from(after);
@@ -935,14 +948,37 @@ pub fn letter_dates(text: &str) -> Vec<(Range<usize>, u32)> {
 
 /// A day without a year at the end of `text`, with a word after it that leads
 /// to another date: where it starts, its month and its day.
-fn leads_to(text: &str) -> Option<(usize, u32, u32)> {
-    const LEADS: [&str; 15] = [
-        "bis zum", "bis", "und dem", "und am", "und", "to the", "to", "until", "through", "and on",
-        "and", "–", "-", ",", "&",
+fn leads_to(text: &str, month_there: u32) -> Option<(usize, u32, u32)> {
+    const BETWEEN: [&str; 7] = ["am", "zum", "dem", "den", "the", "on", "einschließlich"];
+    const LEADS: [&str; 9] = [
+        "bis", "und", "sowie", "up to", "to", "until", "through", "and", "&",
     ];
-    let text = text.trim_end_matches(SPACES);
-    let before = LEADS.iter().find_map(|lead| text.strip_suffix(lead))?;
+    // Whoever writes `from 5 to 30 June` leaves out the month as well.
+    const BEFORE: [&str; 13] = [
+        "vom", "Vom", "von", "Von", "from", "From", "between", "Between", "zwischen", "Zwischen",
+        "am", "Am", "the",
+    ];
+    let word_off = |text: &'_ str, words: &[&str]| -> Option<usize> {
+        let text = text.trim_end_matches(SPACES);
+        let mut ends = words.iter().filter_map(|word| text.strip_suffix(word));
+        let ends = ends.find(|rest| !rest.ends_with(char::is_alphanumeric));
+        ends.map(str::len)
+    };
+    let mut before = text.trim_end_matches(SPACES);
+    while let Some(end) = word_off(before, &BETWEEN) {
+        before = before[..end].trim_end_matches(SPACES);
+    }
+    let bare = before.len() == text.trim_end_matches(SPACES).len();
+    let mark = before.strip_suffix(['–', '-', ',', '/']).filter(|_| bare);
+    before = match (mark, word_off(before, &LEADS)) {
+        (Some(before), _) => before,
+        (None, Some(end)) => &before[..end],
+        (None, None) => return None,
+    };
     let day = before.trim_end_matches(SPACES);
+    if mark.is_none() && before.len() == day.len() {
+        return None;
+    }
     let start_of = |s: &str| {
         let cut = s.trim_end_matches(char::is_alphanumeric);
         (cut.len() < s.len()).then_some(cut.len())
@@ -959,8 +995,13 @@ fn leads_to(text: &str) -> Option<(usize, u32, u32)> {
             return Some((start, m, d));
         }
     }
-    if before.len() == day.len() && !text.ends_with([',', '–', '-']) {
-        return None;
+    // `vom 5. bis 30. Juni 2026`
+    let bare = day.strip_suffix('.').unwrap_or(day);
+    if let Some(start) = start_of(bare)
+        && let Some(d) = day_of(&bare[start..])
+        && word_off(&bare[..start], &BEFORE).is_some_and(|end| end < start)
+    {
+        return Some((start, month_there, d));
     }
     let second = start_of(day)?;
     let gap = day[..second].trim_end_matches(SPACES);
