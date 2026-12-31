@@ -26,3 +26,12 @@ here; if not, its figures stay those of the day they were measured, and the page
 - In the trial: the campaign counted only the requests that were taken, and the record keeps
   a request that is refused as well, since it is written down before it is done. The
   campaign was wrong. It now expects the refused ones, too.
+
+## What came out
+
+31 December, 12:31 (Berlin), on the tree of commit `c1667c6` for everything in `crates/`:
+
+- **72 recorded days, 5,031 markets.** 14,400 requests, 1,486 of them refused; 5,236 games started and
+  5,385 copied; 144 kills, half of them with a torn record; 30,371 times the books of a table
+  added up. Nothing differed. (`docs/bench/gym-campaign.jsonl`.)
+- **7,000 made-up clients.** The honest solver was paid 7,000 times, a guess without looking never.
