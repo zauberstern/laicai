@@ -341,7 +341,7 @@ by then is not sent.
 
 </details>
 
-**T10. A copy of a running game is that game.** It ends as a replay from the
+**T12. A copy of a running game is that game.** It ends as a replay from the
 start would that made the same moves, on any number of threads; neither it
 nor the game it was copied from knows of the other; and the record brings
 it back and says that there was one.
@@ -353,7 +353,7 @@ it back and says that there was one.
 
 </details>
 
-**T11. An agent takes its rule's place only for what it gained on days kept
+**T13. An agent takes its rule's place only for what it gained on days kept
 for that.** A day is one number, everybody who was tried counts, and an
 agent that was not let through, was never tried, or was saved before there
 was such a gate plays as its rule. With four days or fewer nobody passes.
@@ -375,7 +375,7 @@ likely to gain a sum in a day as to lose it.
 
 </details>
 
-**T12. On the books a language model is paid for what the signed log shows,
+**T14. On the books a language model is paid for what the signed log shows,
 and for nothing else.** The question, the office and the reward are the
 same for a seed. All of the reward goes to an answer that names the right
 figures, in their places and with no other words than the question's and a
