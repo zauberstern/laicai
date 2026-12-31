@@ -53,19 +53,25 @@ def port():
 class Machine:
     """A directory, what is unsynced in it, and the process that writes there."""
 
-    def __init__(self, home, name, shim):
+    running = []
+
+    def __init__(self, home, name, shim, listing=True):
         self.name, self.dir, self.lost = name, home / name, home / f"{name}.unsynced"
         self.dir.mkdir()
         self.lost.mkdir()
         self.said = home / f"{name}.said"
         self.shim, self.process, self.port = shim, None, None
+        self.listing = listing
 
     def start(self, *command, slow):
         self.port = port()
-        env = dict(os.environ, LD_PRELOAD=str(self.shim), POWER_DIR=str(self.lost), SLOW_US=str(slow))
+        env = dict(os.environ, LD_PRELOAD=str(self.shim), SLOW_US=str(slow))
+        if self.listing:
+            env["POWER_DIR"] = str(self.lost)
         words = [str(word).replace("PORT", str(self.port)) for word in command]
         with open(self.said, "a", encoding="utf-8") as said:
-            self.process = subprocess.Popen(words, stderr=said, env=env, cwd=ROOT)
+            self.process = subprocess.Popen(words, stdout=subprocess.DEVNULL, stderr=said, env=env, cwd=ROOT)
+        Machine.running.append(self.process)
         until = time.time() + 20
         while time.time() < until and self.process.poll() is None:
             try:
@@ -293,4 +299,9 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(2))
+    try:
+        sys.exit(main())
+    finally:
+        for left in Machine.running:
+            left.kill()

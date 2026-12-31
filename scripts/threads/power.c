@@ -65,7 +65,7 @@ static int synced(int fd, syncs it) {
   struct stat file;
   char path[4096];
   /* The wait comes first: a power cut in it finds nothing synced. */
-  if (slow) usleep((useconds_t)atoi(slow));
+  if (slow && atoi(slow)) usleep((useconds_t)atoi(slow));
   int said = it(fd), was = errno;
   if (!said && pending(fd, &file, path, sizeof path)) unlink(path);
   errno = was;
