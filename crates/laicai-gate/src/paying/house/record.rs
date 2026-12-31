@@ -51,7 +51,7 @@ fn terms(order: &Order) -> u128 {
 }
 
 /// The payment a transfer is, waiting or settled at once, if it is one.
-pub(super) fn read(t: &Transfer) -> Option<Order> {
+pub(in crate::paying) fn read(t: &Transfer) -> Option<Order> {
     let against = Sum {
         asset: Ledger(low_u32(t.user_data >> 96, 32)),
         amount: low(t.user_data >> 32, 64),

@@ -18,8 +18,13 @@ use crate::netting::{Debt, Purse, clear, verify};
 pub(super) struct Ceiling {
     /// By hour and by who pays whom.
     given: BTreeMap<u32, BTreeMap<(u32, u32), u128>>,
-    /// By hour and by whose it is: more brought than taken, or less.
-    brought: BTreeMap<u32, BTreeMap<u32, i128>>,
+    /// What each had when the day began.
+    had: BTreeMap<u32, i128>,
+    /// What each has brought since, less what they took.
+    since: BTreeMap<u32, i128>,
+    /// By hour and by whose it is: the most that ever was. What was taken
+    /// out later could have paid something before.
+    most: BTreeMap<u32, BTreeMap<u32, i128>>,
 }
 
 impl Ceiling {
@@ -28,29 +33,37 @@ impl Ceiling {
         *these.entry((from, to)).or_default() += amount;
     }
 
-    pub(super) fn bring(&mut self, hour: u32, party: u32, amount: i128) {
-        let these = self.brought.entry(hour).or_default();
-        *these.entry(party).or_default() += amount;
+    /// Money that came, or went if it is less than none, in this hour or
+    /// before the day.
+    pub(super) fn bring(&mut self, hour: Option<u32>, party: u32, amount: i128) {
+        let Some(hour) = hour else {
+            *self.had.entry(party).or_default() += amount;
+            return;
+        };
+        let since = self.since.entry(party).or_default();
+        *since += amount;
+        let most = self.most.entry(hour).or_default().entry(party).or_default();
+        *most = (*most).max(*since);
     }
 
     /// The most that can have settled by the end of each hour in which
     /// something was given or brought. Empty where the sums are more than a
     /// clearing can count.
     pub(super) fn by_hour(&self) -> Vec<(u32, u128)> {
-        let hours: BTreeSet<u32> = self
-            .given
-            .keys()
-            .chain(self.brought.keys())
-            .copied()
-            .collect();
+        let hours: BTreeSet<u32> = self.given.keys().chain(self.most.keys()).copied().collect();
         let mut debts: BTreeMap<(u32, u32), u128> = BTreeMap::new();
-        let mut purses: BTreeMap<u32, i128> = BTreeMap::new();
+        let mut brought: BTreeMap<u32, i128> = BTreeMap::new();
         let mut most = Vec::new();
         for hour in hours {
             for (pair, amount) in self.given.get(&hour).into_iter().flatten() {
                 *debts.entry(*pair).or_default() += amount;
             }
-            for (party, amount) in self.brought.get(&hour).into_iter().flatten() {
+            for (party, amount) in self.most.get(&hour).into_iter().flatten() {
+                let most = brought.entry(*party).or_default();
+                *most = (*most).max(*amount);
+            }
+            let mut purses = self.had.clone();
+            for (party, amount) in &brought {
                 *purses.entry(*party).or_default() += amount;
             }
             let Some(sum) = at_most(&debts, &purses) else {

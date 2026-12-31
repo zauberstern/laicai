@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::{DurableBook, Ledger, MemStorage};
 use laicai_core::{CellId, Currency};
-use laicai_gate::paying::clock::midnight;
+use laicai_gate::paying::clock::{SECOND, date_of, midnight};
 use laicai_gate::paying::day::{Figures, Money, figures, plan};
 use laicai_gate::paying::{Broken, Effects, House, Name, Order, Place, Refusal, Standing, Sum};
 use proptest::prelude::*;
@@ -755,6 +755,38 @@ fn what_could_have_settled_counts_payments_that_could_have_been_split() {
     assert_eq!(of(&desk.restarted()), day);
 }
 
+#[test]
+fn what_could_have_settled_is_still_told_when_the_day_is_over() {
+    let mut desk = Desk::open(2);
+    desk.bring(1, 1, 50);
+    desk.pay(&eur(1, 1, 2, 100));
+    desk.pay(&eur(1, 2, 2, 10));
+    let of = |desk: &Desk| {
+        figures(desk.books.book(), &desk.house, DAY)[&EUR]
+            .at_most
+            .clone()
+    };
+    assert_eq!(of(&desk), [(9, 50)]);
+    // Neither money that goes nor payments that are let go change it.
+    desk.time(at(600)).unwrap();
+    let out = Sum {
+        asset: EUR,
+        amount: 50,
+    };
+    desk.house
+        .take(&mut desk.books, name(1, 2), out)
+        .unwrap()
+        .unwrap();
+    assert_eq!(of(&desk), [(9, 50), (10, 50)]);
+    desk.house
+        .change(&mut desk.books, name(1, 1), 1)
+        .unwrap()
+        .unwrap();
+    desk.house.close(&mut desk.books).unwrap().unwrap();
+    assert_eq!(of(&desk), [(9, 50), (10, 50)]);
+    assert_eq!(of(&desk.restarted()), [(9, 50), (10, 50)]);
+}
+
 /// Payments on one day, in the sequence of their seconds.
 fn days() -> impl Strategy<Value = Vec<(u64, Order)>> {
     let one = (1u32..6, 1u32..6, 1u64..50, 0u64..120);
@@ -793,6 +825,25 @@ proptest! {
                 prop_assert!(!figures.at_most.is_empty() || figures.settled == 0);
                 within_the_ceiling(figures)?;
             }
+        }
+    }
+
+    /// What could have settled on a day is never less for anything that
+    /// happens after: a payment taken back, money taken out, the day closed,
+    /// or the payment settled on another day.
+    #[test]
+    fn what_could_have_settled_never_shrinks(steps in steps(), cut in 0usize..60) {
+        let (then, now) = (run(&steps[..cut.min(steps.len())]), run(&steps));
+        let day = date_of(then.books.book().clock() / SECOND);
+        let (then, now) = [then, now].map(|d| figures(d.books.book(), &d.house, day)).into();
+        for (asset, then) in &then {
+            let now = &now[asset].at_most;
+            for (hour, most) in &then.at_most {
+                let now = now.iter().find(|(h, _)| h == hour);
+                prop_assert!(now.is_some_and(|(_, now)| most <= now), "{then:?} {now:?}");
+            }
+            prop_assert!(now.is_sorted());
+            prop_assert!(now.is_sorted_by_key(|(_, most)| most));
         }
     }
 

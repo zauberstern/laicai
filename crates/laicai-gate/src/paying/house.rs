@@ -31,7 +31,8 @@ pub use day::Needs;
 pub use fault::{Broken, Failed, Refusal};
 pub use marks::{Heard, Mark};
 use queue::Turn;
-use record::{MINUTES, end_of, id_of, kind, own_id, read, said};
+pub(super) use record::read;
+use record::{MINUTES, end_of, id_of, kind, own_id, said};
 
 /// The codes a house writes into the book.
 pub mod code {

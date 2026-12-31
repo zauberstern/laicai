@@ -838,6 +838,12 @@ impl Book {
             .between(AccountId(u128::MIN)..=AccountId(u128::MAX))
     }
 
+    /// Every transfer there is, whether it settled, waits or was let go, in
+    /// the order the book learned of them.
+    pub fn transfers(&self) -> impl Iterator<Item = Transfer> {
+        self.recent.settled(&self.accounts).map(|s| s.transfer)
+    }
+
     /// Settled movements, in the order the book learned of them.
     pub fn postings(&self) -> impl ExactSizeIterator<Item = Posting> {
         self.recent.postings(&self.accounts)
