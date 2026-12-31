@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard};
+use std::thread::ScopedJoinHandle;
 use std::time::{Duration, Instant};
 
 use model::{Ask, Books, Call, PRICE, SECURITIES, Told, Trade, Worth, linearize};
@@ -195,6 +196,8 @@ struct Office {
     clock: AtomicU64,
     /// The next number for a proposal.
     number: AtomicU64,
+    /// How many calls were answered.
+    answered: AtomicU64,
     over: AtomicBool,
 }
 
@@ -376,6 +379,7 @@ impl Person<'_> {
         if let Some((status, answer)) = exchange(&mut line, &request) {
             let to = self.office.moment();
             let told = Some(self.read(ask, status, &answer, (from, to)));
+            self.office.answered.fetch_add(1, SeqCst);
             self.calls.push(Call {
                 ask,
                 from,
@@ -481,7 +485,9 @@ struct Outcome {
 }
 
 /// Lets everybody ask as fast as they are answered, and kills the server at
-/// moments the seed chooses.
+/// moments the seed chooses. Where the disk is slow, a server lives until it has
+/// given some answers and the run goes on until there were enough: with 60 ms
+/// for a sync there were a dozen in three seconds.
 fn run(dir: &Path, keeps: Keeps, seed: u64, length: Duration) -> Outcome {
     std::fs::write(dir.join("office.json"), office().to_string()).unwrap();
     let mut server = start(dir, keeps, 0);
@@ -491,6 +497,7 @@ fn run(dir: &Path, keeps: Keeps, seed: u64, length: Duration) -> Outcome {
         died: Mutex::new(Vec::new()),
         clock: AtomicU64::new(0),
         number: AtomicU64::new(0),
+        answered: AtomicU64::new(0),
         over: AtomicBool::new(false),
     };
     let mut people = Vec::new();
@@ -536,13 +543,17 @@ fn run(dir: &Path, keeps: Keeps, seed: u64, length: Duration) -> Outcome {
             })
             .collect();
         let (until, mut dice) = (Instant::now() + length, Dice(seed));
+        let answered = || office.answered.load(SeqCst);
+        let stopped = || at_work.iter().any(ScopedJoinHandle::is_finished);
         loop {
+            let (born, before) = (Instant::now(), answered());
+            while answered() < before + 20 && born.elapsed() < PATIENCE && !stopped() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
             std::thread::sleep(Duration::from_millis(100 + dice.roll(500)));
-            if Instant::now() >= until
-                || at_work
-                    .iter()
-                    .any(std::thread::ScopedJoinHandle::is_finished)
-            {
+            let now = Instant::now();
+            let enough = answered() >= 200 || now >= until + Duration::from_secs(60);
+            if (now >= until && enough) || stopped() {
                 break;
             }
             server.program.kill();
@@ -624,7 +635,12 @@ fn the_log_agrees(outcome: &Outcome) {
         .collect();
     let mut moments = BTreeMap::new();
     for receipt in &outcome.receipts {
-        assert_eq!(logged.get(&receipt.entry), Some(&receipt.answer));
+        let (entry, there) = (receipt.entry, logged.get(&receipt.entry));
+        assert_eq!(
+            there,
+            Some(&receipt.answer),
+            "entry {entry} is not what somebody was told"
+        );
         moments.insert(receipt.from, (receipt.entry, false));
         moments.insert(receipt.to, (receipt.entry, true));
     }

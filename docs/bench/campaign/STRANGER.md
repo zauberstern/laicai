@@ -84,5 +84,15 @@ On the program of `2d5d8ac`, which later commits do not change.
 The test of the replicas failed in 20 of 96 runs on a busy machine: it stopped the first
 machine before the second had everything. The test was wrong, and is mended.
 
+The crowd test then failed on GitHub, on a disk so slow that a dozen answers came in three seconds.
+They were right, and too few for the test to call it a crowd. A run now goes on until 200
+answers are in, and passes with a disk slowed to 120 ms for each sync. The half hour above ran
+before this change.
+
+`crowd_gates.py` had been lucky, too. An answer that leaves before the second machine has it is
+lost only if the server dies in that instant, and in its 40 seconds the gate noticed this about
+every second time. It has three minutes of a faster build now, and the defect was
+noticed in six of six tries, each within 71 seconds.
+
 One run of the simulator with the fuzzer takes about four seconds, so 15 minutes of that is
 little. The seeds are where the simulator gets its time.
