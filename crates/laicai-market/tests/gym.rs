@@ -888,7 +888,7 @@ proptest! {
         }
         for (table, copy) in [(0, 0), (1, 2)] {
             prop_assert_eq!(whole.look(table, Game::digest), copied.look(copy, Game::digest));
-            prop_assert_eq!(whole.look(table, |g| g.scores().to_vec()), copied.look(copy, |g| g.scores().to_vec()));
+            prop_assert_eq!(whole.look(table, |g| g.scores().clone()), copied.look(copy, |g| g.scores().clone()));
             prop_assert_eq!(copied.look(copy, |g| g.check().is_ok()), Some(true));
         }
     }
@@ -907,13 +907,13 @@ fn copies_are_all_made_or_none_and_show_what_was_there_before() {
     };
     let moves = vec![1, 10, 0, 0, 0];
     hall.step_at(vec![1], moves.clone()).unwrap();
-    let (before, seen) = (all(&hall), sees(&hall));
+    let (before, shown) = (all(&hall), sees(&hall));
     assert_ne!(before[0], before[1]);
     assert_eq!(hall.fork(vec![(0, 2), (3, 1)]), Err((3, GameError::Over)));
     assert_eq!(hall.fork(vec![(0, 2), (9, 1)]), Err((9, GameError::Over)));
     assert_eq!(hall.fork(vec![(0, 2), (1, 4)]), Err((4, GameError::Start)));
     assert_eq!(hall.fork(vec![(0, 2), (1, 2)]), Err((2, GameError::Start)));
-    assert_eq!((all(&hall), sees(&hall)), (before, seen));
+    assert_eq!((all(&hall), sees(&hall)), (before, shown));
 
     // Two that change places, and one of them to a third as it was.
     hall.fork(vec![(0, 1), (1, 0), (0, 3)]).unwrap();
