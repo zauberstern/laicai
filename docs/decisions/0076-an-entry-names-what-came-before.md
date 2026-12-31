@@ -34,8 +34,10 @@ It can check `flow` only against the rest of the log:
   steps it is made of, asked by the same agent for the same client. Of an argument that
   refers to an earlier step, or a source that the gateway added, the log
   does not say more than what it became.
-- A booking is posted or declined once, and what is posted was proposed.
-- What went to another vendor's server is what was let go.
+- A booking is posted or declined once, and what is posted was proposed. If a crash
+  took the decision off the books, or an operator put back older ones, the
+  log says so, and a person can decide again.
+- What went to another vendor's server is what was let go, if a person had to.
 
 The rest is the server's word: that a call stood alone and was not a step of a plan
 that was then refused, that a reviewer was told a proposal no longer waits, or

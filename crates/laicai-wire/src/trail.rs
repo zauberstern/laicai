@@ -390,7 +390,9 @@ pub fn entries_agree(archive: &[u8]) -> Result<Agreed, String> {
         latest.insert(key, at);
         let Some((cell, event)) = event(at, &key, payload) else {
             match position(&key, payload) {
-                Some(event) if event["adopted"] == true => flows.older_books(),
+                Some(event) if event["adopted"] == true || event["dropped"].is_u64() => {
+                    flows.older_books();
+                }
                 None if says => return Err(format!("entry {at} does not say what it is")),
                 _ => {}
             }

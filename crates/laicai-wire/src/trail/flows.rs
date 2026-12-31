@@ -52,10 +52,13 @@ fn fits(tool: &Value, written: &Value, asked: &Value) -> bool {
     match (written, asked) {
         (Value::Object(written), Value::Object(asked)) => {
             let added = |key: &str| *tool == Tool::ProposeBooking.name() && key == "sources";
-            let kept = |(key, value): (&String, &Value)| {
-                asked
-                    .get(key)
-                    .is_some_and(|a| added(key) || fits(&Value::Null, value, a))
+            let kept = |(key, value): (&String, &Value)| match (value, asked.get(key)) {
+                (Value::Null, Some(Value::Array(_))) if added(key) => true,
+                (Value::Array(written), Some(Value::Array(asked))) if added(key) => {
+                    let mut both = written.iter().zip(asked);
+                    written.len() <= asked.len() && both.all(|(w, a)| fits(&Value::Null, w, a))
+                }
+                (value, asked) => asked.is_some_and(|a| fits(&Value::Null, value, a)),
             };
             written.iter().all(kept)
                 && asked
@@ -107,6 +110,8 @@ pub(super) struct Flows {
     /// What calls to other vendors' servers began with and what they were,
     /// by the number of the entry that held or sent them.
     outside: BTreeMap<u64, (u64, Ran)>,
+    /// Those of them that a person let go.
+    let_go: BTreeSet<u64>,
 }
 
 impl Flows {
@@ -182,8 +187,14 @@ impl Flows {
                 (&sent.tool, &sent.question) == (&this.tool, &this.question)
             };
             // What was refused is cut to a length, and is no answer.
-            if matches!(kind, "asked" | "sent") && !self.sent_before(event).is_some_and(same) {
+            if matches!(kind, "asked" | "sent" | "decision")
+                && !self.sent_before(event).is_some_and(same)
+            {
                 return Err(format!("entry {at} is about another call than it says"));
+            }
+            let held = event["released"].as_u64();
+            if held.is_some_and(|held| !self.let_go.contains(&held)) {
+                return Err(format!("entry {at} sends what nobody let go"));
             }
             return Ok(());
         }
@@ -194,7 +205,7 @@ impl Flows {
             return Err(format!("entry {at} is part of what somebody else asked"));
         }
         let id = event["reservation"].as_u64();
-        if matches!(kind, "decision" | "gave way")
+        if kind == "decision"
             && event["decision"] != "denied"
             && id.is_some_and(|id| self.settled.contains(&(cell, id)))
         {
@@ -245,6 +256,13 @@ impl Flows {
         match kind {
             "held" | "sent" => drop(self.outside.insert(at, (start, Ran::of(event)))),
             CUT_SHORT => self.nothing_more(),
+            "decision" if let Some(call) = event["call"].as_u64() => {
+                if event["decision"] == "released" {
+                    self.let_go.insert(call);
+                } else {
+                    self.let_go.remove(&call);
+                }
+            }
             "decision" | "gave way" => {
                 let over = kind == "gave way"
                     || matches!(event["decision"].as_str(), Some("posted" | "declined"));
@@ -300,8 +318,8 @@ impl Flows {
         self.ran.clear();
     }
 
-    /// An operator put back an older journal, in which something may wait
-    /// that was decided since.
+    /// The books are older than the log: a crash or an operator took the last
+    /// commands off them. What was decided since may wait again.
     pub(super) fn older_books(&mut self) {
         self.settled.clear();
     }

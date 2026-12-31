@@ -970,22 +970,42 @@ fn a_call_that_is_not_the_one_let_go_is_found_in_the_log() {
     office.call(&copilot, "prices__quote", &args).unwrap();
     let agree = laicai_wire::trail::entries_agree;
     agree(&office.shelf.archive).unwrap();
-    // What it is filed under does not depend on the question.
-    let (mut log, mut forged) = (Log::new(Notary::from_seed(&[1; 32])), Vec::new());
-    for (_, frame) in archive::frames(&office.shelf.archive).flatten() {
+    let another = [r#"\"x\""#, r#"\"y\""#];
+    let why = agree(&retold(&office.shelf.archive, "sent", another)).unwrap_err();
+    assert!(why.contains("another call"), "{why}");
+
+    // One that a person did see, and declined.
+    office.call(&copilot, "prices__note", &args).unwrap();
+    let ben = office.reviewer("ben", ADLER);
+    let call = office.review(&ben, Review::Waiting)["calls"][0]["call"].clone();
+    let release = Review::Release {
+        call: call.as_u64().unwrap(),
+        send: true,
+        reviewed: true,
+    };
+    office.review(&ben, release);
+    office.call(&copilot, "prices__note", &args).unwrap();
+    agree(&office.shelf.archive).unwrap();
+    let declined = [r#""released","event""#, r#""declined","event""#];
+    let why = agree(&retold(&office.shelf.archive, "decision", declined)).unwrap_err();
+    assert!(why.contains("nobody let go"), "{why}");
+}
+
+/// The log with other words in the entries of one `kind`. What an event is
+/// filed under does not depend on them.
+fn retold(log: &[u8], kind: &str, [from, to]: [&str; 2]) -> Vec<u8> {
+    let (mut head, mut out) = (Log::new(Notary::from_seed(&[1; 32])), Vec::new());
+    for (_, frame) in archive::frames(log).flatten() {
         if let Frame::Entry { key, payload } = frame {
-            let said = String::from_utf8(payload.to_vec()).unwrap();
-            let said = if said.contains(r#""event":"sent""#) {
-                assert!(said.contains(r#"\"x\""#), "{said}");
-                said.replace(r#"\"x\""#, r#"\"y\""#)
-            } else {
-                said
-            };
-            log.append(key, said.as_bytes());
-            archive::write_entry(&mut forged, &key, said.as_bytes());
+            let mut said = String::from_utf8(payload.to_vec()).unwrap();
+            if said.contains(&format!(r#""event":"{kind}""#)) {
+                assert!(said.contains(from), "{said}");
+                said = said.replace(from, to);
+            }
+            head.append(key, said.as_bytes());
+            archive::write_entry(&mut out, &key, said.as_bytes());
         }
     }
-    archive::write_head(&mut forged, &log.sign(9));
-    let why = agree(&forged).unwrap_err();
-    assert!(why.contains("another call"), "{why}");
+    archive::write_head(&mut out, &head.sign(9));
+    out
 }

@@ -188,10 +188,10 @@ a restart lies between, and the answer of another vendor's server the call that 
 person let go. `laicai read-log --flow` prints the whole of it from any of its
 entries, and `laicai verify-log` refuses a log whose entries contradict each other
 about it ([what it compares](../decisions/0076-an-entry-names-what-came-before.md)).
-If the machine goes down when part of a call is in the log, the next start
-writes that down, unless that part could have been a call of its own.
+If a crash leaves only part of a plan, an overview or a proposal in the log, the next
+start writes that down, unless that part could have been a call of its own.
 
-<details><summary>12 tests</summary>
+<details><summary>13 tests</summary>
 
 `sim`: `a_released_call_leads_back_to_where_it_was_held`,
 `a_log_that_is_silent_about_a_link_is_refused_like_one_that_lies`,
@@ -200,6 +200,7 @@ writes that down, unless that part could have been a call of its own.
 `a_call_that_a_crash_cut_short_is_said_to_be_so`,
 `what_nobody_can_explain_after_a_restart_still_leads_back`,
 `a_booking_is_posted_once_and_not_without_a_proposal`,
+`what_a_crash_took_off_the_books_can_be_decided_again`,
 `a_call_that_is_not_the_one_let_go_is_found_in_the_log`,
 `a_part_of_a_call_cannot_be_passed_off_as_another_question`,
 `what_an_older_version_left_half_done_is_not_held_against_it`,
