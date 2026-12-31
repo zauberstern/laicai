@@ -15,6 +15,7 @@ and the amounts are made up, nothing here leaves the machine, and the office is 
 """
 
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -52,7 +53,7 @@ class Model:
     def __init__(self, path):
         from llama_cpp import Llama, LlamaGrammar
 
-        self.llm = Llama(path, n_ctx=4096, n_threads=4, verbose=False)
+        self.llm = Llama(path, n_ctx=4096, n_threads=int(os.environ.get("OMP_NUM_THREADS", 4)), verbose=False)
         self.grammar = LlamaGrammar.from_json_schema(json.dumps(STEP), verbose=False)
 
     def step(self, system, shown, seed):
