@@ -21,9 +21,11 @@ use crate::event::Event;
 
 mod private;
 mod reservation;
+mod rules;
 mod trades;
 
 pub use reservation::{Checked, Denied, Refused, Reserved, approve, release, still_open};
+use rules::Not;
 use trades::available;
 
 /// Reference data the gate trusts about a security.
@@ -422,40 +424,30 @@ impl Work<'_> {
             });
             return;
         }
-        if gross.minor() <= 0 || withheld.minor() < 0 {
-            self.findings.push(Finding::NotPositive);
-        } else if withheld.minor() > gross.minor() {
-            self.findings.push(Finding::WithholdingExceedsGross);
-        } else {
-            let expected = gross
-                .scale(sec.withholding, Rounding::HalfEven)
-                .unwrap_or(gross);
-            if withheld.is_zero() && !expected.is_zero() {
-                self.findings.push(Finding::WithholdingMissing { expected });
-            } else if withheld != expected {
-                self.findings.push(Finding::WithholdingDiffers { expected });
+        let (net, tax) = match rules::dividend(gross.minor(), withheld.minor()) {
+            Ok(legs) => legs,
+            Err(not) => {
+                self.findings.push(match not {
+                    Not::Positive => Finding::NotPositive,
+                    Not::Covered => Finding::WithholdingExceedsGross,
+                });
+                return;
             }
+        };
+        let expected = gross
+            .scale(sec.withholding, Rounding::HalfEven)
+            .unwrap_or(gross);
+        if withheld.is_zero() && !expected.is_zero() {
+            self.findings.push(Finding::WithholdingMissing { expected });
+        } else if withheld != expected {
+            self.findings.push(Finding::WithholdingDiffers { expected });
         }
         let money = Ledger::currency(sec.currency);
         let income = chart::account(self.cell, money, code::INCOME, instrument.0);
-        let tax = chart::account(self.cell, money, code::TAX_WITHHELD, instrument.0);
+        let kept = chart::account(self.cell, money, code::TAX_WITHHELD, instrument.0);
         let cash = chart::cash_at(self.cell, self.at, sec.currency);
-        self.leg(
-            income,
-            cash,
-            gross.minor().saturating_sub(withheld.minor()),
-            money,
-            code::INCOME,
-            effective,
-        );
-        self.leg(
-            income,
-            tax,
-            withheld.minor(),
-            money,
-            code::TAX_WITHHELD,
-            effective,
-        );
+        self.leg(income, cash, net, money, code::INCOME, effective);
+        self.leg(income, kept, tax, money, code::TAX_WITHHELD, effective);
     }
 
     fn return_of_capital(
@@ -468,10 +460,10 @@ impl Work<'_> {
         self.held(instrument);
         let basis = chart::cost_basis(self.cell, sec.currency, instrument);
         let available = Money::from_minor(available(self.book, basis), sec.currency);
-        if amount.minor() <= 0 {
-            self.findings.push(Finding::NotPositive);
-        } else if amount.minor() > available.minor() {
-            self.findings.push(Finding::BasisExceeded { available });
+        match rules::taken(amount.minor(), available.minor()) {
+            Ok(_) => {}
+            Err(Not::Positive) => self.findings.push(Finding::NotPositive),
+            Err(Not::Covered) => self.findings.push(Finding::BasisExceeded { available }),
         }
         let cash = chart::cash_at(self.cell, self.at, sec.currency);
         self.leg(
@@ -559,8 +551,7 @@ pub fn split(units: i128, from: u32, to: u32, price: Money) -> Option<(i128, Mon
     }
     let (from, to) = (i128::from(from), i128::from(to));
     let after = units.checked_mul(to)? / from;
-    let whole = after - after % Units::ONE.0;
-    let fraction = after - whole;
+    let (whole, fraction) = rules::whole(after);
     let cash = div_round(
         fraction.checked_mul(price.minor())?.checked_mul(from)?,
         to * Units::ONE.0,

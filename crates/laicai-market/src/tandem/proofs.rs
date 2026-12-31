@@ -129,6 +129,7 @@ fn asking_the_books_starts_the_count_again() {
     } else {
         assert!(covered(&before, free.0));
     }
+    kani::cover!(free.0 > 0 && wanted > 0);
 }
 
 /// One waiting order is met. `aside` is what the arriving order may still
@@ -195,6 +196,7 @@ fn what_was_gathered_is_paid_out() {
     assert!(countable(&escrow, more) && countable(&to, more));
     assert!(can_grow(escrow.debits_posted, gathered, &escrow, left));
     assert!(can_grow(to.credits_posted, gathered, &escrow, left));
+    kani::cover!(part > 0 && gathered > 0, "a part of it");
 }
 
 /// What is left of an order waits, and both facts hold again.
@@ -221,6 +223,7 @@ fn the_rest_waits() {
     assert!(countable(&own, sum(escrow.credits_pending, left, 0, 0)));
     assert!(countable(&escrow, sum(escrow.credits_pending, left, 0, 0)));
     assert!(countable(&any, sum(escrow.credits_pending, left, 0, 0)));
+    kani::cover!(0 < rest && rest < aside, "less than was set aside");
 }
 
 /// The other way to book an order: hold it whole, then settle that for the
@@ -244,6 +247,7 @@ fn an_order_held_whole_is_settled() {
     assert!(countable(&own, more));
     assert!(countable(&escrow, more));
     assert!(countable(&any, more));
+    kani::cover!(gives > 0 && rest > 0, "it trades in part");
 }
 
 #[kani::proof]
@@ -262,4 +266,5 @@ fn giving_up_is_taken_and_frees_what_was_held() {
     assert!(countable(&own, sum(escrow.credits_pending, left, 0, 0)));
     assert!(countable(&escrow, sum(escrow.credits_pending, left, 0, 0)));
     assert!(countable(&any, sum(escrow.credits_pending, left, 0, 0)));
+    kani::cover!(held > 0);
 }

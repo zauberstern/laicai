@@ -69,6 +69,7 @@ fn a_new_account_is_sound() {
     a.credits_pending = 0;
     a.credits_posted = 0;
     assert!(sound(&a));
+    kani::cover!(a.flags.debits_must_not_exceed_credits);
 }
 
 #[kani::proof]
@@ -139,4 +140,5 @@ fn a_reservation_can_always_be_released() {
 
     let (mut d, mut c) = (dr.clone(), cr.clone());
     assert!(settle(&mut d, &mut c, held, 0).is_ok());
+    kani::cover!(0 < held && held < dr.debits_pending);
 }

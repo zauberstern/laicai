@@ -1,7 +1,8 @@
 #!/bin/sh
 # Runs the machine-checked proofs: every `#[kani::proof]` in the crates
 # below, against the code it stands beside. A proof that no longer holds
-# prints the inputs that break it.
+# prints the inputs that break it; scripts/proofs.py says what else one has to
+# do.
 #
 #   scripts/prove.sh                    all of them, some minutes
 #   scripts/prove.sh laicai-book        one crate
@@ -13,13 +14,12 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-# Two solvers at a time: each can take a few gigabytes.
-[ $# -gt 0 ] || set -- laicai-core laicai-book laicai-seal laicai-flow laicai-market
+[ $# -gt 0 ] || set -- laicai-core laicai-book laicai-seal laicai-flow laicai-gate laicai-market
 for crate; do
   if [ "$crate" = laicai-flow ]; then
     cargo test --locked -p laicai-flow --lib prove -- --ignored
     cargo test --locked -p laicai --test keys proved -- --ignored
     continue
   fi
-  cargo kani -p "$crate" -j 2 --output-format terse
+  scripts/proofs.py "$crate"
 done
