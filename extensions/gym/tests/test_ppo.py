@@ -112,3 +112,43 @@ def test_a_luck_that_a_group_shares_does_not_keep_it_from_learning():
     x = np.array([[1, 1], [1, -1], [-1, 1], [-1, -1]], np.float32)
     right = lambda env, **more: (np.asarray(run(train(env, (2, 2), 2, seed=1, **settings, **more)["choice"], x)).reshape(4, 2, 2).argmax(2) == (x > 0)).mean()
     assert right(Loud(32), group=4) == 1.0
+
+
+class Told:
+    """The first step shows a sign, and the last of six pays for naming it."""
+
+    def __init__(self, games):
+        self.dice, self.games, self.task = np.random.default_rng(0), games, None
+
+    def reset(self):
+        self.steps, self.sign = 0, self.dice.choice([-1.0, 1.0], self.games)
+        return self._show()
+
+    def _show(self):
+        return np.stack([self.sign * (self.steps == 0), np.full(self.games, self.steps == 5)], 1).astype(np.float32)
+
+    def step(self, choices):
+        self.steps += 1
+        over = self.steps == 6
+        reward = ((choices[:, 0] == (self.sign > 0)) * over).astype(float)
+        if over:
+            self.ended = reward
+        return self.reset() if over else self._show(), reward, over
+
+
+def test_a_memory_names_at_the_end_what_only_the_beginning_showed(tmp_path):
+    settings = dict(games=64, length=15, steps=120_000, rate=3e-3, scale=1.0, entropy=0.001)
+    plain, own = (train(Told(64), (2,), 2, seed=1, memory=memory, **settings) for memory in (0, 16))
+    save(tmp_path / "own.npz", own)
+    right = []
+    for net in (plain, own):
+        save(tmp_path / "net.npz", net)
+        agent, env, got = load(tmp_path / "net.npz", (2,)), Told(200), []
+        x = env.reset()
+        for _ in range(18):  # Three games, one after the other, with one agent.
+            choices = agent(np.full((200, 1), 6 - env.steps), {"left": 0}, x)
+            x, reward, over = env.step(choices)
+            if over:
+                got.append(reward.mean())
+        right.append(got)
+    assert max(right[0]) < 0.65 and min(right[1]) > 0.97, right
