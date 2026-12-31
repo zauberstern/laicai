@@ -13,8 +13,9 @@ calls all of these successful. So here
 - so does one with an assertion that nothing ever gets to;
 - nothing may be stubbed out or expected to panic.
 
-What a proof assumes is for a person to read: one that assumes its own
-conclusion reaches everything and passes.
+What a proof assumes and asserts is for a person to read. One that assumes its
+own conclusion passes, and so does one with no assertion: some proofs only
+show that the code does not panic.
 
 (After the cheating that VeruSAGE found in proofs written by models,
 https://arxiv.org/abs/2512.18436.)

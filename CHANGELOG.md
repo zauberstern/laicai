@@ -28,12 +28,13 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   file behind a trade does not report it.
   A booking of an older version made that way is not recognised.
 - Fixed: when the gate objected to a plan, it told the agent why, down to the tax
-  there should have been. That gave away the amount in a sealed notice.
+  there should have been. That gave away the amount in a sealed notice. So did
+  the cash it said was left while such a proposal waited.
 - With `--archive`, handles are not used again after a restart. One that an agent remembers from
   before is refused, and no longer stands for another text.
 - Fixed: a plan with thousands of references to one long answer could use up the
   server's memory. A plan now carries at most a megabyte between its steps.
-- A proposal cites at most sixteen memos and documents, so that a reviewer can
+- A proposal cites at most sixteen sources beside its evidence, so that a reviewer can
   read their names. This changes the definition of `propose_booking`, and with it
   the pin of the tools.
 

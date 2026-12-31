@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 struct Shelf {
     now: u64,
     archive: Vec<u8>,
+    journal: Vec<laicai_book::Command>,
     revoked: Revoked,
 }
 
@@ -31,8 +32,9 @@ impl Host for Shelf {
         }
     }
 
-    fn persist(&mut self, archive: &[u8], _: &[laicai_book::Command]) -> std::io::Result<()> {
+    fn persist(&mut self, archive: &[u8], journal: &[laicai_book::Command]) -> std::io::Result<()> {
         self.archive.extend_from_slice(archive);
+        self.journal.extend_from_slice(journal);
         Ok(())
     }
 
@@ -75,6 +77,10 @@ impl Office {
     }
 
     fn with(rules: &Value) -> Office {
+        Office::under(rules, Policy::shipped())
+    }
+
+    fn under(rules: &Value, policy: Policy) -> Office {
         let issuer = Issuer::from_seed(&[7; 32]);
         let keys = Keys {
             notary: [1; 32],
@@ -82,12 +88,7 @@ impl Office {
         };
         let (servers, commands) = Servers::parse(&rules.to_string()).unwrap();
         assert_eq!(commands["prices"], ["prices"]);
-        let hub = Hub::new(
-            fixture::office().0,
-            Policy::shipped(),
-            &keys,
-            issuer.public(),
-        );
+        let hub = Hub::new(fixture::office().0, policy, &keys, issuer.public());
         let mut office = Office {
             hub: hub.with_servers(servers),
             shelf: Shelf::default(),
@@ -478,6 +479,41 @@ fn a_restart_does_not_forget_who_heard_a_vendor() {
     assert!(proposes(&mut after, &copilot, ADLER, 1));
     let analyst = after.agent("analyst", ADLER);
     assert!(!proposes(&mut after, &analyst, ADLER, 2));
+}
+
+#[test]
+fn a_rule_against_a_vendor_outlasts_a_restart() {
+    let office = || {
+        let rule = r#"permit (principal, action, resource);
+            @id("no prices")
+            forbid (principal, action == Laicai::Action::"post_booking", resource)
+            when { context.servers.contains("prices") };"#;
+        Office::under(&rules(), Policy::with_rules(rule).unwrap())
+    };
+    let setup = fixture::office().1;
+    let decide = |office: &mut Office, reservation| {
+        let ben = office.reviewer("ben", ADLER);
+        let decide = Review::Decide {
+            reservation,
+            post: true,
+            reviewed: true,
+        };
+        office.review(&ben, decide)["status"].clone()
+    };
+    let mut before = office();
+    let opened = before.hub.gateway().resume_book(&setup, &[]).unwrap();
+    let copilot = before.agent("copilot", ADLER);
+    assert!(!proposes(&mut before, &copilot, ADLER, 1));
+    before.call(&copilot, "prices__quote", &json!({})).unwrap();
+    assert!(proposes(&mut before, &copilot, ADLER, 2));
+
+    let mut after = office();
+    let gateway = after.hub.gateway();
+    gateway.resume_log(&before.shelf.archive).unwrap();
+    let journal = [opened, before.shelf.journal].concat();
+    gateway.resume_book(&setup, &journal).unwrap();
+    assert_eq!(decide(&mut after, 1), "posted");
+    assert_eq!(decide(&mut after, 2), "refused");
 }
 
 #[test]

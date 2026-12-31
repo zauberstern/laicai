@@ -183,6 +183,12 @@ impl Gateway {
                     ));
                 }
             }
+            // The answer names the booking by its number.
+            let mut numbered = Vec::new();
+            let _ = references(&arguments["id"], &mut numbered);
+            if numbered.iter().any(|source| sealed.contains(source)) {
+                return Err(within("a booking's `id` is not read off a document".into()));
+            }
             if tool == Tool::ReadDocument {
                 sealed.insert(name);
             }

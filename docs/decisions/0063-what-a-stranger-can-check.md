@@ -39,7 +39,9 @@ book can reserve, for any account a proposal is booked to.
 cheat at them. Kani calls a proof successful whose assumptions contradict
 each other. So each proof says with `kani::cover!` what it means to reach,
 `scripts/prove_crate.py` fails one that does not reach it or has an assertion nothing gets
-to, and refuses stubs. What a proof assumes a person still has to read. That
+to, and refuses stubs. What a proof assumes, and
+that it asserts something, a person still has to read: some only show that nothing
+panics. That
 holds for the older proofs too. `scripts/prove_gates.py` plants sixteen
 defects, three of them in a proof itself, and expects an objection to each.
 

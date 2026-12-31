@@ -1271,6 +1271,22 @@ fn what_the_gate_has_against_a_sealed_figure_is_not_told_with_the_figure() {
 }
 
 #[test]
+fn a_sealed_number_does_not_come_back_as_the_name_of_a_booking() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let steps = json!([
+        { "name": "read", "tool": "read_document", "arguments": { "document": notice } },
+        { "name": "booking", "tool": "propose_booking", "arguments": {
+            "id": { "$from": "read", "at": "/evidence/fields/gross/at/0" },
+            "reading": { "$from": "read", "at": "/reading" } } },
+    ]);
+    assert_eq!(
+        refusal(&mut g, "run_plan", &plan(&steps, &["booking"])),
+        "step `booking`: a booking's `id` is not read off a document"
+    );
+}
+
+#[test]
 fn a_plan_carries_no_more_than_an_agent_could_write_out() {
     let mut g = gateway(&Tool::ALL);
     let ask = |times: usize| {

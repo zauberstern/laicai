@@ -22,7 +22,7 @@ Conflux ([arXiv 2611.08768](https://arxiv.org/abs/2611.08768)).
 - **A policy** can ask after a server by name:
   `context.servers.contains("prices")`.
 
-A proposal may cite sixteen texts, so that a name that matters is not buried, and
+A proposal may cite sixteen texts and one as evidence, so that a name that matters is not buried, and
 servers come first.
 
 The mark is worked out from the names, so the two cannot disagree. Logs from

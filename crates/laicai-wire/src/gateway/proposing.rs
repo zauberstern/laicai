@@ -1,16 +1,16 @@
 //! `propose_event`: from what an agent says to a reservation that waits.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_core::{Currency, CustodianId, Digest, InstrumentId, Money, Units};
 use laicai_flow::{Action, Handle, Influence, Tool};
 use laicai_gate as gate;
-use laicai_gate::{Doubt, Event, Proposal, Route, Second};
+use laicai_gate::{Doubt, Event, Finding, Proposal, Route, Second};
 use serde_json::{Value, json};
 
 use super::inbox::Reported;
 use super::review::{Held, Waiting};
-use super::say::{arg_u64, describe, parse_date};
+use super::say::{arg_u64, describe, describe_no_rest, parse_date};
 use super::{Gateway, MAX_OPEN, Refusal, unreadable};
 
 /// The most memos and documents one proposal may cite as its sources.
@@ -89,7 +89,7 @@ impl Gateway {
         };
         let securities = self.securities(&proposal.reading);
         match gate::check(self.book(), &securities, &self.config, proposal) {
-            Err(why) => Ok(refused(&describe(&why.findings))),
+            Err(why) => Ok(refused(&self.objections(&why.findings))),
             Ok(checked) => {
                 let mut findings = describe(checked.findings());
                 let legs = checked.transfers().len();
@@ -133,6 +133,22 @@ impl Gateway {
                     json!({ "status": "reserved", "route": route, "findings": findings, "legs": legs, "reservation": id }),
                 )
             }
+        }
+    }
+
+    /// What the agent is told the gate has against its proposal.
+    fn objections(&self, findings: &[Finding]) -> Vec<String> {
+        let open = self.reserved.get(&self.session.grant.cell);
+        let mut open = open.into_iter().flat_map(BTreeMap::values);
+        // One of them may hold an amount that was read off a sealed document.
+        let sealed = open.any(|waiting| match waiting.held {
+            Held::Known(_) => waiting.brief["shaped_by_untrusted_text"] == true,
+            Held::Unexplained(_) => true,
+        });
+        if sealed {
+            describe_no_rest(findings)
+        } else {
+            describe(findings)
         }
     }
 
