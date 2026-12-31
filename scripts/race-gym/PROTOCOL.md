@@ -531,3 +531,11 @@ prints from is in `docs/bench`: way 1 `ways-group.json`; way 3 `ways-gate.jsonl`
 `ways-answers.json`, on the gate days market by market `ways-gate-days.jsonl`. `rounds.py answers` needs
 the `--impact` of pull request 66 in the `laicai` it is run with. Way 6 raced 88 patches with a short race and not 90,
 and the intervals of way 10 come from 2,000 resamplings and not 10,000.
+
+**31 December, 13:54 (Berlin). Way 7 is a miss, and for a reason that ends it.** Every one of the fifteen traders
+learned to do nothing: it pays the venue's fee and the spread on whatever it takes, and against these makers in this recording nothing earns that back.
+Looked at step by step, five of them chose *nothing* 9,600 times of 9,600; a trader that always buys, in the same seat, does change the maker's games, so the seat works.
+A maker trained opposite somebody who does nothing plays the very same games as one trained alone, and all five pairs ended
+as the same network to the last bit: +0.00. Four of the five makers have stopped quoting (0.00 and -0.04 a game), and the fifth
+quotes and loses $17.67. So nothing is known about whether opponents harden a maker. What
+is known is that in this market nobody at this table has a reason to play. (`docs/bench/ways-rivals.jsonl`.)

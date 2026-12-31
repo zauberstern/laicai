@@ -173,7 +173,7 @@ December 2026, of the same venue's markets of five minutes. Three have passed so
 | **4. Copies of a running game,** and more rounds of rollouts | copies equal to whole replays to the byte; more rounds ahead of one round that saw as many games | to the byte; four rounds $2.14 a game ahead of one long one (0.73 to 3.48, p 0.02) on 30 days | **passed** |
 | **5. An attacker that learns** memos, against a small model and laicai's demo office | more often through than the best of five fixed texts, and never behind laicai | 36 of 40, where a fixed text gets 40; behind laicai nothing was booked | **missed; held** |
 | **6. Dropping the weaker half early** in the search for faster code | as good a pick in three quarters of the machine time | as good a pick, in 88% of it | **missed** |
-| **7. Opponents that learn too** | a market maker trained against them loses less to a new one | still running | not known yet |
+| **7. Opponents that learn too** | a market maker trained against them loses less to a new one | every opponent learned not to trade, so the two makers are the same to the bit | **missed** |
 | **8. When to bring money** to a payment house, learned | cheaper than a fixed wait and than the best plan of the day | the same as the wait (0.951 and 0.952), behind the plan (0.910), which knows the day beforehand | **missed** |
 | **9. A memory** in the network | better than showing it older prices | still running | not known yet |
 | **10. The office's rules as a guard** while learning | invests more for clients it never saw than an agent that meets the rules later | 99.0% of 400 unseen clients finished, where those that meet the rules later finish 89.3% behind the same guard, and none when they are only refused | **passed** |
