@@ -1198,6 +1198,36 @@ fn a_plan_whose_arguments_come_to_no_object_is_refused() {
 }
 
 #[test]
+fn a_plan_that_refers_to_everything_before_it_stays_small() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let mut steps = vec![
+        json!({ "name": "s0", "tool": "read_document", "arguments": { "document": notice } }),
+        json!({ "name": "s1", "tool": "nav", "arguments": { "document": "A".repeat(100_000) } }),
+    ];
+    // Each step takes something from all before it but the sealed one.
+    for n in 2..15 {
+        let of = |m| json!({ "$from": format!("s{m}"), "at": "/as_of" });
+        let all: Vec<Value> = (1..n).map(of).collect();
+        steps.push(
+            json!({ "name": format!("s{n}"), "tool": "nav", "arguments": { "top": 1, "x": all } }),
+        );
+    }
+    let mut reading = json!({ "kind": "fee", "currency": "EUR", "amount": "10.00" });
+    reading["effective"] = json!({ "$from": "s0", "at": "/reading/effective" });
+    steps.push(
+        json!({ "name": "booking", "tool": "propose_booking", "arguments": {
+        "id": { "$from": "s14", "at": "/held" }, "reading": reading } }),
+    );
+    let began = std::time::Instant::now();
+    let done = answer(&mut g, "run_plan", &plan(&json!(steps), &["booking"]));
+    assert_eq!(done["results"][0]["data"]["status"], "reserved", "{done}");
+    assert!(began.elapsed().as_secs() < 5);
+    let by = &g.waiting(ADLER)[0]["shaped_by"];
+    assert_eq!(by.as_array().map(Vec::len), Some(1), "{by}");
+}
+
+#[test]
 fn a_reviewer_is_not_buried_in_names() {
     let mut g = gateway(&Tool::ALL);
     let notice = notice_handle(&mut g);

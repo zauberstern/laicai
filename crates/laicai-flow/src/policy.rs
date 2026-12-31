@@ -218,6 +218,16 @@ impl Policy {
         cell: CellId,
         why: &Circumstances,
     ) -> Verdict {
+        // Which text it was is for people. No rule can ask, and there are too
+        // many of them to remember an answer for each.
+        let seen = |by: &Influence| match by {
+            Influence::Text(_) => Influence::Unnamed,
+            other => other.clone(),
+        };
+        let why = &Circumstances {
+            shaped_by: why.shaped_by.iter().map(seen).collect(),
+            ..why.clone()
+        };
         let question = (actor.clone(), action, cell, why.clone());
         let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(verdict) = asked.get(&question) {
@@ -349,4 +359,32 @@ fn build(
     )
     .ok()?;
     Some((request, entities))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every proposal cites another memo, and the memory of verdicts is small.
+    #[test]
+    fn a_verdict_is_remembered_whichever_text_it_was() {
+        let policy = Policy::shipped();
+        let ben = Actor::Human {
+            id: "ben".into(),
+            cells: vec![CellId(1)],
+        };
+        let by = |who: Influence| {
+            let why = Circumstances {
+                shaped_by: [who].into(),
+                ..Circumstances::default()
+            };
+            policy.decide(&ben, Action::PostBooking, CellId(1), &why)
+        };
+        for n in 0..5 {
+            assert!(!by(Influence::Text(format!("memo {n}"))).allowed);
+        }
+        assert_eq!(policy.asked.lock().unwrap().len(), 1);
+        by(Influence::Server("prices".into()));
+        assert_eq!(policy.asked.lock().unwrap().len(), 2);
+    }
 }

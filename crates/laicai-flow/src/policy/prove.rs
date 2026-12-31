@@ -19,6 +19,14 @@ use super::{Action, DEFAULT, FLOOR, Policy, PolicyError, schema};
 
 const PROMISES: &str = include_str!("../../policies/promises.cedar");
 
+/// Requests that the gateway cannot make are of no interest to anybody: a
+/// server that was heard is untrusted text.
+const POSSIBLE: &str = r#"
+@id("a server's words are untrusted text")
+forbid (principal, action == Laicai::Action::"post_booking", resource)
+when { !context.steered_by_untrusted && !context.servers.isEmpty() };
+"#;
+
 /// Whether a kind of actor may do something for a client of their own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum May {
@@ -67,7 +75,11 @@ fn prove_over(floor: &str, rules: &str) -> Result<Proof, PolicyError> {
         .enable_all()
         .build()
         .map_err(|e| PolicyError(e.to_string()))?;
-    runtime.block_on(async { Prover::new(&format!("{floor}\n{rules}"))?.run().await })
+    runtime.block_on(async {
+        Prover::new(&format!("{floor}\n{POSSIBLE}\n{rules}"))?
+            .run()
+            .await
+    })
 }
 
 struct Prover {
@@ -141,7 +153,7 @@ impl Prover {
             may.push((action, agents, people));
         }
 
-        let shipped = read(&format!("{FLOOR}\n{DEFAULT}"))?;
+        let shipped = read(&format!("{FLOOR}\n{POSSIBLE}\n{DEFAULT}"))?;
         let mut beyond_shipped = None;
         for env in &envs {
             if beyond_shipped.is_none() {
@@ -205,7 +217,9 @@ impl Prover {
             return Ok(May::Never);
         };
         let set = self.set.clone();
-        let all = read(&format!("{FLOOR}\npermit (principal, action, resource);"))?;
+        let all = read(&format!(
+            "{FLOOR}\n{POSSIBLE}\npermit (principal, action, resource);"
+        ))?;
         Ok(match self.between(&all, &set, env, schema).await? {
             None => May::Always,
             Some(refused) => May::Sometimes { allowed, refused },
@@ -336,6 +350,15 @@ mod tests {
             "an agent no rule names, read_nav, a client no rule names"
         );
         assert_eq!(proof.beyond_shipped, None);
+    }
+
+    #[test]
+    #[ignore = "needs cvc5: scripts/prove.sh laicai-flow"]
+    fn a_request_that_cannot_be_made_is_no_example() {
+        let rules = r#"permit (principal, action == Laicai::Action::"post_booking", resource)
+            when { !context.servers.isEmpty() && !context.steered_by_untrusted };"#;
+        let proof = prove(rules).unwrap();
+        assert!(proof.may.iter().all(|(_, _, people)| *people == May::Never));
     }
 
     #[test]

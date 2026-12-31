@@ -14,7 +14,7 @@
 
 use std::collections::BTreeSet;
 
-use laicai_flow::Tool;
+use laicai_flow::{Handle, Tool};
 use serde_json::{Map, Value, json};
 
 use super::{Gateway, Refusal};
@@ -39,7 +39,7 @@ struct Done<'a> {
     /// is more than was shown, which is why the two are kept apart.
     held: Value,
     /// The documents whose words this may have in it.
-    documents: Vec<Value>,
+    documents: BTreeSet<Handle>,
 }
 
 impl Gateway {
@@ -59,8 +59,8 @@ impl Gateway {
             let behind = || done.iter().filter(|s| from.contains(&s.name));
             let sealed = behind().any(|s| s.tool == Tool::ReadDocument);
             let mut documents = behind()
-                .flat_map(|s| s.documents.clone())
-                .collect::<Vec<_>>();
+                .flat_map(|s| s.documents.iter().copied())
+                .collect::<BTreeSet<_>>();
             let unsaid = |refusal: Refusal| {
                 if sealed {
                     Refusal(format!(
@@ -80,7 +80,9 @@ impl Gateway {
             if step.tool == Tool::ProposeBooking {
                 cite(&mut arguments, &documents);
             }
-            documents.extend(arguments.get("document").cloned());
+            if [Tool::ReadDocument, Tool::Reconcile].contains(&step.tool) {
+                documents.extend(arguments["document"].as_str().and_then(Handle::parse));
+            }
             let shown = self.answer(step.tool, &arguments).map_err(unsaid)?.data;
             let held = if step.tool == Tool::ReadDocument {
                 self.read_sealed(&arguments).map_err(within)?
@@ -196,18 +198,19 @@ fn is_name(name: &str) -> bool {
 
 /// Adds the documents `behind` a proposal to its sources, if it does not
 /// name them itself. Sources that are no list are refused later.
-fn cite(arguments: &mut Value, behind: &[Value]) {
+fn cite(arguments: &mut Value, behind: &BTreeSet<Handle>) {
     for document in behind {
-        if arguments["evidence"]["document"] == *document {
+        let document = json!(document.to_string());
+        if arguments["evidence"]["document"] == document {
             continue;
         }
         if arguments["sources"].is_null() {
             arguments["sources"] = json!([]);
         }
         if let Some(sources) = arguments["sources"].as_array_mut()
-            && !sources.contains(document)
+            && !sources.contains(&document)
         {
-            sources.push(document.clone());
+            sources.push(document);
         }
     }
 }

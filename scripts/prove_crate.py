@@ -19,6 +19,7 @@ https://arxiv.org/abs/2512.18436.)
 
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -38,9 +39,10 @@ def hollow(proof):
     elif len(covers["satisfied"]) != covers["total"]:
         yield f"reaches {len(covers['satisfied'])} of the {covers['total']} things it says it does"
     # Kani names an assertion by the function it is in. One in the code under
-    # proof may well be out of reach; that is often the point.
+    # proof may well be out of reach; that is often the point. So may one of a
+    # type that a proof uses, which a proof of a small case has no use for.
     for check in proof["checks"]["unreachable"]:
-        if "proofs::" in check:
+        if re.search(r"\bproofs::[a-z]", check):
             yield f"never gets to an assertion of its own, {check}"
 
 

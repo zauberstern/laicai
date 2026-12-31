@@ -20,7 +20,8 @@ request that breaks a promise. The promises are in
 `crates/laicai-flow/policies/promises.cedar`. It also says who may do what,
 always, never or sometimes, with a request for each answer, and it finds rules
 that end in an error for some request. Each request the solver finds is put to
-Cedar's ordinary authorizer before it is shown. Without cvc5 the command fails.
+Cedar's ordinary authorizer before it is shown. Requests the gateway cannot make,
+a server's words marked as trusted, are left out. Without cvc5 the command fails.
 
 **What the market calls certain is proved to be taken.** The arithmetic of
 "certain" moved out of `tandem.rs` into `tandem/certain.rs`, unchanged. Kani
