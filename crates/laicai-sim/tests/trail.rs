@@ -7,7 +7,7 @@ use ed25519_dalek::VerifyingKey;
 use laicai_book::Command;
 use laicai_core::{Digest, Domain};
 use laicai_flow::{Actor, Grant, Policy, Tool};
-use laicai_seal::archive::{Frame, frames, write_entry, write_head};
+use laicai_seal::archive::{Frame, frames, replay, write_entry, write_head};
 use laicai_seal::{Log, Notary, together};
 use laicai_sim::fixture::{self, ADLER, BRANDT};
 use laicai_wire::trail::{Agreed, Begins, Story, entries_agree, story};
@@ -179,6 +179,12 @@ fn a_history_with_something_left_out_or_changed_is_not_confirmed() {
     let mut without = whole.clone();
     without["answers"].as_array_mut().unwrap().pop();
     refused(&without);
+    // Not even with a proof that the rest is in the log.
+    let (audit, tree) = replay(&office.archive, &public).unwrap();
+    let rest = [places[0] - 1, places[0], places[1] - 1, places[1]];
+    let proof = tree.inclusions(&rest, audit.entries).unwrap();
+    without["inclusions"] = json!(proof.iter().map(Digest::to_hex).collect::<Vec<_>>());
+    assert!(refused(&without).contains("is the latest there is"));
 
     // Another answer, time, agent, place or notary.
     let mut other = whole.clone();
@@ -661,6 +667,97 @@ fn what_nobody_can_explain_after_a_restart_still_leads_back() {
     office.decide(7, false);
     office.keep();
     entries_agree(&office.archive).unwrap();
+}
+
+/// A server that signs that one answer came before another to something else
+/// gets no history of the two confirmed.
+#[test]
+fn a_history_is_of_one_question() {
+    let mut office = Office::open();
+    office.ask(1_000, Tool::Nav, &json!({}));
+    office.ask(1_001, Tool::Nav, &json!({ "top": 1 }));
+    office.keep();
+    let lied = rewritten(&office.archive, |at, said| {
+        if at == 2 {
+            said["earlier"] = json!(1);
+        }
+    });
+    let public = notary().public();
+    let entries = entries(&lied);
+    let proof = together::prove(&lied, &public, &entries[3].0, &[0, 1, 2, 3]);
+    let proof = proof.unwrap().unwrap();
+    let text = |at: usize| String::from_utf8(entries[at].1.clone()).unwrap();
+    let one = |at: usize| json!({ "entry": at, "asked": text(at - 1), "answer": text(at) });
+    let mut file = story(&office.archive, &public, 3, 0).unwrap().to_json();
+    file["answers"] = json!([one(1), one(3)]);
+    file["head"] = json!(proof.head.to_line());
+    file["inclusions"] = json!([]);
+    let latest = proof.fresh.path.iter();
+    file["latest"] = latest
+        .map(|(bit, hash)| json!([bit, hash.to_hex()]))
+        .collect();
+    assert_eq!(proof.inclusions, []);
+    let why = Story::from_json(&file).unwrap().check(&public).unwrap_err();
+    assert!(why.contains("answers another question"), "{why}");
+}
+
+/// Whoever is given a history has one client's secret with it.
+#[test]
+fn no_two_clients_questions_are_filed_under_one_secret() {
+    let under = |cell| {
+        let (world, _) = fixture::office();
+        let grant = Grant::new("copilot", cell, &Tool::ALL, u64::MAX, 1);
+        let mut gateway = Gateway::new(world, grant, Policy::shipped(), &KEYS);
+        gateway.call(Tool::Nav, &json!({})).unwrap();
+        let asked = entries(gateway.archive()).remove(0).1;
+        let asked: Value = serde_json::from_slice(&asked).unwrap();
+        asked["under"].as_str().unwrap().to_owned()
+    };
+    assert_ne!(under(ADLER), under(BRANDT));
+}
+
+/// The answer is written with its question, so a log that is whole has both.
+#[test]
+fn a_log_does_not_end_with_a_question() {
+    let mut office = Office::open();
+    office.ask(1_000, Tool::Nav, &json!({}));
+    office.ask(1_001, Tool::Custody, &json!({}));
+    office.keep();
+    let (mut log, mut out) = (Log::new(notary()), Vec::new());
+    for (key, payload) in &entries(&office.archive)[..3] {
+        log.append(*key, payload);
+        write_entry(&mut out, key, payload);
+    }
+    write_head(&mut out, &log.sign(99));
+    let why = entries_agree(&out).unwrap_err();
+    assert!(why.contains("without its answer"), "{why}");
+}
+
+/// The gateway adds the documents behind a booking to the sources that the
+/// agent named. It does not put one in the place of another.
+#[test]
+fn a_plan_that_named_one_source_is_not_said_to_have_named_another() {
+    let mut office = Office::open();
+    let rows = office.ask(1_000, Tool::Transactions, &json!({}));
+    let rows = rows["transactions"].as_array().unwrap();
+    let mut memos = rows.iter().filter_map(|row| row["memo"].as_str());
+    let (one, other) = (memos.next().unwrap(), memos.next().unwrap());
+    let fee =
+        json!({ "kind": "fee", "currency": "EUR", "amount": "1.00", "effective": "2026-06-02" });
+    let book = json!({ "id": 7, "reading": fee, "sources": [one] });
+    let step = json!({ "name": "a", "tool": "propose_booking", "arguments": book });
+    office.ask(1_001, Tool::RunPlan, &json!({ "steps": [step] }));
+    office.keep();
+    entries_agree(&office.archive).unwrap();
+    let forged = retold(&office.archive, |_, said| {
+        if said["event"] == "asked" && said["tool"] == "run_plan" {
+            let question = said["question"].as_str().unwrap();
+            assert!(question.contains(one));
+            said["question"] = json!(question.replace(one, other));
+        }
+    });
+    let why = entries_agree(&forged).unwrap_err();
+    assert!(why.contains("other steps than ran"), "{why}");
 }
 
 /// [`refiled`], with every `earlier` made to fit what the entries now ask.

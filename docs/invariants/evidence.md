@@ -191,7 +191,7 @@ about it ([what it compares](../decisions/0076-an-entry-names-what-came-before.m
 If a crash leaves only part of a plan, an overview or a proposal in the log, the next
 start writes that down, unless that part could have been a call of its own.
 
-<details><summary>13 tests</summary>
+<details><summary>15 tests</summary>
 
 `sim`: `a_released_call_leads_back_to_where_it_was_held`,
 `a_log_that_is_silent_about_a_link_is_refused_like_one_that_lies`,
@@ -203,9 +203,12 @@ start writes that down, unless that part could have been a call of its own.
 `what_a_crash_took_off_the_books_can_be_decided_again`,
 `a_call_that_is_not_the_one_let_go_is_found_in_the_log`,
 `a_part_of_a_call_cannot_be_passed_off_as_another_question`,
+`a_plan_that_named_one_source_is_not_said_to_have_named_another`,
+`a_log_does_not_end_with_a_question`,
 `what_an_older_version_left_half_done_is_not_held_against_it`,
 `a_decision_names_what_led_to_the_booking_across_a_restart` · `laicai`:
-`a_booking_and_a_history_can_be_read_out_of_the_log` · every simulator run
+`a_booking_and_a_history_can_be_read_out_of_the_log` · every simulator run ·
+`scripts/stranger_gates.py`
 
 </details>
 
@@ -241,11 +244,13 @@ a version that did not write this down. A server that hides an answer from the n
 has signed a log that `verify-log` refuses, and one with another secret for its
 questions does not go on with the log.
 
-<details><summary>13 tests</summary>
+<details><summary>15 tests</summary>
 
 `sim`: `a_history_somebody_kept_is_still_confirmed`,
 `a_history_has_every_answer_and_shows_that_none_is_missing`,
 `a_history_with_something_left_out_or_changed_is_not_confirmed`,
+`a_history_is_of_one_question`,
+`no_two_clients_questions_are_filed_under_one_secret`,
 `a_server_that_hides_an_answer_from_the_next_is_found_in_its_log`,
 `a_log_that_is_silent_about_a_link_is_refused_like_one_that_lies`,
 `an_answer_cannot_be_filed_where_nobody_looks_for_it`,
@@ -255,7 +260,8 @@ questions does not go on with the log.
 `a_log_is_not_gone_on_with_under_another_secret`,
 `a_log_of_a_version_that_did_not_link_its_answers_is_not_said_to_be_whole` ·
 `seal`: `one_proof_holds_for_any_leaves_of_a_tree_and_for_those_only` · `laicai`:
-`a_booking_and_a_history_can_be_read_out_of_the_log` · every simulator run
+`a_booking_and_a_history_can_be_read_out_of_the_log` · every simulator run ·
+`scripts/stranger_gates.py`
 
 </details>
 
