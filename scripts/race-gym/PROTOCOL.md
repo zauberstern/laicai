@@ -236,3 +236,18 @@ added to the judged days, which are still unopened: the last round's five
 seeds, all of them and not only those let through, against TWAP. Holm's
 correction is then over four. "Let through" stands for whoever passes the
 gate in that larger family.
+
+**31 December, 06:59 (Berlin). Way 1 is closed, as a miss.** The third round of
+choosing, PPO that starts as TWAP, on 10 and 11 March, where TWAP costs
+19.02 and today's PPO 17.20:
+
+| | the price's moves left out | left in |
+|---|---:|---:|
+| no groups | -21.84 | -28.10 |
+| groups of 8 | -23.08 | -26.70 |
+
+Every one of the four is worse than the schedule it started as. By the rule
+above nothing of it goes to the tuning days. That is sixteen settings in
+three rounds, today's among them, all judged on the same two days, and none in
+which groups help enough to matter. PPO here unlearns a schedule faster than
+it learns to better one. The setting `group` stays, off unless asked for.
