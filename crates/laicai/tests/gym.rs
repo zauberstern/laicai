@@ -494,7 +494,7 @@ fn a_market_that_reacts_is_played_recorded_and_checked() {
         .ask(&[1, 2, 0, 0, 0, 500, 1, 0, 1, 0, 0, 500, 1, 0])
         .unwrap();
     // At one table 40 are bought, at the other nothing.
-    let step = [2, 2, 40, 0, 0, 1, 0, 0, 0, 0, 0];
+    let step = [2, 9, 40, 0, 0, 1, 0, 0, 0, 0, 0];
     let seen = server.ask(&step).unwrap();
     let there = seen.len() / 2;
     assert_eq!((seen[ask], seen[there + ask]), (540, 520));
