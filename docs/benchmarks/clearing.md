@@ -213,11 +213,11 @@ and 40% (2 to 83) in one of 100. With half the difference on top it is still
 
 **How close to what could be done?** A house settles payments whole, and each
 payer's in their sequence. If it could split them it would settle more. How much
-more is a question with an exact answer: the most that can be cancelled among
-everything sent so far, given the money there is. `--plan` works it out for every
-hour, with a proof. Of the day's value, by noon:
+more has a ceiling: the most that can be cancelled among everything sent so far
+with all the money there has been, as if both had been there at once. `--plan`
+works it out for every hour, with a proof that no more is possible. Of the day's value, by noon:
 
-| Share of the difference | Settled, 100 parties | Could have | Settled, 400 parties | Could have |
+| Share of the difference | Settled, 100 parties | Ceiling | Settled, 400 parties | Ceiling |
 |---:|---:|---:|---:|---:|
 | 0% | 39.0% | 44.6% | 36.8% | 45.1% |
 | 10% | 43.0% | 45.3% | 38.1% | 45.9% |
@@ -225,9 +225,9 @@ hour, with a proof. Of the day's value, by noon:
 | 50% | 44.4% | 47.7% | 42.7% | 47.7% |
 
 Each figure is the middle day of twenty. On the middle day a house of 400 with
-the least money had settled 83% (52 to 97) of what could have been, and with half
+the least money had settled 83% (52 to 97) of the ceiling, and with half
 the difference on top 93% (85 to 99). At no hour of any day did a house settle more than
-could have been; the file has the figures for noon. So splitting payments, which is what
+its ceiling; the file has the figures for noon. So splitting payments, which is what
 [Duffie, Singh and Wang](../design/0002-sources.md) propose, has at most that
 much to gain here on the middle day, and mostly less the more money there is.
 
