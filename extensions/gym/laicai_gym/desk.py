@@ -18,9 +18,7 @@ from openenv.core.env_server import Environment, create_app
 from openenv.core.env_server.types import Action, Observation, State
 from pydantic import Field
 
-from .books import Desk
-
-TOOLS = {name: tool for name, tool in inspect.getmembers(Desk, inspect.isfunction) if not name.startswith("_") and name not in ("reset", "get_reward")}
+from .books import TOOLS, Desk
 
 
 def described():

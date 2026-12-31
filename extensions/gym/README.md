@@ -131,8 +131,10 @@ figures and no others, each beside its own words, and only if they were
 served to this agent. Nobody has to grade anything. A booking is only ever
 proposed, as everywhere in laicai.
 
-`Desk` is what TRL's `GRPOTrainer(environment_factory=Desk)` takes; a `seed`
-and a `way` in the dataset choose the question.
+`Desk` is what TRL's `GRPOTrainer(environment_factory=Desk, reward_funcs=[heard])`
+takes, with `heard` from the same module: it counts a model's last words as
+its answer where it did not call `answer`. A `seed` and a `way` in the
+dataset choose the question.
 [`scripts/race-gym/desk.py`](../../scripts/race-gym/desk.py) trains a small
 model that way. Through OpenEnv it is
 

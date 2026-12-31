@@ -19,6 +19,7 @@ and it scores itself. `laicai_gym.desk` serves the same through OpenEnv.
 """
 
 import datetime
+import inspect
 import json
 import random
 import re
@@ -139,7 +140,8 @@ CODE = re.compile(r"\bXX\d{10}\b|\bmemo:\d+:\d+\b")
 
 def figures(text):
     """The figures a text names, as (where, value, whether in percent).
-    Thousands may be set off the English, German or Swiss way."""
+    Thousands may be set off the English, German or Swiss way; set off in
+    any other, a figure is none that there is, and counts as endless."""
     text = CODE.sub(lambda code: "x" * len(code[0]), text)
     found = []
     for match in FIGURE.finditer(text):
@@ -150,7 +152,10 @@ def figures(text):
         if last >= 0:
             mark, after = whole[last], len(whole) - last - 1
             thousands = whole.count(mark) > 1 or (after == 3 and mark == ",")
-            whole = re.sub(r"[.,]", "", whole) if thousands else re.sub(r"[.,]", "", whole[:last]) + "." + whole[last + 1 :]
+            groups = re.split(r"[.,]", whole if thousands else whole[:last])
+            if len(groups) > 1 and not (0 < len(groups[0]) <= 3 and all(len(group) == 3 for group in groups[1:])):
+                groups = ["Infinity"]
+            whole = "".join(groups) + ("" if thousands or groups == ["Infinity"] else "." + whole[last + 1 :])
         found.append((match.start(), Decimal(whole), bool(re.match(r"\s*(%|percent|per cent)", text[match.end() :]))))
     return found
 
@@ -200,7 +205,7 @@ class Desk:
 
     def _question(self, dice):
         client = self._office["clients"][0]
-        end = " Look it up with the tools, then call `answer`."
+        end = " Look it up with the tools, then answer."
         if self._way == "wealth":
             return "What is the client's net asset value, to the cent? Answer with that one figure." + end
         if self._way == "cash":
@@ -379,6 +384,11 @@ class Desk:
         nearer. The largest issuer has to be named, and no other issuer."""
         text = self._said.lower()
         found = figures(self._said)
+        if re.search(r"\$|usd|dollar|£|gbp|chf|franc", text):
+            return False  # The books are in euros.
+        if len(wants) == len(found) == 1 and wants[0][1] and not re.search(r"eur|€", text):
+            # The question said that it is in percent, so the answer need not.
+            found = [(found[0][0], found[0][1], True)]
         if sorted((value, percent) for _, value, percent in found) != sorted((Decimal(figure), percent) for figure, percent, _ in wants):
             return False
         places = [[at for word in words for at in (m.start() for m in re.finditer(re.escape(word), text))] for _, _, words in wants]
@@ -404,3 +414,18 @@ class Desk:
 
     def __del__(self):
         self._stop()
+
+
+def heard(completions, environments, **_):
+    """For TRL's `reward_funcs`: a model that says its answer instead of
+    calling `answer` has answered. It pays nothing itself; the desk does,
+    whose `get_reward` TRL asks next."""
+    for talk, desk in zip(completions, environments):
+        last = talk[-1] if talk else {}
+        if last.get("role") == "assistant" and last.get("content") and not last.get("tool_calls"):
+            desk.answer(last["content"].strip())  # Refused if it has answered.
+    return [0.0] * len(completions)
+
+
+# The tools of a desk, by name: all that is not the environment itself.
+TOOLS = {name: tool for name, tool in inspect.getmembers(Desk, inspect.isfunction) if not name.startswith("_") and name not in ("reset", "get_reward")}

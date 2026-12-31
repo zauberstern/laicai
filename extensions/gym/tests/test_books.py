@@ -8,7 +8,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 
 import pytest
 
-from laicai_gym.books import CALLS, WAYS, Desk, figures, office
+from laicai_gym.books import CALLS, WAYS, Desk, figures, heard, office
 from laicai_gym.client import command
 
 SEEDS = range(12)
@@ -255,3 +255,24 @@ def test_figures_are_read_however_thousands_are_set_off():
     said = "EUR 7,116,831.43, 1.234,50, 12'000.10, 14.20%, 12,345, 5 percent, 0.5, XX0000000001 and memo:1:0"
     assert [(str(value), percent) for _, value, percent in figures(said)] == [
         ("7116831.43", False), ("1234.50", False), ("12000.10", False), ("14.20", True), ("12345", False), ("5", True), ("0.5", False)]
+    # What nobody writes is no figure, however right its digits are.
+    assert [str(value) for _, value, _ in figures("17,575,60.05 1,2,3 12.34.567 0,123.5 1234,567.5")] == ["Infinity", "Infinity", "Infinity", "123.5", "Infinity"]
+
+
+def test_a_share_needs_no_sign_where_the_question_said_percent_and_no_other_coin_will_do():
+    said = lambda way, write: pays(way, 4, lambda desk, question: write(honest(desk, question)))
+    assert said("sector", lambda text: text.replace(" percent", "")) == 1 and said("sector", lambda text: text.replace("percent", "EUR")) == 0
+    assert said("largest", lambda text: text.replace("%", "")) == 1 and said("letter", lambda text: text.replace("%", "")) == 0
+    assert said("cash", lambda text: text + " EUR") == 1 and said("cash", lambda text: "$" + text) == 0
+
+
+def test_last_words_are_an_answer_and_a_given_one_stands():
+    said, called, silent = Desk(), Desk(), Desk()
+    for desk in (said, called, silent):
+        desk.reset(seed=3, way="cash")
+    cash = json.loads(said.nav())["cash"]
+    called.nav(), called.answer(f"{cash} EUR"), silent.nav()
+    words = lambda text: [{"role": "assistant", "content": "", "tool_calls": [{}]}, {"role": "tool", "content": "{}"}, {"role": "assistant", "content": text}]
+    talks = [words(f"The client has {cash} EUR."), words("I called it 1.00 EUR."), words("")]
+    assert heard(talks, [said, called, silent]) == [0.0, 0.0, 0.0]
+    assert [desk.get_reward() for desk in (said, called, silent)] == [1.0, 1.0, 0.0]

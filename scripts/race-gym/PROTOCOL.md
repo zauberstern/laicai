@@ -189,3 +189,13 @@ $2.26 a game ahead of TWAP (chance 0.034); the old gate would have let
 through seed 9 as well. Seed 5 is what goes to the judged days against TWAP.
 The five agents of round two and their round one were not known when these
 days were played, and are not held against the gate.
+
+**31 December, 05:56 (Berlin). Way 2, before anything was trained or scored.** Ten
+questions from the training seeds, put to the untrained model, showed two
+things that would have made a win worth nothing or a right answer worthless.
+It looks things up and then *says* the answer instead of calling `answer`,
+which paid nothing: any training would have "won" by learning which tool to
+call. Now a model's last words are its answer. And "62.05" was refused where
+the question had said "in percent", while "17,575,60.05" was taken for
+1,757,560.05; the first now counts and the second does not, nor does a
+figure in dollars. Both sides of the comparison are asked this way.

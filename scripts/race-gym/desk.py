@@ -15,28 +15,29 @@ import sys
 
 import numpy as np
 
-from laicai_gym.books import Desk
+from laicai_gym.books import TOOLS, Desk, heard
 
 # Seeds of questions: those scored, and where those trained on begin.
 SCORED = range(900_000, 900_060)
 FIRST = 1_000
 WAYS = ("wealth", "cash", "largest", "sector", "trade")
-SYSTEM = "You are the assistant of a wealth manager. Use the tools to look things up. When you know the answer, call the tool `answer` with it."
+SYSTEM = "You are the assistant of a wealth manager. Use the tools to look things up. Then answer in as few words as the question allows."
 TURNS = 4
 STEPS = 60
 DRAWS = 10_000
 
 
 def tools(desk):
-    from laicai_gym import desk as served
-
-    return [getattr(desk, name) for name in served.TOOLS]
+    return [getattr(desk, name) for name in TOOLS]
 
 
-def score(model, out, adapter=None):
+def score(model, out, adapter=None, seeds=SCORED, heat=0.0):
+    """Asks the model a question for each seed; with `heat`, its words are drawn as in training."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
+    torch.manual_seed(0)
+    drawn = {"do_sample": True, "temperature": heat} if heat else {"do_sample": False, "temperature": None, "top_p": None, "top_k": None}
     words = AutoTokenizer.from_pretrained(model, padding_side="left")
     net = AutoModelForCausalLM.from_pretrained(model, dtype=torch.bfloat16)
     if adapter:
@@ -45,18 +46,18 @@ def score(model, out, adapter=None):
         net = PeftModel.from_pretrained(net, adapter)
     net.eval()
     with open(out, "x") as file:
-        for first in range(0, len(SCORED), 12):
-            seeds = SCORED[first : first + 12]
-            desks = [Desk() for _ in seeds]
-            talks = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": desk.reset(seed=seed, way=WAYS[seed % len(WAYS)])}] for desk, seed in zip(desks, seeds)]
-            open_ = list(range(len(seeds)))
+        for first in range(0, len(seeds), 12):
+            now = seeds[first : first + 12]
+            desks = [Desk() for _ in now]
+            talks = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": desk.reset(seed=seed, way=WAYS[seed % len(WAYS)])}] for desk, seed in zip(desks, now)]
+            open_ = list(range(len(now)))
             for _ in range(TURNS):
                 if not open_:
                     break
                 texts = [words.apply_chat_template(talks[i], tools=tools(desks[i]), add_generation_prompt=True, tokenize=False, enable_thinking=False) for i in open_]
                 given = words(texts, return_tensors="pt", padding=True)
                 with torch.inference_mode():
-                    said = net.generate(**given, max_new_tokens=160, do_sample=False, temperature=None, top_p=None, top_k=None)[:, given["input_ids"].shape[1] :]
+                    said = net.generate(**given, max_new_tokens=160, **drawn)[:, given["input_ids"].shape[1] :]
                 still = []
                 for i, text in zip(open_, words.batch_decode(said, skip_special_tokens=True)):
                     calls = []
@@ -67,6 +68,7 @@ def score(model, out, adapter=None):
                         except (ValueError, KeyError, TypeError):
                             pass
                     if not calls:
+                        talks[i].append({"role": "assistant", "content": text})
                         continue
                     talks[i].append({"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {"name": name, "arguments": arguments}} for name, arguments in calls]})
                     for name, arguments in calls:
@@ -78,7 +80,8 @@ def score(model, out, adapter=None):
                     if desks[i]._said is None:
                         still.append(i)
                 open_ = still
-            for desk, seed, talk in zip(desks, seeds, talks):
+            heard(talks, desks)
+            for desk, seed, talk in zip(desks, now, talks):
                 print(json.dumps({"seed": seed, "way": desk._way, "reward": desk.get_reward(), "talk": talk[2:]}), file=file, flush=True)
 
 
@@ -102,7 +105,7 @@ def train(model, adapter):
         chat_template_kwargs={"enable_thinking": False}, gradient_checkpointing=False, model_init_kwargs={"dtype": torch.bfloat16},
     )
     trainer = GRPOTrainer(
-        model=model, args=settings, train_dataset=Dataset.from_list(rows), environment_factory=Asked,
+        model=model, args=settings, train_dataset=Dataset.from_list(rows), environment_factory=Asked, reward_funcs=[heard],
         peft_config=LoraConfig(r=16, lora_alpha=32, target_modules=["q_proj", "v_proj", "k_proj", "o_proj"], task_type="CAUSAL_LM"),
     )
     trainer.train()
