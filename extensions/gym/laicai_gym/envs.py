@@ -18,7 +18,8 @@ class Games:
     their games apart is what their agents do. `others` fills more seats:
     for each a task, an agent for it, and the share of the tables at which
     it plays; at the rest its seat does nothing. All of a table meet in one
-    book, under the same flags."""
+    book, under the task's own flags. Its goal is to hold nothing at the end, so
+    the task has to allow a position on the way (`hold`), as `maker` does."""
 
     def __init__(self, task, days, games=64, seed=0, group=1, others=(), **flags):
         if group < 1 or games % group:
@@ -29,6 +30,8 @@ class Games:
         self.task.flags = {**self.task.flags, **flags}
         if flags.get("step_acts"):
             self.task.flags.pop("step_ms", None)
+        if others and not self.task.flags.get("hold"):
+            raise ValueError("another seat could not trade here: the task allows no position beside its goal (`hold`)")
         self.others = [(TASKS[own] if isinstance(own, str) else own, agent, round(share * games)) for own, agent, share in others]
         self.server = Server(days, games=games, agents=1 + len(self.others), **self.task.flags)
         self.games, self.group, self.at = games, group, self.server.at

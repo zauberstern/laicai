@@ -290,6 +290,11 @@ def test_the_gymnasium_environment_plays_the_same_game(day):
     assert steps == 120 and total == pytest.approx(ended[0]) and total != 0
 
 
+def test_a_seat_that_could_not_trade_is_refused(day):
+    with pytest.raises(ValueError, match="could not trade"):
+        Games("execution", [day], games=2, others=[("maker", None, 1)])
+
+
 def test_another_seat_plays_in_the_same_book_and_only_where_it_is_told_to(day):
     """The maker quotes at the best prices; opposite is one who always buys 100."""
 

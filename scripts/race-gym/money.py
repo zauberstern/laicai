@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """When should a party of a payment house bring money? The rules are in PROTOCOL.md, way 8.
 
+    money.py fetch DAYS              the twelve days of `EXTRA`, beside those of `payday.py fetch`
     money.py learn DAYS OUT          the best fixed wait and fixed share, and the learned rule
     money.py judge DAYS LEARNED OUT  the twenty published days, once
     money.py table OUT
@@ -245,5 +246,16 @@ def table(out):
             print(f"  {said}, p {worst:.4f} after Holm")
 
 
+def fetch(root):
+    import payday
+
+    for day in EXTRA:
+        where = pathlib.Path(root) / day
+        if not (where / f"{SIZE}.orders.jsonl").exists():
+            where.mkdir(parents=True, exist_ok=True)
+            subprocess.run([sys.executable, str(pathlib.Path(payday.HERE).parent / "race" / "stablecoins.py"), str(where), "--from", day, "--days", "1"], check=True)
+            payday.extract(where / "days" / f"{day}.parquet", where)
+
+
 if __name__ == "__main__":
-    {"learn": learn, "judge": judge, "table": table}[sys.argv[1]](*sys.argv[2:])
+    {"fetch": fetch, "learn": learn, "judge": judge, "table": table}[sys.argv[1]](*sys.argv[2:])

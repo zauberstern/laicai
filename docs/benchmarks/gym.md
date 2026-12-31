@@ -195,10 +195,6 @@ After the fourth round, dollars a game for 1,000 shares, five agents:
 | 8 days, 21 to 28 December | -13.79 | -13.71 | +0.09 (-1.51 to 1.76) | 5 of 8 |
 | **all 30** | **-15.73** | **-12.63** | **+3.10** (1.70 to 4.57) | 27 of 30 |
 
-**The schedule is a weak rival on these days.** Doing nothing until the forced close costs $15.62 a game there, as much as TWAP
-(0.11 less, -0.97 to 1.06), where in March and April it cost $11.67 more. Round four beats doing nothing too, by $2.99 (1.26 to 4.64), and in
-the newest week it does not. Nor do the rounds explain the gain for sure: two rounds are $1.26 ahead of one that saw as many games, and that interval holds zero.
-
 That is a fifth of what the schedule costs (p below 0.0001, turning days round). The eight days were played first and said "no
 difference"; the 22 were then fetched to settle it, with the rule for this table written
 down before. So the last line is the answer, and the line above it is the warning: those are
@@ -208,6 +204,10 @@ the gain is gone for good or was away for Christmas cannot be told from here. Ma
 has to pay everything there is to pay, up to 27 of a day's 96, are left out;
 there every agent does the same.
 
+**The schedule is a weak rival on these days.** Doing nothing until the forced close costs $15.62 a game there, as much as TWAP
+(0.11 less, -0.97 to 1.06), where in March and April it cost $11.67 more. Round four beats doing nothing too, by $2.99 (1.26 to 4.64), and in
+the newest week it does not. Nor do the rounds explain the gain for sure: two rounds are $1.26 ahead of one that saw as many games, and that interval holds zero.
+
 The agents trade more at once than the schedule does, which a recording makes too cheap. Where
 a thousand shares move the price by one, two or four cents and it stays there, round four is
 ahead by $8.50, $9.76 and $12.13 on the tuning days, more than the $6.91 of the bare recording. That is partly such
@@ -215,7 +215,7 @@ a market's doing: each part of an order makes the later ones dearer, and TWAP wa
 section above, asked for one round, are $0.96 ahead of TWAP on the thirty days (0.30 to 1.68), where they tied with it in spring. So part of the lead is these days'.
 
 These days are also recorded otherwise. Up to 13 December 17 to 29% of what was traded a day finds nobody in the rebuilt book, 9% on the 14th, and about 1% from the 15th on.
-Nineteen of the 22 days are of the first sort and all of the newest week of the second. That is not the whole reason either: from 15 to 20 December the agents
+Eighteen of the 22 days are of the first sort and all of the newest week of the second. That is not the whole reason either: from 15 to 20 December the agents
 were still ahead on every day.
 
 **Everything above was played again** with the engine of this change (commit `c1667c6`), on the same twenty days and 10 April, cut anew from the source:

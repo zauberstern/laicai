@@ -78,7 +78,8 @@ has the copies in it, and `laicai gym check` says how many there were.
 
 `Games(..., others=[(task, agent, 0.5)])` seats another agent of yours in the same
 book in half of the games. It sees the agent's orders there and trades with them; the
-recording still does not. PPO's setting `memory=64` puts a layer into
+recording still does not. The task has to allow a position on the way (`hold`), as `maker` does and
+`execution` does not: there nobody but the first could trade, and `Games` says so. PPO's setting `memory=64` puts a layer into
 the network that carries on from step to step (a gated unit), instead of showing it older
 prices. Neither made agents better where it was tried:
 [the benchmarks](../../docs/benchmarks/gym.md#ten-ideas-from-the-literature).
