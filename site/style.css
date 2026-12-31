@@ -58,7 +58,10 @@ main > section { padding-block: clamp(3rem, 7vw, 5rem); }
 .ledger td { padding: 1rem; vertical-align: top; border-bottom: 1px solid var(--copper-light); }
 .ledger td:first-child { width: 55%; border-right: 2px solid var(--umber); }
 .ledger td:last-child { color: var(--umber); font-size: 1rem; }
-main > .tenants { padding-top: 0; }
+.tenants td:first-child { width: 46%; }
+.tenants td:nth-child(2) { width: 34%; }
+.tenants td strong { display: block; font: 600 1.35rem/1.3 var(--display); color: var(--umber); }
+.tenants td b { display: block; font: 500 1.9rem/1.1 var(--display); font-variant-numeric: lining-nums; }
 .box td:first-child { width: 30%; font: 600 1.35rem/1.3 var(--display); }
 .wanted { padding-left: 1.2rem; }
 .wanted li { margin-bottom: .5rem; }
@@ -119,6 +122,7 @@ footer small { font-size: .8em; opacity: .75; }
   .ledger thead { display: none; }
   .ledger td:first-child { width: 100%; border-right: 0; border-bottom: 0; padding-bottom: .25rem; }
   .ledger td:last-child { padding-top: 0; font-style: italic; }
+  .tenants td:nth-child(2) { width: 100%; border-bottom: 0; padding-block: 0 .25rem; }
 }
 
 /* The way between rooms. */
