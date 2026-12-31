@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the machine-checked proofs: every `#[kani::proof]` in the crates
 # below, against the code it stands beside. A proof that no longer holds
-# prints the inputs that break it; scripts/proofs.py says what else one has to
+# prints the inputs that break it; scripts/prove_crate.py says what else one has to
 # do.
 #
 #   scripts/prove.sh                    all of them, some minutes
@@ -21,5 +21,5 @@ for crate; do
     cargo test --locked -p laicai --test keys proved -- --ignored
     continue
   fi
-  scripts/proofs.py "$crate"
+  scripts/prove_crate.py "$crate"
 done

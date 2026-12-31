@@ -12,6 +12,9 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   server. The log says it too, and a policy can refuse a server by name.
 - The gate's arithmetic is proved, and so is that the ledger takes what the
   two-thread market calls certain. A proof that reaches nothing now fails.
+- Fixed: an agent could have a plan book the figures of a sealed document and not
+  say so. The reviewer was not told, and could approve it as if nobody else had
+  a hand in it.
 
 ## 0.3.0, 2026-12-31
 

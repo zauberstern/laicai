@@ -14,6 +14,10 @@
 //! accepted. So by induction every chain is, however long, and however many
 //! orders came before.
 //!
+//! An order that takes the last of what can be counted is judged by the books,
+//! and from then on only giving up is certain. That needs neither fact: the
+//! book's `a_reservation_can_always_be_released` says so.
+//!
 //! In between, on the side the arriving order is paid from, escrow has
 //! `gathered` what the orders it met gave up, and has not yet paid it out.
 //!
@@ -81,7 +85,6 @@ fn the_books_leave_with_both_facts_true() {
     let most: u128 = kani::any();
     kani::assume(highest_total(&own) <= most && highest_total(&escrow) <= most);
     let left = Countable::beyond(most);
-    kani::cover!(left.0 > 0, "something can be counted");
     if left.0 > 0 {
         assert!(countable(&own, sum(escrow.credits_pending, left.0, 0, 0)));
         assert!(countable(
@@ -90,6 +93,7 @@ fn the_books_leave_with_both_facts_true() {
         ));
     }
     assert!(covered(&own, room_between(&own, &escrow)));
+    kani::cover!(left.0 > 0, "something can be counted");
 }
 
 /// What [`Books::covers`](crate::Books::covers) leaves behind when it says
@@ -106,7 +110,6 @@ fn a_certain_order_is_set_aside() {
     let [cash, units]: [u128; 2] = kani::any();
     let wanted = if kani::any() { cash } else { units };
     let certain = left.count(cash, units) && free.spend(wanted);
-    kani::cover!(certain && wanted > 0, "some order is certain");
     if certain {
         assert!(covered(&own, wanted) && covered(&own, free.0 + wanted));
         assert!(countable(&any, sum(waiting, left.0, wanted, wanted)));
@@ -114,6 +117,7 @@ fn a_certain_order_is_set_aside() {
     // An order that is not certain leaves the facts as they were.
     assert!(countable(&other, sum(waiting_other, left.0, 0, 0)));
     assert!(covered(&own, free.0));
+    kani::cover!(certain && wanted > 0, "some order is certain");
 }
 
 /// The books were asked, and take the order or refuse it.
@@ -163,7 +167,6 @@ fn a_fill_is_taken() {
         assert!(moves(&mut maker, &mut escrow, again, true));
     }
 
-    kani::cover!(owed > 0 && traded > 0 && again > 0, "a fill in part");
     let (aside, gathered) = (aside - owed, gathered + traded);
     assert!(covered(&taker, taker_free + aside) && covered(&paid, 0));
     assert!(covered(&maker, maker_free) && covered(&escrow, gathered));
@@ -176,6 +179,7 @@ fn a_fill_is_taken() {
     // account that is to get what was gathered.
     assert!(escrow.credits_pending <= before);
     assert!(escrow.credits_pending + traded <= before);
+    kani::cover!(owed > 0 && traded > 0 && again > 0, "a fill in part");
 }
 
 /// Escrow hands on what it gathered, all of it or a part.

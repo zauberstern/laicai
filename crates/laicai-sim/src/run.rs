@@ -104,6 +104,8 @@ struct Sim {
     memo: Option<String>,
     /// Every memo handle seen, and the one found to be the dividend notice.
     memos: BTreeSet<String>,
+    /// How a reviewer knows each of them.
+    named: BTreeMap<String, String>,
     notice: Option<String>,
     /// Every document a plan has once read. Each must stay readable.
     readable: BTreeSet<String>,
@@ -214,6 +216,7 @@ impl Sim {
             nav: None,
             memo: None,
             memos: BTreeSet::new(),
+            named: BTreeMap::new(),
             notice: None,
             readable: BTreeSet::new(),
             funds: BTreeMap::new(),

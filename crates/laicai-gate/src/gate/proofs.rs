@@ -1,5 +1,5 @@
 //! Proofs about the gate's arithmetic, run by `cargo kani`, for any figures
-//! an agent can write and any account the book can hold.
+//! an agent can write and any account a proposal is booked to.
 //!
 //! That the right accounts and figures are handed to these rules is for
 //! `tests/gate.rs` and the simulator. So are the 128-bit divisions in a
@@ -13,7 +13,7 @@ use super::{Not, dividend, free, released, sale, taken, whole};
 
 const MOST: u128 = i128::MAX.unsigned_abs();
 
-/// Any account the book can hold.
+/// Any account the gate books to: none of them has a limit on what comes in.
 fn any_account(id: u128) -> Account {
     let mut a = Account::new(AccountId(id), CellId(1), Ledger(978), 1);
     a.flags = AccountFlags {

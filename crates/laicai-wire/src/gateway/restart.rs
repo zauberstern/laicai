@@ -121,7 +121,7 @@ impl Gateway {
             }
             // Cheaper than parsing every answer ever given.
             if memchr::memmem::find(payload, br#""event":"proposed""#).is_some()
-                && let Ok(event) = serde_json::from_slice::<Value>(payload)
+                && let Ok(mut event) = serde_json::from_slice::<Value>(payload)
                 && let Some(cell) = ours(&event, PROPOSED)
                 && let Some(id) = event["reservation"].as_u64()
             {
@@ -132,6 +132,7 @@ impl Gateway {
                     self.proposed_of(mark, id);
                 }
                 self.firsts.remove(&(cell, id));
+                name_who_was_heard(&mut event, &self.told_outside);
                 self.asked(cell, id, &event["brief"]);
                 self.recalled.insert((cell, id), event);
             }
@@ -234,6 +235,22 @@ impl Gateway {
         let recorded = event["legs"].as_str().and_then(Digest::from_hex)?;
         Reserved::reopen(proposal, route, legs, recorded)
     }
+}
+
+/// Before influences had names a proposal said only that there were some. The
+/// servers are in the log all the same, as calls that its agent had made:
+/// `heard`, by agent.
+fn name_who_was_heard(event: &mut Value, heard: &BTreeMap<String, BTreeSet<Influence>>) {
+    let brief = &event["brief"];
+    if brief["shaped_by_untrusted_text"] != true || brief.get("shaped_by").is_some() {
+        return;
+    }
+    let agent = event["agent"].as_str().unwrap_or_default();
+    let heard = heard.get(agent).into_iter().flatten();
+    // Whether it also cited a memo, nobody wrote down.
+    let names = heard.chain([&Influence::Unnamed]).map(ToString::to_string);
+    let names: BTreeSet<String> = names.collect();
+    event["brief"]["shaped_by"] = json!(names);
 }
 
 /// Whose words the log says a proposal was shaped by. `None` if it does not
@@ -597,5 +614,25 @@ mod tests {
         assert_eq!(by(flag(true)), Some(vec![Influence::Unnamed]));
         assert_eq!(by(flag(false)), Some(vec![]));
         assert_eq!(by(json!({})), None);
+    }
+
+    #[test]
+    fn a_server_that_an_older_log_does_not_name_is_found_in_its_calls() {
+        let of = |name: &str| BTreeSet::from([Influence::Server(name.into())]);
+        let heard = BTreeMap::from([("ann".into(), of("prices")), ("bob".into(), of("mail"))]);
+        let named = |brief: Value| {
+            let mut event = json!({ "agent": "ann", "brief": brief });
+            name_who_was_heard(&mut event, &heard);
+            event["brief"]["shaped_by"].take()
+        };
+        let shaped = json!({ "shaped_by_untrusted_text": true });
+        let unnamed = Influence::Unnamed.to_string();
+        assert_eq!(named(shaped), json!(["server prices", unnamed]));
+        assert_eq!(
+            named(json!({ "shaped_by_untrusted_text": false })),
+            Value::Null
+        );
+        let new = json!({ "shaped_by_untrusted_text": true, "shaped_by": ["server mail"] });
+        assert_eq!(named(new), json!(["server mail"]));
     }
 }

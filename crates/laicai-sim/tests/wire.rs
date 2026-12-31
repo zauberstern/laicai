@@ -1142,6 +1142,39 @@ fn a_plan_books_a_notice_the_model_never_saw() {
 }
 
 #[test]
+fn a_plan_that_keeps_its_document_to_itself_is_found_out() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let read =
+        json!({ "name": "notice", "tool": "read_document", "arguments": { "document": notice } });
+    let whole = json!({ "$from": "notice", "at": "/reading" });
+    let part = |field: &str| json!({ "$from": "notice", "at": format!("/reading/{field}") });
+    let parts = json!({
+        "kind": "dividend", "currency": "EUR", "effective": "2025-05-16",
+        "isin": part("isin"), "gross": part("gross"), "withheld": part("withheld"),
+    });
+    for (id, reading) in [(41, whole), (42, parts)] {
+        let booking = json!({ "name": "booking", "tool": "propose_booking",
+            "arguments": { "id": id, "reading": reading } });
+        let done = answer(
+            &mut g,
+            "run_plan",
+            &plan(&json!([read, booking]), &["booking"]),
+        );
+        assert_eq!(done["results"][0]["data"]["status"], "reserved");
+        let waiting = g.waiting(ADLER);
+        let brief = waiting.iter().find(|w| w["reservation"] == id).unwrap();
+        let by = brief["shaped_by"][0].as_str().unwrap();
+        assert!(by.starts_with("memo of 2025-05-16, 242.96"), "{by}");
+        let ben = laicai_flow::Actor::Human {
+            id: "ben".into(),
+            cells: vec![ADLER],
+        };
+        assert!(g.decide(id, &ben, false, true).is_err());
+    }
+}
+
+#[test]
 fn a_plan_passes_figures_between_tools_without_the_model_retyping_them() {
     let mut g = gateway(&Tool::ALL);
     let steps = json!([

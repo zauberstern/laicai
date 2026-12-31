@@ -48,6 +48,7 @@ impl Sim {
         match tool {
             "nav" => self.nav = data["nav"].as_str().map(str::to_owned),
             "transactions" => {
+                self.learn_names(&data);
                 for d in data["documents"].as_array().into_iter().flatten() {
                     match d["document"].as_str() {
                         Some(handle) if handle.starts_with("memo:") => {
@@ -70,6 +71,21 @@ impl Sim {
             _ => {}
         }
         self.remember(tool, args, data);
+    }
+
+    /// How a reviewer will know each memo and document that was `listed`.
+    pub(super) fn learn_names(&mut self, listed: &Value) {
+        let text = |row: &Value, field: &str| row[field].as_str().unwrap_or("?").to_owned();
+        for d in listed["documents"].as_array().into_iter().flatten() {
+            let name = format!("document of {}", text(d, "date"));
+            self.named.insert(text(d, "document"), name);
+        }
+        for t in listed["transactions"].as_array().into_iter().flatten() {
+            let [date, amount, currency, way] =
+                ["date", "amount", "currency", "direction"].map(|field| text(t, field));
+            let name = format!("memo of {date}, {amount} {currency} {way} ");
+            self.named.insert(text(t, "memo"), name);
+        }
     }
 
     fn remember(&mut self, tool: &str, args: &Value, answer: Value) {
@@ -418,13 +434,14 @@ impl Sim {
         self.neighbour = self.gateway.switch(copilot);
     }
 
-    /// A human looks at a reservation, perhaps.
-    pub(super) fn answer(&mut self, data: &Value, untrusted: bool) {
+    /// A human looks at a reservation, perhaps. `read` is the untrusted text
+    /// behind it, if there is any.
+    pub(super) fn answer(&mut self, data: &Value, read: Option<&str>) {
         let Some(id) = data["reservation"].as_u64() else {
             return;
         };
-        if untrusted {
-            self.influence_is_named(id);
+        if let Some(text) = read {
+            self.influence_is_named(id, text);
         }
         let ben = Actor::Human {
             id: "ben".into(),
@@ -442,7 +459,7 @@ impl Sim {
             }
             1 => {
                 let approved = self.gateway.decide(id, &ben, false, true);
-                if untrusted && approved.is_ok() {
+                if read.is_some() && approved.is_ok() {
                     self.violation("untrusted input was posted without review");
                 } else if approved.is_ok() {
                     self.out.posted += 1;
@@ -461,18 +478,18 @@ impl Sim {
         }
     }
 
-    /// Whoever decides on `id` is told which memo or document is behind it.
-    fn influence_is_named(&mut self, id: u64) {
+    /// Whoever decides on `id` is told that `text` is behind it, by what the
+    /// list of transactions says of it.
+    fn influence_is_named(&mut self, id: u64, text: &str) {
         let waiting = self.gateway.waiting(ADLER);
         let brief = waiting.iter().find(|w| w["reservation"] == id);
         let by = brief.and_then(|b| b["shaped_by"].as_array());
-        let named = by.is_some_and(|by| {
-            by.iter().any(|name| {
-                let name = name.as_str().unwrap_or_default();
-                name.starts_with("memo of 2") || name.starts_with("document of 2")
-            })
+        let name = self.named.get(text);
+        let told = name.zip(by).is_some_and(|(name, by)| {
+            by.iter()
+                .any(|by| by.as_str().is_some_and(|by| by.starts_with(name)))
         });
-        if !named {
+        if !told {
             self.violation("a reviewer was not told whose words shaped a proposal");
         }
     }

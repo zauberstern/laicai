@@ -90,6 +90,12 @@ waiting for a reason.
   and swizzle-clog style network faults. Our faults come from outside: the
   disk, the clock, the agent and the reviewer.
 
+**Tamias** (SOSP 2026)
+- Took: one tape for every choice of a run, that a fuzzer changes by the code
+  it reached. In our simulator that reached 0.2% more than chance did
+  ([0065](../decisions/0065-a-run-can-be-written-down.md)).
+- Left: steering the order in which real threads run.
+
 **High-Performance DBMSs with io_uring** (Jasny et al., PVLDB 2026)
 - Took: its first guideline, to establish that I/O is the bottleneck
   before reaching for io_uring. With large batches it is 8% of the time.

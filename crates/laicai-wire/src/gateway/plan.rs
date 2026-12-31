@@ -37,6 +37,8 @@ struct Done<'a> {
     /// What later steps may refer to. For a document that was read this
     /// is more than was shown, which is why the two are kept apart.
     held: Value,
+    /// The document that was read, if one was.
+    document: Option<Value>,
 }
 
 impl Gateway {
@@ -47,15 +49,18 @@ impl Gateway {
         let mut done: Vec<Done<'_>> = Vec::with_capacity(steps.len());
         for step in &steps {
             let within = |refusal: Refusal| Refusal(format!("step `{}`: {}", step.name, refusal.0));
-            let arguments = resolve(step.arguments, &done).map_err(within)?;
+            let mut arguments = resolve(step.arguments, &done).map_err(within)?;
             // A refusal may quote what it was given, and what this step
             // was given may be what a document said. The log has the
             // reason; the agent is told that there is one.
             let mut from = Vec::new();
-            let sealed = references(step.arguments, &mut from).is_ok()
-                && steps
-                    .iter()
-                    .any(|s| s.tool == Tool::ReadDocument && from.contains(&s.name));
+            let _ = references(step.arguments, &mut from);
+            let behind = done.iter().filter(|s| from.contains(&s.name));
+            let behind: Vec<&Value> = behind.filter_map(|s| s.document.as_ref()).collect();
+            let sealed = !behind.is_empty();
+            // The gateway carried a document's words over, so it says so,
+            // whatever the agent says.
+            cite(&mut arguments, behind);
             let unsaid = |refusal: Refusal| {
                 if sealed {
                     Refusal(format!(
@@ -77,6 +82,7 @@ impl Gateway {
                 name: step.name,
                 shown,
                 held,
+                document: (step.tool == Tool::ReadDocument).then(|| arguments["document"].clone()),
             });
         }
 
@@ -176,6 +182,24 @@ fn is_name(name: &str) -> bool {
     name.len() <= 32
         && bytes.next().is_some_and(|b| b.is_ascii_lowercase())
         && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// Adds the documents `behind` a proposal to its sources, if it does not
+/// name them itself. Sources that are no list are refused later.
+fn cite(arguments: &mut Value, behind: Vec<&Value>) {
+    for document in behind {
+        if arguments["evidence"]["document"] == *document {
+            continue;
+        }
+        if arguments["sources"].is_null() {
+            arguments["sources"] = json!([]);
+        }
+        if let Some(sources) = arguments["sources"].as_array_mut()
+            && !sources.contains(document)
+        {
+            sources.push(document.clone());
+        }
+    }
 }
 
 /// The steps whose results the agent asked to be given.

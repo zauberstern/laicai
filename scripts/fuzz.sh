@@ -25,11 +25,12 @@ if [ "${2:-strangers}" = runs ]; then
   corpus=extensions/fuzz/corpus/runs
   mkdir -p "$corpus"
   for ((n = 0; n < 64; n++)); do
-    head -c 250 /dev/urandom > "$corpus/seed-$n"
+    head -c 3000 /dev/urandom > "$corpus/seed-$n"
   done
+  # Long tapes, since what takes days to go wrong is not in a short one.
   # Nothing here is unsafe, and without the sanitizer it is three times as fast.
   exec cargo +nightly fuzz run --fuzz-dir extensions/fuzz -s none runs "$corpus" -- \
-    -max_total_time="$seconds" -max_len=1000 -len_control=0 -timeout=60 -print_final_stats=1
+    -max_total_time="$seconds" -max_len=4000 -len_control=0 -timeout=60 -print_final_stats=1
 fi
 
 corpus=extensions/fuzz/corpus/strangers

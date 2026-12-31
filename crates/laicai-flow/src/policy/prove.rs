@@ -123,6 +123,9 @@ impl Prover {
                 let one = CompiledPolicy::compile(&policy, env, &compiled).map_err(failed)?;
                 let found = self.solver.check_never_errors_with_counterexample_opt(&one);
                 if let Some(found) = found.await.map_err(failed)? {
+                    if !fails(&self.set, &found) {
+                        return Err(disagree(&found));
+                    }
                     let name = policy.annotation("id").unwrap_or("a rule without a name");
                     undecided.push((name.to_owned(), told(&found)));
                     break;
@@ -182,10 +185,7 @@ impl Prover {
         if allows(one, &found) && !allows(other, &found) {
             Ok(Some(told(&found)))
         } else {
-            Err(PolicyError(format!(
-                "nothing is proved: the solver and Cedar disagree on {}",
-                told(&found)
-            )))
+            Err(disagree(&found))
         }
     }
 
@@ -231,6 +231,19 @@ fn promises_by_name() -> Result<Vec<(String, PolicySet)>, PolicyError> {
 fn allows(set: &PolicySet, env: &Env) -> bool {
     let response = Authorizer::new().is_authorized(&env.request, set, &env.entities);
     response.decision() == Decision::Allow
+}
+
+/// Whether a rule of `set` ends in an error.
+fn fails(set: &PolicySet, env: &Env) -> bool {
+    let response = Authorizer::new().is_authorized(&env.request, set, &env.entities);
+    response.diagnostics().errors().next().is_some()
+}
+
+fn disagree(env: &Env) -> PolicyError {
+    PolicyError(format!(
+        "nothing is proved: the solver and Cedar disagree on {}",
+        told(env)
+    ))
 }
 
 /// A request in words. The solver picks the empty name for whoever and

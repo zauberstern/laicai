@@ -21,16 +21,24 @@ Conflux ([arXiv 2611.08768](https://arxiv.org/abs/2611.08768)).
   `context.servers.contains("prices")`.
 
 The mark is worked out from the names, so the two cannot disagree. Logs from
-before have the mark and no names. They are read as "somebody, not
-recorded", which counts as untrusted.
+before have the mark and no names. From those the servers are worked out,
+since each call to one is in the log, and beside them stands "somebody the log
+does not name", for a memo there may have been.
+
+**A plan names its documents itself.** In a plan the gateway carries figures
+from a sealed document into a proposal, unseen by the agent. It used to be up
+to the agent to say so, and one that did not had them booked without a mark.
+Now the gateway adds the document. A reviewer who had not seen the
+change found that.
 
 ## What it does not do
 
 Names are added and never taken away. An agent that has heard from
 three servers has all three on everything it proposes afterwards, for any
 client, whether or not it used them. laicai does not run the agent and cannot
-see which words mattered. A memo or a document is named only if the
-proposal cites it.
+see which words mattered. A memo or a document is named if the
+proposal cites it or a plan took figures from it. An agent that learned
+something of one in another way and keeps quiet is not found out.
 
 There is still no way to have a memo's words shown from the command line. A
 reviewer looks it up at the bank by its date and amount.

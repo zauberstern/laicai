@@ -78,7 +78,6 @@ fn a_movement_creates_nothing_and_overdraws_nobody() {
     let (amount, pending): (u128, bool) = (kani::any(), kani::any());
     let (mut d, mut c) = (dr.clone(), cr.clone());
     let moved = move_value(&mut d, &mut c, amount, pending);
-    kani::cover!(moved.is_ok(), "some movement is accepted");
     if moved.is_ok() {
         assert!(sound(&d) && sound(&c));
         assert!(same_but_for_totals(&d, &dr) && same_but_for_totals(&c, &cr));
@@ -92,6 +91,7 @@ fn a_movement_creates_nothing_and_overdraws_nobody() {
         assert!(d.credits_posted == dr.credits_posted && d.credits_pending == dr.credits_pending);
         assert!(c.debits_posted == cr.debits_posted && c.debits_pending == cr.debits_pending);
     }
+    kani::cover!(moved.is_ok(), "some movement is accepted");
 }
 
 #[kani::proof]
@@ -103,10 +103,6 @@ fn settling_moves_what_was_settled_and_frees_the_rest() {
     kani::assume(settled <= held);
     let (mut d, mut c) = (dr.clone(), cr.clone());
     let done = settle(&mut d, &mut c, held, settled);
-    kani::cover!(
-        done.is_ok() && settled < held,
-        "a partial settlement is accepted"
-    );
     if done.is_ok() {
         assert!(sound(&d) && sound(&c));
         assert!(same_but_for_totals(&d, &dr) && same_but_for_totals(&c, &cr));
@@ -117,6 +113,10 @@ fn settling_moves_what_was_settled_and_frees_the_rest() {
         assert!(d.credits_posted == dr.credits_posted && d.credits_pending == dr.credits_pending);
         assert!(c.debits_posted == cr.debits_posted && c.debits_pending == cr.debits_pending);
     }
+    kani::cover!(
+        done.is_ok() && settled < held,
+        "a partial settlement is accepted"
+    );
 }
 
 /// Letting go is always possible, and moves nothing. A reservation that

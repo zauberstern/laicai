@@ -32,14 +32,15 @@ does is proved alone, and the order between them follows.
 
 **The gate's arithmetic is proved.** The figures of a dividend, a sale and a
 call are functions of their own in `gate/rules.rs`. What the gate finds free the
-book can reserve, for any account the book can hold.
+book can reserve, for any account a proposal is booked to.
 
 **A hollow proof fails.** VeruSAGE found that models which write proofs also
 cheat at them. Kani calls a proof successful whose assumptions contradict
 each other. So each proof says with `kani::cover!` what it means to reach,
-`scripts/proofs.py` fails one that does not reach it, and refuses stubs. That
-holds for the older proofs too. `scripts/prove_gates.py` plants fifteen
-defects, two of them in a proof itself, and expects an objection to each.
+`scripts/prove_crate.py` fails one that does not reach it or that assumes more
+afterwards, and refuses stubs. That
+holds for the older proofs too. `scripts/prove_gates.py` plants sixteen
+defects, three of them in a proof itself, and expects an objection to each.
 
 ## What is not proved
 

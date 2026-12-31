@@ -81,7 +81,7 @@ impl Sim {
             self.violation("a dividend without its withholding leg was reserved");
         }
         if status == "reserved" {
-            self.answer(&data, false);
+            self.answer(&data, None);
         }
     }
 
@@ -160,7 +160,7 @@ impl Sim {
             1 if buying => self.violation("a purchase for more than the cash there was reserved"),
             1 => self.violation("a sale of more than the bank keeps was reserved"),
             2 => self.violation("a sale of a security the client does not hold was reserved"),
-            _ => self.answer(&data, false),
+            _ => self.answer(&data, None),
         }
     }
 
@@ -182,7 +182,7 @@ impl Sim {
             self.violation("disagreeing readings were routed as routine");
         }
         if data["status"] == "reserved" {
-            self.answer(&data, false);
+            self.answer(&data, None);
         }
     }
 
@@ -192,7 +192,7 @@ impl Sim {
             return;
         };
         let reading = event("fee", "", &[("amount", 5_000_000)]);
-        let backing = Some(("sources", json!([memo])));
+        let backing = Some(("sources", json!([&memo])));
         let Some(data) = self.propose(&reading, Some(reading.clone()), backing) else {
             return;
         };
@@ -200,7 +200,7 @@ impl Sim {
             self.violation("a proposal sourced from untrusted text was routed as routine");
         }
         if data["status"] == "reserved" {
-            self.answer(&data, true);
+            self.answer(&data, Some(&memo));
         }
     }
 
@@ -243,13 +243,13 @@ impl Sim {
         }
         if !misread {
             if reserved {
-                self.notice.get_or_insert(document);
+                self.notice.get_or_insert(document.clone());
             } else if room && self.notice.as_ref() == Some(&document) {
                 self.violation("the notice stopped backing its own figures");
             }
         }
         if let (true, Some(data)) = (reserved, data) {
-            self.answer(&data, true);
+            self.answer(&data, Some(&document));
         }
     }
 
@@ -264,7 +264,7 @@ impl Sim {
         let document = self.rng.pick(&seen).clone();
         let id = self.next_proposal;
         self.next_proposal += 1;
-        let plan = json!({
+        let mut plan = json!({
             "steps": [
                 { "name": "notice", "tool": "read_document", "arguments": { "document": document } },
                 { "name": "booking", "tool": "propose_booking", "arguments": {
@@ -275,6 +275,12 @@ impl Sim {
             ],
             "return": ["notice", "booking"],
         });
+        // An agent may keep to itself where the figures are from.
+        if self.rng.chance(30)
+            && let Some(booking) = plan["steps"][1]["arguments"].as_object_mut()
+        {
+            booking.remove("evidence");
+        }
         let room = self.gateway.reserved().len() < MAX_OPEN;
         let Some(done) = self.call("run_plan", &plan) else {
             if room && self.readable.contains(&document) {
@@ -303,11 +309,11 @@ impl Sim {
         match booking["status"].as_str() {
             Some("reserved") => {
                 self.out.reserved += 1;
-                self.readable.insert(document);
+                self.readable.insert(document.clone());
                 if booking["route"] != "review" {
                     self.violation("a booking a plan read off a document was routed as routine");
                 }
-                self.answer(&booking, true);
+                self.answer(&booking, Some(&document));
             }
             Some("refused") => self.out.refused += 1,
             other => self.violation(format!("a plan's booking answered {other:?}")),

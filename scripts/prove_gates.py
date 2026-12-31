@@ -82,11 +82,15 @@ DEFECTS = [
      '    kani::cover!(sold > held);\n',
      "",
      "the_last_unit_takes_the_last_cent"),
+    ("a proof that assumes what cannot be after saying what it reaches", "laicai-gate", "src/gate/proofs.rs",
+     '    kani::cover!(sold > held);\n',
+     '    kani::cover!(sold > held);\n    kani::assume(cost < 0 && cost > 0);\n    assert!(cost == 1);\n',
+     "the_last_unit_takes_the_last_cent"),
 ]
 
-# What Kani says of a proof that fails, and scripts/proofs.py of a hollow one.
+# What Kani says of a proof that fails, and scripts/prove_crate.py of a hollow one.
 # Not any failure will do: a defect that does not compile was not caught.
-OBJECTIONS = ("VERIFICATION:- FAILED", "things it says it does", "does not say what it reaches")
+OBJECTIONS = ("VERIFICATION:- FAILED", "things it says it does", "does not say what it reaches", "after its last")
 
 
 def main():
@@ -107,7 +111,7 @@ def main():
                 sys.exit(f"{file}: expected exactly one {code!r}; the code moved, update scripts/prove_gates.py")
             path.write_text(original.replace(code, broken))
             done = subprocess.run(
-                ["scripts/proofs.py", crate, proof],
+                ["scripts/prove_crate.py", crate, proof],
                 cwd=tree, capture_output=True, text=True,
             )
             path.write_text(original)

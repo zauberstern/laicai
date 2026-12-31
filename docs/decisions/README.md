@@ -69,5 +69,6 @@ superseded by a new page, never edited into agreeing with the present.
 | [0062](0062-the-matcher-runs-ahead-of-the-ledger.md) | The matcher runs ahead of the ledger, with what is certain |
 | [0063](0063-what-a-stranger-can-check.md) | What a stranger can check: a policy, the gate's arithmetic and the two-thread market are proved |
 | [0064](0064-a-reviewer-hears-whose-words.md) | A reviewer hears whose words shaped a proposal |
+| [0065](0065-a-run-can-be-written-down.md) | A simulated run can be written down, and a fuzzer can write it |
 
 Numbers 0024 to 0029 were never used.
