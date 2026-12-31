@@ -38,13 +38,16 @@ agent says so. Its reviewer is told whose text it was, the memo, the
 document or the server, by a name that a restart does not change, and the
 signed log has the same names beside the decision.\*
 
-<details><summary>6 tests</summary>
+<details><summary>9 tests</summary>
 
 `flow`: `untrusted_inputs_need_a_reviewer_before_posting`,
+`servers_are_named_before_the_texts_an_agent_chose_to_cite`,
 `a_policy_can_name_the_vendor_that_shaped_a_proposal` · `gate`:
 `untrusted_bookings_need_the_reviewer_to_say_so` · `sim`:
 `whose_words_shaped_a_proposal_is_said_so_that_a_restart_does_not_change_it`,
-`a_plan_that_keeps_its_document_to_itself_is_found_out` · `wire`:
+`a_plan_that_keeps_its_document_to_itself_is_found_out`,
+`what_a_plan_learned_from_a_reconciled_file_is_marked_as_that`,
+`a_reviewer_is_not_buried_in_names` · `wire`:
 `a_server_that_an_older_log_does_not_name_is_found_in_its_calls`
 
 </details>

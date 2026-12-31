@@ -37,8 +37,8 @@ book can reserve, for any account a proposal is booked to.
 **A hollow proof fails.** VeruSAGE found that models which write proofs also
 cheat at them. Kani calls a proof successful whose assumptions contradict
 each other. So each proof says with `kani::cover!` what it means to reach,
-`scripts/prove_crate.py` fails one that does not reach it or that assumes more
-afterwards, and refuses stubs. That
+`scripts/prove_crate.py` fails one that does not reach it or has an assertion nothing gets
+to, and refuses stubs. That
 holds for the older proofs too. `scripts/prove_gates.py` plants sixteen
 defects, three of them in a proof itself, and expects an objection to each.
 

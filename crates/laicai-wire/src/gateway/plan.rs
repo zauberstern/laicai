@@ -32,13 +32,14 @@ struct Step<'a> {
 /// What a finished step left behind.
 struct Done<'a> {
     name: &'a str,
+    tool: Tool,
     /// What the agent may be shown.
     shown: Value,
     /// What later steps may refer to. For a document that was read this
     /// is more than was shown, which is why the two are kept apart.
     held: Value,
-    /// The document that was read, if one was.
-    document: Option<Value>,
+    /// The documents whose words this may have in it.
+    documents: Vec<Value>,
 }
 
 impl Gateway {
@@ -55,12 +56,11 @@ impl Gateway {
             // reason; the agent is told that there is one.
             let mut from = Vec::new();
             let _ = references(step.arguments, &mut from);
-            let behind = done.iter().filter(|s| from.contains(&s.name));
-            let behind: Vec<&Value> = behind.filter_map(|s| s.document.as_ref()).collect();
-            let sealed = !behind.is_empty();
-            // The gateway carried a document's words over, so it says so,
-            // whatever the agent says.
-            cite(&mut arguments, behind);
+            let behind = || done.iter().filter(|s| from.contains(&s.name));
+            let sealed = behind().any(|s| s.tool == Tool::ReadDocument);
+            let mut documents = behind()
+                .flat_map(|s| s.documents.clone())
+                .collect::<Vec<_>>();
             let unsaid = |refusal: Refusal| {
                 if sealed {
                     Refusal(format!(
@@ -72,6 +72,15 @@ impl Gateway {
                     within(refusal)
                 }
             };
+            if !arguments.is_object() {
+                return Err(within(Refusal("its `arguments` came to no object".into())));
+            }
+            // The gateway carried a document's words over, so it says so,
+            // whatever the agent says.
+            if step.tool == Tool::ProposeBooking {
+                cite(&mut arguments, &documents);
+            }
+            documents.extend(arguments.get("document").cloned());
             let shown = self.answer(step.tool, &arguments).map_err(unsaid)?.data;
             let held = if step.tool == Tool::ReadDocument {
                 self.read_sealed(&arguments).map_err(within)?
@@ -80,9 +89,10 @@ impl Gateway {
             };
             done.push(Done {
                 name: step.name,
+                tool: step.tool,
                 shown,
                 held,
-                document: (step.tool == Tool::ReadDocument).then(|| arguments["document"].clone()),
+                documents,
             });
         }
 
@@ -186,7 +196,7 @@ fn is_name(name: &str) -> bool {
 
 /// Adds the documents `behind` a proposal to its sources, if it does not
 /// name them itself. Sources that are no list are refused later.
-fn cite(arguments: &mut Value, behind: Vec<&Value>) {
+fn cite(arguments: &mut Value, behind: &[Value]) {
     for document in behind {
         if arguments["evidence"]["document"] == *document {
             continue;

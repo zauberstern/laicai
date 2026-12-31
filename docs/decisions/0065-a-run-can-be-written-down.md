@@ -10,8 +10,8 @@ at code that no seed has reached.
 ## Decision
 
 A run can also be played from a tape: bytes, one for each choice, in the order
-they are made. `laicai sim --tape <file>` plays it. A run from a seed makes the
-same choices as before. `scripts/fuzz.sh 3600 runs` hands the tape to libFuzzer,
+they are made. `laicai sim --tape <file>` plays it. Without a tape
+the seed decides, as before. `scripts/fuzz.sh 3600 runs` hands the tape to libFuzzer,
 which keeps those that reach something new and changes them, after Tamias (SOSP
 2026). A tape that breaks a promise can be cut down by the same tool; one of 3,000
 bytes lost a third in two and a half minutes.

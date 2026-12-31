@@ -84,13 +84,13 @@ DEFECTS = [
      "the_last_unit_takes_the_last_cent"),
     ("a proof that assumes what cannot be after saying what it reaches", "laicai-gate", "src/gate/proofs.rs",
      '    kani::cover!(sold > held);\n',
-     '    kani::cover!(sold > held);\n    kani::assume(cost < 0 && cost > 0);\n    assert!(cost == 1);\n',
+     '    kani::cover!(sold > held);\n    let no = |c: i128| kani::assume(c < 0 && c > 0);\n    no(cost);\n    assert!(cost == 1);\n',
      "the_last_unit_takes_the_last_cent"),
 ]
 
 # What Kani says of a proof that fails, and scripts/prove_crate.py of a hollow one.
 # Not any failure will do: a defect that does not compile was not caught.
-OBJECTIONS = ("VERIFICATION:- FAILED", "things it says it does", "does not say what it reaches", "after its last")
+OBJECTIONS = ("VERIFICATION:- FAILED", "things it says it does", "does not say what it reaches", "never gets to an assertion")
 
 
 def main():

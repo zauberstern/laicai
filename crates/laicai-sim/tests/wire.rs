@@ -1175,6 +1175,45 @@ fn a_plan_that_keeps_its_document_to_itself_is_found_out() {
 }
 
 #[test]
+fn a_plan_whose_arguments_come_to_no_object_is_refused() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let read =
+        json!({ "name": "notice", "tool": "read_document", "arguments": { "document": notice } });
+    let nav = json!({ "name": "books", "tool": "nav", "arguments": {} });
+    for (step, at) in [
+        ("notice", "/reading/isin"),
+        ("books", "/positions"),
+        ("books", "/nav"),
+    ] {
+        let booking = json!({ "name": "booking", "tool": "propose_booking",
+            "arguments": { "$from": step, "at": at } });
+        let steps = json!([read, nav, booking]);
+        let refused = g.call(Tool::RunPlan, &plan(&steps, &["booking"]));
+        assert_eq!(
+            refused.unwrap_err().0,
+            "step `booking`: its `arguments` came to no object"
+        );
+    }
+}
+
+#[test]
+fn a_reviewer_is_not_buried_in_names() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let fee = |id: u64, many: usize| {
+        json!({ "id": id, "sources": vec![&notice; many],
+            "reading": { "kind": "fee", "currency": "EUR", "amount": "10.00", "effective": "2026-06-02" } })
+    };
+    let refused = g.call(Tool::ProposeBooking, &fee(1, 17)).unwrap_err();
+    assert_eq!(refused.0, "a proposal has at most 16 sources");
+    assert_eq!(
+        answer(&mut g, "propose_booking", &fee(1, 16))["status"],
+        "reserved"
+    );
+}
+
+#[test]
 fn a_plan_passes_figures_between_tools_without_the_model_retyping_them() {
     let mut g = gateway(&Tool::ALL);
     let steps = json!([

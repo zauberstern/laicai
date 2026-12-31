@@ -10,6 +10,9 @@ use super::review::{Held, Waiting};
 use super::say::{arg_u64, describe, parse_date};
 use super::{Gateway, MAX_OPEN, Refusal, unreadable};
 
+/// The most memos and documents one proposal may cite as its sources.
+const MAX_SOURCES: usize = 16;
+
 impl Gateway {
     pub(super) fn propose(&mut self, args: &Value) -> Result<Value, Refusal> {
         let id = arg_u64(args, "id")?
@@ -131,6 +134,12 @@ impl Gateway {
             Some(Value::Array(list)) => list,
             Some(_) => return Err(Refusal("`sources` must be a list of handles".into())),
         };
+        // A reviewer is to read them.
+        if sources.len() > MAX_SOURCES {
+            return Err(Refusal(format!(
+                "a proposal has at most {MAX_SOURCES} sources"
+            )));
+        }
         let mut handles = Vec::with_capacity(sources.len());
         for s in sources {
             let handle = s

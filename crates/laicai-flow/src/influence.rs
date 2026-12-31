@@ -9,14 +9,15 @@
 use std::fmt;
 
 /// A stranger whose words reached the agent, or the gateway for it, before
-/// it proposed.
+/// it proposed. Servers come first in a list of them: an agent can cite as
+/// many texts as it is let, and a server only by asking it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Influence {
+    /// Another vendor's server, by the name the office gave it.
+    Server(String),
     /// A memo or a document, by a name a reviewer can find it by. A handle
     /// would not do: after a restart it may be another text's.
     Text(String),
-    /// Another vendor's server, by the name the office gave it.
-    Server(String),
     /// Somebody. Logs from before influences had names say no more.
     Unnamed,
 }

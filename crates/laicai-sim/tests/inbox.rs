@@ -360,6 +360,37 @@ fn a_movement_the_bank_reports_once_is_booked_once() {
 }
 
 #[test]
+fn what_a_plan_learned_from_a_reconciled_file_is_marked_as_that() {
+    let mut g = gateway();
+    g.receive(HOLDINGS).unwrap();
+    let file = handle(&mut g, "holdings_statement", 2);
+    // Straight from the report, and by way of a step between.
+    let direct = json!({ "$from": "report", "at": "/breaks/0/isin" });
+    let around = json!({ "$from": "nav", "at": "/positions/0/isin" });
+    for (id, isin) in [(1, direct), (2, around)] {
+        let plan = json!({ "return": ["booking"], "steps": [
+            { "name": "report", "tool": "reconcile", "arguments": { "document": file } },
+            { "name": "nav", "tool": "nav", "arguments": { "top": { "$from": "report", "at": "/agreed" } } },
+            { "name": "booking", "tool": "propose_booking", "arguments": {
+                "id": id, "custodian": 2, "reading": {
+                    "kind": "purchase", "isin": isin, "units": "2", "amount": "91.49",
+                    "currency": "EUR", "effective": "2026-12-23",
+                },
+            } },
+        ] });
+        let done = ask(&mut g, Tool::RunPlan, &plan);
+        assert_eq!(done["results"][0]["data"]["status"], "reserved", "{done}");
+        let waiting = g.waiting(FAMILY);
+        let brief = waiting.iter().find(|w| w["reservation"] == id).unwrap();
+        let by = brief["shaped_by"][0].as_str().unwrap();
+        assert!(
+            by.starts_with("document of 2026-12-23 from custodian 2"),
+            "{by}"
+        );
+    }
+}
+
+#[test]
 fn a_movement_whose_proposal_was_declined_can_be_proposed_again() {
     let mut g = gateway();
     g.receive(MOVEMENTS).unwrap();

@@ -118,6 +118,14 @@ fn a_policy_can_name_the_vendor_that_shaped_a_proposal() {
 }
 
 #[test]
+fn servers_are_named_before_the_texts_an_agent_chose_to_cite() {
+    let text = Influence::Text("a memo".into());
+    let server = Influence::Server("zebra".into());
+    let by = std::collections::BTreeSet::from([Influence::Unnamed, text.clone(), server.clone()]);
+    assert_eq!(Vec::from_iter(by), [server, text, Influence::Unnamed]);
+}
+
+#[test]
 fn an_influence_is_read_as_it_was_written() {
     for by in [
         Influence::Text("document of 2026-06-02 (text:0123)".into()),

@@ -20,6 +20,9 @@ Conflux ([arXiv 2611.08768](https://arxiv.org/abs/2611.08768)).
 - **A policy** can ask after a server by name:
   `context.servers.contains("prices")`.
 
+A proposal may cite sixteen texts, so that a name that matters is not buried, and
+servers come first.
+
 The mark is worked out from the names, so the two cannot disagree. Logs from
 before have the mark and no names. From those the servers are worked out,
 since each call to one is in the log, and beside them stands "somebody the log
@@ -28,7 +31,8 @@ does not name", for a memo there may have been.
 **A plan names its documents itself.** In a plan the gateway carries figures
 from a sealed document into a proposal, unseen by the agent. It used to be up
 to the agent to say so, and one that did not had them booked without a mark.
-Now the gateway adds the document. A reviewer who had not seen the
+Now the gateway adds the document, also when all that was used is what
+`reconcile` said about it, and also by way of steps between. A reviewer who had not seen the
 change found that.
 
 ## What it does not do
