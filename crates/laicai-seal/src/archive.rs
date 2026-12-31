@@ -248,7 +248,8 @@ fn frames_from(
 }
 
 /// Whether `bytes` can be an archive: one with a signed head, or as much of
-/// a first entry as a crash left. Anything else is some other file. Ask
+/// the first flush as a crash left, which has a whole entry or the beginning
+/// of a head in it, or is no more than a part of its first entry. Anything else is some other file. Ask
 /// before cutting back to [`signed_prefix`], which would leave none of it.
 #[must_use]
 pub fn begins(bytes: &[u8]) -> bool {
@@ -257,10 +258,14 @@ pub fn begins(bytes: &[u8]) -> bool {
     }
     let mut at = 0;
     while at < bytes.len() {
-        match frame(bytes, at) {
-            Ok((_, next)) => at = next,
-            Err(_) => return torn(&bytes[at..]),
-        }
+        let Ok((_, next)) = frame(bytes, at) else {
+            let mut head = vec![HEAD];
+            head.extend(HEAD_LEN.to_le_bytes());
+            let holed = sector_missing(bytes, at, bytes.len());
+            return torn(&bytes[at..])
+                || holed && (at > 0 || bytes.windows(head.len()).any(|at| at == head));
+        };
+        at = next;
     }
     true
 }
@@ -311,18 +316,26 @@ fn sector_missing(bytes: &[u8], from: usize, to: usize) -> bool {
     })
 }
 
+/// Where the sector ends in which `at` is the end of something, or the file.
+fn whole_sector(bytes: &[u8], at: usize) -> usize {
+    at.next_multiple_of(SECTOR).min(bytes.len())
+}
+
 /// Whether the head at `at` stands in the middle of a flush: [`more`] follows
-/// it. Where that is in a sector that is missing, the one before the head
-/// tells. No sector has room for a head and for neither of them.
+/// it. Where that is in a sector that is missing, or was not written to its
+/// end, the one before the head tells. No sector has room for a head and for
+/// neither of them.
 fn midway(bytes: &[u8], at: usize) -> bool {
     let (key, payload) = more();
     let mut more = Vec::new();
     write_entry(&mut more, &key, payload);
     let after = at + HEAD_FRAME;
-    let there = bytes.len().min(after + more.len());
-    let sectors = bytes.len().min(there.next_multiple_of(SECTOR));
-    more.starts_with(&bytes[after..there])
-        || bytes[..at].ends_with(&more) && sector_missing(bytes, after, sectors)
+    let there = &bytes[after..bytes.len().min(after + more.len())];
+    let sectors = whole_sector(bytes, after + more.len());
+    // The first bytes of any entry are the same, those of a key are not.
+    let begun = more.starts_with(there);
+    begun && there.len() > 12
+        || bytes[..at].ends_with(&more) && (begun || sector_missing(bytes, after, sectors))
 }
 
 /// [`signed_prefix`], less what a crash left of the last flush: some of the
@@ -346,7 +359,9 @@ pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError>
     {
         let zeros = bytes.iter().rev().take_while(|b| **b == 0).count();
         // Framed like a head, and its signature never arrived.
-        if (zeros >= UNFILLED || sector_missing(bytes, last, end)) && !head.verify(notary) {
+        if (zeros >= UNFILLED || sector_missing(bytes, last, whole_sector(bytes, end)))
+            && !head.verify(notary)
+        {
             heads.pop();
         }
     }
@@ -356,12 +371,19 @@ pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError>
     let flush = heads.iter().rposition(ended).map_or(0, |n| n + 1);
     // Everything is framed and signed, and an answer never arrived. An answer
     // can also have so many zeros in it, and then the heads fit.
-    if sector_missing(bytes, after(heads[..flush].last()), end)
-        && let Err(AuditError::Mismatch { offset } | AuditError::BadSignature { offset }) =
-            audit(&bytes[..end], notary)
+    if sector_missing(
+        bytes,
+        after(heads[..flush].last()),
+        whole_sector(bytes, end),
+    ) && let Err(AuditError::Mismatch { offset } | AuditError::BadSignature { offset }) =
+        audit(&bytes[..end], notary)
         && let Some(first) = heads.iter().position(|at| *at == offset)
         && first >= flush
-        && sector_missing(bytes, after(heads[..first].last()), offset + HEAD_FRAME)
+        && sector_missing(
+            bytes,
+            after(heads[..first].last()),
+            whole_sector(bytes, offset + HEAD_FRAME),
+        )
     {
         heads.truncate(first);
     }

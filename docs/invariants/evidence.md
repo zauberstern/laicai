@@ -135,9 +135,9 @@ is dropped, and nothing before it is forgiven. What was
 written in the last flush is dropped too if whole sectors of it never
 reached the disk, because nobody was answered before all of it had. Where a flush
 needs a signed head in its middle, an entry on each side says so. A hole
-anywhere else stops the restart, and so does one flipped bit anywhere in the file, its last entry included.
+in an earlier flush stops the restart if the head that signs it is still there, and so does one flipped bit anywhere in the file, its last entry included.
 
-<details><summary>13 tests</summary>
+<details><summary>15 tests</summary>
 
 `seal`: `a_restarted_log_carries_on_where_the_archive_ends`,
 `a_log_does_not_resume_someone_elses_archive_or_a_damaged_one`,
@@ -149,7 +149,9 @@ anywhere else stops the restart, and so does one flipped bit anywhere in the fil
 `a_flipped_bit_is_no_missing_sector_wherever_sectors_begin`,
 `an_answer_that_is_all_zeros_is_an_answer`,
 `a_flush_with_several_heads_may_miss_any_sectors_after_a_crash`,
-`a_flush_with_several_heads_is_damaged_like_any_other_once_it_was_stored` ·
+`a_flush_with_several_heads_is_damaged_like_any_other_once_it_was_stored`,
+`one_missing_sector_stops_no_restart_wherever_sectors_begin`,
+`the_very_first_flush_may_have_holes_too` ·
 `wire`: `answers_given_together_share_a_signature_and_each_has_its_own_receipt` ·
 `laicai`: `a_power_cut_while_a_booking_is_approved_stops_no_restart`
 
