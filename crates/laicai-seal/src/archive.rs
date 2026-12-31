@@ -41,8 +41,8 @@ const FIRST: u32 = 1 << 26;
 const UNFILLED: usize = 8;
 /// What a disk writes whole or not at all.
 const SECTOR: usize = 512;
-/// The least of a sector that says it is missing. No flipped bit makes three
-/// bytes of a frame zero.
+/// The least of a sector that says it is missing. One flipped bit can make a
+/// byte of a frame zero, and three of them at best by a rare chance.
 const MISSED: usize = 3;
 
 /// Appends an entry frame to `out`.

@@ -109,9 +109,11 @@ class Machine:
             elif how in ("all", "sectors"):
                 with open(path, "r+b") as file:
                     for at, much in writes:
-                        for here in range(at, min(at + much, size), SECTOR):
+                        end = min(at + much, size)
+                        for sector in range(at // SECTOR * SECTOR, end, SECTOR):
                             if how == "all" or chance.random() < 0.5:
-                                length = min(SECTOR, at + much - here, size - here)
+                                here = max(sector, at)
+                                length = min(sector + SECTOR, end) - here
                                 file.seek(here)
                                 file.write(bytes(length))
                                 gone += length
