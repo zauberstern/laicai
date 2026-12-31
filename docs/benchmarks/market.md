@@ -53,9 +53,9 @@ the middle of ten. The benchmark ranks by the slowest scenario:
 | CppTrader (C++) | 6.90 | 6.59 | 6.51 | 6.78 | 7.06 | **6.51** |
 | laicai | 7.96 | 6.74 | 7.02 | 6.48 | 6.95 | **6.48** |
 
-CppTrader and laicai are level. Of every message about 72 ns go into the
-benchmark's own queue for answers, whoever plays; laicai's book takes some 60 ns
-more and the fastest some 22.
+CppTrader and laicai are level. A good part of each message's time is the
+benchmark's own queue for answers, the same for whoever plays, so the books
+themselves are further apart than the table shows.
 
 Below, laicai is 1.6 times as fast as CppTrader on real orders, and here level
 with it. The orders here are made up and the answers go out one at a time; which of

@@ -360,18 +360,24 @@ true one.
 
 **T11. A market answers agents only if it was asked to, and then all of it
 by one rule.** With `--impact` every recorded order is moved by the root of what
-the agents have bought, less what they have sold: ten ticks for the size given,
-one for a hundredth of it, and always to the nearest tick. With `--impact-fades` three quarters
-of a purchase are forgotten, half of that in each such time. Recorded orders keep
-their sequence, one whose price would be none is held back until there is one,
-and an agent's order that stands in the way is met. Nobody playing, it is
-the recording; all that T2 to T6 promise holds here too, and a record says by
-which rule it was played.
+the agents have come and bought, less what they have sold: ten ticks for the size
+given, one for a hundredth of it, and always to the nearest tick. An agent that
+waited and was met moves the price back and never away. With `--impact-fades`
+three quarters of a purchase are forgotten, half of that in each such time. Each
+part of an order trades at the price to which it brings the market, so where nobody
+else trades no agent earns by pushing. All orders, the agents' too, keep the
+sequence they came in; one whose price would be none is held back until there is
+one; and nobody is made to trade with an agent because the price moved. Nobody
+playing, it is the recording; all that T2 to T6 promise holds here too, and a
+record says by which rule it was played.
 
-<details><summary>6 tests</summary>
+<details><summary>9 tests</summary>
 
 `market`: `a_market_that_reacts_moves_by_the_root_of_what_was_bought`,
-`an_agent_in_the_way_of_a_market_that_moves_is_met`,
+`an_agent_in_the_way_of_a_market_that_moves_keeps_its_place`,
+`who_was_held_back_comes_back_in_the_sequence_they_came`,
+`an_agent_that_waited_moves_the_price_back_and_never_away`,
+`nobody_earns_by_pushing_the_price`,
 `a_game_nobody_plays_in_is_the_record`,
 `whatever_agents_do_the_books_add_up_and_it_can_be_played_again`,
 `threads_change_nothing` · `laicai`:

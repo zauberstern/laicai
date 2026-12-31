@@ -172,10 +172,10 @@ whether it would have traded. Four days of CME futures:
 
 | agents that trade within a minute | in truth | newest went | | drawn by lot | |
 |---|---:|---:|---:|---:|---:|
-| gold, 9 November 2026 | 1,467 | 820 | 56% | 1,280 | 87% |
-| micro gold, the same day | 3,010 | 2,213 | 74% | 3,085 | 102% |
-| S&P 500, the same day | 4,635 | 3,400 | 73% | 4,446 | 96% |
-| Nasdaq 100, 24 August 2026 | 5,666 | 2,980 | 53% | 5,249 | 93% |
+| gold, 9 November 2026 | 1,467 | 820 | 56% | 1,278 | 87% |
+| micro gold, the same day | 3,010 | 2,213 | 74% | 3,111 | 103% |
+| S&P 500, the same day | 4,635 | 3,400 | 73% | 4,449 | 96% |
+| Nasdaq 100, 24 August 2026 | 5,666 | 2,980 | 53% | 5,218 | 92% |
 
 **The newest order** of the right size is what `gym build` has always taken.
 It hardly ever lets an agent trade that would not have (1 to 7% of the trades
@@ -183,10 +183,10 @@ it gives), and it withholds a quarter to a half of the trades there were.
 
 **Drawn by lot** takes an order of the right size at random, and the longer
 one has waited the less likely it is: the chance falls with the square of its
-age plus a tenth of a second. That gets the number of trades about right, and
+age plus a tenth of a second. If none has that size, the newest go. That gets the number of trades about right, and
 some of them go to the wrong agent. Trades wrongly given and wrongly withheld
 together are fewer than with the newest on all four days, by between 5% and
-29%.
+32%.
 
 So the first is the careful choice for judging an agent and the second the
 even-handed one. The first stays the default, so a day built before is the
@@ -240,9 +240,17 @@ in whole ticks, and that the plain recording has none of it. It does not show th
 this market would have moved so. How a real one answers this very agent, nobody
 can know from a recording.
 
+**Nobody earns by pushing the price.** Each part of an order trades at the price
+to which that part brings the market, so to buy and sell straight back costs the
+spread and more. An agent that waited and was met moves the price back and never
+away. A test has agents try 512 random ways of making money where nobody else
+trades, and none does. Where others do trade, one can still wait for them
+at a price it has pushed up. So read a market maker's score here with care; the rule
+is meant for whoever has a lot to buy or sell.
+
 Whole ticks are coarse: a move of five ticks that should end at 2.5 ends at 3.
-Whoever would see an order and cancel still does not, and other prices than the
-one traded do not move.
+Whoever would see an order and cancel still does not, and other instruments do not
+move.
 
 ### What this does not show
 

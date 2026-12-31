@@ -611,18 +611,33 @@ proofs! {
     a_buyer_meets_the_best_and_then_the_first_of_0 = meets_the_best_and_then_the_first(0, Side::Buy);
     a_buyer_meets_the_best_and_then_the_first_of_1 = meets_the_best_and_then_the_first(1, Side::Buy);
     a_buyer_meets_the_best_and_then_the_first_of_2 = meets_the_best_and_then_the_first(2, Side::Buy);
+    a_seller_meets_the_best_and_then_the_first_of_0 = meets_the_best_and_then_the_first(0, Side::Sell);
     a_seller_meets_the_best_and_then_the_first_of_1 = meets_the_best_and_then_the_first(1, Side::Sell);
     a_seller_meets_the_best_and_then_the_first_of_2 = meets_the_best_and_then_the_first(2, Side::Sell);
+    a_plan_of_a_buyer_is_what_would_happen_to_0 = a_plan_is_what_would_happen(0, Side::Buy);
     a_plan_of_a_buyer_is_what_would_happen_to_1 = a_plan_is_what_would_happen(1, Side::Buy);
     a_plan_of_a_buyer_is_what_would_happen_to_2 = a_plan_is_what_would_happen(2, Side::Buy);
+    a_plan_of_a_seller_is_what_would_happen_to_0 = a_plan_is_what_would_happen(0, Side::Sell);
+    a_plan_of_a_seller_is_what_would_happen_to_1 = a_plan_is_what_would_happen(1, Side::Sell);
     a_plan_of_a_seller_is_what_would_happen_to_2 = a_plan_is_what_would_happen(2, Side::Sell);
     #[kani::stub(Orders::cancel, never_cancelled)]
     #[kani::stub(Orders::waiting_mut, never_looked_for)]
-    a_planned_fill_of_a_buyer_is_done = a_planned_fill_is_done(2, Side::Buy);
+    a_planned_fill_of_a_buyer_is_done_to_1 = a_planned_fill_is_done(1, Side::Buy);
     #[kani::stub(Orders::cancel, never_cancelled)]
     #[kani::stub(Orders::waiting_mut, never_looked_for)]
-    a_planned_fill_of_a_seller_is_done = a_planned_fill_is_done(2, Side::Sell);
-    a_planned_rest_is_done_among_2 = a_planned_rest_is_done(2, Side::Buy);
+    a_planned_fill_of_a_buyer_is_done_to_2 = a_planned_fill_is_done(2, Side::Buy);
+    #[kani::stub(Orders::cancel, never_cancelled)]
+    #[kani::stub(Orders::waiting_mut, never_looked_for)]
+    a_planned_fill_of_a_seller_is_done_to_1 = a_planned_fill_is_done(1, Side::Sell);
+    #[kani::stub(Orders::cancel, never_cancelled)]
+    #[kani::stub(Orders::waiting_mut, never_looked_for)]
+    a_planned_fill_of_a_seller_is_done_to_2 = a_planned_fill_is_done(2, Side::Sell);
+    a_planned_rest_of_a_buyer_is_done_among_0 = a_planned_rest_is_done(0, Side::Buy);
+    a_planned_rest_of_a_buyer_is_done_among_1 = a_planned_rest_is_done(1, Side::Buy);
+    a_planned_rest_of_a_buyer_is_done_among_2 = a_planned_rest_is_done(2, Side::Buy);
+    a_planned_rest_of_a_seller_is_done_among_0 = a_planned_rest_is_done(0, Side::Sell);
+    a_planned_rest_of_a_seller_is_done_among_1 = a_planned_rest_is_done(1, Side::Sell);
+    a_planned_rest_of_a_seller_is_done_among_2 = a_planned_rest_is_done(2, Side::Sell);
     a_cancel_moves_nobody_else_of_1 = a_cancel_moves_nobody_else(1);
     a_cancel_moves_nobody_else_of_2 = a_cancel_moves_nobody_else(2);
     a_cancel_moves_nobody_else_of_3 = a_cancel_moves_nobody_else(3);

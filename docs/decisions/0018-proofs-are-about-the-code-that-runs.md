@@ -48,7 +48,7 @@ collisions, that a signature cannot be forged, or that a payload is
 hashed into its leaf as it should be; that the compiler and Kani are right; larger trees; the
 gate's rules, the policy and the journal.
 
-Cost: some minutes of CI when these crates change, and a tool that
+Cost: half an hour of CI, in parts, when these crates change, and a tool that
 brings its own compiler. `scripts/prove_gates.py` plants nine defects and
 expects a proof to object to each.
 

@@ -12,12 +12,17 @@ says how it should: by the root of what was bought, and half of it back again.
 
 **The recorded orders are moved and nothing is invented.** When agents have
 bought, every recorded order stands some whole ticks higher. No order is added,
-no size changes, and an agent that stands in the way is met. So the book stays the
+no size changes, and nobody is made to trade with an agent. So the book stays the
 market's own, every trade is booked, and a game still replays to the byte.
 
 **Two numbers say how.** How much moves the price ten ticks, and how fast it comes
 back. Both are whole numbers, and the root is an integer one. Ten and not one,
 because in a market with fine ticks less than one contract moves the price by one.
+
+**An order pays for its own push.** At first an agent traded at the price before
+its order and the market moved after. Then buying and selling straight back earned
+money, and a learner would have found that before anything else. Now each part of
+an order trades where that part brings the price.
 
 **Off unless asked for.** The figures we have published about learning were
 measured without it.
@@ -33,7 +38,9 @@ that was built before must come out the same, so whoever wants the new one says 
 
 ## What it costs
 
-A move rebuilds the whole book, which takes as long as cancelling and sending
+An agent that pushes the price and then waits for others to trade with it can still
+earn from the push. We found no plain rule that ends that and lets others follow the
+price. A move rebuilds the whole book, which takes as long as cancelling and sending
 every waiting order. The two numbers have to be chosen for each market, and
 `scripts/race-gym/impact.py` works the first out from a day.
 

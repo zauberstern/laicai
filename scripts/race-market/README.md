@@ -184,8 +184,8 @@ comes with as its README says. CppTrader also wants the headers of fmt 11.1.4 an
 RUSTFLAGS="-C target-cpu=native" cargo build --release --manifest-path challenge/Cargo.toml
 SO=$PWD/challenge/target/release/liblaicai_challenge.so
 (cd BENCH && ./harness --engine $SO --scenario normal --mode audit)   # are the answers right?
-challenge/run.py BENCH out.jsonl $SO BENCH/engines/lcv3.so ...        # needs two quiet cores
-challenge/run.py BENCH out.jsonl --report
+python3 challenge/run.py BENCH out.jsonl $SO BENCH/engines/lcv3.so ...        # needs two quiet cores
+python3 challenge/run.py BENCH out.jsonl --report
 ```
 
 `quantcup` was not valid on our machine and Liquibook takes minutes for one
