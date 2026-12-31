@@ -20,7 +20,8 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
     entry in the server's log is now filed under a secret salt. What a log held
     before the update can still be guessed at, from old receipts and new ones:
     start a new `--archive` on the old journal if that matters. After an update the
-    first answer to a question does not supersede older ones.
+    first answer to a question does not supersede older ones. A log goes on only
+    with the `LAICAI_PSEUDONYM_SEED` it was begun with.
   - When the gate objected to a plan, it told the agent why, down to the tax
     there should have been.
   - While a proposal with a sealed amount waited, a refusal said how much cash

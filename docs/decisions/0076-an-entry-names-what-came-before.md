@@ -17,9 +17,16 @@ Two numbers go into the entries, under the signature that is there anyway:
   What It Does (Meng and Jackson, 2025, <https://arxiv.org/abs/2508.14511>). A
   person's decision names what the agent's proposal began with, also after a restart.
 
+A question is filed under a secret of the client, so that nobody can guess at it from a
+receipt. With another secret the same question would be a new one, and the last
+answer under the old secret would pass for the last of all. So a server refuses to go on
+with a log whose secret it does not have.
+
 `laicai history` puts the answers in a file with one proof for all.
 `laicai verify-log` checks that every number is right, so a server that
-leaves an answer out has signed the evidence against itself.
+leaves an answer out, or says nothing where it should, has signed the evidence
+against itself. Only a log that never names an earlier answer passes, as one of an
+older version. Then no history is called whole.
 
 ## What it costs
 

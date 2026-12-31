@@ -311,11 +311,6 @@ pub(crate) fn holdings_in(
     )
 }
 
-/// Nobody has as much as this. An agent can ask what if somebody did.
-pub(super) fn too_large() -> Refusal {
-    Refusal("these amounts are too large to add up".into())
-}
-
 /// The holdings in `accounts`: instrument, units, and value in `base`.
 pub(super) fn holdings_among<'a>(
     world: &World,

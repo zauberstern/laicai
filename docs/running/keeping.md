@@ -66,6 +66,9 @@ laicai history answers.log --notary <public key> --entry 2 > worth.json
 laicai check-history worth.json --notary <public key>
 ```
 
+If the last answer is from version 0.3.0 or older, ask the question once more
+first: only a newer entry can show that none came after it.
+
 `--since <seconds>`, in Unix time, begins later, and the check then says that
 there was an earlier answer. A question is a tool with its arguments, so `nav` and
 `nav` with `top` are two of them. **Give the file to the client or their
