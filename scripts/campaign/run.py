@@ -25,6 +25,7 @@ import importlib
 import multiprocessing
 import os
 import pathlib
+import signal
 import sys
 import tempfile
 import time
@@ -33,19 +34,44 @@ HERE = pathlib.Path(__file__).resolve().parent
 KINDS = {"market": "market", "net": "outsiders", "odds": "outsiders", "deleverage": "outsiders", "pay": "houses", "owners": "houses", "drafts": "drafts", "hostile": "hostile"}
 
 
+LONGEST = 30  # seconds, for a case that takes one
+
+
+def give_up(*_):
+    raise TimeoutError(f"no answer after {LONGEST} seconds")
+
+
+def stop(process):
+    """Ends a laicai that its judge walked away from."""
+    try:
+        if os.waitpid(process, os.WNOHANG) == (0, 0):
+            os.kill(process, signal.SIGKILL)
+            os.waitpid(process, 0)
+    except ChildProcessError:
+        pass  # it had ended, as nearly all have
+
+
 def case(kind, laicai, seed):
     """What is wrong with laicai in this case, if anything."""
     module = importlib.import_module(KINDS[kind])
     judge = getattr(module, kind if hasattr(module, kind) else "one")
     with tempfile.TemporaryDirectory() as room, tempfile.TemporaryDirectory() as beside:
         # A question that takes twenty seconds of thinking has gone round in a circle.
-        bounded = pathlib.Path(beside) / "laicai"
-        bounded.write_text(f'#!/bin/sh\nulimit -t 20\nexec "{pathlib.Path(laicai).resolve()}" "$@"\n')
+        bounded, begun = pathlib.Path(beside) / "laicai", pathlib.Path(beside) / "begun"
+        begun.touch()
+        bounded.write_text(f'#!/bin/sh\necho $$ >> "{begun}"\nulimit -t 20\nexec "{pathlib.Path(laicai).resolve()}" "$@"\n')
         bounded.chmod(0o755)
+        # And one that never answers is as wrong as one that lies.
+        signal.signal(signal.SIGALRM, give_up)
+        signal.alarm(LONGEST)
         try:
             judge(str(bounded), pathlib.Path(room), seed)
         except Exception as why:  # a judge that falls over has found something too
             return kind, seed, f"{type(why).__name__}: {why}"
+        finally:
+            signal.alarm(0)
+            for left in begun.read_text().split():
+                stop(int(left))
     return kind, seed, None
 
 

@@ -98,6 +98,8 @@ had turned away eighteen orders because 1 − 0.9 is a little less than 0.1.
 
 All figures are in [`bench/lag.txt`](../bench/lag.txt), both programs', and
 [`scripts/lag`](../../scripts/lag/README.md) says how to repeat them.
+All 42 days were fetched and sent again on 31 December 2026. Every one came out the same, but
+for one order more on 19 December, which changed no cent.
 
 ![A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind.](../bench/lag-window.svg)
 

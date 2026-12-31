@@ -45,4 +45,52 @@ python3 scripts/campaign/run.py --minutes 5              # needs numpy and scipy
 python3 scripts/campaign/run.py --only net --seed 1234 --cases 1
 ```
 
-(results follow)
+## What came of it
+
+**One mistake, on the first evening.** The judge of `drafts` read "on the tenth and the
+twentieth it returned 4 % and 5 %" as people do, and laicai marked it, because it took the two dates
+for a period. A line in [decision 0071](../decisions/0071-a-figure-belongs-to-its-day.md)
+says what it does now. No other judge has caught laicai so far.
+
+**On the code of this release:** 926 fresh cases for each of the eight judges, 7,408 in all,
+and none wrong. Before that over 12,000 on the code while it was being written.
+
+**Four readers found what no judge asked.** Each was new to the code, and some
+wrote a model of their own and ran it against laicai on thousands of made-up cases. They found
+statements that count twice, a year put on the wrong date, a sum of payments
+marked beside the quarter it fell in, and more of the kind. Each is mended, with a test.
+A judge knows only the questions its writer had.
+
+**The judges are good, and not all-seeing.** `scripts/campaign/judges.py` spoils laicai in one
+place at a time and asks each judge again:
+
+| Judge | Spoiled places its 40 cases walk past | Noticed |
+|---|---:|---:|
+| `market` | 225 | 169 |
+| `net` | 211 | 155 |
+| `odds` | 44 | 32 |
+| `deleverage` | 30 | 23 |
+| `pay` | 202 | 134 |
+| `owners` | 67 | 41 |
+| `drafts` | 255 | 146 |
+
+What they miss is mostly what no answer can show: a slower way to the same
+result, what a journal does only when it is torn, the wording of the help. Asking also
+found a hole in the judges themselves. A laicai that never
+answered kept them waiting for ever. Now they give up after half a minute, and count it as
+wrong.
+
+**The tests we had** caught 550 of 634 defects planted in the files that
+papers six to ten touched. We read those of the other 84 that were in new code and wrote tests
+for the six that could have told somebody something untrue. The rest choose
+a faster way to the same answer, guard what cannot happen, or are in older code.
+
+## What it does not cover
+
+- The judges were written by whoever wrote laicai. They share no code, but a
+  rule misread in the same way twice would pass.
+- Made-up days are small: 300 orders, a few dozen debts. Large ones are what the
+  [races](../BENCHMARKS.md) are for, where other engines have to agree on every trade.
+- Killing a process is not cutting the power. What the disk had not written is still in
+  the machine's memory.
+- `drafts` checks dates, and its letters are plain.
