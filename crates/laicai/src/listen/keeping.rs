@@ -7,7 +7,7 @@ use laicai_wire::wait::{Wait, Watchers};
 
 use crate::threads::sync::mpsc::{Receiver, Sender, channel};
 use crate::threads::sync::{Condvar, Mutex, MutexGuard, PoisonError};
-use crate::threads::thread;
+use crate::threads::{now, since, thread};
 
 /// What the thread is at.
 #[derive(Debug)]
@@ -15,8 +15,9 @@ struct Desk<M> {
     busy: bool,
     /// What came of the last thing it kept.
     last: Option<M>,
-    /// How long that took.
+    /// How long that took, and when it was done.
     took: Duration,
+    done: Option<Instant>,
 }
 
 type Shared<M> = Arc<(Mutex<Desk<M>>, Condvar)>;
@@ -47,6 +48,7 @@ impl<F: Send + 'static, M: Send + 'static> Keeper<F, M> {
                 busy: false,
                 last: None,
                 took: Duration::ZERO,
+                done: None,
             }),
             Condvar::new(),
         ));
@@ -54,10 +56,11 @@ impl<F: Send + 'static, M: Send + 'static> Keeper<F, M> {
         thread::Builder::new().name("disk".into()).spawn(move || {
             let mut wait = Wait::new(&watchers);
             while let Some(next) = received(&from, &mut wait) {
-                let began = Instant::now();
+                let began = now();
                 let last = keep(next);
                 let mut desk = lock(&shared);
-                (desk.busy, desk.last, desk.took) = (false, Some(last), began.elapsed());
+                (desk.busy, desk.last) = (false, Some(last));
+                (desk.took, desk.done) = (since(began), Some(now()));
                 drop(desk);
                 shared.1.notify_all();
                 free();
@@ -74,6 +77,11 @@ impl<F: Send + 'static, M: Send + 'static> Keeper<F, M> {
     /// How long the last thing took.
     pub(super) fn took(&self) -> Duration {
         lock(&self.desk).took
+    }
+
+    /// How long ago that was done, if there was anything.
+    pub(super) fn idle(&self) -> Option<Duration> {
+        lock(&self.desk).done.map(since)
     }
 
     /// Gives it the next thing.

@@ -17,13 +17,15 @@ use super::room::Seen;
 use crate::disk::Files;
 use crate::queue::Queue;
 use crate::threads::sync::mpsc::Sender;
+use crate::threads::{now, since};
 
 /// Answers that may share one sync. It bounds how long the first of them
 /// waits for the last.
 const BATCH: usize = if cfg!(test) { 4 } else { 256 };
 
 /// Where several agents wait, how long the first of them may wait for the
-/// others while the disk has nothing to do.
+/// others while the disk has nothing to do, unless a sync takes longer: then as
+/// long as that.
 const SHARE: Duration = Duration::from_millis(1);
 
 /// What part of a sync the disk may stand idle for those it just answered.
@@ -210,7 +212,8 @@ pub(super) fn books(
 /// Whoever is answered often asks again at once. Those the last flush
 /// `answered` are given a moment for it, if a sync takes longer than answering
 /// them and all that are ready. Else a few clients on a slow disk would fall
-/// into two halves that wait for each other's syncs.
+/// into two halves that wait for each other's syncs. Once the disk has stood
+/// idle for longer than that, nobody is waited for: they are not coming.
 fn gather<T, R, F: Send + 'static, M: Send + 'static>(
     queue: &Queue<T>,
     keeper: &mut Keeper<F, M>,
@@ -222,14 +225,23 @@ fn gather<T, R, F: Send + 'static, M: Send + 'static>(
     let Some((somebody, first)) = queue.next(wait) else {
         return ready;
     };
-    let (began, mut several) = (Instant::now(), false);
+    // Since when the disk has had nothing to do and somebody has waited.
+    let (mut free, mut several) = (now(), false);
+    let gone = keeper
+        .idle()
+        .is_none_or(|idle| idle > keeper.took() / MOMENT);
     ready.push(work(first));
     // How many have come since the disk was last free, and how much longer
     // the rest of them may take.
-    let (mut again, mut patience) = (1, keeper.took() / MOMENT);
+    let mut again = 1;
+    let mut patience = if gone {
+        Duration::ZERO
+    } else {
+        keeper.took() / MOMENT
+    };
     let each = worked / u32::try_from(answered.max(1)).unwrap_or(u32::MAX);
     let few = |all: usize, took: Duration| {
-        each.saturating_mul(u32::try_from(all).unwrap_or(u32::MAX)) < took / 4 * 3
+        each.saturating_mul(u32::try_from(all).unwrap_or(u32::MAX)) < took
     };
     loop {
         let busy = keeper.is_busy();
@@ -239,14 +251,14 @@ fn gather<T, R, F: Send + 'static, M: Send + 'static>(
         }
         let next = if busy {
             queue.next_while(|| keeper.is_busy(), wait)
-        } else if several && began.elapsed() > SHARE {
+        } else if several && since(free) > keeper.took().max(SHARE) {
             None
         } else {
             queue.try_next().or_else(|| {
                 let few = few(answered + ready.len(), keeper.took());
-                let (more, from) = (again < answered && few, Instant::now());
+                let (more, from) = (again < answered && few, now());
                 let next = more.then(|| queue.next_within(patience)).flatten();
-                patience = patience.saturating_sub(from.elapsed());
+                patience = patience.saturating_sub(since(from));
                 next
             })
         };
@@ -257,7 +269,7 @@ fn gather<T, R, F: Send + 'static, M: Send + 'static>(
                 ready.push(work(job));
             }
             // The disk has just come free, and there may be more.
-            None if busy => (again, patience) = (0, keeper.took() / MOMENT),
+            None if busy => (again, patience, free) = (0, keeper.took() / MOMENT, now()),
             None => return ready,
         }
     }
@@ -379,16 +391,16 @@ mod tests {
             let jobs = Arc::clone(&queue);
             let books = thread::spawn(move || {
                 let mut wait = Wait::new(&watchers);
-                let mut done = 0;
+                let (mut done, mut last) = (0, 0);
                 loop {
-                    let ready = gather(&jobs, &mut keeper, &mut wait, (0, Duration::ZERO), |job| {
-                        job
-                    });
+                    let answered = (last, Duration::ZERO);
+                    let ready = gather(&jobs, &mut keeper, &mut wait, answered, |job| job);
                     if ready.is_empty() {
                         break;
                     }
                     assert!(ready.len() <= BATCH);
-                    done += ready.len();
+                    last = ready.len();
+                    done += last;
                     keeper.hand_over(ready);
                     // Now and then the books need to know how far it is.
                     if done % 3 == 0 {

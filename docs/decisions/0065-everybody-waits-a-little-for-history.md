@@ -42,7 +42,9 @@ nine rounds, medians.
 | Transfers a second | 995,000 | 959,000 |
 
 The slowest batch and the slowest in a thousand were shorter in nine rounds of
-nine. In batches of a hundred there was no difference beyond the noise.
+nine. In batches of a hundred (1.5 million transfers, eight rounds) there was no
+difference beyond the noise: the slowest took 7.4 and 7.1 ms, and the speed was
+901,000 and 916,000. The rows: [`bench/threads.jsonl`](../bench/threads.jsonl).
 
 ## What it costs
 

@@ -26,7 +26,8 @@ medians of six rounds in turn:
 | 4 | 210 | 230 |
 | 2, with a ledger that does nothing | 171 | 191 |
 
-A third thread made it 1.26 and 1.16 times as fast, and a fourth added nothing.
+Compared round by round, a third thread made it 1.26 and 1.16 times as fast
+(medians of the six ratios), and a fourth added nothing.
 Even a ledger that costs nothing would win only 1.3 to 1.5 times, because then
 the thread that matches is what everybody waits for.
 

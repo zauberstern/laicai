@@ -12,8 +12,13 @@ running them and hoping that the operating system would try the bad order.
 **In their unit tests these threads run under Shuttle.** `threads.rs` is the
 standard library in the program, and in tests [Shuttle](https://github.com/awslabs/shuttle)'s
 copy of it: one thread runs at a time, and at every lock, message and wait a
-seed says who is next. A test runs in several hundred such orders. One that
-fails prints what replays it.
+seed says who is next. A test runs in 300 to 3,000 such orders, and one that
+fails prints what replays it. Tests that start a whole server are slow: one runs
+in twenty orders, and two in a single one.
+
+**The time is drawn too.** In the tests of the server a clock goes on by up to half
+a millisecond each time somebody looks at it. With the real clock, a busy
+machine made one of these tests fail that had nothing wrong with it.
 
 **The orders are drawn by weight.** A plain random walk seldom lets one thread
 run far while another stands still. Zhao and others (*Selectively Uniform
@@ -35,8 +40,9 @@ for each.
 
 - It runs every atomic as if it were the strictest kind. A `Relaxed` that
   should be more is not found.
-- A wait with a time limit never runs out. What happens at the limit is tested
-  with the real clock, as before.
+- Shuttle never lets a wait with a time limit run out. In tests such a wait looks
+  at the drawn clock each time it is its turn, so whether a wake-up reaches it is
+  not tested.
 - It is a sample, and no proof.
 
 ## What it costs

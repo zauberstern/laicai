@@ -475,7 +475,9 @@ mod tests {
     use laicai_sim::fixture::{self, ADLER};
     use laicai_wire::{Keys, Standing};
 
-    use laicai_book::{Command, journal::Mark};
+    use laicai_book::store::{Sizes, disk::MemDisk};
+    use laicai_book::{Command, Journal, MemStorage, journal::Mark};
+    use laicai_wire::restart::{History, restart};
     use serde_json::json;
 
     use super::books::Keeps;
@@ -672,7 +674,7 @@ mod tests {
     fn answers_are_worked_out_during_a_sync_and_none_leaves_before_its_own() {
         let issuer = Issuer::from_seed(&DEMO_ISSUER);
         let token = issuer.issue(&Grant::new("copilot", ADLER, &[Tool::Nav], u64::MAX, 1));
-        in_many_orders(100, move || {
+        in_many_orders(400, move || {
             let keys = Keys {
                 notary: DEMO_NOTARY,
                 pseudonyms: DEMO_PSEUDONYMS,
@@ -726,6 +728,81 @@ mod tests {
             }
             jobs.close();
             books.join().unwrap();
+        });
+    }
+
+    /// A journal in memory, and no log.
+    struct Journaled(Journal<MemStorage>);
+
+    impl Keeps for Journaled {
+        fn keep(&mut self, _: &[u8], commands: &[Command]) -> std::io::Result<Option<Mark>> {
+            self.0.append_all(commands).unwrap();
+            Ok(Some(self.0.mark()))
+        }
+    }
+
+    #[test]
+    fn a_server_over_http_moves_its_history_to_the_disk() {
+        let issuer = Issuer::from_seed(&DEMO_ISSUER);
+        let token = issuer.issue(&Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, 1));
+        in_many_orders(20, move || {
+            let keys = Keys {
+                notary: DEMO_NOTARY,
+                pseudonyms: DEMO_PSEUDONYMS,
+            };
+            let (world, setup) = fixture::office();
+            let mut hub = Hub::new(world, Policy::shipped(), &keys, issuer.public());
+            let who = Arc::new(hub.admit(&token).unwrap());
+            let pages = MemDisk::default();
+            let history = History {
+                disk: Arc::new(pages.clone()),
+                sizes: Sizes {
+                    stretch: 2,
+                    fanout: 2,
+                    cache: 8,
+                    threads: false,
+                },
+            };
+            let journal = Some(MemStorage::default());
+            let resumed = restart(hub.gateway(), &setup, None, journal, Some(history), false);
+            let disk = Journaled(resumed.unwrap().journal.unwrap());
+            let checkpoint = move || pages.files().files.get("checkpoint").cloned();
+            let begun = checkpoint();
+
+            let jobs = Arc::new(Queue::default());
+            let (queue, seen) = (Arc::clone(&jobs), Arc::new(Seen::default()));
+            let watchers = Arc::new(Watchers::new(1));
+            let keeper = keeper(disk, &jobs, &watchers, &seen).unwrap();
+            let (asked, _answering) = mpsc::channel();
+            let books = drawn::spawn(move || {
+                stacker::grow(4 << 20, || {
+                    books(hub, Door(asked), &queue, keeper, &watchers, &seen);
+                });
+            });
+            let mut before = begun.clone();
+            for id in 7..27 {
+                let fee = json!({ "kind": "fee", "currency": "EUR", "amount": "1.00",
+                                  "effective": "2026-06-02" });
+                let message = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",
+                    "params": { "name": "propose_booking", "arguments":
+                        { "id": id, "reading": fee, "second_reading": fee } } });
+                let (reply, answer) = mpsc::channel();
+                let from = Asked {
+                    who: Arc::clone(&who),
+                    message,
+                    at: Instant::now(),
+                };
+                jobs.push(who.holder(), Job::Call { from, reply });
+                let answer = answer.recv().unwrap().unwrap().unwrap().into_value();
+                assert!(answer.to_string().contains("reserved"), "{answer}");
+                if id == 16 {
+                    before = checkpoint();
+                    assert_ne!(before, begun);
+                }
+            }
+            jobs.close();
+            books.join().unwrap();
+            assert_ne!(checkpoint(), before);
         });
     }
 }

@@ -12,6 +12,7 @@ use laicai_wire::wait::Wait;
 use crate::threads::sync::atomic::{AtomicUsize, Ordering};
 use crate::threads::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use crate::threads::thread::{self, Thread};
+use crate::threads::{now, wait_within};
 
 /// The lines, one for each that anybody stands in.
 #[derive(Debug)]
@@ -123,16 +124,15 @@ impl<T> Queue<T> {
 
     /// The next one and whose it is, if one comes within `patience`.
     pub(crate) fn next_within(&self, patience: Duration) -> Option<(Digest, T)> {
-        let until = Instant::now() + patience;
+        let until = now() + patience;
         let mut lines = self.lock();
         loop {
             let next = self.take(&mut lines);
-            let left = until.saturating_duration_since(Instant::now());
+            let left = until.saturating_duration_since(now());
             if next.is_some() || left.is_zero() {
                 return next;
             }
-            let woken = self.more.wait_timeout(lines, left);
-            lines = woken.unwrap_or_else(PoisonError::into_inner).0;
+            lines = wait_within(&self.lines, &self.more, lines, left);
         }
     }
 

@@ -444,7 +444,7 @@ checkpoint's, so a damaged one is an error and never an answer. What a
 restart reads to have the accounts is in proportion to the accounts, and
 not to how often they changed.
 
-<details><summary>12 tests</summary>
+<details><summary>13 tests</summary>
 
 `book`: `it_answers_as_the_book_in_memory_does`,
 `every_batch_waits_for_its_share_of_a_run`,
@@ -456,7 +456,8 @@ not to how often they changed.
 `plain_rows_come_back`, `threaded_rows_come_back`,
 `no_bytes_are_too_strange_to_look_at`,
 `history_being_cleared_when_the_machine_dies_still_opens` · `laicai`:
-`a_running_server_moves_its_history_to_the_disk` · `sim`
+`a_running_server_moves_its_history_to_the_disk`,
+`a_server_over_http_moves_its_history_to_the_disk` · `sim`
 
 </details>
 

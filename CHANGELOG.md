@@ -12,13 +12,15 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   other projects, and [five races we lose](CONTRIBUTING.md#races-laicai-loses)
   for anyone who likes a challenge.
 - **The server answers while the disk syncs.** Under load a typical answer comes
-  up to a quarter sooner. Nobody hears anything before it is on the disk, as
-  before. At light load an answer can take up to 10% longer.
+  about a fifth sooner, and several agents mostly get 17 to 37% more answers.
+  Nobody hears anything before it is on the disk, as before. At light load a
+  typical answer takes up to 9% longer, and sixteen agents on a very slow disk get
+  10% fewer.
 - **Shorter pauses with history on disk.** Every batch waits a little for the
   thread that writes history, where one used to wait for all of it. The slowest
   of 1,225 batches went from 38 to 27 ms, for 3 to 4% less speed.
-- **Threads are tested in orders drawn from a seed,** hundreds for each test, so a
-  race that fails once fails again.
+- **Threads are tested in orders drawn from a seed,** most tests in hundreds of
+  them, so a race that fails once fails again.
 - **A mistake on the site, fixed.** It said that the simulator checks every
   promise. It checks fifty of the 177.
 
