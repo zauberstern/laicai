@@ -6,6 +6,14 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **A warmer welcome.** The README and the site now say early what laicai is good
+  for, whoever you are. There is [an afternoon plan](docs/EVALUATING.md) for
+  companies making up their minds, [an honest comparison](docs/COMPARED.md) with
+  other projects, and [five races we lose](CONTRIBUTING.md#races-laicai-loses)
+  for anyone who likes a challenge.
+- **A mistake on the site, fixed.** It said that the simulator checks every
+  promise. It checks fifty of the 177.
+
 ## 0.3.0, 2026-12-31
 
 A waits for B to pay. B waits for C. C waits for A. Everybody is good for the
