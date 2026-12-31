@@ -109,6 +109,14 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
             .if_fails(&books.book, party, &asks.cash)
             .map_err(failed)?)?;
     }
+    if asks.cash_helps {
+        for line in netting
+            .cash_helps(&books.book, &asks.cash, asks.lend)
+            .map_err(failed)?
+        {
+            say(line)?;
+        }
+    }
     if asks.show {
         say(netting.show(&books.book).map_err(failed)?)?;
     }
@@ -128,6 +136,8 @@ struct Asks<'a> {
     decide: Option<(usize, Ruling)>,
     settle: bool,
     if_fails: Option<u32>,
+    cash_helps: bool,
+    lend: Option<u64>,
     show: bool,
 }
 
@@ -182,6 +192,11 @@ impl<'a> Asks<'a> {
             decide,
             settle: given("--settle"),
             if_fails,
+            cash_helps: given("--cash-helps"),
+            lend: args
+                .flag("--lend")
+                .map(|sum| amount("--lend", sum, members))
+                .transpose()?,
             show: given("--show"),
         })
     }
@@ -384,14 +399,21 @@ fn cash(list: &str, members: &Members) -> Read<BTreeMap<u32, u64>> {
             .split_once('=')
             .ok_or_else(|| format!("--cash wants <party>=<amount>, got `{offer}`"))?;
         let who = party(who, members)?;
-        let mut amount = Fields::of("--cash", json!({ "amount": amount.trim() }))?;
-        let amount = amount.money("amount", members.currency())?;
-        let amount = u64::try_from(amount).map_err(|_| "--cash: too much")?;
-        if cash.insert(who, amount).is_some() {
+        if cash
+            .insert(who, self::amount("--cash", amount, members)?)
+            .is_some()
+        {
             return Err(format!("--cash names party {who} twice"));
         }
     }
     Ok(cash)
+}
+
+/// A sum of the circle's money behind a flag.
+fn amount(flag: &str, said: &str, members: &Members) -> Read<u64> {
+    let mut sum = Fields::of(flag, json!({ "amount": said.trim() }))?;
+    let sum = sum.money("amount", members.currency())?;
+    u64::try_from(sum).map_err(|_| format!("{flag}: too much"))
 }
 
 /// Reads a file of debts, one JSON object to a line.

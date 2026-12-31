@@ -57,7 +57,13 @@ Three more questions can be asked of the same file:
   paid nothing, and what is lost altogether. Everybody is taken
   to have just enough to pay as long as all others pay, and `--cash` on top.
 
-The last two move nothing.
+- `--cash-helps` says whose first cent would cancel how many debts, and
+  `--cash-helps --cash 1=100.00,3=500.00` what each of those would add. Somebody
+  with money to lend asks `--cash-helps --lend 2000.00`: the answer names whom to
+  lend how much, so that no other way to lend it out cancels more. In the
+  example 2,000.00 go to two of the five and cancel 3,050.50.
+
+The last three move nothing.
 
 A party that fails is closed out with `--close-out 3`, in place of
 `--propose`. That sets off only what party 3 and each other owe each other;

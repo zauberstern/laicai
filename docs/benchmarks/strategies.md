@@ -460,8 +460,8 @@ pictures, 3.5 million books, and 660 things the venue itself says of its bets.
 | With 0.2% on every order | | 181 | 2,484 | | | $914 |
 
 **There is hardly anything in it.** A thousand dollars in two months, over half of it in
-two moments, and most of the rest is cents. Two hundred of the 564 were gone within
-the minute. The paper that made us look
+two moments, and most of the rest is cents. Of the 564, 185 are in one picture
+and gone from the next. The paper that made us look
 ([Combinatorial Arbitrage in Prediction Markets](../design/0002-sources.md#markets-and-payments))
 found far more on Polymarket™, between bets whose link a language model had
 guessed. We ask only for links the venue puts in words, because on a guess the

@@ -179,6 +179,20 @@ do, the answer says that more may. It moves nothing in the book.
 
 </details>
 
+**C12. No other way to lend a sum to a circle cancels more, and the first cent
+goes exactly as far as it is said to.** What is lent is all used. Asking moves
+nothing and writes nothing.
+
+<details><summary>5 tests</summary>
+
+`gate`: `the_first_cent_goes_as_far_as_it_is_said_to`,
+`a_cent_cancels_every_debt_it_passes`,
+`no_other_way_to_lend_a_sum_cancels_more` ·
+`laicai`: `it_says_whose_cash_would_cancel_how_much_and_books_nothing`,
+`a_sum_is_lent_where_it_cancels_the_most`
+
+</details>
+
 ## A payment house
 
 `laicai pay` keeps money for its parties and moves it between them. The

@@ -168,6 +168,37 @@ lost more. No country is a party that fails, and nobody's cash is in the record.
 ([`scripts/race/circle_after.py`](../../scripts/race/circle_after.py),
 [results](../bench/circle-after.jsonl))
 
+## A little cash from outside
+
+A cent that Anna pays Ben, who pays Clara with it, is one cent and cancels two
+debts. So a lender can do more for a town than the sum they lend, if they
+lend it to the right people. [Research on a real clearing
+club](../design/0002-sources.md) found that outside cash was about a tenth of the
+credit and more than a quarter of what was cancelled. `laicai net --cash-helps --lend` says
+whom to lend to.
+
+The same sum twice, on the twenty Ethereum days and the banks' debts: spread
+over everybody who owes more than they are owed, in proportion to the
+difference, and lent where `laicai` says. What one dollar of it cancels, on top of
+what loops cancel without any; the middle day, with the lowest and highest:
+
+| Cash, of everything owed | Spread evenly | Lent where it does the most |
+|---|---:|---:|
+| 0.01% | 10.5 (7.4 to 13.2) | **18.0** (15.8 to 22.4) |
+| 0.1% | 8.0 (6.1 to 9.9) | **13.3** (11.9 to 18.5) |
+| 1% | 5.4 (4.8 to 7.1) | **8.5** (6.6 to 10.8) |
+| 0.1%, the banks of 211 countries | 3.7 | **4.8** |
+
+No other way to lend the sum cancels more: small cases are tried in every way
+there is, and the answer is a clearing itself, with the lender as one more
+party. On the days it took one to four seconds beside other work.
+
+These payments were never debts, so nobody would have been let off anything,
+and nothing here says whether the lender gets their money back. Whoever is owed the last
+debt in a line ends up with the cash.
+([`run.py lent`](../../scripts/race-netting/run.py),
+[results](../bench/net-lent.json))
+
 ## A payment day
 
 How much less money does a house take if payments can wait for each other,

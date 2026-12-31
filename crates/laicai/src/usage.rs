@@ -13,6 +13,7 @@ pub(crate) const USAGE: &str = include_str!("usage.txt");
 const APART: &[(&str, &str, &str)] = &[
     ("gym serve", "--step-ms", "--step-acts"),
     ("net", "--cash", "--oldest-first"),
+    ("net", "--cash", "--lend"),
     ("net", "--close-out", "--propose"),
     ("pay", "--plan", "--figures"),
     ("pay", "--plan", "--journal"),
@@ -43,8 +44,13 @@ const NEEDS: &[(&str, &str, &[&str])] = &[
     ("gym serve", "--impact-fades", &["--impact"]),
     ("leans", "--archive", &["--notary"]),
     ("leans", "--notary", &["--archive"]),
-    ("net", "--cash", &["--propose", "--if-fails"]),
+    (
+        "net",
+        "--cash",
+        &["--propose", "--if-fails", "--cash-helps"],
+    ),
     ("net", "--date", &["--approve"]),
+    ("net", "--lend", &["--cash-helps"]),
     ("net", "--oldest-first", &["--propose"]),
     ("net", "--party", &["--look"]),
     (

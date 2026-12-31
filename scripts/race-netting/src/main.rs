@@ -1,7 +1,7 @@
 //! laicai's side of the netting race: reads a graph, then clears it once
 //! for every line on standard input and says how long that took.
 //!
-//!     race-netting <graph> [--trimmed <out> | --worth | --chains]
+//!     race-netting <graph> [--trimmed <out> | --worth | --chains | --lent]
 //!
 //! A graph is `nodes`, `arcs` (u32), then debtor, creditor (u32) and amount
 //! (u64) for each arc, little-endian. `--trimmed` writes the part of it that
@@ -11,13 +11,14 @@
 //! they are owed brings a tenth of the difference in cash. `--chains` says
 //! how many chains of a book's transfers a clearing is split into, how many
 //! transfers those are together, the longest loop in it, and how long the
-//! splitting took.
+//! splitting took. `--lent` lends the same cash evenly and where it cancels the
+//! most.
 
 use std::io::{BufRead, Write};
 use std::time::Instant;
 
 use laicai_gate::netting::circle::MAX_CHAIN;
-use laicai_gate::netting::{Debt, Purse, clear, split, verify};
+use laicai_gate::netting::{Debt, Purse, clear, lend, reach, split, verify};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -39,6 +40,9 @@ fn main() {
     }
     if args.get(2).is_some_and(|a| a == "--worth") {
         return worth(nodes, &debts);
+    }
+    if args.get(2).is_some_and(|a| a == "--lent") {
+        return lent(nodes, &debts);
     }
     if args.get(2).is_some_and(|a| a == "--chains") {
         return chains(nodes, &debts);
@@ -189,4 +193,40 @@ fn chains(nodes: u32, debts: &[Debt]) {
         "the parts are not the whole"
     );
     println!("{} {transfers} {longest} {}", parts.len(), took.as_nanos());
+}
+
+/// The same cash twice: brought by everybody who owes more than they are owed,
+/// each in the same proportion, and lent where it cancels the most.
+fn lent(nodes: u32, debts: &[Debt]) {
+    let mut net = vec![0i64; nodes as usize];
+    for d in debts {
+        net[d.from as usize] += i64::try_from(d.amount).unwrap();
+        net[d.to as usize] -= i64::try_from(d.amount).unwrap();
+    }
+    let gross: u64 = debts.iter().map(|d| d.amount).sum();
+    let short: u64 = net.iter().filter(|n| **n > 0).map(|n| n.unsigned_abs()).sum();
+    let without = clear(nodes, debts, &[]).expect("cleared");
+    let most = verify(nodes, debts, &[], &without).expect("proven").cleared;
+    let first = reach(nodes, debts, &without).expect("reached");
+    let with = |cash: &[u64]| {
+        let all = (0..).zip(cash).filter(|(_, cash)| **cash > 0);
+        let purses: Vec<Purse> = all.map(|(party, cash)| Purse { party, cash: *cash }).collect();
+        let clearing = clear(nodes, debts, &purses).expect("cleared");
+        let total = verify(nodes, debts, &purses, &clearing).expect("proven");
+        (total.cleared, total.cash, purses.len())
+    };
+    print!("{{\"gross\":{gross},\"net\":{short},\"without\":{most},\"furthest\":{},\"lent\":[", first.iter().max().unwrap_or(&0));
+    // In ten-thousandths of everything owed.
+    for (n, share) in [1, 10, 100].into_iter().enumerate() {
+        let sum = gross / 10_000 * share;
+        let part = |net: &i64| u128::from(net.max(&0).unsigned_abs()) * u128::from(sum) / u128::from(short);
+        let evenly: Vec<u64> = net.iter().map(|net| part(net).try_into().unwrap()).collect();
+        let start = Instant::now();
+        let best = lend(nodes, debts, sum).expect("lent");
+        let took = start.elapsed();
+        let ((even, _, _), (best, used, to)) = (with(&evenly), with(&best));
+        let comma = if n > 0 { "," } else { "" };
+        print!("{comma}{{\"share\":{share},\"cash\":{sum},\"evenly\":{even},\"best\":{best},\"used\":{used},\"to\":{to},\"nanos\":{}}}", took.as_nanos());
+    }
+    println!("]}}");
 }
