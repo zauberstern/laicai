@@ -434,3 +434,24 @@ A party that brings what it lacks *less what is waiting to be paid to it*
 does not. So the fixed wait has a second form, *net*, and may choose between them,
 which makes it harder to beat, and at the end of the day everybody brings the net.
 The learned rule may learn how much of what is to come in it counts on. The learner starts as the net rule without a wait.
+
+**31 December, 10:34 (Berlin). Way 6 is a miss.** Replayed 10,000 times,
+halving sends on a patch within 1% of the best at least as often as racing
+all alike (99.8 against 98.4% of the time in the first round, always in the other two),
+with a quarter less racing. But most of a look goes into building a
+patch and comparing its answers, and a long race is as long as before, so with 15 seconds for the
+one, 25 for a race of 40 groups and 5 minutes for the long race, 88% of the machine time is left, and the mark was 75%. `faster.py` stays as
+it is. (`looks.py`, on `docs/bench/faster-looks.jsonl`.)
+
+**31 December, 10:35 (Berlin). Twenty-two more days, before any of them is
+fetched.** The lead of round four was there on all twelve gate days and not on
+the eight judged ones. Which of the two is the rule? The record has 22 days
+nobody here has played: 17 to 23, 26 to 30 October, 2 to 6 November, 11 and 14 to 17
+December. All of them are cut and played once, with the five agents of round four, the five of the
+long round one, and TWAP, at the same moments. Markets where TWAP pays the
+whole $500 have no book and count for nobody; so that a day still says something, one with fewer than 20 markets left is
+left out. **The question is one:** does round four beat TWAP, mean over days, 95% interval from
+resampling days and agents, p from turning days round. The second, round
+four against the long round one, is told beside it. Whatever comes out, the
+figure for "does it beat the schedule" in the documents is that of these 22 and
+the 8 judged days together, and the judged days alone are given too.
