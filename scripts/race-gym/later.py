@@ -2,7 +2,7 @@
 """Days that no agent for the execution task has played: 17 October to 28 December 2026.
 
     later.py DIRECTORY DAY...
-    later.py DIRECTORY gate | judged      the days of PROTOCOL.md
+    later.py DIRECTORY gate | judged | settling   the days of PROTOCOL.md
 
 The benchmark's own source has no days left that are fresh. These come from
 the record that `scripts/lag` uses, where every market lasts five minutes
@@ -23,6 +23,9 @@ FIRST, LAST = 3_000, 31_001
 GATE = ["2026-10-24", "2026-10-25", "2026-10-31", "2026-11-01", "2026-11-07", "2026-11-08",
         "2026-12-10", "2026-12-12", "2026-12-13", "2026-12-18", "2026-12-19", "2026-12-20"]
 JUDGED = [f"2026-12-{day}" for day in range(21, 29)]
+# The days that were left, played once to settle what the two above disagree on.
+SETTLING = [f"2026-10-{day}" for day in (*range(17, 24), *range(26, 31))] + [f"2026-11-0{day}" for day in range(2, 7)]
+SETTLING += [f"2026-12-{day}" for day in (11, 14, 15, 16, 17)]
 # When games start on these days, in milliseconds after a market opens.
 AFTER = (30_000, 150_000)
 
@@ -54,4 +57,4 @@ def main(directory, days):
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         sys.exit(__doc__)
-    main(sys.argv[1], {"gate": GATE, "judged": JUDGED}.get(sys.argv[2], sys.argv[2:]))
+    main(sys.argv[1], {"gate": GATE, "judged": JUDGED, "settling": SETTLING}.get(sys.argv[2], sys.argv[2:]))

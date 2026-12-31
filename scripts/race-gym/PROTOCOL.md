@@ -455,3 +455,7 @@ resampling days and agents, p from turning days round. The second, round
 four against the long round one, is told beside it. Whatever comes out, the
 figure for "does it beat the schedule" in the documents is that of these 22 and
 the 8 judged days together, and the judged days alone are given too.
+
+**31 December, 10:58 (Berlin). Way 10's limits, changed before any agent is trained for its figures.** With
+limits of 16 to 30% an agent that picks at random behind the guard still
+invests 83% of the money, so the guard would have been no hurdle and nothing would have been measured. The limits are 13 to 18% now, eight turns, and the marks stay as they were.
