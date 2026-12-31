@@ -33,12 +33,16 @@ or denied by the policy.
 </details>
 
 **P3. Untrusted text never posts unreviewed,** and a proposal it shaped
-is never routine.\*
+is never routine. Its reviewer is told whose text it was, the memo, the
+document or the server, by a name that a restart does not change, and the
+signed log has the same names beside the decision.\*
 
-<details><summary>2 tests</summary>
+<details><summary>4 tests</summary>
 
-`flow`: `untrusted_inputs_need_a_reviewer_before_posting` · `gate`:
-`untrusted_bookings_need_the_reviewer_to_say_so`
+`flow`: `untrusted_inputs_need_a_reviewer_before_posting`,
+`a_policy_can_name_the_vendor_that_shaped_a_proposal` · `gate`:
+`untrusted_bookings_need_the_reviewer_to_say_so` · `sim`:
+`whose_words_shaped_a_proposal_is_said_so_that_a_restart_does_not_change_it`
 
 </details>
 
@@ -399,12 +403,15 @@ key, and does not start in the presence of the seed that signs them.
 **I2d. A deployment's own policy cannot lower the floor.** Whatever a
 policy file permits, agents never post or open a memo, nobody approves
 their own proposal, untrusted text never posts unread, and nobody reaches
-a client who is not theirs.
+a client who is not theirs. `laicai check-policy <file> --prove` proves that
+of a file for every name there could be, and fails if it is not so.
 
-<details><summary>2 tests</summary>
+<details><summary>4 tests</summary>
 
-`flow`: `a_deployments_own_policy_cannot_lower_the_floor` · `laicai`:
-`an_office_serves_by_its_own_rules`
+`flow`: `a_deployments_own_policy_cannot_lower_the_floor`,
+`without_its_rule_in_the_floor_no_promise_holds` · `laicai`:
+`an_office_serves_by_its_own_rules`,
+`nothing_is_called_proved_without_the_solver`
 
 </details>
 

@@ -132,7 +132,21 @@ reaches a client who is not theirs:
 ```sh
 laicai policy > rules.cedar           # the shipped rules, to start from
 laicai check-policy rules.cedar       # who may do what under them
+laicai check-policy rules.cedar --prove  # the same, for every name there could be
 laicai serve --listen 127.0.0.1:7878 --policy rules.cedar …
+```
+
+`--prove` needs the solver [cvc5](https://github.com/cvc5/cvc5/releases) on
+the path, or where the variable `CVC5` says. It fails if a promise does not
+hold or a rule ends in an error for some request, and names the request.
+
+A policy can also refuse to post what one server behind `--servers` had a
+part in:
+
+```cedar
+@id("nothing posts on what prices said")
+forbid (principal, action == Laicai::Action::"post_booking", resource)
+when { context.servers.contains("prices") };
 ```
 
 ## The review queue

@@ -19,6 +19,7 @@ usage:
   laicai serve ... --replicas <address:port[@group],...> [--group <name>] [--agree majority|group|all]
                [--agree-within <seconds>]   answer only once enough machines hold the record
   laicai sim [--seeds <n> | --seed <n>] [--ticks <n>]
+  laicai sim --tape <file>...        runs whose every choice is written down, as scripts/fuzz.sh writes them
   laicai attacks
   laicai load --target <address:port> --token <capability> [--connections <n>] [--seconds <n>] [--tool <name>]
                [--per-second <n>]

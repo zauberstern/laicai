@@ -22,7 +22,9 @@ architecture and its reasons: `docs/design/0001-architecture.md`.
 - `make fuzz` after touching anything that reads bytes from outside; a new
   reader goes into `crates/laicai-sim/tests/strangers/readers.rs`
 - `scripts/prove.sh <crate>` after touching code with a `proofs.rs` beside
-  it (core, book, seal); it needs Kani and says how to get it
+  it (core, book, seal, gate, market) or a policy (flow); it needs Kani or
+  cvc5 and says how to get them. A new proof says with `kani::cover!` what it
+  reaches
 - `cargo run -p laicai -- demo` to see the whole thing work
 
 ## Done means

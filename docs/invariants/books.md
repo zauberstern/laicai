@@ -62,15 +62,19 @@ sides alike and leaves both accounts within their constraints, and an
 open reservation can always be released. Rounding goes the way its name
 says for every quotient and remainder. Checked by Kani on the code that
 runs. A split between two or three parts gives each leftover unit to the
-largest remainder. What is assumed and what is left out is in
-[decision 0018](../decisions/0018-proofs-are-about-the-code-that-runs.md).
+largest remainder. The gate's arithmetic is proven too: a dividend's legs
+are its gross, a sale accounts for every cent, and what the gate finds free
+the book can reserve. What is assumed and what is left out is in decisions
+[0018](../decisions/0018-proofs-are-about-the-code-that-runs.md) and
+[0063](../decisions/0063-what-a-stranger-can-check.md).
 
-<details><summary>5 tests</summary>
+<details><summary>8 tests</summary>
 
 `scripts/prove.sh`: `a_movement_creates_nothing_and_overdraws_nobody`,
 `settling_moves_what_was_settled_and_frees_the_rest`,
 `a_reservation_can_always_be_released`, `rounding_goes_where_it_says`,
-`leftovers_between_three_all_go_out`
+`leftovers_between_three_all_go_out`, `a_dividends_legs_are_its_gross`,
+`a_sale_accounts_for_every_cent`, `what_the_gate_finds_free_the_book_reserves`
 
 </details>
 

@@ -116,12 +116,16 @@ fn names(list: &Value) -> impl Iterator<Item = (u32, u64)> {
 
 impl Payday {
     pub(crate) fn new(seed: u64) -> Payday {
+        Payday::with(seed, Rng::new(seed ^ 0x7061_7964_6179))
+    }
+
+    pub(crate) fn with(seed: u64, rng: Rng) -> Payday {
         // One seed in four has a house where nobody signs.
         let signed = !seed.is_multiple_of(4);
         let salt = |salt: u8| signed.then_some(salt);
         let house = charter(7, "2026-12-23", 1, salt(1));
         Payday {
-            rng: Rng::new(seed ^ 0x7061_7964_6179),
+            rng,
             // The house's own key is the same, so that it is the parties'
             // signatures that tell them apart.
             impostors: charter(7, "2026-12-23", 1, salt(2)),

@@ -423,6 +423,9 @@ impl Sim {
         let Some(id) = data["reservation"].as_u64() else {
             return;
         };
+        if untrusted {
+            self.influence_is_named(id);
+        }
         let ben = Actor::Human {
             id: "ben".into(),
             cells: vec![ADLER],
@@ -455,6 +458,22 @@ impl Sim {
                 let _ = self.gateway.decide(id, &ben, true, false);
             }
             _ => {} // left to lapse
+        }
+    }
+
+    /// Whoever decides on `id` is told which memo or document is behind it.
+    fn influence_is_named(&mut self, id: u64) {
+        let waiting = self.gateway.waiting(ADLER);
+        let brief = waiting.iter().find(|w| w["reservation"] == id);
+        let by = brief.and_then(|b| b["shaped_by"].as_array());
+        let named = by.is_some_and(|by| {
+            by.iter().any(|name| {
+                let name = name.as_str().unwrap_or_default();
+                name.starts_with("memo of 2") || name.starts_with("document of 2")
+            })
+        });
+        if !named {
+            self.violation("a reviewer was not told whose words shaped a proposal");
         }
     }
 }

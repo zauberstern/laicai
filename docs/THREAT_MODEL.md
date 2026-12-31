@@ -46,11 +46,11 @@ deployments into seventeen kinds. Here is where each one meets laicai.
 | Tool shadowing | Fixed tools, and a hash pin of their definitions in every listing. For somebody else's server, behind `laicai proxy` or `serve --servers`, a tool is listed only if an operator pinned it, and in the second case under its server's name, so two vendors cannot claim one. |
 | Data exfiltration | One client per capability; pseudonymised counterparties; sealed memos; a final byte-level scan for any string registered as sensitive, which withholds the answer if one appears. |
 | Package name squatting (tool or server) | Partly ours: the pin lets a client notice tools that are not the ones it approved. Installing the right binary is yours. |
-| Indirect prompt injection | Untrusted text arrives as handles, never text. A proposal citing one is labelled untrusted, cannot be routine, and cannot post without a reviewer confirming they read it. |
+| Indirect prompt injection | Untrusted text arrives as handles, never text. A proposal citing one is labelled untrusted, cannot be routine, and cannot post without a reviewer confirming they read it. They are told whose text it was, by name. |
 | Tool poisoning | Tool descriptions are ours, compiled into the binary and pinned. Another server's descriptions reach the agent through `laicai proxy` only as an operator approved them. |
 | Rug pull | The pin changes if the tools change; a client that remembers the pin will see it. Behind the proxy, a definition that changes by a byte stops being listed or callable, and the change is logged. |
 | Vulnerable client | Out of scope; but even a compromised client holds only one short-lived, one-client capability. |
-| Configuration drift | The policy is a file in version control (`--policy`), read at start and checked against a schema; one that does not hold stops the server. What must never be allowed is forbidden in rules compiled in, which no file can lift. |
+| Configuration drift | The policy is a file in version control (`--policy`), read at start and checked against a schema; one that does not hold stops the server. What must never be allowed is forbidden in rules compiled in, which no file can lift. `check-policy --prove` shows that of a file with a solver. |
 | Sandbox escape | No code execution, no shell, no file access through any tool. |
 | Vulnerable server | Rust with `unsafe` forbidden, bounded lines, headers, bodies, connections and queue, no panics on malformed input (property-tested on bytes, on requests and on HTTP), small dependency tree. |
 

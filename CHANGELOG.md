@@ -6,6 +6,13 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- `laicai check-policy <file> --prove` proves with a solver that a policy keeps
+  what laicai promises, for every name there could be.
+- A reviewer is told whose words shaped a proposal: which memo, document or
+  server. The log says it too, and a policy can refuse a server by name.
+- The gate's arithmetic is proved, and so is that the ledger takes what the
+  two-thread market calls certain. A proof that reaches nothing now fails.
+
 ## 0.3.0, 2026-12-31
 
 A waits for B to pay. B waits for C. C waits for A. Everybody is good for the

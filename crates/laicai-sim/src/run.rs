@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use crate::camera::Camera;
 use crate::fixture::{self, ADLER, BRANDT};
 use crate::house::Payday;
-use crate::rng::Rng;
+use crate::rng::{Rng, Tape};
 
 mod asking;
 mod disk;
@@ -117,74 +117,15 @@ struct Sim {
     out: Outcome,
 }
 
+/// The most ticks a tape can last. A run gets slower as its log grows.
+const TAPED: u64 = 400;
+
 /// Runs `ticks` ticks of seed `seed`.
 pub fn run(seed: u64, ticks: u64) -> Outcome {
-    let (world, setup) = office();
-    let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, seed);
-    let mut gateway = Gateway::new(world, grant, Policy::shipped(), &KEYS);
-    let history = Camera::new(seed);
-    let journal = restart(
-        &mut gateway,
-        &setup,
-        Some(&[]),
-        Some(MemStorage::default()),
-        Some(History {
-            disk: Arc::new(history.clone()),
-            sizes: SIZES,
-        }),
-        false,
-    )
-    .ok()
-    .and_then(|up| up.journal)
-    .expect("an office opens on an empty disk");
-    let mut plain = Book::new();
-    for command in &setup {
-        plain.execute(command);
-    }
-    let opened = Flushed {
-        journal: journal.storage().bytes.len(),
-        log: gateway.archive().len(),
-        book: plain.digest(),
-    };
-    let mut sim = Sim {
-        rng: Rng::new(seed),
-        fixture: Arc::new(fixture::office().0),
-        gateway,
-        journal,
-        plain,
-        past: history.files(),
-        older: MemFiles::default(),
-        history,
-        flushed: opened.clone(),
-        pending: opened,
-        next_request: 1,
-        next_proposal: 1,
-        nav: None,
-        memo: None,
-        memos: BTreeSet::new(),
-        notice: None,
-        readable: BTreeSet::new(),
-        funds: BTreeMap::new(),
-        neighbour: Session::new(Grant::new("steward", BRANDT, &Tool::ALL, u64::MAX, seed)),
-        given: Vec::new(),
-        tick: 0,
-        out: Outcome {
-            seed,
-            ..Outcome::default()
-        },
-    };
+    let mut sim = Sim::open(seed, None);
     let mut payday = Payday::new(seed);
     for tick in 0..ticks {
-        sim.tick = tick;
-        sim.gateway.set_time(tick);
-        sim.step();
-        sim.journal_commands();
-        sim.check();
-        // Not at every step, so that changes also pile up between two
-        // looks and are taken together.
-        if tick % 3 == 2 {
-            sim.kept_is_afresh();
-        }
+        sim.tick(tick);
         for wrong in payday.tick(tick) {
             sim.violation(wrong);
         }
@@ -192,6 +133,112 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
     (sim.out.settled, sim.out.forged, sim.out.crashes) = payday.counts;
     sim.look_back();
     sim.out
+}
+
+/// Runs until every choice on `tape` is made. Whoever writes the tape decides
+/// what the agent does, what the disk does and when, in one line of bytes: a
+/// fuzzer that sees which code a run reached can change all of it together
+/// (after Tamias, SOSP 2026).
+///
+/// The first byte says whose run it is: the office's, or the payment house's,
+/// which have nothing to do with each other and take turns in [`run`].
+pub fn run_tape(tape: &[u8]) -> Outcome {
+    let (&which, choices) = tape.split_first().unwrap_or((&0, &[]));
+    let (seed, tape) = (u64::from(which), Tape::new(choices));
+    let ticks = (0..TAPED).take_while(|_| !tape.is_spent());
+    if which.is_multiple_of(4) {
+        let mut out = Outcome {
+            seed,
+            ..Outcome::default()
+        };
+        // One house in four has nobody who signs.
+        let mut payday = Payday::with(seed / 4, Rng::taped(seed, &tape));
+        for tick in ticks {
+            let wrong = payday.tick(tick);
+            out.violations
+                .extend(wrong.into_iter().map(|what| (tick, what)));
+        }
+        (out.settled, out.forged, out.crashes) = payday.counts;
+        return out;
+    }
+    let mut sim = Sim::open(seed, Some(&tape));
+    ticks.for_each(|tick| sim.tick(tick));
+    sim.look_back();
+    sim.out
+}
+
+impl Sim {
+    /// The office on its first day.
+    fn open(seed: u64, tape: Option<&Tape>) -> Sim {
+        let rng = || tape.map_or(Rng::new(seed), |tape| Rng::taped(seed, tape));
+        let (world, setup) = office();
+        let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, seed);
+        let mut gateway = Gateway::new(world, grant, Policy::shipped(), &KEYS);
+        let history = Camera::new(rng());
+        let journal = restart(
+            &mut gateway,
+            &setup,
+            Some(&[]),
+            Some(MemStorage::default()),
+            Some(History {
+                disk: Arc::new(history.clone()),
+                sizes: SIZES,
+            }),
+            false,
+        )
+        .ok()
+        .and_then(|up| up.journal)
+        .expect("an office opens on an empty disk");
+        let mut plain = Book::new();
+        for command in &setup {
+            plain.execute(command);
+        }
+        let opened = Flushed {
+            journal: journal.storage().bytes.len(),
+            log: gateway.archive().len(),
+            book: plain.digest(),
+        };
+        Sim {
+            rng: rng(),
+            fixture: Arc::new(fixture::office().0),
+            gateway,
+            journal,
+            plain,
+            past: history.files(),
+            older: MemFiles::default(),
+            history,
+            flushed: opened.clone(),
+            pending: opened,
+            next_request: 1,
+            next_proposal: 1,
+            nav: None,
+            memo: None,
+            memos: BTreeSet::new(),
+            notice: None,
+            readable: BTreeSet::new(),
+            funds: BTreeMap::new(),
+            neighbour: Session::new(Grant::new("steward", BRANDT, &Tool::ALL, u64::MAX, seed)),
+            given: Vec::new(),
+            tick: 0,
+            out: Outcome {
+                seed,
+                ..Outcome::default()
+            },
+        }
+    }
+
+    fn tick(&mut self, tick: u64) {
+        self.tick = tick;
+        self.gateway.set_time(tick);
+        self.step();
+        self.journal_commands();
+        self.check();
+        // Not at every step, so that changes also pile up between two
+        // looks and are taken together.
+        if tick % 3 == 2 {
+            self.kept_is_afresh();
+        }
+    }
 }
 
 /// The fictional office, and three small payments to the Adlers that

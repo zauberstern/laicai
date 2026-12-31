@@ -2,9 +2,9 @@
 //! an agent can write and any account the book can hold.
 //!
 //! That the right accounts and figures are handed to these rules is for
-//! `tests/gate.rs` and the simulator. So are the 128-bit division in a sale's
-//! share of the cost, which a solver does not finish, beyond the small
-//! numbers it is proved for here.
+//! `tests/gate.rs` and the simulator. So are the 128-bit divisions in a
+//! sale's share of the cost and in the units a split leaves, beyond the small
+//! numbers they are proved for here: a solver does not finish those.
 
 use laicai_book::{Account, AccountFlags, Ledger, moves};
 use laicai_core::{AccountId, CellId, Units};
@@ -114,6 +114,7 @@ fn a_part_takes_its_share_of_a_small_cost() {
     kani::cover!(2 * off == held, "exactly half");
 }
 
+/// For up to 4,294 units, in millionths.
 #[kani::proof]
 fn a_split_leaves_whole_units_and_less_than_one_more() {
     let units: i128 = i128::from(kani::any::<u32>());

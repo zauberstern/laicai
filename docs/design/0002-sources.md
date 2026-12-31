@@ -43,8 +43,18 @@ waiting for a reason.
   the lines nothing may cross; failing closed on any error.
   Policies are validated against a schema when loaded
   ([0003](../decisions/0003-policies-are-validated-against-a-schema.md)).
-- Left: automated policy analysis. No solver has checked, say, that "no
-  permit ever lets an agent post"; tests ask instead.
+
+**SymCert** (FMCAD 2026)
+- Took: Cedar's symbolic compiler with a solver behind it. `laicai
+  check-policy --prove` shows that a policy keeps the floor for every name
+  there could be, and each counterexample is asked of Cedar again
+  ([0063](../decisions/0063-what-a-stranger-can-check.md)).
+- Left: checking the solver's proof when it finds nothing. We trust cvc5 there.
+
+**Conflux** ([arXiv 2611.08768](https://arxiv.org/abs/2611.08768))
+- Took: a proposal carries the names of whoever influenced it, not one
+  mark ([0064](../decisions/0064-a-reviewer-hears-whose-words.md)).
+- Left: names that are dropped again when a task ends.
 
 **Let Me Speak Freely?** (Tam et al., EMNLP 2024) and **ExtractConf** (Kumar, 2026)
 - Took: constrain the proposal, not the reasoning; and treat disagreement
@@ -116,8 +126,18 @@ waiting for a reason.
   Merkle verifiers are proven with Kani, on the code that runs
   ([0018](../decisions/0018-proofs-are-about-the-code-that-runs.md)).
 - Left: Verus itself, whose proofs have no bound on size, and Jolt:
-  nothing runs in a zkVM. The gate's rules are total, side-effect-free
-  functions, which is the shape either would want, and have no proof.
+  nothing runs in a zkVM.
+
+**VeruSAGE** ([arXiv 2512.18436](https://arxiv.org/abs/2512.18436))
+- Took: the gate's arithmetic proven, and its list of how models cheat at
+  proofs. Every proof says what it means to reach, and one that does not
+  reach it fails ([0063](../decisions/0063-what-a-stranger-can-check.md)).
+- Left: its benchmark of proofs written by models, and Verus.
+
+**DeterV** (PLOS 2026)
+- Took: prove what each thread does alone, and let the order between them
+  follow. So the ledger is proven to take what the matcher calls certain.
+- Left: a proof of the channel between the two threads.
 
 ## Views and kernels
 

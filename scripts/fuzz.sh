@@ -2,7 +2,13 @@
 # Every reader of outside bytes under a fuzzer, for a minute or for as many
 # seconds as you say: scripts/fuzz.sh 3600
 #
-# It starts from the files in examples/ and the golden files, keeps what it
+# Or the simulator: scripts/fuzz.sh 3600 runs. Each input is then a tape with
+# every choice of one run on it, and the fuzzer keeps those that reach
+# something new. `laicai sim --tape <file>` plays one that broke a promise, and
+# `cargo +nightly fuzz tmin --fuzz-dir extensions/fuzz -s none runs <file>`
+# makes it shorter.
+#
+# With the readers it starts from the files in examples/ and the golden files, keeps what it
 # learns in extensions/fuzz/corpus, and says which input broke what. Put
 # that input in crates/laicai-sim/tests/strangers.rs before you fix it.
 set -euo pipefail
@@ -14,6 +20,17 @@ cargo fuzz --version >/dev/null 2>&1 || {
   echo "  rustup toolchain install nightly && cargo install cargo-fuzz" >&2
   exit 1
 }
+
+if [ "${2:-strangers}" = runs ]; then
+  corpus=extensions/fuzz/corpus/runs
+  mkdir -p "$corpus"
+  for ((n = 0; n < 64; n++)); do
+    head -c 250 /dev/urandom > "$corpus/seed-$n"
+  done
+  # Nothing here is unsafe, and without the sanitizer it is three times as fast.
+  exec cargo +nightly fuzz run --fuzz-dir extensions/fuzz -s none runs "$corpus" -- \
+    -max_total_time="$seconds" -max_len=1000 -len_control=0 -timeout=60 -print_final_stats=1
+fi
 
 corpus=extensions/fuzz/corpus/strangers
 mkdir -p "$corpus"
