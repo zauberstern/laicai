@@ -65,3 +65,24 @@ program, ours with [the parallelism thread's](https://github.com/zauberstern/lai
 | a log 10 to 20% larger for each answer | 13 to 16%, and 4% where answers are longer |
 | a trial for less than two `nav` | about one |
 | a history that hardly grows with the log | right for its size and for checking it. Writing it reads the whole log: 2.2 s for 115 MB |
+
+## What came of it: does it hold?
+
+On the program of `2d5d8ac`, which later commits do not change.
+
+| | What | It gave |
+|---|---|---|
+| 1 | every test, clippy, the documents, the site | 113 test programs pass. `no_reader_is_slowed_down_by_repetition` times itself: it fails beside other work and passes alone |
+| 2 | the simulator | 3,000 seeds from 500,000 and 1,000 from 0, no promise broken |
+| 3 | the crowd | 216 runs, 1,411 deaths of the server, 1.76 million calls: one book explains what everybody was told |
+| 4 | the proofs | 47 by Kani and 8 by cvc5, all hold, and each of Kani's reaches what it says. Beside the simulator: core 22 s, book 10 s, seal 247 s, flow 383 s, gate 191 s, market 221 s |
+| 5 | planted defects, the older lists | `make gates` at `c657e57`, `prove_gates.py` all 18, `crowd_gates.py` both: each defect is caught |
+| 6 | 32 new planted defects (`scripts/stranger_gates.py`) | 27 caught. The code was right in the other five places and no test said so; now one does for each |
+| 7 | fuzzing, 15 minutes each | 460,984 inputs to the readers and 213 steered runs of the simulator, nothing found |
+| 8 | attacks from outside | five, one more than planned. 0.3.0 gives way to each, this program to none |
+
+The test of the replicas failed in 20 of 96 runs on a busy machine: it stopped the first
+machine before the second had everything. The test was wrong, and is mended.
+
+One run of the simulator with the fuzzer takes about four seconds, so 15 minutes of that is
+little. The seeds are where the simulator gets its time.
