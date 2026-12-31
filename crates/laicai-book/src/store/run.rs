@@ -8,6 +8,7 @@
 use std::cmp::Reverse;
 use std::sync::Arc;
 
+use laicai_core::share::shared;
 use laicai_core::{AccountId, CellId, Digest, TransferId};
 
 use super::StoreError;
@@ -19,7 +20,6 @@ use crate::book::Posting;
 use crate::model::{Account, AccountFlags, Ledger, PendingState, Transfer, TransferFlags};
 use crate::packed::{Field, Layout, Per};
 use crate::stretch::{Segment, Settled, Spelled, narrow as row_number, wide};
-use crate::table::shared;
 
 /// Transfers by identifier.
 const TRANSFERS: Layout = Layout {

@@ -9,7 +9,7 @@
 
 use laicai_core::{Digest, Domain};
 
-use crate::shared;
+use crate::on_every_core;
 
 /// An append-only Merkle tree over pre-hashed leaves.
 #[derive(Clone, Debug, Default)]
@@ -83,7 +83,7 @@ impl Tree {
         let mut levels = Vec::new();
         let mut row = leaves;
         while !row.is_empty() {
-            let above = shared(row.as_chunks::<2>().0, |[left, right]| node(left, right));
+            let above = on_every_core(row.as_chunks::<2>().0, |[left, right]| node(left, right));
             levels.push(std::mem::replace(&mut row, above).into());
         }
         Tree { levels, from: 0 }

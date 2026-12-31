@@ -33,10 +33,10 @@
 
 use std::io;
 
+use laicai_core::share::{cores, shared};
 use laicai_core::{Digest, Domain};
 
 use crate::book::Command;
-use crate::table::{cores, shared};
 
 pub(crate) mod skim;
 

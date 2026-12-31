@@ -20,13 +20,13 @@ use std::io;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
+use laicai_core::share::cores;
 use laicai_core::{Digest, TransferId};
 
 use crate::book::{Book, Held};
 use crate::journal::Mark;
 use crate::model::{Account, Transfer};
 use crate::stretch::Settled;
-use crate::table::cores;
 use cache::Cache;
 use checkpoint::{Begin, Checkpoint};
 use disk::Disk;

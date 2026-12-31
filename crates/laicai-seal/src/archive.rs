@@ -17,12 +17,13 @@
 //! [`audit`] checks every head.
 
 use ed25519_dalek::VerifyingKey;
+use laicai_core::share::{cores, shared};
 use laicai_core::{Digest, Domain};
 
 use crate::fresh::Freshness;
 use crate::head::{SignedHead, TreeHead};
 use crate::log::leaf;
-use crate::shared;
+use crate::on_every_core;
 use crate::tree::Tree;
 
 // No tag is one flipped bit away from another. The two roots of a log with a
@@ -404,7 +405,9 @@ pub(crate) fn rebuild_vouched(
                 heads: checked as u64,
                 last: Some(head),
             },
-            tree: Tree::of(shared(entries, |(_, key, payload)| leaf(key, payload))),
+            tree: Tree::of(on_every_core(entries, |(_, key, payload)| {
+                leaf(key, payload)
+            })),
             fresh: Freshness::of(&keys),
             keys,
         };
@@ -499,22 +502,9 @@ fn signed(heads: &[(usize, SignedHead)], notary: &VerifyingKey) -> Result<(), Au
             .find(|(_, head)| !head.verify(notary))
             .map(|(offset, _)| *offset)
     };
-    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let share = heads.len().div_ceil(cores).max(ALONE);
-    let first = if heads.len() <= share {
-        forged(heads)
-    } else {
-        std::thread::scope(|scope| {
-            let parts: Vec<_> = heads
-                .chunks(share)
-                .map(|part| scope.spawn(move || forged(part)))
-                .collect();
-            parts
-                .into_iter()
-                .filter_map(|part| part.join().expect("checking a signature does not panic"))
-                .min()
-        })
-    };
+    let share = heads.len().div_ceil(cores()).max(ALONE);
+    let found = shared(heads.chunks(share).collect(), cores(), forged);
+    let first = found.into_iter().flatten().min();
     first.map_or(Ok(()), |offset| Err(AuditError::BadSignature { offset }))
 }
 

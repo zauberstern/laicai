@@ -3,10 +3,11 @@
 use std::collections::BTreeMap;
 
 use laicai_core::AccountId;
+use laicai_core::share::shared;
 
 use crate::model::{Account, Ledger};
 use crate::stretch::{Names, narrow, wide};
-use crate::table::{Index, Rows, shared};
+use crate::table::{Index, Rows};
 
 /// How many transfers a batch may have and still keep its accounts' places
 /// on the stack. A trade in a market is this many or fewer.

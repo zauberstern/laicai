@@ -2,6 +2,7 @@
 
 use std::io::{self, Write};
 
+use laicai_core::share::{cores, shared};
 use laicai_sim::attacks::BOARD;
 
 use crate::args::Args;
@@ -17,19 +18,7 @@ pub(crate) fn sim(args: &Args) -> Result<(), String> {
     let (mut calls, mut faults) = (0, 0);
     // A seed is a world of its own, so each core can have one. What is
     // printed does not depend on how many there are.
-    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let outcomes = seeds.chunks(cores).flat_map(|some| {
-        std::thread::scope(|scope| {
-            let running: Vec<_> = some
-                .iter()
-                .map(|&s| scope.spawn(move || laicai_sim::run(s, ticks)))
-                .collect();
-            running
-                .into_iter()
-                .map(|run| run.join().expect("a panic in the simulator is a finding"))
-                .collect::<Vec<_>>()
-        })
-    });
+    let outcomes = shared(seeds.clone(), cores(), |seed| laicai_sim::run(seed, ticks));
     for o in outcomes {
         let s = o.seed;
         calls += o.calls;

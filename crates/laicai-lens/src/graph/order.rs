@@ -1,7 +1,6 @@
 //! Which funds hold which, what holds itself, and the order in which all can be worked out.
 
-use std::thread;
-
+use laicai_core::share::shared;
 use laicai_core::{InstrumentId, Ppb};
 
 use super::flatten::SHARED;
@@ -117,15 +116,10 @@ impl Edges {
         }
         let mut edges = Edges::new();
         edges.to.reserve_exact(all);
-        thread::scope(|scope| {
-            let some = &some;
-            let work = |share| scope.spawn(move || some(share));
-            let work: Vec<_> = shares.into_iter().map(work).collect();
-            for share in work {
-                edges.append(&share.join().expect("it does not panic")?);
-            }
-            Ok(edges)
-        })
+        for share in shared(shares, workers, some) {
+            edges.append(&share?);
+        }
+        Ok(edges)
     }
 
     /// Adds the next fund. What it holds none of, it does not hold.
