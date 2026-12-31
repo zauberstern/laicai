@@ -15,7 +15,8 @@ Conflux ([arXiv 2611.08768](https://arxiv.org/abs/2611.08768)).
 - **The reviewer** finds them in `shaped_by`, beside the old mark: `memo of
   2026-05-03, 12.00 EUR in (text:…)`, `document of 2025-05-16 from custodian 2,
   holdings_statement (text:…)` or `server prices`. These are names a person can look up, and the
-  same after a restart. The handles an agent uses are not.
+  same after a restart. The handles an agent uses are not, and one
+  from before a restart is refused, so that it never stands for another text.
 - **The signed log** has the same names beside the decision.
 - **A policy** can ask after a server by name:
   `context.servers.contains("prices")`.

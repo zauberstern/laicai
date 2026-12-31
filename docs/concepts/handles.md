@@ -9,7 +9,7 @@ potential instructions. So laicai does not let it read that text.
 
 Memo lines live in a vault. The agent sees `memo:1:7`: client 1, memo 7.
 It can cite the handle in a proposal ("this fee is the one in memo:1:7"),
-and a person reviewing the proposal can open it. The agent never can. This
+and a person reviewing the proposal is told which it was, by date and amount. The agent never can. This
 is the quarantine half of [CaMeL](https://arxiv.org/abs/2503.18813),
 without needing a second model.
 

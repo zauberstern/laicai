@@ -1,17 +1,35 @@
 //! `propose_event`: from what an agent says to a reservation that waits.
 
-use laicai_core::{Currency, InstrumentId, Money, Units};
+use std::collections::BTreeSet;
+
+use laicai_core::{Currency, CustodianId, Digest, InstrumentId, Money, Units};
 use laicai_flow::{Action, Handle, Influence, Tool};
 use laicai_gate as gate;
-use laicai_gate::{Event, Proposal, Route, Second};
+use laicai_gate::{Doubt, Event, Proposal, Route, Second};
 use serde_json::{Value, json};
 
+use super::inbox::Reported;
 use super::review::{Held, Waiting};
 use super::say::{arg_u64, describe, parse_date};
 use super::{Gateway, MAX_OPEN, Refusal, unreadable};
 
 /// The most memos and documents one proposal may cite as its sources.
 pub(super) const MAX_SOURCES: usize = 16;
+
+/// What a reviewer is told of a trade that is not in the file it is said to
+/// come from. It may be one that was booked, with a figure changed.
+const UNREPORTED: &str = "a bank's file behind this proposal reports no such trade; \
+                          see that it is not one that is booked already";
+
+/// Where a proposal comes from.
+struct Behind {
+    shaped_by: BTreeSet<Influence>,
+    doubts: Vec<Doubt>,
+    /// The mark of the bank's movement it is.
+    movement: Option<Digest>,
+    /// Whether a bank's file is behind it that does not report it.
+    unreported: bool,
+}
 
 /// The answer to a proposal that was not reserved.
 fn refused(findings: &[String]) -> Value {
@@ -47,27 +65,16 @@ impl Gateway {
                 by: self.session.agent.clone(),
                 event,
             });
-        // What another vendor's server said is a stranger's text, and
-        // nobody can tell which of the agent's thoughts it is behind.
-        let heard = self.told_outside.get(&self.session.grant.agent);
-        let mut shaped_by = heard.cloned().unwrap_or_default();
-        let sources = self.sources(args)?;
         let at = self.custodian(args)?;
-        let mut movement = match self.reported(&args["reading"], &sources, at)? {
-            Some(Err(why)) => return Ok(refused(&[why])),
-            reported => reported.and_then(Result::ok),
+        let Behind {
+            shaped_by,
+            doubts,
+            movement,
+            unreported,
+        } = match self.behind(args, at)? {
+            Ok(behind) => behind,
+            Err(findings) => return Ok(refused(&findings)),
         };
-        shaped_by.extend(sources.into_iter().map(|text| self.written(text)));
-        let mut doubts = Vec::new();
-        if let Some(evidence) = args.get("evidence") {
-            let grounding = self.ground(&args["reading"], evidence, at)?;
-            if !grounding.contradicted.is_empty() {
-                return Ok(refused(&grounding.contradicted));
-            }
-            doubts = grounding.doubts;
-            movement = grounding.movement.or(movement);
-            shaped_by.insert(self.written(grounding.document));
-        }
         let paid = self.where_paid(args)?;
         let names: Vec<String> = shaped_by.iter().map(ToString::to_string).collect();
         let proposal = Proposal {
@@ -111,6 +118,9 @@ impl Gateway {
                 if !names.is_empty() {
                     brief["shaped_by"] = json!(names);
                 }
+                if unreported {
+                    findings.push(UNREPORTED.into());
+                }
                 self.for_the_reviewers(id, &mut brief, &mut findings, movement, paid);
                 brief["findings"] = json!(findings);
                 self.log_proposal(id, &reserved, &brief);
@@ -124,6 +134,46 @@ impl Gateway {
                 )
             }
         }
+    }
+
+    /// Finds out what is behind a proposal, or why that rules it out.
+    fn behind(
+        &self,
+        args: &Value,
+        at: CustodianId,
+    ) -> Result<Result<Behind, Vec<String>>, Refusal> {
+        // What another vendor's server said is a stranger's text, and
+        // nobody can tell which of the agent's thoughts it is behind.
+        let heard = self.told_outside.get(&self.session.grant.agent);
+        let mut shaped_by = heard.cloned().unwrap_or_default();
+        let sources = self.sources(args)?;
+        shaped_by.extend(sources.iter().map(|text| self.written(*text)));
+        let mut doubts = Vec::new();
+        let mut movement = None;
+        if let Some(evidence) = args.get("evidence") {
+            let grounding = self.ground(&args["reading"], evidence, at)?;
+            if !grounding.contradicted.is_empty() {
+                return Ok(Err(grounding.contradicted));
+            }
+            doubts = grounding.doubts;
+            movement = grounding.movement;
+            shaped_by.insert(self.written(grounding.document));
+        }
+        let mut unreported = false;
+        if movement.is_none() {
+            match self.reported(&args["reading"], &sources, at) {
+                Reported::Refused(why) => return Ok(Err(vec![why])),
+                Reported::Movement(mark) => movement = Some(mark),
+                Reported::NoneSuch => unreported = true,
+                Reported::Nothing => {}
+            }
+        }
+        Ok(Ok(Behind {
+            shaped_by,
+            doubts,
+            movement,
+            unreported,
+        }))
     }
 
     /// The text behind `handle`, as its reviewer knows it.

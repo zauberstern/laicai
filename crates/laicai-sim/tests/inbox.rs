@@ -394,6 +394,52 @@ fn a_movement_is_known_by_its_figures_whatever_the_agent_says_it_read() {
 }
 
 #[test]
+fn a_reviewer_is_told_of_a_trade_that_the_file_behind_it_does_not_report() {
+    let mut g = gateway();
+    g.receive(MOVEMENTS).unwrap();
+    let moved = handle(&mut g, "movements_statement", 2);
+    let mut propose = |id: u64, costs: &str| {
+        let reading = json!({
+            "kind": "purchase", "isin": "DE000ALP0012", "units": "20", "amount": "914.90",
+            "currency": "EUR", "effective": "2026-12-23", "costs": costs,
+        });
+        let args = json!({ "id": id, "custodian": 2, "reading": reading, "sources": [moved] });
+        let told = ask(&mut g, Tool::ProposeBooking, &args);
+        assert_eq!(told["status"], "reserved", "{told}");
+        g.decide(id, &ben(), false, false).unwrap();
+        told["findings"]
+            .to_string()
+            .contains("reports no such trade")
+    };
+    assert!(!propose(1, "0.00"));
+    assert!(propose(2, "0.01"));
+}
+
+#[test]
+fn a_trade_that_two_banks_report_is_one_at_each() {
+    let mut g = gateway();
+    // The same trade in the account at the third bank.
+    let theirs = MOVEMENTS.replace("4400-118-07", "CH-0835-220417-USD");
+    assert_ne!(theirs, MOVEMENTS);
+    g.receive(MOVEMENTS).unwrap();
+    g.receive(&theirs).unwrap();
+    let (two, three) = (
+        handle(&mut g, "movements_statement", 2),
+        handle(&mut g, "movements_statement", 3),
+    );
+    let reading = json!({
+        "kind": "purchase", "isin": "DE000ALP0012", "units": "20", "amount": "914.90",
+        "currency": "EUR", "effective": "2026-12-23",
+    });
+    let mut propose = |id: u64, sources: Value| {
+        let args = json!({ "id": id, "custodian": 2, "reading": reading, "sources": sources });
+        ask(&mut g, Tool::ProposeBooking, &args)["status"].clone()
+    };
+    assert_eq!(propose(1, json!([three])), "refused");
+    assert_eq!(propose(2, json!([three, two])), "reserved");
+}
+
+#[test]
 fn what_a_plan_learned_from_a_reconciled_file_is_marked_as_that() {
     let mut g = gateway();
     g.receive(HOLDINGS).unwrap();

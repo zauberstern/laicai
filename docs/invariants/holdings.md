@@ -83,7 +83,8 @@ proposal of it waits, and once it is booked, a second proposal of the
 same movement is refused, from the same file or from another that
 reports it again, before a restart or after. If the first was declined or
 lapsed, it may be proposed again. A proposal is known to be of a movement by
-its figures and a bank's file it cites, or that a plan took them from. One
+its figures and a bank's file it cites, or that a plan took them from. If the file reports no
+such trade, the reviewer is told. One
 that names no file waits for its reviewer like any other. Two trades alike in every figure on one
 day are one movement to laicai; the second is entered by hand. **Known to
 fail** with `--history`: once the first booking has left the memory for the

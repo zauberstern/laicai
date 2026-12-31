@@ -95,6 +95,29 @@ fn what_waited_for_a_person_waits_for_them_after_a_restart() {
 }
 
 #[test]
+fn a_handle_from_before_a_restart_never_stands_for_another_text() {
+    let listed = |run: &mut Run, limit: u64| {
+        let args = json!({ "limit": limit });
+        let seen = run.gateway.call(Tool::Transactions, &args).unwrap();
+        let rows = seen["data"]["transactions"].as_array().unwrap();
+        let memos = rows.iter().map(|row| row["memo"].clone());
+        memos.filter(Value::is_string).collect::<Vec<_>>()
+    };
+    let mut first = Run::start(Vec::new(), Vec::new());
+    let handles = listed(&mut first, 200);
+    let (archive, journal) = first.stop();
+    let mut second = Run::start(archive, journal);
+    listed(&mut second, 200);
+    assert!(handles.len() > 1);
+    for (id, memo) in (1..).zip(&handles) {
+        let mut fee = fee(id, "10.00");
+        fee["sources"] = json!([memo]);
+        let refused = second.gateway.call(Tool::ProposeBooking, &fee);
+        assert!(refused.unwrap_err().0.contains("unknown source"));
+    }
+}
+
+#[test]
 fn whose_words_shaped_a_proposal_is_said_so_that_a_restart_does_not_change_it() {
     let propose = |run: &mut Run, id, source: &Value| {
         let mut fee = fee(id, "10.00");

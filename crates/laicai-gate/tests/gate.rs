@@ -381,6 +381,25 @@ fn untrusted_bookings_need_the_reviewer_to_say_so() {
 }
 
 #[test]
+fn a_policy_that_names_a_server_stops_what_it_shaped() {
+    let rule = r#"@id("no quotes")
+        forbid (principal, action == Laicai::Action::"post_booking", resource)
+        when { context.servers.contains("quotes") };"#;
+    let people = "permit (principal is Laicai::Human, action, resource);";
+    let policy = Policy::with_rules(&format!("{people}\n{rule}")).unwrap();
+    let posts = |server: &str| {
+        let mut p = proposal(1, dividend(33_000, 8_704));
+        p.shaped_by = [Influence::Server(server.into())].into();
+        let (_, reserved) = check(&book(), &securities(), &Config::default(), p)
+            .unwrap()
+            .reserve(100);
+        approve(&policy, &reserved, &adviser("ben"), true, 200).is_ok()
+    };
+    assert!(!posts("quotes"));
+    assert!(posts("mail"));
+}
+
+#[test]
 fn nothing_is_owed_on_what_is_not_held_or_not_known() {
     let mut p = proposal(1, dividend(33_000, 8_704));
     p.cell = CellId(2);

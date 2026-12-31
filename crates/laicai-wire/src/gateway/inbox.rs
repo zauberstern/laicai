@@ -541,23 +541,35 @@ impl Gateway {
         }
     }
 
-    /// [`Gateway::against_file`] for `sources`, which are not the evidence.
-    /// `None` if none of them is a bank's file that reports `reading`: a
-    /// source may be cited for any reason.
+    /// [`Gateway::against_file`] for `sources`, which are not the evidence: a
+    /// source may be cited for any reason. `NoneSuch` if a bank reports
+    /// trades there and this is not one of them.
     pub(super) fn reported(
         &self,
         reading: &Value,
         sources: &[Handle],
         at: CustodianId,
-    ) -> Result<Option<Result<Digest, String>>, Refusal> {
-        for source in sources {
-            if let Some((file, custodian)) = self.bank_file(*source)?
-                && file.movements.iter().flatten().any(|m| same(reading, m))
-            {
-                return Ok(Some(self.against_file(reading, at, &file, custodian)));
-            }
+    ) -> Reported {
+        if !matches!(reading["kind"].as_str(), Some("purchase" | "sale")) {
+            return Reported::Nothing;
         }
-        Ok(None)
+        let files = sources.iter().filter_map(|s| self.bank_file(*s).ok()?);
+        let (its, others): (Vec<_>, Vec<_>) = files
+            .filter(|(file, _)| file.kind == bank::Kind::Movements)
+            .partition(|(_, custodian)| *custodian == at);
+        let has = |(file, _): &&(File, CustodianId)| {
+            let mut movements = file.movements.iter().flatten();
+            movements.any(|m| same(reading, m))
+        };
+        // Two banks can report the same trade, each its own.
+        match its.iter().find(has).or_else(|| others.iter().find(has)) {
+            Some((file, custodian)) => match self.against_file(reading, at, file, *custodian) {
+                Ok(mark) => Reported::Movement(mark),
+                Err(why) => Reported::Refused(why),
+            },
+            None if its.is_empty() && others.is_empty() => Reported::Nothing,
+            None => Reported::NoneSuch,
+        }
     }
 
     /// Whether proposal `id` of `cell` still waits or was booked: not
@@ -574,6 +586,18 @@ impl Gateway {
     pub(super) fn proposed_of(&mut self, mark: Digest, id: u64) {
         self.proposed_from.insert(mark, id);
     }
+}
+
+/// What the bank's files among a proposal's sources say about it.
+pub(super) enum Reported {
+    /// There are none, or it is no trade.
+    Nothing,
+    /// They report trades, and not this one.
+    NoneSuch,
+    /// They report it, and it may be proposed.
+    Movement(Digest),
+    /// They report it, and it may not.
+    Refused(String),
 }
 
 /// The kind of log entry a file leaves.

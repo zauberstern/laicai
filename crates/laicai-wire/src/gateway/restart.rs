@@ -28,6 +28,10 @@ use crate::World;
 /// The kind of log entry a reservation leaves.
 const PROPOSED: &[u8] = b"proposed";
 
+/// More handles than one answer can give out. An answer that gives any has
+/// an entry in the log, so a count of entries passes every handle given.
+const HANDLES_AN_ENTRY: u64 = 1 << 10;
+
 /// Transfers below this were made by an office opening. A proposal's
 /// carry its cell above this bit.
 const PROPOSALS_FROM: u128 = 1 << 80;
@@ -137,6 +141,8 @@ impl Gateway {
                 self.recalled.insert((cell, id), event);
             }
         }
+        self.vault
+            .count_from(self.log.len().saturating_mul(HANDLES_AN_ENTRY));
         self.filings_stand(filings);
     }
 
@@ -601,6 +607,9 @@ fn plain(transfer: &Transfer) -> Transfer {
 
 #[cfg(test)]
 mod tests {
+    use laicai_flow::{Grant, Policy, Tool};
+
+    use super::super::Keys;
     use super::*;
 
     #[test]
@@ -614,6 +623,34 @@ mod tests {
         assert_eq!(by(flag(true)), Some(vec![Influence::Unnamed]));
         assert_eq!(by(flag(false)), Some(vec![]));
         assert_eq!(by(json!({})), None);
+    }
+
+    #[test]
+    fn a_proposal_in_an_older_log_has_names_once_it_is_read() {
+        let gateway = || {
+            let office = include_str!("../../../../examples/office.json");
+            let (world, _) = crate::office::load(office).unwrap();
+            let grant = Grant::new("ann", CellId(1), &Tool::ALL, u64::MAX, 1);
+            let keys = Keys {
+                notary: [1; 32],
+                pseudonyms: [2; 32],
+            };
+            Gateway::new(world, grant, Policy::shipped(), &keys)
+        };
+        let mut old = gateway();
+        old.call(Tool::Nav, &json!({})).unwrap();
+        let event = json!({
+            "event": "proposed", "agent": "ann", "cell": 1, "reservation": 7,
+            "brief": { "shaped_by_untrusted_text": true },
+        });
+        old.record(CellId(1), PROPOSED, &event);
+        old.call(Tool::Nav, &json!({})).unwrap();
+        let mut new = gateway();
+        new.resume_log(&old.take_archive()).unwrap();
+        assert_eq!(
+            new.recalled[&(CellId(1), 7)]["brief"]["shaped_by"],
+            json!([Influence::Unnamed.to_string()])
+        );
     }
 
     #[test]

@@ -56,6 +56,12 @@ pub enum VaultError {
 }
 
 impl Vault {
+    /// Has every handle from here on counted from `seq` or later. A handle
+    /// that somebody remembers must not come to stand for another text.
+    pub fn count_from(&mut self, seq: u64) {
+        self.next = self.next.max(seq);
+    }
+
     /// Stores `text` for `cell` and returns its handle.
     pub fn hide(&mut self, cell: CellId, text: impl Into<String>) -> Handle {
         let handle = Handle {
