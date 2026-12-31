@@ -965,4 +965,4 @@ impl Iterator for Chain<'_> {
 }
 
 #[cfg(kani)]
-mod proofs;
+pub(crate) mod proofs;

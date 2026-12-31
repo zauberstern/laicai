@@ -1,4 +1,4 @@
-//! What the books are certain to take, as arithmetic.
+//! What the books are certain to take, as arithmetic. Proved in `proofs.rs`.
 
 /// How much may still move before the total of an account could be too large
 /// for the books.
@@ -47,3 +47,7 @@ impl Free {
         self.0 = self.0.saturating_add(held);
     }
 }
+
+#[cfg(kani)]
+#[path = "proofs.rs"]
+mod proofs;

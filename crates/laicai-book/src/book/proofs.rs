@@ -14,6 +14,17 @@ use crate::model::{Account, AccountFlags, Ledger};
 
 const MOST: u128 = i128::MAX.unsigned_abs();
 
+/// What booking a transfer of `amount` does, to accounts that are only used
+/// further if it is accepted.
+pub fn moves(dr: &mut Account, cr: &mut Account, amount: u128, pending: bool) -> bool {
+    move_value(dr, cr, amount, pending).is_ok()
+}
+
+/// What ending a reservation of `held` does, posting `settled` of it.
+pub fn resolves(dr: &mut Account, cr: &mut Account, held: u128, settled: u128) -> bool {
+    settle(dr, cr, held, settled).is_ok()
+}
+
 /// What is true of every account the book holds: its constraint holds,
 /// and no total is past what a balance can be computed from.
 fn sound(a: &Account) -> bool {
