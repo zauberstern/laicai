@@ -51,20 +51,25 @@ usage:
                For several instruments give --venue and --journal once for each, in the same
                sequence, and `instrument` on every line
   laicai gym build --rows <file> --out <day> [--cap <price>] [--tick <price>]
+               [--cancels newest | --cancels drawn [--seed <n>]]
+  laicai gym measure --orders <file> [--every <n>] [--within <ms>] [--seed <n>]
   laicai gym serve --day <file>... [--games <n>] [--agents <n>] [--steps <n>]
                [--step-ms <n> | --step-acts <n>] [--depth <n>] [--hold <size>] [--taker-fee <millionths>]
-               [--maker-fee <millionths>] [--fee-curved] [--threads <n>] [--record <file>]
+               [--maker-fee <millionths>] [--fee-curved] [--impact <size> [--impact-fades <ms>]]
+               [--threads <n>] [--record <file>]
   laicai gym check --record <file> --day <file>... [--threads <n>]
   laicai net --circle <file> --journal <path> --archive <path> [--debts <file>] [--show]
                [--propose --token <capability> [--cash <party>=<amount>,... | --oldest-first]]
                [--close-out <party> --token <capability>]
                [--settle] [--if-fails <id> [--cash <party>=<amount>,...]]
+               [--cash-helps [--cash <party>=<amount>,... | --lend <amount>]]
                [--look <n> [--party <id>]] [--policy <file>]
                [--approve <n> --date <yyyy-mm-dd> | --decline <n>, --token <reviewer's>] [--revoked <file>] [--demo-keys]
                debts are read one JSON object to a line; a clearing once approved is booked to its end.
                --close-out sets off only what one party and each other owe each other.
                --settle says how few payments would do for all that is open, and --if-fails who
-               could not pay any more if one party did not
+               could not pay any more if one party did not. --cash-helps says whose cash would cancel the most,
+               and what the cash named would add, or whom to lend a sum
   laicai pay --house <file> --journal <path> [--orders <file> [--from <line>]] [--show] [--figures [--on <yyyy-mm-dd>]]
                [--statements <file>] [--demo-keys]
                orders are read one JSON object to a line, from the file or from standard input; with
@@ -94,6 +99,15 @@ usage:
   laicai fund <file>
                which account pays which bill and what has to be moved first, for the least cost;
                or which bills cannot all be paid, and by how much
+  laicai deleverage <positions> --cut <units> --price <price> [--against <price> [--even]]
+               [--check <plan>] [--currency <code>]
+               an account cannot pay and its position is taken out of those on the other side: who gives
+               up how much. The most leveraged do, down to one leverage; with --even everybody as evenly
+               as leaves the least unpaid if the price goes that far --against them. --check says what a
+               venue's own cuts come to
+  laicai odds --book <file> --says <file> [--fee <millionths>]
+               prices of bets that contradict what their venue says of them, such as that one of these
+               is won, with the orders that would gain whatever happens; nothing is sent anywhere
   laicai lag --tape <file>... [--after <ms>,<ms>,...] [--move <basis points>]
                [--round <seconds>] [--most <shares>] [--taker-fee <millionths>] [--reverts <millionths>] [--json]
                whether orders matched so long after each move of one market would have caught

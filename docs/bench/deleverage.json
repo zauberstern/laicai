@@ -1,0 +1,125 @@
+[
+ {
+  "contract": "XPL",
+  "at": "2026-04-02 21:10:58.538",
+  "price": 0.12971,
+  "worst_within_a_day": 0.13102,
+  "accounts": 857,
+  "without_worth": 18,
+  "part_of_the_cut_left_out": 0.0085,
+  "dollars_cut": 16219368,
+  "came_to": [
+   {
+    "by": "theirs",
+    "cut": "125043315.000000",
+    "accounts": 839,
+    "touched": 657,
+    "largest_cut": "100.00%",
+    "highest_leverage_before": "498.38",
+    "highest_leverage_after": "1.05",
+    "unpaid_if_it_goes_against": "0.00 USD",
+    "least_there_could_be": "0.00 USD",
+    "is_the_rule": false
+   },
+   {
+    "by": "leverage",
+    "cut": "125043315.000000",
+    "accounts": 839,
+    "touched": 476,
+    "largest_cut": "99.97%",
+    "highest_leverage_before": "498.38",
+    "highest_leverage_after": "0.11",
+    "unpaid_if_it_goes_against": "0.00 USD",
+    "least_there_could_be": "0.00 USD"
+   },
+   {
+    "by": "even",
+    "cut": "125043315.000000",
+    "accounts": 839,
+    "touched": 839,
+    "largest_cut": "80.13%",
+    "highest_leverage_before": "498.38",
+    "highest_leverage_after": "99.02",
+    "unpaid_if_it_goes_against": "0.00 USD",
+    "least_there_could_be": "0.00 USD"
+   }
+  ]
+ },
+ {
+  "contract": "xyz:CL",
+  "at": "2026-03-01 23:02:10.515",
+  "price": 73.878,
+  "worst_within_a_day": 69.406,
+  "accounts": 462,
+  "without_worth": 34,
+  "part_of_the_cut_left_out": 0.0,
+  "dollars_cut": 3055849,
+  "came_to": [
+   {
+    "by": "theirs",
+    "cut": "41363.447000",
+    "accounts": 428,
+    "touched": 157,
+    "largest_cut": "100.00%",
+    "highest_leverage_before": "185.17",
+    "highest_leverage_after": "185.17",
+    "unpaid_if_it_goes_against": "2779.18 USD",
+    "least_there_could_be": "0.00 USD",
+    "is_the_rule": false
+   },
+   {
+    "by": "leverage",
+    "cut": "41363.447000",
+    "accounts": 428,
+    "touched": 149,
+    "largest_cut": "97.87%",
+    "highest_leverage_before": "185.17",
+    "highest_leverage_after": "3.93",
+    "unpaid_if_it_goes_against": "0.00 USD",
+    "least_there_could_be": "0.00 USD"
+   },
+   {
+    "by": "even",
+    "cut": "41363.447000",
+    "accounts": 428,
+    "touched": 428,
+    "largest_cut": "91.07%",
+    "highest_leverage_before": "185.17",
+    "highest_leverage_after": "16.53",
+    "unpaid_if_it_goes_against": "0.00 USD",
+    "least_there_could_be": "0.00 USD"
+   }
+  ]
+ },
+ {
+  "contract": "xyz:EWY",
+  "at": "2026-12-15 01:05:26.849",
+  "price": 124.81,
+  "worst_within_a_day": 123.39,
+  "accounts": 223,
+  "without_worth": 1,
+  "part_of_the_cut_left_out": 0.0,
+  "dollars_cut": 582021,
+  "came_to": [
+   {
+    "by": "theirs",
+    "cut": "4663.259000",
+    "accounts": 222,
+    "touched": 4,
+    "largest_cut": "100.00%",
+    "highest_leverage_before": "15.92",
+    "highest_leverage_after": "15.92",
+    "is_the_rule": false
+   },
+   {
+    "by": "leverage",
+    "cut": "4663.259000",
+    "accounts": 222,
+    "touched": 4,
+    "largest_cut": "20.06%",
+    "highest_leverage_before": "15.92",
+    "highest_leverage_after": "12.73"
+   }
+  ]
+ }
+]

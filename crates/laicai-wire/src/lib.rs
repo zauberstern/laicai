@@ -41,7 +41,7 @@ pub mod tools;
 pub mod wait;
 pub mod world;
 
-pub use laicai_lens::fund;
+pub use laicai_lens::{cuts, fund, odds};
 
 pub use gateway::{Filed, Gateway, Keys, Priced, Received, Refusal, Session, Taken, verify_result};
 pub use hub::Hub;

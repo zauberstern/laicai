@@ -15,7 +15,7 @@ use laicai_flow::{Actor, Grant, Handle, Policy, Tool, Vault};
 use laicai_gate as gate;
 use laicai_lens::Exposures;
 use laicai_seal::archive::Written;
-use laicai_seal::claims::{self, Fact};
+use laicai_seal::claims;
 use laicai_seal::{Log, Notary, Receipt};
 use serde_json::{Value, json};
 
@@ -47,6 +47,7 @@ mod proposing;
 mod receipt;
 mod review;
 mod say;
+mod served;
 mod worth;
 
 use log::Owed;
@@ -57,6 +58,7 @@ pub(crate) use receipt::receipt_json;
 pub use receipt::{receipt_from, verify_result};
 use review::{First, Waiting};
 use say::names_in;
+use served::Served;
 pub(crate) use worth::holdings_in;
 
 /// The secrets a gateway runs with. Both are 32 bytes of seed material that
@@ -91,7 +93,7 @@ pub struct Session {
     grant: Grant,
     agent: Actor,
     /// Every figure served this session; `verify_claims` checks against these.
-    facts: BTreeSet<Fact>,
+    facts: Served,
     /// Every date served this session, as `yyyymmdd`.
     dates: BTreeSet<u32>,
     /// Every name served this session that has a digit in it: the digits
@@ -111,7 +113,7 @@ impl Session {
                 cell: grant.cell,
             },
             grant,
-            facts: BTreeSet::new(),
+            facts: Served::default(),
             dates: BTreeSet::new(),
             names: BTreeSet::new(),
             standing: Standing::Good,
@@ -501,7 +503,8 @@ impl Gateway {
                 "`text` is limited to {MAX_CLAIM_TEXT} bytes; check a long document in parts"
             )));
         }
-        let facts: Vec<Fact> = self.session.facts.iter().copied().collect();
+        let served = &self.session.facts;
+        let facts = served.all();
         let names: Vec<&str> = self.session.names.iter().map(String::as_str).collect();
         let findings = claims::check_draft(text, &facts, &names);
         let unsupported: Vec<Value> = findings
@@ -511,13 +514,31 @@ impl Gateway {
             .collect();
         // A date nobody served is not a wrong date: letters carry their
         // own. It is listed apart, for a person to glance at.
-        let dates: Vec<Value> = claims::dates(text)
+        let dates: Vec<Value> = claims::letter_dates(text)
             .into_iter()
             .filter(|(_, date)| !self.session.dates.contains(date))
             .map(|(span, _)| json!({ "text": &text[span.clone()], "at": span.start }))
             .collect();
+        // Nor is a figure beside another day than its own always wrong.
+        let elsewhere =
+            claims::out_of_place(text, &facts, &names, |fact, said| served.fits(*fact, said));
+        let elsewhere: Vec<Value> = elsewhere
+            .into_iter()
+            .map(|(span, fact)| {
+                let mut whens: Vec<String> = served.whens(fact).map(|w| w.to_string()).collect();
+                let more = whens.len().saturating_sub(MAX_SERVED_FOR);
+                let whens = whens.split_off(more);
+                let mut one =
+                    json!({ "text": &text[span.clone()], "at": span.start, "served_for": whens });
+                if more > 0 {
+                    one["and_earlier"] = more.into();
+                }
+                one
+            })
+            .collect();
         Ok(json!({
             "checked": findings.len(), "unsupported": unsupported, "dates_not_served": dates,
+            "for_another_day": elsewhere,
         }))
     }
 }
@@ -531,6 +552,10 @@ const MAX_QUESTION: usize = 2_000;
 
 /// How many proposals may wait for review at once. Each one holds money.
 pub const MAX_OPEN: usize = 64;
+
+/// How many of the times a figure was served for `verify_claims` names. A sum
+/// that never changes was served for every day there is.
+const MAX_SERVED_FOR: usize = 5;
 
 /// The longest draft `verify_claims` reads in one call, as its schema says.
 const MAX_CLAIM_TEXT: usize = 20_000;

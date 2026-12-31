@@ -8,12 +8,12 @@ lost.
 | What was asked | Beside | laicai is | Where it loses |
 |---|---|---|---|
 | [Post real payments, each batch on the disk](benchmarks/ledger.md) | TigerBeetle, PostgreSQL, SQLite | 4.6 times as fast as the next of the servers | SQLite reads a few balances sooner after a crash |
-| [Match orders](benchmarks/market.md) | CppTrader and six more order books | 1.6 times as fast as the next, ahead on 75 of 75 sessions | |
-| [Match orders and settle every trade](benchmarks/market.md) | `exchange-core` 0.6.0 | level overall with its experimental pipeline (0.9 times) | Kalshi's order books: 0.6 times; [futures: 0.9](benchmarks/market.md#futures-raced-again) |
+| [Match orders](benchmarks/market.md) | CppTrader and six more order books | 1.6 times as fast as the next, ahead on 75 of 75 sessions | [the public matching benchmark](benchmarks/market.md#the-public-benchmark-where-laicai-comes-last): last of four |
+| [Match orders and settle every trade](benchmarks/market.md) | `exchange-core` 0.6.0 | level overall with its experimental pipeline (1.1 times) | Kalshi's order books: 0.7 times; [futures: 0.7](benchmarks/market.md#futures-raced-again) |
 | [See through a client's funds](benchmarks/funds.md) | SQLite, DuckDB, PostgreSQL | 4.9 times as fast as the next | |
 | [See through every fund at once](benchmarks/funds.md#funds-that-hold-each-other) | SciPy, DuckDB | 1.3 times as fast as the next | on one core SciPy is 6% sooner |
-| [Cancel debts around loops](benchmarks/clearing.md) | OR-tools, LEMON | 2.1 to 8.5 times as fast as the next | small graphs already cut to their loops |
-| [Settle payments that wait for each other](benchmarks/clearing.md#the-payment-day-raced) | tidelock, unjam, gridlock | 2.8 times as fast as the next, for 400 accounts | houses of ten accounts, and one question at a time (to unjam) |
+| [Cancel debts around loops](benchmarks/clearing.md) | OR-tools, LEMON | 2.2 to 9.0 times as fast as the next | small graphs already cut to their loops |
+| [Settle payments that wait for each other](benchmarks/clearing.md#the-payment-day-raced) | tidelock, unjam, gridlock | 2.9 times as fast as the next, for 400 accounts | houses of ten accounts, and one question at a time (to unjam) |
 | [Find loops and spreads in payments](benchmarks/payments.md) | IBM's Snap ML | 14 times as fast | |
 | [Train a trading agent, without a GPU](benchmarks/gym.md) | JaxMARL-HFT | 20.7 times as fast | its agents do not beat a plain schedule |
 

@@ -8,6 +8,7 @@ use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
 use super::say::{amount, arg_u64, date};
+use super::served::When;
 use super::{Gateway, Refusal, unreadable};
 use crate::guard;
 
@@ -26,7 +27,8 @@ impl Gateway {
             .map_err(unreadable)?;
         for p in latest {
             let money = Money::from_minor(i128::try_from(p.amount).unwrap_or(i128::MAX), base);
-            self.session.facts.insert(Fact::from(money));
+            let when = When::Moved(p.effective, p.effective);
+            self.session.facts.dated(when, [Fact::from(money)]);
             self.session.dates.insert(p.effective);
             let mut row = json!({
                 "date": date(p.effective), "amount": amount(money), "currency": base.code(),

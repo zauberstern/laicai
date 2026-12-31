@@ -1035,6 +1035,7 @@ dependencies = [
  "laicai-flow",
  "laicai-gate",
  "laicai-lens",
+ "laicai-market",
  "laicai-proof",
  "laicai-seal",
  "laicai-wire",

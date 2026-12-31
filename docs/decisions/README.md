@@ -67,5 +67,11 @@ superseded by a new page, never edited into agreeing with the present.
 | [0060](0060-the-best-price-is-kept-at-hand.md) | The best price is kept at hand, and an order without a ledger is matched in one walk |
 | [0061](0061-one-look-through-and-a-plain-one-to-judge-it.md) | One look-through, and a plain one to judge it |
 | [0062](0062-the-matcher-runs-ahead-of-the-ledger.md) | The matcher runs ahead of the ledger, with what is certain |
+| [0063](0063-the-market-answers-if-asked.md) | The market answers an agent, if asked |
+| [0068](0068-the-most-leveraged-give-way-first.md) | The most leveraged give way first, and an even cut is there for who asks |
+| [0069](0069-odds-are-held-to-what-the-venue-says.md) | Odds are held to what the venue says, never to a guess |
+| [0070](0070-a-lender-is-one-more-party.md) | A lender is one more party in the circle |
+| [0071](0071-a-figure-belongs-to-its-day.md) | A figure belongs to the day it was served for |
+| [0072](0072-judges-that-share-nothing.md) | Judges that share nothing with what they judge |
 
-Numbers 0024 to 0029 were never used.
+Numbers 0024 to 0029 were never used, and 0064 to 0067 belong to work not yet merged.

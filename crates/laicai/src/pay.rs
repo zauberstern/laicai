@@ -224,10 +224,12 @@ pub(crate) fn sign(args: &Args) -> Result<(), String> {
 
 fn said(asset: Ledger, of: &Figures) -> Value {
     let text = |amount| amount_text(asset, amount);
-    let hours = of.by_hour.iter();
-    let hours: Map<String, Value> = hours
-        .map(|(hour, value)| (format!("{hour:02}"), json!(text(*value))))
-        .collect();
+    let hours = |of: &[(u32, u128)]| -> Map<String, Value> {
+        let hours = of.iter();
+        hours
+            .map(|(hour, value)| (format!("{hour:02}"), json!(text(*value))))
+            .collect()
+    };
     json!({
         "asset": asset_name(asset),
         "settled": of.settled,
@@ -240,7 +242,8 @@ fn said(asset: Ledger, of: &Figures) -> Value {
             "most": text(of.money.most),
         },
         "waited_seconds": { "average": of.waited, "longest": of.longest },
-        "settled_by_hour": hours,
+        "settled_by_hour": hours(&of.by_hour),
+        "at_most_by_hour": hours(&of.at_most),
         "waiting": of.waiting,
         "waiting_value": text(of.waiting_value),
     })

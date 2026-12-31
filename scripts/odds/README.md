@@ -15,3 +15,15 @@ scripts/odds/chart.py                    # docs/bench/odds-fair.svg
 The record is `TimeSeventeen/Polymarket-v2` at revision
 `62cc8c79ff5990703f1f02999ed88c48df1c108b`, under CC BY-NC 4.0, so nothing
 of it but sums is kept in this repository. `fair.py` wants about 8 GB.
+
+## Do prices that belong together contradict each other?
+
+`together.py` puts two months of Hyperliquid's outcome markets through `laicai
+odds`, a picture a minute. The rules are at its top, the figures in
+[`docs/bench/together.json`](../../docs/bench/together.json) and what they say on
+[the page](../../docs/benchmarks/strategies.md#bets-that-belong-together).
+
+```sh
+scripts/odds/together.py fetch <dir>   # 226 MB
+scripts/odds/together.py run <dir>     # two minutes
+```

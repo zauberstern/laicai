@@ -6,6 +6,7 @@
     scripts/race-netting/run.py report <dir>    the figures
     scripts/race-netting/run.py worth <dir>     what a clearing of each graph comes to
     scripts/race-netting/run.py chains <dir>    how many chains each day's clearing takes
+    scripts/race-netting/run.py lent <dir>      what cash from outside adds, by who is given it
     scripts/race-netting/run.py real <dir>      the same on real debts (obligations.py)
 
     needs g++, LEMON (liblemon-dev), and the ortools, duckdb, pandas and
@@ -18,6 +19,7 @@ saved. The rules were written down before the days were fetched; they are
 in docs/BENCHMARKS.md.
 """
 
+import concurrent.futures
 import datetime
 import json
 import pathlib
@@ -89,8 +91,10 @@ def fetch(root):
         print(day, about["day"], flush=True)
 
 
-def build(root):
+def build(root, rivals=True):
     subprocess.run(["cargo", "build", "--release", "--quiet"], cwd=HERE, check=True)
+    if not rivals:
+        return
     flags = ["-O3", "-march=native", "-DNDEBUG", "-std=c++17"]
     subprocess.run(["g++", *flags, "-o", root / "lemon", HERE / "lemon.cc"], check=True)
 
@@ -219,6 +223,26 @@ def chains(root):
     print(f"chains: {middle(count)} in the middle, {min(count)} to {max(count)}; transfers {middle(transfers) / middle(one):.2f} times those of one chain; split in {middle(millis):.1f} ms, at most {max(millis):.1f}")
 
 
+def lent(root):
+    """The same cash given evenly and where it cancels the most, on every
+    day drawn and on the banks' debts if obligations.py fetched them."""
+    build(root, rivals=False)
+    graphs = {day: root / day / "day.graph" for day, _ in drawn()}
+    if (root / "bis.graph").exists():
+        graphs["banks"] = root / "bis.graph"
+    say = lambda path: subprocess.run([*command(root, "laicai", path), "--lent"], check=True, capture_output=True, text=True)
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        rows = dict(zip(graphs, (json.loads(said.stdout) for said in pool.map(say, graphs.values()))))
+    print(json.dumps(rows, indent=1))
+    days = [row for name, row in rows.items() if name != "banks"]
+    for name, some in (("the days", days), ("banks", [rows[n] for n in rows if n == "banks"])):
+        for n in range(3 if some else 0):
+            adds = lambda row, how: (row["lent"][n][how] - row["without"]) / row["lent"][n]["cash"]
+            figures = {how: [adds(row, how) for row in some] for how in ("evenly", "best")}
+            told = "; ".join(f"{how} {statistics.median(f):.2f} ({min(f):.2f} to {max(f):.2f})" for how, f in figures.items())
+            print(f"{name}, cash of {some[0]['lent'][n]['share'] / 100}% of what is owed, each dollar cancels: {told}", file=sys.stderr)
+
+
 def real(root):
     """The same on real debts, which obligations.py fetched into `root`. Read
     beside the race and no part of its test: these graphs were not drawn."""
@@ -248,4 +272,4 @@ def real(root):
 if __name__ == "__main__":
     what, root = sys.argv[1], pathlib.Path(sys.argv[2]).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    {"fetch": fetch, "race": race, "report": report, "worth": worth, "chains": chains, "real": real}[what](root)
+    {"fetch": fetch, "race": race, "report": report, "worth": worth, "chains": chains, "lent": lent, "real": real}[what](root)

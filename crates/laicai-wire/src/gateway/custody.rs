@@ -11,6 +11,7 @@ use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
 use super::say::{amount, arg_u64, percent};
+use super::served::When;
 use super::{Gateway, Refusal};
 
 /// The most lines of a statement `reconcile` reads in one call.
@@ -128,9 +129,8 @@ impl Gateway {
             for (value, instrument, units) in k.positions.into_iter().skip(skip).take(top) {
                 let inst = &self.world.instruments[&instrument];
                 let value = Money::from_minor(value, base);
-                self.session
-                    .facts
-                    .extend([Fact::from(Units(units)), Fact::from(value)]);
+                let figures = [Fact::from(Units(units)), Fact::from(value)];
+                self.session.facts.dated(When::Now, figures);
                 positions.push(json!({
                     "isin": inst.isin, "name": inst.name,
                     "units": Units(units).to_string(), "value": amount(value),
@@ -138,7 +138,8 @@ impl Gateway {
             }
             let figures =
                 [k.cash, k.holdings, k.cash + k.holdings].map(|m| Money::from_minor(m, base));
-            self.session.facts.extend(figures.map(Fact::from));
+            let worth = figures.map(Fact::from);
+            self.session.facts.dated(When::Now, worth);
             let mut row = json!({
                 "custodian": keeper.0, "name": self.keeper(keeper),
                 "cash": amount(figures[0]), "holdings": amount(figures[1]),
@@ -156,7 +157,7 @@ impl Gateway {
             custodians.push(row);
         }
         let total = Money::from_minor(total, base);
-        self.session.facts.insert(Fact::from(total));
+        self.session.facts.dated(When::Now, [Fact::from(total)]);
         Ok(json!({
             "total": amount(total), "currency": base.code(),
             "custodians": custodians, "as_of": self.book().clock(),

@@ -3,7 +3,7 @@
 Status: accepted (2026-12-23)
 
 The first design named Verus and promised proofs later. They are here
-now, for three pieces of code, and checked by
+now, for four pieces of code, and checked by
 [Kani](https://model-checking.github.io/kani/) in CI:
 
 - **The book's arithmetic** (`crates/laicai-book/src/book/proofs.rs`).
@@ -19,6 +19,13 @@ now, for three pieces of code, and checked by
 - **The two Merkle verifiers** (`crates/laicai-seal/src/tree/proofs.rs`).
   In trees of up to eight leaves, no path makes a verifier accept a leaf
   that is not there or an old root that was not the root.
+
+- **The order book** (`crates/laicai-market/src/orders/proofs.rs`), since
+  2026-12-31. Any order that comes to any book of up to two waiting orders does what
+  it would do to a plain sorted list, and so does a cancel in one of up to
+  three. While it is proven, the sorted tree and the table of numbers are
+  replaced by short lists that behave the same; the orders' own links are
+  the real ones.
 
 We chose Kani over Verus because it reads the Rust that ships. Verus
 wants the code written in its own dialect, and Lean or Rocq want a model
@@ -41,8 +48,8 @@ collisions, that a signature cannot be forged, or that a payload is
 hashed into its leaf as it should be; that the compiler and Kani are right; larger trees; the
 gate's rules, the policy and the journal.
 
-Cost: some minutes of CI when these crates change, and a tool that
-brings its own compiler. `scripts/prove_gates.py` plants six defects and
+Cost: an hour of machine time, in parts, when these crates change, and a tool that
+brings its own compiler. `scripts/prove_gates.py` plants eleven defects and
 expects a proof to object to each.
 
 We would change our minds if Kani could not follow a Rust edition we

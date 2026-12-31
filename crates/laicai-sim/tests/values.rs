@@ -669,3 +669,170 @@ fn the_same_prices_written_another_way_are_the_same_file() {
         "1310.00"
     );
 }
+
+/// What a draft is told of figures that stand beside another day than their
+/// own: the figure, and what it was served for.
+fn elsewhere(g: &mut Gateway, draft: &str) -> Vec<(String, Value)> {
+    let said = ask(g, Tool::VerifyClaims, &json!({ "text": draft }));
+    assert_eq!(said["unsupported"], json!([]), "{draft}");
+    let found = said["for_another_day"].as_array().unwrap();
+    let one = |found: &Value| {
+        let (at, text) = (&found["at"], found["text"].as_str().unwrap());
+        assert!(draft[usize::try_from(at.as_u64().unwrap()).unwrap()..].starts_with(text));
+        (text.to_owned(), found["served_for"].clone())
+    };
+    found.iter().map(one).collect()
+}
+
+#[test]
+fn a_figure_is_held_to_the_day_it_was_served_for() {
+    let mut g = gateway(&small());
+    assert_eq!(nav_on(&mut g, "2025-01-10")["nav"], "2100.00");
+    assert_eq!(nav_on(&mut g, "2025-01-15")["nav"], "3205.00");
+    let marked = |g: &mut Gateway, draft: &str, figure: &str, day: &str| {
+        let told = (figure.to_owned(), json!([day]));
+        assert_eq!(elsewhere(g, draft), [told], "{draft}");
+    };
+    for fine in [
+        "On 2025-01-15 the portfolio was worth 3,205.00 EUR.",
+        "Am 15.01.2025 waren es 3.205 Euro, am 10.01.2025 noch 2.100 Euro.",
+        // Nothing says which day is meant.
+        "The portfolio is worth 2,100.00 EUR.",
+        "It was worth 2,100.00 EUR. We met on 2025-01-15.",
+        "It was worth 2,100.00 EUR\non 2025-01-15 we met",
+    ] {
+        assert_eq!(elsewhere(&mut g, fine), [], "{fine}");
+    }
+    let wrong = "On 2025-01-15 the portfolio was worth 2,100.00 EUR.";
+    marked(&mut g, wrong, "2,100.00 EUR", "2025-01-10");
+    let wrong = "Zum 10.01.2025 betrug das Vermögen 3,2 Tsd. Euro. Alles Gute!";
+    assert_eq!(elsewhere(&mut g, wrong).len(), 1, "{wrong}");
+
+    // What the portfolio is worth now is not what it was worth then, once
+    // then was asked for. Before that nobody can tell.
+    assert_eq!(ask(&mut g, Tool::Nav, &json!({}))["nav"], "2815.00");
+    let today = "On 2025-01-25 the portfolio was worth 2,815.00 EUR.";
+    assert_eq!(elsewhere(&mut g, today), []);
+    let wrong = "On 2025-01-15 the portfolio was worth 2,815.00 EUR.";
+    marked(&mut g, wrong, "2,815.00 EUR", "now");
+    let wrong = "We present: on 2025-01-15 it was 2,815.00 EUR.";
+    marked(&mut g, wrong, "2,815.00 EUR", "now");
+    // Unless the sentence itself says that it speaks of today.
+    let both = "Der aktuelle Wert ist 2.815 Euro, am 15.01.2025 waren es 3.205 Euro.";
+    assert_eq!(elsewhere(&mut g, both), []);
+    let both = "On 2025-01-15 it was 3,205.00 EUR, and now it is 2,815.00 EUR.";
+    assert_eq!(elsewhere(&mut g, both), []);
+    // The same figure for two days is right for both.
+    assert_eq!(nav_on(&mut g, "2025-01-25")["nav"], "2815.00");
+    assert_eq!(elsewhere(&mut g, today), []);
+
+    // A payment is of its own day.
+    ask(&mut g, Tool::Transactions, &json!({}));
+    assert_eq!(elsewhere(&mut g, "Paid out on 2025-01-25: 500.00 EUR."), []);
+    let wrong = "Paid out on 2025-01-15: 500.00 EUR.";
+    marked(&mut g, wrong, "500.00 EUR", "2025-01-25");
+    // Or of the period it fell in, which what the whole was worth is not.
+    let fine = "Between 2025-01-10 and 2025-01-31 you were paid 500.00 EUR.";
+    assert_eq!(elsewhere(&mut g, fine), []);
+    let wrong = "From 2025-01-10 to 2025-01-31 it was 3,205.00 EUR.";
+    marked(&mut g, wrong, "3,205.00 EUR", "2025-01-15");
+    let wrong = "From 2025-01-01 to 2025-01-10 you were paid 500.00 EUR.";
+    marked(&mut g, wrong, "500.00 EUR", "2025-01-25");
+    for fine in [
+        "Since 2025-01-10 you were paid 500.00 EUR.",
+        "Bis zum 31.01.2025 gingen 500 Euro an Sie.",
+    ] {
+        assert_eq!(elsewhere(&mut g, fine), [], "{fine}");
+    }
+    for wrong in [
+        "Seit dem 26.01.2025 gingen 500 Euro an Sie.",
+        "By 2025-01-20 you were paid 500.00 EUR.",
+        "In the letter of 2025-01-31 it was 500.00 EUR.",
+    ] {
+        assert_eq!(elsewhere(&mut g, wrong).len(), 1, "{wrong}");
+    }
+}
+
+#[test]
+fn a_figure_served_for_many_days_names_the_last_few() {
+    let mut g = gateway(&small());
+    for day in 25..=31 {
+        nav_on(&mut g, &format!("2025-01-{day}"));
+    }
+    let worth = nav_on(&mut g, "2025-01-31")["nav"].clone();
+    let draft = format!("On 2025-01-02 it was {} EUR.", worth.as_str().unwrap());
+    let said = ask(&mut g, Tool::VerifyClaims, &json!({ "text": draft }));
+    let found = &said["for_another_day"][0];
+    assert_eq!(found["served_for"].as_array().unwrap().len(), 5, "{said}");
+    assert_eq!(found["served_for"][4], "2025-01-31");
+    assert_eq!(found["and_earlier"], 2);
+}
+
+#[test]
+fn a_figure_once_served_for_no_day_fits_any() {
+    let mut g = gateway(&small());
+    let known = ask(&mut g, Tool::Overview, &json!({}));
+    assert!(known.to_string().contains("2815.00"), "{known}");
+    assert_eq!(nav_on(&mut g, "2025-01-15")["nav"], "3205.00");
+    assert_eq!(nav_on(&mut g, "2025-01-25")["nav"], "2815.00");
+    // What the overview says of today is no reason to forget the day.
+    ask(&mut g, Tool::Custody, &json!({}));
+    let draft = "On 2025-01-15 it was 2,815.00 EUR.";
+    let found = elsewhere(&mut g, draft);
+    assert_eq!(found[0].1, json!(["now", "2025-01-25"]));
+    // A limit belongs to no day.
+    ask(&mut g, Tool::Exposure, &json!({ "limit_percent": 37 }));
+    assert_eq!(elsewhere(&mut g, "On 2025-01-15 the limit was 37 %."), []);
+}
+
+#[test]
+fn a_return_is_held_to_its_period_and_a_sum_to_the_days_of_its_parts() {
+    let mut g = gateway(&small());
+    let january = json!({ "from": "2025-01-02", "to": "2025-01-20", "flows_at": "close" });
+    let told = ask(&mut g, Tool::Performance, &january);
+    let rate = told["return_percent"].as_str().unwrap().to_owned();
+    let of = |from: &str, to: &str| format!("From {from} to {to} it returned {rate} %.");
+    assert_eq!(elsewhere(&mut g, &of("2025-01-02", "2025-01-20")), []);
+    assert_eq!(elsewhere(&mut g, &format!("By 2025-01-20: {rate} %.")), []);
+    for (from, to) in [("2025-01-10", "2025-01-20"), ("2025-01-02", "2025-01-25")] {
+        let found = elsewhere(&mut g, &of(from, to));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].1, json!(["2025-01-02 to 2025-01-20"]));
+    }
+
+    for wrong in [
+        format!("From 2025-01-02 it returned {rate} % until 2025-01-10."),
+        format!("Seit dem 02.01.2025 waren es {rate} %, Stand 10.01.2025."),
+    ] {
+        assert_eq!(elsewhere(&mut g, &wrong).len(), 1, "{wrong}");
+    }
+    // Since its first day, and not by then.
+    let since = format!("Since 2025-01-02 it returned {rate} %.");
+    assert_eq!(elsewhere(&mut g, &since), []);
+    let by = format!("By 2025-01-02 it had returned {rate} %.");
+    assert_eq!(elsewhere(&mut g, &by).len(), 1);
+    // Two returns in one sentence, each by its own end.
+    let shorter = json!({ "from": "2025-01-02", "to": "2025-01-10", "flows_at": "close" });
+    let other = ask(&mut g, Tool::Performance, &shorter)["return_percent"].clone();
+    let other = other.as_str().unwrap();
+    let two = format!("By 2025-01-10 it was {other} % and by 2025-01-20 {rate} %.");
+    assert_eq!(elsewhere(&mut g, &two), []);
+    let twice = format!("By 20.01.2025 (January 20, 2025) it was {rate} %.");
+    assert_eq!(elsewhere(&mut g, &twice), []);
+
+    nav_on(&mut g, "2025-01-10");
+    nav_on(&mut g, "2025-01-15");
+    let of = json!(["2100.00", "3205.00"]);
+    ask(
+        &mut g,
+        Tool::Calculate,
+        &json!({ "op": "difference", "of": of }),
+    );
+    let grew = "Between 2025-01-10 and 2025-01-15 it came to 1,105.00 EUR less.";
+    assert_eq!(elsewhere(&mut g, &grew.replace("1,105", "-1,105")), []);
+    let share = json!({ "op": "share", "of": ["1000.00", "2100.00"] });
+    assert_eq!(ask(&mut g, Tool::Calculate, &share)["result"], "47.62");
+    assert_eq!(elsewhere(&mut g, "Cash on 2025-01-10: 47.62 %."), []);
+    let found = elsewhere(&mut g, "Cash on 2025-01-15: 47.62 %.");
+    assert_eq!(found, [("47.62 %".to_owned(), json!(["2025-01-10"]))]);
+}

@@ -7,6 +7,7 @@ on; `LAICAI_DEFECT=<number>` switches one on. A test that would let you take
 a check out unnoticed is worth less than it looks, and this finds it.
 
     scripts/defects.py survey             which defects nothing catches
+    scripts/defects.py survey file.rs ... the same for those files only
     scripts/defects.py score tests.rs ... what a new test file is worth
 
 `score` wants the crate a test file belongs to in its path:
@@ -95,6 +96,9 @@ def plant():
                 const = "const fn" in line
             found = re.match(r"^(\s*(?:\} else )?if )(.+)( \{)$", line)
             if not found or const or re.search(r"\blet\b|//", found[2]):
+                continue
+            # A condition that goes on in the next line only looks like one that fits.
+            if found[2].count("(") != found[2].count(")"):
                 continue
             sites.append({"file": str(path.relative_to(TREE)), "line": at + 1, "condition": found[2]})
             lines[at] = f"{found[1]}laicai_core::planted({len(sites) - 1}, {found[2]}){found[3]}"
@@ -188,24 +192,32 @@ def describe(sites, defect):
     return f"{site['file']}:{site['line']}: `{site['condition']}` {'always' if defect % 2 else 'never'} true"
 
 
-def survey():
+def survey(files):
+    here = {str(pathlib.Path(f).resolve().relative_to(ROOT)) for f in files}
+    if lost := sorted(f for f in here if not (ROOT / f).is_file()):
+        raise SystemExit("no such file: " + ", ".join(lost))
     WORK.mkdir(parents=True, exist_ok=True)
     copy_tree()
     code = sources(TREE)
     sites = plant()
+    if lost := sorted(here - {site["file"] for site in sites}):
+        raise SystemExit("no defect fits into " + ", ".join(lost))
     programs = build()
+    # What is built now, for whoever switches a defect on without this script.
+    (WORK / "sites.json").write_text(json.dumps({"code": code, "sites": sites}))
     print(f"{2 * len(sites)} defects at {len(sites)} places, {len(programs)} test programs", flush=True)
     with concurrent.futures.ThreadPoolExecutor(CORES) as pool:
         known = dict(zip(programs, pool.map(notes_of, programs, programs.values())))
         broken = [name for name, k in known.items() if not k["passed"]]
         if broken:
             raise SystemExit("fails before any defect is in: " + ", ".join(broken))
-        defects = range(2 * len(sites))
+        defects = [d for d in range(2 * len(sites)) if not here or sites[d // 2]["file"] in here]
         reached = set().union(*(k["reach"] for k in known.values()))
     caught = catches(defects, known)
     missed = [d for d in defects if d not in caught]
     result = {"code": code, "sites": sites, "caught": caught, "missed": missed, "reached": sorted(reached)}
-    (WORK / "survey.json").write_text(json.dumps(result, indent=1))
+    # `score` wants to know of every defect, so what is asked of a few files is kept apart.
+    (WORK / ("some.json" if files else "survey.json")).write_text(json.dumps(result, indent=1))
     for defect in missed:
         print(describe(sites, defect) + ("" if defect in reached else "  (it never goes the other way in a test)"))
     print(f"{len(defects) - len(missed)} caught, {len(missed)} missed")
@@ -249,7 +261,7 @@ if __name__ == "__main__":
     parser.add_argument("files", nargs="*")
     asked = parser.parse_args()
     if asked.what == "survey":
-        survey()
+        survey(asked.files)
     elif asked.files:
         sys.exit(0 if score(asked.files) else 1)
     else:

@@ -52,8 +52,8 @@ every payment they suggest.
 | **look after other people's wealth** | puts every bank, fund and farm a client owns [on one page](https://zauberstern.github.io/laicai/sides.html), right to the cent | 4,000 clients [ready in 5.3 seconds](docs/benchmarks/server.md#five-costs-that-grew-with-the-office) | [Describe your office](docs/running/office.md) |
 | **build a payment app** | keeps a ledger that survives a power cut | 1.3 million real payments a second, [4.6 times TigerBeetle](docs/benchmarks/ledger.md) running on its own | [The ledger](crates/laicai-book) |
 | **run a market, or settle debts and payments** | matches, cancels and settles inside the books, so there is no second record to compare | [Fastest of eight](docs/benchmarks/market.md) at matching orders, on all 75 real trading sessions | [Markets](docs/running/markets.md), [debts and payments](docs/running/clearing.md) |
-| **check other people's work** | signs a receipt for everything an agent was told | [177 written promises](docs/INVARIANTS.md), each with a test that would catch us breaking it | [Try to break it](docs/AUDIT.md) |
-| **like a hard problem** | still loses [five races](CONTRIBUTING.md#races-laicai-loses), and would love your help | We were 1.8 times behind on futures. Now it is [1.1](docs/benchmarks/market.md#futures-raced-again) | [Your first hour](CONTRIBUTING.md#your-first-hour) |
+| **check other people's work** | signs a receipt for everything an agent was told | [179 written promises](docs/INVARIANTS.md), each with a test that would catch us breaking it | [Try to break it](docs/AUDIT.md) |
+| **like a hard problem** | still loses [six races](CONTRIBUTING.md#races-laicai-loses), and would love your help | We were 1.8 times behind on futures. Now it is [1.4](docs/benchmarks/market.md#futures-raced-again) | [Your first hour](CONTRIBUTING.md#your-first-hour) |
 
 Deciding for your company? [Give laicai an afternoon](docs/EVALUATING.md): the
 questions your colleagues will ask, with a command that answers each. Shopping
@@ -145,7 +145,7 @@ These are the middle results. Where laicai loses is
 [further down](#where-others-are-faster).
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="Beside the best open engine we found in each field. Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Payments that wait for each other, 2.8 times unjam, tidelock, among 400 accounts; Matching orders, 1.6 times CppTrader, tuned for the machine, and six more; Every fund at once, 1.3 times SciPy; Matching orders and settling them, 0.9 times exchange-core 0.6.0, its experimental pipeline." width="720"></a>
+  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="Beside the best open engine we found in each field. Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 4.1 times OR-tools, LEMON; Payments that wait for each other, 2.9 times unjam, tidelock, among 400 accounts; Matching orders, 1.6 times CppTrader, tuned for the machine, and six more; Every fund at once, 1.3 times SciPy; Matching orders and settling them, 1.1 times exchange-core 0.6.0, its experimental pipeline." width="720"></a>
 </p>
 
 <p align="center">
@@ -191,7 +191,7 @@ One binary, no database, no cloud. Apache 2.0.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-These are the short form of [177 numbered promises](docs/INVARIANTS.md), each
+These are the short form of [179 numbered promises](docs/INVARIANTS.md), each
 with the tests that hold it.
 
 ## How it is verified
@@ -261,9 +261,11 @@ Every figure has its method, its script and the rounds we lost behind it, in
 
 <a name="where-others-are-faster"></a>
 **Where others are faster.** The new pipeline of `exchange-core` settles
-1.6 times as fast on Kalshi's order books and Hyperliquid's perpetuals, where a
-few instruments make the day. On futures it was 1.8 times and is
-[1.1 now](docs/benchmarks/market.md#futures-raced-again). In a payment house of ten accounts unjam and
+1.4 times as fast on futures, Kalshi's order books and Hyperliquid's perpetuals, where a
+few instruments make the day. On futures it was
+[1.8 times](docs/benchmarks/market.md#futures-raced-again) before. In the public
+[matching benchmark](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last)
+laicai's order book came last of four. In a payment house of ten accounts unjam and
 tidelock were about twice as fast or more. After a crash SQLite reads a few
 thousand balances in 8 milliseconds, where laicai first brings back all 2.2
 million in 0.28 seconds. On one core SciPy is through all funds 6% sooner. And
@@ -303,7 +305,7 @@ would help most:
 
 - **Custodian formats.** A made-up statement in a real bank's layout, and the
   code that reads it.
-- **Performance.** [Five races laicai loses](CONTRIBUTING.md#races-laicai-loses),
+- **Performance.** [Six races laicai loses](CONTRIBUTING.md#races-laicai-loses),
   or a faster configuration of an engine we raced. A judge decides whether the
   gain holds.
 - **A review screen.** The review queue is an endpoint and has no interface

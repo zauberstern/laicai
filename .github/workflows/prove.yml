@@ -10,6 +10,8 @@ on:
       - crates/laicai-core/**
       - crates/laicai-book/**
       - crates/laicai-seal/**
+      - crates/laicai-gate/**
+      - crates/laicai-market/**
       - scripts/prove*
       - Cargo.toml
       - Cargo.lock
@@ -35,10 +37,12 @@ jobs:
         run:
           - scripts/prove.sh laicai-core laicai-book
           - scripts/prove.sh laicai-seal
+          - scripts/prove.sh laicai-gate
+          - scripts/prove.sh laicai-market
           # A proof that cannot fail proves nothing.
           - python3 scripts/prove_gates.py
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - run: cargo install --locked kani-verifier@0.69.0

@@ -11,6 +11,7 @@ mod args;
 mod balance;
 mod check;
 mod child;
+mod deleverage;
 mod demo;
 mod disk;
 mod feed;
@@ -25,6 +26,7 @@ mod listen;
 mod load;
 mod market;
 mod net;
+mod odds;
 mod pair;
 mod past;
 mod pattern;
@@ -53,12 +55,14 @@ const COMMANDS: &[(&str, Run)] = &[
     ("check-journal", check::journal),
     ("check-office", check::office_file),
     ("check-policy", check::policy),
+    ("deleverage", deleverage::run),
     ("demo", demo::run),
     ("follow", follow::run),
     ("fund", fund::run),
     ("groups", groups::run),
     ("gym build", gym::build),
     ("gym check", gym::check),
+    ("gym measure", gym::measured),
     ("gym serve", gym::serve),
     ("issuer-key", token::issuer_key),
     ("lag", lag::run),
@@ -66,6 +70,7 @@ const COMMANDS: &[(&str, Run)] = &[
     ("load", load::run),
     ("market", market::run),
     ("net", net::run),
+    ("odds", odds::run),
     ("order-key", pay::order_key),
     ("owners", holdings::owned),
     ("pack", recheck::pack),

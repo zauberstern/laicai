@@ -7,8 +7,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use laicai_book::{Book, DurableBook, Ledger, MemStorage, Transfer};
 use laicai_core::CellId;
 
+use super::ceiling::Ceiling;
 use super::clock::{SECOND, date_of};
-use super::house::{Failed, House, Name, Order, Refusal, Sum, code, first_of};
+use super::house::{Failed, House, Name, Order, Refusal, Sum, code, first_of, read};
 use crate::chart;
 
 /// How much money something takes, all parties together: for each, the most
@@ -45,6 +46,12 @@ pub struct Figures {
     pub longest: u64,
     /// What had settled by the end of each hour in which something did.
     pub by_hour: Vec<(u32, u128)>,
+    /// The most that can have settled by the end of each hour in which a
+    /// payment was given or money was brought: no house could have done
+    /// better with these payments and this money, even one that splits
+    /// payments. It never shrinks, whatever happens later. Empty where it is
+    /// too much to count.
+    pub at_most: Vec<(u32, u128)>,
     /// Payments that still wait, whenever they were given.
     pub waiting: usize,
     /// What they come to.
@@ -142,6 +149,17 @@ pub fn figures(book: &Book, house: &House, date: u32) -> BTreeMap<Ledger, Figure
         }
     }
     over(&mut instant);
+    for w in house.all_waiting() {
+        let of = all.entry(w.order.sum.asset).or_default();
+        of.waiting += 1;
+        of.waiting_value += u128::from(w.order.sum.amount);
+    }
+    for (asset, ceiling) in ceilings(book, date) {
+        // Money alone is nothing to settle.
+        if ceiling.asks() {
+            all.entry(asset).or_default().at_most = ceiling.by_hour();
+        }
+    }
     for (asset, of) in &mut all {
         let mut these = given.remove(asset).unwrap_or_default();
         these.sort_unstable();
@@ -159,12 +177,82 @@ pub fn figures(book: &Book, house: &House, date: u32) -> BTreeMap<Ledger, Figure
             of.by_hour.push((hour, so_far));
         }
     }
-    for w in house.all_waiting() {
-        let of = all.entry(w.order.sum.asset).or_default();
-        of.waiting += 1;
-        of.waiting_value += u128::from(w.order.sum.amount);
+    all
+}
+
+/// What there was to settle on the day `date` and what money there was for
+/// it: every payment that was given by then and not over before, from when it
+/// could settle, and everybody's balance as if no payment had settled that
+/// day. One that was let go later in the day was there to be settled.
+fn ceilings(book: &Book, date: u32) -> BTreeMap<Ledger, Ceiling> {
+    let mut all: BTreeMap<Ledger, Ceiling> = BTreeMap::new();
+    let now = book.clock() / SECOND;
+    if date > date_of(now) {
+        return all;
+    }
+    // By its first reservation: a payment, when it can settle, and how long
+    // it can.
+    let mut given: BTreeMap<_, (Order, u64, u64)> = BTreeMap::new();
+    for t in book.transfers() {
+        let second = t.timestamp / SECOND;
+        if date_of(second) > date {
+            break;
+        }
+        if let Some(held) = t.pending_id {
+            let over = given.get_mut(&first_of(held));
+            if let Some((_, _, over)) = over.filter(|_| t.code != code::CHANGED) {
+                *over = second;
+            }
+        } else if let Some(order) = read(&t).filter(|_| t.code == code::PAYMENT) {
+            // Nothing settles before the time its payer gave.
+            let from = second.max(u64::from(order.from) * 60);
+            // One that settles at once is over then, and one that is changed
+            // has the time it had.
+            let over = if t.flags.pending {
+                order.till.unwrap_or(u64::MAX)
+            } else {
+                second
+            };
+            let entry = given.entry(first_of(t.id));
+            entry
+                .and_modify(|g| g.2 = over)
+                .or_insert((order, from, over));
+        }
+    }
+    for (order, from, over) in given.values() {
+        // Nor by an hour that has not come.
+        if from <= over && *from <= now && date_of(*from) <= date && date_of(*over) >= date {
+            let of = all.entry(order.sum.asset).or_default();
+            let amount = order.sum.amount.into();
+            of.give(hour_on(date, *from), order.name.party, order.to, amount);
+        }
+    }
+    for posting in book.postings().filter(|p| p.effective <= date) {
+        let Some(t) = book.transfer(posting.transfer) else {
+            continue;
+        };
+        let pays = [code::PAYMENT, code::SET_OFF, code::DIFFERENCE].contains(&t.code);
+        if pays && posting.effective == date {
+            continue;
+        }
+        let amount = i128::try_from(t.amount).unwrap_or(i128::MAX);
+        let of = all.entry(t.ledger).or_default();
+        let hour = (posting.effective == date).then(|| hour_on(date, t.timestamp / SECOND));
+        for (account, amount) in [(t.debit, -amount), (t.credit, amount)] {
+            if House::is_money(account) {
+                of.bring(hour, chart::sub_of(account).0, amount);
+            }
+        }
     }
     all
+}
+
+/// The hour of the day `date` that `second` is in. What is from before is
+/// there when the day begins.
+fn hour_on(date: u32, second: u64) -> u32 {
+    let today = date_of(second) == date;
+    let hour = if today { second % 86_400 / 3_600 } else { 0 };
+    u32::try_from(hour).unwrap_or(0)
 }
 
 /// When a payment was first given, by the book's count.

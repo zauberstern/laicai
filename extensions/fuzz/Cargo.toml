@@ -22,6 +22,7 @@ ed25519-dalek = "3.0"
 laicai-book = { path = "../../crates/laicai-book" }
 laicai-core = { path = "../../crates/laicai-core" }
 laicai-flow = { path = "../../crates/laicai-flow" }
+laicai-market = { path = "../../crates/laicai-market" }
 laicai-proof = { path = "../../crates/laicai-proof" }
 laicai-seal = { path = "../../crates/laicai-seal" }
 laicai-wire = { path = "../../crates/laicai-wire" }

@@ -6,13 +6,51 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **The market in the gym can answer.** With `laicai gym serve --impact` the price
+  moves when an agent buys, by the square root of how much, and comes halfway
+  back, and an agent pays for its own push. A plain recording fails the public test for that and this passes it
+  ([how](docs/benchmarks/gym.md#a-market-that-answers)).
+- **Whose order went?** `laicai gym measure` marks the gym's guess against real
+  queues. It withheld a quarter to a half of an agent's trades. `gym build
+  --cancels drawn` withholds or gives fewer wrongly; the old guess stays the default.
+- **How much more could have settled?** `laicai pay --plan` and `--figures` say for each
+  hour what no house could have settled more than with that money. On the
+  middle day a house of 400 got to 83% of it by noon with the least money, and to 93%
+  with half of what more it would take for nobody to wait
+  ([twenty real days](docs/benchmarks/clearing.md#a-payment-day)).
+- **The order book is proven,** for any order that meets up to two others.
+- **It was put to the public matching benchmark** and gives every answer right. On
+  speed it came [last of four](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last).
+- **Who gives up what when an account cannot pay?** `laicai deleverage` works out
+  whose position is cut and by how much, and holds a venue's own cuts to the rule.
+  On [three real events](docs/benchmarks/market.md#when-an-account-could-not-pay)
+  the accounts that were left stood safer than the venue left them.
+- **Three teams, one winner, and a dollar on each costs 96 cents.** `laicai odds`
+  finds prices of bets that contradict what their venue says of them, with the orders that
+  prove it. In two months of a real venue there was
+  [hardly anything in it](docs/benchmarks/strategies.md#bets-that-belong-together).
+- **Whom to lend to?** `laicai net --cash-helps` says whose cash would cancel the most
+  debt. Lent to the right people, a dollar cancelled
+  [8 to 18 dollars](docs/benchmarks/clearing.md#a-little-cash-from-outside) of it.
+- **A true figure on the wrong day** is now marked in a draft. The value of the
+  tenth is not that of the fifteenth, even if every digit is right.
+- **What do slow orders do to a price?** 48,277 of them on a real venue say what to
+  give [`laicai gym serve --impact`](docs/benchmarks/gym.md#a-market-that-answers).
+- **Two processors, same races.** Everything that was raced on orders, debts and
+  payments was raced again. Settling trades, laicai is now 1.33 times as fast as
+  two days before, and level with `exchange-core`'s new pipeline over 229 million orders.
+  On futures that pipeline is still [1.4 times as fast](docs/benchmarks/market.md#futures-raced-again).
+  0.3.0 said 1.1, which was one good day.
+- **Eight judges who share no code with laicai** try to prove it wrong, in
+  [a campaign](docs/design/0007-the-campaign.md) anybody can run. They found one
+  mistake, in the new check of drafts, before anybody else could.
 - **A warmer welcome.** The README and the site now say early what laicai is good
   for, whoever you are. There is [an afternoon plan](docs/EVALUATING.md) for
   companies making up their minds, [an honest comparison](docs/COMPARED.md) with
-  other projects, and [five races we lose](CONTRIBUTING.md#races-laicai-loses)
+  other projects, and [six races we lose](CONTRIBUTING.md#races-laicai-loses)
   for anyone who likes a challenge.
 - **A mistake on the site, fixed.** It said that the simulator checks every
-  promise. It checks fifty of the 177.
+  promise. It checks fifty of them, not all.
 
 ## 0.3.0, 2026-12-31
 

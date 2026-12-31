@@ -35,6 +35,31 @@ ABIDES (`jpmorganchase/abides-jpmc-public`, at f9cbe51) wants Python 3.9 with th
 versions in its `requirements.txt`; ray, which it only registers its
 environments with, is replaced by an empty module.
 
+## Whose order went
+
+On the free sample days of futures that
+[`race-market`](../race-market/README.md#the-orders-of-a-futures-exchange)
+names, and `nq` beside them:
+
+```sh
+python3 orders.py gc-mbo-2026-11-09.parquet gold.orders    # needs numpy and pyarrow
+laicai gym measure --orders gold.orders --every 200
+```
+
+## A market that answers
+
+The rows of six hours come from the same files, as a day for `laicai gym build`.
+Sizes are what trades there, so a slower market needs longer steps:
+
+```sh
+python3 orders.py es-mbo-2026-11-09.parquet es.orders es.rows 14 20
+laicai gym build --rows es.rows --out es.day --cap 1000000 --tick 25
+PYTHONPATH=../../extensions/gym python3 impact.py es.rows es.day impact.jsonl --games 20
+PYTHONPATH=../../extensions/gym python3 impact.py gc.rows gc.day impact.jsonl --games 20 --tick 10 --steps 5000 10000
+```
+
+The S&P day needs 11 GB of memory.
+
 ## Whether agents learn anything
 
 ```sh

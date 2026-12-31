@@ -179,6 +179,20 @@ do, the answer says that more may. It moves nothing in the book.
 
 </details>
 
+**C12. No other way to lend a sum to a circle cancels more, and the first cent
+goes exactly as far as it is said to.** What is lent is all used. Asking moves
+no money. Like every other `net`, it gives parties that are new their accounts in the journal.
+
+<details><summary>5 tests</summary>
+
+`gate`: `the_first_cent_goes_as_far_as_it_is_said_to`,
+`a_cent_cancels_every_debt_it_passes`,
+`no_other_way_to_lend_a_sum_cancels_more` ·
+`laicai`: `it_says_whose_cash_would_cancel_how_much_and_books_nothing`,
+`a_sum_is_lent_where_it_cancels_the_most`
+
+</details>
+
 ## A payment house
 
 `laicai pay` keeps money for its parties and moves it between them. The
@@ -315,11 +329,21 @@ same payments do in a house that brings less or more: with the least money
 all of them settle, with the most none waits. A plan is about money only. A
 payment is given when its time comes and is not let go, and both halves of a
 trade are given when the second is. A half without the other is refused, and
-so is a time that goes back.
+so is a time that goes back. Beside what had settled by each hour stands
+a ceiling for any house, also one that splits payments: every payment due by then
+counts, also one that was let go later, and so does money that was taken out later.
+No hour of any house is above it, nothing that happens afterwards makes it less, and
+that the netting behind it cannot be beaten is proved each time it is said.
 
-<details><summary>4 tests</summary>
+<details><summary>10 tests</summary>
 
-`gate`: `a_days_figures_say_what_it_took_and_what_it_could_have_taken`,
+`gate`: `what_settled_is_not_counted_as_money_that_was_there_too`,
+`what_could_have_settled_counts_payments_that_could_have_been_split`,
+`what_could_never_have_settled_is_not_counted`,
+`no_house_settles_more_than_could_have_settled`,
+`what_could_have_settled_is_still_told_when_the_day_is_over`,
+`what_could_have_settled_never_shrinks`,
+`a_days_figures_say_what_it_took_and_what_it_could_have_taken`,
 `a_day_goes_through_on_the_least_money_and_waits_for_none_on_the_most` ·
 `laicai`: `a_plan_says_how_much_money_a_day_takes`,
 `a_plan_is_of_money_and_not_of_time`

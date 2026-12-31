@@ -1,0 +1,75 @@
+{
+ "said": {
+  "one question": 97,
+  "price buckets": 44,
+  "two marks": 519
+ },
+ "books": 3489349,
+ "minutes": 79747,
+ "fees": {
+  "0": {
+   "one question": {
+    "times": 532,
+    "minutes": 10999,
+    "one_minute_only": 174,
+    "dollars_in_all": 374.98,
+    "dollars_in_the_middle": 0.0371,
+    "dollars_at_most": 165.22,
+    "ended_known": 480,
+    "ended_worse_than_promised": 0
+   },
+   "price buckets": {
+    "times": 4,
+    "minutes": 45,
+    "one_minute_only": 1,
+    "dollars_in_all": 4.92,
+    "dollars_in_the_middle": 0.4322,
+    "dollars_at_most": 4.04,
+    "ended_known": 4,
+    "ended_worse_than_promised": 0
+   },
+   "two marks": {
+    "times": 28,
+    "minutes": 280,
+    "one_minute_only": 10,
+    "dollars_in_all": 614.97,
+    "dollars_in_the_middle": 0.8112,
+    "dollars_at_most": 375.0,
+    "ended_known": 28,
+    "ended_worse_than_promised": 0
+   }
+  },
+  "2000": {
+   "one question": {
+    "times": 153,
+    "minutes": 2226,
+    "one_minute_only": 64,
+    "dollars_in_all": 297.86,
+    "dollars_in_the_middle": 0.1396,
+    "dollars_at_most": 164.19,
+    "ended_known": 125,
+    "ended_worse_than_promised": 0
+   },
+   "price buckets": {
+    "times": 1,
+    "minutes": 1,
+    "one_minute_only": 1,
+    "dollars_in_all": 3.99,
+    "dollars_in_the_middle": 3.9925,
+    "dollars_at_most": 3.99,
+    "ended_known": 1,
+    "ended_worse_than_promised": 0
+   },
+   "two marks": {
+    "times": 27,
+    "minutes": 278,
+    "one_minute_only": 10,
+    "dollars_in_all": 611.68,
+    "dollars_in_the_middle": 0.7898,
+    "dollars_at_most": 374.05,
+    "ended_known": 27,
+    "ended_worse_than_promised": 0
+   }
+  }
+ }
+}

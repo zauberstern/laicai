@@ -1,0 +1,15 @@
+# Not a member of any workspace: a library for one outside program to load.
+[workspace]
+
+[package]
+name = "laicai-challenge-queue"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+codegen-units = 1
+panic = "abort"

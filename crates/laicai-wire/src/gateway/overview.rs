@@ -8,6 +8,7 @@ use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
 use super::say::amount;
+use super::served::When;
 use super::{Gateway, Refusal};
 
 /// Issuers shown on the first screen.
@@ -39,7 +40,7 @@ impl Gateway {
             minor(&nav["nav"]) + minor(&private["carried_forward"]),
             base,
         );
-        self.session.facts.insert(Fact::from(wealth));
+        self.session.facts.dated(When::Now, [Fact::from(wealth)]);
         let banks: Vec<Value> = custody["custodians"]
             .as_array()
             .into_iter()

@@ -611,6 +611,56 @@ impl Netting {
         Ok(told)
     }
 
+    /// What cash from outside would add to a clearing: whose first cent goes
+    /// how far, and what the parties in `cash` would do with theirs, or whom
+    /// to lend a sum.
+    ///
+    /// # Errors
+    ///
+    /// The book does not hold a sound circle, or one of them is a stranger.
+    pub fn cash_helps(
+        &self,
+        book: &Book,
+        cash: &BTreeMap<u32, u64>,
+        lent: Option<u64>,
+    ) -> Result<Vec<Value>, String> {
+        let circle = &self.members.circle;
+        let found = circle.helps(book, cash, lent).map_err(|e| e.to_string())?;
+        let money = |n: u64| amount(n.into(), circle.currency);
+        let name = |party: &u32| self.members.names.get(party);
+        let mut first: Vec<(&u32, &u32)> = found.first.iter().collect();
+        first.sort_by_key(|(party, debts)| (std::cmp::Reverse(**debts), **party));
+        let first = first.into_iter().map(|(party, debts)| {
+            json!({ "party": party, "name": name(party), "first_cent_cancels": debts })
+        });
+        let mut told: Vec<Value> = first.collect();
+        for (party, others) in &found.beside {
+            // The others may use more of theirs if this one is not there.
+            told.push(json!({
+                "party": party, "name": name(party), "offers": money(cash[party]),
+                "cancelled_without_it": money(others.cleared),
+                "it_adds": money(found.with.cleared - others.cleared),
+            }));
+        }
+        if lent.is_some() {
+            for (party, cash) in &found.cash {
+                told.push(json!({ "party": party, "name": name(party), "lend": money(*cash) }));
+            }
+        }
+        let mut all = json!({ "cancelled_without_cash": money(found.without.cleared) });
+        if !cash.is_empty() || lent.is_some() {
+            let more = found.with.cleared - found.without.cleared;
+            all["cancelled_with_it"] = json!(money(found.with.cleared));
+            all["cash_used"] = json!(money(found.with.cash));
+            if found.with.cash > 0 {
+                let each = u128::from(more) * 100 / u128::from(found.with.cash);
+                all["each_cent_cancels"] = json!(format!("{}.{:02}", each / 100, each % 100));
+            }
+        }
+        told.push(all);
+        Ok(told)
+    }
+
     /// What is owed, and what waits for a person.
     ///
     /// # Errors

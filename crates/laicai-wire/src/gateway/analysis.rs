@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use super::daily::way_name;
 use super::say::{amount, arg_u64, date, parse_date, percent};
+use super::served::When;
 use super::{Gateway, Refusal};
 use crate::world::Valuation;
 
@@ -208,7 +209,8 @@ impl Gateway {
             returns::modified_dietz(open.value, close.value, &flows, open.day, close.day)
                 .map_err(|e| unmeasured(e, &known))?
         };
-        self.session.facts.insert(Fact::from(rate));
+        let known_as = [(first.date, last.date), (from, to)];
+        self.session.facts.over(known_as, Fact::from(rate));
         out["return_percent"] = json!(percent(rate));
         if args.get("values").and_then(Value::as_bool) == Some(true) {
             if known.len() > MOST_VALUES {
@@ -219,9 +221,8 @@ impl Gateway {
             }
             let mut rows = Vec::new();
             for v in &known {
-                self.session
-                    .facts
-                    .extend([Fact::from(v.value), Fact::from(v.flow)]);
+                let figures = [Fact::from(v.value), Fact::from(v.flow)];
+                self.session.facts.dated(When::Day(v.date), figures);
                 rows.push(json!({
                     "date": date(v.date), "value": amount(v.value), "flow": amount(v.flow),
                 }));
@@ -289,9 +290,8 @@ impl Gateway {
                 }));
             }
             for v in same_days.iter().chain(reported) {
-                self.session
-                    .facts
-                    .extend([Fact::from(v.value), Fact::from(v.flow)]);
+                let figures = [Fact::from(v.value), Fact::from(v.flow)];
+                self.session.facts.dated(When::Day(v.date), figures);
             }
             out["restated"] = json!(rows);
             if linked && let Ok(was) = restated.reported.as_ref().map(Growth::rate) {
@@ -387,7 +387,7 @@ impl Gateway {
         // An operand is a figure this session served, written as it was
         // served. The arithmetic runs on the exact value behind it, not on
         // the rounded text.
-        let facts: Vec<Fact> = self.session.facts.iter().copied().collect();
+        let facts = self.session.facts.all();
         let mut operands = Vec::with_capacity(texts.len());
         for text in &texts {
             match claims::check(text, &facts).as_slice() {
@@ -452,7 +452,7 @@ impl Gateway {
             Kind::Ratio => "ratio".to_owned(),
             Kind::Plain => "number".to_owned(),
         };
-        self.session.facts.insert(Fact { value, kind });
+        self.session.facts.derived(Fact { value, kind }, &operands);
         Ok(json!({ "op": op, "of": texts, "result": shown.to_string(), "unit": unit }))
     }
 }

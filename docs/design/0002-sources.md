@@ -159,6 +159,77 @@ as told in Tarjan & Zwick's *Optimal resizable arrays* (2022)
 - Left: its bound on wasted space. Our blocks double until they are 4,096
   rows and stay that size, which finds a row with one shift.
 
+## Markets and payments
+
+**The LOB-Impact Benchmark** (arXiv 2610.27100, 2026)
+- Took: its test. An agent buys in a hundred steps and the price is
+  followed until long after. The recorded days in `laicai gym` fail it, as the
+  paper says a replay must, and the market that reacts (`--impact`) was added
+  for that.
+- Left: its neural markets. All of its generative models fail their own test,
+  and one would bring floats and a graphics card into a game that replays to
+  the byte.
+
+**Online Queue-Position Estimation** (arXiv 2612.36065, 2026)
+- Took: that a guess of who cancelled can be marked where every order is
+  published, and that a cancel's size against what came lately is the best
+  sign there is. `laicai gym measure` marks our two guesses.
+- Left: its trained estimator, which does better there than a fixed rule.
+  We have not tried one: a fixed rule needs no training day of each venue.
+
+**An Efficient Liquidity Savings Mechanism** (Duffie, Singh & Wang, 2026), as
+told in its slides
+- Took: the question what a day could have settled at best. We answer it with
+  the netting solver there was, and its proof.
+- Left: its mechanism, which splits payments. A house here settles each whole
+  and in its sequence, as whoever sent it expects.
+
+**The Verified Limit Order Book** (arXiv 2612.29770, 2026)
+- Took: the claim worth proving, that the book does what a plain list of
+  orders would. [`orders/proofs.rs`](../../crates/laicai-market/src/orders/proofs.rs)
+  proves it with Kani of the Rust that ships, for any book of up to two or
+  three waiting orders.
+- Left: its prover, Rocq, and with it proofs for any number of orders. That
+  would be a second order book, written to be proved.
+
+**The World's Fastest Matching Engine** (arXiv 2606.01183, 2026)
+- Took: its public benchmark, in which laicai is right and
+  [last of four](../benchmarks/market.md#the-public-benchmark-where-laicai-comes-last).
+- Left: its engine, which is not published.
+
+**Risk-Based Auto-Deleveraging** (arXiv 2603.15963, 2026) and a later paper on
+fairness in it (2612.40535)
+- Took: the rule that cuts whoever carries the most for what they are worth
+  first, until all who are cut carry the same. `laicai deleverage` works it out
+  to the unit and holds a venue's own plan to it.
+- Left: its choice of how much to cut, and its models of how prices move.
+
+**Trading in the Sunshine or in the Shade** (arXiv 2606.15715, 2026)
+- Took: that a venue which runs slow orders in public shows whole orders, so what
+  they do to a price can be measured. We did it again on seven weeks of our own and
+  [found much the same curve](../benchmarks/gym.md#a-market-that-answers).
+- Left: its comparison with orders hidden in parts, which needs guesses about who
+  gave which.
+
+**Combinatorial Arbitrage in Prediction Markets** (arXiv 2610.23517, 2026)
+- Took: the question which prices contradict each other when bets are tied by
+  logic. `laicai odds` answers it for bets of which at most, at least or
+  exactly one is won, and for one that follows from another, with the orders that prove it.
+- Left: ties of any other shape, which need a general solver, and finding the
+  ties by having a language model read the questions. Here a person or the venue says them.
+
+**Deepening the Secondary Market** (arXiv 2605.02436, 2026)
+- Took: that a little cash from outside goes a long way in a clearing.
+  `laicai net --cash-helps` says whose, and whom to lend a sum.
+- Left: its protocol on a blockchain and its price for the lender's risk.
+
+**FinVerify** (arXiv 2611.20423, 2026)
+- Took: that a true figure can be quoted for the wrong period. `verify_claims`
+  marks one that stands beside another day than it was served for.
+- Left: its verdict by a language model, which is an opinion, and what laicai
+  signs is not one. Its checks of definitions and of companies compared are
+  therefore missing here.
+
 ## The books
 
 **Balancing Coupling in Software Design** (Khononov): crate boundaries

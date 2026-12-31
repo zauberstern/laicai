@@ -158,11 +158,136 @@ every choice worth $0.25 more lost $0.88 a game where a margin of $2 was
 $2.05 ahead. What was tried there is listed in
 [the decision](../decisions/0048-an-agent-starts-as-a-rule.md#what-was-tried-on-the-tuning-days).
 
+### Whose order went
+
+Most venues say how much waits at a price and not whose. When 50 fewer
+wait, `laicai gym build` has to guess which order was cancelled, and the
+guess decides how soon an agent behind it trades. Some venues publish every
+order. There the true queue is known, so a guess can be marked.
+
+`laicai gym measure` does that. It hides whose orders they are, rebuilds the
+queue from sizes as `gym build` would, puts an agent behind every two
+hundredth order (every thousandth for the S&P 500), and looks for a minute
+whether it would have traded. Four days of CME futures:
+
+| agents that trade within a minute | in truth | newest went | | drawn by lot | |
+|---|---:|---:|---:|---:|---:|
+| gold, 9 November 2026 | 1,467 | 820 | 56% | 1,278 | 87% |
+| micro gold, the same day | 3,010 | 2,213 | 74% | 3,111 | 103% |
+| S&P 500, the same day | 4,635 | 3,400 | 73% | 4,449 | 96% |
+| Nasdaq 100, 24 August 2026 | 5,666 | 2,980 | 53% | 5,218 | 92% |
+
+**The newest order** of the right size is what `gym build` has always taken.
+It hardly ever lets an agent trade that would not have (1 to 7% of the trades
+it gives), and it withholds a quarter to a half of the trades there were.
+
+**Drawn by lot** takes an order of the right size at random, and the longer
+one has waited the less likely it is: the chance falls with the square of its
+age plus a tenth of a second. If none has that size, the newest goes, and what is
+then still missing is looked for again in the same way. That gets the number of
+trades about right, and some of them go to the wrong agent. Trades wrongly given and wrongly withheld
+together are fewer than with the newest on all four days, by between 5% and
+32%.
+
+So the first is the careful choice for judging an agent and the second the
+even-handed one. The first stays the default, so a day built before is the
+same day now; `--cancels drawn` asks for the second.
+
+The curve was picked from ten on gold and the S&P 500. What would count as
+better was written down before micro gold and the Nasdaq were looked at, and
+held on both. These are single days of futures: how a prediction market
+cancels, which is what the agents above were trained on, is not measured,
+because its source does not say whose orders are whose.
+
+### A market that answers
+
+Buy a lot and the price goes up. In real markets it goes up by about the
+square root of what was bought, half as much again needing more than twice the
+size, and about half of the move stays. A recording cannot do that, and an
+agent trained on one learns that size is free.
+
+`laicai gym serve --impact <size>` has the recorded orders move by that rule: ten
+ticks when agents have bought the size given, one tick for a hundredth of it.
+`--impact-fades <ms>` lets the price come back halfway. Without the flag nothing
+changes.
+
+The test is that of the
+[LOB-Impact Benchmark](../design/0002-sources.md#markets-and-payments): an agent
+buys, or sells, a hundred times in a row, a tenth of what the market trades. Then it
+does nothing for ten times as long. The same stretch with nobody in it says what
+the agent did. A line is put through move and size. The exponent should be
+within 0.1 of a half, the factor between 0.5 and 1, and a factor under 0.05 counts
+as no law at all. Twenty starts in six hours of 9 November 2026:
+
+| | exponent | factor | highest, in ticks | left after 1, 2, 5 and 10 times as long |
+|---|---:|---:|---:|---|
+| S&P 500, 100 s, the recording | no law | 0.002 | 0 | |
+| reacts | 0.50 | 0.75 | 5 | all |
+| reacts and forgets | 0.46 | 0.72 | 5 | 80, 60, 60, 60% |
+| S&P 500, 300 s, the recording | no law | 0.001 | 0 | |
+| reacts | 0.51 | 0.74 | 9 | all |
+| reacts and forgets | 0.47 | 0.72 | 8 | 88, 75, 62, 62% |
+| gold, 500 s, the recording | no law | 0.002 | 0 | |
+| reacts | 0.50 | 0.75 | 9 | all |
+| reacts and forgets | 0.46 | 0.73 | 8 | 88, 75, 62, 62% |
+| gold, 1,000 s, the recording | no law | 0.000 | 0 | |
+| reacts | 0.51 | 0.74 | 13 | all |
+| reacts and forgets | 0.47 | 0.72 | 11 | 82, 73, 64, 55% |
+
+**The law is in there because we put it there.** The size to give was worked out
+from the day's volume and its high and low, for a factor of 0.75. What the test
+shows is that the law survives orders that meet, wait and cancel in the real book,
+in whole ticks, and that the plain recording has none of it. It does not show that
+this market would have moved so. How a real one answers this very agent, nobody
+can know from a recording.
+
+**What a real market did.** On Hyperliquid somebody with a lot to trade can have
+the venue do it in small parts and in public, so whole orders are on record and
+not only their parts. We took all that counted by rules written first: 30,065 in
+November 2026 to fit a curve, 18,212 in December to test it, in 222 contracts,
+half of them done within 31 minutes. In days' volatility, the price had moved by this
+much; these are five of the twelve groups by size, and the results have all:
+
+| The order, of a day's trade | November | the curve | December |
+|---:|---:|---:|---:|
+| 0.1% | 0.016 ± 0.010 | 0.017 | 0.024 ± 0.011 |
+| 0.6% | 0.047 ± 0.011 | 0.033 | 0.039 ± 0.013 |
+| 1.4% | 0.042 ± 0.015 | 0.046 | 0.048 ± 0.018 |
+| 3.2% | 0.069 ± 0.021 | 0.064 | 0.106 ± 0.025 |
+| 7.5% | 0.078 ± 0.029 | 0.089 | 0.131 ± 0.051 |
+
+The exponent is 0.39 (0.22 to 0.58), so a square root is not ruled out. With a square root
+the factor is 0.38 (0.28 to 0.49), and December by itself says 0.47. [Others who
+studied the same venue](../design/0002-sources.md#markets-and-payments) found
+much the same curve. That is about half of the 0.75 in the test above. **For a market
+like this one give `--impact` about four times the size:** the day's volume, times
+the square of ten ticks over 0.38 days' volatility.
+
+`--impact-fades` has no support here. After the larger orders the price stayed
+where it was, five times their length later. Yet it had moved nearly as much the
+same way in the time *before* them, so people also buy because the price
+is rising, and how much of the move is the order's own doing this cannot tell.
+([`slow_orders.py`](../../scripts/real/slow_orders.py),
+[results](../bench/slow-orders.json))
+
+**Nobody earns by pushing the price.** Each part of an order trades at the price
+to which that part brings the market, so to buy and sell straight back costs the
+spread and more. An agent that waited and was met moves the price back and never
+away, and what agents trade with each other moves nothing. A test has agents try 512 random ways of making money where nobody else
+trades, and none does. Where others do trade, one can still wait for them
+at a price it has pushed up. So read a market maker's score here with care; the rule
+is meant for whoever has a lot to buy or sell.
+
+Every move sends the whole book again and the game remembers it: a thousand moves
+of 2,000 orders take 320 MB. Whole ticks are coarse: a move of five ticks that should end at 2.5 ends at 3.
+Whoever would see an order and cancel still does not, and other instruments do not
+move.
+
 ### What this does not show
 
-- **The recording does not react.** Whoever would have cancelled on seeing
-  an agent's order does not. An agent that did well here has done well
-  against a recording.
+- **The recording does not react, unless it is asked to,** and then only by the
+  one rule above. Everything about learning on this page was measured without it.
+  An agent that did well here has done well against a recording.
 - **One kind of market.** Fifteen-minute bitcoin markets of one venue, in
   two months. Most markets of a day were left out because the source had
   holes in them of a minute or more, 15 to 40 of 45 to 100 a day remain.
@@ -171,7 +296,9 @@ $2.05 ahead. What was tried there is listed in
   12% meets an order at a better price that the source had not yet
   reported gone.
 
-The measurements are in [`bench/race-gym.jsonl`](../bench/race-gym.jsonl),
+The measurements are in [`bench/gym-places.jsonl`](../bench/gym-places.jsonl),
+[`bench/gym-impact.jsonl`](../bench/gym-impact.jsonl),
+[`bench/race-gym.jsonl`](../bench/race-gym.jsonl),
 [`bench/learn-gym.jsonl`](../bench/learn-gym.jsonl) and
 [`bench/teach-gym.jsonl`](../bench/teach-gym.jsonl), and how to repeat them is
 in [`scripts/race-gym`](../../scripts/race-gym/README.md). None of the

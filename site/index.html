@@ -86,8 +86,8 @@ nothing moved</pre>
       <tr><td><strong>You look after other people's wealth</strong>Every bank, fund and farm a client owns, on one page, right to the cent.</td><td><b>5.3 seconds</b> to get an office of 4,000 clients ready</td><td><a href="sides.html">See the page</a></td></tr>
       <tr><td><strong>You build a payment app</strong>A ledger that keeps its head, and your money, through a power cut.</td><td><b>1.3 million</b> real payments a second, saved to disk as they go</td><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">The ledger</a></td></tr>
       <tr><td><strong>You run a market, or settle debts and payments</strong>It all happens inside the books, so there is no second record to compare.</td><td><b>75 of 75</b> real trading sessions where it matched orders faster than seven rivals</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/running/markets.md">Markets</a>, <a href="https://github.com/zauberstern/laicai/blob/main/docs/running/clearing.md">debts and payments</a></td></tr>
-      <tr><td><strong>You check other people's work</strong>A signed receipt for everything an agent was told.</td><td><b>177</b> written promises, each with a test that would catch us breaking it</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">Try to break it</a></td></tr>
-      <tr><td><strong>You like a hard problem</strong>Some rivals still beat us at something. We would love your help.</td><td><b>5</b> races to win, each with the time to beat</td><td><a href="https://github.com/zauberstern/laicai/blob/main/CONTRIBUTING.md#races-laicai-loses">Pick one</a></td></tr>
+      <tr><td><strong>You check other people's work</strong>A signed receipt for everything an agent was told.</td><td><b>179</b> written promises, each with a test that would catch us breaking it</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">Try to break it</a></td></tr>
+      <tr><td><strong>You like a hard problem</strong>Some rivals still beat us at something. We would love your help.</td><td><b>6</b> races to win, each with the time to beat</td><td><a href="https://github.com/zauberstern/laicai/blob/main/CONTRIBUTING.md#races-laicai-loses">Pick one</a></td></tr>
     </tbody>
   </table>
   <p class="narrow after">Deciding for your company? <a href="https://github.com/zauberstern/laicai/blob/main/docs/EVALUATING.md">Give laicai an afternoon</a>: the questions your colleagues will ask, with a command that answers each. Shopping around? <a href="https://github.com/zauberstern/laicai/blob/main/docs/COMPARED.md">See how it compares</a> with TigerBeetle, Formance and three others, and when to pick them instead.</p>
@@ -145,7 +145,7 @@ nothing moved</pre>
     </ul>
   </div>
   <figure>
-    <img src="bench/glance.svg" width="720" height="522" alt="Beside the best open engine we found in each field. Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Payments that wait for each other, 2.8 times unjam, tidelock, among 400 accounts; Matching orders, 1.6 times CppTrader, tuned for the machine, and six more; Every fund at once, 1.3 times SciPy; Matching orders and settling them, 0.9 times exchange-core 0.6.0, its experimental pipeline.">
+    <img src="bench/glance.svg" width="720" height="522" alt="Beside the best open engine we found in each field. Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 4.1 times OR-tools, LEMON; Payments that wait for each other, 2.9 times unjam, tidelock, among 400 accounts; Matching orders, 1.6 times CppTrader, tuned for the machine, and six more; Every fund at once, 1.3 times SciPy; Matching orders and settling them, 1.1 times exchange-core 0.6.0, its experimental pipeline.">
   </figure>
   <div class="narrow">
     <h3>Ten million payments, each on the disk</h3>
@@ -169,10 +169,10 @@ nothing moved</pre>
   </figure>
   <div class="narrow">
     <h3>An exchange that keeps its own books</h3>
-    <p>Most exchanges have an order book in memory and a ledger beside it, and must show after a crash that the two agree. In laicai an order that waits <em>is</em> a reservation in the ledger, and a trade is written down in double entry before it is reported. On 75 sessions of CME futures, Kalshi, Hyperliquid and Polymarket, 229 million orders with every engine in memory, laicai settled 1.5 times as fast as exchange-core 0.6.0 as it comes, and level with its new experimental pipeline. laicai's order book alone was the fastest of eight on every session. The picture shows our first try at futures. We have since <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/market.md#futures-raced-again">split the work between two threads</a> and nearly caught up: 0.9 times that pipeline's speed, where it was 0.6.</p>
+    <p>Most exchanges have an order book in memory and a ledger beside it, and must show after a crash that the two agree. In laicai an order that waits <em>is</em> a reservation in the ledger, and a trade is written down in double entry before it is reported. On 75 sessions of CME futures, Kalshi, Hyperliquid and Polymarket, 229 million orders with every engine in memory, laicai settled 1.9 times as fast as exchange-core 0.6.0 as it comes, and level with its new experimental pipeline. laicai's order book alone was the fastest of eight on every session. On futures that pipeline is still ahead. Since we <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/market.md#futures-raced-again">split the work between two threads</a>, laicai has 0.7 times its speed there, where it had 0.6.</p>
   </div>
   <figure>
-    <img src="bench/race-market-fresh.svg" width="720" height="480" alt="229 million orders nobody had raced, in seven kinds of market. CME futures: settled market 0.6 times, order book 1.4 times; Kalshi: settled market 0.6 times, order book 1.5 times; Hyperliquid™, perpetuals: settled market 0.6 times, order book 1.7 times; Hyperliquid™, stocks and goods: settled market 0.9 times, order book 1.9 times; Hyperliquid™, spot: settled market 4.5 times, order book 1.9 times; Hyperliquid™, outcomes: settled market 2.8 times, order book 2.0 times; Polymarket: settled market 1.4 times, order book 1.7 times.">
+    <img src="bench/race-market-fresh.svg" width="720" height="480" alt="229 million orders nobody had raced, in seven kinds of market. CME futures: settled market 0.7 times, order book 1.4 times; Kalshi: settled market 0.7 times, order book 1.7 times; Hyperliquid™, perpetuals: settled market 0.7 times, order book 1.7 times; Hyperliquid™, stocks and goods: settled market 1.2 times, order book 1.9 times; Hyperliquid™, spot: settled market 5.6 times, order book 1.9 times; Hyperliquid™, outcomes: settled market 3.6 times, order book 1.8 times; Polymarket: settled market 1.4 times, order book 1.4 times.">
   </figure>
   <p class="narrow after"><a href="measured.html">Every figure, with its method and the rounds laicai lost</a></p>
 </section>
@@ -221,7 +221,7 @@ nothing moved</pre>
 
 <section class="proof narrow">
   <h2>How it is verified</h2>
-  <p>The whole system is a function of a seed. A simulator drives it through honest questions, invented figures, misread dividends, poisoned memos, careless reviewers, clocks that leap past every deadline, and a disk that tears and flips bits, and checks fifty of the 177 promises throughout.</p>
+  <p>The whole system is a function of a seed. A simulator drives it through honest questions, invented figures, misread dividends, poisoned memos, careless reviewers, clocks that leap past every deadline, and a disk that tears and flips bits, and checks fifty of the 179 promises throughout.</p>
   <dl class="figures">
     <div><dt>seeds</dt><dd>5,000</dd></div>
     <div><dt>tool calls</dt><dd>6,165,787</dd></div>
@@ -323,7 +323,7 @@ laicai sim --seeds 1000</code></pre>
   <p>One command checks a change within a few minutes, a failing simulator seed replays exactly, and every promise has a name you can search for. Work that would help most:</p>
   <ul class="wanted">
     <li><strong>Custodian formats.</strong> A made-up statement in a real bank's layout, and the code that reads it.</li>
-    <li><strong>Performance.</strong> <a href="https://github.com/zauberstern/laicai/blob/main/CONTRIBUTING.md#races-laicai-loses">Five races laicai loses</a>, or a faster configuration of an engine we raced. A judge decides whether the gain holds.</li>
+    <li><strong>Performance.</strong> <a href="https://github.com/zauberstern/laicai/blob/main/CONTRIBUTING.md#races-laicai-loses">Six races laicai loses</a>, or a faster configuration of an engine we raced. A judge decides whether the gain holds.</li>
     <li><strong>A review screen.</strong> The review queue is an endpoint and has no interface yet.</li>
     <li><strong>Scrutiny.</strong> <a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">The audit guide</a> says where we would attack it first.</li>
   </ul>

@@ -433,3 +433,99 @@ fn a_price_from_outside_goes_from_the_rows_to_what_an_agent_sees() {
     );
     server.stop();
 }
+
+/// A venue that says of every order what became of it, measured through the
+/// binary, and a day built with the other guess.
+#[test]
+fn a_guess_is_measured_from_a_file_and_chosen_by_name() {
+    let dir = scratch("guess");
+    let from = dir.join("orders");
+    let mut bytes = b"laicai gym order".to_vec();
+    // When, which order, price, quantity, what: three buys of 10 at 500, the
+    // first goes, a fourth comes, the second goes, 15 are sold.
+    for (at, row) in [
+        (0u64, [1u32, 500, 10, 0]),
+        (1, [2, 500, 10, 0]),
+        (2, [3, 500, 10, 0]),
+        (3, [1, 0, 0, 2]),
+        (4, [4, 500, 10, 0]),
+        (5, [2, 0, 0, 2]),
+        (7, [3, 0, 10, 3]),
+        (7, [4, 0, 5, 3]),
+    ] {
+        bytes.extend(at.to_le_bytes());
+        bytes.extend(row.iter().flat_map(|w| w.to_le_bytes()));
+    }
+    std::fs::write(&from, &bytes).unwrap();
+    let measure = ["gym", "measure", "--orders", text(&from), "--every", "3"];
+    let done = laicai(&measure);
+    let said: Value = serde_json::from_slice(&done.stdout).unwrap();
+    assert_eq!((&said["agents"], &said["traded"]), (&1.into(), &1.into()));
+    assert_eq!(said["newest"]["missed"], 1);
+    assert!(said["drawn"].is_object());
+
+    std::fs::write(&from, &bytes[..bytes.len() - 1]).unwrap();
+    assert!(!laicai(&measure).status.success());
+    let (rows, day) = (dir.join("rows"), dir.join("day"));
+    std::fs::write(&rows, self::rows()).unwrap();
+    let build = |more: &[&str]| {
+        let args = ["gym", "build", "--rows", text(&rows), "--out", text(&day)];
+        laicai(&[&args, more].concat()).status.success()
+    };
+    assert!(build(&["--cancels", "drawn", "--seed", "4"]));
+    let drawn = Server::start(&day, &[]);
+    drawn.stop();
+    assert!(!build(&["--cancels", "oldest"]));
+    assert!(!build(&["--seed", "4"]));
+}
+
+/// A market that reacts is asked for by a flag, is in the record, and goes
+/// on from it; a record made with other rules is refused.
+#[test]
+fn a_market_that_reacts_is_played_recorded_and_checked() {
+    let dir = scratch("reacts");
+    let (day, record) = (day(&dir), dir.join("record"));
+    let flags = ["--record", text(&record), "--impact", "1000"];
+    let flags = [&flags[..], &["--impact-fades", "5000"]].concat();
+    let mut server = Server::start(&day, &flags);
+    assert_eq!(server.hello["impact"], 1000);
+    let ask = server.column("ask0_price");
+    server
+        .ask(&[1, 2, 0, 0, 0, 500, 1, 0, 1, 0, 0, 500, 1, 0])
+        .unwrap();
+    // At one table 40 are bought, at the other nothing.
+    let step = [2, 9, 40, 0, 0, 1, 0, 0, 0, 0, 0];
+    let seen = server.ask(&step).unwrap();
+    let there = seen.len() / 2;
+    assert_eq!((seen[ask], seen[there + ask]), (540, 520));
+    server.stop();
+    let mut again = Server::start(&day, &flags);
+    assert_eq!(again.hello["resumed"], 2);
+    assert_eq!(again.ask(&[3]).unwrap(), seen);
+    again.stop();
+    let check = [
+        "gym",
+        "check",
+        "--record",
+        text(&record),
+        "--day",
+        text(&day),
+    ];
+    assert!(laicai(&check).status.success());
+
+    let serve = ["gym", "serve", "--day", text(&day), "--games", "2"];
+    assert!(
+        !laicai(&[&serve[..], &["--impact", "0"]].concat())
+            .status
+            .success()
+    );
+    assert!(
+        !laicai(&[&serve[..], &["--impact-fades", "9"]].concat())
+            .status
+            .success()
+    );
+    // The hello of a market that does not says nothing of it.
+    let still = Server::start(&day, &[]);
+    assert_eq!(still.hello.get("impact"), None);
+    still.stop();
+}

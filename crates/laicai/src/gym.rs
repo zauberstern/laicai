@@ -18,8 +18,11 @@ use std::path::Path;
 use laicai_book::journal::open_appendable;
 use laicai_core::Digest;
 use laicai_core::digest::Domain;
-use laicai_market::gym::rebuild::{read, rebuild};
-use laicai_market::gym::{ACTION, Day, Fee, Game, GameError, Hall, Pace, Rules, Start, fields};
+use laicai_market::gym::measure::{self, Measured};
+use laicai_market::gym::rebuild::{Guess, read, rebuild};
+use laicai_market::gym::{
+    ACTION, Day, Fee, Game, GameError, Hall, Pace, Reacts, Rules, Start, fields,
+};
 use serde_json::{Value, json};
 
 use crate::args::{Args, read_bytes};
@@ -45,6 +48,17 @@ const MOST: usize = 1 << 26;
 /// The most games one server plays at a time.
 const MOST_GAMES: u32 = 1 << 16;
 
+/// Which orders are taken to have been cancelled.
+fn guess(args: &Args) -> Result<Guess, String> {
+    let seed = args.number("--seed")?;
+    match (args.flag("--cancels"), seed) {
+        (None | Some("newest"), None) => Ok(Guess::Newest),
+        (Some("drawn"), seed) => Ok(Guess::Drawn(seed.unwrap_or(1))),
+        (None | Some("newest"), Some(_)) => Err("--seed goes with --cancels drawn".into()),
+        (Some(other), _) => Err(format!("--cancels is newest or drawn, not `{other}`")),
+    }
+}
+
 pub(crate) fn build(args: &Args) -> Result<(), String> {
     let rows = args
         .flag("--rows")
@@ -57,7 +71,8 @@ pub(crate) fn build(args: &Args) -> Result<(), String> {
     let bytes = read_bytes(rows)?;
     let sources = read(&bytes).map_err(|e| format!("{rows}: {e}"))?;
     drop(bytes);
-    let (day, fitted) = rebuild(cap, tick, &sources).map_err(|e| format!("{rows}: {e}"))?;
+    let (day, fitted) =
+        rebuild(cap, tick, &sources, guess(args)?).map_err(|e| format!("{rows}: {e}"))?;
     std::fs::write(out, day.to_bytes()).map_err(|e| format!("{out}: {e}"))?;
     let said = json!({
         "digest": day.digest().to_hex(),
@@ -73,6 +88,52 @@ pub(crate) fn build(args: &Args) -> Result<(), String> {
         "traded_at_a_better_price": fitted.better,
         "rows_left_out": fitted.unplaced,
     });
+    println!("{said}");
+    Ok(())
+}
+
+/// Says how often an agent would have traded among orders whose places are
+/// known, and how often it does as each guess has them.
+pub(crate) fn measured(args: &Args) -> Result<(), String> {
+    let path = args
+        .flag("--orders")
+        .ok_or("which orders? give --orders <file>")?;
+    let every = args.number_or("--every", 100)?;
+    let within = args.number_or("--within", 60_000)?;
+    if every == 0 {
+        return Err("--every runs from 1".into());
+    }
+    let events = measure::read(&read_bytes(path)?).map_err(|e| format!("{path}: {e}"))?;
+    let guesses = [Guess::Newest, Guess::Drawn(args.number_or("--seed", 1)?)];
+    let Measured {
+        rows,
+        unknown,
+        agents,
+        traded,
+        waited,
+        behind,
+        before,
+        guesses,
+    } = measure::measure(&events, every, within, &guesses);
+    let mut said = json!({
+        "rows": rows,
+        "of_no_order": unknown,
+        "agents": agents,
+        "traded": traded,
+        "still_waited": waited,
+        "came_behind": behind,
+        "then_behind": before,
+    });
+    for (name, judged) in ["newest", "drawn"].into_iter().zip(guesses) {
+        said[name] = json!({
+            "traded": judged.traded,
+            "wrongly": judged.wrongly,
+            "missed": judged.missed,
+            "then_behind": judged.before,
+            "off_by": judged.off,
+            "too_little_before": judged.sooner,
+        });
+    }
     println!("{said}");
     Ok(())
 }
@@ -111,6 +172,13 @@ fn rules(args: &Args) -> Result<Rules, String> {
             maker: args.number_or("--maker-fee", 0)?,
             curved: given("--fee-curved"),
         },
+        reacts: match args.number("--impact")? {
+            Some(for_ten) => Some(Reacts {
+                for_ten,
+                fades: args.number_or("--impact-fades", 0)?,
+            }),
+            None => None,
+        },
     };
     if rules.sound() {
         Ok(rules)
@@ -125,7 +193,7 @@ fn heading(rules: &Rules, games: usize, days: &[Day]) -> Value {
         Pace::Millis(n) => ("ms", n),
         Pace::Acts(n) => ("acts", n),
     };
-    json!({
+    let mut heading = json!({
         "laicai_gym": 1,
         "games": games,
         "agents": rules.agents,
@@ -138,7 +206,14 @@ fn heading(rules: &Rules, games: usize, days: &[Day]) -> Value {
         "maker_fee": rules.fee.maker,
         "fee_curved": rules.fee.curved,
         "days": days.iter().map(|d| d.digest().to_hex()).collect::<Vec<_>>(),
-    })
+    });
+    // Not there at all in a market that does not react, so that records
+    // from before there was one that does are still what they were.
+    if let Some(by) = rules.reacts {
+        heading["impact"] = by.for_ten.into();
+        heading["impact_fades"] = by.fades.into();
+    }
+    heading
 }
 
 /// Reads a heading back: the rules and how many games.
@@ -162,6 +237,13 @@ fn headed(line: &Value) -> Option<(Rules, usize)> {
             taker: small("taker_fee")?,
             maker: small("maker_fee")?,
             curved: line.get("fee_curved")?.as_bool()?,
+        },
+        reacts: match line.get("impact") {
+            Some(_) => Some(Reacts {
+                for_ten: small("impact")?,
+                fades: small("impact_fades")?,
+            }),
+            None => None,
         },
     };
     let games = small("games").filter(|n| (1..=MOST_GAMES).contains(n))?;
