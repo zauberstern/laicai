@@ -227,7 +227,7 @@ is, and after its own record. If the disk fails the process ends, and nobody has
 heard. An answer that is not signed for and
 stored cannot be read by the code that would send it: that does not compile.
 
-<details><summary>5 tests</summary>
+<details><summary>4 tests</summary>
 
 `laicai`: `answers_are_worked_out_during_a_sync_and_none_leaves_before_its_own`,
 `everything_is_kept_once_in_its_sequence_and_one_flush_at_a_time`,

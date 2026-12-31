@@ -12,10 +12,9 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   other projects, and [five races we lose](CONTRIBUTING.md#races-laicai-loses)
   for anyone who likes a challenge.
 - **The server answers while the disk syncs.** Under load a typical answer comes
-  about a fifth sooner, and several agents mostly get 17 to 37% more answers.
-  Nobody hears anything before it is on the disk, as before. At light load a
-  typical answer takes up to 9% longer, and sixteen agents on a very slow disk get
-  10% fewer.
+  up to a fifth sooner, and several agents get up to 28% more answers. Nobody hears
+  anything before it is on the disk, as before. One client alone gets up to 9%
+  fewer answers.
 - **Shorter pauses with history on disk.** Every batch waits a little for the
   thread that writes history, where one used to wait for all of it. The slowest
   of 1,225 batches went from 38 to 27 ms, for 3 to 4% less speed.

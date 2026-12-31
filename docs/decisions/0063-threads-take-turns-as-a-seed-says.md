@@ -13,8 +13,9 @@ running them and hoping that the operating system would try the bad order.
 standard library in the program, and in tests [Shuttle](https://github.com/awslabs/shuttle)'s
 copy of it: one thread runs at a time, and at every lock, message and wait a
 seed says who is next. A test runs in 300 to 3,000 such orders, and one that
-fails prints what replays it. Tests that start a whole server are slow: one runs
-in twenty orders, and two in a single one.
+fails prints what replays it. The test of a server that answers over HTTP is slow
+and runs in twenty. Three tests of the queue and the seating run in one, because
+no two threads meet in them.
 
 **The time is drawn too.** In the tests of the server a clock goes on by up to half
 a millisecond each time somebody looks at it. With the real clock, a busy
@@ -47,5 +48,6 @@ for each.
 
 ## What it costs
 
-A development dependency of two crates, `shuttle`, and `stacker` in one test.
-Nothing of either is in the binary.
+`shuttle`, a development dependency of `laicai` and `laicai-market`. Two tests of the server also
+use `stacker`, which the policy engine brings along anyway. Nothing of Shuttle is
+in the binary.

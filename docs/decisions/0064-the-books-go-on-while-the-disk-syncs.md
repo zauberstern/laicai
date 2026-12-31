@@ -34,10 +34,16 @@ is full, the books wait for the flush on its way. All else in history goes on.
 
 **The disk waits a moment for those it has just answered.** With eight clients
 and a slow disk, the first version was 20 to 30% slower than before. The clients
-had split into two halves, each waiting for the other's sync. So where a sync
-takes longer than the answers, the disk stands idle for up to a quarter of a sync
-if fewer are ready than it last answered. After a longer pause nobody is waited
-for, so a client that comes alone is not held up.
+had split into two halves, each waiting for the other's sync. So if fewer have
+come back than were last answered, and a sync takes longer than the answers, the
+disk stands idle for up to a quarter of a sync, and for 5 ms at the most. After
+that nobody is waited for, so a client that comes alone after a pause is not
+held up.
+
+Who comes back is counted from the end of the sync, while others are still being
+sent their answers. A version that counted from the end of the sending
+waited for clients who were already there, and answered up to 12% less than the
+server before it.
 
 **Several agents get as long as a sync to come together,** or a millisecond if
 that is longer. With a fixed millisecond, eight agents on a slow disk fell into
@@ -53,31 +59,28 @@ seven rounds in turn. The slower disks are this one with a wait before each sync
 
 | Sync | Due a second | Typical answer, ms | Slowest in a hundred, ms |
 |---|---:|---:|---:|
-| as it is | 2,000 | 0.47 → 0.51 | 1.02 → 1.23 |
-| | 6,000 | 0.70 → 0.65 | 5.09 → 4.61 |
-| | 9,000 | 1.36 → 1.06 | 7.32 → 5.62 |
-| 1 ms more | 2,000 | 2.46 → 2.59 | 3.79 → 4.02 |
-| | 6,000 | 3.29 → 3.03 | 10.1 → 7.56 |
-| | 9,000 | 4.53 → 3.55 | 13.8 → 9.52 |
-| 5 ms more | 2,000 | 9.39 → 9.75 | 14.6 → 15.7 |
-| | 6,000 | 11.6 → 11.0 | 22.7 → 19.4 |
-| | 9,000 | 14.4 → 11.8 | 25.6 → 19.9 |
+| as it is | 2,000 | 0.47 → 0.47 | 1.12 → 1.03 |
+| | 6,000 | 0.70 → 0.63 | 5.50 → 4.78 |
+| | 9,000 | 1.22 → 1.02 | 7.00 → 5.55 |
+| 1 ms more | 2,000 | 2.54 → 2.75 | 4.08 → 4.20 |
+| | 6,000 | 3.31 → 3.05 | 9.44 → 7.72 |
+| | 9,000 | 4.43 → 3.52 | 14.2 → 8.89 |
+| 5 ms more | 2,000 | 9.23 → 9.80 | 14.1 → 15.4 |
+| | 6,000 | 11.7 → 10.8 | 22.9 → 19.9 |
+| | 9,000 | 15.2 → 11.9 | 27.2 → 20.7 |
 
 At the most the server can do, with one agent's clients that ask again once
-they are answered, it does 8 to 10% more for 256 of them and 2 to 7% more for 64.
-Several agents gain more, 17 to 37% in four cases of five. The fifth is under
-"What it costs". More is in the [benchmarks](../benchmarks/server.md#while-the-disk-syncs).
+they are answered, it does 5 to 11% more for 256 of them and 4 to 10% more for 64.
+For several agents it does 3 to 28% more. More is in the
+[benchmarks](../benchmarks/server.md#while-the-disk-syncs).
 
 ## What it costs
 
-- **At light load an answer takes longer.** The typical one took 4 to 9% longer
-  and the slowest in a hundred up to 20%. An answer worked out during a sync waits
-  for that sync and then for its own. One client alone gets up to 5% fewer
-  answers, for the way to another thread and back.
-- **Sixteen agents with four connections each, on a disk that takes 5 ms
-  more, get 10% fewer answers.** We tried three rules for how long to wait for
-  them. This is the best of the three there, and we do not know what else it
-  would take.
+- **At light load an answer can take longer.** On the slower disks the typical one
+  took 6 to 8% longer. An answer worked out during a sync waits for that sync and
+  then for its own.
+- **One client alone gets up to 9% fewer answers,** for the way to another thread
+  and back. That is on the fast disk, where a sync takes a tenth of a millisecond.
 - The simulator does not run this thread. It models what a crash can leave: it
   moves history while a flush is on its way, and loses that flush. How the two
   threads take turns is tested in many orders

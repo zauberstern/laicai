@@ -158,7 +158,7 @@ what one agent waits for is them. The raw timings are in
 ## While the disk syncs
 
 Since [0064](../decisions/0064-the-books-go-on-while-the-disk-syncs.md) the books
-go on answering during a sync. This is 0.3.0 against that change, both as the
+go on answering during a sync. This is the server before that change and after it, both as the
 release binary with the example office, archive and journal on disk, asked for
 `nav`, on a four-core cloud machine that the clients run on too. Seven rounds of a
 second each, in an order drawn at random; medians. The disk syncs in 0.1 ms, and the
@@ -168,34 +168,34 @@ Clients of one agent that ask again once they are answered:
 
 | Sync | Clients | Answers a second | Slowest in a hundred, ms |
 |---|---:|---:|---:|
-| as it is | 1 | 4,709 → 4,477 | 0.39 → 0.41 |
-| | 8 | 9,914 → 9,961 | 1.40 → 1.34 |
-| | 64 | 15,623 → 16,756 | 5.60 → 5.42 |
-| | 256 | 16,509 → 17,889 | 20.4 → 19.4 |
-| 1 ms more | 1 | 736 → 721 | 1.62 → 1.71 |
-| | 8 | 4,081 → 4,133 | 3.60 → 3.45 |
-| | 64 | 12,377 → 13,221 | 6.69 → 6.44 |
-| | 256 | 15,596 → 17,162 | 20.7 → 19.7 |
-| 5 ms more | 1 | 181 → 181 | 10.8 → 10.7 |
-| | 8 | 1,273 → 1,299 | 11.7 → 11.6 |
-| | 64 | 6,876 → 7,046 | 15.4 → 15.3 |
-| | 256 | 12,358 → 13,518 | 26.5 → 24.7 |
+| as it is | 1 | 4,530 → 4,103 | 0.43 → 0.46 |
+| | 8 | 9,503 → 9,709 | 1.55 → 1.43 |
+| | 64 | 15,760 → 17,378 | 5.48 → 5.18 |
+| | 256 | 17,472 → 19,402 | 18.7 → 17.6 |
+| 1 ms more | 1 | 735 → 724 | 1.79 → 1.73 |
+| | 8 | 4,173 → 4,357 | 3.49 → 2.34 |
+| | 64 | 12,888 → 13,903 | 6.44 → 6.13 |
+| | 256 | 16,108 → 17,500 | 20.0 → 19.5 |
+| 5 ms more | 1 | 182 → 182 | 10.6 → 10.8 |
+| | 8 | 1,276 → 1,326 | 11.7 → 11.1 |
+| | 64 | 6,803 → 7,068 | 15.7 → 15.0 |
+| | 256 | 12,322 → 12,929 | 27.6 → 25.9 |
 
 Several agents, of whom each has its own connections and asks again once it is
-answered. Sixteen agents on the slowest disk are the one case that got worse:
+answered:
 
 | Sync | Agents | Connections | Answers a second | Slowest in a hundred, ms |
 |---|---:|---:|---:|---:|
-| as it is | 16 | 64 | 11,942 → 14,418 | 7.68 → 7.07 |
-| 1 ms more | 8 | 8 | 3,144 → 3,638 | 4.24 → 3.87 |
-| | 16 | 64 | 9,339 → 12,782 | 10.4 → 7.27 |
-| 5 ms more | 8 | 8 | 942 → 1,261 | 12.6 → 12.0 |
-| | 16 | 64 | 6,600 → 5,816 | 15.7 → 18.2 |
+| as it is | 16 | 64 | 12,663 → 16,236 | 7.09 → 6.59 |
+| 1 ms more | 8 | 8 | 3,668 → 4,066 | 3.67 → 2.72 |
+| | 16 | 64 | 10,192 → 12,844 | 9.48 → 8.58 |
+| 5 ms more | 8 | 8 | 1,106 → 1,327 | 12.0 → 6.83 |
+| | 16 | 64 | 6,794 → 7,027 | 14.9 → 14.2 |
 
 With requests that are due at a fixed rate, the table is in the
 [decision](../decisions/0064-the-books-go-on-while-the-disk-syncs.md#what-it-bought):
-at 9,000 a second a typical answer comes about a fifth sooner, and at 2,000 it
-comes 4 to 9% later. The rows: [`bench/threads.jsonl`](../bench/threads.jsonl).
+at 9,000 a second a typical answer comes 16 to 22% sooner, and at 2,000 up to 8%
+later. The rows: [`bench/threads.jsonl`](../bench/threads.jsonl).
 
 ## An office of some size
 
