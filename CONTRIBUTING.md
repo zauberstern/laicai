@@ -60,7 +60,7 @@ page changes, with your name in the changelog.
 | **Small groups.** Settle payments that wait for each other among only ten accounts. | The fastest rival, mostly unjam, is about 2.3 times as fast. We lost on all twenty days. | [`scripts/race-paying`](scripts/race-paying), and [the full results](docs/benchmarks/clearing.md#the-payment-day-raced) |
 | **Back from a crash.** Look up a few thousand balances right after a restart. | SQLite takes 8 milliseconds. We take 280. | [`scripts/race`](scripts/race), and [the full results](docs/benchmarks/ledger.md) |
 | **One core only.** Work out what every fund really owns, on a single processor core. | SciPy is 6% faster. | [`crates/laicai-lens`](crates/laicai-lens), and [the full results](docs/benchmarks/funds.md#funds-that-hold-each-other) |
-| **Beat the boring plan, today.** Train an agent that trades better than simply buying a little every few seconds. | Ours is $3.10 a game ahead over thirty days of late 2026, but level in the newest week (9 cents, too close to call), 21 to 28 December. | [`extensions/gym`](extensions/gym), and [what we tried](docs/benchmarks/gym.md) |
+| **Beat the boring plan, today.** Train an agent that trades better than simply buying a little every few seconds. | Ours is $3.10 a game ahead over thirty days of late 2026, where doing nothing does as well as the plan. In the newest week, 21 to 28 December, all three are level. | [`extensions/gym`](extensions/gym), and [what we tried](docs/benchmarks/gym.md) |
 
 Two rules: the answers have to stay the same, and [our automatic
 judge](.claude/skills/making-it-faster/SKILL.md) has to agree that it really got

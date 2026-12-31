@@ -583,3 +583,21 @@ now it looks the figure up and repeats it. Asked for cash it has stopped inventi
 movements. What that is worth: it learned one of five kinds of question, all twelve of which are the same sentence about other
 clients, so the interval says that this model answers such questions and not that a second training would come out alike. One model, one training, stopped several times for want of
 memory or time and gone on with from its last fifth step. (`docs/bench/ways-desk-before.jsonl`, `-after`, `-training`.)
+
+**31 December, 16:47 (Berlin). What the 42 days say to that.** Dollars a game, markets with a book:
+
+| | round two less the long round one | TWAP less doing nothing | round four less doing nothing |
+|---|---|---|---|
+| the 22 days | +1.99 (0.27 to 3.54), p 0.048 | +0.04 (-0.89 to 1.02) | +4.23 (2.63 to 5.75) |
+| the 8 judged days | -0.77 (-2.59 to 1.06) | -0.52 (-2.68 to 2.50) | -0.43 (-3.25 to 2.87) |
+| **all 30** | **+1.26 (-0.35 to 2.71), p 0.14** | **-0.11 (-1.06 to 0.97), p 0.84** | **+2.99 (1.26 to 4.64), p 0.0002** |
+
+- **Way 4 does not pass.** Its copies are exact, and that part stands. Its agents beat TWAP and doing nothing on 30 days, after two rounds
+  (+2.22 over TWAP, 0.62 to 3.76) and more after four. But that a second round beats a first one of as many games was
+  seen on the tuning days and is not shown on these. The gain may be the rounds or may be the games.
+- **Way 3 meets two of its three conditions.** The third asked the gate to tell TWAP from doing nothing, as a rule known to waste
+  money. On the gate days with a book TWAP is $0.58 better (-1.31 to 2.41): there is next to nothing to be told, and the gate was right
+  not to be sure. But a condition is a condition, and what it was to show has not been shown in the game itself.
+- **TWAP is a poor yardstick on these days.** In the twenty test days of March and April it was $11.67 a game better than waiting for the
+  forced close; in these five-minute markets it is no better. So whoever says that the agents beat the schedule has to say
+  that doing nothing does as well as the schedule there, and that they beat that too. (`docs/bench/ways-rest-days.jsonl`, `judged.py rested`.)

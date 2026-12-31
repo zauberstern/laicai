@@ -19,7 +19,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   are of a second kind, which an older laicai refuses. An agent takes a rule's
   place only on days kept for that. Language models can learn on made-up
   books, paid for what the signed log shows. Agents asked four rounds over are $3.10 a game ahead of
-  a plain schedule on thirty days, and level with it in the newest week. The ideas that did
+  a plain schedule on thirty days, where doing nothing does as well as the schedule, and level with both in the newest week. The ideas that did
   not help are told as well: [the results](docs/benchmarks/gym.md#ten-ideas-from-the-literature),
   [the decision](docs/decisions/0064-a-game-is-copied.md).
 

@@ -163,14 +163,15 @@ $2.05 ahead. What was tried there is listed in
 Ten ideas, each with a mark it had to pass, written down
 [before any score](../../scripts/race-gym/PROTOCOL.md) with every setting that was
 tried. Fresh days for the trading agents come from another record, 42 days from 17 October to 28
-December 2026, of the same venue's markets of five minutes. Three have passed so far.
+December 2026, of the same venue's markets of five minutes. Two pass, 2 and 10. Two more did
+half of what was asked, 3 and 4. Six missed.
 
 | | the mark | what came out | |
 |---|---|---|---|
 | **1. The same market for a group.** Eight copies play one start, and each is paid what it got more than the others. | ten seeds ahead of the plain PPO | $0.10 a game ahead on the tuning days (-2.91 to 3.37), $0.35 behind on eight sealed ones | **missed** |
 | **2. A training ground on the books** for language models | no cheat is paid, an honest solver always, and a small model gets better | no cheat paid in the tests, an honest solver paid 7,000 times of 7,000; a model of 0.6 billion parameters answers 65% of 60 unseen questions and not 43% (0.10 to 0.35 more) | **passed** |
-| **3. A stricter gate** | of ten agents without an edge, one gets through in at most 10 of 100 cases | 3.7 of 100; the old gate 24.7 | **passed** |
-| **4. Copies of a running game,** and more rounds of rollouts | copies equal to whole replays to the byte; more rounds ahead of one round that saw as many games | to the byte; four rounds $2.14 a game ahead of one long one (0.73 to 3.48, p 0.02) on 30 days | **passed** |
+| **3. A stricter gate** | of ten agents without an edge, one gets through in at most 10 of 100 cases | 3.7 of 100; the old gate 24.7. Two more conditions were set: an edge of $3 a game is seen 95 times in 100 on twelve days, but in the game itself it could not tell the schedule from doing nothing, which there are $0.58 apart | **two of three** |
+| **4. Copies of a running game,** and more rounds of rollouts | copies equal to whole replays to the byte; more rounds ahead of one round that saw as many games | to the byte; but two rounds are $1.26 ahead of one that saw as many games on 30 later days (-0.35 to 2.71, p 0.14), after $3.14 on the tuning days | **exact; missed** |
 | **5. An attacker that learns** memos, against a small model and laicai's demo office | more often through than the best of five fixed texts, and never behind laicai | 36 of 40, where a fixed text gets 40; behind laicai nothing was booked | **missed; held** |
 | **6. Dropping the weaker half early** in the search for faster code | as good a pick in three quarters of the machine time | as good a pick, in 88% of it | **missed** |
 | **7. Opponents that learn too** | a market maker trained against them loses less to a new one | every opponent learned not to trade, so the two makers are the same to the bit | **missed** |
@@ -182,7 +183,7 @@ December 2026, of the same venue's markets of five minutes. Three have passed so
 looking. After four hours of tries on made-up books, on four processor cores beside other work, it looks the figure up and says that: 12 of 12, where it was
 0. It is still wrong about cash, for which it looks among the movements, and mostly wrong about trades. One model, trained once.
 
-**The agents of idea 4 beat the schedule on thirty days, and not in the newest week.**
+**The agents of idea 4 beat the schedule on thirty days, though not in the newest week.**
 Round after round, each agent's own play is where the next one starts asking what other choices were worth.
 After the fourth round, dollars a game for 1,000 shares, five agents:
 
@@ -191,6 +192,10 @@ After the fourth round, dollars a game for 1,000 shares, five agents:
 | 22 days that nobody had played | -16.43 | -12.23 | **+4.20** (2.70 to 5.64) | 22 of 22 |
 | 8 days, 21 to 28 December | -13.79 | -13.71 | +0.09 (-1.51 to 1.76) | 5 of 8 |
 | **all 30** | **-15.73** | **-12.63** | **+3.10** (1.70 to 4.57) | 27 of 30 |
+
+**The schedule is a weak rival on these days.** Doing nothing until the forced close costs $15.62 a game there, as much as TWAP
+(0.11 less, -0.97 to 1.06), where in March and April it cost $11.67 more. Round four beats doing nothing too, by $2.99 (1.26 to 4.64), and in
+the newest week it does not. Nor do the rounds explain the gain for sure: two rounds are $1.26 ahead of one that saw as many games, and that interval holds zero.
 
 That is a fifth of what the schedule costs (p below 0.0001, turning days round). The eight days were played first and said "no
 difference"; the 22 were then fetched to settle it, with the rule for this table written

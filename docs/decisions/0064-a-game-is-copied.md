@@ -46,7 +46,8 @@ What each had to show was written down before any score, in
   reviewer who had not seen the work found that within minutes. Now every
   question says how it wants to be answered.
 - The gate needs days, and they run out. With four nobody passes. On twelve
-  it sees an edge of $2 a game two times in three. And it let ten agents through on
+  it sees an edge of $2 a game two times in three. In the game itself it could not tell the schedule from doing nothing,
+  which are $0.58 a game apart there. And it let ten agents through on
   twelve days who on the next eight were level with the rule: it bounds how often luck passes, and
   says nothing about tomorrow's market.
 - Copying saves less time than was hoped, since most of what a game costs comes after the moment that is
