@@ -155,6 +155,37 @@ and strangers were played from the same four cores as the server, so part of
 what one agent waits for is them. The raw timings are in
 [`bench/server-edges.jsonl`](../bench/server-edges.jsonl).
 
+## While the disk syncs
+
+Since [0064](../decisions/0064-the-books-go-on-while-the-disk-syncs.md) the books
+go on answering during a sync. This is 0.3.0 against that change, both as the
+release binary with the example office, archive and journal on disk, asked for
+`nav`, on a four-core cloud machine that the clients run on too. Seven rounds of a
+second each, in an order drawn at random; medians. The disk syncs in 0.1 ms, and the
+slower ones are the same disk with a wait before each sync.
+
+Clients that ask again once they are answered:
+
+| Sync | Clients | Answers a second | Slowest in a hundred |
+|---|---:|---:|---:|
+| as it is | 1 | 3,845 → 3,931 | 0.51 → 0.53 ms |
+| | 8 | 8,981 → 9,036 | 1.6 → 1.6 |
+| | 64 | 14,824 → 16,266 | 6.2 → 5.8 |
+| | 256 | 15,527 → 16,964 | 21.9 → 21.2 |
+| 1 ms more | 1 | 649 → 607 | 2.0 → 2.2 |
+| | 8 | 3,639 → 3,716 | 4.1 → 3.0 |
+| | 64 | 11,539 → 12,226 | 7.7 → 7.4 |
+| | 256 | 14,989 → 15,886 | 22.3 → 21.1 |
+| 5 ms more | 1 | 174 → 174 | 11.1 → 11.0 |
+| | 8 | 1,234 → 1,257 | 12.2 → 11.5 |
+| | 64 | 6,502 → 6,657 | 16.5 → 16.1 |
+| | 256 | 11,000 → 12,096 | 31.7 → 28.8 |
+
+With requests that are due at a fixed rate, the table is in the
+[decision](../decisions/0064-the-books-go-on-while-the-disk-syncs.md#what-it-bought):
+at 9,000 a second a typical answer comes a quarter sooner, and at 2,000 up to 10%
+later. The rows: [`bench/threads.jsonl`](../bench/threads.jsonl).
+
 ## An office of some size
 
 ![One client's calls as the office grows](../bench/scale.svg)

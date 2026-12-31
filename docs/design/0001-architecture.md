@@ -117,7 +117,9 @@ holds them to the ones that were served.
 **wire.** The road of a request: read within a size limit, checked against its
 capability, answered, stripped of fields its tool did not declare, given
 pseudonyms, searched for anything sensitive, logged, signed, sent. One thread
-writes. Everybody who waits for the disk shares one flush and one signature
+has the books and another the disk, and the first goes on while the second syncs
+([0064](../decisions/0064-the-books-go-on-while-the-disk-syncs.md)). Everybody
+who waits for the disk shares one flush and one signature
 ([0011](../decisions/0011-one-writer-many-agents.md),
 [0058](../decisions/0058-nobody-at-the-door-keeps-the-others-out.md)). People
 decide through a door that no agent's token opens

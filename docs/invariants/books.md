@@ -221,12 +221,16 @@ combination),
 </details>
 
 **D4. The server lets no reply go before its record is on disk,**
-however many replies share the sync. An answer that is not signed for and
+however many replies share the sync. The books go on during a sync, so an
+answer may be worked out from what is not stored yet. It leaves after that
+is, and after its own record. If the disk fails the process ends, and nobody has
+heard. An answer that is not signed for and
 stored cannot be read by the code that would send it: that does not compile.
 
-<details><summary>3 tests</summary>
+<details><summary>5 tests</summary>
 
-`laicai`: `no_answer_leaves_before_its_record_is_on_disk_and_waiting_answers_share_a_sync`,
+`laicai`: `answers_are_worked_out_during_a_sync_and_none_leaves_before_its_own`,
+`everything_is_kept_once_in_its_sequence_and_one_flush_at_a_time`,
 `every_answer_given_under_load_is_on_the_record` · `wire`: the examples in
 `reply.rs` · `book`:
 `a_batch_of_commands_is_made_durable_with_one_sync`
@@ -440,9 +444,10 @@ checkpoint's, so a damaged one is an error and never an answer. What a
 restart reads to have the accounts is in proportion to the accounts, and
 not to how often they changed.
 
-<details><summary>11 tests</summary>
+<details><summary>12 tests</summary>
 
 `book`: `it_answers_as_the_book_in_memory_does`,
+`every_batch_waits_for_its_share_of_a_run`,
 `every_field_of_a_transfer_comes_back`,
 `a_crash_at_any_step_leaves_the_same_book`,
 `no_flipped_bit_is_answered_from`,
@@ -465,9 +470,10 @@ not read at a restart, so damage there does not stop one;
 `laicai check-journal` reads all of it. The first start after an upgrade
 that changes the format of history does read it, and stops at such damage.
 
-<details><summary>10 tests</summary>
+<details><summary>11 tests</summary>
 
 `book`: `a_checkpoint_counts_from_when_it_is_published`,
+`no_stretch_ends_before_the_journal_is_known_to_hold_it`,
 `zeros_where_the_journal_was_are_not_where_a_checkpoint_left_it` · `sim`:
 `what_the_log_named_before_a_journal_was_adopted_no_longer_counts`,
 `a_restart_begins_at_the_last_checkpoint_the_log_names`,

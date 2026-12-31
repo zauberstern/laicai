@@ -3,8 +3,9 @@
 //! One thread owns the books. Connections are threads that only read and
 //! write, and every request crosses to it through [`crate::queue`], where
 //! agents take turns. A sync takes milliseconds and an answer microseconds,
-//! so it answers what is waiting, syncs once for all, and only then lets the
-//! replies go.
+//! so another thread has the disk. It syncs once for all answers that are
+//! ready, and only then lets them go, and meanwhile the first works out the
+//! next.
 //!
 //! Seats and space are shared out by agent. When every connection is taken,
 //! the next gets the seat of whoever has kept the server waiting longest, in

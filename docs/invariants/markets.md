@@ -158,9 +158,12 @@ round ends in a panic, so the caller is to answer nobody before the round is
 over. That happens if orders were taken out of the book behind the market's
 back before the round; `Venue::check` finds that.
 
-<details><summary>20 tests</summary>
+<details><summary>23 tests</summary>
 
 `market`: `every_desk_does_its_own_asks_in_their_sequence_whoever_works`,
+`whichever_thread_is_free_first_every_desk_works_its_asks_in_sequence`,
+`however_the_two_threads_take_turns_the_market_is_the_same`,
+`what_was_accepted_is_booked_wherever_a_panic_finds_the_other_thread`,
 `a_market_on_a_floor_is_the_market_it_is_alone`,
 `a_desk_that_panics_is_not_passed_over`,
 `a_desk_has_a_second_thread_where_the_round_ends_sooner_for_it`,
