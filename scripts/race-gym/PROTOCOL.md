@@ -258,3 +258,12 @@ strict grammar, and a figure counts only if the very tool for it served it. The 
 also refuses 10 April and a market that two of its days share. Holm's
 correction on the judged days is over four, also if the gate lets nobody
 through. Nothing of way 2 had been trained or scored, and no judged day opened.
+
+**31 December, 07:55 (Berlin). In a market that answers.** Pull request 66 lets the
+recorded price move by the root of what agents take. Round two takes more at
+once than the schedule does, which a recording makes too cheap, so its win has to be
+looked at there. Written down before it is played: every agent of way 4 and
+TWAP again on the tuning days, in markets where a thousand shares move the
+price by 1, 2 and 4 cents and it stays there. It has no mark to pass, because
+nobody knows which of the three is true of these markets. It is told beside the
+win whatever it says, with the first of the three at which the win is gone.

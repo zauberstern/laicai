@@ -6,6 +6,7 @@
                                      4,800 games of its own, and `two` fitted to those with `one` as its rule
     rounds.py more DAYS WORK         and on: `three` with `two` as its rule, `four` with `three`
     rounds.py score DAYS WORK OUT    all on the tuning days, a number for each market
+    rounds.py answers DAYS WORK OUT  the same in a market that answers what agents take (`gym serve --impact`)
     rounds.py table OUT
 """
 
@@ -84,21 +85,43 @@ def more(days, work):
             print(f"{kind}, seed {seed}: {time.time() - began:.0f} seconds", flush=True)
 
 
-def scores(day, nets, afters):
+def made(work):
+    return [f"{kind}-{seed}" for kind in (*KINDS, *MORE) for seed in SEEDS if pathlib.Path(f"{work}/{kind}-{seed}.npz").exists()]
+
+
+def scores(day, nets, afters, flags={}):
     """TWAP and then each agent, dollars a game: [agent, market]."""
     from laicai_gym.benchmark import play
     from laicai_gym.tasks import Twap
     from laicai_gym.teach import Paced, load
 
     agents = [Twap()] + [load(net, Twap()).agent for net in nets]
-    return [play(Paced(), day, [agent], afters, threads=1)[0].reshape(-1, 2 * len(afters)).mean(1).tolist() for agent in agents]
+    return [play(Paced(), day, [agent], afters, threads=1, **flags)[0].reshape(-1, 2 * len(afters)).mean(1).tolist() for agent in agents]
+
+
+def answers(days, work, out):
+    """Buying the thousand shares moves the price by 1, 2 and 4 cents, and so by the root of what is taken."""
+    from laicai_gym.benchmark import files
+    from laicai_gym.teach import JUDGED
+
+    names, tune = made(work), files(days, "tune")
+
+    said = {}
+    with concurrent.futures.ProcessPoolExecutor(4) as pool:
+        for cents in (1, 2, 4):
+            # The size that moves it ten ticks, a tick being a cent.
+            size = round(1000 * (10 / cents) ** 2) * 100
+            parts = list(pool.map(scores, tune, [[f"{work}/{name}.npz" for name in names]] * len(tune), [JUDGED] * len(tune), [{"impact": size}] * len(tune)))
+            said[cents] = dict(zip(["twap"] + names, np.concatenate(parts, 1).tolist()))
+    with open(out, "x") as file:
+        json.dump(said, file)
 
 
 def score(days, work, out):
     from laicai_gym.benchmark import files
     from laicai_gym.teach import JUDGED
 
-    names = [f"{kind}-{seed}" for kind in (*KINDS, *MORE) for seed in SEEDS if pathlib.Path(f"{work}/{kind}-{seed}.npz").exists()]
+    names = made(work)
     tune, nets = files(days, "tune"), [f"{work}/{name}.npz" for name in names]
     with concurrent.futures.ProcessPoolExecutor(3) as pool:
         parts = list(pool.map(scores, tune, [nets] * len(tune), [JUDGED] * len(tune)))
@@ -108,6 +131,14 @@ def score(days, work, out):
 
 def table(out):
     said = json.load(open(out))
+    if "twap" in said:
+        return tell(said)
+    for cents, scores in said.items():
+        print(f"\na thousand shares move the price by {cents} cents")
+        tell(scores)
+
+
+def tell(said):
     twap = np.array(said["twap"])
     gains = {kind: np.array([said[f"{kind}-{seed}"] for seed in SEEDS]) - twap for kind in (*KINDS, *MORE) if f"{kind}-0" in said}
     dice = np.random.default_rng(0)
@@ -128,4 +159,4 @@ def table(out):
 
 
 if __name__ == "__main__":
-    {"ask": ask, "fit": fit, "more": more, "score": score, "table": table}[sys.argv[1]](*sys.argv[2:])
+    {"ask": ask, "fit": fit, "more": more, "answers": answers, "score": score, "table": table}[sys.argv[1]](*sys.argv[2:])
