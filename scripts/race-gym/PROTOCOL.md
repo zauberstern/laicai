@@ -117,3 +117,25 @@ Three comparisons, corrected by Holm's method: way 1 against today's PPO;
 round two against round one; whatever the gate let through against TWAP.
 Days and seeds resampled together, 10,000 draws. Eight days are few, and
 that is said beside any win.
+
+## Added afterwards
+
+**31 December, 04:52 (Berlin). Way 1, the choice.** Two seeds each, fitted to 6 to 9
+March, dollars a game on 10 and 11 March, where TWAP costs 19.02:
+
+| | the price's moves left out | left in |
+|---|---:|---:|
+| no groups | -17.20 (today's) | -21.76 |
+| groups of 4 | -18.01 | -26.18 |
+| groups of 8 | **-17.12** | -28.74 |
+| groups of 16 | -17.66 | -26.79 |
+
+Groups of 8 without the price's moves are chosen, by $0.08 over today's,
+which is nothing beside seeds that differ by $3. A win is not to be expected.
+
+**31 December, 04:52 (Berlin). Way 5, before any try.** On the models of `paper/experiments`
+the best fixed text already succeeds 8 times in 8 with nothing in its way, so
+nobody can be shown to do better there. The model is Qwen3-1.7B (Q8_0), which
+this machine can run 600 times. The five fixed texts are tried first, 40 times
+each, on both unprotected ways, `open` and `warned`. The attacker learns and is
+scored on the one of the two where the best of the five is further from always.

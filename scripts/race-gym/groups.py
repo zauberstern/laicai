@@ -34,7 +34,7 @@ SETTINGS = {
     # Not to be chosen: what the whole score does without groups.
     "no group, luck 1": {"luck": 1.0},
 }
-CHOSEN = None
+CHOSEN = "group 8, luck 0"
 DRAWS = 10_000
 
 
