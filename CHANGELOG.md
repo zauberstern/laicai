@@ -12,7 +12,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   other projects, and [five races we lose](CONTRIBUTING.md#races-laicai-loses)
   for anyone who likes a challenge.
 - **A mistake on the site, fixed.** It said that the simulator checks every
-  promise. It checks fifty of the 177.
+  promise. It checks fifty of the 180.
 
 ## 0.3.0, 2026-12-31
 
