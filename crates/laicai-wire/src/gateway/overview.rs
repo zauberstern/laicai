@@ -10,6 +10,14 @@ use serde_json::{Value, json};
 use super::say::amount;
 use super::{Gateway, Refusal};
 
+/// What it is made of, in the order in which it is asked.
+pub(crate) const PARTS: [Tool; 4] = [
+    Tool::Nav,
+    Tool::Custody,
+    Tool::Exposure,
+    Tool::PrivateAssets,
+];
+
 /// Issuers shown on the first screen.
 const TOP: u64 = 5;
 
@@ -20,10 +28,11 @@ impl Gateway {
                 .map(|told| told.data)
                 .map_err(|refusal| Refusal(format!("{}: {}", tool.name(), refusal.0)))
         };
-        let nav = part(Tool::Nav, json!({}))?;
-        let custody = part(Tool::Custody, json!({}))?;
-        let exposure = part(Tool::Exposure, json!({ "top": TOP }))?;
-        let private = part(Tool::PrivateAssets, json!({}))?;
+        let [first, second, third, last] = PARTS;
+        let nav = part(first, json!({}))?;
+        let custody = part(second, json!({}))?;
+        let exposure = part(third, json!({ "top": TOP }))?;
+        let private = part(last, json!({}))?;
 
         let base = self.base();
         let minor = |figure: &Value| {

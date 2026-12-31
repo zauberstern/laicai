@@ -54,6 +54,7 @@ use log::Owed;
 pub use log::{NotResumed, last_position};
 pub(crate) use log::{books_key, event_key, question_key};
 pub(crate) use outside::outside_key;
+pub(crate) use overview::PARTS;
 use proposing::action;
 pub(crate) use receipt::receipt_json;
 pub use receipt::{receipt_from, verify_result};

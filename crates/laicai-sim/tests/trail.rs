@@ -330,8 +330,12 @@ fn a_log_that_is_silent_about_a_link_is_refused_like_one_that_lies() {
     }
     assert!(links > 8, "{links}");
 
-    // The last call said to be part of the one before it.
+    // One call said to be part of the one before it.
     let custody = events.iter().rposition(|e| e["tool"] == "custody").unwrap() as u64;
+    let mut longer = office.restarted("copilot");
+    longer.ask(1_007, Tool::Custody, &json!({}));
+    longer.keep();
+    let office = longer;
     let lied = rewritten(&office.archive, |at, said| {
         if at == custody {
             said["flow"] = json!(custody - 2);
@@ -467,4 +471,167 @@ fn a_log_is_not_gone_on_with_under_another_secret() {
     let mut other = Gateway::new(world, grant, Policy::shipped(), &keys);
     let refused = other.resume_log(&office.archive);
     assert_eq!(refused, Err(NotResumed::OtherSecret(ADLER)));
+}
+
+/// Every entry again, each as `change` says: what it is filed under, and it.
+fn again(
+    archive: &[u8],
+    change: impl Fn(u64, Digest, Vec<u8>) -> Option<(Digest, Vec<u8>)>,
+) -> Vec<u8> {
+    let (mut log, mut out) = (Log::new(notary()), Vec::new());
+    for (at, (key, payload)) in (0..).zip(entries(archive)) {
+        if let Some((key, payload)) = change(at, key, payload) {
+            log.append(key, &payload);
+            write_entry(&mut out, &key, &payload);
+        }
+    }
+    write_head(&mut out, &log.sign(99));
+    out
+}
+
+#[test]
+fn an_answer_cannot_be_filed_where_nobody_looks_for_it() {
+    let mut office = Office::open();
+    for now in 0..3 {
+        office.ask(1_000 + now, Tool::Nav, &json!({}));
+    }
+    office.keep();
+    // As if another vendor's server had given it.
+    for call in [Value::Null, json!(3)] {
+        let forged = again(&office.archive, |at, key, payload| {
+            let salt = json!("f".repeat(32));
+            Some(if at == 4 {
+                let mut said: Value = serde_json::from_slice(&payload).unwrap();
+                said["earlier"] = json!("none of your business");
+                (said["under"], said["call"]) = (salt, call.clone());
+                (key, said.to_string().into_bytes())
+            } else if at == 5 {
+                let cell = ADLER.0.to_le_bytes();
+                (filed(&[b"proxied", &cell, b"nav", b"{}"], &salt), payload)
+            } else {
+                (key, payload)
+            })
+        });
+        entries_agree(&forged).expect_err("it is an answer of ours");
+    }
+    // Where the journal's position is filed, and with no question before it.
+    let books = Domain::Receipt.hash_parts(&[&u32::MAX.to_le_bytes(), b"books"]);
+    for books in [books, Domain::Receipt.hash_parts(&[&[0; 4], b"books"])] {
+        let forged = again(&office.archive, |at, key, payload| match at {
+            2 => None,
+            3 => Some((books, payload)),
+            _ => Some((key, payload)),
+        });
+        entries_agree(&forged).expect_err("it is no position");
+    }
+}
+
+#[test]
+fn a_booking_or_a_plan_cannot_keep_silent_about_what_led_to_it() {
+    let (office, _) = told_three_times();
+    let forged = rewritten(&office.archive, |_, said| {
+        if said["event"] == "decision" && said["reservation"] == 8 {
+            assert_eq!(said["decision"], "posted");
+            said.as_object_mut().unwrap().remove("flow");
+            said["reason"] = json!("no reservation 8");
+        }
+    });
+    entries_agree(&forged).unwrap_err();
+
+    let mut office = Office::open();
+    let nav = json!({ "name": "a", "tool": "nav", "arguments": {} });
+    let custody = json!({ "name": "b", "tool": "custody", "arguments": {} });
+    office.ask(1_000, Tool::RunPlan, &json!({ "steps": [nav, custody] }));
+    office.ask(1_001, Tool::RunPlan, &json!({ "steps": [nav] }));
+    office.keep();
+    entries_agree(&office.archive).unwrap();
+    // The plan with one step, as if that had been a call of its own.
+    let forged = rewritten(&office.archive, |at, said| {
+        if at == 8 {
+            assert_eq!(said["tool"], "run_plan");
+            said.as_object_mut().unwrap().remove("flow");
+        }
+    });
+    let why = entries_agree(&forged).unwrap_err();
+    assert!(why.contains("the end of"), "{why}");
+    // The plan with two, as if the first had been one.
+    let forged = rewritten(&office.archive, |at, said| match at {
+        2 => drop(said.as_object_mut().unwrap().remove("flow")),
+        4 => said["flow"] = json!(2),
+        _ => {}
+    });
+    let why = entries_agree(&forged).unwrap_err();
+    assert!(why.contains("other steps than ran"), "{why}");
+}
+
+/// Everything an honest server does passes, also by itself and in a plan.
+#[test]
+fn an_overview_and_a_plan_with_one_in_it_agree() {
+    let mut office = Office::open();
+    let step = |name: &str, tool: &str| json!({ "name": name, "tool": tool, "arguments": {} });
+    let plans = [
+        vec!["overview"],
+        vec!["nav", "overview", "custody"],
+        vec!["overview", "overview"],
+        vec!["nav", "custody", "exposure", "private_assets"],
+    ];
+    office.ask(1_000, Tool::Overview, &json!({}));
+    office.keep();
+    entries_agree(&office.archive).unwrap();
+    office.ask(1_001, Tool::Nav, &json!({}));
+    for tools in plans {
+        let steps = ["a", "b", "c", "d"].into_iter().zip(tools);
+        let steps: Vec<_> = steps.map(|(name, tool)| step(name, tool)).collect();
+        office.ask(1_002, Tool::RunPlan, &json!({ "steps": steps }));
+        office.ask(1_003, Tool::Overview, &json!({}));
+        office.keep();
+        entries_agree(&office.archive).unwrap();
+    }
+}
+
+/// The machine can go down when half of a call is on the disk. The next start
+/// says so in the log, wherever the log ends.
+#[test]
+fn a_call_that_a_crash_cut_short_is_said_to_be_so() {
+    let mut office = Office::open();
+    let nav = |name: &str| json!({ "name": name, "tool": "nav", "arguments": {} });
+    office.ask(1_000, Tool::Nav, &json!({}));
+    let fee = json!({ "name": "fee", "tool": "propose_booking", "arguments": {
+        "id": 8, "reading": {
+            "kind": "fee", "currency": "EUR", "amount": "11.00", "effective": "2026-06-02",
+        },
+    } });
+    let plan = json!({ "steps": [nav("a"), nav("b"), fee] });
+    office.ask(1_001, Tool::RunPlan, &plan);
+    office.ask(1_002, Tool::Overview, &json!({}));
+    office.keep();
+    let all = entries(&office.archive);
+    let (mut cut_short, mut whole) = (0, 0);
+    for end in 0..=all.len() {
+        // A head never comes between a question and its answer.
+        let asks = |(_, payload): &(Digest, Vec<u8>)| {
+            serde_json::from_slice::<Value>(payload).unwrap()["event"] == "asked"
+        };
+        if all[..end].last().is_some_and(asks) {
+            continue;
+        }
+        let kept = again(&office.archive, |at, key, payload| {
+            (usize::try_from(at).unwrap() < end).then_some((key, payload))
+        });
+        entries_agree(&kept).unwrap();
+        let (world, _) = fixture::office();
+        let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, 1);
+        let mut next = Gateway::new(world, grant, Policy::shipped(), &KEYS);
+        next.resume_log(&kept).unwrap();
+        next.call(Tool::Nav, &json!({})).unwrap();
+        let kept = [kept, next.take_archive()].concat();
+        entries_agree(&kept).unwrap_or_else(|why| panic!("cut at {end}: {why}"));
+        let says = has(&kept, br#""event":"cut short""#);
+        *(if says { &mut cut_short } else { &mut whole }) += 1;
+    }
+    assert!(cut_short >= 4 && whole >= 4, "{cut_short} {whole}");
+}
+
+fn has(bytes: &[u8], word: &[u8]) -> bool {
+    bytes.windows(word.len()).any(|at| at == word)
 }

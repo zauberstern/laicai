@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use super::{Gateway, MAX_QUESTION, MAX_REASON};
 use crate::guard;
 use crate::reply::Receipts;
+use crate::trail::{self, CUT_SHORT};
 
 /// Answers to one question that were logged since the last head.
 pub(super) struct Owed {
@@ -161,10 +162,14 @@ impl Gateway {
             .and_then(|payload| serde_json::from_slice(payload).ok())
             .and_then(|event| position_of(&event));
         self.recall(archive);
-        match self.other_salt(archive) {
-            Some(cell) => Err(NotResumed::OtherSecret(cell)),
-            None => Ok(entries),
+        if let Some(cell) = self.other_salt(archive) {
+            return Err(NotResumed::OtherSecret(cell));
         }
+        if let Some((cell, began)) = trail::cut_short(archive) {
+            let event = json!({ "event": CUT_SHORT, "cell": cell.0, "at": self.now });
+            self.record_part(Some(began), cell, CUT_SHORT.as_bytes(), event);
+        }
+        Ok(entries)
     }
 
     /// A client whose questions `archive` files under a salt that is not
@@ -173,10 +178,7 @@ impl Gateway {
         const NAMED: &[u8] = br#""under":""#;
         let finder = memchr::memmem::Finder::new(NAMED);
         let mut known = BTreeSet::new();
-        for (_, frame) in archive::frames(archive).flatten() {
-            let Frame::Entry { payload, .. } = frame else {
-                continue;
-            };
+        for (entry, key, payload) in trail::entries(archive) {
             // Few clients ask many questions: an entry is only read if its
             // salt is a new one.
             let Some(at) = finder.find(payload) else {
@@ -188,13 +190,10 @@ impl Gateway {
                 continue;
             }
             // An answer can be worded like this too, and is not a question.
-            let event = serde_json::from_slice::<Value>(payload).unwrap_or_default();
-            let cell = event["cell"].as_u64().and_then(|c| u32::try_from(c).ok());
-            let (Some(cell), Some(under), "asked") = (
-                cell.map(CellId),
-                event["under"].as_str(),
-                event["event"].as_str().unwrap_or_default(),
-            ) else {
+            let Some((cell, event)) = trail::event(entry, &key, payload) else {
+                continue;
+            };
+            let Some(under) = event["under"].as_str() else {
                 continue;
             };
             if under != guard::client_salt(&self.pseudonyms, cell) {

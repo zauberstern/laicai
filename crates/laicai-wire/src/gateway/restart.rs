@@ -204,14 +204,16 @@ impl Gateway {
     fn reopen(&mut self) {
         let mut recalled = std::mem::take(&mut self.recalled);
         for ((cell, id), legs) in gate::still_open(self.world.book.memory()) {
-            let explained = recalled.remove(&(cell, id)).and_then(|event| {
+            let event = recalled.remove(&(cell, id));
+            let flow = event.as_ref().and_then(|event| event["flow"].as_u64());
+            let explained = event.and_then(|event| {
                 let reserved = self.explain(cell, id, &event, legs.clone())?;
                 Some(Waiting {
                     first: self.firsts.remove(&(cell, id)),
                     ..Waiting::new(
                         Held::Known(Box::new(reserved)),
                         event["brief"].clone(),
-                        event["flow"].as_u64(),
+                        flow,
                     )
                 })
             });
@@ -220,7 +222,7 @@ impl Gateway {
                     "reservation": id, "legs": legs.len(), "route": "review",
                     "findings": ["the log does not say who proposed this or why; it can only be declined"],
                 });
-                Waiting::new(Held::Unexplained(legs), brief, None)
+                Waiting::new(Held::Unexplained(legs), brief, flow)
             });
             self.reserved.entry(cell).or_default().insert(id, waiting);
         }
