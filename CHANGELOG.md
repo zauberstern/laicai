@@ -6,91 +6,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
-Eleven books on graphs, payments and speed were held against laicai.
-[What they asked, and what came of it](docs/design/0005-money-as-a-graph.md).
-
-**Following money**
-
-- `laicai trace`: the least and the most of what one account received that can
-  have come from another, with a proof, and what follows if the first money in
-  is the first out.
-- `laicai shapes --pattern` finds a pattern of payments you draw in a file.
-- `laicai groups` finds accounts that keep each other busy and those without
-  whom two sides have nothing between them. As a list of suspects
-  [it is worse than counting partners](docs/benchmarks/payments.md#following-money).
-
-**What a person who approves is shown**
-
-- An earlier payment of the same amount to the same payee, booked or waiting.
-- Money that can have come from an account the office watches
-  (`watched_accounts` in the office file).
-- Whose account a notice says it is, beside the name on file.
-
-**Statements, bills, debts and holdings**
-
-- `laicai pair` finds which line of a statement is which of a book, one or
-  several, and says which pairs are sure.
-- `laicai fund` says which account pays which bill for the least cost, or
-  which bills cannot be paid and why.
-- `laicai net --propose --oldest-first`, `--settle` and `--if-fails`.
-- `laicai owners`, `laicai leans`, and exchange rates that contradict each other
-  in `check-office`.
-
-**The server**
-
-- `bytes_a_day` for a vendor's server, for each client: what goes beyond waits for a person.
-- `laicai load --per-second` measures from when a call was due, with an
-  interval for each quantile.
-
-**The order book, and a claim withdrawn**
-
-- The order book is 1.2 to 2.6 times as fast as in 0.3.0, on ten real sessions
-  ([0060](docs/decisions/0060-the-best-price-is-kept-at-hand.md)).
-- We said it was 21 times the next one. That was the next one of two we had tried.
-  Beside five more it is 1.6 times the fastest, CppTrader, and ahead on all
-  75 sessions.
-- `exchange-core` 0.6.0 came out in December with a new pipeline. With it, it
-  is level with laicai over those sessions and 1.8 times as fast on futures.
-  As it comes, laicai is 1.5 times as fast.
-  [All of it](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced).
-
-**Two threads for one instrument**
-
-- A ledger keeps ids that come in turn in a list and not in its index, which takes about a
-  quarter off the time of an order on futures, and less elsewhere.
-- In a program, `tandem` and `floor::piles` match one instrument on one thread and
-  book it on another ([0062](docs/decisions/0062-the-matcher-runs-ahead-of-the-ledger.md)).
-  With both, an order on futures takes half the time, and `exchange-core`'s new
-  pipeline is 1.1 times as fast there and not 1.8.
-  `laicai market` waits for the disk and does not use the second thread.
-- `Books::book` takes `&mut self`.
-
-**Less of it**
-
-Then fifteen books on keeping code healthy were held against laicai.
-[What they found](docs/design/0006-less.md).
-
-- Exposures are answered about six times faster: 0.21 ms where it was 1.23, for
-  21,381 lines ([0061](docs/decisions/0061-one-look-through-and-a-plain-one-to-judge-it.md)).
-  The 976 million leaves a second we published were those of a kernel that no
-  command used. It is gone, and so is the number.
-- What was said here about labels on every value was not so, and the labels are
-  gone. A proposal that a stranger's text had a part in is marked, as before.
-- The promises, the benchmarks and the manual are short pages that lead to one
-  for each subject.
-
-**Before you upgrade**
-
-- A reviewer has to say `"reviewed": true` for a call that may have been paid
-  before. A program that approves by itself will be refused there.
-- Every command refuses a flag it does not know, and takes a file also after its
-  flags. `laicai gym` alone says how it is used, and fails.
-- For whoever builds on the crates: `laicai_lens::{batch, many}`, `Semiring`,
-  `Graph::accumulate`, `laicai_flow::label` and some seventy functions that only
-  their own crate used are not public any more, or gone. `Vault::reveal` gives
-  the text itself.
-
-## 0.3.0, 2026-12-30
+## 0.3.0, 2026-12-31
 
 A waits for B to pay. B waits for C. C waits for A. Everybody is good for the
 money and nobody is paid. Release 0.3.0 is for them, and for whoever stands
@@ -106,7 +22,7 @@ laicai demo
 One file for macOS on Apple silicon or Linux with glibc 2.39. The script checks
 its digest; `gh attestation verify` tells you where it was built.
 
-**What is new, as five short stories**
+**What is new, as seven short stories**
 
 - **Three debtors walk into a bank.** `laicai pay` is a payment house. A
   payment is final at once, or it waits, and those who wait for each other are
@@ -129,6 +45,20 @@ its digest; `gh attestation verify` tells you where it was built.
 - **The office that opens before the coffee is ready.** 4,000 clients with
   546,744 holdings opened in 165 seconds. Now it is 5.3. `laicai market` is 8
   to 9 times as fast when many orders for one instrument wait together.
+- **The money that changed hands on the way.** Swindle pays a mule, the mule
+  pays Nephew. How much of what Nephew has came from Swindle? `laicai trace`
+  answers with the least and the most it can be, and a proof. `laicai pair`
+  finds which line of a statement is which of your book, `laicai fund` says
+  which account pays which bill for the least, and whoever approves a capital
+  call is shown if the same amount went to the same payee before
+  ([the manual](docs/running/payments.md)).
+- **The champion who asked for a harder race.** We used to say our order book was
+  21 times as fast as the next one. That was the next of two we had tried. So we
+  made it 1.2 to 2.6 times as fast as it was and invited seven engines to 229
+  million real orders. It is 1.6 times the fastest of them, and ahead on
+  all 75 sessions. Settling every trade as well, `exchange-core`'s new
+  pipeline is level with it over all of them and still a little faster on futures
+  ([the race](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced)).
 - **The strategy that looked rich and was broke.** `laicai replay` keeps a
   trading strategy's account through recorded days, with every fee booked, and
   closes it when it cannot pay. Of 26 rules, two passed, and the one ranked
@@ -152,6 +82,14 @@ its digest; `gh attestation verify` tells you where it was built.
   service. `laicai_wait_seconds` is new.
 - A document that writes `1 330,00 EUR` with a space is no longer read as
   330,00. It is refused.
+- A reviewer has to say `"reviewed": true` for a call that may have been paid
+  before. A program that approves by itself will be refused there.
+- Every command refuses a flag it does not know, and takes a file also after its
+  flags. `laicai gym` alone says how it is used, and fails.
+- For whoever builds on the crates: `Books::book` takes `&mut self`.
+  `laicai_lens::{batch, many}`, `Semiring`, `Graph::accumulate`,
+  `laicai_flow::label` and some seventy functions that only their own crate
+  used are not public any more, or gone. `Vault::reveal` gives the text itself.
 
 **What to know before using it**
 
@@ -167,7 +105,7 @@ its digest; `gh attestation verify` tells you where it was built.
 
 **Come and break something**
 
-Every promise has a number, and there are 164. A failing simulator seed replays
+Every promise has a number, and there are 177. A failing simulator seed replays
 exactly, and `make fuzz` throws spoiled files at every reader. The
 [contributing guide](CONTRIBUTING.md) now has a first hour planned for you, and
 the [good first issues](https://github.com/zauberstern/laicai/labels/good%20first%20issue)
@@ -176,6 +114,80 @@ have finish lines. Thank you to
 closely enough to notice that it let "070" pass.
 
 **Everything, newest first**
+
+Eleven books on graphs, payments and speed were held against laicai.
+[What they asked, and what came of it](docs/design/0005-money-as-a-graph.md).
+
+### Following money
+
+- `laicai trace`: the least and the most of what one account received that can
+  have come from another, with a proof, and what follows if the first money in
+  is the first out.
+- `laicai shapes --pattern` finds a pattern of payments you draw in a file.
+- `laicai groups` finds accounts that keep each other busy and those without
+  whom two sides have nothing between them. As a list of suspects
+  [it is worse than counting partners](docs/benchmarks/payments.md#following-money).
+
+### What a person who approves is shown
+
+- An earlier payment of the same amount to the same payee, booked or waiting.
+- Money that can have come from an account the office watches
+  (`watched_accounts` in the office file).
+- Whose account a notice says it is, beside the name on file.
+
+### Statements, bills, debts and holdings
+
+- `laicai pair` finds which line of a statement is which of a book, one or
+  several, and says which pairs are sure.
+- `laicai fund` says which account pays which bill for the least cost, or
+  which bills cannot be paid and why.
+- `laicai net --propose --oldest-first`, `--settle` and `--if-fails`.
+- `laicai owners`, `laicai leans`, and exchange rates that contradict each other
+  in `check-office`.
+
+### The server
+
+- `bytes_a_day` for a vendor's server, for each client: what goes beyond waits for a person.
+- `laicai load --per-second` measures from when a call was due, with an
+  interval for each quantile.
+
+### The order book, and a claim withdrawn
+
+- The order book is 1.2 to 2.6 times as fast as it was, on ten real sessions
+  ([0060](docs/decisions/0060-the-best-price-is-kept-at-hand.md)).
+- We said it was 21 times the next one. That was the next one of two we had tried.
+  Beside five more it is 1.6 times the fastest, CppTrader, and ahead on all
+  75 sessions.
+- `exchange-core` 0.6.0 came out in December with a new pipeline. With it, it
+  is level with laicai over those sessions and 1.8 times as fast on futures.
+  As it comes, laicai is 1.5 times as fast.
+  [All of it](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced).
+
+### Two threads for one instrument
+
+- A ledger keeps ids that come in turn in a list and not in its index, which takes about a
+  quarter off the time of an order on futures, and less elsewhere.
+- In a program, `tandem` and `floor::piles` match one instrument on one thread and
+  book it on another ([0062](docs/decisions/0062-the-matcher-runs-ahead-of-the-ledger.md)).
+  With both, an order on futures takes half the time, and `exchange-core`'s new
+  pipeline is 1.1 times as fast there and not 1.8.
+  `laicai market` waits for the disk and does not use the second thread.
+
+### Less of it
+
+Then fifteen books on keeping code healthy were held against laicai.
+[What they found](docs/design/0006-less.md).
+
+- Exposures are answered about six times faster: 0.21 ms where it was 1.23, for
+  21,381 lines ([0061](docs/decisions/0061-one-look-through-and-a-plain-one-to-judge-it.md)).
+  The 976 million leaves a second we published were those of a kernel that no
+  command used. It is gone, and so is the number.
+- What our documents said about labels on every value was not so, and the labels
+  are gone. A proposal that a stranger's text had a part in is marked, as before.
+- The promises, the benchmarks and the manual are short pages that lead to one
+  for each subject.
+
+### Payments, letters, the server and strategies
 
 - **A payment house**: `laicai pay`. A payment is final at once or waits in
   the ledger; payments that wait for each other settle together, as many as
