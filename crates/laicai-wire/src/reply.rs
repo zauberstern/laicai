@@ -39,6 +39,17 @@
 //! }
 //! ```
 //!
+//! nor one whose record is still on its way to the disk:
+//!
+//! ```compile_fail,E0308
+//! # use {laicai_wire::{Host, Hub, door::Admitted}, serde_json::Value, std::io};
+//! fn answer(hub: &mut Hub, who: &Admitted, host: &mut impl Host) -> io::Result<Value> {
+//!     let reply = hub.reply(who, &Value::Null, host).unwrap().unwrap();
+//!     let pledge = hub.gateway().pledge();
+//!     Ok(reply.seal(&pledge).into_value())
+//! }
+//! ```
+//!
 //! and nobody is answered whose token was not checked:
 //!
 //! ```compile_fail,E0308
@@ -75,6 +86,27 @@ pub struct Reply {
 pub struct Receipts {
     pub(crate) by_place: BTreeMap<u64, Receipt>,
     pub(crate) notary: VerifyingKey,
+}
+
+/// Receipts for a record that is not stored yet.
+#[derive(Debug)]
+#[must_use = "answers wait for these receipts"]
+pub struct Pledge(pub(crate) Receipts);
+
+impl Pledge {
+    /// Has `store` keep the record, and only then gives the receipts, with
+    /// whatever `store` says.
+    ///
+    /// # Errors
+    ///
+    /// Whatever `store` reports. The answers are then lost with it.
+    pub fn redeem<T>(
+        self,
+        store: impl FnOnce() -> std::io::Result<T>,
+    ) -> std::io::Result<(Receipts, T)> {
+        let said = store()?;
+        Ok((self.0, said))
+    }
 }
 
 /// An answer with everything it needs to be believed.

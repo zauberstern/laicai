@@ -1,35 +1,40 @@
-//! The one thread that writes: takes jobs, stores what they add, and lets the answers go.
+//! The thread that has the books, and the one that has the disk.
 
-use std::sync::{atomic::Ordering, mpsc::Sender};
+use std::sync::{Arc, atomic::Ordering};
 use std::time::{Duration, Instant};
 
 use laicai_book::{Command, Mark};
 use laicai_flow::Grant;
 use laicai_wire::hub::{Hub, Step};
 use laicai_wire::metrics::{self, Outcome};
-use laicai_wire::reply::Receipts;
+use laicai_wire::reply::{Pledge, Receipts};
 use laicai_wire::wait::{Wait, Watchers};
 use laicai_wire::{Host, Standing, Taken};
 
 use super::Job;
+use super::keeping::Keeper;
 use super::room::Seen;
+use crate::disk::Files;
 use crate::queue::Queue;
+use crate::threads::sync::mpsc::Sender;
 
 /// Answers that may share one sync. It bounds how long the first of them
 /// waits for the last.
-const BATCH: usize = 256;
+const BATCH: usize = if cfg!(test) { 4 } else { 256 };
 
 /// Where several agents wait, how long the first of them may wait for the
-/// others, unless the sync itself takes longer: then half of the time still
-/// goes into answers.
+/// others while the disk has nothing to do.
 const SHARE: Duration = Duration::from_millis(1);
 
-/// The host as the hub sees it between two syncs: it keeps what it is
-/// given, and nothing has reached the disk until [`Held::flush`] returns.
+/// What part of a sync the disk may stand idle for those it just answered.
+const MOMENT: u32 = 4;
+
+/// The host as the hub sees it between two flushes: it keeps what it is given
+/// for the [`Keeper`].
 struct Held<H> {
-    pub(super) host: H,
-    pub(super) archive: Vec<u8>,
-    pub(super) commands: Vec<Command>,
+    host: H,
+    archive: Vec<u8>,
+    commands: Vec<Command>,
 }
 
 impl<H: Host> Host for Held<H> {
@@ -60,27 +65,18 @@ impl<H: Host> Host for Held<H> {
     }
 }
 
-impl<H: Host> Held<H> {
-    pub(super) fn flush(&mut self) -> std::io::Result<()> {
-        self.host.persist(&self.archive, &self.commands)?;
-        self.archive.clear();
-        self.commands.clear();
-        Ok(())
-    }
-}
-
 /// An answer worked out and not yet let go.
 struct Ready {
-    pub(super) what: &'static str,
-    pub(super) outcome: Outcome,
+    what: &'static str,
+    outcome: Outcome,
     /// When the request had been read, and how long it then waited.
-    pub(super) asked: Instant,
-    pub(super) waited: Duration,
-    pub(super) send: Box<dyn FnOnce(&Receipts)>,
+    asked: Instant,
+    waited: Duration,
+    send: Box<dyn FnOnce(&Receipts) + Send>,
 }
 
 impl Ready {
-    pub(super) fn new<T: 'static>(
+    fn new<T: Send + 'static>(
         what: &'static str,
         outcome: Outcome,
         (asked, waited): (Instant, Duration),
@@ -97,64 +93,172 @@ impl Ready {
     }
 }
 
-/// The one thread that touches the books.
+/// Answers, what has to be on the disk before they may go, and the receipts
+/// that this releases.
+pub(super) struct Flush {
+    archive: Vec<u8>,
+    commands: Vec<Command>,
+    pledge: Pledge,
+    ready: Vec<Ready>,
+}
+
+/// Where flushes go: a disk, and in tests something slower.
+pub(super) trait Keeps: Send + 'static {
+    fn keep(&mut self, archive: &[u8], commands: &[Command]) -> std::io::Result<Option<Mark>>;
+}
+
+impl Keeps for Files {
+    fn keep(&mut self, archive: &[u8], commands: &[Command]) -> std::io::Result<Option<Mark>> {
+        Files::keep(self, archive, commands)?;
+        Ok(self.mark())
+    }
+}
+
+/// Starts the thread that puts flushes on the disk and lets their answers go.
+pub(super) fn keeper(
+    mut files: impl Keeps,
+    queue: &Arc<Queue<Job>>,
+    watchers: &Arc<Watchers>,
+    seen: &Arc<Seen>,
+) -> std::io::Result<Keeper<Flush, Option<Mark>>> {
+    let (seen, nudged) = (Arc::clone(seen), Arc::clone(queue));
+    let keep = move |flush: Flush| {
+        let Flush {
+            archive,
+            commands,
+            pledge,
+            ready,
+        } = flush;
+        let kept = pledge.redeem(|| files.keep(&archive, &commands));
+        let (receipts, mark) = kept.unwrap_or_else(|e| stop(&e));
+        // Counted first, and then let go: who has an answer finds it counted.
+        let mut counts = seen.lock();
+        for answer in &ready {
+            let (took, waited) = (micros(answer.asked.elapsed()), micros(answer.waited));
+            counts.observe(answer.what, answer.outcome, took, waited);
+        }
+        drop(counts);
+        for answer in ready {
+            (answer.send)(&receipts);
+        }
+        mark
+    };
+    Keeper::start(keep, move || nudged.nudge(), Arc::clone(watchers))
+}
+
+/// The one thread that touches the books. It goes on answering while the
+/// [`keeper`] has a flush on its way to the disk. What it answers from may
+/// not be on the disk yet; but its answers go there after it, and nobody
+/// hears them before. Should the disk fail, the process ends and nobody has.
 pub(super) fn books(
     mut hub: Hub,
     host: impl Host,
     queue: &Queue<Job>,
+    mut keeper: Keeper<Flush, Option<Mark>>,
     watchers: &Watchers,
     seen: &Seen,
 ) {
     let mut wait = Wait::new(watchers);
+    // How many the last flush answers, and how long it took to.
+    let mut last = (0, Duration::ZERO);
     let mut held = Held {
         host,
         archive: Vec::new(),
         commands: Vec::new(),
     };
-    let mut ready = Vec::new();
-    let mut last_sync = Duration::ZERO;
-    while let Some(first) = queue.next(&mut wait) {
-        let (began, somebody) = (Instant::now(), first.0);
-        let mut several = false;
-        let mut next = Some(first);
-        while let Some((who, job)) = next {
-            ready.push(work(job, &mut hub, &mut held).unwrap_or_else(|e| stop(&e)));
-            several |= who != somebody;
-            let enough = ready.len() >= BATCH || several && began.elapsed() > last_sync.max(SHARE);
-            next = if enough { None } else { queue.try_next() };
-        }
-        let answered = Instant::now();
-        // The log's word on the journal goes last, once for the whole flush.
-        hub.gateway().vouch();
-        let gateway = hub.gateway();
-        // One signature for everything since the last flush.
-        let receipts = gateway.receipts(|gateway| {
-            held.persist(&gateway.take_archive(), &gateway.drain_commands())?;
-            held.flush()
+    loop {
+        let (answered, mut worked) = (last, Duration::ZERO);
+        let ready = gather(queue, &mut keeper, &mut wait, answered, |job| {
+            let began = Instant::now();
+            let ready = work(job, &mut hub, &mut held).unwrap_or_else(|e| stop(&e));
+            worked += began.elapsed();
+            ready
         });
-        let receipts = receipts.unwrap_or_else(|e| stop(&e));
-        if let Some(mark) = held.mark() {
-            gateway
-                .settle(mark)
-                .unwrap_or_else(|e| stop(&std::io::Error::other(e)));
+        if ready.is_empty() {
+            return;
         }
-        last_sync = answered.elapsed();
+        last = (ready.len(), worked);
         seen.sessions.store(hub.sessions(), Ordering::Relaxed);
-        // Counted first, and then let go: who has an answer finds it counted.
-        let mut counts = seen.lock();
-        for Ready {
-            what,
-            outcome,
-            asked,
-            waited,
-            ..
-        } in &ready
-        {
-            counts.observe(what, *outcome, micros(asked.elapsed()), micros(*waited));
+        let gateway = hub.gateway();
+        // The log's word on the journal goes last, once for the whole flush,
+        // and one signature covers everything since the last.
+        gateway.vouch();
+        held.archive.extend(gateway.take_archive());
+        held.commands.extend(gateway.drain_commands());
+        keeper.hand_over(Flush {
+            archive: std::mem::take(&mut held.archive),
+            commands: std::mem::take(&mut held.commands),
+            pledge: gateway.pledge(),
+            ready,
+        });
+        // History may only know what the journal does. When it comes to
+        // that, the books stand still until this flush is on the disk.
+        let settled = if gateway.must_settle() {
+            let mark = keeper.rest().flatten();
+            mark.map_or(Ok(()), |mark| gateway.settle(mark))
+        } else {
+            gateway.settle_meanwhile()
+        };
+        settled.unwrap_or_else(|e| stop(&std::io::Error::other(e)));
+    }
+}
+
+/// Does `work` for whoever is in the queue until it is time for a flush, and
+/// returns what came of it: nothing if the queue is closed. While the disk is
+/// busy there is no hurry, and more answers can share the next flush.
+///
+/// Whoever is answered often asks again at once. Those the last flush
+/// `answered` are given a moment for it, if a sync takes longer than answering
+/// them and all that are ready. Else a few clients on a slow disk would fall
+/// into two halves that wait for each other's syncs.
+fn gather<T, R, F: Send + 'static, M: Send + 'static>(
+    queue: &Queue<T>,
+    keeper: &mut Keeper<F, M>,
+    wait: &mut Wait<'_>,
+    (answered, worked): (usize, Duration),
+    mut work: impl FnMut(T) -> R,
+) -> Vec<R> {
+    let mut ready = Vec::new();
+    let Some((somebody, first)) = queue.next(wait) else {
+        return ready;
+    };
+    let (began, mut several) = (Instant::now(), false);
+    ready.push(work(first));
+    // How many have come since the disk was last free, and how much longer
+    // the rest of them may take.
+    let (mut again, mut patience) = (1, keeper.took() / MOMENT);
+    let each = worked / u32::try_from(answered.max(1)).unwrap_or(u32::MAX);
+    let few = |all: usize, took: Duration| {
+        each.saturating_mul(u32::try_from(all).unwrap_or(u32::MAX)) < took / 4 * 3
+    };
+    loop {
+        let busy = keeper.is_busy();
+        if ready.len() >= BATCH {
+            keeper.rest();
+            return ready;
         }
-        drop(counts);
-        for answer in ready.drain(..) {
-            (answer.send)(&receipts);
+        let next = if busy {
+            queue.next_while(|| keeper.is_busy(), wait)
+        } else if several && began.elapsed() > SHARE {
+            None
+        } else {
+            queue.try_next().or_else(|| {
+                let few = few(answered + ready.len(), keeper.took());
+                let (more, from) = (again < answered && few, Instant::now());
+                let next = more.then(|| queue.next_within(patience)).flatten();
+                patience = patience.saturating_sub(from.elapsed());
+                next
+            })
+        };
+        match next {
+            Some((who, job)) => {
+                several |= who != somebody;
+                again += usize::from(!busy);
+                ready.push(work(job));
+            }
+            // The disk has just come free, and there may be more.
+            None if busy => (again, patience) = (0, keeper.took() / MOMENT),
+            None => return ready,
         }
     }
 }
@@ -244,4 +348,80 @@ fn work(job: Job, hub: &mut Hub, held: &mut Held<impl Host>) -> std::io::Result<
 fn stop(e: &std::io::Error) -> ! {
     eprintln!("laicai: storage failed, stopping: {e}");
     std::process::exit(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use laicai_core::Digest;
+
+    use super::*;
+    use crate::threads::sync::{Mutex, mpsc};
+    use crate::threads::{in_many_orders, thread};
+
+    #[test]
+    fn everything_is_kept_once_in_its_sequence_and_one_flush_at_a_time() {
+        in_many_orders(3_000, || {
+            let queue = Arc::new(Queue::default());
+            let watchers = Arc::new(Watchers::new(1));
+            let disk = Arc::new(Mutex::new(Vec::new()));
+            let (nudged, kept) = (Arc::clone(&queue), Arc::clone(&disk));
+            let keep = move |flush: Vec<(u8, u8, mpsc::Sender<()>)>| {
+                let mut kept = kept.try_lock().expect("one flush at a time");
+                thread::yield_now();
+                for (who, n, reply) in flush {
+                    kept.push((who, n));
+                    let _ = reply.send(());
+                }
+                kept.len()
+            };
+            let mut keeper =
+                Keeper::start(keep, move || nudged.nudge(), Arc::clone(&watchers)).unwrap();
+            let jobs = Arc::clone(&queue);
+            let books = thread::spawn(move || {
+                let mut wait = Wait::new(&watchers);
+                let mut done = 0;
+                loop {
+                    let ready = gather(&jobs, &mut keeper, &mut wait, (0, Duration::ZERO), |job| {
+                        job
+                    });
+                    if ready.is_empty() {
+                        break;
+                    }
+                    assert!(ready.len() <= BATCH);
+                    done += ready.len();
+                    keeper.hand_over(ready);
+                    // Now and then the books need to know how far it is.
+                    if done % 3 == 0 {
+                        assert_eq!(keeper.rest(), Some(done));
+                        assert!(!keeper.is_busy());
+                    }
+                }
+            });
+            let askers = [1, 2].map(|who| {
+                let queue = Arc::clone(&queue);
+                thread::spawn(move || {
+                    // Two at once, and then one that waits for its answer.
+                    let answers = [0, 1, 2].map(|n| {
+                        let (reply, answer) = mpsc::channel();
+                        queue.push(Digest([who; 32]), (who, n, reply));
+                        if n == 1 {
+                            answer.recv().unwrap();
+                        }
+                        answer
+                    });
+                    answers[2].recv().unwrap();
+                })
+            });
+            for asker in askers {
+                asker.join().unwrap();
+            }
+            queue.close();
+            books.join().unwrap();
+            let kept = disk.lock().unwrap();
+            for who in [1, 2] {
+                let its = kept.iter().filter(|(whose, _)| *whose == who);
+                assert!(its.map(|(_, n)| *n).eq(0..3), "{kept:?}");
+            }
+        });
+    }
 }

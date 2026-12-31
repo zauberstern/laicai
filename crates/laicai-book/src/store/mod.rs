@@ -382,12 +382,13 @@ impl Store {
 
     /// Does the share of work that `transfers` more of them bring with them.
     /// `mark` is where the journal is, and it and all it holds are durable:
-    /// a checkpoint must never know more than the journal.
+    /// a checkpoint must never know more than the journal. Without one, what
+    /// is under way goes on and no stretch ends.
     pub(crate) fn settle(
         &mut self,
         book: &mut Book,
         transfers: u64,
-        mark: Mark,
+        mark: Option<Mark>,
     ) -> Result<(), StoreError> {
         if self.poisoned {
             return Err(StoreError::Poisoned);
@@ -397,7 +398,9 @@ impl Store {
         self.advance_flush(book, transfers)?;
         self.advance_merges(transfers)?;
         self.condense(transfers)?;
-        if self.is_full(book) && self.unpublished.is_none() {
+        if let Some(mark) = mark
+            && self.ends_next(book)
+        {
             // Only a batch larger than a stretch finds the last one still
             // on its way.
             self.advance_flush(book, u64::MAX)?;
@@ -418,6 +421,11 @@ impl Store {
 
     fn start(&self, job: Job, due: usize) -> Underway {
         Underway::start(job, due, self.sizes.threads, &self.disk)
+    }
+
+    /// Whether a stretch ends as soon as there is a mark for it.
+    pub(crate) fn ends_next(&self, book: &Book) -> bool {
+        self.is_full(book) && self.unpublished.is_none()
     }
 
     fn is_full(&self, book: &Book) -> bool {

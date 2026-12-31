@@ -95,6 +95,54 @@ impl<T> Queue<T> {
         )
     }
 
+    /// The next one and whose it is, or `None` once `busy` says no. Whoever
+    /// makes it say no then calls [`Self::nudge`].
+    pub(crate) fn next_while(
+        &self,
+        busy: impl Fn() -> bool,
+        wait: &mut Wait<'_>,
+    ) -> Option<(Digest, T)> {
+        let look = |(): &mut ()| match self.try_next() {
+            Some(next) => Some(Some(next)),
+            None => (!busy()).then_some(None),
+        };
+        wait.until(&mut (), look, |()| {
+            let mut lines = self.lock();
+            loop {
+                let next = self.take(&mut lines);
+                if next.is_some() || !busy() {
+                    return next;
+                }
+                lines = self
+                    .more
+                    .wait(lines)
+                    .unwrap_or_else(PoisonError::into_inner);
+            }
+        })
+    }
+
+    /// The next one and whose it is, if one comes within `patience`.
+    pub(crate) fn next_within(&self, patience: Duration) -> Option<(Digest, T)> {
+        let until = Instant::now() + patience;
+        let mut lines = self.lock();
+        loop {
+            let next = self.take(&mut lines);
+            let left = until.saturating_duration_since(Instant::now());
+            if next.is_some() || left.is_zero() {
+                return next;
+            }
+            let woken = self.more.wait_timeout(lines, left);
+            lines = woken.unwrap_or_else(PoisonError::into_inner).0;
+        }
+    }
+
+    /// Has whoever is in [`Self::next_while`] ask again.
+    pub(crate) fn nudge(&self) {
+        // Between asking and falling asleep they have the lock.
+        drop(self.lock());
+        self.more.notify_all();
+    }
+
     /// Whoever waits is still served, and then nobody.
     #[cfg(test)]
     pub(crate) fn close(&self) {

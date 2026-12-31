@@ -25,7 +25,6 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
-    mpsc::{self, Receiver, RecvError, Sender, TryRecvError},
 };
 use std::thread;
 use std::time::{Duration, Instant};
@@ -39,16 +38,19 @@ use laicai_wire::reply::Sealed;
 use laicai_wire::wait::{Wait, Watchers};
 use serde_json::Value;
 
+use crate::disk::Files;
 use crate::queue::{Crowd, Queue};
 use crate::servers::Lines;
 use crate::sso::Door;
+use crate::threads::sync::mpsc::{self, Receiver, RecvError, Sender, TryRecvError};
 
 mod answering;
 mod books;
+mod keeping;
 mod room;
 
 use answering::{Shown, plain, route};
-use books::books;
+use books::{books, keeper};
 use room::{Room, Seen};
 
 /// Connections served at once. The next one takes the seat of one that is
@@ -165,7 +167,7 @@ fn mind_signals(room: Arc<Room>) -> std::io::Result<()> {
 pub(crate) fn run(
     listener: &TcpListener,
     hub: Hub,
-    host: impl Host + Send + 'static,
+    (host, files): (impl Host + Send + 'static, Files),
     door: Door,
     commands: BTreeMap<String, Vec<String>>,
 ) -> Result<(), String> {
@@ -174,10 +176,12 @@ pub(crate) fn run(
     let watchers = Arc::new(Watchers::here());
     let seen = Arc::new(Seen::default());
     let (among, counts) = (Arc::clone(&watchers), Arc::clone(&seen));
+    let failed = |e| format!("could not start the books' threads: {e}");
+    let keeper = keeper(files, &jobs, &watchers, &seen).map_err(failed)?;
     thread::Builder::new()
         .name("books".into())
-        .spawn(move || books(hub, host, &queue, &among, &counts))
-        .map_err(|e| format!("could not start the books thread: {e}"))?;
+        .spawn(move || books(hub, host, &queue, keeper, &among, &counts))
+        .map_err(failed)?;
 
     let lines = Arc::new(Lines::open(commands, &jobs)?);
 
@@ -462,118 +466,126 @@ fn linger(mut stream: &TcpStream, chunk: &mut [u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::RecvTimeoutError;
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
 
     use laicai_flow::{Grant, Issuer, Policy, Tool};
+    use laicai_seal::archive;
     use laicai_sim::fixture::{self, ADLER};
-    use laicai_wire::Keys;
+    use laicai_wire::{Keys, Standing};
 
     use laicai_book::{Command, journal::Mark};
     use serde_json::json;
 
+    use super::books::Keeps;
     use super::*;
     use crate::args::{DEMO_ISSUER, DEMO_NOTARY, DEMO_PSEUDONYMS};
+    use crate::threads::{in_many_orders, thread as drawn};
 
     #[test]
     fn a_full_room_shows_out_the_largest_crowd_and_nobody_at_work() {
-        let door = TcpListener::bind("127.0.0.1:0").unwrap();
-        let at = door.local_addr().unwrap();
-        let stream = Arc::new(TcpStream::connect(at).unwrap());
-        let room = Room::default();
-        let sit = |holder| {
-            let number = room.seat(&stream, 6)?;
-            if let Some(holder) = holder {
-                room.proved(number, holder);
+        in_many_orders(1, || {
+            let door = TcpListener::bind("127.0.0.1:0").unwrap();
+            let at = door.local_addr().unwrap();
+            let stream = Arc::new(TcpStream::connect(at).unwrap());
+            let room = Room::default();
+            let sit = |holder| {
+                let number = room.seat(&stream, 6)?;
+                if let Some(holder) = holder {
+                    room.proved(number, holder);
+                }
+                Some(number)
+            };
+            let here = || room.lock().taken.keys().copied().collect::<Vec<_>>();
+            let [crowd, other] = [1, 2].map(|n| Some(Digest([n; 32])));
+
+            // One agent's seat, which has waited longest, and five of another.
+            assert_eq!(sit(other), Some(0));
+            for number in 1..6 {
+                assert_eq!(sit(crowd), Some(number));
             }
-            Some(number)
-        };
-        let here = || room.lock().taken.keys().copied().collect::<Vec<_>>();
-        let [crowd, other] = [1, 2].map(|n| Some(Digest([n; 32])));
+            // They make room for whoever comes, until the strangers are as many.
+            // From then on strangers make room for each other.
+            assert!(room.at_work(2, true));
+            for number in 6..9 {
+                assert_eq!(sit(None), Some(number));
+            }
+            assert_eq!(here(), [0, 2, 5, 6, 7, 8]);
+            // A request in hand does not save one, if no other is without.
+            for number in 6..9 {
+                assert!(room.at_work(number, true));
+            }
+            assert_eq!(sit(None), Some(9));
+            assert_eq!(sit(None), Some(10));
+            assert_eq!(here(), [0, 2, 5, 7, 8, 10]);
+            assert!(!room.at_work(6, true), "its seat is gone");
 
-        // One agent's seat, which has waited longest, and five of another.
-        assert_eq!(sit(other), Some(0));
-        for number in 1..6 {
-            assert_eq!(sit(crowd), Some(number));
-        }
-        // They make room for whoever comes, until the strangers are as many.
-        // From then on strangers make room for each other.
-        assert!(room.at_work(2, true));
-        for number in 6..9 {
-            assert_eq!(sit(None), Some(number));
-        }
-        assert_eq!(here(), [0, 2, 5, 6, 7, 8]);
-        // A request in hand does not save one, if no other is without.
-        for number in 6..9 {
-            assert!(room.at_work(number, true));
-        }
-        assert_eq!(sit(None), Some(9));
-        assert_eq!(sit(None), Some(10));
-        assert_eq!(here(), [0, 2, 5, 7, 8, 10]);
-        assert!(!room.at_work(6, true), "its seat is gone");
-
-        // When everybody is an agent at work there is no seat, until one of
-        // them only waits.
-        for number in here() {
-            room.proved(number, Digest([1; 32]));
-            assert!(room.at_work(number, true));
-        }
-        assert_eq!(sit(None), None);
-        let waits = here()[3];
-        assert!(room.at_work(waits, false));
-        assert_eq!(sit(None), Some(11));
-        assert!(!room.has(waits));
+            // When everybody is an agent at work there is no seat, until one of
+            // them only waits.
+            for number in here() {
+                room.proved(number, Digest([1; 32]));
+                assert!(room.at_work(number, true));
+            }
+            assert_eq!(sit(None), None);
+            let waits = here()[3];
+            assert!(room.at_work(waits, false));
+            assert_eq!(sit(None), Some(11));
+            assert!(!room.has(waits));
+        });
     }
 
     #[test]
     fn whoever_waits_outside_can_be_shown_out() {
-        let door = TcpListener::bind("127.0.0.1:0").unwrap();
-        let at = door.local_addr().unwrap();
-        let stream = Arc::new(TcpStream::connect(at).unwrap());
-        let (room, crowd) = (&Room::default(), &Crowd::new(MOST_AT_ONCE, ALL_AT_ONCE));
-        let holder = Digest([1; 32]);
-        let number = room.seat(&stream, 1).unwrap();
-        room.proved(number, holder);
-        assert!(room.at_work(number, true));
-        let inside: Vec<_> = (0..MOST_AT_ONCE)
-            .map(|_| crowd.join(holder, 1).unwrap())
-            .collect();
-        thread::scope(|scope| {
-            let shown = Shown {
-                room,
-                number,
-                token: String::new(),
-                who: None,
-                holder: None,
-            };
-            let outside = scope.spawn(move || shown.place(crowd, holder, b"").is_some());
-            let until = Instant::now() + PATIENCE / 2;
-            while room.seat(&stream, 1).is_none() {
-                assert!(Instant::now() < until, "it holds on to its seat");
-                thread::yield_now();
-            }
-            assert!(!outside.join().unwrap(), "it has no seat to answer from");
-            assert!(Instant::now() < until, "and leaves at once");
-            drop(inside);
+        in_many_orders(300, || {
+            let door = TcpListener::bind("127.0.0.1:0").unwrap();
+            let at = door.local_addr().unwrap();
+            let stream = Arc::new(TcpStream::connect(at).unwrap());
+            let (room, crowd) = (&Room::default(), &Crowd::new(MOST_AT_ONCE, ALL_AT_ONCE));
+            let holder = Digest([1; 32]);
+            let number = room.seat(&stream, 1).unwrap();
+            room.proved(number, holder);
+            assert!(room.at_work(number, true));
+            let inside: Vec<_> = (0..MOST_AT_ONCE)
+                .map(|_| crowd.join(holder, 1).unwrap())
+                .collect();
+            drawn::scope(|scope| {
+                let shown = Shown {
+                    room,
+                    number,
+                    token: String::new(),
+                    who: None,
+                    holder: None,
+                };
+                let outside = scope.spawn(move || shown.place(crowd, holder, b"").is_some());
+                // Held on to, the seat would never be free.
+                while room.seat(&stream, 1).is_none() {
+                    drawn::yield_now();
+                }
+                assert!(!outside.join().unwrap(), "it has no seat to answer from");
+                drop(inside);
+            });
         });
     }
 
     #[test]
     fn a_large_request_counts_for_its_size() {
-        let (room, crowd) = (&Room::default(), &Crowd::new(MOST_AT_ONCE, ALL_AT_ONCE));
-        let holder = Digest([1; 32]);
-        let shown = Shown {
-            room,
-            number: 0,
-            token: String::new(),
-            who: None,
-            holder: None,
-        };
-        let small = shown.place(crowd, holder, b"{}").unwrap();
-        let large = shown.place(crowd, holder, &vec![b' '; http::MAX_BODY]);
-        assert!(large.is_some());
-        assert!(crowd.join(holder, http::MAX_BODY / LARGE).is_none());
-        drop(small);
-        assert!(crowd.join(holder, MOST_AT_ONCE / 4).is_some());
+        in_many_orders(1, || {
+            let (room, crowd) = (&Room::default(), &Crowd::new(MOST_AT_ONCE, ALL_AT_ONCE));
+            let holder = Digest([1; 32]);
+            let shown = Shown {
+                room,
+                number: 0,
+                token: String::new(),
+                who: None,
+                holder: None,
+            };
+            let small = shown.place(crowd, holder, b"{}").unwrap();
+            let large = shown.place(crowd, holder, &vec![b' '; http::MAX_BODY]);
+            assert!(large.is_some());
+            assert!(crowd.join(holder, http::MAX_BODY / LARGE).is_none());
+            drop(small);
+            assert!(crowd.join(holder, MOST_AT_ONCE / 4).is_some());
+        });
     }
 
     #[test]
@@ -611,13 +623,10 @@ mod tests {
         });
     }
 
-    /// A disk that says when a sync begins and ends it only when told to.
-    struct Slow {
-        begun: Sender<usize>,
-        finish: Receiver<()>,
-    }
+    /// A host that says when somebody is being answered.
+    struct Door(Sender<()>);
 
-    impl Host for Slow {
+    impl Host for Door {
         fn mark(&self) -> Option<Mark> {
             None
         }
@@ -626,75 +635,96 @@ mod tests {
             1
         }
 
-        fn persist(&mut self, archive: &[u8], _: &[Command]) -> std::io::Result<()> {
-            let _ = self.begun.send(archive.len());
-            let _ = self.finish.recv();
-            Ok(())
+        fn standing(&mut self, _: &Grant) -> Standing {
+            let _ = self.0.send(());
+            Standing::Good
+        }
+
+        fn persist(&mut self, _: &[u8], _: &[Command]) -> std::io::Result<()> {
+            unreachable!("the books' thread leaves this to the other")
         }
     }
 
+    /// A disk whose syncs take until so many more are being answered.
+    struct Slow {
+        answering: Receiver<()>,
+        until: VecDeque<usize>,
+        stored: Arc<Mutex<Vec<Vec<u8>>>>,
+    }
+
+    impl Keeps for Slow {
+        fn keep(&mut self, archive: &[u8], _: &[Command]) -> std::io::Result<Option<Mark>> {
+            for _ in 0..self.until.pop_front().unwrap_or(0) {
+                self.answering.recv().unwrap();
+            }
+            drawn::yield_now();
+            self.stored.lock().unwrap().push(archive.to_vec());
+            Ok(None)
+        }
+    }
+
+    fn nav(id: u64) -> Value {
+        json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": "nav", "arguments": {} } })
+    }
+
     #[test]
-    fn no_answer_leaves_before_its_record_is_on_disk_and_waiting_answers_share_a_sync() {
+    fn answers_are_worked_out_during_a_sync_and_none_leaves_before_its_own() {
         let issuer = Issuer::from_seed(&DEMO_ISSUER);
-        let keys = Keys {
-            notary: DEMO_NOTARY,
-            pseudonyms: DEMO_PSEUDONYMS,
-        };
-        let hub = Hub::new(
-            fixture::office().0,
-            Policy::shipped(),
-            &keys,
-            issuer.public(),
-        );
         let token = issuer.issue(&Grant::new("copilot", ADLER, &[Tool::Nav], u64::MAX, 1));
-        let who = Arc::new(hub.admit(&token).unwrap());
-        let nav = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "nav", "arguments": {} } });
-
-        let jobs = Arc::new(Queue::default());
-        let queue = Arc::clone(&jobs);
-        let (begun, syncs) = mpsc::channel();
-        let (finish, gate) = mpsc::channel();
-        let disk = Slow {
-            begun,
-            finish: gate,
-        };
-        thread::spawn(move || {
-            books(hub, disk, &queue, &Watchers::here(), &Seen::default());
-        });
-        let ask = || {
-            let (reply, answer) = mpsc::channel();
-            let from = Asked {
-                who: Arc::clone(&who),
-                message: nav.clone(),
-                at: Instant::now(),
+        in_many_orders(100, move || {
+            let keys = Keys {
+                notary: DEMO_NOTARY,
+                pseudonyms: DEMO_PSEUDONYMS,
             };
-            jobs.push(who.holder(), Job::Call { from, reply });
-            answer
-        };
-        let brief = Duration::from_millis(50);
+            let world = fixture::office().0;
+            let hub = Hub::new(world, Policy::shipped(), &keys, issuer.public());
+            let who = Arc::new(hub.admit(&token).unwrap());
 
-        // One request: answered in memory, and held while the disk works.
-        let first = ask();
-        let one = syncs.recv().unwrap();
-        assert!(one > 0);
-        assert_eq!(first.recv_timeout(brief), Err(RecvTimeoutError::Timeout));
-
-        // Three more arrive during that sync.
-        let more = [ask(), ask(), ask()];
-        finish.send(()).unwrap();
-        assert!(first.recv().unwrap().is_ok());
-
-        // They are answered together and go to the disk as one write, under
-        // one signature.
-        let head = 149;
-        assert_eq!(syncs.recv().unwrap(), 3 * (one - head) + head);
-        for answer in &more {
-            assert_eq!(answer.recv_timeout(brief), Err(RecvTimeoutError::Timeout));
-        }
-        finish.send(()).unwrap();
-        for answer in &more {
-            assert!(answer.recv().unwrap().is_ok());
-        }
-        assert_eq!(syncs.try_recv().ok(), None);
+            let jobs = Arc::new(Queue::default());
+            let (asked, answering) = mpsc::channel();
+            let stored = Arc::new(Mutex::new(Vec::new()));
+            // The first sync ends when the first and three more are being
+            // answered. If the books stood still for it, nothing would end.
+            let disk = Slow {
+                answering,
+                until: [4].into(),
+                stored: Arc::clone(&stored),
+            };
+            let (queue, seen) = (Arc::clone(&jobs), Arc::new(Seen::default()));
+            let watchers = Arc::new(Watchers::new(1));
+            let keeper = keeper(disk, &jobs, &watchers, &seen).unwrap();
+            let books = drawn::spawn(move || {
+                // The policy engine asks how much stack is left, and would be
+                // told about the test's.
+                stacker::grow(4 << 20, || {
+                    books(hub, Door(asked), &queue, keeper, &watchers, &seen);
+                });
+            });
+            let ask = |id| {
+                let (reply, answer) = mpsc::channel();
+                let from = Asked {
+                    who: Arc::clone(&who),
+                    message: nav(id),
+                    at: Instant::now(),
+                };
+                jobs.push(who.holder(), Job::Call { from, reply });
+                answer
+            };
+            // An answer is here only if a flush that has it is on the disk.
+            let answers = [1, 2, 3, 4].map(&ask);
+            for answer in answers {
+                let answer = answer.recv().unwrap().unwrap().unwrap().into_value();
+                let receipt = &answer["result"]["structuredContent"]["receipt"];
+                let log = stored.lock().unwrap().concat();
+                let size = receipt["tree_size"].as_u64().unwrap();
+                let entries = archive::frames(&log).filter(|frame| {
+                    let frame = &frame.as_ref().unwrap().1;
+                    matches!(frame, archive::Frame::Entry { .. })
+                });
+                assert!(size <= entries.count() as u64, "{receipt}");
+            }
+            jobs.close();
+            books.join().unwrap();
+        });
     }
 }

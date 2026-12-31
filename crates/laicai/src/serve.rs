@@ -48,7 +48,7 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
     );
     let mut gateway = Gateway::new(world, grant, policy(args)?, &keys);
     let mut disk = Disk::open(args, &setup, &mut gateway)?;
-    if disk.archive.is_some() {
+    if disk.files.archive.is_some() {
         eprintln!(
             "laicai: archiving every answer; notary {}",
             hex::encode(gateway.notary().as_bytes())
@@ -104,13 +104,14 @@ fn listen(args: &Args, address: &str, issuer: &VerifyingKey, keys: &Keys) -> Res
         .transpose()?
         .unwrap_or_default();
     let mut hub = Hub::new(world, policy(args)?, keys, *issuer).with_servers(servers);
-    let disk = Disk::open(args, &setup, hub.gateway())?;
+    let mut disk = Disk::open(args, &setup, hub.gateway())?;
+    let files = std::mem::take(&mut disk.files);
     eprintln!(
         "laicai: serving {whose} on http://{bound}/mcp; notary {}",
         hex::encode(hub.gateway().notary().as_bytes())
     );
     let door = sso::Door::new(*issuer, company, front.unwrap_or_default());
-    listen::run(&listener, hub, disk, door, commands)
+    listen::run(&listener, hub, (disk, files), door, commands)
 }
 
 pub(crate) fn revoked_list(args: &Args) -> Result<Option<revoked::List>, String> {

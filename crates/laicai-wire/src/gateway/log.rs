@@ -9,7 +9,7 @@ use laicai_seal::archive::{self, AuditError, Frame, Stretch};
 use serde_json::{Value, json};
 
 use super::{Gateway, MAX_QUESTION, MAX_REASON};
-use crate::reply::Receipts;
+use crate::reply::{Pledge, Receipts};
 
 /// Answers to one question that were logged since the last head.
 pub(super) struct Owed {
@@ -190,6 +190,26 @@ impl Gateway {
         Ok(())
     }
 
+    /// [`Self::settle`] while the flush is still on its way to the disk, for a
+    /// host that answers meanwhile. Nothing is put in place, and no stretch
+    /// of history ends.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::settle`].
+    pub fn settle_meanwhile(&mut self) -> Result<(), StoreError> {
+        self.world.book.settle_meanwhile()
+    }
+
+    /// Whether history waits for a [`Self::settle`]. A host that has settled
+    /// [meanwhile](Self::settle_meanwhile) then lets the last flush reach the
+    /// disk, and settles before it answers anybody else.
+    pub fn must_settle(&self) -> bool {
+        let checkpoint = self.books().unpublished();
+        let named = self.position.is_none() || self.names(checkpoint);
+        checkpoint.is_some() && named || self.books().ends_next()
+    }
+
     /// Whether the log has grown enough since it last recorded its digest.
     fn sum_due(&self) -> bool {
         self.log.len() - self.summed >= SUM_EVERY
@@ -253,6 +273,12 @@ impl Gateway {
         self.sign();
         store(self)?;
         Ok(self.unstored())
+    }
+
+    /// [`Self::receipts`] for a host that stores on another thread: they stay
+    /// sealed until it has. It takes the archive and the commands first.
+    pub fn pledge(&mut self) -> Pledge {
+        Pledge(self.unstored())
     }
 
     /// [`Self::receipts`] for a caller of the gateway itself, who stores the

@@ -36,6 +36,7 @@ criterion = { version = "0.8", default-features = false }
 proptest = "1.12"
 # Runs a test's threads in an order drawn from a seed; see decision 0063.
 shuttle = "0.9"
+stacker = "0.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -987,6 +987,7 @@ dependencies = [
  "serde_json",
  "shuttle",
  "signal-hook",
+ "stacker",
 ]
 
 [[package]]
