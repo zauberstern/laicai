@@ -3,11 +3,9 @@
 <text x="24" y="30" font-size="17" font-weight="600" fill="#2B2724">Requests per second over HTTP, as agents are added</text>
 <text x="24" y="49" font-size="12.5" fill="#6F6A63">Each agent asks, waits for its signed answer, and asks again, for 5 seconds. One writer thread.</text>
 <line x1="70.0" y1="348.0" x2="570.0" y2="348.0" stroke="#E2DCCF" stroke-width="1"/>
-<text x="62.0" y="352.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">100</text>
-<line x1="70.0" y1="258.7" x2="570.0" y2="258.7" stroke="#E2DCCF" stroke-width="1"/>
-<text x="62.0" y="262.7" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">1K</text>
-<line x1="70.0" y1="169.3" x2="570.0" y2="169.3" stroke="#E2DCCF" stroke-width="1"/>
-<text x="62.0" y="173.3" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">10K</text>
+<text x="62.0" y="352.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">1K</text>
+<line x1="70.0" y1="214.0" x2="570.0" y2="214.0" stroke="#E2DCCF" stroke-width="1"/>
+<text x="62.0" y="218.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">10K</text>
 <line x1="70.0" y1="80.0" x2="570.0" y2="80.0" stroke="#E2DCCF" stroke-width="1"/>
 <text x="62.0" y="84.0" font-size="12" fill="#6F6A63" text-anchor="end" font-weight="400">100K</text>
 <text x="62.0" y="70.0" font-size="11" fill="#6F6A63" text-anchor="end" font-weight="400">requests/s</text>
@@ -17,18 +15,18 @@
 <text x="435.0" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">64</text>
 <text x="550.0" y="366.0" font-size="12" fill="#6F6A63" text-anchor="middle" font-weight="400">256</text>
 <text x="320.0" y="386.0" font-size="11" fill="#6F6A63" text-anchor="middle" font-weight="400">agents connected (log scale)</text>
-<path d="M90.0,160.2 L205.0,143.6 L320.0,143.7 L435.0,140.1 L550.0,136.4" fill="none" stroke="#B8693F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="90.0" cy="160.2" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="205.0" cy="143.6" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="320.0" cy="143.7" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="435.0" cy="140.1" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="550.0" cy="136.4" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
-<text x="560.0" y="137.5" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">records in memory</text>
-<path d="M90.0,301.8 L205.0,255.7 L320.0,212.1 L435.0,168.5 L550.0,144.5" fill="none" stroke="#0A8AA0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="90.0" cy="301.8" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="205.0" cy="255.7" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="320.0" cy="212.1" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="435.0" cy="168.5" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
-<circle cx="550.0" cy="144.5" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
-<text x="560.0" y="151.5" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">synced to disk</text>
+<path d="M90.0,220.7 L205.0,204.2 L320.0,193.1 L435.0,178.9 L550.0,176.1" fill="none" stroke="#B8693F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="90.0" cy="220.7" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="205.0" cy="204.2" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="320.0" cy="193.1" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="435.0" cy="178.9" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="550.0" cy="176.1" r="4" fill="#B8693F" stroke="#F6F3EC" stroke-width="2"/>
+<text x="560.0" y="177.5" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">records in memory</text>
+<path d="M90.0,274.4 L205.0,239.7 L320.0,204.6 L435.0,186.0 L550.0,185.0" fill="none" stroke="#0A8AA0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="90.0" cy="274.4" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="205.0" cy="239.7" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="320.0" cy="204.6" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="435.0" cy="186.0" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<circle cx="550.0" cy="185.0" r="4" fill="#0A8AA0" stroke="#F6F3EC" stroke-width="2"/>
+<text x="560.0" y="191.5" font-size="12" fill="#2B2724" text-anchor="start" font-weight="400">synced to disk</text>
 </svg>

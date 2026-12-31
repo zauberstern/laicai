@@ -19,7 +19,7 @@ lost.
 
 Three things were measured without a rival:
 
-- [The server](benchmarks/server.md): 64 µs from question to signed receipt at
+- [The server](benchmarks/server.md): 40 µs from question to signed receipt at
   the median, and 18,819 answers a second for 256 connections, on four shared
   cores.
 - [Following money and pairing statements](benchmarks/payments.md#following-money).
@@ -32,9 +32,9 @@ was learned from them.
 ## How it was measured
 
 **Machine.** Every engine in a race runs on the same machine, mostly four
-shared cores in the cloud; each race names its own. Figures without a rival
-are from one laptop unless they say otherwise: Apple M2, 16 GiB, macOS 27.2, on
-mains power with nothing else running. `rustc 1.100.1`, release profile, thin
+shared cores in the cloud; each race names its own. So do the figures without a
+rival, since 31 December 2026. A few older ones are from a laptop, and say so: Apple M2,
+16 GiB, macOS 27.2. `rustc 1.100.1`, release profile, thin
 LTO, one codegen unit, overflow checks left on in laicai's own code.
 
 **Method.** Small parts are timed with Criterion, one second to warm up and
@@ -53,8 +53,7 @@ sentence disagrees with a chart, the sentence is wrong.
 
 ## What these numbers are not
 
-- **Two small machines.** A laptop, and for the race a shared virtual
-  machine. Nothing here was measured on a server of its own or on a disk
+- **Small machines.** Shared virtual ones with four cores, and once a laptop. Nothing here was measured on a server of its own or on a disk
   known to have power-loss protection. The shape should carry over; the
   values will not.
 - **One process.** `laicai follow` keeps a checked copy after the fact,

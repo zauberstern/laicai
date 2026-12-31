@@ -387,22 +387,21 @@ took 4.2 to 5.4. A file that differs by one byte gets the full audit.
 
 | | batch | time | rate |
 |---|---:|---:|---:|
-| Posted transfers, in memory | 8,190 | 1.93 ms | 4.3 M /s |
-| Reservations, in memory | 8,190 | 2.18 ms | 3.8 M /s |
-| Posted transfers, in memory | 1 | 268 ns | 3.7 M /s |
-| Posted transfers, flushed to disk | 1 | 2.34 ms | 427 /s |
-| Posted transfers, flushed to disk | 100 | 2.99 ms | 33 K /s |
-| Posted transfers, flushed to disk | 8,190 | 6.83 ms | 1.2 M /s |
-| Restart: read, checksum and replay a journal | 1,000,000 | 465 ms | 2.2 M /s |
+| Posted transfers, in memory | 8,190 | 0.74 ms | 11 M /s |
+| Reservations, in memory | 8,190 | 0.79 ms | 10 M /s |
+| Posted transfers, in memory | 1 | 1.3 µs | 0.75 M /s |
+| Posted transfers, flushed to disk | 1 | 59 µs | 17 K /s |
+| Posted transfers, flushed to disk | 100 | 91 µs | 1.1 M /s |
+| Posted transfers, flushed to disk | 8,190 | 1.8 ms | 4.6 M /s |
+| Restart: read, checksum and replay a journal | 1,000,000 | 184 ms | 5.4 M /s |
 
-One thread on the laptop, ten thousand accounts, every transfer checked
-against the balance rules. For laicai beside other ledgers, see [the
+Ten thousand accounts on four shared cores in the cloud, `e6b6dff`, every transfer checked
+against the balance rules. A large batch is worked on by several of them. The disk there takes a
+sync in 0.1 ms or less; on a laptop's that took 2.3 ms, single transfers came to 427 a second. For laicai beside other ledgers, see [the
 races](#the-same-race-on-real-payments).
 
-In memory a transfer costs about a quarter of a microsecond whether it
-arrives alone or with eight thousand others. Batching buys nothing
-there. On disk it buys everything, because the flush costs the same
-for one transfer as for a hundred.
+A batch helps twice. In memory a transfer among eight thousand costs a tenth of what
+it costs alone, and on disk the flush costs the same for one as for a hundred.
 
 ## The log
 
@@ -410,12 +409,13 @@ for one transfer as for a hundred.
 
 | | size | time |
 |---|---:|---:|
-| Append (hash, tree, freshness) | 10,000 entries | 7.5 ms, 1.3 M entries/s |
-| Sign a tree head | | 11 µs |
-| Verify a tree head | | 31 µs |
-| Build an inclusion proof | log of 1,000,000 | 1.2 µs |
-| Check an inclusion proof | log of 1,000,000 | 4.0 µs |
-| Check that a log only grew | log of 1,000,000 | 5.4 µs |
+| Append, and sign once for all | 10,000 entries | 6.2 ms, 1.6 M entries/s |
+| Append 256 entries and sign, a million questions before them | | 1.6 ms |
+| Sign a tree head | | 14 µs |
+| Verify a tree head | | 36 µs |
+| Build an inclusion proof | log of 1,000,000 | 1.0 µs |
+| Check an inclusion proof | log of 1,000,000 | 2.7 µs |
+| Check that a log only grew | log of 1,000,000 | 3.7 µs |
 | Audit a whole archive, every signature | 185,465 answers, 118 MB | 1.8 s |
 | Restart a server on that archive | the same | 1.9 s |
 
