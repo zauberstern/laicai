@@ -175,6 +175,12 @@ const fn pow10(exp: u8) -> i128 {
     v
 }
 
+/// The largest figure that is read, whatever its scale. Nothing on Earth is
+/// counted in more than 10²⁷ of anything, and a hundred billion figures of
+/// this size still add up. Without it, whoever may write a figure could write one
+/// that the sums behind it cannot hold.
+const LARGEST: i128 = 1 << 90;
+
 /// Parses a plain decimal (`-1234.5`, `0.07`) into an integer scaled by
 /// `10^scale`. No exponents, no grouping separators, no rounding.
 fn parse_scaled(text: &str, scale: u8) -> Result<i128, MoneyError> {
@@ -205,7 +211,9 @@ fn parse_scaled(text: &str, scale: u8) -> Result<i128, MoneyError> {
             .ok_or(MoneyError::Overflow)?;
     }
     let pad = u8::try_from(usize::from(scale) - frac.len()).map_err(|_| MoneyError::Overflow)?;
-    value = value.checked_mul(pow10(pad)).ok_or(MoneyError::Overflow)?;
+    value = (value.checked_mul(pow10(pad)))
+        .filter(|value| *value <= LARGEST)
+        .ok_or(MoneyError::Overflow)?;
     Ok(if negative { -value } else { value })
 }
 
@@ -531,6 +539,15 @@ mod tests {
             Err(MoneyError::Malformed)
         );
         assert_eq!(Money::parse("", Currency::EUR), Err(MoneyError::Malformed));
+        let most = Money::from_minor(LARGEST, Currency::JPY).to_string();
+        let most = most.trim_end_matches(" JPY");
+        assert_eq!(Money::parse(most, Currency::JPY).unwrap().minor(), LARGEST);
+        for more in [format!("{most}0"), (LARGEST + 1).to_string()] {
+            assert_eq!(
+                Money::parse(&more, Currency::JPY),
+                Err(MoneyError::Overflow)
+            );
+        }
     }
 
     #[test]

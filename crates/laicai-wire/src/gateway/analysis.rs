@@ -10,12 +10,13 @@ use laicai_lens::chain::Link;
 use laicai_lens::mandate::{self, Breach};
 use laicai_lens::returns::{self, Day, Growth, Timing, Unmeasured};
 use laicai_lens::slice::{self, Hedge};
-use laicai_lens::view::{Scaled, to_minor};
+use laicai_lens::view::{MAX_HOLDING, Scaled, to_minor};
 use laicai_seal::claims::{self, Decimal, Fact, Kind};
 use serde_json::{Value, json};
 
 use super::daily::way_name;
 use super::say::{amount, arg_u64, date, parse_date, percent};
+use super::worth::too_large;
 use super::{Gateway, Refusal};
 use crate::world::Valuation;
 
@@ -328,8 +329,12 @@ impl Gateway {
         let position = after.entry(instrument).or_default();
         *position = position
             .checked_add(change.minor())
-            .filter(|held| *held >= 0)
-            .ok_or_else(|| Refusal("that would sell more of it than the client holds".into()))?;
+            .filter(|held| *held <= MAX_HOLDING)
+            .ok_or_else(too_large)?;
+        if *position < 0 {
+            let why = "that would sell more of it than the client holds";
+            return Err(Refusal(why.into()));
+        }
 
         let rules: Vec<_> = guidelines.iter().map(|g| g.rule.clone()).collect();
         let graph = &self.world.graph;
