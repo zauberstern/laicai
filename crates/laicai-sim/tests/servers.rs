@@ -279,6 +279,21 @@ fn the_question_is_on_the_record_before_it_is_sent_and_the_answer_before_it_is_g
         })
     );
     assert_eq!(answer["structuredContent"]["isin"], "DE000RHW0017");
+    // Another client's agent may guess all of this but the salt.
+    let client = ADLER.0.to_le_bytes();
+    let filed = |salt: &[&[u8]]| {
+        let mut parts = vec![
+            &b"proxied"[..],
+            &client,
+            b"prices__quote",
+            br#"{"of":"DE000RHW0017"}"#,
+        ];
+        parts.extend(salt);
+        let key = laicai_core::Domain::Receipt.hash_parts(&parts);
+        reply["result"]["_meta"]["laicai/receipt"]["key"] == key.to_hex()
+    };
+    assert!(filed(&[asked["under"].as_str().unwrap().as_bytes()]));
+    assert!(!filed(&[]));
 }
 
 #[test]

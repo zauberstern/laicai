@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use laicai_book::{Account, Book, Command, Ledger, PagedBook, Transfer, code};
-use laicai_core::{AccountId, CellId, CustodianId, Digest, Domain, TransferId};
+use laicai_core::{AccountId, CellId, CustodianId, Digest, TransferId};
 use laicai_flow::Actor;
 use laicai_gate as gate;
 use laicai_gate::{Proposal, Reserved, Route, chart};
@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 
 use super::Gateway;
 use super::inbox::Filings;
+use super::log::event_key;
 use super::review::{Held, Waiting};
 use crate::World;
 
@@ -61,8 +62,7 @@ impl Gateway {
             // that merely looks like a proposal is not taken for one.
             let ours = |event: &Value, kind: &[u8]| {
                 let cell = event["cell"].as_u64().and_then(|c| u32::try_from(c).ok())?;
-                let expected =
-                    Domain::Receipt.hash_parts(&[&cell.to_le_bytes(), kind, &index.to_le_bytes()]);
+                let expected = event_key(CellId(cell), kind, index, event["salt"].as_str());
                 (key == expected).then_some(CellId(cell))
             };
             // Only a question put to such a server has the number of a call.
@@ -121,7 +121,7 @@ impl Gateway {
             }
             // Cheaper than parsing every answer ever given.
             if memchr::memmem::find(payload, br#""event":"proposed""#).is_some()
-                && let Ok(event) = serde_json::from_slice::<Value>(payload)
+                && let Ok(mut event) = serde_json::from_slice::<Value>(payload)
                 && let Some(cell) = ours(&event, PROPOSED)
                 && let Some(id) = event["reservation"].as_u64()
             {
@@ -132,6 +132,7 @@ impl Gateway {
                     self.proposed_of(mark, id);
                 }
                 self.firsts.remove(&(cell, id));
+                doubt_an_older(&mut event);
                 self.asked(cell, id, &event["brief"]);
                 self.recalled.insert((cell, id), event);
             }
@@ -233,6 +234,15 @@ impl Gateway {
         };
         let recorded = event["legs"].as_str().and_then(Digest::from_hex)?;
         Reserved::reopen(proposal, route, legs, recorded)
+    }
+}
+
+/// Marks a proposal that a version before this one logged as shaped by
+/// untrusted text. That version did not say so if a plan had read the figures
+/// off a document and the agent kept quiet about it.
+fn doubt_an_older(event: &mut Value) {
+    if event.get("salt").is_none() {
+        event["brief"]["shaped_by_untrusted_text"] = json!(true);
     }
 }
 
@@ -565,5 +575,21 @@ fn plain(transfer: &Transfer) -> Transfer {
         id: TransferId(0),
         timestamp: 0,
         ..transfer.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_an_older_log_does_not_say_is_doubted() {
+        let doubted = |mut event: Value| {
+            doubt_an_older(&mut event);
+            event["brief"]["shaped_by_untrusted_text"] == true
+        };
+        let brief = json!({ "shaped_by_untrusted_text": false });
+        assert!(doubted(json!({ "brief": brief })));
+        assert!(!doubted(json!({ "brief": brief, "salt": "0" })));
     }
 }

@@ -78,7 +78,13 @@ impl Gateway {
                     within(refusal)
                 }
             };
-            let mut arguments = resolve(step.arguments, &done, &mut room).map_err(unsaid)?;
+            let resolved = resolve(step.arguments, &done, &mut room);
+            if let Err(refusal) = &resolved
+                && sealed
+            {
+                self.record_refusal(step.tool, step.arguments, &refusal.0);
+            }
+            let mut arguments = resolved.map_err(unsaid)?;
             if !arguments.is_object() {
                 return Err(within(Refusal("its `arguments` came to no object".into())));
             }

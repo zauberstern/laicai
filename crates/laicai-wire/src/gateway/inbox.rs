@@ -26,6 +26,7 @@ use laicai_lens::Node;
 use laicai_lens::prices::Given;
 use serde_json::{Value, json};
 
+use super::log::event_key;
 use super::say::{amount, date, parse_date};
 use super::{Gateway, Refusal};
 use crate::bank::{self, File, Kind, Movement};
@@ -661,15 +662,17 @@ pub(crate) fn file_logged(
     index: u64,
     payload: &[u8],
 ) {
-    let is = |kind: &[u8]| {
-        let parts = [&OFFICE.0.to_le_bytes()[..], kind, &index.to_le_bytes()];
-        *key == Domain::Receipt.hash_parts(&parts)
-    };
-    let event = || serde_json::from_slice(payload).unwrap_or_default();
+    // Cheaper than parsing every answer ever given.
+    let says = |event: &str| memchr::memmem::find(payload, event.as_bytes()).is_some();
+    if !says(r#""event":"prices""#) && !says(r#""event":"filings""#) {
+        return;
+    }
+    let event: Value = serde_json::from_slice(payload).unwrap_or_default();
+    let is = |kind: &[u8]| *key == event_key(OFFICE, kind, index, event["salt"].as_str());
     if is(PRICES) {
-        prices_logged(world, &event());
+        prices_logged(world, &event);
     } else if is(FILINGS) {
-        filings.note(&event());
+        filings.note(&event);
     }
 }
 

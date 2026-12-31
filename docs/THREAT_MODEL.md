@@ -202,6 +202,9 @@ server; put the TLS proxy's own limits in front.
   see to it that none is. `read_document`
   tells it which documents are notices it can read, and which fields
   each one has.
+- What version 0.3.0 or an older one logged has no secret salt. An agent can
+  try guesses at a sealed amount, or at what another client's agent asked then,
+  against the hashes on its receipts, for as long as that log goes on.
 - `laicai net` and `laicai proxy` put no secret salt in their logs. A party
   to a netting can try guesses at its neighbour's statement against the hash
   in its own receipt.

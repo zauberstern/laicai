@@ -117,6 +117,15 @@ fn what_the_log_cannot_explain_can_only_be_let_go() {
         let waiting = second.gateway.waiting(ADLER);
         assert_eq!(waiting[0]["reservation"], 1);
         assert!(waiting[0].get("proposed_by").is_none());
+        // It may hold a sealed amount, so nobody hears what it left.
+        let much = json!({ "id": 2, "reading": { "kind": "purchase", "isin": "DE000RHW0017",
+            "units": "1", "amount": "99999999.00", "currency": "EUR", "effective": "2026-06-02" } });
+        let much = second.gateway.call(Tool::ProposeBooking, &much);
+        let much = much.unwrap()["data"]["findings"].to_string();
+        assert!(
+            much.contains("costs more than the cash kept there"),
+            "{much}"
+        );
         let posted = second.gateway.decide(1, &ben(), true, true);
         assert!(posted.unwrap_err().0.contains("only be declined"));
         assert_eq!(second.gateway.decide(1, &ben(), true, false), Ok(()));
