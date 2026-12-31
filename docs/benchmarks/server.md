@@ -13,27 +13,28 @@ the Merkle log and an Ed25519 signature.
 
 | Tool | median | 99th | 99.9th | worst of 200,000 |
 |---|---:|---:|---:|---:|
-| `nav` | 40 µs | 62 µs (59 to 63) | 82 µs (69 to 89) | 0.4 ms (0.4 to 1.2) |
-| `exposure` | 43 µs | 65 µs (62 to 66) | 94 µs (72 to 98) | 1.6 ms (1.5 to 2.0) |
-| `verify_claims` | 34 µs | 54 µs (52 to 62) | 69 µs (63 to 158) | 1.6 ms (1.6 to 1.8) |
+| `nav` | 56 µs | 105 µs (96 to 106) | 160 µs (154 to 167) | 0.6 ms (0.4 to 0.9) |
+| `exposure` | 61 µs | 125 µs (112 to 138) | 197 µs (169 to 203) | 2.2 ms (2.1 to 4.0) |
+| `verify_claims` | 55 µs | 92 µs (88 to 152) | 139 µs (133 to 215) | 2.2 ms (1.9 to 2.4) |
 
 The middle of three runs of `cargo run --release -p laicai-sim --example latency -- 200000`
-on `e6b6dff`, with the lowest and the highest beside it, on four shared cores in the cloud, 31
-December 2026. The three medians agree to within 2%. The code of 0.2.0 took 64 µs for `nav` on
-another machine of this kind, a slow one that day. How much of that is the machine we do not know.
+on the code of 0.4.0, with the lowest and the highest beside it, on four shared cores in the cloud, 31
+December 2026. The code of 0.3.0 took 51 µs for `nav` on the same machine, in three runs of 50,000 calls each that
+took turns with this one, which took 54. On a faster machine of this kind the server took 40 µs on the same day,
+without the [secret salts and links](#what-it-costs-that-a-stranger-can-check) that the log has now.
 
 The worst calls are the operating system taking the core away, not
-laicai. A long log costs a little: the median of the first 25,000 `nav` calls is 36 µs and that of the
-last 25,000, with 175,000 calls in the log before them, 41.
+laicai. A long log costs a little: the median of the first 25,000 `nav` calls is 52 µs and that of the
+last 25,000, with 175,000 calls in the log before them, 57.
 
 ![Where one call's time goes](../bench/call-parts.svg)
 
 Most of a call is not arithmetic on the books. Signing the tree head
-costs 14 µs and canonical JSON 9.7 µs. Evaluating the Cedar policy costs
-55 µs the first time a session asks a question and 58 ns every time
+costs 19 µs and canonical JSON 9.1 µs. Evaluating the Cedar policy costs
+127 µs the first time a session asks a question and 204 ns every time
 after, because the decision for a given question is remembered for the
 life of the session and of the policy. Checking a capability's signature
-costs 51 µs and is paid once per session over stdio, once per request
+costs 75 µs and is paid once per session over stdio, once per request
 over HTTP.
 
 ## Many agents, one server
@@ -42,11 +43,11 @@ over HTTP.
 
 | Agents | In memory | p99 | Synced to disk | p50 | p99 |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 8,912 /s | 0.15 ms | 3,541 /s | 0.26 ms | 0.59 ms |
-| 4 | 11,839 /s | 0.58 ms | 6,426 /s | 0.58 ms | 1.30 ms |
-| 16 | 14,311 /s | 1.91 ms | 11,761 /s | 1.32 ms | 2.27 ms |
-| 64 | 18,287 /s | 5.17 ms | 16,180 /s | 3.77 ms | 5.60 ms |
-| 256 | 19,168 /s | 18.4 ms | 16,473 /s | 14.0 ms | 44.6 ms |
+| 1 | 4,817 /s | 0.46 ms | 1,527 /s | 0.60 ms | 1.39 ms |
+| 4 | 7,779 /s | 1.00 ms | 3,873 /s | 0.96 ms | 2.16 ms |
+| 16 | 9,554 /s | 2.89 ms | 6,457 /s | 2.39 ms | 4.5 ms |
+| 64 | 12,695 /s | 7.6 ms | 9,137 /s | 6.8 ms | 10.9 ms |
+| 256 | 11,851 /s | 30.9 ms | 10,579 /s | 22.8 ms | 38.6 ms |
 
 Four shared cores in the cloud, which the agents use too; five seconds for each row, one run, 31 December 2026.
 
@@ -65,10 +66,42 @@ flattens from 64 agents on.
 
 **When nobody waits for anybody.** All of the above has clients that ask again
 once they are answered, which hides a pause. On four shared cores, in memory, such
-clients get 9,606 answers a second, half within 0.81 ms and 99 in a hundred
-within 1.51. With a call due 2,000 times a second whatever happens, measured
-from when it was due, it is 0.43 and 0.77 ms. `laicai load --per-second` does this.
+sixteen clients get 7,886 answers a second, half within 1.95 ms and 99 in a hundred
+within 3.61. With a call due 2,000 times a second whatever happens, measured
+from when it was due, it is 0.76 and 1.49 ms. `laicai load --per-second` does this.
 One run each, on a machine shared with strangers.
+
+## 0.4.0 beside 0.3.0
+
+The sections below measure one change at a time, each against the server just before it. An
+update gets all of them at once, and they pull both ways: the books go on while the disk
+syncs, and there is more in the log. So the two releases were raced as well, on
+2026-12-31: the release binaries of 0.3.0 and of commit `759c24f`, with the example office, the archive and
+the journal on disk, asked for `nav`, on a four-core cloud machine that
+the clients run on too. Five rounds of a second each (eleven where it says so), in an order drawn at random. Answers a second, medians, and the median
+of the rounds' ratios with the lowest and the highest
+([rows](../bench/release-0.4.0.jsonl)).
+
+| Who asks | Sync | 0.3.0 | 0.4.0 | |
+|---|---|---:|---:|---|
+| One client | as it is | 2,956 | 2,859 | 0.96 (0.87 to 1.08) |
+| 8 clients of one agent | as it is | 7,315 | 7,027 | 0.97 (0.91 to 1.00) |
+| 64 clients, eleven rounds | as it is | 10,620 | 11,527 | 1.09 (1.01 to 1.18) |
+| 256 clients, eleven rounds | as it is | 12,901 | 16,934 | 1.08 (0.87 to 1.46) |
+| **16 agents, 4 clients each** | as it is | 8,529 | 13,333 | **1.55** (1.42 to 1.59) |
+| | 1 ms more | 7,511 | 9,351 | 1.24 (1.21 to 1.30) |
+| | 5 ms more | 5,548 | 5,734 | 1.02 (0.98 to 1.05) |
+| One client, two replicas | as it is | 959 | 1,083 | 1.17 (1.05 to 1.23) |
+| | 5 ms more | 41 | 76 | **1.88** (1.83 to 1.90) |
+| 64 clients, two replicas | as it is | 9,237 | 11,039 | 1.19 (1.10 to 1.23) |
+| | 5 ms more | 2,062 | 3,449 | 1.66 (1.57 to 1.71) |
+
+The rounds with 256 clients spread too far to say how much was won. A first run of five had 0.84 (0.77 to 1.07).
+
+**A quiet server answers a little later.** One client that asks, reads and asks again
+over one connection waited 0.53 ms for `nav` where it had waited 0.43 (thirteen rounds of 600 calls,
+0.46 to 0.69 and 0.35 to 0.53). With a call due a hundred times a second it was 1.42 and 1.24 ms, and
+with a thousand 0.78 and 0.81. A second thread has to wake up for the disk, and nobody is there to share it with.
 
 ## A crowd at the door
 
@@ -171,10 +204,6 @@ faster than the ones there, so read across and not down:
 | `nav` | 48 µs (46 to 51) | 51 µs (48 to 53) |
 | `exposure` | 52 µs (49 to 55) | 54 µs (52 to 57) |
 | `verify_claims` | 42 µs (41 to 44) | 44 µs (42 to 45) |
-
-With the change that lets the books [go on while the disk syncs](https://github.com/zauberstern/laicai/pull/67)
-merged in, at `1720620`, the same race gives 15,778 answers a second on 256 connections, 14,133 on 64 and
-3,862 on one: 16% and 12% more than before both changes, and 15% fewer.
 
 `scripts/stranger_race.py` runs all but the calls without the network. The rows: [`bench/stranger.jsonl`](../bench/stranger.jsonl).
 
@@ -283,15 +312,19 @@ and the same client is asked the same questions in three of them.
 
 | Clients | Accounts | Office file | Opened in | `nav` | `exposure` | `transactions` |
 |---:|---:|---:|---:|---:|---:|---:|
-| 250 | 36,216 | 3.0 MB | 0.1 s | 160 µs | 164 µs | 124 µs |
-| 1,000 | 145,201 | 4.9 MB | 0.3 s | 159 µs | 165 µs | 130 µs |
-| 4,000 | 581,834 | 12.7 MB | 1.1 s | 162 µs | 170 µs | 131 µs |
+| 250 | 36,216 | 3.0 MB | 0.2 s | 422 µs | 396 µs | 277 µs |
+| 1,000 | 145,201 | 4.9 MB | 0.4 s | 402 µs | 474 µs | 302 µs |
+| 4,000 | 581,834 | 12.7 MB | 1.8 s | 448 µs | 497 µs | 309 µs |
 
-Medians over HTTP with one agent. This client holds about thirty
+Medians over HTTP with one agent, 31 December 2026. This client holds about thirty
 positions, several of them funds of funds, over 4,250 instruments, so
-the answers are four times the size of the demo's and cost about half
-as much again. What matters is that the lines are flat: sixteen times the
-office, the same call.
+the answers are four times the size of the demo's. What matters is that sixteen times the
+office is the same call: another run gave 449, 441 and 436 µs for `nav`.
+
+One agent alone pays for what many gain. With 1,000 clients in the office 0.3.0 took 345 µs for
+`nav` on this machine and 0.4.0 took 450 (medians of five rounds in turn). A second thread now signs
+and sends the answers, and waking it takes a tenth of a millisecond here.
+The same machine was twice as fast at other hours, so compare columns, not days.
 
 They were not flat the first time. See [what benchmarking
 found](#what-benchmarking-found-that-was-not-a-number).

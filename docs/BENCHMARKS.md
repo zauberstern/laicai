@@ -19,8 +19,8 @@ lost.
 
 Three things were measured without a rival:
 
-- [The server](benchmarks/server.md): 40 µs from question to signed receipt at
-  the median, and 18,819 answers a second for 256 connections, on four shared
+- [The server](benchmarks/server.md): 56 µs from question to signed receipt at
+  the median, and 16,934 answers a second for 256 connections, on four shared
   cores.
 - [Following money and pairing statements](benchmarks/payments.md#following-money).
 - [Trading, replayed](benchmarks/strategies.md): a slow market that closed, fair

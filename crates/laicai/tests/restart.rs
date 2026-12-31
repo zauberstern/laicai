@@ -342,3 +342,29 @@ fn the_first_of_two_approvals_survives_the_server() {
     let (sound, said) = files.check(Some(&notary));
     assert!(sound, "{said}");
 }
+
+/// Made by the 0.3.0 binary: one fee booked, one still waiting, two answers.
+#[test]
+fn what_the_version_before_left_on_disk_is_gone_on_with() {
+    let files = Files::new("before");
+    std::fs::write(files.log(), include_bytes!("golden/answers-0.3.0.log")).unwrap();
+    let journal = include_bytes!("golden/books-0.3.0.journal");
+    std::fs::write(files.journal(), journal).unwrap();
+    let (agent, person) = (token(&[]), token(&["--reviewer", "ben"]));
+    let nav =
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nav","arguments":{}}}"#;
+    let approve = r#"{"reservation":2,"decision":"approve","reviewed":true}"#;
+    let server = files.serve(&[]).unwrap();
+    assert!(send(&server, "/mcp", &agent, nav).contains(r#""cash":"250240.46""#));
+    assert!(send(&server, "/review", &person, approve).contains("posted"));
+    drop(server);
+    let server = files.serve(&[]).unwrap();
+    assert!(send(&server, "/mcp", &agent, nav).contains(r#""cash":"250226.96""#));
+    let notary = server.notary.clone();
+    drop(server);
+    let (log, log_holds) = (files.log(), files.check(Some(&notary)));
+    assert!(log_holds.0, "{}", log_holds.1);
+    let (whole, said) = run(&["verify-log", log.to_str().unwrap(), "--notary", &notary]);
+    assert!(whole, "{said}");
+    let _ = std::fs::remove_dir_all(files.0);
+}

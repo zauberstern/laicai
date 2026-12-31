@@ -4,6 +4,11 @@
   "os": "Linux 6.18.44-fc-v5796",
   "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
  },
+ "machine_of_the_server": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz, 4 cores",
+  "os": "Linux 6.18.44-fc-v5796",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+ },
  "results": {
   "book/pending": {
    "elements": 8190,
@@ -50,281 +55,281 @@
    "median_ns": 184478853.0
   },
   "call/exposure": {
-   "median_ns": 45824.4
+   "median_ns": 65330.9
   },
   "call/nav": {
-   "median_ns": 41516.3
+   "median_ns": 63278.7
   },
   "call/verify_claims": {
-   "median_ns": 36826.7
+   "median_ns": 60484.9
   },
   "core/blake3": {
    "bytes": 2974,
-   "median_ns": 1569.5
+   "median_ns": 1969.8
   },
   "core/canonical_json": {
    "bytes": 2974,
-   "median_ns": 9663.7
+   "median_ns": 9074.9
   },
   "flow/policy_allow": {
-   "median_ns": 54520.8
+   "median_ns": 126991.1
   },
   "flow/policy_asked_before": {
-   "median_ns": 58.4
+   "median_ns": 203.9
   },
   "flow/policy_deny": {
-   "median_ns": 50200.8
+   "median_ns": 132333.0
   },
   "flow/token_verify": {
-   "median_ns": 51196.1
+   "median_ns": 74510.7
   },
   "latency": {
    "exposure": {
     "calls": 200000,
-    "calls_per_second": 21759,
-    "max_ns": 1962851,
-    "p50_ns": 42223,
-    "p90_ns": 47031,
-    "p999_ns": 72020,
-    "p99_ns": 62030,
+    "calls_per_second": 14428,
+    "max_ns": 4019620,
+    "p50_ns": 60864,
+    "p90_ns": 81478,
+    "p999_ns": 203246,
+    "p99_ns": 125415,
     "windows": [
      {
       "calls": 25000,
       "log_entries_before": 0,
-      "max_ns": 708235,
-      "p50_ns": 39648,
-      "p90_ns": 44580,
-      "p999_ns": 69301,
-      "p99_ns": 59987
+      "max_ns": 3150401,
+      "p50_ns": 57225,
+      "p90_ns": 70285,
+      "p999_ns": 200853,
+      "p99_ns": 101724
      },
      {
       "calls": 25000,
       "log_entries_before": 25000,
-      "max_ns": 506043,
-      "p50_ns": 41005,
-      "p90_ns": 45607,
-      "p999_ns": 68335,
-      "p99_ns": 60360
+      "max_ns": 4019620,
+      "p50_ns": 59038,
+      "p90_ns": 82338,
+      "p999_ns": 217460,
+      "p99_ns": 137208
      },
      {
       "calls": 25000,
       "log_entries_before": 50000,
-      "max_ns": 960178,
-      "p50_ns": 42129,
-      "p90_ns": 47509,
-      "p999_ns": 72430,
-      "p99_ns": 62218
+      "max_ns": 1251605,
+      "p50_ns": 59940,
+      "p90_ns": 72213,
+      "p999_ns": 167526,
+      "p99_ns": 96257
      },
      {
       "calls": 25000,
       "log_entries_before": 75000,
-      "max_ns": 141135,
-      "p50_ns": 42148,
-      "p90_ns": 46919,
-      "p999_ns": 70185,
-      "p99_ns": 61532
+      "max_ns": 250663,
+      "p50_ns": 59608,
+      "p90_ns": 70577,
+      "p999_ns": 144074,
+      "p99_ns": 94839
      },
      {
       "calls": 25000,
       "log_entries_before": 100000,
-      "max_ns": 187308,
-      "p50_ns": 42613,
-      "p90_ns": 47824,
-      "p999_ns": 72387,
-      "p99_ns": 61937
+      "max_ns": 253524,
+      "p50_ns": 60856,
+      "p90_ns": 72017,
+      "p999_ns": 137540,
+      "p99_ns": 94141
      },
      {
       "calls": 25000,
       "log_entries_before": 125000,
-      "max_ns": 1962851,
-      "p50_ns": 42605,
-      "p90_ns": 47864,
-      "p999_ns": 73805,
-      "p99_ns": 62626
+      "max_ns": 2375754,
+      "p50_ns": 61270,
+      "p90_ns": 85385,
+      "p999_ns": 216928,
+      "p99_ns": 142096
      },
      {
       "calls": 25000,
       "log_entries_before": 150000,
-      "max_ns": 440700,
-      "p50_ns": 42661,
-      "p90_ns": 48121,
-      "p999_ns": 71711,
-      "p99_ns": 63091
+      "max_ns": 495549,
+      "p50_ns": 63785,
+      "p90_ns": 93529,
+      "p999_ns": 233909,
+      "p99_ns": 147532
      },
      {
       "calls": 25000,
       "log_entries_before": 175000,
-      "max_ns": 201913,
-      "p50_ns": 43361,
-      "p90_ns": 48432,
-      "p999_ns": 74529,
-      "p99_ns": 63270
+      "max_ns": 1480659,
+      "p50_ns": 62776,
+      "p90_ns": 97778,
+      "p999_ns": 208357,
+      "p99_ns": 146549
      }
     ]
    },
    "nav": {
     "calls": 200000,
-    "calls_per_second": 23608,
-    "max_ns": 356668,
-    "p50_ns": 39285,
-    "p90_ns": 43020,
-    "p999_ns": 69108,
-    "p99_ns": 58970,
+    "calls_per_second": 16063,
+    "max_ns": 584954,
+    "p50_ns": 55867,
+    "p90_ns": 68975,
+    "p999_ns": 154152,
+    "p99_ns": 95944,
     "windows": [
      {
       "calls": 25000,
       "log_entries_before": 0,
-      "max_ns": 333160,
-      "p50_ns": 35985,
-      "p90_ns": 39862,
-      "p999_ns": 66852,
-      "p99_ns": 55805
+      "max_ns": 378882,
+      "p50_ns": 52815,
+      "p90_ns": 65115,
+      "p999_ns": 181636,
+      "p99_ns": 95439
      },
      {
       "calls": 25000,
       "log_entries_before": 25000,
-      "max_ns": 356668,
-      "p50_ns": 36938,
-      "p90_ns": 40500,
-      "p999_ns": 69675,
-      "p99_ns": 56312
+      "max_ns": 273904,
+      "p50_ns": 54832,
+      "p90_ns": 69307,
+      "p999_ns": 152264,
+      "p99_ns": 96373
      },
      {
       "calls": 25000,
       "log_entries_before": 50000,
-      "max_ns": 319731,
-      "p50_ns": 38411,
-      "p90_ns": 42423,
-      "p999_ns": 66783,
-      "p99_ns": 58152
+      "max_ns": 584954,
+      "p50_ns": 55162,
+      "p90_ns": 66974,
+      "p999_ns": 171007,
+      "p99_ns": 94881
      },
      {
       "calls": 25000,
       "log_entries_before": 75000,
-      "max_ns": 168028,
-      "p50_ns": 39307,
-      "p90_ns": 43269,
-      "p999_ns": 67458,
-      "p99_ns": 58844
+      "max_ns": 276974,
+      "p50_ns": 55733,
+      "p90_ns": 68212,
+      "p999_ns": 153057,
+      "p99_ns": 92491
      },
      {
       "calls": 25000,
       "log_entries_before": 100000,
-      "max_ns": 150059,
-      "p50_ns": 39749,
-      "p90_ns": 45070,
-      "p999_ns": 74900,
-      "p99_ns": 60345
+      "max_ns": 231830,
+      "p50_ns": 55897,
+      "p90_ns": 66215,
+      "p999_ns": 124883,
+      "p99_ns": 90780
      },
      {
       "calls": 25000,
       "log_entries_before": 125000,
-      "max_ns": 191054,
-      "p50_ns": 39521,
-      "p90_ns": 43344,
-      "p999_ns": 69108,
-      "p99_ns": 58953
+      "max_ns": 298288,
+      "p50_ns": 56070,
+      "p90_ns": 67337,
+      "p999_ns": 145606,
+      "p99_ns": 92477
      },
      {
       "calls": 25000,
       "log_entries_before": 150000,
-      "max_ns": 186671,
-      "p50_ns": 40323,
-      "p90_ns": 45063,
-      "p999_ns": 69841,
-      "p99_ns": 60378
+      "max_ns": 364550,
+      "p50_ns": 56933,
+      "p90_ns": 71013,
+      "p999_ns": 142192,
+      "p99_ns": 96550
      },
      {
       "calls": 25000,
       "log_entries_before": 175000,
-      "max_ns": 145112,
-      "p50_ns": 40506,
-      "p90_ns": 44553,
-      "p999_ns": 67685,
-      "p99_ns": 59883
+      "max_ns": 337932,
+      "p50_ns": 57874,
+      "p90_ns": 74982,
+      "p999_ns": 162294,
+      "p99_ns": 104115
      }
     ]
    },
    "verify_claims": {
     "calls": 200000,
-    "calls_per_second": 27531,
-    "max_ns": 1796262,
-    "p50_ns": 33529,
-    "p90_ns": 36873,
-    "p999_ns": 63054,
-    "p99_ns": 52048,
+    "calls_per_second": 16687,
+    "max_ns": 2377964,
+    "p50_ns": 55146,
+    "p90_ns": 63876,
+    "p999_ns": 133295,
+    "p99_ns": 87523,
     "windows": [
      {
       "calls": 25000,
       "log_entries_before": 0,
-      "max_ns": 441712,
-      "p50_ns": 31442,
-      "p90_ns": 33633,
-      "p999_ns": 62252,
-      "p99_ns": 49574
+      "max_ns": 412914,
+      "p50_ns": 51538,
+      "p90_ns": 58689,
+      "p999_ns": 108645,
+      "p99_ns": 80970
      },
      {
       "calls": 25000,
       "log_entries_before": 25000,
-      "max_ns": 445342,
-      "p50_ns": 32715,
-      "p90_ns": 34861,
-      "p999_ns": 57473,
-      "p99_ns": 50502
+      "max_ns": 594491,
+      "p50_ns": 54241,
+      "p90_ns": 61763,
+      "p999_ns": 108897,
+      "p99_ns": 83978
      },
      {
       "calls": 25000,
       "log_entries_before": 50000,
-      "max_ns": 937614,
-      "p50_ns": 33072,
-      "p90_ns": 35515,
-      "p999_ns": 58802,
-      "p99_ns": 51334
+      "max_ns": 1312247,
+      "p50_ns": 54935,
+      "p90_ns": 63222,
+      "p999_ns": 122882,
+      "p99_ns": 86799
      },
      {
       "calls": 25000,
       "log_entries_before": 75000,
-      "max_ns": 68680,
-      "p50_ns": 33045,
-      "p90_ns": 35897,
-      "p999_ns": 58684,
-      "p99_ns": 51015
+      "max_ns": 318251,
+      "p50_ns": 55238,
+      "p90_ns": 64597,
+      "p999_ns": 146649,
+      "p99_ns": 89219
      },
      {
       "calls": 25000,
       "log_entries_before": 100000,
-      "max_ns": 140839,
-      "p50_ns": 34108,
-      "p90_ns": 36714,
-      "p999_ns": 59422,
-      "p99_ns": 52242
+      "max_ns": 669425,
+      "p50_ns": 55454,
+      "p90_ns": 64292,
+      "p999_ns": 131843,
+      "p99_ns": 87986
      },
      {
       "calls": 25000,
       "log_entries_before": 125000,
-      "max_ns": 1796262,
-      "p50_ns": 33954,
-      "p90_ns": 36673,
-      "p999_ns": 60595,
-      "p99_ns": 52221
+      "max_ns": 2377964,
+      "p50_ns": 55435,
+      "p90_ns": 64581,
+      "p999_ns": 147638,
+      "p99_ns": 88627
      },
      {
       "calls": 25000,
       "log_entries_before": 150000,
-      "max_ns": 177697,
-      "p50_ns": 34440,
-      "p90_ns": 45306,
-      "p999_ns": 69180,
-      "p99_ns": 54743
+      "max_ns": 301723,
+      "p50_ns": 55725,
+      "p90_ns": 64885,
+      "p999_ns": 162587,
+      "p99_ns": 88517
      },
      {
       "calls": 25000,
       "log_entries_before": 175000,
-      "max_ns": 149833,
-      "p50_ns": 34568,
-      "p90_ns": 37419,
-      "p999_ns": 61945,
-      "p99_ns": 52925
+      "max_ns": 313711,
+      "p50_ns": 56278,
+      "p90_ns": 66973,
+      "p999_ns": 139904,
+      "p99_ns": 91561
      }
     ]
    }
@@ -368,95 +373,95 @@
    "durable": [
     {
      "connections": 1,
-     "max_us": 2714,
-     "p50_us": 262,
-     "p90_us": 383,
-     "p999_us": 1252,
-     "p99_us": 593,
-     "per_second": 3541
+     "max_us": 3842,
+     "p50_us": 600,
+     "p90_us": 972,
+     "p999_us": 2009,
+     "p99_us": 1385,
+     "per_second": 1527
     },
     {
      "connections": 4,
-     "max_us": 4259,
-     "p50_us": 584,
-     "p90_us": 860,
-     "p999_us": 2474,
-     "p99_us": 1298,
-     "per_second": 6426
+     "max_us": 47626,
+     "p50_us": 961,
+     "p90_us": 1445,
+     "p999_us": 3310,
+     "p99_us": 2160,
+     "per_second": 3873
     },
     {
      "connections": 16,
-     "max_us": 4489,
-     "p50_us": 1318,
-     "p90_us": 1682,
-     "p999_us": 3366,
-     "p99_us": 2267,
-     "per_second": 11761
+     "max_us": 8487,
+     "p50_us": 2390,
+     "p90_us": 3213,
+     "p999_us": 5695,
+     "p99_us": 4481,
+     "per_second": 6457
     },
     {
      "connections": 64,
-     "max_us": 127840,
-     "p50_us": 3767,
-     "p90_us": 4612,
-     "p999_us": 8083,
-     "p99_us": 5603,
-     "per_second": 16180
+     "max_us": 40813,
+     "p50_us": 6782,
+     "p90_us": 8640,
+     "p999_us": 37588,
+     "p99_us": 10893,
+     "per_second": 9137
     },
     {
      "connections": 256,
-     "max_us": 57195,
-     "p50_us": 14008,
-     "p90_us": 17431,
-     "p999_us": 51651,
-     "p99_us": 44640,
-     "per_second": 16473
+     "max_us": 71714,
+     "p50_us": 22848,
+     "p90_us": 29538,
+     "p999_us": 66090,
+     "p99_us": 38580,
+     "per_second": 10579
     }
    ],
    "memory": [
     {
      "connections": 1,
-     "max_us": 3964,
-     "p50_us": 108,
-     "p90_us": 127,
-     "p999_us": 272,
-     "p99_us": 155,
-     "per_second": 8912
+     "max_us": 1602,
+     "p50_us": 183,
+     "p90_us": 293,
+     "p999_us": 748,
+     "p99_us": 460,
+     "per_second": 4817
     },
     {
      "connections": 4,
-     "max_us": 3916,
-     "p50_us": 327,
-     "p90_us": 446,
-     "p999_us": 851,
-     "p99_us": 581,
-     "per_second": 11839
+     "max_us": 2569,
+     "p50_us": 486,
+     "p90_us": 719,
+     "p999_us": 1368,
+     "p99_us": 1003,
+     "per_second": 7779
     },
     {
      "connections": 16,
-     "max_us": 5016,
-     "p50_us": 1080,
-     "p90_us": 1436,
-     "p999_us": 2551,
-     "p99_us": 1913,
-     "per_second": 14311
+     "max_us": 4989,
+     "p50_us": 1616,
+     "p90_us": 2165,
+     "p999_us": 3623,
+     "p99_us": 2887,
+     "per_second": 9554
     },
     {
      "connections": 64,
-     "max_us": 20741,
-     "p50_us": 3403,
-     "p90_us": 4226,
-     "p999_us": 6378,
-     "p99_us": 5170,
-     "per_second": 18287
+     "max_us": 25565,
+     "p50_us": 4888,
+     "p90_us": 6147,
+     "p999_us": 9165,
+     "p99_us": 7591,
+     "per_second": 12695
     },
     {
      "connections": 256,
-     "max_us": 42602,
-     "p50_us": 13053,
-     "p90_us": 15490,
-     "p999_us": 20616,
-     "p99_us": 18393,
-     "per_second": 19168
+     "max_us": 48459,
+     "p50_us": 21008,
+     "p90_us": 25410,
+     "p999_us": 36278,
+     "p99_us": 30886,
+     "per_second": 11851
     }
    ],
    "seconds": 5,
@@ -470,17 +475,17 @@
      "bytes": 2977532,
      "clients": 250,
      "exposure": {
-      "p50_us": 164,
-      "p99_us": 271
+      "p50_us": 396,
+      "p99_us": 908
      },
      "nav": {
-      "p50_us": 160,
-      "p99_us": 310
+      "p50_us": 422,
+      "p99_us": 941
      },
-     "open_ms": 107,
+     "open_ms": 197,
      "transactions": {
-      "p50_us": 124,
-      "p99_us": 191
+      "p50_us": 277,
+      "p99_us": 523
      }
     },
     {
@@ -488,17 +493,17 @@
      "bytes": 4919011,
      "clients": 1000,
      "exposure": {
-      "p50_us": 165,
-      "p99_us": 244
+      "p50_us": 474,
+      "p99_us": 1109
      },
      "nav": {
-      "p50_us": 159,
-      "p99_us": 286
+      "p50_us": 402,
+      "p99_us": 978
      },
-     "open_ms": 300,
+     "open_ms": 424,
      "transactions": {
-      "p50_us": 130,
-      "p99_us": 164
+      "p50_us": 302,
+      "p99_us": 704
      }
     },
     {
@@ -506,17 +511,17 @@
      "bytes": 12700135,
      "clients": 4000,
      "exposure": {
-      "p50_us": 170,
-      "p99_us": 375
+      "p50_us": 497,
+      "p99_us": 1097
      },
      "nav": {
-      "p50_us": 162,
-      "p99_us": 318
+      "p50_us": 448,
+      "p99_us": 1001
      },
-     "open_ms": 1109,
+     "open_ms": 1796,
      "transactions": {
-      "p50_us": 131,
-      "p99_us": 377
+      "p50_us": 309,
+      "p99_us": 791
      }
     }
    ]
@@ -538,10 +543,10 @@
    "median_ns": 1637560.7
   },
   "seal_head/sign": {
-   "median_ns": 13822.8
+   "median_ns": 19383.7
   },
   "seal_head/verify": {
-   "median_ns": 35965.2
+   "median_ns": 67151.4
   },
   "seal_proofs/consistency/1000": {
    "median_ns": 1049.5

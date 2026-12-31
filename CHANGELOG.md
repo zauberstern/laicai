@@ -41,7 +41,8 @@ its digest; `gh attestation verify` tells you where it was built.
   refuse one of them by name.
 - **The waiter who no longer watches the pan.** The server used to stand still while the disk wrote. Now it
   answers the next guests meanwhile, and still nobody is served before
-  the record is safe. {SERVER} If other machines have to agree, on a disk that needs 5 ms
+  the record is safe. Sixteen agents at once get
+  [about half as many answers again](docs/benchmarks/server.md#040-beside-030). If other machines have to agree, on a disk that needs 5 ms
   one client waits half as long.
 - **The lights went out.** After a power cut that left a hole in the last thing written,
   0.3.0 refused to start. Now it knows that for what it is, drops what nobody
@@ -78,7 +79,8 @@ its digest; `gh attestation verify` tells you where it was built.
 **What it costs**
 
 - The log grows by about 100 bytes more for each answer, 16% for a short one.
-{COSTS}
+- An agent alone on a quiet server waits about a tenth of a millisecond longer for an answer, 0.53 ms and
+  not 0.43, and one that never pauses gets some 4% fewer. ([0.4.0 beside 0.3.0](docs/benchmarks/server.md#040-beside-030))
 - With history on disk, large batches run 3 to 4% slower, and the slowest of 1,225 takes 27 ms where it
   took 38.
 

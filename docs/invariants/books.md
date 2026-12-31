@@ -297,7 +297,7 @@ exception: it can be made from the journal, so what an earlier format has
 is not read but built again. The old files stay until the new ones count, and
 if the journal does not read, nothing of them has been touched.
 
-<details><summary>11 tests</summary>
+<details><summary>12 tests</summary>
 
 `book`: `a_journal_from_the_first_release_opens_to_the_same_book`,
 `all_formats_of_one_history_are_at_one_position`,
@@ -309,7 +309,8 @@ if the journal does not read, nothing of them has been touched.
 `a_journal_of_an_earlier_release_is_carried_on_in_todays_format` · `seal`:
 `an_archive_from_the_first_release_still_audits`,
 `todays_writer_still_writes_the_second_formats_bytes`,
-`a_log_begun_in_the_first_format_goes_on_in_the_second`
+`a_log_begun_in_the_first_format_goes_on_in_the_second` ·
+`laicai`: `what_the_version_before_left_on_disk_is_gone_on_with`
 
 </details>
 

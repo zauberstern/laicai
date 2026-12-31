@@ -8,7 +8,7 @@ authors:
 repository-code: "https://github.com/zauberstern/laicai"
 url: "https://zauberstern.github.io/laicai/"
 license: Apache-2.0
-version: 0.3.0
+version: 0.4.0
 date-released: "2026-12-31"
 keywords:
   - double-entry ledger
