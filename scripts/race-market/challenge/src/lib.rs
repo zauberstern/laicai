@@ -174,7 +174,7 @@ fn small(quantity: u64) -> u32 {
 /// `transport` has to be the program's own table, which outlives the run.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_init(_nonce: u64, transport: *const Transport, sink: *mut c_void) {
-    // The room is taken, and its pages touched, before the clock starts.
+    // The room is taken before the clock starts.
     let engine = Box::new(Engine {
         orders: Orders::new(),
         plan: Plan::default(),

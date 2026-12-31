@@ -32,6 +32,43 @@ half the time an order. We chose what to improve by looking at three of these te
 sessions. The other records were not raced again.
 The rows: [`bench/race-market-futures.jsonl`](../bench/race-market-futures.jsonl).
 
+## The public benchmark, where laicai comes last
+
+The paper [The World's Fastest Matching Engine](https://arxiv.org/abs/2606.01183)
+keeps its engine to itself and publishes the test: five made-up scenarios of one
+instrument, a C interface for whoever wants to enter, and a hash of the right
+answers. We gave it laicai's order book, unchanged. No money moves in this one.
+
+**The answers are right:** every scenario's hash, the 192 looks into the book
+that its audit takes on the way, and 125 more runs on 25 other seeds.
+
+**The speed is the last of four.** Ten rounds in turn on two cores of a rented
+Xeon at 2.3 GHz, each engine built for that processor; millions of messages a second,
+the middle of ten. The benchmark ranks by the slowest scenario:
+
+| | static | normal | swing 25 | swing 40 | flash crash | slowest |
+|---|---:|---:|---:|---:|---:|---:|
+| lcv3 (C++) | 11.99 | 9.39 | 9.18 | 9.01 | 9.66 | **9.01** |
+| llc993 (C++) | 8.62 | 7.37 | 7.28 | 7.46 | 7.67 | **7.28** |
+| CppTrader (C++) | 6.90 | 6.59 | 6.51 | 6.78 | 7.06 | **6.51** |
+| laicai | 7.96 | 6.74 | 7.02 | 6.48 | 6.95 | **6.48** |
+
+CppTrader and laicai are level. Of every message about 72 ns go into the
+benchmark's own queue for answers, whoever plays; laicai's book takes some 60 ns
+more and the fastest some 22.
+
+Below, laicai is 1.6 times as fast as CppTrader on real orders, and here level
+with it. The orders here are made up and the answers go out one at a time; which of
+the two makes the difference we have not found out, so both results stand.
+
+Four changes were tried to do better: orders found by a table instead of a hash map,
+prices in blocks of 32, a wider field for the side, and reading a cancelled
+order later. The best was worth 0.4% on a real day of futures where a change has
+to be worth 1% to stay, so none did.
+
+The runs are in [`bench/race-market-challenge.jsonl`](../bench/race-market-challenge.jsonl),
+the entry in [`scripts/race-market/challenge`](../../scripts/race-market/README.md#the-public-benchmark).
+
 ## Seventy-five sessions nobody had raced
 
 ![The order book against the fastest of seven others, and the settled market against exchange-core 0.6.0](../bench/race-market-fresh.svg)

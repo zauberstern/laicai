@@ -1,7 +1,2 @@
 /target
-/exchange-core/lib
-/exchange-core/classes
-/data
-/others/build
-/exchange-core-0.6/lib
-/exchange-core-0.6/classes
+/challenge/target

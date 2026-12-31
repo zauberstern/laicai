@@ -42,6 +42,18 @@ DEFECTS = [
      "            fr = node(c, &fr);\n",
      "",
      "consistency_is_sound_for_4"),
+    ("whoever comes first in line now still stands behind the one that traded", "laicai-market", "src/orders.rs",
+     "                facing.front.first = behind;\n                self.slab[behind as usize].ahead = NONE;\n",
+     "                facing.front.first = behind;\n",
+     "a_buyer_meets_the_best_and_then_the_first_of_2"),
+    ("when the last in line is cancelled its price loses the end of the line", "laicai-market", "src/orders.rs",
+     "level.last = ahead;",
+     "level.last = behind;",
+     "a_cancel_moves_nobody_else_of_2"),
+    ("an order put back goes behind those that came after it", "laicai-market", "src/orders.rs",
+     "self.slab[ahead as usize].order.number > order.number {",
+     "self.slab[ahead as usize].order.number < order.number {",
+     "an_order_put_back_stands_by_its_number_among_1"),
 ]
 
 

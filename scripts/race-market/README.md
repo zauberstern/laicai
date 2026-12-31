@@ -171,3 +171,22 @@ races two commits and says how much faster the second is. `../faster.py`
 also judges patches one by one, and `src/bin/same.rs` is how it knows that
 a patch still says what the code said before
 ([0042](../../docs/decisions/0042-hot-code-is-rewritten-by-search.md)).
+
+## The public benchmark
+
+`challenge/` puts laicai's order book behind the C interface of
+[flash1-dev/matching-engine-benchmark](https://github.com/flash1-dev/matching-engine-benchmark)
+(MIT), used at `424e4e5649652febb5b0c4c80859d74c4654131e`. Build the benchmark and the engines it
+comes with as its README says. CppTrader also wants the headers of fmt 11.1.4 and
+`-DFMT_HEADER_ONLY`. Then:
+
+```sh
+RUSTFLAGS="-C target-cpu=native" cargo build --release --manifest-path challenge/Cargo.toml
+SO=$PWD/challenge/target/release/liblaicai_challenge.so
+(cd BENCH && ./harness --engine $SO --scenario normal --mode audit)   # are the answers right?
+challenge/run.py BENCH out.jsonl $SO BENCH/engines/lcv3.so ...        # needs two quiet cores
+challenge/run.py BENCH out.jsonl --report
+```
+
+`quantcup` was not valid on our machine and Liquibook takes minutes for one
+scenario; neither was raced.
