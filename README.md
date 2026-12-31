@@ -52,7 +52,7 @@ every payment they suggest.
 | **look after other people's wealth** | puts every bank, fund and farm a client owns [on one page](https://zauberstern.github.io/laicai/sides.html), right to the cent | 4,000 clients [ready in 5.3 seconds](docs/benchmarks/server.md#five-costs-that-grew-with-the-office) | [Describe your office](docs/running/office.md) |
 | **build a payment app** | keeps a ledger that survives a power cut | 1.1 million real payments a second, [4.8 times TigerBeetle](docs/benchmarks/ledger.md) running on its own | [The ledger](crates/laicai-book) |
 | **run a market, or settle debts and payments** | matches, cancels and settles inside the books, so there is no second record to compare | [Fastest of eight](docs/benchmarks/market.md) at matching orders, on all 75 real trading sessions | [Markets](docs/running/markets.md), [debts and payments](docs/running/clearing.md) |
-| **check other people's work** | signs a receipt for everything an agent was told | [181 written promises](docs/INVARIANTS.md), each with a test that would catch us breaking it | [Try to break it](docs/AUDIT.md) |
+| **check other people's work** | signs a receipt for everything an agent was told | [195 written promises](docs/INVARIANTS.md), each with a test that would catch us breaking it | [Try to break it](docs/AUDIT.md) |
 | **like a hard problem** | still loses [six races](CONTRIBUTING.md#races-laicai-loses), and would love your help | We were 1.8 times behind on futures. Now it is [1.4](docs/benchmarks/market.md#futures-raced-again) | [Your first hour](CONTRIBUTING.md#your-first-hour) |
 
 Deciding for your company? [Give laicai an afternoon](docs/EVALUATING.md): the
@@ -192,7 +192,7 @@ One binary, no database, no cloud. Apache 2.0.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-These are the short form of [181 numbered promises](docs/INVARIANTS.md), each
+These are the short form of [195 numbered promises](docs/INVARIANTS.md), each
 with the tests that hold it.
 
 ## How it is verified

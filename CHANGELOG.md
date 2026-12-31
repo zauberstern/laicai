@@ -70,7 +70,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - **Threads are tested in orders drawn from a seed,** most tests in hundreds of
   them, so a race that fails once fails again.
 - **A mistake on the site, fixed.** It said that the simulator checks every
-  promise. It checks fifty-three of the 181.
+  promise. It checks fifty-three of the 195.
 - **Security, fixed.** Four ways in which an agent of 0.3.0 could learn an amount it
   must not see ([threat model](docs/THREAT_MODEL.md) says what is left):
   - From the hashes on its receipts it could check guesses at the amount in a
