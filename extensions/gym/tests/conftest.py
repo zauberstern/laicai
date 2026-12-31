@@ -13,12 +13,13 @@ from laicai_gym.data import ROW
 OPENS, LASTS = 1_000_000, 900_000
 
 
-def write(path, seed=1, markets=3, other_after=None):
+def write(path, seed=1, markets=3, other_after=None, date=0):
     """Writes a day. With `other_after`, what happens from that moment on is
-    different, and everything before it the same."""
+    different, and everything before it the same. `date` counts days from
+    the first of 1970."""
     rows, table = [], []
     for market in range(markets):
-        opens = OPENS + market * LASTS
+        opens = OPENS + 86_400_000 * date + market * LASTS
         table.append((70 + market, opens, opens + LASTS))
         dice, late = random.Random(seed * 100 + market), random.Random(-1 - market)
         bid = 500

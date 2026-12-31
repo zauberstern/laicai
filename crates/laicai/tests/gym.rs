@@ -319,6 +319,14 @@ fn a_record_from_before_copies_goes_on_without_them() {
     server.stop();
     let check = ["gym", "check", "--record", text(&old), "--day", text(&day)];
     assert!(laicai(&check).status.success());
+
+    // One whose first line was cut short holds nothing yet, and begins anew.
+    let cut = &std::fs::read(&old).unwrap()[..40];
+    assert!(cut.starts_with(b"{\"laicai_gym\":1,"));
+    std::fs::write(&old, cut).unwrap();
+    let server = Server::start(&day, &["--record", text(&old)]);
+    assert_eq!(server.hello["resumed"], 0);
+    server.stop();
 }
 
 #[test]

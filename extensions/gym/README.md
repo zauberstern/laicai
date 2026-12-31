@@ -109,7 +109,9 @@ days and does not beat it.
 
 `laicai_gym.gate.chances` is the gate alone: give it what each agent gained
 on each day, and it says how likely the best of so many looks that good
-by luck.
+by luck. It takes for granted that an agent without an edge is as likely to
+gain a sum in a day as to lose it. One that wins a little on most days and
+rarely loses a lot gets through too easily: look at its worst days.
 
 ## On the books, for language models
 

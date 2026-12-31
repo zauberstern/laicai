@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """The eight judged days, played once. The rules are at the end of the first part of PROTOCOL.md.
 
-    judged.py play DAYS PPO ROUNDS LET OUT    LET holds the agents that the gate let through
+    judged.py play DAYS PPO ROUNDS LAST LET OUT
     judged.py table OUT
 
-PPO is what `groups.py train` wrote, ROUNDS what `rounds.py fit` wrote. OUT has a line for each day
+PPO is what `groups.py train` wrote, ROUNDS what `rounds.py fit` and `more` wrote, LAST the name of
+the last round that was better than the one before it (two, three or four), and LET a directory with
+the agents that the gate let through. OUT has a line for each day
 with every agent's score for each market, and `play` refuses to write one that is there already.
 """
 
@@ -44,9 +46,10 @@ def one(day, named):
     return scores
 
 
-def play_all(days, nets, rounds, let, out):
+def play_all(days, nets, rounds, last, let, out):
     named = [(f"{kind}-{seed}", f"{nets}/{kind}-{seed}.npz") for kind in ("today", "group") for seed in range(10)]
-    named += [(f"{kind}-{seed}", f"{rounds}/{kind}-{seed}.npz") for kind in ("long", "two", "last") for seed in range(5)]
+    named += [(f"{kind}-{seed}", f"{rounds}/{kind}-{seed}.npz") for kind in ("long", "two") for seed in range(5)]
+    named += [(f"last-{seed}", f"{rounds}/{last}-{seed}.npz") for seed in range(5)]
     named += [(f"let-{path.stem}", str(path)) for path in sorted(pathlib.Path(let).glob("*.npz"))]
     assert all(pathlib.Path(path).exists() for _, path in named)
     files = [pathlib.Path(days) / f"{day}.day" for day in JUDGED]
@@ -87,7 +90,8 @@ def table(out):
         found.append((chance, f"{ours} less {theirs}: {a.mean() - b.mean():+.2f}, 95% {np.quantile(draws, 0.025):+.2f} to {np.quantile(draws, 0.975):+.2f}, ahead on {(a.mean(0) > b.mean(0)).sum()} of {len(rows)} days"))
     worst = 0
     for place, (chance, said) in enumerate(sorted(found)):
-        worst = max(worst, min(1, chance * (len(found) - place)))
+        # Four were written down; one that nobody was let through for counts as well.
+        worst = max(worst, min(1, chance * (4 - place)))
         print(f"  {said}, p {worst:.4f} after Holm")
 
 

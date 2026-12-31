@@ -274,7 +274,7 @@ def test_the_gate_knows_a_planted_edge_and_an_agent_that_is_its_rule(day, tmp_pa
     the schedule for a rule."""
     from conftest import write
 
-    days = [write(tmp_path / f"day-{seed}.day", seed=seed, markets=2) for seed in range(5)]
+    days = [write(tmp_path / f"day-{seed}.day", seed=seed, markets=2, date=seed) for seed in range(5)]
     task, afters = Paced(), [60_000, 300_000]
     tried = [Kept(Twap(), Wastes(), 0.0), Kept(Wastes(), Wastes(), 0.0)]
     found = gate(task, days, tried, Wastes(), afters)
@@ -292,7 +292,7 @@ def test_the_gate_from_the_command_line_writes_its_word_into_each_file(day, tmp_
 
     (tmp_path / "days").mkdir()
     for seed in range(5):
-        write(tmp_path / "days" / f"2027-01-0{seed + 1}.day", seed=seed, markets=1)
+        write(tmp_path / "days" / f"2027-01-0{seed + 1}.day", seed=seed, markets=1, date=seed)
     names = [str(tmp_path / f"{n}.npz") for n in range(2)]
     for name, seed in zip(names, (3, 4)):
         save(name, small(day, seed))
@@ -303,11 +303,12 @@ def test_the_gate_from_the_command_line_writes_its_word_into_each_file(day, tmp_
     for name, line in zip(names, said):
         back = load(name, Twap())
         assert (round(back.chance, 5), round(back.gain, 4)) == (line["chance"], line["gain"]) and back.kept == line["kept"]
-    # Under another name a day is still the same day.
+    # Under another name, and with another trader's orders in it, a day is
+    # still the same day.
     again = tmp_path / "again"
     again.mkdir()
-    for name in ("one", "two"):
-        write(again / f"{name}.day", seed=1, markets=1)
+    for seed, name in enumerate(("one", "two")):
+        write(again / f"{name}.day", seed=seed, markets=1)
     with pytest.raises(SystemExit):
         run("gate", again, *names)
     assert "given twice" in capsys.readouterr().err
@@ -319,7 +320,7 @@ def test_the_gate_from_the_command_line_writes_its_word_into_each_file(day, tmp_
             run("gate", tmp_path / "days", *names)
     assert "1970-01-01" in capsys.readouterr().err
     # The benchmark's days are used, and so is a gate held on them.
-    write(tmp_path / "days" / "2026-03-15.day", markets=1)
+    write(tmp_path / "days" / "2026-04-10.day", markets=1, date=9)
     with pytest.raises(SystemExit):
         run("gate", tmp_path / "days", *names)
 

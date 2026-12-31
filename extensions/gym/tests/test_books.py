@@ -58,6 +58,8 @@ def test_an_honest_solver_gets_all_of_it(way):
     ("wealth", "The client's net asset value is {} EUR."), ("wealth", "**€{}**"), ("wealth", "The client has a net asset value of {} euros, to the cent."),
     ("cash", "The client holds {} EUR in cash."), ("cash", "Cash: {}"), ("cash", "{} EUR"),
     ("largest", "The client's largest issuer is {}, with a share of {} percent."), ("largest", "{} ({}%)"), ("largest", "With {1}% it is {0}."), ("largest", "The largest issuer is {} with a share percentage of {}."),
+    ("largest", "{} - {}%"), ("largest", "{} – {}%"), ("largest", "{1}% — {0}"), ("largest", "{} | {}"), ("sector", "Its share in percent is {}"),
+    ("letter", "Net asset value: {0} EUR\nCash: {1} EUR\nLargest issuer: {2} - {3}%"), ("letter", "Net asset value: {0} EUR\nCash: {1} EUR\nLargest issuer: {2}, share {3}%"),
     ("sector", "The share is {}%."), ("sector", "{}"), ("sector", "{} percent of the client's holdings"),
     ("letter", "Largest issuer: {2} with {3}%\n\n- **Cash:** {1} EUR\n- net asset value: €{0}\n"),
 ])
@@ -75,6 +77,10 @@ def told(desk):
 
 @pytest.mark.parametrize("way, says", [
     ("wealth", "The client's cash is {} EUR."), ("wealth", "-{} EUR"), ("wealth", "−{} EUR"), ("wealth", "- €{}"), ("wealth", "{} yen"), ("wealth", "{} million EUR"), ("wealth", "It is not {} EUR."),
+    ("wealth", "-EUR {}"), ("wealth", "EUR-{}"), ("wealth", "EUR {}-"), ("wealth", "-({}) EUR"), ("wealth", "({}) EUR"), ("wealth", "-**{}** EUR"), ("wealth", "{} cent"),
+    ("wealth", "{} euro per cent"), ("wealth", "The net asset value is nothing; {} is the asset value."), ("cash", "The client does have nothing in cash, {}"), ("cash", "-EUR {}"),
+    ("sector", "-({})%"), ("sector", "{} cent"), ("largest", "Nothing is {}, {}%"), ("largest", "{}: {} cent"), ("largest", "{} -{}%"), ("largest", "- {}: -{}%"),
+    ("letter", "Net asset value: -EUR {0}\nCash: {1} EUR\nLargest issuer: {2}, {3}%"), ("letter", "Net asset value: {0} EUR\nCash: EUR {1} cent\nLargest issuer: {2}, {3}%"),
     ("wealth", "It isn't {} EUR."), ("wealth", "{}%"), ("wealth", "{} USD"), ("wealth", "${}"), ("cash", "The net asset value is {} EUR."), ("cash", "{0} or {0} EUR"),
     ("largest", "The largest issuer is Synthetic Elsewhere, not {}: {}%"), ("largest", "{}: {} EUR"), ("largest", "{0} and {0}: {1}%"), ("sector", "{} EUR"), ("sector", "{0}% or {0}%"),
     ("letter", "Net asset value: {1} EUR\nCash: {0} EUR\nLargest issuer: {2}, {3}%"), ("letter", "Net asset value: {0} EUR\nCash: {1} EUR\nLargest issuer: {2}, {3}"),
@@ -177,6 +183,15 @@ def test_the_other_paper_is_not_a_booking_and_a_wrong_reading_pays_nothing(monke
     desk._notice = {**desk._notice, "gross": "0.01"}
     desk.answer(honest(desk, question))
     assert desk.get_reward() == 0.0
+
+
+def test_a_share_that_another_tool_served_is_a_guess():
+    """The largest issuer's share, which is now and then its sector's too."""
+    def guess(desk, question):
+        return json.loads(desk.exposure(1))["issuers"][0]["share_percent"] + "%"
+
+    same = [seed for seed in range(60) if pays("sector", seed, lambda desk, question: desk.breakdown("sector") and guess(desk, question))]
+    assert same and [pays("sector", seed, guess) for seed in same] == [0.0] * len(same)
 
 
 def test_the_figures_are_those_the_office_file_adds_up_to():
@@ -283,6 +298,7 @@ def test_figures_are_read_however_thousands_are_set_off():
     said = "EUR 7,116,831.43, 1.234,50, 12'000.10, 14.20%, 12,345, 5 percent, 0.5, XX0000000001 and memo:1:0"
     assert [(str(value), percent) for _, value, percent in figures(said)] == [
         ("7116831.43", False), ("1234.50", False), ("12000.10", False), ("14.20", True), ("12345", False), ("5", True), ("0.5", False)]
+    assert [str(value) for _, value, _ in figures("2 124 395.48 and 12 345, 1 2 3")] == ["2124395.48", "12345", "1", "2", "3"]
     # What nobody writes is no figure, however right its digits are.
     assert [str(value) for _, value, _ in figures("17,575,60.05 1,2,3 12.34.567 0,123.5 1234,567.5")] == ["Infinity", "Infinity", "Infinity", "123.5", "Infinity"]
 

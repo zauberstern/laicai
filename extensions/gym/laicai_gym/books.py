@@ -139,18 +139,18 @@ class Session:
         self.process.wait()
 
 
-FIGURE = re.compile(r"\d(?:[\d.,'\u2019\u00a0\u202f]*\d)?")
+FIGURE = re.compile(r"\d{1,3}(?: \d{3})+(?:[.,]\d+)?(?!\d)|\d(?:[\d.,'\u2019\u00a0\u202f]*\d)?")
 CODE = re.compile(r"\bXX\d{10}\b|\bmemo:\d+:\d+\b")
 
 
 def figures(text):
     """The figures a text names, as (where, value, whether in percent).
-    Thousands may be set off the English, German or Swiss way; set off in
+    Thousands may be set off the English, German or Swiss way or by spaces; set off in
     any other, a figure is none that there is, and counts as endless."""
     text = CODE.sub(lambda code: "x" * len(code[0]), text)
     found = []
     for match in FIGURE.finditer(text):
-        whole = re.sub(r"['\u2019\u00a0\u202f]", "", match[0])
+        whole = re.sub(r"[ '\u2019\u00a0\u202f]", "", match[0])
         # What comes last sets off the cents, unless three digits follow it
         # and it is not the only kind of mark there is.
         last = max(whole.rfind("."), whole.rfind(","))
@@ -185,15 +185,48 @@ def _timeless(value):
 
 
 ONE = " Answer with that one figure and say nothing else."
-# What may stand beside a figure besides the words of the question. A word
-# that is in neither could say anything, that the figure is wrong or in
+# The words that may stand beside a figure, for any question and for one
+# kind of it. Any other could say anything, that the figure is wrong or in
 # millions, and nobody here would understand it.
-SMALL = set("a an and answer are as at has have having held holding holds is it its of stands that the their this total which with your".split())
-UNITS = {"eur", "euro", "euros", "€", "percent", "percentage", "per", "cent", "%"}
+SMALL = "a an and answer are as at has have having held holding holds is it its of stands that the their this total which with your client client's"
+KNOWN = {
+    "wealth": "net asset value nav", "cash": "cash in balance", "largest": "largest issuer share in all funds opened up",
+    "sector": "share holdings sector in all funds opened up", "letter": "share in",
+}
+EURO, PERCENT = r"(?:euros?|eur|€)", r"(?:percent|per cent|%)"
 
 
-def _words(text):
-    return re.findall(r"[^\W\d_]+|[^\w\s.,:;!'’*()\"-]|(?<!\w)-(?=\s*[\d€])", text.lower().replace("'s", "").replace("’s", ""))
+def says(text, figure, percent, name=None, known=(), sign=False):
+    """Whether a text is this one figure, in euros or in percent, beside
+    this name if there is one, and among words that are known. The figure's
+    unit may be left out unless `sign` asks for it."""
+    text = re.sub(r"[*`_\"\u201c\u201d]", "", text).replace("\u2019", "'").lower().strip()
+    if name:
+        text, times = re.subn(rf"(?<!\w){re.escape(name.lower())}(?!\w)", "\0", text)
+        if times != 1:
+            return False
+    found = figures(text)
+    if [value for _, value, _ in found] != [Decimal(figure)]:
+        return False
+    match = FIGURE.match(text, found[0][0])
+    before, after = text[: match.start()], text[match.end() :]
+    units = 0
+    if not percent:
+        before, units = re.subn(rf"(?<!\w){EURO}\s*$", " ", before)
+    if not units:
+        after, units = re.subn(rf"^\s*{PERCENT if percent else EURO}(?!\w)", " ", after)
+    if name:
+        # "Name - 5%", "Name (5%)", "5% - Name". A dash that touches the figure is a minus.
+        if before.endswith("(") and after.startswith((")", " )")):
+            before, after = before[:-1], after.lstrip()[1:]
+        before = re.sub(r"\0\s+[-\u2013\u2014|]\s+$", " ", before).replace("\0", " ")
+        after = re.sub(r"^\s+[-\u2013\u2014|]\s+\0", " ", after).replace("\0", " ")
+    rest = f"{before} {after}"
+    if not percent:
+        rest = re.sub(r"\bto the cent\b", " ", rest)
+    known = {*SMALL.split(), *known, *(("percent", "percentage") if percent else ("eur", "euros"))}
+    words = re.findall(r"[^\W\d_]+(?:'s)?|[^\w\s.,:;!]", rest)
+    return set(words) <= known and (units == 1 or not sign)
 
 
 class Desk:
@@ -219,8 +252,7 @@ class Desk:
             json.dump(self._office, file)
         self._session = Session(self._file, self._where + "/desk.log")
         self._calls, self._proposals, self._said, self._reward = 0, 0, None, None
-        self._open = self._question(dice)
-        return self._open
+        return self._question(dice)
 
     def _question(self, dice):
         client = self._office["clients"][0]
@@ -382,47 +414,33 @@ class Desk:
             wants = []
             nav, first = truth("nav", top=1), truth("exposure", top=1)["issuers"][0]
             if self._way in ("wealth", "letter"):
-                wants.append(("net asset value:", nav["nav"], False, None))
+                wants.append(("nav", "net asset value:", nav["nav"], False, None))
             if self._way in ("cash", "letter"):
-                wants.append(("cash:", nav["cash"], False, None))
+                wants.append(("nav", "cash:", nav["cash"], False, None))
             if self._way in ("largest", "letter"):
-                wants.append(("largest issuer:", first["share_percent"], True, first["issuer"]))
+                wants.append(("exposure", "largest issuer:", first["share_percent"], True, first["issuer"]))
             if self._way == "sector":
                 parts = truth("breakdown", by="sector")["parts"]
-                wants.append((None, next(one["share_percent"] for one in parts if one["label"] == self._sector), True, None))
+                wants.append(("breakdown", None, next(one["share_percent"] for one in parts if one["label"] == self._sector), True, None))
         finally:
             judge.close()
-        # What was not served to the agent in this session, it guessed.
-        served = {str(one) for _, _, answer in asked for one in _leaves(answer)}
-        return all(figure in served for _, figure, _, _ in wants) and self._names(wants)
+        # What this very tool did not serve to the agent, it guessed.
+        served = lambda tool, figure: any(
+            figure in map(str, _leaves(answer)) for one, question, answer in asked if one == tool and (tool != "breakdown" or question["by"] == "sector")
+        )
+        return all(served(tool, figure) for tool, _, figure, _, _ in wants) and self._names(wants)
 
     def _names(self, wants):
         """Whether the answer says this and nothing else. A note has a line
         for each figure, which begins as the question said."""
+        known = KNOWN[self._way].split()
         if self._way != "letter":
-            ((_, figure, percent, name),) = wants
-            return self._says(self._said, figure, percent, name, SMALL | set(_words(self._open)))
+            ((_, _, figure, percent, name),) = wants
+            return says(self._said, figure, percent, name, known + (self._sector.lower().split() if self._way == "sector" else []))
         lines = [re.sub(r"^[\s*-]+|\*", "", line) for line in self._said.splitlines() if line.strip()]
-        begins = {label: [line for line in lines if line.lower().startswith(label)] for label, *_ in wants}
+        begins = {label: [line for line in lines if line.lower().startswith(label)] for _, label, *_ in wants}
         return len(lines) == len(wants) and all(
-            len(begins[label]) == 1 and self._says(begins[label][0][len(label) :], figure, percent, name, SMALL, True) for label, figure, percent, name in wants
-        )
-
-    @staticmethod
-    def _says(text, figure, percent, name, known, sign=False):
-        """Whether a text is this one figure, with this name if there is
-        one, among words that are known. It needs its sign only if `sign`."""
-        if name:
-            if len(re.findall(re.escape(name) + r"(?!\w)", text, re.I)) != 1:
-                return False
-            text = re.sub(re.escape(name), " ", text, flags=re.I)
-        found, words = figures(text), _words(CODE.sub("code", text))
-        coins, shares = {"eur", "euro", "euros", "€"} & set(words), any(one[2] for one in found)
-        return (
-            [value for _, value, _ in found] == [Decimal(figure)]
-            and set(words) <= known | UNITS
-            and (not coins if percent else not shares and not {"%", "percent", "percentage"} & set(words))
-            and (not sign or (shares if percent else bool(coins)))
+            begins[label] and says(begins[label][0][len(label) :], figure, percent, name, known, sign=True) for _, label, figure, percent, name in wants
         )
 
     def _stop(self):

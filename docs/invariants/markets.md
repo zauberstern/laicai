@@ -358,7 +358,9 @@ for that.** A day is one number, everybody who was tried counts, and an
 agent that was not let through, was never tried, or was saved before there
 was such a gate plays as its rule. With four days or fewer nobody passes.
 The gate does not run on the benchmark's own days, which it knows by their
-file's name and by when their markets opened, nor on one day given twice.
+file's name and by when their markets opened, nor on one
+market given twice. It takes for granted that an agent without an edge is as
+likely to gain a sum in a day as to lose it.
 
 <details><summary>8 tests</summary>
 

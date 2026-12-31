@@ -35,7 +35,7 @@ import numpy as np
 import optax
 
 from . import ppo
-from .benchmark import SPLITS, files, play
+from .benchmark import SEEN, SPLITS, files, play
 from .client import Server
 from .envs import Games
 from .gate import LEVEL, chances
@@ -250,15 +250,15 @@ def fit(task, tune_days, rule, shown, gained, seed=0, **settings):
 
 def unused(days):
     """Says no to days the gate must not have: the benchmark's own, by name
-    or by when their markets opened, and one day given twice."""
+    or by when their markets opened, and one market given twice."""
     with Server(list(days)) as server:
-        opened = [{datetime.datetime.fromtimestamp(market["opened"] / 1000, datetime.UTC).date().isoformat() for market in day["markets"]} for day in server.days]
-        digests = [day["digest"] for day in server.days]
-    known = {day for split in SPLITS.values() for day in split}
-    used = sorted(set().union(*opened, {pathlib.Path(day).stem for day in days}) & known)
+        opened = [{market["opened"] for market in day["markets"]} for day in server.days]
+    dates = {datetime.datetime.fromtimestamp(when / 1000, datetime.UTC).date().isoformat() for when in set().union(*opened)}
+    known = {SEEN, *(day for split in SPLITS.values() for day in split)}
+    used = sorted((dates | {pathlib.Path(day).stem for day in days}) & known)
     if used:
         raise ValueError(f"{', '.join(used)}: the benchmark's own days are used; the gate needs others")
-    if len(set(digests)) < len(digests):
+    if len(set().union(*opened)) < sum(map(len, opened)):
         raise ValueError("a day is given twice; to the gate it is one day")
 
 

@@ -306,7 +306,13 @@ fn some(words: &[i64]) -> Result<(Vec<usize>, &[i64]), String> {
     let count = usize::try_from(*count).map_err(|_| wrong)?;
     let (tables, moves) = rest.split_at_checked(count).ok_or(wrong)?;
     let tables: Result<Vec<usize>, _> = tables.iter().map(|t| usize::try_from(*t)).collect();
-    Ok((tables.map_err(|_| wrong)?, moves))
+    let tables = tables.map_err(|_| wrong)?;
+    let mut each = tables.clone();
+    each.sort_unstable();
+    if let Some([table, _]) = each.windows(2).find(|pair| pair[0] == pair[1]) {
+        return Err(format!("table {table} is named twice in one step"));
+    }
+    Ok((tables, moves))
 }
 
 /// A record: a line of heading, and then frames, each a length, the length
@@ -399,7 +405,11 @@ impl Record {
         file.read_to_end(&mut bytes).map_err(failed)?;
         let line = heading.to_string();
         // Nothing yet, or a first line that was cut short.
-        if line.as_bytes().starts_with(&bytes) {
+        let old = as_first(heading).to_string();
+        if [&line, &old]
+            .iter()
+            .any(|l| l.as_bytes().starts_with(&bytes))
+        {
             file.set_len(0).map_err(failed)?;
             file.write_all(format!("{line}\n").as_bytes())
                 .map_err(failed)?;

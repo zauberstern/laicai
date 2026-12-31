@@ -8,7 +8,9 @@ turns the days round every way there is, for all agents alike, and sees how
 often the best of them looks as good as this one did. That counts everybody
 who had a try (Westfall and Young, 1993, "Resampling-based multiple
 testing"), and agents that win and lose on the same days count for less than
-as many that do not.
+as many that do not. What it takes for granted is that a day's gain is
+as likely as the same loss if there is no edge: an agent that wins a little
+nearly always and loses a lot now and then is judged too kindly.
 """
 
 import numpy as np

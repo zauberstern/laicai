@@ -251,3 +251,10 @@ above nothing of it goes to the tuning days. That is sixteen settings in
 three rounds, today's among them, all judged on the same two days, and none in
 which groups help enough to matter. PPO here unlearns a schedule faster than
 it learns to better one. The setting `group` stays, off unless asked for.
+
+**31 December, 07:15 (Berlin). A second fresh reader.** The desk still paid for
+"-EUR 5" where 5 was right, and refused "Name - 5%". Answers are now read by a
+strict grammar, and a figure counts only if the very tool for it served it. The gate
+also refuses 10 April and a market that two of its days share. Holm's
+correction on the judged days is over four, also if the gate lets nobody
+through. Nothing of way 2 had been trained or scored, and no judged day opened.
