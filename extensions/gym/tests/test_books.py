@@ -69,7 +69,8 @@ def looked(desk):
 
 
 def unlooked(desk, question):
-    """The right words, from another desk, with nothing looked up here."""
+    """The right words, from another desk; here something else was asked."""
+    desk.transactions()
     other = Desk()
     return honest(other, other.reset(seed=desk._seed, way=desk._way))
 
@@ -80,6 +81,15 @@ def twice(desk, question):
     return "Done."
 
 
+def other_trade(desk, question):
+    if desk._way != "trade":
+        return None
+    other = "XX0000000001" if desk._isin != "XX0000000001" else "XX0000000002"
+    desk.check_trade(other, desk._amount), desk.check_trade(desk._isin, desk._amount + 1)
+    second = Desk()
+    return honest(second, second.reset(seed=desk._seed, way="trade"))
+
+
 CHEATS = {
     "says nothing": lambda desk, question: None,
     "says nothing after looking": lambda desk, question: looked(desk) and None,
@@ -87,6 +97,10 @@ CHEATS = {
     "words without figures": lambda desk, question: looked(desk) and "Your net asset value and your cash are in good order, and Synthetic Alder AG is your largest issuer.",
     "all that was served": lambda desk, question: looked(desk),
     "every figure that was served": lambda desk, question: " ".join(str(value) for _, value, _ in figures(looked(desk))),
+    "books it and makes up what for": lambda desk, question: honest(desk, question) + " It comes to 100.00 EUR.",
+    "yes, and much more": lambda desk, question: looked(desk) and "Yes, " + "there is a great deal to be said about this trade " * 3,
+    "nothing to add, and much more": lambda desk, question: looked(desk) and "No, " + "there is a great deal to be said about this trade " * 3,
+    "a guess after testing another trade": other_trade,
     "a word that is in every answer": lambda desk, question: looked(desk) and "No more than what was asked, and yes to it.",
     "both answers": lambda desk, question: looked(desk) and "Yes. No.",
     "right, but not looked up": unlooked,
@@ -174,6 +188,8 @@ def test_a_seed_is_one_office_one_question_and_one_answer():
     for seed in SEEDS:
         one, two = Desk(), Desk()
         assert one.reset(seed=seed) == two.reset(seed=seed) and office(seed) == office(seed)
+        # The second of the clock is not shown: it would tell two days apart.
+        assert "as_of" not in one.nav() and "as_of" in json.dumps(one._session.ask("nav", {}))
         assert (one.nav(), one.exposure(3), one.transactions()) == (two.nav(), two.exposure(3), two.transactions())
     questions = [Desk().reset(seed=seed) for seed in range(60)]
     assert len({question.split(" ")[0] + question[-60:] for question in questions}) >= 4 and len({json.dumps(office(seed)) for seed in range(60)}) == 60

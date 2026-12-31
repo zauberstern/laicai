@@ -3,7 +3,7 @@ import itertools
 import numpy as np
 import pytest
 
-from laicai_gym.gate import LEVEL, chances
+from laicai_gym.gate import LEVEL, WAYS, chances
 
 
 def test_one_agents_chance_is_counted_by_hand():
@@ -61,10 +61,18 @@ def test_families_without_an_edge_rarely_get_anybody_through_and_a_planted_edge_
 def test_beyond_what_can_be_tried_ways_are_drawn_and_the_same_ones_again():
     gains = np.random.default_rng(1).normal(0.6, 1, (3, 30))
     said = chances(gains)
-    assert (said == chances(gains)).all() and (said > 0).all() and said.min() < 0.05
+    assert (said == chances(gains)).all() and said.min() < 0.05
+    # Not one of the ways drawn may be as good, but the days as they were are.
+    assert chances(np.full(40, 1.0))[0] == 1 / WAYS
 
 
 def test_what_is_no_number_is_refused():
     for bad in ([1.0], [[1.0, float("nan")]], [[1.0], [2.0]], [[[1.0, 2.0]]]):
         with pytest.raises(ValueError):
             chances(bad)
+
+
+def test_an_agent_whose_days_swing_widely_does_not_hide_a_steady_one():
+    dice = np.random.default_rng(5)
+    steady, loud = 1 + dice.normal(0, 0.5, 12), dice.normal(0, 50, 12)
+    assert chances(np.stack([steady, loud]))[0] < 0.01

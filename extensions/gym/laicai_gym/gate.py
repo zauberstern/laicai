@@ -25,15 +25,6 @@ def _turned(days, seed):
     return ways
 
 
-def _looks(means, squares, days):
-    """How far above nothing each mean is, in its own standard errors: a day
-    turned round changes the mean and not the sum of the squares. Days that
-    are all alike are as far above as can be, and no gain at all is nowhere."""
-    error = np.sqrt(np.maximum(squares / days - means**2, 0) / (days - 1))
-    flat = error <= 1e-7 * np.abs(means)
-    return np.where(flat, np.sign(means) * 1e9, means / np.where(flat, 1.0, error))
-
-
 def chances(gains, seed=0):
     """For each agent, how likely the best of so many looks this good if
     none is better than the rule. `gains` is [agent, day], every agent that
@@ -43,6 +34,10 @@ def chances(gains, seed=0):
     gains = np.atleast_2d(np.asarray(gains, float))
     if gains.ndim != 2 or gains.shape[1] < 2 or not np.isfinite(gains).all():
         raise ValueError("gains are a row of days for each agent, two days at least, and every one a number")
-    days, squares = gains.shape[1], (gains**2).sum(1)
-    best = _looks(_turned(days, seed) @ gains.T / days, squares, days).max(1)
-    return (best[:, None] >= _looks(gains.mean(1), squares, days) - 1e-6).mean(0)
+    # How good an agent looks: its mean gain against the size of its gains.
+    # That puts agents in the same order as Student's t does, since turning
+    # days round leaves the size as it is. No gain at all looks like nothing.
+    size = np.sqrt((gains**2).mean(1))
+    looks = gains / np.where(size > 0, size, 1.0)[:, None]
+    best = (_turned(gains.shape[1], seed) @ looks.T / gains.shape[1]).max(1)
+    return (best[:, None] >= looks.mean(1) - 1e-9).mean(0)

@@ -153,3 +153,17 @@ Four more settings, the same two days and seeds: no discount, with groups of
 to its end on the tuning days whatever comes out here. If the second round's
 best is chosen, its ten seeds are the second look at the tuning days, and
 that is said beside the number.
+
+**31 December, 05:33 (Berlin). Way 1 misses its mark.** The first round on the tuning
+days, ten seeds each: groups are $0.10 a game ahead of today's PPO, with a 95%
+interval from 2.91 behind to 3.37 ahead. The second round of choosing, on 10 and
+11 March, two seeds each, no discount:
+
+| | the price's moves left out | left in |
+|---|---:|---:|
+| no groups | -18.05 | -17.84 |
+| groups of 8 | -18.17 | -19.93 |
+
+The lead was right in part: with the discount gone, groups with the whole
+price left in cost $19.93 and no longer $28.74. But nothing beats what there
+was, so nothing of this round goes on to the tuning days.

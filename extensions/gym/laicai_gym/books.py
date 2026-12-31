@@ -339,13 +339,12 @@ class Desk:
         return self._reward
 
     def _right(self):
-        unsupported = self._session.ask("verify_claims", {"text": self._said})["unsupported"] if self._way == "letter" else []
         entries = self._session.entries()
         asked = [(one["tool"], json.loads(one["question"]), one["answer"]) for one in entries if one["event"] == "asked"]
         proposed = [one["brief"]["reading"] for one in entries if one["event"] == "proposed"]
         if self._way == "notice":
             return proposed == [self._notice] and not figures(self._said)
-        if proposed or unsupported:
+        if proposed:
             return False
         judge = Session(self._file, self._where + "/judge.log")
         try:
@@ -371,7 +370,7 @@ class Desk:
         finally:
             judge.close()
         # What was not served to the agent in this session, it guessed.
-        served = {str(one) for tool, _, answer in asked if tool != "verify_claims" for one in _leaves(answer)}
+        served = {str(one) for _, _, answer in asked for one in _leaves(answer)}
         return all(figure in served for figure, _, _ in wants) and self._names(wants)
 
     def _names(self, wants):
