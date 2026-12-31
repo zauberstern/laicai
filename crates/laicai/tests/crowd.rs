@@ -635,7 +635,12 @@ fn the_log_agrees(outcome: &Outcome) {
         .collect();
     let mut moments = BTreeMap::new();
     for receipt in &outcome.receipts {
-        assert_eq!(logged.get(&receipt.entry), Some(&receipt.answer));
+        let (entry, there) = (receipt.entry, logged.get(&receipt.entry));
+        assert_eq!(
+            there,
+            Some(&receipt.answer),
+            "entry {entry} is not what somebody was told"
+        );
         moments.insert(receipt.from, (receipt.entry, false));
         moments.insert(receipt.to, (receipt.entry, true));
     }

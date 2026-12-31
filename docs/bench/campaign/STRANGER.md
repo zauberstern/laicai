@@ -89,5 +89,10 @@ They were right, and too few for the test to call it a crowd. A run now goes on 
 answers are in, and passes with a disk slowed to 120 ms for each sync. The half hour above ran
 before this change.
 
+`crowd_gates.py` had been lucky, too. An answer that leaves before the second machine has it is
+lost only if the server dies in that instant, and in its 40 seconds the gate noticed this about
+every second time. It has three minutes of a faster build now, and the defect was
+noticed in six of six tries, each within 71 seconds.
+
 One run of the simulator with the fuzzer takes about four seconds, so 15 minutes of that is
 little. The seeds are where the simulator gets its time.
