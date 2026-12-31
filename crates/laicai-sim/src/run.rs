@@ -95,6 +95,8 @@ struct Sim {
     past: MemFiles,
     /// It as it was at some earlier time.
     older: MemFiles,
+    /// Whether history last moved while its flush was on its way.
+    meanwhile: bool,
     /// The disk before the last flush and after it.
     flushed: Flushed,
     pending: Flushed,
@@ -154,6 +156,7 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
         plain,
         past: history.files(),
         older: MemFiles::default(),
+        meanwhile: false,
         history,
         flushed: opened.clone(),
         pending: opened,

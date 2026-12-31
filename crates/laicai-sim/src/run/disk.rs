@@ -67,6 +67,10 @@ impl Sim {
             // The journal is written first, the log only once it is safe,
             // and the history moves when both are.
             history = self.past.clone();
+            if self.meanwhile && self.rng.chance(50) {
+                // It had moved a little before the other two were written.
+                history = self.history.photo().after_crash(self.rng.chance(50));
+            }
             match self.rng.below(5) {
                 0 => {
                     if self.rng.chance(50) {
@@ -186,7 +190,15 @@ impl Sim {
         self.past = self.history.files();
         self.history.rewind();
         let before = self.gateway.books().published();
-        if let Err(e) = self.gateway.settle(self.journal.mark()) {
+        // A server goes on while the flush is on its way, unless history has
+        // to know that it has arrived.
+        self.meanwhile = !self.gateway.must_settle() && self.rng.chance(50);
+        let settled = if self.meanwhile {
+            self.gateway.settle_meanwhile()
+        } else {
+            self.gateway.settle(self.journal.mark())
+        };
+        if let Err(e) = settled {
             self.violation(format!("history failed on a good disk: {e}"));
         }
         if self.gateway.books().published() != before {
