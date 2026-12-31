@@ -1,50 +1,56 @@
-# Beside what else there is
+# How laicai compares
 
-Two kinds of open program come near laicai. Ledgers keep books, and most of
-them leave the agent to whoever builds on them. Gates for agents check each
-call, and as a rule keep no books. laicai is both in one record: the proposal, the
-money held for it, the approval, the booking and the receipt are entries that
-have to agree.
+Imagine hiring a very fast, very polite assistant who believes everything they
+read. You would want two things before letting them near the company's money: a
+set of books nobody can fudge, and a colleague who signs off every payment.
 
-Here is one table, from each project's own pages as we could read them in
-December 2026, some of them in copies a few weeks older. A dash means that we found nothing about it there, which is
-not proof that it is missing. If a cell is wrong or out of date,
-[tell us](https://github.com/zauberstern/laicai/issues) and it gets corrected.
+Most open source projects give you one or the other. A **ledger** keeps the
+books, and usually leaves the assistant to you. An **agent gateway** watches
+what the assistant does, and usually has no books. laicai is both at once, so
+what the agent suggested, who approved it and where the money went are all one
+story.
+
+## Side by side
+
+We read each project's own pages in December 2026, a few of them in slightly
+older copies. A dash means we found nothing about it there. It may still exist,
+so if we got you wrong, [tell us](https://github.com/zauberstern/laicai/issues)
+and we will fix it.
 
 | | laicai | [TigerBeetle](https://docs.tigerbeetle.com/about/architecture) | [Formance](https://docs-git-main-formance.vercel.app/v3.2/mcp) | [LedgerForge](https://github.com/devaccuracy/ledgerforge) | [OpenLedger](https://open-ledger.ai/) | [GateZero](https://github.com/gatezero-hq/gatezero) |
 |---|---|---|---|---|---|---|
-| **Keeps books** | double entry | double entry | a ledger on PostgreSQL | double entry on PostgreSQL | double entry on SQLite | no, budgets only |
-| **Holds money before it moves** | yes | yes | – | yes | – | budgets |
-| **An agent's way in** | MCP; an agent can propose and never post | – | MCP; its ledger tools only read | MCP; reads, and writes if switched on | MCP; an agent can write | MCP, in front of other servers |
-| **A person approves** | every booking, and never the proposer | – | – | approvals for agents | in the managed version | yes; approvers are not told apart |
-| **Text written by strangers** | the model gets a handle and never the text | – | – | – | – | tools that send are blocked once it was read |
-| **Proof of what the agent was told** | a signed receipt with every answer, in a Merkle log | – | – | a verifiable audit chain | an audit row beside every write | signed receipts, a chained log |
-| **Figures in the agent's letter are checked** | yes | – | – | – | – | – |
-| **Another machine takes over by itself** | no, a person starts it | yes | – | – | no, one machine | – |
-| **Tested by outsiders** | no | [Jepsen](https://jepsen.io/analyses/tigerbeetle-0.16.11) | – | – | – | – |
+| **Does it keep the books?** | yes | yes | yes | yes | yes | no, only budgets |
+| **Can it set money aside until a payment is approved?** | yes | yes | – | yes | – | budgets only |
+| **What can an AI agent do?** | look and suggest, never pay | – | look | look, and write if you allow it | look and write | use other tools, under watch |
+| **Does a person have to approve?** | yes, always, and never whoever suggested it | – | – | it has approvals for agents | in the managed version | for sensitive actions; it can't tell approvers apart |
+| **What if a payment's text tries to trick the agent?** | the agent never sees the text | – | – | – | – | once the agent has read it, tools that send things are blocked |
+| **Can you prove later what the agent was told?** | yes, every answer has a signed receipt | – | – | it has an audit trail you can verify | it logs every change | yes, signed receipts |
+| **Does it check the numbers in the agent's emails?** | yes | – | – | – | – | – |
+| **If the server dies, does another take over by itself?** | no, a person starts it | yes | – | – | no, it runs on one machine | – |
+| **Have outsiders tested it?** | not yet | yes, [Jepsen](https://jepsen.io/analyses/tigerbeetle-0.16.11) | – | – | – | – |
 
-## When to take something else
+## Pick something else if…
 
-- **The ledger must survive losing a machine with nobody awake.** Take
-  TigerBeetle. It is replicated and Jepsen has tested it. laicai posts real
-  payments [4.6 times as fast](benchmarks/ledger.md), against TigerBeetle as a
-  single copy, which is not what it was made for.
-- **You already have books, and want to see them through an agent.** If they
-  are Formance's, its own MCP server reads them.
-- **Your agents hold tools that have nothing to do with money.** A general
-  gate fits better. laicai's [proxy](RUNNING.md#other-vendors-servers) shows a
-  vendor's tools only while they are the ones a person approved, and that is
-  most of what it does for them.
-- **You need a screen for the people who approve.** laicai has an endpoint and
-  [no screen yet](https://github.com/zauberstern/laicai/issues/42).
+- **…the server may die at 3 a.m. and nobody should have to get up.** That is
+  TigerBeetle's home turf: several machines, one takes over, and the
+  well-known testers at Jepsen have tried hard to break it. laicai recorded
+  real payments [4.6 times as fast](benchmarks/ledger.md), but against a single
+  TigerBeetle, and TigerBeetle is built to run as a team.
+- **…your books already live in Formance** and you only want to ask questions
+  about them. It has its own connection for agents.
+- **…your agents never touch money.** A general gateway will fit better.
+- **…the people who approve need a nice screen today.** laicai
+  [doesn't have one yet](https://github.com/zauberstern/laicai/issues/42). It
+  would make a lovely contribution.
 
-## When to take laicai
+## Pick laicai if…
 
-When an agent is to work on books that hold other people's money, and somebody
-will ask later what it was told, what it proposed and who said yes. And when
-the same books also have to look through funds, match orders, cancel debts or
-settle a payment day: those parts are [raced one by
-one](BENCHMARKS.md) against the best open engine we found for each, with the
-rounds laicai lost.
+…an AI agent is going to work with other people's money, and one day somebody
+will ask: what was it told, what did it want to do, and who said yes?
 
-[An afternoon of evaluation](EVALUATING.md) shows all of it on your own machine.
+The same books can also run a market, cancel debts that go round
+in circles, and see what a client owns through layers of funds. We [raced each
+of those](BENCHMARKS.md) against the best open source rival we could find, and
+kept the races we lost on the page.
+
+Curious? [Give it an afternoon](EVALUATING.md).

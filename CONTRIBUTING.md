@@ -50,19 +50,21 @@ them. `make quick` tells you most of what they will say.
 
 ## Races laicai loses
 
-Each has its script, its data and the figure to beat. Win one and the
-benchmarks page changes with your name in the changelog.
+There are five races we still have not won. Everything you need to change that is
+here: the script, the data and the time to beat. Win one, and the benchmarks
+page changes, with your name in the changelog.
 
-| The race | How far behind | Where to look |
+| The race | The score today | Where to dig |
 |---|---|---|
-| Settling Kalshi's order books and Hyperliquid's perpetuals, beside `exchange-core` 0.6.0's new pipeline | it is 1.6 times as fast | [`scripts/race-market`](scripts/race-market), [why a few instruments are hard](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced) |
-| A payment house of ten accounts, beside unjam and tidelock | unjam is 2.3 times as fast, and laicai lost on all twenty days | [`scripts/race-paying`](scripts/race-paying), [the race](docs/benchmarks/clearing.md#the-payment-day-raced) |
-| A few thousand balances after a crash, beside SQLite | 0.28 s, where SQLite takes 8 ms | [`scripts/race`](scripts/race), [the ledger's page](docs/benchmarks/ledger.md) |
-| Every fund at once on a single core, beside SciPy | 6% | [`crates/laicai-lens`](crates/laicai-lens), [the race](docs/benchmarks/funds.md#funds-that-hold-each-other) |
-| A trained agent, beside a plain schedule | $0.78 a game, and too close to call | [`extensions/gym`](extensions/gym), [what was tried](docs/benchmarks/gym.md) |
+| **Busy markets.** Match and settle a day where a few instruments get nearly all the trades (Kalshi, Hyperliquid's perpetuals). | `exchange-core`, with its new experimental engine, is 1.6 times as fast. | [`scripts/race-market`](scripts/race-market), and [why this one is hard](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced) |
+| **Small groups.** Settle payments that wait for each other among only ten accounts. | The fastest rival, mostly unjam, is about 2.3 times as fast. We lost on all twenty days. | [`scripts/race-paying`](scripts/race-paying), and [the full results](docs/benchmarks/clearing.md#the-payment-day-raced) |
+| **Back from a crash.** Look up a few thousand balances right after a restart. | SQLite takes 8 milliseconds. We take 280. | [`scripts/race`](scripts/race), and [the full results](docs/benchmarks/ledger.md) |
+| **One core only.** Work out what every fund really owns, on a single processor core. | SciPy is 6% faster. | [`crates/laicai-lens`](crates/laicai-lens), and [the full results](docs/benchmarks/funds.md#funds-that-hold-each-other) |
+| **Beat the boring plan.** Train an agent that trades better than simply buying a little every few seconds. | The boring plan is 78 cents a game ahead, which is too close to call. Ours should win. | [`extensions/gym`](extensions/gym), and [what we tried](docs/benchmarks/gym.md) |
 
-A gain counts when the answers stay the same and
-[the judge](.claude/skills/making-it-faster/SKILL.md) says that it holds.
+Two rules: the answers have to stay the same, and [our automatic
+judge](.claude/skills/making-it-faster/SKILL.md) has to agree that it really got
+faster.
 
 ## Before you write code
 

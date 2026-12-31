@@ -1,33 +1,76 @@
-# An afternoon with laicai
+# Give laicai an afternoon
 
-For the team that has to say yes or no. Every answer below comes with a
-command that shows it, on fictional data, with nothing leaving your machine
-after the download.
+Somebody at work has to decide whether laicai is any good. If that is you, this
+page is your shortcut. It has the questions your colleagues will ask, and a
+command that answers each one in front of them.
+
+The people and the money in the examples are made up. Once you have downloaded
+laicai, everything here runs on your own machine.
 
 ```sh
-git clone https://github.com/zauberstern/laicai && cd laicai      # for its examples
+git clone https://github.com/zauberstern/laicai && cd laicai      # brings the examples
 curl -fsSL https://raw.githubusercontent.com/zauberstern/laicai/main/scripts/install.sh | sh
 ```
 
-## The first five minutes
+## Five minutes: the hard questions first
 
-| They will ask | The answer | See it |
-|---|---|---|
-| What happens when a payment's text tells the agent to pay? | The agent never reads it. Three small models that did tried to pay in 71 of 120 tries; behind laicai it was 0 ([the paper](../paper/laicai.pdf)). | `laicai demo` |
-| What else have you tried against it? | Twenty-four attacks, each with what stopped it. | `laicai attacks` |
-| What if the disk fails in the middle? | A crash loses at most what nobody was told. 5,000 simulated runs with 85,964 disk faults broke none of the fifty promises they check (the code of 0.2.0). | `laicai sim --seeds 20` |
-| Who may do what? | A written policy, which you can replace. No policy can let an agent post. | `laicai policy` |
-| Can our auditor check a figure without you? | Yes, from what the banks signed. | `laicai recheck examples/recheck/pack.json --trust examples/recheck/trust.json` |
+**"What if a scammer hides an instruction in a payment?"**
+The agent never sees it. We let three small AI models read such messages, and
+they tried to pay the scammer 71 times out of 120. Behind laicai: 0
+([the whole experiment](../paper/laicai.pdf)). Watch one attempt fail:
 
-## The next half hour: a server, and the evidence it leaves
+```sh
+laicai demo
+```
+
+**"Fine, but what about other tricks?"**
+We have twenty-four, from forged passes to rewritten history. This tries them
+all and says what stopped each:
+
+```sh
+laicai attacks
+```
+
+**"What if the power goes out halfway through?"**
+When you ask laicai to keep its files, anything it has confirmed is already
+safe on the disk. We ran 5,000 make-believe offices with 85,964 disk failures
+between them, on version 0.2.0, and not one of the fifty rules we were
+watching broke. Run twenty of your own. It takes about a minute:
+
+```sh
+laicai sim --seeds 20
+```
+
+**"Who is allowed to do what?"**
+It is written down in one file, and you can change it. One thing no file can
+change: an agent never moves money by itself.
+
+```sh
+laicai policy
+```
+
+**"Can our auditor check the numbers without trusting you?"**
+Yes. If the banks sign their statements, a separate checker adds everything up
+again from those:
+
+```sh
+laicai recheck examples/recheck/pack.json --trust examples/recheck/trust.json
+```
+
+## Half an hour: play the detective
+
+Start a server. It keeps two files: a diary of everything it told anyone, and
+the books themselves.
 
 ```sh
 laicai serve --listen 127.0.0.1:7878 --demo-keys \
     --office examples/office.json --archive answers.log --journal books.journal
 ```
 
-It prints the notary's public key. In a second window, ask it something the way
-an agent would:
+It prints a long code after the word `notary`. That is its public key, the one
+thing you need to check its signature. Keep it.
+
+In a second window, play the agent and ask what the client is worth:
 
 ```sh
 TOKEN=$(laicai token --cell 1 --demo-keys)
@@ -36,7 +79,8 @@ curl -s -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
     "params":{"name":"nav","arguments":{}}}'
 ```
 
-Stop the server and hold the two files it wrote against each other:
+Now stop the server and play the auditor. Is the diary genuine, what does it
+say, and do the books agree with it?
 
 ```sh
 laicai verify-log answers.log --notary <public key>
@@ -44,44 +88,44 @@ laicai read-log answers.log --notary <public key>
 laicai check-journal books.journal --archive answers.log --notary <public key>
 ```
 
-Then change one byte of `answers.log` and ask `verify-log` again. It names the
-first signature that no longer fits.
+Then play the villain. Change a single character in the middle of
+`answers.log` and run the first command again. You will be caught, and told
+where.
 
 ## The rest of the afternoon: your own work
 
-Pick the row that is yours. The last column is how laicai did beside the best
-open engine we found, or alone where there was none.
-
-| Your work | Try | Measured |
+| If your day is about… | Try | What we measured |
 |---|---|---|
-| Clients with several banks and funds inside funds | [An office file of your own](running/office.md#your-own-office) | 4,000 clients with 546,744 holdings open in [5.3 s](benchmarks/server.md#five-costs-that-grew-with-the-office); a client's ten largest companies in 0.49 ms, [4.9 times as fast as SQLite](benchmarks/funds.md) |
-| A ledger or a payment product | [`laicai-book`](../crates/laicai-book) | 1,333,327 real payments a second, each batch on the disk, [4.6 times TigerBeetle](benchmarks/ledger.md) as a single copy |
-| Payments that wait for each other | [`laicai pay`](running/clearing.md#a-payment-day) with `examples/house.json` | a day among 400 accounts settled whole with [73% of the money](benchmarks/clearing.md#a-payment-day); the average dollar waited two hours |
-| Debts between companies | [`laicai net`](running/clearing.md#debts-that-run-in-loops) with `examples/circle.json` | loops cancel [62% of a day](benchmarks/clearing.md) where pairs cancel 28% |
-| A venue | [`laicai market`](running/markets.md) with `examples/venue.json` | the order book ahead of seven others on [75 of 75 sessions](benchmarks/market.md) |
-| Statements and bills | [`laicai pair`, `laicai fund`](running/payments.md) | of the pairs it called sure, [99.8% or more were](benchmarks/payments.md#pairing-a-statement-with-a-book), in invented months |
-| Where money came from | [`laicai trace`](running/payments.md#following-money) with `examples/payments.csv` | a day's 463,957 payments in [a third of a second](benchmarks/payments.md#following-money) |
+| clients with money in many places | [describe your own office](running/office.md#your-own-office) | An office of 4,000 clients opens in [5.3 seconds](benchmarks/server.md#five-costs-that-grew-with-the-office). Seeing the ten companies a client owns most of, through all their funds, takes half a thousandth of a second, [4.9 times as fast as SQLite](benchmarks/funds.md). |
+| moving payments | [the ledger](../crates/laicai-book), for Rust programs | 1.3 million real payments a second, saved to disk as they go. That is [4.6 times TigerBeetle](benchmarks/ledger.md) running on its own. |
+| payments stuck waiting for each other | [`laicai pay`](running/clearing.md#a-payment-day) | 400 accounts got through a whole day with [73% of the cash](benchmarks/clearing.md#a-payment-day). The catch: the average dollar waited two hours. |
+| companies that owe each other | [`laicai net`](running/clearing.md#debts-that-run-in-loops) | A owes B, B owes C, C owes A. Cancelling such circles wiped out [62% of a day's debts](benchmarks/clearing.md). Cancelling only between pairs managed 28%. |
+| running a market | [`laicai market`](running/markets.md) | Eight programs matched buyers with sellers on 75 real trading sessions. laicai was [the fastest in all 75](benchmarks/market.md). |
+| ticking off bank statements | [`laicai pair`](running/payments.md#a-statement-against-a-book-of-your-own) | When it says it is sure, it was right [at least 99.8% of the time](benchmarks/payments.md#pairing-a-statement-with-a-book), on months we made up. |
+| finding out where money came from | [`laicai trace`](running/payments.md#following-money) | It follows money through 463,957 payments in [a third of a second](benchmarks/payments.md#following-money). |
 
 ## Before you say yes
 
-- **Nobody outside the project has audited it,** and it has not yet run on a
-  real client's books. [Where we would attack it first](AUDIT.md).
-- **One process writes the books.** Copies on other machines can be made to
-  agree before anyone is answered, but [a person starts the next
-  one](running/keeping.md#machines-that-must-agree).
-- **A known bug.** With `--history`, a bank's movement booked long ago can be
-  proposed a second time, and the reviewer is not warned
-  ([#56](https://github.com/zauberstern/laicai/pull/56)).
-- **It is early.** Before 1.0 commands and formats may change. Journals and
-  archives of an older version [stay
-  readable](RELEASING.md#what-a-version-promises).
-- **What stays yours:** TLS, the keys, prices, fetching files from your banks,
-  and a screen for reviewers. The [threat model](THREAT_MODEL.md) has the whole
-  list.
-- **What it costs:** nothing. Apache 2.0, commercial use included.
-- **Whether something else fits better:** [laicai beside other
-  projects](COMPARED.md).
+We would rather you heard these from us.
 
-Begin with a copy of your books and not the books. If you do, we would like to
-hear how it went, and to help:
-[Discussions](https://github.com/zauberstern/laicai/discussions).
+- **Nobody outside the project has audited it yet,** and nobody has run it on a
+  real client's books. Here is [where we would attack it
+  first](AUDIT.md).
+- **One machine is in charge of the books.** Others can keep live copies, but if
+  the first one dies, [a person has to start the next](running/keeping.md#machines-that-must-agree).
+- **There is a bug we know about.** If you use the `--history` option, an old
+  bank payment can be suggested a second time without a warning. [The
+  fix](https://github.com/zauberstern/laicai/pull/56) is waiting to go in.
+- **It is young.** Commands may still change before version 1.0. Your files
+  [will stay readable](RELEASING.md#what-a-version-promises).
+- **Some things stay your job:** encrypting the connection, looking after the
+  keys, supplying prices, and fetching files from your bank. The [threat
+  model](THREAT_MODEL.md) has the full list.
+- **Something else may suit you better.** We wrote down [when to pick
+  it](COMPARED.md).
+
+And the price? Nothing. It is open source, for business use too.
+
+Start with a copy of your books, never the originals. Then [tell us how it
+went](https://github.com/zauberstern/laicai/discussions). We would love to help
+the first office that tries.

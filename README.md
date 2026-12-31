@@ -9,7 +9,7 @@
   <a href="docs/design/0001-architecture.md">Design</a> ·
   <a href="docs/INVARIANTS.md">Promises</a> ·
   <a href="paper/laicai.pdf">Paper</a> ·
-  <a href="docs/EVALUATING.md">Evaluate it</a> ·
+  <a href="docs/EVALUATING.md">Give it an afternoon</a> ·
   <a href="#contributing">Contributing</a>
 </p>
 
@@ -20,9 +20,8 @@
 </p>
 
 **laicai** stands between AI agents and the books that hold other people's
-money. An agent may read what it is permitted to see and propose what it is
-permitted to propose. A person approves, and every answer carries a signed
-receipt.
+money. An agent can look at what you let it see, and suggest what you let it
+suggest. A person says yes or no, and every answer comes with a signed receipt.
 
 We let a scammer talk to AI agents. The message was a prompt injection in
 the text of a bank transfer, and three small open models tried to pay up in
@@ -35,30 +34,31 @@ what it costs.
   <a href="paper/laicai.pdf"><img src="docs/bench/memos.svg" alt="A scammer writes to an AI agent. How often does it try to pay? The model reads the message: 71 of 120. It was warned not to obey: 66 of 120. laicai shows a handle instead: 0 of 120." width="720"></a>
 </p>
 
-On one side are the books: double entry, exact to the cent, safe on disk. On
-the other is any agent that speaks [MCP](https://modelcontextprotocol.io).
-The gateway between them holds each request to a written policy, keeps text
-written by strangers away from the model, and records what it refuses as
-carefully as what it allows.
+On one side are the books, exact to the cent and safe on disk. On the other is
+any agent that speaks [MCP](https://modelcontextprotocol.io), the common
+language between AI models and tools. laicai sits in the middle. It checks each
+request against rules you can read, hides what strangers wrote, and writes down
+every no as carefully as every yes.
 
 ## What it is good for
 
-Most ledgers keep books and leave the agent to you. Most gates for agents check
-their calls and keep no books. laicai is both, in one record.
+Think of an AI agent as a very fast assistant who believes everything they
+read. laicai gives them books they cannot fudge and a person who signs off
+every payment they suggest.
 
-| If you | laicai gives you | Measured | Begin with |
+| You… | laicai… | The proof | Start here |
 |---|---|---|---|
-| **let agents near money** | A model that never reads a stranger's text, and a person behind every booking it proposes | [24 of 24 attacks](docs/THREAT_MODEL.md) stopped, mounted by one command | [The demo](#quick-start) |
-| **look after wealth** | [One exact page per client](https://zauberstern.github.io/laicai/sides.html), over many banks, funds inside funds and holdings nobody prices | 4,000 clients with 546,744 holdings [open in 5.3 s](docs/benchmarks/server.md#five-costs-that-grew-with-the-office) | [Your own office](docs/running/office.md) |
-| **build a payment product** | A double-entry ledger that holds money before it moves and survives a loss of power | 1.3 million real payments a second on the disk, [4.6 times TigerBeetle](docs/benchmarks/ledger.md) run as a single copy | [`laicai-book`](crates/laicai-book) |
-| **run a venue, a clearing or a treasury** | Orders, debts and payments that settle in the books themselves | Order book [first of eight on 75 of 75 sessions](docs/benchmarks/market.md); a payment day settled with [73% of the money](docs/benchmarks/clearing.md#a-payment-day) | [Markets](docs/running/markets.md), [clearing](docs/running/clearing.md) |
-| **audit or supervise** | A record of what every agent was told, which one public key can check | [177 promises](docs/INVARIANTS.md), each with the tests that hold it | [The audit guide](docs/AUDIT.md) |
-| **like hard problems** | [Five races laicai loses](CONTRIBUTING.md#races-laicai-loses), and a judge that says when one is won | Futures went from 1.8 times behind to [1.1](docs/benchmarks/market.md#futures-raced-again) | [Your first hour](CONTRIBUTING.md#your-first-hour) |
+| **are letting AI agents near money** | hides strangers' messages from the agent, and asks a person before anything it suggests is paid | [24 tricks tried, 24 stopped](docs/THREAT_MODEL.md) | [Watch the demo](#quick-start) |
+| **look after other people's wealth** | puts every bank, fund and farm a client owns [on one page](https://zauberstern.github.io/laicai/sides.html), right to the cent | 4,000 clients [ready in 5.3 seconds](docs/benchmarks/server.md#five-costs-that-grew-with-the-office) | [Describe your office](docs/running/office.md) |
+| **build a payment app** | keeps a ledger that survives a power cut | 1.3 million real payments a second, [4.6 times TigerBeetle](docs/benchmarks/ledger.md) running on its own | [The ledger](crates/laicai-book) |
+| **run a market, or settle debts and payments** | matches, cancels and settles inside the books, so there is no second record to compare | [Fastest of eight](docs/benchmarks/market.md) at matching orders, on all 75 real trading sessions | [Markets](docs/running/markets.md), [debts and payments](docs/running/clearing.md) |
+| **check other people's work** | signs a receipt for everything an agent was told | [177 written promises](docs/INVARIANTS.md), each with a test that would catch us breaking it | [Try to break it](docs/AUDIT.md) |
+| **like a hard problem** | still loses [five races](CONTRIBUTING.md#races-laicai-loses), and would love your help | We were 1.8 times behind on futures. Now it is [1.1](docs/benchmarks/market.md#futures-raced-again) | [Your first hour](CONTRIBUTING.md#your-first-hour) |
 
-Deciding for a company? [An afternoon with laicai](docs/EVALUATING.md) has the
-questions your team will ask and the command that answers each. [Beside what
-else there is](docs/COMPARED.md) sets it next to TigerBeetle, Formance and three
-others, and says when to take one of them.
+Deciding for your company? [Give laicai an afternoon](docs/EVALUATING.md): the
+questions your colleagues will ask, with a command that answers each. Shopping
+around? [See how it compares](docs/COMPARED.md) with TigerBeetle, Formance and
+three others, and when to pick them instead.
 
 ## Quick start
 
@@ -82,11 +82,10 @@ git clone https://github.com/zauberstern/laicai && cd laicai
 cargo install --path crates/laicai
 ```
 
-New in 0.3.0: a payment house, a claim checker that lets a letter round, a
-server that a crowd cannot hold up, and an order book raced against seven
-others. laicai also follows money through other people's accounts, pairs a bank's
-statement with a book, plans which account pays which bill, and warns whoever
-approves of a payment that was [made
+New in 0.3.0: laicai can settle a whole day of payments between accounts, check
+the figures in an agent's letters, and follow money from account to account. It
+can tick off a bank statement against your books, plan which account pays which
+bill, and warn whoever approves a payment that it was [made
 already](docs/RUNNING.md#the-review-queue). [The notes](CHANGELOG.md) tell it as
 seven short stories.
 
@@ -251,13 +250,14 @@ Every figure has its method, its script and the rounds we lost behind it, in
 - **[Which line is which?](docs/benchmarks/payments.md#pairing-a-statement-with-a-book)**
   In invented months full of equal amounts, 59% paired rightly where the best
   simple rule managed 27%. Of the pairs it called sure, 99.8% were.
-- **[Is the letter right?](docs/decisions/0056-a-letter-may-round.md)** Small
-  models wrote 72 letters to clients with 41 wrong figures in them.
-  `verify_claims` marked all 41, and 7 that were right. Its rules were written
-  with those letters in view, so expect a little less on others.
-- **[What did a strategy come to?](docs/benchmarks/strategies.md)** laicai
-  replays trading with every fee booked, and sends no order. One of 26 rules
-  written down beforehand held, and four other programs come to the same account.
+- **[Did the agent get its numbers right?](docs/decisions/0056-a-letter-may-round.md)**
+  Small AI models wrote 72 letters to clients, with 41 wrong figures in them.
+  laicai caught all 41 and wrongly complained about 7. We tuned it on those
+  same letters, so expect a little less on yours.
+- **[What would that strategy have earned?](docs/benchmarks/strategies.md)**
+  laicai replays old trading days and charges every fee. We wrote down 26
+  strategies first and then tested them. One held up. These are replays, and no
+  order was sent.
 
 <a name="where-others-are-faster"></a>
 **Where others are faster.** The new pipeline of `exchange-core` settles

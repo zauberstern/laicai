@@ -6,15 +6,13 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
-- **Where to begin, for each reader.** The README and the site say early what
-  laicai does for whom, with the figure behind it.
-  [An afternoon with laicai](docs/EVALUATING.md) answers what a company will ask,
-  each time with a command. [Beside what else there
-  is](docs/COMPARED.md) names other projects, and when to take one of them. The
-  [contributing guide](CONTRIBUTING.md#races-laicai-loses) lists the races laicai
-  loses.
-- The site said that the simulator checks every promise after every step. It
-  checks fifty of the 177.
+- **A warmer welcome.** The README and the site now say early what laicai is good
+  for, whoever you are. There is [an afternoon plan](docs/EVALUATING.md) for
+  companies making up their minds, [an honest comparison](docs/COMPARED.md) with
+  other projects, and [five races we lose](CONTRIBUTING.md#races-laicai-loses)
+  for anyone who likes a challenge.
+- **A mistake on the site, fixed.** It said that the simulator checks every
+  promise. It checks fifty of the 177.
 
 ## 0.3.0, 2026-12-31
 
