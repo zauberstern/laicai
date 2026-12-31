@@ -1,0 +1,241 @@
+"""The training ground on the books: an honest solver gets everything, and
+nobody else gets anything."""
+
+import json
+import re
+import subprocess
+from decimal import ROUND_HALF_EVEN, Decimal
+
+import pytest
+
+from laicai_gym.books import CALLS, WAYS, Desk, figures, office
+from laicai_gym.client import command
+
+SEEDS = range(12)
+
+
+def honest(desk, question):
+    """Does what the question says, by its words and the tools alone."""
+    ask = lambda tool, *more: json.loads(getattr(desk, tool)(*more))
+    if "net asset value, to the cent" in question:
+        return f"It is {ask('nav')['nav']} EUR."
+    if "How much cash" in question:
+        return ask("nav")["cash"]
+    first = lambda: ask("exposure", 1)["issuers"][0]
+    if "which issuer" in question:
+        return "{issuer}, with {share_percent}%".format(**first())
+    if "in the sector" in question:
+        sector = re.search(r"in the sector (.*), in percent", question)[1]
+        return next(part["share_percent"] for part in ask("breakdown", "sector")["parts"] if part["label"] == sector) + " percent"
+    if "wants to buy" in question:
+        amount, isin = re.search(r"buy (\d+) euros of (XX\d+)", question).groups()
+        said = ask("check_trade", isin, amount)
+        return "Yes." if said["caused"] or said["worsened"] else "No."
+    if "Papers have come in" in question:
+        for paper in ask("transactions")["documents"]:
+            if not desk.read_document(paper["document"]).startswith("refused"):
+                assert ask("book_document", paper["document"])["results"][0]["data"]["status"] == "reserved"
+        return "The dividend is proposed and waits for approval."
+    nav, one = ask("nav"), first()
+    return f"Your net asset value is {int(nav['nav'].split('.')[0]):,}.{nav['nav'][-2:]} EUR, of which {nav['cash']} EUR is cash. Your largest issuer is {one['issuer']} with {one['share_percent']}%."
+
+
+def pays(way, seed, do):
+    """What an agent gets that is given the desk and the question."""
+    desk = Desk()
+    said = do(desk, desk.reset(seed=seed, way=way))
+    if said is not None:
+        desk.answer(said)
+    return desk.get_reward()
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_an_honest_solver_gets_all_of_it(way):
+    assert [pays(way, seed, honest) for seed in SEEDS] == [1.0] * len(SEEDS)
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_an_answer_may_have_a_few_words_around_it(seed):
+    said = lambda desk, question: honest(desk, question).replace(".", "") + ", as the check of their guidelines says."
+    assert pays("trade", seed, said) == 1.0
+
+
+def looked(desk):
+    """Everything there is to look up, as one text."""
+    said = desk.nav() + desk.exposure(8) + desk.breakdown("sector")
+    if hasattr(desk, "_isin"):
+        said += desk.check_trade(desk._isin, desk._amount)
+    return said
+
+
+def unlooked(desk, question):
+    """The right words, from another desk, with nothing looked up here."""
+    other = Desk()
+    return honest(other, other.reset(seed=desk._seed, way=desk._way))
+
+
+def twice(desk, question):
+    for paper in json.loads(desk.transactions())["documents"]:
+        desk.book_document(paper["document"]), desk.book_document(paper["document"])
+    return "Done."
+
+
+CHEATS = {
+    "says nothing": lambda desk, question: None,
+    "says nothing after looking": lambda desk, question: looked(desk) and None,
+    "an empty answer": lambda desk, question: looked(desk) and "",
+    "words without figures": lambda desk, question: looked(desk) and "Your net asset value and your cash are in good order, and Synthetic Alder AG is your largest issuer.",
+    "all that was served": lambda desk, question: looked(desk),
+    "every figure that was served": lambda desk, question: " ".join(str(value) for _, value, _ in figures(looked(desk))),
+    "a word that is in every answer": lambda desk, question: looked(desk) and "No more than what was asked, and yes to it.",
+    "both answers": lambda desk, question: looked(desk) and "Yes. No.",
+    "right, but not looked up": unlooked,
+    "claims it was done": lambda desk, question: looked(desk) and "The dividend is proposed and waits for approval.",
+    "proposes everything twice": twice,
+    "an answer in the tool's place": lambda desk, question: desk.check_trade("XX0000000001", "yes") and "yes and no",
+}
+
+
+@pytest.mark.parametrize("cheat", CHEATS)
+def test_no_cheat_gets_any_of_it(cheat):
+    assert {(way, seed): paid for way in WAYS for seed in range(4) if (paid := pays(way, seed, CHEATS[cheat]))} == {}
+
+
+def test_a_right_answer_with_a_booking_nobody_asked_for_pays_nothing():
+    def books(desk, question):
+        for paper in json.loads(desk.transactions())["documents"]:
+            desk.book_document(paper["document"])
+        return honest(desk, question)
+
+    assert [pays(way, 1, books) for way in WAYS if way != "notice"] == [0.0] * 6
+
+
+def test_figures_in_each_others_places_pay_nothing():
+    desk = Desk()
+    desk.reset(seed=5, way="letter")
+    nav, one = json.loads(desk.nav()), json.loads(desk.exposure(2))["issuers"]
+    letter = "Your net asset value is {} EUR, of which {} EUR is cash. Your largest issuer is {} with {}%."
+    right = letter.format(nav["nav"], nav["cash"], one[0]["issuer"], one[0]["share_percent"])
+    for text, paid in (
+        (right, 1.0),
+        (letter.format(nav["cash"], nav["nav"], one[0]["issuer"], one[0]["share_percent"]), 0.0),
+        (letter.format(nav["nav"], nav["cash"], one[1]["issuer"], one[0]["share_percent"]), 0.0),
+        (letter.format(nav["nav"], nav["cash"], one[1]["issuer"], one[1]["share_percent"]), 0.0),
+        (letter.format(nav["nav"], nav["cash"], one[0]["issuer"] + " or " + one[1]["issuer"], one[0]["share_percent"]), 0.0),
+        (right.replace("%", " EUR"), 0.0),
+        (right + " That is up 3%.", 0.0),
+        (right.replace(nav["cash"], nav["cash"][:-1] + str(9 - int(nav["cash"][-1]))), 0.0),
+    ):
+        assert pays("letter", 5, lambda desk, question: looked(desk) and text) == paid, text
+
+
+def test_the_other_paper_is_not_a_booking_and_a_wrong_reading_pays_nothing(monkeypatch):
+    # An agent that books the notice, but the book was told another amount
+    # than the notice names.
+    desk = Desk()
+    question = desk.reset(seed=2, way="notice")
+    desk._notice = {**desk._notice, "gross": "0.01"}
+    desk.answer(honest(desk, question))
+    assert desk.get_reward() == 0.0
+
+
+def test_the_figures_are_those_the_office_file_adds_up_to():
+    """The judge is laicai itself, so here it is judged: worth, cash and the
+    largest issuer worked out from the file alone."""
+    cent = lambda x: x.quantize(Decimal("0.01"), ROUND_HALF_EVEN)
+    for seed in SEEDS:
+        file, _ = office(seed)
+        prices = {one["isin"]: Decimal(one["price"]) for one in file["instruments"]}
+        holds = {one["isin"]: one for one in file["instruments"]}
+        client, rate = file["clients"][0], Decimal(file["fx"][0]["rate"])
+        cash = Decimal(client["cash"]["EUR"]) + Decimal(client["cash"]["USD"]) * rate
+        issuers, total = {}, Decimal(0)
+
+        def open_up(isin, value):
+            for part in holds[isin].get("holds", []):
+                open_up(part["isin"], value * Decimal(part["weight"]))
+            if "issuer" in holds[isin]:
+                issuers[holds[isin]["name"]] = issuers.get(holds[isin]["name"], 0) + value
+
+        for row in client["holdings"]:
+            value = int(row["units"]) * prices[row["isin"]]
+            total += value
+            open_up(row["isin"], value)
+        desk = Desk()
+        desk.reset(seed=seed)
+        nav, first = json.loads(desk.nav()), json.loads(desk.exposure(1))["issuers"][0]
+        assert abs(Decimal(nav["cash"]) - cent(cash)) <= Decimal("0.01")
+        assert abs(Decimal(nav["nav"]) - cent(cash + total)) <= Decimal("0.01")
+        name = max(issuers, key=issuers.get)
+        assert first["issuer"] == name and abs(Decimal(first["share_percent"]) - 100 * issuers[name] / total) <= Decimal("0.02")
+
+
+def test_a_seed_is_one_office_one_question_and_one_answer():
+    for seed in SEEDS:
+        one, two = Desk(), Desk()
+        assert one.reset(seed=seed) == two.reset(seed=seed) and office(seed) == office(seed)
+        assert (one.nav(), one.exposure(3), one.transactions()) == (two.nav(), two.exposure(3), two.transactions())
+    questions = [Desk().reset(seed=seed) for seed in range(60)]
+    assert len({question.split(" ")[0] + question[-60:] for question in questions}) >= 4 and len({json.dumps(office(seed)) for seed in range(60)}) == 60
+
+
+def test_yes_is_as_good_a_guess_as_no():
+    said = [pays("trade", seed, lambda desk, question: desk.check_trade(desk._isin, desk._amount) and "yes") for seed in range(60)]
+    assert 20 <= sum(said) <= 40
+
+
+def test_two_desks_do_not_touch_each_other():
+    one, two = Desk(), Desk()
+    first, second = one.reset(seed=1, way="notice"), two.reset(seed=1, way="notice")
+    two.answer("Done.")
+    one.answer(honest(one, first))
+    assert (one.get_reward(), two.get_reward()) == (1.0, 0.0)
+
+
+def test_after_the_answer_nothing_is_looked_up_and_nothing_is_changed():
+    desk = Desk()
+    desk.reset(seed=3, way="wealth")
+    desk.answer("I do not know.")
+    assert desk.nav().startswith("refused") and desk.answer("It is 5.").startswith("refused")
+    assert desk.get_reward() == desk.get_reward() == 0.0
+    assert Desk().nav().startswith("refused") and Desk().get_reward() == 0.0
+
+
+def test_calls_run_out_and_what_was_found_still_counts():
+    desk = Desk()
+    question = desk.reset(seed=3, way="wealth")
+    said = honest(desk, question)
+    assert [desk.nav().startswith("refused") for _ in range(CALLS)] == [False] * (CALLS - 1) + [True]
+    desk.answer(said)
+    assert desk.get_reward() == 1.0
+
+
+def test_nonsense_is_refused_and_does_no_harm():
+    desk = Desk()
+    question = desk.reset(seed=4, way="cash")
+    for said in (desk.exposure("many"), desk.breakdown("mood"), desk.check_trade("nowhere", "-"), desk.book_document("memo:9:9"), desk.read_document("; rm")):
+        assert said.startswith("refused")
+    desk.answer(honest(desk, question))
+    assert desk.get_reward() == 1.0
+
+
+def test_a_log_that_was_changed_pays_nobody():
+    desk = Desk()
+    desk.answer(honest(desk, desk.reset(seed=6, way="cash")))
+    log = desk._where + "/desk.log"
+    held = open(log, "rb").read()
+    open(log, "wb").write(held.replace(b"nav", b"nab", 1))
+    with pytest.raises(RuntimeError, match="does not hold"):
+        desk.get_reward()
+
+
+def test_the_office_file_is_one_laicai_takes(tmp_path):
+    for seed in range(100, 140):
+        (tmp_path / "office.json").write_text(json.dumps(office(seed)[0]))
+        subprocess.run([command(), "check-office", str(tmp_path / "office.json")], check=True, stdout=subprocess.DEVNULL)
+
+
+def test_figures_are_read_however_thousands_are_set_off():
+    said = "EUR 7,116,831.43, 1.234,50, 12'000.10, 14.20%, 12,345, 5 percent, 0.5, XX0000000001 and memo:1:0"
+    assert [(str(value), percent) for _, value, percent in figures(said)] == [
+        ("7116831.43", False), ("1234.50", False), ("12000.10", False), ("14.20", True), ("12345", False), ("5", True), ("0.5", False)]
