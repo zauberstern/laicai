@@ -48,6 +48,22 @@ have found your first contribution.
 On your first pull request GitHub holds the checks until a maintainer starts
 them. `make quick` tells you most of what they will say.
 
+## Races laicai loses
+
+Each has its script, its data and the figure to beat. Win one and the
+benchmarks page changes with your name in the changelog.
+
+| The race | How far behind | Where to look |
+|---|---|---|
+| Settling Kalshi's order books and Hyperliquid's perpetuals, beside `exchange-core` 0.6.0's new pipeline | it is 1.6 times as fast | [`scripts/race-market`](scripts/race-market), [why a few instruments are hard](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced) |
+| A payment house of ten accounts, beside unjam and tidelock | unjam is 2.3 times as fast, and laicai lost on all twenty days | [`scripts/race-paying`](scripts/race-paying), [the race](docs/benchmarks/clearing.md#the-payment-day-raced) |
+| A few thousand balances after a crash, beside SQLite | 0.28 s, where SQLite takes 8 ms | [`scripts/race`](scripts/race), [the ledger's page](docs/benchmarks/ledger.md) |
+| Every fund at once on a single core, beside SciPy | 6% | [`crates/laicai-lens`](crates/laicai-lens), [the race](docs/benchmarks/funds.md#funds-that-hold-each-other) |
+| A trained agent, beside a plain schedule | $0.78 a game, and too close to call | [`extensions/gym`](extensions/gym), [what was tried](docs/benchmarks/gym.md) |
+
+A gain counts when the answers stay the same and
+[the judge](.claude/skills/making-it-faster/SKILL.md) says that it holds.
+
 ## Before you write code
 
 Open an issue first for anything larger than a fix. Ten minutes of
