@@ -1,6 +1,6 @@
 # Markets
 
-`laicai market`, `laicai lag` and `laicai replay`. [The rest of the manual](../RUNNING.md).
+`laicai market`, `laicai lag`, `laicai replay` and `laicai deleverage`. [The rest of the manual](../RUNNING.md).
 
 ## A market
 
@@ -95,3 +95,38 @@ close, and with `--worst` also at the worst moment of every day, with
 everything against the account at once. That is harsher than any real day, and
 an account that lives through it is safe from that at least. `--json` gives
 every day to a program. `scripts/strategies/tape.py` writes such tapes.
+
+## Who gives up what when an account cannot pay
+
+A trader bet on a fall, the price rose, and the account is empty. If nobody buys
+the position, the venue takes it out of the positions of those who won. Who, and
+how much of each?
+
+```sh
+laicai deleverage winners.jsonl --cut 700 --price 1.00 --against 0.40
+```
+
+`winners.jsonl` has one account to a line, all on the winning side:
+
+```text
+{"account":"ann","units":"1000","worth":"100.00"}
+{"account":"ben","units":"500","worth":"100.00"}
+```
+
+Units have up to six decimals, and `worth` is all the account has, in
+`--currency` (USD unless you say otherwise). Each account gets a line with its
+`cut` and what is `left`. The last line says how many were touched, the highest
+leverage before and after, and, with `--against`, what they could not pay if the
+price then went that far against them.
+
+There are two rules. **By leverage**, the usual one: whoever holds the most for
+what they are worth is cut first, down to one common leverage, and nobody below
+that is touched. **`--even`** spreads the cut as evenly as it can without
+leaving more unpaid at the price in `--against`. The first is safe wherever the
+price goes, the second is gentler and safe only up to there.
+
+To judge what a venue did, give its cuts as `{"account":"ann","cut":"600"}`, one
+to a line, with `--check cuts.jsonl`. The answer sets both side by side, says
+whether the venue's cuts are the rule's, and if not names one account that
+keeps too much and one that should have come before it. An account worth nothing
+cannot be cut and is refused; close it instead.

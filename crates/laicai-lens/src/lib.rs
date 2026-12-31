@@ -15,9 +15,12 @@
 //! is which, and what pays which bill. [`shapes`], [`pattern`] and [`groups`]
 //! find figures in who pays whom.
 //!
+//! Trouble: [`cuts`] says who gives up what when an account cannot pay.
+//!
 //! [`names`] says whether two names are the same, close, or different.
 
 pub mod chain;
+pub mod cuts;
 pub mod estate;
 pub mod flow;
 pub mod fund;

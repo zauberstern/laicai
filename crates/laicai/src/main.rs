@@ -11,6 +11,7 @@ mod args;
 mod balance;
 mod check;
 mod child;
+mod deleverage;
 mod demo;
 mod disk;
 mod feed;
@@ -53,6 +54,7 @@ const COMMANDS: &[(&str, Run)] = &[
     ("check-journal", check::journal),
     ("check-office", check::office_file),
     ("check-policy", check::policy),
+    ("deleverage", deleverage::run),
     ("demo", demo::run),
     ("follow", follow::run),
     ("fund", fund::run),

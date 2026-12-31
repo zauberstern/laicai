@@ -37,6 +37,7 @@ const APART: &[(&str, &str, &str)] = &[
 /// Command, flag, and those of which it needs one beside it.
 const NEEDS: &[(&str, &str, &[&str])] = &[
     ("check-journal", "--notary", &["--archive"]),
+    ("deleverage", "--even", &["--against"]),
     ("follow", "--notary", &["--archive"]),
     ("gym build", "--seed", &["--cancels"]),
     ("gym serve", "--impact-fades", &["--impact"]),

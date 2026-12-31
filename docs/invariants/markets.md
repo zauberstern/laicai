@@ -532,3 +532,62 @@ a trillion dollars.
 `laicai`: `a_tape_that_is_none_is_refused_where_it_goes_wrong`
 
 </details>
+
+## When an account cannot pay
+
+`laicai deleverage` says who gives up how much of a position when an account
+on the other side has nothing left and nobody takes its position over. It reads
+files, books nothing and sends nothing. The simulator does not drive it; every
+possible cut among a few accounts does, and random ones of any size.
+
+**N1. The most leveraged give way first, down to one leverage.** No other way to
+cut as much leaves the highest leverage lower. So wherever the price goes next,
+no other way leaves less that somebody cannot pay, to within one of the
+smallest units for each account. To cut twice is to cut once by the sum, and
+nobody keeps more by being two accounts, but for rounding.
+
+<details><summary>6 tests</summary>
+
+`lens`: `the_most_leveraged_give_way_down_to_one_leverage`,
+`no_other_cut_leaves_a_lower_leverage`,
+`by_leverage_the_least_stays_unpaid_wherever_the_price_goes`,
+`to_cut_twice_is_to_cut_once_by_the_sum`, `nobody_gains_by_being_two` ·
+`laicai`: `it_says_who_gives_up_how_much_and_holds_a_venue_to_it`
+
+</details>
+
+**N2. An even cut costs nothing in safety at the price it was asked for.** With
+`--even`, of all the ways that leave the least unpaid if the price goes so far
+and no further, no other lets anybody keep a larger part of what they held. At
+another price it promises nothing.
+
+<details><summary>2 tests</summary>
+
+`lens`: `an_even_cut_is_the_most_even_of_those_with_the_least_unpaid`,
+`by_leverage_the_least_stays_unpaid_wherever_the_price_goes`
+
+</details>
+
+**N3. There is one answer, and it is checked by a rule that does not know how it
+was found.** The checker reads the accounts once and lets through that answer
+alone, so anybody can hold a venue's own cuts against it.
+
+<details><summary>4 tests</summary>
+
+`lens`: `no_other_cut_leaves_a_lower_leverage`,
+`an_even_cut_is_the_most_even_of_those_with_the_least_unpaid`,
+`an_answer_of_any_size_is_checked_and_a_touched_one_is_not_believed` ·
+`laicai`: `it_says_who_gives_up_how_much_and_holds_a_venue_to_it`
+
+</details>
+
+**N4. A question that is none is refused,** at the line where it goes wrong: an
+account that holds nothing, is worth nothing or is there twice, more to be cut
+than there is, a plan that cuts another sum, sums that cannot be counted.
+
+<details><summary>2 tests</summary>
+
+`lens`: `a_question_that_is_none_is_refused` ·
+`laicai`: `a_question_that_is_none_is_refused_where_it_goes_wrong`
+
+</details>

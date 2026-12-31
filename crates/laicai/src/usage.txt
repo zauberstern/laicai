@@ -97,6 +97,12 @@ usage:
   laicai fund <file>
                which account pays which bill and what has to be moved first, for the least cost;
                or which bills cannot all be paid, and by how much
+  laicai deleverage <positions> --cut <units> --price <price> [--against <price> [--even]]
+               [--check <plan>] [--currency <code>]
+               an account cannot pay and its position is taken out of those on the other side: who gives
+               up how much. The most leveraged do, down to one leverage; with --even everybody as evenly
+               as leaves the least unpaid if the price goes that far --against them. --check says what a
+               venue's own cuts come to
   laicai lag --tape <file>... [--after <ms>,<ms>,...] [--move <basis points>]
                [--round <seconds>] [--most <shares>] [--taker-fee <millionths>] [--reverts <millionths>] [--json]
                whether orders matched so long after each move of one market would have caught

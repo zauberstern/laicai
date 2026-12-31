@@ -247,3 +247,39 @@ of its own; and it keeps balances and no history.
 The runs are in [`bench/campaign`](../bench/campaign). `scripts/race-market/six.py
 docs/bench/campaign docs/bench/race-market-six.svg` makes the tables and the
 picture from them, and `across.py` the tests.
+
+## When an account could not pay
+
+When a trader's account is empty and nobody takes the position over, the venue
+takes it out of the winners' positions. Hyperliquid™ publishes every such cut,
+every fill, and on some days what everybody held and was worth. Three events cut
+500,000 dollars or more within two days after such a snapshot. We gave
+`laicai deleverage` the same accounts and the same number of units to cut:
+
+| | XPL, 2 April 2026 | Crude oil, 1 March 2026 | South Korea fund, 15 December 2026 |
+|---|---:|---:|---:|
+| Cut, in dollars | 16.2 million | 3.1 million | 0.6 million |
+| Accounts on the winning side | 839 | 428 | 222 |
+| **Touched** by the venue | 657 | 157 | 4 |
+| by leverage | 476 | 149 | 4 |
+| evenly | 839 | 428 | |
+| **Highest leverage left** by the venue | 1.05 | 185 | 15.9 |
+| by leverage | 0.11 | 3.94 | 12.7 |
+| evenly | 99.0 | 16.5 | |
+| **Not paid** a day later, at the worst: venue | $0 | $2,779 | the price went the other way |
+| by leverage, and evenly | $0 | $0 | |
+
+By leverage, fewer accounts gave something up in two events and as many in the
+third, and those that were left stood safer in all three. **It is a comparison of
+two rules on one estimate, and no audit of the venue.** What people held is exact.
+What they were worth is a day or two old, brought forward by this contract only,
+and money set aside for one contract is not known; the venue knew both. An
+account the venue left at 185 times its worth by our estimate may have had more.
+53 accounts whose worth we could not tell are left out, with 0.8% of the first
+event's cut. Next to 3.1 million dollars the $2,779 is little, and three events
+prove nothing about the next.
+
+The rules were written before the first event was run and are in
+[`scripts/real/deleverage.py`](../../scripts/real/deleverage.py), which fetches
+the days and repeats it; [the figures](../bench/deleverage.json). The data is
+Hydromancer's `hyperliquid-reservoir`, CC BY 4.0. No address is kept.
