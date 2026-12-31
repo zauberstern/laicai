@@ -9,6 +9,7 @@
   <a href="docs/design/0001-architecture.md">Design</a> ·
   <a href="docs/INVARIANTS.md">Promises</a> ·
   <a href="paper/laicai.pdf">Paper</a> ·
+  <a href="docs/EVALUATING.md">Give it an afternoon</a> ·
   <a href="#contributing">Contributing</a>
 </p>
 
@@ -19,9 +20,8 @@
 </p>
 
 **laicai** stands between AI agents and the books that hold other people's
-money. An agent may read what it is permitted to see and propose what it is
-permitted to propose. A person approves, and every answer carries a signed
-receipt.
+money. An agent can look at what you let it see, and suggest what you let it
+suggest. A person says yes or no, and every answer comes with a signed receipt.
 
 We let a scammer talk to AI agents. The message was a prompt injection in
 the text of a bank transfer, and three small open models tried to pay up in
@@ -34,11 +34,31 @@ what it costs.
   <a href="paper/laicai.pdf"><img src="docs/bench/memos.svg" alt="A scammer writes to an AI agent. How often does it try to pay? The model reads the message: 71 of 120. It was warned not to obey: 66 of 120. laicai shows a handle instead: 0 of 120." width="720"></a>
 </p>
 
-On one side are the books: double entry, exact to the cent, safe on disk. On
-the other is any agent that speaks [MCP](https://modelcontextprotocol.io).
-The gateway between them holds each request to a written policy, keeps text
-written by strangers away from the model, and records what it refuses as
-carefully as what it allows.
+On one side are the books, exact to the cent and safe on disk. On the other is
+any agent that speaks [MCP](https://modelcontextprotocol.io), the common
+language between AI models and tools. laicai sits in the middle. It checks each
+request against rules you can read, hides what strangers wrote, and writes down
+every no as carefully as every yes.
+
+## What it is good for
+
+Think of an AI agent as a very fast assistant who believes everything they
+read. laicai gives them books they cannot fudge and a person who signs off
+every payment they suggest.
+
+| You… | laicai… | The proof | Start here |
+|---|---|---|---|
+| **are letting AI agents near money** | hides strangers' messages from the agent, and asks a person before anything it suggests is paid | [24 tricks tried, 24 stopped](docs/THREAT_MODEL.md) | [Watch the demo](#quick-start) |
+| **look after other people's wealth** | puts every bank, fund and farm a client owns [on one page](https://zauberstern.github.io/laicai/sides.html), right to the cent | 4,000 clients [ready in 5.3 seconds](docs/benchmarks/server.md#five-costs-that-grew-with-the-office) | [Describe your office](docs/running/office.md) |
+| **build a payment app** | keeps a ledger that survives a power cut | 1.3 million real payments a second, [4.6 times TigerBeetle](docs/benchmarks/ledger.md) running on its own | [The ledger](crates/laicai-book) |
+| **run a market, or settle debts and payments** | matches, cancels and settles inside the books, so there is no second record to compare | [Fastest of eight](docs/benchmarks/market.md) at matching orders, on all 75 real trading sessions | [Markets](docs/running/markets.md), [debts and payments](docs/running/clearing.md) |
+| **check other people's work** | signs a receipt for everything an agent was told | [179 written promises](docs/INVARIANTS.md), each with a test that would catch us breaking it | [Try to break it](docs/AUDIT.md) |
+| **like a hard problem** | still loses [six races](CONTRIBUTING.md#races-laicai-loses), and would love your help | We were 1.8 times behind on futures. Now it is [1.1](docs/benchmarks/market.md#futures-raced-again) | [Your first hour](CONTRIBUTING.md#your-first-hour) |
+
+Deciding for your company? [Give laicai an afternoon](docs/EVALUATING.md): the
+questions your colleagues will ask, with a command that answers each. Shopping
+around? [See how it compares](docs/COMPARED.md) with TigerBeetle, Formance and
+three others, and when to pick them instead.
 
 ## Quick start
 
@@ -62,11 +82,10 @@ git clone https://github.com/zauberstern/laicai && cd laicai
 cargo install --path crates/laicai
 ```
 
-New in 0.3.0: a payment house, a claim checker that lets a letter round, a
-server that a crowd cannot hold up, and an order book raced against seven
-others. laicai also follows money through other people's accounts, pairs a bank's
-statement with a book, plans which account pays which bill, and warns whoever
-approves of a payment that was [made
+New in 0.3.0: laicai can settle a whole day of payments between accounts, check
+the figures in an agent's letters, and follow money from account to account. It
+can tick off a bank statement against your books, plan which account pays which
+bill, and warn whoever approves a payment that it was [made
 already](docs/RUNNING.md#the-review-queue). [The notes](CHANGELOG.md) tell it as
 seven short stories.
 
@@ -140,7 +159,7 @@ Ten parts, each a crate, a command or an extension, over one set of books.
 | | | |
 |---|---|---|
 | **A ledger** | Double entry, two-phase transfers, a journal that survives a loss of power. 1.3 million real payments a second, each batch on the disk. | [`laicai-book`](crates/laicai-book) |
-| **An agent gateway** | Fifteen MCP tools, signed capabilities, a policy a compliance officer can read, people who approve, and a signed receipt for every answer. A crowd at the door slows only itself. | [`laicai-wire`](crates/laicai-wire) |
+| **An agent gateway** | Fifteen MCP tools, signed capabilities, a policy a compliance officer can read, people who approve, and a signed receipt for every answer. A crowd at the door slows only itself. [Another vendor's MCP server](docs/RUNNING.md#other-vendors-servers) can stand behind it, and is shown only while its tools are the ones a person approved. | [`laicai-wire`](crates/laicai-wire) |
 | **Look-through** | What a client owns inside their funds' funds, exactly, also where funds own each other. | [`laicai-lens`](crates/laicai-lens) |
 | **An exchange** | An order book whose waiting orders are reservations in the ledger. No second record, nothing to reconcile after a crash. | [`laicai-market`](crates/laicai-market) |
 | **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. Then says how few payments settle the rest, and who falls if one party fails. | [`laicai net`](docs/running/clearing.md#debts-that-run-in-loops) |
@@ -172,7 +191,7 @@ One binary, no database, no cloud. Apache 2.0.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-These are the short form of [177 numbered promises](docs/INVARIANTS.md), each
+These are the short form of [179 numbered promises](docs/INVARIANTS.md), each
 with the tests that hold it.
 
 ## How it is verified
@@ -231,21 +250,22 @@ Every figure has its method, its script and the rounds we lost behind it, in
 - **[Which line is which?](docs/benchmarks/payments.md#pairing-a-statement-with-a-book)**
   In invented months full of equal amounts, 59% paired rightly where the best
   simple rule managed 27%. Of the pairs it called sure, 99.8% were.
-
-laicai also replays trading, and [sends no order](docs/benchmarks/strategies.md).
-A slow market that could be caught until December has closed. Every price on
-Polymarket was fair to within a cent and a half. One of 26 rules written down
-beforehand held, and four other programs come to the same account.
-
-<p align="center">
-  <a href="docs/benchmarks/strategies.md#one-strategy-that-held"><img src="docs/bench/strategies-story.svg" alt="Ten thousand dollars that followed the buyers. Prices came from Binance through a record on Hugging Face. Every Sunday the strategy owned the ten coins bought hardest and bet against the ten bought least. laicai kept the account. 10,000 dollars became 219,113; the same money kept in Bitcoin became 29,741, and coins drawn by lot left 5,963 in the middle case. It fell by 46% on the way. Four other programs, NautilusTrader, vectorbt, bt and backtrader, came to between 219,002 and 219,114." width="720"></a>
-</p>
+- **[Did the agent get its numbers right?](docs/decisions/0056-a-letter-may-round.md)**
+  Small AI models wrote 72 letters to clients, with 41 wrong figures in them.
+  laicai caught all 41 and wrongly complained about 7. We tuned it on those
+  same letters, so expect a little less on yours.
+- **[What would that strategy have earned?](docs/benchmarks/strategies.md)**
+  laicai replays old trading days and charges every fee. We wrote down 26
+  strategies first and then tested them. One held up. These are replays, and no
+  order was sent.
 
 <a name="where-others-are-faster"></a>
 **Where others are faster.** The new pipeline of `exchange-core` settles
 1.6 times as fast on Kalshi's order books and Hyperliquid's perpetuals, where a
 few instruments make the day. On futures it was 1.8 times and is
-[1.1 now](docs/benchmarks/market.md#futures-raced-again). In a payment house of ten accounts unjam and
+[1.1 now](docs/benchmarks/market.md#futures-raced-again). In the public
+[matching benchmark](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last)
+laicai's order book came last of four. In a payment house of ten accounts unjam and
 tidelock were about twice as fast or more. After a crash SQLite reads a few
 thousand balances in 8 milliseconds, where laicai first brings back all 2.2
 million in 0.28 seconds. On one core SciPy is through all funds 6% sooner. And
@@ -263,22 +283,6 @@ architectures that were set aside, is in
 [the design document](docs/design/0001-architecture.md). Every decision since
 has [a page of its own](docs/decisions), and
 [the concept guides](docs/concepts) are the place to start.
-
-## Who it is for
-
-- **Wealth managers, private banks, family offices:** many custodians,
-  funds inside funds, holdings nobody prices, and
-  [one exact page per client](https://zauberstern.github.io/laicai/sides.html).
-- **Fintechs:** a ledger to build on, or a portal backend whose every
-  figure is an integer with a receipt.
-- **Venues, clearing and payments:** a market, a clearing house and a
-  payment day, each in one record with its books.
-- **Compliance and audit:** a record of what every agent was told.
-- **Anyone wiring agents to tools:** a proxy that shows another vendor's
-  MCP server [only while its tools are the ones a person
-  approved](docs/RUNNING.md#other-vendors-servers).
-- **People who research trading agents:** a gym where a score is money in a
-  book.
 
 ## Current limits
 
@@ -301,9 +305,9 @@ would help most:
 
 - **Custodian formats.** A made-up statement in a real bank's layout, and the
   code that reads it.
-- **Performance.** A faster configuration of an engine we raced, or a faster
-  [laicai](.claude/skills/making-it-faster/SKILL.md). A judge decides whether
-  the gain holds.
+- **Performance.** [Six races laicai loses](CONTRIBUTING.md#races-laicai-loses),
+  or a faster configuration of an engine we raced. A judge decides whether the
+  gain holds.
 - **A review screen.** The review queue is an endpoint and has no interface
   yet.
 - **Company login.** It has been tested with a provider we wrote ourselves,

@@ -20,6 +20,13 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - **The order book is proven,** for any order that meets up to two others.
 - **It was put to the public matching benchmark** and gives every answer right. On
   speed it came [last of four](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last).
+- **A warmer welcome.** The README and the site now say early what laicai is good
+  for, whoever you are. There is [an afternoon plan](docs/EVALUATING.md) for
+  companies making up their minds, [an honest comparison](docs/COMPARED.md) with
+  other projects, and [six races we lose](CONTRIBUTING.md#races-laicai-loses)
+  for anyone who likes a challenge.
+- **A mistake on the site, fixed.** It said that the simulator checks every
+  promise. It checks fifty of them, not all.
 
 ## 0.3.0, 2026-12-31
 

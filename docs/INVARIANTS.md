@@ -1,6 +1,6 @@
 # What laicai promises
 
-177 promises, each with a number and the tests that would fail if it stopped
+179 promises, each with a number and the tests that would fail if it stopped
 being true. If you find a way to break one that no test catches, that is the
 most valuable report this project can receive (see
 [`SECURITY.md`](../SECURITY.md) if it is exploitable).
