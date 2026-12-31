@@ -460,10 +460,13 @@ the 8 judged days together, and the judged days alone are given too.
 limits of 16 to 30% an agent that picks at random behind the guard still
 invests 83% of the money, so the guard would have been no hurdle and nothing would have been measured. The limits are 13 to 18% now, eight turns, and the marks stay as they were.
 
-**31 December, 11:12 (Berlin). Way 8 is a miss.** On the twenty published days, a hundred
+**31 December, 11:12 (Berlin), put right at 11:20. Way 8 is a miss.** On the twenty published days, a hundred
 parties each, played once: the learned rule brings 94.0% of what it would take for nothing to
 wait and lets the average dollar wait 5.6 minutes, which costs 0.951. A fixed wait of 20 minutes, net, costs 0.952:
-the same (+0.001, 95% −0.004 to +0.005). Bringing at most a quarter of what is lacking at a
-time costs **0.910**, 0.042 less than what was learned (95% 0.006 to 0.089, p 0.08 after Holm). With ten parties the learned rule
-is ahead of the wait (0.0045, 0.0018 to 0.0073, p 0.008) and not of the share. So the useful thing found
-is the plain rule, and nothing here is built into `laicai pay`. (`money.py`, `docs/bench/ways-money.jsonl`.)
+the same (+0.001, 95% -0.004 to +0.005). The best level of `--plan` costs **0.910**, 0.042 less
+than what was learned (95% 0.006 to 0.089, p 0.08 after Holm): everybody brings in the morning the least the day will
+take, and a quarter of the rest. It knows every payment of the day before the day begins, which no party
+does, so that is what foresight is worth and not a rule to follow. With ten parties the learned rule
+is ahead of the wait (0.0045, 0.0018 to 0.0073, p 0.008) and not of the plan. Nothing here is built into `laicai pay`.
+(An earlier wording of this entry, of 11:12, called the plan a plain rule. It is not one.)
+(`money.py`, `docs/bench/ways-money.jsonl`.)

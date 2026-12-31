@@ -85,6 +85,7 @@ that was tried are in [PROTOCOL.md](PROTOCOL.md), written before the scores.
 | `memory.py` | way 9: PPO that remembers, against PPO that is shown more of the past |
 | `rivals.py` | way 7: makers and a trader who learn against each other, in one book |
 | `looks.py` | way 6: the search for faster code, had it dropped the weaker half early |
+| `before.py` | the speed of two releases of the gym, taking turns |
 | `campaign.py` | the testing campaign: random requests, kills and replays on every recorded day |
 
 `OMP_NUM_THREADS=1` first, for all of them but `desk.py` and `attacker.py`. Each says in
