@@ -243,12 +243,13 @@ can know from a recording.
 **Nobody earns by pushing the price.** Each part of an order trades at the price
 to which that part brings the market, so to buy and sell straight back costs the
 spread and more. An agent that waited and was met moves the price back and never
-away. A test has agents try 512 random ways of making money where nobody else
+away, and what agents trade with each other moves nothing. A test has agents try 512 random ways of making money where nobody else
 trades, and none does. Where others do trade, one can still wait for them
 at a price it has pushed up. So read a market maker's score here with care; the rule
 is meant for whoever has a lot to buy or sell.
 
-Whole ticks are coarse: a move of five ticks that should end at 2.5 ends at 3.
+Every move sends the whole book again and the game remembers it: a thousand moves
+of 2,000 orders take 320 MB. Whole ticks are coarse: a move of five ticks that should end at 2.5 ends at 3.
 Whoever would see an order and cancel still does not, and other instruments do not
 move.
 

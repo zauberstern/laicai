@@ -40,7 +40,7 @@ that was built before must come out the same, so whoever wants the new one says 
 
 An agent that pushes the price and then waits for others to trade with it can still
 earn from the push. We found no plain rule that ends that and lets others follow the
-price. A move cancels and sends every waiting order again, and the game's book remembers
+price. A move of the price, or of an agent's quote that is in its way, cancels and sends every waiting order again, and the game's book remembers
 each: about 160 bytes an order and a move, so a thousand moves of 2,000 orders take
 320 MB. The two numbers have to be chosen for each market, and
 `scripts/race-gym/impact.py` works the first out from a day.

@@ -1208,6 +1208,16 @@ fn what_agents_trade_with_each_other_moves_nothing() {
         assert_eq!(seen(&day, &game, 1, "position").abs(), 90);
         assert_eq!(best(&game), [500, 530]);
     }
+    // Nor does it when the price has been pushed: nine bought are three
+    // ticks, whoever of the two then has them.
+    let mut game = pushed_by(&day, 2, 100);
+    game.step(&day, &[0, 0, 0, 0, 0, 40, 9, 0, 0, 1]).unwrap();
+    assert_eq!(best(&game), [530, 560]);
+    game.step(&day, &[1, 90, 0, 0, 0, 0, 0, 0, 0, 0]).unwrap();
+    game.step(&day, &[1, 90, 0, 0, 0, 0, 0, 40, 90, 1]).unwrap();
+    game.step(&day, &[0; 10]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "position"), 90);
+    assert_eq!(best(&game), [530, 560]);
     // However much it is, it is one trade and not very many small ones.
     let hold = u32::MAX;
     let rules = Rules {
