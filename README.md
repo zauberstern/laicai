@@ -82,12 +82,11 @@ git clone https://github.com/zauberstern/laicai && cd laicai
 cargo install --path crates/laicai
 ```
 
-New in 0.3.0: laicai can settle a whole day of payments between accounts, check
-the figures in an agent's letters, and follow money from account to account. It
-can tick off a bank statement against your books, plan which account pays which
-bill, and warn whoever approves a payment that it was [made
-already](docs/RUNNING.md#the-review-queue). [The notes](CHANGELOG.md) tell it as
-seven short stories.
+New in 0.4.0: an agent can ask "what if we sold it?" and get the answer from a
+copy of your books. An auditor can check that no answer was left out, without
+trusting you or us. Whoever approves a payment sees whose words shaped it. The
+server keeps answering while the disk writes, and five security holes are closed,
+so please update. [The notes](CHANGELOG.md) tell it as eight short stories.
 
 What the demo shows:
 
