@@ -177,11 +177,11 @@ fn a_statement_is_refused_when_it_cannot_be_read() {
     let absurd = json!({ "custodian": 1,
         "positions": [{ "isin": "DE000RHW0017", "units": "-170141183460469231731687303715884.105727" }],
     });
-    assert!(refused(&mut g, absurd).contains("too large"));
+    assert!(refused(&mut g, absurd).starts_with("units of DE000RHW0017"));
     let absurd = json!({ "custodian": 1,
         "cash": [{ "currency": "EUR", "amount": "-1701411834604692317316873037158841057.27" }],
     });
-    assert!(refused(&mut g, absurd).contains("too large"));
+    assert!(refused(&mut g, absurd).starts_with("cash in EUR"));
     let number = json!({ "custodian": 1, "cash": [{ "currency": "EUR", "amount": 12.5 }] });
     assert!(g.call(Tool::Reconcile, &number).is_err());
 }
