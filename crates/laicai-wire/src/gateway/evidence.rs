@@ -215,10 +215,15 @@ impl Gateway {
                 .into_iter()
                 .flatten(),
         );
+        let mut named = named
+            .filter_map(Value::as_str)
+            .filter_map(Handle::parse)
+            .peekable();
+        let notice = named.peek().copied();
         let mut found = crate::iban::Found::default();
         let mut holders: Vec<String> = Vec::new();
         let mut any = false;
-        for handle in named.filter_map(Value::as_str).filter_map(Handle::parse) {
+        for handle in named {
             let sealed = self
                 .vault
                 .reveal(handle, cell)
@@ -272,7 +277,7 @@ impl Gateway {
             pay_to: found.valid,
             holders,
             unreadable: found.doubtful,
-            notice: cited.and_then(Value::as_str).and_then(Handle::parse),
+            notice,
         }))
     }
 }
@@ -287,7 +292,7 @@ pub(super) struct Paid {
     pub holders: Vec<Holder>,
     /// How often they say IBAN with no account after it.
     pub unreadable: usize,
-    /// The notice cited as evidence.
+    /// The notice: what is cited as evidence, or else the first source.
     pub notice: Option<Handle>,
 }
 

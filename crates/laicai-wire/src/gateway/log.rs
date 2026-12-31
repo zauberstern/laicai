@@ -229,7 +229,7 @@ impl Gateway {
             event["log"] = json!({ "bytes": so_far.bytes, "digest": so_far.digest.to_hex() });
             self.summed = self.log.len();
         }
-        self.write_down(books_key(), &event);
+        self.write_down(CellId(u32::MAX), books_key(), event);
         self.vouched = Some(position);
     }
 
@@ -312,11 +312,8 @@ impl Gateway {
     }
 
     /// Writes something that happened, as opposed to what was answered, to
-    /// the log. An agent holds the hashes of entries beside its own and
-    /// could try guesses against them, so something nobody can guess is in
-    /// each.
-    pub(super) fn record(&mut self, cell: CellId, kind: &[u8], mut event: Value) {
-        event["salt"] = json!(guard::salt(&self.pseudonyms, cell, self.log.len()));
+    /// the log.
+    pub(super) fn record(&mut self, cell: CellId, kind: &[u8], event: Value) {
         // Each event is its own question, so none supersedes another: its
         // place in the log is part of its key, and that never repeats, not
         // even across restarts.
@@ -325,11 +322,14 @@ impl Gateway {
             kind,
             &self.log.len().to_le_bytes(),
         ]);
-        self.write_down(key, &event);
+        self.write_down(cell, key, event);
     }
 
-    fn write_down(&mut self, key: Digest, event: &Value) {
-        let payload = canon::to_string(event).unwrap_or_default();
+    /// An agent holds the hashes of entries beside its own and could try
+    /// guesses against them, so something nobody can guess is in each.
+    fn write_down(&mut self, cell: CellId, key: Digest, mut event: Value) {
+        event["salt"] = json!(guard::salt(&self.pseudonyms, cell, self.log.len()));
+        let payload = canon::to_string(&event).unwrap_or_default();
         self.append(key, payload.as_bytes());
     }
 

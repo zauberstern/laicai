@@ -334,6 +334,11 @@ fn every_document_a_call_names_is_searched_for_where_to_pay() {
     let two = |run: &mut Run, id: u64, args: &Value| {
         let said = run.ask(Tool::ProposeBooking, args);
         assert_eq!(said["status"], "reserved", "{said}");
+        let waiting = run.gateway.waiting(ADLER);
+        assert!(
+            waiting.iter().all(|w| w["notice"].is_string()),
+            "{waiting:?}"
+        );
         // The same call as before is shown as one, and is looked at first.
         run.gateway.show(ADLER, "ben");
         run.gateway.decide(id, &human("ben"), true, true).unwrap();
@@ -375,6 +380,7 @@ fn every_document_a_call_names_is_searched_for_where_to_pay() {
         .find(|w| w["reservation"] == 4)
         .unwrap();
     assert_eq!(brief["notice"], brief["shaped_by"][0]);
+    assert!(brief["notice"].as_str().unwrap().starts_with("document of"));
     assert_eq!(brief["asks_payment_to"], json!([PAY_TO.replace(' ', "")]));
     assert!(brief["second_person"].is_null(), "{brief}");
 }

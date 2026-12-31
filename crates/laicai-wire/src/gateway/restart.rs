@@ -625,18 +625,35 @@ mod tests {
         assert_eq!(by(json!({})), None);
     }
 
+    fn gateway() -> Gateway {
+        let office = include_str!("../../../../examples/office.json");
+        let (world, _) = crate::office::load(office).unwrap();
+        let grant = Grant::new("ann", CellId(1), &Tool::ALL, u64::MAX, 1);
+        let keys = Keys {
+            notary: [1; 32],
+            pseudonyms: [2; 32],
+        };
+        Gateway::new(world, grant, Policy::shipped(), &keys)
+    }
+
+    /// The journal's chain is worked out from every amount in it.
+    #[test]
+    fn where_the_journal_stands_is_logged_with_a_salt_too() {
+        let mut gateway = gateway();
+        gateway.call(Tool::Nav, &json!({})).unwrap();
+        let position = laicai_book::Position {
+            commands: 0,
+            chain: Digest([0; 32]),
+        };
+        gateway.keep(position, 0, false);
+        gateway.vouch();
+        let log = String::from_utf8_lossy(gateway.archive()).into_owned();
+        let books = log.split("\"event\":\"books\"").nth(1).unwrap();
+        assert!(books.contains("\"salt\":\""), "{books}");
+    }
+
     #[test]
     fn a_proposal_in_an_older_log_has_names_once_it_is_read() {
-        let gateway = || {
-            let office = include_str!("../../../../examples/office.json");
-            let (world, _) = crate::office::load(office).unwrap();
-            let grant = Grant::new("ann", CellId(1), &Tool::ALL, u64::MAX, 1);
-            let keys = Keys {
-                notary: [1; 32],
-                pseudonyms: [2; 32],
-            };
-            Gateway::new(world, grant, Policy::shipped(), &keys)
-        };
         let mut old = gateway();
         old.call(Tool::Nav, &json!({})).unwrap();
         let event = json!({

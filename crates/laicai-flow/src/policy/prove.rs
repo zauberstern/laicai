@@ -403,6 +403,40 @@ mod tests {
         );
     }
 
+    /// What the gateway can ask must not be left out with what it cannot.
+    #[test]
+    #[ignore = "needs cvc5: scripts/prove.sh laicai-flow"]
+    fn every_request_that_can_be_made_is_looked_at() {
+        let person = "context has human_proposer";
+        let agent = "context has agent_proposer";
+        for proposer in [person, agent] {
+            for more in [
+                "context.reviewed && context.steered_by_untrusted",
+                "context.reviewed && !context.steered_by_untrusted",
+                "context.reviewed && context.servers.contains(\"prices\")",
+                "context.steered_by_untrusted && context.servers.isEmpty()",
+                "!context.reviewed && !context.steered_by_untrusted",
+            ] {
+                let rules = |found: &str| {
+                    format!(
+                        r#"permit (principal, action, resource);
+                        @id("it") forbid (principal, action == Laicai::Action::"post_booking", resource)
+                        when {{ {proposer} && {more} && {found} }};"#
+                    )
+                };
+                let people = |proof: &Proof| {
+                    let mut may = proof.may.iter();
+                    let of = may.find(|(action, _, _)| *action == Action::PostBooking);
+                    of.unwrap().2.clone()
+                };
+                let proof = prove(&rules("true")).unwrap();
+                assert!(matches!(people(&proof), May::Sometimes { .. }), "{more}");
+                let proof = prove(&rules("9223372036854775807 + 1 > 0")).unwrap();
+                assert_eq!(proof.undecided.len(), 1, "{proposer}, {more}");
+            }
+        }
+    }
+
     #[test]
     #[ignore = "needs cvc5: scripts/prove.sh laicai-flow"]
     fn a_rule_that_overflows_is_found() {
