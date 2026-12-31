@@ -1037,6 +1037,11 @@ proptest! {
 }
 
 /// The best bid and offer of anybody.
+fn sizes(game: &Game, side: Side) -> Vec<(u64, u64)> {
+    let waiting = game.venue().orders().waiting(side);
+    waiting.map(|o| (o.price, o.quantity)).collect()
+}
+
 fn best(game: &Game) -> [u64; 2] {
     let best = |side| game.venue().orders().best(side).unwrap().price;
     [best(Side::Buy), best(Side::Sell)]
@@ -1059,10 +1064,6 @@ fn a_market_that_reacts_moves_by_the_root_of_what_was_bought() {
             fades,
         }),
         ..rules(90)
-    };
-    let sizes = |game: &Game, side| -> Vec<_> {
-        let waiting = game.venue().orders().waiting(side);
-        waiting.map(|o| (o.price, o.quantity)).collect()
     };
     let mut game = Game::new(&day, reacting(0), start(1000, vec![0])).unwrap();
     let buy = |quantity| [40, quantity, 0, 0, 1];
@@ -1096,8 +1097,8 @@ fn a_market_that_reacts_moves_by_the_root_of_what_was_bought() {
         game.step(&day, &NOTHING).unwrap();
         path.push(best(&game)[1] - 520);
     }
-    // 160, 100, 70, 55, 47.5, ... and the roots of a tenth of that.
-    assert_eq!(path[..5], [40, 30, 30, 20, 20]);
+    // 100, 70, 55, 47.5, ... and the roots of a tenth of that.
+    assert_eq!(path[..4], [30, 30, 20, 20]);
     assert_eq!(path[40], 20);
 }
 
@@ -1234,30 +1235,76 @@ fn what_agents_trade_with_each_other_moves_nothing() {
 
 #[test]
 fn the_last_step_is_forgotten_too_before_all_is_closed() {
+    // Whoever sells at 970 is out of range until what was bought is forgotten.
+    for (offer, goal) in [(510, 0), (970, 150)] {
+        let day = day_of(vec![
+            rest(0, 0, Side::Buy, 500, 1000),
+            rest(1, 1, Side::Sell, offer, 1000),
+            gone(4_000_000, 0),
+        ]);
+        let ends = |steps, millis| {
+            let reacts = Some(Reacts {
+                for_ten: 100,
+                fades: 1000,
+            });
+            let pace = Pace::Millis(millis);
+            let rules = Rules {
+                reacts,
+                pace,
+                ..rules(steps)
+            };
+            let mut game = Game::new(&day, rules, start(1000, vec![goal])).unwrap();
+            game.step(&day, &[90, 100, 0, 0, 1]).unwrap();
+            for _ in 1..steps {
+                game.step(&day, &NOTHING).unwrap();
+            }
+            game.scores()
+        };
+        assert_eq!(ends(1, 60_000), ends(60, 1000));
+    }
+}
+
+#[test]
+fn who_is_held_back_is_so_whether_an_agent_is_in_the_way_or_not() {
     let day = day_of(vec![
-        rest(0, 0, Side::Buy, 500, 1000),
-        rest(1, 1, Side::Sell, 510, 1000),
+        rest(0, 0, Side::Buy, 500, 5),
+        rest(1, 1, Side::Sell, 510, 100),
+        gone(2500, 1),
+        rest(2600, 2, Side::Buy, 980, 100),
+        gone(9000, 0),
+    ]);
+    let mut game = pushed_by(&day, 2, 100);
+    // Three ticks up only the five are left to sell to, and the first agent
+    // offers one a tick above them.
+    game.step(&day, &[0, 0, 0, 0, 0, 9, 9, 0, 0, 1]).unwrap();
+    game.step(&day, &[0; 10]).unwrap();
+    assert_eq!(sizes(&game, Side::Buy), [(530, 5)]);
+    game.step(&day, &[0, 0, 0, 1, 0, 0, 0, 0, 0, 0]).unwrap();
+    assert_eq!(best(&game), [530, 540]);
+    // Two ticks up the hundred would still bid 1000, and so do not bid.
+    game.step(&day, &[0, 0, 0, 1, 0, 0, 0, 9, 4, 1]).unwrap();
+    assert_eq!(sizes(&game, Side::Buy), [(520, 1)]);
+}
+
+#[test]
+fn what_an_agent_sees_is_what_its_next_order_meets() {
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 400, 1000),
+        rest(1, 1, Side::Sell, 500, 1000),
         gone(4_000_000, 0),
     ]);
-    let ends = |steps, millis| {
-        let reacts = Some(Reacts {
+    let rules = Rules {
+        agents: 2,
+        reacts: Some(Reacts {
             for_ten: 100,
             fades: 1000,
-        });
-        let pace = Pace::Millis(millis);
-        let rules = Rules {
-            reacts,
-            pace,
-            ..rules(steps)
-        };
-        let mut game = Game::new(&day, rules, start(1000, vec![0])).unwrap();
-        game.step(&day, &[90, 100, 0, 0, 1]).unwrap();
-        for _ in 1..steps {
-            game.step(&day, &NOTHING).unwrap();
-        }
-        game.scores()
+        }),
+        pace: Pace::Millis(60_000),
+        ..rules(3)
     };
-    assert_eq!(ends(1, 60_000), ends(60, 1000));
+    let mut game = Game::new(&day, rules, start(1000, vec![0, 0])).unwrap();
+    game.step(&day, &[90, 90, 0, 0, 1, 0, 0, 0, 0, 0]).unwrap();
+    assert_eq!(best(&game), [450, 550]);
 }
 
 #[test]

@@ -372,7 +372,7 @@ one; and nobody is made to trade with an agent because the price moved. Nobody
 playing, it is the recording; all that T2 to T6 promise holds here too, and a
 record says by which rule it was played.
 
-<details><summary>11 tests</summary>
+<details><summary>13 tests</summary>
 
 `market`: `a_market_that_reacts_moves_by_the_root_of_what_was_bought`,
 `an_agent_in_the_way_of_a_market_that_moves_keeps_its_place`,
@@ -380,6 +380,8 @@ record says by which rule it was played.
 `an_agent_that_waited_moves_the_price_back_and_never_away`,
 `what_agents_trade_with_each_other_moves_nothing`,
 `the_last_step_is_forgotten_too_before_all_is_closed`,
+`what_an_agent_sees_is_what_its_next_order_meets`,
+`who_is_held_back_is_so_whether_an_agent_is_in_the_way_or_not`,
 `nobody_earns_by_pushing_the_price`,
 `a_game_nobody_plays_in_is_the_record`,
 `whatever_agents_do_the_books_add_up_and_it_can_be_played_again`,

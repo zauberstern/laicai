@@ -193,6 +193,11 @@ impl Game {
         i64::from(price).saturating_add(by)
     }
 
+    /// Whether anybody can bid or offer that.
+    fn is_price(&self, price: i64) -> bool {
+        (1..i64::from(self.cap)).contains(&price)
+    }
+
     /// Puts a recorded order that comes where it belongs.
     pub(super) fn put(
         &mut self,
@@ -220,8 +225,7 @@ impl Game {
     /// there is none of.
     fn lay(&mut self, slot: u32, mut meant: Meant, to: i64) -> Result<(), GameError> {
         let (side, mut left) = (meant.side, meant.held);
-        let to = u64::try_from(to).ok();
-        let to = to.filter(|p| (1..u64::from(self.cap)).contains(p));
+        let to = u64::try_from(to).ok().filter(|_| self.is_price(to));
         self.slots[index(slot)] = 0;
         if let Some(pushed) = &mut self.pushed {
             if to.is_some() {
@@ -328,7 +332,9 @@ impl Game {
             match whose {
                 Whose::Slot(slot, meant) => {
                     let far = self.moved(meant.price);
+                    // Whoever is held back is so with or without the agent.
                     let to = match meant.side {
+                        _ if !self.is_price(far) => far,
                         Side::Buy => offer.map_or(far, |offer| far.min(offer - tick)),
                         Side::Sell => bid.map_or(far, |bid| far.max(bid + tick)),
                     };

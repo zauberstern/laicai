@@ -314,7 +314,6 @@ impl Game {
         for agent in &mut self.agents {
             (agent.bought, agent.sold) = (0, 0);
         }
-        self.fade(self.now(listing));
         for who in self.sequence() {
             self.settle(who, &moves[who])?;
         }
@@ -345,12 +344,15 @@ impl Game {
             self.played += 1;
         }
 
+        // What an agent sees next is what its next order meets.
+        self.fade(self.now(listing));
+        self.follow()?;
         if self.step == self.rules.steps {
-            self.fade(self.now(listing));
             for who in 0..self.agents.len() {
                 self.withdraw(who, Side::Buy, 0)?;
                 self.withdraw(who, Side::Sell, 0)?;
             }
+            self.follow()?;
             for who in self.sequence() {
                 self.close(who)?;
             }

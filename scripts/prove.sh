@@ -3,7 +3,7 @@
 # below, against the code it stands beside. A proof that no longer holds
 # prints the inputs that break it.
 #
-#   scripts/prove.sh                    all of them, half an hour
+#   scripts/prove.sh                    all of them, an hour
 #   scripts/prove.sh laicai-book        one crate
 #
 # Needs Kani, once: cargo install --locked kani-verifier@0.69.0
