@@ -1463,3 +1463,40 @@ fn a_plan_is_checked_whole_before_any_of_it_runs() {
         "step `rows`: this session is not granted `transactions`"
     );
 }
+
+#[test]
+fn a_typing_error_in_a_plan_with_a_sealed_document_is_in_the_log() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let steps = json!([
+        { "name": "read", "tool": "read_document", "arguments": { "document": notice } },
+        { "name": "booking", "tool": "propose_booking", "arguments": {
+            "id": 1, "reading": { "$from": "read", "at": "/raeding" } } },
+    ]);
+    let told = g.call(Tool::RunPlan, &plan(&steps, &["booking"]));
+    let told = told.unwrap_err().0;
+    assert!(told.contains("the reason is in the log"), "{told}");
+    let log = String::from_utf8_lossy(g.archive()).into_owned();
+    assert!(
+        log.contains("`read` returned nothing at `/raeding`"),
+        "{log}"
+    );
+}
+
+#[test]
+fn when_another_client_asked_something_cannot_be_worked_out_either() {
+    let mut g = gateway(&Tool::ALL);
+    g.call(Tool::Nav, &json!({})).unwrap();
+    let mut events = 0;
+    let frames = archive::frames(g.archive()).map(|frame| frame.unwrap().1);
+    let entries = frames.filter_map(|frame| match frame {
+        Frame::Entry { key, .. } => Some(key),
+        Frame::Head { .. } => None,
+    });
+    for (index, key) in (0u64..).zip(entries) {
+        let parts = [&ADLER.0.to_le_bytes()[..], b"asked", &index.to_le_bytes()];
+        assert_ne!(key, laicai_core::Domain::Receipt.hash_parts(&parts));
+        events += 1;
+    }
+    assert_eq!(events, 2);
+}

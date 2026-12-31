@@ -317,11 +317,9 @@ impl Gateway {
         // Each event is its own question, so none supersedes another: its
         // place in the log is part of its key, and that never repeats, not
         // even across restarts.
-        let key = Domain::Receipt.hash_parts(&[
-            &cell.0.to_le_bytes(),
-            kind,
-            &self.log.len().to_le_bytes(),
-        ]);
+        let index = self.log.len();
+        let salt = guard::salt(&self.pseudonyms, cell, index);
+        let key = event_key(cell, kind, index, Some(&salt));
         self.write_down(cell, key, event);
     }
 
@@ -372,6 +370,16 @@ impl Gateway {
         }
         (place, key, said)
     }
+}
+
+/// What the event at `index` is filed under in the log. An agent of another
+/// client is not to know that there was one, so the salt in the event is part
+/// of it, if the log is of a version that has one.
+pub(super) fn event_key(cell: CellId, kind: &[u8], index: u64, salt: Option<&str>) -> Digest {
+    let (cell, index) = (cell.0.to_le_bytes(), index.to_le_bytes());
+    let mut parts = vec![&cell[..], kind, &index[..]];
+    parts.extend(salt.map(str::as_bytes));
+    Domain::Receipt.hash_parts(&parts)
 }
 
 /// What an answer is filed under in the log: whose books, which tool, and

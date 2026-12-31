@@ -476,19 +476,20 @@ there is one. If the gate has something against them the agent hears what, but
 no finding with a number in it. While such a proposal waits, it is not told how
 much is left of the client's cash either, only whether a proposal fits. Nor can it try
 amounts, or what another client's agent asked, against the hashes on its
-receipts: events and questions are logged with a secret salt. Of a bank's file the agent also learns the bank whose
+receipts: what this version logs is filed under a secret salt. Of a bank's file the agent also learns the bank whose
 account it names, the day it is of, how many movements it reports and,
 from `reconcile`, on which of the book's own lines it differs: never a
 figure of the file, nor the name of a security the office does not know.
 Of a capital call it learns whether it will take two people, in a fixed
 sentence, and never the account the notice names.
 
-<details><summary>11 tests</summary>
+<details><summary>12 tests</summary>
 
 `wire`: `a_document_is_read_for_the_agent_and_not_to_it`,
 `what_the_gate_has_against_a_sealed_figure_is_not_told_with_the_figure`,
 `nothing_an_agent_can_ask_changes_while_a_sealed_amount_waits`,
 `a_sealed_figure_cannot_be_guessed_from_the_hashes_of_the_log`,
+`when_another_client_asked_something_cannot_be_worked_out_either`,
 `a_plan_books_a_notice_the_model_never_saw`,
 `what_cannot_be_read_one_way_is_not_read`,
 `a_call_that_can_be_read_two_ways_is_not_read` · `sim`:

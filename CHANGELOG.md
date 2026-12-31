@@ -13,35 +13,38 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   for anyone who likes a challenge.
 - **A mistake on the site, fixed.** It said that the simulator checks every
   promise. It checks fifty of the 177.
+- **Security, fixed.** Four ways in which an agent of 0.3.0 could learn an amount it
+  must not see ([threat model](docs/THREAT_MODEL.md) says what is left):
+  - From the hashes on its receipts it could check guesses at the amount in a
+    sealed notice, and at what another client's agent had asked or proposed. Every
+    entry in the server's log is now filed under a secret salt. What a log held
+    before the update can still be guessed at, from old receipts and new ones:
+    start a new `--archive` on the old journal if that matters. After an update the
+    first answer to a question does not supersede older ones.
+  - When the gate objected to a plan, it told the agent why, down to the tax
+    there should have been.
+  - While a proposal with a sealed amount waited, a refusal said how much cash
+    was left.
+  - A plan could use a figure from a sealed notice as the number of its booking,
+    which the answer repeats.
+- **A plan that books what a document said is marked as that,** whether or not the
+  agent names the document. Before, a reviewer was not told, and approved it as if
+  the agent had typed it. An older log does not say which proposals these were, so
+  whatever waits when you update is marked.
+- **A plan can no longer use up the server's memory** with thousands of references to
+  one long answer. It carries at most a megabyte between its steps.
 - `laicai check-policy <file> --prove` proves with a solver that a policy keeps
   what laicai promises, for every name there could be.
 - A reviewer is told whose words shaped a proposal: which memo, document or
   server. The log says it too, and a policy can refuse a server by name.
 - The gate's arithmetic is proved, and so is that the ledger takes what the
   two-thread market calls certain. A proof that reaches nothing now fails.
-- Fixed: an agent could have a plan book the figures of a sealed document and not
-  say so. The reviewer was not told, and could approve it as if nobody else had
-  a hand in it. Decline or read what waits before you upgrade: an older log does
-  not say which proposals these were.
 - Fixed: a movement that the bank reported could be booked twice, if the agent
   did not give the bank's file as its evidence. A reviewer is also told if the
   file behind a trade does not report it.
   A booking of an older version made that way is not recognised.
-- Fixed: when the gate objected to a plan, it told the agent why, down to the tax
-  there should have been. That gave away the amount in a sealed notice. So did
-  the cash it said was left while such a proposal waited. Trying amounts
-  until one fits still finds it, and leaves a trail in the log
-  ([threat model](docs/THREAT_MODEL.md)).
-- Fixed: an agent could work out an amount in a sealed notice from its receipt,
-  by trying amounts against the hash of the log entry beside its own. In
-  the same way it could work out what another client's agent had asked or
-  proposed. Every event in the server's log now has a secret salt, and every
-  answer is filed under one. Receipts given out before can still be used that way, and
-  after an update the first answer to a question does not supersede older ones.
 - With `--archive`, handles are not used again after a restart. One that an agent remembers from
   before is refused, and no longer stands for another text.
-- Fixed: a plan with thousands of references to one long answer could use up the
-  server's memory. A plan now carries at most a megabyte between its steps.
 - A proposal cites at most sixteen sources beside its evidence, so that a reviewer can
   read their names. This changes the definition of `propose_booking`, and with it
   the pin of the tools.
