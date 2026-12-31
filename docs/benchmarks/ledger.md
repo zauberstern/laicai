@@ -104,36 +104,33 @@ TigerBeetle's four clients post in no fixed order, so its statements were not
 compared then.
 
 **Twice as many.** The first 20 million payments, between 3.7 million
-accounts, seven rounds, measured before [decision
-0032](../decisions/0032-where-laicai-still-lost.md) and not again since. The
-indexed databases and the second TigerBeetle
+accounts, seven rounds, on `cbefb57`. The indexed databases and the second TigerBeetle
 were left out to keep it near an hour:
 
-| | Transfers a second | Slowest batch in a hundred | Killed, and answering again | A statement | On the disk |
-|---|---:|---:|---:|---:|---:|
-| laicai | 1,722,830 | 8.3 ms | 12 s | 1.3 µs | 388 MB |
-| laicai, history on disk | 1,568,130 | 15 ms | 830 ms | 27 µs | 1,757 MB |
-| laicai, behind a socket | 1,416,203 | 16 ms | 831 ms | 30 µs | 1,779 MB |
-| TigerBeetle | 280,607 | 53 ms | 3.2 s | 941 µs | 35,745 MB |
-| SQLite | 186,381 | 64 ms | 3.9 ms | no index | 633 MB |
-| PostgreSQL | 210,023 | 53 ms | 29 s | no index | 7,602 MB |
+| | Transfers a second | Slowest batch in a hundred | Killed, and one balance | Killed, and 2,197 balances back | A statement | On the disk |
+|---|---:|---:|---:|---:|---:|---:|
+| laicai | 2,852,527 | 4.3 ms | 112 ms | 6.7 s | 2.1 µs | 238 MB |
+| laicai, history on disk | 1,580,559 | 16 ms | 1.6 ms | 535 ms | 8.0 µs | 1,151 MB |
+| laicai, behind a socket | 1,367,488 | 17 ms | 3.0 ms | 555 ms | 11 µs | 1,171 MB |
+| TigerBeetle | 208,558 | 118 ms | 3.9 s | 4.0 s | 1.1 ms | 35,745 MB |
+| SQLite | 182,656 | 84 ms | 2.3 ms | 14 ms | no index | 633 MB |
+| PostgreSQL | 203,876 | 61 ms | 30 s | 31 s | no index | 7,602 MB |
 
 And against laicai behind a socket:
 
-| | Transfers a second | Slowest batch in a hundred | Killed, and answering again | A statement |
+| | Transfers a second | Slowest batch in a hundred | Killed, and one balance | A statement |
 |---|---:|---:|---:|---:|
-| TigerBeetle | ×5.0 (4.7 to 5.6) | ×3.3 (3.2 to 3.7) | ×3.9 (3.7 to 4.0) | ×31 (29 to 35) |
-| SQLite | ×7.6 (7.1 to 8.3) | ×4.0 (3.7 to 4.2) | ×0.0047 (0.0041 to 0.0052), **slower** | no index |
-| PostgreSQL | ×6.7 (6.3 to 7.1) | ×3.3 (3.2 to 3.6) | ×35 (34 to 37) | no index |
+| TigerBeetle | ×6.6 (5.9 to 7.0) | ×6.9 (4.7 to 7.2) | ×1295 (1228 to 1465) | ×102 (98 to 134) |
+| SQLite | ×7.5 (7.0 to 8.2) | ×4.8 (3.1 to 5.4) | ×0.77 (0.72 to 0.90), **slower** | no index |
+| PostgreSQL | ×6.7 (6.3 to 7.0) | ×3.6 (2.4 to 3.7) | ×9991 (9193 to 10979) | no index |
 
-The lead over TigerBeetle and SQLite in speed is larger than at half the
-size; the one over PostgreSQL is about the same. Of the 39 comparisons in
-[`race-real-20m.json`](../bench/race-real-20m.json) laicai is faster in 35 and
-slower in 4: restart against SQLite, all three ways, and **restart against
-TigerBeetle with everything in memory**, 12 s against 3.2. TigerBeetle came
-back in 22 s at 10 million and in 3.2 s at 20. Probably that depends on how
-much it had written since its last checkpoint; it was not looked into.
-With history on disk laicai is back in 0.83 s.
+The lead in speed is larger than at half the size. Of the 39 comparisons in
+[`race-real-20m.json`](../bench/race-real-20m.json) laicai is faster in 37 and
+slower in 2: the first balance against SQLite, behind a socket and with everything in
+memory. Until every account is back it also loses to TigerBeetle with everything in
+memory, 6.7 s against 4.0. TigerBeetle was back in 30 s at 10 million and in 4 s at 20.
+Probably that depends on how much it had written since its last checkpoint; it was
+not looked into.
 
 **Where laicai loses.**
 
