@@ -86,9 +86,11 @@ def score(model, out, adapter=None, seeds=SCORED, heat=0.0):
 
 
 def train(model, adapter):
+    """Goes on from the last fifth step where it was stopped."""
     import torch
     from datasets import Dataset
     from peft import LoraConfig
+    from transformers.trainer_utils import get_last_checkpoint
     from trl import GRPOConfig, GRPOTrainer
 
     class Asked(Desk):
@@ -101,14 +103,14 @@ def train(model, adapter):
     settings = GRPOConfig(
         output_dir=adapter, use_cpu=True, bf16=False, fp16=False, max_steps=STEPS, seed=0, shuffle_dataset=False,
         per_device_train_batch_size=2, gradient_accumulation_steps=4, num_generations=4, learning_rate=2e-4, max_completion_length=360,
-        max_tool_calling_iterations=TURNS, logging_steps=1, save_strategy="no", report_to="none", temperature=1.0,
+        max_tool_calling_iterations=TURNS, logging_steps=1, save_strategy="steps", save_steps=5, save_total_limit=1, report_to="none", temperature=1.0,
         chat_template_kwargs={"enable_thinking": False}, gradient_checkpointing=False, model_init_kwargs={"dtype": torch.bfloat16},
     )
     trainer = GRPOTrainer(
         model=model, args=settings, train_dataset=Dataset.from_list(rows), environment_factory=Asked, reward_funcs=[heard],
         peft_config=LoraConfig(r=16, lora_alpha=32, target_modules=["q_proj", "v_proj", "k_proj", "o_proj"], task_type="CAUSAL_LM"),
     )
-    trainer.train()
+    trainer.train(resume_from_checkpoint=get_last_checkpoint(adapter) if os.path.isdir(adapter) else None)
     trainer.save_model(adapter)
     with open(os.path.join(adapter, "training.jsonl"), "w") as file:
         for line in trainer.state.log_history:
