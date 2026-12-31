@@ -19,8 +19,8 @@ pub(super) enum When {
     Now,
     /// The close of a day.
     Day(u32),
-    /// Some time on a day, when money or units moved.
-    Moved(u32),
+    /// Some time from one day to another, or on one, when money or units moved.
+    Moved(u32, u32),
     /// A period between two days.
     Between(u32, u32),
 }
@@ -29,8 +29,11 @@ impl std::fmt::Display for When {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             When::Now => f.write_str("now"),
-            When::Day(day) | When::Moved(day) => f.write_str(&date(*day)),
-            When::Between(from, to) => write!(f, "{} to {}", date(*from), date(*to)),
+            When::Day(day) => f.write_str(&date(*day)),
+            When::Moved(from, to) if from == to => f.write_str(&date(*from)),
+            When::Between(from, to) | When::Moved(from, to) => {
+                write!(f, "{} to {}", date(*from), date(*to))
+            }
         }
     }
 }
@@ -88,26 +91,34 @@ impl Served {
     }
 
     /// A figure worked out from others: for the time they all are for, for
-    /// the period between if they are two of a day each, or else for none.
+    /// the period between if they are two of a day each or payments all, or
+    /// else for none.
     pub(super) fn derived(&mut self, fact: Fact, from: &[Fact]) {
         let whens: Vec<BTreeSet<When>> = from.iter().map(|f| self.whens(*f).collect()).collect();
         let shared = whens.iter().cloned().reduce(|a, b| &a & &b);
         let shared = shared.unwrap_or_default();
         let days: Vec<Option<When>> = whens.iter().map(|w| w.first().copied()).collect();
         let alone = whens.iter().all(|w| w.len() == 1);
+        let moved = |when: &Option<When>| match when {
+            Some(When::Moved(from, to)) => Some((*from, *to)),
+            _ => None,
+        };
+        let moved: Option<Vec<(u32, u32)>> = days.iter().map(moved).collect();
+        let ends = |both: (u32, u32), one: (u32, u32)| (both.0.min(one.0), both.1.max(one.1));
+        let moved = moved.and_then(|all| all.into_iter().reduce(ends));
         match days.as_slice() {
             _ if !shared.is_empty() => {
                 for when in shared {
                     self.dated(when, [fact]);
                 }
             }
-            [
-                Some(When::Day(a) | When::Moved(a)),
-                Some(When::Day(b) | When::Moved(b)),
-            ] if alone => {
+            [Some(When::Day(a)), Some(When::Day(b))] if alone => {
                 self.dated(When::Between(*a.min(b), *a.max(b)), [fact]);
             }
-            _ => self.insert(fact),
+            _ => match moved.filter(|_| alone) {
+                Some((from, to)) => self.dated(When::Moved(from, to), [fact]),
+                None => self.insert(fact),
+            },
         }
     }
 
@@ -134,7 +145,8 @@ impl Served {
                 .iter()
                 .any(|(from, to)| day == from || day == to)
         };
-        let mut periods = said.periods.iter();
+        let within = |from: u32, to: u32| said.spans.iter().any(|s| s.0 <= from && to <= s.1);
+        let until = |day: u32| said.spans.contains(&(0, day));
         let mut whens = self.whens(fact).peekable();
         whens.peek().is_none()
             || whens.any(|when| match when {
@@ -142,13 +154,14 @@ impl Served {
                 When::Now => said.now || !said.days.iter().any(|day| self.valued.contains(day)),
                 When::Day(day) => has(&day),
                 // A payment may be named with the period it fell in.
-                When::Moved(day) => {
-                    has(&day) || periods.any(|(from, to)| (from..=to).contains(&&day))
-                }
+                When::Moved(from, to) => has(&from) && has(&to) || within(from, to),
                 // `By the twentieth it had returned 4 %` leaves out the start.
-                // With other dates about, no start is left to be the end.
+                // With other dates about, no start is left to be the end. `Since
+                // the tenth` leaves out the end, `by the tenth` does not.
                 When::Between(from, to) => {
-                    has(&from) && has(&to) || has(&to) && !ends(&to) || said.days == [from]
+                    has(&from) && has(&to)
+                        || has(&to) && !ends(&to)
+                        || said.days == [from] && !until(from)
                 }
             })
     }

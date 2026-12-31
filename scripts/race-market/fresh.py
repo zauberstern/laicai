@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The race on days nobody had raced: tables, and a picture.
 
-    scripts/race-market/fresh.py docs/bench/race-market-fresh.jsonl docs/bench/race-market-fresh.svg
+    scripts/race-market/fresh.py docs/bench/race-market-again.jsonl docs/bench/race-market-fresh.svg
 
 One file holds the rows of every engine as run.py wrote them, those that only
 match and those that settle. A session's time is the median of its rounds

@@ -36,6 +36,11 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   tenth is not that of the fifteenth, even if every digit is right.
 - **What do slow orders do to a price?** 48,277 of them on a real venue say what to
   give [`laicai gym serve --impact`](docs/benchmarks/gym.md#a-market-that-answers).
+- **Two processors, same races.** Everything that was raced on orders, debts and
+  payments was raced again. Settling trades, laicai is now 1.33 times as fast as
+  two days before, and level with `exchange-core`'s new pipeline over 229 million orders.
+  On futures that pipeline is still [1.4 times as fast](docs/benchmarks/market.md#futures-raced-again).
+  0.3.0 said 1.1, which was one good day.
 - **Eight judges who share no code with laicai** try to prove it wrong, in
   [a campaign](docs/design/0007-the-campaign.md) anybody can run. They found one
   mistake, in the new check of drafts, before anybody else could.

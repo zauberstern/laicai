@@ -112,7 +112,9 @@ impl Gateway {
         let cash = self.cash_in_base()?;
         let figures =
             [worth, callable, cash, (callable - cash).max(0)].map(|m| Money::from_minor(m, base));
-        self.session.facts.extend(figures.map(Fact::from));
+        let [worth, callable, cash, uncovered] = figures.map(Fact::from);
+        self.session.facts.dated(When::Now, [worth, cash]);
+        self.session.facts.extend([callable, uncovered]);
         Ok(json!({
             "currency": base.code(), "holdings": holdings,
             "carried_forward": amount(figures[0]), "unfunded": amount(figures[1]),

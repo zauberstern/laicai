@@ -626,9 +626,10 @@ nothing says that there is none. Nor does anything say that one book contradicts
 itself, with somebody bidding more than somebody asks. A gain under a
 millionth is not shown.
 
-<details><summary>4 tests</summary>
+<details><summary>5 tests</summary>
 
 `lens`: `what_one_statement_contradicts_is_found_to_the_last_unit`,
+`what_is_said_twice_counts_once`,
 `a_chain_of_ifs_is_as_good_as_saying_it_at_once`,
 `every_if_that_is_contradicted_is_shown_by_itself` · `laicai`:
 `what_is_less_than_a_millionth_is_no_gain_to_show`

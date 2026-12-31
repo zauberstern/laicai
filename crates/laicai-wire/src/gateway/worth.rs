@@ -209,9 +209,9 @@ impl Gateway {
                 break;
             }
             let value = Money::from_minor(v, base);
-            self.session
-                .facts
-                .extend([Fact::from(value), Fact::from(share(v))]);
+            let facts = &mut self.session.facts;
+            facts.dated(When::Now, [Fact::from(value)]);
+            facts.insert(Fact::from(share(v)));
             issuers.push(json!({
                 "issuer": self.world.issuers.get(&issuer).cloned().unwrap_or_else(|| issuer.to_string()),
                 "value": amount(value), "share_percent": percent(share(v)),
@@ -231,11 +231,9 @@ impl Gateway {
             })
             .collect();
         let [total_money, unmapped] = [total, unmapped].map(|m| Money::from_minor(m, base));
-        self.session.facts.extend([
-            Fact::from(total_money),
-            Fact::from(unmapped),
-            Fact::from(Ppb::percent(limit)),
-        ]);
+        let facts = &mut self.session.facts;
+        facts.dated(When::Now, [total_money, unmapped].map(Fact::from));
+        facts.insert(Fact::from(Ppb::percent(limit)));
         let mut out = json!({
             "total": amount(total_money), "currency": base.code(), "issuers": issuers,
             "breaches": breaches, "limit_percent": limit, "unmapped": amount(unmapped),

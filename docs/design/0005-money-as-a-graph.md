@@ -183,7 +183,7 @@ to plan it and a walk to do it.
 - **The order book** is 1.2 to 2.6 times as fast as before, and ahead of seven
   others on all 75 sessions of a new race. The race also ended two claims: the
   next order book is 1.6 times slower and not 21, and `exchange-core` 0.6.0 with
-  its new pipeline settles as fast as laicai, and futures 1.8 times as fast.
+  its new pipeline settles as fast as laicai, and futures 1.8 times as fast. ([Raced again](../benchmarks/market.md#futures-raced-again) since.)
 
 The measurements: [BENCHMARKS](../benchmarks/payments.md#following-money), and
 [the race](../benchmarks/market.md#seventy-five-sessions-nobody-had-raced).

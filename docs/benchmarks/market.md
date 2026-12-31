@@ -125,7 +125,8 @@ engine took.
 laicai did 27.4 million orders a second over all of them (24.0 the first time), on one core and as it
 is released, for any x86-64. CppTrader got the instructions of this very processor
 and link-time optimisation. After Holm's correction p is below 10⁻¹² for each. The
-last three were 12 to 80 times behind on all 75 sessions together, so we did not race them again.
+last three were so far behind the first time,
+by 26 to 84 times, that we did not race them again.
 
 **Matching, and settling every trade.** laicai has four threads and 16,384 orders in
 hand, as in the race on six records.

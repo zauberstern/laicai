@@ -49,7 +49,7 @@ comparisons, over days.
 
 These are the figures of a third race, on 31 December 2026 with commit b29b59b, on
 a slower machine. The first had 2.16, 3.77 and 8.53, and the second, on the code of
-0.2.0, 2.09, 3.78 and 8.51. Every run is in
+0.2.0, 2.09, 3.78 and 8.51. The runs of the third are in
 [`bench/race-netting.jsonl`](../bench/race-netting.jsonl).
 
 **Where laicai loses.** Much of that lead is a step the others leave to

@@ -212,6 +212,9 @@ pub struct Days {
     /// tenth to the twentieth it returned 4 %`, but not `on the tenth it was 4 %
     /// and on the twentieth 5 %`.
     pub periods: Vec<(u32, u32)>,
+    /// The same, and what `since the tenth` and `until the twentieth` leave
+    /// open: from the beginning, 0, or to the end, [`u32::MAX`].
+    pub spans: Vec<(u32, u32)>,
     /// Whether it speaks of today without a date.
     pub now: bool,
 }
@@ -220,13 +223,13 @@ impl Days {
     fn of(said: &str, names: &[&str]) -> Days {
         // Or longer: `aktuelle`, `heutigen`.
         const NOW: [&str; 11] = [
-            "now",
             "today",
             "current",
             "heut",
             "jetzt",
             "aktuell",
             "derzeit",
+            "momentan",
             "zurzeit",
             "inzwischen",
             "mittlerweile",
@@ -250,14 +253,47 @@ impl Days {
                 all.periods.push((*from.min(to), *from.max(to)));
             }
         }
+        all.spans.clone_from(&all.periods);
+        for (at, day) in &dates {
+            match opens(&said[..at.start]) {
+                Some(Open::After) => all.spans.push((*day, u32::MAX)),
+                Some(Open::Before) => all.spans.push((0, *day)),
+                None => {}
+            }
+        }
         let mut words = said.split(|c: char| !c.is_alphanumeric());
         all.now = words.any(|word| {
             let word = word.to_lowercase();
-            NOW.iter().any(|now| word.starts_with(now))
+            // No Nowak.
+            word == "now" || NOW.iter().any(|now| word.starts_with(now))
         });
         all
     }
 }
+
+/// Which side of a date a sentence speaks of.
+enum Open {
+    Before,
+    After,
+}
+
+/// What the words before a date say of it: `seit dem`, `by`.
+fn opens(before: &str) -> Option<Open> {
+    const AFTER: [&str; 5] = ["since", "after", "seit", "ab", "nach"];
+    const BEFORE: [&str; 8] = [
+        "by", "until", "to", "through", "before", "bis", "vor", "till",
+    ];
+    let words = before.rsplit(|c: char| !c.is_alphanumeric());
+    let mut words = words.filter(|word| !word.is_empty());
+    let word = words.find(|word| !FILLERS.contains(word))?.to_lowercase();
+    if AFTER.contains(&word.as_str()) {
+        return Some(Open::After);
+    }
+    BEFORE.contains(&word.as_str()).then_some(Open::Before)
+}
+
+/// What may stand between such a word and its date.
+const FILLERS: [&str; 7] = ["am", "zum", "dem", "den", "the", "on", "einschließlich"];
 
 /// The figures in a draft that a fact backs, but none that `fits` what the same
 /// sentence says of time, each with a fact it would be. A sentence without a
@@ -295,7 +331,8 @@ pub fn out_of_place(
 
 /// Where the sentences of `text` are, roughly: up to a line's end, or a stop
 /// with a space and a capital after it. `Mio.` and its like stop nothing, nor
-/// does one letter, as in `z. B.`, or a day before its month.
+/// does one letter, as in `z. B.`, unless a word follows that begins a sentence.
+/// Nor does a day before its month.
 fn sentences(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut start = 0;
@@ -311,7 +348,7 @@ fn sentences(text: &str) -> Vec<Range<usize>> {
                     .next();
                 next.len() < rest.len()
                     && (next.starts_with(|c: char| c.is_uppercase()) || starts_with_a_date(next))
-                    && !word.is_some_and(is_short)
+                    && (!word.is_some_and(is_short) || begins_a_sentence(next))
                     && !starts_with_a_month(next)
             };
         if ends {
@@ -324,10 +361,21 @@ fn sentences(text: &str) -> Vec<Range<usize>> {
 }
 
 /// Words that end in a stop and no sentence.
-const SHORT: [&str; 26] = [
+const SHORT: [&str; 28] = [
     "Mio", "Mrd", "Tsd", "Mill", "ca", "approx", "Nr", "No", "bzw", "Dr", "Prof", "Mr", "Mrs",
     "Ms", "Hr", "Fr", "Co", "Inc", "Ltd", "St", "inkl", "exkl", "zzgl", "abzgl", "lt", "gem",
+    "Fam", "Corp",
 ];
+
+/// `Zum` in `3 Mio. Zum 30.09.`, which is no noun that is counted.
+fn begins_a_sentence(text: &str) -> bool {
+    const FIRST: [&str; 16] = [
+        "Zum", "Am", "Im", "Bis", "Seit", "Per", "Der", "Die", "Das", "On", "At", "By", "In", "As",
+        "Since", "The",
+    ];
+    let end = text.find(|c: char| !c.is_alphanumeric());
+    FIRST.contains(&&text[..end.unwrap_or(text.len())])
+}
 
 fn is_short(word: &str) -> bool {
     let mut letters = word.chars();
@@ -931,13 +979,13 @@ pub fn letter_dates(text: &str) -> Vec<(Range<usize>, u32)> {
     }
     let mut led_to = 0;
     while let Some((span, date)) = out.get(led_to) {
-        if let Some((start, month, day)) = leads_to(&text[..span.start], date / 100 % 100) {
-            // `31 December to 30 June 2026` begins the year before.
-            let after = month * 100 + day > date % 10_000;
+        if let Some(led) = leads_to(&text[..span.start], date / 100 % 100) {
+            // `31 December to 30 June 2026` begins the year before, and
+            // `30 September and 30 June 2026` are two days of one year.
+            let after = !led.listed && led.month * 100 + led.day > date % 10_000;
             let year = date / 10_000 - u32::from(after);
-            let end = text[..span.start].trim_end_matches(SPACES).len();
-            if exists(year, month, day) {
-                out.push((start..end, year * 10_000 + month * 100 + day));
+            if exists(year, led.month, led.day) {
+                out.push((led.at, year * 10_000 + led.month * 100 + led.day));
             }
         }
         led_to += 1;
@@ -946,10 +994,19 @@ pub fn letter_dates(text: &str) -> Vec<(Range<usize>, u32)> {
     out
 }
 
+/// A day that leaves its year to a later date.
+struct Led {
+    at: Range<usize>,
+    month: u32,
+    day: u32,
+    /// Whether the two only stand side by side, and are no beginning and end.
+    listed: bool,
+}
+
 /// A day without a year at the end of `text`, with a word after it that leads
-/// to another date: where it starts, its month and its day.
-fn leads_to(text: &str, month_there: u32) -> Option<(usize, u32, u32)> {
-    const BETWEEN: [&str; 7] = ["am", "zum", "dem", "den", "the", "on", "einschließlich"];
+/// to another date.
+fn leads_to(text: &str, month_there: u32) -> Option<Led> {
+    const LISTS: [&str; 4] = ["und", "sowie", "and", "&"];
     const LEADS: [&str; 9] = [
         "bis", "und", "sowie", "up to", "to", "until", "through", "and", "&",
     ];
@@ -965,7 +1022,7 @@ fn leads_to(text: &str, month_there: u32) -> Option<(usize, u32, u32)> {
         ends.map(str::len)
     };
     let mut before = text.trim_end_matches(SPACES);
-    while let Some(end) = word_off(before, &BETWEEN) {
+    while let Some(end) = word_off(before, &FILLERS) {
         before = before[..end].trim_end_matches(SPACES);
     }
     let bare = before.len() == text.trim_end_matches(SPACES).len();
@@ -979,6 +1036,19 @@ fn leads_to(text: &str, month_there: u32) -> Option<(usize, u32, u32)> {
     if mark.is_none() && before.len() == day.len() {
         return None;
     }
+    let mark = text[before.len()..].trim_start_matches(SPACES);
+    let listed = mark.starts_with([',', '/']) || LISTS.iter().any(|word| mark.starts_with(word));
+    let led = |start: usize, month, day_of_it| {
+        let ahead = &text[..start];
+        let ahead = word_off(ahead, &["the", "dem"]).map_or(ahead, |end| &ahead[..end]);
+        let range = ["between", "Between", "zwischen", "Zwischen"];
+        Led {
+            at: start..day.len(),
+            month,
+            day: day_of_it,
+            listed: listed && word_off(ahead, &range).is_none(),
+        }
+    };
     let start_of = |s: &str| {
         let cut = s.trim_end_matches(char::is_alphanumeric);
         (cut.len() < s.len()).then_some(cut.len())
@@ -992,7 +1062,7 @@ fn leads_to(text: &str, month_there: u32) -> Option<(usize, u32, u32)> {
             && numbers.len() - month < 3
             && !text[..start].ends_with(['.', ','])
         {
-            return Some((start, m, d));
+            return Some(led(start, m, d));
         }
     }
     // `vom 5. bis 30. Juni 2026`
@@ -1001,7 +1071,7 @@ fn leads_to(text: &str, month_there: u32) -> Option<(usize, u32, u32)> {
         && let Some(d) = day_of(&bare[start..])
         && word_off(&bare[..start], &BEFORE).is_some_and(|end| end < start)
     {
-        return Some((start, month_there, d));
+        return Some(led(start, month_there, d));
     }
     let second = start_of(day)?;
     let gap = day[..second].trim_end_matches(SPACES);
@@ -1016,7 +1086,7 @@ fn leads_to(text: &str, month_there: u32) -> Option<(usize, u32, u32)> {
         (None, Some(m)) => (m, day_of(one)?),
         _ => return None,
     };
-    Some((first, m, d))
+    Some(led(first, m, d))
 }
 
 /// The years a letter may speak of.

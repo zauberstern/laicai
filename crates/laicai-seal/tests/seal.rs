@@ -1165,6 +1165,13 @@ fn a_figure_beside_a_date_is_held_to_that_date() {
         ("Am 30.06.2026 waren es lt. Depotauszug 410.", &["410"]),
         ("May 31 to June 30, 2026: 410, then 420.", &[]),
         ("June 30, 2500 shares: 410.", &[]),
+        // A word that begins a sentence ends the one before.
+        (
+            "Zum 30.06.2026 waren es 0,00042 Mio. Zum 31.05.2026 waren es 420.",
+            &["420"],
+        ),
+        ("On 2026-06-30 Series A. On 2026-05-31 420.", &["420"]),
+        ("Am 30.06.2026 hatte Fam. Weber 410.", &["410"]),
     ] {
         assert_eq!(marked(text), wrong, "{text}");
     }
@@ -1230,11 +1237,23 @@ fn a_month_in_words_makes_a_date_and_no_figure() {
         ("vom 5. bis 30. Juni 2026", 20_260_605),
         ("From 5 to 30 June 2026", 20_260_605),
         ("31 December to 30 June 2026", 20_251_231),
+        ("between 31 December and 30 June 2026", 20_251_231),
     ] {
         let days: Vec<u32> = claims::letter_dates(text).iter().map(|d| d.1).collect();
         assert_eq!(days, [first, 20_260_630], "{text}");
         assert_eq!(claims::check_draft(text, &[], &[]), [], "{text}");
     }
+    // Two days side by side are of one year.
+    for text in [
+        "30 September and 30 June 2026",
+        "30. September und 30. Juni 2026",
+        "30.09./30.06.2026",
+    ] {
+        let days: Vec<u32> = claims::letter_dates(text).iter().map(|d| d.1).collect();
+        assert_eq!(days, [20_260_930, 20_260_630], "{text}");
+    }
+    let led = &claims::letter_dates("1 April to 30 June 2026")[0];
+    assert_eq!(led.0, 0..7);
     for no in [
         "it rose 31.05 to 30.06.2026",
         "31.05. On 30.06.2026",

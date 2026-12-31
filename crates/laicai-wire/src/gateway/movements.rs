@@ -27,7 +27,7 @@ impl Gateway {
             .map_err(unreadable)?;
         for p in latest {
             let money = Money::from_minor(i128::try_from(p.amount).unwrap_or(i128::MAX), base);
-            let when = When::Moved(p.effective);
+            let when = When::Moved(p.effective, p.effective);
             self.session.facts.dated(when, [Fact::from(money)]);
             self.session.dates.insert(p.effective);
             let mut row = json!({

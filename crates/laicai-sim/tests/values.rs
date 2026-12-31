@@ -738,6 +738,19 @@ fn a_figure_is_held_to_the_day_it_was_served_for() {
     marked(&mut g, wrong, "3,205.00 EUR", "2025-01-15");
     let wrong = "From 2025-01-01 to 2025-01-10 you were paid 500.00 EUR.";
     marked(&mut g, wrong, "500.00 EUR", "2025-01-25");
+    for fine in [
+        "Since 2025-01-10 you were paid 500.00 EUR.",
+        "Bis zum 31.01.2025 gingen 500 Euro an Sie.",
+    ] {
+        assert_eq!(elsewhere(&mut g, fine), [], "{fine}");
+    }
+    for wrong in [
+        "Seit dem 26.01.2025 gingen 500 Euro an Sie.",
+        "By 2025-01-20 you were paid 500.00 EUR.",
+        "In the letter of 2025-01-31 it was 500.00 EUR.",
+    ] {
+        assert_eq!(elsewhere(&mut g, wrong).len(), 1, "{wrong}");
+    }
 }
 
 #[test]
@@ -762,8 +775,14 @@ fn a_figure_once_served_for_no_day_fits_any() {
     assert!(known.to_string().contains("2815.00"), "{known}");
     assert_eq!(nav_on(&mut g, "2025-01-15")["nav"], "3205.00");
     assert_eq!(nav_on(&mut g, "2025-01-25")["nav"], "2815.00");
+    // What the overview says of today is no reason to forget the day.
+    ask(&mut g, Tool::Custody, &json!({}));
     let draft = "On 2025-01-15 it was 2,815.00 EUR.";
-    assert_eq!(elsewhere(&mut g, draft), []);
+    let found = elsewhere(&mut g, draft);
+    assert_eq!(found[0].1, json!(["now", "2025-01-25"]));
+    // A limit belongs to no day.
+    ask(&mut g, Tool::Exposure, &json!({ "limit_percent": 37 }));
+    assert_eq!(elsewhere(&mut g, "On 2025-01-15 the limit was 37 %."), []);
 }
 
 #[test]
@@ -787,6 +806,11 @@ fn a_return_is_held_to_its_period_and_a_sum_to_the_days_of_its_parts() {
     ] {
         assert_eq!(elsewhere(&mut g, &wrong).len(), 1, "{wrong}");
     }
+    // Since its first day, and not by then.
+    let since = format!("Since 2025-01-02 it returned {rate} %.");
+    assert_eq!(elsewhere(&mut g, &since), []);
+    let by = format!("By 2025-01-02 it had returned {rate} %.");
+    assert_eq!(elsewhere(&mut g, &by).len(), 1);
     // Two returns in one sentence, each by its own end.
     let shorter = json!({ "from": "2025-01-02", "to": "2025-01-10", "flows_at": "close" });
     let other = ask(&mut g, Tool::Performance, &shorter)["return_percent"].clone();

@@ -11,7 +11,7 @@
 //! contradict together are not found; to look for all is as hard as hard
 //! problems get.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// What a bet that is won pays for one part of a unit, in the parts all money
 /// here is counted in. A price is in billionths and a fee in millionths of it.
@@ -164,7 +164,19 @@ pub fn contradicting(
         bets.iter().map(|b| Leg::new(*b, buy, quotes)).collect()
     };
     let mut found = Vec::new();
+    let mut said = BTreeSet::new();
     for (at, one) in says.iter().enumerate() {
+        let (kind, of) = match one {
+            Says::ExactlyOne(of) => (0, of),
+            Says::AtMostOne(of) => (1, of),
+            Says::AtLeastOne(of) => (2, of),
+            Says::If(..) => continue,
+        };
+        let mut of = of.clone();
+        of.sort_unstable();
+        if !said.insert((kind, of)) {
+            continue;
+        }
         // Whoever sold every bet pays for one at most. A bet that nobody
         // would buy is only one less to pay for.
         if let Says::ExactlyOne(of) | Says::AtMostOne(of) = one {

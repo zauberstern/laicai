@@ -48,9 +48,10 @@ Rules, written before any of the twenty days was run:
   fast any of them is when it has to survive a crash.
 - A figure is the middle one of the days, with the least and most.
 
-**Run twice.** After the first race a review found that unjam was asked too
+**Run three times.** After the first race a review found that unjam was asked too
 often: also where nothing could have changed. That was our driver's doing and
 not unjam's. It was mended, and laicai, unjam and tidelock ran all twenty
-days again, taking turns as before. Those are the figures that count.
-gridlock's driver had not changed, and its figures are from the first race.
-In both races every program that got through a day gave the same answer.
+days again, taking turns as before.
+A third race of all four, on 31 December 2026 with commit b29b59b, gave the
+figures that are published now, and they are close to the second.
+In all of them every program that got through a day gave the same answer.

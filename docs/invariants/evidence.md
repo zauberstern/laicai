@@ -119,18 +119,24 @@ and the shares over them included.
 names a day, and its figure was served only for others, the draft is told which
 ones, the last five if there are more. What the client is worth now counts as another
 day once the day itself was asked for, unless the sentence says "now", "today",
-"heute" or the like. A return belongs to its whole period, a payment to its day and any
-period around it, and a figure worked out from others to the time they share. It is pointed out and not refused, because the
+"heute" or the like. A return belongs to its whole period, but may stand
+beside its last day alone, or its first, unless that says "by" or "until". A payment, or a sum of
+payments, belongs to its days and any
+period around them, "since April" with a date and "until" one too, and a figure worked out from others to the time they share. It is pointed out and not refused, because the
 date in a sentence may be about something else. Figures that belong to no day,
 such as limits and shares of an issuer, are left alone, and so is a sentence
 that says only `in June` or `last quarter`. In a letter a date may have its month
 in words, in German or English, and leave its year to the date it leads to, `31.05. bis
-30.06.2026`. `05/06/2026` is read as no date, since it is one day in London and
+30.06.2026`: that is the year before if it leads from December to June, and the same if the
+two are only listed, with "and" or a stroke. `05/06/2026` is read as no date, since it is one day in London and
 another in New York.
 
 It is a reader of plain sentences and can be led astray. A line is a sentence, so a
 date in the heading above a figure does not count, nor one before a line break.
-`30 June 2026 futures` is read as a date though it may be thirty of them. "Now"
+`30 June 2026 futures` is read as a date though it may be thirty of them, and
+`30.06.25` and `30-Jun-2025` as none. Two dates with no figure between them count as
+a period, also in `in our report of 15 October we wrote that by 30 September it had
+returned 4 %`, which is marked though it is right. "Now"
 anywhere in a sentence lets today's worth stand. In `from the tenth it returned
 4 % until the twentieth` only the end is held, because of the figure between.
 

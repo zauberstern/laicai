@@ -246,6 +246,26 @@ fn three_teams_of_which_one_wins() {
 }
 
 #[test]
+fn what_is_said_twice_counts_once() {
+    let quotes = [
+        quote(&[(50, 10)], &[]),
+        quote(&[(50, 10)], &[]),
+        quote(&[(10, 10)], &[]),
+    ];
+    let one = Says::ExactlyOne(vec![0, 1, 2]);
+    let again = Says::ExactlyOne(vec![2, 0, 1]);
+    let found = contradicting(&quotes, &[one, again], 0).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].says, [0]);
+    // Another kind says something else.
+    let kinds = [
+        Says::AtMostOne(vec![0, 1, 2]),
+        Says::ExactlyOne(vec![0, 1, 2]),
+    ];
+    assert_eq!(contradicting(&quotes, &kinds, 0).unwrap().len(), 2);
+}
+
+#[test]
 fn every_if_that_is_contradicted_is_shown_by_itself() {
     // Whoever wins by three wins, and whoever wins by three wins by two.
     let quotes = [
