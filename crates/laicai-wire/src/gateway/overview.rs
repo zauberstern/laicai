@@ -8,6 +8,7 @@ use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
 use super::say::amount;
+use super::worth::too_large;
 use super::{Gateway, Refusal};
 
 /// What it is made of, in the order in which it is asked.
@@ -35,17 +36,18 @@ impl Gateway {
         let private = part(last, json!({}))?;
 
         let base = self.base();
+        // A total can be more than what is read as a figure.
         let minor = |figure: &Value| {
-            figure
-                .as_str()
-                .and_then(|text| Money::parse(text, base).ok())
-                .map_or(0, |money| money.minor())
+            let money = figure.as_str().map(|text| Money::parse(text, base));
+            money.map_or(Ok(0), |money| {
+                money.map(|m| m.minor()).map_err(|_| too_large())
+            })
         };
         // Listed wealth is priced today; private wealth was priced by its
         // managers on the days given. The sum is shown, and so are both
         // halves, because they are not the same kind of number.
         let wealth = Money::from_minor(
-            minor(&nav["nav"]) + minor(&private["carried_forward"]),
+            minor(&nav["nav"])? + minor(&private["carried_forward"])?,
             base,
         );
         self.session.facts.insert(Fact::from(wealth));
