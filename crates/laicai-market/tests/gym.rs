@@ -856,6 +856,16 @@ fn any_move() -> impl Strategy<Value = Vec<i64>> {
         .prop_map(|(a, b, c, d, e)| vec![a, b, c, d, e])
 }
 
+/// To buy or sell now, or to wait somewhere.
+fn any_push() -> impl Strategy<Value = Vec<i64>> {
+    let one = (
+        prop_oneof![Just(-3i64), Just(1), Just(4), Just(60)],
+        prop_oneof![Just(0i64), 1i64..90],
+    );
+    (one.clone(), one, any::<bool>())
+        .prop_map(|(buy, sell, takes)| vec![buy.0, buy.1, sell.0, sell.1, i64::from(takes)])
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
 
@@ -1026,7 +1036,7 @@ fn a_market_that_reacts_moves_by_the_root_of_what_was_bought() {
         waiting.map(|o| (o.price, o.quantity)).collect()
     };
     let mut game = Game::new(&day, reacting(0), start(1000, vec![0])).unwrap();
-    let buy = |quantity| [2, quantity, 0, 0, 1];
+    let buy = |quantity| [40, quantity, 0, 0, 1];
     // The root of a tenth, to the nearest tick: 2 are not enough for one, 3
     // are, and 22 not for two.
     for (bought, moved) in [(2, 0), (1, 10), (19, 10)] {
@@ -1042,7 +1052,7 @@ fn a_market_that_reacts_moves_by_the_root_of_what_was_bought() {
     game.step(&day, &NOTHING).unwrap();
     assert_eq!(sizes(&game, Side::Buy)[0], (530, 5));
     // Sold again: it all goes back, but for the offer that has gone.
-    game.step(&day, &[0, 0, 2, 23, 1]).unwrap();
+    game.step(&day, &[0, 0, 40, 23, 1]).unwrap();
     assert_eq!(seen(&day, &game, 0, "position"), 0);
     assert_eq!(sizes(&game, Side::Sell), [(520, 977)]);
     assert_eq!(best(&game)[0], 500);
@@ -1062,34 +1072,148 @@ fn a_market_that_reacts_moves_by_the_root_of_what_was_bought() {
     assert_eq!(path[40], 20);
 }
 
+/// A game on `day` in which one bought moves the price by a tick, or so many
+/// more than one do.
+fn pushed_by(day: &Day, agents: u32, for_ten: u32) -> Game {
+    let reacts = Some(Reacts { for_ten, fades: 0 });
+    let rules = Rules {
+        agents,
+        reacts,
+        ..rules(9)
+    };
+    let goals = vec![0; index(agents)];
+    Game::new(day, rules, start(1000, goals)).unwrap()
+}
+
+fn index(n: u32) -> usize {
+    usize::try_from(n).unwrap()
+}
+
 #[test]
-fn an_agent_in_the_way_of_a_market_that_moves_is_met() {
+fn an_agent_in_the_way_of_a_market_that_moves_keeps_its_place() {
     let day = day_of(vec![
         rest(0, 0, Side::Buy, 500, 100),
         rest(1, 1, Side::Sell, 520, 100),
+        rest(4500, 2, Side::Sell, 500, 10),
     ]);
-    let rules = Rules {
-        agents: 2,
-        reacts: Some(Reacts {
-            for_ten: 100,
-            fades: 0,
-        }),
-        ..rules(9)
-    };
-    let mut game = Game::new(&day, rules, start(1000, vec![0, 0])).unwrap();
-    // One offers 7 at 530. The other buys 9, which moves the bids by three
-    // ticks: to 530, where they meet that offer.
-    let mut moves = [0, 0, -1, 7, 0, 0, 0, 0, 0, 0];
-    game.step(&day, &moves).unwrap();
-    moves[5..].copy_from_slice(&[2, 9, 0, 0, 1]);
-    game.step(&day, &moves).unwrap();
+    // One offers 7 at 530 and the other buys 9: two of who was recorded,
+    // and then those 7, for which the market need not move.
+    let mut game = pushed_by(&day, 2, 100);
+    game.step(&day, &[0, 0, -1, 7, 0, 0, 0, 0, 0, 0]).unwrap();
+    game.step(&day, &[0, 0, -1, 7, 0, 9, 9, 0, 0, 1]).unwrap();
     assert_eq!(seen(&day, &game, 0, "sold"), 7);
-    assert_eq!(seen(&day, &game, 0, "ask_left"), 0);
-    // What the first sold is only felt with the next step.
-    assert_eq!(best(&game), [530, 550]);
-    game.step(&day, &[0; 10]).unwrap();
     assert_eq!(best(&game), [510, 530]);
+
+    // Whoever takes only what is at 520 gets nothing, as the first of it
+    // costs 530, and waits. Nobody is made to come to it.
+    let mut game = pushed_by(&day, 1, 100);
+    game.step(&day, &[2, 5, 0, 0, 1]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "bought"), 0);
+    assert_eq!(best(&game), [520, 530]);
     game.check().unwrap();
+
+    // Behind 100 at 500, and still so when the price has been up and is back.
+    // With this seed the first agent moves first in the third step, and the
+    // second sells one to the 100.
+    let mut game = pushed_by(&day, 2, 100);
+    game = Game::new(
+        &day,
+        *game.rules(),
+        Start {
+            seed: 2,
+            ..game.start().clone()
+        },
+    )
+    .unwrap();
+    game.step(&day, &[0, 7, 0, 0, 0, 0, 0, 0, 0, 0]).unwrap();
+    game.step(&day, &[0, 7, 0, 0, 0, 9, 1, 0, 0, 1]).unwrap();
+    assert_eq!(best(&game), [510, 530]);
+    game.step(&day, &[-1, 7, 0, 0, 0, 0, 0, 9, 1, 1]).unwrap();
+    assert_eq!(best(&game), [500, 520]);
+    assert_eq!(seen(&day, &game, 0, "bid_ahead"), 99);
+    game.check().unwrap();
+}
+
+#[test]
+fn an_agent_that_waited_moves_the_price_back_and_never_away() {
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 500, 100),
+        rest(1, 1, Side::Sell, 530, 100),
+        take(1500, Side::Sell, 500, 4),
+        take(4500, Side::Sell, 500, 4),
+    ]);
+    let mut game = pushed_by(&day, 1, 100);
+    // Four are sold to the agent at 510, and the price does not rise for it.
+    game.step(&day, &[1, 4, 0, 0, 0]).unwrap();
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(seen(&day, &game, 0, "position"), 4);
+    assert_eq!(best(&game), [500, 530]);
+    // It sells nine, which is three ticks down, and is sold four again where
+    // it waits, which leaves five of them and two ticks.
+    game.step(&day, &[0, 0, 40, 9, 1]).unwrap();
+    assert_eq!(best(&game), [470, 500]);
+    game.step(&day, &[1, 4, 0, 0, 0]).unwrap();
+    assert_eq!(seen(&day, &game, 0, "position"), -1);
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(best(&game), [480, 510]);
+}
+
+#[test]
+fn who_was_held_back_comes_back_in_the_sequence_they_came() {
+    let day = day_of(vec![
+        rest(0, 2, Side::Buy, 500, 100),
+        rest(1, 3, Side::Sell, 990, 11),
+        rest(2, 0, Side::Sell, 520, 1000),
+        gone(3, 2),
+        rest(4, 2, Side::Sell, 990, 22),
+        rest(5, 1, Side::Buy, 500, 100),
+        gone(3500, 0),
+        take(3600, Side::Buy, 990, 11),
+    ]);
+    let mut game = pushed_by(&day, 1, 1000);
+    game.step(&day, &[40, 100, 0, 0, 1]).unwrap();
+    game.step(&day, &[0, 0, 40, 100, 1]).unwrap();
+    game.step(&day, &NOTHING).unwrap();
+    let left: Vec<u64> = game
+        .venue()
+        .orders()
+        .waiting(Side::Sell)
+        .map(|o| o.quantity)
+        .collect();
+    assert_eq!(left, [22]);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    /// Where nobody else trades, agents cannot make money, however they push
+    /// the price and whatever they leave waiting for it.
+    #[test]
+    fn nobody_earns_by_pushing_the_price(
+        moves in prop::collection::vec(prop::collection::vec(any_push(), 2), 1..12),
+        for_ten in 1u32..3000,
+        fades in 0u32..5000,
+    ) {
+        let level = |n: u32| [
+            rest(0, 2 * n, Side::Buy, 500 - 10 * n, 60),
+            rest(0, 2 * n + 1, Side::Sell, 510 + 10 * n, 60),
+        ];
+        let day = day_of((0..40).flat_map(level).collect());
+        let rules = Rules {
+            agents: 2,
+            fee: Fee { taker: 0, maker: 0, curved: false },
+            reacts: Some(Reacts { for_ten, fades }),
+            ..rules(u32::try_from(moves.len()).unwrap())
+        };
+        let mut game = Game::new(&day, rules, start(1000, vec![0, 0])).unwrap();
+        for moves in &moves {
+            game.step(&day, &moves.concat()).unwrap();
+        }
+        for agent in [0, 1] {
+            prop_assume!(seen(&day, &game, agent, "position") == 0);
+        }
+        prop_assert!(game.scores().iter().sum::<i64>() <= 0, "{:?}", game.scores());
+    }
 }
 
 #[test]

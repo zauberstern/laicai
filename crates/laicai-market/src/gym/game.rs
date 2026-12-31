@@ -314,10 +314,11 @@ impl Game {
         for agent in &mut self.agents {
             (agent.bought, agent.sold) = (0, 0);
         }
+        self.fade(self.now(listing));
         for who in self.sequence() {
             self.settle(who, &moves[who])?;
         }
-        self.react(self.now(listing))?;
+        self.follow()?;
 
         self.step += 1;
         let until = match self.rules.pace {
@@ -350,7 +351,7 @@ impl Game {
                 self.withdraw(who, Side::Sell, 0)?;
             }
             for who in self.sequence() {
-                self.close(who);
+                self.close(who)?;
             }
             self.closed = true;
         }
@@ -421,8 +422,10 @@ impl Game {
                     agent.sold += trade.quantity;
                     net = -net;
                 }
-                if let Some(pushed) = &mut self.pushed {
-                    pushed.new += net;
+                match &mut self.pushed {
+                    Some(pushed) if party == trader => pushed.taken(net),
+                    Some(pushed) => pushed.given(net),
+                    None => {}
                 }
             }
         }
@@ -512,13 +515,11 @@ impl Game {
             let Some((price, quantity)) = comes[at(side)] else {
                 continue;
             };
-            let trader = self.agents[who].trader;
-            match self.send(trader, side, price, quantity, Kind::Limit) {
-                Ok(done) if done.resting > 0 => {
-                    self.agents[who].waits[at(side)].push(done.number);
-                }
-                Ok(_) => {}
-                Err(_) => self.agents[who].refused += 1,
+            if self
+                .trade(who, side, price, quantity, Kind::Limit)?
+                .is_err()
+            {
+                self.agents[who].refused += 1;
             }
         }
         Ok(())
@@ -595,9 +596,9 @@ impl Game {
 
     /// Trades an agent from where it is to its goal, at whatever prices
     /// there are. If the other side runs out, it stays where it is.
-    fn close(&mut self, who: usize) {
+    fn close(&mut self, who: usize) -> Result<(), GameError> {
         let agent = &self.agents[who];
-        let (trader, off) = (agent.trader, agent.goal - self.position(agent));
+        let off = agent.goal - self.position(agent);
         let side = if off > 0 { Side::Buy } else { Side::Sell };
         let price = match side {
             Side::Buy => u64::from(self.cap) - 1,
@@ -605,7 +606,7 @@ impl Game {
         };
         let mut left = off.unsigned_abs();
         while left > 0 {
-            match self.send(trader, side, price, left, Kind::ImmediateOrCancel) {
+            match self.trade(who, side, price, left, Kind::ImmediateOrCancel)? {
                 Ok(done) if !done.trades.is_empty() => left = done.dropped,
                 Ok(_) => break,
                 Err(_) => {
@@ -614,6 +615,7 @@ impl Game {
                 }
             }
         }
+        Ok(())
     }
 
     /// Writes the step's fees into the book.
