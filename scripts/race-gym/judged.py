@@ -125,7 +125,7 @@ def more(days, rounds, out, named=None, which=SETTLING):
     assert all(path is None or pathlib.Path(path).exists() for _, path in named)
     done = {json.loads(line)["day"] for line in open(out)} if os.path.exists(out) else set()
     files = [path for day in which if day not in done and (path := pathlib.Path(days) / f"{day}.day").exists()]
-    with open(out, "a") as file, concurrent.futures.ProcessPoolExecutor(2) as pool:
+    with open(out, "a") as file, concurrent.futures.ProcessPoolExecutor(int(os.environ.get("WORKERS", 2))) as pool:
         for path, scores in zip(files, pool.map(one, files, [named] * len(files))):
             print(json.dumps({"day": path.stem, "scores": scores}), file=file, flush=True)
 

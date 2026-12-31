@@ -25,7 +25,9 @@ What each had to show was written down before any score, in
 3. **On the books a language model is paid for what the signed log shows
    (T14).** `laicai_gym.books` makes up an office from a seed and asks about
    it. Nobody grades: a second gateway knows the answer, and the log says
-   whether this agent was served it. WAY2
+   whether this agent was served it.
+   A model of 0.6 billion parameters learned there, on four processor cores, to look a client's wealth up where it had
+   made a number up.
 4. **What did not help stays off, or in `scripts/race-gym`.** PPO paid against its
    group, a second round of rollouts (`--agent` of `laicai_gym.teach`), a memory and
    more seats in one book are there for whoever wants to try them, off unless asked for.

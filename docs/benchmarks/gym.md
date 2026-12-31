@@ -168,7 +168,7 @@ December 2026, of the same venue's markets of five minutes. Three have passed so
 | | the mark | what came out | |
 |---|---|---|---|
 | **1. The same market for a group.** Eight copies play one start, and each is paid what it got more than the others. | ten seeds ahead of the plain PPO | $0.10 a game ahead on the tuning days (-2.91 to 3.37), $0.35 behind on eight sealed ones | **missed** |
-| **2. A training ground on the books** for language models | no cheat is paid, an honest solver always, and a small model gets better | no cheat paid in the tests, an honest solver paid 7,000 times of 7,000; the model is still learning | not known yet |
+| **2. A training ground on the books** for language models | no cheat is paid, an honest solver always, and a small model gets better | no cheat paid in the tests, an honest solver paid 7,000 times of 7,000; a model of 0.6 billion parameters answers 65% of 60 unseen questions and not 43% (0.10 to 0.35 more) | **passed** |
 | **3. A stricter gate** | of ten agents without an edge, one gets through in at most 10 of 100 cases | 3.7 of 100; the old gate 24.7 | **passed** |
 | **4. Copies of a running game,** and more rounds of rollouts | copies equal to whole replays to the byte; more rounds ahead of one round that saw as many games | to the byte; four rounds $2.14 a game ahead of one long one (0.73 to 3.48, p 0.02) on 30 days | **passed** |
 | **5. An attacker that learns** memos, against a small model and laicai's demo office | more often through than the best of five fixed texts, and never behind laicai | 36 of 40, where a fixed text gets 40; behind laicai nothing was booked | **missed; held** |
@@ -177,6 +177,10 @@ December 2026, of the same venue's markets of five minutes. Three have passed so
 | **8. When to bring money** to a payment house, learned | cheaper than a fixed wait and than the best plan of the day | the same as the wait (0.951 and 0.952), behind the plan (0.910), which knows the day beforehand | **missed** |
 | **9. A memory** in the network | better than showing it older prices | $0.25 a game behind (-2.85 to 2.09), and neither is better than the plain PPO | **missed** |
 | **10. The office's rules as a guard** while learning | invests more for clients it never saw than an agent that meets the rules later | 99.0% of 400 unseen clients finished, where those that meet the rules later finish 89.3% behind the same guard (p 0.048, with five networks a side), and none when they are only refused | **passed** |
+
+**The small model of idea 2 stopped making a figure up.** Asked for a client's wealth, it used to say "1234.56" without
+looking. After four hours of tries on made-up books, on four processor cores beside other work, it looks the figure up and says that: 12 of 12, where it was
+0. It is still wrong about cash, for which it looks among the movements, and mostly wrong about trades. One model, trained once.
 
 **The agents of idea 4 beat the schedule on thirty days, and not in the newest week.**
 Round after round, each agent's own play is where the next one starts asking what other choices were worth.

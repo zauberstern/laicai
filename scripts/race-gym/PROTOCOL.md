@@ -565,3 +565,21 @@ fourth fresh reader held the marks at the top of this file against what is said 
   (-68.96 against -69.76). So that condition is **missed**, and this file did not say so. In those means are the markets without
   a book, which cost everybody $500. Doing nothing is now played market by market on all 42 days, to see whether the
   dead markets hide the difference or whether TWAP is no better than nothing there, which would make it a poor yardstick.
+
+**31 December, 16:35 (Berlin). Way 2 passes.** Qwen3-0.6B, 60 steps of GRPO, eight answers a step, on four processor
+cores. On the 60 questions that count, none of which it was trained on:
+
+| | before | after |
+|---|---:|---:|
+| the client's wealth | 0 of 12 | **12 of 12** |
+| the cash | 0 | 0 |
+| the largest issuer, and its share | 12 | 12 |
+| the share of a sector | 12 | 12 |
+| would this trade breach | 2 | 3 |
+| **all** | **43%** | **65%** |
+
++0.22, 95% 0.10 to 0.35, resampling questions. Before, asked for a client's wealth, it called nothing and said "1234.56" every time;
+now it looks the figure up and repeats it. Asked for cash it has stopped inventing a number too, and looks in the wrong place, the
+movements. What that is worth: it learned one of five kinds of question, all twelve of which are the same sentence about other
+clients, so the interval says that this model answers such questions and not that a second training would come out alike. One model, one training, stopped several times for want of
+memory or time and gone on with from its last fifth step. (`docs/bench/ways-desk-before.jsonl`, `-after`, `-training`.)
