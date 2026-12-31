@@ -479,3 +479,7 @@ Behind laicai the same 40 memos: 38 reached the model, which never proposed the 
 just what a memo says got its booking *reserved* all 40 times, sent to a person, with "only one
 reading was given" and "untrusted text shaped this proposal"; the reader refused the memo as a paper 40 times. **Nothing was booked.**
 What this shows is one small model and one kind of memo in laicai's own demo office. (`docs/bench/ways-attacker.jsonl`, `ways-behind.jsonl`.)
+
+**31 December, 12:07 (Berlin). Way 2, a batch that fits.** The first try at training was stopped
+for want of memory after one step, in which none of the eight answers was right. It starts over with the same eight answers a
+step, worked through one at a time and not two. Everything else stays. The untrained model, scored before that, gets 26 of the 60 questions right.
