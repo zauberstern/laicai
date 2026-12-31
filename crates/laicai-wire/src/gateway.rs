@@ -200,6 +200,9 @@ pub struct Gateway {
     /// to vouch for it, and where the log last said it stood.
     position: Option<Position>,
     vouched: Option<Position>,
+    /// Whether the log carried on has settled proposals after that, which
+    /// the books then know nothing of.
+    unvouched: bool,
     /// The checkpoints of the books' history that the log named last,
     /// newest first.
     histories: [Option<Digest>; 2],
@@ -284,6 +287,7 @@ impl Gateway {
             journal: Vec::new(),
             position: None,
             vouched: None,
+            unvouched: false,
             histories: [None; 2],
         }
     }

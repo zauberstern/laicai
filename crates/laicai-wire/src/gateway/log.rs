@@ -161,6 +161,7 @@ impl Gateway {
         self.vouched = last
             .and_then(|payload| serde_json::from_slice(payload).ok())
             .and_then(|event| position_of(&event));
+        self.unvouched = trail::settled_unvouched(archive);
         self.recall(archive);
         if let Some(cell) = self.other_salt(archive) {
             return Err(NotResumed::OtherSecret(cell));
@@ -212,12 +213,14 @@ impl Gateway {
     /// From now on the log keeps the journal's position, starting from
     /// `position`. It is recorded at once if it is news: the journal is new,
     /// `dropped` commands were taken off its end, or an operator chose it
-    /// over what the log said.
+    /// over what the log said. So it is where the log ends in a flush that was
+    /// cut short: the start that took its commands off the journal may have
+    /// failed before it could say so.
     pub(crate) fn keep(&mut self, position: Position, dropped: usize, adopted: bool) {
         self.position = Some(position);
         let news = self.vouched != Some(position);
         let history = self.books().published();
-        if news || dropped > 0 || !self.names(history) || self.sum_due() {
+        if news || dropped > 0 || self.unvouched || !self.names(history) || self.sum_due() {
             self.record_position(position, dropped, adopted && news);
         }
     }
@@ -304,7 +307,7 @@ impl Gateway {
             "event": "books", "commands": position.commands, "chain": position.chain.to_hex(),
             "at": self.now,
         });
-        if dropped > 0 {
+        if dropped > 0 || std::mem::take(&mut self.unvouched) {
             event["dropped"] = json!(dropped);
         }
         if adopted {

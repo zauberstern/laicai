@@ -131,7 +131,7 @@ impl Disk {
         if resumed.dropped > 0 {
             eprintln!(
                 "laicai: {}: dropped {} commands the log does not vouch for; nobody was told \
-                 of them, and the log now says so",
+                 of them, and the log will say so",
                 books.unwrap_or_default(),
                 resumed.dropped
             );

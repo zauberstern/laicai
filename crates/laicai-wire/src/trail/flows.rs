@@ -7,7 +7,7 @@ use laicai_core::CellId;
 use laicai_flow::Tool;
 use serde_json::Value;
 
-use super::{entries, entry_or_none, event};
+use super::{entries, entry_or_none, event, position};
 use crate::gateway::parts;
 
 /// Written at a start after the machine went down in the middle of a call
@@ -79,6 +79,15 @@ fn is_composed(event: &Value) -> bool {
     event["tool"]
         .as_str()
         .is_some_and(|tool| of_others.contains(&tool))
+}
+
+/// Whether an entry is the last word on a proposal, which then no longer
+/// waits in the books.
+fn settles(event: &Value) -> bool {
+    event["event"] == "gave way"
+        || event["event"] == "decision"
+            && event["reservation"].is_u64()
+            && matches!(event["decision"].as_str(), Some("posted" | "declined"))
 }
 
 /// Whether an entry is about a call to another vendor's server.
@@ -263,11 +272,7 @@ impl Flows {
                     self.let_go.remove(&call);
                 }
             }
-            "decision" | "gave way" => {
-                let over = kind == "gave way"
-                    || matches!(event["decision"].as_str(), Some("posted" | "declined"));
-                self.settled.extend(id.filter(|_| over));
-            }
+            "decision" | "gave way" => self.settled.extend(id.filter(|_| settles(event))),
             _ if !of_a_call => {}
             "proposed" => {
                 self.in_a_plan |= self.answered;
@@ -323,6 +328,21 @@ impl Flows {
     pub(super) fn older_books(&mut self) {
         self.settled.clear();
     }
+}
+
+/// Whether a proposal was settled after the log last said where the journal
+/// stands. A flush says that last, so this one was cut short, and the books
+/// do not have what it settled.
+pub(crate) fn settled_unvouched(archive: &[u8]) -> bool {
+    let said = entries(archive)
+        .filter(|(_, key, payload)| position(key, payload).is_some())
+        .last();
+    said.is_some_and(|(said, ..)| {
+        entries(archive)
+            .filter(|(at, ..)| *at > said)
+            .filter_map(|(at, key, payload)| event(at, &key, payload))
+            .any(|(_, event)| settles(&event))
+    })
 }
 
 /// The client and the entry with which the last call in `archive` began, if

@@ -68,8 +68,10 @@ its digest; `gh attestation verify` tells you where it was built.
   beside its evidence, and there is a new tool, so the pins change.
 - Journals and logs of 0.3.0 open as they are. We made some with the 0.3.0
   binary and went on with this one. Keep a copy of yours all the same. What an old
-  log held before can still be guessed at from old receipts; start a new
-  `--archive` on the old journal if that matters to you.
+  log held before can still be guessed at from old receipts. If that matters to you, decide everything that
+  waits, put the old log away safely, and start a new `--archive` on the old journal once with
+  `--adopt-journal`. The new log starts with an empty memory: it knows no proposal, bank file
+  or price list from before, so a payment in an old bank file could be proposed a second time.
 - The log has a new entry, `{"event":"more"}`, around a signature in the middle of what is
   written at once. A program of yours that reads the log should let it pass.
 - With `--archive`, a handle that an agent remembers from before a restart is refused.

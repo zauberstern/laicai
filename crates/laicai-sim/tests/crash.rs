@@ -259,21 +259,31 @@ fn what_a_crash_took_off_the_books_can_be_decided_again() {
         // The journal was ahead of the log by at most one flush.
         let written = disk.flushes.iter().find(|f| f.archive >= end).unwrap();
         let journal = &disk.journal[..written.journal];
-        let (mut gateway, up) = come_back(&disk.archive[..end], journal, false).unwrap();
-        let mut log = disk.archive[..up.archive_len].to_vec();
-        for id in [7, 8] {
-            let decided = |event: &Value| {
-                event["event"] == "decision"
-                    && event["reservation"] == id
-                    && event["decision"] != "denied"
-            };
-            let before = events(&log).iter().any(decided);
-            again += usize::from(gateway.decide(id, &ben, true, true).is_ok() && before);
+        for failed_starts in [0, 1] {
+            // A start that ends before it could write to the log: an option
+            // was mistyped, say. By then it had cut the journal.
+            let mut journal = journal.to_vec();
+            for _ in 0..failed_starts {
+                let (_, up) = come_back(&disk.archive[..end], &journal, false).unwrap();
+                journal = up.journal.unwrap().storage().bytes.clone();
+            }
+            let (mut gateway, up) = come_back(&disk.archive[..end], &journal, false).unwrap();
+            let mut log = disk.archive[..up.archive_len].to_vec();
+            for id in [7, 8] {
+                let decided = |event: &Value| {
+                    event["event"] == "decision"
+                        && event["reservation"] == id
+                        && event["decision"] != "denied"
+                };
+                let before = events(&log).iter().any(decided);
+                again += usize::from(gateway.decide(id, &ben, true, true).is_ok() && before);
+            }
+            gateway.call(Tool::Nav, &json!({})).unwrap();
+            gateway.vouch();
+            log.extend(gateway.take_archive());
+            laicai_wire::trail::entries_agree(&log)
+                .unwrap_or_else(|why| panic!("cut at {end}, {failed_starts} failed starts: {why}"));
         }
-        gateway.call(Tool::Nav, &json!({})).unwrap();
-        gateway.vouch();
-        log.extend(gateway.take_archive());
-        laicai_wire::trail::entries_agree(&log).unwrap_or_else(|why| panic!("cut at {end}: {why}"));
     }
     assert!(again > 0, "no cut came between a decision and the journal");
 }

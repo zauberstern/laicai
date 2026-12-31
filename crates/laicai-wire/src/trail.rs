@@ -24,7 +24,7 @@ use laicai_seal::{ReceiptError, SignedHead};
 use serde_json::{Value, json};
 
 use flows::Flows;
-pub(crate) use flows::{CUT_SHORT, cut_short};
+pub(crate) use flows::{CUT_SHORT, cut_short, settled_unvouched};
 
 use crate::gateway::{books_key, event_key, outside_key, question_key};
 
