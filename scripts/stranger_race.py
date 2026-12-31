@@ -5,7 +5,7 @@
         [--rounds 7] [--only load,calls,open,history,market] [--out rows.jsonl]
         [--office office.json] [--venue day ...]
 
-- load: `laicai load` asks for `nav` over 1, 8 and 64 connections, with the
+- load: `laicai load` asks for `nav` over 1, 8, 64 and 256 connections, with the
   archive and the journal on disk. Answers a second, and bytes of log for each.
 - calls: one connection asks for `nav`, tries a fee with `what_if`, and
   proposes the same fee. The median time of each.
@@ -25,6 +25,7 @@ not have is left out. Close everything else first.
 """
 
 import argparse
+import concurrent.futures
 import hashlib
 import http.client
 import json
@@ -153,9 +154,14 @@ def history(binary, answers):
     with tempfile.TemporaryDirectory() as home:
         home = pathlib.Path(home)
         with Server(binary, home) as server:
-            seconds = max(2, answers // 1000)
-            server.load(4, seconds, "--tool", "nav", "--per-second", str(answers // seconds))
-            server.load(8, seconds, "--tool", "custody", "--per-second", str(answers * 10 // seconds))
+            seconds = max(2, answers // 400)
+            # Both at once, so that the others lie in between.
+            with concurrent.futures.ThreadPoolExecutor() as both:
+                rate = [str(answers // seconds), str(answers * 10 // seconds)]
+                loads = [both.submit(server.load, 4, seconds, "--per-second", rate[0]),
+                         both.submit(server.load, 8, seconds, "--tool", "custody", "--per-second", rate[1])]
+                for each in loads:
+                    each.result()
         audit = [server.log, "--notary", server.notary]
         entry = subprocess.run([binary, "read-log", *audit, "--tool", "nav"], capture_output=True, text=True, check=True)
         entry = json.loads(entry.stdout.splitlines()[0])["entry"]
@@ -177,7 +183,7 @@ def history(binary, answers):
 
 
 ARMS = {
-    "load": (load, [{"connections": n} for n in (1, 8, 64)]),
+    "load": (load, [{"connections": n} for n in (1, 8, 64, 256)]),
     "calls": (calls, [{}]),
     "open": (opened, [{}]),
     "history": (history, [{"answers": n} for n in ANSWERS]),

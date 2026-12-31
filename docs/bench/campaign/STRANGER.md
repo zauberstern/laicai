@@ -51,3 +51,17 @@ architecture than x86-64.
 - The log grows by 10 to 20% for each answer.
 - A trial costs less than twice a `nav`.
 - A history grows with its answers and hardly with the log.
+
+## What came of it: the costs
+
+Written after the races. The figures are on [the server's page](../../benchmarks/server.md#what-it-costs-that-a-stranger-can-check),
+the rows in [`stranger.jsonl`](../stranger.jsonl). Added to the plan: 256
+connections, a thousand real funds, three days of real orders on the market, and a third
+program, ours with [the parallelism thread's](https://github.com/zauberstern/laicai/pull/67) merged in.
+
+| I expected | It was |
+|---|---|
+| 0 to 5% fewer answers | wrong for one connection: 7%. 4 to 5% with more of them, 3 to 5% on the real funds |
+| a log 10 to 20% larger for each answer | 13 to 16%, and 4% where answers are longer |
+| a trial for less than two `nav` | about one |
+| a history that hardly grows with the log | right for its size and for checking it. Writing it reads the whole log: 2.2 s for 115 MB |

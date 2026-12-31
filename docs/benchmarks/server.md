@@ -155,6 +155,72 @@ and strangers were played from the same four cores as the server, so part of
 what one agent waits for is them. The raw timings are in
 [`bench/server-edges.jsonl`](../bench/server-edges.jsonl).
 
+## What it costs that a stranger can check
+
+Since [0075](../decisions/0075-bookings-are-tried-on-a-copy.md) and
+[0076](../decisions/0076-an-entry-names-what-came-before.md) each entry of the log has
+a secret salt and names what came before it, and an agent can try a booking. Raced on 2026-12-31:
+main at `b1c04ba` against `2d5d8ac`, the binaries of both, with the archive and the
+journal on disk, asked for `nav`, on a four-core cloud machine that the
+clients run on too. Seven rounds of three seconds, in an order drawn at random. Medians, with the
+lowest and the highest round.
+
+The rules were [written down first](../bench/campaign/STRANGER.md), and so was what I
+expected: 0 to 5% fewer answers. With one connection it is more than that.
+
+| Answers a second | Before | After | |
+|---|---:|---:|---:|
+| The example office, 1 connection | 4,565 (3,932 to 4,887) | 4,241 (4,047 to 4,646) | -7% |
+| 8 connections | 8,233 (7,764 to 8,352) | 7,801 (7,564 to 8,073) | -5% |
+| 64 connections | 12,666 (12,329 to 13,154) | 12,078 (11,738 to 12,630) | -5% |
+| 256 connections | 13,651 (12,470 to 14,267) | 13,053 (11,489 to 13,934) | -4% |
+| A thousand real funds, 1 connection | 2,601 (2,352 to 2,743) | 2,462 (2,320 to 2,655) | -5% |
+| 8 connections | 4,177 (3,891 to 4,219) | 4,034 (3,912 to 4,181) | -3% |
+| 64 connections | 5,832 (5,648 to 5,938) | 5,599 (5,242 to 5,804) | -4% |
+
+The funds are out of the SEC's Form N-PORT for the second quarter of 2025: every
+fund a client, 270,696 holdings of 15,837 securities. The cash and the cost are invented.
+
+- **The log** grows by 101 bytes more for each answer: 746 where it was 645, or 16%, on
+  64 connections. For the first fund, whose answers are longer, it is 4%.
+- **Opening** the thousand funds takes 1.2 s as before, and 1.5 s with ten thousand answers in the log,
+  as before. The small office with as many opens in 74 ms where it took 62.
+- **Trying a booking** with `what_if` takes as long as `nav`: 337 and 332 µs over one
+  connection, and 478 for proposing it (fourteen rounds). In the office of a thousand funds 480, 494
+  and 433 (seven). Rounds differ by more than these do.
+- **The market** has its arithmetic in functions of their own now, so that it can be proved. The
+  busiest market of three days of [Hyperliquid's fills](market-earlier.md#hyperliquids-fills), 24,000 to 25,000 orders a
+  day, thirteen rounds: 173, 165 and 157 ms before and 171, 170 and 163
+  after. The rounds overlap, and the answers are the same.
+
+**A history** of all answers to one question, among ten times as many others, five
+rounds:
+
+| Answers | Log | Writing it | Checking it | File | Hashes |
+|---:|---:|---:|---:|---:|---:|
+| 100 | 1.2 MB | 25 ms | 4 ms | 0.11 MB | 438 |
+| 1,000 | 11.2 MB | 164 ms | 30 ms | 1.11 MB | 4,190 |
+| 10,000 | 115.1 MB | 2,172 ms | 297 ms | 11.12 MB | 42,867 |
+
+Checking grows with the answers alone. Writing reads the whole log, and that is most of
+its time.
+
+**A whole call without the network**, the measurement [this page begins
+with](#what-an-agent-waits-for), 200,000 calls, five rounds. This machine is
+faster than the ones there, so read across and not down:
+
+| Median | Before | After |
+|---|---:|---:|
+| `nav` | 48 µs (46 to 51) | 51 µs (48 to 53) |
+| `exposure` | 52 µs (49 to 55) | 54 µs (52 to 57) |
+| `verify_claims` | 42 µs (41 to 44) | 44 µs (42 to 45) |
+
+With the change that lets the books [go on while the disk syncs](https://github.com/zauberstern/laicai/pull/67)
+merged in, at `1720620`, the same race gives 15,778 answers a second on 256 connections, 14,133 on 64 and
+3,862 on one: 16% and 12% more than before both changes, and 15% fewer.
+
+`scripts/stranger_race.py` runs all but the calls without the network. The rows: [`bench/stranger.jsonl`](../bench/stranger.jsonl).
+
 ## An office of some size
 
 ![One client's calls as the office grows](../bench/scale.svg)
