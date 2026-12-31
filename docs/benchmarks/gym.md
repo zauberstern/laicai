@@ -175,7 +175,7 @@ December 2026, of the same venue's markets of five minutes. Three have passed so
 | **6. Dropping the weaker half early** in the search for faster code | as good a pick in three quarters of the machine time | as good a pick, in 88% of it | **missed** |
 | **7. Opponents that learn too** | a market maker trained against them loses less to a new one | every opponent learned not to trade, so the two makers are the same to the bit | **missed** |
 | **8. When to bring money** to a payment house, learned | cheaper than a fixed wait and than the best plan of the day | the same as the wait (0.951 and 0.952), behind the plan (0.910), which knows the day beforehand | **missed** |
-| **9. A memory** in the network | better than showing it older prices | still running | not known yet |
+| **9. A memory** in the network | better than showing it older prices | $0.25 a game behind (-2.85 to 2.09), and neither is better than the plain PPO | **missed** |
 | **10. The office's rules as a guard** while learning | invests more for clients it never saw than an agent that meets the rules later | 99.0% of 400 unseen clients finished, where those that meet the rules later finish 89.3% behind the same guard, and none when they are only refused | **passed** |
 
 **The agents of idea 4 beat the schedule on thirty days, and not in the newest week.**

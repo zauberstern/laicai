@@ -14,6 +14,15 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - **A mistake on the site, fixed.** It said that the simulator checks every
   promise. It checks fifty of the 180.
 
+- **Ten ideas for agents that learn, and what is left of them.** `laicai gym` can
+  copy a running game and play a step at some tables only; records with copies
+  are of a second kind, which an older laicai refuses. An agent takes a rule's
+  place only on days kept for that. Language models can learn on made-up
+  books, paid for what the signed log shows. Agents asked four rounds over are $3.10 a game ahead of
+  a plain schedule on thirty days, and level with it in the newest week. The ideas that did
+  not help are told as well: [the results](docs/benchmarks/gym.md#ten-ideas-from-the-literature),
+  [the decision](docs/decisions/0064-a-game-is-copied.md).
+
 ## 0.3.0, 2026-12-31
 
 A waits for B to pay. B waits for C. C waits for A. Everybody is good for the

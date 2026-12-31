@@ -80,8 +80,8 @@ has the copies in it, and `laicai gym check` says how many there were.
 book in half of the games. It sees the agent's orders there and trades with them; the
 recording still does not. PPO's setting `memory=64` puts a layer into
 the network that carries on from step to step (a gated unit), instead of showing it older
-prices. Whether either makes agents better is in
-[the benchmarks](../../docs/benchmarks/gym.md).
+prices. Neither made agents better where it was tried:
+[the benchmarks](../../docs/benchmarks/gym.md#ten-ideas-from-the-literature).
 
 ## An agent that starts as a rule
 

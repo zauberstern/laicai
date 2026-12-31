@@ -539,3 +539,14 @@ A maker trained opposite somebody who does nothing plays the very same games as 
 as the same network to the last bit: +0.00. Four of the five makers have stopped quoting (0.00 and -0.04 a game), and the fifth
 quotes and loses $17.67. So nothing is known about whether opponents harden a maker. What
 is known is that in this market nobody at this table has a reason to play. (`docs/bench/ways-rivals.jsonl`.)
+
+**31 December, 15:27 (Berlin). Way 9 is a miss.** Ten seeds of each kind on the tuning days, dollars a game, where TWAP costs 18.86:
+
+| | a game | |
+|---|---:|---|
+| today's PPO, shown prices of 1 and 10 steps ago | -17.10 | the figure of way 1, to the cent, trained anew |
+| shown six moments of the past, and the sizes with them | -17.89 | -0.79 (-2.86 to 1.10) against today's |
+| with a memory of 64 numbers | -18.14 | **-0.25** (-2.85 to 2.09) against the one above |
+
+Neither a memory nor more of the past helps in two minutes of this market, so nothing more was played. The setting `memory` stays, off, with
+its test. (`docs/bench/ways-memory.json`.)

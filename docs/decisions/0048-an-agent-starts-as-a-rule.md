@@ -1,6 +1,7 @@
 # 0048: An agent starts as a rule, and is kept only if it beats it on the same games
 
-Status: accepted (2026-12-25), and built.
+Status: accepted (2026-12-25), and built. Point 3 was taken back by
+[0064](0064-a-game-is-copied.md): the days an agent is judged on are kept for that.
 
 The training ground's own agents were trained by PPO from nothing, and on
 the twenty test days they lost to a plain schedule by $3.70 a game
