@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use laicai_core::CellId;
-use laicai_flow::{Grant, Policy, Tool};
+use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_sim::fixture::{self, ADLER, BRANDT};
 use laicai_wire::{Gateway, Keys, Session, gateway::MAX_OPEN};
 use serde_json::{Value, json};
@@ -128,4 +128,28 @@ fn no_amount_an_agent_can_write_stops_the_server() {
         answered.len() == 3 && answered.values().all(|n| *n > 2),
         "{answered:?}"
     );
+}
+
+/// The sum of what a client has can be more than any figure that is read.
+#[test]
+fn an_overview_of_more_than_can_be_read_is_refused_and_not_said_to_be_nothing() {
+    let mut g = gateway(ADLER);
+    let ben = Actor::Human {
+        id: "ben".into(),
+        cells: vec![ADLER],
+    };
+    assert!(g.call(Tool::Overview, &json!({})).is_ok());
+    let amount = format!("{}.{:02}", (1_i128 << 90) / 100, (1_i128 << 90) % 100);
+    let reading = json!({
+        "kind": "distribution", "fund": 40, "amount": amount, "currency": "EUR",
+        "effective": "2026-05-15",
+    });
+    let proposed = g.call(
+        Tool::ProposeBooking,
+        &json!({ "id": 7, "reading": reading }),
+    );
+    assert_eq!(proposed.unwrap()["data"]["status"], "reserved");
+    g.decide(7, &ben, true, true).unwrap();
+    let why = g.call(Tool::Overview, &json!({})).unwrap_err().0;
+    assert!(why.contains("too large"), "{why}");
 }
