@@ -2,6 +2,7 @@
 nobody else gets anything."""
 
 import json
+import os
 import re
 import subprocess
 from decimal import ROUND_HALF_EVEN, Decimal
@@ -277,13 +278,20 @@ def test_nonsense_is_refused_and_does_no_harm():
     assert desk.get_reward() == 1.0
 
 
-@pytest.mark.parametrize("change", [lambda log: log.replace(b"nav", b"nab", 1), lambda log: log[: log.rindex(b"\n", 0, -1) + 1], lambda log: b""])
+@pytest.mark.parametrize("change", [lambda log, _: log.replace(b"nav", b"nab", 1), lambda log, before: log[:before], lambda log, _: b""])
 def test_a_log_that_was_changed_or_cut_short_pays_nobody(change):
     desk = Desk()
-    desk.answer(honest(desk, desk.reset(seed=6, way="cash")))
+    said = honest(desk, desk.reset(seed=6, way="cash"))
     log = desk._where + "/desk.log"
-    held = open(log, "rb").read()
-    open(log, "wb").write(change(held))
+    # Cut at the end of an earlier answer, what is left is a sound log.
+    before = os.path.getsize(log)
+    desk.nav()
+    desk.answer(said)
+    with open(log, "rb") as file:
+        held = file.read()
+    assert 0 < before < len(held)
+    with open(log, "wb") as file:
+        file.write(change(held, before))
     with pytest.raises(RuntimeError, match="does not hold"):
         desk.get_reward()
 
