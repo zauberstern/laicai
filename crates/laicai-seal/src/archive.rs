@@ -39,6 +39,11 @@ const HEAD_FRAME: usize = 5 + HEAD_LEN as usize;
 const FIRST: u32 = 1 << 26;
 /// More zeros than a signature ends in by itself.
 const UNFILLED: usize = 8;
+/// What a disk writes whole or not at all.
+const SECTOR: usize = 512;
+/// The least of a sector that says it is missing. No flipped bit makes three
+/// bytes of a frame zero.
+const MISSED: usize = 3;
 
 /// Appends an entry frame to `out`.
 pub fn write_entry(out: &mut Vec<u8>, key: &Digest, payload: &[u8]) {
@@ -289,24 +294,44 @@ pub fn signed_prefix(bytes: &[u8]) -> usize {
     end
 }
 
-/// [`signed_prefix`], after checking that the rest is what a crash leaves:
-/// the beginning of a write, perhaps with zeros. A whole signed head after
-/// the point where frames can be followed is something else: its answer may
-/// have been given.
+/// Whether a disk that was putting down `from..to` when the power went left
+/// out a sector of it: that reads as zeros, or as what stood there before.
+fn sector_missing(bytes: &[u8], from: usize, to: usize) -> bool {
+    (from / SECTOR..to.div_ceil(SECTOR)).any(|sector| {
+        let part = &bytes[(sector * SECTOR).max(from)..((sector + 1) * SECTOR).min(to)];
+        part.len() >= MISSED && part.iter().all(|b| *b == 0)
+    })
+}
+
+/// [`signed_prefix`], less what a crash left of the last flush: some of the
+/// sectors it was written in, in any order, perhaps with room after it that
+/// was never filled. Nobody was answered before all of it was on the disk. If
+/// a whole signed head stands after the point where frames can be followed
+/// and no sector is missing before it, or another stands between them, that is
+/// something else: its answer may have been given.
 ///
 /// # Errors
 ///
 /// [`AuditError::Malformed`] at the first byte that cannot be followed.
 pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError> {
     let mut end = signed_prefix(bytes);
-    let zeros = bytes.iter().rev().take_while(|b| **b == 0).count();
-    if zeros >= UNFILLED
-        && let Some(last) = end.checked_sub(HEAD_FRAME)
+    if let Some(last) = end.checked_sub(HEAD_FRAME)
         && let Ok((Frame::Head { head, .. }, _)) = frame(bytes, last)
-        && !head.verify(notary)
     {
+        let before = signed_prefix(&bytes[..last]);
+        let zeros = bytes.iter().rev().take_while(|b| **b == 0).count();
         // Framed like a head, and its signature never arrived.
-        end = signed_prefix(&bytes[..last]);
+        let unsigned =
+            (zeros >= UNFILLED || sector_missing(bytes, last, end)) && !head.verify(notary);
+        // Everything is framed and signed, and an answer never arrived. An
+        // answer can also have so many zeros in it, and then the head fits.
+        let holed = || {
+            sector_missing(bytes, before, last)
+                && audit(&bytes[..end], notary) == Err(AuditError::Mismatch { offset: last })
+        };
+        if unsigned || holed() {
+            end = before;
+        }
     }
     let tail = &bytes[end..];
     let covered = match end.checked_sub(HEAD_FRAME).map(|at| frame(bytes, at)) {
@@ -314,14 +339,20 @@ pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError>
         _ => 0,
     };
     let possible = covered..=covered.saturating_add(tail.len() as u64);
-    let whole = tail
-        .windows(HEAD_FRAME - 5)
-        .filter_map(parse_head)
-        .any(|head| possible.contains(&head.head.size) && head.verify(notary));
-    if whole {
-        return Err(AuditError::Malformed { offset: end });
+    let body = HEAD_FRAME - 5;
+    let mut whole = (end..).zip(tail.windows(body)).filter(|(_, bytes)| {
+        parse_head(bytes)
+            .is_some_and(|head| possible.contains(&head.head.size) && head.verify(notary))
+    });
+    match (whole.next(), whole.next()) {
+        (None, _) => Ok(end),
+        (Some((at, _)), None)
+            if sector_missing(bytes, end, at) && bytes[at + body..].iter().all(|b| *b == 0) =>
+        {
+            Ok(end)
+        }
+        _ => Err(AuditError::Malformed { offset: end }),
     }
-    Ok(end)
 }
 
 /// Replays an archive and checks every head in it.

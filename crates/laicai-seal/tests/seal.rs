@@ -915,6 +915,65 @@ fn no_flipped_bit_in_an_archive_is_taken_for_a_crash() {
     }
 }
 
+/// Three flushes of five answers each, and where each of them ends.
+fn flushed(answer: impl Fn(u64) -> Vec<u8>) -> (Vec<u8>, Vec<usize>) {
+    let mut log = Log::new(Notary::from_seed(&[9; 32]));
+    let (mut bytes, mut ends) = (Vec::new(), Vec::new());
+    for flush in 1..4_u64 {
+        for n in 0..5 {
+            let (key, answer) = (key(&format!("{flush} {n}")), answer(5 * flush + n));
+            log.append(key, &answer);
+            archive::write_entry(&mut bytes, &key, &answer);
+        }
+        archive::write_head(&mut bytes, &log.sign(flush));
+        ends.push(bytes.len());
+    }
+    (bytes, ends)
+}
+
+/// Every way a disk can have put down some sectors of one write and not the
+/// rest: `bytes` with zeros in those of `from..to` that it did not.
+fn with_sectors_missing(bytes: &[u8], from: usize, to: usize) -> impl Iterator<Item = Vec<u8>> {
+    let sectors = from / 512..to.div_ceil(512);
+    assert!((4..12).contains(&sectors.len()));
+    (1..1_u32 << sectors.len()).map(move |missing| {
+        let mut bytes = bytes.to_vec();
+        for (n, sector) in sectors.clone().enumerate() {
+            if missing >> n & 1 == 1 {
+                bytes[(sector * 512).max(from)..(sector * 512 + 512).min(to)].fill(0);
+            }
+        }
+        bytes
+    })
+}
+
+#[test]
+fn any_sectors_of_the_last_flush_may_be_missing_after_a_crash() {
+    let (bytes, ends) = flushed(|n| vec![b'a' + n as u8; 600]);
+    for left in with_sectors_missing(&bytes, ends[1], ends[2]) {
+        assert_eq!(restart(&left), Ok(ends[1]));
+    }
+    // So may room after it that was never filled.
+    for mut left in with_sectors_missing(&bytes, ends[1], ends[2]) {
+        left.resize(bytes.len() + 5_000, 0);
+        assert_eq!(restart(&left), Ok(ends[1]));
+    }
+    // The flush before it was on the disk before the last was begun, and
+    // somebody was answered. Its signed head says so, as long as it is there.
+    let head = ends[1] - 144..ends[1];
+    for left in with_sectors_missing(&bytes, ends[0], ends[1]) {
+        if left[head.clone()] == bytes[head.clone()] {
+            assert!(restart(&left).is_err());
+        }
+    }
+}
+
+#[test]
+fn an_answer_that_is_all_zeros_is_an_answer() {
+    let (bytes, ends) = flushed(|_| vec![0; 1_600]);
+    assert_eq!(restart(&bytes), Ok(ends[2]));
+}
+
 /// What the check of a letter leaves unsupported in `text`.
 fn marked<'a>(text: &'a str, facts: &[Fact], names: &[&str]) -> Vec<&'a str> {
     claims::check_draft(text, facts, names)
