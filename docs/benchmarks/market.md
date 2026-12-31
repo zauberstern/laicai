@@ -53,9 +53,25 @@ the middle of ten. The benchmark ranks by the slowest scenario:
 | CppTrader (C++) | 6.90 | 6.59 | 6.51 | 6.78 | 7.06 | **6.51** |
 | laicai | 7.96 | 6.74 | 7.02 | 6.48 | 6.95 | **6.48** |
 
-CppTrader and laicai are level. A good part of each message's time is the
-benchmark's own queue for answers, the same for whoever plays, so the books
-themselves are further apart than the table shows.
+CppTrader and laicai are level.
+
+**A faster queue helps us, and everybody else.** Most of each message's time is not
+the book's at all. It is the benchmark's own queue, through which an engine hands
+its answers over, and an engine may bring its own. We wrote one, in which the two
+threads never write to the same counter, and put it under all four. Three
+rounds on another day and a slower machine, at 2.1 GHz; the slowest scenario, in
+millions a second:
+
+| | the benchmark's queue | ours |
+|---|---:|---:|
+| lcv3 (C++) | 5.47 | **9.68** |
+| llc993 (Rust) | 4.65 | **8.63** |
+| CppTrader (C++) | 4.50 | **7.45** |
+| laicai | 4.03 | **6.82** |
+
+Every one of them is 1.7 to 1.9 times as fast with it, and laicai is still last. So the
+queue was never why. Whoever enters this benchmark is welcome to
+[take it](../../scripts/race-market/challenge/queue/src/lib.rs).
 
 Below, laicai is 1.6 times as fast as CppTrader on real orders, and here level
 with it. The orders here are made up and the answers go out one at a time; which of
@@ -66,7 +82,8 @@ prices in blocks of 32, a wider field for the side, and reading a cancelled
 order later. The best was worth 0.4% on a real day of futures where a change has
 to be worth 1% to stay, so none did.
 
-The runs are in [`bench/race-market-challenge.jsonl`](../bench/race-market-challenge.jsonl),
+The runs are in [`bench/race-market-challenge.jsonl`](../bench/race-market-challenge.jsonl)
+and, with our queue, [`race-market-challenge-queue.jsonl`](../bench/race-market-challenge-queue.jsonl),
 the entry in [`scripts/race-market/challenge`](../../scripts/race-market/README.md#the-public-benchmark).
 
 ## Seventy-five sessions nobody had raced

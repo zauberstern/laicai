@@ -118,6 +118,10 @@ month. There about one fill in a hundred has a price of zero, shares given
 away. An order has a price, so `fills.py` leaves those out, and as
 everywhere whatever is not one maker and one taker.
 
+All 75 sessions at once, each held to the number of asks it was first raced with:
+
+    python3 -I sessions.py DIR
+
 ## The race
 
     python3 run.py day.ops --out results.jsonl --rounds 8
@@ -194,6 +198,14 @@ SO=$PWD/challenge/target/release/liblaicai_challenge.so
 (cd BENCH && ./harness --engine $SO --scenario normal --mode audit)   # are the answers right?
 python3 challenge/run.py BENCH out.jsonl $SO BENCH/{lcv3,llc993,cpptrader}_adapter.so   # needs two quiet cores
 python3 challenge/run.py BENCH out.jsonl --report
+```
+
+An engine may bring its own queue for the answers. `challenge/queue` is one that
+goes under any of them, so that all are raced over the same:
+
+```sh
+RUSTFLAGS="-C target-cpu=native" cargo build --release --manifest-path challenge/queue/Cargo.toml
+python3 challenge/run.py BENCH out.jsonl $SO BENCH/{lcv3,llc993,cpptrader}_adapter.so --queue challenge/queue/target/release/liblaicai_challenge_queue.so
 ```
 
 `quantcup` was not valid on our machine and Liquibook takes minutes for one

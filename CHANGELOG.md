@@ -21,6 +21,24 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - **The order book is proven,** for any order that meets up to two others.
 - **It was put to the public matching benchmark** and gives every answer right. On
   speed it came [last of four](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last).
+- **Who gives up what when an account cannot pay?** `laicai deleverage` works out
+  whose position is cut and by how much, and holds a venue's own cuts to the rule.
+  On [three real events](docs/benchmarks/market.md#when-an-account-could-not-pay)
+  the accounts that were left stood safer than the venue left them.
+- **Three teams, one winner, and a dollar on each costs 96 cents.** `laicai odds`
+  finds prices of bets that contradict what their venue says of them, with the orders that
+  prove it. In two months of a real venue there was
+  [hardly anything in it](docs/benchmarks/strategies.md#bets-that-belong-together).
+- **Whom to lend to?** `laicai net --cash-helps` says whose cash would cancel the most
+  debt. Lent to the right people, a dollar cancelled
+  [8 to 18 dollars](docs/benchmarks/clearing.md#a-little-cash-from-outside) of it.
+- **A true figure on the wrong day** is now marked in a draft. The value of the
+  tenth is not that of the fifteenth, even if every digit is right.
+- **What do slow orders do to a price?** 48,277 of them on a real venue say what to
+  give [`laicai gym serve --impact`](docs/benchmarks/gym.md#a-market-that-answers).
+- **Eight judges who share no code with laicai** try to prove it wrong, in
+  [a campaign](docs/design/0007-the-campaign.md) anybody can run. They found one
+  mistake, in the new check of drafts, before anybody else could.
 - **A warmer welcome.** The README and the site now say early what laicai is good
   for, whoever you are. There is [an afternoon plan](docs/EVALUATING.md) for
   companies making up their minds, [an honest comparison](docs/COMPARED.md) with

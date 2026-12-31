@@ -8,10 +8,12 @@
     net          who can cancel how much, against a linear solver
     odds         prices that contradict each other, against the same
     deleverage   who gives up what, against the same
+    pay          a day of payments that wait for each other, booked again and killed
+    owners       companies that own each other, against a table of equations
     drafts       figures quoted for the wrong day, through the server
     hostile      spoiled files for every command that reads one
 
-net, odds and deleverage need numpy and scipy. Cases are numbered, and a number
+It needs numpy and scipy. Cases are numbered, and a number
 always makes the same files. docs/design/0007-the-campaign.md says why
 these.
 """
@@ -28,15 +30,20 @@ import tempfile
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
-KINDS = {"market": "market", "net": "outsiders", "odds": "outsiders", "deleverage": "outsiders", "drafts": "drafts", "hostile": "hostile"}
+KINDS = {"market": "market", "net": "outsiders", "odds": "outsiders", "deleverage": "outsiders", "pay": "houses", "owners": "houses", "drafts": "drafts", "hostile": "hostile"}
 
 
 def case(kind, laicai, seed):
+    """What is wrong with laicai in this case, if anything."""
     module = importlib.import_module(KINDS[kind])
-    judge = getattr(module, kind if KINDS[kind] == "outsiders" else "one")
-    with tempfile.TemporaryDirectory() as room:
+    judge = getattr(module, kind if hasattr(module, kind) else "one")
+    with tempfile.TemporaryDirectory() as room, tempfile.TemporaryDirectory() as beside:
+        # A question that takes twenty seconds of thinking has gone round in a circle.
+        bounded = pathlib.Path(beside) / "laicai"
+        bounded.write_text(f'#!/bin/sh\nulimit -t 20\nexec "{pathlib.Path(laicai).resolve()}" "$@"\n')
+        bounded.chmod(0o755)
         try:
-            judge(laicai, pathlib.Path(room), seed)
+            judge(str(bounded), pathlib.Path(room), seed)
         except Exception as why:  # a judge that falls over has found something too
             return kind, seed, f"{type(why).__name__}: {why}"
     return kind, seed, None
