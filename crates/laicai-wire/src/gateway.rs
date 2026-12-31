@@ -414,9 +414,10 @@ impl Gateway {
             "event": "refused", "agent": grant.agent, "cell": grant.cell.0,
             "tool": "review", "question": "", "reason": reason, "at": self.now,
         });
-        self.record(grant.cell, b"refused", &event);
+        self.record(grant.cell, b"refused", event);
     }
 
+    /// Answers one call, and logs that.
     fn answer(&mut self, tool: Tool, args: &Value) -> Result<Told, Refusal> {
         if self.now > self.session.grant.not_after {
             return Err(Refusal("this session's capability has expired".into()));

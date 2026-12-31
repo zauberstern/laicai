@@ -469,3 +469,64 @@ fn a_file_about_two_accounts_is_filed_with_neither() {
     assert!(said.contains("more than one account"), "{said}");
     assert_eq!(g.documents_of(FAMILY), 0);
 }
+
+#[test]
+fn nothing_an_agent_can_ask_changes_while_a_sealed_amount_waits() {
+    let mut g = gateway();
+    g.receive(MOVEMENTS).unwrap();
+    let moved = handle(&mut g, "movements_statement", 2);
+    let look = |g: &mut Gateway| {
+        let trade = json!({ "isin": "DE000RHW0017", "side": "buy", "units": "1" });
+        let mut seen: Vec<String> = [
+            (Tool::Nav, json!({})),
+            (Tool::Exposure, json!({})),
+            (Tool::Transactions, json!({})),
+            (Tool::Custody, json!({})),
+            (Tool::PrivateAssets, json!({})),
+            (Tool::Performance, json!({})),
+            (Tool::Overview, json!({})),
+            (Tool::CheckTrade, trade),
+        ]
+        .iter()
+        .map(|(tool, args)| {
+            let said = format!("{:?}", g.call(*tool, args).map(|a| a["data"].clone()));
+            // Which entry of the log it goes by.
+            let parts = said.split("\"as_of\": Number(").enumerate();
+            let parts = parts.map(|(n, part)| match part.split_once(')') {
+                Some((_, rest)) if n > 0 => rest,
+                _ => part,
+            });
+            parts.collect()
+        })
+        .collect();
+        for (kind, units, amount) in [
+            ("purchase", "1", "99999999.00"),
+            ("sale", "99999999", "1.00"),
+        ] {
+            let args = json!({ "id": 900, "custodian": 2, "reading": {
+                "kind": kind, "isin": "DE000RHW0017", "units": units, "amount": amount,
+                "currency": "EUR", "effective": "2026-12-23" } });
+            let told = ask(g, Tool::ProposeBooking, &args);
+            assert_eq!(told["status"], "refused");
+            seen.push(told["findings"].to_string());
+        }
+        seen
+    };
+    // The first look is worked out in full, and says so.
+    look(&mut g);
+    let before = look(&mut g);
+    assert!(
+        before
+            .iter()
+            .any(|said| said.contains("the 12500.00 EUR in cash"))
+    );
+    assert_eq!(booking(&mut g, &moved, 1, 1)["status"], "reserved");
+    let (after, reads) = (look(&mut g), before.len() - 2);
+    for (after, before) in after[..reads].iter().zip(&before) {
+        assert_eq!(after, before);
+    }
+    // How much is left is what was there, less the sealed amount.
+    for told in &after[reads..] {
+        assert!(!told.contains(|c: char| c.is_ascii_digit()), "{told}");
+    }
+}

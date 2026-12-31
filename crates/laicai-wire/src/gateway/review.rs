@@ -10,7 +10,6 @@ use laicai_gate::Reserved;
 use serde_json::{Value, json};
 
 use super::{Gateway, MAX_REASON, Refusal, evidence, same_person, shape, unreadable};
-use crate::guard;
 
 /// What became of a person's decision.
 pub(super) enum Settled {
@@ -204,9 +203,7 @@ impl Gateway {
             event["reason"] = json!(refusal.0.chars().take(MAX_REASON).collect::<String>());
         }
         // What the reviewer was shown is on the record, and so is what they
-        // never listed. An agent holds the hashes of entries beside its own
-        // and could try guesses against them, so something nobody can guess
-        // is in here.
+        // never listed.
         found.add_to(&mut event);
         if !seen && let Some(completes) = event.as_object_mut().and_then(|e| e.remove("completes"))
         {
@@ -215,8 +212,7 @@ impl Gateway {
         if !unread.is_empty() {
             event["approved_unread_by"] = json!(unread);
         }
-        event["salt"] = json!(guard::salt(&self.pseudonyms, cell, self.log.len()));
-        self.record(cell, DECISION, &event);
+        self.record(cell, DECISION, event);
         outcome.map(|_| ())
     }
 

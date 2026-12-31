@@ -14,13 +14,19 @@
 
 use std::collections::BTreeSet;
 
-use laicai_flow::Tool;
+use laicai_flow::{Handle, Tool};
 use serde_json::{Map, Value, json};
 
+use super::inbox::{FROM_ANOTHER, REPORTED_ONCE};
 use super::{Gateway, Refusal};
 
 /// The most steps one plan may have.
 const MAX_STEPS: usize = 16;
+
+/// The most that references may bring into the arguments of one plan, in
+/// bytes of text: as much as an agent could have written out itself. A few
+/// letters can refer to a very long answer.
+const MAX_CARRIED: usize = crate::rpc::MAX_LINE;
 
 /// One step, as written.
 struct Step<'a> {
@@ -32,11 +38,14 @@ struct Step<'a> {
 /// What a finished step left behind.
 struct Done<'a> {
     name: &'a str,
+    tool: Tool,
     /// What the agent may be shown.
     shown: Value,
     /// What later steps may refer to. For a document that was read this
     /// is more than was shown, which is why the two are kept apart.
     held: Value,
+    /// The documents whose words this may have in it.
+    documents: BTreeSet<Handle>,
 }
 
 impl Gateway {
@@ -45,17 +54,19 @@ impl Gateway {
         let give_back = returned(args, &steps)?;
 
         let mut done: Vec<Done<'_>> = Vec::with_capacity(steps.len());
+        let mut room = MAX_CARRIED;
         for step in &steps {
             let within = |refusal: Refusal| Refusal(format!("step `{}`: {}", step.name, refusal.0));
-            let arguments = resolve(step.arguments, &done).map_err(within)?;
             // A refusal may quote what it was given, and what this step
             // was given may be what a document said. The log has the
             // reason; the agent is told that there is one.
             let mut from = Vec::new();
-            let sealed = references(step.arguments, &mut from).is_ok()
-                && steps
-                    .iter()
-                    .any(|s| s.tool == Tool::ReadDocument && from.contains(&s.name));
+            let _ = references(step.arguments, &mut from);
+            let behind = || done.iter().filter(|s| from.contains(&s.name));
+            let sealed = behind().any(|s| s.tool == Tool::ReadDocument);
+            let mut documents = behind()
+                .flat_map(|s| s.documents.iter().copied())
+                .collect::<BTreeSet<_>>();
             let unsaid = |refusal: Refusal| {
                 if sealed {
                     Refusal(format!(
@@ -67,7 +78,28 @@ impl Gateway {
                     within(refusal)
                 }
             };
-            let shown = self.answer(step.tool, &arguments).map_err(unsaid)?.data;
+            let mut arguments = resolve(step.arguments, &done, &mut room).map_err(unsaid)?;
+            if !arguments.is_object() {
+                return Err(within(Refusal("its `arguments` came to no object".into())));
+            }
+            // The gateway carried a document's words over, so it says so,
+            // whatever the agent says.
+            if step.tool == Tool::ProposeBooking {
+                cite(&mut arguments, &documents);
+            }
+            if [Tool::ReadDocument, Tool::Reconcile].contains(&step.tool) {
+                documents.extend(arguments["document"].as_str().and_then(Handle::parse));
+            }
+            let answered = self.answer(step.tool, &arguments);
+            if let Err(refusal) = &answered
+                && sealed
+            {
+                self.record_refusal(step.tool, &arguments, &refusal.0);
+            }
+            let mut shown = answered.map_err(unsaid)?.data;
+            if sealed {
+                unfigured(&mut shown);
+            }
             let held = if step.tool == Tool::ReadDocument {
                 self.read_sealed(&arguments).map_err(within)?
             } else {
@@ -75,8 +107,10 @@ impl Gateway {
             };
             done.push(Done {
                 name: step.name,
+                tool: step.tool,
                 shown,
                 held,
+                documents,
             });
         }
 
@@ -154,6 +188,12 @@ impl Gateway {
                     ));
                 }
             }
+            // The answer names the booking by its number.
+            let mut numbered = Vec::new();
+            let _ = references(&arguments["id"], &mut numbered);
+            if numbered.iter().any(|source| sealed.contains(source)) {
+                return Err(within("a booking's `id` is not read off a document".into()));
+            }
             if tool == Tool::ReadDocument {
                 sealed.insert(name);
             }
@@ -176,6 +216,73 @@ fn is_name(name: &str) -> bool {
     name.len() <= 32
         && bytes.next().is_some_and(|b| b.is_ascii_lowercase())
         && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// Takes what `value` needs, written out, off `room`. False if it is too
+/// much, without looking at the rest.
+fn fits(value: &Value, room: &mut usize) -> bool {
+    let own = match value {
+        Value::String(text) => text.len() + 2,
+        Value::Object(fields) => 2 + fields.keys().map(|key| key.len() + 4).sum::<usize>(),
+        Value::Array(items) => 2 + items.len(),
+        Value::Number(number) => number.as_str().len(),
+        Value::Bool(_) | Value::Null => 4,
+    };
+    match room.checked_sub(own) {
+        None => false,
+        Some(left) => {
+            *room = left;
+            match value {
+                Value::Object(fields) => fields.values().all(|v| fits(v, room)),
+                Value::Array(items) => items.iter().all(|v| fits(v, room)),
+                _ => true,
+            }
+        }
+    }
+}
+
+/// Takes out of an answer about a sealed document's figures every finding
+/// that could have one of them in it, or one worked out from them: what
+/// tax there should have been says what was paid. The log has them all, and
+/// so does the reviewer.
+fn unfigured(shown: &mut Value) {
+    let Some(findings) = shown["findings"].as_array_mut() else {
+        return;
+    };
+    let before = findings.len();
+    // A finding with no digit in it has no figure in it. Those let through
+    // count proposals and banks.
+    findings.retain(|finding| {
+        finding.as_str().is_some_and(|said| {
+            !said.contains(|c: char| c.is_ascii_digit())
+                || said.starts_with(REPORTED_ONCE)
+                || said.starts_with(FROM_ANOTHER)
+        })
+    });
+    if findings.len() < before {
+        findings.push(json!(
+            "a figure read off the document does not fit; the reason is in the log"
+        ));
+    }
+}
+
+/// Adds the documents `behind` a proposal to its sources, if it does not
+/// name them itself. Sources that are no list are refused later.
+fn cite(arguments: &mut Value, behind: &BTreeSet<Handle>) {
+    for document in behind {
+        let document = json!(document.to_string());
+        if arguments["evidence"]["document"] == document {
+            continue;
+        }
+        if arguments["sources"].is_null() {
+            arguments["sources"] = json!([]);
+        }
+        if let Some(sources) = arguments["sources"].as_array_mut()
+            && !sources.contains(&document)
+        {
+            sources.push(document);
+        }
+    }
 }
 
 /// The steps whose results the agent asked to be given.
@@ -233,26 +340,31 @@ fn references<'a>(value: &'a Value, into: &mut Vec<&'a str>) -> Result<(), ()> {
 }
 
 /// `value` with every reference replaced by what it refers to.
-fn resolve(value: &Value, done: &[Done<'_>]) -> Result<Value, Refusal> {
+fn resolve(value: &Value, done: &[Done<'_>], room: &mut usize) -> Result<Value, Refusal> {
     if let Ok(Some((from, at))) = reference(value) {
-        return done
+        let held = done
             .iter()
             .find(|step| step.name == from)
             .and_then(|step| step.held.pointer(at))
-            .cloned()
-            .ok_or_else(|| Refusal(format!("`{from}` returned nothing at `{at}`")));
+            .ok_or_else(|| Refusal(format!("`{from}` returned nothing at `{at}`")))?;
+        if !fits(held, room) {
+            return Err(Refusal(
+                "the plan carries too much between its steps".into(),
+            ));
+        }
+        return Ok(held.clone());
     }
     Ok(match value {
         Value::Object(fields) => Value::Object(
             fields
                 .iter()
-                .map(|(key, v)| Ok((key.clone(), resolve(v, done)?)))
+                .map(|(key, v)| Ok((key.clone(), resolve(v, done, room)?)))
                 .collect::<Result<_, Refusal>>()?,
         ),
         Value::Array(items) => Value::Array(
             items
                 .iter()
-                .map(|v| resolve(v, done))
+                .map(|v| resolve(v, done, room))
                 .collect::<Result<_, _>>()?,
         ),
         other => other.clone(),

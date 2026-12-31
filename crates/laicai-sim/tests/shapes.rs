@@ -401,16 +401,22 @@ fn a_booked_call_dated_far_off_hides_nothing() {
 fn a_call_with_no_document_says_that_no_loop_was_looked_for() {
     let lines = json!([received("2026-04-20", 1, "9000.00", STRANGER)]);
     let mut run = Run::with(&lines, STRANGER);
-    run.propose_on(1, 1, false);
+    let typed = json!({ "id": 1, "custodian": 1, "reading": {
+        "kind": "capital_call", "fund": 40,
+        "amount": "9000.00", "currency": "EUR", "effective": "2026-05-15" } });
+    assert_eq!(run.ask(Tool::ProposeBooking, &typed)["status"], "reserved");
     let brief = &run.gateway.waiting(ADLER)[0];
     assert_eq!(brief["completes"], Value::Null);
     let said = "no document says where this is to be paid";
     assert_eq!(brief["loops_not_looked_for"], said);
 
-    let mut run = Run::with(&lines, STRANGER);
-    run.propose(1, 1);
-    assert_eq!(run.shapes(), ["loop"]);
-    assert!(run.gateway.waiting(ADLER)[0]["loops_not_looked_for"].is_null());
+    // A plan read the notice, whether or not the agent says so.
+    for evidence in [true, false] {
+        let mut run = Run::with(&lines, STRANGER);
+        run.propose_on(1, 1, evidence);
+        assert_eq!(run.shapes(), ["loop"]);
+        assert!(run.gateway.waiting(ADLER)[0]["loops_not_looked_for"].is_null());
+    }
 
     let mut run = Run::with(&lines, "GB83 WEST 1234 5698 7654 32");
     run.propose(1, 1);

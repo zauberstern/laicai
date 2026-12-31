@@ -13,6 +13,25 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   for anyone who likes a challenge.
 - **A mistake on the site, fixed.** It said that the simulator checks every
   promise. It checks fifty of the 177.
+- **Security, fixed.** Four ways in which an agent of 0.3.0 could learn an amount it
+  must not see ([threat model](docs/THREAT_MODEL.md) says what is left):
+  - From the hashes on its receipts it could check guesses at the amount in a
+    sealed notice, and at what another client's agent had asked or proposed. Every
+    event in the server's log now has a secret salt, and every answer is filed
+    under one. Receipts given out before can still be used that way, and after an
+    update the first answer to a question does not supersede older ones.
+  - When the gate objected to a plan, it told the agent why, down to the tax
+    there should have been.
+  - While a proposal with a sealed amount waited, a refusal said how much cash
+    was left.
+  - A plan could use a figure from a sealed notice as the number of its booking,
+    which the answer repeats.
+- **A plan that books what a document said is marked as that,** whether or not the
+  agent names the document. Before, a reviewer was not told, and approved it as if
+  the agent had typed it. Decline or read what waits before you upgrade: an older
+  log does not say which proposals these were.
+- **A plan can no longer use up the server's memory** with thousands of references to
+  one long answer. It carries at most a megabyte between its steps.
 
 ## 0.3.0, 2026-12-31
 

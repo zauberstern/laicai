@@ -175,7 +175,7 @@ impl Gateway {
             "event": "prices", "cell": OFFICE.0, "file": digest.to_hex(), "at": self.now,
             "prices": changed, "corrected": corrections, "unknown": unknown,
         });
-        self.record(OFFICE, PRICES, &event);
+        self.record(OFFICE, PRICES, event);
         Ok(took)
     }
 
@@ -271,7 +271,7 @@ impl Gateway {
                         "event": "filings", "cell": OFFICE.0, "file": digest.to_hex(),
                         "at": self.now, "funds": [], "refused": why,
                     });
-                    self.record(OFFICE, FILINGS, &event);
+                    self.record(OFFICE, FILINGS, event);
                     return Err(why);
                 }
             };
@@ -285,7 +285,7 @@ impl Gateway {
             "event": "filings", "cell": OFFICE.0, "file": digest.to_hex(), "at": self.now,
             "funds": said, "looked_through_again": filed.again, "outdated": outdated, "unknown": unknown,
         });
-        self.record(OFFICE, FILINGS, &event);
+        self.record(OFFICE, FILINGS, event);
         Ok(filed)
     }
 
@@ -348,7 +348,7 @@ impl Gateway {
                 "kind": file.kind.name(), "dated": date(file.date),
                 "file": digest.to_hex(), "at": self.now,
             });
-            self.record(cell, RECEIVED, &event);
+            self.record(cell, RECEIVED, event);
         }
         Ok(Received {
             cell,
@@ -524,7 +524,7 @@ impl Gateway {
     ) -> Result<Digest, String> {
         if at != custodian {
             return Err(format!(
-                "the file is from custodian {}, and the booking is proposed at another",
+                "{FROM_ANOTHER} {}, and the booking is proposed at another",
                 custodian.0
             ));
         }
@@ -534,9 +534,9 @@ impl Gateway {
         let cell = self.session.grant.cell;
         let mark = mark_of(cell, custodian, movement);
         match self.proposed_from.get(&mark) {
-            Some(earlier) if self.still_proposed(cell, *earlier) => Err(format!(
-                "the bank reports this movement once, and proposal {earlier} is of it"
-            )),
+            Some(earlier) if self.still_proposed(cell, *earlier) => {
+                Err(format!("{REPORTED_ONCE}, and proposal {earlier} is of it"))
+            }
             _ => Ok(mark),
         }
     }
@@ -556,6 +556,10 @@ impl Gateway {
         self.proposed_from.insert(mark, id);
     }
 }
+
+/// How two refusals begin.
+pub(super) const REPORTED_ONCE: &str = "the bank reports this movement once";
+pub(super) const FROM_ANOTHER: &str = "the file is from custodian";
 
 /// The kind of log entry a file leaves.
 pub(super) const RECEIVED: &[u8] = b"received";

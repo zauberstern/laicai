@@ -249,6 +249,7 @@ fn question(
             cell,
             tool,
             arguments: arguments.clone(),
+            salt: None,
         })
         .find(|question| question.is(key)))
 }

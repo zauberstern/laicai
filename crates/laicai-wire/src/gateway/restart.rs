@@ -43,7 +43,7 @@ impl Gateway {
             "legs": reserved.sealed().to_hex(), "at": self.now,
         });
         self.asked(self.session.grant.cell, id, brief);
-        self.record(self.session.grant.cell, PROPOSED, &event);
+        self.record(self.session.grant.cell, PROPOSED, event);
     }
 
     /// Finds the proposals in an archive that has just been audited, and
@@ -177,7 +177,7 @@ impl Gateway {
                 "event": "gave way", "cell": cell.0, "reservation": id, "at": self.now,
                 "reason": "the office file has a line that needs the money",
             });
-            self.record(cell, b"gave way", &event);
+            self.record(cell, b"gave way", event);
         }
         self.reopen();
         opened.lacking

@@ -10,7 +10,7 @@ use laicai_seal::Receipt;
 use serde_json::{Value, json};
 
 use super::{Gateway, MAX_QUESTION};
-use crate::guard::Scrubber;
+use crate::guard::{self, Scrubber};
 
 /// What a day is, in the unit of the host's clock.
 const DAY: u64 = 24 * 60 * 60;
@@ -87,7 +87,7 @@ impl Gateway {
         if let (Some(entry), Value::Object(more)) = (entry.as_object_mut(), more) {
             entry.extend(more);
         }
-        self.record(grant.cell, event.as_bytes(), &entry);
+        self.record(grant.cell, event.as_bytes(), entry);
         place
     }
 
@@ -105,7 +105,7 @@ impl Gateway {
         let event = json!({
             "event": "changed", "tool": tool, "pin": now_pinned, "at": self.now,
         });
-        self.record(CellId(u32::MAX), b"changed", &event);
+        self.record(CellId(u32::MAX), b"changed", event);
     }
 
     /// Logs a server's answer behind the question it answers, `call` being
@@ -120,16 +120,18 @@ impl Gateway {
     ) -> Receipt {
         // What the agent proposes from now on says so.
         self.told_outside.insert(grant.agent.clone());
+        let salt = guard::client_salt(&self.pseudonyms, grant.cell);
         let asked = json!({
             "event": "asked", "agent": grant.agent, "cell": grant.cell.0, "tool": tool,
-            "question": question, "call": call, "at": self.now,
+            "question": question, "call": call, "at": self.now, "under": salt,
         });
-        self.record(grant.cell, b"asked", &asked);
+        self.record(grant.cell, b"asked", asked);
         let key = Domain::Receipt.hash_parts(&[
             b"proxied",
             &grant.cell.0.to_le_bytes(),
             tool.as_bytes(),
             question.as_bytes(),
+            salt.as_bytes(),
         ]);
         // The vendor took longer than a signature does.
         let place = self.append(key, payload.as_bytes());

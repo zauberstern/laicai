@@ -193,9 +193,18 @@ server; put the TLS proxy's own limits in front.
   another machine, or it witnesses nothing.
 - Evidence tells an agent whether its own figure matches a sealed
   document at a place it names. That is one bit per attempt out of a
-  text the agent may not read, and attempts are logged. `read_document`
+  text the agent may not read, and attempts are logged. So does a plan
+  that sets its own figure beside a sealed one: it is told that the gate
+  objects, and not to what amount. While one waits, whether another
+  proposal can still be reserved is a bit about what is left. Twenty-odd
+  attempts find an amount that way. The log has every one of them. The
+  reviewer's queue has only those that were reserved, and an agent can
+  see to it that none is. `read_document`
   tells it which documents are notices it can read, and which fields
   each one has.
+- `laicai net` and `laicai proxy` put no secret salt in their logs. A party
+  to a netting can try guesses at its neighbour's statement against the hash
+  in its own receipt.
 - Nothing notices that a document has been booked before, except a call: its
   reviewer sees earlier payments of the same amount to the same payee. A
   notice stays listed after its proposal is posted, and a statement line may

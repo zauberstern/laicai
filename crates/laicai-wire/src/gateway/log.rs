@@ -9,6 +9,7 @@ use laicai_seal::archive::{self, AuditError, Frame, Stretch};
 use serde_json::{Value, json};
 
 use super::{Gateway, MAX_QUESTION, MAX_REASON};
+use crate::guard;
 use crate::reply::Receipts;
 
 /// Answers to one question that were logged since the last head.
@@ -228,7 +229,7 @@ impl Gateway {
             event["log"] = json!({ "bytes": so_far.bytes, "digest": so_far.digest.to_hex() });
             self.summed = self.log.len();
         }
-        self.write_down(books_key(), &event);
+        self.write_down(CellId(u32::MAX), books_key(), event);
         self.vouched = Some(position);
     }
 
@@ -307,12 +308,12 @@ impl Gateway {
             "cell": self.session.grant.cell.0, "tool": tool.name(),
             "question": question, "reason": reason, "at": self.now,
         });
-        self.record(self.session.grant.cell, b"refused", &event);
+        self.record(self.session.grant.cell, b"refused", event);
     }
 
-    /// Writes something that happened, as opposed to something that was
-    /// asked, to the log.
-    pub(super) fn record(&mut self, cell: CellId, kind: &[u8], event: &Value) {
+    /// Writes something that happened, as opposed to what was answered, to
+    /// the log.
+    pub(super) fn record(&mut self, cell: CellId, kind: &[u8], event: Value) {
         // Each event is its own question, so none supersedes another: its
         // place in the log is part of its key, and that never repeats, not
         // even across restarts.
@@ -321,11 +322,14 @@ impl Gateway {
             kind,
             &self.log.len().to_le_bytes(),
         ]);
-        self.write_down(key, event);
+        self.write_down(cell, key, event);
     }
 
-    fn write_down(&mut self, key: Digest, event: &Value) {
-        let payload = canon::to_string(event).unwrap_or_default();
+    /// An agent holds the hashes of entries beside its own and could try
+    /// guesses against them, so something nobody can guess is in each.
+    fn write_down(&mut self, cell: CellId, key: Digest, mut event: Value) {
+        event["salt"] = json!(guard::salt(&self.pseudonyms, cell, self.log.len()));
+        let payload = canon::to_string(&event).unwrap_or_default();
         self.append(key, payload.as_bytes());
     }
 
@@ -338,23 +342,29 @@ impl Gateway {
     /// Logs an answer and, just before it, who asked what: the receipt's
     /// key commits to the question, but nobody can read a hash. Returns the
     /// place of the answer, its key and the hash of what it says.
+    ///
+    /// An agent sees hashes made with other keys on its receipts. The salt
+    /// keeps it from trying guesses at what another client's agent asked, or
+    /// at a sealed figure that its own plan proposed.
     pub(super) fn enter(
         &mut self,
         tool: Tool,
         args: &str,
         payload: &[u8],
     ) -> (u64, Digest, Digest) {
-        let key = question_key(self.session.grant.cell, tool, args);
+        let cell = self.session.grant.cell;
+        let salt = guard::client_salt(&self.pseudonyms, cell);
+        let key = question_key(cell, tool, args, Some(&salt));
         let said = laicai_seal::log::leaf(&key, payload);
         if self.owed.get(&key).is_some_and(|owed| owed.said != said) {
             self.sign();
         }
         let asked = json!({
             "event": "asked", "agent": self.session.grant.agent,
-            "cell": self.session.grant.cell.0, "tool": tool.name(),
-            "question": args, "at": self.now,
+            "cell": cell.0, "tool": tool.name(), "question": args, "at": self.now,
+            "under": salt,
         });
-        self.record(self.session.grant.cell, b"asked", &asked);
+        self.record(cell, b"asked", asked);
         let place = self.append(key, payload);
         // Said again, it is the later one that can be proven the latest.
         if let Some(owed) = self.owed.get_mut(&key) {
@@ -365,11 +375,11 @@ impl Gateway {
 }
 
 /// What an answer is filed under in the log: whose books, which tool, and
-/// the canonical spelling of the arguments.
-pub(crate) fn question_key(cell: CellId, tool: Tool, args: &str) -> Digest {
-    Domain::Receipt.hash_parts(&[
-        &cell.0.to_le_bytes(),
-        tool.name().as_bytes(),
-        args.as_bytes(),
-    ])
+/// the canonical spelling of the arguments. Also the salt that the entry
+/// before it names, if the log is of a version that has one.
+pub(crate) fn question_key(cell: CellId, tool: Tool, args: &str, salt: Option<&str>) -> Digest {
+    let cell = cell.0.to_le_bytes();
+    let mut parts = vec![&cell[..], tool.name().as_bytes(), args.as_bytes()];
+    parts.extend(salt.map(str::as_bytes));
+    Domain::Receipt.hash_parts(&parts)
 }
