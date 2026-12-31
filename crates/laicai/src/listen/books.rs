@@ -7,9 +7,9 @@ use laicai_book::{Command, Mark};
 use laicai_flow::Grant;
 use laicai_wire::hub::{Hub, Step};
 use laicai_wire::metrics::{self, Outcome};
-use laicai_wire::reply::{Pledge, Receipts};
+use laicai_wire::reply::{Pledge, Receipts, Reply};
 use laicai_wire::wait::{Wait, Watchers};
-use laicai_wire::{Host, Standing, Taken};
+use laicai_wire::{Gateway, Host, Standing, Taken};
 
 use super::Job;
 use super::keeping::{At, Keeper};
@@ -78,38 +78,36 @@ fn moment(took: Duration, idle: Option<Duration>) -> Duration {
     most.saturating_sub(idle.unwrap_or(most))
 }
 
-/// The host as the hub sees it between two flushes: it keeps what it is given
-/// for the [`Keeper`].
-struct Held<H> {
-    host: H,
-    archive: Vec<u8>,
-    commands: Vec<Command>,
-}
+/// The host as the hub sees it between two flushes. What is written stays with
+/// the gateway, for the [`Keeper`].
+struct Held<H>(H);
 
 impl<H: Host> Host for Held<H> {
     fn now(&mut self) -> u64 {
-        self.host.now()
+        self.0.now()
     }
 
     fn mark(&self) -> Option<Mark> {
-        self.host.mark()
+        self.0.mark()
     }
 
     fn standing(&mut self, grant: &Grant) -> Standing {
-        self.host.standing(grant)
+        self.0.standing(grant)
     }
 
     fn arrived(&mut self) -> Vec<(String, String)> {
-        self.host.arrived()
+        self.0.arrived()
     }
 
     fn filed(&mut self, name: &str, outcome: &Result<Taken, String>) {
-        self.host.filed(name, outcome);
+        self.0.filed(name, outcome);
     }
 
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> std::io::Result<()> {
-        self.archive.extend_from_slice(archive);
-        self.commands.extend_from_slice(commands);
+        self.0.persist(archive, commands)
+    }
+
+    fn store(&mut self, _: &mut Gateway) -> std::io::Result<()> {
         Ok(())
     }
 }
@@ -212,11 +210,7 @@ pub(super) fn books(
     let mut wait = Wait::new(watchers);
     // How many the last flush answers, and how long it took to.
     let mut last = (0, Duration::ZERO);
-    let mut held = Held {
-        host,
-        archive: Vec::new(),
-        commands: Vec::new(),
-    };
+    let mut held = Held(host);
     loop {
         let (answered, mut worked) = (last, Duration::ZERO);
         let ready = gather(queue, &mut keeper, &mut wait, answered, |job| {
@@ -234,11 +228,9 @@ pub(super) fn books(
         // The log's word on the journal goes last, once for the whole flush,
         // and one signature covers everything since the last.
         gateway.vouch();
-        held.archive.extend(gateway.take_archive());
-        held.commands.extend(gateway.drain_commands());
         keeper.hand_over(Flush {
-            archive: std::mem::take(&mut held.archive),
-            commands: std::mem::take(&mut held.commands),
+            archive: gateway.take_archive(),
+            commands: gateway.drain_commands(),
             pledge: gateway.pledge(),
             ready,
         });
@@ -353,12 +345,18 @@ fn work(job: Job, hub: &mut Hub, held: &mut Held<impl Host>) -> std::io::Result<
             reply,
         } => {
             let started = started(at);
-            let answer = hub.told(*asked, said, held)?;
-            let outcome = match &answer {
-                Ok(reply) => Outcome::of(Some(reply)),
-                Err(_) => Outcome::Denied,
-            };
-            Ready::new(metrics::ANOTHER_SERVER, outcome, started, reply, answer)
+            let answer = hub.heard(*asked, said, held);
+            let outcome = answer.as_ref().map_or(Outcome::Denied, Reply::outcome);
+            let send = Box::new(move |receipts: &Receipts| {
+                drop(reply.send(answer.map(|said| said.seal(receipts))));
+            });
+            Ready {
+                what: metrics::ANOTHER_SERVER,
+                outcome,
+                asked: at,
+                waited: started.1,
+                send,
+            }
         }
         Job::Review {
             who,

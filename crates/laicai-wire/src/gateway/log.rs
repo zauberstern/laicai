@@ -243,8 +243,7 @@ impl Gateway {
         }
         if self.sum_due() {
             // A restart takes the log's word only for what ends in a head.
-            self.sign();
-            let so_far = self.sum_up();
+            let so_far = self.sign_midway();
             event["log"] = json!({ "bytes": so_far.bytes, "digest": so_far.digest.to_hex() });
             self.summed = self.log.len();
         }
@@ -310,6 +309,23 @@ impl Gateway {
         self.log.forget();
     }
 
+    /// [`Self::sign`] with more to come before anything is stored, and the
+    /// digest up to there. Should the power go while that is written, the
+    /// restart has to know that nobody was answered at this head.
+    fn sign_midway(&mut self) -> Stretch {
+        let within = self.unsigned;
+        let (key, more) = archive::more();
+        if within {
+            self.append(key, more);
+        }
+        self.sign();
+        let so_far = self.sum_up();
+        if within {
+            self.append(key, more);
+        }
+        so_far
+    }
+
     /// The notary's public key.
     pub fn notary(&self) -> VerifyingKey {
         self.log.public()
@@ -371,22 +387,35 @@ impl Gateway {
         payload: &[u8],
     ) -> (u64, Digest, Digest) {
         let key = question_key(self.session.grant.cell, tool, args);
-        let said = laicai_seal::log::leaf(&key, payload);
-        if self.owed.get(&key).is_some_and(|owed| owed.said != said) {
-            self.sign();
-        }
         let asked = json!({
             "event": "asked", "agent": self.session.grant.agent,
             "cell": self.session.grant.cell.0, "tool": tool.name(),
             "question": args, "at": self.now,
         });
-        self.record(self.session.grant.cell, b"asked", &asked);
+        let (place, said) = self.quote(self.session.grant.cell, key, &asked, payload);
+        (place, key, said)
+    }
+
+    /// Logs what `key` was answered with, behind the event that says who
+    /// `asked`. Returns the place of the answer and the hash of what it says.
+    pub(super) fn quote(
+        &mut self,
+        cell: CellId,
+        key: Digest,
+        asked: &Value,
+        payload: &[u8],
+    ) -> (u64, Digest) {
+        let said = laicai_seal::log::leaf(&key, payload);
+        if self.owed.get(&key).is_some_and(|owed| owed.said != said) {
+            self.sign_midway();
+        }
+        self.record(cell, b"asked", asked);
         let place = self.append(key, payload);
         // Said again, it is the later one that can be proven the latest.
         if let Some(owed) = self.owed.get_mut(&key) {
             owed.places.push(place);
         }
-        (place, key, said)
+        (place, said)
     }
 }
 

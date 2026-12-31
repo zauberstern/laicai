@@ -151,9 +151,7 @@ impl Hub {
         host: &mut impl Host,
     ) -> io::Result<Result<Option<Value>, Denied>> {
         let reply = self.reply(who, message, host);
-        let receipts = self
-            .gateway
-            .receipts(|g| host.persist(&g.take_archive(), &g.drain_commands()))?;
+        let receipts = self.gateway.receipts(|gateway| host.store(gateway))?;
         Ok(reply.map(|reply| Some(reply?.seal(&receipts).into_value())))
     }
 
@@ -246,7 +244,7 @@ impl Hub {
         };
         if let Some((reason, denied)) = turned_away {
             self.gateway.turn_away(&grant, reason);
-            host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+            host.store(&mut self.gateway)?;
             return Ok(Err(denied));
         }
         let answer = match ask {
@@ -283,7 +281,7 @@ impl Hub {
                 }
             }
         };
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+        host.store(&mut self.gateway)?;
         Ok(Ok(answer))
     }
 

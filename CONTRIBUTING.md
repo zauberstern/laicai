@@ -58,7 +58,7 @@ page changes, with your name in the changelog.
 |---|---|---|
 | **Busy markets.** Match and settle a day where a few instruments get nearly all the trades (Kalshi, Hyperliquid's perpetuals). | `exchange-core`, with its new experimental engine, is 1.6 times as fast. | [`scripts/race-market`](scripts/race-market), and [why this one is hard](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced) |
 | **Small groups.** Settle payments that wait for each other among only ten accounts. | The fastest rival, mostly unjam, is about 2.3 times as fast. We lost on all twenty days. | [`scripts/race-paying`](scripts/race-paying), and [the full results](docs/benchmarks/clearing.md#the-payment-day-raced) |
-| **Back from a crash.** Look up a few thousand balances right after a restart. | SQLite takes 8 milliseconds. We take 280. | [`scripts/race`](scripts/race), and [the full results](docs/benchmarks/ledger.md) |
+| **Back from a crash.** Look up a few thousand balances right after a restart. | SQLite takes 10 milliseconds. We take 350. | [`scripts/race`](scripts/race), and [the full results](docs/benchmarks/ledger.md) |
 | **One core only.** Work out what every fund really owns, on a single processor core. | SciPy is 6% faster. | [`crates/laicai-lens`](crates/laicai-lens), and [the full results](docs/benchmarks/funds.md#funds-that-hold-each-other) |
 | **Beat the boring plan.** Train an agent that trades better than simply buying a little every few seconds. | The boring plan is 78 cents a game ahead, which is too close to call. Ours should win. | [`extensions/gym`](extensions/gym), and [what we tried](docs/benchmarks/gym.md) |
 

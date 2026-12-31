@@ -170,7 +170,9 @@ Requests that are due at a fixed rate from 256 connections, timed from when each
 
 **What it costs.** One client alone gets about as much as before, or a few percent less. It
 has nobody to share a flush with, and a second thread to wait for. At a light load a typical answer
-comes up to 6% later.
+comes up to 6% later. At 9,000 a second on the disk as it is, the typical answer came 26% later and
+the slowest in a hundred a third sooner. An [earlier race](../decisions/0065-the-books-go-on-while-the-disk-syncs.md) had
+that typical answer 28% sooner, so it is not settled.
 
 We ran this twice. The first time the rate also counted the seconds that some
 connections took to be made, for both builds, and at times said half of what was
@@ -200,7 +202,8 @@ in the same race, with two replicas that run on the same four cores and disk:
 | | 256 | 7,688 → 12,399 | 32.2 → 19.9 | 113.3 → 82.3 |
 
 On a disk that takes its time, one client now waits half as long. On this
-machine, with one very fast disk for all three, there are 15 to 30% more answers.
+machine, with one very fast disk for all three, there are 13 to 31% more answers. With
+64 clients the slowest in a hundred waited longer there, 11.9 ms and not 9.0.
 There is no network in this. Between real machines each flush also takes the way there and
 back, as it did before.
 

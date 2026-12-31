@@ -6,7 +6,6 @@ use std::collections::{BTreeMap, VecDeque};
 
 use laicai_core::{CellId, Domain};
 use laicai_flow::Grant;
-use laicai_seal::Receipt;
 use serde_json::{Value, json};
 
 use super::{Gateway, MAX_QUESTION};
@@ -109,7 +108,8 @@ impl Gateway {
     }
 
     /// Logs a server's answer behind the question it answers, `call` being
-    /// the place where the question was logged when it was sent.
+    /// the place where the question was logged when it was sent. Returns the
+    /// place of the answer, for which a receipt is owed.
     pub(crate) fn seal_outside(
         &mut self,
         grant: &Grant,
@@ -117,27 +117,21 @@ impl Gateway {
         question: &str,
         call: u64,
         payload: &str,
-    ) -> Receipt {
+    ) -> u64 {
         // What the agent proposes from now on says so.
         self.told_outside.insert(grant.agent.clone());
         let asked = json!({
             "event": "asked", "agent": grant.agent, "cell": grant.cell.0, "tool": tool,
             "question": question, "call": call, "at": self.now,
         });
-        self.record(grant.cell, b"asked", &asked);
         let key = Domain::Receipt.hash_parts(&[
             b"proxied",
             &grant.cell.0.to_le_bytes(),
             tool.as_bytes(),
             question.as_bytes(),
         ]);
-        // The vendor took longer than a signature does.
-        let place = self.append(key, payload.as_bytes());
-        let said = laicai_seal::log::leaf(&key, payload.as_bytes());
+        let (place, said) = self.quote(grant.cell, key, &asked, payload.as_bytes());
         self.owe(key, said, place);
-        self.sign();
-        self.made
-            .remove(&place)
-            .expect("the entry was just appended and signed")
+        place
     }
 }

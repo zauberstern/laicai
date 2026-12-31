@@ -157,6 +157,7 @@ fn answers_given_together_share_a_signature_and_each_has_its_own_receipt() {
 
     // One question with two answers takes two signatures: when the second
     // is on the record, the first cannot be shown to be the latest.
+    let from = g.archive().len();
     let early = ask(&mut g, "transactions", &json!({}));
     let reserved = ask(&mut g, "propose_booking", &propose);
     let person = laicai_flow::Actor::Human {
@@ -175,6 +176,16 @@ fn answers_given_together_share_a_signature_and_each_has_its_own_receipt() {
     );
     for told in [early, late] {
         assert!(verify_result(&told["structuredContent"], &g.notary()));
+    }
+    // And a disk that had not got to all of it when the power went stops no
+    // restart, whichever part is missing.
+    let (log, notary) = (g.archive().to_vec(), g.notary());
+    for hole in (from..log.len()).step_by(512) {
+        let mut left = log.clone();
+        let sector = hole / 512 * 512;
+        left[sector.max(from)..log.len().min(sector + 512)].fill(0);
+        let kept = laicai_seal::archive::recover(&left, &notary);
+        assert!(kept.is_ok_and(|kept| kept >= from), "{sector}: {kept:?}");
     }
 }
 

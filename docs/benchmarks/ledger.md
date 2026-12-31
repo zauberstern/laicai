@@ -265,10 +265,11 @@ database than TigerBeetle, because the two are not doing the same work.
 
 **Where laicai loses.**
 
-- *The first balance after a kill, to SQLite, on small books.* That is 15 of
-  the 17. With a million accounts and history on disk laicai is five times
-  as fast. With ten thousand it takes 1.1 to 8.3 ms, or 36 in
-  memory after a million transfers, and SQLite 0.9 to 2.3.
+- *The first balance after a kill, to SQLite.* That is 15 of
+  the 17. One is the book with a million accounts all in memory, 8.3 ms
+  against 6.6; with its history on disk laicai is five times
+  as fast. The others are small books. With ten thousand it takes 1.1 to 8.3 ms, or 36 in
+  memory after a million transfers, and SQLite 0.9 to 2.3, or up to 8.1 with its index.
 - *All balances after a kill, to SQLite.* It reads only what it is asked
   for. laicai replays its history and takes 1.5 s, or with history on disk
   reads every account and takes 0.3 s. The second follows from keeping all
@@ -400,7 +401,7 @@ against the balance rules. A large batch is worked on by several of them. The di
 sync in 0.1 ms or less; on a laptop's that took 2.3 ms, single transfers came to 427 a second. For laicai beside other ledgers, see [the
 races](#the-same-race-on-real-payments).
 
-A batch helps twice. In memory a transfer among eight thousand costs a tenth of what
+A batch helps twice. In memory a transfer among eight thousand costs a fifteenth of what
 it costs alone, and on disk the flush costs the same for one as for a hundred.
 
 ## The log
