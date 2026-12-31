@@ -2,6 +2,7 @@
 """How often is a gate fooled, and how large an edge does it see? The rules are in PROTOCOL.md, way 3.
 
     gate.py play DAYS NETS OUT    ten fitted agents and TWAP on the gate's days, a number for each market
+    gate.py known DAYS OUT        a rule that wastes money, and TWAP and the rule itself held against it
     gate.py table OUT             families made of those numbers, with the edges taken out and others planted
 
 NETS holds ahead-0.npz to ahead-9.npz. What a family of ten gains on a day is what the ten did gain on a
@@ -45,6 +46,24 @@ def play_all(days, nets, out):
             print(json.dumps({"day": path.stem, "gains": gains, "twap": twap}), file=file, flush=True)
 
 
+def wasted(day):
+    from laicai_gym.benchmark import play
+    from laicai_gym.tasks import Nothing, Twap
+    from laicai_gym.teach import Paced
+
+    return play(Paced(), day, [Nothing(), Twap(), Nothing()], AFTER, threads=1).mean(1).tolist()
+
+
+def known(days, out):
+    """Doing nothing is known to cost more than the schedule (docs/benchmarks/gym.md)."""
+    with concurrent.futures.ProcessPoolExecutor(3) as pool:
+        scores = np.array(list(pool.map(wasted, [pathlib.Path(days) / f"{day}.day" for day in GATE]))).T
+    better, same = chances(scores[1:] - scores[0])
+    said = {"nothing": scores[0].mean(), "twap": scores[1].mean(), "chance of twap": better, "chance of the rule itself": same}
+    pathlib.Path(out).write_text(json.dumps({name: round(float(one), 5) for name, one in said.items()}) + "\n")
+    print(open(out).read())
+
+
 def old(gains, dice, draws=400):
     """The gate there was: 95 of 100 resamplings of the markets are above nothing."""
     pool = gains.reshape(len(gains), -1)
@@ -86,4 +105,4 @@ def table(out):
 
 
 if __name__ == "__main__":
-    {"play": play_all, "table": table}[sys.argv[1]](*sys.argv[2:])
+    {"play": play_all, "known": known, "table": table}[sys.argv[1]](*sys.argv[2:])

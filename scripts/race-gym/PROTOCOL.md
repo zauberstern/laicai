@@ -179,3 +179,13 @@ If the best with groups is ahead both of its twin without them and of
 those, and the pass mark is then groups ahead of the twin with the interval
 clear of nought. If not, way 1 is closed as a miss: the setting stays in the
 gym, off unless asked for.
+
+**31 December, 05:45 (Berlin). Way 3 passes.** On the twelve gate days, 2,000 families
+of ten without an edge: somebody gets through in 3.7 of 100, with the old
+gate in 24.7. At 5, 8 and 20 days it is 3.3, 3.3 and 4.1. A planted $2 is
+seen 64 times in 100 on twelve days and $3 95 times, so the mark of 80 lies
+between the two. One of the ten agents that were published passes, seed 5,
+$2.26 a game ahead of TWAP (chance 0.034); the old gate would have let
+through seed 9 as well. Seed 5 is what goes to the judged days against TWAP.
+The five agents of round two and their round one were not known when these
+days were played, and are not held against the gate.

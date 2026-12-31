@@ -79,6 +79,7 @@ that was tried are in [PROTOCOL.md](PROTOCOL.md), written before the scores.
 | `gate.py` | way 3: how often the gate lets through an agent that is no better |
 | `rounds.py` | way 4: a second round of asking against a longer first |
 | `attacker.py` | way 5: memos that learn to fool a model, against laicai's demo office |
+| `judged.py` | what came out of ways 1, 3 and 4, on eight days played once |
 
 `OMP_NUM_THREADS=1` first, for all of them but `attacker.py`. Each says in
 its own first lines what it takes.
