@@ -3,6 +3,7 @@
 
     groups.py choose DAYS OUT       two seeds of each setting, fitted to 6 to 9 March, scored on 10 and 11 March
     groups.py second DAYS OUT       the same for the second round of settings
+    groups.py third DAYS OUT        the same for the third, where PPO starts as the schedule
     groups.py train DAYS NETS       ten seeds of today's PPO and ten of the chosen setting, fitted to all of the training days
     groups.py score DAYS NETS OUT   both on the tuning days, a number for each market
     groups.py table OUT             the comparison
@@ -37,34 +38,86 @@ FIRST = {
 }
 # The second round of choosing: a dollar at the end counts as much as one now.
 SECOND = {f"no discount, group {group}, luck {luck}": {"discount": 1.0, "group": group, "luck": float(luck)} for group in (1, 8) for luck in (0, 1)}
-SETTINGS = {**FIRST, **SECOND}
+# The third: the network starts as TWAP, and is shown the pace.
+THIRD = {
+    f"from twap, group {group}, luck {luck}": {"taught": True, "discount": 1.0, "rate": 3e-4, "group": group, "luck": float(luck)}
+    for group in (1, 8)
+    for luck in (0, 1)
+}
+SETTINGS = {**FIRST, **SECOND, **THIRD}
 CHOSEN = "group 8, luck 0"
 DRAWS = 10_000
+
+
+def twap(env, seed, rounds=2):
+    """The choosing half of a network that does what TWAP does, from games TWAP played."""
+    import jax
+    import jax.numpy as jnp
+    import optax
+
+    from laicai_gym import ppo
+    from laicai_gym.tasks import Twap
+
+    rule, x, xs, ys = Twap(), env.reset(), [], []
+    for _ in range(rounds * env.task.flags["steps"]):
+        choice = rule(env.seen, env.at, x)
+        xs.append(x), ys.append(choice[:, 0])
+        x, _, _ = env.step(choice)
+    xs, ys = np.concatenate(xs), np.concatenate(ys)
+    layers = ppo.network(jax.random.key(seed), env.task.width, ppo.SETTINGS["hidden"], env.task.heads)["choice"]
+    tx = optax.adam(1e-3)
+
+    @jax.jit
+    def step(layers, opt, x, y):
+        loss = lambda layers: optax.softmax_cross_entropy_with_integer_labels(ppo.run(layers, x), y).mean()
+        updates, opt = tx.update(jax.grad(loss)(layers), opt)
+        return optax.apply_updates(layers, updates), opt
+
+    opt, dice = tx.init(layers), np.random.default_rng(seed)
+    for _ in range(1500):
+        rows = dice.integers(len(xs), size=2048)
+        layers, opt = step(layers, opt, xs[rows], ys[rows])
+    same = float((np.asarray(jnp.argmax(ppo.run(layers, xs), 1)) == ys).mean())
+    print(f"seed {seed}: does what TWAP does on {same:.2%} of the steps", flush=True)
+    return layers
 
 
 def fitted(days, seed, out, more):
     """One network of PPO for the execution task, with today's settings but for `more`."""
     from laicai_gym import ppo
     from laicai_gym.envs import Games
+    from laicai_gym.teach import Paced
 
     began = time.time()
     s = {**ppo.SETTINGS, **ppo.TUNED["execution"], **more}
-    env = Games("execution", days, games=s["games"], seed=seed, group=s["group"], threads=1)
-    ppo.save(out, ppo.train(env, env.task.heads, env.task.width, seed=seed, **s))
+    taught = s.pop("taught", False)
+    env = Games(Paced() if taught else "execution", days, games=s["games"], seed=seed, group=s["group"], threads=1)
+    start = twap(env, seed) if taught else None
+    ppo.save(out, ppo.train(env, env.task.heads, env.task.width, seed=seed, start=start, **s))
     env.close()
     return round(time.time() - began)
+
+
+class Shown:
+    """An agent that is given as many of the features as it was trained on: the pace comes last."""
+
+    def __init__(self, agent):
+        self.agent, self.width = agent, agent.params["choice"][0]["w"].shape[0]
+
+    def __call__(self, seen, at, features):
+        return self.agent(seen, at, features[:, : self.width])
 
 
 def gained(day, nets):
     """What each network scores at the judging's moments, dollars a game for each market: [net, market]."""
     from laicai_gym import ppo
     from laicai_gym.benchmark import play
-    from laicai_gym.tasks import TASKS, Twap
-    from laicai_gym.teach import JUDGED
+    from laicai_gym.tasks import Twap
+    from laicai_gym.teach import JUDGED, Paced
 
-    task = TASKS["execution"]
+    task = Paced()
     each = 2 * len(JUDGED)
-    agents = [Twap()] + [ppo.load(net, task.heads) for net in nets]
+    agents = [Twap()] + [Shown(ppo.load(net, task.heads)) for net in nets]
     return np.array([play(task, day, [agent], JUDGED)[0].reshape(-1, each).mean(1) for agent in agents]).tolist()
 
 
@@ -135,4 +188,4 @@ def table(out):
 
 
 if __name__ == "__main__":
-    {"choose": choose, "second": lambda days, out: choose(days, out, SECOND), "train": train, "score": score, "table": table}[sys.argv[1]](*sys.argv[2:])
+    {"choose": choose, "second": lambda days, out: choose(days, out, SECOND), "third": lambda days, out: choose(days, out, THIRD), "train": train, "score": score, "table": table}[sys.argv[1]](*sys.argv[2:])

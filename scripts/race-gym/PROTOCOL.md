@@ -167,3 +167,15 @@ interval from 2.91 behind to 3.37 ahead. The second round of choosing, on 10 and
 The lead was right in part: with the discount gone, groups with the whole
 price left in cost $19.93 and no longer $28.74. But nothing beats what there
 was, so nothing of this round goes on to the tuning days.
+
+**31 December, 05:40 (Berlin). Way 1, a third and last round of choosing.** Agents that
+start as the schedule are the ones that beat it (decision 0048), so the last
+question is whether groups help PPO when it too starts there. The network is
+first fitted to what TWAP does, is shown the pace as `teach.py`'s agents are,
+and is then trained with no discount and a learning rate of 3e-4. Groups of 8
+and none, the price's moves left in and out, the same two days and seeds.
+If the best with groups is ahead both of its twin without them and of
+-17.20, both twins get ten seeds and go to the tuning days: a second look at
+those, and the pass mark is then groups ahead of the twin with the interval
+clear of nought. If not, way 1 is closed as a miss: the setting stays in the
+gym, off unless asked for.
