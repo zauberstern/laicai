@@ -339,14 +339,16 @@ pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError>
         _ => 0,
     };
     let possible = covered..=covered.saturating_add(tail.len() as u64);
-    let body = HEAD_FRAME - 5;
+    let (header, body) = (5, HEAD_FRAME - 5);
     let mut whole = (end..).zip(tail.windows(body)).filter(|(_, bytes)| {
         parse_head(bytes)
             .is_some_and(|head| possible.contains(&head.head.size) && head.verify(notary))
     });
     match whole.next() {
         Some((at, _))
-            if !sector_missing(bytes, end, at) || bytes[at + body..].iter().any(|b| *b != 0) =>
+            // The length of a head has three zeros in it that are no hole.
+            if !sector_missing(bytes, end, end.max(at.saturating_sub(header)))
+                || bytes[at + body..].iter().any(|b| *b != 0) =>
         {
             Err(AuditError::Malformed { offset: end })
         }

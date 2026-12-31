@@ -1003,6 +1003,16 @@ fn a_few_bytes_in_a_sector_of_their_own_may_be_missing_and_one_may_be_damage() {
 }
 
 #[test]
+fn a_flipped_bit_is_no_missing_sector_wherever_sectors_begin() {
+    for len in 0..512 {
+        let (mut bytes, ends) = flushed(|n| vec![b'a'; if n == 5 { len } else { 700 }]);
+        // The tag of an entry in the last flush.
+        bytes[ends[1] + 5 + 32 + 700] ^= 2;
+        assert!(restart(&bytes).is_err(), "{len}");
+    }
+}
+
+#[test]
 fn an_answer_that_is_all_zeros_is_an_answer() {
     let (bytes, ends) = flushed(|_| vec![0; 1_600]);
     assert_eq!(restart(&bytes), Ok(ends[2]));
