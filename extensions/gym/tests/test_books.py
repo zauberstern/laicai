@@ -304,3 +304,8 @@ def test_last_words_are_an_answer_and_a_given_one_stands():
     talks = [words(f"The client has {cash} EUR."), words("I called it 1.00 EUR."), words("")]
     assert heard(talks, [said, called, silent]) == [0.0, 0.0, 0.0]
     assert [desk.get_reward() for desk in (said, called, silent)] == [1.0, 1.0, 0.0]
+    # Words beside a call that nobody answered any more are no last words.
+    asking = Desk()
+    asking.reset(seed=3, way="cash"), asking.nav()
+    heard([[{"role": "assistant", "content": f"{cash} EUR", "tool_calls": [{}]}]], [asking])
+    assert asking.get_reward() == 0.0

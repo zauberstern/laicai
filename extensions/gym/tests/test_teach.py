@@ -311,6 +311,13 @@ def test_the_gate_from_the_command_line_writes_its_word_into_each_file(day, tmp_
     with pytest.raises(SystemExit):
         run("gate", again, *names)
     assert "given twice" in capsys.readouterr().err
+    # A day of the benchmark is one by when its markets opened, too. The
+    # made-up ones opened in 1970.
+    with monkeypatch.context() as patch:
+        patch.setitem(teach.SPLITS, "test", ["1970-01-01"])
+        with pytest.raises(SystemExit):
+            run("gate", tmp_path / "days", *names)
+    assert "1970-01-01" in capsys.readouterr().err
     # The benchmark's days are used, and so is a gate held on them.
     write(tmp_path / "days" / "2026-03-15.day", markets=1)
     with pytest.raises(SystemExit):
