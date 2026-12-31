@@ -9,15 +9,40 @@ fn append(c: &mut Criterion) {
     let payload = [7u8; 256];
     let mut group = c.benchmark_group("seal");
     group.throughput(Throughput::Elements(10_000));
-    group.bench_function("append_10k_entries", |b| {
+    group.bench_function("append_and_sign_10k_entries", |b| {
         b.iter(|| {
             let mut log = Log::new(Notary::from_seed(&[1; 32]));
             for i in 0u64..10_000 {
                 log.append(Domain::Receipt.hash(&(i % 512).to_le_bytes()), &payload);
             }
-            log.len()
+            log.sign(1)
         });
     });
+    // A log that has been asked a million different things, and a flush of
+    // as many answers as share a signature under load.
+    let mut log = Log::new(Notary::from_seed(&[1; 32]));
+    for i in 0u64..1_000_000 {
+        log.append(Domain::Receipt.hash(&i.to_le_bytes()), &payload);
+    }
+    log.sign(1);
+    for flush in [1u64, 16, 256] {
+        group.throughput(Throughput::Elements(flush));
+        let mut i = 0u64;
+        group.bench_with_input(
+            BenchmarkId::new("sign_a_flush_of", flush),
+            &flush,
+            |b, &n| {
+                b.iter(|| {
+                    for _ in 0..n {
+                        i += 1;
+                        let known = i.wrapping_mul(0x9e37_79b9_7f4a_7c15) % 1_000_000;
+                        log.append(Domain::Receipt.hash(&known.to_le_bytes()), &payload);
+                    }
+                    log.sign(i)
+                });
+            },
+        );
+    }
     group.finish();
 }
 

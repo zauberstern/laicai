@@ -7,6 +7,12 @@
 //! hold it. Each replica has a worker of its own, so a slow or dead one holds
 //! up nobody.
 //!
+//! The disks work at the same time: a flush goes out [`Ahead`] of the server's
+//! own sync (as in `BtrLog`, Kuschewski et al.). The replica syncs it, and does
+//! not note it before the server says that it holds it too. Until then the
+//! server may still lose it, and a copy that counted it would hold a history
+//! the server never had.
+//!
 //! A replica's copies are the two files as `laicai follow` names them, and a
 //! note. Only what the note says counts, so a copy is always a state the
 //! server was in, journal and log together. One that was away is sent the
@@ -32,6 +38,8 @@ use laicai_wire::quorum::{self, Agreement, FIRST, Held, Member, Members, Progres
 
 mod note;
 mod replica;
+#[cfg(test)]
+mod tests;
 
 use note::END;
 pub(crate) use note::{claimed, no_longer_a_replica};
@@ -132,9 +140,42 @@ fn digest_since(journal: &Path, log: &Path, held: Held, has: Held) -> io::Result
     ]))
 }
 
+/// A flush for the replicas that hold all before it, sent while the server's
+/// own disk is still at it.
+struct Ahead {
+    from: Held,
+    to: Held,
+    /// As it goes over the line.
+    piece: Vec<u8>,
+}
+
+/// What a worker has to do next.
+enum Next {
+    /// The server holds this much now.
+    Holds(Held),
+    /// This can go out already.
+    Ahead(Arc<Ahead>),
+}
+
+/// What follows the first `after` bytes, as it goes over the line. With the
+/// `last` piece the replica has what the server held at a flush, and says so.
+/// One with nothing in it asks whether it is still there.
+fn piece(after: Held, journal: &[u8], log: &[u8], last: bool) -> Vec<u8> {
+    let mut piece = pair(after).to_vec();
+    for bytes in [journal, log] {
+        piece.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(0).to_le_bytes());
+    }
+    piece.push(u8::from(last));
+    piece.extend_from_slice(journal);
+    piece.extend_from_slice(log);
+    piece
+}
+
 /// What the workers and the server share.
 #[derive(Default)]
 struct Shared {
+    /// The flush the server's disk is at, if it can go out already.
+    ahead: Option<Arc<Ahead>>,
     /// How much of its files the server last made durable. Nothing
     /// until it has said so once.
     target: Option<Held>,
@@ -248,6 +289,28 @@ impl Agreeing {
         })
     }
 
+    /// Lets the replicas have a flush that this machine is about to sync: what
+    /// comes after the first `from` bytes of its journal, and at the end of its
+    /// log, which it is not written to yet. One larger than a piece waits
+    /// until it is synced, because what a replica has and never noted has to
+    /// be short enough to be compared whole.
+    pub(crate) fn ahead(&self, from: u64, journal: &[u8], log: &[u8]) {
+        let sizes = (journal.len() as u64, log.len() as u64);
+        if sizes == (0, 0) || sizes.0 > PIECE || sizes.1 > PIECE {
+            return;
+        }
+        // If the length cannot be read, `agree` will say so.
+        let Ok(logged) = len(&self.log) else { return };
+        let from = (from, logged);
+        let ahead = Ahead {
+            from,
+            to: (from.0 + sizes.0, from.1 + sizes.1),
+            piece: piece(from, journal, log, false),
+        };
+        lock(&self.meeting).ahead = Some(Arc::new(ahead));
+        self.meeting.1.notify_all();
+    }
+
     /// Returns once enough machines hold all that this one's log does,
     /// and the first `journal` bytes of its journal.
     ///
@@ -324,7 +387,7 @@ struct Taken {
 impl Worker {
     fn run(mut self) {
         loop {
-            let target = self.target(None, None);
+            let target = self.target();
             match self.take_up(target) {
                 Ok(taken) => {
                     self.say(format!(
@@ -381,33 +444,51 @@ impl Worker {
         }
     }
 
-    /// What the server holds, once it has said so. While that is `but`,
-    /// waits for it to become something else: for good, or for `beat`
-    /// and then says `but` again.
-    fn target(&self, but: Option<Held>, beat: Option<Duration>) -> Held {
-        let until = beat.map(|beat| Instant::now() + beat);
+    /// What the server holds, once it has said so.
+    fn target(&self) -> Held {
         let mut shared = lock(&self.meeting);
         loop {
-            match (shared.target, until) {
-                (Some(target), _) if Some(target) != but => return target,
-                (Some(target), Some(until)) if Instant::now() >= until => return target,
-                (_, Some(until)) => {
-                    let left = until.saturating_duration_since(Instant::now());
-                    shared = self
-                        .meeting
-                        .1
-                        .wait_timeout(shared, left.max(Duration::from_millis(1)))
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .0;
-                }
-                (_, None) => {
-                    shared = self
-                        .meeting
-                        .1
-                        .wait(shared)
-                        .unwrap_or_else(PoisonError::into_inner);
-                }
+            if let Some(target) = shared.target {
+                return target;
             }
+            shared = self
+                .meeting
+                .1
+                .wait(shared)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    /// What to do for a replica that was `sent` so much and last `said` it
+    /// holds so much: what the server holds once that is something else, or
+    /// is still the same after a [`BEAT`]; or what can go out before that.
+    fn next(&self, sent: Held, said: Option<Held>) -> Next {
+        let until = Instant::now() + BEAT;
+        let mut shared = lock(&self.meeting);
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            // What went out ahead is the server's to hold first. Until it does
+            // there is nothing to ask the replica: the question would be the
+            // word that it counts.
+            let early = shared.target == said && said != Some(sent);
+            if let Some(target) = shared.target
+                && !early
+                && (Some(target) != said || left.is_zero())
+            {
+                return Next::Holds(target);
+            }
+            if let Some(ahead) = &shared.ahead
+                && said == Some(sent)
+                && ahead.from == sent
+            {
+                return Next::Ahead(Arc::clone(ahead));
+            }
+            shared = self
+                .meeting
+                .1
+                .wait_timeout(shared, left.max(Duration::from_millis(1)))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
         }
     }
 
@@ -483,11 +564,20 @@ impl Worker {
         // What the replica last said it holds, over this line.
         let mut said: Option<Held> = None;
         loop {
-            let target = self.target(said, Some(BEAT));
+            let target = match self.next(sent, said) {
+                Next::Holds(target) => target,
+                Next::Ahead(ahead) => {
+                    if let Err(e) = stream.write_all(&ahead.piece) {
+                        return e.to_string();
+                    }
+                    sent = ahead.to;
+                    continue;
+                }
+            };
             if target.0 < sent.0 || target.1 < sent.1 {
                 return "this machine's files are shorter than they were".into();
             }
-            let news = sent != target;
+            let news = sent != target || said.is_some_and(|said| said != target);
             loop {
                 let sizes = (
                     (target.0 - sent.0).min(PIECE),
@@ -500,16 +590,7 @@ impl Worker {
                     Err(e) => return e.to_string(),
                 };
                 let next = (sent.0 + sizes.0, sent.1 + sizes.1);
-                let mut piece = pair(sent).to_vec();
-                for bytes in [&of_journal, &of_log] {
-                    piece.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(0).to_le_bytes());
-                }
-                // With the last piece the replica has what the server
-                // held at a flush, and says so. A piece with nothing in
-                // it asks whether it is still there.
-                piece.push(u8::from(next == target));
-                piece.extend_from_slice(&of_journal);
-                piece.extend_from_slice(&of_log);
+                let piece = piece(sent, &of_journal, &of_log, next == target);
                 if let Err(e) = stream.write_all(&piece) {
                     return e.to_string();
                 }

@@ -17,12 +17,13 @@
 //! [`audit`] checks every head.
 
 use ed25519_dalek::VerifyingKey;
+use laicai_core::share::{cores, shared};
 use laicai_core::{Digest, Domain};
 
 use crate::fresh::Freshness;
 use crate::head::{SignedHead, TreeHead};
 use crate::log::leaf;
-use crate::shared;
+use crate::on_every_core;
 use crate::tree::Tree;
 
 // No tag is one flipped bit away from another. The two roots of a log with a
@@ -38,6 +39,11 @@ const HEAD_FRAME: usize = 5 + HEAD_LEN as usize;
 const FIRST: u32 = 1 << 26;
 /// More zeros than a signature ends in by itself.
 const UNFILLED: usize = 8;
+/// What a disk writes whole or not at all.
+const SECTOR: usize = 512;
+/// The least of a sector that says it is missing. One flipped bit can make a
+/// byte of a frame zero, and three of them at best by a rare chance.
+const MISSED: usize = 3;
 
 /// Appends an entry frame to `out`.
 pub fn write_entry(out: &mut Vec<u8>, key: &Digest, payload: &[u8]) {
@@ -288,24 +294,44 @@ pub fn signed_prefix(bytes: &[u8]) -> usize {
     end
 }
 
-/// [`signed_prefix`], after checking that the rest is what a crash leaves:
-/// the beginning of a write, perhaps with zeros. A whole signed head after
-/// the point where frames can be followed is something else: its answer may
-/// have been given.
+/// Whether a disk that was putting down `from..to` when the power went left
+/// out a sector of it: that reads as zeros, or as what stood there before.
+fn sector_missing(bytes: &[u8], from: usize, to: usize) -> bool {
+    (from / SECTOR..to.div_ceil(SECTOR)).any(|sector| {
+        let part = &bytes[(sector * SECTOR).max(from)..((sector + 1) * SECTOR).min(to)];
+        part.len() >= MISSED && part.iter().all(|b| *b == 0)
+    })
+}
+
+/// [`signed_prefix`], less what a crash left of the last flush: some of the
+/// sectors it was written in, in any order, perhaps with room after it that
+/// was never filled. Nobody was answered before all of it was on the disk. If
+/// a whole signed head stands after the point where frames can be followed,
+/// and no sector is missing before it or more was written after it, that is
+/// something else: its answer may have been given.
 ///
 /// # Errors
 ///
 /// [`AuditError::Malformed`] at the first byte that cannot be followed.
 pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError> {
     let mut end = signed_prefix(bytes);
-    let zeros = bytes.iter().rev().take_while(|b| **b == 0).count();
-    if zeros >= UNFILLED
-        && let Some(last) = end.checked_sub(HEAD_FRAME)
+    if let Some(last) = end.checked_sub(HEAD_FRAME)
         && let Ok((Frame::Head { head, .. }, _)) = frame(bytes, last)
-        && !head.verify(notary)
     {
+        let before = signed_prefix(&bytes[..last]);
+        let zeros = bytes.iter().rev().take_while(|b| **b == 0).count();
         // Framed like a head, and its signature never arrived.
-        end = signed_prefix(&bytes[..last]);
+        let unsigned =
+            (zeros >= UNFILLED || sector_missing(bytes, last, end)) && !head.verify(notary);
+        // Everything is framed and signed, and an answer never arrived. An
+        // answer can also have so many zeros in it, and then the head fits.
+        let holed = || {
+            sector_missing(bytes, before, last)
+                && audit(&bytes[..end], notary) == Err(AuditError::Mismatch { offset: last })
+        };
+        if unsigned || holed() {
+            end = before;
+        }
     }
     let tail = &bytes[end..];
     let covered = match end.checked_sub(HEAD_FRAME).map(|at| frame(bytes, at)) {
@@ -313,14 +339,21 @@ pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError>
         _ => 0,
     };
     let possible = covered..=covered.saturating_add(tail.len() as u64);
-    let whole = tail
-        .windows(HEAD_FRAME - 5)
-        .filter_map(parse_head)
-        .any(|head| possible.contains(&head.head.size) && head.verify(notary));
-    if whole {
-        return Err(AuditError::Malformed { offset: end });
+    let (header, body) = (5, HEAD_FRAME - 5);
+    let mut whole = (end..).zip(tail.windows(body)).filter(|(_, bytes)| {
+        parse_head(bytes)
+            .is_some_and(|head| possible.contains(&head.head.size) && head.verify(notary))
+    });
+    match whole.next() {
+        Some((at, _))
+            // The length of a head has three zeros in it that are no hole.
+            if !sector_missing(bytes, end, end.max(at.saturating_sub(header)))
+                || bytes[at + body..].iter().any(|b| *b != 0) =>
+        {
+            Err(AuditError::Malformed { offset: end })
+        }
+        _ => Ok(end),
     }
-    Ok(end)
 }
 
 /// Replays an archive and checks every head in it.
@@ -404,7 +437,9 @@ pub(crate) fn rebuild_vouched(
                 heads: checked as u64,
                 last: Some(head),
             },
-            tree: Tree::of(shared(entries, |(_, key, payload)| leaf(key, payload))),
+            tree: Tree::of(on_every_core(entries, |(_, key, payload)| {
+                leaf(key, payload)
+            })),
             fresh: Freshness::of(&keys),
             keys,
         };
@@ -499,22 +534,9 @@ fn signed(heads: &[(usize, SignedHead)], notary: &VerifyingKey) -> Result<(), Au
             .find(|(_, head)| !head.verify(notary))
             .map(|(offset, _)| *offset)
     };
-    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let share = heads.len().div_ceil(cores).max(ALONE);
-    let first = if heads.len() <= share {
-        forged(heads)
-    } else {
-        std::thread::scope(|scope| {
-            let parts: Vec<_> = heads
-                .chunks(share)
-                .map(|part| scope.spawn(move || forged(part)))
-                .collect();
-            parts
-                .into_iter()
-                .filter_map(|part| part.join().expect("checking a signature does not panic"))
-                .min()
-        })
-    };
+    let share = heads.len().div_ceil(cores()).max(ALONE);
+    let found = shared(heads.chunks(share).collect(), cores(), forged);
+    let first = found.into_iter().flatten().min();
     first.map_or(Ok(()), |offset| Err(AuditError::BadSignature { offset }))
 }
 

@@ -19,10 +19,10 @@
 //! it returns.
 
 use core::convert::Infallible;
-use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
-use std::thread;
 
 use crate::orders::{Numbered, Order, Side};
+use crate::threads::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
+use crate::threads::thread;
 use crate::venue::{Books, Market, Trader, amount, covered, first_use, room};
 use laicai_book::{Account, Book, Command, Reply, Transfer};
 
@@ -32,15 +32,15 @@ use certain::{Countable, Free};
 /// Transfers that go to the other thread together. They lie side by side,
 /// because each cache line fetched from another core by itself is waited
 /// for.
-const LOAD: usize = 1 << 10;
+const LOAD: usize = if cfg!(test) { 3 } else { 1 << 10 };
 
 /// Loads that may wait for the ledger. More would only push each other out
 /// of the cache.
-const WAITING: usize = 16;
+const WAITING: usize = if cfg!(test) { 2 } else { 16 };
 
 /// Orders judged at home before the books are sent out again. A trader who
 /// is short asks often, and going to and fro costs more than it saves.
-const HOME: usize = 1 << 8;
+const HOME: usize = if cfg!(test) { 2 } else { 1 << 8 };
 
 /// Commands on their way to the ledger.
 #[derive(Debug, Default)]
@@ -392,5 +392,92 @@ impl<B: Books<Error = Infallible>> Books for Tandem<'_, B> {
             self.send();
         }
         Ok(Reply::default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laicai_core::{CellId, Currency, InstrumentId};
+
+    use super::*;
+    use crate::threads::in_many_orders;
+    use crate::{Kind, Opening, Place, Venue};
+
+    const MARKET: Market = Market {
+        cell: CellId(1),
+        currency: Currency::EUR,
+        instrument: InstrumentId(7),
+    };
+
+    fn open(cash: u128) -> (Book, Venue) {
+        let trader = |t| Opening {
+            trader: Trader(t),
+            cash,
+            units: 30,
+        };
+        let mut book = Book::new();
+        for command in MARKET.open(1, 1, &[1, 2, 3].map(trader)) {
+            assert_eq!(book.execute(&command), Reply::default());
+        }
+        (book, Venue::new(MARKET))
+    }
+
+    /// Orders that cross, some of them given up again.
+    fn work(books: &mut impl Books<Error = Infallible>, venue: &mut Venue) -> Vec<String> {
+        let mut said = Vec::new();
+        for n in 1..=24_u64 {
+            let place = Place {
+                trader: Trader(1 + n % 3),
+                key: n,
+                side: if n % 5 < 3 { Side::Buy } else { Side::Sell },
+                price: 95 + n * 7 % 11,
+                quantity: 1 + n % 4,
+                kind: Kind::Limit,
+            };
+            let Ok(answer) = venue.place(books, 0, 1, &place);
+            said.push(format!("{answer:?}"));
+            if let Ok(accepted) = answer
+                && n % 4 == 0
+            {
+                let Ok(gone) = venue.cancel(books, 0, 1, place.trader, accepted.number);
+                said.push(format!("{gone:?}"));
+            }
+        }
+        said
+    }
+
+    #[test]
+    fn however_the_two_threads_take_turns_the_market_is_the_same() {
+        // Some who run short, so that the books go to and fro, and none.
+        for cash in [900, 1_500, 1 << 90] {
+            in_many_orders(400, move || {
+                let (mut book, mut venue) = open(cash);
+                let (mut plain, mut alone) = open(cash);
+                let coming = (1..=24).map(|n| (Trader(1 + n % 3), n));
+                let said = in_tandem(&mut book, &MARKET, coming, |books| work(books, &mut venue));
+                assert_eq!(said, work(&mut plain, &mut alone));
+                assert_eq!(book.digest(), plain.digest());
+                assert_eq!(venue.check(&book), Ok(()));
+            });
+        }
+    }
+
+    #[test]
+    fn what_was_accepted_is_booked_wherever_a_panic_finds_the_other_thread() {
+        in_many_orders(400, || {
+            let (mut book, mut venue) = open(1 << 90);
+            let coming = (1..=24).map(|n| (Trader(1 + n % 3), n));
+            let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                in_tandem(&mut book, &MARKET, coming, |books| {
+                    work(books, &mut venue);
+                    std::panic::resume_unwind(Box::new("something else"));
+                });
+            }));
+            assert!(stopped.is_err());
+            assert_eq!(venue.check(&book), Ok(()));
+            let (mut plain, mut alone) = open(1 << 90);
+            work(&mut plain, &mut alone);
+            assert_eq!(book.digest(), plain.digest());
+        });
     }
 }

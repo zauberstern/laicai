@@ -34,7 +34,7 @@ and we will fix it.
 - **…the server may die at 3 a.m. and nobody should have to get up.** That is
   TigerBeetle's home turf: several machines, one takes over, and the
   well-known testers at Jepsen have tried hard to break it. laicai recorded
-  real payments [4.6 times as fast](benchmarks/ledger.md), but against a single
+  real payments [4.8 times as fast](benchmarks/ledger.md), but against a single
   TigerBeetle, and TigerBeetle is built to run as a team.
 - **…your books already live in Formance** and you only want to ask questions
   about them. It has its own connection for agents.

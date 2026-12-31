@@ -221,6 +221,98 @@ merged in, at `1720620`, the same race gives 15,778 answers a second on 256 conn
 
 `scripts/stranger_race.py` runs all but the calls without the network. The rows: [`bench/stranger.jsonl`](../bench/stranger.jsonl).
 
+## While the disk syncs
+
+Since [0065](../decisions/0065-the-books-go-on-while-the-disk-syncs.md) the books
+go on answering during a sync, and since
+[0072](../decisions/0072-the-freshness-map-is-hashed-once-for-each-head.md) there is less to
+hash for each signature. This is the server without either (`4049601`) and with both (`e6b6dff`): the
+release binary with the example office, archive and journal on disk, asked for
+`nav`, on a four-core cloud machine that the clients run on too. Seven rounds of a
+second each, in an order drawn at random; medians. The disk syncs in 0.1 ms, and the
+slower ones are the same disk with a wait before each sync
+([`scripts/threads/race.py`](../../scripts/threads/race.py),
+[rows](../bench/campaign/threads-server.jsonl)).
+
+Clients of one agent that ask again once they are answered:
+
+| Sync | Clients | Answers a second | Typical answer, ms | Slowest in a hundred, ms |
+|---|---:|---:|---:|---:|
+| as it is | 1 | 3,515 → 3,446 | 0.26 → 0.26 | 0.69 → 0.84 |
+| | 8 | 8,212 → 8,285 | 0.94 → 0.92 | 1.86 → 1.88 |
+| | 64 | 14,376 → 16,419 | 4.40 → 3.81 | 6.49 → 6.11 |
+| | 256 | 16,280 → 18,819 | 16.0 → 13.5 | 25.8 → 21.6 |
+| 1 ms more | 1 | 579 → 566 | 1.67 → 1.72 | 3.42 → 3.50 |
+| | 8 | 3,299 → 3,255 | 2.29 → 2.34 | 4.50 → 5.09 |
+| | 64 | 10,566 → 11,761 | 5.94 → 5.28 | 8.99 → 8.40 |
+| | 256 | 14,364 → 16,186 | 17.8 → 15.7 | 26.7 → 25.0 |
+| 5 ms more | 1 | 168 → 168 | 5.79 → 5.81 | 11.1 → 11.1 |
+| | 8 | 1,170 → 1,218 | 6.33 → 6.39 | 13.1 → 12.1 |
+| | 64 | 6,223 → 6,573 | 10.1 → 9.51 | 18.8 → 17.6 |
+| | 256 | 11,423 → 12,465 | 22.6 → 20.6 | 35.5 → 34.2 |
+
+Several agents, of whom each has its own connections and asks again once it is
+answered:
+
+| Sync | Agents | Connections | Answers a second | Slowest in a hundred, ms |
+|---|---:|---:|---:|---:|
+| as it is | 8 | 8 | 8,290 → 8,239 | 1.97 → 2.06 |
+| | 16 | 64 | 11,403 → 16,370 | 9.53 → 7.30 |
+| 1 ms more | 8 | 8 | 3,385 → 3,609 | 4.52 → 3.76 |
+| | 16 | 64 | 9,709 → 11,873 | 13.0 → 10.5 |
+| 5 ms more | 8 | 8 | 1,194 → 1,252 | 13.0 → 12.0 |
+| | 16 | 64 | 6,421 → 6,745 | 24.8 → 18.2 |
+
+Requests that are due at a fixed rate from 256 connections, timed from when each was due:
+
+| Sync | Due a second | Typical answer, ms | Slowest in a hundred, ms |
+|---|---:|---:|---:|
+| as it is | 2,000 | 0.69 → 0.72 | 2.14 → 2.35 |
+| | 6,000 | 1.47 → 1.01 | 9.05 → 6.93 |
+| | 9,000 | 1.82 → 2.29 | 12.2 → 8.23 |
+| 1 ms more | 2,000 | 2.96 → 3.14 | 5.44 → 5.53 |
+| | 6,000 | 4.26 → 3.53 | 14.6 → 10.2 |
+| | 9,000 | 6.26 → 4.95 | 15.7 → 11.6 |
+| 5 ms more | 2,000 | 10.1 → 10.6 | 17.2 → 18.2 |
+| | 6,000 | 13.3 → 11.9 | 24.5 → 23.5 |
+| | 9,000 | 17.6 → 12.6 | 34.2 → 24.0 |
+
+**What it costs.** One client alone gets about as much as before, or a few percent less. It
+has nobody to share a flush with, and a second thread to wait for. At a light load a typical answer
+comes up to 6% later.
+
+We ran this twice. The first time the rate also counted the seconds that some
+connections took to be made, for both builds, and at times said half of what was
+answered. That run is not shown.
+
+## With other machines
+
+With `--replicas` nobody is answered before most of the machines have the record.
+The server used to wait for its own disk and then for theirs. Now a flush is sent
+at once, and all the disks work at the same time
+([0071](../decisions/0071-a-flush-goes-out-before-this-disk-has-it.md)). The same two builds
+in the same race, with two replicas that run on the same four cores and disk:
+
+| Sync | Clients | Answers a second | Typical answer, ms | Slowest in a hundred, ms |
+|---|---:|---:|---:|---:|
+| as it is | 1 | 1,270 → 1,665 | 0.71 → 0.56 | 1.69 → 1.21 |
+| | 8 | 4,791 → 6,133 | 1.57 → 1.22 | 3.21 → 2.61 |
+| | 64 | 11,065 → 12,492 | 5.55 → 4.82 | 9.00 → 11.9 |
+| | 256 | 12,998 → 15,783 | 19.8 → 16.2 | 33.6 → 25.4 |
+| 1 ms more | 1 | 173 → 296 | 5.63 → 3.27 | 8.41 → 5.68 |
+| | 8 | 1,128 → 2,014 | 6.61 → 3.84 | 13.5 → 5.82 |
+| | 64 | 5,862 → 8,822 | 10.6 → 7.09 | 25.6 → 11.7 |
+| | 256 | 11,302 → 15,874 | 22.6 → 16.8 | 37.2 → 26.4 |
+| 5 ms more | 1 | 42 → 80 | 22.2 → 11.5 | 92.7 → 82.0 |
+| | 8 | 312 → 616 | 23.0 → 12.1 | 93.8 → 82.7 |
+| | 64 | 2,122 → 3,727 | 27.4 → 15.7 | 119.3 → 95.0 |
+| | 256 | 7,688 → 12,399 | 32.2 → 19.9 | 113.3 → 82.3 |
+
+On a disk that takes its time, one client now waits half as long. On this
+machine, with one very fast disk for all three, there are 15 to 30% more answers.
+There is no network in this. Between real machines each flush also takes the way there and
+back, as it did before.
+
 ## An office of some size
 
 ![One client's calls as the office grows](../bench/scale.svg)

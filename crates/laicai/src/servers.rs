@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -17,6 +16,7 @@ use crate::args::read_text;
 use crate::child::Child;
 use crate::listen::{HOUSE, Job};
 use crate::queue::Queue;
+use crate::threads::sync::mpsc::{self, Receiver, Sender};
 
 /// How often a server is asked what it offers.
 const EVERY: Duration = Duration::from_secs(60);

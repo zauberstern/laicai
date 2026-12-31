@@ -1,0 +1,48 @@
+# 0074: A hole in the last flush is a crash
+
+Status: accepted (2026-12-31), and built (`laicai-seal/src/archive.rs`).
+
+A disk writes a flush sector by sector, in any order. When the power goes, the end of
+it can be there and the middle not. The journal knew that. The log did not: it
+found a signed head after a place it could not read, took that for damage, and the server
+refused to start. Nothing was lost, but somebody had to come and cut the file by hand.
+`scripts/threads/power.py` found it on its second run, on code that had been on
+`main` for a while.
+
+## Decision
+
+**If a whole sector of the last flush is missing, the flush is dropped.** Nobody was
+answered before all of it was on the disk. Missing means zeros where a
+sector begins and ends, because the file did not reach that far before.
+
+**Everything else is damage, as before,** and stops the restart:
+
+- one flipped bit, wherever it is;
+- a hole with anything written after the next signed head. The next flush was
+  begun, so the one with the hole had been stored, and somebody was answered;
+- a hole in any flush but the last.
+
+Two kinds of crash still look like damage, and the server still refuses to start after them:
+
+- A flush can have two signed heads in it: a question got two different
+  answers in one flush, or the log recorded its own digest. With a hole before the first of them, the file
+  looks just like one whose earlier flush was damaged later. To tell them apart the
+  log would need a new mark for the end of a flush, and every reader would have to know it. None of
+  the power cuts we tried came upon it.
+- A sector in which the flush has only one or two bytes. One flipped bit can look the same.
+
+Nobody was answered from such a flush. A replica's copy starts as before, and without
+one somebody has to cut the file by hand, as after every such hole until now.
+
+An answer that is itself full of zeros is no hole: then the signature fits, and the
+flush is kept.
+
+This gives nobody a way to take back an answer that they did not have. Whoever can write zeros to the file can
+also cut it. What shows that is a head kept elsewhere, by a witness for one ([0005](0005-witnesses-countersign.md)).
+
+## How it is tested
+
+Every way in which some of the nine sectors of a flush can be missing, with and without unused room after it; the same
+for the flush before, which has to stop the restart; every single flipped bit of a small archive, as before.
+A reviewer found that a flipped bit passed for a crash in one log of 512, where a sector began in the middle of a
+head's length, which has three zeros in it. So a flipped bit is now also tried with a sector beginning at each of the 512 places.

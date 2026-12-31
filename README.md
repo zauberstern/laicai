@@ -50,7 +50,7 @@ every payment they suggest.
 |---|---|---|---|
 | **are letting AI agents near money** | hides strangers' messages from the agent, and asks a person before anything it suggests is paid | [24 tricks tried, 24 stopped](docs/THREAT_MODEL.md) | [Watch the demo](#quick-start) |
 | **look after other people's wealth** | puts every bank, fund and farm a client owns [on one page](https://zauberstern.github.io/laicai/sides.html), right to the cent | 4,000 clients [ready in 5.3 seconds](docs/benchmarks/server.md#five-costs-that-grew-with-the-office) | [Describe your office](docs/running/office.md) |
-| **build a payment app** | keeps a ledger that survives a power cut | 1.3 million real payments a second, [4.6 times TigerBeetle](docs/benchmarks/ledger.md) running on its own | [The ledger](crates/laicai-book) |
+| **build a payment app** | keeps a ledger that survives a power cut | 1.1 million real payments a second, [4.8 times TigerBeetle](docs/benchmarks/ledger.md) running on its own | [The ledger](crates/laicai-book) |
 | **run a market, or settle debts and payments** | matches, cancels and settles inside the books, so there is no second record to compare | [Fastest of eight](docs/benchmarks/market.md) at matching orders, on all 75 real trading sessions | [Markets](docs/running/markets.md), [debts and payments](docs/running/clearing.md) |
 | **check other people's work** | signs a receipt for everything an agent was told | [181 written promises](docs/INVARIANTS.md), each with a test that would catch us breaking it | [Try to break it](docs/AUDIT.md) |
 | **like a hard problem** | still loses [six races](CONTRIBUTING.md#races-laicai-loses), and would love your help | We were 1.8 times behind on futures. Now it is [1.4](docs/benchmarks/market.md#futures-raced-again) | [Your first hour](CONTRIBUTING.md#your-first-hour) |
@@ -146,7 +146,7 @@ These are the middle results. Where laicai loses is
 [further down](#where-others-are-faster).
 
 <p align="center">
-  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="Beside the best open engine we found in each field. Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 4.1 times OR-tools, LEMON; Payments that wait for each other, 2.9 times unjam, tidelock, among 400 accounts; Matching orders, 1.6 times CppTrader, tuned for the machine, and six more; Every fund at once, 1.3 times SciPy; Matching orders and settling them, 1.1 times exchange-core 0.6.0, its experimental pipeline." width="720"></a>
+  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="Beside the best open engine we found in each field. Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 18 times IBM's Snap ML; A client, through every fund, 5.3 times SQLite; Posting payments, each on the disk, 4.8 times TigerBeetle; Cancelling debts that run in loops, 4.1 times OR-tools, LEMON; Payments that wait for each other, 2.9 times unjam, tidelock, among 400 accounts; Matching orders, 1.6 times CppTrader, tuned for the machine, and six more; Every fund at once, 1.4 times SciPy; Matching orders and settling them, 1.1 times exchange-core 0.6.0, its experimental pipeline." width="720"></a>
 </p>
 
 <p align="center">
@@ -159,7 +159,7 @@ Ten parts, each a crate, a command or an extension, over one set of books.
 
 | | | |
 |---|---|---|
-| **A ledger** | Double entry, two-phase transfers, a journal that survives a loss of power. 1.3 million real payments a second, each batch on the disk. | [`laicai-book`](crates/laicai-book) |
+| **A ledger** | Double entry, two-phase transfers, a journal that survives a loss of power. 1.1 million real payments a second, each batch on the disk. | [`laicai-book`](crates/laicai-book) |
 | **An agent gateway** | Sixteen MCP tools, signed capabilities, a policy a compliance officer can read, people who approve, and a signed receipt for every answer. A crowd at the door slows only itself. [Another vendor's MCP server](docs/RUNNING.md#other-vendors-servers) can stand behind it, and is shown only while its tools are the ones a person approved. | [`laicai-wire`](crates/laicai-wire) |
 | **Look-through** | What a client owns inside their funds' funds, exactly, also where funds own each other. | [`laicai-lens`](crates/laicai-lens) |
 | **An exchange** | An order book whose waiting orders are reservations in the ledger. No second record, nothing to reconcile after a crash. | [`laicai-market`](crates/laicai-market) |
@@ -227,12 +227,12 @@ Every figure has its method, its script and the rounds we lost behind it, in
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/bench/race-real-lap-still.svg">
-    <img src="docs/bench/race-real-lap.svg" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,333,327, TigerBeetle 292,351, SQLite 219,871, PostgreSQL 216,468." width="720">
+    <img src="docs/bench/race-real-lap.svg" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,059,164, TigerBeetle 218,811, SQLite 168,023, PostgreSQL 177,734." width="720">
   </picture>
 </p>
 
 - **[Ten million real payments](docs/benchmarks/ledger.md),** each batch on the
-  disk before it is acknowledged: 1,333,327 a second. The coins move at the
+  disk before it is acknowledged: 1,059,164 a second. The coins move at the
   speed that was measured.
 - **[229 million orders on 75 real sessions](docs/benchmarks/market.md)** of CME
   futures, Kalshi, Hyperliquid and Polymarket. The order book was ahead of seven
@@ -244,8 +244,8 @@ Every figure has its method, its script and the rounds we lost behind it, in
 - **[A payment day](docs/benchmarks/clearing.md#a-payment-day)** among 400
   accounts settled whole with 73% of the money. The price is time: the average
   dollar waited two hours.
-- **[From question to signed receipt](docs/benchmarks/server.md)** in 51 µs, and
-  13,053 answers a second for 256 connections, on four shared cores. An agent
+- **[From question to signed receipt](docs/benchmarks/server.md)** in 64 µs, and
+  18,819 answers a second for 256 connections, on four shared cores. An agent
   with 500 connections slows only itself.
 - **[Where did this money come from?](docs/benchmarks/payments.md#following-money)**
   The least and the most that can have been passed on, among a day's 463,957
@@ -270,8 +270,8 @@ few instruments make the day. On futures it was
 [matching benchmark](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last)
 laicai's order book came last of four. In a payment house of ten accounts unjam and
 tidelock were about twice as fast or more. After a crash SQLite reads a few
-thousand balances in 8 milliseconds, where laicai first brings back all 2.2
-million in 0.28 seconds. On one core SciPy is through all funds 6% sooner. And
+thousand balances in 10 milliseconds, where laicai first brings back all 2.2
+million in 0.35 seconds. On one core SciPy is through all funds 6% sooner. And
 our trained agents [do not beat a plain
 schedule](docs/benchmarks/gym.md).
 

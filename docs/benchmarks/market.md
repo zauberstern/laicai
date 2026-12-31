@@ -84,6 +84,9 @@ The runs are in [`bench/race-market-challenge.jsonl`](../bench/race-market-chall
 and, with our queue, [`race-market-challenge-queue.jsonl`](../bench/race-market-challenge-queue.jsonl),
 the entry in [`scripts/race-market/challenge`](../../scripts/race-market/README.md#the-public-benchmark).
 
+A third thread for one instrument won 1.16 and 1.26 times in a trial that had
+every advantage, and [was not built](../decisions/0067-an-instrument-has-two-threads-at-the-most.md).
+
 ## Seventy-five sessions nobody had raced
 
 ![The order book against the fastest of seven others, and the settled market against exchange-core 0.6.0](../bench/race-market-fresh.svg)

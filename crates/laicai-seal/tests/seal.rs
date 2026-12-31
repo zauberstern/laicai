@@ -135,7 +135,10 @@ fn reference_fresh(entries: &[(Digest, u64)], from: u8) -> Digest {
 fn a_new_question_costs_no_more_after_many_others() {
     let mut map = fresh::Freshness::default();
     let cost: Vec<usize> = (0..50_000u64)
-        .map(|n| map.bump(key(&n.to_string()), n))
+        .map(|n| {
+            map.bump(key(&n.to_string()), n);
+            map.settle()
+        })
         .collect();
     let mean = |hashed: &[usize]| hashed.iter().sum::<usize>() / hashed.len();
     // A path in a tree of fifty thousand is some sixteen forks long, and
@@ -143,6 +146,32 @@ fn a_new_question_costs_no_more_after_many_others() {
     // thousand nodes.
     assert!(mean(&cost[49_000..]) <= 2 * mean(&cost[..1_000]));
     assert!(cost.iter().all(|hashed| *hashed < 64));
+}
+
+#[test]
+fn entries_under_one_head_share_the_forks_above_them() {
+    let mut map = fresh::Freshness::default();
+    for n in 0..50_000u64 {
+        map.bump(key(&n.to_string()), n);
+    }
+    // Every fork was made and hashed once, and there is one between any two
+    // neighbours.
+    assert_eq!(map.settle(), 49_999);
+    assert_eq!(map.settle(), 0);
+    let hundreds = |map: &mut fresh::Freshness, by: usize| -> usize {
+        let mut hashed = 0;
+        for some in (0..256u64).collect::<Vec<_>>().chunks(by) {
+            for n in some {
+                map.bump(key(&n.to_string()), 50_000 + n);
+            }
+            hashed += map.settle();
+        }
+        hashed
+    };
+    let one_by_one = hundreds(&mut map, 1);
+    let together = hundreds(&mut map, 256);
+    // The eight or so uppermost of some sixteen are shared.
+    assert!(3 * together < 2 * one_by_one, "{together} of {one_by_one}");
 }
 
 #[test]
@@ -171,16 +200,25 @@ proptest! {
     /// between forks already there.
     #[test]
     fn the_freshness_map_is_the_one_told_plainly(
-        said in proptest::collection::vec((any::<[u8; 2]>(), 0u8..3, any::<u64>()), 0..60)
+        said in proptest::collection::vec(
+            (any::<[u8; 2]>(), 0u8..3, any::<u64>(), any::<bool>()),
+            0..60,
+        )
     ) {
         let mut map = fresh::Freshness::default();
         let mut plain = std::collections::BTreeMap::new();
-        for (bits, at, index) in said {
+        for (bits, at, index, signed) in said {
             let mut k = Digest::ZERO;
             k.0[usize::from(at) * 15] = bits[0] & 0x99;
             k.0[31] = bits[1] & 0x81;
             map.bump(k, index);
             plain.insert(k, index);
+            // Several entries may come before anybody asks for the root.
+            if !signed {
+                prop_assert_eq!(map.latest(&k), Some(index));
+                prop_assert_eq!(map.prove(&k).is_some(), plain.len() == 1);
+                continue;
+            }
             let entries: Vec<_> = plain.iter().map(|(k, i)| (*k, *i)).collect();
             prop_assert_eq!(map.root(), reference_fresh(&entries, 0));
             let mut listed = Tree::new();
@@ -875,6 +913,109 @@ fn no_flipped_bit_in_an_archive_is_taken_for_a_crash() {
         unfilled.resize(bytes.len().next_multiple_of(4096), 0);
         assert!(restart(&unfilled).is_ok(), "zeros from {cut}");
     }
+}
+
+/// Three flushes of five answers each, and where each of them ends.
+fn flushed(answer: impl Fn(u64) -> Vec<u8>) -> (Vec<u8>, Vec<usize>) {
+    let mut log = Log::new(Notary::from_seed(&[9; 32]));
+    let (mut bytes, mut ends) = (Vec::new(), Vec::new());
+    for flush in 1..4_u64 {
+        for n in 0..5 {
+            let (key, answer) = (key(&format!("{flush} {n}")), answer(5 * flush + n));
+            log.append(key, &answer);
+            archive::write_entry(&mut bytes, &key, &answer);
+        }
+        archive::write_head(&mut bytes, &log.sign(flush));
+        ends.push(bytes.len());
+    }
+    (bytes, ends)
+}
+
+/// Every way a disk can have put down some sectors of one write and not the
+/// rest: `bytes` with zeros in those of `from..to` that it did not.
+fn with_sectors_missing(bytes: &[u8], from: usize, to: usize) -> impl Iterator<Item = Vec<u8>> {
+    let sectors = from / 512..to.div_ceil(512);
+    assert!((4..12).contains(&sectors.len()));
+    (1..1_u32 << sectors.len()).map(move |missing| {
+        let mut bytes = bytes.to_vec();
+        for (n, sector) in sectors.clone().enumerate() {
+            if missing >> n & 1 == 1 {
+                bytes[(sector * 512).max(from)..(sector * 512 + 512).min(to)].fill(0);
+            }
+        }
+        bytes
+    })
+}
+
+#[test]
+fn any_sectors_of_the_last_flush_may_be_missing_after_a_crash() {
+    let (bytes, ends) = flushed(|n| n.to_string().repeat(300).into_bytes());
+    for left in with_sectors_missing(&bytes, ends[1], ends[2]) {
+        assert_eq!(restart(&left), Ok(ends[1]));
+    }
+    // So may room after it that was never filled.
+    for mut left in with_sectors_missing(&bytes, ends[1], ends[2]) {
+        left.resize(bytes.len() + 5_000, 0);
+        assert_eq!(restart(&left), Ok(ends[1]));
+    }
+    // The flush before it was on the disk before the last was begun, and
+    // somebody was answered. Its signed head says so, as long as it is there.
+    let head = ends[1] - 144..ends[1];
+    for left in with_sectors_missing(&bytes, ends[0], ends[1]) {
+        if left[head.clone()] == bytes[head.clone()] {
+            assert!(restart(&left).is_err());
+        }
+    }
+}
+
+#[test]
+fn a_hole_with_more_written_after_the_head_is_no_crash() {
+    let (mut bytes, ends) = flushed(|_| vec![b'a'; 600]);
+    bytes[ends[1].next_multiple_of(512)..][..512].fill(0);
+    assert_eq!(restart(&bytes), Ok(ends[1]));
+    // The next flush was begun, so this one was on the disk.
+    bytes.extend([1, 200, 0]);
+    assert!(restart(&bytes).is_err());
+}
+
+#[test]
+fn a_few_bytes_in_a_sector_of_their_own_may_be_missing_and_one_may_be_damage() {
+    // The first answer is as long as it takes for the second flush to end so
+    // many bytes after a sector began.
+    let ending = |after: usize| {
+        (0..512)
+            .map(|len| flushed(|n| vec![b'a'; if n == 5 { len } else { 700 }]))
+            .find(|(_, ends)| ends[1] % 512 == after)
+            .unwrap()
+    };
+    for few in 3..8 {
+        let (mut bytes, ends) = ending(few);
+        bytes.truncate(ends[1]);
+        bytes[ends[1] - few..].fill(0);
+        assert_eq!(restart(&bytes), Ok(ends[0]), "{few} bytes of the head");
+    }
+    // The first byte of the last flush is alone in its sector, and one
+    // flipped bit makes it zero.
+    let (mut bytes, ends) = ending(511);
+    assert_eq!(bytes[ends[1]], 1);
+    bytes[ends[1]] = 0;
+    assert!(restart(&bytes).is_err());
+}
+
+#[test]
+fn a_flipped_bit_is_no_missing_sector_wherever_sectors_begin() {
+    for len in 0..512 {
+        let (mut bytes, ends) = flushed(|n| vec![b'a'; if n == 5 { len } else { 700 }]);
+        // The tag of an entry in the last flush.
+        bytes[ends[1] + 5 + 32 + 700] ^= 2;
+        assert!(restart(&bytes).is_err(), "{len}");
+    }
+}
+
+#[test]
+fn an_answer_that_is_all_zeros_is_an_answer() {
+    let (bytes, ends) = flushed(|_| vec![0; 1_600]);
+    assert_eq!(restart(&bytes), Ok(ends[2]));
 }
 
 /// What the check of a letter leaves unsupported in `text`.

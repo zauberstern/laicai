@@ -62,17 +62,23 @@ impl<'a> LogFile<'a> {
     }
 }
 
-/// Where the records go. Nothing is answered until `persist` has returned.
+/// Where the records go. Nothing is answered until `keep` has returned.
 #[derive(Default)]
-pub(crate) struct Disk {
+pub(crate) struct Files {
     pub(crate) archive: Option<File>,
     pub(crate) journal: Option<Journal<FileStorage>>,
+    /// The other machines that have to hold a record before it counts.
+    pub(crate) agreeing: Option<agree::Agreeing>,
+}
+
+/// The files, and what else a server looks at beside them.
+#[derive(Default)]
+pub(crate) struct Disk {
+    pub(crate) files: Files,
     /// Where to look before anyone is served.
     pub(crate) revoked: Option<revoked::List>,
     /// Where the banks' files are put.
     pub(crate) inbox: Option<inbox::Inbox>,
-    /// The other machines that have to hold a record before it counts.
-    pub(crate) agreeing: Option<agree::Agreeing>,
 }
 
 impl Disk {
@@ -131,11 +137,13 @@ impl Disk {
             );
         }
         let mut disk = Disk {
-            archive,
-            journal: resumed.journal,
+            files: Files {
+                archive,
+                journal: resumed.journal,
+                agreeing: agreeing(args)?,
+            },
             revoked: revoked_list(args)?,
             inbox: args.flag("--inbox").map(inbox::Inbox::open).transpose()?,
-            agreeing: agreeing(args)?,
         };
         // What lies in the inbox is filed before anyone is served.
         gateway.take_in(&mut disk);
@@ -143,8 +151,8 @@ impl Disk {
             .map_err(|e| format!("{}: {e}", log.unwrap_or_default()))?;
         // Nobody is served by a machine whose records the others do not
         // hold, also when it has nothing new to say.
-        if let Some(others) = &mut disk.agreeing {
-            let journal = disk.journal.as_ref().map_or(0, |j| j.mark().offset);
+        let journal = disk.files.journal_len();
+        if let Some(others) = &mut disk.files.agreeing {
             others.agree(journal).map_err(|e| e.to_string())?;
         }
         Ok(disk)
@@ -157,7 +165,7 @@ impl Host for Disk {
     }
 
     fn mark(&self) -> Option<Mark> {
-        self.journal.as_ref().map(Journal::mark)
+        self.files.mark()
     }
 
     fn standing(&mut self, grant: &Grant) -> Standing {
@@ -177,10 +185,32 @@ impl Host for Disk {
     }
 
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()> {
-        if let Some(journal) = &mut self.journal {
-            journal
-                .append_all(commands)
-                .map_err(|e| io::Error::other(format!("journal: {e}")))?;
+        self.files.keep(archive, commands)
+    }
+}
+
+impl Files {
+    /// Where the journal has got to.
+    pub(crate) fn mark(&self) -> Option<Mark> {
+        self.journal.as_ref().map(Journal::mark)
+    }
+
+    /// Makes one flush durable: the commands, and then the log with its word
+    /// on them. Where others have to hold it too, they are sent it while this
+    /// machine's disk is still at it.
+    pub(crate) fn keep(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()> {
+        let before = self.journal_len();
+        let agreeing = self.agreeing.as_ref();
+        let ahead = |journal: &[u8]| {
+            if let Some(others) = agreeing {
+                others.ahead(before, journal, archive);
+            }
+        };
+        match &mut self.journal {
+            Some(journal) => journal
+                .append_showing(commands, ahead)
+                .map_err(|e| io::Error::other(format!("journal: {e}")))?,
+            None => ahead(&[]),
         }
         if let Some(file) = &mut self.archive
             && !archive.is_empty()
@@ -190,13 +220,19 @@ impl Host for Disk {
         }
         // On this machine's disk is not yet kept, where others have to
         // hold it too.
+        let journal = self.journal_len();
         if let Some(others) = &mut self.agreeing
             && !(archive.is_empty() && commands.is_empty())
         {
-            let journal = self.journal.as_ref().map_or(0, |j| j.mark().offset);
             others.agree(journal)?;
         }
         Ok(())
+    }
+
+    /// How much the journal holds. Its file has room at its end that is not
+    /// written yet, so the file's length is not it.
+    fn journal_len(&self) -> u64 {
+        self.journal.as_ref().map_or(0, |j| j.mark().offset)
     }
 }
 
@@ -268,7 +304,10 @@ mod tests {
         )
         .unwrap();
         let mut disk = Disk {
-            journal: resumed.journal,
+            files: Files {
+                journal: resumed.journal,
+                ..Files::default()
+            },
             ..Disk::default()
         };
         let begun = gateway.books().published();

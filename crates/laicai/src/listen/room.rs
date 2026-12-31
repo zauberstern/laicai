@@ -3,14 +3,15 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::net::{Shutdown, TcpStream};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, atomic::AtomicUsize};
-use std::thread::{self, Thread};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use laicai_core::Digest;
 use laicai_wire::metrics::Metrics;
 
 use super::BREATH;
+use crate::threads::sync::{Mutex, MutexGuard, PoisonError, atomic::AtomicUsize};
+use crate::threads::thread::{self, Thread};
 
 /// The counters. Whoever wants to read them does not go through the books
 /// for it: it needs no token.

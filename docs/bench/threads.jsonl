@@ -1,0 +1,458 @@
+{"what": "history", "build": "before", "transfers": 10031525, "post_ns": 10084894554, "batch_p50_ms": 7.028476, "batch_p99_ms": 21.368604, "batch_p999_ms": 35.367175, "batch_slowest_ms": 38.136358}
+{"what": "history", "build": "after", "transfers": 10031525, "post_ns": 10162072305, "batch_p50_ms": 7.46504, "batch_p99_ms": 20.772616, "batch_p999_ms": 25.603705, "batch_slowest_ms": 28.272424}
+{"what": "history", "build": "after", "transfers": 10031525, "post_ns": 10754600878, "batch_p50_ms": 7.867356, "batch_p99_ms": 22.440326, "batch_p999_ms": 26.864916, "batch_slowest_ms": 27.817845}
+{"what": "history", "build": "before", "transfers": 10031525, "post_ns": 9792966492, "batch_p50_ms": 6.817809, "batch_p99_ms": 22.550854, "batch_p999_ms": 32.739642, "batch_slowest_ms": 32.804958}
+{"what": "history", "build": "before", "transfers": 10031525, "post_ns": 10636068794, "batch_p50_ms": 7.327461, "batch_p99_ms": 23.020288, "batch_p999_ms": 32.163054, "batch_slowest_ms": 32.574597}
+{"what": "history", "build": "after", "transfers": 10031525, "post_ns": 10360922095, "batch_p50_ms": 7.582712, "batch_p99_ms": 20.695653, "batch_p999_ms": 25.64129, "batch_slowest_ms": 26.900845}
+{"what": "history", "build": "after", "transfers": 10031525, "post_ns": 10554168453, "batch_p50_ms": 7.874136, "batch_p99_ms": 21.013001, "batch_p999_ms": 24.132535, "batch_slowest_ms": 24.322995}
+{"what": "history", "build": "before", "transfers": 10031525, "post_ns": 9518930887, "batch_p50_ms": 6.798717, "batch_p99_ms": 22.071363, "batch_p999_ms": 32.446034, "batch_slowest_ms": 38.076439}
+{"what": "history", "build": "before", "transfers": 10031525, "post_ns": 9276855893, "batch_p50_ms": 6.71779, "batch_p99_ms": 18.699973, "batch_p999_ms": 27.31076, "batch_slowest_ms": 28.431357}
+{"what": "history", "build": "after", "transfers": 10031525, "post_ns": 9979547835, "batch_p50_ms": 7.257035, "batch_p99_ms": 19.022017, "batch_p999_ms": 23.684655, "batch_slowest_ms": 25.579865}
+{"what": "history", "build": "after", "transfers": 10031525, "post_ns": 10455504188, "batch_p50_ms": 7.652394, "batch_p99_ms": 20.475732, "batch_p999_ms": 25.858227, "batch_slowest_ms": 26.937295}
+{"what": "history", "build": "before", "transfers": 10031525, "post_ns": 9813601787, "batch_p50_ms": 7.087007, "batch_p99_ms": 23.40056, "batch_p999_ms": 32.471029, "batch_slowest_ms": 43.462596}
+{"what": "history", "build": "before", "transfers": 10031525, "post_ns": 10210248350, "batch_p50_ms": 7.194656, "batch_p99_ms": 22.129628, "batch_p999_ms": 30.019963, "batch_slowest_ms": 31.841122}
+{"what": "history", "build": "after", "transfers": 10031525, "post_ns": 10585572115, "batch_p50_ms": 7.763627, "batch_p99_ms": 20.811586, "batch_p999_ms": 27.00783, "batch_slowest_ms": 28.543396}
+{"what": "history", "build": "after", "transfers": 10031525, "post_ns": 10716662063, "batch_p50_ms": 8.177941, "batch_p99_ms": 20.897575, "batch_p999_ms": 27.770204, "batch_slowest_ms": 28.061391}
+{"what": "history", "build": "before", "transfers": 10031525, "post_ns": 10558475898, "batch_p50_ms": 7.496653, "batch_p99_ms": 23.161913, "batch_p999_ms": 35.3102, "batch_slowest_ms": 48.165122}
+{"what": "history", "build": "before", "transfers": 10031525, "post_ns": 10244063276, "batch_p50_ms": 7.267775, "batch_p99_ms": 21.6744, "batch_p999_ms": 32.357515, "batch_slowest_ms": 42.925231}
+{"what": "history", "build": "after", "transfers": 10031525, "post_ns": 9949457058, "batch_p50_ms": 7.203803, "batch_p99_ms": 19.597845, "batch_p999_ms": 25.35973, "batch_slowest_ms": 27.108009}
+{"what": "one instrument", "day": "S&P", "threads": 1, "orders": 4999993, "nanos": 1446699086}
+{"what": "one instrument", "day": "gold", "threads": 1, "orders": 4999993, "nanos": 1389586821}
+{"what": "one instrument", "day": "S&P", "threads": 2, "orders": 4999993, "nanos": 1273840309}
+{"what": "one instrument", "day": "gold", "threads": 2, "orders": 4999993, "nanos": 1212550070}
+{"what": "one instrument", "day": "S&P", "threads": 3, "orders": 4999993, "nanos": 1202153186}
+{"what": "one instrument", "day": "gold", "threads": 3, "orders": 4999993, "nanos": 1045188001}
+{"what": "one instrument", "day": "S&P", "threads": 4, "orders": 4999993, "nanos": 999096599}
+{"what": "one instrument", "day": "gold", "threads": 4, "orders": 4999993, "nanos": 1140278954}
+{"what": "one instrument", "day": "S&P", "threads": "2, and a ledger that does nothing", "orders": 4999993, "nanos": 904220326}
+{"what": "one instrument", "day": "gold", "threads": "2, and a ledger that does nothing", "orders": 4999993, "nanos": 1011510814}
+{"what": "one instrument", "day": "S&P", "threads": 2, "orders": 4999993, "nanos": 1267061305}
+{"what": "one instrument", "day": "gold", "threads": 2, "orders": 4999993, "nanos": 1276883879}
+{"what": "one instrument", "day": "S&P", "threads": 3, "orders": 4999993, "nanos": 998535070}
+{"what": "one instrument", "day": "gold", "threads": 3, "orders": 4999993, "nanos": 1326476912}
+{"what": "one instrument", "day": "S&P", "threads": 4, "orders": 4999993, "nanos": 1046232803}
+{"what": "one instrument", "day": "gold", "threads": 4, "orders": 4999993, "nanos": 1234951536}
+{"what": "one instrument", "day": "S&P", "threads": "2, and a ledger that does nothing", "orders": 4999993, "nanos": 894564543}
+{"what": "one instrument", "day": "gold", "threads": "2, and a ledger that does nothing", "orders": 4999993, "nanos": 975211461}
+{"what": "one instrument", "day": "S&P", "threads": 1, "orders": 4999993, "nanos": 1446380100}
+{"what": "one instrument", "day": "gold", "threads": 1, "orders": 4999993, "nanos": 1433611905}
+{"what": "one instrument", "day": "S&P", "threads": 3, "orders": 4999993, "nanos": 1103417189}
+{"what": "one instrument", "day": "gold", "threads": 3, "orders": 4999993, "nanos": 1024999174}
+{"what": "one instrument", "day": "S&P", "threads": 4, "orders": 4999993, "nanos": 1105693734}
+{"what": "one instrument", "day": "gold", "threads": 4, "orders": 4999993, "nanos": 997378371}
+{"what": "one instrument", "day": "S&P", "threads": "2, and a ledger that does nothing", "orders": 4999993, "nanos": 836577678}
+{"what": "one instrument", "day": "gold", "threads": "2, and a ledger that does nothing", "orders": 4999993, "nanos": 894354589}
+{"what": "one instrument", "day": "S&P", "threads": 1, "orders": 4999993, "nanos": 1398621971}
+{"what": "one instrument", "day": "gold", "threads": 1, "orders": 4999993, "nanos": 1381485323}
+{"what": "one instrument", "day": "S&P", "threads": 2, "orders": 4999993, "nanos": 1477192975}
+{"what": "one instrument", "day": "gold", "threads": 2, "orders": 4999993, "nanos": 1260639240}
+{"what": "one instrument", "day": "S&P", "threads": 4, "orders": 4999993, "nanos": 1050216723}
+{"what": "one instrument", "day": "gold", "threads": 4, "orders": 4999993, "nanos": 1236250863}
+{"what": "one instrument", "day": "S&P", "threads": "2, and a ledger that does nothing", "orders": 4999993, "nanos": 871290921}
+{"what": "one instrument", "day": "gold", "threads": "2, and a ledger that does nothing", "orders": 4999993, "nanos": 936992275}
+{"what": "one instrument", "day": "S&P", "threads": 1, "orders": 4999993, "nanos": 1420249094}
+{"what": "one instrument", "day": "gold", "threads": 1, "orders": 4999993, "nanos": 1371418923}
+{"what": "one instrument", "day": "S&P", "threads": 2, "orders": 4999993, "nanos": 1238920522}
+{"what": "one instrument", "day": "gold", "threads": 2, "orders": 4999993, "nanos": 1190308119}
+{"what": "one instrument", "day": "S&P", "threads": 3, "orders": 4999993, "nanos": 1068137253}
+{"what": "one instrument", "day": "gold", "threads": 3, "orders": 4999993, "nanos": 1025191713}
+{"what": "one instrument", "day": "S&P", "threads": "2, and a ledger that does nothing", "orders": 4999993, "nanos": 783176903}
+{"what": "one instrument", "day": "gold", "threads": "2, and a ledger that does nothing", "orders": 4999993, "nanos": 898863864}
+{"what": "one instrument", "day": "S&P", "threads": 1, "orders": 4999993, "nanos": 1416139843}
+{"what": "one instrument", "day": "gold", "threads": 1, "orders": 4999993, "nanos": 1483914762}
+{"what": "one instrument", "day": "S&P", "threads": 2, "orders": 4999993, "nanos": 1262236674}
+{"what": "one instrument", "day": "gold", "threads": 2, "orders": 4999993, "nanos": 1312747343}
+{"what": "one instrument", "day": "S&P", "threads": 3, "orders": 4999993, "nanos": 1001114746}
+{"what": "one instrument", "day": "gold", "threads": 3, "orders": 4999993, "nanos": 1123916665}
+{"what": "one instrument", "day": "S&P", "threads": 4, "orders": 4999993, "nanos": 1062950660}
+{"what": "one instrument", "day": "gold", "threads": 4, "orders": 4999993, "nanos": 1161627509}
+{"what": "one instrument", "day": "S&P", "threads": 1, "orders": 4999993, "nanos": 1427930884}
+{"what": "one instrument", "day": "gold", "threads": 1, "orders": 4999993, "nanos": 1394160726}
+{"what": "one instrument", "day": "S&P", "threads": 2, "orders": 4999993, "nanos": 1313769929}
+{"what": "one instrument", "day": "gold", "threads": 2, "orders": 4999993, "nanos": 1301579282}
+{"what": "one instrument", "day": "S&P", "threads": 3, "orders": 4999993, "nanos": 1001822235}
+{"what": "one instrument", "day": "gold", "threads": 3, "orders": 4999993, "nanos": 1141225843}
+{"what": "one instrument", "day": "S&P", "threads": 4, "orders": 4999993, "nanos": 949757338}
+{"what": "one instrument", "day": "gold", "threads": 4, "orders": 4999993, "nanos": 1010517915}
+{"what": "one instrument", "day": "S&P", "threads": "2, and a ledger that does nothing", "orders": 4999993, "nanos": 802563147}
+{"what": "one instrument", "day": "gold", "threads": "2, and a ledger that does nothing", "orders": 4999993, "nanos": 985034993}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1980, "p50_us": 540, "p99_us": 1600}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1984, "p50_us": 565, "p99_us": 10191}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1984, "p50_us": 503, "p99_us": 1396}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1980, "p50_us": 567, "p99_us": 1690}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1980, "p50_us": 512, "p99_us": 1204}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1966, "p50_us": 499, "p99_us": 1145}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1982, "p50_us": 477, "p99_us": 1040}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1984, "p50_us": 501, "p99_us": 1368}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1982, "p50_us": 477, "p99_us": 1079}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1988, "p50_us": 473, "p99_us": 1045}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1984, "p50_us": 482, "p99_us": 1102}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1984, "p50_us": 508, "p99_us": 1355}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1982, "p50_us": 497, "p99_us": 1064}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 2000, "per_second": 1982, "p50_us": 505, "p99_us": 1239}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5929, "p50_us": 789, "p99_us": 6060}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5923, "p50_us": 784, "p99_us": 6051}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5947, "p50_us": 624, "p99_us": 4392}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5947, "p50_us": 708, "p99_us": 4768}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5935, "p50_us": 709, "p99_us": 5882}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5935, "p50_us": 701, "p99_us": 6960}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5953, "p50_us": 614, "p99_us": 4632}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5947, "p50_us": 682, "p99_us": 5171}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5947, "p50_us": 633, "p99_us": 4549}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5953, "p50_us": 696, "p99_us": 4462}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5947, "p50_us": 657, "p99_us": 4412}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5947, "p50_us": 586, "p99_us": 3952}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5953, "p50_us": 648, "p99_us": 3975}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 6000, "per_second": 5935, "p50_us": 731, "p99_us": 5769}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8824, "p50_us": 1197, "p99_us": 10475}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8807, "p50_us": 1176, "p99_us": 7562}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8833, "p50_us": 1274, "p99_us": 6561}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8807, "p50_us": 1017, "p99_us": 7442}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8807, "p50_us": 1339, "p99_us": 8557}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8859, "p50_us": 881, "p99_us": 5053}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8833, "p50_us": 1492, "p99_us": 7983}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8824, "p50_us": 975, "p99_us": 5122}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8815, "p50_us": 952, "p99_us": 5515}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8841, "p50_us": 1412, "p99_us": 6965}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8876, "p50_us": 1216, "p99_us": 7179}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8824, "p50_us": 925, "p99_us": 4829}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8798, "p50_us": 979, "p99_us": 5031}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 9000, "per_second": 8833, "p50_us": 1388, "p99_us": 7056}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1980, "p50_us": 2519, "p99_us": 4261}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1982, "p50_us": 2762, "p99_us": 4145}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1978, "p50_us": 2658, "p99_us": 4338}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1980, "p50_us": 2719, "p99_us": 4174}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1976, "p50_us": 2700, "p99_us": 5392}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1980, "p50_us": 2581, "p99_us": 4408}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1976, "p50_us": 2570, "p99_us": 4076}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1974, "p50_us": 2672, "p99_us": 4320}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1978, "p50_us": 2477, "p99_us": 3717}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1978, "p50_us": 2688, "p99_us": 4033}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1978, "p50_us": 2477, "p99_us": 4013}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1984, "p50_us": 2640, "p99_us": 4107}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1978, "p50_us": 2511, "p99_us": 3912}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 2000, "per_second": 1978, "p50_us": 2718, "p99_us": 4494}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5935, "p50_us": 3084, "p99_us": 7075}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5923, "p50_us": 3300, "p99_us": 11252}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5929, "p50_us": 3325, "p99_us": 10534}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5929, "p50_us": 3082, "p99_us": 7747}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5929, "p50_us": 3138, "p99_us": 7882}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5918, "p50_us": 3393, "p99_us": 9321}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5929, "p50_us": 3067, "p99_us": 8175}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5923, "p50_us": 3371, "p99_us": 8649}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5941, "p50_us": 2987, "p99_us": 6762}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5912, "p50_us": 3272, "p99_us": 10098}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5941, "p50_us": 2994, "p99_us": 7134}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5912, "p50_us": 3255, "p99_us": 10373}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5929, "p50_us": 3015, "p99_us": 6926}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 6000, "per_second": 5918, "p50_us": 3206, "p99_us": 10175}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8815, "p50_us": 3399, "p99_us": 10172}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8798, "p50_us": 4296, "p99_us": 13493}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8755, "p50_us": 4391, "p99_us": 13493}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8798, "p50_us": 3651, "p99_us": 10025}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8790, "p50_us": 3749, "p99_us": 11364}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8781, "p50_us": 4859, "p99_us": 14549}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8781, "p50_us": 4699, "p99_us": 15220}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8815, "p50_us": 3610, "p99_us": 10359}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8833, "p50_us": 3614, "p99_us": 10516}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8790, "p50_us": 4659, "p99_us": 13246}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8790, "p50_us": 3598, "p99_us": 14496}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8781, "p50_us": 4743, "p99_us": 13573}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8798, "p50_us": 4429, "p99_us": 13912}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 9000, "per_second": 8798, "p50_us": 3666, "p99_us": 11880}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1964, "p50_us": 9297, "p99_us": 14282}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1970, "p50_us": 9883, "p99_us": 16462}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1966, "p50_us": 9904, "p99_us": 15329}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1968, "p50_us": 9239, "p99_us": 14276}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1968, "p50_us": 9147, "p99_us": 14041}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1972, "p50_us": 9681, "p99_us": 15457}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1968, "p50_us": 9702, "p99_us": 14849}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1966, "p50_us": 9257, "p99_us": 14090}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1966, "p50_us": 9270, "p99_us": 14061}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1968, "p50_us": 9652, "p99_us": 15004}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1966, "p50_us": 9313, "p99_us": 14027}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1939, "p50_us": 9916, "p99_us": 15315}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1970, "p50_us": 9292, "p99_us": 15238}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 2000, "per_second": 1968, "p50_us": 9957, "p99_us": 17804}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5889, "p50_us": 10763, "p99_us": 19591}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5848, "p50_us": 11723, "p99_us": 21407}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5866, "p50_us": 10760, "p99_us": 20173}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5809, "p50_us": 11735, "p99_us": 23812}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5831, "p50_us": 10861, "p99_us": 22245}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5820, "p50_us": 11983, "p99_us": 23969}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5837, "p50_us": 11982, "p99_us": 24243}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5883, "p50_us": 10742, "p99_us": 19149}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5883, "p50_us": 10629, "p99_us": 19296}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5831, "p50_us": 11621, "p99_us": 23969}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5883, "p50_us": 10574, "p99_us": 18570}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5826, "p50_us": 11644, "p99_us": 24312}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5883, "p50_us": 10679, "p99_us": 20322}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 6000, "per_second": 5860, "p50_us": 11613, "p99_us": 22015}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8713, "p50_us": 11702, "p99_us": 24737}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8638, "p50_us": 15461, "p99_us": 28575}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8679, "p50_us": 15219, "p99_us": 25787}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8721, "p50_us": 11885, "p99_us": 21223}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8705, "p50_us": 12167, "p99_us": 21940}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8696, "p50_us": 15929, "p99_us": 27298}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8613, "p50_us": 15449, "p99_us": 30597}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8713, "p50_us": 12102, "p99_us": 21644}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8654, "p50_us": 12079, "p99_us": 24266}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8621, "p50_us": 15479, "p99_us": 28459}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8679, "p50_us": 15703, "p99_us": 26249}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8705, "p50_us": 12212, "p99_us": 19377}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8705, "p50_us": 15467, "p99_us": 24896}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 9000, "per_second": 8705, "p50_us": 11792, "p99_us": 21656}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4585, "p50_us": 208, "p99_us": 356}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4839, "p50_us": 196, "p99_us": 357}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4947, "p50_us": 193, "p99_us": 337}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4510, "p50_us": 201, "p99_us": 397}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4464, "p50_us": 205, "p99_us": 412}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4660, "p50_us": 201, "p99_us": 406}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4560, "p50_us": 209, "p99_us": 364}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4827, "p50_us": 195, "p99_us": 344}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4175, "p50_us": 217, "p99_us": 410}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4616, "p50_us": 198, "p99_us": 382}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 3851, "p50_us": 246, "p99_us": 387}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4818, "p50_us": 195, "p99_us": 346}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4573, "p50_us": 198, "p99_us": 395}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 1, "due_per_second": 0, "per_second": 4126, "p50_us": 217, "p99_us": 538}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 8821, "p50_us": 877, "p99_us": 1621}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 9679, "p50_us": 798, "p99_us": 1460}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 10151, "p50_us": 772, "p99_us": 1276}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 9925, "p50_us": 784, "p99_us": 1385}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 9752, "p50_us": 797, "p99_us": 1422}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 9807, "p50_us": 795, "p99_us": 1322}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 10039, "p50_us": 778, "p99_us": 1325}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 9587, "p50_us": 808, "p99_us": 1412}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 9778, "p50_us": 794, "p99_us": 1409}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 9973, "p50_us": 786, "p99_us": 1294}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 9894, "p50_us": 783, "p99_us": 1453}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 9851, "p50_us": 792, "p99_us": 1307}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 10280, "p50_us": 759, "p99_us": 1314}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 8, "due_per_second": 0, "per_second": 9508, "p50_us": 810, "p99_us": 1573}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 15357, "p50_us": 4082, "p99_us": 5624}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 16545, "p50_us": 3770, "p99_us": 5537}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 15548, "p50_us": 4040, "p99_us": 5542}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 16503, "p50_us": 3778, "p99_us": 5530}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 14552, "p50_us": 4260, "p99_us": 6466}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 16250, "p50_us": 3824, "p99_us": 5683}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 16482, "p50_us": 3782, "p99_us": 5453}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 15125, "p50_us": 4142, "p99_us": 5806}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 16183, "p50_us": 3855, "p99_us": 5648}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 15181, "p50_us": 4116, "p99_us": 5837}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 15366, "p50_us": 4088, "p99_us": 5759}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 16863, "p50_us": 3700, "p99_us": 5356}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 16848, "p50_us": 3715, "p99_us": 5375}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 64, "due_per_second": 0, "per_second": 15438, "p50_us": 4069, "p99_us": 5636}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 18567, "p50_us": 13335, "p99_us": 19044}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 16275, "p50_us": 15359, "p99_us": 20792}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 15849, "p50_us": 15603, "p99_us": 20939}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 15661, "p50_us": 11368, "p99_us": 17208}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 17559, "p50_us": 14240, "p99_us": 18082}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 19405, "p50_us": 12795, "p99_us": 17773}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 18926, "p50_us": 13079, "p99_us": 18590}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 16632, "p50_us": 15071, "p99_us": 20379}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 16343, "p50_us": 15349, "p99_us": 19111}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 11320, "p50_us": 13156, "p99_us": 19484}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 13320, "p50_us": 12649, "p99_us": 18521}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 16580, "p50_us": 14982, "p99_us": 20113}
+{"what": "server", "build": "after", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 18166, "p50_us": 13748, "p99_us": 19504}
+{"what": "server", "build": "before", "sync_us_more": 0, "connections": 256, "due_per_second": 0, "per_second": 15907, "p50_us": 15721, "p99_us": 21988}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 708, "p50_us": 1386, "p99_us": 1748}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 701, "p50_us": 1397, "p99_us": 1907}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 723, "p50_us": 1360, "p99_us": 1703}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 706, "p50_us": 1392, "p99_us": 1727}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 710, "p50_us": 1385, "p99_us": 1867}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 713, "p50_us": 1367, "p99_us": 2001}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 711, "p50_us": 1375, "p99_us": 1989}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 699, "p50_us": 1401, "p99_us": 1868}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 711, "p50_us": 1377, "p99_us": 1913}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 709, "p50_us": 1389, "p99_us": 1667}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 705, "p50_us": 1378, "p99_us": 2330}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 714, "p50_us": 1384, "p99_us": 1613}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 697, "p50_us": 1415, "p99_us": 1722}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 1, "due_per_second": 0, "per_second": 718, "p50_us": 1369, "p99_us": 1705}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3920, "p50_us": 1948, "p99_us": 3765}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3988, "p50_us": 1979, "p99_us": 2622}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3549, "p50_us": 2215, "p99_us": 3460}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3542, "p50_us": 2158, "p99_us": 4166}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3610, "p50_us": 2078, "p99_us": 4082}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3708, "p50_us": 2115, "p99_us": 2878}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3648, "p50_us": 2073, "p99_us": 3961}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3772, "p50_us": 2095, "p99_us": 2900}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3760, "p50_us": 2099, "p99_us": 2740}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3785, "p50_us": 2008, "p99_us": 3838}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3784, "p50_us": 2067, "p99_us": 2973}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3643, "p50_us": 2055, "p99_us": 4109}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3373, "p50_us": 2224, "p99_us": 4555}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 8, "due_per_second": 0, "per_second": 3760, "p50_us": 2093, "p99_us": 2896}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 12242, "p50_us": 5065, "p99_us": 7410}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 11871, "p50_us": 5269, "p99_us": 7138}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 12571, "p50_us": 4948, "p99_us": 7214}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 11603, "p50_us": 5381, "p99_us": 7536}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 12399, "p50_us": 5019, "p99_us": 7195}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 11319, "p50_us": 5494, "p99_us": 7839}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 12441, "p50_us": 4991, "p99_us": 7217}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 11937, "p50_us": 5245, "p99_us": 7099}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 11858, "p50_us": 5255, "p99_us": 7538}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 12321, "p50_us": 5039, "p99_us": 7310}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 12028, "p50_us": 5192, "p99_us": 7055}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 12161, "p50_us": 5094, "p99_us": 7516}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 11159, "p50_us": 5549, "p99_us": 8378}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 64, "due_per_second": 0, "per_second": 11504, "p50_us": 5441, "p99_us": 7983}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 9867, "p50_us": 15944, "p99_us": 23044}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 15143, "p50_us": 16206, "p99_us": 23167}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 14964, "p50_us": 16293, "p99_us": 25456}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 13484, "p50_us": 17956, "p99_us": 26854}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 13651, "p50_us": 17934, "p99_us": 25724}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 11751, "p50_us": 13333, "p99_us": 19699}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 12816, "p50_us": 18804, "p99_us": 28680}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 14564, "p50_us": 16859, "p99_us": 24368}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 9960, "p50_us": 15506, "p99_us": 23628}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 13993, "p50_us": 17579, "p99_us": 24703}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 14824, "p50_us": 16552, "p99_us": 23849}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 15823, "p50_us": 15704, "p99_us": 21730}
+{"what": "server", "build": "after", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 16000, "p50_us": 15369, "p99_us": 22052}
+{"what": "server", "build": "before", "sync_us_more": 1000, "connections": 256, "due_per_second": 0, "per_second": 14755, "p50_us": 16912, "p99_us": 22869}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 175, "p50_us": 5627, "p99_us": 10944}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 174, "p50_us": 5646, "p99_us": 10801}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 173, "p50_us": 5712, "p99_us": 11053}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 167, "p50_us": 5857, "p99_us": 11102}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 170, "p50_us": 5755, "p99_us": 11095}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 169, "p50_us": 5811, "p99_us": 11371}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 169, "p50_us": 5802, "p99_us": 10931}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 173, "p50_us": 5684, "p99_us": 11072}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 174, "p50_us": 5659, "p99_us": 11102}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 174, "p50_us": 5639, "p99_us": 10941}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 176, "p50_us": 5563, "p99_us": 11198}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 176, "p50_us": 5566, "p99_us": 11081}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 175, "p50_us": 5586, "p99_us": 10844}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 1, "due_per_second": 0, "per_second": 176, "p50_us": 5610, "p99_us": 6041}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1243, "p50_us": 6093, "p99_us": 12039}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1275, "p50_us": 6194, "p99_us": 11158}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1238, "p50_us": 6064, "p99_us": 12114}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1269, "p50_us": 6201, "p99_us": 11496}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1196, "p50_us": 6263, "p99_us": 12307}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1236, "p50_us": 6319, "p99_us": 11692}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1171, "p50_us": 6217, "p99_us": 12468}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1242, "p50_us": 6324, "p99_us": 11795}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1157, "p50_us": 6233, "p99_us": 12364}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1239, "p50_us": 6344, "p99_us": 11690}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1165, "p50_us": 6306, "p99_us": 12500}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1237, "p50_us": 6335, "p99_us": 11632}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1268, "p50_us": 6194, "p99_us": 11557}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 8, "due_per_second": 0, "per_second": 1212, "p50_us": 6125, "p99_us": 12171}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6882, "p50_us": 9018, "p99_us": 15688}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6618, "p50_us": 9389, "p99_us": 16107}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6867, "p50_us": 9097, "p99_us": 15749}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6812, "p50_us": 9078, "p99_us": 16199}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6882, "p50_us": 8971, "p99_us": 15804}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6630, "p50_us": 9384, "p99_us": 16261}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6955, "p50_us": 8941, "p99_us": 15573}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6737, "p50_us": 9226, "p99_us": 16707}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6947, "p50_us": 8970, "p99_us": 15253}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6612, "p50_us": 9374, "p99_us": 16349}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6948, "p50_us": 8899, "p99_us": 14765}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6769, "p50_us": 9249, "p99_us": 15406}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 6770, "p50_us": 9176, "p99_us": 15227}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 64, "due_per_second": 0, "per_second": 7030, "p50_us": 8853, "p99_us": 15808}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 12900, "p50_us": 19001, "p99_us": 25279}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 11994, "p50_us": 20381, "p99_us": 27909}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 12088, "p50_us": 20373, "p99_us": 26877}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 12888, "p50_us": 19061, "p99_us": 25898}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 12076, "p50_us": 20492, "p99_us": 26626}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 12884, "p50_us": 19186, "p99_us": 26087}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 12854, "p50_us": 19306, "p99_us": 25748}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 11487, "p50_us": 21622, "p99_us": 28074}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 11505, "p50_us": 21491, "p99_us": 29616}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 12850, "p50_us": 19275, "p99_us": 25891}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 11566, "p50_us": 21454, "p99_us": 29911}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 12729, "p50_us": 19359, "p99_us": 26074}
+{"what": "server", "build": "before", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 11779, "p50_us": 21108, "p99_us": 27980}
+{"what": "server", "build": "after", "sync_us_more": 5000, "connections": 256, "due_per_second": 0, "per_second": 12792, "p50_us": 19345, "p99_us": 26381}
+{"what": "history, batches of a hundred", "build": "after", "transfers": 1500000, "post_ns": 1681838454, "batch_p50_ms": 0.083564, "batch_p99_ms": 0.738645, "batch_p999_ms": 3.455747, "batch_slowest_ms": 5.731159}
+{"what": "history, batches of a hundred", "build": "before", "transfers": 1500000, "post_ns": 1710432157, "batch_p50_ms": 0.087057, "batch_p99_ms": 0.746038, "batch_p999_ms": 3.353234, "batch_slowest_ms": 6.089026}
+{"what": "history, batches of a hundred", "build": "before", "transfers": 1500000, "post_ns": 1714035350, "batch_p50_ms": 0.086826, "batch_p99_ms": 0.719517, "batch_p999_ms": 3.785506, "batch_slowest_ms": 5.87331}
+{"what": "history, batches of a hundred", "build": "after", "transfers": 1500000, "post_ns": 1724406111, "batch_p50_ms": 0.085841, "batch_p99_ms": 0.752462, "batch_p999_ms": 3.703182, "batch_slowest_ms": 7.569594}
+{"what": "history, batches of a hundred", "build": "after", "transfers": 1500000, "post_ns": 1702827496, "batch_p50_ms": 0.085679, "batch_p99_ms": 0.721155, "batch_p999_ms": 3.960113, "batch_slowest_ms": 6.780461}
+{"what": "history, batches of a hundred", "build": "before", "transfers": 1500000, "post_ns": 1686324845, "batch_p50_ms": 0.084614, "batch_p99_ms": 0.669318, "batch_p999_ms": 3.785607, "batch_slowest_ms": 7.762576}
+{"what": "history, batches of a hundred", "build": "before", "transfers": 1500000, "post_ns": 1645588030, "batch_p50_ms": 0.082388, "batch_p99_ms": 0.679156, "batch_p999_ms": 4.004954, "batch_slowest_ms": 7.449197}
+{"what": "history, batches of a hundred", "build": "after", "transfers": 1500000, "post_ns": 1633042130, "batch_p50_ms": 0.081432, "batch_p99_ms": 0.669824, "batch_p999_ms": 4.060622, "batch_slowest_ms": 7.940942}
+{"what": "history, batches of a hundred", "build": "after", "transfers": 1500000, "post_ns": 1587725780, "batch_p50_ms": 0.080262, "batch_p99_ms": 0.672311, "batch_p999_ms": 3.287538, "batch_slowest_ms": 7.764944}
+{"what": "history, batches of a hundred", "build": "before", "transfers": 1500000, "post_ns": 1670632488, "batch_p50_ms": 0.084019, "batch_p99_ms": 0.677277, "batch_p999_ms": 3.492042, "batch_slowest_ms": 7.252886}
+{"what": "history, batches of a hundred", "build": "before", "transfers": 1500000, "post_ns": 1659195226, "batch_p50_ms": 0.083754, "batch_p99_ms": 0.688789, "batch_p999_ms": 3.546867, "batch_slowest_ms": 7.918521}
+{"what": "history, batches of a hundred", "build": "after", "transfers": 1500000, "post_ns": 1557714066, "batch_p50_ms": 0.078174, "batch_p99_ms": 0.670858, "batch_p999_ms": 3.427017, "batch_slowest_ms": 6.946048}
+{"what": "history, batches of a hundred", "build": "after", "transfers": 1500000, "post_ns": 1615298161, "batch_p50_ms": 0.081957, "batch_p99_ms": 0.708297, "batch_p999_ms": 3.567931, "batch_slowest_ms": 5.861183}
+{"what": "history, batches of a hundred", "build": "before", "transfers": 1500000, "post_ns": 1641333881, "batch_p50_ms": 0.083229, "batch_p99_ms": 0.666352, "batch_p999_ms": 4.135854, "batch_slowest_ms": 6.601776}
+{"what": "history, batches of a hundred", "build": "before", "transfers": 1500000, "post_ns": 1645034274, "batch_p50_ms": 0.082798, "batch_p99_ms": 0.705435, "batch_p999_ms": 3.670247, "batch_slowest_ms": 7.753533}
+{"what": "history, batches of a hundred", "build": "after", "transfers": 1500000, "post_ns": 1643123883, "batch_p50_ms": 0.082879, "batch_p99_ms": 0.723718, "batch_p999_ms": 3.213313, "batch_slowest_ms": 7.290759}
+{"what": "server, several agents", "build": "after", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 15419, "p50_us": 4120, "p99_us": 7060}
+{"what": "server, several agents", "build": "before", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 11386, "p50_us": 5600, "p99_us": 8170}
+{"what": "server, several agents", "build": "after", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 15024, "p50_us": 4240, "p99_us": 7110}
+{"what": "server, several agents", "build": "before", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 11599, "p50_us": 5500, "p99_us": 7920}
+{"what": "server, several agents", "build": "after", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 15406, "p50_us": 4120, "p99_us": 6850}
+{"what": "server, several agents", "build": "before", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 11809, "p50_us": 5410, "p99_us": 7950}
+{"what": "server, several agents", "build": "before", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 12054, "p50_us": 5320, "p99_us": 7510}
+{"what": "server, several agents", "build": "after", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 15506, "p50_us": 4090, "p99_us": 6960}
+{"what": "server, several agents", "build": "before", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 11793, "p50_us": 5410, "p99_us": 7920}
+{"what": "server, several agents", "build": "after", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 15306, "p50_us": 4140, "p99_us": 7140}
+{"what": "server, several agents", "build": "after", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 14787, "p50_us": 4260, "p99_us": 7530}
+{"what": "server, several agents", "build": "before", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 10760, "p50_us": 5900, "p99_us": 8920}
+{"what": "server, several agents", "build": "before", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 10320, "p50_us": 6120, "p99_us": 9590}
+{"what": "server, several agents", "build": "after", "sync_us_more": 0, "agents": 16, "connections": 64, "per_second": 14557, "p50_us": 4350, "p99_us": 7540}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 3516, "p50_us": 2210, "p99_us": 4010}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 2991, "p50_us": 2350, "p99_us": 4470}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 2966, "p50_us": 2400, "p99_us": 4470}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 3324, "p50_us": 2310, "p99_us": 4150}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 2958, "p50_us": 2290, "p99_us": 4970}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 3688, "p50_us": 2110, "p99_us": 3780}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 3223, "p50_us": 2180, "p99_us": 4070}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 3757, "p50_us": 2090, "p99_us": 3240}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 3046, "p50_us": 2290, "p99_us": 4440}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 3568, "p50_us": 2180, "p99_us": 3940}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 3047, "p50_us": 2320, "p99_us": 4350}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 3557, "p50_us": 2190, "p99_us": 3900}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 3509, "p50_us": 2210, "p99_us": 4100}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 8, "connections": 8, "per_second": 3038, "p50_us": 2280, "p99_us": 4420}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 8925, "p50_us": 7350, "p99_us": 11160}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 11861, "p50_us": 5110, "p99_us": 9420}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 12042, "p50_us": 5050, "p99_us": 9160}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 9367, "p50_us": 7050, "p99_us": 10890}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 12076, "p50_us": 5020, "p99_us": 9170}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 9266, "p50_us": 7150, "p99_us": 11220}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 9417, "p50_us": 7100, "p99_us": 10750}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 11874, "p50_us": 5110, "p99_us": 9370}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 9268, "p50_us": 7160, "p99_us": 10760}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 11400, "p50_us": 5350, "p99_us": 9710}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 8670, "p50_us": 7510, "p99_us": 12190}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 11160, "p50_us": 5480, "p99_us": 9830}
+{"what": "server, several agents", "build": "before", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 8564, "p50_us": 7580, "p99_us": 11900}
+{"what": "server, several agents", "build": "after", "sync_us_more": 1000, "agents": 16, "connections": 64, "per_second": 11288, "p50_us": 5340, "p99_us": 10020}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 1001, "p50_us": 6440, "p99_us": 12630}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 1285, "p50_us": 6160, "p99_us": 7480}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 1046, "p50_us": 6160, "p99_us": 12530}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 1299, "p50_us": 6080, "p99_us": 11420}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 1306, "p50_us": 6070, "p99_us": 7520}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 997, "p50_us": 6290, "p99_us": 12120}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 952, "p50_us": 6410, "p99_us": 12460}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 1280, "p50_us": 6170, "p99_us": 9290}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 994, "p50_us": 6320, "p99_us": 12580}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 1288, "p50_us": 6140, "p99_us": 6940}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 1295, "p50_us": 6100, "p99_us": 11210}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 1034, "p50_us": 6190, "p99_us": 12240}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 1013, "p50_us": 6210, "p99_us": 12400}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 8, "connections": 8, "per_second": 1300, "p50_us": 6070, "p99_us": 11220}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6902, "p50_us": 9120, "p99_us": 14690}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6435, "p50_us": 9660, "p99_us": 16000}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6681, "p50_us": 9300, "p99_us": 15950}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6661, "p50_us": 9420, "p99_us": 14410}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6479, "p50_us": 9610, "p99_us": 15780}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6757, "p50_us": 9290, "p99_us": 13970}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6562, "p50_us": 9570, "p99_us": 15090}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6833, "p50_us": 9180, "p99_us": 15350}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6900, "p50_us": 9110, "p99_us": 14770}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6718, "p50_us": 9360, "p99_us": 15390}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6823, "p50_us": 9220, "p99_us": 14920}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6563, "p50_us": 9510, "p99_us": 14900}
+{"what": "server, several agents", "build": "after", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6723, "p50_us": 9320, "p99_us": 15940}
+{"what": "server, several agents", "build": "before", "sync_us_more": 5000, "agents": 16, "connections": 64, "per_second": 6290, "p50_us": 9820, "p99_us": 17360}

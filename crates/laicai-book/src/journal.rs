@@ -33,10 +33,10 @@
 
 use std::io;
 
+use laicai_core::share::{cores, shared};
 use laicai_core::{Digest, Domain};
 
 use crate::book::Command;
-use crate::table::{cores, shared};
 
 pub(crate) mod skim;
 
@@ -321,10 +321,22 @@ impl<S: Storage> Journal<S> {
     /// Writes several commands with one write and one sync. After a crash
     /// either all of them are found or none is.
     pub fn append_all(&mut self, commands: &[Command]) -> Result<(), JournalError> {
+        self.append_showing(commands, |_| ())
+    }
+
+    /// [`Journal::append_all`], which shows `written` the bytes once they are
+    /// in the file and before the wait for the disk. Nobody may take them for
+    /// kept until this has returned.
+    pub fn append_showing(
+        &mut self,
+        commands: &[Command],
+        written: impl FnOnce(&[u8]),
+    ) -> Result<(), JournalError> {
         if self.poisoned {
             return Err(JournalError::Poisoned);
         }
         if commands.is_empty() {
+            written(&[]);
             return Ok(());
         }
         let count = u32::try_from(commands.len()).map_err(|_| JournalError::TooLarge)?;
@@ -338,6 +350,7 @@ impl<S: Storage> Journal<S> {
         let result = self
             .storage
             .append(&frames)
+            .map(|()| written(&frames))
             .and_then(|()| self.storage.sync());
         if let Err(e) = result {
             self.poisoned = true;

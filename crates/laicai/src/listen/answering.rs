@@ -1,10 +1,6 @@
 //! From a request to an answer.
 
-use std::sync::{
-    Arc,
-    atomic::Ordering,
-    mpsc::{self, Receiver},
-};
+use std::sync::{Arc, atomic::Ordering};
 use std::time::Instant;
 
 use laicai_core::{CellId, Digest};
@@ -19,6 +15,7 @@ use super::room::Room;
 use super::{Asked, Doors, Job, LARGE, PATIENCE, message, received};
 use crate::queue::{Crowd, Place};
 use crate::sso::{Door, Front};
+use crate::threads::sync::mpsc::{self, Receiver};
 
 /// The capability a connection last showed. A client shows the same one
 /// with every request, and its signature is checked once.

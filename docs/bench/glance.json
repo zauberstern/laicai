@@ -3,13 +3,13 @@
  "under": "Times as fast, on the same kind of four-core machine. Method, intervals and losses: BENCHMARKS.md.",
  "rows": [
   {"what": "Training a trading agent", "against": "JaxMARL-HFT, both without a GPU", "times": 20.7, "from": "race-gym.jsonl"},
-  {"what": "Loops and spreads in payments", "against": "IBM's Snap ML", "times": 14, "from": "campaign/shapes.jsonl: stablecoins, one payment at a time, median"},
-  {"what": "A client, through every fund", "against": "SQLite", "times": 4.9, "from": "real.json: ask, median"},
-  {"what": "Posting payments, each on the disk", "against": "TigerBeetle", "times": 4.6, "from": "race-real.json: full, post, against_served"},
+  {"what": "Loops and spreads in payments", "against": "IBM's Snap ML", "times": 18, "from": "race-shapes.jsonl: stablecoins, one payment at a time, median"},
+  {"what": "A client, through every fund", "against": "SQLite", "times": 5.3, "from": "real.json: ask, median"},
+  {"what": "Posting payments, each on the disk", "against": "TigerBeetle", "times": 4.8, "from": "race-real.json: full, post, against_served"},
   {"what": "Cancelling debts that run in loops", "against": "OR-tools, LEMON", "times": 4.1, "from": "BENCHMARKS.md, Debts around loops: six hours, against the faster on each graph"},
   {"what": "Payments that wait for each other", "against": "unjam, tidelock, among 400 accounts", "times": 2.9, "from": "race-paying.json: one payment after another with the least money, against the fastest of each day, median"},
   {"what": "Matching orders", "against": "CppTrader, tuned for the machine, and six more", "times": 1.6, "from": "race-market-again.jsonl: 75 sessions together, against the fastest of four; three more were raced in race-market-fresh.jsonl"},
-  {"what": "Every fund at once", "against": "SciPy", "times": 1.3, "from": "rings.json: 2025q2"},
+  {"what": "Every fund at once", "against": "SciPy", "times": 1.4, "from": "rings.json: 2025q2"},
   {"what": "Matching orders and settling them", "against": "exchange-core 0.6.0, its experimental pipeline", "times": 1.1, "from": "race-market-again.jsonl: 75 sessions together, against its fastest configuration"}
  ]
 }

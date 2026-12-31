@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::args::{Args, DEMO_NOTARY, read_text};
 use crate::child::Child;
-use crate::disk::{Disk, LogFile};
+use crate::disk::{Disk, Files, LogFile};
 
 pub(crate) fn run(args: &Args) -> Result<(), String> {
     let command = &args.beyond[..];
@@ -41,7 +41,7 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
     let notary = args.seed("LAICAI_NOTARY_SEED", DEMO_NOTARY)?;
     let mut proxy = Proxy::new(upstream, pins, sensitive.lines().map(str::trim), &notary)
         .serving(args.flag("--agent").unwrap_or("agent"));
-    let mut disk = Disk {
+    let files = Files {
         archive: args
             .flag("--archive")
             .map(|path| {
@@ -52,6 +52,10 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
                 log.carry_on(keep, entries)
             })
             .transpose()?,
+        ..Files::default()
+    };
+    let mut disk = Disk {
+        files,
         ..Disk::default()
     };
     eprintln!(

@@ -38,6 +38,9 @@ struct Fork {
     hash: Digest,
     sides: [At; 2],
     bit: u8,
+    /// Something below has changed since `hash` was worked out. Then every
+    /// fork above is stale too.
+    stale: bool,
 }
 
 /// The place of a leaf or, with the highest bit set, of a fork.
@@ -141,6 +144,7 @@ impl Freshness {
             hash: Digest::ZERO,
             sides: [At(0); 2],
             bit: 0,
+            stale: false,
         };
         let mut forks = vec![unmade; leaves.len().saturating_sub(1)];
         let root = (!leaves.is_empty()).then(|| fork_over(&leaves, &mut forks, 0, hands).0);
@@ -151,14 +155,16 @@ impl Freshness {
         }
     }
 
-    /// Records that `index` is now the latest entry for `key`. Returns how
-    /// many nodes had to be hashed for it, which is the whole cost.
-    pub fn bump(&mut self, key: Digest, index: u64) -> usize {
+    /// Records that `index` is now the latest entry for `key`. Nothing is
+    /// hashed yet: many entries share the forks near the root, and one
+    /// [`Freshness::settle`] hashes each of those once for all of them (as in
+    /// `AlDBaran`, 2025).
+    pub fn bump(&mut self, key: Digest, index: u64) {
         let leaf = Leaf { key, index };
         let Some(root) = self.root else {
             self.leaves.push(leaf);
             self.root = Some(At::leaf(0));
-            return 1;
+            return;
         };
         let (mut path, nearest) = self.walk(root, &key, BITS);
         let Node::Leaf(nearest) = nearest.node() else {
@@ -172,39 +178,49 @@ impl Freshness {
             let mut sides = [displaced; 2];
             sides[side(&key, bit)] = At::leaf(self.leaves.len());
             self.leaves.push(leaf);
-            let made = self.forks.len();
+            let made = At::fork(self.forks.len());
             self.forks.push(Fork {
                 hash: Digest::ZERO,
                 sides,
                 bit,
+                stale: true,
             });
             match path.last() {
-                None => self.root = Some(At::fork(made)),
+                None => self.root = Some(made),
                 Some(&parent) => {
                     let Fork { bit, sides, .. } = &mut self.forks[parent];
-                    sides[side(&key, *bit)] = At::fork(made);
+                    sides[side(&key, *bit)] = made;
                 }
             }
-            path.push(made);
         } else {
             self.leaves[nearest] = leaf;
         }
-        // From the leaf up, each fork needs the one side that changed, which
-        // was just worked out, and the other as it was.
-        let mut hash = entry(&key, index);
         for &at in path.iter().rev() {
-            let Fork { bit, sides, .. } = self.forks[at];
-            let mine = side(&key, bit);
-            let other = self.hash(sides[1 - mine]);
-            let [zero, one] = if mine == 0 {
-                [&hash, &other]
-            } else {
-                [&other, &hash]
-            };
-            hash = fork(bit, zero, one);
-            self.forks[at].hash = hash;
+            if std::mem::replace(&mut self.forks[at].stale, true) {
+                break;
+            }
         }
-        1 + path.len()
+    }
+
+    /// Brings every hash up to date with what was recorded. Returns how many
+    /// forks had to be hashed for it.
+    pub fn settle(&mut self) -> usize {
+        self.root.map_or(0, |root| self.settled(root).1)
+    }
+
+    /// The hash of `at` once everything below it is up to date, and how many
+    /// forks that took.
+    fn settled(&mut self, at: At) -> (Digest, usize) {
+        let place = match at.node() {
+            Node::Fork(place) if self.forks[place].stale => place,
+            _ => return (self.hash(at), 0),
+        };
+        let Fork { sides, bit, .. } = self.forks[place];
+        let [(zero, left), (one, right)] = sides.map(|side| self.settled(side));
+        let hash = fork(bit, &zero, &one);
+        let made = &mut self.forks[place];
+        (made.hash, made.stale) = (hash, false);
+        (hash, left + right + 1)
     }
 
     /// The latest index for `key`.
@@ -216,14 +232,20 @@ impl Freshness {
     }
 
     /// The root over the current map.
-    pub fn root(&self) -> Digest {
+    pub fn root(&mut self) -> Digest {
+        self.settle();
         self.root.map_or_else(tree::empty, |root| self.hash(root))
     }
 
-    /// Proves `key`'s current entry against [`Freshness::root`].
+    /// Proves `key`'s current entry against [`Freshness::root`]. There is no
+    /// proof while something was recorded that no root covers yet.
     pub fn prove(&self, key: &Digest) -> Option<FreshProof> {
         self.latest(key)?;
-        let (forks, _) = self.walk(self.root?, key, BITS);
+        let root = self.root?;
+        if matches!(root.node(), Node::Fork(at) if self.forks[at].stale) {
+            return None;
+        }
+        let (forks, _) = self.walk(root, key, BITS);
         let path = forks
             .iter()
             .rev()
@@ -304,6 +326,7 @@ fn fork_over(leaves: &[Leaf], forks: &mut [Fork], first: usize, hands: usize) ->
         hash,
         sides: [zero.0, one.0],
         bit,
+        stale: false,
     };
     (At::fork(first + zeros - 1), hash)
 }

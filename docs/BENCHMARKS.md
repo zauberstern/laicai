@@ -7,20 +7,20 @@ lost.
 
 | What was asked | Beside | laicai is | Where it loses |
 |---|---|---|---|
-| [Post real payments, each batch on the disk](benchmarks/ledger.md) | TigerBeetle, PostgreSQL, SQLite | 4.6 times as fast as the next of the servers | SQLite reads a few balances sooner after a crash |
+| [Post real payments, each batch on the disk](benchmarks/ledger.md) | TigerBeetle, PostgreSQL, SQLite | 4.8 times as fast as the next of the servers | SQLite reads a few balances sooner after a crash |
 | [Match orders](benchmarks/market.md) | CppTrader and six more order books | 1.6 times as fast as the next, ahead on 75 of 75 sessions | [the public matching benchmark](benchmarks/market.md#the-public-benchmark-where-laicai-comes-last): last of four |
 | [Match orders and settle every trade](benchmarks/market.md) | `exchange-core` 0.6.0 | level overall with its experimental pipeline (1.1 times) | Kalshi's order books: 0.7 times; [futures: 0.7](benchmarks/market.md#futures-raced-again) |
-| [See through a client's funds](benchmarks/funds.md) | SQLite, DuckDB, PostgreSQL | 4.9 times as fast as the next | |
-| [See through every fund at once](benchmarks/funds.md#funds-that-hold-each-other) | SciPy, DuckDB | 1.3 times as fast as the next | on one core SciPy is 6% sooner |
+| [See through a client's funds](benchmarks/funds.md) | SQLite, DuckDB, PostgreSQL | 5.3 times as fast as the next | |
+| [See through every fund at once](benchmarks/funds.md#funds-that-hold-each-other) | SciPy, DuckDB | 1.4 times as fast as the next | on one core SciPy is 6% sooner |
 | [Cancel debts around loops](benchmarks/clearing.md) | OR-tools, LEMON | 2.2 to 9.0 times as fast as the next | small graphs already cut to their loops |
 | [Settle payments that wait for each other](benchmarks/clearing.md#the-payment-day-raced) | tidelock, unjam, gridlock | 2.9 times as fast as the next, for 400 accounts | houses of ten accounts, and one question at a time (to unjam) |
-| [Find loops and spreads in payments](benchmarks/payments.md) | IBM's Snap ML | 14 times as fast | |
+| [Find loops and spreads in payments](benchmarks/payments.md) | IBM's Snap ML | 18 times as fast | |
 | [Train a trading agent, without a GPU](benchmarks/gym.md) | JaxMARL-HFT | 20.7 times as fast | its agents do not beat a plain schedule |
 
 Three things were measured without a rival:
 
-- [The server](benchmarks/server.md): 51 µs from question to signed receipt at
-  the median, and 13,053 answers a second for 256 connections, on four shared
+- [The server](benchmarks/server.md): 64 µs from question to signed receipt at
+  the median, and 18,819 answers a second for 256 connections, on four shared
   cores.
 - [Following money and pairing statements](benchmarks/payments.md#following-money).
 - [Trading, replayed](benchmarks/strategies.md): a slow market that closed, fair
@@ -58,8 +58,9 @@ sentence disagrees with a chart, the sentence is wrong.
   known to have power-loss protection. The shape should carry over; the
   values will not.
 - **One process.** `laicai follow` keeps a checked copy after the fact,
-  which costs the server nothing. Nothing here was measured with
-  `--replicas`, where an answer also waits for other machines.
+  which costs the server nothing. With `--replicas` an answer also waits for
+  other machines. That was only measured with all of them on
+  [one machine](benchmarks/server.md#with-other-machines), so without a network.
 - **Synthetic offices.** No real custodian's data was used. The fund
   filings are real, and so are the payments in one of
   the two races, but those are payments between wallets and not a

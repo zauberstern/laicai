@@ -10,6 +10,7 @@ pub mod digest;
 pub mod hex;
 pub mod id;
 pub mod money;
+pub mod share;
 
 pub use date::day_number;
 pub use digest::{Digest, Domain};
