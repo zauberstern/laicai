@@ -100,7 +100,7 @@ def train(model, adapter):
     rows = [{"prompt": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": ""}], "seed": FIRST + n, "way": WAYS[n % len(WAYS)]} for n in range(2 * STEPS)]
     settings = GRPOConfig(
         output_dir=adapter, use_cpu=True, bf16=False, fp16=False, max_steps=STEPS, seed=0, shuffle_dataset=False,
-        per_device_train_batch_size=8, num_generations=4, learning_rate=2e-4, max_completion_length=360,
+        per_device_train_batch_size=2, gradient_accumulation_steps=4, num_generations=4, learning_rate=2e-4, max_completion_length=360,
         max_tool_calling_iterations=TURNS, logging_steps=1, save_strategy="no", report_to="none", temperature=1.0,
         chat_template_kwargs={"enable_thinking": False}, gradient_checkpointing=False, model_init_kwargs={"dtype": torch.bfloat16},
     )
