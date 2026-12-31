@@ -1,4 +1,4 @@
-# 0071: Bookings are tried on a copy, and a copy is never promoted
+# 0075: Bookings are tried on a copy, and a copy is never promoted
 
 Status: accepted (2026-12-31), and built.
 

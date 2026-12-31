@@ -1,4 +1,4 @@
-# 0072: An entry names what came before it
+# 0076: An entry names what came before it
 
 Status: accepted (2026-12-31), and built.
 

@@ -628,6 +628,21 @@ the others and a word too many are errors before any file is opened.
 
 </details>
 
+**D18. Whatever many people are told at once, one order of one book explains it.**
+An answer never contradicts one that somebody else already had, two people
+never both decide a proposal, and nothing that was confirmed is gone after the server
+is killed, also when it takes over from a machine that is lost.
+
+<details><summary>5 tests</summary>
+
+`laicai`: `one_book_explains_what_a_crowd_was_told_across_every_death`,
+`it_does_with_settled_transfers_in_files_of_their_own`,
+`it_does_when_each_death_takes_the_machine_with_it`,
+`a_server_that_forgets_is_found_out`,
+`the_search_takes_what_can_be_and_nothing_else` · `scripts/crowd_gates.py`
+
+</details>
+
 ## Determinism
 
 **X1. A seed is a complete description of a run.**

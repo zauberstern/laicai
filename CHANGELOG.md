@@ -12,7 +12,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   other projects, and [five races we lose](CONTRIBUTING.md#races-laicai-loses)
   for anyone who likes a challenge.
 - **A mistake on the site, fixed.** It said that the simulator checks every
-  promise. It checks fifty-three of the 180.
+  promise. It checks fifty-three of the 181.
 - **Security, fixed.** Four ways in which an agent of 0.3.0 could learn an amount it
   must not see ([threat model](docs/THREAT_MODEL.md) says what is left):
   - From the hashes on its receipts it could check guesses at the amount in a

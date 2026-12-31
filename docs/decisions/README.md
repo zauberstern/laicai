@@ -70,8 +70,9 @@ superseded by a new page, never edited into agreeing with the present.
 | [0068](0068-what-a-stranger-can-check.md) | What a stranger can check: a policy, the gate's arithmetic and the two-thread market are proved |
 | [0069](0069-a-reviewer-hears-whose-words.md) | A reviewer hears whose words shaped a proposal |
 | [0070](0070-a-run-can-be-written-down.md) | A simulated run can be written down, and a fuzzer can write it |
-| [0071](0071-bookings-are-tried-on-a-copy.md) | Bookings are tried on a copy, and a copy is never promoted |
-| [0072](0072-an-entry-names-what-came-before.md) | An entry names what came before it, and that proves a history whole |
-| [0073](0073-some-things-have-one-door.md) | Some things are done in one place, and the build says which |
+| [0075](0075-bookings-are-tried-on-a-copy.md) | Bookings are tried on a copy, and a copy is never promoted |
+| [0076](0076-an-entry-names-what-came-before.md) | An entry names what came before it, and that proves a history whole |
+| [0077](0077-some-things-have-one-door.md) | Some things are done in one place, and the build says which |
+| [0078](0078-one-book-explains-what-a-crowd-was-told.md) | One book has to explain what a crowd was told |
 
 Numbers 0024 to 0029 were never used.
