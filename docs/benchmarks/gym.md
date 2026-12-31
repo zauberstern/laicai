@@ -241,6 +241,34 @@ in whole ticks, and that the plain recording has none of it. It does not show th
 this market would have moved so. How a real one answers this very agent, nobody
 can know from a recording.
 
+**What a real market did.** On Hyperliquid somebody with a lot to trade can have
+the venue do it in small parts and in public, so whole orders are on record and
+not only their parts. We took all that counted by rules written first: 30,065 in
+November 2026 to fit a curve, 18,212 in December to test it, in 222 contracts,
+half of them done within 31 minutes. In days' volatility, the price had moved by
+
+| The order, of a day's trade | November | the curve | December |
+|---:|---:|---:|---:|
+| 0.1% | 0.016 ± 0.010 | 0.017 | 0.024 ± 0.011 |
+| 0.6% | 0.047 ± 0.011 | 0.033 | 0.039 ± 0.013 |
+| 1.4% | 0.042 ± 0.015 | 0.046 | 0.048 ± 0.018 |
+| 3.2% | 0.069 ± 0.021 | 0.064 | 0.106 ± 0.025 |
+| 7.5% | 0.078 ± 0.029 | 0.089 | 0.131 ± 0.051 |
+
+The exponent is 0.39 (0.22 to 0.58), so a square root is not ruled out. With a square root
+the factor is 0.38 (0.28 to 0.49), and December by itself says 0.47. [Others who
+studied the same venue](../design/0002-sources.md#markets-and-payments) found
+much the same curve. That is about half of the 0.75 in the test above. **For a market
+like this one give `--impact` about four times the size:** the day's volume, times
+the square of ten ticks over 0.38 days' volatility.
+
+`--impact-fades` has no support here. After the larger orders the price stayed
+where it was, five times their length later. Yet it had moved nearly as much the
+same way in the time *before* them, so people also buy because the price
+is rising, and how much of the move is the order's own doing this cannot tell.
+([`slow_orders.py`](../../scripts/real/slow_orders.py),
+[results](../bench/slow-orders.json))
+
 **Nobody earns by pushing the price.** Each part of an order trades at the price
 to which that part brings the market, so to buy and sell straight back costs the
 spread and more. An agent that waited and was met moves the price back and never

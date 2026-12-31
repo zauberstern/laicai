@@ -1,0 +1,195 @@
+{
+ "orders": {
+  "november": 30065,
+  "december": 18212,
+  "contracts": 222
+ },
+ "minutes, middle": 31.0,
+ "curve": {
+  "factor": 0.2455,
+  "exponent": 0.39,
+  "factor_low_high": [
+   0.116,
+   0.5244
+  ],
+  "exponent_low_high": [
+   0.22,
+   0.5802
+  ],
+  "factor_if_a_square_root": 0.3811,
+  "its_low_high": [
+   0.2753,
+   0.4942
+  ],
+  "december": 0.4717
+ },
+ "november": [
+  {
+   "share": 1.539e-05,
+   "move": -0.007449,
+   "give_or_take": 0.007946,
+   "orders": 3927
+  },
+  {
+   "share": 3.63e-05,
+   "move": -0.009298,
+   "give_or_take": 0.008555,
+   "orders": 3853
+  },
+  {
+   "share": 8.52e-05,
+   "move": 0.004305,
+   "give_or_take": 0.007968,
+   "orders": 4123
+  },
+  {
+   "share": 0.0002014,
+   "move": 0.0145,
+   "give_or_take": 0.008512,
+   "orders": 4230
+  },
+  {
+   "share": 0.0004684,
+   "move": 0.015,
+   "give_or_take": 0.00813,
+   "orders": 3936
+  },
+  {
+   "share": 0.001104,
+   "move": 0.01564,
+   "give_or_take": 0.01,
+   "orders": 3186
+  },
+  {
+   "share": 0.002541,
+   "move": 0.02197,
+   "give_or_take": 0.008459,
+   "orders": 2686
+  },
+  {
+   "share": 0.005965,
+   "move": 0.04684,
+   "give_or_take": 0.01113,
+   "orders": 1961
+  },
+  {
+   "share": 0.01394,
+   "move": 0.04227,
+   "give_or_take": 0.0153,
+   "orders": 1159
+  },
+  {
+   "share": 0.03241,
+   "move": 0.06923,
+   "give_or_take": 0.02121,
+   "orders": 574
+  },
+  {
+   "share": 0.07685,
+   "move": 0.07768,
+   "give_or_take": 0.02862,
+   "orders": 279
+  },
+  {
+   "share": 0.2292,
+   "move": 0.09917,
+   "give_or_take": 0.08285,
+   "orders": 151
+  }
+ ],
+ "december": [
+  {
+   "share": 1.533e-05,
+   "move": -0.01296,
+   "give_or_take": 0.008438,
+   "orders": 2632,
+   "said": 0.003253
+  },
+  {
+   "share": 3.584e-05,
+   "move": -0.005513,
+   "give_or_take": 0.008351,
+   "orders": 2607,
+   "said": 0.004531
+  },
+  {
+   "share": 8.537e-05,
+   "move": 0.01468,
+   "give_or_take": 0.007945,
+   "orders": 2798,
+   "said": 0.006356
+  },
+  {
+   "share": 0.0001991,
+   "move": 0.01259,
+   "give_or_take": 0.007289,
+   "orders": 2661,
+   "said": 0.008843
+  },
+  {
+   "share": 0.0004579,
+   "move": 0.007375,
+   "give_or_take": 0.007799,
+   "orders": 2421,
+   "said": 0.01224
+  },
+  {
+   "share": 0.001095,
+   "move": 0.02438,
+   "give_or_take": 0.01077,
+   "orders": 1804,
+   "said": 0.01719
+  },
+  {
+   "share": 0.002517,
+   "move": 0.01392,
+   "give_or_take": 0.01295,
+   "orders": 1390,
+   "said": 0.02379
+  },
+  {
+   "share": 0.00601,
+   "move": 0.03884,
+   "give_or_take": 0.01322,
+   "orders": 914,
+   "said": 0.0334
+  },
+  {
+   "share": 0.01398,
+   "move": 0.04839,
+   "give_or_take": 0.01793,
+   "orders": 560,
+   "said": 0.04642
+  },
+  {
+   "share": 0.03203,
+   "move": 0.1055,
+   "give_or_take": 0.02486,
+   "orders": 262,
+   "said": 0.06414
+  },
+  {
+   "share": 0.07434,
+   "move": 0.1313,
+   "give_or_take": 0.05058,
+   "orders": 107,
+   "said": 0.08908
+  },
+  {
+   "share": 0.2507,
+   "move": 0.1243,
+   "give_or_take": 0.1071,
+   "orders": 56,
+   "said": 0.1431
+  }
+ ],
+ "larger than a thousandth": {
+  "orders": 12906,
+  "before": 0.03262,
+  "at the end": 0.03853,
+  "after 1 times as long": 0.03898,
+  "after 2 times as long": 0.03382,
+  "after 5 times as long": 0.0382,
+  "give or take": 0.003709
+ }
+}
