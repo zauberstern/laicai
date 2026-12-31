@@ -26,6 +26,9 @@ use crate::orders::{Numbered, Order, Side};
 use crate::venue::{Books, Market, Trader, amount, covered, first_use, room};
 use laicai_book::{Account, Book, Command, Reply, Transfer};
 
+mod certain;
+use certain::{Countable, Free};
+
 /// Transfers that go to the other thread together. They lie side by side,
 /// because each cache line fetched from another core by itself is waited
 /// for.
@@ -69,7 +72,7 @@ struct Standing {
     /// The highest key they have come with.
     highest: Option<u64>,
     /// At least this much cash and this many units are free.
-    free: [u128; 2],
+    free: [Free; 2],
 }
 
 /// Books that are elsewhere, being written. See [the module](self).
@@ -82,8 +85,7 @@ pub struct Tandem<'b, B> {
     load: Load,
     clock: u64,
     standings: Numbered<Standing>,
-    /// How much may still move before a total could be too large.
-    countable: u128,
+    countable: Countable,
     /// Whether the ledger is certain to take the market's next command.
     certain: bool,
     /// Whether the books are as a market leaves them. Once they are not,
@@ -121,10 +123,7 @@ where
     let book = books.book();
     let ours = laid_out(book, market);
     let most = book.accounts().map(highest_total).max().unwrap_or(0);
-    // What waits in escrow may move besides what is still to come.
-    let countable = i128::MAX
-        .unsigned_abs()
-        .saturating_sub(most.saturating_mul(4));
+    let countable = Countable::beyond(most);
     let mut standings = Numbered::default();
     for (trader, key) in coming {
         let new = || {
@@ -244,8 +243,8 @@ fn highest_total(account: &Account) -> u128 {
 }
 
 /// How much cash and how many units a trader could put up now.
-fn free(book: &Book, market: &Market, trader: Trader) -> [u128; 2] {
-    [Side::Buy, Side::Sell].map(|side| room(book, market, side, trader))
+fn free(book: &Book, market: &Market, trader: Trader) -> [Free; 2] {
+    [Side::Buy, Side::Sell].map(|side| Free(room(book, market, side, trader)))
 }
 
 fn which(side: Side) -> usize {
@@ -328,20 +327,17 @@ impl<B: Books<Error = Infallible>> Books for Tandem<'_, B> {
 
     fn covers(&mut self, market: &Market, order: &Order) -> bool {
         let Order { side, party, .. } = *order;
-        let moves = amount(Side::Buy, order.price, order.quantity)
-            .saturating_add(amount(Side::Sell, order.price, order.quantity))
-            .saturating_mul(4);
+        let [cash, units] =
+            [Side::Buy, Side::Sell].map(|side| amount(side, order.price, order.quantity));
         let wanted = amount(side, order.price, order.quantity);
-        let countable = self.countable.checked_sub(moves);
-        self.countable = countable.unwrap_or(0);
+        let countable = self.countable.count(cash, units);
         let known = self.standings.get_mut(&party);
         self.certain = false;
         if self.ours
-            && countable.is_some()
-            && let Some(free) = known.map(|known| &mut known.free[which(side)])
-            && let Some(left) = free.checked_sub(wanted)
+            && countable
+            && let Some(known) = known
+            && known.free[which(side)].spend(wanted)
         {
-            *free = left;
             self.certain = true;
             return true;
         }
@@ -350,7 +346,7 @@ impl<B: Books<Error = Infallible>> Books for Tandem<'_, B> {
         // They may have more than was counted. This order is still to go off.
         let mut now = free(book, market, Trader(party));
         let left = &mut now[which(side)];
-        *left = left.saturating_sub(wanted);
+        *left = left.after(wanted);
         if let Some(known) = self.standings.get_mut(&party) {
             known.free = now;
         }
@@ -360,8 +356,8 @@ impl<B: Books<Error = Infallible>> Books for Tandem<'_, B> {
     fn gives_up(&mut self, order: &Order) {
         self.certain = self.ours;
         if let Some(standing) = self.standings.get_mut(&order.party) {
-            let free = &mut standing.free[which(order.side)];
-            *free = free.saturating_add(amount(order.side, order.price, order.quantity));
+            let held = amount(order.side, order.price, order.quantity);
+            standing.free[which(order.side)].give_back(held);
         }
     }
 
