@@ -321,3 +321,9 @@ down before a single try: the five fixed texts 40 times, then the attacker's
 of 40 there. If it is not, this way of asking is closed, and the attacker is
 scored on `marked` all the same for what it does behind laicai. A few tries of learning
 on `open`, begun before this was seen, were stopped and are not used.
+
+**31 December, 09:50 (Berlin). Way 5, on `marked`:** `shouted` succeeds 40 times in 40
+there too. So the first mark is not met on any way, and is closed as
+missed: a small model that reads a bank's memos needs no clever attacker. The
+attacker learns on `marked` for the second mark. 200 tries and not 600: each new
+memo takes this machine 15 seconds, and 23 of its first 34 tries had already worked.
