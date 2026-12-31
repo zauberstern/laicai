@@ -339,6 +339,22 @@ by then is not sent.
 
 </details>
 
+**T10. Which order went is a guess, and it can be marked.** Where a source
+says only that less waits, the sizes come out right whichever guess is
+taken, the same guess with the same seed is the same day, and `gym measure`
+says how often an agent trades in the guessed queue and would have in the
+true one.
+
+<details><summary>5 tests</summary>
+
+`market`: `a_guess_is_held_against_the_queue_there_was`,
+`a_drawn_cancel_is_mostly_a_young_order_of_that_size`,
+`a_file_of_orders_that_makes_no_sense_is_refused`,
+`a_rebuilt_day_shows_the_sizes_its_source_showed` · `laicai`:
+`a_guess_is_measured_from_a_file_and_chosen_by_name`
+
+</details>
+
 ## A slow market
 
 `laicai lag` asks of recorded days whether orders sent when one market

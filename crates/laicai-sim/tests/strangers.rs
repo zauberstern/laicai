@@ -42,6 +42,8 @@ fn samples() -> Vec<Vec<u8>> {
         include_bytes!("../../laicai-flow/policies/default.cedar").to_vec(),
         token(&Issuer::from_seed(&[9; 32])).into_bytes(),
         written().0,
+        gym_rows(),
+        gym_orders(),
     ];
     all.extend(FIGURES.iter().map(|figure| figure.as_bytes().to_vec()));
     for place in [
@@ -70,6 +72,40 @@ fn samples() -> Vec<Vec<u8>> {
 
 fn token(issuer: &Issuer) -> String {
     issuer.issue(&Grant::new("copilot", CellId(1), &[Tool::Nav], u64::MAX, 1))
+}
+
+/// A minute of one market, as `laicai gym build` reads it.
+fn gym_rows() -> Vec<u8> {
+    let mut bytes = b"laicai gym rows1".to_vec();
+    bytes.extend(1_u32.to_le_bytes());
+    bytes.extend([7_u64, 1000, 61_000].iter().flat_map(|w| w.to_le_bytes()));
+    for n in 0..60_u32 {
+        bytes.extend((1000 + 1000 * u64::from(n)).to_le_bytes());
+        let row = [
+            0,
+            500 + n % 3 * 10,
+            100 - n,
+            [0, 1, 0, 4, 2, 3][n as usize % 6],
+        ];
+        bytes.extend(row.iter().flat_map(|w| w.to_le_bytes()));
+    }
+    bytes
+}
+
+/// The same for `laicai gym measure`.
+fn gym_orders() -> Vec<u8> {
+    let mut bytes = b"laicai gym order".to_vec();
+    for n in 0..60_u32 {
+        bytes.extend(u64::from(n).to_le_bytes());
+        let row = [
+            n % 7,
+            500 + n % 2,
+            10 + n % 3,
+            [0, 0, 1, 0, 3, 4, 2][n as usize % 7],
+        ];
+        bytes.extend(row.iter().flat_map(|w| w.to_le_bytes()));
+    }
+    bytes
 }
 
 /// An archive, and the notary who signed it.

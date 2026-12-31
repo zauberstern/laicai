@@ -59,6 +59,7 @@ const COMMANDS: &[(&str, Run)] = &[
     ("groups", groups::run),
     ("gym build", gym::build),
     ("gym check", gym::check),
+    ("gym measure", gym::measured),
     ("gym serve", gym::serve),
     ("issuer-key", token::issuer_key),
     ("lag", lag::run),

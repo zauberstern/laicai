@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use laicai_market::Side;
-use laicai_market::gym::rebuild::{Row, RowsError, Says, Source, read, rebuild};
+use laicai_market::gym::measure::{self, Did, Event, measure};
+use laicai_market::gym::rebuild::{Guess, Row, RowsError, Says, Source, read, rebuild};
 use laicai_market::gym::{
     ACTION, Act, Day, DayError, Fee, Game, GameError, Hall, Listing, Moved, Pace, Rules, Start,
     fields,
@@ -593,6 +594,7 @@ fn a_drop_is_a_trade_only_where_the_source_says_so() {
             says(1004, Says::Traded(Side::Sell), 500, 120),
             says(1004, bid, 500, 150),
         ]),
+        Guess::Newest,
     )
     .unwrap();
     let acts: Vec<Act> = day.listings()[0].acts.iter().map(|m| m.act).collect();
@@ -631,14 +633,136 @@ fn of_orders_alike_the_newest_is_the_one_that_went() {
         .into_iter()
         .zip(1000..)
         .map(|(size, at)| says(at, bid, 500, size));
-    let (day, _) = rebuild(1000, 10, &source(rows.collect())).unwrap();
+    let (day, _) = rebuild(1000, 10, &source(rows.collect()), Guess::Newest).unwrap();
     assert_eq!(day.listings()[0].acts[3].act, Act::Gone { slot: 2 });
+}
+
+#[test]
+fn a_drawn_cancel_is_mostly_a_young_order_of_that_size() {
+    let bid = Says::Waits(Some(Side::Buy));
+    // An order of 50 that has waited ten seconds, one of 70, and one of 50
+    // that came a tenth of a second before 50 went.
+    let rows = vec![
+        says(1000, bid, 500, 50),
+        says(1001, bid, 500, 120),
+        says(10_900, bid, 500, 170),
+        says(11_000, bid, 500, 120),
+    ];
+    let mut went = [0; 3];
+    for seed in 0..20_000 {
+        let guess = Guess::Drawn(seed);
+        let (day, _) = rebuild(1000, 10, &source(rows.clone()), guess).unwrap();
+        let (again, _) = rebuild(1000, 10, &source(rows.clone()), guess).unwrap();
+        assert_eq!(again.digest(), day.digest());
+        let Act::Gone { slot } = day.listings()[0].acts[3].act else {
+            panic!("nobody went")
+        };
+        went[slot as usize] += 1;
+    }
+    // Ages of 10,100 and 200 milliseconds: 2,550 to one.
+    assert_eq!(went[1], 0);
+    assert!((1..=20).contains(&went[0]), "{went:?}");
+
+    // Nobody waits with that size: the newest is cut, whatever the seed.
+    let rows = vec![
+        says(1000, bid, 500, 50),
+        says(1001, bid, 500, 120),
+        says(1002, bid, 500, 100),
+    ];
+    let made = |guess| {
+        let (day, _) = rebuild(1000, 10, &source(rows.clone()), guess).unwrap();
+        day.digest()
+    };
+    assert_eq!(made(Guess::Drawn(3)), made(Guess::Newest));
+}
+
+#[test]
+fn a_guess_is_held_against_the_queue_there_was() {
+    let buys = Did::Came(Side::Buy);
+    let did = |at, order, quantity, did| Event {
+        at,
+        order,
+        price: 500,
+        quantity,
+        did,
+    };
+    // Three orders of 10, and an agent behind the third. The first goes and
+    // the guess is that the third did, which is nobody else's loss: 20 are
+    // before the agent either way. Then a fourth comes, the second goes, and
+    // the guess is that the fourth did.
+    let mut events = vec![
+        did(0, 1, 10, buys),
+        did(1, 2, 10, buys),
+        did(2, 3, 10, buys),
+        did(3, 1, 0, Did::Went),
+        did(4, 4, 10, buys),
+        did(5, 2, 0, Did::Went),
+        did(6, 9, 0, Did::Went),
+    ];
+    let newest = [Guess::Newest];
+    let asked = |events: &[Event], within| measure(events, 3, within, &newest);
+    let still = asked(&events, 50);
+    assert_eq!((still.rows, still.unknown, still.agents), (7, 1, 1));
+    assert_eq!((still.waited, still.behind, still.before), (1, 30, 10));
+    let judged = still.guesses[0];
+    assert_eq!((judged.before, judged.off, judged.sooner), (20, 10, 0));
+
+    // 15 are sold: the third order's 10 and 5 of the fourth. The agent
+    // between them would have traded, and in the guess 20 were before it.
+    events.push(did(7, 3, 10, Did::Traded));
+    events.push(did(7, 4, 5, Did::Traded));
+    let sold = asked(&events, 50);
+    assert_eq!((sold.traded, sold.guesses[0].traded), (1, 0));
+    assert_eq!((sold.guesses[0].missed, sold.guesses[0].wrongly), (1, 0));
+    // Unless it was looked at only until just before.
+    assert_eq!(asked(&events, 5).traded, 0);
+
+    // An order that is cut stays, and one that comes again is behind.
+    let moved = [
+        did(0, 1, 10, buys),
+        did(1, 2, 10, buys),
+        did(2, 3, 10, buys),
+        did(3, 2, 4, Did::Cut),
+        did(4, 1, 12, buys),
+    ];
+    assert_eq!(asked(&moved, 50).before, 14);
+}
+
+#[test]
+fn a_file_of_orders_that_makes_no_sense_is_refused() {
+    let file = |rows: &[[u32; 6]]| {
+        let mut bytes = b"laicai gym order".to_vec();
+        bytes.extend(rows.iter().flatten().flat_map(|w| w.to_le_bytes()));
+        bytes
+    };
+    let good = [7, 1, 3, 500, 10, 1];
+    let event = Event {
+        at: (1 << 32) + 7,
+        order: 3,
+        price: 500,
+        quantity: 10,
+        did: Did::Came(Side::Sell),
+    };
+    assert_eq!(measure::read(&file(&[good])), Ok(vec![event]));
+    for wrong in [
+        [6, 1, 3, 500, 10, 1],
+        [7, 1, 3, 500, 10, 5],
+        [7, 1, 3, 0, 10, 1],
+        [7, 1, 3, 500, 0, 0],
+    ] {
+        let read = measure::read(&file(&[good, wrong]));
+        assert_eq!(read, Err(RowsError::Row(1)));
+    }
+    let whole = file(&[good]);
+    for cut in [&whole[..15], &whole[..39], &b"laicai gym rows1"[..]] {
+        assert_eq!(measure::read(cut), Err(RowsError::NotRows));
+    }
 }
 
 #[test]
 fn rows_that_make_no_sense_are_refused_or_counted() {
     let bid = Says::Waits(Some(Side::Buy));
-    let fit = |rows| rebuild(1000, 10, &source(rows)).map(|(_, f)| f);
+    let fit = |rows| rebuild(1000, 10, &source(rows), Guess::Newest).map(|(_, f)| f);
     let f = fit(vec![
         says(1000, bid, 0, 5),
         says(1000, bid, 1000, 5),
@@ -706,6 +830,10 @@ fn any_rows() -> impl Strategy<Value = Vec<Row>> {
 }
 
 fn any_day(rows: Vec<Row>) -> Day {
+    guessed_day(rows, Guess::Newest)
+}
+
+fn guessed_day(rows: Vec<Row>, guess: Guess) -> Day {
     let closes = rows.last().unwrap().at + 5000;
     let source = Source {
         name: 1,
@@ -713,7 +841,7 @@ fn any_day(rows: Vec<Row>) -> Day {
         closes,
         rows,
     };
-    rebuild(1000, 10, &[source]).unwrap().0
+    rebuild(1000, 10, &[source], guess).unwrap().0
 }
 
 fn any_move() -> impl Strategy<Value = Vec<i64>> {
@@ -727,7 +855,7 @@ proptest! {
     /// Whatever the source says, the size at each price is what it said
     /// last, less what it says was traded since.
     #[test]
-    fn a_rebuilt_day_shows_the_sizes_its_source_showed(rows in any_rows()) {
+    fn a_rebuilt_day_shows_the_sizes_its_source_showed(rows in any_rows(), seed: Option<u64>) {
         let mut says: BTreeMap<u64, (Side, u64)> = BTreeMap::new();
         for row in &rows {
             let price = u64::from(row.price);
@@ -763,7 +891,7 @@ proptest! {
                 Says::Heard => {}
             }
         }
-        let day = any_day(rows);
+        let day = guessed_day(rows, seed.map_or(Guess::Newest, Guess::Drawn));
         let tape = day.tape(0, u32::MAX).unwrap();
         prop_assert!(!tape.orders.crossed());
         for side in [Side::Buy, Side::Sell] {
@@ -1005,7 +1133,7 @@ fn what_was_heard_is_in_the_days_file_and_comes_from_its_rows() {
         says(1002, Says::Heard, 9_000_100, 77),
         says(1003, Says::Heard, 0, 0),
     ];
-    let (made, fitted) = rebuild(1000, 10, &source(rows)).unwrap();
+    let (made, fitted) = rebuild(1000, 10, &source(rows), Guess::Newest).unwrap();
     assert_eq!((fitted.rows, fitted.heard, fitted.unplaced), (4, 2, 1));
     let acts: Vec<Act> = made.listings()[0].acts.iter().map(|m| m.act).collect();
     assert_eq!(acts[0], Act::Heard { price: 9_000_000 });

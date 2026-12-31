@@ -35,6 +35,17 @@ ABIDES (`jpmorganchase/abides-jpmc-public`, at f9cbe51) wants Python 3.9 with th
 versions in its `requirements.txt`; ray, which it only registers its
 environments with, is replaced by an empty module.
 
+## Whose order went
+
+On the free sample days of futures that
+[`race-market`](../race-market/README.md#the-orders-of-a-futures-exchange)
+names, and `nq` beside them:
+
+```sh
+python3 orders.py gc-mbo-2026-11-09.parquet gold.orders    # needs numpy and pyarrow
+laicai gym measure --orders gold.orders --every 200
+```
+
 ## Whether agents learn anything
 
 ```sh

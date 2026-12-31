@@ -17,6 +17,7 @@ use laicai_book::{Account, Book, Command, Reply, Transfer, code as account};
 use laicai_core::{AccountId, CellId, Currency, Digest, InstrumentId, TransferId};
 
 use super::day::{Act, BUYERS, Day, Heard, Listing, SELLERS, TAKERS, index, waiting};
+use super::roll;
 use crate::orders::{Kind, Order, Side};
 use crate::venue::{Accepted, Market, Opening, Place, Refusal, Trader, Venue};
 
@@ -352,19 +353,10 @@ impl Game {
         let mut who: Vec<usize> = (0..self.agents.len()).collect();
         for i in (1..who.len()).rev() {
             let below = u64::try_from(i).unwrap_or(0) + 1;
-            let j = usize::try_from(self.roll() % below).unwrap_or(0);
+            let j = usize::try_from(roll(&mut self.dice) % below).unwrap_or(0);
             who.swap(i, j);
         }
         who
-    }
-
-    /// The next number of the game's own dice (splitmix64).
-    fn roll(&mut self) -> u64 {
-        self.dice = self.dice.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.dice;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
     }
 
     /// Sends one order to the market and notes who traded.

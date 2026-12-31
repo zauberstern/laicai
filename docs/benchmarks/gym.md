@@ -158,6 +158,46 @@ every choice worth $0.25 more lost $0.88 a game where a margin of $2 was
 $2.05 ahead. What was tried there is listed in
 [the decision](../decisions/0048-an-agent-starts-as-a-rule.md#what-was-tried-on-the-tuning-days).
 
+### Whose order went
+
+Most venues say how much waits at a price and not whose. When 50 fewer
+wait, `laicai gym build` has to guess which order was cancelled, and the
+guess decides how soon an agent behind it trades. Some venues publish every
+order. There the true queue is known, so a guess can be marked.
+
+`laicai gym measure` does that. It hides whose orders they are, rebuilds the
+queue from sizes as `gym build` would, puts an agent behind every two
+hundredth order (every thousandth for the S&P 500), and looks for a minute
+whether it would have traded. Four days of CME futures:
+
+| agents that trade within a minute | in truth | newest went | | drawn by lot | |
+|---|---:|---:|---:|---:|---:|
+| gold, 9 November 2026 | 1,467 | 820 | 56% | 1,280 | 87% |
+| micro gold, the same day | 3,010 | 2,213 | 74% | 3,085 | 102% |
+| S&P 500, the same day | 4,635 | 3,400 | 73% | 4,446 | 96% |
+| Nasdaq 100, 24 August 2026 | 5,666 | 2,980 | 53% | 5,249 | 93% |
+
+**The newest order** of the right size is what `gym build` has always taken.
+It hardly ever lets an agent trade that would not have (1 to 7% of the trades
+it gives), and it withholds a quarter to a half of the trades there were.
+
+**Drawn by lot** takes an order of the right size at random, and the longer
+one has waited the less likely it is: the chance falls with the square of its
+age plus a tenth of a second. That gets the number of trades about right, and
+some of them go to the wrong agent. Trades wrongly given and wrongly withheld
+together are fewer than with the newest on all four days, by between 5% and
+29%.
+
+So the first is the careful choice for judging an agent and the second the
+even-handed one. The first stays the default, so a day built before is the
+same day now; `--cancels drawn` asks for the second.
+
+The curve was picked from ten on gold and the S&P 500. What would count as
+better was written down before micro gold and the Nasdaq were looked at, and
+held on both. These are single days of futures: how a prediction market
+cancels, which is what the agents above were trained on, is not measured,
+because its source does not say whose orders are whose.
+
 ### What this does not show
 
 - **The recording does not react.** Whoever would have cancelled on seeing
@@ -171,7 +211,8 @@ $2.05 ahead. What was tried there is listed in
   12% meets an order at a better price that the source had not yet
   reported gone.
 
-The measurements are in [`bench/race-gym.jsonl`](../bench/race-gym.jsonl),
+The measurements are in [`bench/gym-places.jsonl`](../bench/gym-places.jsonl),
+[`bench/race-gym.jsonl`](../bench/race-gym.jsonl),
 [`bench/learn-gym.jsonl`](../bench/learn-gym.jsonl) and
 [`bench/teach-gym.jsonl`](../bench/teach-gym.jsonl), and how to repeat them is
 in [`scripts/race-gym`](../../scripts/race-gym/README.md). None of the
