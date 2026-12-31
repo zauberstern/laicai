@@ -33,9 +33,11 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   until one fits still finds it, and leaves a trail in the log
   ([threat model](docs/THREAT_MODEL.md)).
 - Fixed: an agent could work out an amount in a sealed notice from its receipt,
-  by trying amounts against the hash of the log entry beside its own. Every event
-  in the server's log now has a secret salt. Receipts given out before can still be used
-  that way.
+  by trying amounts against the hash of the log entry beside its own. In
+  the same way it could work out what another client's agent had asked or
+  proposed. Every event in the server's log now has a secret salt, and every
+  answer is filed under one. Receipts given out before can still be used that way, and
+  after an update the first answer to a question does not supersede older ones.
 - With `--archive`, handles are not used again after a restart. One that an agent remembers from
   before is refused, and no longer stands for another text.
 - Fixed: a plan with thousands of references to one long answer could use up the

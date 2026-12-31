@@ -1311,13 +1311,12 @@ fn a_sealed_figure_cannot_be_guessed_from_the_hashes_of_the_log() {
     for (key, payload) in entries {
         if let Some(question) = asked.take() {
             assert!(question.is(&key));
-            let sealed = question.tool == Tool::ProposeBooking;
+            answers += usize::from(question.tool == Tool::ProposeBooking);
             let guess = Question {
                 salt: None,
                 ..question
             };
-            assert_eq!(guess.is(&key), !sealed);
-            answers += usize::from(sealed);
+            assert!(!guess.is(&key));
             continue;
         }
         let event: Value = serde_json::from_slice(payload).unwrap();

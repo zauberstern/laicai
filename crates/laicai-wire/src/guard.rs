@@ -40,6 +40,13 @@ pub fn salt(secret: &[u8; 32], cell: CellId, index: u64) -> String {
     Digest(Domain::Pseudonym.derive_key(&parts.concat())).to_hex()[..32].to_owned()
 }
 
+/// Something nobody without the secret can guess, for whatever `cell` asks;
+/// always the same, so that a later answer to a question supersedes it.
+pub(crate) fn client_salt(secret: &[u8; 32], cell: CellId) -> String {
+    // No log grows to an entry at this place.
+    salt(secret, cell, u64::MAX)
+}
+
 /// Refuses bytes that contain any registered sensitive string.
 pub struct Scrubber {
     any: AhoCorasick,

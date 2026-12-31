@@ -341,19 +341,20 @@ impl Gateway {
 
     /// Logs an answer and, just before it, who asked what: the receipt's
     /// key commits to the question, but nobody can read a hash. Returns the
-    /// place of the answer, its key and the hash of what it says. If the
-    /// question has a sealed figure in it, the key cannot be guessed at
-    /// either; nobody gets a receipt for that one.
+    /// place of the answer, its key and the hash of what it says.
+    ///
+    /// An agent sees hashes made with other keys on its receipts. The salt
+    /// keeps it from trying guesses at what another client's agent asked, or
+    /// at a sealed figure that its own plan proposed.
     pub(super) fn enter(
         &mut self,
         tool: Tool,
         args: &str,
         payload: &[u8],
-        sealed: bool,
     ) -> (u64, Digest, Digest) {
         let cell = self.session.grant.cell;
-        let salt = sealed.then(|| guard::salt(&self.pseudonyms, cell, self.log.len()));
-        let key = question_key(cell, tool, args, salt.as_deref());
+        let salt = guard::client_salt(&self.pseudonyms, cell);
+        let key = question_key(cell, tool, args, Some(&salt));
         let said = laicai_seal::log::leaf(&key, payload);
         if self.owed.get(&key).is_some_and(|owed| owed.said != said) {
             self.sign();
@@ -361,6 +362,7 @@ impl Gateway {
         let asked = json!({
             "event": "asked", "agent": self.session.grant.agent,
             "cell": cell.0, "tool": tool.name(), "question": args, "at": self.now,
+            "under": salt,
         });
         self.record(cell, b"asked", asked);
         let place = self.append(key, payload);
@@ -373,8 +375,8 @@ impl Gateway {
 }
 
 /// What an answer is filed under in the log: whose books, which tool, and
-/// the canonical spelling of the arguments. Where these are nobody's to
-/// guess, also the salt of the entry that says what was asked.
+/// the canonical spelling of the arguments. Also the salt that the entry
+/// before it names, if the log is of a version that has one.
 pub(crate) fn question_key(cell: CellId, tool: Tool, args: &str, salt: Option<&str>) -> Digest {
     let cell = cell.0.to_le_bytes();
     let mut parts = vec![&cell[..], tool.name().as_bytes(), args.as_bytes()];

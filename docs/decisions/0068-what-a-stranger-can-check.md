@@ -42,7 +42,7 @@ each other. So each proof says with `kani::cover!` what it means to reach,
 to, and refuses stubs. What a proof assumes, and
 that it asserts something, a person still has to read: some only show that nothing
 panics. That
-holds for the older proofs too. `scripts/prove_gates.py` plants sixteen
+holds for the older proofs too. `scripts/prove_gates.py` plants seventeen
 defects, three of them in a proof itself, and expects an objection to each.
 
 ## What is not proved

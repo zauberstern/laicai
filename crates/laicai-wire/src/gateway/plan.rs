@@ -91,7 +91,7 @@ impl Gateway {
             if [Tool::ReadDocument, Tool::Reconcile].contains(&step.tool) {
                 documents.extend(arguments["document"].as_str().and_then(Handle::parse));
             }
-            let answered = self.answer(step.tool, &arguments, sealed);
+            let answered = self.answer(step.tool, &arguments);
             if let Err(refusal) = &answered
                 && sealed
             {

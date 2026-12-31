@@ -382,7 +382,7 @@ impl Gateway {
 
     /// [`Self::call`], with the receipt still owed.
     pub(crate) fn tell(&mut self, tool: Tool, args: &Value) -> Result<Told, Refusal> {
-        let outcome = self.answer(tool, args, false);
+        let outcome = self.answer(tool, args);
         match &outcome {
             Ok(told) => self.owe(told.key, told.said, told.place),
             Err(refusal) => self.record_refusal(tool, args, &refusal.0),
@@ -420,9 +420,8 @@ impl Gateway {
         self.record(grant.cell, b"refused", event);
     }
 
-    /// Answers one call, and logs that. `sealed` says that a figure in `args`
-    /// is one the agent may not know.
-    fn answer(&mut self, tool: Tool, args: &Value, sealed: bool) -> Result<Told, Refusal> {
+    /// Answers one call, and logs that.
+    fn answer(&mut self, tool: Tool, args: &Value) -> Result<Told, Refusal> {
         if self.now > self.session.grant.not_after {
             return Err(Refusal("this session's capability has expired".into()));
         }
@@ -486,7 +485,7 @@ impl Gateway {
             ));
         }
         names_in(&data, false, &mut self.session.names);
-        let (place, key, said) = self.enter(tool, &question, payload.as_bytes(), sealed);
+        let (place, key, said) = self.enter(tool, &question, payload.as_bytes());
         Ok(Told {
             data,
             text: payload,
