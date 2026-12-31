@@ -1,4 +1,4 @@
-# 0069: Odds are held to what the venue says, never to a guess
+# 0080: Odds are held to what the venue says, never to a guess
 
 Status: accepted (2026-12-31).
 

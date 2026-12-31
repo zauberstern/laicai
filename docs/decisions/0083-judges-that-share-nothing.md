@@ -1,4 +1,4 @@
-# 0072: Judges that share nothing with what they judge
+# 0083: Judges that share nothing with what they judge
 
 Status: accepted (2026-12-31), and built (`scripts/campaign`).
 

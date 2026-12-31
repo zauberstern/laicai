@@ -1,4 +1,4 @@
-# 0071: A figure belongs to the day it was served for
+# 0082: A figure belongs to the day it was served for
 
 Status: accepted (2026-12-31). Builds on
 [0056](0056-a-letter-may-round.md).

@@ -1,4 +1,4 @@
-# 0070: A lender is one more party in the circle
+# 0081: A lender is one more party in the circle
 
 Status: accepted (2026-12-31). Builds on
 [0047](0047-a-clearing-carries-its-proof.md).

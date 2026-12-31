@@ -1,7 +1,7 @@
 # 0007 · A campaign of tests: judges that share nothing with laicai
 
 *Status: built and run, in `scripts/campaign`. Why it exists is
-[decision 0072](../decisions/0072-judges-that-share-nothing.md).*
+[decision 0083](../decisions/0083-judges-that-share-nothing.md).*
 
 laicai's tests are written by whoever wrote the code, in the same language and
 often on the same day. If a rule was misread once it was misread twice, and the test
@@ -49,7 +49,7 @@ python3 scripts/campaign/run.py --only net --seed 1234 --cases 1
 
 **One mistake, on the first evening.** The judge of `drafts` read "on the tenth and the
 twentieth it returned 4 % and 5 %" as people do, and laicai marked it, because it took the two dates
-for a period. A line in [decision 0071](../decisions/0071-a-figure-belongs-to-its-day.md)
+for a period. A line in [decision 0082](../decisions/0082-a-figure-belongs-to-its-day.md)
 says what it does now. No other judge has caught laicai so far.
 
 **On the code of this release:** 926 fresh cases for each of the eight judges, 7,408 in all,
