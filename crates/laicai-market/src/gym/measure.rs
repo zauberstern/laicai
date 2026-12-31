@@ -68,9 +68,14 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Event>, RowsError> {
             4 => Did::Cut,
             _ => return Err(RowsError::Row(n)),
         };
-        // A price may not be left out where it is needed, and time does
-        // not run back.
-        if at < last || matches!(did, Did::Came(_)) && (price == 0 || quantity == 0) {
+        // Nothing may be left out where it is needed, and time does not run
+        // back.
+        let none = match did {
+            Did::Came(_) => price == 0 || quantity == 0,
+            Did::Traded => quantity == 0,
+            Did::Went | Did::Cut => false,
+        };
+        if at < last || none {
             return Err(RowsError::Row(n));
         }
         last = at;
@@ -200,7 +205,7 @@ pub fn measure(events: &[Event], every: u32, within: u32, guesses: &[Guess]) -> 
             came += 1;
             if came == every {
                 came = 0;
-                play.enters(to, row, event.at + u64::from(within));
+                play.enters(to, row, event.at.saturating_add(within.into()));
             }
         } else if let Some(from) = from {
             play.tell(from);
@@ -241,14 +246,27 @@ impl Play {
     /// it would have traded first, and so would one that a guess has less
     /// than that before.
     fn trades(&mut self, place: Place, came: usize, quantity: u32) {
+        let (side, price) = place;
+        // Of each guess, how many acts there were when the order came that
+        // trades the last of it. Who came by then has less before it.
+        let last = |guess: &Rebuilt| {
+            let mut left = quantity;
+            let mut queue = guess.side(side).get(&price).into_iter().flatten();
+            let last = queue.find(|o| {
+                let over = o.quantity >= left;
+                left = left.saturating_sub(o.quantity);
+                over
+            });
+            last.map_or(usize::MAX, |o| o.came)
+        };
+        let last: Vec<usize> = self.guesses.iter().map(last).collect();
         for agent in self.agents.get_mut(&place).into_iter().flatten() {
             agent.traded |= came > agent.came;
-            let guesses = self.guesses.iter().zip(&agent.acts);
-            for (traded, (guess, acts)) in agent.guessed.iter_mut().zip(guesses) {
-                *traded |= guessed(guess, place, *acts) < u64::from(quantity);
+            let guessed = agent.guessed.iter_mut().zip(&agent.acts);
+            for ((traded, acts), last) in guessed.zip(&last) {
+                *traded |= acts <= last;
             }
         }
-        let (side, price) = place;
         self.says(Says::Traded(side.opposite()), price, quantity);
     }
 

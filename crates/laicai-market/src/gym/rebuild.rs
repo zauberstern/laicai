@@ -67,9 +67,9 @@ pub enum Guess {
     /// hardly ever trades here where it would not have, and often waits
     /// where it would have traded.
     Newest,
-    /// One of exactly that size, or else of the larger ones, by lot with
-    /// this seed: the longer an order has waited, the less likely it is the
-    /// one. About as many of an agent's orders trade as would have.
+    /// One of exactly that size, by lot with this seed: the longer an order
+    /// has waited, the less likely it is the one. If there is none, the
+    /// newest ones. About as many of an agent's orders trade as would have.
     Drawn(u64),
 }
 
@@ -423,13 +423,14 @@ impl Rebuilt {
                 0
             }
         };
-        let all: u64 = queue.iter().map(lots).sum();
+        let all: u128 = queue.iter().map(|o| u128::from(lots(o))).sum();
         if all == 0 {
             return newest;
         }
-        let mut drawn = roll(dice) % all;
+        let [high, low] = [roll(dice), roll(dice)].map(u128::from);
+        let mut drawn = (high << 64 | low) % all;
         let found = queue.iter().position(|order| {
-            let lots = lots(order);
+            let lots = u128::from(lots(order));
             let here = drawn < lots;
             drawn = drawn.saturating_sub(lots);
             here

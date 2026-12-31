@@ -324,7 +324,7 @@ impl Game {
         kind: Kind,
     ) -> Result<Result<Accepted, Refusal>, GameError> {
         let trader = self.agents[who].trader;
-        let mut left = quantity;
+        let (mut left, mut crossed) = (quantity, false);
         while let Some(pushed) = &self.pushed {
             let best = self.venue.orders().best(side.opposite());
             if !best.is_some_and(|o| match side {
@@ -333,6 +333,7 @@ impl Game {
             }) {
                 break;
             }
+            crossed = true;
             let (to, part) = pushed.next(side, left);
             self.shift(to)?;
             let done = match self.send(trader, side, price, part, Kind::ImmediateOrCancel) {
@@ -352,11 +353,15 @@ impl Game {
         }
         // What is left waits where the next of it would have brought the
         // price, and then the price goes back to where the trades have it.
+        // One that only waits moves nothing: another of the agent's quotes
+        // may have been made for the price as it is.
         let done = self.send(trader, side, price, left, kind);
         if let Ok(done) = &done {
             self.waits_on(who, side, done, None);
         }
-        self.follow()?;
+        if crossed {
+            self.follow()?;
+        }
         Ok(done)
     }
 

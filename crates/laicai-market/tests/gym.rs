@@ -730,6 +730,34 @@ fn a_guess_is_held_against_the_queue_there_was() {
 }
 
 #[test]
+fn an_agent_at_the_end_of_time_is_looked_at_too() {
+    let event = Event {
+        at: u64::MAX,
+        order: 1,
+        price: 500,
+        quantity: 10,
+        did: Did::Came(Side::Buy),
+    };
+    let found = measure(&[event], 1, 60_000, &[Guess::Newest]);
+    assert_eq!((found.agents, found.behind), (1, 10));
+}
+
+#[test]
+fn one_of_a_crowd_that_came_at_once_can_be_drawn() {
+    let row = |quantity| Row {
+        at: 1000,
+        says: Says::Waits(Some(Side::Buy)),
+        price: 500,
+        quantity,
+    };
+    // Every row brings one more order of 10, and the last says one went.
+    let crowd = (1..=50_000).chain([49_999]).map(|n| row(10 * n));
+    let day = guessed_day(crowd.collect(), Guess::Drawn(1));
+    let tape = day.tape(0, u32::MAX).unwrap();
+    assert_eq!(tape.orders.waiting(Side::Buy).count(), 49_999);
+}
+
+#[test]
 fn a_file_of_orders_that_makes_no_sense_is_refused() {
     let file = |rows: &[[u32; 6]]| {
         let mut bytes = b"laicai gym order".to_vec();
@@ -750,6 +778,7 @@ fn a_file_of_orders_that_makes_no_sense_is_refused() {
         [7, 1, 3, 500, 10, 5],
         [7, 1, 3, 0, 10, 1],
         [7, 1, 3, 500, 0, 0],
+        [7, 1, 3, 0, 0, 3],
     ] {
         let read = measure::read(&file(&[good, wrong]));
         assert_eq!(read, Err(RowsError::Row(1)));
