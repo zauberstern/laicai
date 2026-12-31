@@ -204,7 +204,7 @@ would have earned. The source's own clocks disagree a little, too: about
 an eighth of what was traded meets, in a game, an order at a better price
 that the source had not yet reported gone, and 7% finds nobody at all.
 The days are fifteen-minute bitcoin markets of one
-venue in two months of 2026.
+venue in two months of 2026. (On the later days in five-minute markets, 3% and 13%.)
 
 The data is not in this repository. The changes to the book are
 `gregyoung14/openmarket-btc-polymarket` (Apache 2.0) and the trades

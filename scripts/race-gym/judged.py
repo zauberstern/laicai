@@ -26,7 +26,7 @@ for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
 
 import numpy as np
 
-from later import AFTER, JUDGED, SETTLING
+from later import AFTER, GATE, JUDGED, SETTLING
 
 DRAWS = 10_000
 
@@ -118,6 +118,8 @@ def rested(rest_, more_, judged_):
         print(part)
         rows = [{"day": day, "scores": found[day]} for day in days]
         compare(alive(rows, ("nothing", "twap", "long", "two", "four")), (("two", "long"), ("two", "twap"), ("twap", "nothing"), ("four", "nothing")), dice)
+    print("the 12 gate days")
+    compare(alive([{"day": day, "scores": found[day]} for day in GATE], ("nothing", "twap", "two")), (("twap", "nothing"), ("two", "nothing")), dice)
 
 
 def more(days, rounds, out, named=None, which=SETTLING):

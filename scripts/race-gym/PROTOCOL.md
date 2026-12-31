@@ -596,8 +596,13 @@ memory or time and gone on with from its last fifth step. (`docs/bench/ways-desk
   (+2.22 over TWAP, 0.62 to 3.76) and more after four. But that a second round beats a first one of as many games was
   seen on the tuning days and is not shown on these. The gain may be the rounds or may be the games.
 - **Way 3 meets two of its three conditions.** The third asked the gate to tell TWAP from doing nothing, as a rule known to waste
-  money. On the gate days with a book TWAP is $0.58 better (-1.31 to 2.41): there is next to nothing to be told, and the gate was right
+  money. On the gate days with a book TWAP is $0.58 better (-1.30 to 2.44): there is next to nothing to be told, and the gate was right
   not to be sure. But a condition is a condition, and what it was to show has not been shown in the game itself.
 - **TWAP is a poor yardstick on these days.** In the twenty test days of March and April it was $11.67 a game better than waiting for the
   forced close; in these five-minute markets it is no better. So whoever says that the agents beat the schedule has to say
-  that doing nothing does as well as the schedule there, and that they beat that too. (`docs/bench/ways-rest-days.jsonl`, `judged.py rested`.)
+  that doing nothing does as well as the schedule there, and that they beat that too. (`docs/bench/ways-rest-days.jsonl`, `judged.py rested`;
+  `gate.py known` wrote `ways-gate-known.json`.)
+- **"Nobody here has played" was too much.** `scripts/lag/GYM.md` trained, tuned and tested other agents, for another task, on days among
+  the 22. No agent for the execution task had played them.
+- **The recording changes in the middle of December.** Up to the 13th, 17 to 29% of what is traded a day finds nobody in the
+  rebuilt book; from the 15th about 1% (`ways-days.jsonl`). On 15 to 20 December the agents are ahead all the same.

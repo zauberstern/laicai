@@ -13,6 +13,7 @@ against what the client then has.
 """
 
 import concurrent.futures
+import itertools
 import json
 import multiprocessing
 import pathlib
@@ -246,6 +247,13 @@ def score(nets, out):
             print(json.dumps(row), file=file, flush=True)
 
 
+def dealt(a, b):
+    """How often the networks, dealt anew to the two sides in every way there is, differ as much."""
+    both = np.concatenate([a, b])
+    gaps = np.array([2 * both[list(own)].sum() - both.sum() for own in itertools.combinations(range(len(both)), len(a))])
+    return (np.abs(gaps) >= abs(a.sum() - b.sum()) - 1e-9).mean()
+
+
 def table(out):
     rows, dice = [json.loads(line) for line in open(out)], np.random.default_rng(0)
     most = np.array([row["most"] for row in rows])
@@ -260,7 +268,7 @@ def table(out):
     for other in ("late refused", "late guard", "fined refused", "fined guard", "largest guard"):
         a, b = done["guarded guard"], done[other]
         draws = [a[dice.integers(len(a), size=len(a))][:, which].mean() - b[dice.integers(len(b), size=len(b))][:, which].mean() for which in dice.integers(len(rows), size=(DRAWS // 5, len(rows)))]
-        print(f"  guarded less {other}: {a.mean() - b.mean():+.3f}, 95% {np.quantile(draws, 0.025):+.3f} to {np.quantile(draws, 0.975):+.3f}")
+        print(f"  guarded less {other}: {a.mean() - b.mean():+.3f}, 95% {np.quantile(draws, 0.025):+.3f} to {np.quantile(draws, 0.975):+.3f}{f', p {dealt(a.mean(1), b.mean(1)):.3f}' if len(b) > 1 else ''}")
 
 
 if __name__ == "__main__":

@@ -129,7 +129,8 @@ looked at. Ten seeds, dollars a game:
 | from the schedule, every seed's agent | -20.51 | -0.78 (-2.20 to 0.63), p 0.29 |
 | from the schedule, what the gate let through | **-19.84** | **-0.11** (-0.67 to 0.26), p 0.73 |
 
-**It does not beat the schedule,** not after one round of asking; [after four it does](#ten-ideas-from-the-literature), on later days. The row to read is every seed's agent:
+**It does not beat the schedule,** not on these days; [on thirty later ones](#ten-ideas-from-the-literature)
+the same agents are a dollar a game ahead, and agents asked four rounds over three. The row to read is every seed's agent:
 $0.78 a game behind TWAP, with an interval that holds zero. The last row
 is a tie largely by construction: nine of the ten agents were ahead of
 TWAP on the tuning days, by $0.77 over all ten, but only two passed the
@@ -162,7 +163,8 @@ $2.05 ahead. What was tried there is listed in
 
 Ten ideas, each with a mark it had to pass, written down
 [before any score](../../scripts/race-gym/PROTOCOL.md) with every setting that was
-tried. Fresh days for the trading agents come from another record, 42 days from 17 October to 28
+tried. The mark of 4 was passed as it was first written, on the tuning days, and made harder after that, once later days had raised a doubt; the
+table goes by the harder one. Fresh days for the trading agents come from another record, 42 days from 17 October to 28
 December 2026, of the same venue's markets of five minutes. Two pass, 2 and 10. Two more did
 half of what was asked, 3 and 4. Six missed.
 
@@ -180,8 +182,8 @@ half of what was asked, 3 and 4. Six missed.
 | **10. The office's rules as a guard** while learning | invests more for clients it never saw than an agent that meets the rules later | 99.0% of 400 unseen clients finished, where those that meet the rules later finish 89.3% behind the same guard (p 0.048, with five networks a side), and none when they are only refused | **passed** |
 
 **The small model of idea 2 stopped making a figure up.** Asked for a client's wealth, it used to say "1234.56" without
-looking. After four hours of tries on made-up books, on four processor cores beside other work, it looks the figure up and says that: 12 of 12, where it was
-0. It is still wrong about cash, for which it looks among the movements, and mostly wrong about trades. One model, trained once.
+looking. After three and a half hours of tries on made-up books, on four processor cores beside other work, it looks the figure up and says that: 12 of 12, where it was
+0. It is still wrong about cash, for which it looks among the movements, and to every question about a trade it now says yes. One model, trained once.
 
 **The agents of idea 4 beat the schedule on thirty days, though not in the newest week.**
 Round after round, each agent's own play is where the next one starts asking what other choices were worth.
@@ -189,7 +191,7 @@ After the fourth round, dollars a game for 1,000 shares, five agents:
 
 | | TWAP | round four | the difference | ahead on |
 |---|---:|---:|---|---:|
-| 22 days that nobody had played | -16.43 | -12.23 | **+4.20** (2.70 to 5.64) | 22 of 22 |
+| 22 days on which no agent had done this task | -16.43 | -12.23 | **+4.20** (2.70 to 5.64) | 22 of 22 |
 | 8 days, 21 to 28 December | -13.79 | -13.71 | +0.09 (-1.51 to 1.76) | 5 of 8 |
 | **all 30** | **-15.73** | **-12.63** | **+3.10** (1.70 to 4.57) | 27 of 30 |
 
@@ -209,12 +211,17 @@ there every agent does the same.
 The agents trade more at once than the schedule does, which a recording makes too cheap. Where
 a thousand shares move the price by one, two or four cents and it stays there, round four is
 ahead by $8.50, $9.76 and $12.13 on the tuning days, more than the $6.91 of the bare recording. That is partly such
-a market's doing: each part of an order makes the later ones dearer, and TWAP waits the longest. The agents of the sections above, which start in March and were asked once, are still those that tie with the schedule.
+a market's doing: each part of an order makes the later ones dearer, and TWAP waits the longest. Five of the ten agents of the
+section above, asked for one round, are $0.96 ahead of TWAP on the thirty days (0.30 to 1.68), where they tied with it in spring. So part of the lead is these days'.
+
+These days are also recorded otherwise. Up to 13 December 17 to 29% of what was traded a day finds nobody in the rebuilt book, 9% on the 14th, and about 1% from the 15th on.
+Nineteen of the 22 days are of the first sort and all of the newest week of the second. That is not the whole reason either: from 15 to 20 December the agents
+were still ahead on every day.
 
 **Everything above was played again** with the engine of this change (commit `c1667c6`), on the same twenty days and 10 April, cut anew from the source:
 the simple rules and all thirty published networks, 773 scores, each the same to the last of its four decimals (`docs/bench/gym-again-*.jsonl`). And on
 one machine (four cores, not the one of the race above) this release and the one before took turns, ten rounds: it takes 0.997 times as many steps a second as before
-(0.959 to 1.037) and trains at 0.997 times the speed (0.969 to 1.031), so copies cost nobody anything who does not make them. JaxMARL-HFT was not raced
+(0.959 to 1.037) and trains at 0.997 times the speed (0.969 to 1.031), so no cost of the copies can be seen for those who do not make them. JaxMARL-HFT was not raced
 again, and its figures are those of the day they were measured.
 
 The data is in `docs/bench`: `ways-*` for the ten ideas, `gym-campaign.jsonl` and `gym-speed.jsonl`. [The testing
@@ -226,12 +233,12 @@ campaign](../../scripts/race-gym/CAMPAIGN.md) sent 14,400 random requests to the
   an agent's order does not. An agent that did well here has done well
   against a recording.
 - **One kind of market.** Bitcoin markets of one venue, of fifteen minutes in
-  two months and of five in three more. Most markets of a day were left out because the source had
-  holes in them of a minute or more, 15 to 40 of 45 to 100 a day remain.
+  two months and of five in three more. Of the first, most markets of a day were left out because the source had
+  holes in them of a minute or more, 15 to 40 of 45 to 100 a day remain. Of the second, one in three was taken.
 - **The orders are rebuilt.** The source says what size waits at a price,
-  not whose. 7% of what was traded finds nobody in the rebuilt book, and
+  not whose. In spring 7% of what was traded finds nobody in the rebuilt book, and
   12% meets an order at a better price that the source had not yet
-  reported gone.
+  reported gone; on the later days it is 13% and 3%, and changes in the middle of December.
 
 The measurements are in [`bench/race-gym.jsonl`](../bench/race-gym.jsonl),
 [`bench/learn-gym.jsonl`](../bench/learn-gym.jsonl) and
