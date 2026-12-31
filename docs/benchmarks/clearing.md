@@ -28,7 +28,7 @@ for everybody. The rivals run with the pivot rules and methods that were
 fastest on three other days, asked both for the most cancelled and for
 the least left. Ten rounds a graph, taking turns, from arrays in memory to
 the flow on every debt, one thread, four shared cores of an Intel Xeon at
-2.3 GHz. All programs found the same total on all sixty graphs, and all of
+2.1 GHz. All programs found the same total on all sixty graphs, and all of
 laicai's answers passed the checker.
 
 A graph's figure is the median of *whichever rival was fastest on that
@@ -38,17 +38,19 @@ comparisons, over days.
 | | an hour | six hours | a day |
 |---|---:|---:|---:|
 | Debts, in the middle | 9,152 | 48,898 | 180,225 |
-| laicai | 1.14 ms | 8.97 ms | 57.2 ms |
-| LEMON, network simplex, best rule | 2.75 ms | 33.6 ms | 669 ms |
-| LEMON, cost scaling | 8.98 ms | 74.0 ms | 491 ms |
-| OR-tools | 9.91 ms | 97.7 ms | 701 ms |
-| **Fastest rival over laicai** | **2.09** | **3.78** | **8.51** |
-| 98.33% interval | 1.88 to 2.33 | 3.47 to 4.12 | 7.68 to 9.30 |
+| laicai | 1.40 ms | 10.8 ms | 70.9 ms |
+| LEMON, network simplex, best rule | 3.34 ms | 42.1 ms | 874 ms |
+| LEMON, cost scaling | 11.4 ms | 100 ms | 666 ms |
+| OR-tools | 11.9 ms | 128 ms | 895 ms |
+| **Fastest rival over laicai** | **2.19** | **4.09** | **8.97** |
+| 98.33% interval | 1.84 to 2.36 | 3.43 to 4.22 | 8.45 to 9.84 |
 | Graphs laicai lost | 0 of 20 | 0 of 20 | 0 of 20 |
-| Checking the proof | 0.07 ms | 0.64 ms | 3.08 ms |
+| Checking the proof | 0.10 ms | 0.83 ms | 4.16 ms |
 
-Raced a second time, on the code of 0.2.0, and these are its figures. The first
-run had 2.16, 3.77 and 8.53.
+These are the figures of a third race, on 31 December 2026 with commit b29b59b, on
+a slower machine. The first had 2.16, 3.77 and 8.53, and the second, on the code of
+0.2.0, 2.09, 3.78 and 8.51. Every run is in
+[`bench/race-netting.jsonl`](../bench/race-netting.jsonl).
 
 **Where laicai loses.** Much of that lead is a step the others leave to
 their caller: debts on no loop cannot be cancelled, and laicai drops them
@@ -57,9 +59,9 @@ them and not counted, and the network simplex is faster on small graphs:
 
 | Given only what is on loops | an hour | six hours | a day |
 |---|---:|---:|---:|
-| Fastest rival over laicai | **0.58** | **0.76** | 1.72 |
-| 98.33% interval | 0.51 to 0.65 | 0.71 to 0.91 | 1.36 to 2.00 |
-| Graphs laicai lost | 20 of 20 | 18 of 20 | 0 of 20 |
+| Fastest rival over laicai | **0.59** | **0.76** | 1.72 |
+| 98.33% interval | 0.52 to 0.64 | 0.72 to 0.94 | 1.39 to 1.98 |
+| Graphs laicai lost | 20 of 20 | 17 of 20 | 0 of 20 |
 
 At those sizes it is a difference of a third of a millisecond, or one and
 a half. Somebody who writes C++ and cuts the graph down themselves should
@@ -297,7 +299,8 @@ with which one. No program wrote to a disk.
 The rules were committed before the race. laicai alone had been timed on these
 days before, for the table above. After the race a review found that our driver
 asked unjam more often than it had to. It was mended, and laicai, unjam and
-tidelock ran all of it again; these are the second figures.
+tidelock ran all of it again. The figures here are from a third race of all four, on 31
+December 2026 with commit b29b59b, on a machine at 2.1 GHz. They moved little.
 
 **One question.** A whole day's payments wait, everybody has half of the
 least, and what can settle together does. Milliseconds, the middle day, with
@@ -305,18 +308,18 @@ the lowest and highest:
 
 | | 10 parties | 100 | 400 |
 |---|---:|---:|---:|
-| laicai | 0.010 (0.001 to 0.041) | 0.289 (0.116 to 1.323) | 1.021 (0.386 to 7.838) |
-| unjam | 0.021 (0.003 to 0.039) | 0.441 (0.135 to 2.008) | 1.440 (0.653 to 6.751) |
-| of which its search | 0.010 | 0.252 | 0.877 |
-| tidelock | 0.482 (0.012 to 1.265) | 14.0 (4.0 to 72.2) | 42.8 (13.9 to 176.7) |
-| of which its search | 0.058 | 1.029 | 4.973 |
-| gridlock | 8.144 on 12 days | gave up | gave up |
-| laicai with its proof | 0.022 (0.002 to 0.075) | 0.911 (0.278 to 4.416) | 2.560 (0.961 to 18.824) |
+| laicai | 0.009 (0.001 to 0.026) | 0.225 (0.096 to 0.726) | 0.754 (0.400 to 4.774) |
+| unjam | 0.015 (0.002 to 0.053) | 0.379 (0.131 to 1.626) | 1.182 (0.496 to 5.703) |
+| of which its search | 0.007 | 0.250 | 0.767 |
+| tidelock | 0.331 (0.010 to 1.497) | 11.2 (3.1 to 60.8) | 38.1 (11.5 to 161.7) |
+| of which its search | 0.047 | 0.863 | 4.667 |
+| gridlock | 6.073 on 12 days | gave up | gave up |
+| laicai with its proof | 0.021 (0.001 to 0.078) | 0.745 (0.227 to 2.716) | 1.974 (0.876 to 10.005) |
 
-laicai was faster than unjam on 49 of the 60. That is with what unjam does
+laicai was faster than unjam on 54 of the 60. That is with what unjam does
 before it searches, which is to build its own copy of the payments. Its search
 alone took less time than laicai's whole answer on 44 of the 60. laicai's proof
-is work the others do not do, and with it laicai is behind unjam on 52. tidelock
+is work the others do not do, and with it laicai is behind unjam on 55. tidelock
 takes payments in one by one and cannot be asked this question alone, so its
 search is the fairer row to look at.
 
@@ -326,12 +329,12 @@ proof of every release. Payments a second, the middle day:
 
 | Money | Parties | laicai | unjam | tidelock | gridlock | laicai beside whichever other was fastest that day |
 |---|---:|---:|---:|---:|---:|---|
-| The least | 10 | 310,627 | 749,006 | 618,286 | 202,315 | 0.43 times as fast (0.05 to 0.71), ahead on 0 of 20 |
-| The least | 100 | 118,644 | 52,141 | 57,390 | through no day | 1.50 times as fast (0.67 to 2.48), ahead on 19 of 20 |
-| The least | 400 | 27,595 | 7,636 | 10,566 on 18 days | through no day | 2.80 times as fast (1.20 to 5.15), ahead on 20 of 20 |
-| Half the difference on top | 10 | 491,970 | 1,896,904 | 904,243 | 456,427 | 0.25 times as fast (0.05 to 0.55), ahead on 0 of 20 |
-| Half the difference on top | 100 | 427,681 | 230,757 | 209,427 | 14,612 on 8 days | 1.49 times as fast (0.97 to 2.21), ahead on 19 of 20 |
-| Half the difference on top | 400 | 365,569 | 34,615 | 83,942 | through no day | 4.00 times as fast (2.25 to 6.21), ahead on 20 of 20 |
+| The least | 10 | 353,186 | 732,011 | 719,635 | 213,470 | 0.40 times as fast (0.20 to 0.66), ahead on 0 of 20 |
+| The least | 100 | 123,764 | 55,021 | 57,880 | through no day | 1.73 times as fast (0.68 to 2.42), ahead on 19 of 20 |
+| The least | 400 | 29,006 | 8,116 | 11,120 on 19 days | through no day | 2.86 times as fast (1.31 to 4.95), ahead on 20 of 20 |
+| Half the difference on top | 10 | 530,838 | 1,919,310 | 1,056,585 | 553,462 | 0.27 times as fast (0.05 to 0.46), ahead on 0 of 20 |
+| Half the difference on top | 100 | 466,266 | 265,649 | 250,806 | 15,666 on 8 days | 1.58 times as fast (1.06 to 2.20), ahead on 20 of 20 |
+| Half the difference on top | 400 | 352,763 | 37,968 | 87,169 | through no day | 4.03 times as fast (2.46 to 6.53), ahead on 20 of 20 |
 
 In a house of ten laicai lost every day to both unjam and tidelock, and with
 half the difference on top about half of the days to gridlock too. There is
@@ -340,8 +343,8 @@ balance. From a hundred parties on, the search is what costs, and laicai does
 it only among the payments that can have been set free.
 
 The slowest single payment of a day is not where laicai leads either. With the
-least money unjam's was shorter on 20, 19 and 13 of the twenty days with 10, 100
-and 400 parties, and with half the difference on top on 20, 18 and 4.
+least money unjam's was shorter on 20, 19 and 12 of the twenty days with 10, 100
+and 400 parties, and with half the difference on top on 19, 17 and 4.
 
 unjam answers one question and keeps nothing for the next, so it was not made
 to be asked again and again; a small keeper of ours holds the balances and the
@@ -350,9 +353,9 @@ after every payment, because less often is another question with another answer.
 gridlock looks for the settlement worth the most by trying, and stops after a
 million steps.
 
-A program had 30 seconds for a day. tidelock ran out of them twice, with 400
+A program had 30 seconds for a day. tidelock ran out of them once, with 400
 parties. Each day is the median of three runs, or one if it took more than five
-seconds. The machine is the shared one of the table above. Nothing here says
+seconds. The machine is shared. Nothing here says
 how fast any of them is when it has to survive a loss of power. laicai and
 tidelock can write a journal to the disk; it was left out for both. The rules
 and drivers are in [`scripts/race-paying`](../../scripts/race-paying/README.md),

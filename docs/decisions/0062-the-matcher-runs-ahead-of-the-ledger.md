@@ -56,7 +56,8 @@ Nanoseconds an order, the fastest of three or four runs each:
 | payments with random ids | 257 | 254 | |
 
 [Raced again](../benchmarks/market.md#futures-raced-again), laicai has 0.90 of
-the speed of `exchange-core`'s fastest set-up on futures, where it had 0.56.
+the speed of `exchange-core`'s fastest set-up on futures, where it had 0.56. A third race, on
+a slower machine, gave 0.72; there the old code took 1.58 times as long as the new.
 
 ## What was tried and is not here
 

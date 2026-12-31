@@ -56,7 +56,7 @@ page changes, with your name in the changelog.
 
 | The race | The score today | Where to dig |
 |---|---|---|
-| **Busy markets.** Match and settle a day where a few instruments get nearly all the trades (Kalshi, Hyperliquid's perpetuals). | `exchange-core`, with its new experimental engine, is 1.6 times as fast. | [`scripts/race-market`](scripts/race-market), and [why this one is hard](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced) |
+| **Busy markets.** Match and settle a day where a few instruments get nearly all the trades (futures, Kalshi, Hyperliquid's perpetuals). | `exchange-core`, with its new experimental engine, is 1.4 times as fast. | [`scripts/race-market`](scripts/race-market), and [why this one is hard](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced) |
 | **The public matching benchmark.** Five made-up scenarios, one instrument, nothing settled. | lcv3 is 1.4 times as fast. We came last of four, with every answer right. | [`scripts/race-market`](scripts/race-market#the-public-benchmark), and [what we tried](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last) |
 | **Small groups.** Settle payments that wait for each other among only ten accounts. | The fastest rival, mostly unjam, is about 2.3 times as fast. We lost on all twenty days. | [`scripts/race-paying`](scripts/race-paying), and [the full results](docs/benchmarks/clearing.md#the-payment-day-raced) |
 | **Back from a crash.** Look up a few thousand balances right after a restart. | SQLite takes 8 milliseconds. We take 280. | [`scripts/race`](scripts/race), and [the full results](docs/benchmarks/ledger.md) |
