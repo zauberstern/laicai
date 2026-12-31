@@ -109,27 +109,39 @@ fn a_certain_order_is_set_aside() {
     kani::assume(countable(&other, sum(waiting_other, left.0, 0, 0)));
     let [cash, units]: [u128; 2] = kani::any();
     let wanted = if kani::any() { cash } else { units };
-    let certain = left.count(cash, units) && free.spend(wanted);
+    let counted = left.count(cash, units);
+    let certain = counted && free.spend(wanted);
     if certain {
         assert!(covered(&own, wanted) && covered(&own, free.0 + wanted));
+    }
+    // Also if it is not certain, for then the books may still take it.
+    if counted {
         assert!(countable(&any, sum(waiting, left.0, wanted, wanted)));
     }
     // An order that is not certain leaves the facts as they were.
     assert!(countable(&other, sum(waiting_other, left.0, 0, 0)));
     assert!(covered(&own, free.0));
     kani::cover!(certain && wanted > 0, "some order is certain");
+    kani::cover!(
+        counted && !certain && wanted > 0,
+        "some order is the books' to judge"
+    );
 }
 
 /// The books were asked, and take the order or refuse it.
 #[kani::proof]
 fn asking_the_books_starts_the_count_again() {
     let (mut own, mut escrow) = (any_account(1), any_account(2));
-    let wanted: u128 = kani::any();
+    let [wanted, left]: [u128; 2] = kani::any();
+    let more = sum(escrow.credits_pending, left, wanted, wanted);
+    kani::assume(countable(&own, more) && countable(&escrow, more));
     let free = Free(room_between(&own, &escrow)).after(wanted);
     assert!(covered(&own, free.0));
     let before = own.clone();
     if moves(&mut own, &mut escrow, wanted, true) {
         assert!(covered(&own, free.0));
+        let more = sum(escrow.credits_pending, left, 0, 0);
+        assert!(countable(&own, more) && countable(&escrow, more));
     } else {
         assert!(covered(&before, free.0));
     }

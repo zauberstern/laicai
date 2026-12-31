@@ -11,7 +11,7 @@ use super::say::{arg_u64, describe, parse_date};
 use super::{Gateway, MAX_OPEN, Refusal, unreadable};
 
 /// The most memos and documents one proposal may cite as its sources.
-const MAX_SOURCES: usize = 16;
+pub(super) const MAX_SOURCES: usize = 16;
 
 impl Gateway {
     pub(super) fn propose(&mut self, args: &Value) -> Result<Value, Refusal> {

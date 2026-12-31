@@ -1228,6 +1228,43 @@ fn a_plan_that_refers_to_everything_before_it_stays_small() {
 }
 
 #[test]
+fn a_plan_carries_no_more_than_an_agent_could_write_out() {
+    let mut g = gateway(&Tool::ALL);
+    let ask = |times: usize| {
+        plan(
+            &json!([
+                { "name": "t", "tool": "transactions", "arguments": { "limit": 200 } },
+                { "name": "n", "tool": "nav", "arguments": { "x": vec![json!({ "$from": "t" }); times] } },
+            ]),
+            &[],
+        )
+    };
+    let one = answer(&mut g, "transactions", &json!({ "limit": 200 }));
+    let most = (1 << 20) / one.to_string().len();
+    assert_eq!(answer(&mut g, "run_plan", &ask(most / 2))["ran"], 2);
+    let refused = g.call(Tool::RunPlan, &ask(most * 2)).unwrap_err();
+    assert_eq!(
+        refused.0,
+        "step `n`: the plan carries too much between its steps"
+    );
+}
+
+#[test]
+fn a_plan_says_when_its_document_is_one_source_too_many() {
+    let mut g = gateway(&Tool::ALL);
+    let rows = answer(&mut g, "transactions", &json!({ "limit": 200 }));
+    let of = |list: &str, field: &str| rows[list][0][field].clone();
+    let (memo, document) = (of("transactions", "memo"), of("documents", "document"));
+    let steps = json!([
+        { "name": "read", "tool": "read_document", "arguments": { "document": document } },
+        { "name": "booking", "tool": "propose_booking", "arguments": {
+            "id": 1, "sources": vec![memo; 16], "reading": { "$from": "read", "at": "/reading" } } },
+    ]);
+    let refused = g.call(Tool::RunPlan, &plan(&steps, &[])).unwrap_err();
+    assert!(refused.0.contains("at most 16 sources"), "{refused:?}");
+}
+
+#[test]
 fn a_reviewer_is_not_buried_in_names() {
     let mut g = gateway(&Tool::ALL);
     let notice = notice_handle(&mut g);

@@ -9,7 +9,9 @@
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
-use cedar_policy::{Authorizer, Decision, EntityUid, PolicySet, RequestEnv, Schema};
+use cedar_policy::{
+    Authorizer, Decision, EntityUid, Policy as CedarPolicy, PolicySet, RequestEnv, Schema,
+};
 use cedar_policy_symcc::solver::LocalSolver;
 use cedar_policy_symcc::{
     CedarSymCompiler, CompiledPolicy, CompiledPolicySet, CompiledSchema, Env,
@@ -19,12 +21,17 @@ use super::{Action, DEFAULT, FLOOR, Policy, PolicyError, schema};
 
 const PROMISES: &str = include_str!("../../policies/promises.cedar");
 
-/// Requests that the gateway cannot make are of no interest to anybody: a
-/// server that was heard is untrusted text.
+/// Requests to post that the gateway cannot make are of no interest to
+/// anybody. A server that was heard is untrusted text, and somebody proposed
+/// what is to be posted, an agent or a person.
 const POSSIBLE: &str = r#"
-@id("a server's words are untrusted text")
+@id("no such request")
 forbid (principal, action == Laicai::Action::"post_booking", resource)
-when { !context.steered_by_untrusted && !context.servers.isEmpty() };
+unless {
+  (context.steered_by_untrusted || context.servers.isEmpty()) &&
+  ((context has agent_proposer && !(context has human_proposer)) ||
+   (context has human_proposer && !(context has agent_proposer)))
+};
 "#;
 
 /// Whether a kind of actor may do something for a client of their own.
@@ -132,6 +139,11 @@ impl Prover {
         let policies: Vec<_> = self.set.policies().cloned().collect();
         for policy in policies {
             for env in &envs {
+                let policy = if env.action().id().unescaped() == Action::PostBooking.name() {
+                    if_possible(&policy)?
+                } else {
+                    policy.clone()
+                };
                 let one = CompiledPolicy::compile(&policy, env, &compiled).map_err(failed)?;
                 let found = self.solver.check_never_errors_with_counterexample_opt(&one);
                 if let Some(found) = found.await.map_err(failed)? {
@@ -238,6 +250,21 @@ fn promises_by_name() -> Result<Vec<(String, PolicySet)>, PolicyError> {
         Ok((wanted, set))
     };
     names.into_iter().map(promise).collect()
+}
+
+/// `policy` for requests that can be made, and silent about the others.
+fn if_possible(policy: &CedarPolicy) -> Result<CedarPolicy, PolicyError> {
+    let json = |policy: &CedarPolicy| policy.to_json().map_err(|e| PolicyError(e.to_string()));
+    let possible = read(POSSIBLE)?;
+    let mut limit = json(possible.policies().next().expect("it is one rule"))?["conditions"].take();
+    limit[0]["kind"] = "when".into();
+    let mut limited = json(policy)?;
+    // Conditions are looked at in turn, up to the first that does not hold.
+    if let (Some(all), Some(limit)) = (limited["conditions"].as_array_mut(), limit.as_array()) {
+        all.splice(0..0, limit.iter().cloned());
+    }
+    CedarPolicy::from_json(Some(policy.id().clone()), limited)
+        .map_err(|e| PolicyError(e.to_string()))
 }
 
 /// What Cedar says. It passes over a rule that cannot be decided, where the
@@ -359,6 +386,20 @@ mod tests {
             when { !context.servers.isEmpty() && !context.steered_by_untrusted };"#;
         let proof = prove(rules).unwrap();
         assert!(proof.may.iter().all(|(_, _, people)| *people == May::Never));
+        let rules = r#"permit (principal is Laicai::Human, action, resource)
+            when { action != Laicai::Action::"post_booking" ||
+                   context has agent_proposer || context has human_proposer };
+            forbid (principal, action == Laicai::Action::"post_booking", resource)
+            when { !context.steered_by_untrusted && context.servers.contains("x") &&
+                   9223372036854775807 + 1 > 0 };"#;
+        let proof = prove(rules).unwrap();
+        assert_eq!(proof.undecided, []);
+        assert!(
+            proof
+                .may
+                .iter()
+                .all(|(_, _, people)| *people == May::Always)
+        );
     }
 
     #[test]

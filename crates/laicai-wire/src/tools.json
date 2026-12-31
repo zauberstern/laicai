@@ -60,6 +60,7 @@
         "custodian": { "type": "integer", "minimum": 0, "maximum": 65535 },
         "sources": {
           "type": "array",
+          "maxItems": 16,
           "items": { "type": "string", "pattern": "^memo:[0-9]+:[0-9]+$" }
         },
         "evidence": {

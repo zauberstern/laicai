@@ -21,7 +21,7 @@ request that breaks a promise. The promises are in
 always, never or sometimes, with a request for each answer, and it finds rules
 that end in an error for some request. Each request the solver finds is put to
 Cedar's ordinary authorizer before it is shown. Requests the gateway cannot make,
-a server's words marked as trusted, are left out. Without cvc5 the command fails.
+such as a server's words marked as trusted, are left out. Without cvc5 the command fails.
 
 **What the market calls certain is proved to be taken.** The arithmetic of
 "certain" moved out of `tandem.rs` into `tandem/certain.rs`, unchanged. Kani
@@ -50,6 +50,8 @@ defects, three of them in a proof itself, and expects an objection to each.
   one-thread market and the simulator hold it.
 - That the parts of an order cost no more than the whole, that a key is new,
   and anything about the channel between the two threads.
+- What the gate finds free is proved to be there for one leg at a time, and as
+  long as no total is too large to count (38 digits). The book refuses it then.
 - A sale's share of the cost beyond seven bits, and a split beyond 4,294 units:
   a solver does not finish a 128-bit division.
 - Cedar's symbolic compiler and cvc5. The first is proved against a model of

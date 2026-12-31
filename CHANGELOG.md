@@ -22,6 +22,11 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - Fixed: an agent could have a plan book the figures of a sealed document and not
   say so. The reviewer was not told, and could approve it as if nobody else had
   a hand in it.
+- Fixed: a plan with thousands of references to one long answer could use up the
+  server's memory. A plan now carries at most a megabyte between its steps.
+- A proposal cites at most sixteen memos and documents, so that a reviewer can
+  read their names. This changes the definition of `propose_booking`, and with it
+  the pin of the tools.
 
 ## 0.3.0, 2026-12-31
 

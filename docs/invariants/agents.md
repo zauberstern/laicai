@@ -492,13 +492,15 @@ sentence, and never the account the notice names.
 
 </details>
 
-**I5. A plan is refused whole or runs whole,** and each of its steps is
-granted, permitted and logged as if it had been called alone.
+**I5. A plan is checked whole before any of it runs,** and each of its steps is
+granted, permitted and logged as if it had been called alone. It stops at a
+step that is refused, and what it carries between its steps is limited.
 
-<details><summary>2 tests</summary>
+<details><summary>3 tests</summary>
 
 `wire`: `a_plan_is_checked_whole_before_any_of_it_runs`,
-`a_plan_passes_figures_between_tools_without_the_model_retyping_them`
+`a_plan_passes_figures_between_tools_without_the_model_retyping_them`,
+`a_plan_carries_no_more_than_an_agent_could_write_out`
 
 </details>
 
