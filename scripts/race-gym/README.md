@@ -50,14 +50,35 @@ The settings, which were chosen on the tuning days, are
 
 ```sh
 python -m laicai_gym.teach ask days asked.npz --seed 1
-python teach.py fit days asked.npz nets && python teach.py test days nets teach.jsonl
+python teach.py fit days asked.npz nets
+python -m laicai_gym.teach gate other-days nets/ahead-*.npz --after 30 150
+python teach.py test days nets teach.jsonl
 python teach.py table teach.jsonl
 ```
 
-`fit` judges two agents at a time, and needs about 5 GB for each. `test`
+`fit` scores two agents at a time, and needs about 5 GB for each. `test`
 wants `days/2026-04-10.day` as well (`python -m laicai_gym.data days
 2026-04-10`), the one day no agent had been scored on. The rules written
 before any score, and what was tried on the tuning days, are in
 [the decision](../../docs/decisions/0048-an-agent-starts-as-a-rule.md#what-was-tried-on-the-tuning-days).
 `table` takes the file of `learn.py test` as a second argument and then
-compares with its PPO networks too.
+compares with its PPO networks too. `other-days` are days used for nothing
+else, which is what the gate asks for; the published run was judged on the
+tuning days by a gate that was too kind.
+
+## Five ways to make the training better
+
+What each was meant to do, what would count as success and every setting
+that was tried are in [PROTOCOL.md](PROTOCOL.md), written before the scores.
+
+| | |
+|---|---|
+| `later.py` | cuts days after the benchmark's from the source that `scripts/lag` uses |
+| `groups.py` | way 1: PPO paid against copies in the same market |
+| `desk.py` | way 2: a small language model trained on laicai's own books |
+| `gate.py` | way 3: how often the gate lets through an agent that is no better |
+| `rounds.py` | way 4: a second round of asking against a longer first |
+| `attacker.py` | way 5: memos that learn to fool a model, against laicai's demo office |
+
+`OMP_NUM_THREADS=1` first, for all of them but `attacker.py`. Each says in
+its own first lines what it takes.
