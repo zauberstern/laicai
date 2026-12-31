@@ -29,8 +29,8 @@ you.
 | `laicai-book/src/book.rs` | money | proofs of the arithmetic; every history of four commands; property tests; the simulator |
 | `laicai-book/src/journal.rs` | what survives a crash | tests and injected faults; no proof |
 | `laicai-seal/src/tree.rs` | every receipt | proofs for up to eight leaves; property tests; a second verifier in JavaScript |
-| `laicai-flow/src/capability.rs`, `policies/default.cedar` | who may do what | tests; the policy is validated against a schema and has not been analysed by a solver |
-| `laicai-gate/src/gate.rs` | what a person is shown to approve | tests, mutation testing, the simulator; no proof |
+| `laicai-flow/src/capability.rs`, `policies/default.cedar` | who may do what | tests; the policy is validated against a schema, and a solver has proved that it keeps the floor |
+| `laicai-gate/src/gate.rs` | what a person is shown to approve | tests, mutation testing, the simulator; proofs of the arithmetic, not of which accounts it is given |
 | `laicai-wire/src/gateway.rs`, `guard.rs` | what an agent can see | tests, the attack board, the simulator |
 | `laicai/src/listen.rs`, `laicai-wire/src/http.rs` | a hand-written HTTP server | tests with hostile clients on real sockets; a fuzzer over every reader (`make fuzz`), run for half an hour and not continuously; two readings by a model that had not written it |
 
@@ -52,6 +52,6 @@ you.
 ## What is trusted, and not checked
 
 The seeds and whoever holds them; the office file, with its prices and
-rates; the machine's clock; the compiler, Kani and the crates in
+rates; the machine's clock; the compiler, Kani, cvc5 and the crates in
 `Cargo.lock`; that BLAKE3 has no collisions and ed25519 no forgeries. The
 [threat model](THREAT_MODEL.md) says what follows from each.

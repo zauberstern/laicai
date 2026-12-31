@@ -334,6 +334,11 @@ fn every_document_a_call_names_is_searched_for_where_to_pay() {
     let two = |run: &mut Run, id: u64, args: &Value| {
         let said = run.ask(Tool::ProposeBooking, args);
         assert_eq!(said["status"], "reserved", "{said}");
+        let waiting = run.gateway.waiting(ADLER);
+        assert!(
+            waiting.iter().all(|w| w["notice"].is_string()),
+            "{waiting:?}"
+        );
         // The same call as before is shown as one, and is looked at first.
         run.gateway.show(ADLER, "ben");
         run.gateway.decide(id, &human("ben"), true, true).unwrap();
@@ -343,6 +348,12 @@ fn every_document_a_call_names_is_searched_for_where_to_pay() {
     let (mut run, strange, good) = two_notices(PAY_TO, ELSEWHERE);
     let sourced = json!({ "id": 1, "reading": reading, "sources": [strange] });
     assert!(two(&mut run, 1, &sourced));
+    // With both as sources, nothing says which one the call is from.
+    let both = json!({ "id": 5, "reading": reading, "sources": [strange, good] });
+    run.ask(Tool::ProposeBooking, &both);
+    let waiting = run.gateway.waiting(ADLER);
+    assert!(waiting[1]["notice"].is_null(), "{waiting:?}");
+    run.gateway.decide(5, &human("ben"), true, false).unwrap();
     // The good notice as evidence, cited for nothing.
     let uncited = json!({ "id": 2, "reading": reading,
         "evidence": { "document": good, "fields": {} } });
@@ -374,7 +385,8 @@ fn every_document_a_call_names_is_searched_for_where_to_pay() {
         .into_iter()
         .find(|w| w["reservation"] == 4)
         .unwrap();
-    assert_eq!(brief["notice"], json!(good));
+    assert_eq!(brief["notice"], brief["shaped_by"][0]);
+    assert!(brief["notice"].as_str().unwrap().starts_with("document of"));
     assert_eq!(brief["asks_payment_to"], json!([PAY_TO.replace(' ', "")]));
     assert!(brief["second_person"].is_null(), "{brief}");
 }

@@ -754,6 +754,26 @@ fn a_figure_is_held_to_the_day_it_was_served_for() {
 }
 
 #[test]
+fn what_is_tried_on_a_copy_does_not_move_a_figure_off_its_day() {
+    let mut g = gateway(&small());
+    nav_on(&mut g, "2025-01-15");
+    assert_eq!(ask(&mut g, Tool::Nav, &json!({}))["nav"], "2815.00");
+    let sale = json!({
+        "kind": "sale", "isin": "DE000RHW0017", "currency": "EUR",
+        "units": "1", "amount": "100.00", "effective": "2025-02-03",
+    });
+    let tried = ask(
+        &mut g,
+        Tool::WhatIf,
+        &json!({ "events": [{ "reading": sale }] }),
+    );
+    assert_eq!(tried["now"]["nav"], "2815.00", "{tried}");
+    let wrong = "On 2025-01-15 the portfolio was worth 2,815.00 EUR.";
+    let told = ("2,815.00 EUR".to_owned(), json!(["now"]));
+    assert_eq!(elsewhere(&mut g, wrong), [told]);
+}
+
+#[test]
 fn a_figure_served_for_many_days_names_the_last_few() {
     let mut g = gateway(&small());
     for day in 25..=31 {

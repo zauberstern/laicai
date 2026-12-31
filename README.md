@@ -52,7 +52,7 @@ every payment they suggest.
 | **look after other people's wealth** | puts every bank, fund and farm a client owns [on one page](https://zauberstern.github.io/laicai/sides.html), right to the cent | 4,000 clients [ready in 5.3 seconds](docs/benchmarks/server.md#five-costs-that-grew-with-the-office) | [Describe your office](docs/running/office.md) |
 | **build a payment app** | keeps a ledger that survives a power cut | 1.3 million real payments a second, [4.6 times TigerBeetle](docs/benchmarks/ledger.md) running on its own | [The ledger](crates/laicai-book) |
 | **run a market, or settle debts and payments** | matches, cancels and settles inside the books, so there is no second record to compare | [Fastest of eight](docs/benchmarks/market.md) at matching orders, on all 75 real trading sessions | [Markets](docs/running/markets.md), [debts and payments](docs/running/clearing.md) |
-| **check other people's work** | signs a receipt for everything an agent was told | [179 written promises](docs/INVARIANTS.md), each with a test that would catch us breaking it | [Try to break it](docs/AUDIT.md) |
+| **check other people's work** | signs a receipt for everything an agent was told | [181 written promises](docs/INVARIANTS.md), each with a test that would catch us breaking it | [Try to break it](docs/AUDIT.md) |
 | **like a hard problem** | still loses [six races](CONTRIBUTING.md#races-laicai-loses), and would love your help | We were 1.8 times behind on futures. Now it is [1.4](docs/benchmarks/market.md#futures-raced-again) | [Your first hour](CONTRIBUTING.md#your-first-hour) |
 
 Deciding for your company? [Give laicai an afternoon](docs/EVALUATING.md): the
@@ -121,7 +121,7 @@ keys, HTTP, company login, your own policy, the review queue, copies on other
 machines.
 
 <details>
-<summary><b>The fifteen tools</b></summary><a name="plugging-in-an-agent"></a>
+<summary><b>The sixteen tools</b></summary><a name="plugging-in-an-agent"></a>
 
 | | |
 |---|---|
@@ -132,6 +132,7 @@ machines.
 | `exposure`, `breakdown` | look-through by issuer, country, sector or currency, net of hedges |
 | `performance` | time-weighted and money-weighted returns, measured on each day's value as the book and that day's prices give it, restatements explained; the days are kept, and a correction values only what it touches |
 | `check_trade` | a trade against the mandate, before it exists |
+| `what_if` | what the client would have after some bookings, tried on a copy by the rules the real ones go through |
 | `propose_booking` | a purchase, sale, dividend, split, return of capital, fee, capital call or distribution, for a person to approve |
 | `calculate`, `verify_claims` | exact arithmetic, and a check of every figure in a draft |
 | `read_document`, `run_plan` | a dividend notice, a capital call or a bank's file read by the gateway and booked without its figures passing through the model; a call that asks for payment to an account not on file takes two people |
@@ -159,7 +160,7 @@ Ten parts, each a crate, a command or an extension, over one set of books.
 | | | |
 |---|---|---|
 | **A ledger** | Double entry, two-phase transfers, a journal that survives a loss of power. 1.3 million real payments a second, each batch on the disk. | [`laicai-book`](crates/laicai-book) |
-| **An agent gateway** | Fifteen MCP tools, signed capabilities, a policy a compliance officer can read, people who approve, and a signed receipt for every answer. A crowd at the door slows only itself. [Another vendor's MCP server](docs/RUNNING.md#other-vendors-servers) can stand behind it, and is shown only while its tools are the ones a person approved. | [`laicai-wire`](crates/laicai-wire) |
+| **An agent gateway** | Sixteen MCP tools, signed capabilities, a policy a compliance officer can read, people who approve, and a signed receipt for every answer. A crowd at the door slows only itself. [Another vendor's MCP server](docs/RUNNING.md#other-vendors-servers) can stand behind it, and is shown only while its tools are the ones a person approved. | [`laicai-wire`](crates/laicai-wire) |
 | **Look-through** | What a client owns inside their funds' funds, exactly, also where funds own each other. | [`laicai-lens`](crates/laicai-lens) |
 | **An exchange** | An order book whose waiting orders are reservations in the ledger. No second record, nothing to reconcile after a crash. | [`laicai-market`](crates/laicai-market) |
 | **A clearing house** | Cancels debts that run in circles, with a proof that no more could be cancelled. Then says how few payments settle the rest, and who falls if one party fails. | [`laicai net`](docs/running/clearing.md#debts-that-run-in-loops) |
@@ -191,7 +192,7 @@ One binary, no database, no cloud. Apache 2.0.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-These are the short form of [179 numbered promises](docs/INVARIANTS.md), each
+These are the short form of [181 numbered promises](docs/INVARIANTS.md), each
 with the tests that hold it.
 
 ## How it is verified
@@ -205,6 +206,8 @@ with the tests that hold it.
 - **Proofs.** A solver shows that the ledger's arithmetic never creates money or
   overdraws a guarded account, for every 128-bit balance, on the code that
   ships ([their limits](docs/decisions/0018-proofs-are-about-the-code-that-runs.md)).
+  Another proves of any policy file that no agent can post under it
+  ([what else, and what not](docs/decisions/0068-what-a-stranger-can-check.md)).
 - **Broken on purpose.** The money core is broken a line at a time and a test has
   to object. So are the gates in CI.
 - **Worked out again.** [Two separate programs](docs/concepts/recheck.md) can
@@ -241,8 +244,8 @@ Every figure has its method, its script and the rounds we lost behind it, in
 - **[A payment day](docs/benchmarks/clearing.md#a-payment-day)** among 400
   accounts settled whole with 73% of the money. The price is time: the average
   dollar waited two hours.
-- **[From question to signed receipt](docs/benchmarks/server.md)** in 64 µs, and
-  13,228 answers a second for 256 connections, on four shared cores. An agent
+- **[From question to signed receipt](docs/benchmarks/server.md)** in 51 µs, and
+  13,053 answers a second for 256 connections, on four shared cores. An agent
   with 500 connections slows only itself.
 - **[Where did this money come from?](docs/benchmarks/payments.md#following-money)**
   The least and the most that can have been passed on, among a day's 463,957

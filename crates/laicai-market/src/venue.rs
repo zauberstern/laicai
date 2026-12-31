@@ -789,6 +789,10 @@ pub(crate) fn room(book: &Book, market: &Market, side: Side, trader: Trader) -> 
     ) else {
         return 0;
     };
+    room_between(own, escrow)
+}
+
+pub(crate) fn room_between(own: &Account, escrow: &Account) -> u128 {
     let most = i128::MAX.unsigned_abs();
     let spent = own.debits_posted.saturating_add(own.debits_pending);
     own.credits_posted

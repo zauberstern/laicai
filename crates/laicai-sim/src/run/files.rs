@@ -252,7 +252,7 @@ impl Sim {
             self.violation("a call beyond what was promised was reserved");
         }
         if reserved {
-            self.answer(&data, false);
+            self.answer(&data, None);
         }
         let Some(after) = self.call("private_assets", &json!({})).map(|r| fund(&r)) else {
             self.violation("private_assets: a plain read was refused");
@@ -363,6 +363,7 @@ impl Sim {
         let Some(listed) = self.call("transactions", &json!({ "limit": 5 })) else {
             return;
         };
+        self.learn_names(&listed);
         // After the office's three notices, which are dated later, the
         // two newest documents are these, the later one first.
         let handle = |n: usize| listed["documents"][n + 3]["document"].clone();
@@ -415,7 +416,8 @@ impl Sim {
                     self.violation("a booking read off a bank's file was routed as routine");
                 }
                 self.twice(&plan);
-                self.answer(&booking.clone(), true);
+                let file = handle(0);
+                self.answer(&booking.clone(), file.as_str());
             }
             Some("refused") => self.out.refused += 1,
             other => self.violation(format!("a plan's booking answered {other:?}")),

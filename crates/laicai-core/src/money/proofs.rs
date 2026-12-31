@@ -33,6 +33,7 @@ fn rounding_goes_where_it_says() {
         down > rest
     };
     assert!(up(Rounding::HalfEven) == nearest);
+    kani::cover!(down == rest, "exactly half");
 }
 
 /// The leftover units all go out, one each, to the parts with the largest
@@ -63,6 +64,7 @@ fn leftovers_all_go_out<const N: usize>() {
         }
     }
     assert!(given == left);
+    kani::cover!(left > 0);
 }
 
 #[kani::proof]
@@ -94,4 +96,5 @@ fn there_are_fewer_leftovers_than_parts() {
         most += sum;
         assert!(remainders < most);
     }
+    kani::cover!(remainders > 2 * sum);
 }

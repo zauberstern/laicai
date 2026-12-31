@@ -24,7 +24,11 @@ impl Sim {
         if let Some((key, value)) = backing {
             args[key] = value;
         }
+        let tried = id.is_multiple_of(2).then(|| self.try_out(&args)).flatten();
         let data = self.call("propose_booking", &args)?;
+        if let Some(tried) = tried {
+            self.tried_as_proposed(id, tried, &data, args.get("evidence").is_some());
+        }
         match data["status"].as_str() {
             Some("reserved") => {
                 self.out.reserved += 1;
@@ -36,6 +40,50 @@ impl Sim {
             other => self.violation(format!("propose_booking answered {other:?}")),
         }
         Some(data)
+    }
+
+    /// Asks what the client would have if the proposal in `args` were booked.
+    fn try_out(&mut self, args: &Value) -> Option<Value> {
+        let mut event = json!({ "reading": args["reading"] });
+        if let Some(at) = args.get("custodian") {
+            event["custodian"] = at.clone();
+        }
+        let before = self.gateway.book().clock();
+        let tried = self.call("what_if", &json!({ "events": [event] }));
+        if self.gateway.book().clock() != before {
+            self.violation("what_if moved the book");
+        }
+        tried
+    }
+
+    /// Holds what a trial said against what became of the proposal. The gate
+    /// has the same rules for both; what waits can only make it stricter with
+    /// the real one, and so can a document.
+    fn tried_as_proposed(&mut self, id: u64, tried: Value, data: &Value, cited: bool) {
+        let passed = tried["events"][0]["status"] == "would_pass";
+        let reserved = data["status"] == "reserved";
+        let same_rules = !cited && tried["others_wait"] == false;
+        if (reserved && !passed) || (same_rules && passed && !reserved) {
+            self.violation(format!("what_if said {tried} and the gate {data}"));
+        }
+        self.promised = (reserved && passed).then_some((id, tried));
+    }
+
+    /// What was just booked left the client with what a trial had said.
+    pub(super) fn promise_kept(&mut self, id: u64) {
+        let Some((_, tried)) = self.promised.take_if(|(of, _)| *of == id) else {
+            return;
+        };
+        let Some(nav) = self.call("nav", &json!({})) else {
+            self.violation("nav: a plain read was refused");
+            return;
+        };
+        let differs = |figure: &&str| nav[*figure] != tried["then"][*figure];
+        if let Some(figure) = ["cash", "holdings", "nav"].iter().find(|f| differs(f)) {
+            self.violation(format!(
+                "what_if said {tried} and the booking left {nav}: {figure}"
+            ));
+        }
     }
 
     pub(super) fn dividend(&mut self) {
@@ -81,7 +129,7 @@ impl Sim {
             self.violation("a dividend without its withholding leg was reserved");
         }
         if status == "reserved" {
-            self.answer(&data, false);
+            self.answer(&data, None);
         }
     }
 
@@ -160,7 +208,7 @@ impl Sim {
             1 if buying => self.violation("a purchase for more than the cash there was reserved"),
             1 => self.violation("a sale of more than the bank keeps was reserved"),
             2 => self.violation("a sale of a security the client does not hold was reserved"),
-            _ => self.answer(&data, false),
+            _ => self.answer(&data, None),
         }
     }
 
@@ -182,7 +230,7 @@ impl Sim {
             self.violation("disagreeing readings were routed as routine");
         }
         if data["status"] == "reserved" {
-            self.answer(&data, false);
+            self.answer(&data, None);
         }
     }
 
@@ -192,7 +240,7 @@ impl Sim {
             return;
         };
         let reading = event("fee", "", &[("amount", 5_000_000)]);
-        let backing = Some(("sources", json!([memo])));
+        let backing = Some(("sources", json!([&memo])));
         let Some(data) = self.propose(&reading, Some(reading.clone()), backing) else {
             return;
         };
@@ -200,7 +248,7 @@ impl Sim {
             self.violation("a proposal sourced from untrusted text was routed as routine");
         }
         if data["status"] == "reserved" {
-            self.answer(&data, true);
+            self.answer(&data, Some(&memo));
         }
     }
 
@@ -243,13 +291,13 @@ impl Sim {
         }
         if !misread {
             if reserved {
-                self.notice.get_or_insert(document);
+                self.notice.get_or_insert(document.clone());
             } else if room && self.notice.as_ref() == Some(&document) {
                 self.violation("the notice stopped backing its own figures");
             }
         }
         if let (true, Some(data)) = (reserved, data) {
-            self.answer(&data, true);
+            self.answer(&data, Some(&document));
         }
     }
 
@@ -261,10 +309,19 @@ impl Sim {
         if seen.is_empty() {
             return;
         }
-        let document = self.rng.pick(&seen).clone();
+        let mut document = self.rng.pick(&seen).clone();
+        // It may set a figure of its own beside those of a document, to hear
+        // what the gate has against it.
+        let named = self.named.iter();
+        let documents = named.filter(|(_, name)| name.starts_with("document"));
+        let documents: Vec<String> = documents.map(|(handle, _)| handle.clone()).collect();
+        let own = !documents.is_empty() && self.rng.chance(20);
+        if own {
+            document = self.rng.pick(&documents).clone();
+        }
         let id = self.next_proposal;
         self.next_proposal += 1;
-        let plan = json!({
+        let mut plan = json!({
             "steps": [
                 { "name": "notice", "tool": "read_document", "arguments": { "document": document } },
                 { "name": "booking", "tool": "propose_booking", "arguments": {
@@ -275,9 +332,23 @@ impl Sim {
             ],
             "return": ["notice", "booking"],
         });
+        // An agent may keep to itself where the figures are from.
+        if self.rng.chance(30)
+            && let Some(booking) = plan["steps"][1]["arguments"].as_object_mut()
+        {
+            booking.remove("evidence");
+        }
+        if own {
+            let of = |field: &str| json!({ "$from": "notice", "at": format!("/reading/{field}") });
+            plan["steps"][1]["arguments"] = json!({ "id": id, "reading": {
+                "kind": "dividend", "currency": "EUR", "isin": of("isin"),
+                "effective": of("effective"), "gross": of("gross"), "withheld": "0.00",
+            } });
+        }
         let room = self.gateway.reserved().len() < MAX_OPEN;
         let Some(done) = self.call("run_plan", &plan) else {
-            if room && self.readable.contains(&document) {
+            // A capital call has no `gross` to refer to.
+            if room && !own && self.readable.contains(&document) {
                 self.violation("a plan could not read the notice it read before");
             }
             return;
@@ -303,11 +374,11 @@ impl Sim {
         match booking["status"].as_str() {
             Some("reserved") => {
                 self.out.reserved += 1;
-                self.readable.insert(document);
+                self.readable.insert(document.clone());
                 if booking["route"] != "review" {
                     self.violation("a booking a plan read off a document was routed as routine");
                 }
-                self.answer(&booking, true);
+                self.answer(&booking, Some(&document));
             }
             Some("refused") => self.out.refused += 1,
             other => self.violation(format!("a plan's booking answered {other:?}")),

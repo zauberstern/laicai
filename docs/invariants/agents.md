@@ -33,12 +33,22 @@ or denied by the policy.
 </details>
 
 **P3. Untrusted text never posts unreviewed,** and a proposal it shaped
-is never routine.\*
+is never routine. A figure that a plan takes from a document counts whether or not the
+agent says so; the day and the bank in the list of documents do not. Its reviewer is told whose text it was, the memo, the
+document or the server, by a name that a restart does not change, and the
+signed log has the same names beside the decision.\*
 
-<details><summary>2 tests</summary>
+<details><summary>9 tests</summary>
 
-`flow`: `untrusted_inputs_need_a_reviewer_before_posting` · `gate`:
-`untrusted_bookings_need_the_reviewer_to_say_so`
+`flow`: `untrusted_inputs_need_a_reviewer_before_posting`,
+`servers_are_named_before_the_texts_an_agent_chose_to_cite`,
+`a_policy_can_name_the_vendor_that_shaped_a_proposal` · `gate`:
+`untrusted_bookings_need_the_reviewer_to_say_so` · `sim`:
+`whose_words_shaped_a_proposal_is_said_so_that_a_restart_does_not_change_it`,
+`a_plan_that_keeps_its_document_to_itself_is_found_out`,
+`what_a_plan_learned_from_a_reconciled_file_is_marked_as_that`,
+`a_reviewer_is_not_buried_in_names` · `wire`:
+`a_server_that_an_older_log_does_not_name_is_found_in_its_calls`
 
 </details>
 
@@ -338,6 +348,27 @@ fee: the same fee every month is what a fee is.
 
 </details>
 
+**P12. A trial says what the bookings would leave, and leaves nothing.**\* What
+`what_if` answers is what `nav` answers once the same bookings are proposed and
+approved. It sends the book no command, says of what waits for a person only
+that something does, and its figures are not ones a letter may quote. No amount is
+too large to be asked about.
+
+<details><summary>10 tests</summary>
+
+`sim`: `what_is_tried_is_what_the_same_bookings_leave_once_approved`,
+`a_trial_books_nothing_and_opens_nothing`,
+`a_later_event_stands_on_the_earlier_ones_and_a_refusal_ends_it`,
+`what_waits_for_a_person_changes_no_trial`,
+`a_figure_that_is_not_so_yet_is_no_fact`,
+`it_says_what_becomes_of_the_guidelines`,
+`it_takes_its_own_grant_and_one_to_sixteen_events`,
+`a_capital_call_is_tried_at_the_bank_that_pays_it`,
+`no_amount_is_too_large_to_be_asked_about`,
+`no_amount_an_agent_can_write_stops_the_server` · every simulator run
+
+</details>
+
 ## Isolation
 
 **I1. Value never crosses cells.**
@@ -399,12 +430,15 @@ key, and does not start in the presence of the seed that signs them.
 **I2d. A deployment's own policy cannot lower the floor.** Whatever a
 policy file permits, agents never post or open a memo, nobody approves
 their own proposal, untrusted text never posts unread, and nobody reaches
-a client who is not theirs.
+a client who is not theirs. `laicai check-policy <file> --prove` proves that
+of a file for every name there could be, and fails if it is not so.
 
-<details><summary>2 tests</summary>
+<details><summary>4 tests</summary>
 
-`flow`: `a_deployments_own_policy_cannot_lower_the_floor` · `laicai`:
-`an_office_serves_by_its_own_rules`
+`flow`: `a_deployments_own_policy_cannot_lower_the_floor`,
+`without_its_rule_in_the_floor_no_promise_holds` · `laicai`:
+`an_office_serves_by_its_own_rules`,
+`nothing_is_called_proved_without_the_solver`
 
 </details>
 
@@ -459,16 +493,24 @@ gateway.**\* The agent learns what kind of document it was. The figures
 go to the accounting gate by reference, inside a plan, and to no tool
 whose answer the agent sees. When a step that was given such figures is
 refused, the reason goes to the log and the agent is told only that
-there is one. Of a bank's file the agent also learns the bank whose
+there is one. If the gate has something against them the agent hears what, but
+no finding with a number in it. While such a proposal waits, it is not told how
+much is left of the client's cash either, only whether a proposal fits. Nor can it try
+amounts, or what another client's agent asked, against the hashes on its
+receipts: what this version logs is filed under a secret salt. Of a bank's file the agent also learns the bank whose
 account it names, the day it is of, how many movements it reports and,
 from `reconcile`, on which of the book's own lines it differs: never a
 figure of the file, nor the name of a security the office does not know.
 Of a capital call it learns whether it will take two people, in a fixed
 sentence, and never the account the notice names.
 
-<details><summary>8 tests</summary>
+<details><summary>12 tests</summary>
 
 `wire`: `a_document_is_read_for_the_agent_and_not_to_it`,
+`what_the_gate_has_against_a_sealed_figure_is_not_told_with_the_figure`,
+`nothing_an_agent_can_ask_changes_while_a_sealed_amount_waits`,
+`a_sealed_figure_cannot_be_guessed_from_the_hashes_of_the_log`,
+`when_another_client_asked_something_cannot_be_worked_out_either`,
 `a_plan_books_a_notice_the_model_never_saw`,
 `what_cannot_be_read_one_way_is_not_read`,
 `a_call_that_can_be_read_two_ways_is_not_read` · `sim`:
@@ -479,13 +521,15 @@ sentence, and never the account the notice names.
 
 </details>
 
-**I5. A plan is refused whole or runs whole,** and each of its steps is
-granted, permitted and logged as if it had been called alone.
+**I5. A plan is checked whole before any of it runs,** and each of its steps is
+granted, permitted and logged as if it had been called alone. It stops at a
+step that is refused, and what it carries between its steps is limited.
 
-<details><summary>2 tests</summary>
+<details><summary>3 tests</summary>
 
 `wire`: `a_plan_is_checked_whole_before_any_of_it_runs`,
-`a_plan_passes_figures_between_tools_without_the_model_retyping_them`
+`a_plan_passes_figures_between_tools_without_the_model_retyping_them`,
+`a_plan_carries_no_more_than_an_agent_could_write_out`
 
 </details>
 

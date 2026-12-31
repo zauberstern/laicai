@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use laicai_book::code;
+use laicai_book::{Account, code};
 use laicai_core::{CellId, Currency, InstrumentId, Money, Ppb, Rounding, Units};
 use laicai_gate::chart;
 use laicai_lens::{ChangeSet, CostModel, Graph};
@@ -51,11 +51,17 @@ impl Gateway {
     /// Cash in every currency the client holds, not only the one they
     /// report in, as the book has it now.
     fn cash_now(&self) -> Result<i128, Refusal> {
+        let cell = self.session.grant.cell;
+        self.cash_among(self.book().accounts_between(chart::of(cell)))
+    }
+
+    /// The cash in `accounts`, in this session's reporting currency.
+    pub(super) fn cash_among<'a>(
+        &self,
+        accounts: impl Iterator<Item = &'a Account>,
+    ) -> Result<i128, Refusal> {
         let mut cash = 0;
-        for account in self
-            .book()
-            .accounts_between(chart::of(self.session.grant.cell))
-        {
+        for account in accounts {
             // Nothing in a currency needs no rate to be worth nothing.
             if account.code != code::CASH || account.credit_balance() == 0 {
                 continue;
@@ -64,7 +70,8 @@ impl Gateway {
                 continue;
             };
             let held = Money::from_minor(account.credit_balance(), currency);
-            cash += self.in_base(held, &format!("cash in {currency}"))?.minor();
+            let held = self.in_base(held, &format!("cash in {currency}"))?;
+            cash = i128::checked_add(cash, held.minor()).ok_or_else(too_large)?;
         }
         Ok(cash)
     }
@@ -283,6 +290,11 @@ fn valued_in(
     Ok(value)
 }
 
+/// Nobody has as much as this, and an agent can ask about it all the same.
+pub(super) fn too_large() -> Refusal {
+    Refusal("these amounts are too large to add up".into())
+}
+
 /// What `cell` holds by the book of `world`: instrument, units, and value
 /// in `base`.
 pub(crate) fn holdings_in(
@@ -291,14 +303,29 @@ pub(crate) fn holdings_in(
     base: Currency,
 ) -> Result<Vec<(InstrumentId, i128, Money)>, Refusal> {
     // The cell's own accounts, and not every instrument the office
-    // knows: a client holds dozens of thousands. One instrument kept
-    // at two custodians is one holding here, valued once.
+    // knows: a client holds dozens of thousands.
+    holdings_among(
+        world,
+        world.book.memory().accounts_between(chart::of(cell)),
+        base,
+    )
+}
+
+/// The holdings in `accounts`: instrument, units, and value in `base`.
+pub(super) fn holdings_among<'a>(
+    world: &World,
+    accounts: impl Iterator<Item = &'a Account>,
+    base: Currency,
+) -> Result<Vec<(InstrumentId, i128, Money)>, Refusal> {
+    // One instrument kept at two custodians is one holding here, valued
+    // once.
     let mut units_of: BTreeMap<InstrumentId, i128> = BTreeMap::new();
-    for account in world.book.memory().accounts_between(chart::of(cell)) {
+    for account in accounts {
         if account.code == code::POSITION
             && let Some(id) = account.ledger.as_instrument()
         {
-            *units_of.entry(id).or_default() += account.credit_balance();
+            let units = units_of.entry(id).or_default();
+            *units = i128::checked_add(*units, account.credit_balance()).ok_or_else(too_large)?;
         }
     }
     let mut held = Vec::new();

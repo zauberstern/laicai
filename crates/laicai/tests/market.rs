@@ -317,7 +317,7 @@ fn a_venue_file_with_a_mistake_in_it_opens_nothing() {
         (
             "\"250000.00\"",
             "\"1701411834604692317316873037158841057.00\"",
-            "more than the books can count",
+            "amount in EUR",
         ),
     ] {
         assert!(good.contains(from), "{from}");
@@ -558,7 +558,7 @@ fn venues_that_could_be_taken_for_each_other_are_not_opened_together() {
     let too_rich = dir.join("rich.json");
     std::fs::write(&too_rich, rich).unwrap();
     let beside = said(&mut floor(&dir, &[venues[0].clone(), too_rich], &[]));
-    assert!(beside.contains("rich.json") && beside.contains("more than the books can count"));
+    assert!(beside.contains("rich.json") && beside.contains("amount in EUR"));
     assert!(!dir.join("journal-0").exists());
     // One journal for two venues, under two names.
     std::os::unix::fs::symlink(dir.join("journal-0"), dir.join("journal-1")).unwrap();

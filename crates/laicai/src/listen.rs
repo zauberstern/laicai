@@ -685,9 +685,10 @@ mod tests {
         assert!(first.recv().unwrap().is_ok());
 
         // They are answered together and go to the disk as one write, under
-        // one signature.
+        // one signature. Each names the answer before it, in one digit where
+        // the first said `null`.
         let head = 149;
-        assert_eq!(syncs.recv().unwrap(), 3 * (one - head) + head);
+        assert_eq!(syncs.recv().unwrap(), 3 * (one - head - 3) + head);
         for answer in &more {
             assert_eq!(answer.recv_timeout(brief), Err(RecvTimeoutError::Timeout));
         }

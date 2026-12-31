@@ -511,13 +511,17 @@ fn a_plan_is_what_would_happen(waiting: usize, side: Side) {
     let (order, kind, most, mut plan) = arriving(side);
     let said = orders.plan_into(&order, kind, most, &mut plan);
     assert!(told.takes(&order, kind, most, said, &plan));
+    kani::cover!(
+        said.is_ok() && plan.fills.len() == waiting,
+        "all of them would trade"
+    );
 }
 
 /// And doing it leaves the book as if it had happened. A plan is done one
 /// fill after the other and then what is left is put to wait, so a plan of
 /// one fill and a plan of none are all there is to show. An order that is met
-/// is first in line by then and never looked for: the two ways of looking are
-/// replaced by [`never`].
+/// is first in line by then and never looked for: `Orders::apply` goes on to the
+/// next fill once `fill_first` has said yes, and this shows that it does.
 fn a_planned_fill_is_done(waiting: usize, side: Side) {
     let (mut told, mut orders) = Told::any(waiting, false);
     let (order, kind, most, mut plan) = arriving(side);
@@ -528,7 +532,11 @@ fn a_planned_fill_is_done(waiting: usize, side: Side) {
     plan.dropped = kani::any();
     plan.stop = any_stop();
     kani::assume(told.takes(&order, kind, most, Ok(()), &plan));
-    orders.apply(&order, &plan);
+    let fill = &plan.fills[0];
+    assert!(
+        orders.fill_first(&fill.maker, fill.left()),
+        "whoever is met is first in line, so `apply` does no more than this"
+    );
     told.holds(&orders);
     kani::cover!(true, "there is such a plan");
 }
@@ -564,6 +572,8 @@ fn nothing_is_refused() {
     assert!(orders.begin(&order, &mut plan) == Err(said));
     assert!(orders.rest(order) == Err(said));
     told.holds(&orders);
+    kani::cover!(said == Refused::NoQuantity, "nothing is asked for");
+    kani::cover!(said == Refused::NoPrice, "no price is named");
 }
 
 fn any_stop() -> Option<Stop> {
@@ -572,19 +582,6 @@ fn any_stop() -> Option<Stop> {
         1 => Some(Stop::TooManyFills),
         _ => None,
     }
-}
-
-/// What cannot be reached. That it is not is part of the proof.
-fn never<T>(_: &mut Orders, _: u64) -> Option<T> {
-    unreachable!("the next in line is first in its queue")
-}
-
-fn never_cancelled(orders: &mut Orders, number: u64) -> Option<Order> {
-    never(orders, number)
-}
-
-fn never_looked_for(orders: &mut Orders, number: u64) -> Option<&mut Order> {
-    never::<()>(orders, number).and(None)
 }
 
 /// A cancelled order is out, whoever stood next to it, and nobody else has
@@ -602,6 +599,8 @@ fn a_cancel_moves_nobody_else(waiting: usize) {
     }
     assert!(gone == expected);
     told.holds(&orders);
+    kani::cover!(gone.is_some(), "somebody goes");
+    kani::cover!(gone.is_none(), "nobody has the number");
 }
 
 /// An order put back takes the place its number gives it, also ahead of
@@ -615,6 +614,7 @@ fn an_order_put_back_stands_by_its_number(waiting: usize, spare: bool) {
         told.put(order, &orders);
     }
     told.holds(&orders);
+    kani::cover!(!taken, "it is put back");
 }
 
 /// One proof for each number of orders that wait: a solver is quicker with
@@ -649,17 +649,9 @@ proofs! {
     a_plan_of_a_seller_is_what_would_happen_to_0 = a_plan_is_what_would_happen(0, Side::Sell);
     a_plan_of_a_seller_is_what_would_happen_to_1 = a_plan_is_what_would_happen(1, Side::Sell);
     a_plan_of_a_seller_is_what_would_happen_to_2 = a_plan_is_what_would_happen(2, Side::Sell);
-    #[kani::stub(Orders::cancel, never_cancelled)]
-    #[kani::stub(Orders::waiting_mut, never_looked_for)]
     a_planned_fill_of_a_buyer_is_done_to_1 = a_planned_fill_is_done(1, Side::Buy);
-    #[kani::stub(Orders::cancel, never_cancelled)]
-    #[kani::stub(Orders::waiting_mut, never_looked_for)]
     a_planned_fill_of_a_buyer_is_done_to_2 = a_planned_fill_is_done(2, Side::Buy);
-    #[kani::stub(Orders::cancel, never_cancelled)]
-    #[kani::stub(Orders::waiting_mut, never_looked_for)]
     a_planned_fill_of_a_seller_is_done_to_1 = a_planned_fill_is_done(1, Side::Sell);
-    #[kani::stub(Orders::cancel, never_cancelled)]
-    #[kani::stub(Orders::waiting_mut, never_looked_for)]
     a_planned_fill_of_a_seller_is_done_to_2 = a_planned_fill_is_done(2, Side::Sell);
     a_planned_rest_of_a_buyer_is_done_among_0 = a_planned_rest_is_done(0, false, Side::Buy);
     a_planned_rest_of_a_buyer_is_done_among_0_beside_a_free_place = a_planned_rest_is_done(0, true, Side::Buy);

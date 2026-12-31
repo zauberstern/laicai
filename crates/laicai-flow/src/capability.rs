@@ -43,11 +43,13 @@ pub enum Tool {
     PrivateAssets = 13,
     /// The first screen of a client portal, in one call.
     Overview = 14,
+    /// What the client would have after bookings nobody has proposed.
+    WhatIf = 15,
 }
 
 impl Tool {
     /// Every tool, in wire order.
-    pub const ALL: [Tool; 15] = [
+    pub const ALL: [Tool; 16] = [
         Tool::Nav,
         Tool::Exposure,
         Tool::Transactions,
@@ -63,6 +65,7 @@ impl Tool {
         Tool::Reconcile,
         Tool::PrivateAssets,
         Tool::Overview,
+        Tool::WhatIf,
     ];
 
     /// The MCP tool name.
@@ -83,6 +86,7 @@ impl Tool {
             Tool::Reconcile => "reconcile",
             Tool::PrivateAssets => "private_assets",
             Tool::Overview => "overview",
+            Tool::WhatIf => "what_if",
         }
     }
 

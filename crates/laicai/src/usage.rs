@@ -30,7 +30,10 @@ const APART: &[(&str, &str, &str)] = &[
     ("shapes", "--pattern", "--timed"),
     ("shapes", "--spread-within", "--pattern"),
     ("shapes", "--within", "--pattern"),
+    ("sim", "--seed", "--tape"),
     ("sim", "--seeds", "--seed"),
+    ("sim", "--seeds", "--tape"),
+    ("sim", "--ticks", "--tape"),
     ("token", "--agent", "--reviewer"),
     ("token", "--tools", "--reviewer"),
 ];

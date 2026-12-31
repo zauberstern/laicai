@@ -1,14 +1,40 @@
 //! `propose_event`: from what an agent says to a reservation that waits.
 
-use laicai_core::{Currency, InstrumentId, Money, Units};
-use laicai_flow::{Action, Handle, Tool};
+use std::collections::{BTreeMap, BTreeSet};
+
+use laicai_core::{Currency, CustodianId, Digest, InstrumentId, Money, Units};
+use laicai_flow::{Action, Handle, Influence, Tool};
 use laicai_gate as gate;
-use laicai_gate::{Event, Proposal, Route, Second};
+use laicai_gate::{Doubt, Event, Finding, Proposal, Route, Second};
 use serde_json::{Value, json};
 
+use super::inbox::Reported;
 use super::review::{Held, Waiting};
-use super::say::{arg_u64, describe, parse_date};
+use super::say::{arg_u64, describe, describe_no_rest, parse_date};
 use super::{Gateway, MAX_OPEN, Refusal, unreadable};
+
+/// The most memos and documents one proposal may cite as its sources.
+pub(super) const MAX_SOURCES: usize = 16;
+
+/// What a reviewer is told of a trade that is not in the file it is said to
+/// come from. It may be one that was booked, with a figure changed.
+const UNREPORTED: &str = "a bank's file behind this proposal reports no such trade; \
+                          see that it is not one that is booked already";
+
+/// Where a proposal comes from.
+struct Behind {
+    shaped_by: BTreeSet<Influence>,
+    doubts: Vec<Doubt>,
+    /// The mark of the bank's movement it is.
+    movement: Option<Digest>,
+    /// Whether a bank's file is behind it that does not report it.
+    unreported: bool,
+}
+
+/// The answer to a proposal that was not reserved.
+fn refused(findings: &[String]) -> Value {
+    json!({ "status": "refused", "findings": findings })
+}
 
 impl Gateway {
     pub(super) fn propose(&mut self, args: &Value) -> Result<Value, Refusal> {
@@ -39,39 +65,33 @@ impl Gateway {
                 by: self.session.agent.clone(),
                 event,
             });
-        // What another vendor's server said is a stranger's text, and
-        // nobody can tell which of the agent's thoughts it is behind.
-        let mut steered = self.told_outside.contains(&self.session.grant.agent);
-        steered |= self.sources(args)?;
-        let mut doubts = Vec::new();
-        let mut movement = None;
-        if let Some(evidence) = args.get("evidence") {
-            let grounding = self.ground(&args["reading"], evidence, self.custodian(args)?)?;
-            if !grounding.contradicted.is_empty() {
-                return Ok(json!({ "status": "refused", "findings": grounding.contradicted }));
-            }
-            doubts = grounding.doubts;
-            movement = grounding.movement;
-            steered = true;
-        }
+        let at = self.custodian(args)?;
+        let Behind {
+            shaped_by,
+            doubts,
+            movement,
+            unreported,
+        } = match self.behind(args, at)? {
+            Ok(behind) => behind,
+            Err(findings) => return Ok(refused(&findings)),
+        };
         let paid = self.where_paid(args)?;
+        let names: Vec<String> = shaped_by.iter().map(ToString::to_string).collect();
         let proposal = Proposal {
             id,
             cell: self.session.grant.cell,
-            at: self.custodian(args)?,
+            at,
             by: self.session.agent.clone(),
             reading,
             second_reading,
-            steered_by_untrusted: steered,
+            shaped_by,
             doubts,
         };
         let securities = self.securities(&proposal.reading);
         match gate::check(self.book(), &securities, &self.config, proposal) {
-            Err(refused) => {
-                Ok(json!({ "status": "refused", "findings": describe(&refused.findings) }))
-            }
+            Err(why) => Ok(refused(&self.objections(&why.findings))),
             Ok(checked) => {
-                let findings = describe(checked.findings());
+                let mut findings = describe(checked.findings());
                 let legs = checked.transfers().len();
                 let route = match checked.route() {
                     Route::Routine => "routine",
@@ -88,22 +108,27 @@ impl Gateway {
                         .iter()
                         .map(|(_, e)| format!("the book refused a leg: {e:?}"))
                         .collect();
-                    return Ok(json!({ "status": "refused", "findings": why }));
+                    return Ok(refused(&why));
                 }
-                let mut findings = findings;
                 let mut brief = json!({
                     "reservation": id, "proposed_by": self.session.grant.agent, "route": route,
                     "legs": legs, "reading": args["reading"],
-                    "shaped_by_untrusted_text": steered,
+                    "shaped_by_untrusted_text": !names.is_empty(),
                 });
+                if !names.is_empty() {
+                    brief["shaped_by"] = json!(names);
+                }
+                if unreported {
+                    findings.push(UNREPORTED.into());
+                }
                 self.for_the_reviewers(id, &mut brief, &mut findings, movement, paid);
                 brief["findings"] = json!(findings);
-                self.log_proposal(id, &reserved, &brief);
+                let flow = self.log_proposal(id, &reserved, &brief);
                 let held = Held::Known(Box::new(reserved));
                 self.reserved
                     .entry(self.session.grant.cell)
                     .or_default()
-                    .insert(id, Waiting::new(held, brief));
+                    .insert(id, Waiting::new(held, brief, Some(flow)));
                 Ok(
                     json!({ "status": "reserved", "route": route, "findings": findings, "legs": legs, "reservation": id }),
                 )
@@ -111,14 +136,83 @@ impl Gateway {
         }
     }
 
-    /// Whether `args` names sources, each of which has to be a handle of
-    /// this client's.
-    pub(super) fn sources(&self, args: &Value) -> Result<bool, Refusal> {
+    /// What the agent is told the gate has against its proposal.
+    fn objections(&self, findings: &[Finding]) -> Vec<String> {
+        let open = self.reserved.get(&self.session.grant.cell);
+        let mut open = open.into_iter().flat_map(BTreeMap::values);
+        // One of them may hold an amount that was read off a sealed document.
+        let sealed = open.any(|waiting| match waiting.held {
+            Held::Known(_) => waiting.brief["shaped_by_untrusted_text"] == true,
+            Held::Unexplained(_) => true,
+        });
+        if sealed {
+            describe_no_rest(findings)
+        } else {
+            describe(findings)
+        }
+    }
+
+    /// Finds out what is behind a proposal, or why that rules it out.
+    fn behind(
+        &self,
+        args: &Value,
+        at: CustodianId,
+    ) -> Result<Result<Behind, Vec<String>>, Refusal> {
+        // What another vendor's server said is a stranger's text, and
+        // nobody can tell which of the agent's thoughts it is behind.
+        let heard = self.told_outside.get(&self.session.grant.agent);
+        let mut shaped_by = heard.cloned().unwrap_or_default();
+        let sources = self.sources(args)?;
+        shaped_by.extend(sources.iter().map(|text| self.written(*text)));
+        let mut doubts = Vec::new();
+        let mut movement = None;
+        if let Some(evidence) = args.get("evidence") {
+            let grounding = self.ground(&args["reading"], evidence, at)?;
+            if !grounding.contradicted.is_empty() {
+                return Ok(Err(grounding.contradicted));
+            }
+            doubts = grounding.doubts;
+            movement = grounding.movement;
+            shaped_by.insert(self.written(grounding.document));
+        }
+        let mut unreported = false;
+        if movement.is_none() {
+            match self.reported(&args["reading"], &sources, at) {
+                Reported::Refused(why) => return Ok(Err(vec![why])),
+                Reported::Movement(mark) => movement = Some(mark),
+                Reported::NoneSuch => unreported = true,
+                Reported::Nothing => {}
+            }
+        }
+        Ok(Ok(Behind {
+            shaped_by,
+            doubts,
+            movement,
+            unreported,
+        }))
+    }
+
+    /// The text behind `handle`, as its reviewer knows it.
+    pub(super) fn written(&self, handle: Handle) -> Influence {
+        let name = self.named.get(&handle).cloned();
+        name.map_or(Influence::Unnamed, Influence::Text)
+    }
+
+    /// The sources `args` names, each of which has to be a handle of this
+    /// client's.
+    pub(super) fn sources(&self, args: &Value) -> Result<Vec<Handle>, Refusal> {
         let sources = match args.get("sources") {
             None | Some(Value::Null) => &[][..],
             Some(Value::Array(list)) => list,
             Some(_) => return Err(Refusal("`sources` must be a list of handles".into())),
         };
+        // A reviewer is to read them.
+        if sources.len() > MAX_SOURCES {
+            return Err(Refusal(format!(
+                "a proposal has at most {MAX_SOURCES} sources"
+            )));
+        }
+        let mut handles = Vec::with_capacity(sources.len());
         for s in sources {
             let handle = s
                 .as_str()
@@ -127,8 +221,9 @@ impl Gateway {
             if !self.vault.owns(handle, self.session.grant.cell) {
                 return Err(Refusal(format!("unknown source {handle}")));
             }
+            handles.push(handle);
         }
-        Ok(!sources.is_empty())
+        Ok(handles)
     }
 
     /// Opens the accounts for a security the client has not held before.
@@ -147,7 +242,7 @@ impl Gateway {
             .iter()
             .map(|(_, e)| format!("the book refused an account: {e:?}"))
             .collect();
-        Ok(Some(json!({ "status": "refused", "findings": why })))
+        Ok(Some(refused(&why)))
     }
 
     pub(super) fn event(&self, e: &Value) -> Result<Event, Refusal> {
@@ -253,6 +348,7 @@ pub(super) fn action(tool: Tool) -> Option<Action> {
         Tool::PrivateAssets => Action::ReadPrivate,
         Tool::Performance => Action::ReadPerformance,
         Tool::CheckTrade => Action::CheckTrade,
+        Tool::WhatIf => Action::WhatIf,
         Tool::Calculate => Action::Calculate,
         Tool::ReadDocument => Action::ReadDocument,
         Tool::RunPlan | Tool::Overview => return None,

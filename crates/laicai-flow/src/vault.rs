@@ -56,6 +56,12 @@ pub enum VaultError {
 }
 
 impl Vault {
+    /// Has every handle from here on counted from `seq` or later. A handle
+    /// that somebody remembers must not come to stand for another text.
+    pub fn count_from(&mut self, seq: u64) {
+        self.next = self.next.max(seq);
+    }
+
     /// Stores `text` for `cell` and returns its handle.
     pub fn hide(&mut self, cell: CellId, text: impl Into<String>) -> Handle {
         let handle = Handle {
@@ -69,7 +75,7 @@ impl Vault {
 
     /// The text behind a handle, for a reader cleared for `reader`. Reading it
     /// does not make it any safer to obey: whoever takes figures from it says
-    /// so in [`Circumstances::steered_by_untrusted`](crate::Circumstances).
+    /// so in [`Circumstances::shaped_by`](crate::Circumstances).
     pub fn reveal(&self, handle: Handle, reader: CellId) -> Result<&str, VaultError> {
         let text = self.texts.get(&handle).ok_or(VaultError::Unknown)?;
         if handle.cell != reader {

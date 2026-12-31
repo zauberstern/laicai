@@ -4,13 +4,13 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use laicai_core::{CellId, Domain};
-use laicai_flow::Grant;
+use laicai_core::{CellId, Digest, Domain};
+use laicai_flow::{Grant, Influence};
 use laicai_seal::Receipt;
 use serde_json::{Value, json};
 
 use super::{Gateway, MAX_QUESTION};
-use crate::guard::Scrubber;
+use crate::guard::{self, Scrubber};
 
 /// What a day is, in the unit of the host's clock.
 const DAY: u64 = 24 * 60 * 60;
@@ -70,13 +70,15 @@ impl Gateway {
     }
 
     /// Puts something that happened to a call on the record, and returns
-    /// its place there. `more` says what is particular to the event.
+    /// its place there. `more` says what is particular to the event, and
+    /// `began` with which entry the call began, if with an earlier one.
     pub(crate) fn note_outside(
         &mut self,
         event: &str,
         grant: &Grant,
         tool: &str,
         question: &str,
+        began: Option<u64>,
         more: Value,
     ) -> u64 {
         let place = self.log.len();
@@ -87,16 +89,28 @@ impl Gateway {
         if let (Some(entry), Value::Object(more)) = (entry.as_object_mut(), more) {
             entry.extend(more);
         }
-        self.record(grant.cell, event.as_bytes(), &entry);
+        self.record_part(began, grant.cell, event.as_bytes(), entry);
         place
     }
 
     /// [`Self::note_outside`] for a call that was turned down. A reason or
     /// a question can be as long as its author likes; the record is not.
-    pub(crate) fn refuse_outside(&mut self, grant: &Grant, tool: &str, question: &str, why: &str) {
+    /// `held` is the call that a person has or had to see, if it was that.
+    pub(crate) fn refuse_outside(
+        &mut self,
+        grant: &Grant,
+        tool: &str,
+        question: &str,
+        held: Option<u64>,
+        why: &str,
+    ) {
         let tool: String = tool.chars().take(crate::proxy::MAX_NAME).collect();
         let question: String = question.chars().take(MAX_QUESTION).collect();
-        self.note_outside("refused", grant, &tool, &question, json!({ "reason": why }));
+        let mut more = json!({ "reason": why });
+        if let Some(held) = held {
+            more["call"] = json!(held);
+        }
+        self.note_outside("refused", grant, &tool, &question, held, more);
     }
 
     /// Notes that a server's definition of `tool` is not the approved one.
@@ -105,32 +119,38 @@ impl Gateway {
         let event = json!({
             "event": "changed", "tool": tool, "pin": now_pinned, "at": self.now,
         });
-        self.record(CellId(u32::MAX), b"changed", &event);
+        self.record(CellId(u32::MAX), b"changed", event);
+    }
+
+    /// Remembers that `agent` has heard what the server that `tool` belongs
+    /// to had to say.
+    pub(super) fn heard(&mut self, agent: &str, tool: &str) {
+        let server = tool.split_once("__").map(|(server, _)| server.to_owned());
+        let by = server.map_or(Influence::Unnamed, Influence::Server);
+        let heard = self.told_outside.entry(agent.to_owned()).or_default();
+        heard.insert(by);
     }
 
     /// Logs a server's answer behind the question it answers, `call` being
-    /// the place where the question was logged when it was sent.
+    /// the place where the question was logged when it was sent, and `began`
+    /// where it was held before that, or the same.
     pub(crate) fn seal_outside(
         &mut self,
         grant: &Grant,
         tool: &str,
         question: &str,
-        call: u64,
+        (began, call): (u64, u64),
         payload: &str,
     ) -> Receipt {
         // What the agent proposes from now on says so.
-        self.told_outside.insert(grant.agent.clone());
+        self.heard(&grant.agent, tool);
+        let salt = guard::client_salt(&self.pseudonyms, grant.cell);
         let asked = json!({
             "event": "asked", "agent": grant.agent, "cell": grant.cell.0, "tool": tool,
-            "question": question, "call": call, "at": self.now,
+            "question": question, "call": call, "at": self.now, "under": salt,
         });
-        self.record(grant.cell, b"asked", &asked);
-        let key = Domain::Receipt.hash_parts(&[
-            b"proxied",
-            &grant.cell.0.to_le_bytes(),
-            tool.as_bytes(),
-            question.as_bytes(),
-        ]);
+        self.record_part(Some(began), grant.cell, b"asked", asked);
+        let key = outside_key(grant.cell, tool, question, Some(&salt));
         // The vendor took longer than a signature does.
         let place = self.append(key, payload.as_bytes());
         let said = laicai_seal::log::leaf(&key, payload.as_bytes());
@@ -140,4 +160,17 @@ impl Gateway {
             .remove(&place)
             .expect("the entry was just appended and signed")
     }
+}
+
+/// What the answer of another vendor's server is filed under in the log.
+pub(crate) fn outside_key(cell: CellId, tool: &str, question: &str, salt: Option<&str>) -> Digest {
+    let cell = cell.0.to_le_bytes();
+    let mut parts = vec![
+        &b"proxied"[..],
+        &cell[..],
+        tool.as_bytes(),
+        question.as_bytes(),
+    ];
+    parts.extend(salt.map(str::as_bytes));
+    Domain::Receipt.hash_parts(&parts)
 }

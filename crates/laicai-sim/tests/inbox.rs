@@ -360,6 +360,195 @@ fn a_movement_the_bank_reports_once_is_booked_once() {
 }
 
 #[test]
+fn a_movement_is_known_by_its_figures_whatever_the_agent_says_it_read() {
+    let mut g = gateway();
+    g.receive(MOVEMENTS).unwrap();
+    g.receive(HOLDINGS).unwrap();
+    let moved = handle(&mut g, "movements_statement", 2);
+    let holdings = handle(&mut g, "holdings_statement", 2);
+    let mut plan = |id: u64, custodian: u64, more: Value| {
+        let mut booking = json!({
+            "id": id, "custodian": custodian, "reading": { "$from": "file", "at": "/reading" },
+        });
+        let more = more.as_object().unwrap().clone();
+        booking.as_object_mut().unwrap().extend(more);
+        let args = json!({ "return": ["booking"], "steps": [
+            { "name": "file", "tool": "read_document",
+              "arguments": { "document": moved, "movement": 1 } },
+            { "name": "booking", "tool": "propose_booking", "arguments": booking },
+        ] });
+        let done = ask(&mut g, Tool::RunPlan, &args);
+        done["results"][0]["data"].clone()
+    };
+    let elsewhere = plan(1, 1, json!({}));
+    assert_eq!(elsewhere["status"], "refused", "{elsewhere}");
+    assert_eq!(plan(2, 2, json!({}))["status"], "reserved");
+    let once = json!(["the bank reports this movement once, and proposal 2 is of it"]);
+    assert_eq!(plan(3, 2, json!({}))["findings"], once);
+    // Another file as the evidence, or none of them named at all.
+    let other = json!({ "evidence": { "document": holdings, "fields": {} } });
+    assert_eq!(plan(4, 2, other)["status"], "refused");
+    let own = json!({ "evidence": { "$from": "file", "at": "/evidence" } });
+    assert_eq!(plan(5, 2, own)["findings"], once);
+    assert!(g.waiting(FAMILY)[0]["bank_movement"].is_string());
+}
+
+#[test]
+fn a_reviewer_is_told_of_a_trade_that_the_file_behind_it_does_not_report() {
+    let mut g = gateway();
+    g.receive(MOVEMENTS).unwrap();
+    let moved = handle(&mut g, "movements_statement", 2);
+    let mut propose = |id: u64, costs: &str| {
+        let reading = json!({
+            "kind": "purchase", "isin": "DE000ALP0012", "units": "20", "amount": "914.90",
+            "currency": "EUR", "effective": "2026-12-23", "costs": costs,
+        });
+        let args = json!({ "id": id, "custodian": 2, "reading": reading, "sources": [moved] });
+        let told = ask(&mut g, Tool::ProposeBooking, &args);
+        assert_eq!(told["status"], "reserved", "{told}");
+        g.decide(id, &ben(), false, false).unwrap();
+        told["findings"]
+            .to_string()
+            .contains("reports no such trade")
+    };
+    assert!(!propose(1, "0.00"));
+    assert!(propose(2, "0.01"));
+}
+
+#[test]
+fn nothing_an_agent_can_ask_changes_while_a_sealed_amount_waits() {
+    let mut g = gateway();
+    g.receive(MOVEMENTS).unwrap();
+    let moved = handle(&mut g, "movements_statement", 2);
+    let look = |g: &mut Gateway| {
+        let trade = json!({ "isin": "DE000RHW0017", "side": "buy", "units": "1" });
+        let mut seen: Vec<String> = [
+            (Tool::Nav, json!({})),
+            (Tool::Exposure, json!({})),
+            (Tool::Transactions, json!({})),
+            (Tool::Custody, json!({})),
+            (Tool::PrivateAssets, json!({})),
+            (Tool::Performance, json!({})),
+            (Tool::Overview, json!({})),
+            (Tool::CheckTrade, trade),
+        ]
+        .iter()
+        .map(|(tool, args)| {
+            let said = format!("{:?}", g.call(*tool, args).map(|a| a["data"].clone()));
+            // Which entry of the log it goes by.
+            let parts = said.split("\"as_of\": Number(").enumerate();
+            let parts = parts.map(|(n, part)| match part.split_once(')') {
+                Some((_, rest)) if n > 0 => rest,
+                _ => part,
+            });
+            parts.collect()
+        })
+        .collect();
+        for (kind, units, amount) in [
+            ("purchase", "1", "99999999.00"),
+            ("sale", "99999999", "1.00"),
+        ] {
+            let args = json!({ "id": 900, "custodian": 2, "reading": {
+                "kind": kind, "isin": "DE000RHW0017", "units": units, "amount": amount,
+                "currency": "EUR", "effective": "2026-12-23" } });
+            let told = ask(g, Tool::ProposeBooking, &args);
+            assert_eq!(told["status"], "refused");
+            seen.push(told["findings"].to_string());
+        }
+        seen
+    };
+    // The first look is worked out in full, and says so.
+    look(&mut g);
+    let before = look(&mut g);
+    assert!(
+        before
+            .iter()
+            .any(|said| said.contains("the 12500.00 EUR in cash"))
+    );
+    assert_eq!(booking(&mut g, &moved, 1, 1)["status"], "reserved");
+    let (after, reads) = (look(&mut g), before.len() - 2);
+    for (after, before) in after[..reads].iter().zip(&before) {
+        assert_eq!(after, before);
+    }
+    // How much is left is what was there, less the sealed amount.
+    for told in &after[reads..] {
+        assert!(!told.contains(|c: char| c.is_ascii_digit()), "{told}");
+    }
+}
+
+#[test]
+fn two_texts_of_one_bank_and_day_have_two_names() {
+    let mut g = gateway();
+    let again = MOVEMENTS.replace("SEME//M261223A", "SEME//M261223B");
+    g.receive(MOVEMENTS).unwrap();
+    g.receive(&again).unwrap();
+    let files: Vec<String> = filed(&mut g).into_iter().map(|(_, _, h)| h).collect();
+    let args = json!({ "id": 1, "custodian": 2, "sources": files, "reading": {
+        "kind": "fee", "amount": "1.00", "currency": "EUR", "effective": "2026-12-23" } });
+    assert_eq!(
+        ask(&mut g, Tool::ProposeBooking, &args)["status"],
+        "reserved"
+    );
+    let by = g.waiting(FAMILY)[0]["shaped_by"].clone();
+    assert_eq!(by.as_array().unwrap().len(), 2, "{by}");
+}
+
+#[test]
+fn a_trade_that_two_banks_report_is_one_at_each() {
+    let mut g = gateway();
+    // The same trade in the account at the third bank.
+    let theirs = MOVEMENTS.replace("4400-118-07", "CH-0835-220417-USD");
+    assert_ne!(theirs, MOVEMENTS);
+    g.receive(MOVEMENTS).unwrap();
+    g.receive(&theirs).unwrap();
+    let (two, three) = (
+        handle(&mut g, "movements_statement", 2),
+        handle(&mut g, "movements_statement", 3),
+    );
+    let reading = json!({
+        "kind": "purchase", "isin": "DE000ALP0012", "units": "20", "amount": "914.90",
+        "currency": "EUR", "effective": "2026-12-23",
+    });
+    let mut propose = |id: u64, sources: Value| {
+        let args = json!({ "id": id, "custodian": 2, "reading": reading, "sources": sources });
+        ask(&mut g, Tool::ProposeBooking, &args)["status"].clone()
+    };
+    assert_eq!(propose(1, json!([three])), "refused");
+    assert_eq!(propose(2, json!([three, two])), "reserved");
+}
+
+#[test]
+fn what_a_plan_learned_from_a_reconciled_file_is_marked_as_that() {
+    let mut g = gateway();
+    g.receive(HOLDINGS).unwrap();
+    let file = handle(&mut g, "holdings_statement", 2);
+    // Straight from the report, and by way of a step between.
+    let direct = json!({ "$from": "report", "at": "/breaks/0/isin" });
+    let around = json!({ "$from": "nav", "at": "/positions/0/isin" });
+    for (id, isin) in [(1, direct), (2, around)] {
+        let plan = json!({ "return": ["booking"], "steps": [
+            { "name": "report", "tool": "reconcile", "arguments": { "document": file } },
+            { "name": "nav", "tool": "nav", "arguments": { "top": { "$from": "report", "at": "/agreed" } } },
+            { "name": "booking", "tool": "propose_booking", "arguments": {
+                "id": id, "custodian": 2, "reading": {
+                    "kind": "purchase", "isin": isin, "units": "2", "amount": "91.49",
+                    "currency": "EUR", "effective": "2026-12-23",
+                },
+            } },
+        ] });
+        let done = ask(&mut g, Tool::RunPlan, &plan);
+        assert_eq!(done["results"][0]["data"]["status"], "reserved", "{done}");
+        let waiting = g.waiting(FAMILY);
+        let brief = waiting.iter().find(|w| w["reservation"] == id).unwrap();
+        let by = brief["shaped_by"][0].as_str().unwrap();
+        assert!(
+            by.starts_with("document of 2026-12-23 from custodian 2, holdings_statement ("),
+            "{by}"
+        );
+    }
+}
+
+#[test]
 fn a_movement_whose_proposal_was_declined_can_be_proposed_again() {
     let mut g = gateway();
     g.receive(MOVEMENTS).unwrap();

@@ -5,6 +5,7 @@
 //!   which entry is the latest for each key.
 //! - [`log`] ties them together and issues [`Receipt`]s that anyone with the
 //!   notary's public key can check offline.
+//! - [`together`]: one proof for all that was said about one key.
 //! - [`archive`]: the log on disk, for an auditor to replay.
 //! - [`witness`]: a second party who countersigns heads.
 //! - [`total`]: a signed sum in which each party can check its own part.
@@ -15,6 +16,7 @@ pub mod claims;
 pub mod fresh;
 pub mod head;
 pub mod log;
+pub mod together;
 pub mod total;
 pub mod tree;
 pub mod witness;

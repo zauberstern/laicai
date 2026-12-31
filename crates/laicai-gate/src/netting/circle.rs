@@ -789,7 +789,7 @@ pub fn approve(
 ) -> Result<Approved, NotApproved> {
     let why = Circumstances {
         proposer: Some(proposal.by.clone()),
-        steered_by_untrusted: false,
+        shaped_by: [].into(),
         reviewed: true,
     };
     let verdict = policy.decide(approver, Action::PostBooking, proposal.circle.cell, &why);

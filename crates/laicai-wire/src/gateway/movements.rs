@@ -7,10 +7,11 @@ use laicai_gate::{Event, Security, chart};
 use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
+use super::inbox::digest_of;
 use super::say::{amount, arg_u64, date};
 use super::served::When;
 use super::{Gateway, Refusal, unreadable};
-use crate::guard;
+use crate::{bank, guard};
 
 impl Gateway {
     pub(super) fn transactions(&mut self, args: &Value) -> Result<Value, Refusal> {
@@ -46,6 +47,12 @@ impl Gateway {
                         .entry(p.transfer)
                         .or_insert_with(|| self.vault.hide(cell, memo.clone()));
                     row["memo"] = json!(handle.to_string());
+                    self.named.entry(handle).or_insert_with(|| {
+                        let mark = guard::pseudonym(&self.pseudonyms, cell, "text", memo);
+                        let (day, code) = (date(p.effective), base.code());
+                        let way = if p.credit == cash { "in" } else { "out" };
+                        format!("memo of {day}, {} {code} {way} ({mark})", amount(money))
+                    });
                 }
             }
             out.push(row);
@@ -74,6 +81,22 @@ impl Gateway {
                 if let Some(bank) = document.custodian {
                     row["custodian"] = json!(bank.0);
                 }
+                self.named.entry(handle).or_insert_with(|| {
+                    let mark = guard::pseudonym(&self.pseudonyms, cell, "text", &document.text);
+                    let from = document
+                        .custodian
+                        .map(|bank| format!(" from custodian {}", bank.0));
+                    let day = date(document.date);
+                    // As the log calls it, where it says what was received.
+                    let file = self
+                        .received
+                        .contains(&digest_of(&document.text))
+                        .then(|| bank::read(&document.text).ok())
+                        .flatten();
+                    let kind = file.map(|file| format!(", {}", file.kind.name()));
+                    let [from, kind] = [from, kind].map(Option::unwrap_or_default);
+                    format!("document of {day}{from}{kind} ({mark})")
+                });
                 row
             })
             .collect()

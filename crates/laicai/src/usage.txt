@@ -8,7 +8,8 @@ usage:
   laicai issuer-key [--demo-keys]    the public half of the key that signs them
   laicai revoke --revoked <file> (--token <capability or id> | --holder <name>)
   laicai policy
-  laicai check-policy <file>
+  laicai check-policy <file> [--prove]   who may do what. With --prove for every name there could be,
+               by the solver cvc5, which has to be installed
   laicai serve --token <capability> [--office <file>] [--archive <path>] [--journal <path>]
                [--policy <file>] [--revoked <file>] [--inbox <dir>] [--demo-keys]
   laicai serve --listen <address:port> [--behind-proxy] [--sso <file>] [--servers <file>]
@@ -18,6 +19,7 @@ usage:
   laicai serve ... --replicas <address:port[@group],...> [--group <name>] [--agree majority|group|all]
                [--agree-within <seconds>]   answer only once enough machines hold the record
   laicai sim [--seeds <n> | --seed <n>] [--ticks <n>]
+  laicai sim --tape <file>...        runs whose every choice is written down, as scripts/fuzz.sh writes them
   laicai attacks
   laicai load --target <address:port> --token <capability> [--connections <n>] [--seconds <n>] [--tool <name>]
                [--per-second <n>]
@@ -25,6 +27,10 @@ usage:
                when they were due, as they would be if nobody waited for anybody
   laicai verify-log <archive> --notary <hex public key>
   laicai read-log <archive> --notary <hex public key> [--agent <name>] [--cell <id>] [--tool <name>]
+                [--flow <entry>]
+  laicai history <archive> --notary <hex public key> --entry <n> [--since <seconds>]
+               every answer to the question that entry answers, with a proof that none is missing
+  laicai check-history <history> --notary <hex public key>
   laicai witness <archive> --notary <hex public key> --state <path> [--demo-keys]
   laicai check-journal <journal> [--archive <path> --notary <hex public key>]
   laicai balance <journal> --account <id> [--history <dir>]

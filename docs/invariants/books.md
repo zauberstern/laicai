@@ -62,15 +62,19 @@ sides alike and leaves both accounts within their constraints, and an
 open reservation can always be released. Rounding goes the way its name
 says for every quotient and remainder. Checked by Kani on the code that
 runs. A split between two or three parts gives each leftover unit to the
-largest remainder. What is assumed and what is left out is in
-[decision 0018](../decisions/0018-proofs-are-about-the-code-that-runs.md).
+largest remainder. The gate's arithmetic is proven too: a dividend's legs
+are its gross, a sale accounts for every cent, and what the gate finds free
+the book can reserve. What is assumed and what is left out is in decisions
+[0018](../decisions/0018-proofs-are-about-the-code-that-runs.md) and
+[0068](../decisions/0068-what-a-stranger-can-check.md).
 
-<details><summary>5 tests</summary>
+<details><summary>8 tests</summary>
 
 `scripts/prove.sh`: `a_movement_creates_nothing_and_overdraws_nobody`,
 `settling_moves_what_was_settled_and_frees_the_rest`,
 `a_reservation_can_always_be_released`, `rounding_goes_where_it_says`,
-`leftovers_between_three_all_go_out`
+`leftovers_between_three_all_go_out`, `a_dividends_legs_are_its_gross`,
+`a_sale_accounts_for_every_cent`, `what_the_gate_finds_free_the_book_reserves`
 
 </details>
 
@@ -621,6 +625,21 @@ the others and a word too many are errors before any file is opened.
 `laicai`: `what_a_command_would_pass_over_is_refused`,
 `the_usage_says_what_is_taken`,
 `what_is_not_understood_is_refused_before_anything_is_done`
+
+</details>
+
+**D18. Whatever many people are told at once, one order of one book explains it.**
+An answer never contradicts one that somebody else already had, two people
+never both decide a proposal, and nothing that was confirmed is gone after the server
+is killed, also when it takes over from a machine that is lost.
+
+<details><summary>5 tests</summary>
+
+`laicai`: `one_book_explains_what_a_crowd_was_told_across_every_death`,
+`it_does_with_settled_transfers_in_files_of_their_own`,
+`it_does_when_each_death_takes_the_machine_with_it`,
+`a_server_that_forgets_is_found_out`,
+`the_search_takes_what_can_be_and_nothing_else` · `scripts/crowd_gates.py`
 
 </details>
 

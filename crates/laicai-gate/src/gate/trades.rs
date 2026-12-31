@@ -1,10 +1,9 @@
 //! Buying and selling.
 
 use laicai_book::{Book, Ledger, code};
-use laicai_core::money::div_round;
-use laicai_core::{AccountId, Currency, CustodianId, InstrumentId, Money, Rounding, Units};
+use laicai_core::{AccountId, Currency, CustodianId, InstrumentId, Money, Units};
 
-use super::{Finding, Security, Work};
+use super::{Finding, Security, Work, rules};
 use crate::chart;
 
 impl Work<'_> {
@@ -83,7 +82,7 @@ impl Work<'_> {
         };
         let cash = chart::cash_at(self.cell, self.at, sec.currency);
         let there = available(self.book, cash).max(0);
-        if total.minor() > there {
+        if rules::taken(total.minor(), there).is_err() {
             self.findings.push(Finding::CashShort {
                 available: Money::from_minor(there, sec.currency),
             });
@@ -111,9 +110,8 @@ impl Work<'_> {
     /// Units out, their share of the cost with them, and the difference to
     /// what they fetched as a gain or a loss.
     ///
-    /// Cost is kept per security and not per lot, so the share is `cost ·
-    /// sold / held`, rounded half-even, over every custodian. The last unit
-    /// takes the last cent.
+    /// Cost is kept per security and not per lot, so what is held counts over
+    /// every custodian.
     pub(super) fn sale(
         &mut self,
         sec: Security,
@@ -149,16 +147,11 @@ impl Work<'_> {
             .sum();
         let basis = chart::cost_basis(self.cell, sec.currency, instrument);
         let cost = available(self.book, basis).max(0);
-        let released = if units.0 >= everywhere {
-            cost
-        } else {
-            let Some(product) = cost.checked_mul(units.0) else {
-                self.findings.push(Finding::NotPositive);
-                return;
-            };
-            div_round(product, everywhere, Rounding::HalfEven)
+        let Some(released) = rules::released(cost, units.0, everywhere) else {
+            self.findings.push(Finding::NotPositive);
+            return;
         };
-        let net = amount.minor() - costs.minor();
+        let sale = rules::sale(released, amount.minor() - costs.minor());
         let money = Ledger::currency(sec.currency);
         let cash = chart::cash_at(self.cell, self.at, sec.currency);
         let gains = chart::account(self.cell, money, code::GAINS, 0);
@@ -173,23 +166,17 @@ impl Work<'_> {
         self.leg(
             basis,
             cash,
-            released.min(net),
+            sale.cost_back,
             money,
             code::COST_BASIS,
             effective,
         );
-        // A gain comes in beside the cost; a loss is cost that came back
-        // as nothing.
-        self.leg(gains, cash, net - released, money, code::GAINS, effective);
-        self.leg(basis, gains, released - net, money, code::GAINS, effective);
+        self.leg(gains, cash, sale.gain, money, code::GAINS, effective);
+        self.leg(basis, gains, sale.loss, money, code::GAINS, effective);
     }
 }
 
 /// A holding's credit balance less what open reservations already claim.
 pub(super) fn available(book: &Book, account: AccountId) -> i128 {
-    book.account(account).map_or(0, |a| {
-        let credits = i128::try_from(a.credits_posted).unwrap_or(i128::MAX);
-        let debits = i128::try_from(a.debits_posted + a.debits_pending).unwrap_or(i128::MAX);
-        credits - debits
-    })
+    book.account(account).map_or(0, rules::free)
 }

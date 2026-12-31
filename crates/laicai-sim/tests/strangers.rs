@@ -53,6 +53,7 @@ fn samples() -> Vec<Vec<u8>> {
         "examples/recheck",
         "crates/laicai-book/tests/golden",
         "crates/laicai-seal/tests/golden",
+        "crates/laicai-sim/tests/golden",
     ] {
         let mut files: Vec<_> = std::fs::read_dir(root.join(place))
             .unwrap()

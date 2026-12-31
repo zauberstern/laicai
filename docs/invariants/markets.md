@@ -156,13 +156,17 @@ the failed one's say they were not. Two venues for one instrument are not
 opened together. In a program one instrument may have two threads, one that matches
 and one that books, and leaves the same. Only what the ledger is certain to
 take goes ahead of it, and nothing does once anybody but the market has
-written to its book in that round. If the ledger refuses what was certain, the
+written to its book in that round. That the ledger takes each step of what
+the market calls certain is proven for all amounts
+([0068](../decisions/0068-what-a-stranger-can-check.md)). If the ledger refuses what was certain, the
 round ends in a panic, so the caller is to answer nobody before the round is
 over. That happens if orders were taken out of the book behind the market's
 back before the round; `Venue::check` finds that.
 
-<details><summary>20 tests</summary>
+<details><summary>24 tests</summary>
 
+`scripts/prove.sh`: `the_books_leave_with_both_facts_true`,
+`a_certain_order_is_set_aside`, `a_fill_is_taken`, `the_rest_waits` ·
 `market`: `every_desk_does_its_own_asks_in_their_sequence_whoever_works`,
 `a_market_on_a_floor_is_the_market_it_is_alone`,
 `a_desk_that_panics_is_not_passed_over`,

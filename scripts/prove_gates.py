@@ -5,6 +5,9 @@ A proof about code nobody could break is a proof about nothing. Each check
 here plants a defect in a copy of the tree, runs the one proof that should
 object, and expects it to. The tree you are working in is not touched.
 
+    scripts/prove_gates.py                all of them
+    scripts/prove_gates.py laicai-gate    those of one crate
+
 Needs Kani; see scripts/prove.sh.
 """
 
@@ -62,32 +65,89 @@ DEFECTS = [
      "        if order.quantity == 0 {\n            return Err(Refused::NoQuantity);\n        }\n        if order.price == 0 {\n            return Err(Refused::NoPrice);\n        }\n        if self.taken(order.number) {\n            return Err(Refused::NumberTaken);\n        }\n        self.insert(order);",
      "        if self.taken(order.number) {\n            return Err(Refused::NumberTaken);\n        }\n        self.insert(order);",
      "who_asks_for_nothing_or_names_no_price_is_refused"),
+    ("of two leaves one is not looked at, and the proof says what it was", "laicai-seal", "src/tree.rs",
+     "join(right, start + k, size - k, proof, node)?",
+     "join(&right[right.len().min(1)..], start + k, size - k, proof, node)?",
+     "joined_is_sound_for_neighbours"),
+    ("a sale at a loss gives back all it cost", "laicai-gate", "src/gate/rules.rs",
+     "cost_back: released.min(net)",
+     "cost_back: released",
+     "a_sale_accounts_for_every_cent"),
+    ("a dividend forgets the tax in what it pays out", "laicai-gate", "src/gate/rules.rs",
+     "Ok((gross - withheld, withheld))",
+     "Ok((gross, withheld))",
+     "a_dividends_legs_are_its_gross"),
+    ("what is reserved already counts as free", "laicai-gate", "src/gate/rules.rs",
+     "account.debits_posted.saturating_add(account.debits_pending)",
+     "account.debits_posted",
+     "what_the_gate_finds_free_the_book_reserves"),
+    ("an amount of less than nothing is taken", "laicai-gate", "src/gate/rules.rs",
+     "    if amount <= 0 {",
+     "    if amount == 0 {",
+     "what_is_not_there_is_not_taken"),
+    ("a trader's money is spent and still there", "laicai-market", "src/tandem/certain.rs",
+     "self.0 = left.unwrap_or(self.0);",
+     "self.0 = left.map_or(self.0, |_| self.0);",
+     "a_certain_order_is_set_aside"),
+    ("an order is counted at half of what it may move", "laicai-market", "src/tandem/certain.rs",
+     "cash.saturating_add(units).saturating_mul(4)",
+     "cash.saturating_add(units) / 2",
+     "a_certain_order_is_set_aside"),
+    ("orders are counted again after one that was too large", "laicai-market",
+     "src/tandem/certain.rs",
+     "self.0 = left.unwrap_or(0);",
+     "self.0 = left.unwrap_or(self.0);",
+     "a_certain_order_is_set_aside"),
+    ("an order given up frees more than it held", "laicai-market", "src/tandem/certain.rs",
+     "self.0 = self.0.saturating_add(held);",
+     "self.0 = self.0.saturating_add(held).saturating_add(held);",
+     "giving_up_is_taken_and_frees_what_was_held"),
+    # The proof itself: Kani calls each of these successful.
+    ("a proof whose assumptions contradict each other", "laicai-gate", "src/gate/proofs.rs",
+     "kani::assume(cost >= 0 && net > 0);",
+     "kani::assume(cost >= 0 && net > 0 && net < 0);",
+     "a_sale_accounts_for_every_cent"),
+    ("a proof that says nothing of what it reaches", "laicai-gate", "src/gate/proofs.rs",
+     '    kani::cover!(sold > held);\n',
+     "",
+     "the_last_unit_takes_the_last_cent"),
+    ("a proof that assumes what cannot be after saying what it reaches", "laicai-gate", "src/gate/proofs.rs",
+     '    kani::cover!(sold > held);\n',
+     '    kani::cover!(sold > held);\n    let no = |c: i128| kani::assume(c < 0 && c > 0);\n    no(cost);\n    assert!(cost == 1);\n',
+     "the_last_unit_takes_the_last_cent"),
 ]
+
+# What Kani says of a proof that fails, and scripts/prove_crate.py of a hollow one.
+# Not any failure will do: a defect that does not compile was
+# not caught, nor was one a proof had no memory for.
+OBJECTIONS = ("VERIFICATION:- FAILED", "things it says it does", "does not say what it reaches", "never gets to an assertion")
 
 
 def main():
+    # Only the crates named, or all of them.
+    chosen = [d for d in DEFECTS if len(sys.argv) == 1 or d[1] in sys.argv[1:]]
     survived = 0
     with tempfile.TemporaryDirectory() as scratch:
         tree = pathlib.Path(scratch) / "laicai"
         tree.mkdir()
         for name in ("Cargo.toml", "Cargo.lock"):
             shutil.copy(ROOT / name, tree / name)
-        shutil.copytree(ROOT / "crates", tree / "crates")
-        for what, crate, file, code, broken, proof in DEFECTS:
+        for name in ("crates", "scripts"):
+            shutil.copytree(ROOT / name, tree / name)
+        for what, crate, file, code, broken, proof in chosen:
             path = tree / "crates" / crate / file
             original = path.read_text()
             if original.count(code) != 1:
                 sys.exit(f"{file}: expected exactly one {code!r}; the code moved, update scripts/prove_gates.py")
             path.write_text(original.replace(code, broken))
             done = subprocess.run(
-                ["cargo", "kani", "-p", crate, "--harness", proof, "--output-format", "terse"],
+                ["scripts/prove_crate.py", crate, proof],
                 cwd=tree, capture_output=True, text=True,
             )
             path.write_text(original)
-            # Not any failure will do: a defect that does not compile was
-            # not caught by the proof, nor was one it had no memory for.
-            caught = (done.returncode != 0 and "VERIFICATION:- FAILED" in done.stdout
-                      and "out of memory" not in done.stdout)
+            said = done.stdout + done.stderr
+            caught = (done.returncode != 0 and "out of memory" not in said
+                      and any(words in said for words in OBJECTIONS))
             survived += not caught
             print(f"  {'ok  ' if caught else 'FAIL'}  {what}: {proof}", flush=True)
             if not caught:

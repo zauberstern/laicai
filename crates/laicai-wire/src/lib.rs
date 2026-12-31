@@ -38,12 +38,15 @@ pub mod restart;
 pub mod rpc;
 pub mod securities;
 pub mod tools;
+pub mod trail;
 pub mod wait;
 pub mod world;
 
 pub use laicai_lens::{cuts, fund, odds};
 
-pub use gateway::{Filed, Gateway, Keys, Priced, Received, Refusal, Session, Taken, verify_result};
+pub use gateway::{
+    Filed, Gateway, Keys, NotResumed, Priced, Received, Refusal, Session, Taken, verify_result,
+};
 pub use hub::Hub;
 pub use metrics::Metrics;
 pub use rpc::{Host, Logins, Standing};

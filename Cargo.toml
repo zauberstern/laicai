@@ -24,11 +24,13 @@ laicai-sim = { path = "crates/laicai-sim" }
 
 blake3 = "1.8"
 cedar-policy = "4.16"
+cedar-policy-symcc = "0.10"
 ed25519-dalek = "3.0"
 memchr = "2.8"
 aho-corasick = "1.1"
 ring = "0.17"
 signal-hook = "0.4"
+tokio = { version = "1.52", default-features = false, features = ["rt"] }
 serde = "1.0"
 serde_json = { version = "1.0", features = ["arbitrary_precision", "preserve_order"] }
 
@@ -73,7 +75,3 @@ overflow-checks = false
 # its life inside debug-mode ed25519.
 [profile.dev.package."*"]
 opt-level = 3
-
-# Read by `cargo kani` only.
-[workspace.metadata.kani.unstable]
-stubbing = true

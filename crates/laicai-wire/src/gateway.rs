@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use laicai_book::store::StoreError;
 use laicai_book::{Book, Command, PagedBook, Position};
 use laicai_core::{CellId, Digest, InstrumentId, TransferId, canon};
-use laicai_flow::{Actor, Grant, Handle, Policy, Tool, Vault};
+use laicai_flow::{Actor, Grant, Handle, Influence, Policy, Tool, Vault};
 use laicai_gate as gate;
 use laicai_lens::Exposures;
 use laicai_seal::archive::Written;
@@ -48,11 +48,14 @@ mod receipt;
 mod review;
 mod say;
 mod served;
+mod what_if;
 mod worth;
 
 use log::Owed;
-pub use log::last_position;
-pub(crate) use log::question_key;
+pub use log::{NotResumed, last_position};
+pub(crate) use log::{books_key, event_key, question_key};
+pub(crate) use outside::outside_key;
+pub(crate) use overview::parts;
 use proposing::action;
 pub(crate) use receipt::receipt_json;
 pub use receipt::{receipt_from, verify_result};
@@ -140,10 +143,15 @@ pub struct Gateway {
     hashed: usize,
     /// Entries in the log when it last recorded that digest.
     summed: u64,
+    /// The first entry that what is being done now makes, if it is known:
+    /// what every later entry of it names as its `flow`.
+    flow: Option<u64>,
     vault: Vault,
     memos: BTreeMap<TransferId, Handle>,
     /// Handles of notices, by client and place in the client's file.
     filed: BTreeMap<(CellId, usize), Handle>,
+    /// What a reviewer knows the text behind each handle by.
+    named: BTreeMap<Handle, String>,
     scrubber: Scrubber,
     /// Whether the log has entries that no signed head covers.
     unsigned: bool,
@@ -179,10 +187,10 @@ pub struct Gateway {
     logged_files: BTreeSet<Digest>,
     /// Why the filings in the log do not fit the office file.
     unfit: Option<String>,
-    /// Every agent another vendor's server has ever told something, by
-    /// name: neither a new token, another client nor a restart makes it
+    /// Every agent another vendor's server has ever told something, and
+    /// which servers did: neither a new token, another client nor a restart makes it
     /// forget.
-    told_outside: BTreeSet<String>,
+    told_outside: BTreeMap<String, BTreeSet<Influence>>,
     /// What went to other vendors' servers in the last day.
     sent: outside::Sent,
     now: u64,
@@ -247,9 +255,11 @@ impl Gateway {
             written: Written::default(),
             hashed: 0,
             summed: 0,
+            flow: None,
             vault: Vault::default(),
             memos: BTreeMap::new(),
             filed: BTreeMap::new(),
+            named: BTreeMap::new(),
             scrubber,
             unsigned: false,
             owed: BTreeMap::new(),
@@ -267,7 +277,7 @@ impl Gateway {
             proposed_from: BTreeMap::new(),
             logged_files: BTreeSet::new(),
             unfit: None,
-            told_outside: BTreeSet::new(),
+            told_outside: BTreeMap::new(),
             sent: outside::Sent::default(),
             now: 0,
             pin,
@@ -381,11 +391,13 @@ impl Gateway {
 
     /// [`Self::call`], with the receipt still owed.
     pub(crate) fn tell(&mut self, tool: Tool, args: &Value) -> Result<Told, Refusal> {
+        self.flow = Some(self.log.len());
         let outcome = self.answer(tool, args);
         match &outcome {
             Ok(told) => self.owe(told.key, told.said, told.place),
             Err(refusal) => self.record_refusal(tool, args, &refusal.0),
         }
+        self.flow = None;
         outcome
     }
 
@@ -416,9 +428,10 @@ impl Gateway {
             "event": "refused", "agent": grant.agent, "cell": grant.cell.0,
             "tool": "review", "question": "", "reason": reason, "at": self.now,
         });
-        self.record(grant.cell, b"refused", &event);
+        self.record(grant.cell, b"refused", event);
     }
 
+    /// Answers one call, and logs that.
     fn answer(&mut self, tool: Tool, args: &Value) -> Result<Told, Refusal> {
         if self.now > self.session.grant.not_after {
             return Err(Refusal("this session's capability has expired".into()));
@@ -473,6 +486,7 @@ impl Gateway {
             Tool::Reconcile => self.reconcile(args)?,
             Tool::PrivateAssets => self.private_assets()?,
             Tool::Overview => self.overview()?,
+            Tool::WhatIf => self.what_if(args)?,
         };
         guard::minimise(&mut data, tools::allowed_fields(tool));
         let payload = canon::to_string(&data)

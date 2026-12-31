@@ -87,6 +87,8 @@ fn day() -> Disk {
     flush(&mut gateway, &mut journal, &mut disk);
     tick(&mut gateway);
     gateway.decide(7, &ben, true, true).unwrap();
+    // The server signs for a decision at once.
+    gateway.archive();
     flush(&mut gateway, &mut journal, &mut disk);
     gateway.call(Tool::Nav, &json!({})).unwrap();
     flush(&mut gateway, &mut journal, &mut disk);
@@ -238,4 +240,40 @@ fn a_restart_that_finds_nothing_amiss_writes_nothing() {
     assert_eq!((up.dropped, up.archive_len), (0, disk.archive.len()));
     assert_eq!(gateway.take_archive(), Vec::<u8>::new());
     assert_eq!(gateway.book().digest(), disk.flushes[4].book);
+}
+
+/// The log is signed after a decision and again after what it says about the
+/// journal. A crash between the two takes the decision off the books, and a
+/// person decides again. The log says why there are two.
+#[test]
+fn what_a_crash_took_off_the_books_can_be_decided_again() {
+    let disk = day();
+    let ben = Actor::Human {
+        id: "ben".into(),
+        cells: vec![ADLER],
+    };
+    let ends = archive::frames(&disk.archive).map(|frame| frame.unwrap().0);
+    let ends: Vec<usize> = ends.chain([disk.archive.len()]).collect();
+    let mut again = 0;
+    for end in ends {
+        // The journal was ahead of the log by at most one flush.
+        let written = disk.flushes.iter().find(|f| f.archive >= end).unwrap();
+        let journal = &disk.journal[..written.journal];
+        let (mut gateway, up) = come_back(&disk.archive[..end], journal, false).unwrap();
+        let mut log = disk.archive[..up.archive_len].to_vec();
+        for id in [7, 8] {
+            let decided = |event: &Value| {
+                event["event"] == "decision"
+                    && event["reservation"] == id
+                    && event["decision"] != "denied"
+            };
+            let before = events(&log).iter().any(decided);
+            again += usize::from(gateway.decide(id, &ben, true, true).is_ok() && before);
+        }
+        gateway.call(Tool::Nav, &json!({})).unwrap();
+        gateway.vouch();
+        log.extend(gateway.take_archive());
+        laicai_wire::trail::entries_agree(&log).unwrap_or_else(|why| panic!("cut at {end}: {why}"));
+    }
+    assert!(again > 0, "no cut came between a decision and the journal");
 }

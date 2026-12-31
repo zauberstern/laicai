@@ -10,7 +10,6 @@ use laicai_gate::Reserved;
 use serde_json::{Value, json};
 
 use super::{Gateway, MAX_REASON, Refusal, evidence, same_person, shape, unreadable};
-use crate::guard;
 
 /// What became of a person's decision.
 pub(super) enum Settled {
@@ -36,6 +35,8 @@ const LOOK_FIRST: &str = "not allowed: look at `completes` in the list of what w
 pub(super) struct Waiting {
     pub(super) held: Held,
     pub(super) brief: Value,
+    /// The entry of the log that what led to it began with.
+    pub(super) flow: Option<u64>,
     /// Who approved it first, where it takes two.
     pub(super) first: Option<First>,
     /// Who approved it without looking at what it completes, and was asked
@@ -58,10 +59,11 @@ pub(super) struct First {
 
 impl Waiting {
     /// Nobody has seen or decided anything yet.
-    pub(super) fn new(held: Held, brief: Value) -> Waiting {
+    pub(super) fn new(held: Held, brief: Value, flow: Option<u64>) -> Waiting {
         Waiting {
             held,
             brief,
+            flow,
             first: None,
             unread: Vec::new(),
             shown: BTreeMap::new(),
@@ -168,6 +170,8 @@ impl Gateway {
         let waiting = self.reserved.get(&cell).and_then(|open| open.get(&id));
         let found = waiting.map(|w| self.found(cell, w, &mut self.past(cell, shape::READ)));
         let found = found.unwrap_or_default();
+        let flow = waiting.and_then(|w| w.flow);
+        let shaped_by = waiting.and_then(|w| w.brief.get("shaped_by").cloned());
         let unread = waiting.map(|w| w.unread.clone()).unwrap_or_default();
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
         let seen = waiting.is_some_and(|w| w.shown.get(by) == Some(&found.completes));
@@ -204,19 +208,21 @@ impl Gateway {
             event["reason"] = json!(refusal.0.chars().take(MAX_REASON).collect::<String>());
         }
         // What the reviewer was shown is on the record, and so is what they
-        // never listed. An agent holds the hashes of entries beside its own
-        // and could try guesses against them, so something nobody can guess
-        // is in here.
+        // never listed.
         found.add_to(&mut event);
         if !seen && let Some(completes) = event.as_object_mut().and_then(|e| e.remove("completes"))
         {
             event["completes_not_shown"] = completes;
         }
+        if let Some(shaped_by) = shaped_by {
+            event["shaped_by"] = shaped_by;
+        }
         if !unread.is_empty() {
             event["approved_unread_by"] = json!(unread);
         }
-        event["salt"] = json!(guard::salt(&self.pseudonyms, cell, self.log.len()));
-        self.record(cell, DECISION, &event);
+        self.flow = flow;
+        self.record(cell, DECISION, event);
+        self.flow = None;
         outcome.map(|_| ())
     }
 
@@ -325,7 +331,7 @@ impl Gateway {
             // Which notice was held against the accounts on file, and
             // what it asks for, whoever has to approve.
             brief["asks_payment_to"] = json!(paid.pay_to);
-            brief["notice"] = json!(paid.notice);
+            brief["notice"] = json!(paid.notice.map(|notice| self.written(notice).to_string()));
             if !paid.holders.is_empty() {
                 let holders = paid.holders.iter().take(crate::holder::MOST).map(
                     |h| json!({ "notice_says": h.says, "on_file": h.on_file, "names_are": h.fits }),

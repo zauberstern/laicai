@@ -49,6 +49,33 @@ these commands say of it what they say of the original. What `verify-log`
 alone cannot see is a log cut off just after a signed head: compare its last
 head with one you kept, which is what `witness` does.
 
+A person's decision and what led to it are entries far apart. `--flow` with
+the number of any of them prints them together:
+
+```sh
+laicai read-log answers.log --notary <public key> --flow 13
+```
+
+To show a client, or their lawyer, everything they were told in answer to one question,
+nobody has to hand over the log. `history` takes the number of any of the
+answers and writes a file with all of them, and a proof that none is missing. The
+other side needs that file and the public key:
+
+```sh
+laicai history answers.log --notary <public key> --entry 2 > worth.json
+laicai check-history worth.json --notary <public key>
+```
+
+If the last answer is from version 0.3.0 or older, ask the question once more
+first: only a newer entry can show that none came after it. The file then begins with
+that last one, since older entries do not say what came before them.
+
+`--since <seconds>`, in Unix time, begins later, and the check then says that
+there was an earlier answer. A question is a tool with its arguments, so `nav` and
+`nav` with `top` are two of them. **Give the file to the client or their
+auditor, not to an agent:** it has the secret salt of that question in it, with
+which guesses at other answers to it could be checked.
+
 A journal put back from an older copy lacks commands the log vouches for,
 and `serve` refuses it. If that copy is all there is, `--adopt-journal`
 takes it as it is and writes in the log that it did.

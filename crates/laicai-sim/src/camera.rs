@@ -18,24 +18,32 @@ struct Film {
     rng: Rng,
     /// Moments there have been since the film was changed.
     moments: u64,
+    /// The moment a tape asks for, or the last one before it.
+    wanted: Option<u64>,
     photo: MemFiles,
 }
 
 impl Film {
-    /// Every moment is as likely as any other to be the one kept.
+    /// Every moment is as likely as any other to be the one kept, unless a
+    /// tape has said which.
     fn moment(&mut self) {
         self.moments += 1;
-        if self.rng.below(self.moments) == 0 {
+        let keep = match self.wanted {
+            Some(wanted) => self.moments <= wanted,
+            None => self.rng.below(self.moments) == 0,
+        };
+        if keep {
             self.photo = self.disk.files().clone();
         }
     }
 }
 
 impl Camera {
-    pub(crate) fn new(seed: u64) -> Camera {
+    pub(crate) fn new(rng: Rng) -> Camera {
         Camera(Arc::new(Mutex::new(Film {
             disk: MemDisk::default(),
-            rng: Rng::new(seed),
+            wanted: rng.is_taped().then_some(1),
+            rng,
             moments: 0,
             photo: MemFiles::default(),
         })))
@@ -50,6 +58,9 @@ impl Camera {
     pub(crate) fn rewind(&self) {
         let mut film = self.film();
         film.moments = 0;
+        if film.rng.is_taped() {
+            film.wanted = Some(1 + film.rng.below(64));
+        }
         film.moment();
     }
 

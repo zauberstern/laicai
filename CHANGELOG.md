@@ -50,7 +50,57 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   other projects, and [six races we lose](CONTRIBUTING.md#races-laicai-loses)
   for anyone who likes a challenge.
 - **A mistake on the site, fixed.** It said that the simulator checks every
-  promise. It checks fifty of them, not all.
+  promise. It checks fifty-three of the 181.
+- **Security, fixed.** Four ways in which an agent of 0.3.0 could learn an amount it
+  must not see ([threat model](docs/THREAT_MODEL.md) says what is left):
+  - From the hashes on its receipts it could check guesses at the amount in a
+    sealed notice, and at what another client's agent had asked or proposed. Every
+    entry in the server's log is now filed under a secret salt. What a log held
+    before the update can still be guessed at, from old receipts and new ones:
+    start a new `--archive` on the old journal if that matters. After an update the
+    first answer to a question does not supersede older ones. A log goes on only
+    with the `LAICAI_PSEUDONYM_SEED` it was begun with.
+  - When the gate objected to a plan, it told the agent why, down to the tax
+    there should have been.
+  - While a proposal with a sealed amount waited, a refusal said how much cash
+    was left.
+  - A plan could use a figure from a sealed notice as the number of its booking,
+    which the answer repeats.
+- **Security, fixed.** One `check_trade` with an amount of forty digits stopped the
+  server for everybody, if the client has investment guidelines. A number
+  larger than about 10²⁷, its decimals counted in, is now refused wherever one is read.
+- **A plan that books what a document said is marked as that,** whether or not the
+  agent names the document. Before, a reviewer was not told, and approved it as if
+  the agent had typed it. An older log does not say which proposals these were, so
+  whatever waits when you update is marked.
+- **A plan can no longer use up the server's memory** with thousands of references to
+  one long answer. It carries at most a megabyte between its steps.
+- `what_if`, a new tool: an agent asks what the client would have after a sale, a
+  purchase or a capital call, and gets the answer from a copy of the accounts, by the
+  rules a real booking goes through. Nothing is proposed and no person is asked. A
+  token has to name the tool, and a policy of your own has to permit
+  `Action::"what_if"`.
+- `laicai history` writes every answer to one question into a file, with a proof that
+  none is missing. Whoever has the notary's public key can check it with
+  `laicai check-history`, without the log.
+- `laicai read-log --flow <entry>` prints a booking from the agent's question to
+  the person's decision, from any entry of it. Logs of older versions do not have
+  these links.
+- `laicai check-policy <file> --prove` proves with a solver that a policy keeps
+  what laicai promises, for every name there could be.
+- A reviewer is told whose words shaped a proposal: which memo, document or
+  server. The log says it too, and a policy can refuse a server by name.
+- The gate's arithmetic is proved, and so is that the ledger takes what the
+  two-thread market calls certain. A proof that reaches nothing now fails.
+- Fixed: a movement that the bank reported could be booked twice, if the agent
+  did not give the bank's file as its evidence. A reviewer is also told if the
+  file behind a trade does not report it.
+  A booking of an older version made that way is not recognised.
+- With `--archive`, handles are not used again after a restart. One that an agent remembers from
+  before is refused, and no longer stands for another text.
+- A proposal cites at most sixteen sources beside its evidence, so that a reviewer can
+  read their names. This changes the definition of `propose_booking`, and with it
+  the pin of the tools.
 
 ## 0.3.0, 2026-12-31
 

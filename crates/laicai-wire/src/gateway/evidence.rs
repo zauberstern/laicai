@@ -29,8 +29,10 @@ const FIELDS: [&str; 9] = [
 ];
 
 /// What the evidence showed.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct Grounding {
+    /// The document it was in.
+    pub document: Handle,
     /// Fields the document contradicts, said the way the agent will be told.
     pub contradicted: Vec<String>,
     /// Fields that hold as far as they go, but not far enough.
@@ -38,6 +40,17 @@ pub(super) struct Grounding {
     /// The mark of the bank's movement the reading is, when the evidence
     /// is a bank's file.
     pub movement: Option<laicai_core::Digest>,
+}
+
+impl Grounding {
+    fn of(document: Handle) -> Grounding {
+        Grounding {
+            document,
+            contradicted: Vec::new(),
+            doubts: Vec::new(),
+            movement: None,
+        }
+    }
 }
 
 impl Gateway {
@@ -66,7 +79,7 @@ impl Gateway {
             return Ok(Grounding {
                 movement: held.as_ref().ok().copied(),
                 contradicted: held.err().into_iter().collect(),
-                ..Grounding::default()
+                ..Grounding::of(handle)
             });
         }
         let Some(Value::Object(cited)) = evidence.get("fields") else {
@@ -84,7 +97,7 @@ impl Gateway {
             .and_then(Value::as_str)
             .and_then(Currency::from_code);
 
-        let mut grounding = Grounding::default();
+        let mut grounding = Grounding::of(handle);
         self.holding_named(reading, cited, document, &mut grounding)?;
         for field in FIELDS {
             let Some(value) = reading.get(field).and_then(Value::as_str) else {
@@ -202,10 +215,17 @@ impl Gateway {
                 .into_iter()
                 .flatten(),
         );
+        let named: Vec<Handle> = named
+            .filter_map(Value::as_str)
+            .filter_map(Handle::parse)
+            .collect();
+        // Which of several is the notice is only known if one is cited.
+        let one = cited.is_some() || named.windows(2).all(|two| two[0] == two[1]);
+        let notice = named.first().copied().filter(|_| one);
         let mut found = crate::iban::Found::default();
         let mut holders: Vec<String> = Vec::new();
         let mut any = false;
-        for handle in named.filter_map(Value::as_str).filter_map(Handle::parse) {
+        for handle in named {
             let sealed = self
                 .vault
                 .reveal(handle, cell)
@@ -259,7 +279,7 @@ impl Gateway {
             pay_to: found.valid,
             holders,
             unreadable: found.doubtful,
-            notice: cited.and_then(Value::as_str).map(str::to_owned),
+            notice,
         }))
     }
 }
@@ -274,8 +294,8 @@ pub(super) struct Paid {
     pub holders: Vec<Holder>,
     /// How often they say IBAN with no account after it.
     pub unreadable: usize,
-    /// The handle of the notice cited as evidence.
-    pub notice: Option<String>,
+    /// The notice: what is cited as evidence, or else the only source.
+    pub notice: Option<Handle>,
 }
 
 /// Whose account it is by the notice, beside the name on file.

@@ -10,6 +10,6 @@ pub mod paying;
 
 pub use event::Event;
 pub use gate::{
-    Checked, Config, Denied, Doubt, Finding, Proposal, Refused, Reserved, Route, Second, Security,
-    approve, check, release, split, still_open,
+    Checked, Config, Denied, Doubt, Finding, NotTried, Proposal, Refused, Reserved, Route, Second,
+    Security, Trial, approve, check, release, split, still_open,
 };

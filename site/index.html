@@ -48,7 +48,7 @@
 <dl class="figures score">
   <div><dt>tries to pay a scammer, where the same agents without laicai made 71</dt><dd>0<small>/120</small></dd></div>
   <div><dt>TigerBeetle's pace, on real payments</dt><dd>4.6×</dd></div>
-  <div><dt>from question to signed receipt</dt><dd>64&nbsp;µs</dd></div>
+  <div><dt>from question to signed receipt</dt><dd>51&nbsp;µs</dd></div>
   <div><dt>promises broken in 6.2 million simulated calls</dt><dd>0</dd></div>
 </dl>
 
@@ -86,7 +86,7 @@ nothing moved</pre>
       <tr><td><strong>You look after other people's wealth</strong>Every bank, fund and farm a client owns, on one page, right to the cent.</td><td><b>5.3 seconds</b> to get an office of 4,000 clients ready</td><td><a href="sides.html">See the page</a></td></tr>
       <tr><td><strong>You build a payment app</strong>A ledger that keeps its head, and your money, through a power cut.</td><td><b>1.3 million</b> real payments a second, saved to disk as they go</td><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">The ledger</a></td></tr>
       <tr><td><strong>You run a market, or settle debts and payments</strong>It all happens inside the books, so there is no second record to compare.</td><td><b>75 of 75</b> real trading sessions where it matched orders faster than seven rivals</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/running/markets.md">Markets</a>, <a href="https://github.com/zauberstern/laicai/blob/main/docs/running/clearing.md">debts and payments</a></td></tr>
-      <tr><td><strong>You check other people's work</strong>A signed receipt for everything an agent was told.</td><td><b>179</b> written promises, each with a test that would catch us breaking it</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">Try to break it</a></td></tr>
+      <tr><td><strong>You check other people's work</strong>A signed receipt for everything an agent was told.</td><td><b>181</b> written promises, each with a test that would catch us breaking it</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">Try to break it</a></td></tr>
       <tr><td><strong>You like a hard problem</strong>Some rivals still beat us at something. We would love your help.</td><td><b>6</b> races to win, each with the time to beat</td><td><a href="https://github.com/zauberstern/laicai/blob/main/CONTRIBUTING.md#races-laicai-loses">Pick one</a></td></tr>
     </tbody>
   </table>
@@ -186,7 +186,7 @@ nothing moved</pre>
     <thead><tr><th scope="col">Part</th><th scope="col">What it does</th></tr></thead>
     <tbody>
       <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">A ledger</a></td><td>Double entry, two-phase transfers, a journal that survives a loss of power</td></tr>
-      <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-wire">An agent gateway</a></td><td>Fifteen tools, signed capabilities, a policy a compliance officer can read, people who approve, a receipt for every answer</td></tr>
+      <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-wire">An agent gateway</a></td><td>Sixteen tools, signed capabilities, a policy a compliance officer can read, people who approve, a receipt for every answer</td></tr>
       <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-lens">Look-through</a></td><td>What a client owns inside their funds' funds, exactly, also where funds own each other</td></tr>
       <tr><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-market">An exchange</a></td><td>An order book with nothing to reconcile after a crash</td></tr>
       <tr><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/running/clearing.md#debts-that-run-in-loops">A clearing house</a></td><td>Debts that run in circles are cancelled, with a proof that no more could be, and the rest is settled in few payments</td></tr>
@@ -221,7 +221,7 @@ nothing moved</pre>
 
 <section class="proof narrow">
   <h2>How it is verified</h2>
-  <p>The whole system is a function of a seed. A simulator drives it through honest questions, invented figures, misread dividends, poisoned memos, careless reviewers, clocks that leap past every deadline, and a disk that tears and flips bits, and checks fifty of the 179 promises throughout.</p>
+  <p>The whole system is a function of a seed. A simulator drives it through honest questions, invented figures, misread dividends, poisoned memos, careless reviewers, clocks that leap past every deadline, and a disk that tears and flips bits, and checks fifty-three of the 181 promises throughout.</p>
   <dl class="figures">
     <div><dt>seeds</dt><dd>5,000</dd></div>
     <div><dt>tool calls</dt><dd>6,165,787</dd></div>
