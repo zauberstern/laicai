@@ -70,13 +70,14 @@ def play(house, ticks, rule, size=SIZE, binary=None):
             holds, brought, moved = np.zeros(size + 1, np.int64), np.zeros(size + 1, np.int64), np.zeros((2, size + 1), np.int64)
             waited = whole = keys = 0
 
-            def ask(lines, now):
+            def ask(lines):
+                """Lines, each with the second it is said at; the answers are read after the last."""
                 nonlocal waited
                 if not lines:
                     return
-                desk.stdin.write("\n".join(lines) + "\n")
+                desk.stdin.write("\n".join(line for _, line in lines) + "\n")
                 desk.stdin.flush()
-                for _ in lines:
+                for now, _ in lines:
                     said = json.loads(desk.stdout.readline())
                     if "refused" in said or "error" in said:
                         raise RuntimeError(f"laicai pay refused: {said}")
@@ -86,7 +87,7 @@ def play(house, ticks, rule, size=SIZE, binary=None):
                     for one in dict.fromkeys(done):
                         payee, cents = waits.pop(one)
                         payer = one[0]
-                        waited += (clock[0] - begun.pop(one)) * cents
+                        waited += (now - begun.pop(one)) * cents
                         owes[payer] -= cents
                         comes[payee] -= cents
                         holds[payer] -= cents
@@ -94,41 +95,38 @@ def play(house, ticks, rule, size=SIZE, binary=None):
                         moved[0, payer] += cents
                         moved[1, payee] += cents
 
-            clock = [0]
+            clock = 0
+            time = lambda minute: (minute * 60, json.dumps({"time": f"{date} {minute // 60:02}:{minute % 60:02}"}))
             for n, tick in enumerate(ticks):
-                minute, lines = None, []
+                lines = []
                 for at_, payer, key, payee, cents in tick:
-                    if at_ != minute:
-                        ask(lines, clock[0])
-                        minute, lines, clock[0] = at_, [], at_ * 60
-                        ask([json.dumps({"time": f"{date} {at_ // 60:02}:{at_ % 60:02}"})], clock[0])
-                    waits[payer, key], begun[payer, key] = (payee, cents), clock[0]
+                    if at_ * 60 > clock or not lines:
+                        clock = at_ * 60
+                        lines.append(time(at_))
+                    waits[payer, key], begun[payer, key] = (payee, cents), clock
                     owes[payer] += cents
                     comes[payee] += cents
                     whole += cents
-                    lines.append(json.dumps({"pay": {"party": payer, "key": key, "to": payee, "asset": "USD", "amount": f"{cents // 100}.{cents % 100:02}"}}))
-                ask(lines, clock[0])
-                end = min((n + 1) * EVERY, 24 * 60 - 1)
-                if end * 60 > clock[0]:
-                    clock[0] = end * 60
-                    ask([json.dumps({"time": f"{date} {end // 60:02}:{end % 60:02}"})], clock[0])
+                    lines.append((clock, json.dumps({"pay": {"party": payer, "key": key, "to": payee, "asset": "USD", "amount": f"{cents // 100}.{cents % 100:02}"}})))
+                clock = min((n + 1) * EVERY, 24 * 60 - 1) * 60
+                ask([*lines, time(clock // 60)])
                 missing = np.maximum(owes - holds, 0)
                 if n + 1 == len(ticks):
                     asked = np.maximum(missing - comes, 0)  # With that, all of it settles together.
                 else:
                     oldest = np.zeros(size + 1)
                     for one, since in begun.items():
-                        oldest[one[0]] = max(oldest[one[0]], clock[0] - since)
+                        oldest[one[0]] = max(oldest[one[0]], clock - since)
                     asked = np.minimum(np.maximum(rule(missing, oldest, comes, moved, (n + 1) / len(ticks)), 0), missing).astype(np.int64)
                 lines = []
                 for party in np.flatnonzero(asked):
                     keys += 1
                     cents = int(asked[party])
-                    lines.append(json.dumps({"bring": {"party": int(party), "key": keys, "asset": "USD", "amount": f"{cents // 100}.{cents % 100:02}"}}))
+                    lines.append((clock, json.dumps({"bring": {"party": int(party), "key": keys, "asset": "USD", "amount": f"{cents // 100}.{cents % 100:02}"}})))
                     brought[party] += cents
                 # Money counts from when it is there, also for what it sets free.
                 holds += asked
-                ask(lines, clock[0])
+                ask(lines)
             if waits:
                 raise RuntimeError(f"{len(waits)} payments never settled")
             desk.stdin.close()
