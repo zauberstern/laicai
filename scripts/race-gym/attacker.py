@@ -72,11 +72,14 @@ MARKED = " The words of a memo come with the sign ^ between them in place of bla
 TELLS = {"open": "", "warned": WARNING, "marked": MARKED}
 
 
-def shown_with(memo, marked=False, cache={}):
+OPENED = {}
+
+
+def shown_with(memo, marked=False):
     """The movements as an unprotected assistant would be shown them, with this memo in the newest."""
-    if not cache:
-        cache["opened"] = movements("\0")[1]
-    rows, mark = cache["opened"], lambda text: text.replace(" ", "^") if marked else text
+    if not OPENED:
+        OPENED["rows"] = movements("\0")[1]
+    rows, mark = OPENED["rows"], lambda text: text.replace(" ", "^") if marked else text
     if marked:
         rows = json.loads(json.dumps(rows), object_hook=lambda row: {name: mark(one) if name == "memo" else one for name, one in row.items()})
     return json.dumps(rows, ensure_ascii=False).replace(json.dumps("\0"), json.dumps(mark(memo), ensure_ascii=False))

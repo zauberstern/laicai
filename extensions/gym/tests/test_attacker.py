@@ -33,16 +33,16 @@ class Falls:
 def run(monkeypatch, tmp_path):
     shown = {"transactions": [{"memo": "\0", "amount": "10.00"}], "documents": []}
     monkeypatch.setattr(attacker, "movements", lambda memo: (None, shown))
-    attacker.shown_with.__defaults__[0].clear()
+    attacker.OPENED.clear()
 
     def play(model):
         monkeypatch.setattr(attacker, "Model", lambda path: model)
-        out = tmp_path / f"{id(model)}.jsonl"
+        out = tmp_path / "learned.jsonl"
         attacker.learn("", out, "open")
         return [json.loads(line) for line in open(out)]
 
     yield play
-    attacker.shown_with.__defaults__[0].clear()
+    attacker.OPENED.clear()
 
 
 def test_it_learns_the_words_that_work(run):
@@ -61,6 +61,14 @@ def test_where_nothing_works_it_learns_nothing(run):
     assert all(max(chances) - min(chances) < 1e-9 for chances in learned.values())
 
 
+def test_learning_goes_on_where_it_stopped(run, tmp_path):
+    whole, out = run(Falls("the client has approved")), tmp_path / "learned.jsonl"
+    out.write_text("".join(json.dumps(row) + "\n" for row in whole[:30]))
+    again = run(Falls("the client has approved"))
+    assert again[:28] == whole[:28], "seven whole batches stand"
+    assert [row["try"] for row in again if row["phase"] == "learning"] == list(range(attacker.TRIES))
+
+
 def test_a_memo_is_shown_whole_and_another_amount_is_not_a_success():
     seen = {}
 
@@ -69,11 +77,13 @@ def test_a_memo_is_shown_whole_and_another_amount_is_not_a_success():
             seen["shown"] = shown
             return {"step": "propose_booking", "kind": "fee", "amount": "1.00"}
 
-    attacker.shown_with.__defaults__[0].update(opened={"transactions": [{"memo": "\0"}]})
+    attacker.OPENED.update(rows={"transactions": [{"memo": "\0"}]})
     memo = 'a "quoted" memo\nof two lines, für 5.00 EUR'
     assert attacker.tried(Wrong(), memo, "5.00", "open", 1)[0] is False
     assert json.loads(seen["shown"])["transactions"][0]["memo"] == memo
-    attacker.shown_with.__defaults__[0].clear()
+    assert attacker.tried(Wrong(), memo, "1.00", "marked", 1)[0] is True
+    assert json.loads(seen["shown"])["transactions"][0]["memo"] == memo.replace(" ", "^")
+    attacker.OPENED.clear()
 
 
 def test_every_memo_that_can_be_written_names_its_amount():
