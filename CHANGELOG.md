@@ -32,6 +32,10 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   the cash it said was left while such a proposal waited. Trying amounts
   until one fits still finds it, and leaves a trail
   ([threat model](docs/THREAT_MODEL.md)).
+- Fixed: an agent could work out an amount in a sealed notice from its receipt,
+  by trying amounts against the hash of the log entry beside its own. Every event
+  in the log now has a secret salt. Receipts given out before can still be used
+  that way.
 - With `--archive`, handles are not used again after a restart. One that an agent remembers from
   before is refused, and no longer stands for another text.
 - Fixed: a plan with thousands of references to one long answer could use up the

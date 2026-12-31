@@ -86,6 +86,9 @@ pub struct Question {
     pub tool: Tool,
     /// The arguments it was called with.
     pub arguments: Value,
+    /// What the log put beside the question. An answer worked out from a
+    /// sealed figure is filed under both.
+    pub salt: Option<String>,
 }
 
 impl Question {
@@ -97,6 +100,7 @@ impl Question {
             cell: CellId(u32::try_from(event["cell"].as_u64()?).ok()?),
             tool: Tool::from_name(event["tool"].as_str()?)?,
             arguments: serde_json::from_str(event["question"].as_str()?).ok()?,
+            salt: event["salt"].as_str().map(str::to_owned),
         })
     }
 
@@ -104,8 +108,11 @@ impl Question {
     /// The key is a hash of client, tool and arguments, so the archive can
     /// confirm a question whoever spells it out.
     pub fn is(&self, key: &Digest) -> bool {
-        canon::to_string(&self.arguments)
-            .is_ok_and(|arguments| question_key(self.cell, self.tool, &arguments) == *key)
+        let filed = |salt, arguments: &str| question_key(self.cell, self.tool, arguments, salt);
+        canon::to_string(&self.arguments).is_ok_and(|arguments| {
+            let salt = self.salt.as_deref();
+            filed(None, &arguments) == *key || (salt.is_some() && filed(salt, &arguments) == *key)
+        })
     }
 }
 

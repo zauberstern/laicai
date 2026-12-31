@@ -193,7 +193,7 @@ impl Gateway {
     }
 
     /// The text behind `handle`, as its reviewer knows it.
-    fn written(&self, handle: Handle) -> Influence {
+    pub(super) fn written(&self, handle: Handle) -> Influence {
         let name = self.named.get(&handle).cloned();
         name.map_or(Influence::Unnamed, Influence::Text)
     }

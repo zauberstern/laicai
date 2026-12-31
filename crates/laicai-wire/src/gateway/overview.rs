@@ -16,7 +16,7 @@ const TOP: u64 = 5;
 impl Gateway {
     pub(super) fn overview(&mut self) -> Result<Value, Refusal> {
         let mut part = |tool: Tool, args: Value| -> Result<Value, Refusal> {
-            self.answer(tool, &args)
+            self.answer(tool, &args, false)
                 .map(|told| told.data)
                 .map_err(|refusal| Refusal(format!("{}: {}", tool.name(), refusal.0)))
         };

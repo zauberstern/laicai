@@ -91,7 +91,13 @@ impl Gateway {
             if [Tool::ReadDocument, Tool::Reconcile].contains(&step.tool) {
                 documents.extend(arguments["document"].as_str().and_then(Handle::parse));
             }
-            let mut shown = self.answer(step.tool, &arguments).map_err(unsaid)?.data;
+            let answered = self.answer(step.tool, &arguments, sealed);
+            if let Err(refusal) = &answered
+                && sealed
+            {
+                self.record_refusal(step.tool, &arguments, &refusal.0);
+            }
+            let mut shown = answered.map_err(unsaid)?.data;
             if sealed {
                 unfigured(&mut shown);
             }

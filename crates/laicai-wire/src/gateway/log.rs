@@ -9,6 +9,7 @@ use laicai_seal::archive::{self, AuditError, Frame, Stretch};
 use serde_json::{Value, json};
 
 use super::{Gateway, MAX_QUESTION, MAX_REASON};
+use crate::guard;
 use crate::reply::Receipts;
 
 /// Answers to one question that were logged since the last head.
@@ -307,12 +308,15 @@ impl Gateway {
             "cell": self.session.grant.cell.0, "tool": tool.name(),
             "question": question, "reason": reason, "at": self.now,
         });
-        self.record(self.session.grant.cell, b"refused", &event);
+        self.record(self.session.grant.cell, b"refused", event);
     }
 
-    /// Writes something that happened, as opposed to something that was
-    /// asked, to the log.
-    pub(super) fn record(&mut self, cell: CellId, kind: &[u8], event: &Value) {
+    /// Writes something that happened, as opposed to what was answered, to
+    /// the log. An agent holds the hashes of entries beside its own and
+    /// could try guesses against them, so something nobody can guess is in
+    /// each.
+    pub(super) fn record(&mut self, cell: CellId, kind: &[u8], mut event: Value) {
+        event["salt"] = json!(guard::salt(&self.pseudonyms, cell, self.log.len()));
         // Each event is its own question, so none supersedes another: its
         // place in the log is part of its key, and that never repeats, not
         // even across restarts.
@@ -321,7 +325,7 @@ impl Gateway {
             kind,
             &self.log.len().to_le_bytes(),
         ]);
-        self.write_down(key, event);
+        self.write_down(key, &event);
     }
 
     fn write_down(&mut self, key: Digest, event: &Value) {
@@ -337,24 +341,28 @@ impl Gateway {
 
     /// Logs an answer and, just before it, who asked what: the receipt's
     /// key commits to the question, but nobody can read a hash. Returns the
-    /// place of the answer, its key and the hash of what it says.
+    /// place of the answer, its key and the hash of what it says. If the
+    /// question has a sealed figure in it, the key cannot be guessed at
+    /// either; nobody gets a receipt for that one.
     pub(super) fn enter(
         &mut self,
         tool: Tool,
         args: &str,
         payload: &[u8],
+        sealed: bool,
     ) -> (u64, Digest, Digest) {
-        let key = question_key(self.session.grant.cell, tool, args);
+        let cell = self.session.grant.cell;
+        let salt = sealed.then(|| guard::salt(&self.pseudonyms, cell, self.log.len()));
+        let key = question_key(cell, tool, args, salt.as_deref());
         let said = laicai_seal::log::leaf(&key, payload);
         if self.owed.get(&key).is_some_and(|owed| owed.said != said) {
             self.sign();
         }
         let asked = json!({
             "event": "asked", "agent": self.session.grant.agent,
-            "cell": self.session.grant.cell.0, "tool": tool.name(),
-            "question": args, "at": self.now,
+            "cell": cell.0, "tool": tool.name(), "question": args, "at": self.now,
         });
-        self.record(self.session.grant.cell, b"asked", &asked);
+        self.record(cell, b"asked", asked);
         let place = self.append(key, payload);
         // Said again, it is the later one that can be proven the latest.
         if let Some(owed) = self.owed.get_mut(&key) {
@@ -365,11 +373,11 @@ impl Gateway {
 }
 
 /// What an answer is filed under in the log: whose books, which tool, and
-/// the canonical spelling of the arguments.
-pub(crate) fn question_key(cell: CellId, tool: Tool, args: &str) -> Digest {
-    Domain::Receipt.hash_parts(&[
-        &cell.0.to_le_bytes(),
-        tool.name().as_bytes(),
-        args.as_bytes(),
-    ])
+/// the canonical spelling of the arguments. Where these are nobody's to
+/// guess, also the salt of the entry that says what was asked.
+pub(crate) fn question_key(cell: CellId, tool: Tool, args: &str, salt: Option<&str>) -> Digest {
+    let cell = cell.0.to_le_bytes();
+    let mut parts = vec![&cell[..], tool.name().as_bytes(), args.as_bytes()];
+    parts.extend(salt.map(str::as_bytes));
+    Domain::Receipt.hash_parts(&parts)
 }

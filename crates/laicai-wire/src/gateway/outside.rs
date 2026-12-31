@@ -87,7 +87,7 @@ impl Gateway {
         if let (Some(entry), Value::Object(more)) = (entry.as_object_mut(), more) {
             entry.extend(more);
         }
-        self.record(grant.cell, event.as_bytes(), &entry);
+        self.record(grant.cell, event.as_bytes(), entry);
         place
     }
 
@@ -105,7 +105,7 @@ impl Gateway {
         let event = json!({
             "event": "changed", "tool": tool, "pin": now_pinned, "at": self.now,
         });
-        self.record(CellId(u32::MAX), b"changed", &event);
+        self.record(CellId(u32::MAX), b"changed", event);
     }
 
     /// Remembers that `agent` has heard what the server that `tool` belongs
@@ -133,7 +133,7 @@ impl Gateway {
             "event": "asked", "agent": grant.agent, "cell": grant.cell.0, "tool": tool,
             "question": question, "call": call, "at": self.now,
         });
-        self.record(grant.cell, b"asked", &asked);
+        self.record(grant.cell, b"asked", asked);
         let key = Domain::Receipt.hash_parts(&[
             b"proxied",
             &grant.cell.0.to_le_bytes(),

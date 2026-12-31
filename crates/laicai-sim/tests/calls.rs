@@ -374,7 +374,7 @@ fn every_document_a_call_names_is_searched_for_where_to_pay() {
         .into_iter()
         .find(|w| w["reservation"] == 4)
         .unwrap();
-    assert_eq!(brief["notice"], json!(good));
+    assert_eq!(brief["notice"], brief["shaped_by"][0]);
     assert_eq!(brief["asks_payment_to"], json!([PAY_TO.replace(' ', "")]));
     assert!(brief["second_person"].is_null(), "{brief}");
 }

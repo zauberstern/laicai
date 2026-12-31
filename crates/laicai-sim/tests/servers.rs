@@ -276,6 +276,7 @@ fn the_question_is_on_the_record_before_it_is_sent_and_the_answer_before_it_is_g
         &json!({
             "event": "asked", "agent": "copilot", "cell": ADLER.0, "tool": "prices__quote",
             "question": r#"{"of":"DE000RHW0017"}"#, "call": 0, "at": 0,
+            "salt": asked["salt"],
         })
     );
     assert_eq!(answer["structuredContent"]["isin"], "DE000RHW0017");

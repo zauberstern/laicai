@@ -62,6 +62,7 @@ impl Office {
             cell: ADLER,
             tool,
             arguments: arguments.clone(),
+            salt: None,
         };
         reproduce(
             fixture::office().0,
@@ -160,6 +161,7 @@ fn a_changed_answer_or_another_price_does_not_reproduce() {
         cell: ADLER,
         tool: Tool::Nav,
         arguments: json!({}),
+        salt: None,
     };
     let again = reproduce(world, &office.journal, &question, 10_000, &nav, &KEYS).unwrap();
     assert!(matches!(again, Again::Different { .. }), "{again:?}");
@@ -197,6 +199,7 @@ fn a_question_is_recognised_by_the_key_its_answer_is_filed_under() {
         cell,
         tool,
         arguments,
+        salt: None,
     };
     assert!(asked(ADLER, Tool::Exposure, json!({ "top": 5 })).is(&key));
     assert!(!asked(ADLER, Tool::Exposure, json!({ "top": 6 })).is(&key));

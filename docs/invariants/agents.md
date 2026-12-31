@@ -33,8 +33,8 @@ or denied by the policy.
 </details>
 
 **P3. Untrusted text never posts unreviewed,** and a proposal it shaped
-is never routine. What a plan takes from a document counts whether or not the
-agent says so. Its reviewer is told whose text it was, the memo, the
+is never routine. What a plan reads in a document counts whether or not the
+agent says so; the day and the bank in the list of documents do not. Its reviewer is told whose text it was, the memo, the
 document or the server, by a name that a restart does not change, and the
 signed log has the same names beside the decision.\*
 
@@ -474,18 +474,21 @@ whose answer the agent sees. When a step that was given such figures is
 refused, the reason goes to the log and the agent is told only that
 there is one. If the gate has something against them the agent hears what, but
 no finding with a number in it. While such a proposal waits, it is not told how
-much is left of the client's cash either, only whether a proposal fits. Of a bank's file the agent also learns the bank whose
+much is left of the client's cash either, only whether a proposal fits. Nor can it try
+amounts against the hashes on its receipts: what a sealed figure is in is
+logged with a secret salt. Of a bank's file the agent also learns the bank whose
 account it names, the day it is of, how many movements it reports and,
 from `reconcile`, on which of the book's own lines it differs: never a
 figure of the file, nor the name of a security the office does not know.
 Of a capital call it learns whether it will take two people, in a fixed
 sentence, and never the account the notice names.
 
-<details><summary>10 tests</summary>
+<details><summary>11 tests</summary>
 
 `wire`: `a_document_is_read_for_the_agent_and_not_to_it`,
 `what_the_gate_has_against_a_sealed_figure_is_not_told_with_the_figure`,
 `nothing_an_agent_can_ask_changes_while_a_sealed_amount_waits`,
+`a_sealed_figure_cannot_be_guessed_from_the_hashes_of_the_log`,
 `a_plan_books_a_notice_the_model_never_saw`,
 `what_cannot_be_read_one_way_is_not_read`,
 `a_call_that_can_be_read_two_ways_is_not_read` · `sim`:

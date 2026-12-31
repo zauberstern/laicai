@@ -272,7 +272,7 @@ impl Gateway {
             pay_to: found.valid,
             holders,
             unreadable: found.doubtful,
-            notice: cited.and_then(Value::as_str).map(str::to_owned),
+            notice: cited.and_then(Value::as_str).and_then(Handle::parse),
         }))
     }
 }
@@ -287,8 +287,8 @@ pub(super) struct Paid {
     pub holders: Vec<Holder>,
     /// How often they say IBAN with no account after it.
     pub unreadable: usize,
-    /// The handle of the notice cited as evidence.
-    pub notice: Option<String>,
+    /// The notice cited as evidence.
+    pub notice: Option<Handle>,
 }
 
 /// Whose account it is by the notice, beside the name on file.

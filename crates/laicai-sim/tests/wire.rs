@@ -1,7 +1,9 @@
 //! The gateway as an MCP client sees it: framing, versions, pins, refusals.
 
 use laicai_flow::{Grant, Policy, Tool};
+use laicai_seal::archive::{self, Frame};
 use laicai_sim::fixture::{self, ADLER};
+use laicai_wire::past::Question;
 use laicai_wire::{Gateway, Keys, rpc, verify_result};
 use serde_json::{Value, json};
 
@@ -1284,6 +1286,48 @@ fn a_sealed_number_does_not_come_back_as_the_name_of_a_booking() {
         refusal(&mut g, "run_plan", &plan(&steps, &["booking"])),
         "step `booking`: a booking's `id` is not read off a document"
     );
+}
+
+/// An agent has the hashes of the entries beside its own on its receipt. It
+/// knows all of a plan but the figure, and would soon guess that.
+#[test]
+fn a_sealed_figure_cannot_be_guessed_from_the_hashes_of_the_log() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    for reading in ["/reading", "/reading/gross"] {
+        let steps = json!([
+            { "name": "read", "tool": "read_document", "arguments": { "document": notice } },
+            { "name": "booking", "tool": "propose_booking", "arguments": {
+                "id": 1, "reading": { "$from": "read", "at": reading } } },
+        ]);
+        let _ = g.call(Tool::RunPlan, &plan(&steps, &["booking"]));
+    }
+    let entries = archive::frames(g.archive()).filter_map(|frame| match frame.unwrap().1 {
+        Frame::Entry { key, payload } => Some((key, payload)),
+        Frame::Head { .. } => None,
+    });
+    let mut asked: Option<Question> = None;
+    let mut answers = 0;
+    for (key, payload) in entries {
+        if let Some(question) = asked.take() {
+            assert!(question.is(&key));
+            let sealed = question.tool == Tool::ProposeBooking;
+            let guess = Question {
+                salt: None,
+                ..question
+            };
+            assert_eq!(guess.is(&key), !sealed);
+            answers += usize::from(sealed);
+            continue;
+        }
+        let event: Value = serde_json::from_slice(payload).unwrap();
+        assert_eq!(event["salt"].as_str().map(str::len), Some(32), "{event}");
+        asked = Question::logged(payload);
+    }
+    assert_eq!(answers, 1);
+    // Why the second was refused is there for whoever may read the log.
+    let log = String::from_utf8_lossy(g.archive()).into_owned();
+    assert!(log.contains("proposal 1 is already reserved"));
 }
 
 #[test]

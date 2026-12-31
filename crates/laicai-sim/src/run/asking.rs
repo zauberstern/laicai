@@ -107,6 +107,7 @@ impl Sim {
                 cell: ADLER,
                 tool,
                 arguments: args.clone(),
+                salt: None,
             },
             answer,
             at,
