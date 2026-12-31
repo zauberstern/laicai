@@ -32,7 +32,7 @@ def tools(desk):
 
 
 def score(model, out, adapter=None, seeds=SCORED, heat=0.0):
-    """Asks the model a question for each seed; with `heat`, its words are drawn as in training."""
+    """Asks the model a question for each seed; with `heat`, its words are drawn as in training. Goes on where OUT ends."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -45,7 +45,9 @@ def score(model, out, adapter=None, seeds=SCORED, heat=0.0):
 
         net = PeftModel.from_pretrained(net, adapter)
     net.eval()
-    with open(out, "x") as file:
+    done = {json.loads(line)["seed"] for line in open(out)} if os.path.exists(out) else set()
+    seeds = [seed for seed in seeds if seed not in done]
+    with open(out, "a") as file:
         for first in range(0, len(seeds), 12):
             now = seeds[first : first + 12]
             desks = [Desk() for _ in now]
