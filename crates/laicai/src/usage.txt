@@ -103,6 +103,9 @@ usage:
                up how much. The most leveraged do, down to one leverage; with --even everybody as evenly
                as leaves the least unpaid if the price goes that far --against them. --check says what a
                venue's own cuts come to
+  laicai odds --book <file> --says <file> [--fee <millionths>]
+               prices of bets that contradict what their venue says of them, such as that one of these
+               is won, with the orders that would gain whatever happens; nothing is sent anywhere
   laicai lag --tape <file>... [--after <ms>,<ms>,...] [--move <basis points>]
                [--round <seconds>] [--most <shares>] [--taker-fee <millionths>] [--reverts <millionths>] [--json]
                whether orders matched so long after each move of one market would have caught

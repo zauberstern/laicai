@@ -443,3 +443,40 @@ vectorbt shows heavy losses on those three days as well, ending with 42, 38 and
   pass. [All 26 rows](../bench/strategies/held-out.txt) and what was mended
   after the run are kept, because a winner means little without the number
   of tries.
+
+## Bets that belong together
+
+If one of three teams wins, the prices of a bet on each should add up to about
+one. Do they? `laicai odds` went through the books of Hyperliquid™'s outcome
+markets for every minute it has a picture of from 1 August to 1 October 2026: 79,747
+pictures, 3.5 million books, and 660 things the venue itself says of its bets.
+
+| What the venue says | Said | Contradicted | Minutes in all | Sure gain in the middle | At most | All of them |
+|---|---:|---:|---:|---:|---:|---:|
+| At most one outcome of a match or tournament wins | 97 | 532 times | 10,999 | $0.04 | $165 | $375 |
+| One of the ranges of a price is hit | 44 | 4 | 45 | $0.43 | $4 | $5 |
+| Above the higher mark means above the lower | 519 | 28 | 259 | $0.81 | $375 | $615 |
+| **All of them, without a fee** | 660 | **564** | 11,303 | | | **$995** |
+| With 0.2% on every order | | 181 | 2,484 | | | $914 |
+
+**There is hardly anything in it.** A thousand dollars in two months, over half of it in
+two moments, and most of the rest is cents. Two hundred of the 564 were gone within
+the minute. The paper that made us look
+([Combinatorial Arbitrage in Prediction Markets](../design/0002-sources.md#markets-and-payments))
+found far more on Polymarket™, between bets whose link a language model had
+guessed. We ask only for links the venue puts in words, because on a guess the
+gain is not sure.
+
+**Whatever happened, the gain was there.** `laicai odds` says what its orders
+bring in the worst case. How the bets ended is known for 512 of the 564, and not
+one brought less than was promised.
+
+What this does not show: that anybody would have been in time, since a picture a
+minute says nothing about the seconds between; what two statements contradict only
+together, which is not looked for; and what one can do without the bets to sell.
+The rules were written after one minute and the fees of one day had been
+looked at, and before anything else was. They are at the top of
+[`scripts/odds/together.py`](../../scripts/odds/together.py), which
+repeats all of it; the [figures](../bench/together.json) are all we keep. Books:
+Hydromancer, CC BY 4.0. Which bets belong together and how they ended: Ironflow,
+CC BY-NC 4.0.

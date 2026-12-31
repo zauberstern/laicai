@@ -11,8 +11,8 @@ has a page each:
 - [Keeping it](running/keeping.md): a long history, an auditor, a standby copy, and machines that must agree.
 - [Payments and statements](running/payments.md): commands that read a file and answer, with no server.
 - [Clearing debts and settling a day](running/clearing.md): `laicai net` and `laicai pay`.
-- [Markets](running/markets.md): `laicai market`, `laicai lag`, `laicai replay`
-  and `laicai deleverage`.
+- [Markets](running/markets.md): `laicai market`, `laicai lag`, `laicai replay`,
+  `laicai deleverage` and `laicai odds`.
 
 ## Getting laicai
 

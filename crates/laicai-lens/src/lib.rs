@@ -15,7 +15,8 @@
 //! is which, and what pays which bill. [`shapes`], [`pattern`] and [`groups`]
 //! find figures in who pays whom.
 //!
-//! Trouble: [`cuts`] says who gives up what when an account cannot pay.
+//! Markets: [`cuts`] says who gives up what when an account cannot pay, and
+//! [`odds`] finds prices of bets that contradict each other.
 //!
 //! [`names`] says whether two names are the same, close, or different.
 
@@ -29,6 +30,7 @@ pub mod groups;
 pub mod lean;
 pub mod mandate;
 pub mod names;
+pub mod odds;
 pub mod pair;
 pub mod pattern;
 pub mod prices;

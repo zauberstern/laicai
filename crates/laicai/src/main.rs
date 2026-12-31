@@ -26,6 +26,7 @@ mod listen;
 mod load;
 mod market;
 mod net;
+mod odds;
 mod pair;
 mod past;
 mod pattern;
@@ -69,6 +70,7 @@ const COMMANDS: &[(&str, Run)] = &[
     ("load", load::run),
     ("market", market::run),
     ("net", net::run),
+    ("odds", odds::run),
     ("order-key", pay::order_key),
     ("owners", holdings::owned),
     ("pack", recheck::pack),

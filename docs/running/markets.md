@@ -1,6 +1,7 @@
 # Markets
 
-`laicai market`, `laicai lag`, `laicai replay` and `laicai deleverage`. [The rest of the manual](../RUNNING.md).
+`laicai market`, `laicai lag`, `laicai replay`, `laicai deleverage`
+and `laicai odds`. [The rest of the manual](../RUNNING.md).
 
 ## A market
 
@@ -130,3 +131,41 @@ to a line, with `--check cuts.jsonl`. The answer sets both side by side, says
 whether the venue's cuts are the rule's, and if not names one account that
 keeps too much and one that should have come before it. An account worth nothing
 cannot be cut and is refused; close it instead.
+
+## Prices of bets that contradict each other
+
+Three teams are left and one of them wins. A dollar on each costs 0.30, 0.31 and
+0.35. Buy all three and you have paid 0.96 for a dollar. `laicai odds` finds such
+prices and shows the orders that prove it.
+
+```sh
+laicai odds --says says.jsonl --book book.jsonl --fee 2000
+```
+
+`says.jsonl` is what the venue itself says of its bets, one statement to a line.
+Write down only what the rules of the market say, because a guess here makes a
+sure gain out of a wager:
+
+```text
+{"exactly_one":["red","green","blue"]}
+{"at_most_one":["home wins","draw","away wins"]}
+{"at_least_one":["before June","after May"]}
+{"if":"above 80000","then":"above 70000"}
+```
+
+`book.jsonl` is what waits, the best price first, as price and units. A line
+with `at` begins another moment, so one file can hold a whole day:
+
+```text
+{"at":"12:00"}
+{"bet":"red","bids":[["0.28","10"]],"asks":[["0.30","5"],["0.32","10"]]}
+```
+
+A price is a part of what the bet pays, with up to nine decimals. `--fee` is in
+millionths of what is paid or received. Each answer names the lines of
+`says.jsonl` that the prices contradict, the orders with their worst price, and
+what they gain at the least. Where a bet can be both YES and NO in books of their
+own, name them as two bets and say `exactly_one`. To sell a bet you do not have,
+most venues let you buy a whole set first; whether yours does is for you to know.
+Several answers may want the same waiting orders, and by the time you have read
+them somebody else may have been there.

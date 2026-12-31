@@ -591,3 +591,48 @@ than there is, a plan that cuts another sum, sums that cannot be counted.
 `laicai`: `a_question_that_is_none_is_refused_where_it_goes_wrong`
 
 </details>
+
+## Prices that contradict each other
+
+`laicai odds` holds the prices of bets against what their venue says of them. It
+reads files, books nothing and sends nothing. The simulator does not drive it;
+every order for up to three units of up to three bets does, in every way they
+could end.
+
+**O1. What is shown gains whatever happens.** Each contradiction comes with
+orders against what waits in the books, and the gain shown is what they bring
+in the worst case that the statements it names leave, after the fee. That is
+worked out from the orders and the statements alone, and rounded against us.
+
+<details><summary>4 tests</summary>
+
+`lens`: `what_one_statement_contradicts_is_found_to_the_last_unit`,
+`what_orders_gain_at_the_least_is_worked_out_without_trying_every_end`,
+`three_teams_of_which_one_wins` ·
+`laicai`: `prices_that_contradict_what_is_said_are_shown_with_the_orders_that_prove_it`
+
+</details>
+
+**O2. What one statement contradicts is found, and as deep into the books as it
+pays.** No other orders on the bets it names gain more in the worst case. "If
+this then that" is followed along any chain. What only several statements of
+other kinds contradict together is not looked for, and nothing says that there
+is none.
+
+<details><summary>2 tests</summary>
+
+`lens`: `what_one_statement_contradicts_is_found_to_the_last_unit`,
+`a_chain_of_ifs_is_as_good_as_saying_it_at_once`
+
+</details>
+
+**O3. A file that says nothing clear is refused at the line where it goes
+wrong:** a bet named twice in a statement, prices out of sequence, a price above
+one, a book given twice for one moment.
+
+<details><summary>2 tests</summary>
+
+`lens`: `a_question_that_is_none_is_refused` ·
+`laicai`: `a_file_that_says_nothing_clear_is_refused_where_it_goes_wrong`
+
+</details>
