@@ -1,6 +1,6 @@
 # The testing campaign of the training ground
 
-Rules written on 31 December 2026, 10:37 (Berlin), before any run but a trial on two days.
+Rules written on 31 December 2026, 10:34 (Berlin), before any run but a trial on two days.
 
 **What is tested.** `laicai gym serve` and `check`, as a release build, on
 every recorded day there is: the benchmark's 9 for training and tuning, its 20 test days, 10 April,

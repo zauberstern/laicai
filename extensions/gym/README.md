@@ -74,6 +74,15 @@ has the copies in it, and `laicai gym check` says how many there were.
 `Games(..., group=8)` deals each start to eight tables, and PPO's setting
 `group` pays each of them what it got more than the others.
 
+## Somebody else in the book, and a memory
+
+`Games(..., others=[(task, agent, 0.5)])` seats another agent of yours in the same
+book in half of the games. It sees the agent's orders there and trades with them; the
+recording still does not. PPO's setting `memory=64` puts a layer into
+the network that carries on from step to step (a gated unit), instead of showing it older
+prices. Whether either makes agents better is in
+[the benchmarks](../../docs/benchmarks/gym.md).
+
 ## An agent that starts as a rule
 
 ```sh
