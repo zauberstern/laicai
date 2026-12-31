@@ -20,12 +20,13 @@ sector begins and ends, because the file did not reach that far before.
 - one flipped bit, wherever it is;
 - a hole with anything written after the signed head that ends its flush. The next flush was
   begun, so the one with the hole had been stored, and somebody was answered;
-- a hole in any flush but the last.
+- a hole in any flush but the last, as long as the signed head at its end is there.
 
 **A flush has one signed head, at its end, where that is possible.** An approval, a call to another
 vendor's server and every call over stdio used to be signed twice, once before the log's word on the journal and
 once after it. With a hole before the first head the file looked just like one whose earlier flush was
-damaged later. A person's approval always came out like this.
+damaged later. A person's approval always came out like this. `laicai proxy` signed for every changed tool, and now signs once
+for each request.
 
 **Where a flush needs a head in its middle, the log says so.** A question that gets two
 different answers in one flush needs two, and so does the log's digest of itself. An entry,
@@ -33,10 +34,20 @@ different answers in one flush needs two, and so does the log's digest of itself
 room for a head and for neither of them. They are entries like all others, so whoever reads
 or audits a log needs nothing new. An agent cannot write one: its key is a hash that no question has.
 
-One kind of crash still looks like damage, and the server refuses to start after it: a missing
-sector in which the flush has only one or two bytes. One flipped bit can look the same.
+Some crashes still look like damage, and the server refuses to start after them:
+
+- a missing sector in which the flush has only one or two bytes. One flipped bit can look the same;
+- a hole before a head in the middle of a flush, where the file ends within 12 bytes after that head;
+- the very first flush of a log, if both its beginning and its signed head are missing. Nothing then
+  says that the file is a log.
+
 Nobody was answered from such a flush. A replica's copy starts as before, and without
 one somebody has to cut the file by hand, as after every such hole until now.
+
+And one kind of damage looks like a crash. If a sector turns to zeros much later, and the signed head of the
+last flush but one was in it, only one head is left after the hole. The log then goes back to before both flushes, and
+says how many bytes it dropped. The journal shows it where both flushes had commands in them. A copy of the log, a replica or a witness shows it always.
+That is the price of taking a hole for a crash: from the file alone the two cannot be told apart.
 
 An answer that is itself full of zeros is no hole: then the signature fits, and the
 flush is kept.

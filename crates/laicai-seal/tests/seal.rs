@@ -1021,6 +1021,42 @@ fn a_flush_with_several_heads_may_miss_any_sectors_after_a_crash() {
 }
 
 #[test]
+fn one_missing_sector_stops_no_restart_wherever_sectors_begin() {
+    for len in 0..512 {
+        let (bytes, ends) = signed_midway(len);
+        let begin = ends[1][0];
+        for sector in (begin / 512 * 512..bytes.len()).step_by(512) {
+            let hole = sector.max(begin)..bytes.len().min(sector + 512);
+            if hole.len() > 2 {
+                let mut left = bytes.clone();
+                left[hole].fill(0);
+                assert!(restart(&left).is_ok(), "{len}, {sector}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_very_first_flush_may_have_holes_too() {
+    let (bytes, _) = flushed(|n| n.to_string().repeat(300).into_bytes());
+    let first = archive::frames(&bytes)
+        .find_map(|frame| match frame.unwrap() {
+            (at, archive::Frame::Head { .. }) => Some(at + 149),
+            _ => None,
+        })
+        .unwrap();
+    for left in with_sectors_missing(&bytes[..first], 0, first) {
+        assert_eq!(restart(&left), Ok(0));
+        // Without its beginning and its end nothing says what the file is.
+        let known = left[0] != 0 || left[first - 149..] == bytes[first - 149..first];
+        assert!(archive::begins(&left) || !known);
+    }
+    let mut other = vec![0; 512];
+    other.extend(b"somebody's file, which begins with a hole");
+    assert!(!archive::begins(&other));
+}
+
+#[test]
 fn a_flush_with_several_heads_is_damaged_like_any_other_once_it_was_stored() {
     let (mut bytes, ends) = signed_midway(200);
     let hole = ends[2][0].next_multiple_of(512);
@@ -1031,9 +1067,10 @@ fn a_flush_with_several_heads_is_damaged_like_any_other_once_it_was_stored() {
     let hole = ends[0][0].next_multiple_of(512);
     before[hole..hole + 3].fill(0);
     assert!(restart(&before).is_err());
-    // And so was this one, once the next was begun.
-    bytes.extend([1, 200, 0]);
-    assert!(restart(&bytes).is_err());
+    // And so was this one, once the next was begun, by however little.
+    for next in [&[1][..], &[1, 48], &[1, 200, 0]] {
+        assert!(restart(&[&bytes, next].concat()).is_err(), "{next:?}");
+    }
 }
 
 #[test]
