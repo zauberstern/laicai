@@ -58,33 +58,95 @@ columns and the features, and returns a row of choices a game. How PPO and
 the simple rules came out is in
 [`docs/BENCHMARKS.md`](../../docs/benchmarks/gym.md#a-training-ground-for-agents).
 
+## Copies of a running game
+
+```python
+server.start([(0, 0, 0, at, seed, [goal])])     # one game, at table 0
+server.step_at([0], moves)                      # a step at that table alone
+server.fork([(0, 1), (0, 2)])                   # the same game, twice more
+server.step_at([1, 2], other_moves)             # which now go their own ways
+```
+
+A copy is the game to the byte: it ends as a replay from the start would.
+That is how one asks what another choice would have been worth. A record
+has the copies in it, and `laicai gym check` says how many there were.
+
+`Games(..., group=8)` deals each start to eight tables, and PPO's setting
+`group` pays each of them what it got more than the others.
+
 ## An agent that starts as a rule
 
 ```sh
-python -m laicai_gym.teach ask days asked.npz --seed 1         # 27 minutes on four cores
+export OMP_NUM_THREADS=1                                       # leaves the cores to the server
+python -m laicai_gym.teach ask days asked.npz --seed 1
 python -m laicai_gym.teach fit days asked.npz --seed 0 --out ahead-0.npz
+python -m laicai_gym.teach gate other-days ahead-*.npz --after 30 150
 ```
 
-A game replays to the byte, so a game can be asked what another choice
-would have ended with. `ask` replays 9,600 games that TWAP plays on the
-training days, and at four moments of each tries every choice once, TWAP
-playing on after it. `fit` has networks learn what each choice is worth
-and makes an agent that plays as TWAP, except where another choice is
-said to be worth $2 more. The agent is then judged against TWAP on the
-same games of the tuning days and kept only if it is surely better; if
-not, what `laicai_gym.teach.load` gives back plays as TWAP.
+`ask` has TWAP play 9,600 games of the training days, and at four moments
+of each tries every choice once in a copy, TWAP playing on after it. `fit`
+has networks learn what each choice is worth and makes an agent that plays
+as TWAP, except where another choice is said to be worth $2 more. With
+`--agent ahead-0.npz` both do another round, in which that agent is the
+rule. `gate` has all the agents that were tried and TWAP play the same games of days that
+were used for nothing else, and writes into each file whether it may play
+in TWAP's place. Give it every agent you fitted: it is harder to pass the
+more there were, and it cannot know of one you leave out. Until an agent
+is let through, what `load` gives back plays as TWAP.
 
 ```python
 from laicai_gym.teach import Paced, asked, load
 from laicai_gym.tasks import Twap
 
 shown, gained, played = asked(Paced(), ["days/2026-03-07.day"], Twap(), games=24)
-agent = load("ahead-0.npz", Twap())     # .kept, .gain, .surely; plays with benchmark.play(Paced(), ...)
+agent = load("ahead-0.npz", Twap())     # .kept, .chance, .gain; plays with benchmark.play(Paced(), ...)
 ```
 
 `gained[game, moment, choice]` is in dollars, and for the rule's own
-choice it is exactly zero. Any rule and any task with one choice a step
-will do. Such an agent ties TWAP on the test days and does not beat it.
+choice it is exactly zero. Any rule that goes by what it is shown and any
+task with one choice a step will do. Such an agent ties TWAP on the test
+days and does not beat it.
+
+`laicai_gym.gate.chances` is the gate alone: give it what each agent gained
+on each day, and it says how likely the best of so many looks that good
+by luck.
+
+## On the books, for language models
+
+```python
+from laicai_gym.books import Desk
+
+desk = Desk()
+print(desk.reset(seed=8))            # a question about a made-up client
+print(desk.exposure(top=1))          # laicai's own tools
+desk.answer("Synthetic Juniper AG, with 14.20%")
+print(desk.get_reward())             # 1.0 or 0.0
+```
+
+A seed makes an office with one client and one of seven kinds of
+question: a figure to look up, a trade to test, a dividend notice to have
+booked, a letter to write. The agent has laicai's tools, and the reward is
+read from the log that laicai signed for this very session: the right
+figures and no others, each beside its own words, and only if they were
+served to this agent. Nobody has to grade anything. A booking is only ever
+proposed, as everywhere in laicai.
+
+`Desk` is what TRL's `GRPOTrainer(environment_factory=Desk)` takes; a `seed`
+and a `way` in the dataset choose the question.
+[`scripts/race-gym/desk.py`](../../scripts/race-gym/desk.py) trains a small
+model that way. Through OpenEnv it is
+
+```sh
+pip install ./extensions/gym[openenv]
+uvicorn laicai_gym.desk:app
+```
+
+where an action is `{"tool": "exposure", "arguments": {"top": 1}}` and
+`answer` ends the episode.
+
+What it cannot see: the wrong word beside a right figure, unless it is the
+word for another figure or another issuer's name, and a claim made without
+figures.
 
 ## A slow market
 
@@ -115,8 +177,8 @@ laicai gym check --record run.record --day days/2026-03-07.day
 ```
 
 plays it all again and says how each game ended and what its book
-digests to. It also says how many games were started. If that is more
-than ended, whoever shows the record has not shown how the rest went.
+digests to. It also says how many games were started and how many copied.
+If that is more than ended, whoever shows the record has not shown how the rest went.
 
 ## What it is not
 

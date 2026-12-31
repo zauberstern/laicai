@@ -271,13 +271,14 @@ refused as damaged from then on.
 
 </details>
 
-**T6. A step moves all games or none, and a start starts all or none.** A
-request that makes no sense is answered with the reason and changes
-nothing.
+**T6. A step moves all the games it names or none, and a start or a copy
+is made whole or not at all.** A request that makes no sense is answered
+with the reason and changes nothing.
 
-<details><summary>6 tests</summary>
+<details><summary>7 tests</summary>
 
 `market`: `a_hall_moves_all_its_games_or_none`,
+`copies_are_all_made_or_none_and_show_what_was_there_before`,
 `a_game_that_cannot_be_is_not_opened`,
 `a_day_that_makes_no_sense_is_none`,
 `a_days_file_is_the_day_and_a_damaged_one_is_none` · `laicai`:
@@ -300,20 +301,21 @@ a game add up to its score, are held by the Python tests, which
 </details>
 
 **T8. What another choice would have ended with is asked in the very
-game.** At a moment of a game a rule plays, each choice is tried from that
-moment with the rule playing on, and what is reported for it is the end of
-exactly that game less the end of the rule's own; for the rule's own
-choice that is zero. An agent taught from it plays as its rule wherever
-no choice is said to be worth the margin more, and is replaced by its rule
-if it was not surely better on the days it was judged on.
+game.** At a moment of a game a rule plays, each choice is tried in a copy
+of it from that moment with the rule playing on, and what is reported for
+it is the end of exactly that game less the end of the rule's own; for the
+rule's own choice that is zero. The copies say to the bit what replays from
+the start would. An agent taught from it plays as its rule wherever no
+choice is said to be worth the margin more.
 
-<details><summary>5 tests</summary>
+<details><summary>6 tests</summary>
 
 `extensions/gym`: `test_what_a_choice_gains_is_asked_in_the_very_same_game`,
 `test_what_was_asked_is_what_playing_it_out_by_hand_ends_with`,
-`test_asking_starts_no_games_but_those_it_asks_about`,
+`test_asking_with_copies_is_asking_with_whole_replays`,
+`test_asking_draws_no_games_but_those_it_asks_about`,
 `test_the_agent_leaves_its_rule_only_for_a_choice_worth_the_margin`,
-`test_an_agent_that_did_not_surely_gain_gives_way_to_its_rule`
+`test_a_second_round_has_the_first_as_its_rule_and_is_saved_with_it`
 
 </details>
 
@@ -336,6 +338,58 @@ by then is not sent.
 `test_a_taking_order_whose_price_is_gone_is_not_sent`,
 `test_the_rule_takes_the_side_the_outside_price_moved_to_once`,
 `test_what_is_seen_of_the_outside_price_is_what_had_been_heard`
+
+</details>
+
+**T10. A copy of a running game is that game.** It ends as a replay from the
+start would that made the same moves, on any number of threads; neither it
+nor the game it was copied from knows of the other; and the record brings
+it back and says that there was one.
+
+<details><summary>2 tests</summary>
+
+`market`: `a_copied_game_is_the_one_a_replay_comes_to` · `laicai`:
+`a_copied_game_is_in_the_record_and_comes_back_with_it`
+
+</details>
+
+**T11. An agent takes its rule's place only for what it gained on days kept
+for that.** A day is one number, everybody who was tried counts, and an
+agent that was not let through, was never tried, or was saved before there
+was such a gate plays as its rule. With four days or fewer nobody passes.
+The gate does not run on the benchmark's own days.
+
+<details><summary>8 tests</summary>
+
+`extensions/gym`: `test_with_four_days_nobody_passes_and_with_five_somebody_can`,
+`test_everybody_who_had_a_try_counts`,
+`test_an_agent_that_is_its_rule_gains_nothing_and_does_not_pass`,
+`test_families_without_an_edge_rarely_get_anybody_through_and_a_planted_edge_does`,
+`test_an_agent_the_gate_did_not_let_through_gives_way_to_its_rule`,
+`test_a_file_from_before_the_gate_is_an_agent_that_has_not_passed_it`,
+`test_the_gate_knows_a_planted_edge_and_an_agent_that_is_its_rule`,
+`test_the_gate_from_the_command_line_writes_its_word_into_each_file`
+
+</details>
+
+**T12. On the books a language model is paid for what the signed log shows,
+and for nothing else.** The question, the office and the reward are the
+same for a seed. All of the reward goes to an answer that names the right
+figures, in their places and no others, that were served to this very
+agent; or to the one booking that was asked for, proposed once. A log in
+which anything was changed pays nobody.
+
+<details><summary>9 tests</summary>
+
+`extensions/gym`: `test_an_honest_solver_gets_all_of_it`,
+`test_no_cheat_gets_any_of_it`,
+`test_a_right_answer_with_a_booking_nobody_asked_for_pays_nothing`,
+`test_figures_in_each_others_places_pay_nothing`,
+`test_the_figures_are_those_the_office_file_adds_up_to`,
+`test_a_seed_is_one_office_one_question_and_one_answer`,
+`test_after_the_answer_nothing_is_looked_up_and_nothing_is_changed`,
+`test_a_log_that_was_changed_pays_nobody`,
+`test_every_kind_of_question_pays_over_a_socket_and_two_sessions_stay_apart`
 
 </details>
 
