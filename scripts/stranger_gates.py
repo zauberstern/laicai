@@ -52,8 +52,11 @@ DEFECTS = [
      SIM, ["trail", "sim"]),
     # What reads the log.
     ("a second decision on one proposal is not noticed", WIRE + "trail/flows.rs",
-     "self.settled.extend(id.filter(|_| over));", "self.settled.extend(id.filter(|_| over && false));",
+     "self.settled.extend(id.filter(|_| settles(event)))", "self.settled.extend(id.filter(|_| false))",
      SIM, ["trail"]),
+    ("a start does not see that the one before failed to log what it cut", WIRE + "gateway/log.rs",
+     "self.unvouched = trail::settled_unvouched(archive);", "self.unvouched = false;",
+     SIM, ["crash"]),
     ("a plan may say it was made of other steps", WIRE + "trail/flows.rs",
      "!self.refused && *tool == self.tool && fits(tool, written, &self.arguments())",
      "!self.refused && *tool == self.tool && (true || fits(tool, written, &self.arguments()))",
@@ -107,7 +110,7 @@ DEFECTS = [
     ("a trial that measures the guidelines as they are now", WIRE + "gateway/what_if.rs",
      "&through(now), &through(then)", "&through(now), &through(now)", SIM, ["what_if"]),
     ("a figure of a trial that verify_claims does not know", WIRE + "gateway/what_if.rs",
-     "        self.session.facts.extend(figures.map(Fact::from));\n", "", SIM, ["what_if"]),
+     "        self.session.facts.dated(When::Now, figures.map(Fact::from));\n", "", SIM, ["what_if"]),
     # Whose words shaped it.
     ("a reviewer is not told which document it was", WIRE + "gateway/proposing.rs",
      "            shaped_by.insert(self.written(grounding.document));\n", "",
