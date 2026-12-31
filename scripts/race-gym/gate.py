@@ -57,7 +57,7 @@ def wasted(day):
 
 def known(days, out):
     """Doing nothing is known to cost more than the schedule (docs/benchmarks/gym.md)."""
-    with concurrent.futures.ProcessPoolExecutor(3) as pool:
+    with concurrent.futures.ProcessPoolExecutor(2) as pool:
         scores = np.array(list(pool.map(wasted, [pathlib.Path(days) / f"{day}.day" for day in GATE]))).T
     better, same = chances(scores[1:] - scores[0])
     said = {"nothing": scores[0].mean(), "twap": scores[1].mean(), "chance of twap": better, "chance of the rule itself": same}

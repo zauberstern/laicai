@@ -53,7 +53,7 @@ def play_all(days, nets, rounds, last, let, out):
     named += [(f"let-{path.stem}", str(path)) for path in sorted(pathlib.Path(let).glob("*.npz"))]
     assert all(pathlib.Path(path).exists() for _, path in named)
     files = [pathlib.Path(days) / f"{day}.day" for day in JUDGED]
-    with open(out, "x") as file, concurrent.futures.ProcessPoolExecutor(4) as pool:
+    with open(out, "x") as file, concurrent.futures.ProcessPoolExecutor(2) as pool:  # Some of these days take 5 GB each.
         for path, scores in zip(files, pool.map(one, files, [named] * len(files))):
             print(json.dumps({"day": path.stem, "scores": scores}), file=file, flush=True)
 
