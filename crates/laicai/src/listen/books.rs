@@ -12,7 +12,7 @@ use laicai_wire::wait::{Wait, Watchers};
 use laicai_wire::{Host, Standing, Taken};
 
 use super::Job;
-use super::keeping::Keeper;
+use super::keeping::{At, Keeper};
 use super::room::Seen;
 use crate::disk::Files;
 use crate::queue::Queue;
@@ -28,8 +28,17 @@ const BATCH: usize = if cfg!(test) { 4 } else { 256 };
 /// long as that.
 const SHARE: Duration = Duration::from_millis(1);
 
-/// What part of a sync the disk may stand idle for those it just answered.
+/// What part of a sync the disk may stand idle for those it just answered, and
+/// the longest it may, whatever the last sync took.
 const MOMENT: u32 = 4;
+const LONGEST: Duration = Duration::from_millis(5);
+
+/// How much longer the disk may stand idle after a sync that `took` so long, if
+/// it has done so for `idle` by now. A disk that never synced waits for nobody.
+fn moment(took: Duration, idle: Option<Duration>) -> Duration {
+    let most = (took / MOMENT).min(LONGEST);
+    most.saturating_sub(idle.unwrap_or(most))
+}
 
 /// The host as the hub sees it between two flushes: it keeps what it is given
 /// for the [`Keeper`].
@@ -133,6 +142,9 @@ pub(super) fn keeper(
         } = flush;
         let kept = pledge.redeem(|| files.keep(&archive, &commands));
         let (receipts, mark) = kept.unwrap_or_else(|e| stop(&e));
+        (mark, (receipts, ready))
+    };
+    let tell = move |(receipts, ready): (Receipts, Vec<Ready>)| {
         // Counted first, and then let go: who has an answer finds it counted.
         let mut counts = seen.lock();
         for answer in &ready {
@@ -143,9 +155,8 @@ pub(super) fn keeper(
         for answer in ready {
             (answer.send)(&receipts);
         }
-        mark
     };
-    Keeper::start(keep, move || nudged.nudge(), Arc::clone(watchers))
+    Keeper::start(keep, tell, move || nudged.nudge(), Arc::clone(watchers))
 }
 
 /// The one thread that touches the books. It goes on answering while the
@@ -212,8 +223,8 @@ pub(super) fn books(
 /// Whoever is answered often asks again at once. Those the last flush
 /// `answered` are given a moment for it, if a sync takes longer than answering
 /// them and all that are ready. Else a few clients on a slow disk would fall
-/// into two halves that wait for each other's syncs. Once the disk has stood
-/// idle for longer than that, nobody is waited for: they are not coming.
+/// into two halves that wait for each other's syncs. Once the [`moment`] is over
+/// nobody is waited for: they are not coming.
 fn gather<T, R, F: Send + 'static, M: Send + 'static>(
     queue: &Queue<T>,
     keeper: &mut Keeper<F, M>,
@@ -225,26 +236,27 @@ fn gather<T, R, F: Send + 'static, M: Send + 'static>(
     let Some((somebody, first)) = queue.next(wait) else {
         return ready;
     };
-    // Since when the disk has had nothing to do and somebody has waited.
-    let (mut free, mut several) = (now(), false);
-    let gone = keeper
-        .idle()
-        .is_none_or(|idle| idle > keeper.took() / MOMENT);
+    let mut at = keeper.at();
+    // Since when the disk has had nothing to do and somebody has waited, how
+    // many have come since its last sync, and how much longer the rest may take.
+    let (mut free, mut again) = (now(), 1);
+    let mut patience = moment(keeper.took(), keeper.idle());
+    let mut several = false;
     ready.push(work(first));
-    // How many have come since the disk was last free, and how much longer
-    // the rest of them may take.
-    let mut again = 1;
-    let mut patience = if gone {
-        Duration::ZERO
-    } else {
-        keeper.took() / MOMENT
-    };
     let each = worked / u32::try_from(answered.max(1)).unwrap_or(u32::MAX);
     let few = |all: usize, took: Duration| {
         each.saturating_mul(u32::try_from(all).unwrap_or(u32::MAX)) < took
     };
     loop {
-        let busy = keeper.is_busy();
+        let was = std::mem::replace(&mut at, keeper.at());
+        if was == At::Keeping && at != was {
+            again = 0;
+        }
+        if was != At::Nothing && at == At::Nothing {
+            free = now();
+            patience = moment(keeper.took(), keeper.idle());
+        }
+        let busy = at != At::Nothing;
         if ready.len() >= BATCH {
             keeper.rest();
             return ready;
@@ -265,11 +277,11 @@ fn gather<T, R, F: Send + 'static, M: Send + 'static>(
         match next {
             Some((who, job)) => {
                 several |= who != somebody;
-                again += usize::from(!busy);
+                again += usize::from(at != At::Keeping);
                 ready.push(work(job));
             }
             // The disk has just come free, and there may be more.
-            None if busy => (again, patience, free) = (0, keeper.took() / MOMENT, now()),
+            None if busy => {}
             None => return ready,
         }
     }
@@ -371,6 +383,17 @@ mod tests {
     use crate::threads::{in_many_orders, thread};
 
     #[test]
+    fn the_disk_stands_idle_for_a_quarter_of_a_sync_and_never_for_long() {
+        let ms = Duration::from_millis;
+        assert_eq!(moment(ms(8), Some(ms(0))), ms(2));
+        assert_eq!(moment(ms(8), Some(ms(1))), ms(1));
+        assert_eq!(moment(ms(8), Some(ms(3))), ms(0));
+        assert_eq!(moment(ms(8), None), ms(0));
+        assert_eq!(moment(ms(2_000), Some(ms(1))), ms(4));
+        assert_eq!(moment(ms(2_000), Some(ms(400))), ms(0));
+    }
+
+    #[test]
     fn everything_is_kept_once_in_its_sequence_and_one_flush_at_a_time() {
         in_many_orders(3_000, || {
             let queue = Arc::new(Queue::default());
@@ -380,14 +403,16 @@ mod tests {
             let keep = move |flush: Vec<(u8, u8, mpsc::Sender<()>)>| {
                 let mut kept = kept.try_lock().expect("one flush at a time");
                 thread::yield_now();
-                for (who, n, reply) in flush {
-                    kept.push((who, n));
+                kept.extend(flush.iter().map(|(who, n, _)| (*who, *n)));
+                (kept.len(), flush)
+            };
+            let tell = |flush: Vec<(u8, u8, mpsc::Sender<()>)>| {
+                for (_, _, reply) in flush {
                     let _ = reply.send(());
                 }
-                kept.len()
             };
             let mut keeper =
-                Keeper::start(keep, move || nudged.nudge(), Arc::clone(&watchers)).unwrap();
+                Keeper::start(keep, tell, move || nudged.nudge(), Arc::clone(&watchers)).unwrap();
             let jobs = Arc::clone(&queue);
             let books = thread::spawn(move || {
                 let mut wait = Wait::new(&watchers);

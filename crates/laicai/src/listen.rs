@@ -686,11 +686,12 @@ mod tests {
             let jobs = Arc::new(Queue::default());
             let (asked, answering) = mpsc::channel();
             let stored = Arc::new(Mutex::new(Vec::new()));
-            // The first sync ends when the first and three more are being
+            // The first sync ends when the first and four more are being
             // answered. If the books stood still for it, nothing would end.
+            // Four are a full flush, and it has to wait for the disk.
             let disk = Slow {
                 answering,
-                until: [4].into(),
+                until: [5].into(),
                 stored: Arc::clone(&stored),
             };
             let (queue, seen) = (Arc::clone(&jobs), Arc::new(Seen::default()));
@@ -714,7 +715,7 @@ mod tests {
                 answer
             };
             // An answer is here only if a flush that has it is on the disk.
-            let answers = [1, 2, 3, 4].map(&ask);
+            let answers = [1, 2, 3, 4, 5].map(&ask);
             for answer in answers {
                 let answer = answer.recv().unwrap().unwrap().unwrap().into_value();
                 let receipt = &answer["result"]["structuredContent"]["receipt"];

@@ -10,12 +10,21 @@ use crate::threads::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use crate::threads::{now, since, thread};
 
 /// What the thread is at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum At {
+    /// It keeps the thing it was given.
+    Keeping,
+    /// The thing is kept, and it tells those who wait for that.
+    Telling,
+    Nothing,
+}
+
 #[derive(Debug)]
 struct Desk<M> {
-    busy: bool,
+    at: At,
     /// What came of the last thing it kept.
     last: Option<M>,
-    /// How long that took, and when it was done.
+    /// How long it took to keep that, and when all was done.
     took: Duration,
     done: Option<Instant>,
 }
@@ -35,17 +44,18 @@ fn lock<M>(desk: &Shared<M>) -> MutexGuard<'_, Desk<M>> {
 }
 
 impl<F: Send + 'static, M: Send + 'static> Keeper<F, M> {
-    /// Starts the thread. It does `keep` for each thing, and calls `free`
-    /// after it when it is no longer busy.
-    pub(super) fn start(
-        mut keep: impl FnMut(F) -> M + Send + 'static,
+    /// Starts the thread. For each thing it does `keep`, then `tell` with what
+    /// that leaves to tell, and calls `free` when it is no longer busy.
+    pub(super) fn start<T>(
+        mut keep: impl FnMut(F) -> (M, T) + Send + 'static,
+        mut tell: impl FnMut(T) + Send + 'static,
         free: impl Fn() + Send + 'static,
         watchers: Arc<Watchers>,
     ) -> std::io::Result<Keeper<F, M>> {
         let (to, from) = channel();
         let desk = Arc::new((
             Mutex::new(Desk {
-                busy: false,
+                at: At::Nothing,
                 last: None,
                 took: Duration::ZERO,
                 done: None,
@@ -57,10 +67,13 @@ impl<F: Send + 'static, M: Send + 'static> Keeper<F, M> {
             let mut wait = Wait::new(&watchers);
             while let Some(next) = received(&from, &mut wait) {
                 let began = now();
-                let last = keep(next);
+                let (last, news) = keep(next);
+                let took = since(began);
+                lock(&shared).at = At::Telling;
+                tell(news);
                 let mut desk = lock(&shared);
-                (desk.busy, desk.last) = (false, Some(last));
-                (desk.took, desk.done) = (since(began), Some(now()));
+                (desk.at, desk.last) = (At::Nothing, Some(last));
+                (desk.took, desk.done) = (took, Some(now()));
                 drop(desk);
                 shared.1.notify_all();
                 free();
@@ -69,17 +82,22 @@ impl<F: Send + 'static, M: Send + 'static> Keeper<F, M> {
         Ok(Keeper { to, desk })
     }
 
-    /// Whether it still has something in hand.
-    pub(super) fn is_busy(&self) -> bool {
-        lock(&self.desk).busy
+    /// What it is at.
+    pub(super) fn at(&self) -> At {
+        lock(&self.desk).at
     }
 
-    /// How long the last thing took.
+    /// Whether it still has something in hand.
+    pub(super) fn is_busy(&self) -> bool {
+        self.at() != At::Nothing
+    }
+
+    /// How long it took to keep the last thing.
     pub(super) fn took(&self) -> Duration {
         lock(&self.desk).took
     }
 
-    /// How long ago that was done, if there was anything.
+    /// How long ago it was done with that, if there was anything.
     pub(super) fn idle(&self) -> Option<Duration> {
         lock(&self.desk).done.map(since)
     }
@@ -90,8 +108,8 @@ impl<F: Send + 'static, M: Send + 'static> Keeper<F, M> {
     ///
     /// If it is still busy, or the thread is gone.
     pub(super) fn hand_over(&mut self, next: F) {
-        let busy = std::mem::replace(&mut lock(&self.desk).busy, true);
-        assert!(!busy, "one thing at a time");
+        let at = std::mem::replace(&mut lock(&self.desk).at, At::Keeping);
+        assert_eq!(at, At::Nothing, "one thing at a time");
         assert!(self.to.send(next).is_ok(), "the disk's thread has stopped");
     }
 
@@ -99,7 +117,7 @@ impl<F: Send + 'static, M: Send + 'static> Keeper<F, M> {
     /// thing, unless somebody has asked before.
     pub(super) fn rest(&mut self) -> Option<M> {
         let mut desk = lock(&self.desk);
-        while desk.busy {
+        while desk.at != At::Nothing {
             let woken = self.desk.1.wait(desk);
             desk = woken.unwrap_or_else(PoisonError::into_inner);
         }
