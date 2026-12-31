@@ -33,6 +33,44 @@ const SHARE: Duration = Duration::from_millis(1);
 const MOMENT: u32 = 4;
 const LONGEST: Duration = Duration::from_millis(5);
 
+/// How the books see the disk while they gather answers for its next flush.
+#[derive(Debug)]
+struct Round {
+    at: At,
+    /// Since when the disk has had nothing to do and somebody has waited.
+    free: Instant,
+    /// How many have come since its last sync, while and after those it
+    /// covered were told.
+    again: usize,
+    /// How much longer the disk may stand idle for the rest of them.
+    patience: Duration,
+}
+
+impl Round {
+    fn new(at: At, free: Instant, patience: Duration) -> Round {
+        Round {
+            at,
+            free,
+            again: 0,
+            patience,
+        }
+    }
+
+    /// The disk is `at` something, perhaps something else than before. If it
+    /// has just come free, `patience` is asked for.
+    fn look(&mut self, at: At, patience: impl FnOnce() -> Duration) {
+        let was = std::mem::replace(&mut self.at, at);
+        if was != At::Nothing && at == At::Nothing {
+            (self.free, self.patience) = (now(), patience());
+        }
+    }
+
+    /// Somebody has come.
+    fn count(&mut self) {
+        self.again += usize::from(self.at != At::Keeping);
+    }
+}
+
 /// How much longer the disk may stand idle after a sync that `took` so long, if
 /// it has done so for `idle` by now. A disk that never synced waits for nobody.
 fn moment(took: Duration, idle: Option<Duration>) -> Duration {
@@ -236,11 +274,9 @@ fn gather<T, R, F: Send + 'static, M: Send + 'static>(
     let Some((somebody, first)) = queue.next(wait) else {
         return ready;
     };
-    let mut at = keeper.at();
-    // Since when the disk has had nothing to do and somebody has waited, how
-    // many have come since its last sync, and how much longer the rest may take.
-    let (mut free, mut again) = (now(), 1);
-    let mut patience = moment(keeper.took(), keeper.idle());
+    let patience = |keeper: &Keeper<F, M>| moment(keeper.took(), keeper.idle());
+    let mut round = Round::new(keeper.at(), now(), patience(keeper));
+    round.count();
     let mut several = false;
     ready.push(work(first));
     let each = worked / u32::try_from(answered.max(1)).unwrap_or(u32::MAX);
@@ -248,36 +284,31 @@ fn gather<T, R, F: Send + 'static, M: Send + 'static>(
         each.saturating_mul(u32::try_from(all).unwrap_or(u32::MAX)) < took
     };
     loop {
-        let was = std::mem::replace(&mut at, keeper.at());
-        if was == At::Keeping && at != was {
-            again = 0;
-        }
-        if was != At::Nothing && at == At::Nothing {
-            free = now();
-            patience = moment(keeper.took(), keeper.idle());
-        }
-        let busy = at != At::Nothing;
+        round.look(keeper.at(), || patience(keeper));
+        let busy = round.at != At::Nothing;
         if ready.len() >= BATCH {
             keeper.rest();
             return ready;
         }
         let next = if busy {
             queue.next_while(|| keeper.is_busy(), wait)
-        } else if several && since(free) > keeper.took().max(SHARE) {
+        } else if several && since(round.free) > keeper.took().max(SHARE) {
             None
         } else {
             queue.try_next().or_else(|| {
                 let few = few(answered + ready.len(), keeper.took());
-                let (more, from) = (again < answered && few, now());
-                let next = more.then(|| queue.next_within(patience)).flatten();
-                patience = patience.saturating_sub(since(from));
+                let (more, from) = (round.again < answered && few, now());
+                let next = more.then(|| queue.next_within(round.patience)).flatten();
+                round.patience = round.patience.saturating_sub(since(from));
                 next
             })
         };
         match next {
             Some((who, job)) => {
                 several |= who != somebody;
-                again += usize::from(at != At::Keeping);
+                // The sync may have ended while nobody was there.
+                round.look(keeper.at(), || patience(keeper));
+                round.count();
                 ready.push(work(job));
             }
             // The disk has just come free, and there may be more.
@@ -391,6 +422,25 @@ mod tests {
         assert_eq!(moment(ms(8), None), ms(0));
         assert_eq!(moment(ms(2_000), Some(ms(1))), ms(4));
         assert_eq!(moment(ms(2_000), Some(ms(400))), ms(0));
+    }
+
+    #[test]
+    fn who_comes_back_is_counted_from_the_end_of_the_sync() {
+        in_many_orders(1, || {
+            let ms = Duration::from_millis;
+            let mut round = Round::new(At::Keeping, now(), ms(0));
+            round.count();
+            assert_eq!(round.again, 0);
+            round.look(At::Telling, || unreachable!("the disk is not free"));
+            round.count();
+            let told = round.free;
+            round.look(At::Nothing, || ms(2));
+            round.count();
+            assert_eq!((round.again, round.patience), (2, ms(2)));
+            assert!(round.free > told);
+            round.look(At::Nothing, || unreachable!("it was free before"));
+            assert_eq!(round.patience, ms(2));
+        });
     }
 
     #[test]

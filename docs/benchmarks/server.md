@@ -168,34 +168,34 @@ Clients of one agent that ask again once they are answered:
 
 | Sync | Clients | Answers a second | Slowest in a hundred, ms |
 |---|---:|---:|---:|
-| as it is | 1 | 4,530 → 4,103 | 0.43 → 0.46 |
-| | 8 | 9,503 → 9,709 | 1.55 → 1.43 |
-| | 64 | 15,760 → 17,378 | 5.48 → 5.18 |
-| | 256 | 17,472 → 19,402 | 18.7 → 17.6 |
-| 1 ms more | 1 | 735 → 724 | 1.79 → 1.73 |
-| | 8 | 4,173 → 4,357 | 3.49 → 2.34 |
-| | 64 | 12,888 → 13,903 | 6.44 → 6.13 |
-| | 256 | 16,108 → 17,500 | 20.0 → 19.5 |
-| 5 ms more | 1 | 182 → 182 | 10.6 → 10.8 |
-| | 8 | 1,276 → 1,326 | 11.7 → 11.1 |
-| | 64 | 6,803 → 7,068 | 15.7 → 15.0 |
-| | 256 | 12,322 → 12,929 | 27.6 → 25.9 |
+| as it is | 1 | 4,660 → 4,464 | 0.38 → 0.39 |
+| | 8 | 9,752 → 9,973 | 1.42 → 1.31 |
+| | 64 | 15,357 → 16,503 | 5.76 → 5.53 |
+| | 256 | 16,343 → 18,166 | 20.4 → 18.6 |
+| 1 ms more | 1 | 711 → 705 | 1.75 → 1.87 |
+| | 8 | 3,643 → 3,760 | 4.08 → 2.90 |
+| | 64 | 11,858 → 12,321 | 7.54 → 7.31 |
+| | 256 | 13,651 → 14,964 | 24.7 → 23.2 |
+| 5 ms more | 1 | 174 → 174 | 11.1 → 10.9 |
+| | 8 | 1,196 → 1,242 | 12.3 → 11.6 |
+| | 64 | 6,737 → 6,947 | 16.1 → 15.7 |
+| | 256 | 11,779 → 12,854 | 28.0 → 25.9 |
 
 Several agents, of whom each has its own connections and asks again once it is
 answered:
 
 | Sync | Agents | Connections | Answers a second | Slowest in a hundred, ms |
 |---|---:|---:|---:|---:|
-| as it is | 16 | 64 | 12,663 → 16,236 | 7.09 → 6.59 |
-| 1 ms more | 8 | 8 | 3,668 → 4,066 | 3.67 → 2.72 |
-| | 16 | 64 | 10,192 → 12,844 | 9.48 → 8.58 |
-| 5 ms more | 8 | 8 | 1,106 → 1,327 | 12.0 → 6.83 |
-| | 16 | 64 | 6,794 → 7,027 | 14.9 → 14.2 |
+| as it is | 16 | 64 | 11,599 → 15,306 | 7.95 → 7.11 |
+| 1 ms more | 8 | 8 | 3,038 → 3,557 | 4.44 → 3.94 |
+| | 16 | 64 | 9,266 → 11,861 | 11.2 → 9.42 |
+| 5 ms more | 8 | 8 | 1,001 → 1,295 | 12.5 → 9.29 |
+| | 16 | 64 | 6,562 → 6,823 | 15.8 → 14.8 |
 
 With requests that are due at a fixed rate, the table is in the
 [decision](../decisions/0064-the-books-go-on-while-the-disk-syncs.md#what-it-bought):
-at 9,000 a second a typical answer comes 16 to 22% sooner, and at 2,000 up to 8%
-later. The rows: [`bench/threads.jsonl`](../bench/threads.jsonl).
+at 9,000 a second a typical answer comes 22 to 27% sooner, and at 2,000 it
+comes 2 to 7% later. The rows: [`bench/threads.jsonl`](../bench/threads.jsonl).
 
 ## An office of some size
 

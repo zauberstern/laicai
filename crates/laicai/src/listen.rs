@@ -626,10 +626,10 @@ mod tests {
         });
     }
 
-    /// A host that says when somebody is being answered.
-    struct Door(Sender<()>);
+    /// A host that does something whenever somebody is being answered.
+    struct Door<F>(F);
 
-    impl Host for Door {
+    impl<F: FnMut()> Host for Door<F> {
         fn mark(&self) -> Option<Mark> {
             None
         }
@@ -639,7 +639,7 @@ mod tests {
         }
 
         fn standing(&mut self, _: &Grant) -> Standing {
-            let _ = self.0.send(());
+            (self.0)();
             Standing::Good
         }
 
@@ -697,11 +697,14 @@ mod tests {
             let (queue, seen) = (Arc::clone(&jobs), Arc::new(Seen::default()));
             let watchers = Arc::new(Watchers::new(1));
             let keeper = keeper(disk, &jobs, &watchers, &seen).unwrap();
+            let door = Door(move || {
+                let _ = asked.send(());
+            });
             let books = drawn::spawn(move || {
                 // The policy engine asks how much stack is left, and would be
                 // told about the test's.
                 stacker::grow(4 << 20, || {
-                    books(hub, Door(asked), &queue, keeper, &watchers, &seen);
+                    books(hub, door, &queue, keeper, &watchers, &seen);
                 });
             });
             let ask = |id| {
@@ -732,18 +735,29 @@ mod tests {
         });
     }
 
-    /// A journal in memory, and no log.
-    struct Journaled(Journal<MemStorage>);
+    /// A journal in memory, and no log. No checkpoint may appear while a flush
+    /// is on its way: it is the one there was when its answer was worked out.
+    struct Journaled {
+        journal: Journal<MemStorage>,
+        pages: MemDisk,
+        seen: Arc<Mutex<Option<Vec<u8>>>>,
+    }
+
+    fn checkpoint(pages: &MemDisk) -> Option<Vec<u8>> {
+        pages.files().files.get("checkpoint").cloned()
+    }
 
     impl Keeps for Journaled {
         fn keep(&mut self, _: &[u8], commands: &[Command]) -> std::io::Result<Option<Mark>> {
-            self.0.append_all(commands).unwrap();
-            Ok(Some(self.0.mark()))
+            drawn::yield_now();
+            assert_eq!(checkpoint(&self.pages), *self.seen.lock().unwrap());
+            self.journal.append_all(commands).unwrap();
+            Ok(Some(self.journal.mark()))
         }
     }
 
     #[test]
-    fn a_server_over_http_moves_its_history_to_the_disk() {
+    fn the_books_move_their_history_to_the_disk_between_two_flushes() {
         let issuer = Issuer::from_seed(&DEMO_ISSUER);
         let token = issuer.issue(&Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, 1));
         in_many_orders(20, move || {
@@ -766,18 +780,23 @@ mod tests {
             };
             let journal = Some(MemStorage::default());
             let resumed = restart(hub.gateway(), &setup, None, journal, Some(history), false);
-            let disk = Journaled(resumed.unwrap().journal.unwrap());
-            let checkpoint = move || pages.files().files.get("checkpoint").cloned();
-            let begun = checkpoint();
+            let last = Arc::new(Mutex::new(None));
+            let disk = Journaled {
+                journal: resumed.unwrap().journal.unwrap(),
+                pages: pages.clone(),
+                seen: Arc::clone(&last),
+            };
+            let look = pages.clone();
+            let door = Door(move || *last.lock().unwrap() = checkpoint(&look));
+            let begun = checkpoint(&pages);
 
             let jobs = Arc::new(Queue::default());
             let (queue, seen) = (Arc::clone(&jobs), Arc::new(Seen::default()));
             let watchers = Arc::new(Watchers::new(1));
             let keeper = keeper(disk, &jobs, &watchers, &seen).unwrap();
-            let (asked, _answering) = mpsc::channel();
             let books = drawn::spawn(move || {
                 stacker::grow(4 << 20, || {
-                    books(hub, Door(asked), &queue, keeper, &watchers, &seen);
+                    books(hub, door, &queue, keeper, &watchers, &seen);
                 });
             });
             let mut before = begun.clone();
@@ -797,13 +816,13 @@ mod tests {
                 let answer = answer.recv().unwrap().unwrap().unwrap().into_value();
                 assert!(answer.to_string().contains("reserved"), "{answer}");
                 if id == 16 {
-                    before = checkpoint();
+                    before = checkpoint(&pages);
                     assert_ne!(before, begun);
                 }
             }
             jobs.close();
             books.join().unwrap();
-            assert_ne!(checkpoint(), before);
+            assert_ne!(checkpoint(&pages), before);
         });
     }
 }

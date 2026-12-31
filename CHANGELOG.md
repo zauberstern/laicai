@@ -12,7 +12,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   other projects, and [five races we lose](CONTRIBUTING.md#races-laicai-loses)
   for anyone who likes a challenge.
 - **The server answers while the disk syncs.** Under load a typical answer comes
-  up to a fifth sooner, and several agents get up to 28% more answers. Nobody hears
+  about a quarter sooner, and several agents get up to 32% more answers. Nobody hears
   anything before it is on the disk, as before. One client alone gets up to 9%
   fewer answers.
 - **Shorter pauses with history on disk.** Every batch waits a little for the

@@ -43,7 +43,7 @@ held up.
 Who comes back is counted from the end of the sync, while others are still being
 sent their answers. A version that counted from the end of the sending
 waited for clients who were already there, and answered up to 12% less than the
-server before it.
+server before it. The rows of versions we threw away were not kept.
 
 **Several agents get as long as a sync to come together,** or a millisecond if
 that is longer. With a fixed millisecond, eight agents on a slow disk fell into
@@ -59,28 +59,29 @@ seven rounds in turn. The slower disks are this one with a wait before each sync
 
 | Sync | Due a second | Typical answer, ms | Slowest in a hundred, ms |
 |---|---:|---:|---:|
-| as it is | 2,000 | 0.47 → 0.47 | 1.12 → 1.03 |
-| | 6,000 | 0.70 → 0.63 | 5.50 → 4.78 |
-| | 9,000 | 1.22 → 1.02 | 7.00 → 5.55 |
-| 1 ms more | 2,000 | 2.54 → 2.75 | 4.08 → 4.20 |
-| | 6,000 | 3.31 → 3.05 | 9.44 → 7.72 |
-| | 9,000 | 4.43 → 3.52 | 14.2 → 8.89 |
-| 5 ms more | 2,000 | 9.23 → 9.80 | 14.1 → 15.4 |
-| | 6,000 | 11.7 → 10.8 | 22.9 → 19.9 |
-| | 9,000 | 15.2 → 11.9 | 27.2 → 20.7 |
+| as it is | 2,000 | 0.50 → 0.51 | 1.15 → 1.24 |
+| | 6,000 | 0.70 → 0.63 | 5.17 → 4.55 |
+| | 9,000 | 1.34 → 0.97 | 7.18 → 5.12 |
+| 1 ms more | 2,000 | 2.52 → 2.70 | 4.08 → 4.17 |
+| | 6,000 | 3.30 → 3.07 | 10.2 → 7.13 |
+| | 9,000 | 4.66 → 3.61 | 13.6 → 10.5 |
+| 5 ms more | 2,000 | 9.27 → 9.88 | 14.1 → 15.3 |
+| | 6,000 | 11.7 → 10.7 | 24.0 → 19.6 |
+| | 9,000 | 15.5 → 12.1 | 27.3 → 21.7 |
 
 At the most the server can do, with one agent's clients that ask again once
-they are answered, it does 5 to 11% more for 256 of them and 4 to 10% more for 64.
-For several agents it does 3 to 28% more. More is in the
+they are answered, it does 9 to 11% more for 256 of them and 3 to 8% more for 64.
+For several agents it does 4 to 32% more. More is in the
 [benchmarks](../benchmarks/server.md#while-the-disk-syncs).
 
 ## What it costs
 
-- **At light load an answer can take longer.** On the slower disks the typical one
-  took 6 to 8% longer. An answer worked out during a sync waits for that sync and
+- **At light load an answer can take longer.** The typical one took 2 to 7%
+  longer. An answer worked out during a sync waits for that sync and
   then for its own.
-- **One client alone gets up to 9% fewer answers,** for the way to another thread
-  and back. That is on the fast disk, where a sync takes a tenth of a millisecond.
+- **One client alone gets 4% fewer answers,** and 9% in another set of races, for
+  the way to another thread and back. That is on the fast disk, where a sync takes
+  a tenth of a millisecond.
 - The simulator does not run this thread. It models what a crash can leave: it
   moves history while a flush is on its way, and loses that flush. How the two
   threads take turns is tested in many orders

@@ -457,7 +457,7 @@ not to how often they changed.
 `no_bytes_are_too_strange_to_look_at`,
 `history_being_cleared_when_the_machine_dies_still_opens` · `laicai`:
 `a_running_server_moves_its_history_to_the_disk`,
-`a_server_over_http_moves_its_history_to_the_disk` · `sim`
+`the_books_move_their_history_to_the_disk_between_two_flushes` · `sim`
 
 </details>
 

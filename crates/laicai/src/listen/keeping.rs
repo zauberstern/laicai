@@ -129,3 +129,31 @@ fn received<F>(from: &Receiver<F>, wait: &mut Wait<'_>) -> Option<F> {
     let look = |(): &mut ()| from.try_recv().ok().map(Some);
     wait.until(&mut (), look, |()| from.recv().ok())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::threads::in_many_orders;
+
+    #[test]
+    fn it_says_when_a_thing_is_kept_and_when_everybody_is_told() {
+        in_many_orders(300, || {
+            let ((go_on, may), (told, news)) = (channel(), channel());
+            let tell = move |n: u8| {
+                told.send(n).unwrap();
+                may.recv().unwrap();
+            };
+            let watchers = Arc::new(Watchers::new(1));
+            let mut keeper = Keeper::start(|n: u8| (n, n + 1), tell, || (), watchers).unwrap();
+            assert_eq!((keeper.at(), keeper.idle()), (At::Nothing, None));
+            keeper.hand_over(1);
+            assert!(keeper.is_busy());
+            assert_eq!(news.recv(), Ok(2));
+            assert_eq!(keeper.at(), At::Telling);
+            go_on.send(()).unwrap();
+            assert_eq!(keeper.rest(), Some(1));
+            assert_eq!(keeper.at(), At::Nothing);
+            assert!(keeper.idle().is_some());
+        });
+    }
+}
