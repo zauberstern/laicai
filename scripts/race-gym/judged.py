@@ -46,7 +46,7 @@ def one(day, named):
 
 def play_all(days, nets, rounds, let, out):
     named = [(f"{kind}-{seed}", f"{nets}/{kind}-{seed}.npz") for kind in ("today", "group") for seed in range(10)]
-    named += [(f"{kind}-{seed}", f"{rounds}/{kind}-{seed}.npz") for kind in ("long", "two") for seed in range(5)]
+    named += [(f"{kind}-{seed}", f"{rounds}/{kind}-{seed}.npz") for kind in ("long", "two", "last") for seed in range(5)]
     named += [(f"let-{path.stem}", str(path)) for path in sorted(pathlib.Path(let).glob("*.npz"))]
     assert all(pathlib.Path(path).exists() for _, path in named)
     files = [pathlib.Path(days) / f"{day}.day" for day in JUDGED]
@@ -59,14 +59,14 @@ def table(out):
     rows = [json.loads(line) for line in open(out)]
     names = list(rows[0]["scores"])
     days = {name: np.array([np.mean(row["scores"][name]) for row in rows]) for name in names}
-    kinds = {kind: np.array([days[name] for name in names if name.startswith(kind + "-")]) for kind in ("today", "group", "long", "two", "let")}
+    kinds = {kind: np.array([days[name] for name in names if name.startswith(kind + "-")]) for kind in ("today", "group", "long", "two", "last", "let")}
     kinds["twap"] = days["twap"][None]
     print(f"{len(rows)} days, dollars a game")
     for kind, own in kinds.items():
         if len(own):
             print(f"  {kind:6} {own.mean():8.2f}   each {' '.join(f'{one:.2f}' for one in own.mean(1))}")
     dice, found = np.random.default_rng(0), []
-    for ours, theirs in (("group", "today"), ("two", "long"), ("let", "twap")):
+    for ours, theirs in (("group", "today"), ("two", "long"), ("last", "twap"), ("let", "twap")):
         a, b = kinds[ours], kinds[theirs]
         if not len(a):
             print(f"  {ours}: nobody")

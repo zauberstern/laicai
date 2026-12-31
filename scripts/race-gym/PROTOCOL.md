@@ -214,3 +214,25 @@ were played and before anything of way 2 was trained.**
   of three lines; and an answer may hold the figure, the question's own
   words and a few small ones, and no others. The seven kinds of question,
   the mark and the training stay as they were.
+
+**31 December, 06:46 (Berlin). Way 4 passes its mark,** and by more than was expected.
+On the tuning days, dollars a game more than TWAP:
+
+| | mean | 95% |
+|---|---:|---|
+| round one, 4,800 games | +0.58 | -0.97 to 2.00 |
+| round one, 9,600 games | +1.20 | -0.26 to 2.60 |
+| round two, 4,800 and 4,800 | **+4.34** | 2.66 to 5.98 |
+| round two less the long round one | **+3.14** | 1.53 to 4.67 |
+
+So it is worth going on. Before anything of it is run: rounds three and four,
+the same five seeds, 4,800 new games of the training days each, the same
+margin and networks. All go to the tuning days. The *last* round is the
+highest one whose five seeds are, on average, ahead of the round before it
+there. Then all agents tried in this file, the ten published ones and the
+five of each round, go through the gate together on the gate days. On those
+days the ten were seen before; the rounds were not. And one comparison is
+added to the judged days, which are still unopened: the last round's five
+seeds, all of them and not only those let through, against TWAP. Holm's
+correction is then over four. "Let through" stands for whoever passes the
+gate in that larger family.

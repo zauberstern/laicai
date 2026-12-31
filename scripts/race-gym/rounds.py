@@ -4,6 +4,7 @@
     rounds.py ask DAYS WORK          TWAP asked about 9,600 games of the training days
     rounds.py fit DAYS WORK          five seeds: `one` fitted to half of them, `long` to all; `one` asked about
                                      4,800 games of its own, and `two` fitted to those with `one` as its rule
+    rounds.py more DAYS WORK         and on: `three` with `two` as its rule, `four` with `three`
     rounds.py score DAYS WORK OUT    all on the tuning days, a number for each market
     rounds.py table OUT
 """
@@ -23,6 +24,7 @@ import numpy as np
 SEEDS = range(5)
 GAMES = 4_800
 KINDS = ("one", "long", "two")
+MORE = {"three": "two", "four": "three"}
 DRAWS = 10_000
 
 
@@ -64,6 +66,24 @@ def fit(days, work):
         print(f"seed {seed}: {time.time() - began:.0f} seconds", flush=True)
 
 
+def more(days, work):
+    """Each round asks about 4,800 games that no round before it saw, played by the last one's agent."""
+    from laicai_gym.benchmark import files
+    from laicai_gym.tasks import Twap
+    from laicai_gym.teach import Kept, Paced, asked, load, save, taught
+
+    for turn, (kind, last) in enumerate(MORE.items(), 2):
+        for seed in SEEDS:
+            if pathlib.Path(f"{work}/{kind}-{seed}.npz").exists():
+                continue
+            began = time.time()
+            rule = load(f"{work}/{last}-{seed}.npz", Twap()).agent
+            shown, gained, played = asked(Paced(), files(days, "train"), rule, games=GAMES, seed=100 * turn + seed)
+            assert own(gained, played)
+            save(f"{work}/{kind}-{seed}.npz", Kept(taught(rule, shown, gained, seed), Twap(), float("nan")))
+            print(f"{kind}, seed {seed}: {time.time() - began:.0f} seconds", flush=True)
+
+
 def scores(day, nets, afters):
     """TWAP and then each agent, dollars a game: [agent, market]."""
     from laicai_gym.benchmark import play
@@ -78,7 +98,7 @@ def score(days, work, out):
     from laicai_gym.benchmark import files
     from laicai_gym.teach import JUDGED
 
-    names = [f"{kind}-{seed}" for kind in KINDS for seed in SEEDS]
+    names = [f"{kind}-{seed}" for kind in (*KINDS, *MORE) for seed in SEEDS if pathlib.Path(f"{work}/{kind}-{seed}.npz").exists()]
     tune, nets = files(days, "tune"), [f"{work}/{name}.npz" for name in names]
     with concurrent.futures.ProcessPoolExecutor(3) as pool:
         parts = list(pool.map(scores, tune, [nets] * len(tune), [JUDGED] * len(tune)))
@@ -89,7 +109,7 @@ def score(days, work, out):
 def table(out):
     said = json.load(open(out))
     twap = np.array(said["twap"])
-    gains = {kind: np.array([said[f"{kind}-{seed}"] for seed in SEEDS]) - twap for kind in KINDS}
+    gains = {kind: np.array([said[f"{kind}-{seed}"] for seed in SEEDS]) - twap for kind in (*KINDS, *MORE) if f"{kind}-0" in said}
     dice = np.random.default_rng(0)
     markets, seeds = dice.integers(len(twap), size=(DRAWS, len(twap))), dice.integers(len(SEEDS), size=(DRAWS, len(SEEDS)))
 
@@ -98,11 +118,14 @@ def table(out):
         return f"{own.mean():+6.2f}, 95% {np.quantile(draws, 0.025):+.2f} to {np.quantile(draws, 0.975):+.2f}   seeds {' '.join(f'{one:+.2f}' for one in own.mean(1))}"
 
     print(f"{len(twap)} markets, dollars a game more than twap, which costs {-twap.mean():.2f}")
-    for kind in KINDS:
+    for kind in gains:
         print(f"  {kind:5} {between(gains[kind])}")
     print(f"  two less long  {between(gains['two'] - gains['long'])}")
     print(f"  two less one   {between(gains['two'] - gains['one'])}")
+    for kind, last in MORE.items():
+        if kind in gains:
+            print(f"  {kind} less {last}  {between(gains[kind] - gains[last])}")
 
 
 if __name__ == "__main__":
-    {"ask": ask, "fit": fit, "score": score, "table": table}[sys.argv[1]](*sys.argv[2:])
+    {"ask": ask, "fit": fit, "more": more, "score": score, "table": table}[sys.argv[1]](*sys.argv[2:])
