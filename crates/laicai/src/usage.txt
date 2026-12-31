@@ -8,7 +8,8 @@ usage:
   laicai issuer-key [--demo-keys]    the public half of the key that signs them
   laicai revoke --revoked <file> (--token <capability or id> | --holder <name>)
   laicai policy
-  laicai check-policy <file>
+  laicai check-policy <file> [--prove]   who may do what. With --prove for every name there could be,
+               by the solver cvc5, which has to be installed
   laicai serve --token <capability> [--office <file>] [--archive <path>] [--journal <path>]
                [--policy <file>] [--revoked <file>] [--inbox <dir>] [--demo-keys]
   laicai serve --listen <address:port> [--behind-proxy] [--sso <file>] [--servers <file>]

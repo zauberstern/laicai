@@ -4,6 +4,7 @@ use std::io;
 
 use laicai_book::{Book, Journal, MemStorage};
 use laicai_core::{CellId, hex};
+use laicai_flow::policy::prove::{May, prove};
 use laicai_flow::{Action, Actor, Circumstances};
 use laicai_seal::witness::Refused;
 use laicai_seal::{SignedHead, Witness, archive};
@@ -17,6 +18,9 @@ use crate::serve::read_policy;
 /// Says what a policy lets an agent and an adviser of a client do.
 pub(crate) fn policy(args: &Args) -> Result<(), String> {
     let path = args.word("which policy file?")?;
+    if args.given("--prove") {
+        return proved(path);
+    }
     let policy = read_policy(path)?;
     let cell = CellId(1);
     let agent = Actor::Agent {
@@ -44,8 +48,50 @@ pub(crate) fn policy(args: &Args) -> Result<(), String> {
     }
     println!(
         "\nfor a client of their own; a rule that names one agent, person or client may say \
-         otherwise for them. nobody reaches another's."
+         otherwise for them. nobody reaches another's. --prove looks at every name."
     );
+    Ok(())
+}
+
+/// The same for everybody at once: no name, client or circumstance is left out.
+fn proved(path: &str) -> Result<(), String> {
+    let text = read_text(path)?;
+    let proof = prove(&text).map_err(|e| format!("{path}: {e}"))?;
+    println!("whoever asks, for whichever client, in whatever circumstances:\n");
+    let mut broken = 0;
+    for (promise, by) in &proof.promises {
+        match by {
+            None => println!("  proved  {promise}"),
+            Some(by) => println!("  BROKEN  {promise}: {by}"),
+        }
+        broken += usize::from(by.is_some());
+    }
+    println!("\n{:<18}{:<11}advisers", "", "agents");
+    let word = |may: &May| match may {
+        May::Never => "never",
+        May::Always => "always",
+        May::Sometimes { .. } => "sometimes",
+    };
+    for (action, agents, people) in &proof.may {
+        println!("{:<18}{:<11}{}", action.name(), word(agents), word(people));
+    }
+    println!("\nalways: for every client of their own, where nothing above forbids it.");
+    let each = proof.may.iter().flat_map(|(_, a, p)| [a, p]);
+    for may in each {
+        if let May::Sometimes { allowed, refused } = may {
+            println!("sometimes: yes to {allowed}\n           no to {refused}");
+        }
+    }
+    match &proof.beyond_shipped {
+        None => println!("this policy allows nothing that the shipped one refuses."),
+        Some(request) => println!("the shipped policy refuses, and this one allows: {request}"),
+    }
+    for (rule, request) in &proof.undecided {
+        println!("`{rule}` fails, and so the gateway refuses: {request}");
+    }
+    if broken + proof.undecided.len() > 0 {
+        return Err(format!("{path}: not a policy to serve by"));
+    }
     Ok(())
 }
 

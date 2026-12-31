@@ -16,6 +16,8 @@ use std::sync::{Mutex, PoisonError};
 use laicai_core::CellId;
 use serde_json::json;
 
+pub mod prove;
+
 /// Who is asking.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Actor {
@@ -189,8 +191,7 @@ impl Policy {
     /// Parses Cedar policy text and nothing besides.
     pub fn parse(text: &str) -> Result<Policy, PolicyError> {
         let set = PolicySet::from_str(text).map_err(|e| PolicyError(e.to_string()))?;
-        let (schema, _) = Schema::from_cedarschema_str(SCHEMA)
-            .map_err(|e| PolicyError(format!("schema: {e}")))?;
+        let schema = schema()?;
         let report = Validator::new(schema).validate(&set, ValidationMode::Strict);
         if !report.validation_passed() {
             let problems: Vec<String> = report
@@ -258,6 +259,12 @@ impl Policy {
             because,
         }
     }
+}
+
+fn schema() -> Result<Schema, PolicyError> {
+    let read = Schema::from_cedarschema_str(SCHEMA);
+    let (schema, _) = read.map_err(|e| PolicyError(format!("schema: {e}")))?;
+    Ok(schema)
 }
 
 fn uid(kind: &str, id: &str) -> Option<EntityUid> {
