@@ -181,7 +181,7 @@ def train(kind, seed, out):
         return -((logs[jnp.arange(len(choice)), choice] * gain + SPREAD * spread) * real).sum() / real.sum()
 
     step = jax.jit(jax.grad(loss))
-    with concurrent.futures.ProcessPoolExecutor(3, multiprocessing.get_context("spawn")) as pool, open(out + ".jsonl", "w") as file:
+    with concurrent.futures.ProcessPoolExecutor(3, multiprocessing.get_context("spawn")) as pool, open(out.removesuffix(".npz") + ".jsonl", "w") as file:
         for update in range(UPDATES):
             now = [tuple(map(np.asarray, layer)) for layer in net]
             first = 1_000_000 * (int(seed) + 1) + update * GROUPS

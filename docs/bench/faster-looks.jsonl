@@ -1,0 +1,95 @@
+{"parent": "afc4ffb", "patch": "1a-book-all", "looked": {"faster": 0.01162, "error": 0.00463}, "round": 1}
+{"parent": "afc4ffb", "patch": "1a-ahead-load", "looked": {"faster": -0.02509, "error": 0.00479}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1a-lookups-load", "looked": {"faster": 0.01629, "error": 0.0025}, "round": 1}
+{"parent": "afc4ffb", "patch": "1a-resolve-ahead", "looked": {"faster": 0.01283, "error": 0.00168}, "round": 1}
+{"parent": "afc4ffb", "patch": "1a-book-lean", "looked": {"faster": 0.02864, "error": 0.0048}, "round": 1}
+{"parent": "afc4ffb", "patch": "1a-resolve-load", "looked": {"faster": -0.00428, "error": 0.00183}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1a-lookups-once", "looked": {"faster": 0.04161, "error": 0.00167}, "round": 1}
+{"parent": "afc4ffb", "patch": "1a-resolve-once", "looked": {"faster": 0.018, "error": 0.00218}, "round": 1}
+{"parent": "afc4ffb", "patch": "1a-index-load", "looked": {"faster": -0.01258, "error": 0.00255}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1a-hash-once", "looked": {"faster": 0.0128, "error": 0.00265}, "round": 1}
+{"parent": "afc4ffb", "patch": "1a-totals-undo", "looked": {"faster": -0.00337, "error": 0.00159}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1b-lookups-all", "looked": {"faster": 0.0145, "error": 0.00397}, "round": 1}
+{"parent": "afc4ffb", "patch": "1b-resolve-once-index-load", "looked": {"faster": -0.00953, "error": 0.00297}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1b-resolve-and-apply", "looked": {"faster": 0.03907, "error": 0.00286}, "round": 1}
+{"parent": "afc4ffb", "patch": "1b-resolve-once", "looked": {"faster": 0.01595, "error": 0.00201}, "round": 1}
+{"parent": "afc4ffb", "patch": "1b-resolve-once-writes", "looked": {"faster": 0.02998, "error": 0.0063}, "round": 1}
+{"parent": "afc4ffb", "patch": "1b-index-load", "looked": {"faster": -0.02071, "error": 0.00473}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1b-index-load-hash-once", "looked": {"faster": -0.02381, "error": 0.00388}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1b-apply-hash-writes", "looked": {"faster": 0.00178, "error": 0.00211}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1b-apply-front", "looked": {"faster": 0.00714, "error": 0.00169}, "round": 1}
+{"parent": "afc4ffb", "patch": "1b-market-walk", "looked": {"faster": 0.01078, "error": 0.00169}, "round": 1}
+{"parent": "afc4ffb", "patch": "1b-held-halves", "kept": false, "why": "changes a function in crates/laicai-market/src/venue.rs that the checks rest on", "round": 1}
+{"parent": "afc4ffb", "patch": "1c-fewer-lookups", "looked": {"faster": 0.02454, "error": 0.00161}, "round": 1}
+{"parent": "afc4ffb", "patch": "1c-no-undo-log", "kept": false, "why": "uses `saturating_add` in crates/laicai-book/src/book.rs", "round": 1}
+{"parent": "afc4ffb", "patch": "1c-resolve-once", "looked": {"faster": 0.02001, "error": 0.00177}, "round": 1}
+{"parent": "afc4ffb", "patch": "1c-pending-ahead", "looked": {"faster": 0.02631, "error": 0.00255}, "round": 1}
+{"parent": "afc4ffb", "patch": "1c-roomier-index", "looked": {"faster": -0.01329, "error": 0.00291}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1c-cancel-room", "looked": {"faster": -0.00482, "error": 0.0021}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1c-slim-undo", "looked": {"faster": 0.00365, "error": 0.0022}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1c-top-id", "looked": {"faster": 0.01364, "error": 0.00243}, "round": 1}
+{"parent": "afc4ffb", "patch": "1c-touch-ahead", "looked": {"faster": -0.00377, "error": 0.00478}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1c-roomy-pairs", "looked": {"faster": -0.005, "error": 0.00293}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "afc4ffb", "patch": "1c-hash-once", "looked": {"faster": -0.00133, "error": 0.00212}, "kept": false, "why": "not faster in a short race", "round": 1}
+{"parent": "60e4e8e", "patch": "2c-near-one-num", "looked": {"faster": 0.09338, "error": 0.00417}, "round": 2}
+{"parent": "60e4e8e", "patch": "2c-near-one-walk-num", "looked": {"faster": 0.09635, "error": 0.00342}, "round": 2}
+{"parent": "60e4e8e", "patch": "2c-all", "looked": {"faster": 0.09539, "error": 0.0017}, "round": 2}
+{"parent": "60e4e8e", "patch": "2c-near-one-num-ahead-inline", "looked": {"faster": 0.07741, "error": 0.00214}, "round": 2}
+{"parent": "60e4e8e", "patch": "2c-near-one", "looked": {"faster": 0.07211, "error": 0.00296}, "round": 2}
+{"parent": "60e4e8e", "patch": "2c-one-num", "looked": {"faster": 0.02954, "error": 0.0018}, "round": 2}
+{"parent": "60e4e8e", "patch": "2c-account-near", "looked": {"faster": 0.05407, "error": 0.00367}, "round": 2}
+{"parent": "60e4e8e", "patch": "2c-near-walk", "looked": {"faster": 0.07168, "error": 0.00233}, "round": 2}
+{"parent": "60e4e8e", "patch": "2c-near-ahead", "looked": {"faster": 0.03862, "error": 0.00175}, "round": 2}
+{"parent": "60e4e8e", "patch": "2c-walk-num", "looked": {"faster": 0.031, "error": 0.00191}, "round": 2}
+{"parent": "60e4e8e", "patch": "2c-one-transfer", "looked": {"faster": 0.01886, "error": 0.00277}, "round": 2}
+{"parent": "60e4e8e", "patch": "2b-all-lookups-walk", "looked": {"faster": 0.0402, "error": 0.00242}, "round": 2}
+{"parent": "60e4e8e", "patch": "2b-all-lookups", "looked": {"faster": 0.03354, "error": 0.00438}, "round": 2}
+{"parent": "60e4e8e", "patch": "2b-no-undo-and-ahead", "looked": {"faster": 0.01948, "error": 0.00234}, "round": 2}
+{"parent": "60e4e8e", "patch": "2b-no-undo-and-new-ids", "looked": {"faster": 0.04441, "error": 0.00235}, "round": 2}
+{"parent": "60e4e8e", "patch": "2b-no-undo-list", "looked": {"faster": 0.03197, "error": 0.0014}, "round": 2}
+{"parent": "60e4e8e", "patch": "2b-no-undo-walk", "looked": {"faster": 0.03177, "error": 0.00192}, "round": 2}
+{"parent": "60e4e8e", "patch": "2b-ahead-and-new-ids", "looked": {"faster": 0.02984, "error": 0.00159}, "round": 2}
+{"parent": "60e4e8e", "patch": "2b-reserved-ahead", "looked": {"faster": 0.00062, "error": 0.00123}, "kept": false, "why": "not faster in a short race", "round": 2}
+{"parent": "60e4e8e", "patch": "2b-new-ids", "looked": {"faster": 0.0373, "error": 0.00172}, "round": 2}
+{"parent": "60e4e8e", "patch": "2b-market-walk", "looked": {"faster": 0.0175, "error": 0.00174}, "round": 2}
+{"parent": "60e4e8e", "patch": "2b-open-index", "looked": {"faster": -0.00811, "error": 0.00153}, "kept": false, "why": "not faster in a short race", "round": 2}
+{"parent": "60e4e8e", "patch": "2a-all-in", "looked": {"faster": 0.01323, "error": 0.00221}, "round": 2}
+{"parent": "60e4e8e", "patch": "2a-ahead-walk-rows", "looked": {"faster": -0.00407, "error": 0.00168}, "kept": false, "why": "not faster in a short race", "round": 2}
+{"parent": "60e4e8e", "patch": "2a-ahead-walk", "looked": {"faster": 0.00716, "error": 0.00144}, "round": 2}
+{"parent": "60e4e8e", "patch": "2a-walk-rows", "looked": {"faster": 0.01741, "error": 0.00216}, "round": 2}
+{"parent": "60e4e8e", "patch": "2a-ahead-rows", "looked": {"faster": -0.01385, "error": 0.00274}, "kept": false, "why": "not faster in a short race", "round": 2}
+{"parent": "60e4e8e", "patch": "2a-pending-ahead", "looked": {"faster": -0.00445, "error": 0.00172}, "kept": false, "why": "not faster in a short race", "round": 2}
+{"parent": "60e4e8e", "patch": "2a-walk-top", "looked": {"faster": 0.03626, "error": 0.00166}, "round": 2}
+{"parent": "60e4e8e", "patch": "2a-top-rows", "looked": {"faster": 0.00325, "error": 0.0011}, "kept": false, "why": "not faster in a short race", "round": 2}
+{"parent": "60e4e8e", "patch": "2a-market-walk", "looked": {"faster": 0.01598, "error": 0.00234}, "round": 2}
+{"parent": "60e4e8e", "patch": "2a-rows-once", "looked": {"faster": -0.00473, "error": 0.00145}, "kept": false, "why": "not faster in a short race", "round": 2}
+{"parent": "60e4e8e", "patch": "2a-top-id", "looked": {"faster": 0.01004, "error": 0.00136}, "round": 2}
+{"parent": "35c864e", "patch": "3c-all-cancel", "kept": false, "why": "uses `debug_assert` in crates/laicai-market/src/venue.rs", "round": 3}
+{"parent": "35c864e", "patch": "3c-ladder-newids-noundo", "looked": {"faster": 0.08102, "error": 0.00307}, "round": 3}
+{"parent": "35c864e", "patch": "3c-walk-newids-noundo", "looked": {"faster": 0.05518, "error": 0.00247}, "round": 3}
+{"parent": "35c864e", "patch": "3c-no-undo-new-ids", "looked": {"faster": 0.04173, "error": 0.00325}, "round": 3}
+{"parent": "35c864e", "patch": "3c-ladder-newids", "looked": {"faster": 0.07371, "error": 0.00313}, "round": 3}
+{"parent": "35c864e", "patch": "3c-new-ids", "looked": {"faster": 0.02971, "error": 0.00313}, "round": 3}
+{"parent": "35c864e", "patch": "3c-ladder-noundo", "looked": {"faster": 0.04888, "error": 0.00214}, "round": 3}
+{"parent": "35c864e", "patch": "3c-price-ladder", "looked": {"faster": 0.0414, "error": 0.00274}, "round": 3}
+{"parent": "35c864e", "patch": "3c-no-undo", "looked": {"faster": 0.01328, "error": 0.00223}, "round": 3}
+{"parent": "35c864e", "patch": "3c-plan-walk", "looked": {"faster": 0.01654, "error": 0.00182}, "round": 3}
+{"parent": "35c864e", "patch": "3c-ladder-cancel", "kept": false, "why": "uses `debug_assert` in crates/laicai-market/src/venue.rs", "round": 3}
+{"parent": "35c864e", "patch": "3b-all-in", "kept": false, "why": "uses `saturating_add` in crates/laicai-book/src/book.rs", "round": 3}
+{"parent": "35c864e", "patch": "3b-ladder-no-undo-new-ids", "looked": {"faster": 0.11143, "error": 0.00223}, "round": 3}
+{"parent": "35c864e", "patch": "3b-no-undo-and-new-ids", "looked": {"faster": 0.04309, "error": 0.00159}, "round": 3}
+{"parent": "35c864e", "patch": "3b-no-undo-in-place", "kept": false, "why": "uses `saturating_add` in crates/laicai-book/src/book.rs", "round": 3}
+{"parent": "35c864e", "patch": "3b-new-ids", "looked": {"faster": 0.03547, "error": 0.00137}, "round": 3}
+{"parent": "35c864e", "patch": "3b-ladder-new-ids", "looked": {"faster": 0.08776, "error": 0.00209}, "round": 3}
+{"parent": "35c864e", "patch": "3b-no-undo-list", "looked": {"faster": 0.0156, "error": 0.00148}, "round": 3}
+{"parent": "35c864e", "patch": "3b-price-ladder", "looked": {"faster": 0.06231, "error": 0.00234}, "round": 3}
+{"parent": "35c864e", "patch": "3b-small-parts-grow-by-four", "looked": {"faster": 0.03534, "error": 0.00197}, "round": 3}
+{"parent": "35c864e", "patch": "3b-accounts-in-place", "kept": false, "why": "uses `saturating_add` in crates/laicai-book/src/book.rs", "round": 3}
+{"parent": "35c864e", "patch": "3b-one-chain", "looked": {"faster": 0.00195, "error": 0.00212}, "kept": false, "why": "not faster in a short race", "round": 3}
+{"parent": "35c864e", "patch": "3a-ids-near-no-undo", "looked": {"faster": 0.03451, "error": 0.00302}, "round": 3}
+{"parent": "35c864e", "patch": "3a-new-ids-and-no-undo", "looked": {"faster": 0.04596, "error": 0.00307}, "round": 3}
+{"parent": "35c864e", "patch": "3a-near-and-no-undo", "looked": {"faster": 0.01643, "error": 0.00299}, "round": 3}
+{"parent": "35c864e", "patch": "3a-new-ids-and-near", "looked": {"faster": 0.01714, "error": 0.006}, "round": 3}
+{"parent": "35c864e", "patch": "3a-new-ids", "looked": {"faster": 0.03136, "error": 0.00461}, "round": 3}
+{"parent": "35c864e", "patch": "3a-no-undo-list", "looked": {"faster": 0.01369, "error": 0.00308}, "round": 3}
+{"parent": "35c864e", "patch": "3a-near-reservations", "looked": {"faster": -0.0094, "error": 0.00473}, "kept": false, "why": "not faster in a short race", "round": 3}

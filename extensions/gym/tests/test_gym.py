@@ -7,7 +7,7 @@ from conftest import OPENS, write
 from laicai_gym.benchmark import SPLITS, games, play
 from laicai_gym.data import place
 from laicai_gym.envs import Games, make
-from laicai_gym.tasks import SHARE, TASKS, Lean, Nothing, Patient, Twap
+from laicai_gym.tasks import SHARE, TASKS, Lean, Maker, Nothing, Patient, Twap
 
 
 def run(env, choose, starts=None):
@@ -288,3 +288,34 @@ def test_the_gymnasium_environment_plays_the_same_game(day):
     ended = run(many, lambda env, x: np.array([[3]]), [start])[2]
     many.close()
     assert steps == 120 and total == pytest.approx(ended[0]) and total != 0
+
+
+def test_another_seat_plays_in_the_same_book_and_only_where_it_is_told_to(day):
+    """The maker quotes at the best prices; opposite is one who always buys 100."""
+
+    class Buys(Maker):
+        heads = (1,)
+
+        def moves(self, seen, at, choices):
+            out = np.zeros((len(choices), 1, 5), np.int64)
+            out[:, 0, 0], out[:, 0, 1], out[:, 0, 4] = 5, 100 * SHARE, 1
+            return out
+
+    asked = []
+
+    def buyer(seen, at, features):
+        asked.append(seen[:, at["position"]].copy())
+        return np.zeros((len(seen), 1), np.int64)
+
+    env = Games("maker", [day], games=8, seed=1, threads=1, others=[(Buys(), buyer, 0.5)])
+    alone = Games("maker", [day], games=8, seed=1, threads=1)
+    shown, plain = env.reset(), alone.reset()
+    assert (shown == plain).all()
+    for _ in range(20):
+        env.step(np.full((8, 2), 4))
+        alone.step(np.full((8, 2), 4))
+    sold, usual = env.seen[:, env.at["position"]], alone.seen[:, env.at["position"]]
+    assert (asked[-1][:4] > 0).all() and (asked[-1][4:] == 0).all()
+    assert (sold[4:] == usual[4:]).all(), "where nobody sits opposite, the game is the same"
+    assert (sold[:4] < usual[:4]).any(), "what the other bought, the maker sold"
+    env.close(), alone.close()

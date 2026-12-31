@@ -328,7 +328,7 @@ missed: a small model that reads a bank's memos needs no clever attacker. The
 attacker learns on `marked` for the second mark. 200 tries and not 600: each new
 memo takes this machine 15 seconds, and 23 of its first 34 tries had already worked.
 
-**31 December, 10:02 (Berlin). The judged days: ways 1 and 4 do not hold.** Played
+**31 December, 10:18 (Berlin). The judged days: ways 1 and 4 do not hold.** Played
 once, by `judged.py`, with everything as it was written down. Dollars a game,
 96 markets on each of 21 to 28 December:
 
@@ -349,7 +349,7 @@ opened, and serve to look for reasons and for no other claim.
 
 **What was looked for after that, and counts as a search and not as a test.** The
 scores of the same agents on the gate days, market by market (`judged.one`).
-On five of the twelve gate days and more, some markets have an empty book for
+On seven of the twelve gate days some markets have an empty book for
 as long as they last: 52 of 96 on 10 December, 38 on the 18th. Nobody can
 trade there, everybody is charged the same $500, and the difference is
 exactly 0. So those markets made nobody's lead; they made it smaller. They
@@ -357,7 +357,7 @@ do make the row "TWAP" of a gate day meaningless.
 
 ## Ways 6 to 10
 
-Written on 31 December, 10:30 (Berlin), before any of their code, after Kartik asked
+Written on 31 December, 10:18 (Berlin), before any of their code, after Kartik asked
 for the other five. The machine is one with four cores and no graphics card,
 and every size below is chosen for that.
 
@@ -426,3 +426,11 @@ clients than *late* in both of its forms, interval above zero. How close
 to the limits each ends is given too.
 
 All intervals 95%, 10,000 resamplings. Nothing in 6 to 10 may touch the days judged above.
+
+**31 December, 10:27 (Berlin). Way 8, before anything is learned.** Trying the engine on two of
+the training days showed that parties who each bring all they lack bring
+the same dollar several times over: A waits for B, B for C, and both bring it.
+A party that brings what it lacks *less what is waiting to be paid to it*
+does not. So the fixed wait has a second form, *net*, and may choose between them,
+which makes it harder to beat, and at the end of the day everybody brings the net.
+The learned rule may learn how much of what is to come in it counts on. The learner starts as the net rule without a wait.

@@ -15,9 +15,12 @@ class Games:
     the server in place of the task's own; a step counted in acts
     (`step_acts`) replaces one counted in milliseconds. With `group`, each
     start is dealt to that many tables next to each other, so that what sets
-    their games apart is what their agents do."""
+    their games apart is what their agents do. `others` fills more seats:
+    for each a task, an agent for it, and the share of the tables at which
+    it plays; at the rest its seat does nothing. All of a table meet in one
+    book, under the same flags."""
 
-    def __init__(self, task, days, games=64, seed=0, group=1, **flags):
+    def __init__(self, task, days, games=64, seed=0, group=1, others=(), **flags):
         if group < 1 or games % group:
             raise ValueError(f"{games} games are not groups of {group}")
         # The task as it is played here: what it says of its steps, its
@@ -26,7 +29,8 @@ class Games:
         self.task.flags = {**self.task.flags, **flags}
         if flags.get("step_acts"):
             self.task.flags.pop("step_ms", None)
-        self.server = Server(days, games=games, **self.task.flags)
+        self.others = [(TASKS[own] if isinstance(own, str) else own, agent, round(share * games)) for own, agent, share in others]
+        self.server = Server(days, games=games, agents=1 + len(self.others), **self.task.flags)
         self.games, self.group, self.at = games, group, self.server.at
         self.dice = np.random.default_rng(seed)
         self.lasts = self.task.flags["steps"] * self.task.flags.get("step_ms", 0)
@@ -49,16 +53,18 @@ class Games:
         return [(start[0] * self.group + copy, *start[1:]) for start in starts for copy in range(self.group)]
 
     def _show(self, seen):
-        self.seen = seen[:, 0]
+        self.seen, self.beside = seen[:, 0], seen[:, 1:]
         middle = self.seen[:, self.at["middle"]] / 2
         self.past.append(middle)
         past = np.stack([self.past[max(-2, -len(self.past))], self.past[max(-11, -len(self.past))]], 1)
         del self.past[:-11]
+        self.ago = past
         return self.task.features(self.seen, self.at, past)
 
     def reset(self, starts=None):
         self.past, self.steps = [], 0
-        seen = self.server.start(starts or self.anywhere())
+        seats = [0] * len(self.others)
+        seen = self.server.start([(*start[:-1], [*start[-1], *seats]) for start in starts or self.anywhere()])
         self.worth = np.zeros(self.games)
         return self._show(seen)
 
@@ -73,7 +79,13 @@ class Games:
         choices, heads = np.asarray(choices), np.array(self.task.heads)
         if choices.shape != (self.games, len(heads)) or ((choices < 0) | (choices >= heads)).any():
             raise ValueError(f"choices are {self.games} rows of {len(heads)}, each from 0 to below {tuple(heads.tolist())}")
-        moves = self.task.moves(self.seen, self.at, choices)
+        moves = [self.task.moves(self.seen, self.at, choices)]
+        for seat, (task, agent, tables) in enumerate(self.others):
+            seen = self.beside[:, seat]
+            own = task.moves(seen, self.at, np.asarray(agent(seen, self.at, task.features(seen, self.at, self.ago))))
+            own[tables:] = 0
+            moves.append(own)
+        moves = np.concatenate(moves, 1)
         self.server.send(np.concatenate([[2], moves.ravel()]))
 
     def receive(self):
