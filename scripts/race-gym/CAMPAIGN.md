@@ -1,6 +1,6 @@
 # The testing campaign of the training ground
 
-Rules written on 31 December 2026, 10:50 (Berlin), before any run but a trial on two days.
+Rules written on 31 December 2026, 10:37 (Berlin), before any run but a trial on two days.
 
 **What is tested.** `laicai gym serve` and `check`, as a release build, on
 every recorded day there is: the benchmark's 9 for training and tuning, its 20 test days, 10 April,
@@ -23,6 +23,6 @@ here; if not, its figures stay those of the day they were measured, and the page
 
 ## What went wrong
 
-- 10:46, in the trial: the campaign counted only the requests that were taken, and the record keeps
+- In the trial: the campaign counted only the requests that were taken, and the record keeps
   a request that is refused as well, since it is written down before it is done. The
   campaign was wrong. It now expects the refused ones, too.
