@@ -13,7 +13,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   for anyone who likes a challenge.
 - **The server answers while the disk syncs.** Under load a typical answer comes
   about a quarter sooner, and several agents get up to 32% more answers. Nobody hears
-  anything before it is on the disk, as before. One client alone gets up to 9%
+  anything before it is on the disk, as before. One client alone gets about 4%
   fewer answers.
 - **Shorter pauses with history on disk.** Every batch waits a little for the
   thread that writes history, where one used to wait for all of it. The slowest

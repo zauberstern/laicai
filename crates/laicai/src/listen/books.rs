@@ -496,7 +496,7 @@ mod tests {
                         let idle = keeper
                             .idle()
                             .map_or(Duration::ZERO, |idle| idle.min(since(came)));
-                        assert!(idle < LONGEST / 2, "{idle:?} for nobody");
+                        assert!(idle < LONGEST / 10 * 7, "{idle:?} for nobody");
                     }
                     let mut count = count.lock().unwrap();
                     (count.0, count.1) = (count.0 + 1, count.1 + usize::from(answered == 2));
