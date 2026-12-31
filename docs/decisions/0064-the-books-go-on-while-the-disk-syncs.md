@@ -46,7 +46,7 @@ waited for clients who were already there, and answered up to 12% less than the
 server before it. The rows of versions we threw away were not kept.
 
 **Several agents get as long as a sync to come together,** or a millisecond if
-that is longer. With a fixed millisecond, eight agents on a slow disk fell into
+that is longer, as long as somebody is always ready. With a fixed millisecond, eight agents on a slow disk fell into
 halves again.
 
 A restart finds what it found before: a journal at most one batch ahead of the
@@ -79,7 +79,8 @@ For several agents it does 4 to 32% more. More is in the
 - **At light load an answer can take longer.** The typical one took 2 to 7%
   longer. An answer worked out during a sync waits for that sync and
   then for its own.
-- **One client alone gets 4% fewer answers,** and 9% in another set of races, for
+- **One client alone gets 4% fewer answers,** and 9% in a set of races before the
+  last fix, for
   the way to another thread and back. That is on the fast disk, where a sync takes
   a tenth of a millisecond.
 - The simulator does not run this thread. It models what a crash can leave: it

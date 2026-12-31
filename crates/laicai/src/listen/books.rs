@@ -443,6 +443,77 @@ mod tests {
         });
     }
 
+    /// Two clients who ask again once they are answered, on a disk that is
+    /// slower than they are. Of all flushes, how many answer both.
+    #[test]
+    fn those_just_answered_are_waited_for_and_nobody_once_they_are_back() {
+        let shared = Arc::new(std::sync::Mutex::new((0, 0)));
+        let count = Arc::clone(&shared);
+        in_many_orders(300, move || {
+            let queue = Arc::new(Queue::default());
+            let watchers = Arc::new(Watchers::new(1));
+            let nudged = Arc::clone(&queue);
+            // Some 25 milliseconds, so there is time for them to come back.
+            let keep = |flush: Vec<mpsc::Sender<()>>| {
+                for _ in 0..100 {
+                    now();
+                }
+                ((), flush)
+            };
+            let tell = |flush: Vec<mpsc::Sender<()>>| {
+                for reply in flush {
+                    reply.send(()).unwrap();
+                }
+            };
+            let free = move || nudged.nudge();
+            let mut keeper = Keeper::start(keep, tell, free, Arc::clone(&watchers)).unwrap();
+            let clients = [1, 2].map(|who| {
+                let queue = Arc::clone(&queue);
+                thread::spawn(move || {
+                    for _ in 0..6 {
+                        let (reply, answer) = mpsc::channel();
+                        queue.push(Digest([who; 32]), reply);
+                        answer.recv().unwrap();
+                    }
+                })
+            });
+            let (jobs, count) = (Arc::clone(&queue), Arc::clone(&count));
+            let books = thread::spawn(move || {
+                let mut wait = Wait::new(&watchers);
+                let mut answered = 0;
+                loop {
+                    let mut came = now();
+                    let last = (answered, Duration::ZERO);
+                    let ready = gather(&jobs, &mut keeper, &mut wait, last, |job| {
+                        came = now();
+                        job
+                    });
+                    answered = ready.len();
+                    if answered == 0 {
+                        break;
+                    }
+                    if answered == 2 {
+                        let idle = keeper
+                            .idle()
+                            .map_or(Duration::ZERO, |idle| idle.min(since(came)));
+                        assert!(idle < LONGEST / 2, "{idle:?} for nobody");
+                    }
+                    let mut count = count.lock().unwrap();
+                    (count.0, count.1) = (count.0 + 1, count.1 + usize::from(answered == 2));
+                    drop(count);
+                    keeper.hand_over(ready);
+                }
+            });
+            for client in clients {
+                client.join().unwrap();
+            }
+            queue.close();
+            books.join().unwrap();
+        });
+        let (flushes, both) = *shared.lock().unwrap();
+        assert!(both * 10 > flushes * 8, "{both} of {flushes} answer both");
+    }
+
     #[test]
     fn everything_is_kept_once_in_its_sequence_and_one_flush_at_a_time() {
         in_many_orders(3_000, || {

@@ -479,6 +479,9 @@ mod tests {
             }));
             assert!(stopped.is_err());
             assert_eq!(venue.check(&book), Ok(()));
+            let (mut plain, mut alone) = open(1 << 90);
+            work(&mut plain, &mut alone);
+            assert_eq!(book.digest(), plain.digest());
         });
     }
 }

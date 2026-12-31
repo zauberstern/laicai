@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Barrier, Mutex};
+use std::thread;
 
 use laicai_book::Book;
 use laicai_core::{CellId, Currency, InstrumentId};
@@ -131,6 +132,18 @@ fn desks_with_something_to_do_are_worked_at_the_same_time() {
 fn a_desk_that_panics_is_not_passed_over() {
     let work = |(): &mut (), ask: &usize| assert_ne!(*ask, 2, "the third is bad");
     round(&mut [(), (), (), ()], &[0, 1, 2, 3], 4, |a| *a, work);
+}
+
+#[test]
+#[should_panic(expected = "not the caller's desk")]
+fn a_panic_on_another_thread_ends_the_round_too() {
+    // Each thread has a desk before either of them goes on.
+    let (both, caller) = (Barrier::new(2), thread::current().id());
+    let work = |(): &mut (), _: &usize| {
+        both.wait();
+        assert_eq!(thread::current().id(), caller, "not the caller's desk");
+    };
+    round(&mut [(), ()], &[0, 1], 2, |a| *a, work);
 }
 
 #[test]
