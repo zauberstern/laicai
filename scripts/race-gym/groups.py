@@ -2,6 +2,7 @@
 """Do copies that play the same market teach PPO better? The rules are in PROTOCOL.md, way 1.
 
     groups.py choose DAYS OUT       two seeds of each setting, fitted to 6 to 9 March, scored on 10 and 11 March
+    groups.py second DAYS OUT       the same for the second round of settings
     groups.py train DAYS NETS       ten seeds of today's PPO and ten of the chosen setting, fitted to all of the training days
     groups.py score DAYS NETS OUT   both on the tuning days, a number for each market
     groups.py table OUT             the comparison
@@ -28,12 +29,15 @@ SEEDS = range(10)
 # Seeds for choosing are none of those that are compared.
 CHOOSING = (100, 101)
 TODAY = {}
-SETTINGS = {
+FIRST = {
     "today": TODAY,
     **{f"group {group}, luck {luck}": {"group": group, "luck": float(luck)} for group in (4, 8, 16) for luck in (0, 1)},
     # Not to be chosen: what the whole score does without groups.
     "no group, luck 1": {"luck": 1.0},
 }
+# The second round of choosing: a dollar at the end counts as much as one now.
+SECOND = {f"no discount, group {group}, luck {luck}": {"discount": 1.0, "group": group, "luck": float(luck)} for group in (1, 8) for luck in (0, 1)}
+SETTINGS = {**FIRST, **SECOND}
 CHOSEN = "group 8, luck 0"
 DRAWS = 10_000
 
@@ -73,22 +77,22 @@ def scored(days, nets, workers):
     return np.concatenate(parts, 1), [len(part[0]) for part in parts]
 
 
-def choose(days, out):
+def choose(days, out, settings=FIRST):
     from laicai_gym.benchmark import files
 
     train = files(days, "train")
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    jobs = [(name, seed, str(out / f"{name.replace(' ', '-').replace(',', '')}-{seed}.npz")) for name in SETTINGS for seed in CHOOSING]
+    jobs = [(name, seed, str(out / f"{name.replace(' ', '-').replace(',', '')}-{seed}.npz")) for name in settings for seed in CHOOSING]
     with pool() as workers:
         done = [workers.submit(fitted, train[:4], seed, net, SETTINGS[name]) for name, seed, net in jobs]
         for (name, seed, _), one in zip(jobs, done):
             print(f"{name}, seed {seed}: {one.result()} seconds", flush=True)
         scores, _ = scored(train[4:], [net for _, _, net in jobs], workers)
     print(f"twap {scores[0].mean():.2f}, over {scores.shape[1]} markets")
-    for name in SETTINGS:
+    for name in settings:
         own = [scores[1 + i].mean() for i, job in enumerate(jobs) if job[0] == name]
-        print(f"{name:20} {np.mean(own):8.2f}   seeds {' '.join(f'{one:.2f}' for one in own)}")
+        print(f"{name:32} {np.mean(own):8.2f}   seeds {' '.join(f'{one:.2f}' for one in own)}")
 
 
 def train(days, nets):
@@ -131,4 +135,4 @@ def table(out):
 
 
 if __name__ == "__main__":
-    {"choose": choose, "train": train, "score": score, "table": table}[sys.argv[1]](*sys.argv[2:])
+    {"choose": choose, "second": lambda days, out: choose(days, out, SECOND), "train": train, "score": score, "table": table}[sys.argv[1]](*sys.argv[2:])

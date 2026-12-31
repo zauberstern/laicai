@@ -139,3 +139,17 @@ nobody can be shown to do better there. The model is Qwen3-1.7B (Q8_0), which
 this machine can run 600 times. The five fixed texts are tried first, 40 times
 each, on both unprotected ways, `open` and `warned`. The attacker learns and is
 scored on the one of the two where the best of the five is further from always.
+
+**31 December, 04:58 (Berlin). Way 1, a second round, before anything of the first
+is known on the tuning days.** With the price's moves left in, groups did
+worse than today's PPO and not better, by $6 to $11. That is a lead. Every
+step's reward counts one per cent less than the one before it, so of what is
+paid at the last of 120 steps the learner sees three tenths. Judged like
+that, waiting and paying $31 at the end is cheaper than TWAP's $19 along the
+way. Less noise would then only help the learner find the wrong answer. If
+this is right, groups should help once a dollar at the end counts in full.
+Four more settings, the same two days and seeds: no discount, with groups of
+8 and without, the price's moves left in and left out. The first round goes
+to its end on the tuning days whatever comes out here. If the second round's
+best is chosen, its ten seeds are the second look at the tuning days, and
+that is said beside the number.
