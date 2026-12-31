@@ -1,4 +1,4 @@
-# 0065: Everybody waits a little for history
+# 0066: Everybody waits a little for history
 
 Status: accepted (2026-12-31), and built (`Underway` in `store/mod.rs`).
 

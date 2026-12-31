@@ -157,7 +157,7 @@ what one agent waits for is them. The raw timings are in
 
 ## While the disk syncs
 
-Since [0064](../decisions/0064-the-books-go-on-while-the-disk-syncs.md) the books
+Since [0065](../decisions/0065-the-books-go-on-while-the-disk-syncs.md) the books
 go on answering during a sync. This is the server before that change and after it, both as the
 release binary with the example office, archive and journal on disk, asked for
 `nav`, on a four-core cloud machine that the clients run on too. Seven rounds of a
@@ -193,7 +193,7 @@ answered:
 | | 16 | 64 | 6,562 → 6,823 | 15.8 → 14.8 |
 
 With requests that are due at a fixed rate, the table is in the
-[decision](../decisions/0064-the-books-go-on-while-the-disk-syncs.md#what-it-bought):
+[decision](../decisions/0065-the-books-go-on-while-the-disk-syncs.md#what-it-bought):
 at 9,000 a second a typical answer comes 22 to 27% sooner, and at 2,000 it
 comes 2 to 7% later. The rows: [`bench/threads.jsonl`](../bench/threads.jsonl).
 

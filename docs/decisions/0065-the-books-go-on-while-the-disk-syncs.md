@@ -1,4 +1,4 @@
-# 0064: The books go on while the disk syncs
+# 0065: The books go on while the disk syncs
 
 Status: accepted (2026-12-31), and built (`listen/books.rs`,
 `listen/keeping.rs`). Changes one part of
@@ -86,7 +86,7 @@ For several agents it does 4 to 32% more. More is in the
 - The simulator does not run this thread. It models what a crash can leave: it
   moves history while a flush is on its way, and loses that flush. How the two
   threads take turns is tested in many orders
-  ([0063](0063-threads-take-turns-as-a-seed-says.md)).
+  ([0064](0064-threads-take-turns-as-a-seed-says.md)).
 
 ## What would change our minds
 

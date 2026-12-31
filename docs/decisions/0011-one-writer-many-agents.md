@@ -4,7 +4,7 @@ Status: accepted (2026-12-21). *Since
 [0058](0058-nobody-at-the-door-keeps-the-others-out.md) each agent has a
 queue of its own, what is too much waits and then gets a 429, and a flush
 shares one signature as well. Since
-[0064](0064-the-books-go-on-while-the-disk-syncs.md) a second thread has the
+[0065](0065-the-books-go-on-while-the-disk-syncs.md) a second thread has the
 disk, and the one with the books answers on during a sync.*
 
 `laicai serve --listen` serves any number of agents over HTTP. Each

@@ -363,7 +363,7 @@ posting as fast as it can has to wait for them. The price in disk space is
 five times the journal alone, because each transfer is kept in the journal,
 by identifier and under both of its accounts.
 
-Since then [every batch waits a little](../decisions/0065-everybody-waits-a-little-for-history.md)
+Since then [every batch waits a little](../decisions/0066-everybody-waits-a-little-for-history.md)
 for a run that is late, and not one batch for all of it. With ten million
 transfers the slowest batch went from 38 to 27 ms, and the speed from 995,000 to
 959,000 a second. The table above was not run again.

@@ -33,7 +33,7 @@ sessions. The other records were not raced again.
 The rows: [`bench/race-market-futures.jsonl`](../bench/race-market-futures.jsonl).
 
 A third thread for one instrument won 1.16 and 1.26 times in a trial that had
-every advantage, and [was not built](../decisions/0066-an-instrument-has-two-threads-at-the-most.md).
+every advantage, and [was not built](../decisions/0067-an-instrument-has-two-threads-at-the-most.md).
 
 ## Seventy-five sessions nobody had raced
 

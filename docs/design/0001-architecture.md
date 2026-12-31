@@ -118,7 +118,7 @@ holds them to the ones that were served.
 capability, answered, stripped of fields its tool did not declare, given
 pseudonyms, searched for anything sensitive, logged, signed, sent. One thread
 has the books and another the disk, and the first goes on while the second syncs
-([0064](../decisions/0064-the-books-go-on-while-the-disk-syncs.md)). Everybody
+([0065](../decisions/0065-the-books-go-on-while-the-disk-syncs.md)). Everybody
 who waits for the disk shares one flush and one signature
 ([0011](../decisions/0011-one-writer-many-agents.md),
 [0058](../decisions/0058-nobody-at-the-door-keeps-the-others-out.md)). People

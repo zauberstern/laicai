@@ -67,9 +67,9 @@ superseded by a new page, never edited into agreeing with the present.
 | [0060](0060-the-best-price-is-kept-at-hand.md) | The best price is kept at hand, and an order without a ledger is matched in one walk |
 | [0061](0061-one-look-through-and-a-plain-one-to-judge-it.md) | One look-through, and a plain one to judge it |
 | [0062](0062-the-matcher-runs-ahead-of-the-ledger.md) | The matcher runs ahead of the ledger, with what is certain |
-| [0063](0063-threads-take-turns-as-a-seed-says.md) | In tests, threads take turns as a seed says |
-| [0064](0064-the-books-go-on-while-the-disk-syncs.md) | The books go on while the disk syncs, and nobody hears before it has |
-| [0065](0065-everybody-waits-a-little-for-history.md) | Everybody waits a little for history, and not one batch for all of it |
-| [0066](0066-an-instrument-has-two-threads-at-the-most.md) | An instrument has two threads at the most, because a third wins little |
+| [0064](0064-threads-take-turns-as-a-seed-says.md) | In tests, threads take turns as a seed says |
+| [0065](0065-the-books-go-on-while-the-disk-syncs.md) | The books go on while the disk syncs, and nobody hears before it has |
+| [0066](0066-everybody-waits-a-little-for-history.md) | Everybody waits a little for history, and not one batch for all of it |
+| [0067](0067-an-instrument-has-two-threads-at-the-most.md) | An instrument has two threads at the most, because a third wins little |
 
 Numbers 0024 to 0029 were never used.

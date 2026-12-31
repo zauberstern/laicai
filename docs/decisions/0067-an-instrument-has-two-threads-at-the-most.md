@@ -1,4 +1,4 @@
-# 0066: An instrument has two threads at the most
+# 0067: An instrument has two threads at the most
 
 Status: accepted (2026-12-31). Nothing was built.
 

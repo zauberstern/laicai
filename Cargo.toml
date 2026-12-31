@@ -34,7 +34,7 @@ serde_json = { version = "1.0", features = ["arbitrary_precision", "preserve_ord
 
 criterion = { version = "0.8", default-features = false }
 proptest = "1.12"
-# Runs a test's threads in an order drawn from a seed; see decision 0063.
+# Runs a test's threads in an order drawn from a seed; see decision 0064.
 shuttle = "0.9"
 stacker = "0.1"
 

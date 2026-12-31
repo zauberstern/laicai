@@ -1,4 +1,4 @@
-# 0063: Threads take turns as a seed says
+# 0064: Threads take turns as a seed says
 
 Status: accepted (2026-12-31), and built (`threads.rs` in `laicai-market` and
 in `laicai`).
