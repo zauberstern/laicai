@@ -10,6 +10,7 @@ use laicai_seal::witness::Refused;
 use laicai_seal::{SignedHead, Witness, archive};
 use laicai_wire::gateway::last_position;
 use laicai_wire::office;
+use laicai_wire::trail::{Agreed, entries_agree};
 
 use crate::args::{Args, DEMO_WITNESS, read_bytes, read_text};
 use crate::holdings;
@@ -153,6 +154,13 @@ pub(crate) fn verify_log(args: &Args) -> Result<(), String> {
         "{path}: {} entries, {} signed heads, all consistent",
         audit.entries, audit.heads
     );
+    let agreed = entries_agree(&bytes).map_err(|e| format!("{path}: {e}"))?;
+    if agreed != Agreed::default() {
+        println!(
+            "{} answers name the one before them, and {} entries what they began with, all rightly",
+            agreed.answers, agreed.flows
+        );
+    }
     println!("last head: size {} root {}", last.head.size, last.head.root);
     println!(
         "entries cut off after a signed head leave no trace in the file: compare the last head \

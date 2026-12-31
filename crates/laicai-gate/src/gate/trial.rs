@@ -1,7 +1,7 @@
 //! What a client's book would say after bookings nobody has proposed.
 //!
 //! The idea of a log that can be forked, so that an agent tries things on a
-//! copy and only a chosen copy counts, is AgileLog's (Bhat et al., 2026,
+//! copy and only a chosen copy counts, is `AgileLog`'s (Bhat et al., 2026,
 //! <https://arxiv.org/abs/2604.14590>). Theirs can be promoted. A [`Trial`]
 //! cannot: it gives away no command, so what was tried has to be proposed,
 //! and approved by a person, like everything else.

@@ -205,6 +205,9 @@ server; put the TLS proxy's own limits in front.
 - What version 0.3.0 or an older one logged has no secret salt. An agent can
   try guesses at a sealed amount, or at what another client's agent asked then,
   against the hashes on its receipts, for as long as that log goes on.
+- That a history is whole rests on what the server wrote before each answer. A
+  server that lied there has signed a log that `verify-log` refuses, but whoever has
+  only the history cannot see that. The file has the salt of its question in it.
 - `laicai net` and `laicai proxy` put no secret salt in their logs. A party
   to a netting can try guesses at its neighbour's statement against the hash
   in its own receipt.

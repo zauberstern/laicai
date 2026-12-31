@@ -18,6 +18,7 @@ mod follow;
 mod fund;
 mod groups;
 mod gym;
+mod history;
 mod holdings;
 mod inbox;
 mod lag;
@@ -50,6 +51,7 @@ type Run = fn(&Args) -> Result<(), String>;
 const COMMANDS: &[(&str, Run)] = &[
     ("attacks", trial::attacks),
     ("balance", balance::run),
+    ("check-history", history::check),
     ("check-journal", check::journal),
     ("check-office", check::office_file),
     ("check-policy", check::policy),
@@ -60,6 +62,7 @@ const COMMANDS: &[(&str, Run)] = &[
     ("gym build", gym::build),
     ("gym check", gym::check),
     ("gym serve", gym::serve),
+    ("history", history::tell),
     ("issuer-key", token::issuer_key),
     ("lag", lag::run),
     ("leans", holdings::leaning),

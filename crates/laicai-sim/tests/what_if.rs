@@ -92,8 +92,8 @@ fn a_trial_books_nothing_and_opens_nothing() {
     assert_eq!(tried["events"][0]["status"], "would_pass", "{tried}");
     assert_eq!(tried["changes"][0]["units"], "0.000000");
     assert_eq!(g.book().digest(), before);
-    assert!(g.drain_commands().is_empty());
-    assert!(g.waiting(ADLER).is_empty());
+    assert_eq!(g.drain_commands(), []);
+    assert_eq!(g.waiting(ADLER).len(), 0);
 }
 
 #[test]

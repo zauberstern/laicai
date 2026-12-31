@@ -39,7 +39,8 @@ readers=$(sed -n '/READERS: /,/^\];/p' crates/laicai-sim/tests/strangers/readers
 n=0
 for file in examples/*.json* examples/inbox/* examples/iso20022/* examples/recheck/* \
             crates/laicai-flow/policies/default.cedar \
-            crates/laicai-book/tests/golden/* crates/laicai-seal/tests/golden/*; do
+            crates/laicai-book/tests/golden/* crates/laicai-seal/tests/golden/* \
+            crates/laicai-sim/tests/golden/*; do
   for ((reader = 0; reader < readers; reader++)); do
     { printf "\\x$(printf %02x "$reader")"; head -c 4000 "$file"; } > "$corpus/seed-$n-$reader"
   done

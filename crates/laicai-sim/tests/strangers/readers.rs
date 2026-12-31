@@ -11,6 +11,7 @@ use laicai_seal::{SignedHead, archive, claims};
 use laicai_wire::hub::Servers;
 use laicai_wire::paying::orders::Charter;
 use laicai_wire::payments::Names;
+use laicai_wire::trail::Story;
 use laicai_wire::{bank, filings, http, iban, office, paying, prices};
 
 /// The seed of a key that signed nothing.
@@ -33,6 +34,7 @@ pub(crate) const READERS: &[Reader] = &[
     ("office", |b| text(b, |t| drop(office::load(t)))),
     ("house", house),
     ("statement", statement),
+    ("history", history),
     ("policy", |b| text(b, |t| drop(Policy::parse(t)))),
     ("servers", |b| text(b, |t| drop(Servers::parse(t)))),
     ("pack", |b| text(b, |t| drop(laicai_proof::read(t)))),
@@ -168,6 +170,17 @@ fn statement(bytes: &[u8]) {
     if let Ok(said) = serde_json::from_slice(bytes) {
         let notary = SigningKey::from_bytes(&NOBODY).verifying_key();
         assert!(paying::check_statement(&said, &notary).is_err());
+    }
+}
+
+fn history(bytes: &[u8]) {
+    if let Ok(said) = serde_json::from_slice(bytes)
+        && let Some(story) = Story::from_json(&said)
+    {
+        let notary = SigningKey::from_bytes(&NOBODY).verifying_key();
+        assert!(story.check(&notary).is_err());
+        // It is written as it was read.
+        assert_eq!(Story::from_json(&story.to_json()), Some(story));
     }
 }
 

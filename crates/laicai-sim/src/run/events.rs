@@ -24,11 +24,10 @@ impl Sim {
         if let Some((key, value)) = backing {
             args[key] = value;
         }
-        self.promised = None;
         let tried = id.is_multiple_of(2).then(|| self.try_out(&args)).flatten();
         let data = self.call("propose_booking", &args)?;
         if let Some(tried) = tried {
-            self.tried_as_proposed(tried, &data, args.get("evidence").is_some());
+            self.tried_as_proposed(id, tried, &data, args.get("evidence").is_some());
         }
         match data["status"].as_str() {
             Some("reserved") => {
@@ -60,29 +59,30 @@ impl Sim {
     /// Holds what a trial said against what became of the proposal. The gate
     /// has the same rules for both; what waits can only make it stricter with
     /// the real one, and so can a document.
-    fn tried_as_proposed(&mut self, tried: Value, data: &Value, cited: bool) {
+    fn tried_as_proposed(&mut self, id: u64, tried: Value, data: &Value, cited: bool) {
         let passed = tried["events"][0]["status"] == "would_pass";
         let reserved = data["status"] == "reserved";
         let same_rules = !cited && tried["others_wait"] == false;
         if (reserved && !passed) || (same_rules && passed && !reserved) {
             self.violation(format!("what_if said {tried} and the gate {data}"));
         }
-        self.promised = (reserved && passed).then_some(tried);
+        self.promised = (reserved && passed).then_some((id, tried));
     }
 
     /// What was just booked left the client with what a trial had said.
-    pub(super) fn promise_kept(&mut self) {
-        let Some(tried) = self.promised.take() else {
+    pub(super) fn promise_kept(&mut self, id: u64) {
+        let Some((_, tried)) = self.promised.take_if(|(of, _)| *of == id) else {
             return;
         };
-        let nav = self.call("nav", &json!({}));
-        let kept = nav.is_some_and(|nav| {
-            ["cash", "holdings", "nav"]
-                .iter()
-                .all(|figure| nav[figure] == tried["then"][figure])
-        });
-        if !kept {
-            self.violation("what_if promised other figures than the booking left");
+        let Some(nav) = self.call("nav", &json!({})) else {
+            self.violation("nav: a plain read was refused");
+            return;
+        };
+        let differs = |figure: &&str| nav[*figure] != tried["then"][*figure];
+        if let Some(figure) = ["cash", "holdings", "nav"].iter().find(|f| differs(f)) {
+            self.violation(format!(
+                "what_if said {tried} and the booking left {nav}: {figure}"
+            ));
         }
     }
 

@@ -181,6 +181,19 @@ the time, under the same signed head; a refusal names the same.
 
 </details>
 
+**E7b. Whatever happened leads back to what it began with.**\* Each entry
+of the log that belongs to an earlier one names the first of them: an answer the
+proposal made for it, a person's decision the proposal it decides, also when
+a restart lies between. `laicai read-log --flow` prints the whole of it from any
+of its entries, and `laicai verify-log` checks that the entries name the right one.
+
+<details><summary>2 tests</summary>
+
+`sim`: `a_decision_names_what_led_to_the_booking_across_a_restart` · `laicai`:
+`a_booking_and_a_history_can_be_read_out_of_the_log` · every simulator run
+
+</details>
+
 **E8. Every attack in the threat model is mounted, and stopped.**
 `laicai attacks` runs the board; a gate proves the board can fail.
 
@@ -201,6 +214,25 @@ square.
 
 `sim`: `every_reader_takes_its_own_samples_and_everybody_elses`,
 `no_reader_is_slowed_down_by_repetition` · `scripts/fuzz.sh`
+
+</details>
+
+**E9. A history with an answer left out is not confirmed.**\* `laicai history`
+writes every answer to one question into a file, and `laicai check-history` needs
+that file and the notary's key to see that the notary signed for each, that none
+between the first and the last is missing, and that the last was the latest when
+the head was signed. It says if there were earlier ones. A server that hides an
+answer from the next one's entry has signed a log that `verify-log` refuses.
+
+<details><summary>7 tests</summary>
+
+`sim`: `a_history_somebody_kept_is_still_confirmed`,
+`a_history_has_every_answer_and_shows_that_none_is_missing`,
+`a_history_with_something_left_out_or_changed_is_not_confirmed`,
+`a_server_that_hides_an_answer_from_the_next_is_found_in_its_log`,
+`a_log_of_a_version_that_did_not_link_its_answers_is_not_said_to_be_whole` ·
+`seal`: `one_proof_holds_for_any_leaves_of_a_tree_and_for_those_only` · `laicai`:
+`a_booking_and_a_history_can_be_read_out_of_the_log` · every simulator run
 
 </details>
 

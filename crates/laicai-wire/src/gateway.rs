@@ -52,7 +52,7 @@ mod worth;
 
 use log::Owed;
 pub use log::last_position;
-pub(crate) use log::question_key;
+pub(crate) use log::{event_key, question_key};
 use proposing::action;
 pub(crate) use receipt::receipt_json;
 pub use receipt::{receipt_from, verify_result};
@@ -139,6 +139,9 @@ pub struct Gateway {
     hashed: usize,
     /// Entries in the log when it last recorded that digest.
     summed: u64,
+    /// The first entry that what is being done now makes, if it is known:
+    /// what every later entry of it names as its `flow`.
+    flow: Option<u64>,
     vault: Vault,
     memos: BTreeMap<TransferId, Handle>,
     /// Handles of notices, by client and place in the client's file.
@@ -248,6 +251,7 @@ impl Gateway {
             written: Written::default(),
             hashed: 0,
             summed: 0,
+            flow: None,
             vault: Vault::default(),
             memos: BTreeMap::new(),
             filed: BTreeMap::new(),
@@ -383,11 +387,13 @@ impl Gateway {
 
     /// [`Self::call`], with the receipt still owed.
     pub(crate) fn tell(&mut self, tool: Tool, args: &Value) -> Result<Told, Refusal> {
+        self.flow = Some(self.log.len());
         let outcome = self.answer(tool, args);
         match &outcome {
             Ok(told) => self.owe(told.key, told.said, told.place),
             Err(refusal) => self.record_refusal(tool, args, &refusal.0),
         }
+        self.flow = None;
         outcome
     }
 

@@ -27,6 +27,10 @@ usage:
                when they were due, as they would be if nobody waited for anybody
   laicai verify-log <archive> --notary <hex public key>
   laicai read-log <archive> --notary <hex public key> [--agent <name>] [--cell <id>] [--tool <name>]
+                [--flow <entry>]
+  laicai history <archive> --notary <hex public key> --entry <n> [--since <seconds>]
+               every answer to the question that entry answers, with a proof that none is missing
+  laicai check-history <history> --notary <hex public key>
   laicai witness <archive> --notary <hex public key> --state <path> [--demo-keys]
   laicai check-journal <journal> [--archive <path> --notary <hex public key>]
   laicai balance <journal> --account <id> [--history <dir>]

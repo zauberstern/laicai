@@ -123,12 +123,12 @@ impl Gateway {
                 }
                 self.for_the_reviewers(id, &mut brief, &mut findings, movement, paid);
                 brief["findings"] = json!(findings);
-                self.log_proposal(id, &reserved, &brief);
+                let flow = self.log_proposal(id, &reserved, &brief);
                 let held = Held::Known(Box::new(reserved));
                 self.reserved
                     .entry(self.session.grant.cell)
                     .or_default()
-                    .insert(id, Waiting::new(held, brief));
+                    .insert(id, Waiting::new(held, brief, Some(flow)));
                 Ok(
                     json!({ "status": "reserved", "route": route, "findings": findings, "legs": legs, "reservation": id }),
                 )

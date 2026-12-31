@@ -5,7 +5,7 @@
 //! same hash and two different pairs never do. Every tree of up to [`LEAVES`]
 //! leaves, every place and every path length is tried.
 
-use super::{climb, extend, split};
+use super::{climb, extend, joined, split};
 
 /// Trees of up to this many leaves are covered.
 const LEAVES: usize = 8;
@@ -105,6 +105,47 @@ fn consistency_is_sound(new: usize) {
             assert!(claimed == honest);
         }
     }
+}
+
+/// If one proof is accepted for several leaves, each of them is what stands
+/// at its place in a tree of `size`.
+fn joined_is_sound<const COUNT: usize>(size: usize, places: [u64; COUNT]) {
+    let leaves: [u8; LEAVES] = kani::any();
+    let of = size as u64;
+    let blank = places.map(|at| (at, ()));
+    let len = only_length(|len| joined(&blank, of, &[(); PATH][..len], &mut |(), ()| ()).is_ok());
+    let mut hash = Hash::new();
+    let root = hash.root(&leaves[..size]);
+    let claimed = places.map(|at| (at, kani::any()));
+    let proof: [u8; PATH] = kani::any();
+    let reached = joined(&claimed, of, &proof[..len], &mut |l, r| hash.join(*l, *r));
+    kani::cover!(reached == Ok(root), "the leaves are accepted");
+    if reached == Ok(root) {
+        for (at, leaf) in claimed {
+            assert!(leaf == leaves[usize::try_from(at).unwrap()]);
+        }
+    }
+}
+
+macro_rules! for_each_choice {
+    ($($name:ident: $size:literal, $places:expr;)*) => {$(
+        #[kani::proof]
+        #[kani::unwind(25)]
+        fn $name() {
+            joined_is_sound($size, $places);
+        }
+    )*};
+}
+
+// A question and its answer stand side by side, so pairs are what matters:
+// two under one node, two under different ones, and two of those.
+for_each_choice! {
+    joined_is_sound_for_neighbours: 5, [2, 3];
+    joined_is_sound_across_a_node: 5, [1, 2];
+    joined_is_sound_for_the_lopsided_end: 5, [3, 4];
+    joined_is_sound_for_two_pairs: 6, [0, 1, 4, 5];
+    joined_is_sound_for_all: 4, [0, 1, 2, 3];
+    joined_is_sound_for_pairs_out_of_step: 7, [1, 2, 5, 6];
 }
 
 macro_rules! for_each_size {

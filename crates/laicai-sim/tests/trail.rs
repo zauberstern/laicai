@@ -1,0 +1,303 @@
+//! What the entries of a log say about each other: every answer to one
+//! question, with none left out, and what each entry is part of.
+
+use ed25519_dalek::VerifyingKey;
+use laicai_book::Command;
+use laicai_core::Digest;
+use laicai_flow::{Actor, Grant, Policy, Tool};
+use laicai_seal::archive::{Frame, frames, write_entry, write_head};
+use laicai_seal::{Log, Notary, together};
+use laicai_sim::fixture::{self, ADLER, BRANDT};
+use laicai_wire::trail::{Agreed, Begins, Story, entries_agree, story};
+use laicai_wire::{Gateway, Keys};
+use serde_json::{Value, json};
+
+const KEYS: Keys = Keys {
+    notary: [1; 32],
+    pseudonyms: [2; 32],
+};
+
+fn notary() -> Notary {
+    Notary::from_seed(&KEYS.notary)
+}
+
+/// An office with what it has on disk.
+struct Office {
+    gateway: Gateway,
+    archive: Vec<u8>,
+    journal: Vec<Command>,
+}
+
+impl Office {
+    fn open() -> Office {
+        let (world, journal) = fixture::office();
+        let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, 1);
+        Office {
+            gateway: Gateway::new(world, grant, Policy::shipped(), &KEYS),
+            archive: Vec::new(),
+            journal,
+        }
+    }
+
+    fn restarted(mut self, agent: &str) -> Office {
+        self.keep();
+        let (world, setup) = fixture::office();
+        let grant = Grant::new(agent, ADLER, &Tool::ALL, u64::MAX, 1);
+        self.gateway = Gateway::new(world, grant, Policy::shipped(), &KEYS);
+        self.gateway.resume_log(&self.archive).unwrap();
+        let more = self.gateway.resume_book(&setup, &self.journal).unwrap();
+        self.journal.extend(more);
+        self
+    }
+
+    fn keep(&mut self) {
+        self.archive.extend(self.gateway.take_archive());
+        self.journal.extend(self.gateway.drain_commands());
+    }
+
+    fn ask(&mut self, now: u64, tool: Tool, args: &Value) -> Value {
+        self.gateway.advance(now);
+        self.gateway.call(tool, args).unwrap()["data"].clone()
+    }
+
+    fn propose(&mut self, now: u64, id: u64) {
+        let fee = json!({
+            "kind": "fee", "currency": "EUR", "amount": "10.00", "effective": "2026-06-02",
+        });
+        let args = json!({ "id": id, "reading": fee });
+        let told = self.ask(now, Tool::ProposeBooking, &args);
+        assert_eq!(told["status"], "reserved");
+    }
+
+    fn decide(&mut self, id: u64, post: bool) {
+        let ben = Actor::Human {
+            id: "ben".into(),
+            cells: vec![ADLER, BRANDT],
+        };
+        self.gateway.decide(id, &ben, true, post).unwrap();
+    }
+}
+
+fn entries(archive: &[u8]) -> Vec<(Digest, Vec<u8>)> {
+    let entries = frames(archive).flatten().filter_map(|(_, f)| match f {
+        Frame::Entry { key, payload } => Some((key, payload.to_vec())),
+        Frame::Head { .. } => None,
+    });
+    entries.collect()
+}
+
+/// The log a server would have signed that wrote `change`d entries.
+fn rewritten(archive: &[u8], change: impl Fn(u64, &mut Value)) -> Vec<u8> {
+    let (mut log, mut out) = (Log::new(notary()), Vec::new());
+    for (at, (key, payload)) in (0..).zip(entries(archive)) {
+        let mut said: Value = serde_json::from_slice(&payload).unwrap();
+        change(at, &mut said);
+        let payload = laicai_core::canon::to_string(&said).unwrap();
+        log.append(key, payload.as_bytes());
+        write_entry(&mut out, &key, payload.as_bytes());
+    }
+    write_head(&mut out, &log.sign(99));
+    out
+}
+
+/// Three answers about the client's worth, one of them after a restart, with
+/// other things asked and booked in between. Returns their entries too.
+fn told_three_times() -> (Office, Vec<Value>) {
+    let mut office = Office::open();
+    let mut said = vec![office.ask(1_000, Tool::Nav, &json!({}))];
+    office.ask(1_001, Tool::Nav, &json!({ "top": 1 }));
+    office.propose(1_002, 7);
+    office.decide(7, true);
+    said.push(office.ask(1_003, Tool::Nav, &json!({})));
+    let mut office = office.restarted("scribe");
+    office.propose(1_004, 8);
+    office.decide(8, true);
+    said.push(office.ask(1_005, Tool::Nav, &json!({})));
+    office.ask(1_006, Tool::Custody, &json!({}));
+    office.keep();
+    (office, said)
+}
+
+#[test]
+fn a_history_has_every_answer_and_shows_that_none_is_missing() {
+    let (office, said) = told_three_times();
+    let public = notary().public();
+    let written = story(&office.archive, &public, 1, 0).unwrap().to_json();
+    let checked = Story::from_json(&written).unwrap().check(&public).unwrap();
+    assert_eq!((checked.cell, checked.tool), (ADLER, Tool::Nav));
+    assert_eq!(checked.question, "{}");
+    assert_eq!(checked.begins, Begins::First);
+    let told: Vec<_> = checked.told.iter().map(|t| t.answer.clone()).collect();
+    assert_eq!(told, said);
+    let who: Vec<_> = checked.told.iter().map(|t| (&*t.agent, t.at)).collect();
+    assert_eq!(
+        who,
+        [("copilot", 1_000), ("copilot", 1_003), ("scribe", 1_005)]
+    );
+
+    // The same from any of its entries, and part of it by the time.
+    let later = story(&office.archive, &public, checked.told[2].entry, 1_001).unwrap();
+    let later = later.check(&public).unwrap();
+    assert_eq!(later.told, checked.told[1..]);
+    assert_eq!(later.begins, Begins::After(1));
+    assert!(story(&office.archive, &public, 0, 0).is_err(), "a question");
+    assert!(story(&office.archive, &public, 1, 9_999).is_err());
+}
+
+/// Whoever has the whole log and the proofs still cannot make a history that
+/// leaves something out.
+#[test]
+fn a_history_with_something_left_out_or_changed_is_not_confirmed() {
+    let (office, _) = told_three_times();
+    let public = notary().public();
+    let whole = story(&office.archive, &public, 1, 0).unwrap().to_json();
+    let refused = |file: &Value| {
+        let story = Story::from_json(file).expect("it is still a history");
+        story.check(&public).expect_err("it was confirmed")
+    };
+    let entries = entries(&office.archive);
+    let places: Vec<u64> = (whole["answers"].as_array().unwrap().iter())
+        .map(|a| a["entry"].as_u64().unwrap())
+        .collect();
+    let key = entries[usize::try_from(places[0]).unwrap()].0;
+
+    // Without the one in the middle, and with an honest proof of the rest.
+    let mut without = whole.clone();
+    without["answers"].as_array_mut().unwrap().remove(1);
+    let rest = [places[0] - 1, places[0], places[2] - 1, places[2]];
+    let proof = together::prove(&office.archive, &public, &key, &rest);
+    let proof = proof.unwrap().unwrap();
+    let hashes: Vec<_> = proof.inclusions.iter().map(Digest::to_hex).collect();
+    without["inclusions"] = json!(hashes);
+    assert!(refused(&without).contains("which is not here"));
+
+    // Without the last: nobody can prove that the one before is the latest.
+    let ending = together::prove(&office.archive, &public, &key, &places[..2]);
+    assert_eq!(ending.unwrap(), None);
+    let mut without = whole.clone();
+    without["answers"].as_array_mut().unwrap().pop();
+    refused(&without);
+
+    // Another answer, time, agent, place or notary.
+    let mut other = whole.clone();
+    let answer = other["answers"][1]["answer"].as_str().unwrap();
+    other["answers"][1]["answer"] = json!(answer.replace("EUR", "USD"));
+    refused(&other);
+    for (said, instead) in [("copilot", "nobody"), ("1003", "1004")] {
+        let mut other = whole.clone();
+        let asked = other["answers"][1]["asked"].as_str().unwrap();
+        assert!(asked.contains(said));
+        other["answers"][1]["asked"] = json!(asked.replace(said, instead));
+        refused(&other);
+    }
+    let mut other = whole.clone();
+    other["answers"][0]["entry"] = json!(2);
+    refused(&other);
+    let stranger = Notary::from_seed(&[9; 32]).public();
+    assert!(Story::from_json(&whole).unwrap().check(&stranger).is_err());
+}
+
+#[test]
+fn a_server_that_hides_an_answer_from_the_next_is_found_in_its_log() {
+    let (office, _) = told_three_times();
+    let agreed = entries_agree(&office.archive).unwrap();
+    // Three times nav, once with an argument, two proposals and custody. The
+    // question and the decision of each proposal are part of it.
+    assert_eq!(
+        agreed,
+        Agreed {
+            answers: 7,
+            flows: 4
+        }
+    );
+
+    let public = notary().public();
+    let first = story(&office.archive, &public, 1, 0)
+        .unwrap()
+        .check(&public);
+    let second = first.unwrap().told[1].entry;
+    // What if it had never mentioned the first answer in the second?
+    let lied = rewritten(&office.archive, |at, said| {
+        if at + 1 == second {
+            said["earlier"] = Value::Null;
+        }
+    });
+    let why = entries_agree(&lied).unwrap_err();
+    assert!(why.contains("was none, and it was entry 1"), "{why}");
+}
+
+#[test]
+fn a_log_of_a_version_that_did_not_link_its_answers_is_not_said_to_be_whole() {
+    let (office, said) = told_three_times();
+    let older = rewritten(&office.archive, |at, said| {
+        if at < 9
+            && let Some(event) = said.as_object_mut()
+        {
+            event.remove("earlier");
+            event.remove("flow");
+        }
+    });
+    entries_agree(&older).unwrap();
+    let public = notary().public();
+    // It cannot tell the first two apart from two that hide a third.
+    let whole = story(&older, &public, 1, 0).unwrap();
+    assert!(whole.check(&public).unwrap_err().contains("does not say"));
+    let since = story(&older, &public, 1, 1_002).unwrap();
+    let since = since.check(&public).unwrap();
+    assert_eq!(since.begins, Begins::Unsaid);
+    assert_eq!(since.told.len(), 2);
+    assert_eq!(since.told[1].answer, said[2]);
+}
+
+#[test]
+fn a_decision_names_what_led_to_the_booking_across_a_restart() {
+    let mut office = Office::open();
+    office.propose(1_000, 7);
+    office.decide(7, false);
+    let read = json!({ "steps": [
+        { "name": "now", "tool": "nav", "arguments": {} },
+        { "name": "fee", "tool": "propose_booking", "arguments": { "id": 8, "reading": {
+            "kind": "fee", "currency": "EUR", "amount": "11.00", "effective": "2026-06-02",
+        } } },
+    ] });
+    office.ask(1_001, Tool::RunPlan, &read);
+    let mut office = office.restarted("copilot");
+    office.decide(8, true);
+    office.keep();
+
+    let entries = entries(&office.archive);
+    let events: Vec<Value> = (entries.iter())
+        .map(|(_, payload)| serde_json::from_slice(payload).unwrap())
+        .collect();
+    let of = |kind: &str| -> Vec<usize> {
+        let is_it = |at: &usize| events[*at]["event"] == kind;
+        (0..events.len()).filter(is_it).collect()
+    };
+    let (proposed, decided) = (of("proposed"), of("decision"));
+    assert_eq!(events[decided[0]]["flow"], json!(proposed[0]));
+    // The second one was part of a plan, which began with a question.
+    let plan = events[proposed[1]]["flow"].as_u64().unwrap();
+    assert_eq!(events[usize::try_from(plan).unwrap()]["tool"], "nav");
+    assert_eq!(events[decided[1]]["flow"], json!(plan));
+
+    entries_agree(&office.archive).unwrap();
+    let lied = rewritten(&office.archive, |at, said| {
+        if at == decided[1] as u64 {
+            said["flow"] = json!(proposed[0]);
+        }
+    });
+    assert!(entries_agree(&lied).is_err());
+}
+
+/// `golden/history-v1.json` was written under the demo's keys by the first
+/// version that could, and is not to be regenerated: people keep these files.
+#[test]
+fn a_history_somebody_kept_is_still_confirmed() {
+    const DEMO_NOTARY: &str = "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0";
+    let key = Digest::from_hex(DEMO_NOTARY).unwrap();
+    let key = VerifyingKey::from_bytes(&key.0).unwrap();
+    let kept = serde_json::from_str(include_str!("golden/history-v1.json")).unwrap();
+    let checked = Story::from_json(&kept).unwrap().check(&key).unwrap();
+    let entries: Vec<_> = checked.told.iter().map(|t| t.entry).collect();
+    assert_eq!((entries, checked.begins), (vec![2, 12, 16], Begins::First));
+}

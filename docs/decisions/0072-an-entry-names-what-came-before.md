@@ -1,0 +1,44 @@
+# 0072: An entry names what came before it
+
+Status: accepted (2026-12-31), and built.
+
+The log could prove each answer and that it was the latest. It could not prove two
+things an auditor asks for: that these are *all* the answers there were, and
+which question led to the booking a person approved.
+
+## Decision
+
+Two numbers go into the entries, under the signature that is there anyway:
+
+- **`earlier`**: before each answer, the entry of the last answer to the same
+  question, or `null`. The proof that an answer is the latest was there before.
+  Followed back from it, no answer can be missing in between.
+- **`flow`**: the entry that a call or a booking began with, after What You See Is
+  What It Does (Meng and Jackson, 2025, <https://arxiv.org/abs/2508.14511>). A
+  person's decision names what the agent's proposal began with, also after a restart.
+
+`laicai history` puts the answers in a file with one proof for all.
+`laicai verify-log` checks that every number is right, so a server that
+leaves an answer out has signed the evidence against itself.
+
+## What it costs
+
+A history of 1,000 answers out of a log of 22,014 entries has 4,103 hashes, four for
+each answer. Single receipts would have about 29 for each, and would not show that none is missing.
+On a four-core machine it takes 0.2 seconds to write and 0.03 to check.
+
+## What was not taken from the papers
+
+- **Smaran's vector commitments** (SOSP 2026) prove a span of history in a size
+  that does not grow. They need pairings, and secret numbers that somebody has
+  to have thrown away at the start. A client's lawyer has to believe our
+  proof with BLAKE3 and Ed25519 alone, and has to read the answers anyway, which
+  are longer than the hashes.
+- **The paper's rules between concepts.** It moves everything one part does
+  because of another into rules of their own. In laicai the policy is
+  that already, and the rest of the gateway is a sequence that is easier to
+  read as one.
+
+## What would change our minds
+
+Histories of millions of answers that are checked on a telephone.

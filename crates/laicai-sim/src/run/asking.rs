@@ -8,8 +8,10 @@ use laicai_core::{Currency, InstrumentId, IssuerId, Money};
 use laicai_flow::{Actor, Grant, Tool};
 use laicai_lens::Graph;
 use laicai_lens::view::{compute_cell, to_minor};
+use laicai_seal::archive::{self, Frame};
 use laicai_wire::Session;
 use laicai_wire::past::{self, Again, Line, Question};
+use laicai_wire::trail;
 use serde_json::{Value, json};
 
 use super::disk::entries;
@@ -141,6 +143,7 @@ impl Sim {
                     "{tool}: the answer of tick {tick} does not reproduce"
                 ));
             }
+            self.nothing_is_missing(logged - 1);
             let now = past::statement(self.gateway.books(), ADLER, BOOKED_FOR, at)
                 .expect("the disk is whole");
             let told = |lines: &[Line]| -> Vec<_> {
@@ -153,6 +156,29 @@ impl Sim {
             if told(&statement) != told(&now) {
                 self.violation(format!("the statement of tick {tick} was rewritten"));
             }
+        }
+    }
+
+    /// The history of the question that entry `at` answers has as many
+    /// answers as the log, whatever crashed in between.
+    fn nothing_is_missing(&mut self, at: u64) {
+        let notary = self.gateway.notary();
+        let archive = self.gateway.archive();
+        let of = |frame| match frame {
+            Ok((_, Frame::Entry { key, .. })) => Some(key),
+            _ => None,
+        };
+        let keys: Vec<_> = archive::frames(archive).filter_map(of).collect();
+        let sought = usize::try_from(at).ok().and_then(|at| keys.get(at));
+        let logged = keys.iter().filter(|key| Some(*key) == sought).count();
+        let story = trail::story(archive, &notary, at, 0).and_then(|story| story.check(&notary));
+        match story {
+            Ok(story) if story.told.len() == logged => {}
+            Ok(story) => {
+                let told = story.told.len();
+                self.violation(format!("a history has {told} of {logged} answers"));
+            }
+            Err(e) => self.violation(format!("the history of entry {at}: {e}")),
         }
     }
 
@@ -464,14 +490,14 @@ impl Sim {
                     self.violation("untrusted input was posted without review");
                 } else if approved.is_ok() {
                     self.out.posted += 1;
-                    self.promise_kept();
+                    self.promise_kept(id);
                 }
             }
             2 => {
                 self.gateway.show(ADLER, "ben");
                 if self.gateway.decide(id, &ben, true, true).is_ok() {
                     self.out.posted += 1;
-                    self.promise_kept();
+                    self.promise_kept(id);
                 }
             }
             3 => {

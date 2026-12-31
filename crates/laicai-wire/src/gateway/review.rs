@@ -35,6 +35,8 @@ const LOOK_FIRST: &str = "not allowed: look at `completes` in the list of what w
 pub(super) struct Waiting {
     pub(super) held: Held,
     pub(super) brief: Value,
+    /// The entry of the log that what led to it began with.
+    pub(super) flow: Option<u64>,
     /// Who approved it first, where it takes two.
     pub(super) first: Option<First>,
     /// Who approved it without looking at what it completes, and was asked
@@ -57,10 +59,11 @@ pub(super) struct First {
 
 impl Waiting {
     /// Nobody has seen or decided anything yet.
-    pub(super) fn new(held: Held, brief: Value) -> Waiting {
+    pub(super) fn new(held: Held, brief: Value, flow: Option<u64>) -> Waiting {
         Waiting {
             held,
             brief,
+            flow,
             first: None,
             unread: Vec::new(),
             shown: BTreeMap::new(),
@@ -167,6 +170,7 @@ impl Gateway {
         let waiting = self.reserved.get(&cell).and_then(|open| open.get(&id));
         let found = waiting.map(|w| self.found(cell, w, &mut self.past(cell, shape::READ)));
         let found = found.unwrap_or_default();
+        let flow = waiting.and_then(|w| w.flow);
         let shaped_by = waiting.and_then(|w| w.brief.get("shaped_by").cloned());
         let unread = waiting.map(|w| w.unread.clone()).unwrap_or_default();
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
@@ -216,7 +220,9 @@ impl Gateway {
         if !unread.is_empty() {
             event["approved_unread_by"] = json!(unread);
         }
+        self.flow = flow;
         self.record(cell, DECISION, event);
+        self.flow = None;
         outcome.map(|_| ())
     }
 

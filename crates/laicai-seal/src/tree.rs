@@ -166,6 +166,32 @@ impl Tree {
         Ok(path)
     }
 
+    /// One proof for the leaves at `places`, which go up, in the tree of
+    /// `size` leaves: the hashes of the largest subtrees that hold none of
+    /// them, from left to right.
+    pub fn inclusions(&self, places: &[u64], size: u64) -> Result<Vec<Digest>, ProofError> {
+        let Some(first) = places.first() else {
+            return Err(ProofError::OutOfRange);
+        };
+        if *first < self.from || size > self.len() || !going_up(places.iter().copied(), size) {
+            return Err(ProofError::OutOfRange);
+        }
+        let mut proof = Vec::new();
+        self.around(places, 0, size, &mut proof);
+        Ok(proof)
+    }
+
+    fn around(&self, places: &[u64], start: u64, size: u64, out: &mut Vec<Digest>) {
+        if places.is_empty() {
+            out.push(self.mth(start, size));
+        } else if size > 1 {
+            let k = split(size);
+            let (left, right) = places.split_at(places.partition_point(|at| *at < start + k));
+            self.around(left, start, k, out);
+            self.around(right, start + k, size - k, out);
+        }
+    }
+
     /// The consistency proof between sizes `old` and `new`: `PROOF(m, D[n])`.
     pub fn consistency(&self, old: u64, new: u64) -> Result<Vec<Digest>, ProofError> {
         if old > new || new > self.len() || (0 < old && old < self.from) {
@@ -272,6 +298,74 @@ fn climb<H: Copy>(
         return Err(ProofError::WrongLength);
     }
     Ok(r)
+}
+
+/// Whether there is something in `places`, each is after the one before it,
+/// and all are below `size`.
+fn going_up(places: impl IntoIterator<Item = u64>, size: u64) -> bool {
+    let mut next = 0;
+    for at in places {
+        if at < next || at >= size {
+            return false;
+        }
+        next = at + 1;
+    }
+    next > 0
+}
+
+/// Checks one proof for several leaves, each given with its place, as
+/// [`Tree::inclusions`] makes it.
+pub fn verify_inclusions(
+    leaves: &[(u64, Digest)],
+    size: u64,
+    proof: &[Digest],
+    root: &Digest,
+) -> Result<(), ProofError> {
+    if joined(leaves, size, proof, &mut node)? == *root {
+        Ok(())
+    } else {
+        Err(ProofError::RootMismatch)
+    }
+}
+
+/// The root that `leaves` and the hashes in `proof` lead to. Generic for the
+/// reason [`climb`] is.
+fn joined<H: Copy>(
+    leaves: &[(u64, H)],
+    size: u64,
+    proof: &[H],
+    node: &mut impl FnMut(&H, &H) -> H,
+) -> Result<H, ProofError> {
+    if !going_up(leaves.iter().map(|(at, _)| *at), size) {
+        return Err(ProofError::OutOfRange);
+    }
+    let mut proof = proof.iter();
+    let root = join(leaves, 0, size, &mut proof, node)?;
+    if proof.next().is_some() {
+        return Err(ProofError::WrongLength);
+    }
+    Ok(root)
+}
+
+/// The root of the subtree of `size` leaves from `start` on.
+fn join<H: Copy>(
+    leaves: &[(u64, H)],
+    start: u64,
+    size: u64,
+    proof: &mut core::slice::Iter<'_, H>,
+    node: &mut impl FnMut(&H, &H) -> H,
+) -> Result<H, ProofError> {
+    let [first, ..] = leaves else {
+        return proof.next().copied().ok_or(ProofError::WrongLength);
+    };
+    if size == 1 {
+        return Ok(first.1);
+    }
+    let k = split(size);
+    let (left, right) = leaves.split_at(leaves.partition_point(|(at, _)| *at < start + k));
+    let left = join(left, start, k, proof, node)?;
+    let right = join(right, start + k, size - k, proof, node)?;
+    Ok(node(&left, &right))
 }
 
 /// Checks that the tree of `new_size` leaves extends the tree of `old_size`

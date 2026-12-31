@@ -312,12 +312,17 @@ impl Gateway {
     }
 
     /// Writes something that happened, as opposed to what was answered, to
-    /// the log.
-    pub(super) fn record(&mut self, cell: CellId, kind: &[u8], event: Value) {
+    /// the log. If it is part of something that began with an earlier entry,
+    /// it says which (after Meng and Jackson's flow tokens, 2025,
+    /// <https://arxiv.org/abs/2508.14511>).
+    pub(super) fn record(&mut self, cell: CellId, kind: &[u8], mut event: Value) {
         // Each event is its own question, so none supersedes another: its
         // place in the log is part of its key, and that never repeats, not
         // even across restarts.
         let index = self.log.len();
+        if let Some(flow) = self.flow.filter(|flow| *flow < index) {
+            event["flow"] = json!(flow);
+        }
         let salt = guard::salt(&self.pseudonyms, cell, index);
         let key = event_key(cell, kind, index, Some(&salt));
         self.write_down(cell, key, event);
@@ -360,7 +365,7 @@ impl Gateway {
         let asked = json!({
             "event": "asked", "agent": self.session.grant.agent,
             "cell": cell.0, "tool": tool.name(), "question": args, "at": self.now,
-            "under": salt,
+            "under": salt, "earlier": self.log.latest(&key),
         });
         self.record(cell, b"asked", asked);
         let place = self.append(key, payload);
@@ -375,7 +380,7 @@ impl Gateway {
 /// What the event at `index` is filed under in the log. An agent of another
 /// client is not to know that there was one, so the salt in the event is part
 /// of it, if the log is of a version that has one.
-pub(super) fn event_key(cell: CellId, kind: &[u8], index: u64, salt: Option<&str>) -> Digest {
+pub(crate) fn event_key(cell: CellId, kind: &[u8], index: u64, salt: Option<&str>) -> Digest {
     let (cell, index) = (cell.0.to_le_bytes(), index.to_le_bytes());
     let mut parts = vec![&cell[..], kind, &index[..]];
     parts.extend(salt.map(str::as_bytes));

@@ -39,8 +39,9 @@ const PROPOSALS_FROM: u128 = 1 << 80;
 
 impl Gateway {
     /// Logs what was proposed, by whom, and a digest of what it reserved.
-    /// The head is signed with the answer that follows.
-    pub(super) fn log_proposal(&mut self, id: u64, reserved: &Reserved, brief: &Value) {
+    /// The head is signed with the answer that follows. Returns the entry
+    /// that what led to it began with.
+    pub(super) fn log_proposal(&mut self, id: u64, reserved: &Reserved, brief: &Value) -> u64 {
         let event = json!({
             "event": "proposed", "agent": self.session.grant.agent,
             "cell": self.session.grant.cell.0, "reservation": id,
@@ -48,7 +49,9 @@ impl Gateway {
             "legs": reserved.sealed().to_hex(), "at": self.now,
         });
         self.asked(self.session.grant.cell, id, brief);
+        let flow = self.flow.unwrap_or(self.log.len());
         self.record(self.session.grant.cell, PROPOSED, event);
+        flow
     }
 
     /// Finds the proposals in an archive that has just been audited, and
@@ -139,6 +142,9 @@ impl Gateway {
                 doubt_an_older(&mut event);
                 name_who_was_heard(&mut event, &self.told_outside);
                 self.asked(cell, id, &event["brief"]);
+                if event["flow"].is_null() {
+                    event["flow"] = json!(index);
+                }
                 self.recalled.insert((cell, id), event);
             }
         }
@@ -185,7 +191,10 @@ impl Gateway {
                 "event": "gave way", "cell": cell.0, "reservation": id, "at": self.now,
                 "reason": "the office file has a line that needs the money",
             });
+            let proposed = self.recalled.get(&(cell, id));
+            self.flow = proposed.and_then(|event| event["flow"].as_u64());
             self.record(cell, b"gave way", event);
+            self.flow = None;
         }
         self.reopen();
         opened.lacking
@@ -199,7 +208,11 @@ impl Gateway {
                 let reserved = self.explain(cell, id, &event, legs.clone())?;
                 Some(Waiting {
                     first: self.firsts.remove(&(cell, id)),
-                    ..Waiting::new(Held::Known(Box::new(reserved)), event["brief"].clone())
+                    ..Waiting::new(
+                        Held::Known(Box::new(reserved)),
+                        event["brief"].clone(),
+                        event["flow"].as_u64(),
+                    )
                 })
             });
             let waiting = explained.unwrap_or_else(|| {
@@ -207,7 +220,7 @@ impl Gateway {
                     "reservation": id, "legs": legs.len(), "route": "review",
                     "findings": ["the log does not say who proposed this or why; it can only be declined"],
                 });
-                Waiting::new(Held::Unexplained(legs), brief)
+                Waiting::new(Held::Unexplained(legs), brief, None)
             });
             self.reserved.entry(cell).or_default().insert(id, waiting);
         }

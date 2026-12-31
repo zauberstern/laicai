@@ -12,7 +12,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   other projects, and [five races we lose](CONTRIBUTING.md#races-laicai-loses)
   for anyone who likes a challenge.
 - **A mistake on the site, fixed.** It said that the simulator checks every
-  promise. It checks fifty of the 177.
+  promise. It checks fifty-three of the 180.
 - **Security, fixed.** Four ways in which an agent of 0.3.0 could learn an amount it
   must not see ([threat model](docs/THREAT_MODEL.md) says what is left):
   - From the hashes on its receipts it could check guesses at the amount in a
@@ -38,6 +38,12 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   rules a real booking goes through. Nothing is proposed and no person is asked. A
   token has to name the tool, and a policy of your own has to permit
   `Action::"what_if"`.
+- `laicai history` writes every answer to one question into a file, with a proof that
+  none is missing. Whoever has the notary's public key can check it with
+  `laicai check-history`, without the log.
+- `laicai read-log --flow <entry>` prints a booking from the agent's question to
+  the person's decision, from any entry of it. Logs of older versions do not have
+  these links.
 - `laicai check-policy <file> --prove` proves with a solver that a policy keeps
   what laicai promises, for every name there could be.
 - A reviewer is told whose words shaped a proposal: which memo, document or

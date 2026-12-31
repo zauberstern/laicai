@@ -18,6 +18,7 @@ use laicai_flow::{Grant, Policy, Tool};
 use laicai_gate::chart;
 use laicai_seal::archive;
 use laicai_wire::restart::{History, restart};
+use laicai_wire::trail;
 use laicai_wire::world::World;
 use laicai_wire::{Annotation, Gateway, Keys, Session, verify_result};
 use serde_json::{Value, json};
@@ -101,8 +102,8 @@ struct Sim {
     next_request: u64,
     next_proposal: u64,
     nav: Option<String>,
-    /// What the client was said to have once the last proposal is booked.
-    promised: Option<Value>,
+    /// What the client was said to have once a proposal is booked, and which.
+    promised: Option<(u64, Value)>,
     memo: Option<String>,
     /// Every memo handle seen, and the one found to be the dividend notice.
     memos: BTreeSet<String>,
@@ -383,6 +384,9 @@ impl Sim {
             let notary = self.gateway.notary();
             if let Err(e) = archive::audit(self.gateway.archive(), &notary) {
                 self.violation(format!("archive audit: {e:?}"));
+            }
+            if let Err(e) = trail::entries_agree(self.gateway.archive()) {
+                self.violation(format!("the log contradicts itself: {e}"));
             }
             match self.gateway.books().check() {
                 Ok(Ok(())) => {}
