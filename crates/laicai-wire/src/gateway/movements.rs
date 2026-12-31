@@ -44,6 +44,12 @@ impl Gateway {
                         .entry(p.transfer)
                         .or_insert_with(|| self.vault.hide(cell, memo.clone()));
                     row["memo"] = json!(handle.to_string());
+                    self.named.entry(handle).or_insert_with(|| {
+                        let mark = guard::pseudonym(&self.pseudonyms, cell, "text", memo);
+                        let (day, code) = (date(p.effective), base.code());
+                        let way = if p.credit == cash { "in" } else { "out" };
+                        format!("memo of {day}, {} {code} {way} ({mark})", amount(money))
+                    });
                 }
             }
             out.push(row);
@@ -72,6 +78,14 @@ impl Gateway {
                 if let Some(bank) = document.custodian {
                     row["custodian"] = json!(bank.0);
                 }
+                self.named.entry(handle).or_insert_with(|| {
+                    let mark = guard::pseudonym(&self.pseudonyms, cell, "text", &document.text);
+                    let from = document
+                        .custodian
+                        .map(|bank| format!(" from custodian {}", bank.0));
+                    let day = date(document.date);
+                    format!("document of {day}{} ({mark})", from.unwrap_or_default())
+                });
                 row
             })
             .collect()

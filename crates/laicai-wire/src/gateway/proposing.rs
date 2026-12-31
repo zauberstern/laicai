@@ -1,7 +1,7 @@
 //! `propose_event`: from what an agent says to a reservation that waits.
 
 use laicai_core::{Currency, InstrumentId, Money, Units};
-use laicai_flow::{Action, Handle, Tool};
+use laicai_flow::{Action, Handle, Influence, Tool};
 use laicai_gate as gate;
 use laicai_gate::{Event, Proposal, Route, Second};
 use serde_json::{Value, json};
@@ -41,8 +41,10 @@ impl Gateway {
             });
         // What another vendor's server said is a stranger's text, and
         // nobody can tell which of the agent's thoughts it is behind.
-        let mut steered = self.told_outside.contains(&self.session.grant.agent);
-        steered |= self.sources(args)?;
+        let heard = self.told_outside.get(&self.session.grant.agent);
+        let mut shaped_by = heard.cloned().unwrap_or_default();
+        let sources = self.sources(args)?;
+        shaped_by.extend(sources.into_iter().map(|text| self.written(text)));
         let mut doubts = Vec::new();
         let mut movement = None;
         if let Some(evidence) = args.get("evidence") {
@@ -52,9 +54,10 @@ impl Gateway {
             }
             doubts = grounding.doubts;
             movement = grounding.movement;
-            steered = true;
+            shaped_by.insert(self.written(grounding.document));
         }
         let paid = self.where_paid(args)?;
+        let names: Vec<String> = shaped_by.iter().map(ToString::to_string).collect();
         let proposal = Proposal {
             id,
             cell: self.session.grant.cell,
@@ -62,7 +65,7 @@ impl Gateway {
             by: self.session.agent.clone(),
             reading,
             second_reading,
-            steered_by_untrusted: steered,
+            shaped_by,
             doubts,
         };
         let securities = self.securities(&proposal.reading);
@@ -94,8 +97,11 @@ impl Gateway {
                 let mut brief = json!({
                     "reservation": id, "proposed_by": self.session.grant.agent, "route": route,
                     "legs": legs, "reading": args["reading"],
-                    "shaped_by_untrusted_text": steered,
+                    "shaped_by_untrusted_text": !names.is_empty(),
                 });
+                if !names.is_empty() {
+                    brief["shaped_by"] = json!(names);
+                }
                 self.for_the_reviewers(id, &mut brief, &mut findings, movement, paid);
                 brief["findings"] = json!(findings);
                 self.log_proposal(id, &reserved, &brief);
@@ -111,14 +117,21 @@ impl Gateway {
         }
     }
 
-    /// Whether `args` names sources, each of which has to be a handle of
-    /// this client's.
-    pub(super) fn sources(&self, args: &Value) -> Result<bool, Refusal> {
+    /// The text behind `handle`, as its reviewer knows it.
+    fn written(&self, handle: Handle) -> Influence {
+        let name = self.named.get(&handle).cloned();
+        name.map_or(Influence::Unnamed, Influence::Text)
+    }
+
+    /// The sources `args` names, each of which has to be a handle of this
+    /// client's.
+    pub(super) fn sources(&self, args: &Value) -> Result<Vec<Handle>, Refusal> {
         let sources = match args.get("sources") {
             None | Some(Value::Null) => &[][..],
             Some(Value::Array(list)) => list,
             Some(_) => return Err(Refusal("`sources` must be a list of handles".into())),
         };
+        let mut handles = Vec::with_capacity(sources.len());
         for s in sources {
             let handle = s
                 .as_str()
@@ -127,8 +140,9 @@ impl Gateway {
             if !self.vault.owns(handle, self.session.grant.cell) {
                 return Err(Refusal(format!("unknown source {handle}")));
             }
+            handles.push(handle);
         }
-        Ok(!sources.is_empty())
+        Ok(handles)
     }
 
     /// Opens the accounts for a security the client has not held before.

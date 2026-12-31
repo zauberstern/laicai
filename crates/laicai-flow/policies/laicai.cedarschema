@@ -13,7 +13,10 @@ namespace Laicai {
   type Reading = {};
 
   type Posting = {
+    // Whether any untrusted text had a part in the proposal: a memo, a
+    // document, or what one of these servers of other vendors answered.
     steered_by_untrusted: Bool,
+    servers: Set<String>,
     reviewed: Bool,
     agent_proposer?: Agent,
     human_proposer?: Human,

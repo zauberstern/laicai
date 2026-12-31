@@ -346,8 +346,8 @@ mod tests {
         }
         assert_eq!(proof.beyond_shipped, None);
         let more = format!(
-            r#"{DEFAULT} permit (principal is Laicai::Human, action, resource)
-               when {{ principal.cells.containsAny([resource]) }};"#
+            r"{DEFAULT} permit (principal is Laicai::Human, action, resource)
+               when {{ principal.cells.containsAny([resource]) }};"
         );
         assert_eq!(prove(&more).unwrap().beyond_shipped, None);
     }

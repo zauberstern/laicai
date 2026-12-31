@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use laicai_book::store::StoreError;
 use laicai_book::{Book, Command, PagedBook, Position};
 use laicai_core::{CellId, Digest, InstrumentId, TransferId, canon};
-use laicai_flow::{Actor, Grant, Handle, Policy, Tool, Vault};
+use laicai_flow::{Actor, Grant, Handle, Influence, Policy, Tool, Vault};
 use laicai_gate as gate;
 use laicai_lens::Exposures;
 use laicai_seal::archive::Written;
@@ -142,6 +142,8 @@ pub struct Gateway {
     memos: BTreeMap<TransferId, Handle>,
     /// Handles of notices, by client and place in the client's file.
     filed: BTreeMap<(CellId, usize), Handle>,
+    /// What a reviewer knows the text behind each handle by.
+    named: BTreeMap<Handle, String>,
     scrubber: Scrubber,
     /// Whether the log has entries that no signed head covers.
     unsigned: bool,
@@ -177,10 +179,10 @@ pub struct Gateway {
     logged_files: BTreeSet<Digest>,
     /// Why the filings in the log do not fit the office file.
     unfit: Option<String>,
-    /// Every agent another vendor's server has ever told something, by
-    /// name: neither a new token, another client nor a restart makes it
+    /// Every agent another vendor's server has ever told something, and
+    /// which servers did: neither a new token, another client nor a restart makes it
     /// forget.
-    told_outside: BTreeSet<String>,
+    told_outside: BTreeMap<String, BTreeSet<Influence>>,
     /// What went to other vendors' servers in the last day.
     sent: outside::Sent,
     now: u64,
@@ -248,6 +250,7 @@ impl Gateway {
             vault: Vault::default(),
             memos: BTreeMap::new(),
             filed: BTreeMap::new(),
+            named: BTreeMap::new(),
             scrubber,
             unsigned: false,
             owed: BTreeMap::new(),
@@ -265,7 +268,7 @@ impl Gateway {
             proposed_from: BTreeMap::new(),
             logged_files: BTreeSet::new(),
             unfit: None,
-            told_outside: BTreeSet::new(),
+            told_outside: BTreeMap::new(),
             sent: outside::Sent::default(),
             now: 0,
             pin,

@@ -424,7 +424,7 @@ fn what_is_marked_sensitive_goes_neither_out_nor_in() {
 }
 
 /// Has `token`'s agent propose a fee, and says whether its reviewer would
-/// be told that untrusted text shaped it.
+/// be told that untrusted text shaped it, and that `prices` wrote it.
 fn proposes(office: &mut Office, token: &str, cell: laicai_core::CellId, id: u64) -> bool {
     let fee =
         json!({ "kind": "fee", "currency": "EUR", "amount": "10.00", "effective": "2026-06-02" });
@@ -438,10 +438,11 @@ fn proposes(office: &mut Office, token: &str, cell: laicai_core::CellId, id: u64
     let reviewer = office.reviewer("ben", cell);
     let waiting = office.review(&reviewer, Review::Waiting)["waiting"].clone();
     let mine = waiting.as_array().unwrap().iter();
-    mine.clone()
-        .find(|w| w["reservation"] == id)
-        .and_then(|w| w["shaped_by_untrusted_text"].as_bool())
-        .unwrap()
+    let brief = mine.clone().find(|w| w["reservation"] == id).unwrap();
+    let shaped = brief["shaped_by_untrusted_text"].as_bool().unwrap();
+    let by = shaped.then(|| json!(["server prices"]));
+    assert_eq!(brief.get("shaped_by"), by.as_ref());
+    shaped
 }
 
 #[test]

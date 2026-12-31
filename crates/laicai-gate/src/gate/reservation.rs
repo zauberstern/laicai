@@ -121,7 +121,7 @@ pub fn approve(
 ) -> Result<Command, Denied> {
     let why = Circumstances {
         proposer: Some(reserved.proposal.by.clone()),
-        steered_by_untrusted: reserved.proposal.steered_by_untrusted,
+        shaped_by: reserved.proposal.shaped_by.clone(),
         reviewed,
     };
     let verdict = policy.decide(approver, Action::PostBooking, reserved.proposal.cell, &why);

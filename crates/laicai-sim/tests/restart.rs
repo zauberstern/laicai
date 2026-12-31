@@ -95,6 +95,54 @@ fn what_waited_for_a_person_waits_for_them_after_a_restart() {
 }
 
 #[test]
+fn whose_words_shaped_a_proposal_is_said_so_that_a_restart_does_not_change_it() {
+    let propose = |run: &mut Run, id, source: &Value| {
+        let mut fee = fee(id, "10.00");
+        fee["sources"] = json!([source]);
+        run.gateway.call(Tool::ProposeBooking, &fee).unwrap();
+        let waiting = run.gateway.waiting(ADLER);
+        let brief = waiting.into_iter().find(|w| w["reservation"] == id);
+        brief.unwrap()["shaped_by"].clone()
+    };
+    let memos = |run: &mut Run, limit: u64| -> Vec<Value> {
+        let seen = run
+            .gateway
+            .call(Tool::Transactions, &json!({ "limit": limit }));
+        let rows = seen.unwrap()["data"]["transactions"].take();
+        let memos = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["memo"].clone());
+        memos.filter(|memo| !memo.is_null()).collect()
+    };
+    let mut first = Run::start(Vec::new(), Vec::new());
+    // What is listed first gets the first handle.
+    memos(&mut first, 1);
+    let before = memos(&mut first, 200);
+    let last = before.last().unwrap();
+    let said = propose(&mut first, 1, last);
+    let name = said[0].as_str().unwrap();
+    assert!(name.starts_with("memo of 20"), "{name}");
+    assert_ne!(said, propose(&mut first, 2, &before[0]));
+
+    // The next run gives the same memo another handle, and the reviewer
+    // still hears the same name.
+    let (archive, journal) = first.stop();
+    let mut second = Run::start(archive, journal);
+    let after = memos(&mut second, 200);
+    assert_ne!(last, after.last().unwrap());
+    assert_eq!(said, propose(&mut second, 3, after.last().unwrap()));
+
+    // What they decide says what it was they vouched for.
+    second.gateway.decide(1, &ben(), true, true).unwrap();
+    let (archive, _) = second.stop();
+    let log = String::from_utf8_lossy(&archive).into_owned();
+    let decision = log.find(r#""event":"decision""#).unwrap();
+    assert!(log[decision..].contains(name));
+}
+
+#[test]
 fn what_the_log_cannot_explain_can_only_be_let_go() {
     let mut first = Run::start(Vec::new(), Vec::new());
     first

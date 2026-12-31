@@ -7,14 +7,14 @@
 //! above all, so a proposal can carry a second reading, and any disagreement
 //! goes to a person.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_book::{Account, Book, Ledger, Transfer, code};
 use laicai_core::money::div_round;
 use laicai_core::{
     AccountId, CellId, Currency, CustodianId, InstrumentId, Money, Ppb, Rounding, TransferId, Units,
 };
-use laicai_flow::Actor;
+use laicai_flow::{Actor, Influence};
 
 use crate::chart;
 use crate::event::Event;
@@ -73,8 +73,9 @@ pub struct Proposal {
     pub reading: Event,
     /// A second reading of the same source, if one was made, and by whom.
     pub second_reading: Option<Second>,
-    /// Whether untrusted text (a memo, a scanned notice) shaped the proposal.
-    pub steered_by_untrusted: bool,
+    /// Whose untrusted text (a memo, a scanned notice, another vendor's
+    /// answer) may have shaped the proposal.
+    pub shaped_by: BTreeSet<Influence>,
     /// Fields whoever read the source document would not vouch for.
     pub doubts: Vec<Doubt>,
 }
@@ -241,7 +242,7 @@ pub fn check(
         Some(second) if second.by == proposal.by => findings.push(Finding::SameReader),
         Some(_) => {}
     }
-    if proposal.steered_by_untrusted {
+    if !proposal.shaped_by.is_empty() {
         findings.push(Finding::UntrustedInfluence);
     }
     findings.extend(proposal.doubts.iter().copied().map(Finding::Doubtful));

@@ -69,7 +69,7 @@ impl Vault {
 
     /// The text behind a handle, for a reader cleared for `reader`. Reading it
     /// does not make it any safer to obey: whoever takes figures from it says
-    /// so in [`Circumstances::steered_by_untrusted`](crate::Circumstances).
+    /// so in [`Circumstances::shaped_by`](crate::Circumstances).
     pub fn reveal(&self, handle: Handle, reader: CellId) -> Result<&str, VaultError> {
         let text = self.texts.get(&handle).ok_or(VaultError::Unknown)?;
         if handle.cell != reader {

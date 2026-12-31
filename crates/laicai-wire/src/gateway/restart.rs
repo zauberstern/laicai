@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use laicai_book::{Account, Book, Command, Ledger, PagedBook, Transfer, code};
 use laicai_core::{AccountId, CellId, CustodianId, Digest, Domain, TransferId};
-use laicai_flow::Actor;
+use laicai_flow::{Actor, Influence};
 use laicai_gate as gate;
 use laicai_gate::{Proposal, Reserved, Route, chart};
 use laicai_seal::archive::{self, Frame};
@@ -72,7 +72,7 @@ impl Gateway {
                 && ours(&event, b"asked").is_some()
                 && let Some(agent) = event["agent"].as_str()
             {
-                self.told_outside.insert(agent.to_owned());
+                self.heard(agent, event["tool"].as_str().unwrap_or_default());
             }
             if memchr::memmem::find(payload, br#""event":"sent""#).is_some()
                 && let Ok(event) = serde_json::from_slice::<Value>(payload)
@@ -224,7 +224,7 @@ impl Gateway {
             },
             reading: self.event(&brief["reading"]).ok()?,
             second_reading: None,
-            steered_by_untrusted: brief["shaped_by_untrusted_text"].as_bool()?,
+            shaped_by: shaped_by(brief)?,
             doubts: Vec::new(),
         };
         let route = match brief["route"].as_str()? {
@@ -234,6 +234,20 @@ impl Gateway {
         let recorded = event["legs"].as_str().and_then(Digest::from_hex)?;
         Reserved::reopen(proposal, route, legs, recorded)
     }
+}
+
+/// Whose words the log says a proposal was shaped by. `None` if it does not
+/// say whether there were any.
+fn shaped_by(brief: &Value) -> Option<BTreeSet<Influence>> {
+    let shaped = brief["shaped_by_untrusted_text"].as_bool()?;
+    let names = brief["shaped_by"].as_array().into_iter().flatten();
+    let mut by: BTreeSet<Influence> = names
+        .map(|name| name.as_str().map_or(Influence::Unnamed, Influence::read))
+        .collect();
+    if shaped && by.is_empty() {
+        by.insert(Influence::Unnamed);
+    }
+    Some(by)
 }
 
 /// What a book lacked of its office when it was read back.
@@ -565,5 +579,23 @@ fn plain(transfer: &Transfer) -> Transfer {
         id: TransferId(0),
         timestamp: 0,
         ..transfer.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_log_that_names_nobody_still_says_that_somebody_was_there() {
+        let by = |brief: Value| shaped_by(&brief).map(Vec::from_iter);
+        let prices = Influence::Server("prices".into());
+        let names = json!({ "shaped_by_untrusted_text": true, "shaped_by": ["server prices"] });
+        assert_eq!(by(names), Some(vec![prices]));
+        // From before there were names.
+        let flag = |shaped: bool| json!({ "shaped_by_untrusted_text": shaped });
+        assert_eq!(by(flag(true)), Some(vec![Influence::Unnamed]));
+        assert_eq!(by(flag(false)), Some(vec![]));
+        assert_eq!(by(json!({})), None);
     }
 }

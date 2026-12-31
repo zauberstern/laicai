@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use laicai_book::{Account, Book, Command, Ledger, Transfer, code};
 use laicai_core::{CellId, Currency, CustodianId, InstrumentId, Money, Ppb, TransferId, Units};
-use laicai_flow::{Actor, Policy};
+use laicai_flow::{Actor, Influence, Policy};
 use laicai_gate::{
     Config, Event, Finding, Proposal, Refused, Route, Second, Security, approve, chart, check,
     split,
@@ -114,7 +114,7 @@ fn proposal(id: u64, reading: Event) -> Proposal {
         by: agent(),
         second_reading: Some(second(reading.clone())),
         reading,
-        steered_by_untrusted: false,
+        shaped_by: [].into(),
         doubts: Vec::new(),
     }
 }
@@ -330,7 +330,7 @@ fn doubt_sends_a_proposal_to_a_person() {
         amount: eur(33_000),
         effective: PAY_DATE,
     }));
-    p.steered_by_untrusted = true;
+    p.shaped_by = [Influence::Unnamed].into();
     let checked = check(&book(), &securities(), &Config::default(), p).unwrap();
     assert_eq!(checked.route(), Route::Review);
     assert_eq!(
@@ -370,7 +370,7 @@ fn a_reader_who_agrees_with_themselves_is_one_reader() {
 #[test]
 fn untrusted_bookings_need_the_reviewer_to_say_so() {
     let mut p = proposal(1, dividend(33_000, 8_704));
-    p.steered_by_untrusted = true;
+    p.shaped_by = [Influence::Unnamed].into();
     let (_, reserved) = check(&book(), &securities(), &Config::default(), p)
         .unwrap()
         .reserve(100);

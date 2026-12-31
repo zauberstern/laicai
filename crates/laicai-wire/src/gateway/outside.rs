@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use laicai_core::{CellId, Domain};
-use laicai_flow::Grant;
+use laicai_flow::{Grant, Influence};
 use laicai_seal::Receipt;
 use serde_json::{Value, json};
 
@@ -108,6 +108,15 @@ impl Gateway {
         self.record(CellId(u32::MAX), b"changed", &event);
     }
 
+    /// Remembers that `agent` has heard what the server that `tool` belongs
+    /// to had to say.
+    pub(super) fn heard(&mut self, agent: &str, tool: &str) {
+        let server = tool.split_once("__").map(|(server, _)| server.to_owned());
+        let by = server.map_or(Influence::Unnamed, Influence::Server);
+        let heard = self.told_outside.entry(agent.to_owned()).or_default();
+        heard.insert(by);
+    }
+
     /// Logs a server's answer behind the question it answers, `call` being
     /// the place where the question was logged when it was sent.
     pub(crate) fn seal_outside(
@@ -119,7 +128,7 @@ impl Gateway {
         payload: &str,
     ) -> Receipt {
         // What the agent proposes from now on says so.
-        self.told_outside.insert(grant.agent.clone());
+        self.heard(&grant.agent, tool);
         let asked = json!({
             "event": "asked", "agent": grant.agent, "cell": grant.cell.0, "tool": tool,
             "question": question, "call": call, "at": self.now,

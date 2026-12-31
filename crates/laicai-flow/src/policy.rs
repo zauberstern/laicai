@@ -10,11 +10,13 @@ use cedar_policy::{
     Authorizer, Context, Decision, Entities, EntityUid, PolicySet, Request, RestrictedExpression,
     Schema, ValidationMode, Validator,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
 use laicai_core::CellId;
 use serde_json::json;
+
+use crate::Influence;
 
 pub mod prove;
 
@@ -112,8 +114,8 @@ impl Action {
 pub struct Circumstances {
     /// For posting: who proposed the booking.
     pub proposer: Option<Actor>,
-    /// Whether untrusted text had a part in any input to the action.
-    pub steered_by_untrusted: bool,
+    /// Whose untrusted text had a part in any input to the action.
+    pub shaped_by: BTreeSet<Influence>,
     /// Whether a human has looked at the untrusted inputs.
     pub reviewed: bool,
 }
@@ -314,7 +316,14 @@ fn build(
     if action == Action::PostBooking {
         context.push((
             "steered_by_untrusted".to_owned(),
-            RestrictedExpression::new_bool(why.steered_by_untrusted),
+            RestrictedExpression::new_bool(!why.shaped_by.is_empty()),
+        ));
+        let servers = why.shaped_by.iter().filter_map(Influence::server);
+        context.push((
+            "servers".to_owned(),
+            RestrictedExpression::new_set(
+                servers.map(|name| RestrictedExpression::new_string(name.to_owned())),
+            ),
         ));
         context.push((
             "reviewed".to_owned(),

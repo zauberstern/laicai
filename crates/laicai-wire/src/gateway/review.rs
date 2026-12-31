@@ -168,6 +168,7 @@ impl Gateway {
         let waiting = self.reserved.get(&cell).and_then(|open| open.get(&id));
         let found = waiting.map(|w| self.found(cell, w, &mut self.past(cell, shape::READ)));
         let found = found.unwrap_or_default();
+        let shaped_by = waiting.and_then(|w| w.brief.get("shaped_by").cloned());
         let unread = waiting.map(|w| w.unread.clone()).unwrap_or_default();
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
         let seen = waiting.is_some_and(|w| w.shown.get(by) == Some(&found.completes));
@@ -211,6 +212,9 @@ impl Gateway {
         if !seen && let Some(completes) = event.as_object_mut().and_then(|e| e.remove("completes"))
         {
             event["completes_not_shown"] = completes;
+        }
+        if let Some(shaped_by) = shaped_by {
+            event["shaped_by"] = shaped_by;
         }
         if !unread.is_empty() {
             event["approved_unread_by"] = json!(unread);
