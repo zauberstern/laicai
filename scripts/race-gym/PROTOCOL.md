@@ -497,7 +497,7 @@ in markets that have a book, five agents of each kind:
 So the 8 days were the exception and not the 12 gate days, and the figure for the documents is that of the last line:
 TWAP costs $15.73 a game and round four $12.63, a fifth less. What is not to be left out: the eight days are
 the *latest* eight, 21 to 28 December. Until the 20th the agents are ahead on every single day,
-from the 21st on they are level. In that week a fifth more is traded than
+from the 21st on they are level. In that week almost half as much again is traded a day as in the eleven days
 before and the schedule costs less. Whether that is Christmas or a market that has changed nobody can say from
 here, so nothing is said about how these agents would do today. (`docs/bench/ways-more-days.jsonl`,
 `ways-judged-days.jsonl`; `judged.py settled` prints this table.)
