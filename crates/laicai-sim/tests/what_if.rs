@@ -199,3 +199,64 @@ fn a_capital_call_is_tried_at_the_bank_that_pays_it() {
     let banks = [1, 2, 3].map(|at| status(&mut g, at));
     assert!(banks.contains(&json!("would_pass")), "{banks:?}");
 }
+
+/// No amount an agent can write stops the server, whatever it is asked to do
+/// with it. In a release build a panic ends the process, for every client.
+#[test]
+fn no_amount_is_too_large_to_be_asked_about() {
+    let cents = |minor: i128| format!("{}.{:02}", minor / 100, minor % 100);
+    let mut amounts: Vec<String> = vec!["0.01".into(), "-0.01".into(), "0".into()];
+    for less in [
+        0,
+        1,
+        1_000_000,
+        40_000_000,
+        50_000_000,
+        1_000_000_000,
+        i128::MAX / 2,
+    ] {
+        amounts.push(cents(i128::MAX - less));
+    }
+    amounts.push(cents(i128::MAX / 1_000_000));
+    amounts.push("9".repeat(60));
+    let units = ["0.000001", "1", "20", "999999999999999.999999"];
+    let mut g = gateway();
+    let mut passed = 0;
+    for kind in [
+        "dividend",
+        "return_of_capital",
+        "split",
+        "fee",
+        "capital_call",
+        "distribution",
+        "purchase",
+        "sale",
+    ] {
+        for isin in ["DE000RHW0017", "US00ATLAS005"] {
+            for amount in &amounts {
+                for units in units {
+                    let reading = json!({
+                        "kind": kind, "isin": isin, "currency": "EUR", "fund": 40,
+                        "gross": amount, "withheld": "0.01", "amount": amount, "price": amount,
+                        "units": units, "costs": "0.00", "from": 1, "to": u64::MAX,
+                        "effective": "2026-06-02",
+                    });
+                    let one = json!({ "reading": reading });
+                    let twice = json!({ "events": [one, one] });
+                    // A refusal is an answer too.
+                    if let Ok(said) = g.call(Tool::WhatIf, &json!({ "events": [one] })) {
+                        passed += usize::from(said["data"]["then"].is_object());
+                    }
+                    let _ = g.call(Tool::WhatIf, &twice);
+                    let trade = json!({ "isin": isin, "units": units, "amount": amount });
+                    let _ = g.call(Tool::CheckTrade, &trade);
+                    let _ = gateway().call(
+                        Tool::ProposeBooking,
+                        &json!({ "id": 1, "reading": reading }),
+                    );
+                }
+            }
+        }
+    }
+    assert!(passed > 20, "{passed} were tried");
+}

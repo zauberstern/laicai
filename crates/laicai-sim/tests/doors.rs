@@ -141,7 +141,7 @@ fn covers(prefix: &str, file: &str) -> bool {
 /// What `file` does that it may not. Comments and the tests at the end of a
 /// file are not looked at.
 fn broken(file: &str, text: &str) -> Vec<String> {
-    let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+    let code = text.split("#[cfg(test)]\nmod ").next().unwrap_or_default();
     let mut found = Vec::new();
     for door in DOORS {
         let holds = door.within.iter().any(|start| file.starts_with(start));
@@ -215,6 +215,8 @@ fn every_door_is_used_and_none_can_be_gone_round() {
             let planted = format!("fn tool() {{\n    {does}x);\n}}\n");
             let file = "laicai-wire/src/gateway/overview.rs";
             assert_eq!(broken(file, &planted).len(), 1, "{does} was let through");
+            let after = format!("#[cfg(test)]\nfn one() {{}}\n{planted}");
+            assert_eq!(broken(file, &after).len(), 1, "{does} was let through");
             let said = format!("// {does}\n#[cfg(test)]\nmod tests {{ {does} }}\n");
             assert_eq!(broken(file, &said), Vec::<String>::new());
         }

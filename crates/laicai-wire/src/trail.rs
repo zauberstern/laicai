@@ -21,10 +21,15 @@ use laicai_seal::together::{self, Together};
 use laicai_seal::{ReceiptError, SignedHead};
 use serde_json::{Value, json};
 
-use crate::gateway::{event_key, question_key};
+use crate::gateway::{books_key, event_key, outside_key, question_key};
 
 /// Names the format, and its version.
 const FORMAT: &str = "laicai-history-v1";
+
+/// Why no story ends with an answer of version 0.3.0 or older: what came
+/// after the update is filed elsewhere, and its proof would not show it.
+const NO_SALT: &str = "its last answer is of a laicai that could not show whether a later one \
+                       followed; ask the question once more, and that answer can";
 
 /// The most answers one story holds. A longer one is told in parts.
 pub const MAX_ANSWERS: usize = 100_000;
@@ -86,7 +91,21 @@ struct Asked {
     agent: String,
     at: u64,
     begins: Begins,
+    /// What the answer is filed under.
     key: Digest,
+    /// The secret that is part of that. Versions up to 0.3.0 had none.
+    salt: Option<String>,
+}
+
+impl Asked {
+    fn same_question(&self, other: &Asked) -> bool {
+        (self.cell, self.tool, &self.question) == (other.cell, other.tool, &other.question)
+    }
+
+    /// What the same question was filed under before there were salts.
+    fn unsalted(&self) -> Digest {
+        question_key(self.cell, self.tool, &self.question, None)
+    }
 }
 
 /// The event that entry `at` is, if the gateway wrote it, and whose it is.
@@ -115,6 +134,7 @@ fn asked(cell: CellId, event: &Value) -> Option<Asked> {
         question,
         agent: event["agent"].as_str()?.to_owned(),
         at: event["at"].as_u64()?,
+        salt: event["under"].as_str().map(str::to_owned),
     })
 }
 
@@ -150,7 +170,7 @@ pub fn story(
     let mut sought = None;
     for (at, key, payload) in entries(archive) {
         if at == entry {
-            sought = before.filter(|b| b.key == key).map(|b| b.key);
+            sought = before.filter(|b| b.key == key);
             break;
         }
         before = question(at, &key, payload);
@@ -160,20 +180,23 @@ pub fn story(
     })?;
 
     let mut found = Vec::new();
+    let mut last = None;
     let mut before: Option<(Asked, &[u8])> = None;
     for (at, key, payload) in entries(archive) {
-        if key == sought
-            && let Some((question, words)) = before.take()
+        if let Some((question, words)) = before.take()
             && question.key == key
+            && question.same_question(&sought)
             && (question.at >= since || !found.is_empty())
         {
             let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).map_err(|e| e.to_string());
             found.push((at, text(words)?, text(payload)?));
+            last = Some(question);
         }
         before = question(at, &key, payload).map(|asked| (asked, payload));
     }
-    if found.is_empty() {
-        return Err("that question has not been answered since then".into());
+    let last = last.ok_or("that question has not been answered since then")?;
+    if last.salt.is_none() {
+        return Err(NO_SALT.into());
     }
     if found.len() > MAX_ANSWERS {
         return Err(format!(
@@ -182,7 +205,7 @@ pub fn story(
         ));
     }
     let places: Vec<u64> = found.iter().flat_map(|(at, ..)| [at - 1, *at]).collect();
-    let proof = together::prove(archive, notary, &sought, &places).map_err(|e| e.to_string())?;
+    let proof = together::prove(archive, notary, &last.key, &places).map_err(|e| e.to_string())?;
     Ok(Story {
         entries: found,
         proof: proof.ok_or("the log does not end with the latest answer it has")?,
@@ -200,7 +223,8 @@ impl Story {
     pub fn check(&self, notary: &VerifyingKey) -> Result<Checked, String> {
         let mut leaves = Vec::with_capacity(self.entries.len() * 2);
         let mut told: Vec<Told> = Vec::with_capacity(self.entries.len());
-        let mut first: Option<Asked> = None;
+        let mut last: Option<Asked> = None;
+        let mut begins = Begins::Unsaid;
         for (entry, before, answer) in &self.entries {
             let at = entry.checked_sub(1).ok_or("there is no entry before 0")?;
             let no_question = || format!("entry {at} is not a question");
@@ -208,8 +232,11 @@ impl Story {
             let cell = event["cell"].as_u64().and_then(|c| u32::try_from(c).ok());
             let asked = cell.and_then(|cell| asked(CellId(cell), &event));
             let asked = asked.ok_or_else(no_question)?;
-            if let (Some(first), Some(last)) = (&first, told.last()) {
-                if first.key != asked.key {
+            if told.is_empty() {
+                begins = asked.begins;
+            }
+            if let (Some(before), Some(last)) = (&last, told.last()) {
+                if !before.same_question(&asked) {
                     return Err(format!("entry {entry} answers another question"));
                 }
                 if asked.begins != Begins::After(last.entry) {
@@ -231,18 +258,21 @@ impl Story {
                 answer: serde_json::from_str(answer)
                     .map_err(|e| format!("entry {entry} is not JSON: {e}"))?,
             });
-            first.get_or_insert(asked);
+            last = Some(asked);
         }
-        let first = first.ok_or("there is no answer in it")?;
+        let last = last.ok_or("there is no answer in it")?;
+        if last.salt.is_none() {
+            return Err(NO_SALT.into());
+        }
         self.proof
-            .verify(&first.key, &leaves, notary)
+            .verify(&last.key, &leaves, notary)
             .map_err(|e| describe(&e))?;
         Ok(Checked {
-            cell: first.cell,
-            tool: first.tool,
-            question: first.question,
+            cell: last.cell,
+            tool: last.tool,
+            question: last.question,
             told,
-            begins: first.begins,
+            begins,
             head: self.proof.head,
         })
     }
@@ -313,46 +343,85 @@ pub struct Agreed {
 }
 
 /// Goes through an audited archive and checks what its entries say about
-/// each other: which answer came before, and what they are part of.
+/// each other: which answer came before, and what they are part of. From the
+/// first entry on that names an earlier answer, all have to, and to say
+/// nothing is as wrong as to say what is not so.
 ///
 /// # Errors
 ///
-/// The first entry that says something that is not so. The server that signed
-/// it was wrong or lied.
+/// The first entry that is not as it should be. The server that signed it was
+/// wrong or lied.
 pub fn entries_agree(archive: &[u8]) -> Result<Agreed, String> {
     let mut agreed = Agreed::default();
     let mut latest: BTreeMap<Digest, u64> = BTreeMap::new();
-    let mut before: Option<Asked> = None;
+    let mut salts: BTreeMap<CellId, String> = BTreeMap::new();
     let mut flows = Flows::default();
+    // Whether the log is of a version that says these things by now.
+    let mut says = false;
+    // What the next entry is filed under, if this one is a question.
+    let mut owed: Option<Digest> = None;
+    let mut end = 0;
     for (at, key, payload) in entries(archive) {
-        if let Some(question) = before.take()
-            && question.key == key
-        {
-            let last = latest.get(&key).copied();
-            let says = match question.begins {
-                Begins::Unsaid => None,
-                Begins::First => Some(None),
-                Begins::After(entry) => Some(Some(entry)),
-            };
-            if let Some(says) = says {
-                if says != last {
+        end = at + 1;
+        if let Some(owed) = owed.take() {
+            if key == owed {
+                latest.insert(key, at);
+                continue;
+            }
+            if says {
+                return Err(format!("entry {at} is not the answer to entry {}", at - 1));
+            }
+        }
+        latest.insert(key, at);
+        let Some((cell, event)) = event(at, &key, payload) else {
+            if says && key != books_key() {
+                return Err(format!("entry {at} does not say what it is"));
+            }
+            continue;
+        };
+        if let Some(question) = asked(cell, &event) {
+            says |= question.begins != Begins::Unsaid;
+            if says {
+                let last = latest.get(&question.key);
+                let last = last.or_else(|| latest.get(&question.unsalted()));
+                if question.begins != last.map_or(Begins::First, |at| Begins::After(*at)) {
                     return Err(format!(
-                        "entry {} says that the answer before was {}, and it was {}",
-                        at - 1,
-                        entry_or_none(says),
-                        entry_or_none(last)
+                        "entry {at} says that the answer before was {}, and it was {}",
+                        match question.begins {
+                            Begins::Unsaid => "it does not say which".into(),
+                            Begins::First => entry_or_none(None),
+                            Begins::After(entry) => entry_or_none(Some(entry)),
+                        },
+                        entry_or_none(last.copied())
+                    ));
+                }
+                let salt = question.salt.unwrap_or_default();
+                if *salts.entry(cell).or_insert_with(|| salt.clone()) != salt {
+                    return Err(format!(
+                        "entry {at} files a question of client {} under a second secret, \
+                         where earlier answers to it do not show",
+                        cell.0
                     ));
                 }
                 agreed.answers += 1;
             }
+            owed = Some(question.key);
+        } else if event["event"] == "asked" {
+            owed = outside(cell, &event);
         }
-        latest.insert(key, at);
-        if let Some((cell, event)) = event(at, &key, payload) {
-            agreed.flows += u64::from(flows.agree(at, cell, &event)?);
-            before = asked(cell, &event);
-        }
+        agreed.flows += u64::from(flows.agree(at, cell, &event, says)?);
     }
+    if says && owed.is_some() {
+        return Err("the last entry is a question without its answer".into());
+    }
+    flows.ended(end, says)?;
     Ok(agreed)
+}
+
+/// What the answer to a question for another vendor's server is filed under.
+fn outside(cell: CellId, event: &Value) -> Option<Digest> {
+    let (tool, question) = (event["tool"].as_str()?, event["question"].as_str()?);
+    Some(outside_key(cell, tool, question, event["under"].as_str()))
 }
 
 fn entry_or_none(entry: Option<u64>) -> String {
@@ -362,40 +431,84 @@ fn entry_or_none(entry: Option<u64>) -> String {
 /// What began with what, as far as a log has been read.
 #[derive(Default)]
 struct Flows {
-    /// The entry that the last call began with. Calls do not overlap.
+    /// The entry that the last call began with, unless nothing more can
+    /// belong to it. Calls do not overlap.
     call: Option<u64>,
+    /// Whether that has had an answer. More can only follow in a plan.
+    answered: bool,
+    /// Whether more did follow, so that the plan itself has yet to come.
+    in_a_plan: bool,
     /// What each client's proposals began with, by their numbers.
     proposed: BTreeMap<(CellId, u64), u64>,
+    /// The same for calls to other vendors' servers, by the number of the
+    /// entry that held or sent them.
+    outside: BTreeMap<u64, u64>,
 }
 
 impl Flows {
     /// Checks the entry that `event` says it is part of, and says if it
-    /// names one.
-    fn agree(&mut self, at: u64, cell: CellId, event: &Value) -> Result<bool, String> {
+    /// names one. It `must` where it is part of one.
+    fn agree(&mut self, at: u64, cell: CellId, event: &Value, must: bool) -> Result<bool, String> {
         let flow = event["flow"].as_u64();
         let kind = event["event"].as_str().unwrap_or_default();
-        let reservation = event["reservation"].as_u64();
-        let began = match kind {
-            "asked" | "refused" | "proposed" => {
-                if flow.is_none() {
-                    self.call = Some(at);
-                }
-                if kind == "proposed"
-                    && let Some(id) = reservation
-                {
-                    self.proposed.insert((cell, id), flow.unwrap_or(at));
-                }
-                self.call
+        let earlier = |name: &str| self.outside.get(&event[name].as_u64()?).copied();
+        let began = if event["call"].is_u64() {
+            earlier("call")
+        } else if event["released"].is_u64() {
+            earlier("released")
+        } else if matches!(kind, "asked" | "refused" | "proposed") {
+            if self.answered && flow.is_none() {
+                self.ended(at, must)?;
             }
-            _ => reservation.and_then(|id| self.proposed.get(&(cell, id)).copied()),
+            self.call
+        } else {
+            let id = event["reservation"].as_u64();
+            id.and_then(|id| self.proposed.get(&(cell, id)).copied())
         };
-        if flow.is_some() && flow != began {
+        if flow != began && (must || flow.is_some()) {
             return Err(format!(
                 "entry {at} says that it is part of what began with {}, and that was {}",
                 entry_or_none(flow),
                 entry_or_none(began)
             ));
         }
+        let start = flow.unwrap_or(at);
+        match kind {
+            "held" | "sent" => drop(self.outside.insert(at, start)),
+            // With the number of a call it is about another vendor's server.
+            _ if event["call"].is_u64() => {}
+            "refused" => self.nothing_more(),
+            // A plan is the last entry of its own call.
+            "asked" if event["tool"] == Tool::RunPlan.name() => self.nothing_more(),
+            "asked" => {
+                self.in_a_plan |= self.answered;
+                (self.call, self.answered) = (Some(start), true);
+            }
+            "proposed" => {
+                self.in_a_plan |= self.answered;
+                (self.call, self.answered) = (Some(start), false);
+                if let Some(id) = event["reservation"].as_u64() {
+                    self.proposed.insert((cell, id), start);
+                }
+            }
+            _ => {}
+        }
         Ok(flow.is_some())
+    }
+
+    /// Nothing more belongs to the last call, now that entry `at` is there.
+    fn ended(&mut self, at: u64, must: bool) -> Result<(), String> {
+        if must && self.in_a_plan {
+            return Err(format!(
+                "what began with {} says that it is a plan, and there is none before entry {at}",
+                entry_or_none(self.call)
+            ));
+        }
+        self.nothing_more();
+        Ok(())
+    }
+
+    fn nothing_more(&mut self) {
+        (self.call, self.answered, self.in_a_plan) = (None, false, false);
     }
 }

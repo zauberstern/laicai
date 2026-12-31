@@ -13,9 +13,10 @@ use std::sync::Arc;
 use laicai_book::store::disk::Disk;
 use laicai_book::store::{Sizes, StoreError};
 use laicai_book::{Command, Journal, JournalError, Mark, PagedBook, Position, Storage};
-use laicai_seal::archive::{self, AuditError};
+use laicai_seal::archive;
 
 use crate::Gateway;
+use crate::gateway::NotResumed;
 
 /// Where settled history is kept, if not in memory.
 #[derive(Clone)]
@@ -69,7 +70,7 @@ impl core::fmt::Display for Rebuilt {
 #[derive(Debug, PartialEq, Eq)]
 pub enum RestartError {
     /// The archive is not a log this notary can continue.
-    Log(AuditError),
+    Log(NotResumed),
     /// The journal does not open, or is not the one the log vouches for.
     Journal(String),
     /// What funds have filed does not fit the office file.
@@ -140,7 +141,8 @@ pub fn restart<S: Storage>(
     adopt: bool,
 ) -> Result<Resumed<S>, RestartError> {
     let bytes = archive.unwrap_or_default();
-    let archive_len = archive::recover(bytes, &gateway.notary()).map_err(RestartError::Log)?;
+    let archive_len =
+        archive::recover(bytes, &gateway.notary()).map_err(|e| RestartError::Log(e.into()))?;
     let entries = gateway
         .resume_log(&bytes[..archive_len])
         .map_err(RestartError::Log)?;

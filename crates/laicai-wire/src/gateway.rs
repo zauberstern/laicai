@@ -51,8 +51,9 @@ mod what_if;
 mod worth;
 
 use log::Owed;
-pub use log::last_position;
-pub(crate) use log::{event_key, question_key};
+pub use log::{NotResumed, last_position};
+pub(crate) use log::{books_key, event_key, question_key};
+pub(crate) use outside::outside_key;
 use proposing::action;
 pub(crate) use receipt::receipt_json;
 pub use receipt::{receipt_from, verify_result};

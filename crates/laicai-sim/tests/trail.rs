@@ -3,13 +3,13 @@
 
 use ed25519_dalek::VerifyingKey;
 use laicai_book::Command;
-use laicai_core::Digest;
+use laicai_core::{Digest, Domain};
 use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_seal::archive::{Frame, frames, write_entry, write_head};
 use laicai_seal::{Log, Notary, together};
 use laicai_sim::fixture::{self, ADLER, BRANDT};
 use laicai_wire::trail::{Agreed, Begins, Story, entries_agree, story};
-use laicai_wire::{Gateway, Keys};
+use laicai_wire::{Gateway, Keys, NotResumed};
 use serde_json::{Value, json};
 
 const KEYS: Keys = Keys {
@@ -300,4 +300,168 @@ fn a_history_somebody_kept_is_still_confirmed() {
     let checked = Story::from_json(&kept).unwrap().check(&key).unwrap();
     let entries: Vec<_> = checked.told.iter().map(|t| t.entry).collect();
     assert_eq!((entries, checked.begins), (vec![2, 12, 16], Begins::First));
+}
+
+/// Says nothing where something has to be said, or files what it answered
+/// where nobody looks for it: each is found.
+#[test]
+fn a_log_that_is_silent_about_a_link_is_refused_like_one_that_lies() {
+    let (office, _) = told_three_times();
+    let events: Vec<Value> = (entries(&office.archive).iter())
+        .map(|(_, payload)| serde_json::from_slice(payload).unwrap())
+        .collect();
+    let mut links = 0;
+    for (at, event) in (0_u64..).zip(&events) {
+        // The first of all to have links shows that the log has them.
+        for link in ["earlier", "flow"].into_iter().filter(|_| at > 0) {
+            if event.get(link).is_some() {
+                let silent = rewritten(&office.archive, |n, said| {
+                    if n == at {
+                        said.as_object_mut().unwrap().remove(link);
+                    }
+                });
+                assert!(entries_agree(&silent).is_err(), "no `{link}` in entry {at}");
+                links += 1;
+            }
+        }
+    }
+    assert!(links > 8, "{links}");
+
+    // The last call said to be part of the one before it.
+    let custody = events.iter().rposition(|e| e["tool"] == "custody").unwrap() as u64;
+    let lied = rewritten(&office.archive, |at, said| {
+        if at == custody {
+            said["flow"] = json!(custody - 2);
+        }
+    });
+    let why = entries_agree(&lied).unwrap_err();
+    assert!(why.contains("says that it is a plan"), "{why}");
+
+    // An answer under a second secret, as if to a question never asked.
+    let nav = custody - 2;
+    let hidden = refiled(&office.archive, |at, said| {
+        if at == nav {
+            said["under"] = json!("f".repeat(32));
+            said["earlier"] = Value::Null;
+        }
+    });
+    let why = entries_agree(&hidden).unwrap_err();
+    assert!(why.contains("a second secret"), "{why}");
+
+    // An answer under a key of its own, which no question leads to.
+    let (mut log, mut out) = (Log::new(notary()), Vec::new());
+    for (at, (key, payload)) in (0..).zip(entries(&office.archive)) {
+        let key = if at == nav + 1 { Digest([7; 32]) } else { key };
+        log.append(key, &payload);
+        write_entry(&mut out, &key, &payload);
+    }
+    write_head(&mut out, &log.sign(99));
+    let why = entries_agree(&out).unwrap_err();
+    assert!(why.contains("is not the answer"), "{why}");
+}
+
+fn filed(parts: &[&[u8]], salt: &Value) -> Digest {
+    let salt = salt.as_str().map(str::as_bytes);
+    Domain::Receipt.hash_parts(&[parts, salt.as_slice()].concat())
+}
+
+/// [`rewritten`], with every entry filed under what it then says.
+fn refiled(archive: &[u8], change: impl Fn(u64, &mut Value)) -> Vec<u8> {
+    let (mut log, mut out) = (Log::new(notary()), Vec::new());
+    let mut answer = None;
+    for (at, (key, payload)) in (0_u64..).zip(entries(archive)) {
+        let mut said: Value = serde_json::from_slice(&payload).unwrap();
+        change(at, &mut said);
+        let cell = said["cell"]
+            .as_u64()
+            .map(|c| u32::try_from(c).unwrap().to_le_bytes());
+        let key = match (answer.take(), cell, said["event"].as_str()) {
+            (Some(key), ..) => key,
+            (None, Some(cell), Some(kind)) => {
+                if kind == "asked" {
+                    let words = ["tool", "question"].map(|w| said[w].as_str().unwrap().as_bytes());
+                    answer = Some(filed(&[&cell, words[0], words[1]], &said["under"]));
+                }
+                filed(&[&cell, kind.as_bytes(), &at.to_le_bytes()], &said["salt"])
+            }
+            _ => key,
+        };
+        let payload = laicai_core::canon::to_string(&said).unwrap();
+        log.append(key, payload.as_bytes());
+        write_entry(&mut out, &key, payload.as_bytes());
+    }
+    write_head(&mut out, &log.sign(99));
+    out
+}
+
+/// Version 0.3.0 filed questions without a secret and named no earlier answer.
+#[test]
+fn what_was_answered_before_an_update_is_not_missing_from_a_history() {
+    let mut office = Office::open();
+    let mut said = vec![office.ask(1_000, Tool::Nav, &json!({}))];
+    said.push(office.ask(1_001, Tool::Nav, &json!({})));
+    office.ask(1_002, Tool::Custody, &json!({}));
+    office.keep();
+    office.archive = refiled(&office.archive, |_, said| {
+        if let Some(event) = said.as_object_mut() {
+            for new in ["salt", "under", "earlier", "flow"] {
+                event.remove(new);
+            }
+        }
+    });
+    let public = notary().public();
+    // As far as this log can say, somebody may have asked again since.
+    let why = story(&office.archive, &public, 1, 0).unwrap_err();
+    assert!(why.contains("ask the question once more"), "{why}");
+
+    let mut office = office.restarted("copilot");
+    said.push(office.ask(1_003, Tool::Nav, &json!({})));
+    office.ask(1_004, Tool::Nav, &json!({ "top": 1 }));
+    said.push(office.ask(1_005, Tool::Nav, &json!({})));
+    office.keep();
+    entries_agree(&office.archive).unwrap();
+    let old = story(&office.archive, &public, 1, 1_001).unwrap();
+    let new = story(&office.archive, &public, 7, 1_001).unwrap();
+    assert_eq!(old, new);
+    let checked = new.check(&public).unwrap();
+    let told: Vec<_> = checked.told.iter().map(|t| t.answer.clone()).collect();
+    assert_eq!((told, checked.begins), (said[1..].to_vec(), Begins::Unsaid));
+
+    // The old ones alone, proven to be the latest that was filed like them.
+    let mut short = new.to_json();
+    short["answers"].as_array_mut().unwrap().truncate(1);
+    let old = question(&json!("{}"), &Value::Null);
+    let proof = together::prove(&office.archive, &public, &old, &[2, 3]);
+    let proof = proof.unwrap().expect("no later one is filed there");
+    let hashes = proof.inclusions.iter().map(Digest::to_hex);
+    short["inclusions"] = json!(hashes.collect::<Vec<_>>());
+    let steps = proof.fresh.path.iter();
+    short["latest"] = json!(
+        steps
+            .map(|(b, h)| json!([b, h.to_hex()]))
+            .collect::<Vec<_>>()
+    );
+    let why = Story::from_json(&short).unwrap().check(&public);
+    assert!(why.unwrap_err().contains("ask the question once more"));
+}
+
+fn question(args: &Value, salt: &Value) -> Digest {
+    let cell = ADLER.0.to_le_bytes();
+    filed(&[&cell, b"nav", args.as_str().unwrap().as_bytes()], salt)
+}
+
+/// With another secret every question would be a new one, and the last answer
+/// under the old one would look like the last there was.
+#[test]
+fn a_log_is_not_gone_on_with_under_another_secret() {
+    let (office, _) = told_three_times();
+    let (world, _) = fixture::office();
+    let grant = Grant::new("copilot", ADLER, &Tool::ALL, u64::MAX, 1);
+    let keys = Keys {
+        pseudonyms: [3; 32],
+        ..KEYS
+    };
+    let mut other = Gateway::new(world, grant, Policy::shipped(), &keys);
+    let refused = other.resume_log(&office.archive);
+    assert_eq!(refused, Err(NotResumed::OtherSecret(ADLER)));
 }

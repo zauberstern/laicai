@@ -274,7 +274,7 @@ fn the_question_is_on_the_record_before_it_is_sent_and_the_answer_before_it_is_g
     assert_eq!(
         asked,
         &json!({
-            "event": "asked", "agent": "copilot", "cell": ADLER.0, "tool": "prices__quote",
+            "flow": 0, "event": "asked", "agent": "copilot", "cell": ADLER.0, "tool": "prices__quote",
             "question": r#"{"of":"DE000RHW0017"}"#, "call": 0, "at": 0,
             "salt": asked["salt"], "under": asked["under"],
         })
@@ -811,6 +811,38 @@ fn whatever_the_order_no_day_sends_more_than_its_bytes_unread() {
 /// Two hundred offices, each with agents, reviewers and a vendor doing
 /// whatever comes up, and the promises checked against a plain account of
 /// what was let go.
+/// A call that a person let go leads back to where it was held, from whichever
+/// entry one begins, and the check of the log holds that against it.
+#[test]
+fn a_released_call_leads_back_to_where_it_was_held() {
+    let mut office = Office::open();
+    let copilot = office.agent("copilot", ADLER);
+    let ben = office.reviewer("ben", ADLER);
+    let args = json!({ "of": "x" });
+    // Something else comes first, so that nothing is right by being zero.
+    office.call(&copilot, "nav", &json!({})).unwrap();
+    office.call(&copilot, "prices__note", &args).unwrap();
+    office.call(&copilot, "prices__note", &args).unwrap();
+    let waiting = office.review(&ben, Review::Waiting)["calls"].clone();
+    let call = waiting[0]["call"].as_u64().unwrap();
+    let release = Review::Release {
+        call,
+        send: true,
+        reviewed: true,
+    };
+    office.review(&ben, release);
+    office.call(&copilot, "prices__note", &args).unwrap();
+    let log = office.log();
+    let parts = log[usize::try_from(call).unwrap()..].iter();
+    let parts: Vec<_> = parts.filter(|e| e["event"].is_string()).collect();
+    let kinds: Vec<_> = parts.iter().map(|e| e["event"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["held", "refused", "decision", "sent", "asked"]);
+    assert!(parts[0].get("flow").is_none());
+    assert!(parts[1..].iter().all(|e| e["flow"] == call), "{parts:?}");
+    let agreed = laicai_wire::trail::entries_agree(&office.shelf.archive).unwrap();
+    assert_eq!(agreed.flows, 4);
+}
+
 #[test]
 fn whatever_the_order_nothing_reaches_a_vendor_that_was_not_let_go() {
     let mut notes = 0;

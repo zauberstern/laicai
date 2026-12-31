@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::analysis::breach_rows;
 use super::say::{amount, describe};
-use super::worth::holdings_among;
+use super::worth::{holdings_among, too_large};
 use super::{Gateway, Refusal};
 
 /// The most events one question may be about.
@@ -23,14 +23,14 @@ struct Has {
 }
 
 impl Has {
-    fn figures(&self) -> [Money; 3] {
-        let holdings = self.held.values().map(|(_, value)| value.minor()).sum();
+    fn figures(&self) -> Result<[Money; 3], Refusal> {
+        let mut values = self.held.values().map(|(_, value)| value.minor());
         let base = self.cash.currency();
-        [
-            self.cash,
-            Money::from_minor(holdings, base),
-            Money::from_minor(self.cash.minor() + holdings, base),
-        ]
+        let holdings = values.try_fold(0, i128::checked_add);
+        let holdings = holdings.ok_or_else(too_large)?;
+        let nav = self.cash.minor().checked_add(holdings);
+        Ok([self.cash.minor(), holdings, nav.ok_or_else(too_large)?]
+            .map(|minor| Money::from_minor(minor, base)))
     }
 
     fn values(&self) -> BTreeMap<InstrumentId, i128> {
@@ -78,10 +78,10 @@ impl Gateway {
         out["events"] = json!(tried);
 
         let then = self.has(&trial)?;
-        let figures = now.figures();
+        let figures = now.figures()?;
         self.session.facts.extend(figures.map(Fact::from));
         out["now"] = row(figures);
-        out["then"] = row(then.figures());
+        out["then"] = row(then.figures()?);
         out["changes"] = json!(self.changes(&now, &then));
         self.guidelines_then(&mut out, &now, &then);
         Ok(out)

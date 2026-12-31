@@ -1,5 +1,7 @@
 //! The signed log beside the book: what is written in it, who signs for it, and the journal's position in it.
 
+use std::collections::BTreeSet;
+
 use ed25519_dalek::VerifyingKey;
 use laicai_book::store::StoreError;
 use laicai_book::{Mark, Position};
@@ -19,10 +21,42 @@ pub(super) struct Owed {
     pub(super) places: Vec<u64>,
 }
 
+/// Why a log could not be gone on with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotResumed {
+    /// It does not check out.
+    Audit(AuditError),
+    /// It was written with another secret for pseudonyms, by which this
+    /// client's questions are filed.
+    OtherSecret(CellId),
+}
+
+impl From<AuditError> for NotResumed {
+    fn from(e: AuditError) -> NotResumed {
+        NotResumed::Audit(e)
+    }
+}
+
+impl core::error::Error for NotResumed {}
+
+impl core::fmt::Display for NotResumed {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            NotResumed::Audit(e) => e.fmt(f),
+            NotResumed::OtherSecret(cell) => write!(
+                f,
+                "client {}'s questions are filed under another secret: set the \
+                 LAICAI_PSEUDONYM_SEED this log was begun with, or begin a new one",
+                cell.0
+            ),
+        }
+    }
+}
+
 /// The key of the entries that hold the journal's position: one question with
 /// a latest answer, so the freshness map stays small. No client is numbered
 /// zero, so no answer has this key.
-fn books_key() -> Digest {
+pub(crate) fn books_key() -> Digest {
     Domain::Receipt.hash_parts(&[&0u32.to_le_bytes(), b"books"])
 }
 
@@ -87,8 +121,10 @@ impl Gateway {
     ///
     /// # Errors
     ///
-    /// Whatever the audit of the archive found.
-    pub fn resume_log(&mut self, archive: &[u8]) -> Result<u64, AuditError> {
+    /// Whatever the audit of the archive found, or that it was written with
+    /// other pseudonyms: a log files each question under one key, or its last
+    /// answer could not be shown to be the last.
+    pub fn resume_log(&mut self, archive: &[u8]) -> Result<u64, NotResumed> {
         let books = books_key();
         let (mut seen, mut summed) = (0, 0);
         let (entries, written) = self.log.resume_vouched(archive, |key, payload| {
@@ -125,7 +161,48 @@ impl Gateway {
             .and_then(|payload| serde_json::from_slice(payload).ok())
             .and_then(|event| position_of(&event));
         self.recall(archive);
-        Ok(entries)
+        match self.other_salt(archive) {
+            Some(cell) => Err(NotResumed::OtherSecret(cell)),
+            None => Ok(entries),
+        }
+    }
+
+    /// A client whose questions `archive` files under a salt that is not
+    /// theirs with the secret of this gateway.
+    fn other_salt(&self, archive: &[u8]) -> Option<CellId> {
+        const NAMED: &[u8] = br#""under":""#;
+        let finder = memchr::memmem::Finder::new(NAMED);
+        let mut known = BTreeSet::new();
+        for (_, frame) in archive::frames(archive).flatten() {
+            let Frame::Entry { payload, .. } = frame else {
+                continue;
+            };
+            // Few clients ask many questions: an entry is only read if its
+            // salt is a new one.
+            let Some(at) = finder.find(payload) else {
+                continue;
+            };
+            let salt = &payload[at + NAMED.len()..];
+            let salt = &salt[..salt.len().min(32)];
+            if known.contains(salt) {
+                continue;
+            }
+            // An answer can be worded like this too, and is not a question.
+            let event = serde_json::from_slice::<Value>(payload).unwrap_or_default();
+            let cell = event["cell"].as_u64().and_then(|c| u32::try_from(c).ok());
+            let (Some(cell), Some(under), "asked") = (
+                cell.map(CellId),
+                event["under"].as_str(),
+                event["event"].as_str().unwrap_or_default(),
+            ) else {
+                continue;
+            };
+            if under != guard::client_salt(&self.pseudonyms, cell) {
+                return Some(cell);
+            }
+            known.insert(salt.to_vec());
+        }
+        None
     }
 
     /// The journal's position as the log last recorded it.
@@ -328,6 +405,20 @@ impl Gateway {
         self.write_down(cell, key, event);
     }
 
+    /// [`Self::record`] for what is part of something that began with the
+    /// entry `began`, and not of the call at hand.
+    pub(super) fn record_part(
+        &mut self,
+        began: Option<u64>,
+        cell: CellId,
+        kind: &[u8],
+        event: Value,
+    ) {
+        let at_hand = std::mem::replace(&mut self.flow, began);
+        self.record(cell, kind, event);
+        self.flow = at_hand;
+    }
+
     /// An agent holds the hashes of entries beside its own and could try
     /// guesses against them, so something nobody can guess is in each.
     fn write_down(&mut self, cell: CellId, key: Digest, mut event: Value) {
@@ -362,10 +453,13 @@ impl Gateway {
         if self.owed.get(&key).is_some_and(|owed| owed.said != said) {
             self.sign();
         }
+        // Before there were salts, the question was filed without one.
+        let unsalted = || self.log.latest(&question_key(cell, tool, args, None));
+        let earlier = self.log.latest(&key).or_else(unsalted);
         let asked = json!({
             "event": "asked", "agent": self.session.grant.agent,
             "cell": cell.0, "tool": tool.name(), "question": args, "at": self.now,
-            "under": salt, "earlier": self.log.latest(&key),
+            "under": salt, "earlier": earlier,
         });
         self.record(cell, b"asked", asked);
         let place = self.append(key, payload);

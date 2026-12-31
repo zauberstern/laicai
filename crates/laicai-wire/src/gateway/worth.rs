@@ -69,7 +69,8 @@ impl Gateway {
                 continue;
             };
             let held = Money::from_minor(account.credit_balance(), currency);
-            cash += self.in_base(held, &format!("cash in {currency}"))?.minor();
+            let held = self.in_base(held, &format!("cash in {currency}"))?;
+            cash = i128::checked_add(cash, held.minor()).ok_or_else(too_large)?;
         }
         Ok(cash)
     }
@@ -305,6 +306,11 @@ pub(crate) fn holdings_in(
     )
 }
 
+/// Nobody has as much as this. An agent can ask what if somebody did.
+pub(super) fn too_large() -> Refusal {
+    Refusal("these amounts are too large to add up".into())
+}
+
 /// The holdings in `accounts`: instrument, units, and value in `base`.
 pub(super) fn holdings_among<'a>(
     world: &World,
@@ -318,7 +324,8 @@ pub(super) fn holdings_among<'a>(
         if account.code == code::POSITION
             && let Some(id) = account.ledger.as_instrument()
         {
-            *units_of.entry(id).or_default() += account.credit_balance();
+            let units = units_of.entry(id).or_default();
+            *units = i128::checked_add(*units, account.credit_balance()).ok_or_else(too_large)?;
         }
     }
     let mut held = Vec::new();
