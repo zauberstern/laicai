@@ -215,11 +215,13 @@ impl Gateway {
                 .into_iter()
                 .flatten(),
         );
-        let mut named = named
+        let named: Vec<Handle> = named
             .filter_map(Value::as_str)
             .filter_map(Handle::parse)
-            .peekable();
-        let notice = named.peek().copied();
+            .collect();
+        // Which of several is the notice is only known if one is cited.
+        let one = cited.is_some() || named.windows(2).all(|two| two[0] == two[1]);
+        let notice = named.first().copied().filter(|_| one);
         let mut found = crate::iban::Found::default();
         let mut holders: Vec<String> = Vec::new();
         let mut any = false;
@@ -292,7 +294,7 @@ pub(super) struct Paid {
     pub holders: Vec<Holder>,
     /// How often they say IBAN with no account after it.
     pub unreadable: usize,
-    /// The notice: what is cited as evidence, or else the first source.
+    /// The notice: what is cited as evidence, or else the only source.
     pub notice: Option<Handle>,
 }
 

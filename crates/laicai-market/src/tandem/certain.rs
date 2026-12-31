@@ -48,6 +48,19 @@ impl Free {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn after_an_order_too_large_to_count_none_is_counted() {
+        let mut left = Countable(40);
+        assert!(left.count(5, 4));
+        assert!(!left.count(2, 0));
+        assert!(!left.count(1, 0));
+    }
+}
+
 #[cfg(kani)]
 #[path = "proofs.rs"]
 mod proofs;

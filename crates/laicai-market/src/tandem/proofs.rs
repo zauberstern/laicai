@@ -117,6 +117,11 @@ fn a_certain_order_is_set_aside() {
     // Also if it is not certain, for then the books may still take it.
     if counted {
         assert!(countable(&any, sum(waiting, left.0, wanted, wanted)));
+    } else {
+        // Nor is any order after it, for each moves something.
+        let later: u128 = kani::any();
+        assert!(later == 0 || !left.count(later, 0));
+        assert!(left.0 == 0);
     }
     // An order that is not certain leaves the facts as they were.
     assert!(countable(&other, sum(waiting_other, left.0, 0, 0)));

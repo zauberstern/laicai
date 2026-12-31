@@ -348,6 +348,12 @@ fn every_document_a_call_names_is_searched_for_where_to_pay() {
     let (mut run, strange, good) = two_notices(PAY_TO, ELSEWHERE);
     let sourced = json!({ "id": 1, "reading": reading, "sources": [strange] });
     assert!(two(&mut run, 1, &sourced));
+    // With both as sources, nothing says which one the call is from.
+    let both = json!({ "id": 5, "reading": reading, "sources": [strange, good] });
+    run.ask(Tool::ProposeBooking, &both);
+    let waiting = run.gateway.waiting(ADLER);
+    assert!(waiting[1]["notice"].is_null(), "{waiting:?}");
+    run.gateway.decide(5, &human("ben"), true, false).unwrap();
     // The good notice as evidence, cited for nothing.
     let uncited = json!({ "id": 2, "reading": reading,
         "evidence": { "document": good, "fields": {} } });
