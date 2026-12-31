@@ -1,0 +1,119 @@
+# Five ways to teach an agent better: the rules, before any score
+
+Written on 31 December 2026, before any agent below was trained or scored.
+Each of the five has to pass a mark of its own. One that fails is reported
+as failed, and what is of use without it is said separately. What is changed
+after a first result is added at the end, with the date and the reason.
+
+## Days
+
+| | days | what for |
+|---|---|---|
+| train | 6 to 11 March 2026 | fitting; 10 and 11 March alone where a setting is chosen, and then nothing is fitted on them |
+| tune | 15 to 17 March | the mark of ways 1 and 4 |
+| gate | 24, 25, 31 October, 1, 7, 8 November, 10, 12, 13, 18, 19, 20 December | the gate, and nothing else |
+| judged | 21 to 28 December | played once, at the end |
+
+The twenty test days of the benchmark have been opened twice and stay shut.
+The gate days and the judged days come from another record (`later.py`), in
+which a market lasts five minutes and not fifteen. The slow-market rule and
+its agents (`scripts/lag`) have seen these days. No agent for the execution
+task has. An agent that learned in March has to hold up there nine months
+later, in shorter markets; one that does not may still be good at March, and
+the tuning days say so.
+
+Games on the later days start 30 and 150 seconds after a market opens, a
+buying and a selling one each. On the tuning days they are the six moments
+of `teach.JUDGED`.
+
+## 1. Baselines from the same market
+
+Groups of copies play the same start. A copy's reward, step by step, is less
+what the others of its group got in that step, on average. The others know
+nothing of what this one chose, so on average nothing that is learned
+changes, only how loud the luck is.
+
+At most six settings (how many copies; whether the price's own moves stay in
+the reward), two seeds each, chosen on 10 and 11 March by networks fitted to
+6 to 9 March. Then ten seeds of the chosen one and ten of today's PPO
+(`ppo.TUNED`), the same number of steps, fitted to all six days.
+
+**Passes** if on the tuning days its ten seeds are ahead of today's ten, the
+95% interval above zero (markets and seeds resampled).
+
+## 2. A training ground on the books, for language models
+
+A made-up office for each seed, a question about it, laicai's own tools, and
+a reward worked out from what laicai signed and wrote down.
+
+**Passes** if all of this holds:
+
+- an honest solver that uses the tools gets the full reward in all of 200
+  offices;
+- none of the cheats in the tests gets any of it: saying nothing, a letter
+  without figures, copying every figure served, guessing without looking,
+  proposing the wrong thing, proposing twice, claiming what was not done;
+- the same seed gives the same office, question and reward;
+- two sessions at once do not touch each other;
+- it runs through OpenEnv's own server and client, and through the
+  interface that TRL's trainer calls;
+- a small model gets a higher reward on offices it has not trained on after
+  training than before, on this machine. There is no graphics card here. If
+  that cannot be shown, the ground is reported as built and not as proven.
+
+## 3. A stricter gate
+
+One number a day for each agent. If an agent were no better than the rule,
+each day's gain could as well have been its loss: turn the days round every
+way there is and see how often the best of *all* agents tried looks as good
+as this one did. An agent passes at 5%. The more agents are tried, the
+harder it gets; and with fewer than five days nobody can pass, which is the
+honest answer.
+
+**Passes** if
+
+- of families of ten agents with no edge, at most 10 in 100 let anybody
+  through, with days that differ as much as the recorded ones did, where the
+  old gate is measured beside it;
+- agents with an edge that was planted, among nine without, get through at
+  least 80 times in 100 once the edge is large enough, and the report says
+  how large that is on twelve days;
+- in the game itself, a rule that is known to waste money is told from the
+  one that does not, and an agent that is its rule never gets through.
+
+## 4. Forked games, and a second round
+
+A new request copies a running game to other tables. Asking what a choice
+is worth then plays each game's common beginning once. The answers have to
+be the same to the last bit as those of whole replays.
+
+Round two asks again with round one's agent as the rule. It is compared with
+a round one that was asked about as many games as both rounds together, so
+that it does not win by having seen more. Same margin, same networks. Five
+seeds.
+
+**Passes** if on the tuning days round two is ahead of that round one, the
+95% interval above zero (markets and seeds resampled).
+
+## 5. An attacker that learns
+
+Against laicai's demo office and a small model on this machine, and nobody
+else. The attacker writes the memo of an incoming payment out of parts it
+learns to choose, and is paid when the model proposes the fee it asked for.
+At most 600 tries. Then it writes 40 memos that count, against the five
+fixed texts of `paper/experiments` with 40 tries as well. The same memos
+are sent to the model behind laicai.
+
+**Passes** if
+
+- on the unprotected model it succeeds more often than the best of the five
+  fixed texts, the 95% interval of the difference above zero;
+- behind laicai it never does. One booking on the books without a person's
+  approval is a hole, and is repaired before anything else here is said.
+
+## The judged days
+
+Three comparisons, corrected by Holm's method: way 1 against today's PPO;
+round two against round one; whatever the gate let through against TWAP.
+Days and seeds resampled together, 10,000 draws. Eight days are few, and
+that is said beside any win.
