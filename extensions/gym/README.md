@@ -113,8 +113,10 @@ agent = load("ahead-0.npz", Twap())     # .kept, .chance, .gain; plays with benc
 
 `gained[game, moment, choice]` is in dollars, and for the rule's own
 choice it is exactly zero. Any rule that goes by what it is shown and any
-task with one choice a step will do. Such an agent ties TWAP on the test
-days and does not beat it.
+task with one choice a step will do. An agent of one round ties TWAP. After
+four rounds, each asked with `--agent` of the one before, agents are $3.10 a game ahead over thirty
+days of late 2026, and level with it in the newest week of those: see
+[the benchmarks](../../docs/benchmarks/gym.md#ten-ideas-from-the-literature).
 
 `laicai_gym.gate.chances` is the gate alone: give it what each agent gained
 on each day, and it says how likely the best of so many looks that good

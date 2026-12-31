@@ -501,3 +501,21 @@ from the 21st on they are level. In that week almost half as much again is trade
 before and the schedule costs less. Whether that is Christmas or a market that has changed nobody can say from
 here, so nothing is said about how these agents would do today. (`docs/bench/ways-more-days.jsonl`,
 `ways-judged-days.jsonl`; `judged.py settled` prints this table.)
+
+**31 December, 12:46 (Berlin). Way 10 passes.** 400 unseen clients, five seeds of each kind; *finished* is nine tenths of the
+most that anybody found to invest, which is 86% of the cash:
+
+| | finished | invested | refused, of eight turns |
+|---|---:|---:|---:|
+| guarded, offered only what the gateway allows | **99.0%** | 86.1% | 0 |
+| late, offered the same in use | 89.3% (80 to 99 by seed) | 84.5% | 0 |
+| late, refused in use | 0% | 0 | 8.0 |
+| fined for refusals, refused in use | 1.4% | 38.7% | 0.04 |
+| no learning: the largest sum the gateway allows, in the share there is least of | 80.2% | 83.2% | 0 |
+
+Guarded less late: +0.097 (0.029 to 0.176) with the guard, +0.990 (0.980 to 0.998) with refusals. The second is
+large for a dull reason: what is best without rules, everything into one share, is refused, and an
+agent whose choice does not change after a refusal asks eight times for the same. The fined ones learned to be timid. The first is
+the one that says something. How close each ends to the limits says little,
+since most of these clients are over a limit in one share before the agent begins; no purchase of
+the guarded ones breached or deepened anything, which is what the gateway is for. (`docs/bench/ways-guard.jsonl`.)

@@ -267,8 +267,8 @@ few instruments make the day. On futures it was 1.8 times and is
 tidelock were about twice as fast or more. After a crash SQLite reads a few
 thousand balances in 8 milliseconds, where laicai first brings back all 2.2
 million in 0.28 seconds. On one core SciPy is through all funds 6% sooner. And
-our trained agents [do not beat a plain
-schedule](docs/benchmarks/gym.md).
+our trained agents trade a fifth cheaper than a plain schedule over thirty days, but
+[only as well as it](docs/benchmarks/gym.md#ten-ideas-from-the-literature) in the newest week of them.
 
 ## How it is built
 
