@@ -135,7 +135,10 @@ fn reference_fresh(entries: &[(Digest, u64)], from: u8) -> Digest {
 fn a_new_question_costs_no_more_after_many_others() {
     let mut map = fresh::Freshness::default();
     let cost: Vec<usize> = (0..50_000u64)
-        .map(|n| map.bump(key(&n.to_string()), n))
+        .map(|n| {
+            map.bump(key(&n.to_string()), n);
+            map.settle()
+        })
         .collect();
     let mean = |hashed: &[usize]| hashed.iter().sum::<usize>() / hashed.len();
     // A path in a tree of fifty thousand is some sixteen forks long, and
@@ -143,6 +146,32 @@ fn a_new_question_costs_no_more_after_many_others() {
     // thousand nodes.
     assert!(mean(&cost[49_000..]) <= 2 * mean(&cost[..1_000]));
     assert!(cost.iter().all(|hashed| *hashed < 64));
+}
+
+#[test]
+fn entries_under_one_head_share_the_forks_above_them() {
+    let mut map = fresh::Freshness::default();
+    for n in 0..50_000u64 {
+        map.bump(key(&n.to_string()), n);
+    }
+    // Every fork was made and hashed once, and there is one between any two
+    // neighbours.
+    assert_eq!(map.settle(), 49_999);
+    assert_eq!(map.settle(), 0);
+    let hundreds = |map: &mut fresh::Freshness, by: usize| -> usize {
+        let mut hashed = 0;
+        for some in (0..256u64).collect::<Vec<_>>().chunks(by) {
+            for n in some {
+                map.bump(key(&n.to_string()), 50_000 + n);
+            }
+            hashed += map.settle();
+        }
+        hashed
+    };
+    let one_by_one = hundreds(&mut map, 1);
+    let together = hundreds(&mut map, 256);
+    // The eight or so uppermost of some sixteen are shared.
+    assert!(3 * together < 2 * one_by_one, "{together} of {one_by_one}");
 }
 
 #[test]
@@ -171,16 +200,25 @@ proptest! {
     /// between forks already there.
     #[test]
     fn the_freshness_map_is_the_one_told_plainly(
-        said in proptest::collection::vec((any::<[u8; 2]>(), 0u8..3, any::<u64>()), 0..60)
+        said in proptest::collection::vec(
+            (any::<[u8; 2]>(), 0u8..3, any::<u64>(), any::<bool>()),
+            0..60,
+        )
     ) {
         let mut map = fresh::Freshness::default();
         let mut plain = std::collections::BTreeMap::new();
-        for (bits, at, index) in said {
+        for (bits, at, index, signed) in said {
             let mut k = Digest::ZERO;
             k.0[usize::from(at) * 15] = bits[0] & 0x99;
             k.0[31] = bits[1] & 0x81;
             map.bump(k, index);
             plain.insert(k, index);
+            // Several entries may come before anybody asks for the root.
+            if !signed {
+                prop_assert_eq!(map.latest(&k), Some(index));
+                prop_assert_eq!(map.prove(&k).is_some(), plain.len() == 1);
+                continue;
+            }
             let entries: Vec<_> = plain.iter().map(|(k, i)| (*k, *i)).collect();
             prop_assert_eq!(map.root(), reference_fresh(&entries, 0));
             let mut listed = Tree::new();
