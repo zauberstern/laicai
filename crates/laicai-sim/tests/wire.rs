@@ -1228,6 +1228,49 @@ fn a_plan_that_refers_to_everything_before_it_stays_small() {
 }
 
 #[test]
+fn what_the_gate_has_against_a_sealed_figure_is_not_told_with_the_figure() {
+    let mut g = gateway(&Tool::ALL);
+    let notice = notice_handle(&mut g);
+    let from = |at: &str| json!({ "$from": "read", "at": format!("/reading/{at}") });
+    let mut book = |id: u64, gross: Value, withheld: Value| {
+        let steps = json!([
+            { "name": "read", "tool": "read_document",
+              "arguments": { "document": notice } },
+            { "name": "booking", "tool": "propose_booking", "arguments": { "id": id, "reading": {
+                "kind": "dividend", "currency": "EUR", "isin": from("isin"),
+                "effective": from("effective"), "gross": gross, "withheld": withheld,
+            } } },
+        ]);
+        let told = answer(&mut g, "run_plan", &plan(&steps, &["booking"]));
+        told["results"][0]["data"].clone()
+    };
+    let hidden = "a figure read off the document does not fit; the reason is in the log";
+    for (id, status, gross, withheld) in [
+        (1, "refused", from("gross"), json!("0.00")),
+        (2, "refused", from("withheld"), json!("0.00")),
+        (3, "reserved", from("gross"), json!("90.00")),
+    ] {
+        let told = book(id, gross, withheld);
+        assert_eq!(told["status"], status, "{told}");
+        let findings = told["findings"].as_array().unwrap();
+        assert!(findings.contains(&json!(hidden)), "{told}");
+        assert!(
+            !told["findings"]
+                .to_string()
+                .contains(|c: char| c.is_ascii_digit())
+        );
+    }
+    // The reviewer is told all of it.
+    let brief = &g.waiting(laicai_core::CellId(1))[0];
+    assert!(
+        brief["findings"]
+            .to_string()
+            .contains("statutory 87.04 EUR"),
+        "{brief}"
+    );
+}
+
+#[test]
 fn a_plan_carries_no_more_than_an_agent_could_write_out() {
     let mut g = gateway(&Tool::ALL);
     let ask = |times: usize| {

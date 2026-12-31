@@ -26,7 +26,10 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 - Fixed: a movement that the bank reported could be booked twice, if the agent
   did not give the bank's file as its evidence. A reviewer is also told if the
   file behind a trade does not report it.
-- Handles are not used again after a restart. One that an agent remembers from
+  A booking of an older version made that way is not recognised.
+- Fixed: when the gate objected to a plan, it told the agent why, down to the tax
+  there should have been. That gave away the amount in a sealed notice.
+- With `--archive`, handles are not used again after a restart. One that an agent remembers from
   before is refused, and no longer stands for another text.
 - Fixed: a plan with thousands of references to one long answer could use up the
   server's memory. A plan now carries at most a megabyte between its steps.

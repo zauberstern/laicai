@@ -17,6 +17,7 @@ Conflux ([arXiv 2611.08768](https://arxiv.org/abs/2611.08768)).
   holdings_statement (text:…)` or `server prices`. These are names a person can look up, and the
   same after a restart. The handles an agent uses are not, and one
   from before a restart is refused, so that it never stands for another text.
+  That takes the log (`--archive`): without one the count starts over.
 - **The signed log** has the same names beside the decision.
 - **A policy** can ask after a server by name:
   `context.servers.contains("prices")`.
@@ -46,6 +47,9 @@ client, whether or not it used them. laicai does not run the agent and cannot
 see which words mattered. A memo or a document is named if the
 proposal cites it or a plan took figures from it. An agent that learned
 something of one in another way and keeps quiet is not found out.
+
+The names are for bookings. A clearing in `laicai net` has none, and a rule about
+a server does not stop one.
 
 There is still no way to have a memo's words shown from the command line. A
 reviewer looks it up at the bank by its date and amount.

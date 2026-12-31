@@ -17,6 +17,7 @@ use std::collections::BTreeSet;
 use laicai_flow::{Handle, Tool};
 use serde_json::{Map, Value, json};
 
+use super::inbox::{FROM_ANOTHER, REPORTED_ONCE};
 use super::proposing::MAX_SOURCES;
 use super::{Gateway, Refusal};
 
@@ -90,7 +91,10 @@ impl Gateway {
             if [Tool::ReadDocument, Tool::Reconcile].contains(&step.tool) {
                 documents.extend(arguments["document"].as_str().and_then(Handle::parse));
             }
-            let shown = self.answer(step.tool, &arguments).map_err(unsaid)?.data;
+            let mut shown = self.answer(step.tool, &arguments).map_err(unsaid)?.data;
+            if sealed {
+                unfigured(&mut shown);
+            }
             let held = if step.tool == Tool::ReadDocument {
                 self.read_sealed(&arguments).map_err(within)?
             } else {
@@ -223,6 +227,31 @@ fn fits(value: &Value, room: &mut usize) -> bool {
                 _ => true,
             }
         }
+    }
+}
+
+/// Takes out of an answer about a sealed document's figures every finding
+/// that could have one of them in it, or one worked out from them: what
+/// tax there should have been says what was paid. The log has them all, and
+/// so does the reviewer.
+fn unfigured(shown: &mut Value) {
+    let Some(findings) = shown["findings"].as_array_mut() else {
+        return;
+    };
+    let before = findings.len();
+    // A finding with no digit in it has no figure in it. Those let through
+    // count proposals and banks.
+    findings.retain(|finding| {
+        finding.as_str().is_some_and(|said| {
+            !said.contains(|c: char| c.is_ascii_digit())
+                || said.starts_with(REPORTED_ONCE)
+                || said.starts_with(FROM_ANOTHER)
+        })
+    });
+    if findings.len() < before {
+        findings.push(json!(
+            "a figure read off the document does not fit; the reason is in the log"
+        ));
     }
 }
 

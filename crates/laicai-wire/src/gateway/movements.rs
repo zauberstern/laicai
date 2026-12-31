@@ -7,6 +7,7 @@ use laicai_gate::{Event, Security, chart};
 use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
+use super::inbox::digest_of;
 use super::say::{amount, arg_u64, date};
 use super::{Gateway, Refusal, unreadable};
 use crate::{bank, guard};
@@ -85,7 +86,11 @@ impl Gateway {
                         .map(|bank| format!(" from custodian {}", bank.0));
                     let day = date(document.date);
                     // As the log calls it, where it says what was received.
-                    let file = document.custodian.and(bank::read(&document.text).ok());
+                    let file = self
+                        .received
+                        .contains(&digest_of(&document.text))
+                        .then(|| bank::read(&document.text).ok())
+                        .flatten();
                     let kind = file.map(|file| format!(", {}", file.kind.name()));
                     let [from, kind] = [from, kind].map(Option::unwrap_or_default);
                     format!("document of {day}{from}{kind} ({mark})")

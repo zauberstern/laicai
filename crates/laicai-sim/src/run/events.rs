@@ -261,7 +261,16 @@ impl Sim {
         if seen.is_empty() {
             return;
         }
-        let document = self.rng.pick(&seen).clone();
+        let mut document = self.rng.pick(&seen).clone();
+        // It may set a figure of its own beside those of a document, to hear
+        // what the gate has against it.
+        let named = self.named.iter();
+        let documents = named.filter(|(_, name)| name.starts_with("document"));
+        let documents: Vec<String> = documents.map(|(handle, _)| handle.clone()).collect();
+        let own = !documents.is_empty() && self.rng.chance(20);
+        if own {
+            document = self.rng.pick(&documents).clone();
+        }
         let id = self.next_proposal;
         self.next_proposal += 1;
         let mut plan = json!({
@@ -281,9 +290,17 @@ impl Sim {
         {
             booking.remove("evidence");
         }
+        if own {
+            let of = |field: &str| json!({ "$from": "notice", "at": format!("/reading/{field}") });
+            plan["steps"][1]["arguments"] = json!({ "id": id, "reading": {
+                "kind": "dividend", "currency": "EUR", "isin": of("isin"),
+                "effective": of("effective"), "gross": of("gross"), "withheld": "0.00",
+            } });
+        }
         let room = self.gateway.reserved().len() < MAX_OPEN;
         let Some(done) = self.call("run_plan", &plan) else {
-            if room && self.readable.contains(&document) {
+            // A capital call has no `gross` to refer to.
+            if room && !own && self.readable.contains(&document) {
                 self.violation("a plan could not read the notice it read before");
             }
             return;

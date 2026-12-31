@@ -193,7 +193,9 @@ server; put the TLS proxy's own limits in front.
   another machine, or it witnesses nothing.
 - Evidence tells an agent whether its own figure matches a sealed
   document at a place it names. That is one bit per attempt out of a
-  text the agent may not read, and attempts are logged. `read_document`
+  text the agent may not read, and attempts are logged. So does a plan
+  that sets its own figure beside a sealed one: it is told that the gate
+  objects, and not to what amount. `read_document`
   tells it which documents are notices it can read, and which fields
   each one has.
 - Nothing notices that a document has been booked before, except a call: its

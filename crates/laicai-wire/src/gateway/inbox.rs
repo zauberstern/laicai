@@ -524,7 +524,7 @@ impl Gateway {
     ) -> Result<Digest, String> {
         if at != custodian {
             return Err(format!(
-                "the file is from custodian {}, and the booking is proposed at another",
+                "{FROM_ANOTHER} {}, and the booking is proposed at another",
                 custodian.0
             ));
         }
@@ -534,9 +534,9 @@ impl Gateway {
         let cell = self.session.grant.cell;
         let mark = mark_of(cell, custodian, movement);
         match self.proposed_from.get(&mark) {
-            Some(earlier) if self.still_proposed(cell, *earlier) => Err(format!(
-                "the bank reports this movement once, and proposal {earlier} is of it"
-            )),
+            Some(earlier) if self.still_proposed(cell, *earlier) => {
+                Err(format!("{REPORTED_ONCE}, and proposal {earlier} is of it"))
+            }
             _ => Ok(mark),
         }
     }
@@ -587,6 +587,10 @@ impl Gateway {
         self.proposed_from.insert(mark, id);
     }
 }
+
+/// How two refusals begin.
+pub(super) const REPORTED_ONCE: &str = "the bank reports this movement once";
+pub(super) const FROM_ANOTHER: &str = "the file is from custodian";
 
 /// What the bank's files among a proposal's sources say about it.
 pub(super) enum Reported {
@@ -723,7 +727,7 @@ pub(super) const FILINGS: &[u8] = b"filings";
 /// loses nothing by it.
 const OFFICE: CellId = CellId(0);
 
-fn digest_of(text: &str) -> Digest {
+pub(super) fn digest_of(text: &str) -> Digest {
     Domain::Receipt.hash_parts(&[b"bank file", text.as_bytes()])
 }
 
