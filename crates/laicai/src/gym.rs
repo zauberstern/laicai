@@ -131,6 +131,10 @@ fn rules(args: &Args) -> Result<Rules, String> {
     }
 }
 
+/// What a record may hold. Copies and steps at some tables came with the
+/// second; a laicai of before says no to it instead of leaving them out.
+const VERSION: u32 = 2;
+
 /// The rules and the days, as the first line of a record has them.
 fn heading(rules: &Rules, games: usize, days: &[Day]) -> Value {
     let (pace, length) = match rules.pace {
@@ -138,7 +142,7 @@ fn heading(rules: &Rules, games: usize, days: &[Day]) -> Value {
         Pace::Acts(n) => ("acts", n),
     };
     json!({
-        "laicai_gym": 1,
+        "laicai_gym": VERSION,
         "games": games,
         "agents": rules.agents,
         "step": length,
@@ -153,10 +157,21 @@ fn heading(rules: &Rules, games: usize, days: &[Day]) -> Value {
     })
 }
 
+fn first_kind(heading: &Value) -> bool {
+    heading["laicai_gym"] == 1
+}
+
+/// A heading as a laicai wrote it that knew no copies.
+fn as_first(heading: &Value) -> Value {
+    let mut heading = heading.clone();
+    heading["laicai_gym"] = json!(1);
+    heading
+}
+
 /// Reads a heading back: the rules and how many games.
 fn headed(line: &Value) -> Option<(Rules, usize)> {
     let small = |name: &str| u32::try_from(line.get(name)?.as_u64()?).ok();
-    if small("laicai_gym")? != 1 {
+    if !(1..=VERSION).contains(&small("laicai_gym")?) {
         return None;
     }
     let pace = match line.get("step_in")?.as_str()? {
@@ -302,6 +317,8 @@ struct Record {
     chain: Digest,
     /// How long the file is, if nobody else writes to it.
     long: u64,
+    /// Whether a laicai wrote it that knew no copies: it holds none.
+    first: bool,
 }
 
 /// A record as it was found.
@@ -388,10 +405,23 @@ impl Record {
                 .map_err(failed)?;
             let chain = chained(Digest::default(), line.as_bytes());
             let long = size(line.len() + 1);
-            return Ok((Record { file, chain, long }, 0));
+            let record = Record {
+                file,
+                chain,
+                long,
+                first: false,
+            };
+            return Ok((record, 0));
         }
         let found = find(&bytes).map_err(|e| format!("{path}: {e}"))?;
-        if found.heading != *heading {
+        let first = first_kind(&found.heading);
+        if found.heading
+            != if first {
+                as_first(heading)
+            } else {
+                heading.clone()
+            }
+        {
             return Err(format!(
                 "{path}: this record was made with other rules or other days"
             ));
@@ -408,7 +438,13 @@ impl Record {
             let _ = answer(hall, &words(request)?);
         }
         let (chain, long) = (found.chain, size(found.good));
-        Ok((Record { file, chain, long }, found.requests.len()))
+        let record = Record {
+            file,
+            chain,
+            long,
+            first,
+        };
+        Ok((record, found.requests.len()))
     }
 
     /// Writes a request down, unless somebody else has written to the file
@@ -495,6 +531,11 @@ pub(crate) fn serve(args: &Args) -> Result<(), String> {
             if let Some(record) = &mut record
                 && words.first().is_some_and(|what| ask::plays(*what))
             {
+                if record.first && matches!(words[0], ask::FORK | ask::SOME) {
+                    return Err("this record is from before games were copied; \
+                                begin a new one"
+                        .into());
+                }
                 // Not an answer to the asker: a server that cannot keep the
                 // record it was told to keep does not go on.
                 record.add(&request).map_err(|e| format!("\0{e}"))?;
@@ -554,7 +595,14 @@ pub(crate) fn check(args: &Args) -> Result<(), String> {
     let wrong = || format!("{path}: its first line is not one laicai writes");
     let (rules, games) = headed(&found.heading).ok_or_else(wrong)?;
     let days = days(args)?;
-    if heading(&rules, games, &days) != found.heading {
+    let whole = heading(&rules, games, &days);
+    if found.heading
+        != if first_kind(&found.heading) {
+            as_first(&whole)
+        } else {
+            whole
+        }
+    {
         return Err(format!(
             "{path}: it was not made with these days, in this sequence"
         ));

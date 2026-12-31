@@ -74,7 +74,16 @@ def table(out):
         which = dice.integers(len(rows), size=(DRAWS, len(rows)))
         one, two = dice.integers(len(a), size=(DRAWS, len(a))), dice.integers(len(b), size=(DRAWS, len(b)))
         draws = a[one[:, :, None], which[:, None, :]].mean((1, 2)) - b[two[:, :, None], which[:, None, :]].mean((1, 2))
-        chance = min(1, 2 * min((draws <= 0).mean(), (draws >= 0).mean()) + 1 / DRAWS)
+        # With eight days that resampling finds something in 11 of 100 cases where
+        # nothing is. So the chance is the larger of two that hold their level: every
+        # way to turn the days round, and every way or 10,000 to deal the networks anew.
+        gap = a.mean(0) - b.mean(0)
+        turned = np.abs((1 - 2 * (np.arange(1 << len(gap))[:, None] >> np.arange(len(gap)) & 1)) @ gap)
+        chance = float((turned >= turned[0] - 1e-9).mean())
+        if len(b) > 1:
+            both = np.concatenate([a.mean(1), b.mean(1)])
+            dealt = np.array([own[: len(a)].mean() - own[len(a) :].mean() for own in (dice.permutation(both) for _ in range(DRAWS))])
+            chance = max(chance, float(((np.abs(dealt) >= abs(gap.mean()) - 1e-9).sum() + 1) / (DRAWS + 1)))
         found.append((chance, f"{ours} less {theirs}: {a.mean() - b.mean():+.2f}, 95% {np.quantile(draws, 0.025):+.2f} to {np.quantile(draws, 0.975):+.2f}, ahead on {(a.mean(0) > b.mean(0)).sum()} of {len(rows)} days"))
     worst = 0
     for place, (chance, said) in enumerate(sorted(found)):

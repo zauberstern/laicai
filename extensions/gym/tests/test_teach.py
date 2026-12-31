@@ -302,7 +302,15 @@ def test_the_gate_from_the_command_line_writes_its_word_into_each_file(day, tmp_
     assert [line["agent"] for line in said] == names and all(line["days"] == 5 for line in said)
     for name, line in zip(names, said):
         back = load(name, Twap())
-        assert round(back.chance, 5) == line["chance"] and back.kept == line["kept"]
+        assert (round(back.chance, 5), round(back.gain, 4)) == (line["chance"], line["gain"]) and back.kept == line["kept"]
+    # Under another name a day is still the same day.
+    again = tmp_path / "again"
+    again.mkdir()
+    for name in ("one", "two"):
+        write(again / f"{name}.day", seed=1, markets=1)
+    with pytest.raises(SystemExit):
+        run("gate", again, *names)
+    assert "given twice" in capsys.readouterr().err
     # The benchmark's days are used, and so is a gate held on them.
     write(tmp_path / "days" / "2026-03-15.day", markets=1)
     with pytest.raises(SystemExit):

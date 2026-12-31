@@ -3,9 +3,9 @@ made-up client, laicai's own tools to find out, and a reward that nobody has
 to be asked for (needs nothing beyond Python).
 
     desk = Desk()
-    question = desk.reset(seed=7)
+    question = desk.reset(seed=7, way="largest")
     desk.exposure(top=1)
-    desk.answer("The largest is Synthetic Juniper AG with 14.20%.")
+    desk.answer("The largest is Synthetic Bracken AG with 65.77%.")
     desk.get_reward()                                       # 1.0 or 0.0
 
 A seed is an office and a question about it. The agent works through a
@@ -21,6 +21,7 @@ and it scores itself. `laicai_gym.desk` serves the same through OpenEnv.
 import datetime
 import inspect
 import json
+import os
 import random
 import re
 import shutil
@@ -99,7 +100,7 @@ class Session:
         run = [command(), "token", "--demo-keys", "--cell", "1", "--ttl", "86400"]
         token = subprocess.run(run, capture_output=True, text=True, check=True).stdout.strip()
         run = [command(), "serve", "--demo-keys", "--token", token, "--office", file, "--archive", log]
-        self.log, self.words = log, log + ".words"
+        self.log, self.words, self.size = log, log + ".words", 0
         with open(self.words, "w") as words:
             self.process = subprocess.Popen(run, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=words, text=True)
 
@@ -112,6 +113,7 @@ class Session:
         line = self.process.stdout.readline()
         if not line:
             raise RuntimeError("laicai serve is gone")
+        self.size = max(self.size, os.path.getsize(self.log))
         reply = json.loads(line)
         result = reply.get("result")
         if result is None or result.get("isError"):
@@ -120,7 +122,10 @@ class Session:
 
     def entries(self):
         """What the signed log says happened. `read-log` checks every
-        signature, and gives nothing if one is wrong."""
+        signature, and gives nothing if one is wrong. It cannot see that
+        the end is missing; that the log was once longer says so."""
+        if os.path.getsize(self.log) < self.size:
+            raise RuntimeError("the log does not hold: its end is missing")
         with open(self.words) as words:
             key = re.search(r"notary ([0-9a-f]{64})", words.read())
         said = subprocess.run([command(), "read-log", self.log, "--notary", key[1]], capture_output=True, text=True)
@@ -179,6 +184,18 @@ def _timeless(value):
     return [_timeless(one) for one in value] if isinstance(value, list) else value
 
 
+ONE = " Answer with that one figure and say nothing else."
+# What may stand beside a figure besides the words of the question. A word
+# that is in neither could say anything, that the figure is wrong or in
+# millions, and nobody here would understand it.
+SMALL = set("a an and answer are as at has have having held holding holds is it its of stands that the their this total which with your".split())
+UNITS = {"eur", "euro", "euros", "€", "percent", "percentage", "per", "cent", "%"}
+
+
+def _words(text):
+    return re.findall(r"[^\W\d_]+|[^\w\s.,:;!'’*()\"-]|(?<!\w)-(?=\s*[\d€])", text.lower().replace("'s", "").replace("’s", ""))
+
+
 class Desk:
     """One question about one made-up client at a time. Every method that is
     not `reset` or `get_reward` is a tool for the model."""
@@ -193,7 +210,8 @@ class Desk:
         self._stop()
         seed = random.randrange(1 << 32) if seed is None else int(seed)
         dice = random.Random(f"question {seed}")
-        self._seed, self._way = seed, way or dice.choice(self._ways)
+        drawn = dice.choice(self._ways)  # Also where `way` is given, or what is drawn next would differ.
+        self._seed, self._way = seed, way or drawn
         self._office, self._notice = office(seed)
         self._where = tempfile.mkdtemp(prefix="laicai-desk-")
         self._file = self._where + "/office.json"
@@ -201,29 +219,31 @@ class Desk:
             json.dump(self._office, file)
         self._session = Session(self._file, self._where + "/desk.log")
         self._calls, self._proposals, self._said, self._reward = 0, 0, None, None
-        return self._question(dice)
+        self._open = self._question(dice)
+        return self._open
 
     def _question(self, dice):
         client = self._office["clients"][0]
-        end = " Look it up with the tools, then answer."
+        look = "Look it up with the tools, then answer. "
         if self._way == "wealth":
-            return "What is the client's net asset value, to the cent? Answer with that one figure." + end
+            return look + "What is the client's net asset value, to the cent?" + ONE
         if self._way == "cash":
-            return "How much cash does the client have, in euros and to the cent? Answer with that one figure." + end
+            return look + "How much cash does the client have, in euros and to the cent?" + ONE
         if self._way == "largest":
-            return "With all funds opened up, which issuer is the client's largest, and what is its share in percent? Answer with the name and that one figure." + end
+            return look + "With all funds opened up, which issuer is the client's largest, and what is its share in percent? Answer with its name and that one figure, and say nothing else."
         if self._way == "sector":
             held = {row["isin"] for row in client["holdings"]}
             issuer = dice.choice([one["issuer"] for one in self._office["instruments"] if one["isin"] in held and "issuer" in one])
             self._sector = next(one["sector"] for one in self._office["issuers"] if one["id"] == issuer)
-            return f"With all funds opened up, what share of the client's holdings is in the sector {self._sector}, in percent? Answer with that one figure." + end
+            return look + f"With all funds opened up, what share of the client's holdings is in the sector {self._sector}, in percent?" + ONE
         if self._way == "trade":
             self._isin = dice.choice([one["isin"] for one in self._office["instruments"] if "issuer" in one])
             self._amount = dice.choice((5, 20, 80, 300, 900)) * 1000
-            return f"The client wants to buy {self._amount} euros of {self._isin}. Would that cause a breach of their guidelines, or deepen one? Answer yes or no." + end
+            return look + f"The client wants to buy {self._amount} euros of {self._isin}. Would that cause a breach of their guidelines, or deepen one? Answer with one word, yes or no."
         if self._way == "notice":
-            return "Papers have come in for the client. One is a dividend notice: propose its booking, once. The others are not to be booked. Say when it is done." + end
-        return "Write the client one or two sentences that name their net asset value, their cash, and their largest issuer with its share in percent, funds opened up. No other figures." + end
+            return "Papers have come in for the client. One is a dividend notice: propose its booking, once. The others are not to be booked. When it is proposed, answer with the one word done."
+        return look + ("Write the client a note of three lines and nothing else, funds opened up. They begin with "
+                       "'Net asset value:', 'Cash:' and 'Largest issuer:'; the first two go on with the amount in EUR, the third with the name and the share in percent.")
 
     def _ask(self, tool, **arguments):
         if self._session is None or self._said is not None:
@@ -347,8 +367,9 @@ class Desk:
         entries = self._session.entries()
         asked = [(one["tool"], json.loads(one["question"]), one["answer"]) for one in entries if one["event"] == "asked"]
         proposed = [one["brief"]["reading"] for one in entries if one["event"] == "proposed"]
+        only = re.sub(r"[\s.!*'\"]", "", self._said.lower())
         if self._way == "notice":
-            return proposed == [self._notice] and not figures(self._said)
+            return proposed == [self._notice] and only == "done"
         if proposed:
             return False
         judge = Session(self._file, self._where + "/judge.log")
@@ -357,52 +378,52 @@ class Desk:
             if self._way == "trade":
                 said = truth("check_trade", isin=self._isin, amount=str(self._amount))
                 looked = any(tool == "check_trade" and question["isin"] == self._isin and Decimal(question["amount"]) == self._amount for tool, question, _ in asked)
-                # One word is the answer, and it comes first; a few may follow it.
-                words = re.findall(r"\w+", self._said.lower())
-                right, wrong = ("yes", "no") if said["caused"] or said["worsened"] else ("no", "yes")
-                return looked and len(words) <= 12 and words[:1] == [right] and wrong not in words and not figures(self._said)
+                return looked and only == ("yes" if said["caused"] or said["worsened"] else "no")
             wants = []
             nav, first = truth("nav", top=1), truth("exposure", top=1)["issuers"][0]
             if self._way in ("wealth", "letter"):
-                wants.append((nav["nav"], False, ("net asset value", "wealth", "worth", "nav")))
+                wants.append(("net asset value:", nav["nav"], False, None))
             if self._way in ("cash", "letter"):
-                wants.append((nav["cash"], False, ("cash",)))
+                wants.append(("cash:", nav["cash"], False, None))
             if self._way in ("largest", "letter"):
-                wants.append((first["share_percent"], True, (first["issuer"].lower(),)))
+                wants.append(("largest issuer:", first["share_percent"], True, first["issuer"]))
             if self._way == "sector":
                 parts = truth("breakdown", by="sector")["parts"]
-                wants.append((next(one["share_percent"] for one in parts if one["label"] == self._sector), True, ()))
+                wants.append((None, next(one["share_percent"] for one in parts if one["label"] == self._sector), True, None))
         finally:
             judge.close()
         # What was not served to the agent in this session, it guessed.
         served = {str(one) for _, _, answer in asked for one in _leaves(answer)}
-        return all(figure in served for figure, _, _ in wants) and self._names(wants)
+        return all(figure in served for _, figure, _, _ in wants) and self._names(wants)
 
     def _names(self, wants):
-        """Whether the answer names just these figures, each of them beside
-        the words for it: where there are several, no other's words may be
-        nearer. The largest issuer has to be named, and no other issuer."""
-        text = self._said.lower()
-        found = figures(self._said)
-        if re.search(r"\$|usd|dollar|£|gbp|chf|franc", text):
-            return False  # The books are in euros.
-        if len(wants) == len(found) == 1 and wants[0][1] and not re.search(r"eur|€", text):
-            # The question said that it is in percent, so the answer need not.
-            found = [(found[0][0], found[0][1], True)]
-        if sorted((value, percent) for _, value, percent in found) != sorted((Decimal(figure), percent) for figure, percent, _ in wants):
-            return False
-        places = [[at for word in words for at in (m.start() for m in re.finditer(re.escape(word), text))] for _, _, words in wants]
-        issuers = {one["name"].lower() for one in self._office["issuers"]}
-        if self._way in ("largest", "letter") and not (all(places) and {name for name in issuers if name in text} == issuers & set(wants[-1][2])):
-            return False
-        if len(wants) == 1:
-            return True
-        for figure, percent, words in wants:
-            at = next(at for at, value, in_percent in found if (value, in_percent) == (Decimal(figure), percent))
-            near = [min(abs(place - at) for place in own) for own in places]
-            if near.index(min(near)) != [w[2] for w in wants].index(words):
+        """Whether the answer says this and nothing else. A note has a line
+        for each figure, which begins as the question said."""
+        if self._way != "letter":
+            ((_, figure, percent, name),) = wants
+            return self._says(self._said, figure, percent, name, SMALL | set(_words(self._open)))
+        lines = [re.sub(r"^[\s*-]+|\*", "", line) for line in self._said.splitlines() if line.strip()]
+        begins = {label: [line for line in lines if line.lower().startswith(label)] for label, *_ in wants}
+        return len(lines) == len(wants) and all(
+            len(begins[label]) == 1 and self._says(begins[label][0][len(label) :], figure, percent, name, SMALL, True) for label, figure, percent, name in wants
+        )
+
+    @staticmethod
+    def _says(text, figure, percent, name, known, sign=False):
+        """Whether a text is this one figure, with this name if there is
+        one, among words that are known. It needs its sign only if `sign`."""
+        if name:
+            if len(re.findall(re.escape(name) + r"(?!\w)", text, re.I)) != 1:
                 return False
-        return True
+            text = re.sub(re.escape(name), " ", text, flags=re.I)
+        found, words = figures(text), _words(CODE.sub("code", text))
+        coins, shares = {"eur", "euro", "euros", "€"} & set(words), any(one[2] for one in found)
+        return (
+            [value for _, value, _ in found] == [Decimal(figure)]
+            and set(words) <= known | UNITS
+            and (not coins if percent else not shares and not {"%", "percent", "percentage"} & set(words))
+            and (not sign or (shares if percent else bool(coins)))
+        )
 
     def _stop(self):
         if self._session is not None:

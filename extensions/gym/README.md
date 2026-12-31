@@ -117,18 +117,18 @@ by luck.
 from laicai_gym.books import Desk
 
 desk = Desk()
-print(desk.reset(seed=8))            # a question about a made-up client
+print(desk.reset(seed=8, way="largest"))  # a question about a made-up client
 print(desk.exposure(top=1))          # laicai's own tools
-desk.answer("Synthetic Juniper AG, with 14.20%")
+desk.answer("Synthetic Vetch AG, with 30.89%")
 print(desk.get_reward())             # 1.0 or 0.0
 ```
 
 A seed makes an office with one client and one of seven kinds of
 question: a figure to look up, a trade to test, a dividend notice to have
-booked, a letter to write. The agent has laicai's tools, and the reward is
+booked, a note of three lines to write. The agent has laicai's tools, and the reward is
 read from the log that laicai signed for this very session: the right
-figures and no others, each beside its own words, and only if they were
-served to this agent. Nobody has to grade anything. A booking is only ever
+figures and no others, among the question's own words and a few small ones,
+and only if they were served to this agent. Nobody has to grade anything. A booking is only ever
 proposed, as everywhere in laicai.
 
 `Desk` is what TRL's `GRPOTrainer(environment_factory=Desk, reward_funcs=[heard])`
@@ -146,9 +146,9 @@ uvicorn laicai_gym.desk:app
 where an action is `{"tool": "exposure", "arguments": {"top": 1}}` and
 `answer` ends the episode.
 
-What it cannot see: the wrong word beside a right figure, unless it is the
-word for another figure or another issuer's name, and a claim made without
-figures.
+The price of a reward nobody has to grade: an answer in words the desk does
+not know is refused, also if it is right. Every question therefore says how
+it wants to be answered.
 
 ## A slow market
 

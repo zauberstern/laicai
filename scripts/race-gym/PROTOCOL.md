@@ -199,3 +199,18 @@ call. Now a model's last words are its answer. And "62.05" was refused where
 the question had said "in percent", while "17,575,60.05" was taken for
 1,757,560.05; the first now counts and the second does not, nor does a
 figure in dollars. Both sides of the comparison are asked this way.
+
+**31 December, 06:35 (Berlin). What a fresh reader found, before the judged days
+were played and before anything of way 2 was trained.**
+
+- *The judged days.* Resampling eight days calls something a win in 11 of 100
+  cases in which nothing is. The interval stays as it was written down, but
+  p is now the larger of two chances that keep their level: turning the days
+  round every way there is, and dealing the networks anew to the two sides.
+  With eight days p cannot be less than 0.008.
+- *Way 2.* The desk paid for "it would not breach" after a right yes, for a
+  net asset value called cash, and refused right letters in another order.
+  Now every question says how it wants to be answered; the letter is a note
+  of three lines; and an answer may hold the figure, the question's own
+  words and a few small ones, and no others. The seven kinds of question,
+  the mark and the training stay as they were.

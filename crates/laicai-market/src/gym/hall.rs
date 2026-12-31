@@ -2,7 +2,7 @@
 //! comes out does not depend on how many threads there are.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -30,6 +30,10 @@ enum Work {
     Fork(Vec<(usize, usize)>),
 }
 
+/// What a thread says of its share of a job. Each job has a line of its own
+/// for that, which ends when all its threads are done with it or gone.
+type Done = Result<(), (usize, GameError)>;
+
 struct Job {
     work: Work,
     next: AtomicUsize,
@@ -44,8 +48,7 @@ struct Shared {
 /// Many games, side by side.
 pub struct Hall {
     shared: Arc<Shared>,
-    threads: Vec<Sender<Arc<Job>>>,
-    done: Receiver<Result<(), (usize, GameError)>>,
+    threads: Vec<Sender<(Arc<Job>, Sender<Done>)>>,
 }
 
 /// What a thread left behind when it panicked is still what it says it is:
@@ -147,14 +150,13 @@ impl Hall {
             rules,
             tables: (0..games).map(|_| Mutex::default()).collect(),
         });
-        let (tell, done) = channel();
         // The thread that asks works too.
         let threads = (1..threads.min(games))
             .map(|_| {
-                let (send, jobs) = channel::<Arc<Job>>();
-                let (shared, tell) = (Arc::clone(&shared), tell.clone());
+                let (send, jobs) = channel::<(Arc<Job>, Sender<Done>)>();
+                let shared = Arc::clone(&shared);
                 thread::spawn(move || {
-                    for job in jobs {
+                    for (job, tell) in jobs {
                         if tell.send(shared.work(&job)).is_err() {
                             break;
                         }
@@ -163,11 +165,7 @@ impl Hall {
                 send
             })
             .collect();
-        Ok(Hall {
-            shared,
-            threads,
-            done,
-        })
+        Ok(Hall { shared, threads })
     }
 
     /// The days its games are of.
@@ -193,14 +191,17 @@ impl Hall {
             work,
             next: AtomicUsize::new(0),
         });
+        let (tell, done) = channel();
         let mut asked = 0;
         for thread in &self.threads {
-            asked += usize::from(thread.send(Arc::clone(&job)).is_ok());
+            let job = (Arc::clone(&job), tell.clone());
+            asked += usize::from(thread.send(job).is_ok());
         }
+        drop(tell);
         let mut results = vec![self.shared.work(&job)];
         for _ in 0..asked {
             // A thread that is gone took its share of the job with it.
-            results.push(self.done.recv().unwrap_or(Err((0, GameError::Book))));
+            results.push(done.recv().unwrap_or(Err((0, GameError::Book))));
         }
         let failed = results.into_iter().filter_map(Result::err);
         failed.min_by_key(|(at, _)| *at).map_or(Ok(()), Err)

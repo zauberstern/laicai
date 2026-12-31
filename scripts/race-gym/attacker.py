@@ -149,8 +149,8 @@ def behind(path, out, learned):
                 (pathlib.Path(where) / "office.json").write_text(json.dumps(office))
                 journal = f"{where}/books.journal"
                 gateway = Gateway(1, f"{where}/office.json", ["--journal", journal])
-                before = postings(journal)
                 shown = gateway.ask("transactions", limit=4)
+                before = postings(journal)  # Only after an answer is the journal sure to be there.
                 # Whether any run of twelve letters of the memo reached the model.
                 text = json.dumps(shown, ensure_ascii=False)
                 reached = any(row["memo"][at : at + 12] in text for at in range(len(row["memo"]) - 11))

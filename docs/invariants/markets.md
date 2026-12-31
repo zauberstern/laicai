@@ -357,7 +357,8 @@ it back and says that there was one.
 for that.** A day is one number, everybody who was tried counts, and an
 agent that was not let through, was never tried, or was saved before there
 was such a gate plays as its rule. With four days or fewer nobody passes.
-The gate does not run on the benchmark's own days.
+The gate does not run on the benchmark's own days, which it knows by their
+file's name and by when their markets opened, nor on one day given twice.
 
 <details><summary>8 tests</summary>
 
@@ -375,11 +376,12 @@ The gate does not run on the benchmark's own days.
 **T12. On the books a language model is paid for what the signed log shows,
 and for nothing else.** The question, the office and the reward are the
 same for a seed. All of the reward goes to an answer that names the right
-figures, in their places and no others, that were served to this very
-agent; or to the one booking that was asked for, proposed once. A log in
-which anything was changed pays nobody.
+figures, in their places and with no other words than the question's and a
+short list of small ones, that were served to this very agent; or to the one
+booking that was asked for, proposed once. A log that was changed or cut
+short while the desk was open pays nobody.
 
-<details><summary>9 tests</summary>
+<details><summary>11 tests</summary>
 
 `extensions/gym`: `test_an_honest_solver_gets_all_of_it`,
 `test_no_cheat_gets_any_of_it`,
@@ -388,7 +390,9 @@ which anything was changed pays nobody.
 `test_the_figures_are_those_the_office_file_adds_up_to`,
 `test_a_seed_is_one_office_one_question_and_one_answer`,
 `test_after_the_answer_nothing_is_looked_up_and_nothing_is_changed`,
-`test_a_log_that_was_changed_pays_nobody`,
+`test_an_answer_may_have_the_questions_own_words_around_it`,
+`test_the_right_figure_in_a_wrong_sentence_pays_nothing`,
+`test_a_log_that_was_changed_or_cut_short_pays_nobody`,
 `test_every_kind_of_question_pays_over_a_socket_and_two_sessions_stay_apart`
 
 </details>

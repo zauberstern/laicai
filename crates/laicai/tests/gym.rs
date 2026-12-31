@@ -293,6 +293,34 @@ fn a_copied_game_is_in_the_record_and_comes_back_with_it() {
     );
 }
 
+/// A record of the kind before is its first line and a chain over it, so
+/// one is made here from a record without games.
+#[test]
+fn a_record_from_before_copies_goes_on_without_them() {
+    let dir = scratch("first");
+    let day = day(&dir);
+    let old = dir.join("old");
+    let new = dir.join("new");
+    Server::start(&day, &["--record", text(&new)]).stop();
+    let line = std::fs::read_to_string(&new).unwrap();
+    assert!(line.contains("\"laicai_gym\":2"));
+    std::fs::write(&old, line.replace("\"laicai_gym\":2", "\"laicai_gym\":1")).unwrap();
+
+    let mut server = Server::start(&day, &["--record", text(&old)]);
+    server.ask(&START).unwrap();
+    server.ask(&moves(0)).unwrap();
+    let long = std::fs::read(&old).unwrap().len();
+    server.ask(&[5, 1, 0, 1]).unwrap_err();
+    server.ask(&alone(0, 1)).unwrap_err();
+    assert_eq!(std::fs::read(&old).unwrap().len(), long);
+    server.stop();
+    let server = Server::start(&day, &["--record", text(&old)]);
+    assert_eq!(server.hello["resumed"], 2);
+    server.stop();
+    let check = ["gym", "check", "--record", text(&old), "--day", text(&day)];
+    assert!(laicai(&check).status.success());
+}
+
 #[test]
 fn a_record_belongs_to_its_rules_and_its_days() {
     let dir = scratch("other");

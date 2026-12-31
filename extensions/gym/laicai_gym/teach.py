@@ -26,6 +26,7 @@ itself where it has seen little.
 """
 
 import argparse
+import datetime
 import json
 import pathlib
 
@@ -35,6 +36,7 @@ import optax
 
 from . import ppo
 from .benchmark import SPLITS, files, play
+from .client import Server
 from .envs import Games
 from .gate import LEVEL, chances
 from .tasks import DOLLAR, Execution, Twap
@@ -215,8 +217,10 @@ def daily(task, days, agents, than, afters=None):
 
 class Kept:
     """What a fitting ends with. The agent plays if the gate has let it
-    through, and its rule until then. `gain` is what it scored more than the
-    rule on the tuning days, and `chance` what the gate said."""
+    through, and its rule until then. `chance` is what the gate said, and
+    `gain` what the agent scored more on the gate's days than what it was
+    held against there. Before the gate, `gain` is of the tuning days, and
+    against the rule it was fitted to, in a second round the first's agent."""
 
     def __init__(self, agent, rule, gain, chance=1.0):
         self.agent, self.rule, self.gain, self.chance = agent, rule, gain, chance
@@ -244,12 +248,27 @@ def fit(task, tune_days, rule, shown, gained, seed=0, **settings):
     return Kept(agent, rule, float(gains(task, tune_days, agent, rule, JUDGED).mean()))
 
 
+def unused(days):
+    """Says no to days the gate must not have: the benchmark's own, by name
+    or by when their markets opened, and one day given twice."""
+    with Server(list(days)) as server:
+        opened = [{datetime.datetime.fromtimestamp(market["opened"] / 1000, datetime.UTC).date().isoformat() for market in day["markets"]} for day in server.days]
+        digests = [day["digest"] for day in server.days]
+    known = {day for split in SPLITS.values() for day in split}
+    used = sorted(set().union(*opened, {pathlib.Path(day).stem for day in days}) & known)
+    if used:
+        raise ValueError(f"{', '.join(used)}: the benchmark's own days are used; the gate needs others")
+    if len(set(digests)) < len(digests):
+        raise ValueError("a day is given twice; to the gate it is one day")
+
+
 def gate(task, days, kept, than, afters):
     """Holds all agents that were tried against the rule on days kept for
     this, and says so in each. Returns what each gained a day."""
+    unused(days)
     found = daily(task, days, [one.agent for one in kept], than, afters)
-    for one, chance in zip(kept, chances(found)):
-        one.chance, one.kept = float(chance), bool(chance <= LEVEL)
+    for one, own, chance in zip(kept, found, chances(found)):
+        one.gain, one.chance, one.kept = float(own.mean()), float(chance), bool(chance <= LEVEL)
     return found
 
 
@@ -303,13 +322,13 @@ def main():
     task, twap = Paced(), Twap()
     if args["what"] == "gate":
         days = sorted(pathlib.Path(args["directory"]).glob("*.day"))
-        used = sorted({day.stem for day in days} & {day for split in SPLITS.values() for day in split})
-        if used:
-            ask.error(f"{', '.join(used)}: the benchmark's own days are used; the gate needs others")
         if len(days) < 2:
             ask.error("the gate needs days, and with fewer than five it lets nobody through")
         kept = [load(path, twap) for path in args["files"]]
-        found = gate(task, days, kept, twap, [1000 * after for after in args["after"]] if args["after"] else None)
+        try:
+            found = gate(task, days, kept, twap, [1000 * after for after in args["after"]] if args["after"] else None)
+        except ValueError as wrong:
+            ask.error(str(wrong))
         for path, one, gains_ in zip(args["files"], kept, found):
             save(path, one)
             print(json.dumps({"agent": path, "days": len(days), "gain": round(float(gains_.mean()), 4), "chance": round(one.chance, 5), "kept": one.kept}))

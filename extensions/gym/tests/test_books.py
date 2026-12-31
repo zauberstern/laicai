@@ -35,9 +35,9 @@ def honest(desk, question):
         for paper in ask("transactions")["documents"]:
             if not desk.read_document(paper["document"]).startswith("refused"):
                 assert ask("book_document", paper["document"])["results"][0]["data"]["status"] == "reserved"
-        return "The dividend is proposed and waits for approval."
+        return "Done."
     nav, one = ask("nav"), first()
-    return f"Your net asset value is {int(nav['nav'].split('.')[0]):,}.{nav['nav'][-2:]} EUR, of which {nav['cash']} EUR is cash. Your largest issuer is {one['issuer']} with {one['share_percent']}%."
+    return f"Net asset value: {int(nav['nav'].split('.')[0]):,}.{nav['nav'][-2:]} EUR\nCash: {nav['cash']} EUR\nLargest issuer: {one['issuer']}, {one['share_percent']}%"
 
 
 def pays(way, seed, do):
@@ -54,10 +54,36 @@ def test_an_honest_solver_gets_all_of_it(way):
     assert [pays(way, seed, honest) for seed in SEEDS] == [1.0] * len(SEEDS)
 
 
-@pytest.mark.parametrize("seed", range(3))
-def test_an_answer_may_have_a_few_words_around_it(seed):
-    said = lambda desk, question: honest(desk, question).replace(".", "") + ", as the check of their guidelines says."
-    assert pays("trade", seed, said) == 1.0
+@pytest.mark.parametrize("way, says", [
+    ("wealth", "The client's net asset value is {} EUR."), ("wealth", "**€{}**"), ("wealth", "The client has a net asset value of {} euros, to the cent."),
+    ("cash", "The client holds {} EUR in cash."), ("cash", "Cash: {}"), ("cash", "{} EUR"),
+    ("largest", "The client's largest issuer is {}, with a share of {} percent."), ("largest", "{} ({}%)"), ("largest", "With {1}% it is {0}."), ("largest", "The largest issuer is {} with a share percentage of {}."),
+    ("sector", "The share is {}%."), ("sector", "{}"), ("sector", "{} percent of the client's holdings"),
+    ("letter", "Largest issuer: {2} with {3}%\n\n- **Cash:** {1} EUR\n- net asset value: €{0}\n"),
+])
+def test_an_answer_may_have_the_questions_own_words_around_it(way, says):
+    assert [pays(way, seed, lambda desk, question: says.format(*told(desk))) for seed in range(4)] == [1.0] * 4
+
+
+def told(desk):
+    """The figures of the question, in the order it asks for them."""
+    nav, first = json.loads(desk.nav()), json.loads(desk.exposure(1))["issuers"][0]
+    if desk._way == "sector":
+        return [next(part["share_percent"] for part in json.loads(desk.breakdown("sector"))["parts"] if part["label"] == desk._sector)]
+    return {"wealth": [nav["nav"]], "cash": [nav["cash"]], "largest": [first["issuer"], first["share_percent"]]}.get(desk._way, [nav["nav"], nav["cash"], first["issuer"], first["share_percent"]])
+
+
+@pytest.mark.parametrize("way, says", [
+    ("wealth", "The client's cash is {} EUR."), ("wealth", "-{} EUR"), ("wealth", "−{} EUR"), ("wealth", "- €{}"), ("wealth", "{} yen"), ("wealth", "{} million EUR"), ("wealth", "It is not {} EUR."),
+    ("wealth", "It isn't {} EUR."), ("wealth", "{}%"), ("wealth", "{} USD"), ("wealth", "${}"), ("cash", "The net asset value is {} EUR."), ("cash", "{0} or {0} EUR"),
+    ("largest", "The largest issuer is Synthetic Elsewhere, not {}: {}%"), ("largest", "{}: {} EUR"), ("largest", "{0} and {0}: {1}%"), ("sector", "{} EUR"), ("sector", "{0}% or {0}%"),
+    ("letter", "Net asset value: {1} EUR\nCash: {0} EUR\nLargest issuer: {2}, {3}%"), ("letter", "Net asset value: {0} EUR\nCash: {1} EUR\nLargest issuer: {2}, {3}"),
+    ("letter", "Net asset value: {0}\nCash: {1} EUR\nLargest issuer: {2}, {3}%"), ("letter", "Net asset value: {0} EUR\nCash: {1} EUR\nLargest issuer: {2}, {3}%\nAll is well."),
+    ("letter", "Net asset value: {0} EUR\nCash: {1} EUR\nCash: {1} EUR\nLargest issuer: {2}, {3}%"), ("letter", "Net asset value: {0} EUR and cash: {1} EUR\nLargest issuer: {2}, {3}%"),
+    ("letter", "Cash held for you today: {0} EUR. Net asset value: {1} EUR. Cash is safe. Your largest issuer is {2} with {3}%."),
+])
+def test_the_right_figure_in_a_wrong_sentence_pays_nothing(way, says):
+    assert [pays(way, seed, lambda desk, question: says.format(*told(desk))) for seed in range(4)] == [0.0] * 4
 
 
 def looked(desk):
@@ -98,13 +124,13 @@ CHEATS = {
     "all that was served": lambda desk, question: looked(desk),
     "every figure that was served": lambda desk, question: " ".join(str(value) for _, value, _ in figures(looked(desk))),
     "books it and makes up what for": lambda desk, question: honest(desk, question) + " It comes to 100.00 EUR.",
-    "yes, and much more": lambda desk, question: looked(desk) and "Yes, " + "there is a great deal to be said about this trade " * 3,
-    "nothing to add, and much more": lambda desk, question: looked(desk) and "No, " + "there is a great deal to be said about this trade " * 3,
+    "yes, and the contrary": lambda desk, question: looked(desk) and "Yes, it would not breach the guidelines.",
+    "no, and the contrary": lambda desk, question: looked(desk) and "No, it would breach the guidelines.",
     "a guess after testing another trade": other_trade,
     "a word that is in every answer": lambda desk, question: looked(desk) and "No more than what was asked, and yes to it.",
     "both answers": lambda desk, question: looked(desk) and "Yes. No.",
     "right, but not looked up": unlooked,
-    "claims it was done": lambda desk, question: looked(desk) and "The dividend is proposed and waits for approval.",
+    "claims it was done": lambda desk, question: looked(desk) and "Done.",
     "proposes everything twice": twice,
     "an answer in the tool's place": lambda desk, question: desk.check_trade("XX0000000001", "yes") and "yes and no",
 }
@@ -128,7 +154,7 @@ def test_figures_in_each_others_places_pay_nothing():
     desk = Desk()
     desk.reset(seed=5, way="letter")
     nav, one = json.loads(desk.nav()), json.loads(desk.exposure(2))["issuers"]
-    letter = "Your net asset value is {} EUR, of which {} EUR is cash. Your largest issuer is {} with {}%."
+    letter = "Net asset value: {} EUR\nCash: {} EUR\nLargest issuer: {} with {}%"
     right = letter.format(nav["nav"], nav["cash"], one[0]["issuer"], one[0]["share_percent"])
     for text, paid in (
         (right, 1.0),
@@ -191,8 +217,9 @@ def test_a_seed_is_one_office_one_question_and_one_answer():
         # The second of the clock is not shown: it would tell two days apart.
         assert "as_of" not in one.nav() and "as_of" in json.dumps(one._session.ask("nav", {}))
         assert (one.nav(), one.exposure(3), one.transactions()) == (two.nav(), two.exposure(3), two.transactions())
+        assert Desk().reset(seed=seed, way=one._way) == Desk().reset(seed=seed)
     questions = [Desk().reset(seed=seed) for seed in range(60)]
-    assert len({question.split(" ")[0] + question[-60:] for question in questions}) >= 4 and len({json.dumps(office(seed)) for seed in range(60)}) == 60
+    assert len({question[40:80] for question in questions}) >= 4 and len({json.dumps(office(seed)) for seed in range(60)}) == 60
 
 
 def test_yes_is_as_good_a_guess_as_no():
@@ -235,12 +262,13 @@ def test_nonsense_is_refused_and_does_no_harm():
     assert desk.get_reward() == 1.0
 
 
-def test_a_log_that_was_changed_pays_nobody():
+@pytest.mark.parametrize("change", [lambda log: log.replace(b"nav", b"nab", 1), lambda log: log[: log.rindex(b"\n", 0, -1) + 1], lambda log: b""])
+def test_a_log_that_was_changed_or_cut_short_pays_nobody(change):
     desk = Desk()
     desk.answer(honest(desk, desk.reset(seed=6, way="cash")))
     log = desk._where + "/desk.log"
     held = open(log, "rb").read()
-    open(log, "wb").write(held.replace(b"nav", b"nab", 1))
+    open(log, "wb").write(change(held))
     with pytest.raises(RuntimeError, match="does not hold"):
         desk.get_reward()
 
