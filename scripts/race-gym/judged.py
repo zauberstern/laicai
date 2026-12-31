@@ -5,6 +5,8 @@
     judged.py table OUT
     judged.py more DAYS ROUNDS MORE       the 22 days of 31 December, 10:35
     judged.py settled MORE OUT            those, the eight, and both together
+    judged.py rest DAYS ROUNDS MORE       round two and doing nothing, on every day of DAYS (15:50)
+    judged.py rested REST MORE OUT        what they say beside the others
 
 PPO is what `groups.py train` wrote, ROUNDS what `rounds.py fit` and `more` wrote, LAST the name of
 the last round that was better than the one before it (two, three or four), and LET a directory with
@@ -34,13 +36,13 @@ def one(day, named):
 
     from laicai_gym import ppo
     from laicai_gym.benchmark import play
-    from laicai_gym.tasks import Twap
+    from laicai_gym.tasks import Nothing, Twap
     from laicai_gym.teach import Paced, load
 
     task, scores = Paced(), {}
-    for name, path in [("twap", None), *named]:
+    for name, path in [("twap", None), *(pair for pair in named if pair[0] != "twap")]:
         if path is None:
-            agent = Twap()
+            agent = Nothing() if name == "nothing" else Twap()
         elif name.startswith(("today", "group")):
             agent = Shown(ppo.load(path, task.heads))
         else:
@@ -98,19 +100,39 @@ def table(out):
         print(f"  {said}, p {worst:.4f} after Holm")
 
 
-def more(days, rounds, out):
-    named = [(f"{kind}-{seed}", f"{rounds}/{kind}-{seed}.npz") for kind in ("four", "long") for seed in range(5)]
-    assert all(pathlib.Path(path).exists() for _, path in named)
+def rest(days, rounds, out):
+    named = [("nothing", None)] + [(f"two-{seed}", f"{rounds}/two-{seed}.npz") for seed in range(5)]
+    more(days, rounds, out, named, sorted(path.stem for path in pathlib.Path(days).glob("*.day")))
+
+
+def rested(rest_, more_, judged_):
+    """Round two against the round one that saw as many games, and all of them against doing nothing."""
+    found = {}
+    for path in (more_, judged_, rest_):
+        for row in map(json.loads, open(path)):
+            own = found.setdefault(row["day"], {})
+            assert own.get("twap", row["scores"]["twap"]) == row["scores"]["twap"], "TWAP plays the same games everywhere"
+            own.update({name.replace("last", "four"): one for name, one in row["scores"].items()})
+    parts = {"the 22 days": SETTLING, "the 8 judged days": JUDGED, "all 30": SETTLING + JUDGED}
+    for part, days in parts.items():
+        print(part)
+        rows = [{"day": day, "scores": found[day]} for day in days]
+        compare(alive(rows, ("nothing", "twap", "long", "two", "four")), (("two", "long"), ("two", "twap"), ("twap", "nothing"), ("four", "nothing")))
+
+
+def more(days, rounds, out, named=None, which=SETTLING):
+    named = named or [(f"{kind}-{seed}", f"{rounds}/{kind}-{seed}.npz") for kind in ("four", "long") for seed in range(5)]
+    assert all(path is None or pathlib.Path(path).exists() for _, path in named)
     done = {json.loads(line)["day"] for line in open(out)} if os.path.exists(out) else set()
-    files = [path for day in SETTLING if day not in done and (path := pathlib.Path(days) / f"{day}.day").exists()]
+    files = [path for day in which if day not in done and (path := pathlib.Path(days) / f"{day}.day").exists()]
     with open(out, "a") as file, concurrent.futures.ProcessPoolExecutor(2) as pool:
         for path, scores in zip(files, pool.map(one, files, [named] * len(files))):
             print(json.dumps({"day": path.stem, "scores": scores}), file=file, flush=True)
 
 
-def alive(rows):
+def alive(rows, kinds=("four", "long", "twap")):
     """Each kind's agents by day, over the markets where TWAP did not pay everything there is to pay."""
-    out = {"four": [], "long": [], "twap": []}
+    out = {kind: [] for kind in kinds}
     for row in rows:
         kept = np.array(row["scores"]["twap"]) > -500
         if kept.sum() < 20:
@@ -121,27 +143,30 @@ def alive(rows):
     return {kind: np.array(own).T for kind, own in out.items()}
 
 
+def compare(kinds, pairs):
+    dice = np.random.default_rng(0)
+    for ours, theirs in pairs:
+        a, b = kinds[ours], kinds[theirs]
+        gap, many = a.mean(0) - b.mean(0), a.shape[1]
+        which = dice.integers(many, size=(DRAWS, many))
+        one, two = dice.integers(len(a), size=(DRAWS, len(a))), dice.integers(len(b), size=(DRAWS, len(b)))
+        draws = a[one[:, :, None], which[:, None, :]].mean((1, 2)) - b[two[:, :, None], which[:, None, :]].mean((1, 2))
+        turned = np.abs(dice.choice((-1, 1), size=(100_000, many)) @ gap) / many
+        chance = ((turned >= abs(gap.mean()) - 1e-9).sum() + 1) / 100_001
+        if len(b) > 1:  # As in `table`: the larger of that and every way to deal the ten networks anew.
+            both = np.concatenate([a.mean(1), b.mean(1)])
+            dealt = np.array([both[list(own)].sum() * 2 - both.sum() for own in itertools.combinations(range(len(both)), len(a))]) / len(a)
+            chance = max(chance, float((np.abs(dealt) >= abs(gap.mean()) - 1e-9).mean()))
+        print(f"  {ours} {a.mean():.2f} less {theirs} {b.mean():.2f}: {gap.mean():+.2f}, 95% {np.quantile(draws, 0.025):+.2f} to {np.quantile(draws, 0.975):+.2f}, ahead on {(gap > 0).sum()} of {many} days, p {chance:.4f}")
+
+
 def settled(more, judged):
     new, old = ([json.loads(line) for line in open(path)] for path in (more, judged))
     assert sorted(row["day"] for row in new) == sorted(SETTLING), "the days are not all there"
-    dice = np.random.default_rng(0)
     for name, rows in (("the 22 days", new), ("the 8 judged days", old), ("all 30", new + old)):
         print(name)
-        kinds = alive(rows)
-        for ours, theirs in (("four", "twap"), ("four", "long"), ("long", "twap")):
-            a, b = kinds[ours], kinds[theirs]
-            gap, many = a.mean(0) - b.mean(0), a.shape[1]
-            which = dice.integers(many, size=(DRAWS, many))
-            one, two = dice.integers(len(a), size=(DRAWS, len(a))), dice.integers(len(b), size=(DRAWS, len(b)))
-            draws = a[one[:, :, None], which[:, None, :]].mean((1, 2)) - b[two[:, :, None], which[:, None, :]].mean((1, 2))
-            turned = np.abs(dice.choice((-1, 1), size=(100_000, many)) @ gap) / many
-            chance = ((turned >= abs(gap.mean()) - 1e-9).sum() + 1) / 100_001
-            if len(b) > 1:  # As in `table`: the larger of that and every way to deal the ten networks anew.
-                both = np.concatenate([a.mean(1), b.mean(1)])
-                dealt = np.array([both[list(own)].sum() * 2 - both.sum() for own in itertools.combinations(range(len(both)), len(a))]) / len(a)
-                chance = max(chance, float((np.abs(dealt) >= abs(gap.mean()) - 1e-9).mean()))
-            print(f"  {ours} {a.mean():.2f} less {theirs} {b.mean():.2f}: {gap.mean():+.2f}, 95% {np.quantile(draws, 0.025):+.2f} to {np.quantile(draws, 0.975):+.2f}, ahead on {(gap > 0).sum()} of {many} days, p {chance:.4f}")
+        compare(alive(rows), (("four", "twap"), ("four", "long"), ("long", "twap")))
 
 
 if __name__ == "__main__":
-    {"play": play_all, "table": table, "more": more, "settled": settled}[sys.argv[1]](*sys.argv[2:])
+    {"play": play_all, "table": table, "more": more, "settled": settled, "rest": rest, "rested": rested}[sys.argv[1]](*sys.argv[2:])

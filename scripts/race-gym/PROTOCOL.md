@@ -550,3 +550,17 @@ is known is that in this market nobody at this table has a reason to play. (`doc
 
 Neither a memory nor more of the past helps in two minutes of this market, so nothing more was played. The setting `memory` stays, off, with
 its test. (`docs/bench/ways-memory.json`.)
+
+**31 December, 15:50 (Berlin). Two passes that were too kind, and what is played to put it right. Written before it is played.** A
+fourth fresh reader held the marks at the top of this file against what is said to have passed.
+
+- *Way 4.* Its mark asks for more rounds against one round *that saw as many games*. Round two and the long round one
+  saw 9,600 each; round four saw 19,200. On the eight judged days round two was behind, and nothing since then has
+  asked again. Round two has not been played on the 22 days. It is now, with the same agents, once, and compared as there. **Way 4
+  passes if over the 30 days round two less long is above zero with its interval, p below 0.05,** and otherwise it does not,
+  whatever round four does against TWAP.
+- *Way 3.* Its third condition is that a rule known to waste money is told from one that does not. `gate.py known`
+  asked at 09:01 UTC whether TWAP passes the gate against doing nothing on the twelve gate days: it did not, p 0.19
+  (-68.96 against -69.76). So that condition is **missed**, and this file did not say so. In those means are the markets without
+  a book, which cost everybody $500. Doing nothing is now played market by market on all 42 days, to see whether the
+  dead markets hide the difference or whether TWAP is no better than nothing there, which would make it a poor yardstick.
