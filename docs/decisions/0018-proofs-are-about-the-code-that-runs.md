@@ -4,7 +4,7 @@ Status: accepted (2026-12-23)
 
 The first design named Verus and promised proofs later. They are here
 now, for four pieces of code, and checked by
-[Kani](https://model-checking.github.io/kani/), the first three of them in CI:
+[Kani](https://model-checking.github.io/kani/) in CI:
 
 - **The book's arithmetic** (`crates/laicai-book/src/book/proofs.rs`).
   Every change to a balance goes through one of three functions: value
