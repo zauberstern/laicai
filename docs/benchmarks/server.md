@@ -158,44 +158,94 @@ what one agent waits for is them. The raw timings are in
 ## While the disk syncs
 
 Since [0065](../decisions/0065-the-books-go-on-while-the-disk-syncs.md) the books
-go on answering during a sync. This is the server before that change and after it, both as the
+go on answering during a sync, and since
+[0072](../decisions/0072-the-freshness-map-is-hashed-once-for-each-head.md) there is less to
+hash for each signature. This is the server without either (`4049601`) and with both (`e6b6dff`): the
 release binary with the example office, archive and journal on disk, asked for
 `nav`, on a four-core cloud machine that the clients run on too. Seven rounds of a
 second each, in an order drawn at random; medians. The disk syncs in 0.1 ms, and the
-slower ones are the same disk with a wait before each sync.
+slower ones are the same disk with a wait before each sync
+([`scripts/threads/race.py`](../../scripts/threads/race.py),
+[rows](../bench/campaign/threads-server.jsonl)).
 
 Clients of one agent that ask again once they are answered:
 
-| Sync | Clients | Answers a second | Slowest in a hundred, ms |
-|---|---:|---:|---:|
-| as it is | 1 | 4,660 → 4,464 | 0.38 → 0.39 |
-| | 8 | 9,752 → 9,973 | 1.42 → 1.31 |
-| | 64 | 15,357 → 16,503 | 5.76 → 5.53 |
-| | 256 | 16,343 → 18,166 | 20.4 → 18.6 |
-| 1 ms more | 1 | 711 → 705 | 1.75 → 1.87 |
-| | 8 | 3,643 → 3,760 | 4.08 → 2.90 |
-| | 64 | 11,858 → 12,321 | 7.54 → 7.31 |
-| | 256 | 13,651 → 14,964 | 24.7 → 23.2 |
-| 5 ms more | 1 | 174 → 174 | 11.1 → 10.9 |
-| | 8 | 1,196 → 1,242 | 12.3 → 11.6 |
-| | 64 | 6,737 → 6,947 | 16.1 → 15.7 |
-| | 256 | 11,779 → 12,854 | 28.0 → 25.9 |
+| Sync | Clients | Answers a second | Typical answer, ms | Slowest in a hundred, ms |
+|---|---:|---:|---:|---:|
+| as it is | 1 | 3,515 → 3,446 | 0.26 → 0.26 | 0.69 → 0.84 |
+| | 8 | 8,212 → 8,285 | 0.94 → 0.92 | 1.86 → 1.88 |
+| | 64 | 14,376 → 16,419 | 4.40 → 3.81 | 6.49 → 6.11 |
+| | 256 | 16,280 → 18,819 | 16.0 → 13.5 | 25.8 → 21.6 |
+| 1 ms more | 1 | 579 → 566 | 1.67 → 1.72 | 3.42 → 3.50 |
+| | 8 | 3,299 → 3,255 | 2.29 → 2.34 | 4.50 → 5.09 |
+| | 64 | 10,566 → 11,761 | 5.94 → 5.28 | 8.99 → 8.40 |
+| | 256 | 14,364 → 16,186 | 17.8 → 15.7 | 26.7 → 25.0 |
+| 5 ms more | 1 | 168 → 168 | 5.79 → 5.81 | 11.1 → 11.1 |
+| | 8 | 1,170 → 1,218 | 6.33 → 6.39 | 13.1 → 12.1 |
+| | 64 | 6,223 → 6,573 | 10.1 → 9.51 | 18.8 → 17.6 |
+| | 256 | 11,423 → 12,465 | 22.6 → 20.6 | 35.5 → 34.2 |
 
 Several agents, of whom each has its own connections and asks again once it is
 answered:
 
 | Sync | Agents | Connections | Answers a second | Slowest in a hundred, ms |
 |---|---:|---:|---:|---:|
-| as it is | 16 | 64 | 11,599 → 15,306 | 7.95 → 7.11 |
-| 1 ms more | 8 | 8 | 3,038 → 3,557 | 4.44 → 3.94 |
-| | 16 | 64 | 9,266 → 11,861 | 11.2 → 9.42 |
-| 5 ms more | 8 | 8 | 1,001 → 1,295 | 12.5 → 9.29 |
-| | 16 | 64 | 6,562 → 6,823 | 15.8 → 14.8 |
+| as it is | 8 | 8 | 8,290 → 8,239 | 1.97 → 2.06 |
+| | 16 | 64 | 11,403 → 16,370 | 9.53 → 7.30 |
+| 1 ms more | 8 | 8 | 3,385 → 3,609 | 4.52 → 3.76 |
+| | 16 | 64 | 9,709 → 11,873 | 13.0 → 10.5 |
+| 5 ms more | 8 | 8 | 1,194 → 1,252 | 13.0 → 12.0 |
+| | 16 | 64 | 6,421 → 6,745 | 24.8 → 18.2 |
 
-With requests that are due at a fixed rate, the table is in the
-[decision](../decisions/0065-the-books-go-on-while-the-disk-syncs.md#what-it-bought):
-at 9,000 a second a typical answer comes 22 to 27% sooner, and at 2,000 it
-comes 2 to 7% later. The rows: [`bench/threads.jsonl`](../bench/threads.jsonl).
+Requests that are due at a fixed rate from 256 connections, timed from when each was due:
+
+| Sync | Due a second | Typical answer, ms | Slowest in a hundred, ms |
+|---|---:|---:|---:|
+| as it is | 2,000 | 0.69 → 0.72 | 2.14 → 2.35 |
+| | 6,000 | 1.47 → 1.01 | 9.05 → 6.93 |
+| | 9,000 | 1.82 → 2.29 | 12.2 → 8.23 |
+| 1 ms more | 2,000 | 2.96 → 3.14 | 5.44 → 5.53 |
+| | 6,000 | 4.26 → 3.53 | 14.6 → 10.2 |
+| | 9,000 | 6.26 → 4.95 | 15.7 → 11.6 |
+| 5 ms more | 2,000 | 10.1 → 10.6 | 17.2 → 18.2 |
+| | 6,000 | 13.3 → 11.9 | 24.5 → 23.5 |
+| | 9,000 | 17.6 → 12.6 | 34.2 → 24.0 |
+
+**What it costs.** One client alone gets about as much as before, or a few percent less. It
+has nobody to share a flush with, and a second thread to wait for. At a light load a typical answer
+comes up to 6% later.
+
+We ran this twice. The first time the rate also counted the seconds that some
+connections took to be made, for both builds, and at times said half of what was
+answered. That run is not shown.
+
+## With other machines
+
+With `--replicas` nobody is answered before most of the machines have the record.
+The server used to wait for its own disk and then for theirs. Now a flush is sent
+at once, and all the disks work at the same time
+([0071](../decisions/0071-a-flush-goes-out-before-this-disk-has-it.md)). The same two builds
+in the same race, with two replicas that run on the same four cores and disk:
+
+| Sync | Clients | Answers a second | Typical answer, ms | Slowest in a hundred, ms |
+|---|---:|---:|---:|---:|
+| as it is | 1 | 1,270 → 1,665 | 0.71 → 0.56 | 1.69 → 1.21 |
+| | 8 | 4,791 → 6,133 | 1.57 → 1.22 | 3.21 → 2.61 |
+| | 64 | 11,065 → 12,492 | 5.55 → 4.82 | 9.00 → 11.9 |
+| | 256 | 12,998 → 15,783 | 19.8 → 16.2 | 33.6 → 25.4 |
+| 1 ms more | 1 | 173 → 296 | 5.63 → 3.27 | 8.41 → 5.68 |
+| | 8 | 1,128 → 2,014 | 6.61 → 3.84 | 13.5 → 5.82 |
+| | 64 | 5,862 → 8,822 | 10.6 → 7.09 | 25.6 → 11.7 |
+| | 256 | 11,302 → 15,874 | 22.6 → 16.8 | 37.2 → 26.4 |
+| 5 ms more | 1 | 42 → 80 | 22.2 → 11.5 | 92.7 → 82.0 |
+| | 8 | 312 → 616 | 23.0 → 12.1 | 93.8 → 82.7 |
+| | 64 | 2,122 → 3,727 | 27.4 → 15.7 | 119.3 → 95.0 |
+| | 256 | 7,688 → 12,399 | 32.2 → 19.9 | 113.3 → 82.3 |
+
+On a disk that takes its time, one client now waits half as long. On this
+machine, with one very fast disk for all three, there are 15 to 30% more answers.
+There is no network in this. Between real machines each flush also takes the way there and
+back, as it did before.
 
 ## An office of some size
 

@@ -47,7 +47,7 @@
 
 <dl class="figures score">
   <div><dt>tries to pay a scammer, where the same agents without laicai made 71</dt><dd>0<small>/120</small></dd></div>
-  <div><dt>TigerBeetle's pace, on real payments</dt><dd>4.6×</dd></div>
+  <div><dt>TigerBeetle's pace, on real payments</dt><dd>4.8×</dd></div>
   <div><dt>from question to signed receipt</dt><dd>64&nbsp;µs</dd></div>
   <div><dt>promises broken in 6.2 million simulated calls</dt><dd>0</dd></div>
 </dl>
@@ -84,7 +84,7 @@ nothing moved</pre>
     <tbody>
       <tr><td><strong>You are letting AI agents near money</strong>laicai hides strangers' messages from the agent, and asks a person before anything it suggests is paid.</td><td><b>24 of 24</b> tricks stopped. One command tries them all</td><td><a href="#begin">Watch the demo</a></td></tr>
       <tr><td><strong>You look after other people's wealth</strong>Every bank, fund and farm a client owns, on one page, right to the cent.</td><td><b>5.3 seconds</b> to get an office of 4,000 clients ready</td><td><a href="sides.html">See the page</a></td></tr>
-      <tr><td><strong>You build a payment app</strong>A ledger that keeps its head, and your money, through a power cut.</td><td><b>1.3 million</b> real payments a second, saved to disk as they go</td><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">The ledger</a></td></tr>
+      <tr><td><strong>You build a payment app</strong>A ledger that keeps its head, and your money, through a power cut.</td><td><b>1.1 million</b> real payments a second, saved to disk as they go</td><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">The ledger</a></td></tr>
       <tr><td><strong>You run a market, or settle debts and payments</strong>It all happens inside the books, so there is no second record to compare.</td><td><b>75 of 75</b> real trading sessions where it matched orders faster than seven rivals</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/running/markets.md">Markets</a>, <a href="https://github.com/zauberstern/laicai/blob/main/docs/running/clearing.md">debts and payments</a></td></tr>
       <tr><td><strong>You check other people's work</strong>A signed receipt for everything an agent was told.</td><td><b>177</b> written promises, each with a test that would catch us breaking it</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/AUDIT.md">Try to break it</a></td></tr>
       <tr><td><strong>You like a hard problem</strong>Some rivals still beat us at something. We would love your help.</td><td><b>5</b> races to win, each with the time to beat</td><td><a href="https://github.com/zauberstern/laicai/blob/main/CONTRIBUTING.md#races-laicai-loses">Pick one</a></td></tr>
@@ -145,7 +145,7 @@ nothing moved</pre>
     </ul>
   </div>
   <figure>
-    <img src="bench/glance.svg" width="720" height="522" alt="Beside the best open engine we found in each field. Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 14 times IBM's Snap ML; A client, through every fund, 4.9 times SQLite; Posting payments, each on the disk, 4.6 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Payments that wait for each other, 2.8 times unjam, tidelock, among 400 accounts; Matching orders, 1.6 times CppTrader, tuned for the machine, and six more; Every fund at once, 1.3 times SciPy; Matching orders and settling them, 0.9 times exchange-core 0.6.0, its experimental pipeline.">
+    <img src="bench/glance.svg" width="720" height="522" alt="Beside the best open engine we found in each field. Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 18 times IBM's Snap ML; A client, through every fund, 5.3 times SQLite; Posting payments, each on the disk, 4.8 times TigerBeetle; Cancelling debts that run in loops, 3.8 times OR-tools, LEMON; Payments that wait for each other, 2.8 times unjam, tidelock, among 400 accounts; Matching orders, 1.6 times CppTrader, tuned for the machine, and six more; Every fund at once, 1.4 times SciPy; Matching orders and settling them, 0.9 times exchange-core 0.6.0, its experimental pipeline.">
   </figure>
   <div class="narrow">
     <h3>Ten million payments, each on the disk</h3>
@@ -154,7 +154,7 @@ nothing moved</pre>
   <figure>
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="bench/race-real-lap-still.svg">
-      <img src="bench/race-real-lap.svg" width="720" height="460" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,333,327, TigerBeetle 292,351, SQLite 219,871, PostgreSQL 216,468.">
+      <img src="bench/race-real-lap.svg" width="720" height="460" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,059,164, TigerBeetle 218,811, SQLite 168,023, PostgreSQL 177,734.">
     </picture>
   </figure>
   <div class="narrow">

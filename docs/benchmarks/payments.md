@@ -44,51 +44,41 @@ the stablecoins have twenty minutes for everything.
 
 | 99th percentile | laicai | Snap ML | times as fast | interval | worst round |
 |---|---|---|---|---|---|
-| HI-Small | 5.2 µs | 2,192 µs | 423 | 288 to 642 | 131 |
-| LI-Small | 6.0 µs | 2,890 µs | 479 | 406 to 1,036 | 163 |
-| stablecoins | 33.5 µs | 797 µs | 24 | 19 to 32 | 16 |
+| HI-Small | 7.2 µs | 2,474 µs | 344 | 285 to 399 | 190 |
+| LI-Small | 5.9 µs | 3,688 µs | 622 | 424 to 887 | 254 |
+| stablecoins | 34.3 µs | 757 µs | 22 | 18 to 30 | 16 |
 
 | median | laicai | Snap ML | times as fast | interval |
 |---|---|---|---|---|
-| HI-Small | 1.3 µs | 12.4 µs | 10 | 9 to 12 |
-| LI-Small | 1.4 µs | 12.6 µs | 9 | 8 to 11 |
-| stablecoins | 0.9 µs | 16.6 µs | 19 | 17 to 23 |
+| HI-Small | 1.7 µs | 13.2 µs | 8 | 6 to 11 |
+| LI-Small | 1.5 µs | 13.1 µs | 9 | 8 to 11 |
+| stablecoins | 1.0 µs | 17.5 µs | 18 | 16 to 22 |
 
 Batches are what Snap ML is made for, and laicai has nothing better to do
 with one than to take a payment after another. The median batch:
 
 | | laicai | Snap ML | times as fast | interval |
 |---|---|---|---|---|
-| HI-Small, 128 | 0.19 ms | 10.4 ms | 56 | 48 to 78 |
-| HI-Small, 2,048 | 3.1 ms | 80 ms | 26 | 24 to 36 |
-| LI-Small, 128 | 0.21 ms | 14.8 ms | 70 | 44 to 95 |
-| LI-Small, 2,048 | 3.4 ms | 106 ms | 31 | 22 to 46 |
-| stablecoins, 128 | 0.36 ms | 7.0 ms | 20 | 15 to 24 |
-| stablecoins, 2,048 | 6.1 ms | 143 ms | 23 | 17 to 32 |
+| HI-Small, 128 | 0.27 ms | 12.7 ms | 48 | 41 to 73 |
+| HI-Small, 2,048 | 4.3 ms | 103 ms | 24 | 21 to 34 |
+| LI-Small, 128 | 0.21 ms | 18.5 ms | 88 | 58 to 119 |
+| LI-Small, 2,048 | 3.3 ms | 132 ms | 40 | 29 to 51 |
+| stablecoins, 128 | 0.38 ms | 6.3 ms | 16 | 13 to 21 |
+| stablecoins, 2,048 | 6.7 ms | 158 ms | 24 | 16 to 27 |
 
 The three intervals in the first table share 95% between them; each is from
-20,000 resamples of the rounds. An earlier race, before laicai's figures had
-amounts and times, gave 609, 914 and 23 for the first table. The rounds are
+20,000 resamples of the rounds. This is the race of 31 December 2026, on
+`e6b6dff`. Two before it gave 423, 479 and 24 for the first table, and 432 and 18 on the code of
+0.2.0, where LI-Small was left out ([rounds](../bench/campaign/shapes.jsonl)). Nothing on this path has
+changed since, so what differs is the machines. The rounds are
 in [`bench/race-shapes.jsonl`](../bench/race-shapes.jsonl), and those of the next
 part in [`bench/race-shapes-laundering.jsonl`](../bench/race-shapes-laundering.jsonl).
-
-On the code of 0.2.0 two of the three were raced again
-([rounds](../bench/campaign/shapes.jsonl)). The stablecoins came out lower, on a
-machine that was not quite idle:
-
-| times as fast | HI-Small | stablecoins |
-|---|---:|---:|
-| one at a time, 99th percentile | 432 (264 to 544) | 18 (11 to 31) |
-| one at a time, median | 11 (8 to 12) | 14 (10 to 19) |
-| 128, median batch | 64 (47 to 83) | 13 (7 to 20) |
-| 2,048, median batch | 29 (26 to 43) | 18 (9 to 25) |
-| worst round, 99th percentile | 140 | 9 |
 
 Read it with this:
 
 - laicai is timed inside its process and Snap ML around its call from
   Python, which is its only interface. A call with next to nothing to find
-  takes 3.1 µs at the median and 8.5 at the 99th percentile, so that is a
+  takes 3.0 µs at the median and 8.7 at the 99th percentile, so that is a
   part of the medians and not of the rest.
 - They do not count the same spreads. Snap ML's scatter-gather takes no
   notice of which payment came first and fires on every leg; laicai counts
@@ -177,6 +167,10 @@ the day it was tuned on, the slowest question went from 21.3 s to 0.73 s, timed
 once.
 ([`scripts/race/trace.py`](../../scripts/race/trace.py),
 [rounds](../bench/race-trace.jsonl))
+
+The same 24 questions on `e6b6dff` beside `4049601`, which came before the disk had a thread of its own, gave the same
+bytes in the same time: 1.0 times as fast at the median, 0.9 to 1.3 for a single
+question ([rounds](../bench/campaign/threads-trace.jsonl)).
 
 **Do groups and go-betweens find launderers? No better than counting.** IBM's
 AMLworld, HI-Small, has 422,734 accounts, 6,357 of which launder. The lift is

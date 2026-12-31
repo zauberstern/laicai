@@ -39,13 +39,31 @@ older version.
 
 ## What it bought
 
-RESULTS
+The server with two replicas on one machine, before and after, medians of seven rounds. The slower disks are
+this one with a wait before each sync. "Before" is `4049601`, so
+[0065](0065-the-books-go-on-while-the-disk-syncs.md) and
+[0072](0072-the-freshness-map-is-hashed-once-for-each-head.md) are in the figures too. They matter to many
+clients on a fast disk, and next to nothing to one client or a slow disk.
+
+| Sync | Clients | Answers a second | Typical answer, ms |
+|---|---:|---:|---:|
+| as it is | 1 | 1,270 → 1,665 | 0.71 → 0.56 |
+| | 64 | 11,065 → 12,492 | 5.55 → 4.82 |
+| | 256 | 12,998 → 15,783 | 19.8 → 16.2 |
+| 1 ms more | 1 | 173 → 296 | 5.63 → 3.27 |
+| | 64 | 5,862 → 8,822 | 10.6 → 7.09 |
+| | 256 | 11,302 → 15,874 | 22.6 → 16.8 |
+| 5 ms more | 1 | 42 → 80 | 22.2 → 11.5 |
+| | 64 | 2,122 → 3,727 | 27.4 → 15.7 |
+| | 256 | 7,688 → 12,399 | 32.2 → 19.9 |
+
+[All of it](../benchmarks/server.md#with-other-machines).
 
 ## How it was tried
 
 `scripts/threads/power.py` runs a server and two replicas, kills some of them
 under load, and then takes away what no sync had covered: the end of a file, all
-of it, or single sectors. After WHAT cuts, everything a client was answered was on two of the three
+of it, or single sectors. After 240 cuts, everything a client was answered was on two of the three
 machines, no replica was turned away, and every booking could be approved. With the sync taken out of the
 server, or out of the replica, the same script complains within a few rounds.
 

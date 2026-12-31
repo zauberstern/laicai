@@ -71,8 +71,10 @@ def run(binary, shim, slow, clients, agents=1, rate=0, replicas=0, seconds=1):
     for each in said:
         if ", 0 not answered" not in each:
             raise SystemExit(each)
-    got = [[int(re.search(what, each)[1]) for what in (r"(\d+) per second", r"p50 (\d+)", r"p99 (\d+)")] for each in said]
-    return sum(one[0] for one in got), round(statistics.median(one[1] for one in got)), max(one[2] for one in got)
+    got = [[int(re.search(what, each)[1]) for what in (r"(\d+) requests", r"p50 (\d+)", r"p99 (\d+)")] for each in said]
+    # Each connection asks for so many seconds from when it is there. The load's
+    # own rate also counts the wait for the slowest to connect, at times a second.
+    return sum(one[0] for one in got) // seconds, round(statistics.median(one[1] for one in got)), max(one[2] for one in got)
 
 
 def main():

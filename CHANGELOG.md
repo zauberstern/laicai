@@ -12,9 +12,20 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   other projects, and [five races we lose](CONTRIBUTING.md#races-laicai-loses)
   for anyone who likes a challenge.
 - **The server answers while the disk syncs.** Under load a typical answer comes
-  about a quarter sooner, and several agents get up to 32% more answers. Nobody hears
-  anything before it is on the disk, as before. One client alone gets about 4%
+  up to a third sooner, and sixteen agents get up to 43% more answers. Nobody hears
+  anything before it is on the disk, as before. One client alone gets up to 4%
   fewer answers.
+- **Machines that must agree now work at the same time.** With `--replicas` a
+  flush goes out while the server's own disk is still at it. On a disk that needs 5 ms,
+  one client waits half as long. A flush still counts nowhere before the
+  server has it.
+- **A power cut that leaves a hole is only a power cut.** If a disk had stored the
+  end of the last flush and not its middle, the server refused to start. Now it drops that flush,
+  which nobody was answered from. Damage anywhere else still stops it.
+- **Less to hash for each signature,** when many answers share one. 256 clients get
+  about 9% more answers from it.
+- **Every race of the ledger, the funds, the payments and the server was run again.**
+  On real payments laicai is 4.8 times as fast as a single copy of TigerBeetle.
 - **Shorter pauses with history on disk.** Every batch waits a little for the
   thread that writes history, where one used to wait for all of it. The slowest
   of 1,225 batches went from 38 to 27 ms, for 3 to 4% less speed.
