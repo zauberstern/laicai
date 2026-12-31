@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use laicai_book::{DurableBook, Ledger, MemStorage};
 use laicai_core::{CellId, Currency};
 use laicai_gate::paying::clock::midnight;
-use laicai_gate::paying::day::{Money, figures, plan};
+use laicai_gate::paying::day::{Figures, Money, figures, plan};
 use laicai_gate::paying::{Broken, Effects, House, Name, Order, Place, Refusal, Standing, Sum};
 use proptest::prelude::*;
 
@@ -732,6 +732,29 @@ fn a_days_figures_say_what_it_took_and_what_it_could_have_taken() {
     assert_eq!(of(&desk.restarted()), day);
 }
 
+#[test]
+fn what_could_have_settled_counts_payments_that_could_have_been_split() {
+    let mut desk = Desk::open(3);
+    desk.bring(1, 1, 60);
+    // More than there is, and with only one to pay it: 60 of it could go.
+    desk.pay(&eur(1, 1, 2, 100));
+    desk.time(at(600)).unwrap();
+    // Party 2 waits for that to pay 80, and could pay 60 of them.
+    desk.pay(&eur(2, 1, 3, 80));
+    desk.time(at(660)).unwrap();
+    // Now 60 can go round, and once round all but the 40 party 1 lacks.
+    desk.pay(&eur(3, 1, 1, 30));
+    let of = |desk: &Desk| figures(desk.books.book(), &desk.house, DAY)[&EUR].clone();
+    let day = of(&desk);
+    assert_eq!((day.settled, day.waiting), (0, 3));
+    assert_eq!(day.at_most, [(9, 60), (10, 120), (11, 90 + 80 + 30)]);
+    // Ten more, and it all settles: nothing more could have.
+    desk.bring(1, 2, 10);
+    let day = of(&desk);
+    assert_eq!((day.value, day.at_most.last()), (210, Some(&(11, 210))));
+    assert_eq!(of(&desk.restarted()), day);
+}
+
 /// Payments on one day, in the sequence of their seconds.
 fn days() -> impl Strategy<Value = Vec<(u64, Order)>> {
     let one = (1u32..6, 1u32..6, 1u64..50, 0u64..120);
@@ -748,7 +771,31 @@ fn days() -> impl Strategy<Value = Vec<(u64, Order)>> {
     })
 }
 
+/// No hour has settled more than could have by then.
+fn within_the_ceiling(day: &Figures) -> Result<(), TestCaseError> {
+    for (hour, settled) in &day.by_hour {
+        let by_then = day.at_most.iter().rfind(|(h, _)| h <= hour);
+        prop_assert!(by_then.is_some_and(|(_, most)| settled <= most), "{day:?}");
+    }
+    Ok(())
+}
+
 proptest! {
+    /// Whatever the house was asked to do, on no day did it settle more by any
+    /// hour than there was payments and money for.
+    #[test]
+    fn no_house_settles_more_than_could_have_settled(steps in steps()) {
+        let desk = run(&steps);
+        let book = desk.books.book();
+        let days: BTreeSet<u32> = book.postings().map(|p| p.effective).collect();
+        for day in days {
+            for figures in figures(book, &desk.house, day).values() {
+                prop_assert!(!figures.at_most.is_empty() || figures.settled == 0);
+                within_the_ceiling(figures)?;
+            }
+        }
+    }
+
     /// With the least money everything still settles, together at the end if
     /// need be. With the most nothing waits.
     #[test]
@@ -761,6 +808,8 @@ proptest! {
             let Some(day) = level.figures.get(&EUR) else { continue };
             prop_assert_eq!(day.settled, payments.len());
             prop_assert_eq!(day.waiting, 0);
+            prop_assert_eq!(day.at_most.last().map(|(_, most)| *most), Some(day.value));
+            within_the_ceiling(day)?;
             let brought = level.brought.get(&EUR).copied().unwrap_or(0);
             prop_assert!(day.used <= brought);
             prop_assert!(day.money.least <= day.used && day.used <= day.money.most);

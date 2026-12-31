@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use laicai_book::{Book, DurableBook, Ledger, MemStorage, Transfer};
 use laicai_core::CellId;
 
+use super::ceiling::Ceiling;
 use super::clock::{SECOND, date_of};
 use super::house::{Failed, House, Name, Order, Refusal, Sum, code, first_of};
 use crate::chart;
@@ -45,6 +46,11 @@ pub struct Figures {
     pub longest: u64,
     /// What had settled by the end of each hour in which something did.
     pub by_hour: Vec<(u32, u128)>,
+    /// The most that can have settled by the end of each hour in which a
+    /// payment was given or money was brought: no house could have done
+    /// better with these payments and this money, even one that splits
+    /// payments. Empty where it is too much to count.
+    pub at_most: Vec<(u32, u128)>,
     /// Payments that still wait, whenever they were given.
     pub waiting: usize,
     /// What they come to.
@@ -142,6 +148,12 @@ pub fn figures(book: &Book, house: &House, date: u32) -> BTreeMap<Ledger, Figure
         }
     }
     over(&mut instant);
+    for w in house.all_waiting() {
+        let of = all.entry(w.order.sum.asset).or_default();
+        of.waiting += 1;
+        of.waiting_value += u128::from(w.order.sum.amount);
+    }
+    let ceilings = ceilings(book, house, date);
     for (asset, of) in &mut all {
         let mut these = given.remove(asset).unwrap_or_default();
         these.sort_unstable();
@@ -153,16 +165,56 @@ pub fn figures(book: &Book, house: &House, date: u32) -> BTreeMap<Ledger, Figure
         of.used = used.get(asset).map_or(0, Behind::sum);
         let waited = waits.get(asset).copied().unwrap_or(0);
         of.waited = u64::try_from(waited / of.value.max(1)).unwrap_or(u64::MAX);
+        of.at_most = ceilings.get(asset).map_or_else(Vec::new, Ceiling::by_hour);
         let mut so_far = 0;
         for (hour, value) in hours.remove(asset).unwrap_or_default() {
             so_far += value;
             of.by_hour.push((hour, so_far));
         }
     }
+    all
+}
+
+/// What there was to settle on the day `date` and what money there was for
+/// it: the payments that settled then or still wait, from when they were
+/// given, and everybody's balance as if no payment had settled that day.
+fn ceilings(book: &Book, house: &House, date: u32) -> BTreeMap<Ledger, Ceiling> {
+    let mut all: BTreeMap<Ledger, Ceiling> = BTreeMap::new();
+    // What is from before the day is there when it begins.
+    let hour = |time: u64| {
+        let second = time / SECOND;
+        let today = date_of(second) == date;
+        let hour = if today { second % 86_400 / 3_600 } else { 0 };
+        u32::try_from(hour).unwrap_or(0)
+    };
+    for posting in book.postings().filter(|p| p.effective <= date) {
+        let Some(t) = book.transfer(posting.transfer) else {
+            continue;
+        };
+        let pays = [code::PAYMENT, code::SET_OFF, code::DIFFERENCE].contains(&t.code);
+        let of = all.entry(t.ledger).or_default();
+        if pays && posting.effective == date {
+            if t.code == code::PAYMENT {
+                let (from, to) = (chart::sub_of(t.debit).0, chart::sub_of(t.credit).0);
+                of.give(hour(first_given(book, &t)), from, to, t.amount);
+            }
+            continue;
+        }
+        let amount = i128::try_from(t.amount).unwrap_or(i128::MAX);
+        for (account, amount) in [(t.debit, -amount), (t.credit, amount)] {
+            if House::is_money(account) {
+                of.bring(hour(t.timestamp), chart::sub_of(account).0, amount);
+            }
+        }
+    }
     for w in house.all_waiting() {
-        let of = all.entry(w.order.sum.asset).or_default();
-        of.waiting += 1;
-        of.waiting_value += u128::from(w.order.sum.amount);
+        let first = book.transfer(first_of(w.id));
+        let first = first.map_or(w.since, |t| t.timestamp);
+        if date_of(first / SECOND) <= date {
+            let of = all.entry(w.order.sum.asset).or_default();
+            let (from, to) = (w.order.name.party, w.order.to);
+            of.give(hour(first), from, to, w.order.sum.amount.into());
+        }
     }
     all
 }

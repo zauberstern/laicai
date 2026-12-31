@@ -753,6 +753,9 @@ fn figures_and_what_waits_are_read_back_from_the_journal() {
         (&euros["value"], &euros["settled"]),
         (&json!("9.00"), &json!(1))
     );
+    // The euro that waits for three o'clock could have been paid if party 1
+    // had one; it has none left.
+    assert_eq!(euros["at_most_by_hour"], json!({ "09": "9.00" }));
     let shown = show(&dir);
     let parties = shown["parties"].as_array().unwrap();
     let waiting: Vec<&Value> = parties

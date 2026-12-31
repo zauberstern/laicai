@@ -5,6 +5,7 @@
 //! settle together and proves that no more can, [`day`] adds up a day, and
 //! [`clock`] is how it knows the time.
 
+mod ceiling;
 pub mod clock;
 pub mod day;
 pub mod house;
