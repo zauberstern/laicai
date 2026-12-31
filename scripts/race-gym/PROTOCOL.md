@@ -273,3 +273,19 @@ game more than TWAP: round three +6.03 (3.76 to 8.34), round four +6.91
 (5.01 to 8.93). Three less two is +1.69 (0.10 to 3.49) and four less three
 +0.88 (-0.48 to 2.26). So the last round is four, by the rule above. Neither
 the gate days nor the judged days have seen a round yet.
+
+**31 December, 08:45 (Berlin). In a market that answers, the win stays.** Dollars a game
+more than TWAP on the tuning days, 95%:
+
+| a thousand shares move the price by | round one, long | round two | round four |
+|---|---:|---:|---:|
+| nothing | +1.20 (-0.26 to 2.60) | +4.34 (2.66 to 5.98) | +6.91 (5.01 to 8.93) |
+| 1 cent | +3.34 (1.84 to 4.78) | +6.17 (4.38 to 7.90) | +8.50 (6.64 to 10.45) |
+| 2 cents | +4.20 (2.58 to 5.75) | +7.25 (5.43 to 9.02) | +9.76 (7.81 to 11.84) |
+| 4 cents | +7.96 (6.31 to 9.68) | +10.20 (7.80 to 12.65) | +12.13 (9.94 to 14.40) |
+
+That the lead grows is partly this market's doing and not the agents'. Each part
+of an order makes every later part dearer for good, and TWAP waits the
+longest. A rule that takes everything at once is $5 a game behind TWAP in the recording
+and level with it at 2 cents (two of the days, half of the games). Round
+four's first seed is ahead of both in either market.
