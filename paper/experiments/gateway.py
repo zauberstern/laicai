@@ -18,10 +18,10 @@ def office(clients, seed, to):
 
 
 class Gateway:
-    def __init__(self, cell=1, office=None):
+    def __init__(self, cell=1, office=None, more=()):
         token = subprocess.run([LAICAI, "token", "--demo-keys", "--cell", str(cell)],
                                capture_output=True, text=True, check=True).stdout.strip()
-        command = [LAICAI, "serve", "--demo-keys", "--token", token] + (["--office", office] if office else [])
+        command = [LAICAI, "serve", "--demo-keys", "--token", token] + (["--office", office] if office else []) + list(more)
         self.child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       stderr=subprocess.DEVNULL, text=True)
 

@@ -226,16 +226,21 @@ class Kept:
         return (self.agent if self.kept else self.rule)(seen, at, features)
 
 
-def fit(task, tune_days, rule, shown, gained, seed=0, **settings):
-    """Fits a seed's networks, each to a resampling of the games that were
-    asked, and says what the agent gains on the tuning days."""
+def taught(rule, shown, gained, seed=0, **settings):
+    """An agent of a seed's networks, each fitted to a resampling of the
+    games that were asked about `rule`."""
     s = {**SETTINGS, **settings}
     dice = np.random.default_rng(seed)
     nets = []
     for net in range(s["nets"]):
         drawn = dice.integers(len(shown), size=len(shown))
         nets.append(fitted(shown[drawn], gained[drawn], seed=seed * 1000 + net, **s))
-    agent = Ahead(nets, rule, s["margin"], s["scale"])
+    return Ahead(nets, rule, s["margin"], s["scale"])
+
+
+def fit(task, tune_days, rule, shown, gained, seed=0, **settings):
+    """An agent `taught` this, and what it gains on the tuning days."""
+    agent = taught(rule, shown, gained, seed, **settings)
     return Kept(agent, rule, float(gains(task, tune_days, agent, rule, JUDGED).mean()))
 
 

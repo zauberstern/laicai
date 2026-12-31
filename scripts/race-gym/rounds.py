@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Is a second round of asking worth more than a longer first? The rules are in PROTOCOL.md, way 4.
+
+    rounds.py ask DAYS WORK          TWAP asked about 9,600 games of the training days
+    rounds.py fit DAYS WORK          five seeds: `one` fitted to half of them, `long` to all; `one` asked about
+                                     4,800 games of its own, and `two` fitted to those with `one` as its rule
+    rounds.py score DAYS WORK OUT    all on the tuning days, a number for each market
+    rounds.py table OUT
+"""
+
+import concurrent.futures
+import json
+import os
+import pathlib
+import sys
+import time
+
+for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+    os.environ[name] = "1"
+
+import numpy as np
+
+SEEDS = range(5)
+GAMES = 4_800
+KINDS = ("one", "long", "two")
+DRAWS = 10_000
+
+
+def ask(days, work):
+    from laicai_gym.benchmark import files
+    from laicai_gym.tasks import Twap
+    from laicai_gym.teach import Paced, asked
+
+    pathlib.Path(work).mkdir(parents=True, exist_ok=True)
+    began = time.time()
+    shown, gained, played = asked(Paced(), files(days, "train"), Twap(), games=2 * GAMES, seed=1)
+    np.savez(f"{work}/asked.npz", shown=shown, gained=gained, played=played)
+    print(f"{2 * GAMES} games in {time.time() - began:.0f} seconds; the rule's own choice came out at nothing more: {own(gained, played)}")
+
+
+def own(gained, played):
+    return bool((np.take_along_axis(gained, played[..., None], 2) == 0).all())
+
+
+def fit(days, work):
+    from laicai_gym.benchmark import files
+    from laicai_gym.tasks import Twap
+    from laicai_gym.teach import Kept, Paced, asked, save, taught
+
+    twap = Twap()
+    with np.load(f"{work}/asked.npz") as file:
+        shown, gained = file["shown"], file["gained"]
+    for seed in SEEDS:
+        if pathlib.Path(f"{work}/two-{seed}.npz").exists():
+            continue
+        began = time.time()
+        one = taught(twap, shown[:GAMES], gained[:GAMES], seed)
+        # Its games are none of those that TWAP was asked about.
+        again, more, played = asked(Paced(), files(days, "train"), one, games=GAMES, seed=100 + seed)
+        assert own(more, played)
+        agents = {"one": one, "long": taught(twap, shown, gained, seed), "two": taught(one, again, more, seed)}
+        for kind in KINDS:
+            save(f"{work}/{kind}-{seed}.npz", Kept(agents[kind], twap, float("nan")))
+        print(f"seed {seed}: {time.time() - began:.0f} seconds", flush=True)
+
+
+def scores(day, nets, afters):
+    """TWAP and then each agent, dollars a game: [agent, market]."""
+    from laicai_gym.benchmark import play
+    from laicai_gym.tasks import Twap
+    from laicai_gym.teach import Paced, load
+
+    agents = [Twap()] + [load(net, Twap()).agent for net in nets]
+    return [play(Paced(), day, [agent], afters, threads=1)[0].reshape(-1, 2 * len(afters)).mean(1).tolist() for agent in agents]
+
+
+def score(days, work, out):
+    from laicai_gym.benchmark import files
+    from laicai_gym.teach import JUDGED
+
+    names = [f"{kind}-{seed}" for kind in KINDS for seed in SEEDS]
+    tune, nets = files(days, "tune"), [f"{work}/{name}.npz" for name in names]
+    with concurrent.futures.ProcessPoolExecutor(3) as pool:
+        parts = list(pool.map(scores, tune, [nets] * len(tune), [JUDGED] * len(tune)))
+    with open(out, "x") as file:
+        json.dump(dict(zip(["twap"] + names, np.concatenate(parts, 1).tolist())), file)
+
+
+def table(out):
+    said = json.load(open(out))
+    twap = np.array(said["twap"])
+    gains = {kind: np.array([said[f"{kind}-{seed}"] for seed in SEEDS]) - twap for kind in KINDS}
+    dice = np.random.default_rng(0)
+    markets, seeds = dice.integers(len(twap), size=(DRAWS, len(twap))), dice.integers(len(SEEDS), size=(DRAWS, len(SEEDS)))
+
+    def between(own):
+        draws = np.array([own[s][:, m].mean() for m, s in zip(markets, seeds)])
+        return f"{own.mean():+6.2f}, 95% {np.quantile(draws, 0.025):+.2f} to {np.quantile(draws, 0.975):+.2f}   seeds {' '.join(f'{one:+.2f}' for one in own.mean(1))}"
+
+    print(f"{len(twap)} markets, dollars a game more than twap, which costs {-twap.mean():.2f}")
+    for kind in KINDS:
+        print(f"  {kind:5} {between(gains[kind])}")
+    print(f"  two less long  {between(gains['two'] - gains['long'])}")
+    print(f"  two less one   {between(gains['two'] - gains['one'])}")
+
+
+if __name__ == "__main__":
+    {"ask": ask, "fit": fit, "score": score, "table": table}[sys.argv[1]](*sys.argv[2:])
