@@ -121,7 +121,7 @@ keys, HTTP, company login, your own policy, the review queue, copies on other
 machines.
 
 <details>
-<summary><b>The fifteen tools</b></summary><a name="plugging-in-an-agent"></a>
+<summary><b>The sixteen tools</b></summary><a name="plugging-in-an-agent"></a>
 
 | | |
 |---|---|
@@ -132,6 +132,7 @@ machines.
 | `exposure`, `breakdown` | look-through by issuer, country, sector or currency, net of hedges |
 | `performance` | time-weighted and money-weighted returns, measured on each day's value as the book and that day's prices give it, restatements explained; the days are kept, and a correction values only what it touches |
 | `check_trade` | a trade against the mandate, before it exists |
+| `what_if` | what the client would have after some bookings, tried on a copy by the rules the real ones go through |
 | `propose_booking` | a purchase, sale, dividend, split, return of capital, fee, capital call or distribution, for a person to approve |
 | `calculate`, `verify_claims` | exact arithmetic, and a check of every figure in a draft |
 | `read_document`, `run_plan` | a dividend notice, a capital call or a bank's file read by the gateway and booked without its figures passing through the model; a call that asks for payment to an account not on file takes two people |

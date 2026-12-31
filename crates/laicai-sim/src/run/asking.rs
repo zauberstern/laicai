@@ -464,12 +464,14 @@ impl Sim {
                     self.violation("untrusted input was posted without review");
                 } else if approved.is_ok() {
                     self.out.posted += 1;
+                    self.promise_kept();
                 }
             }
             2 => {
                 self.gateway.show(ADLER, "ben");
                 if self.gateway.decide(id, &ben, true, true).is_ok() {
                     self.out.posted += 1;
+                    self.promise_kept();
                 }
             }
             3 => {

@@ -93,6 +93,13 @@ fn questions() -> Vec<(Tool, Value)> {
             Tool::CheckTrade,
             json!({ "isin": "DE000RHW0017", "amount": "5000.00" }),
         ),
+        (
+            Tool::WhatIf,
+            json!({ "events": [{ "reading": {
+                "kind": "purchase", "isin": "DE000RHW0017", "currency": "EUR",
+                "units": "10", "amount": "500.00", "effective": "2026-06-02",
+            } }] }),
+        ),
         (Tool::Exposure, json!({ "top": 5 })),
         (Tool::Transactions, json!({ "limit": 10 })),
     ]

@@ -348,6 +348,24 @@ fee: the same fee every month is what a fee is.
 
 </details>
 
+**P12. A trial says what the bookings would leave, and leaves nothing.**\* What
+`what_if` answers is what `nav` answers once the same bookings are proposed and
+approved. It sends the book no command, says nothing that depends on what waits for
+a person, and its figures are not ones a letter may quote.
+
+<details><summary>8 tests</summary>
+
+`sim`: `what_is_tried_is_what_the_same_bookings_leave_once_approved`,
+`a_trial_books_nothing_and_opens_nothing`,
+`a_later_event_stands_on_the_earlier_ones_and_a_refusal_ends_it`,
+`what_waits_for_a_person_changes_no_trial`,
+`a_figure_that_is_not_so_yet_is_no_fact`,
+`it_says_what_becomes_of_the_guidelines`,
+`it_takes_its_own_grant_and_one_to_sixteen_events`,
+`a_capital_call_is_tried_at_the_bank_that_pays_it` · every simulator run
+
+</details>
+
 ## Isolation
 
 **I1. Value never crosses cells.**

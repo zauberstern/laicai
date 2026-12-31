@@ -24,7 +24,12 @@ impl Sim {
         if let Some((key, value)) = backing {
             args[key] = value;
         }
+        self.promised = None;
+        let tried = id.is_multiple_of(2).then(|| self.try_out(&args)).flatten();
         let data = self.call("propose_booking", &args)?;
+        if let Some(tried) = tried {
+            self.tried_as_proposed(tried, &data, args.get("evidence").is_some());
+        }
         match data["status"].as_str() {
             Some("reserved") => {
                 self.out.reserved += 1;
@@ -36,6 +41,49 @@ impl Sim {
             other => self.violation(format!("propose_booking answered {other:?}")),
         }
         Some(data)
+    }
+
+    /// Asks what the client would have if the proposal in `args` were booked.
+    fn try_out(&mut self, args: &Value) -> Option<Value> {
+        let mut event = json!({ "reading": args["reading"] });
+        if let Some(at) = args.get("custodian") {
+            event["custodian"] = at.clone();
+        }
+        let before = self.gateway.book().clock();
+        let tried = self.call("what_if", &json!({ "events": [event] }));
+        if self.gateway.book().clock() != before {
+            self.violation("what_if moved the book");
+        }
+        tried
+    }
+
+    /// Holds what a trial said against what became of the proposal. The gate
+    /// has the same rules for both; what waits can only make it stricter with
+    /// the real one, and so can a document.
+    fn tried_as_proposed(&mut self, tried: Value, data: &Value, cited: bool) {
+        let passed = tried["events"][0]["status"] == "would_pass";
+        let reserved = data["status"] == "reserved";
+        let same_rules = !cited && tried["others_wait"] == false;
+        if (reserved && !passed) || (same_rules && passed && !reserved) {
+            self.violation(format!("what_if said {tried} and the gate {data}"));
+        }
+        self.promised = (reserved && passed).then_some(tried);
+    }
+
+    /// What was just booked left the client with what a trial had said.
+    pub(super) fn promise_kept(&mut self) {
+        let Some(tried) = self.promised.take() else {
+            return;
+        };
+        let nav = self.call("nav", &json!({}));
+        let kept = nav.is_some_and(|nav| {
+            ["cash", "holdings", "nav"]
+                .iter()
+                .all(|figure| nav[figure] == tried["then"][figure])
+        });
+        if !kept {
+            self.violation("what_if promised other figures than the booking left");
+        }
     }
 
     pub(super) fn dividend(&mut self) {

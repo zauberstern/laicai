@@ -23,10 +23,12 @@ mod private;
 mod reservation;
 mod rules;
 mod trades;
+mod trial;
 
 pub use reservation::{Checked, Denied, Refused, Reserved, approve, release, still_open};
 use rules::Not;
 use trades::available;
+pub use trial::{NotTried, Trial};
 
 /// Reference data the gate trusts about a security.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

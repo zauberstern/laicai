@@ -832,6 +832,26 @@ impl Book {
         self.accounts.between(ids)
     }
 
+    /// A book of its own that begins with these accounts as they are settled
+    /// now: without what is reserved, and without a past. What is done to it
+    /// reaches nobody else's.
+    #[must_use]
+    pub fn fork(&self, ids: core::ops::RangeInclusive<AccountId>) -> Book {
+        let mut fork = Book {
+            clock: self.clock,
+            ..Book::default()
+        };
+        for account in self.accounts_between(ids) {
+            fork.accounts.open(Account {
+                debits_pending: 0,
+                credits_pending: 0,
+                latest: 0,
+                ..account.clone()
+            });
+        }
+        fork
+    }
+
     /// Every account, in id order.
     pub fn accounts(&self) -> impl Iterator<Item = &Account> {
         self.accounts

@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use super::daily::way_name;
 use super::say::{amount, arg_u64, date, parse_date, percent};
 use super::{Gateway, Refusal};
-use crate::world::Valuation;
+use crate::world::{Guideline, Valuation, World};
 
 /// One unit of the reporting currency's minor unit, in scaled exposure.
 const SCALED: i128 = Ppb::ONE.0 as i128;
@@ -339,28 +339,11 @@ impl Gateway {
             &graph.look_through(&after),
         );
         let mut rows = |breaches: &[Breach]| -> Vec<Value> {
-            breaches
-                .iter()
-                .map(|b| {
-                    self.session
-                        .facts
-                        .extend([Fact::from(b.measured), Fact::from(b.limit)]);
-                    let mut row = json!({
-                        "guideline": guidelines[b.rule].name,
-                        "measured_percent": percent(b.measured), "limit_percent": percent(b.limit),
-                    });
-                    if let Some(issuer) = b.issuer {
-                        row["issuer"] = json!(
-                            self.world
-                                .issuers
-                                .get(&issuer)
-                                .cloned()
-                                .unwrap_or_else(|| issuer.to_string())
-                        );
-                    }
-                    row
-                })
-                .collect()
+            for b in breaches {
+                let figures = [Fact::from(b.measured), Fact::from(b.limit)];
+                self.session.facts.extend(figures);
+            }
+            breach_rows(&self.world, &guidelines, breaches)
         };
         let mut out = json!({
             "clear": verdict.clear(),
@@ -565,6 +548,25 @@ fn more_digits(text: &str, span: &std::ops::Range<usize>) -> bool {
         .any(|rest| rest.contains(|c: char| c.is_ascii_digit()))
 }
 
+/// `breaches` of `guidelines`, as an answer lists them.
+pub(super) fn breach_rows(
+    world: &World,
+    guidelines: &[Guideline],
+    breaches: &[Breach],
+) -> Vec<Value> {
+    let row = |b: &Breach| {
+        let mut row = json!({
+            "guideline": guidelines[b.rule].name,
+            "measured_percent": percent(b.measured), "limit_percent": percent(b.limit),
+        });
+        if let Some(issuer) = b.issuer {
+            let name = world.issuers.get(&issuer).cloned();
+            row["issuer"] = json!(name.unwrap_or_else(|| issuer.to_string()));
+        }
+        row
+    };
+    breaches.iter().map(row).collect()
+}
 #[cfg(test)]
 mod tests {
     use super::super::say::parse_date;

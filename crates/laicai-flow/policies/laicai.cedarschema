@@ -23,7 +23,7 @@ namespace Laicai {
   };
 
   action read_nav, read_exposure, read_custody, read_private, read_transactions, read_performance, check_trade,
-         calculate, verify_claims, read_document, propose_booking, reveal_memo
+         what_if, calculate, verify_claims, read_document, propose_booking, reveal_memo
     appliesTo { principal: [Agent, Human], resource: Cell, context: Reading };
 
   action post_booking

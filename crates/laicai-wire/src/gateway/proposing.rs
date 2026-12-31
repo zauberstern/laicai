@@ -348,6 +348,7 @@ pub(super) fn action(tool: Tool) -> Option<Action> {
         Tool::PrivateAssets => Action::ReadPrivate,
         Tool::Performance => Action::ReadPerformance,
         Tool::CheckTrade => Action::CheckTrade,
+        Tool::WhatIf => Action::WhatIf,
         Tool::Calculate => Action::Calculate,
         Tool::ReadDocument => Action::ReadDocument,
         Tool::RunPlan | Tool::Overview => return None,

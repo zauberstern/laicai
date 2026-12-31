@@ -101,6 +101,8 @@ struct Sim {
     next_request: u64,
     next_proposal: u64,
     nav: Option<String>,
+    /// What the client was said to have once the last proposal is booked.
+    promised: Option<Value>,
     memo: Option<String>,
     /// Every memo handle seen, and the one found to be the dividend notice.
     memos: BTreeSet<String>,
@@ -214,6 +216,7 @@ impl Sim {
             next_request: 1,
             next_proposal: 1,
             nav: None,
+            promised: None,
             memo: None,
             memos: BTreeSet::new(),
             named: BTreeMap::new(),

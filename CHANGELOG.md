@@ -33,6 +33,11 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   whatever waits when you update is marked.
 - **A plan can no longer use up the server's memory** with thousands of references to
   one long answer. It carries at most a megabyte between its steps.
+- `what_if`, a new tool: an agent asks what the client would have after a sale, a
+  purchase or a capital call, and gets the answer from a copy of the accounts, by the
+  rules a real booking goes through. Nothing is proposed and no person is asked. A
+  token has to name the tool, and a policy of your own has to permit
+  `Action::"what_if"`.
 - `laicai check-policy <file> --prove` proves with a solver that a policy keeps
   what laicai promises, for every name there could be.
 - A reviewer is told whose words shaped a proposal: which memo, document or

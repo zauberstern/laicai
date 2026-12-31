@@ -58,6 +58,8 @@ pub enum Action {
     ReadPerformance,
     /// Test a trade against the guidelines. Nothing is placed.
     CheckTrade,
+    /// Try bookings on a copy of the accounts. Nothing is proposed.
+    WhatIf,
     /// Do arithmetic on served figures.
     Calculate,
     /// Have the gateway read a sealed document. The actor is shown what
@@ -73,7 +75,7 @@ pub enum Action {
 
 impl Action {
     /// Every action, reads first.
-    pub const ALL: [Action; 13] = [
+    pub const ALL: [Action; 14] = [
         Action::ReadNav,
         Action::ReadExposure,
         Action::ReadCustody,
@@ -82,6 +84,7 @@ impl Action {
         Action::ReadPerformance,
         Action::ReadDocument,
         Action::CheckTrade,
+        Action::WhatIf,
         Action::Calculate,
         Action::VerifyClaims,
         Action::ProposeBooking,
@@ -100,6 +103,7 @@ impl Action {
             Action::ReadPrivate => "read_private",
             Action::ReadPerformance => "read_performance",
             Action::CheckTrade => "check_trade",
+            Action::WhatIf => "what_if",
             Action::Calculate => "calculate",
             Action::ReadDocument => "read_document",
             Action::ProposeBooking => "propose_booking",

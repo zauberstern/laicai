@@ -47,6 +47,7 @@ mod proposing;
 mod receipt;
 mod review;
 mod say;
+mod what_if;
 mod worth;
 
 use log::Owed;
@@ -475,6 +476,7 @@ impl Gateway {
             Tool::Reconcile => self.reconcile(args)?,
             Tool::PrivateAssets => self.private_assets()?,
             Tool::Overview => self.overview()?,
+            Tool::WhatIf => self.what_if(args)?,
         };
         guard::minimise(&mut data, tools::allowed_fields(tool));
         let payload = canon::to_string(&data)

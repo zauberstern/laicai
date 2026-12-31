@@ -220,7 +220,8 @@ fn beside_the_books(tool: Tool) -> Option<&'static [&'static str]> {
         | Tool::PrivateAssets
         | Tool::Overview
         | Tool::Breakdown
-        | Tool::CheckTrade => Some(&[]),
+        | Tool::CheckTrade
+        | Tool::WhatIf => Some(&[]),
         // Whether the view was updated or rebuilt to answer, and how
         // much of what was kept had to be done again.
         Tool::Exposure | Tool::Performance => Some(&["refresh"]),
