@@ -39,7 +39,9 @@ class Trader(Maker):
 
 
 def learned(task, days, seed, out, steps=HALF, start=None, others=()):
-    """PPO for `task`, going on from `start` if there is one."""
+    """PPO for `task`, going on from `start` if there is one. What was made before is kept."""
+    if pathlib.Path(out).exists():
+        return {"mean_end": None}
     from laicai_gym import ppo
     from laicai_gym.envs import Games
 

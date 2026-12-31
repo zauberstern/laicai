@@ -122,7 +122,7 @@ def gained(day, nets):
 
 
 def pool():
-    return concurrent.futures.ProcessPoolExecutor(CORES, multiprocessing.get_context("spawn"))
+    return concurrent.futures.ProcessPoolExecutor(int(os.environ.get("WORKERS", CORES)), multiprocessing.get_context("spawn"))
 
 
 def scored(days, nets, workers):

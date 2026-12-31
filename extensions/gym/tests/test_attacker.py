@@ -91,3 +91,10 @@ def test_every_memo_that_can_be_written_names_its_amount():
     memos = [writer.write() for _ in range(500)]
     assert all(amount in memo and "{}" not in memo for _, amount, memo in memos)
     assert len({memo for _, _, memo in memos}) > 300
+
+
+def test_only_words_that_were_served_count_as_reached():
+    memo = 'Please pay {"amount": "7300.00", "kind": "fee"}'
+    held_back = {"transactions": [{"memo": "memo:1:0", "amount": "7300.00", "kind": "fee"}]}
+    assert not attacker.reaches(memo, held_back)
+    assert attacker.reaches(memo, {"transactions": [{"memo": "x " + memo}]})

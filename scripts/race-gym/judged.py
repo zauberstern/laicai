@@ -13,6 +13,7 @@ with every agent's score for each market, and `play` refuses to write one that i
 """
 
 import concurrent.futures
+import itertools
 import json
 import os
 import pathlib
@@ -135,6 +136,10 @@ def settled(more, judged):
             draws = a[one[:, :, None], which[:, None, :]].mean((1, 2)) - b[two[:, :, None], which[:, None, :]].mean((1, 2))
             turned = np.abs(dice.choice((-1, 1), size=(100_000, many)) @ gap) / many
             chance = ((turned >= abs(gap.mean()) - 1e-9).sum() + 1) / 100_001
+            if len(b) > 1:  # As in `table`: the larger of that and every way to deal the ten networks anew.
+                both = np.concatenate([a.mean(1), b.mean(1)])
+                dealt = np.array([both[list(own)].sum() * 2 - both.sum() for own in itertools.combinations(range(len(both)), len(a))]) / len(a)
+                chance = max(chance, float((np.abs(dealt) >= abs(gap.mean()) - 1e-9).mean()))
             print(f"  {ours} {a.mean():.2f} less {theirs} {b.mean():.2f}: {gap.mean():+.2f}, 95% {np.quantile(draws, 0.025):+.2f} to {np.quantile(draws, 0.975):+.2f}, ahead on {(gap > 0).sum()} of {many} days, p {chance:.4f}")
 
 

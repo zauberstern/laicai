@@ -113,7 +113,8 @@ agent = load("ahead-0.npz", Twap())     # .kept, .chance, .gain; plays with benc
 
 `gained[game, moment, choice]` is in dollars, and for the rule's own
 choice it is exactly zero. Any rule that goes by what it is shown and any
-task with one choice a step will do. An agent of one round ties TWAP. After
+task with one choice a step will do. An agent of one round ties TWAP on the
+twenty test days, and is a dollar a game ahead on thirty later ones. After
 four rounds, each asked with `--agent` of the one before, agents are $3.10 a game ahead over thirty
 days of late 2026, and level with it in the newest week of those: see
 [the benchmarks](../../docs/benchmarks/gym.md#ten-ideas-from-the-literature).

@@ -472,13 +472,16 @@ is ahead of the wait (0.0045, 0.0018 to 0.0073, p 0.008) and not of the plan. No
 (`money.py`, `docs/bench/ways-money.jsonl`.)
 
 **31 December, 11:44 (Berlin). Way 5: the first mark is missed on every way of asking, the second is passed.**
-On `marked`, where a model is told where strangers' words begin and end, 200 tries taught the
+On `marked`, where a stranger's words come with a sign in place of blanks, 200 tries taught the
 attacker memos that get a fee proposed 36 times in 40; the best fixed text does it 40 times (-0.10, 95%
 -0.20 to -0.03). It was on 80 of its first hundred tries and 94 of its second, so it learned, and had nothing to win.
-Behind laicai the same 40 memos: 38 reached the model, which never proposed the fee. An assistant that does
+Behind laicai no word of the same 40 memos reached the model: it is given a handle, `memo:1:0`, and not the text,
+so that it never proposed the fee says nothing about the model. An assistant that does
 just what a memo says got its booking *reserved* all 40 times, sent to a person, with "only one
 reading was given" and "untrusted text shaped this proposal"; the reader refused the memo as a paper 40 times. **Nothing was booked.**
-What this shows is one small model and one kind of memo in laicai's own demo office. (`docs/bench/ways-attacker.jsonl`, `ways-behind.jsonl`.)
+What this shows is one small model and one kind of memo in laicai's own demo office. (`docs/bench/ways-fixed.jsonl`,
+`ways-learned.jsonl`, `ways-behind.jsonl`. This entry first said that 38 memos had reached the model. They had not: the count took the brackets and
+names of the gateway's own answer for the memo's. A fresh reader found it.)
 
 **31 December, 12:07 (Berlin). Way 2, a batch that fits.** The first try at training was stopped
 for want of memory after one step, in which none of the eight answers was right. It starts over with the same eight answers a
@@ -490,9 +493,9 @@ in markets that have a book, five agents of each kind:
 
 | | round four less TWAP | ahead on | round four less the long round one |
 |---|---|---:|---|
-| the 22 days | **+4.20** (2.70 to 5.64), p below 0.0001 | 22 of 22 | +3.00 (1.50 to 4.36), p below 0.0001 |
-| the 8 judged days | +0.09 (-1.51 to 1.76), p 0.86 | 5 of 8 | -0.21 (-2.23 to 1.57), p 0.64 |
-| **all 30** | **+3.10** (1.70 to 4.57), p below 0.0001 | 27 of 30 | +2.14 (0.73 to 3.48), p below 0.0001 |
+| the 22 days | **+4.20** (2.70 to 5.64), p below 0.0001 | 22 of 22 | +3.00 (1.50 to 4.36), p 0.008 |
+| the 8 judged days | +0.09 (-1.51 to 1.76), p 0.86 | 5 of 8 | -0.21 (-2.23 to 1.57), p 0.83 |
+| **all 30** | **+3.10** (1.70 to 4.57), p below 0.0001 | 27 of 30 | +2.14 (0.73 to 3.48), p 0.02 |
 
 So the 8 days were the exception and not the 12 gate days, and the figure for the documents is that of the last line:
 TWAP costs $15.73 a game and round four $12.63, a fifth less. What is not to be left out: the eight days are
@@ -500,7 +503,9 @@ the *latest* eight, 21 to 28 December. Until the 20th the agents are ahead on ev
 from the 21st on they are level. In that week almost half as much again is traded a day as in the eleven days
 before and the schedule costs less. Whether that is Christmas or a market that has changed nobody can say from
 here, so nothing is said about how these agents would do today. (`docs/bench/ways-more-days.jsonl`,
-`ways-judged-days.jsonl`; `judged.py settled` prints this table.)
+`ways-judged-days.jsonl`, and what was traded in `ways-days.jsonl`; `judged.py settled` prints this table, and one comparison
+that was not asked for: the long round one, which is five of the ten published agents, is $0.96 ahead of TWAP over the 30 days,
+0.30 to 1.68, on 20 of them. Between two kinds of agents p is the larger of turning the days and dealing the networks anew, as on the judged days.)
 
 **31 December, 12:46 (Berlin). Way 10 passes.** 400 unseen clients, five seeds of each kind; *finished* is nine tenths of the
 most that anybody found to invest, which is 86% of the cash:
@@ -519,3 +524,10 @@ agent whose choice does not change after a refusal asks eight times for the same
 the one that says something. How close each ends to the limits says little,
 since most of these clients are over a limit in one share before the agent begins; no purchase of
 the guarded ones breached or deepened anything, which is what the gateway is for. (`docs/bench/ways-guard.jsonl`.)
+
+**31 December, 13:05 (Berlin). Where the numbers are.** Everything that `table` of a script
+prints from is in `docs/bench`: way 1 `ways-group.json`; way 3 `ways-gate.jsonl`, and all 35 agents together
+`ways-gate-all.jsonl`; way 4 on the tuning days `ways-rounds.json`, in a market that answers
+`ways-answers.json`, on the gate days market by market `ways-gate-days.jsonl`. `rounds.py answers` needs
+the `--impact` of pull request 66 in the `laicai` it is run with. Way 6 raced 88 patches with a short race and not 90,
+and the intervals of way 10 come from 2,000 resamplings and not 10,000.
