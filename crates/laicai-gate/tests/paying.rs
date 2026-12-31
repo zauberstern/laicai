@@ -787,6 +787,30 @@ fn what_could_have_settled_is_still_told_when_the_day_is_over() {
     assert_eq!(of(&desk.restarted()), [(9, 50), (10, 50)]);
 }
 
+#[test]
+fn what_could_never_have_settled_is_not_counted() {
+    let of = |desk: &Desk, day| figures(desk.books.book(), &desk.house, day);
+    let mut desk = Desk::open(2);
+    desk.bring(1, 1, 50);
+    // Nothing was to be paid yet, and no day that has not come has figures.
+    assert!(of(&desk, DAY).is_empty());
+    let later = |key, from| Order {
+        from: minute(from),
+        ..eur(1, key, 2, 10)
+    };
+    desk.pay(&later(1, 660));
+    desk.pay(&later(2, 720));
+    assert_eq!(of(&desk, DAY)[&EUR].at_most, []);
+    assert!(of(&desk, DAY + 1).values().all(|f| f.at_most.is_empty()));
+    // The first is taken back before it could go.
+    desk.house
+        .cancel(&mut desk.books, name(1, 1))
+        .unwrap()
+        .unwrap();
+    desk.time(at(780)).unwrap();
+    assert_eq!(of(&desk, DAY)[&EUR].at_most, [(9, 0), (12, 10)]);
+}
+
 /// Payments on one day, in the sequence of their seconds.
 fn days() -> impl Strategy<Value = Vec<(u64, Order)>> {
     let one = (1u32..6, 1u32..6, 1u64..50, 0u64..120);
@@ -837,7 +861,7 @@ proptest! {
         let day = date_of(then.books.book().clock() / SECOND);
         let (then, now) = [then, now].map(|d| figures(d.books.book(), &d.house, day)).into();
         for (asset, then) in &then {
-            let now = &now[asset].at_most;
+            let now = now.get(asset).map_or(&[][..], |f| &f.at_most);
             for (hour, most) in &then.at_most {
                 let now = now.iter().find(|(h, _)| h == hour);
                 prop_assert!(now.is_some_and(|(_, now)| most <= now), "{then:?} {now:?}");

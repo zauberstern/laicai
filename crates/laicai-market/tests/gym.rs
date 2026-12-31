@@ -1141,6 +1141,10 @@ fn an_agent_in_the_way_of_a_market_that_moves_keeps_its_place() {
     assert_eq!(best(&game), [520, 530]);
     game.check().unwrap();
 
+    // When it is gone the offer is back, and then somebody takes it.
+    game.step(&day, &NOTHING).unwrap();
+    assert_eq!(best(&game), [500, 520]);
+
     // Behind 100 at 500, and still so when the price has been up and is back.
     // With this seed the first agent moves first in the third step, and the
     // second sells one to the 100.
@@ -1188,6 +1192,65 @@ fn an_agent_that_waited_moves_the_price_back_and_never_away() {
 }
 
 #[test]
+fn what_agents_trade_with_each_other_moves_nothing() {
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 500, 100),
+        rest(1, 1, Side::Sell, 530, 100),
+    ]);
+    for (waits, comes) in [
+        ([1, 90, 0, 0, 0], [0, 0, 40, 90, 1]),
+        ([0, 0, 1, 90, 0], [40, 90, 0, 0, 1]),
+    ] {
+        let mut game = pushed_by(&day, 2, 100);
+        game.step(&day, &[waits, [0; 5]].concat()).unwrap();
+        game.step(&day, &[waits, comes].concat()).unwrap();
+        game.step(&day, &[0; 10]).unwrap();
+        assert_eq!(seen(&day, &game, 1, "position").abs(), 90);
+        assert_eq!(best(&game), [500, 530]);
+    }
+    // However much it is, it is one trade and not very many small ones.
+    let hold = u32::MAX;
+    let rules = Rules {
+        hold,
+        ..*pushed_by(&day, 2, 100).rules()
+    };
+    let mut game = Game::new(&day, rules, start(1000, vec![0, 0])).unwrap();
+    let much = i64::from(hold);
+    game.step(&day, &[1, much, 0, 0, 0, 0, 0, 0, 0, 0]).unwrap();
+    game.step(&day, &[1, much, 0, 0, 0, 0, 0, 40, much, 1])
+        .unwrap();
+    assert_eq!(seen(&day, &game, 0, "position"), much);
+}
+
+#[test]
+fn the_last_step_is_forgotten_too_before_all_is_closed() {
+    let day = day_of(vec![
+        rest(0, 0, Side::Buy, 500, 1000),
+        rest(1, 1, Side::Sell, 510, 1000),
+        gone(4_000_000, 0),
+    ]);
+    let ends = |steps, millis| {
+        let reacts = Some(Reacts {
+            for_ten: 100,
+            fades: 1000,
+        });
+        let pace = Pace::Millis(millis);
+        let rules = Rules {
+            reacts,
+            pace,
+            ..rules(steps)
+        };
+        let mut game = Game::new(&day, rules, start(1000, vec![0])).unwrap();
+        game.step(&day, &[90, 100, 0, 0, 1]).unwrap();
+        for _ in 1..steps {
+            game.step(&day, &NOTHING).unwrap();
+        }
+        game.scores()
+    };
+    assert_eq!(ends(1, 60_000), ends(60, 1000));
+}
+
+#[test]
 fn who_was_held_back_comes_back_in_the_sequence_they_came() {
     let day = day_of(vec![
         rest(0, 2, Side::Buy, 500, 100),
@@ -1222,10 +1285,11 @@ proptest! {
         moves in prop::collection::vec(prop::collection::vec(any_push(), 2), 1..12),
         for_ten in 1u32..3000,
         fades in 0u32..5000,
+        spread in 1u32..11,
     ) {
         let level = |n: u32| [
             rest(0, 2 * n, Side::Buy, 500 - 10 * n, 60),
-            rest(0, 2 * n + 1, Side::Sell, 510 + 10 * n, 60),
+            rest(0, 2 * n + 1, Side::Sell, 500 + spread + 10 * n, 60),
         ];
         let day = day_of((0..40).flat_map(level).collect());
         let rules = Rules {

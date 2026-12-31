@@ -6,8 +6,11 @@
 use std::collections::BTreeMap;
 
 use super::whole;
-use super::{Accepted, Game, GameError, Kind, Order, Refusal, Side, Trader, at, index, waiting};
+use super::{
+    Accepted, FIRST, Game, GameError, Kind, Order, Refusal, Side, Trader, at, index, waiting,
+};
 use crate::orders::Stop;
+use crate::venue::Trade;
 
 /// How the recorded orders answer what agents trade.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +48,8 @@ pub(super) struct Pushed {
     until: u64,
     /// By how much the recorded orders are moved.
     moved: i64,
+    /// Whether one of them stopped short, for an agent that was in its way.
+    short: bool,
     /// By slot.
     meant: Vec<Option<Meant>>,
     /// When each agent's order that waits came, by its number.
@@ -92,6 +97,7 @@ impl Pushed {
             fades: 0,
             until: now,
             moved: 0,
+            short: false,
             meant: vec![None; slots],
             agents: BTreeMap::new(),
             came: 0,
@@ -111,6 +117,16 @@ impl Pushed {
             self.fades = faded(self.fades, time, self.by.fades);
         }
         self.until = now;
+    }
+
+    /// Whether the price is where it was recorded, or has been pushed the way
+    /// an order on this side pushes it.
+    fn is_on(&self, side: Side) -> bool {
+        let push = self.stays + self.fades;
+        match side {
+            Side::Buy => push >= 0,
+            Side::Sell => push <= 0,
+        }
     }
 
     /// An agent came and bought so much of what was offered, or sold.
@@ -161,6 +177,26 @@ impl Pushed {
 }
 
 impl Game {
+    /// Has a trade that `came` for push the price: first by whoever came, and
+    /// then back by an agent that waited.
+    pub(super) fn push(&mut self, trade: &Trade, came: Trader) {
+        let Some(pushed) = &mut self.pushed else {
+            return;
+        };
+        let (size, bought) = (whole(trade.quantity), came == trade.buyer);
+        let (net, waited) = if bought {
+            (size, trade.seller)
+        } else {
+            (-size, trade.buyer)
+        };
+        if came.0 >= FIRST {
+            pushed.taken(net);
+        }
+        if waited.0 >= FIRST {
+            pushed.given(-net);
+        }
+    }
+
     /// Where a recorded order for `price` is put now.
     pub(super) fn moved(&self, price: u32) -> i64 {
         let by = self.pushed.as_ref().map_or(0, |p| p.moved);
@@ -242,7 +278,9 @@ impl Game {
             return Ok(());
         };
         let to = ticks.saturating_mul(tick);
-        if to == std::mem::replace(&mut pushed.moved, to) {
+        let same = to == std::mem::replace(&mut pushed.moved, to);
+        // Who stopped short goes on if the agent no longer is in the way.
+        if same && !std::mem::take(&mut pushed.short) {
             return Ok(());
         }
         let meant: Vec<(u32, Option<Meant>)> = (0..).zip(pushed.meant.iter().copied()).collect();
@@ -281,11 +319,14 @@ impl Game {
         for (came, whose) in there {
             match whose {
                 Whose::Slot(slot, meant) => {
-                    let to = self.moved(meant.price);
+                    let far = self.moved(meant.price);
                     let to = match meant.side {
-                        Side::Buy => offer.map_or(to, |offer| to.min(offer - tick)),
-                        Side::Sell => bid.map_or(to, |bid| to.max(bid + tick)),
+                        Side::Buy => offer.map_or(far, |offer| far.min(offer - tick)),
+                        Side::Sell => bid.map_or(far, |bid| far.max(bid + tick)),
                     };
+                    if let Some(pushed) = &mut self.pushed {
+                        pushed.short |= to != far;
+                    }
                     self.lay(slot, meant, to)?;
                 }
                 Whose::Agent(who, o) => {
@@ -334,8 +375,15 @@ impl Game {
                 break;
             }
             crossed = true;
-            let (to, part) = pushed.next(side, left);
+            let (to, mut part) = pushed.next(side, left);
+            let on = pushed.is_on(side);
             self.shift(to)?;
+            // What an agent sells to another moves nothing, once the price is
+            // not on its way back.
+            let met = self.venue.orders().best(side.opposite());
+            if let Some(met) = met.filter(|o| on && o.party >= FIRST) {
+                part = part.max(met.quantity.min(left));
+            }
             let done = match self.send(trader, side, price, part, Kind::ImmediateOrCancel) {
                 Ok(done) => done,
                 Err(refusal) => {

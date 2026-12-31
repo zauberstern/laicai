@@ -229,7 +229,7 @@ the least money had settled 83% (52 to 97) of what could have been, and with hal
 the difference on top 93% (85 to 99). At no hour of any day did a house settle more than
 could have been; the file has the figures for noon. So splitting payments, which is what
 [Duffie, Singh and Wang](../design/0002-sources.md) propose, has at most that
-much to gain here, and mostly less the more money there is.
+much to gain here on the middle day, and mostly less the more money there is.
 
 **How fast.** In memory, on one of four shared cores of an Intel Xeon at 2.1
 GHz, the middle day of twenty:

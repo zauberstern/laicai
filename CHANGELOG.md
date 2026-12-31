@@ -14,7 +14,7 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   queues. It withheld a quarter to a half of an agent's trades. `gym build
   --cancels drawn` withholds or gives fewer wrongly; the old guess stays the default.
 - **What could have settled.** `laicai pay --plan` and `--figures` say for each
-  hour the most any house could have settled with that money, with a proof. On the
+  hour what no house could have settled more than with that money. On the
   middle day a house of 400 got to 83% of it by noon with the least money, and to 93%
   with half of what more it would take for nobody to wait
   ([twenty real days](docs/benchmarks/clearing.md#a-payment-day)).

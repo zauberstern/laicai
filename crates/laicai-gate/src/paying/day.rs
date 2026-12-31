@@ -155,9 +155,9 @@ pub fn figures(book: &Book, house: &House, date: u32) -> BTreeMap<Ledger, Figure
         of.waiting_value += u128::from(w.order.sum.amount);
     }
     for (asset, ceiling) in ceilings(book, date) {
-        let at_most = ceiling.by_hour();
-        if !at_most.is_empty() {
-            all.entry(asset).or_default().at_most = at_most;
+        // Money alone is nothing to settle.
+        if ceiling.asks() {
+            all.entry(asset).or_default().at_most = ceiling.by_hour();
         }
     }
     for (asset, of) in &mut all {
@@ -187,39 +187,44 @@ pub fn figures(book: &Book, house: &House, date: u32) -> BTreeMap<Ledger, Figure
 fn ceilings(book: &Book, date: u32) -> BTreeMap<Ledger, Ceiling> {
     let mut all: BTreeMap<Ledger, Ceiling> = BTreeMap::new();
     let now = book.clock() / SECOND;
-    let mut give = |order: &Order, given: u64| {
-        // Nothing settles before the time its payer gave, nor by an hour
-        // that has not come.
-        let second = given.max(u64::from(order.from) * 60);
-        if second <= now && date_of(second) <= date {
-            let of = all.entry(order.sum.asset).or_default();
-            let amount = order.sum.amount.into();
-            of.give(hour_on(date, second), order.name.party, order.to, amount);
-        }
-    };
-    let mut from_before = BTreeMap::new();
+    if date > date_of(now) {
+        return all;
+    }
+    // By its first reservation: a payment, when it can settle, and how long
+    // it can.
+    let mut given: BTreeMap<_, (Order, u64, u64)> = BTreeMap::new();
     for t in book.transfers() {
         let second = t.timestamp / SECOND;
-        let day = date_of(second);
-        if day > date {
+        if date_of(second) > date {
             break;
         }
         if let Some(held) = t.pending_id {
-            if day < date && t.code != code::CHANGED {
-                from_before.remove(&first_of(held));
+            let over = given.get_mut(&first_of(held));
+            if let Some((_, _, over)) = over.filter(|_| t.code != code::CHANGED) {
+                *over = second;
             }
-        } else if t.code != code::PAYMENT {
-        } else if let Some(order) = read(&t) {
-            if day == date && t.id == first_of(t.id) {
-                give(&order, second);
-            } else if day < date && t.flags.pending {
-                from_before.insert(first_of(t.id), order);
-            }
+        } else if let Some(order) = read(&t).filter(|_| t.code == code::PAYMENT) {
+            // Nothing settles before the time its payer gave.
+            let from = second.max(u64::from(order.from) * 60);
+            // One that settles at once is over then, and one that is changed
+            // has the time it had.
+            let over = if t.flags.pending {
+                order.till.unwrap_or(u64::MAX)
+            } else {
+                second
+            };
+            let entry = given.entry(first_of(t.id));
+            entry
+                .and_modify(|g| g.2 = over)
+                .or_insert((order, from, over));
         }
     }
-    for order in from_before.values() {
-        if order.till.is_none_or(|till| date_of(till) >= date) {
-            give(order, 0);
+    for (order, from, over) in given.values() {
+        // Nor by an hour that has not come.
+        if from <= over && *from <= now && date_of(*from) <= date && date_of(*over) >= date {
+            let of = all.entry(order.sum.asset).or_default();
+            let amount = order.sum.amount.into();
+            of.give(hour_on(date, *from), order.name.party, order.to, amount);
         }
     }
     for posting in book.postings().filter(|p| p.effective <= date) {

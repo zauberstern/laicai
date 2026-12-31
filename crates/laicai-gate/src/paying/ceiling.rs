@@ -33,6 +33,11 @@ impl Ceiling {
         *these.entry((from, to)).or_default() += amount;
     }
 
+    /// Whether anything was to be paid.
+    pub(super) fn asks(&self) -> bool {
+        !self.given.is_empty()
+    }
+
     /// Money that came, or went if it is less than none, in this hour or
     /// before the day.
     pub(super) fn bring(&mut self, hour: Option<u32>, party: u32, amount: i128) {

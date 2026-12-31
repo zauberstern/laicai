@@ -6,7 +6,7 @@
 //! traders, with the links between them as [`Told::holds`] says. It does one
 //! thing to the book and to the telling, and shows that the answers are the
 //! same and that the links hold again. So by induction they hold after any
-//! history in which no more than that wait at once.
+//! history in which no more than two wait when an order comes.
 //!
 //! The standard library's two maps are taken as given: [`Few`] stands in for
 //! both.
@@ -346,8 +346,11 @@ impl Told {
             && plan.dropped == if rests { 0 } else { left }
     }
 
-    /// Any telling of `waiting` orders, and the book of it.
-    fn any(waiting: usize) -> (Told, Orders) {
+    /// Any telling of `waiting` orders, and the book of it, with one more
+    /// place that is free or with none. An order that comes to wait takes a
+    /// free place or a new one, and which place it is means nothing, so the
+    /// first ones stand for all.
+    fn any(waiting: usize, spare: bool) -> (Told, Orders) {
         let mut told = Told {
             waits: [false; ROOM],
             orders: [any_order(); ROOM],
@@ -356,8 +359,7 @@ impl Told {
         orders.slab = Vec::with_capacity(ROOM);
         orders.free = Vec::with_capacity(ROOM);
         orders.highest = kani::any();
-        // A place in memory is free if there is one order, and none if more.
-        for at in 0..waiting.max(2) {
+        for at in 0..waiting + usize::from(spare) {
             let order = any_order();
             if at < waiting {
                 kani::assume(order.number <= orders.highest && !told.has(order.number));
@@ -485,8 +487,8 @@ fn arriving(side: Side) -> (Order, Kind, usize, Plan) {
 /// An arriving order trades with whoever is best and, at one price, came
 /// first, one after the other; what is left waits in its place or is
 /// dropped; and a book that was not crossed does not become so.
-fn meets_the_best_and_then_the_first(waiting: usize, side: Side) {
-    let (mut told, mut orders) = Told::any(waiting);
+fn meets_the_best_and_then_the_first(waiting: usize, spare: bool, side: Side) {
+    let (mut told, mut orders) = Told::any(waiting, spare);
     let (order, kind, most, mut plan) = arriving(side);
     let crossed = told.crossed();
     let said = orders.take_into(&order, kind, most, &mut plan);
@@ -505,7 +507,7 @@ fn meets_the_best_and_then_the_first(waiting: usize, side: Side) {
 
 /// What is planned is what would happen.
 fn a_plan_is_what_would_happen(waiting: usize, side: Side) {
-    let (mut told, orders) = Told::any(waiting);
+    let (mut told, orders) = Told::any(waiting, false);
     let (order, kind, most, mut plan) = arriving(side);
     let said = orders.plan_into(&order, kind, most, &mut plan);
     assert!(told.takes(&order, kind, most, said, &plan));
@@ -517,7 +519,7 @@ fn a_plan_is_what_would_happen(waiting: usize, side: Side) {
 /// is first in line by then and never looked for: the two ways of looking are
 /// replaced by [`never`].
 fn a_planned_fill_is_done(waiting: usize, side: Side) {
-    let (mut told, mut orders) = Told::any(waiting);
+    let (mut told, mut orders) = Told::any(waiting, false);
     let (order, kind, most, mut plan) = arriving(side);
     plan.fills.push(Fill {
         maker: any_order(),
@@ -532,8 +534,8 @@ fn a_planned_fill_is_done(waiting: usize, side: Side) {
 }
 
 /// The other half: an order that meets nobody and waits.
-fn a_planned_rest_is_done(waiting: usize, side: Side) {
-    let (mut told, mut orders) = Told::any(waiting);
+fn a_planned_rest_is_done(waiting: usize, spare: bool, side: Side) {
+    let (mut told, mut orders) = Told::any(waiting, spare);
     let (order, kind, most, mut plan) = arriving(side);
     plan.rests = order.quantity;
     kani::assume(told.takes(&order, kind, most, Ok(()), &plan));
@@ -567,7 +569,7 @@ fn never_looked_for(orders: &mut Orders, number: u64) -> Option<&mut Order> {
 /// A cancelled order is out, whoever stood next to it, and nobody else has
 /// moved.
 fn a_cancel_moves_nobody_else(waiting: usize) {
-    let (mut told, mut orders) = Told::any(waiting);
+    let (mut told, mut orders) = Told::any(waiting, false);
     let number = kani::any();
     let gone = orders.cancel(number);
     let mut expected = None;
@@ -583,8 +585,8 @@ fn a_cancel_moves_nobody_else(waiting: usize) {
 
 /// An order put back takes the place its number gives it, also ahead of
 /// others.
-fn an_order_put_back_stands_by_its_number(waiting: usize) {
-    let (mut told, mut orders) = Told::any(waiting);
+fn an_order_put_back_stands_by_its_number(waiting: usize, spare: bool) {
+    let (mut told, mut orders) = Told::any(waiting, spare);
     let order = any_order();
     let taken = told.has(order.number);
     assert!(orders.rest(order).is_err() == taken);
@@ -608,12 +610,18 @@ macro_rules! proofs {
 }
 
 proofs! {
-    a_buyer_meets_the_best_and_then_the_first_of_0 = meets_the_best_and_then_the_first(0, Side::Buy);
-    a_buyer_meets_the_best_and_then_the_first_of_1 = meets_the_best_and_then_the_first(1, Side::Buy);
-    a_buyer_meets_the_best_and_then_the_first_of_2 = meets_the_best_and_then_the_first(2, Side::Buy);
-    a_seller_meets_the_best_and_then_the_first_of_0 = meets_the_best_and_then_the_first(0, Side::Sell);
-    a_seller_meets_the_best_and_then_the_first_of_1 = meets_the_best_and_then_the_first(1, Side::Sell);
-    a_seller_meets_the_best_and_then_the_first_of_2 = meets_the_best_and_then_the_first(2, Side::Sell);
+    a_buyer_meets_the_best_and_then_the_first_of_0 = meets_the_best_and_then_the_first(0, false, Side::Buy);
+    a_buyer_meets_the_best_and_then_the_first_of_0_beside_a_free_place = meets_the_best_and_then_the_first(0, true, Side::Buy);
+    a_buyer_meets_the_best_and_then_the_first_of_1 = meets_the_best_and_then_the_first(1, false, Side::Buy);
+    a_buyer_meets_the_best_and_then_the_first_of_1_beside_a_free_place = meets_the_best_and_then_the_first(1, true, Side::Buy);
+    a_buyer_meets_the_best_and_then_the_first_of_2 = meets_the_best_and_then_the_first(2, false, Side::Buy);
+    a_buyer_meets_the_best_and_then_the_first_of_2_beside_a_free_place = meets_the_best_and_then_the_first(2, true, Side::Buy);
+    a_seller_meets_the_best_and_then_the_first_of_0 = meets_the_best_and_then_the_first(0, false, Side::Sell);
+    a_seller_meets_the_best_and_then_the_first_of_0_beside_a_free_place = meets_the_best_and_then_the_first(0, true, Side::Sell);
+    a_seller_meets_the_best_and_then_the_first_of_1 = meets_the_best_and_then_the_first(1, false, Side::Sell);
+    a_seller_meets_the_best_and_then_the_first_of_1_beside_a_free_place = meets_the_best_and_then_the_first(1, true, Side::Sell);
+    a_seller_meets_the_best_and_then_the_first_of_2 = meets_the_best_and_then_the_first(2, false, Side::Sell);
+    a_seller_meets_the_best_and_then_the_first_of_2_beside_a_free_place = meets_the_best_and_then_the_first(2, true, Side::Sell);
     a_plan_of_a_buyer_is_what_would_happen_to_0 = a_plan_is_what_would_happen(0, Side::Buy);
     a_plan_of_a_buyer_is_what_would_happen_to_1 = a_plan_is_what_would_happen(1, Side::Buy);
     a_plan_of_a_buyer_is_what_would_happen_to_2 = a_plan_is_what_would_happen(2, Side::Buy);
@@ -632,15 +640,25 @@ proofs! {
     #[kani::stub(Orders::cancel, never_cancelled)]
     #[kani::stub(Orders::waiting_mut, never_looked_for)]
     a_planned_fill_of_a_seller_is_done_to_2 = a_planned_fill_is_done(2, Side::Sell);
-    a_planned_rest_of_a_buyer_is_done_among_0 = a_planned_rest_is_done(0, Side::Buy);
-    a_planned_rest_of_a_buyer_is_done_among_1 = a_planned_rest_is_done(1, Side::Buy);
-    a_planned_rest_of_a_buyer_is_done_among_2 = a_planned_rest_is_done(2, Side::Buy);
-    a_planned_rest_of_a_seller_is_done_among_0 = a_planned_rest_is_done(0, Side::Sell);
-    a_planned_rest_of_a_seller_is_done_among_1 = a_planned_rest_is_done(1, Side::Sell);
-    a_planned_rest_of_a_seller_is_done_among_2 = a_planned_rest_is_done(2, Side::Sell);
+    a_planned_rest_of_a_buyer_is_done_among_0 = a_planned_rest_is_done(0, false, Side::Buy);
+    a_planned_rest_of_a_buyer_is_done_among_0_beside_a_free_place = a_planned_rest_is_done(0, true, Side::Buy);
+    a_planned_rest_of_a_buyer_is_done_among_1 = a_planned_rest_is_done(1, false, Side::Buy);
+    a_planned_rest_of_a_buyer_is_done_among_1_beside_a_free_place = a_planned_rest_is_done(1, true, Side::Buy);
+    a_planned_rest_of_a_buyer_is_done_among_2 = a_planned_rest_is_done(2, false, Side::Buy);
+    a_planned_rest_of_a_buyer_is_done_among_2_beside_a_free_place = a_planned_rest_is_done(2, true, Side::Buy);
+    a_planned_rest_of_a_seller_is_done_among_0 = a_planned_rest_is_done(0, false, Side::Sell);
+    a_planned_rest_of_a_seller_is_done_among_0_beside_a_free_place = a_planned_rest_is_done(0, true, Side::Sell);
+    a_planned_rest_of_a_seller_is_done_among_1 = a_planned_rest_is_done(1, false, Side::Sell);
+    a_planned_rest_of_a_seller_is_done_among_1_beside_a_free_place = a_planned_rest_is_done(1, true, Side::Sell);
+    a_planned_rest_of_a_seller_is_done_among_2 = a_planned_rest_is_done(2, false, Side::Sell);
+    a_planned_rest_of_a_seller_is_done_among_2_beside_a_free_place = a_planned_rest_is_done(2, true, Side::Sell);
     a_cancel_moves_nobody_else_of_1 = a_cancel_moves_nobody_else(1);
     a_cancel_moves_nobody_else_of_2 = a_cancel_moves_nobody_else(2);
     a_cancel_moves_nobody_else_of_3 = a_cancel_moves_nobody_else(3);
-    an_order_put_back_stands_by_its_number_among_1 = an_order_put_back_stands_by_its_number(1);
-    an_order_put_back_stands_by_its_number_among_2 = an_order_put_back_stands_by_its_number(2);
+    an_order_put_back_stands_by_its_number_among_0 = an_order_put_back_stands_by_its_number(0, false);
+    an_order_put_back_stands_by_its_number_among_0_beside_a_free_place = an_order_put_back_stands_by_its_number(0, true);
+    an_order_put_back_stands_by_its_number_among_1 = an_order_put_back_stands_by_its_number(1, false);
+    an_order_put_back_stands_by_its_number_among_1_beside_a_free_place = an_order_put_back_stands_by_its_number(1, true);
+    an_order_put_back_stands_by_its_number_among_2 = an_order_put_back_stands_by_its_number(2, false);
+    an_order_put_back_stands_by_its_number_among_2_beside_a_free_place = an_order_put_back_stands_by_its_number(2, true);
 }

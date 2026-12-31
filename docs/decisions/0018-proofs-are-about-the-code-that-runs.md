@@ -4,7 +4,7 @@ Status: accepted (2026-12-23)
 
 The first design named Verus and promised proofs later. They are here
 now, for four pieces of code, and checked by
-[Kani](https://model-checking.github.io/kani/) in CI:
+[Kani](https://model-checking.github.io/kani/), the first three of them in CI:
 
 - **The book's arithmetic** (`crates/laicai-book/src/book/proofs.rs`).
   Every change to a balance goes through one of three functions: value
@@ -21,7 +21,7 @@ now, for four pieces of code, and checked by
   that is not there or an old root that was not the root.
 
 - **The order book** (`crates/laicai-market/src/orders/proofs.rs`), since
-  2026-12-31. Any order that meets any book of up to two waiting orders does what
+  2026-12-31. Any order that comes to any book of up to two waiting orders does what
   it would do to a plain sorted list, and so does a cancel in one of up to
   three. While it is proven, the sorted tree and the table of numbers are
   replaced by short lists that behave the same; the orders' own links are

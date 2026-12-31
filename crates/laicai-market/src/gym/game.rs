@@ -346,6 +346,7 @@ impl Game {
         }
 
         if self.step == self.rules.steps {
+            self.fade(self.now(listing));
             for who in 0..self.agents.len() {
                 self.withdraw(who, Side::Buy, 0)?;
                 self.withdraw(who, Side::Sell, 0)?;
@@ -404,6 +405,7 @@ impl Game {
         for trade in &done.trades {
             self.last = trade.price;
             self.flow[at(side)] += trade.quantity;
+            self.push(trade, trader);
             for (party, bought) in [(trade.buyer, true), (trade.seller, false)] {
                 let Some(agent) = agent(&mut self.agents, party) else {
                     continue;
@@ -415,17 +417,10 @@ impl Game {
                 };
                 let fee = &self.rules.fee;
                 agent.owes += fee.on(rate, trade.price, trade.quantity, self.cap);
-                let mut net = whole(trade.quantity);
                 if bought {
                     agent.bought += trade.quantity;
                 } else {
                     agent.sold += trade.quantity;
-                    net = -net;
-                }
-                match &mut self.pushed {
-                    Some(pushed) if party == trader => pushed.taken(net),
-                    Some(pushed) => pushed.given(net),
-                    None => {}
                 }
             }
         }

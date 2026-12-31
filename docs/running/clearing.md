@@ -110,9 +110,12 @@ are text.
 money kept back, suspended parties and closed days. `--figures` says what
 the day came to: what settled and when, how long it waited, and how much
 money it took beside the least and the most it could have. `at_most_by_hour`
-is what could have settled by each hour with this money if payments could be
-split and limits did not count, those let go later included, so what lies between the two is the price of
-settling payments whole and in their sequence. `--plan <orders>`
+is a ceiling: no house could have settled more by that hour with this money, not
+even one that splits payments and knows no limits. It puts every payment that was
+due by then beside the most money that everybody had by then, whether or not the two
+were there at the same time, and counts half of a trade like any payment. So
+settling payments whole and in their sequence costs at most what lies between
+the two. `--plan <orders>`
 runs a day's payments with less money and with more and says how each goes,
 and writes no journal. It asks about money only: `till` is ignored there,
 and both halves of a trade count from when the second is due. With `--show`,
