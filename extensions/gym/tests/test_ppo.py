@@ -4,7 +4,8 @@ import pytest
 pytest.importorskip("jax")
 pytest.importorskip("optax")
 
-from laicai_gym.ppo import advantages, load, run, save, train  # noqa: E402
+from laicai_gym.envs import Games  # noqa: E402
+from laicai_gym.ppo import advantages, beside, load, run, save, train  # noqa: E402
 
 
 def test_advantages_by_hand():
@@ -53,3 +54,61 @@ def test_it_learns_and_a_saved_network_chooses_the_same(tmp_path):
     agent = load(tmp_path / "net.npz", (2, 2))
     x = np.array([[1, 1], [1, -1], [-1, 1], [-1, -1]], np.float32)
     assert agent(None, None, x).tolist() == [[1, 1], [1, 0], [0, 1], [0, 0]]
+
+
+def test_a_copy_is_paid_what_it_got_more_than_the_others_of_its_group():
+    got = beside(np.array([5.0, 1.0, 3.0, 10.0, 10.0, 10.0]), 3)
+    np.testing.assert_allclose(got, [5 - 2, 1 - 4, 3 - 3, 0, 0, 0])
+
+
+def test_what_the_others_got_says_nothing_about_ones_own_choice():
+    """What is taken off depends on the market and the others alone, so the
+    mean gain of a choice over the other choice stays what it was."""
+    dice = np.random.default_rng(0)
+    choice, market = dice.integers(2, size=(20_000, 4)), dice.normal(0, 50, (20_000, 1))
+    paid = (choice * 2.0 + market + dice.normal(0, 1, choice.shape)).ravel()
+    own, after = choice.ravel() == 1, beside(paid, 4)
+    assert after[own].mean() - after[~own].mean() == pytest.approx(2, abs=0.05)
+    assert after.std() < paid.std() / 20
+
+
+def test_a_group_plays_one_start_and_does_as_one_until_its_choices_differ(day):
+    env = Games("execution", [day], games=8, group=4, seed=3, threads=1)
+    starts = env.anywhere()
+    assert [start[0] for start in starts] == list(range(8))
+    assert len({str(start[1:]) for start in starts[:4]}) == len({str(start[1:]) for start in starts[4:]}) == 1
+    assert starts[0][1:] != starts[4][1:]
+    env.reset(starts)
+    same, _, _ = env.step(np.full((8, 1), 5))
+    assert (same[:4] == same[0]).all()
+    apart, reward, _ = env.step(np.array([[0], [7]] * 4))
+    assert (apart[0] != apart[1]).any() and (beside(reward, 4)[:4] != 0).any()
+    env.close()
+    # Alone, the games are the ones they always were.
+    one, other = (Games("execution", [day], games=8, seed=3, threads=1, **more) for more in ({}, {"group": 1}))
+    assert one.anywhere() == other.anywhere()
+    one.close(), other.close()
+    with pytest.raises(ValueError, match="groups of"):
+        Games("execution", [day], games=8, group=3)
+
+
+def test_groups_that_are_compared_have_to_be_groups_that_are_dealt():
+    with pytest.raises(ValueError, match="groups of 1"):
+        train(Signs(32), (2, 2), 2, group=4)
+
+
+def test_a_luck_that_a_group_shares_does_not_keep_it_from_learning():
+    class Loud(Signs):
+        """What the signs pay, and a hundred times as much that each group
+        gets alike whatever it chooses."""
+
+        group = 4
+
+        def step(self, choices):
+            x, reward, over = super().step(choices)
+            return x, reward + np.repeat(self.dice.normal(0, 100, self.games // 4), 4), over
+
+    settings = dict(games=32, length=20, steps=25_600, rate=3e-3, scale=1.0)
+    x = np.array([[1, 1], [1, -1], [-1, 1], [-1, -1]], np.float32)
+    right = lambda env, **more: (np.asarray(run(train(env, (2, 2), 2, seed=1, **settings, **more)["choice"], x)).reshape(4, 2, 2).argmax(2) == (x > 0)).mean()
+    assert right(Loud(32), group=4) == 1.0

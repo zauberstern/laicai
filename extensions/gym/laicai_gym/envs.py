@@ -13,9 +13,13 @@ class Games:
     """`games` games of one task, all in step. A game starts at a random
     moment of a random market unless `reset` is told where. `flags` go to
     the server in place of the task's own; a step counted in acts
-    (`step_acts`) replaces one counted in milliseconds."""
+    (`step_acts`) replaces one counted in milliseconds. With `group`, each
+    start is dealt to that many tables next to each other, so that what sets
+    their games apart is what their agents do."""
 
-    def __init__(self, task, days, games=64, seed=0, **flags):
+    def __init__(self, task, days, games=64, seed=0, group=1, **flags):
+        if group < 1 or games % group:
+            raise ValueError(f"{games} games are not groups of {group}")
         # The task as it is played here: what it says of its steps, its
         # range and its fees has to be what the server was told.
         self.task = copy.copy(TASKS[task] if isinstance(task, str) else task)
@@ -23,7 +27,7 @@ class Games:
         if flags.get("step_acts"):
             self.task.flags.pop("step_ms", None)
         self.server = Server(days, games=games, **self.task.flags)
-        self.games, self.at = games, self.server.at
+        self.games, self.group, self.at = games, group, self.server.at
         self.dice = np.random.default_rng(seed)
         self.lasts = self.task.flags["steps"] * self.task.flags.get("step_ms", 0)
         self.markets = [
@@ -34,14 +38,15 @@ class Games:
 
     def anywhere(self):
         """A random start for each game, away from the market's first and
-        last half minute."""
-        goals = self.task.goals(self.dice, self.games)
+        last half minute; the same for all of a group."""
+        groups = self.games // self.group
+        goals = self.task.goals(self.dice, groups)
         starts = []
-        for table, pick in enumerate(self.dice.integers(len(self.markets), size=self.games)):
+        for table, pick in enumerate(self.dice.integers(len(self.markets), size=groups)):
             day, market, opens, closes = self.markets[pick]
             when = self.dice.integers(opens + 30_000, closes - self.lasts - 30_000)
             starts.append((table, day, market, int(when), int(self.dice.integers(1 << 62)), [int(goals[table])]))
-        return starts
+        return [(start[0] * self.group + copy, *start[1:]) for start in starts for copy in range(self.group)]
 
     def _show(self, seen):
         self.seen = seen[:, 0]
