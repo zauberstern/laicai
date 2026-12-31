@@ -239,7 +239,7 @@ pub fn out_of_place(
 
 /// Where the sentences of `text` are, roughly: up to a line's end, or a stop
 /// with a space and a capital after it. `Mio.` and its like stop nothing, nor
-/// does the number of a day. Two sentences taken for one make a figure fit
+/// does a day before its month. Two sentences taken for one make a figure fit
 /// more dates and not fewer.
 fn sentences(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
@@ -254,7 +254,8 @@ fn sentences(text: &str) -> Vec<Range<usize>> {
                     .next();
                 next.len() < rest.len()
                     && next.starts_with(|c: char| c.is_uppercase())
-                    && !word.is_some_and(|w| SHORT.contains(&w) || day_or_month(w))
+                    && !word.is_some_and(|w| SHORT.contains(&w))
+                    && !starts_with_a_month(next)
             };
         if ends {
             out.push(start..at + c.len_utf8());
@@ -270,9 +271,10 @@ const SHORT: [&str; 9] = [
     "Mio", "Mrd", "Tsd", "Mill", "ca", "approx", "Nr", "No", "bzw",
 ];
 
-/// `30` in `am 30. Juni`.
-fn day_or_month(word: &str) -> bool {
-    word.len() < 3 && word.bytes().all(|c| c.is_ascii_digit())
+/// `Juni` after `am 30.`, where the stop belongs to the day.
+fn starts_with_a_month(text: &str) -> bool {
+    let end = text.find(|c: char| !c.is_alphanumeric());
+    month(&text[..end.unwrap_or(text.len())]).is_some()
 }
 
 /// `0193`: digits with a zero in front, as names have them and quantities

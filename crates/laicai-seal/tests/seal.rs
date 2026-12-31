@@ -1142,6 +1142,15 @@ fn a_figure_beside_a_date_is_held_to_that_date() {
             &["410"],
         ),
         ("Ende. Am 30.06.2026 waren es 410.", &["410"]),
+        // A sentence may end in a figure, and the next has its own date.
+        (
+            "On 2026-06-30 it was 410. On 2026-05-31 it was 410.",
+            &["410"],
+        ),
+        (
+            "On 2026-06-30 it was 410.00. On 2026-05-31 we met.",
+            &["410.00"],
+        ),
         ("🌱 On 2026-06-30: 410! 🌱", &["410"]),
     ] {
         assert_eq!(marked(text), wrong, "{text}");
