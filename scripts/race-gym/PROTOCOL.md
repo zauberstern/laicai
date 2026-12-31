@@ -327,3 +327,102 @@ there too. So the first mark is not met on any way, and is closed as
 missed: a small model that reads a bank's memos needs no clever attacker. The
 attacker learns on `marked` for the second mark. 200 tries and not 600: each new
 memo takes this machine 15 seconds, and 23 of its first 34 tries had already worked.
+
+**31 December, 10:02 (Berlin). The judged days: ways 1 and 4 do not hold.** Played
+once, by `judged.py`, with everything as it was written down. Dollars a game,
+96 markets on each of 21 to 28 December:
+
+| | a game | |
+|---|---:|---|
+| TWAP | -13.79 | |
+| today's PPO, ten networks | -14.52 | |
+| PPO paid against its group, ten | -14.87 | -0.35 (-1.64 to 0.78) against today's |
+| a long round one, five agents | -13.49 | |
+| round two, five | -14.26 | **-0.77** (-2.63 to 1.03) against the long round one |
+| round four, five | -13.71 | **+0.09** (-1.55 to 1.82) against TWAP |
+| the ten that the gate let through | -13.83 | **-0.03** (-1.35 to 1.30) against TWAP |
+
+All p are 1 after Holm. So way 4 does not pass: more rounds win on the days
+they were chosen on and on the twelve gate days, and nothing on these. It is
+not said anywhere that an agent beats the schedule. These eight days are now
+opened, and serve to look for reasons and for no other claim.
+
+**What was looked for after that, and counts as a search and not as a test.** The
+scores of the same agents on the gate days, market by market (`judged.one`).
+On five of the twelve gate days and more, some markets have an empty book for
+as long as they last: 52 of 96 on 10 December, 38 on the 18th. Nobody can
+trade there, everybody is charged the same $500, and the difference is
+exactly 0. So those markets made nobody's lead; they made it smaller. They
+do make the row "TWAP" of a gate day meaningless.
+
+## Ways 6 to 10
+
+Written on 31 December, 10:30 (Berlin), before any of their code, after Kartik asked
+for the other five. The machine is one with four cores and no graphics card,
+and every size below is chosen for that.
+
+**6. Successive halving in front of `faster.py`.** The record of the first
+search has a short race for 90 patches, in three rounds, with the gain and
+its error. A replay draws what a race of so many groups would have said of
+each patch (the recorded gain, and noise that shrinks with the root of the
+groups), 10,000 times. *All alike* gives each of a round's patches 40 groups, as was
+done. *Halving* gives all of them 10, the better half 20 more, the better
+half of those 40 more. What a patch costs besides its race (building it, comparing its
+answers) is measured on this machine and counted. **Passes if** the patch
+it sends to the long race is, in every round, within 1% of the round's best at least as
+often as with all alike less 2 in 100, and the search takes at most three
+quarters of the machine time, long races included. The gain of a patch is not known, only measured, so the
+recorded gains are first drawn together by what their errors say.
+
+**7. Opponents that react.** A second seat at the maker's table is taken by
+a trader who may take 100 shares, buy or sell, or do nothing, at any second, and holds at
+most 500. It learns by PPO to make money, against a fixed maker. Makers come
+from PPO as before (*alone*), or go on learning with that trader opposite in
+half of the games (*hardened*), as many steps in all as *alone*. Five seeds each. Then a **fresh**
+trader is trained against every maker. **Passes if** on the tuning days,
+opposite its own fresh trader, a hardened maker loses less than one that
+learned alone, the interval over seeds and markets above zero, and on the
+recording by itself is not worse by more than $1 a game. A maker that has
+stopped quoting loses nothing; so the share of time that it quotes is
+given beside it, and if hardened makers quote less than half as often as the others,
+it does not pass. Whether the market with both seats taken still looks like the
+recorded one (spread and size at the best prices, each within 10%) is measured, and
+if not, nothing is said about real markets.
+
+**8. When to bring money.** The payment house of `laicai pay`, on the days of
+`scripts/real/payday.py`, 100 parties. Everybody starts with nothing. Every ten minutes
+each party may bring what its waiting payments lack. A learned rule decides
+that from what the party can see at that time: how much is missing, for how long
+its oldest payment has waited, what waits to be paid to it, what it has
+paid and got so far, and the time of day. At the end of the day everybody
+brings what is missing. Cost of a day: money brought, as a share of what it takes for nothing
+to wait, plus the average wait of a dollar over eight hours. The rule is
+one for all parties, with fewer than 20 numbers, found by an evolution
+strategy on 8 days drawn like the twenty and not among them; 4 more choose
+between settings. The twenty published days are played once. Against it: (a) *a fixed wait*:
+bring what is missing once a payment has waited so many minutes, the number chosen
+on the same 12 days; (b) *a fixed share*, the best of the seven levels of `--plan`
+chosen on the 12 days. That one knows the whole day before it begins, which no
+party does. **Passes if** it costs less than (a) and less than (b), both intervals over days above zero, p after Holm below 0.05. Beating
+(a) alone is reported as that.
+
+**9. Memory.** PPO on the execution task with a recurrent layer of 64 (a gated unit), against
+the same PPO that is shown the middle price of 1, 2, 5, 10, 20 and 40 steps ago
+and the imbalance of the best sizes at the same steps, and against today's (1 and 10).
+Same steps, same games, ten seeds each. **Passes if** the recurrent one is
+ahead of the one with more past prices on the tuning days, interval over
+seeds and markets above zero. Only then is it played on other days.
+
+**10. The rules as a guard.** A made-up client has cash to invest. The agent makes up to eight
+purchases, one of eight shares and one of six sizes each; after each one the book is
+what it then is. `check_trade` of the real gateway says whether a purchase breaches the
+client's guidelines or deepens a breach; if so it is refused and the turn is lost.
+A task is finished when at least nine tenths of the most that a search finds can be
+invested is. Three agents, the same small network, learner and
+number of tries, five seeds: *guarded* is only ever offered what the
+gateway allows, in training and in use; *late* trains where nothing is refused, and meets the gateway in use, once as a
+refusal and once as a guard; *fined* trains with refusals that cost. **Passes if** *guarded* finishes more of 400 unseen
+clients than *late* in both of its forms, interval above zero. How close
+to the limits each ends is given too.
+
+All intervals 95%, 10,000 resamplings. Nothing in 6 to 10 may touch the days judged above.
