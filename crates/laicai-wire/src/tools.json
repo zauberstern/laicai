@@ -124,14 +124,14 @@
   },
   {
     "name": "verify_claims",
-    "description": "Check every number in a draft against the figures this session has served with receipts: the value at the precision written, and its kind, so a percentage must be backed by a percentage and an amount by an amount in that currency. Returns the numbers nothing supports, and separately the dates this session never served. Run it before you send a client anything with numbers in it.",
+    "description": "Check every number in a draft against the figures this session has served with receipts: the value at the precision written, and its kind, so a percentage must be backed by a percentage and an amount by an amount in that currency. Returns the numbers nothing supports, separately the dates this session never served, and the figures that stand in one sentence with a date but were served for another day. Run it before you send a client anything with numbers in it.",
     "inputSchema": {
       "type": "object",
       "properties": { "text": { "type": "string", "maxLength": 20000 } },
       "required": ["text"],
       "additionalProperties": false
     },
-    "answers": ["at", "checked", "dates_not_served", "text", "unsupported"]
+    "answers": ["at", "checked", "dates_not_served", "for_another_day", "served_for", "text", "unsupported"]
   },
   {
     "name": "breakdown",

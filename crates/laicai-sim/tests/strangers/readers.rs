@@ -209,7 +209,12 @@ fn prose(bytes: &[u8]) {
         for amount in claims::amounts(said) {
             assert_ne!(&said[amount.span], "");
         }
-        for (span, _) in claims::dates(said) {
+        // Everything is backed and nothing fits its day.
+        let any = claims::Fact::from(5_i64);
+        for (span, _) in claims::out_of_place(said, &[any], &[], |_, _| false) {
+            assert!(claims::states(&said[span.clone()], any) || !said[span].is_empty());
+        }
+        for (span, _) in claims::letter_dates(said) {
             assert_ne!(&said[span], "");
         }
         for found in iban::found(said).valid {

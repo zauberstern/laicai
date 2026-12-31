@@ -10,6 +10,7 @@ use laicai_seal::claims::Fact;
 use serde_json::{Value, json};
 
 use super::say::{amount, arg_u64, date, page, parse_date, percent, strategy_name};
+use super::served::When;
 use super::{Gateway, LOOK_THROUGH, Refusal, analysis};
 use crate::world::World;
 
@@ -94,19 +95,19 @@ impl Gateway {
         held.sort_by_key(|(id, _, value)| (core::cmp::Reverse(value.minor().abs()), *id));
         let holdings: i128 = held.iter().map(|(_, _, value)| value.minor()).sum();
         let count = held.len();
+        let when = on.map_or(When::Now, When::Day);
         let mut positions = Vec::new();
         for (id, units, value) in held.into_iter().skip(skip).take(top) {
             let inst = &self.world.instruments[&id];
-            self.session
-                .facts
-                .extend([Fact::from(Units(units)), Fact::from(value)]);
+            let figures = [Fact::from(Units(units)), Fact::from(value)];
+            self.session.facts.dated(when, figures);
             positions.push(json!({
                 "isin": inst.isin, "name": inst.name,
                 "units": Units(units).to_string(), "value": amount(value),
             }));
         }
         let figures = [cash, holdings, cash + holdings].map(|m| Money::from_minor(m, base));
-        self.session.facts.extend(figures.map(Fact::from));
+        self.session.facts.dated(when, figures.map(Fact::from));
         self.session
             .facts
             .extend(i64::try_from(count).map(Fact::from));
@@ -117,6 +118,7 @@ impl Gateway {
         });
         if let Some(day) = on {
             self.session.dates.insert(day);
+            self.session.facts.valued(day);
             out["on"] = json!(date(day));
             if let Some(priced) = oldest_price {
                 self.session.dates.insert(priced);

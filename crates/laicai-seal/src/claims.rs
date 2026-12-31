@@ -176,9 +176,13 @@ pub fn check(text: &str, facts: &[Fact]) -> Vec<Finding> {
 
 /// Every quantity in the draft of a letter, checked against `facts` with the
 /// allowances a letter needs. A number that is part of one of `names`, or
-/// that comes from one, such as `0193`, is not a quantity.
+/// that comes from one, such as `0193`, is not a quantity, nor is one in a date
+/// with its month in words.
 pub fn check_draft(text: &str, facts: &[Fact], names: &[&str]) -> Vec<Finding> {
-    let taken: Vec<Range<usize>> = names.iter().flat_map(|name| places(text, name)).collect();
+    let taken = names.iter().flat_map(|name| places(text, name));
+    let taken: Vec<Range<usize>> = taken
+        .chain(letter_dates(text).into_iter().map(|(span, _)| span))
+        .collect();
     let padded: Vec<&str> = names
         .iter()
         .flat_map(|name| name.split(|c: char| !c.is_alphanumeric()))
@@ -197,6 +201,78 @@ pub fn check_draft(text: &str, facts: &[Fact], names: &[&str]) -> Vec<Finding> {
                 .any(|name| name.start <= f.span.start && f.span.end <= name.end)
     })
     .collect()
+}
+
+/// The figures in a draft that a fact backs, but none that `fits` the dates in
+/// the same sentence, each with a fact it would be. Dates are `yyyymmdd`; a
+/// sentence without one is passed over, and so is a figure nothing backs.
+pub fn out_of_place(
+    text: &str,
+    facts: &[Fact],
+    names: &[&str],
+    fits: impl Fn(&Fact, &[u32]) -> bool,
+) -> Vec<(Range<usize>, Fact)> {
+    let mut out = Vec::new();
+    for sentence in sentences(text) {
+        let said = &text[sentence.clone()];
+        let days: Vec<u32> = letter_dates(said).into_iter().map(|(_, day)| day).collect();
+        if days.is_empty() {
+            continue;
+        }
+        let fitting: Vec<Fact> = facts.iter().filter(|f| fits(f, &days)).copied().collect();
+        let backed = check_draft(said, &fitting, names);
+        let fits = |span: &Range<usize>| {
+            let mut backed = backed.iter().filter(|f| f.backed_by.is_some());
+            backed.any(|f| f.span.start < span.end && span.start < f.span.end)
+        };
+        for found in check_draft(said, facts, names) {
+            if let Some(fact) = found.backed_by
+                && !fits(&found.span)
+            {
+                let (start, end) = (found.span.start, found.span.end);
+                out.push((sentence.start + start..sentence.start + end, fact));
+            }
+        }
+    }
+    out
+}
+
+/// Where the sentences of `text` are, roughly: up to a line's end, or a stop
+/// with a space and a capital after it. `Mio.` and its like stop nothing, nor
+/// does the number of a day. Two sentences taken for one make a figure fit
+/// more dates and not fewer.
+fn sentences(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (at, c) in text.char_indices() {
+        let ends = c == '\n'
+            || matches!(c, '.' | '!' | '?') && {
+                let rest = &text[at + c.len_utf8()..];
+                let next = rest.trim_start_matches(SPACES);
+                let word = text[start..at]
+                    .rsplit(|c: char| !c.is_alphanumeric())
+                    .next();
+                next.len() < rest.len()
+                    && next.starts_with(|c: char| c.is_uppercase())
+                    && !word.is_some_and(|w| SHORT.contains(&w) || day_or_month(w))
+            };
+        if ends {
+            out.push(start..at + c.len_utf8());
+            start = at + c.len_utf8();
+        }
+    }
+    out.push(start..text.len());
+    out
+}
+
+/// Words that end in a stop and no sentence.
+const SHORT: [&str; 9] = [
+    "Mio", "Mrd", "Tsd", "Mill", "ca", "approx", "Nr", "No", "bzw",
+];
+
+/// `30` in `am 30. Juni`.
+fn day_or_month(word: &str) -> bool {
+    word.len() < 3 && word.bytes().all(|c| c.is_ascii_digit())
 }
 
 /// `0193`: digits with a zero in front, as names have them and quantities
@@ -719,6 +795,84 @@ pub fn dates(text: &str) -> Vec<(Range<usize>, u32)> {
         }
     }
     out
+}
+
+/// Every calendar date in the draft of a letter: what [`dates`] finds, and
+/// dates with the month in words, `30. Juni 2026` or `June 30, 2026`.
+pub fn letter_dates(text: &str) -> Vec<(Range<usize>, u32)> {
+    let mut out = dates(text);
+    let mut words: Vec<(usize, &str)> = Vec::new();
+    for (at, _) in text.match_indices(|c: char| c.is_alphanumeric()) {
+        let begins = !text[..at].ends_with(char::is_alphanumeric);
+        if begins {
+            let rest = &text[at..];
+            let end = rest.find(|c: char| !c.is_alphanumeric());
+            words.push((at, &rest[..end.unwrap_or(rest.len())]));
+        }
+    }
+    let between = |a: &(usize, &str), b: &(usize, &str), stops: &[&str]| {
+        let gap = text[a.0 + a.1.len()..b.0].trim_end_matches(SPACES);
+        gap.len() < b.0 - a.0 - a.1.len() && stops.contains(&gap)
+    };
+    for three in words.windows(3) {
+        let [first, second, last] = three else {
+            continue;
+        };
+        let year = (last.1.len() == 4).then(|| number(last.1)).flatten();
+        let found = if between(first, second, &["", "."]) && between(second, last, &["", ".", ","])
+        {
+            match (month(first.1), month(second.1)) {
+                (Some(month), None) => day_of(second.1).map(|day| (month, day)),
+                (None, Some(month)) => day_of(first.1).map(|day| (month, day)),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if let (Some(year), Some((month, day))) = (year, found)
+            && exists(year, month, day)
+        {
+            let span = first.0..last.0 + last.1.len();
+            out.push((span, year * 10_000 + month * 100 + day));
+        }
+    }
+    out.sort_by_key(|(span, _)| span.start);
+    out
+}
+
+fn number(word: &str) -> Option<u32> {
+    let digits = word.bytes().all(|c| c.is_ascii_digit());
+    digits.then(|| word.parse().ok()).flatten()
+}
+
+/// `30` and `30th`.
+fn day_of(word: &str) -> Option<u32> {
+    let bare = ["st", "nd", "rd", "th"]
+        .iter()
+        .find_map(|end| word.strip_suffix(end));
+    let bare = bare.unwrap_or(word);
+    (bare.len() < 3).then(|| number(bare)).flatten()
+}
+
+/// The month a word names in English or German, in full or by three letters.
+fn month(word: &str) -> Option<u32> {
+    const MONTHS: [&[&str]; 12] = [
+        &["january", "januar", "jänner", "jan"],
+        &["february", "februar", "feb"],
+        &["march", "märz", "mar", "mär"],
+        &["april", "apr"],
+        &["may", "mai"],
+        &["june", "juni", "jun"],
+        &["july", "juli", "jul"],
+        &["august", "aug"],
+        &["september", "sept", "sep"],
+        &["october", "oktober", "oct", "okt"],
+        &["november", "nov"],
+        &["december", "dezember", "dec", "dez"],
+    ];
+    let word = word.to_lowercase();
+    let mut all = (1..).zip(MONTHS);
+    all.find_map(|(n, names)| names.contains(&word.as_str()).then_some(n))
 }
 
 /// A date starting at `at`: three runs of digits of the given `widths`,

@@ -11,6 +11,7 @@ use laicai_seal::claims::{Decimal, Fact};
 use serde_json::{Value, json};
 
 use super::say::{amount, date, percent};
+use super::served::When;
 use super::{Gateway, Refusal};
 
 /// A rate is shown to a hundredth of a percent.
@@ -81,9 +82,9 @@ impl Gateway {
                     .sum();
                 let moved = flows.iter().filter(|(on, _)| *on > mark.date).count();
                 let value = Money::from_minor((mark.value.minor() + since).max(0), currency);
-                self.session
-                    .facts
-                    .extend([mark.value, value].map(Fact::from));
+                let said = [Fact::from(mark.value)];
+                self.session.facts.dated(When::Day(mark.date), said);
+                self.session.facts.insert(Fact::from(value));
                 self.session.dates.insert(mark.date);
                 row["valued"] = json!({
                     "on": date(mark.date), "stated": amount(mark.value),

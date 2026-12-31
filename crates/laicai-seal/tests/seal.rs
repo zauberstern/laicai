@@ -1109,3 +1109,84 @@ fn a_log_that_forgets_signs_and_proves_the_same() {
         assert_eq!(logs[1].receipt(last), Err(ReceiptError::NoSuchEntry));
     }
 }
+
+#[test]
+fn a_figure_beside_a_date_is_held_to_that_date() {
+    let of = |n: i128, day: u32| (Fact::from(Decimal::new(n, 0)), day);
+    let served = [of(410, 20_260_531), of(420, 20_260_630), of(430, 0)];
+    let facts = served.map(|(fact, _)| fact);
+    let marked = |text: &str| -> Vec<String> {
+        let fits = |fact: &Fact, days: &[u32]| {
+            let day = served.iter().find(|(f, _)| f == fact).unwrap().1;
+            day == 0 || days.contains(&day)
+        };
+        let found = claims::out_of_place(text, &facts, &["Fund 410"], fits);
+        found
+            .into_iter()
+            .map(|(at, _)| text[at].to_owned())
+            .collect()
+    };
+    for (text, wrong) in [
+        ("On 2026-05-31 it was 410.", &[][..]),
+        ("On 2026-06-30 it was 410.", &["410"]),
+        ("On 2026-06-30 Fund 410 stood at 420.", &[]),
+        // One served for no day fits any, and one nobody served is not
+        // this check's to mark.
+        ("On 2026-05-31 it was 430 and not 999.", &[]),
+        // Every sentence for itself, and a line is a sentence.
+        ("It was 410. On 2026-06-30 we met.", &[]),
+        ("- 2026-06-30: 420\n- 2026-05-31: 420", &["420"]),
+        // These stops end nothing.
+        (
+            "Am 30.06.2026, ca. 14 Uhr, und am 1. Juli, Nr. A, war es 410",
+            &["410"],
+        ),
+        ("Ende. Am 30.06.2026 waren es 410.", &["410"]),
+        ("🌱 On 2026-06-30: 410! 🌱", &["410"]),
+    ] {
+        assert_eq!(marked(text), wrong, "{text}");
+    }
+}
+
+#[test]
+fn a_month_in_words_makes_a_date_and_no_figure() {
+    for (text, day) in [
+        ("June 30, 2026", 20_260_630),
+        ("30. Juni 2026", 20_260_630),
+        ("30 June 2026", 20_260_630),
+        ("30th June, 2026", 20_260_630),
+        ("1. März 2026", 20_260_301),
+        ("Sept. 1st 2026", 20_260_901),
+        ("29 FEB 2028", 20_280_229),
+        ("5. Jänner 2026", 20_260_105),
+        ("2026-06-30", 20_260_630),
+    ] {
+        let said = format!("Am {text}, bestätigt.");
+        assert_eq!(
+            claims::letter_dates(&said),
+            [(3..3 + text.len(), day)],
+            "{text}"
+        );
+        assert_eq!(claims::check_draft(&said, &[], &[]), [], "{text}");
+    }
+    for no in [
+        "31 June 2026",
+        "29 February 2026",
+        "June 2026",
+        "June 30",
+        "June 30, 26",
+        "June 300, 2026",
+        "June; 30 2026",
+        "30 days 2026",
+        "Junior 30 2026",
+        "June 3\n0 2026",
+        "30June 2026",
+    ] {
+        assert_eq!(claims::letter_dates(no), [], "{no}");
+    }
+    // The money beside a date is still money.
+    let found = claims::check_draft("On June 30, 2026 EUR 5 and 30 more", &[], &[]);
+    assert_eq!(found.len(), 2);
+    let found = claims::check_draft("We paid on June 30, 2000 EUR.", &[], &[]);
+    assert_eq!(found.len(), 1);
+}
