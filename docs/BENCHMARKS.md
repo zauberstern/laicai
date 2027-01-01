@@ -1,13 +1,18 @@
 # Benchmarks
 
-Each part of laicai that has a rival was raced against the best open engine
-we found in its field, on real data where there was any. This page is the
-summary. Every row links to its method, its intervals and the rounds laicai
-lost.
+One small program, nine races. Each part of laicai that has a rival met the best open
+engine we could find in its field, on real data where there was any. It was ahead in
+eight and level in the ninth.
+
+This page is the scoreboard. Every row links to how it was done, how sure we are, and
+the rounds laicai lost. If you would rather have [the
+stories](https://zauberstern.github.io/laicai/stories.html), they are more fun.
+
+![Times as fast as the best open engine in each of nine fields](bench/glance.svg)
 
 | What was asked | Beside | laicai is | Where it loses |
 |---|---|---|---|
-| [Post real payments, each batch on the disk](benchmarks/ledger.md) | TigerBeetle, PostgreSQL, SQLite | 4.8 times as fast as the next of the servers | SQLite reads a few balances sooner after a crash |
+| [Post real payments, each batch on the disk](benchmarks/ledger.md) | TigerBeetle, PostgreSQL, SQLite | 4.8 times as fast as the next of the servers, and 6.6 with twenty million payments. TigerBeetle ran as a single copy | SQLite reads a few balances sooner after a crash |
 | [Match orders](benchmarks/market.md) | CppTrader and six more order books | 1.6 times as fast as the next, ahead on 75 of 75 sessions | [the public matching benchmark](benchmarks/market.md#the-public-benchmark-where-laicai-comes-last): last of four |
 | [Match orders and settle every trade](benchmarks/market.md) | `exchange-core` 0.6.0 | level overall with its experimental pipeline (1.1 times) | Kalshi's order books: 0.7 times; [futures: 0.7](benchmarks/market.md#futures-raced-again) |
 | [See through a client's funds](benchmarks/funds.md) | SQLite, DuckDB, PostgreSQL | 5.3 times as fast as the next | |
@@ -20,8 +25,7 @@ lost.
 Three things were measured without a rival:
 
 - [The server](benchmarks/server.md): 56 µs from question to signed receipt at
-  the median, and 16,934 answers a second for 256 connections, on four shared
-  cores.
+  the median, and 16,934 answers a second for 256 connections in version 0.4.0, on four shared cores.
 - [Following money and pairing statements](benchmarks/payments.md#following-money).
 - [Trading, replayed](benchmarks/strategies.md): a slow market that closed, fair
   prices, and one strategy that held. No order was sent.

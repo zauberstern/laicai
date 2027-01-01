@@ -8,7 +8,7 @@ Most open source projects give you one or the other. A **ledger** keeps the
 books, and usually leaves the assistant to you. An **agent gateway** watches
 what the assistant does, and usually has no books. laicai is both at once, so
 what the agent suggested, who approved it and where the money went are all one
-story.
+story. It is also quick: [ahead in eight races of nine](BENCHMARKS.md), and level in the last.
 
 ## Side by side
 
@@ -22,7 +22,7 @@ and we will fix it.
 | **Does it keep the books?** | yes | yes | yes | yes | yes | no, only budgets |
 | **Can it set money aside until a payment is approved?** | yes | yes | – | yes | – | budgets only |
 | **What can an AI agent do?** | look and suggest, never pay | – | look | look, and write if you allow it | look and write | use other tools, under watch |
-| **Does a person have to approve?** | yes, always, and never whoever suggested it | – | – | it has approvals for agents | in the managed version | for sensitive actions; it can't tell approvers apart |
+| **Does a person have to approve?** | yes, always, and never the agent itself | – | – | it has approvals for agents | in the managed version | for sensitive actions; it can't tell approvers apart |
 | **What if a payment's text tries to trick the agent?** | the agent never sees the text | – | – | – | – | once the agent has read it, tools that send things are blocked |
 | **Can you prove later what the agent was told?** | yes, every answer has a signed receipt | – | – | it has an audit trail you can verify | it logs every change | yes, signed receipts |
 | **Does it check the numbers in the agent's emails?** | yes | – | – | – | – | – |
