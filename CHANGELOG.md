@@ -217,7 +217,7 @@ lose](CONTRIBUTING.md#races-laicai-loses). The
 ### The welcome
 
 - [A new front page](https://zauberstern.github.io/laicai/) where anybody can try to rob laicai, twelve
-  [true stories](https://zauberstern.github.io/laicai/stories.html), and [words and numbers](docs/TELLING.md) for
+  [true stories](https://zauberstern.github.io/laicai/stories.html), and [words and numbers](https://github.com/zauberstern/laicai/blob/main/docs/TELLING.md) for
   whoever wants to tell others.
 - [An afternoon plan](docs/EVALUATING.md) for companies making up their minds, and
   [an honest comparison](docs/COMPARED.md) with other projects.
