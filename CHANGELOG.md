@@ -11,6 +11,10 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   ([#99](https://github.com/zauberstern/laicai/issues/99)). By
   [@rajumuke-dev](https://github.com/rajumuke-dev) in
   [#48](https://github.com/zauberstern/laicai/pull/48).
+- **Added:** from a clone, `cargo binstall --manifest-path crates/laicai laicai` downloads the
+  released binary and checks that this repository's own workflow built it. By
+  [@OussamaBouali88](https://github.com/OussamaBouali88) in
+  [#50](https://github.com/zauberstern/laicai/pull/50).
 - **A reviewer is told what is booked already.** A dividend, a fee or a trade that looks
   like one the books have, or that waits as well, is shown beside it: made from the same document,
   or with the same day and the same cash. A line on the bank's statement counts too.

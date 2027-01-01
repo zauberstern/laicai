@@ -34,6 +34,13 @@ own workflow, is a second check, with GitHub's `gh`:
 gh attestation verify ~/.local/bin/laicai --repo zauberstern/laicai
 ```
 
+From a clone, [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) 1.30
+or newer downloads the binary of that version and makes both checks itself:
+
+```sh
+cargo binstall --manifest-path crates/laicai laicai
+```
+
 There are binaries for macOS on Apple silicon and for Linux on x86-64 and
 arm64, with glibc 2.39 or newer. Elsewhere, build it from a clone with
 `cargo install --path crates/laicai`; [`Dockerfile`](../Dockerfile) builds an
