@@ -148,7 +148,7 @@ fn the_log_says_whose_words_it_was_whatever_was_decided() {
 #[test]
 fn whose_words_shaped_a_proposal_is_said_so_that_a_restart_does_not_change_it() {
     let propose = |run: &mut Run, id, source: &Value| {
-        let mut fee = fee(id, "10.00");
+        let mut fee = fee(id, &format!("{id}.00"));
         fee["sources"] = json!([source]);
         run.gateway.call(Tool::ProposeBooking, &fee).unwrap();
         let waiting = run.gateway.waiting(ADLER);

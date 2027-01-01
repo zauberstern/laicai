@@ -444,8 +444,9 @@ fn what_is_marked_sensitive_goes_neither_out_nor_in() {
 /// Has `token`'s agent propose a fee, and says whether its reviewer would
 /// be told that untrusted text shaped it, and that `prices` wrote it.
 fn proposes(office: &mut Office, token: &str, cell: laicai_core::CellId, id: u64) -> bool {
+    let amount = format!("{id}.00");
     let fee =
-        json!({ "kind": "fee", "currency": "EUR", "amount": "10.00", "effective": "2026-06-02" });
+        json!({ "kind": "fee", "currency": "EUR", "amount": amount, "effective": "2026-06-02" });
     let message = json!({
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": { "name": "propose_booking", "arguments": { "id": id, "reading": fee } },

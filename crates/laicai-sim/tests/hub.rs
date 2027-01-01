@@ -410,7 +410,9 @@ fn a_person_decides_at_their_own_door_and_it_goes_on_the_record() {
 
     let fee =
         json!({ "kind": "fee", "currency": "EUR", "amount": "10.00", "effective": "2026-06-02" });
-    for id in [1, 2] {
+    let mut other = fee.clone();
+    other["amount"] = json!("11.00");
+    for (id, fee) in [(1, &fee), (2, &other)] {
         let proposal = json!({ "id": id, "reading": fee, "second_reading": fee });
         let reserved = ask(&mut hub, &mut shelf, &copilot, "propose_booking", &proposal).unwrap();
         assert_eq!(reserved["status"], "reserved");

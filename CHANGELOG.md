@@ -7,9 +7,59 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 ## Unreleased
 
 - **Added:** a dividend notice in French is read, if its date is written `15.05.2026` or
-  `2026-05-15`. One that says `15/05/2026` is still left for a person to enter.
+  `2026-05-15`. One that says `15/05/2026` is still left for a person to enter
+  ([#99](https://github.com/zauberstern/laicai/issues/99)). By
+  [@rajumuke-dev](https://github.com/rajumuke-dev) in
+  [#48](https://github.com/zauberstern/laicai/pull/48).
 - **Added:** from a clone, `cargo binstall --manifest-path crates/laicai laicai` downloads the
-  released binary and checks that this repository's own workflow built it.
+  released binary and checks that this repository's own workflow built it. By
+  [@OussamaBouali88](https://github.com/OussamaBouali88) in
+  [#50](https://github.com/zauberstern/laicai/pull/50).
+- **A reviewer is told what is booked already.** A dividend, a fee or a trade that looks
+  like one the books have, or that waits as well, is shown beside it: made from the same document,
+  or with the same day and the same cash. A line on the bank's statement counts too.
+  It stands under `completes.booked_before`. The agent is told nothing. Designed and mostly built by
+  [@kirillspv](https://github.com/kirillspv) in
+  [#56](https://github.com/zauberstern/laicai/pull/56).
+  ([0085](docs/decisions/0085-what-is-booked-already-is-shown.md))
+- **Changed:** approving such a booking without listing the queue first is refused,
+  as it is for a call that completes a shape. A script that approves has to list,
+  and to send `"reviewed": true`.
+
+## 0.4.1, 2027-01-01
+
+One fix, and it is about money. If you run laicai with `--history`, please update.
+
+**Fixed**
+
+- **A bank's movement is booked once, however long ago it was.** With `serve --history`, old
+  bookings move from the server's memory to the disk. The check for "did we book this already?"
+  looked only in the memory, so the same line of a bank's file could be proposed and approved a second time.
+  In our test the client was 914.90 EUR short afterwards. Now the check looks in the
+  whole book, and if the disk cannot be read, the proposal is refused.
+  ([#95](https://github.com/zauberstern/laicai/pull/95))
+
+**Thank you, @kirillspv**
+
+This is the first fix in laicai from outside the project. @kirillspv found a promise we were
+breaking, wrote the fix and the test that holds it, and explained both in
+[#56](https://github.com/zauberstern/laicai/pull/56). The fix in this release is their commit.
+
+**Before you update**
+
+- There is nothing to change. The journal, the log and the history of 0.4.0 open as they are, and a movement
+  that 0.4.0 booked is recognised.
+- If you used `--history` with an earlier version, compare the cash in your book with your bank's statement
+  once. A movement that was booked twice leaves it off by that amount. It can only have
+  happened if a person approved the second one, and the signed log says who and when.
+
+**Get it**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zauberstern/laicai/main/scripts/install.sh | sh
+```
+
+Everything else is as in 0.4.0.
 
 ## 0.4.0, 2026-12-31
 

@@ -63,8 +63,10 @@ impl Office {
     }
 
     fn propose(&mut self, now: u64, id: u64) {
+        // No two alike, or whoever approves the second has to look at the first.
         let fee = json!({
-            "kind": "fee", "currency": "EUR", "amount": "10.00", "effective": "2026-06-02",
+            "kind": "fee", "currency": "EUR", "amount": format!("10.{id:02}"),
+            "effective": "2026-06-02",
         });
         let args = json!({ "id": id, "reading": fee });
         let told = self.ask(now, Tool::ProposeBooking, &args);

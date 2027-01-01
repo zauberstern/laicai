@@ -89,5 +89,6 @@ superseded by a new page, never edited into agreeing with the present.
 | [0082](0082-a-figure-belongs-to-its-day.md) | A figure belongs to the day it was served for |
 | [0083](0083-judges-that-share-nothing.md) | Judges that share nothing with what they judge |
 | [0084](0084-a-game-is-copied.md) | A game is copied, a gate counts every try, and the books can teach |
+| [0085](0085-what-is-booked-already-is-shown.md) | What is booked already is shown to the reviewer, and nothing is refused for it |
 
 Numbers 0024 to 0029 were never used.

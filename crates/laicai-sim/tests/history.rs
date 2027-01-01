@@ -474,3 +474,76 @@ fn a_proposal_gives_way_as_well_when_the_start_is_at_a_checkpoint() {
     assert_eq!(gave_way(&again), 1);
     assert_eq!(again.digest(), second.digest());
 }
+
+/// What is booked leaves the memory for the disk, and is booked all the
+/// same.
+#[test]
+fn a_movement_booked_long_ago_is_not_booked_again() {
+    let three_banks = include_str!("../../../examples/three-banks.json");
+    let movements = include_str!("../../../examples/inbox/nordsee-20261223-movements.fin");
+    let loaded = office::load(three_banks).unwrap();
+    let (mut o, _) = start_as(loaded, 2, &[], &[], MemFiles::default(), false).unwrap();
+    o.gateway.receive(movements).unwrap();
+    let listed = o
+        .gateway
+        .call(Tool::Transactions, &json!({ "limit": 1 }))
+        .unwrap();
+    let file = &listed["data"]["documents"][0]["document"];
+    let plan = |id: u64| {
+        json!({
+            "steps": [
+                { "name": "file", "tool": "read_document",
+                  "arguments": { "document": file, "movement": 1 } },
+                { "name": "booking", "tool": "propose_booking", "arguments": {
+                    "id": id, "custodian": 2,
+                    "reading": { "$from": "file", "at": "/reading" },
+                    "evidence": { "$from": "file", "at": "/evidence" },
+                } },
+            ],
+            "return": ["booking"],
+        })
+    };
+    let propose = |o: &mut Office, id: u64| {
+        let said = o.gateway.call(Tool::RunPlan, &plan(id)).unwrap();
+        o.flush();
+        said["data"]["results"][0]["data"].clone()
+    };
+    assert_eq!(propose(&mut o, 1)["status"], "reserved");
+    o.approve(1);
+    let first = laicai_core::TransferId((u128::from(ADLER.0) << 80) | (1 << 16) | 1);
+    for id in 2..40 {
+        let fee = json!({ "kind": "fee", "currency": "EUR", "amount": format!("{id}.00"),
+            "effective": "2026-12-23" });
+        let args = json!({ "id": id, "custodian": 2, "reading": fee });
+        let said = o.gateway.call(Tool::ProposeBooking, &args).unwrap();
+        assert_eq!(said["data"]["status"], "reserved", "{said}");
+        o.approve(id);
+    }
+    assert!(o.gateway.book().pending_state(first).is_none());
+    let again = propose(&mut o, 40);
+    assert_eq!(again["status"], "refused", "{again}");
+}
+
+#[test]
+fn what_was_booked_long_ago_is_shown_and_a_book_that_cannot_be_read_says_so() {
+    let (mut o, _) = start(&[], &[], MemFiles::default(), false).unwrap();
+    o.book(1, 5_00);
+    for id in 2..40 {
+        o.book(id, 600 + id);
+    }
+    let first = laicai_core::TransferId((u128::from(ADLER.0) << 80) | (1 << 16) | 1);
+    assert!(o.gateway.book().pending_state(first).is_none());
+    o.propose(40, 5_00);
+    let before = |o: &mut Office| {
+        let shown = o.gateway.show(ADLER, "ben");
+        shown[0]["completes"]["booked_before"].clone()
+    };
+    // With the disk gone nobody is told that there is nothing.
+    let files = std::mem::take(&mut *o.history.files());
+    let found = before(&mut o);
+    assert_eq!(found["all_bookings_read"], false, "{found}");
+    *o.history.files() = files;
+    let found = before(&mut o);
+    assert_eq!(found["all_bookings_read"], true, "{found}");
+    assert_eq!(found["bookings"][0]["reservation"], 1, "{found}");
+}

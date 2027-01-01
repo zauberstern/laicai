@@ -16,6 +16,7 @@
   <a href="https://github.com/zauberstern/laicai/actions/workflows/ci.yml"><img src="https://github.com/zauberstern/laicai/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/zauberstern/laicai/actions/workflows/prove.yml"><img src="https://github.com/zauberstern/laicai/actions/workflows/prove.yml/badge.svg?branch=main" alt="Proofs"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-B8693F" alt="Apache 2.0"></a>
+  <a href="https://m8ven.ai/mcp/zauberstern/laicai?s=readme"><img src="https://m8ven.ai/badge/mcp/zauberstern/laicai" alt="M8ven Score"></a>
 </p>
 
 **laicai** is an exact ledger that posts a million real payments a second, and a
@@ -253,7 +254,7 @@ One binary, no database, no cloud. Apache 2.0.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-These are the short form of [195 numbered promises](docs/INVARIANTS.md), each
+These are the short form of [196 numbered promises](docs/INVARIANTS.md), each
 with the tests that hold it.
 
 ## How it is verified
@@ -300,9 +301,7 @@ One process writes the books. Copies on other machines can be made to
 [agree before anyone is answered](docs/running/keeping.md#machines-that-must-agree),
 but when the server is lost a person starts the next one. laicai does not
 fetch from your custodian, does not price anything, does not terminate TLS,
-and has a review queue without a screen in front of it. With `--history`, a
-bank's movement booked long ago can be proposed a second time, and the
-reviewer is not warned ([#56](https://github.com/zauberstern/laicai/pull/56)). The [threat
+and has a review queue without a screen in front of it. The [threat
 model](docs/THREAT_MODEL.md) says what is left to you. The project is
 young: nobody has yet run it on a real client's books, and we would be glad to
 help the first who does.

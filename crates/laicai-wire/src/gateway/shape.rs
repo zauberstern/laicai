@@ -47,8 +47,9 @@ const DAYS: u64 = 30;
 /// latest booked first. Only those of the window are laid out.
 pub(super) const READ: usize = 200_000;
 
-/// The most payments of one shape that are listed.
-const LISTED: usize = 50;
+/// The most payments of one shape that are listed, and the most bookings
+/// that look like a proposal.
+pub(super) const LISTED: usize = 50;
 
 /// A payment that was booked, or one that waits for a person too.
 #[derive(Clone, Debug)]
@@ -109,9 +110,20 @@ fn unknown_payee(reading: &Event, brief: &Value) -> Option<&'static str> {
 }
 
 impl Gateway {
-    /// The shapes `waiting` would complete if it were approved, `past` being
-    /// what [`Gateway::past`] has of its client.
+    /// What the reviewers of `waiting` are shown beside its brief, `past`
+    /// being what [`Gateway::past`] has of its client: the shapes it would
+    /// complete if it were approved, and what is booked already.
     pub(super) fn found(&self, cell: CellId, waiting: &Waiting, past: &mut Past) -> Found {
+        let mut found = self.shapes(cell, waiting, past);
+        if let Some(booked) = self.booked_before(cell, waiting) {
+            let completes = found.completes.get_or_insert_with(|| json!({}));
+            completes["booked_before"] = booked;
+        }
+        found
+    }
+
+    /// The shapes `waiting` would complete, and the payments it repeats.
+    fn shapes(&self, cell: CellId, waiting: &Waiting, past: &mut Past) -> Found {
         let Held::Known(reserved) = &waiting.held else {
             return Found::default();
         };
@@ -589,7 +601,10 @@ fn moved(
 
 /// Up to `most` of `postings`, and whether that is all of them and none
 /// failed to be read.
-fn read<T, E>(postings: impl Iterator<Item = Result<T, E>>, most: usize) -> (Vec<T>, bool) {
+pub(super) fn read<T, E>(
+    postings: impl Iterator<Item = Result<T, E>>,
+    most: usize,
+) -> (Vec<T>, bool) {
     let mut taken = Vec::new();
     for posting in postings {
         match posting {

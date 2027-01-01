@@ -66,8 +66,8 @@ pub(super) struct Graph {
 /// What the reviewers are shown beside a brief.
 #[derive(Clone, Debug, Default)]
 pub(in crate::gateway) struct Found {
-    /// The shapes, and whether everything was read. Nothing if there is
-    /// nothing to look at.
+    /// The shapes, what is booked already, and whether everything was read.
+    /// Nothing if there is nothing to look at.
     pub(in crate::gateway) completes: Option<Value>,
     /// Why a loop or a spread could not be looked for.
     pub(in crate::gateway) unknown_payee: Option<&'static str>,

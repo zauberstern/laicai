@@ -18,6 +18,7 @@
 use std::collections::BTreeMap;
 
 use laicai_book::PendingState;
+use laicai_book::store::StoreError;
 use laicai_core::{
     CellId, Currency, CustodianId, Digest, Domain, InstrumentId, Money, Ppb, TransferId, Units,
 };
@@ -534,11 +535,16 @@ impl Gateway {
         };
         let cell = self.session.grant.cell;
         let mark = mark_of(cell, custodian, movement);
-        match self.proposed_from.get(&mark) {
-            Some(earlier) if self.still_proposed(cell, *earlier) => {
+        let Some(earlier) = self.proposed_from.get(&mark) else {
+            return Ok(mark);
+        };
+        match self.state_of(cell, *earlier) {
+            Ok(Some(PendingState::Open | PendingState::Posted)) => {
                 Err(format!("{REPORTED_ONCE}, and proposal {earlier} is of it"))
             }
-            _ => Ok(mark),
+            // Declined or lapsed.
+            Ok(_) => Ok(mark),
+            Err(_) => Err("the books could not be read".into()),
         }
     }
 
@@ -573,14 +579,15 @@ impl Gateway {
         }
     }
 
-    /// Whether proposal `id` of `cell` still waits or was booked: not
-    /// declined and not lapsed.
-    fn still_proposed(&self, cell: CellId, id: u64) -> bool {
+    /// What has become of proposal `id` of `cell`, however long ago it was:
+    /// what is settled leaves the memory for the disk.
+    pub(super) fn state_of(
+        &self,
+        cell: CellId,
+        id: u64,
+    ) -> Result<Option<PendingState>, StoreError> {
         let first = TransferId((u128::from(cell.0) << 80) | (u128::from(id) << 16) | 1);
-        matches!(
-            self.book().pending_state(first),
-            Some(PendingState::Open | PendingState::Posted)
-        )
+        self.books().pending_state(first)
     }
 
     /// Notes that proposal `id` is of the movement with `mark`.

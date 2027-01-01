@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use super::say::parse_date;
 use super::{Gateway, Refusal};
+use crate::guard;
 
 /// The fields of a reading that a document can vouch for.
 const FIELDS: [&str; 9] = [
@@ -40,6 +41,9 @@ pub(super) struct Grounding {
     /// The mark of the bank's movement the reading is, when the evidence
     /// is a bank's file.
     pub movement: Option<laicai_core::Digest>,
+    /// What the text is known by, when it is not a bank's file, which has
+    /// many bookings in it.
+    pub digest: Option<String>,
 }
 
 impl Grounding {
@@ -49,6 +53,7 @@ impl Grounding {
             contradicted: Vec::new(),
             doubts: Vec::new(),
             movement: None,
+            digest: None,
         }
     }
 }
@@ -97,7 +102,11 @@ impl Gateway {
             .and_then(Value::as_str)
             .and_then(Currency::from_code);
 
-        let mut grounding = Grounding::of(handle);
+        let cell = self.session.grant.cell;
+        let mut grounding = Grounding {
+            digest: Some(guard::document_digest(&self.pseudonyms, cell, document)),
+            ..Grounding::of(handle)
+        };
         self.holding_named(reading, cited, document, &mut grounding)?;
         for field in FIELDS {
             let Some(value) = reading.get(field).and_then(Value::as_str) else {

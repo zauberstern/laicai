@@ -158,7 +158,9 @@ fn a_power_cut_while_a_booking_is_approved_stops_no_restart() {
     let mut tried = 0;
     // Each time the flush begins somewhere else in a sector.
     for id in 7..12 {
-        let fee = r#"{"kind":"fee","currency":"EUR","amount":"10.00","effective":"2026-06-02"}"#;
+        let fee = format!(
+            r#"{{"kind":"fee","currency":"EUR","amount":"{id}.00","effective":"2026-06-02"}}"#
+        );
         let propose = format!(
             r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"propose_booking","arguments":{{"id":{id},"reading":{fee},"second_reading":{fee}}}}}}}"#
         );

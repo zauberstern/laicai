@@ -53,6 +53,7 @@ impl Office {
             id: "ben".into(),
             cells: vec![ADLER],
         };
+        self.gateway.show(ADLER, "ben");
         self.gateway.decide(id, &ben, true, true).unwrap();
         self.journal.extend(self.gateway.drain_commands());
     }
