@@ -25,6 +25,7 @@ use crate::tools;
 use crate::world::World;
 
 mod analysis;
+mod before;
 mod custody;
 mod daily;
 mod evidence;
@@ -176,6 +177,8 @@ pub struct Gateway {
     recalled: BTreeMap<(CellId, u64), Value>,
     /// Who the log says approved a proposal first, where it takes two.
     firsts: BTreeMap<(CellId, u64), First>,
+    /// What each proposal was of, to know another of the same.
+    proposed: BTreeMap<(CellId, u64), before::Proposed>,
     /// Which accounts the documents of a call asked to be paid.
     asked: BTreeMap<(CellId, u64), Vec<String>>,
     /// The banks' files this run has filed, and those the log says came,
@@ -276,6 +279,7 @@ impl Gateway {
             recalled: BTreeMap::new(),
             received: BTreeSet::new(),
             firsts: BTreeMap::new(),
+            proposed: BTreeMap::new(),
             asked: BTreeMap::new(),
             proposed_from: BTreeMap::new(),
             logged_files: BTreeSet::new(),

@@ -27,9 +27,9 @@ pub(super) const DECISION: &[u8] = b"decision";
 
 pub(super) const FIRST_OF_TWO: &str = "first_of_two";
 
-/// What a person hears who approves a payment that completes something, or
+/// What a person hears who approves what completes or repeats something, or
 /// may, and does not say that they looked.
-const LOOK_FIRST: &str = "not allowed: look at `completes` in the list of what waits, which is what this payment would complete or repeat among the client's own as they are now, then approve it as reviewed";
+const LOOK_FIRST: &str = "not allowed: look at `completes` in the list of what waits, which is what this would complete or repeat among the client's own payments and bookings as they are now, then approve it as reviewed";
 
 /// A reservation, and what its reviewer is shown.
 pub(super) struct Waiting {

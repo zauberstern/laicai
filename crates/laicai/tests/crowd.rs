@@ -300,10 +300,14 @@ fn units(rows: &Value, field: &str, mut units: [u64; SECURITIES]) -> [u64; SECUR
     units
 }
 
-fn reading(trade: Trade) -> Value {
+/// `trade` on a day of its own for each proposal `id`. Two of a day that look
+/// alike are shown beside each other, and whoever approves one before they saw
+/// the other is refused, which no order of the calls explains.
+fn reading(id: u64, trade: Trade) -> Value {
+    let (year, month, day) = (2026 + id / 336, id / 28 % 12 + 1, id % 28 + 1);
     json!({ "kind": if trade.buys { "purchase" } else { "sale" }, "currency": "EUR",
             "isin": ISINS[trade.security], "units": trade.units.to_string(),
-            "amount": format!("{}.00", trade.units * PRICE / 100), "effective": "2026-01-02" })
+            "amount": format!("{}.00", trade.units * PRICE / 100), "effective": format!("{year}-{month:02}-{day:02}") })
 }
 
 impl Person<'_> {
@@ -342,11 +346,11 @@ impl Person<'_> {
         let (target, body) = match ask {
             Ask::Worth => ("POST /mcp", tool("nav", json!({}))),
             Ask::Try(trade) => {
-                let events = json!({ "events": [{ "reading": reading(trade) }] });
+                let events = json!({ "events": [{ "reading": reading(0, trade) }] });
                 ("POST /mcp", tool("what_if", events))
             }
             Ask::Propose(id, trade) => {
-                let args = json!({ "id": id, "reading": reading(trade) });
+                let args = json!({ "id": id, "reading": reading(id, trade) });
                 ("POST /mcp", tool("propose_booking", args))
             }
             Ask::Decide(id, post) => {
