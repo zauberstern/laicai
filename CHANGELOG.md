@@ -6,6 +6,11 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **Added:** a dividend notice in French is read, if its date is written `15.05.2026` or
+  `2026-05-15`. One that says `15/05/2026` is still left for a person to enter.
+- **Added:** from a clone, `cargo binstall --manifest-path crates/laicai laicai` downloads the
+  released binary and checks that this repository's own workflow built it.
+
 ## 0.4.0, 2026-12-31
 
 laicai is an exact ledger that posts a million real payments a second, and a gateway that
