@@ -4,9 +4,9 @@
 //! which the gate checks against the same document.
 //!
 //! It knows two kinds of notice, a dividend and a capital call, in German or
-//! English. A field is read only where a label names it and one figure
-//! follows; two candidates are no reading. What it cannot read is left for
-//! another reader, whose work comes in as `evidence`.
+//! English, and a dividend in French too. A field is read only where a label
+//! names it and one figure follows; two candidates are no reading. What it
+//! cannot read is left for another reader, whose work comes in as `evidence`.
 
 use core::ops::Range;
 
@@ -435,6 +435,8 @@ mod tests {
                 ("withheld", "87.04".to_owned()),
             ]
         );
+        let other_words = "Dividende Rheinwerk AG DE000RHW0017, brut 330,00 EUR, impôt retenu 87,04 EUR, date de paiement 16.05.2025";
+        assert_eq!(fields(other_words), fields(french));
         assert_eq!(
             fields("Dividende montant brut 330,00 EUR, montant brut 340,00 EUR"),
             []

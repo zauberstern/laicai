@@ -6,6 +6,11 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **Added:** a dividend notice in French is read, if its date is written `15.05.2026` or
+  `2026-05-15`. One that says `15/05/2026` is still left for a person to enter
+  ([#99](https://github.com/zauberstern/laicai/issues/99)). By
+  [@rajumuke-dev](https://github.com/rajumuke-dev) in
+  [#48](https://github.com/zauberstern/laicai/pull/48).
 - **A reviewer is told what is booked already.** A dividend, a fee or a trade that looks
   like one the books have, or that waits as well, is shown beside it: made from the same document,
   or with the same day and the same cash. A line on the bank's statement counts too.
